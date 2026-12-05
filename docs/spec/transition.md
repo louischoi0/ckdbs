@@ -52,7 +52,7 @@ both required.
   therefore restart - a row deleted from a deletable state, its key named
   again in an initial one - and what the graph speaks for is each row
   from its insert to its delete, across a key `UPDATE` (§5), which
-  continues the row. An issued tuple key is never reused.
+  continues the row. The engine issues no tuple key twice (K3).
 - **History is never verified.** `CREATE TRANSITION` accepts a row already
   in a late state if that state is in the state set. A row written while no
   Transition stood, or while one with a different graph stood, is accepted

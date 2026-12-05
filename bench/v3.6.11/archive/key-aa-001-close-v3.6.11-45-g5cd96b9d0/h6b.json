@@ -1,0 +1,3253 @@
+{
+ "bin": "/home/ukjin/bench-runs/key-aa-001-s6/run/kds_server.head",
+ "bin_sha256": "49d6ec24e70bec7caf5e6ecd7081520aa25b284e43e8300e286430f6745e87b8",
+ "conf": "data_file = /home/ukjin/bench-runs/key-aa-001-s6/h6/run/h6.db\nport = 15741\nlisten_address = 127.0.0.1\ncores = 1\nreactor_cpus = 0\ndurability = group\nbuffer_pool_frames = 131072\nlog_file = h6.log\nlog_dir = /home/ukjin/bench-runs/key-aa-001-s6/h6/run\nlog_level = warn\nash_interval_ms = 100\n",
+ "rows": 20000,
+ "seconds": 5.0,
+ "blocks_an_arm": 6,
+ "server_cpus": "0-3",
+ "client_cpus": [
+  4
+ ],
+ "host_before": {
+  "loadavg": "1.41 3.01 2.96 1/1467 1267885",
+  "builds": []
+ },
+ "blocks": [
+  {
+   "block": 1,
+   "arm": "U",
+   "txns": 32702,
+   "wall_s": 5.0,
+   "tps": 6540.2,
+   "lat_us": {
+    "p0": 116.7,
+    "p25": 130.1,
+    "p50": 131.1,
+    "p90": 173.8,
+    "p99": 344.4,
+    "p99.9": 1894.8,
+    "p100": 4521.7
+   },
+   "mean_us": 152.2,
+   "server_cpu_us_a_txn": 13.0,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 32702,
+     "total_us": 4040007
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 11,
+     "total_us": 2585
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 2,
+     "total_us": 568
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 32714,
+     "total_us": 3102
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 32702,
+     "total_us": 2102
+    },
+    "w2_flush": {
+     "count": 32702,
+     "total_us": 24422
+    },
+    "w3_sync_wait": {
+     "count": 32702,
+     "total_us": 721
+    },
+    "w4_sync": {
+     "count": 32702,
+     "total_us": 3998129
+    },
+    "w5_resume": {
+     "count": 32702,
+     "total_us": 16063
+    },
+    "flush_write": {
+     "count": 32702,
+     "total_us": 23581
+    },
+    "commits": {
+     "count": 32702,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 1,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 32702,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 32701,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 32704,
+     "total_us": 23589
+    },
+    "device_sync": {
+     "count": 32705,
+     "total_us": 3998705
+    },
+    "device_sync_beside_data": {
+     "count": 130,
+     "total_us": 15757
+    },
+    "data_sync": {
+     "count": 7,
+     "total_us": 3083
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 38,
+    "RUNNABLE|CPU|cpu.on_cpu": 12,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.41 3.01 2.96 1/1467 1267893",
+    "builds": []
+   }
+  },
+  {
+   "block": 1,
+   "arm": "D",
+   "txns": 16730,
+   "wall_s": 5.003,
+   "tps": 3344.3,
+   "lat_us": {
+    "p0": 148.9,
+    "p25": 163.0,
+    "p50": 167.2,
+    "p90": 208.4,
+    "p99": 1601.1,
+    "p99.9": 11399.1,
+    "p100": 14284.3
+   },
+   "mean_us": 298.4,
+   "server_cpu_us_a_txn": 31.5,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 16730,
+     "total_us": 3757661
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 10,
+     "total_us": 3163
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 5,
+     "total_us": 15909
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 66931,
+     "total_us": 5524
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 16730,
+     "total_us": 1211
+    },
+    "w2_flush": {
+     "count": 16730,
+     "total_us": 18256
+    },
+    "w3_sync_wait": {
+     "count": 16730,
+     "total_us": 59961
+    },
+    "w4_sync": {
+     "count": 16730,
+     "total_us": 3611241
+    },
+    "w5_resume": {
+     "count": 16730,
+     "total_us": 67782
+    },
+    "flush_write": {
+     "count": 16730,
+     "total_us": 17866
+    },
+    "commits": {
+     "count": 16730,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 1,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 16730,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 16727,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 3,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 16778,
+     "total_us": 18090
+    },
+    "device_sync": {
+     "count": 16777,
+     "total_us": 3632064
+    },
+    "device_sync_beside_data": {
+     "count": 40,
+     "total_us": 45590
+    },
+    "data_sync": {
+     "count": 8,
+     "total_us": 19274
+    }
+   },
+   "ash": {
+    "RUNNABLE|CPU|cpu.on_cpu": 5,
+    "WAITING|Commit|commit.wal_flush": 42,
+    "WAITING|System I/O|sysio.wal_write": 1
+   },
+   "host": {
+    "loadavg": "1.37 2.98 2.95 1/1468 1267978",
+    "builds": []
+   }
+  },
+  {
+   "block": 2,
+   "arm": "U",
+   "txns": 12805,
+   "wall_s": 5.0,
+   "tps": 2561.0,
+   "lat_us": {
+    "p0": 120.6,
+    "p25": 135.1,
+    "p50": 153.4,
+    "p90": 394.4,
+    "p99": 10981.8,
+    "p99.9": 13067.4,
+    "p100": 13474.0
+   },
+   "mean_us": 389.1,
+   "server_cpu_us_a_txn": 29.1,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 12805,
+     "total_us": 4119690
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 9,
+     "total_us": 2377
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 5,
+     "total_us": 18869
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 12815,
+     "total_us": 2139
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 12805,
+     "total_us": 1397
+    },
+    "w2_flush": {
+     "count": 12805,
+     "total_us": 21932
+    },
+    "w3_sync_wait": {
+     "count": 12805,
+     "total_us": 85078
+    },
+    "w4_sync": {
+     "count": 12805,
+     "total_us": 3825054
+    },
+    "w5_resume": {
+     "count": 12805,
+     "total_us": 187033
+    },
+    "flush_write": {
+     "count": 12805,
+     "total_us": 21490
+    },
+    "commits": {
+     "count": 12805,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 2,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 12805,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 12803,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 2,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 12860,
+     "total_us": 21790
+    },
+    "device_sync": {
+     "count": 12859,
+     "total_us": 3847865
+    },
+    "device_sync_beside_data": {
+     "count": 53,
+     "total_us": 27828
+    },
+    "data_sync": {
+     "count": 6,
+     "total_us": 13159
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 39,
+    "RUNNABLE|CPU|cpu.on_cpu": 11,
+    "WAITING|System I/O|sysio.wal_write": 1
+   },
+   "host": {
+    "loadavg": "1.34 2.95 2.94 1/1467 1268095",
+    "builds": []
+   }
+  },
+  {
+   "block": 2,
+   "arm": "D",
+   "txns": 10646,
+   "wall_s": 5.0,
+   "tps": 2129.1,
+   "lat_us": {
+    "p0": 158.7,
+    "p25": 167.4,
+    "p50": 171.9,
+    "p90": 380.6,
+    "p99": 11085.1,
+    "p99.9": 17071.5,
+    "p100": 353587.2
+   },
+   "mean_us": 468.8,
+   "server_cpu_us_a_txn": 39.8,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 10646,
+     "total_us": 3951793
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 8,
+     "total_us": 33305
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 5,
+     "total_us": 21696
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 42593,
+     "total_us": 4060
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 10646,
+     "total_us": 833
+    },
+    "w2_flush": {
+     "count": 10646,
+     "total_us": 15545
+    },
+    "w3_sync_wait": {
+     "count": 10646,
+     "total_us": 66634
+    },
+    "w4_sync": {
+     "count": 10646,
+     "total_us": 3788555
+    },
+    "w5_resume": {
+     "count": 10646,
+     "total_us": 80792
+    },
+    "flush_write": {
+     "count": 10646,
+     "total_us": 15295
+    },
+    "commits": {
+     "count": 10646,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 10646,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 10640,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 6,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 10677,
+     "total_us": 15481
+    },
+    "device_sync": {
+     "count": 10676,
+     "total_us": 3803785
+    },
+    "device_sync_beside_data": {
+     "count": 11,
+     "total_us": 59774
+    },
+    "data_sync": {
+     "count": 5,
+     "total_us": 49164
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 43,
+    "RUNNABLE|CPU|cpu.on_cpu": 6,
+    "WAITING|System I/O|sysio.wal_write": 1
+   },
+   "host": {
+    "loadavg": "1.32 2.91 2.93 1/1454 1268181",
+    "builds": []
+   }
+  },
+  {
+   "block": 3,
+   "arm": "U",
+   "txns": 20340,
+   "wall_s": 5.208,
+   "tps": 3905.3,
+   "lat_us": {
+    "p0": 117.6,
+    "p25": 130.2,
+    "p50": 131.7,
+    "p90": 263.6,
+    "p99": 1197.4,
+    "p99.9": 3714.3,
+    "p100": 422075.1
+   },
+   "mean_us": 255.2,
+   "server_cpu_us_a_txn": 14.8,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 20340,
+     "total_us": 4420697
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 7,
+     "total_us": 2399
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 1,
+     "total_us": 199744
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 20351,
+     "total_us": 2121
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 20340,
+     "total_us": 1422
+    },
+    "w2_flush": {
+     "count": 20340,
+     "total_us": 16920
+    },
+    "w3_sync_wait": {
+     "count": 20340,
+     "total_us": 259888
+    },
+    "w4_sync": {
+     "count": 20340,
+     "total_us": 4127805
+    },
+    "w5_resume": {
+     "count": 20340,
+     "total_us": 15609
+    },
+    "flush_write": {
+     "count": 20340,
+     "total_us": 16358
+    },
+    "commits": {
+     "count": 20340,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 20340,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 20339,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 20345,
+     "total_us": 16395
+    },
+    "device_sync": {
+     "count": 20341,
+     "total_us": 4384939
+    },
+    "device_sync_beside_data": {
+     "count": 4,
+     "total_us": 398278
+    },
+    "data_sync": {
+     "count": 1,
+     "total_us": 1043
+    }
+   },
+   "ash": {
+    "RUNNABLE|CPU|cpu.on_cpu": 11,
+    "WAITING|Commit|commit.wal_flush": 39,
+    "WAITING|System I/O|sysio.wal_write": 5,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.29 2.88 2.91 1/1463 1268308",
+    "builds": []
+   }
+  },
+  {
+   "block": 3,
+   "arm": "D",
+   "txns": 8753,
+   "wall_s": 5.431,
+   "tps": 1611.7,
+   "lat_us": {
+    "p0": 149.1,
+    "p25": 161.9,
+    "p50": 162.8,
+    "p90": 187.0,
+    "p99": 233.7,
+    "p99.9": 1233.8,
+    "p100": 956975.9
+   },
+   "mean_us": 620.0,
+   "server_cpu_us_a_txn": 30.8,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 8753,
+     "total_us": 4971613
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 4,
+     "total_us": 361196
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 4,
+     "total_us": 2430347
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 35017,
+     "total_us": 2512
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 8753,
+     "total_us": 578
+    },
+    "w2_flush": {
+     "count": 8753,
+     "total_us": 6239
+    },
+    "w3_sync_wait": {
+     "count": 8753,
+     "total_us": 1671542
+    },
+    "w4_sync": {
+     "count": 8753,
+     "total_us": 3288945
+    },
+    "w5_resume": {
+     "count": 8753,
+     "total_us": 4662
+    },
+    "flush_write": {
+     "count": 8753,
+     "total_us": 6031
+    },
+    "commits": {
+     "count": 8753,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 8753,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 8749,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 4,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 8761,
+     "total_us": 6106
+    },
+    "device_sync": {
+     "count": 8758,
+     "total_us": 4986504
+    },
+    "device_sync_beside_data": {
+     "count": 68,
+     "total_us": 1346362
+    },
+    "data_sync": {
+     "count": 4,
+     "total_us": 1479119
+    }
+   },
+   "ash": {
+    "WAITING|System I/O|sysio.wal_write": 21,
+    "WAITING|Commit|commit.wal_flush": 50,
+    "WAITING|System I/O|sysio.checkpoint": 4,
+    "RUNNABLE|CPU|cpu.on_cpu": 1
+   },
+   "host": {
+    "loadavg": "1.27 2.85 2.90 2/1472 1268471",
+    "builds": []
+   }
+  },
+  {
+   "block": 4,
+   "arm": "U",
+   "txns": 19625,
+   "wall_s": 5.0,
+   "tps": 3925.0,
+   "lat_us": {
+    "p0": 115.4,
+    "p25": 130.1,
+    "p50": 131.0,
+    "p90": 201.0,
+    "p99": 370.5,
+    "p99.9": 2661.1,
+    "p100": 1902679.4
+   },
+   "mean_us": 254.1,
+   "server_cpu_us_a_txn": 14.7,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 19625,
+     "total_us": 4410934
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 13,
+     "total_us": 3899
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 4,
+     "total_us": 1918174
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 19636,
+     "total_us": 2488
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 19625,
+     "total_us": 1291
+    },
+    "w2_flush": {
+     "count": 19625,
+     "total_us": 15108
+    },
+    "w3_sync_wait": {
+     "count": 19625,
+     "total_us": 809824
+    },
+    "w4_sync": {
+     "count": 19625,
+     "total_us": 3575347
+    },
+    "w5_resume": {
+     "count": 19625,
+     "total_us": 10249
+    },
+    "flush_write": {
+     "count": 19625,
+     "total_us": 14593
+    },
+    "commits": {
+     "count": 19625,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 1,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 19625,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 19623,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 2,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 19627,
+     "total_us": 14600
+    },
+    "device_sync": {
+     "count": 19628,
+     "total_us": 4400405
+    },
+    "device_sync_beside_data": {
+     "count": 273,
+     "total_us": 1963210
+    },
+    "data_sync": {
+     "count": 10,
+     "total_us": 1923984
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 42,
+    "WAITING|System I/O|sysio.wal_write": 19,
+    "RUNNABLE|CPU|cpu.on_cpu": 7,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.33 2.83 2.90 1/1473 1268609",
+    "builds": []
+   }
+  },
+  {
+   "block": 4,
+   "arm": "D",
+   "txns": 28113,
+   "wall_s": 5.0,
+   "tps": 5622.6,
+   "lat_us": {
+    "p0": 148.8,
+    "p25": 162.2,
+    "p50": 163.1,
+    "p90": 189.0,
+    "p99": 252.9,
+    "p99.9": 2389.5,
+    "p100": 5348.4
+   },
+   "mean_us": 177.4,
+   "server_cpu_us_a_txn": 24.2,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 28113,
+     "total_us": 3477296
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 11,
+     "total_us": 2262
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 2,
+     "total_us": 617
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 112464,
+     "total_us": 8147
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 28113,
+     "total_us": 1868
+    },
+    "w2_flush": {
+     "count": 28113,
+     "total_us": 20116
+    },
+    "w3_sync_wait": {
+     "count": 28113,
+     "total_us": 624
+    },
+    "w4_sync": {
+     "count": 28113,
+     "total_us": 3443987
+    },
+    "w5_resume": {
+     "count": 28113,
+     "total_us": 11842
+    },
+    "flush_write": {
+     "count": 28113,
+     "total_us": 19447
+    },
+    "commits": {
+     "count": 28113,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 28113,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 28112,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 28117,
+     "total_us": 19458
+    },
+    "device_sync": {
+     "count": 28117,
+     "total_us": 3444623
+    },
+    "device_sync_beside_data": {
+     "count": 99,
+     "total_us": 11918
+    },
+    "data_sync": {
+     "count": 5,
+     "total_us": 2464
+    }
+   },
+   "ash": {
+    "RUNNABLE|CPU|cpu.on_cpu": 15,
+    "WAITING|Commit|commit.wal_flush": 29,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.54 2.85 2.91 1/1473 1268707",
+    "builds": []
+   }
+  },
+  {
+   "block": 5,
+   "arm": "U",
+   "txns": 31573,
+   "wall_s": 5.001,
+   "tps": 6312.8,
+   "lat_us": {
+    "p0": 116.0,
+    "p25": 130.0,
+    "p50": 131.0,
+    "p90": 226.9,
+    "p99": 378.6,
+    "p99.9": 2447.3,
+    "p100": 5215.4
+   },
+   "mean_us": 157.7,
+   "server_cpu_us_a_txn": 13.4,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 31573,
+     "total_us": 4035673
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 11,
+     "total_us": 1944
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 2,
+     "total_us": 590
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 31585,
+     "total_us": 3312
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 31573,
+     "total_us": 2104
+    },
+    "w2_flush": {
+     "count": 31573,
+     "total_us": 24704
+    },
+    "w3_sync_wait": {
+     "count": 31573,
+     "total_us": 1148
+    },
+    "w4_sync": {
+     "count": 31573,
+     "total_us": 3991891
+    },
+    "w5_resume": {
+     "count": 31573,
+     "total_us": 17261
+    },
+    "flush_write": {
+     "count": 31573,
+     "total_us": 23860
+    },
+    "commits": {
+     "count": 31573,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 1,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 31573,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 31572,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 31574,
+     "total_us": 23861
+    },
+    "device_sync": {
+     "count": 31575,
+     "total_us": 3993223
+    },
+    "device_sync_beside_data": {
+     "count": 242,
+     "total_us": 30590
+    },
+    "data_sync": {
+     "count": 8,
+     "total_us": 3102
+    }
+   },
+   "ash": {
+    "RUNNABLE|CPU|cpu.on_cpu": 10,
+    "WAITING|Commit|commit.wal_flush": 38,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.50 2.82 2.89 1/1472 1268828",
+    "builds": []
+   }
+  },
+  {
+   "block": 5,
+   "arm": "D",
+   "txns": 27893,
+   "wall_s": 5.0,
+   "tps": 5578.6,
+   "lat_us": {
+    "p0": 149.3,
+    "p25": 161.6,
+    "p50": 162.9,
+    "p90": 188.9,
+    "p99": 337.8,
+    "p99.9": 2589.8,
+    "p100": 5242.8
+   },
+   "mean_us": 178.8,
+   "server_cpu_us_a_txn": 24.3,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 27893,
+     "total_us": 3454130
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 11,
+     "total_us": 1750
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 3,
+     "total_us": 784
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 111584,
+     "total_us": 8271
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 27893,
+     "total_us": 1848
+    },
+    "w2_flush": {
+     "count": 27893,
+     "total_us": 20223
+    },
+    "w3_sync_wait": {
+     "count": 27893,
+     "total_us": 636
+    },
+    "w4_sync": {
+     "count": 27893,
+     "total_us": 3420876
+    },
+    "w5_resume": {
+     "count": 27893,
+     "total_us": 11685
+    },
+    "flush_write": {
+     "count": 27893,
+     "total_us": 19556
+    },
+    "commits": {
+     "count": 27893,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 27893,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 27891,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 2,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 27897,
+     "total_us": 19569
+    },
+    "device_sync": {
+     "count": 27897,
+     "total_us": 3423168
+    },
+    "device_sync_beside_data": {
+     "count": 97,
+     "total_us": 11548
+    },
+    "data_sync": {
+     "count": 5,
+     "total_us": 2604
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 35,
+    "RUNNABLE|CPU|cpu.on_cpu": 7,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.46 2.79 2.88 1/1453 1268841",
+    "builds": []
+   }
+  },
+  {
+   "block": 6,
+   "arm": "U",
+   "txns": 31032,
+   "wall_s": 5.0,
+   "tps": 6206.3,
+   "lat_us": {
+    "p0": 115.9,
+    "p25": 130.1,
+    "p50": 131.4,
+    "p90": 237.2,
+    "p99": 381.6,
+    "p99.9": 2204.3,
+    "p100": 18000.3
+   },
+   "mean_us": 160.4,
+   "server_cpu_us_a_txn": 13.8,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 31032,
+     "total_us": 3980279
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 11,
+     "total_us": 2163
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 2,
+     "total_us": 495
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 31044,
+     "total_us": 4095
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 31032,
+     "total_us": 2145
+    },
+    "w2_flush": {
+     "count": 31032,
+     "total_us": 24985
+    },
+    "w3_sync_wait": {
+     "count": 31032,
+     "total_us": 2341
+    },
+    "w4_sync": {
+     "count": 31032,
+     "total_us": 3934922
+    },
+    "w5_resume": {
+     "count": 31032,
+     "total_us": 17319
+    },
+    "flush_write": {
+     "count": 31032,
+     "total_us": 24135
+    },
+    "commits": {
+     "count": 31032,
+     "total_us": 0
+    },
+    "written_before_drain": {
+     "count": 1,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 31032,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 31031,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 31033,
+     "total_us": 24136
+    },
+    "device_sync": {
+     "count": 31034,
+     "total_us": 3935546
+    },
+    "device_sync_beside_data": {
+     "count": 223,
+     "total_us": 27717
+    },
+    "data_sync": {
+     "count": 10,
+     "total_us": 3344
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 32,
+    "RUNNABLE|CPU|cpu.on_cpu": 17,
+    "WAITING|System I/O|sysio.checkpoint": 1
+   },
+   "host": {
+    "loadavg": "1.50 2.78 2.88 2/1460 1268934",
+    "builds": []
+   }
+  },
+  {
+   "block": 6,
+   "arm": "D",
+   "txns": 18467,
+   "wall_s": 5.805,
+   "tps": 3181.2,
+   "lat_us": {
+    "p0": 148.6,
+    "p25": 162.0,
+    "p50": 162.9,
+    "p90": 187.4,
+    "p99": 244.4,
+    "p99.9": 2610.0,
+    "p100": 1205550.9
+   },
+   "mean_us": 313.9,
+   "server_cpu_us_a_txn": 26.0,
+   "waits": {
+    "Commit/commit.wal_flush": {
+     "count": 18467,
+     "total_us": 4837485
+    },
+    "System I/O/sysio.checkpoint": {
+     "count": 6,
+     "total_us": 5261
+    },
+    "System I/O/sysio.wal_write": {
+     "count": 2,
+     "total_us": 2004947
+    },
+    "Scheduler/sched.run_queue": {
+     "count": 73878,
+     "total_us": 5552
+    }
+   },
+   "commit_spans": {
+    "w1_drain": {
+     "count": 18467,
+     "total_us": 1242
+    },
+    "w2_flush": {
+     "count": 18467,
+     "total_us": 13294
+    },
+    "w3_sync_wait": {
+     "count": 18467,
+     "total_us": 454699
+    },
+    "w4_sync": {
+     "count": 18467,
+     "total_us": 4361175
+    },
+    "w5_resume": {
+     "count": 18467,
+     "total_us": 7826
+    },
+    "flush_write": {
+     "count": 18467,
+     "total_us": 12856
+    },
+    "commits": {
+     "count": 18467,
+     "total_us": 0
+    },
+    "releasing_syncs": {
+     "count": 18467,
+     "total_us": 0
+    },
+    "syncs_waited_1": {
+     "count": 18466,
+     "total_us": 0
+    },
+    "syncs_waited_2": {
+     "count": 1,
+     "total_us": 0
+    },
+    "device_write": {
+     "count": 18472,
+     "total_us": 12895
+    },
+    "device_sync": {
+     "count": 18469,
+     "total_us": 4816804
+    },
+    "device_sync_beside_data": {
+     "count": 1,
+     "total_us": 1204468
+    },
+    "data_sync": {
+     "count": 1,
+     "total_us": 720531
+    }
+   },
+   "ash": {
+    "WAITING|Commit|commit.wal_flush": 43,
+    "RUNNABLE|CPU|cpu.on_cpu": 9,
+    "WAITING|System I/O|sysio.wal_write": 21
+   },
+   "host": {
+    "loadavg": "1.54 2.77 2.87 1/1476 1269067",
+    "builds": []
+   }
+  }
+ ],
+ "rows_at_end": [
+  [
+   "20000"
+  ]
+ ],
+ "relation_stats": [
+  [
+   "h6",
+   "131102",
+   "148577",
+   "111102",
+   "259679",
+   "0"
+  ]
+ ],
+ "meta": [
+  [
+   "volume",
+   "version",
+   "44"
+  ],
+  [
+   "volume",
+   "create_time",
+   "1796409763"
+  ],
+  [
+   "volume",
+   "last_mount_time",
+   "1796409763"
+  ],
+  [
+   "volume",
+   "wal_lineage",
+   "8377514909761738451"
+  ],
+  [
+   "volume",
+   "wal_topology",
+   "single"
+  ],
+  [
+   "volume",
+   "core",
+   "0"
+  ],
+  [
+   "volume",
+   "catalog_marks_purged",
+   "0"
+  ],
+  [
+   "volume",
+   "catalog_purge_sweeps",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer",
+   "off"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_notes_busy",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_notes_full",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_managed",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_pages_committed",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_page_budget",
+   "1024"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_ticks",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_creates",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_extends",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_heals",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_drops",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_drops_restricted",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_deferred",
+   "0"
+  ],
+  [
+   "cabin_optimizer",
+   "cabin_optimizer_failures",
+   "0"
+  ],
+  [
+   "waystone",
+   "waystone_recording",
+   "on"
+  ],
+  [
+   "waystone",
+   "waystone_replay",
+   "on"
+  ],
+  [
+   "waystone",
+   "waystone_opted",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_generation",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_relations",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_posteriors",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_part_drops",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_part_busy",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_seeds",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_seed_pages",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_publishes",
+   "0"
+  ],
+  [
+   "plan_stats",
+   "plan_stats_steward_us_max",
+   "5"
+  ],
+  [
+   "plan_memo",
+   "plan_memo_hits",
+   "0"
+  ],
+  [
+   "plan_memo",
+   "plan_memo_misses",
+   "0"
+  ],
+  [
+   "join_order",
+   "join_order",
+   "fixed"
+  ],
+  [
+   "join_order",
+   "captured_plans",
+   "0"
+  ],
+  [
+   "join_order",
+   "captured_served",
+   "0"
+  ],
+  [
+   "join_order",
+   "capture_deferred",
+   "0"
+  ],
+  [
+   "join_order",
+   "capture_unkeyed",
+   "0"
+  ],
+  [
+   "join_order",
+   "capture_over_ceiling",
+   "0"
+  ],
+  [
+   "join_order",
+   "capture_declined",
+   "0"
+  ],
+  [
+   "join_order",
+   "captured_pending",
+   "0"
+  ],
+  [
+   "join_order",
+   "captured_persisted",
+   "0"
+  ],
+  [
+   "join_order",
+   "captured_loaded",
+   "0"
+  ],
+  [
+   "join_order",
+   "admin_plans",
+   "0"
+  ],
+  [
+   "join_order",
+   "admin_plans_enabled",
+   "0"
+  ],
+  [
+   "join_order",
+   "plan_served",
+   "0"
+  ],
+  [
+   "join_order",
+   "plan_declined",
+   "0"
+  ],
+  [
+   "join_order",
+   "holder_plans",
+   "0"
+  ],
+  [
+   "cabins",
+   "cabins_unbankable_views",
+   "0"
+  ],
+  [
+   "cabins",
+   "cabins_cap_refusals",
+   "0"
+  ],
+  [
+   "cabins",
+   "cabins_use_dropped",
+   "0"
+  ],
+  [
+   "map",
+   "map_regions",
+   "1"
+  ],
+  [
+   "map",
+   "map_pages_resident",
+   "1"
+  ],
+  [
+   "map",
+   "map_coverage_ids",
+   "65280"
+  ],
+  [
+   "map",
+   "headerless_pages",
+   "0"
+  ],
+  [
+   "allocation",
+   "pages_allocated",
+   "432"
+  ],
+  [
+   "allocation",
+   "pages_freed",
+   "0"
+  ],
+  [
+   "allocation",
+   "pages_reused",
+   "0"
+  ],
+  [
+   "allocation",
+   "reclaim_pending",
+   "0"
+  ],
+  [
+   "allocation",
+   "reclaim_deferred",
+   "0"
+  ],
+  [
+   "allocation",
+   "reclaim_skipped",
+   "0"
+  ],
+  [
+   "allocation",
+   "reclaim_refused",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_budget",
+   "131072"
+  ],
+  [
+   "pool",
+   "pool_resident",
+   "431"
+  ],
+  [
+   "pool",
+   "pool_slots",
+   "1024"
+  ],
+  [
+   "pool",
+   "pool_hits",
+   "3594165"
+  ],
+  [
+   "pool",
+   "pool_misses",
+   "431"
+  ],
+  [
+   "pool",
+   "pool_reclaimed_inline",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_reclaimed_background",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_batches_inline",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_batches_background",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_batches_partial",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_batch_steps",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_batch_steps_background",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_dirty_queued",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_dirty_drained",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_refused",
+   "0"
+  ],
+  [
+   "pool",
+   "pool_fetch_images",
+   "3742"
+  ],
+  [
+   "pool",
+   "pool_fetch_image_bytes",
+   "10856488"
+  ],
+  [
+   "pool",
+   "pool_would_wait",
+   "0"
+  ],
+  [
+   "disk_queue",
+   "disk_queue",
+   "thread"
+  ],
+  [
+   "disk_queue",
+   "disk_queue_submitted",
+   "0"
+  ],
+  [
+   "disk_queue",
+   "disk_queue_completed",
+   "0"
+  ],
+  [
+   "disk_queue",
+   "disk_queue_full",
+   "0"
+  ],
+  [
+   "undo",
+   "undo_pages_live",
+   "2"
+  ],
+  [
+   "undo",
+   "undo_pages_recycled",
+   "2928"
+  ],
+  [
+   "txn",
+   "read_only_begins",
+   "0"
+  ],
+  [
+   "txn",
+   "read_only_write_refusals",
+   "0"
+  ],
+  [
+   "txn",
+   "commits",
+   "259720"
+  ],
+  [
+   "txn",
+   "rollbacks",
+   "0"
+  ],
+  [
+   "txn",
+   "ceiling_rollbacks",
+   "0"
+  ],
+  [
+   "txn",
+   "close_rollbacks",
+   "0"
+  ],
+  [
+   "txn",
+   "aborts",
+   "0"
+  ],
+  [
+   "txn",
+   "wait_aborts",
+   "0"
+  ],
+  [
+   "txn",
+   "txn_windows",
+   "64"
+  ],
+  [
+   "txn",
+   "txn_window_burns",
+   "0"
+  ],
+  [
+   "txn",
+   "txn_window_burned_ids",
+   "0"
+  ],
+  [
+   "txn",
+   "txn_window_remaining",
+   "2424"
+  ],
+  [
+   "txn",
+   "inflight_high_water",
+   "1"
+  ],
+  [
+   "txn",
+   "inflight_high_water_max",
+   "1"
+  ],
+  [
+   "txn",
+   "inflight_high_water_core",
+   "0"
+  ],
+  [
+   "txn",
+   "read_horizon_lsn",
+   "111957600"
+  ],
+  [
+   "txn",
+   "read_horizon_core",
+   "0"
+  ],
+  [
+   "txn",
+   "read_horizon_age_us",
+   "18"
+  ],
+  [
+   "wal",
+   "wal_durable_lsn",
+   "111957632"
+  ],
+  [
+   "wal",
+   "wal_syncs",
+   "259879"
+  ],
+  [
+   "wal",
+   "wal_interval_syncs",
+   "12"
+  ],
+  [
+   "wal",
+   "wal_sync_failures",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_sync_segments",
+   "314560"
+  ],
+  [
+   "wal",
+   "wal_sync_synced",
+   "259871"
+  ],
+  [
+   "wal",
+   "wal_sync_calls",
+   "259880"
+  ],
+  [
+   "wal",
+   "wal_sync_tail_us",
+   "48756326"
+  ],
+  [
+   "wal",
+   "wal_sync_rest_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_first_segment",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_segments_removed",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_remove_failures",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_image_records",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_image_bytes",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_packed_image_records",
+   "3742"
+  ],
+  [
+   "wal",
+   "wal_packed_image_bytes",
+   "10856488"
+  ],
+  [
+   "wal",
+   "wal_split_records",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_split_bytes",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_packed_split_records",
+   "6156"
+  ],
+  [
+   "wal",
+   "wal_packed_split_bytes",
+   "14983304"
+  ],
+  [
+   "wal",
+   "wal_row_records",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_row_bytes",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_packed_row_records",
+   "832896"
+  ],
+  [
+   "wal",
+   "wal_packed_row_bytes",
+   "51178272"
+  ],
+  [
+   "wal",
+   "wal_group_commits",
+   "259720"
+  ],
+  [
+   "wal",
+   "wal_group_batches",
+   "259720"
+  ],
+  [
+   "wal",
+   "wal_mean_group_batch",
+   "1.000"
+  ],
+  [
+   "wal",
+   "wal_group_batch_max",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_group_batch_min",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_ring_full",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_ring_full_refusals",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_append_lsn",
+   "111957672"
+  ],
+  [
+   "wal",
+   "wal_span_notes_dropped",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_rolls",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_roll_hold_us",
+   "477"
+  ],
+  [
+   "wal",
+   "wal_roll_hold_max_us",
+   "477"
+  ],
+  [
+   "wal",
+   "wal_roll_seal_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_flush_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_gate_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_us",
+   "110"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_tail_us",
+   "110"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_rest_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_segments",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_roll_sync_segments_max",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_roll_create_us",
+   "364"
+  ],
+  [
+   "wal",
+   "wal_roll_body_wait_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_body_us",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_header_us",
+   "107"
+  ],
+  [
+   "wal",
+   "wal_roll_rename_us",
+   "17"
+  ],
+  [
+   "wal",
+   "wal_roll_dirsync_us",
+   "236"
+  ],
+  [
+   "wal",
+   "wal_roll_body_hit",
+   "1"
+  ],
+  [
+   "wal",
+   "wal_roll_body_waited",
+   "0"
+  ],
+  [
+   "wal",
+   "wal_roll_body_inline",
+   "0"
+  ],
+  [
+   "commit_wait",
+   "cwf_commits",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w1_drain_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w1_drain_us",
+   "18116"
+  ],
+  [
+   "commit_wait",
+   "cwf_w1_drain_max_us",
+   "40"
+  ],
+  [
+   "commit_wait",
+   "cwf_w2_flush_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w2_flush_us",
+   "222807"
+  ],
+  [
+   "commit_wait",
+   "cwf_w2_flush_max_us",
+   "16"
+  ],
+  [
+   "commit_wait",
+   "cwf_w3_sync_wait_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w3_sync_wait_us",
+   "3413121"
+  ],
+  [
+   "commit_wait",
+   "cwf_w3_sync_wait_max_us",
+   "809379"
+  ],
+  [
+   "commit_wait",
+   "cwf_w4_sync_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w4_sync_us",
+   "45496283"
+  ],
+  [
+   "commit_wait",
+   "cwf_w4_sync_max_us",
+   "1204467"
+  ],
+  [
+   "commit_wait",
+   "cwf_w5_resume_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_w5_resume_us",
+   "449756"
+  ],
+  [
+   "commit_wait",
+   "cwf_w5_resume_max_us",
+   "1462"
+  ],
+  [
+   "commit_wait",
+   "cwf_flush_write_n",
+   "259720"
+  ],
+  [
+   "commit_wait",
+   "cwf_flush_write_us",
+   "216102"
+  ],
+  [
+   "commit_wait",
+   "cwf_flush_write_max_us",
+   "16"
+  ],
+  [
+   "commit_wait",
+   "cwf_unattributed",
+   "0"
+  ],
+  [
+   "commit_wait",
+   "cwf_unattributed_us",
+   "0"
+  ],
+  [
+   "commit_wait",
+   "cwf_written_before_drain",
+   "7"
+  ],
+  [
+   "commit_wait",
+   "cwf_roll_overlapped",
+   "0"
+  ],
+  [
+   "commit_wait",
+   "cwf_roll_overlapped_us",
+   "0"
+  ],
+  [
+   "commit_wait",
+   "cwf_releasing_syncs",
+   "259720"
+  ],
+  [
+   "sched",
+   "sched_wall_us",
+   "62022836"
+  ],
+  [
+   "sched",
+   "sched_iterations",
+   "916379"
+  ],
+  [
+   "sched",
+   "sched_idle_blocks",
+   "640148"
+  ],
+  [
+   "sched",
+   "sched_parked_idle_blocks",
+   "46873"
+  ],
+  [
+   "sched",
+   "sched_idle_block_us",
+   "27995315"
+  ],
+  [
+   "sched",
+   "sched_wakes_sent",
+   "33103"
+  ],
+  [
+   "sched",
+   "sched_wakes_received",
+   "33103"
+  ],
+  [
+   "sched",
+   "sched_foreground_polled_us",
+   "3300998"
+  ],
+  [
+   "sched",
+   "sched_foreground_polls",
+   "913361"
+  ],
+  [
+   "sched",
+   "sched_foreground_consumed_us",
+   "800984"
+  ],
+  [
+   "sched",
+   "sched_foreground_longest_poll_us",
+   "1062"
+  ],
+  [
+   "sched",
+   "sched_foreground_polls_over_10ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_foreground_polls_over_100ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_polled_us",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_polls",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_consumed_us",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_longest_poll_us",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_polls_over_10ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_maintenance_polls_over_100ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_system_polled_us",
+   "12476"
+  ],
+  [
+   "sched",
+   "sched_system_polls",
+   "13299"
+  ],
+  [
+   "sched",
+   "sched_system_consumed_us",
+   "3184"
+  ],
+  [
+   "sched",
+   "sched_system_longest_poll_us",
+   "278"
+  ],
+  [
+   "sched",
+   "sched_system_polls_over_10ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_system_polls_over_100ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_hold_in_run_longest_us",
+   "512"
+  ],
+  [
+   "sched",
+   "sched_hold_in_run_over_10ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_hold_in_run_over_100ms",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_hold_in_run_over_1s",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_hold_out_run_longest_us",
+   "295775"
+  ],
+  [
+   "sched",
+   "sched_hold_out_run_over_10ms",
+   "13"
+  ],
+  [
+   "sched",
+   "sched_hold_out_run_over_100ms",
+   "3"
+  ],
+  [
+   "sched",
+   "sched_hold_out_run_over_1s",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_longest_unpolled_us",
+   "295767"
+  ],
+  [
+   "sched",
+   "sched_unpolled_over_100ms",
+   "3"
+  ],
+  [
+   "sched",
+   "sched_rq_submitted_count",
+   "593102"
+  ],
+  [
+   "sched",
+   "sched_rq_submitted_us",
+   "49226"
+  ],
+  [
+   "sched",
+   "sched_rq_yielded_count",
+   "100"
+  ],
+  [
+   "sched",
+   "sched_rq_yielded_us",
+   "2336"
+  ],
+  [
+   "sched",
+   "sched_rq_resumed_count",
+   "259872"
+  ],
+  [
+   "sched",
+   "sched_rq_resumed_us",
+   "13900"
+  ],
+  [
+   "sched",
+   "sched_coro_frame_recycled",
+   "593371"
+  ],
+  [
+   "sched",
+   "sched_coro_frame_global_allocs",
+   "12"
+  ],
+  [
+   "sched",
+   "sched_coro_frame_foreign_frees",
+   "0"
+  ],
+  [
+   "sched",
+   "sched_coro_frame_cached_bytes",
+   "5648"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_runs",
+   "11"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_start_refused",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_completed",
+   "1"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_wall_us",
+   "4355"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_step_max_us",
+   "94"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_step_page_write_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_steps",
+   "7"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_pages",
+   "404"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_dirty_at_start",
+   "404"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_gate_parks",
+   "1"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_end_parks",
+   "1"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_start_sum_us",
+   "56"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_start_max_us",
+   "52"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_log_gate_batch_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_log_gate_batch_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_log_gate_run_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_log_gate_run_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_page_write_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_page_write_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_map_write_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_map_write_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_claim_wait_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_claim_wait_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_data_sync_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_data_sync_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_end_wait_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_end_wait_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_publish_writeback_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_publish_writeback_max_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_publish_sync_sum_us",
+   "0"
+  ],
+  [
+   "checkpoint",
+   "checkpoint_last_publish_sync_max_us",
+   "0"
+  ],
+  [
+   "connections",
+   "max_connections",
+   "0"
+  ],
+  [
+   "connections",
+   "reserved_admin_connections",
+   "0"
+  ],
+  [
+   "connections",
+   "connection_sessions",
+   "1"
+  ],
+  [
+   "connections",
+   "connection_refusals",
+   "0"
+  ],
+  [
+   "connections",
+   "idle_session_closes",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_records",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_committed",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_rolled_back",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_compensations",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_redo_applied",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_pages_healed",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_torn_tail",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_analysis_us",
+   "21312"
+  ],
+  [
+   "recovery",
+   "recovery_redo_us",
+   "2"
+  ],
+  [
+   "recovery",
+   "recovery_high_water_us",
+   "1"
+  ],
+  [
+   "recovery",
+   "recovery_undo_us",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_checkpoint_us",
+   "1563"
+  ],
+  [
+   "recovery",
+   "recovery_relations_checked",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_relations_missing_pages",
+   "0"
+  ],
+  [
+   "recovery",
+   "catalog_recovered",
+   "1"
+  ],
+  [
+   "recovery",
+   "catalog_marks_finalized",
+   "0"
+  ],
+  [
+   "recovery",
+   "ddl_transactional",
+   "create-table,drop-table,create-index,drop-index"
+  ],
+  [
+   "recovery",
+   "ddl_durable",
+   "1"
+  ],
+  [
+   "recovery",
+   "recovery_assertions_enforcing",
+   "0"
+  ],
+  [
+   "recovery",
+   "recovery_assertions_unrecovered",
+   "0"
+  ],
+  [
+   "backup",
+   "backup_state",
+   "idle"
+  ],
+  [
+   "backup",
+   "backup_log_bytes_copied",
+   "0"
+  ],
+  [
+   "backup",
+   "backup_fence_writes_waited",
+   "0"
+  ],
+  [
+   "backup",
+   "backup_pages_verified",
+   "0"
+  ],
+  [
+   "backup",
+   "backups_completed",
+   "0"
+  ],
+  [
+   "backup",
+   "backups_failed",
+   "0"
+  ],
+  [
+   "lock_waits",
+   "lock_waits_recorded",
+   "0"
+  ],
+  [
+   "lock_waits",
+   "lock_waits_overwritten",
+   "0"
+  ],
+  [
+   "lock_waits",
+   "lock_waits_dropped",
+   "0"
+  ],
+  [
+   "lock_waits",
+   "lock_waits_busy",
+   "0"
+  ],
+  [
+   "statement_stats",
+   "statement_stats_dropped",
+   "0"
+  ],
+  [
+   "statement_stats",
+   "statement_stats_busy",
+   "0"
+  ],
+  [
+   "relation_stats",
+   "relation_stats_dropped",
+   "0"
+  ],
+  [
+   "retire",
+   "retire_notes",
+   "259679"
+  ],
+  [
+   "retire",
+   "retire_notes_dropped",
+   "0"
+  ],
+  [
+   "retire",
+   "retire_notes_pending",
+   "0"
+  ],
+  [
+   "index_stats",
+   "index_stats_dropped",
+   "0"
+  ],
+  [
+   "access_stats",
+   "access_stats_dropped",
+   "0"
+  ],
+  [
+   "access_stats",
+   "access_stats_shapes_per_core",
+   "4096"
+  ],
+  [
+   "leaf_stats",
+   "leaf_stats_dropped",
+   "0"
+  ],
+  [
+   "checkpoints",
+   "checkpoints_recorded",
+   "11"
+  ],
+  [
+   "checkpoints",
+   "checkpoints_overwritten",
+   "0"
+  ],
+  [
+   "checkpoints",
+   "checkpoints_dropped",
+   "0"
+  ],
+  [
+   "checkpoints",
+   "checkpoints_busy",
+   "0"
+  ],
+  [
+   "ash",
+   "ash_recorded",
+   "663"
+  ],
+  [
+   "ash",
+   "ash_dropped",
+   "0"
+  ],
+  [
+   "ash",
+   "ash_busy",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_other_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_other_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_free_map_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_free_map_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_free_map_flush_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_free_map_flush_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_window_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_window_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_lock_partition_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_lock_partition_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_lock_wait_for_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_lock_wait_for_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_stream_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_stream_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_sync_gate_waits",
+   "15"
+  ],
+  [
+   "contention",
+   "contention_wal_sync_gate_wait_us",
+   "3604"
+  ],
+  [
+   "contention",
+   "contention_assertion_dir_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_assertion_dir_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_optimizer_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_optimizer_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_superblock_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_superblock_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_cabin_partition_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_cabin_partition_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_handoff_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_handoff_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_stats_ring_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_stats_ring_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_plan_table_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_plan_table_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_page_latch_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_page_latch_spin_turns",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_syncs_inline",
+   "226639"
+  ],
+  [
+   "contention",
+   "contention_syncs_writer",
+   "33240"
+  ],
+  [
+   "contention",
+   "contention_drain_passes_pending",
+   "367195"
+  ],
+  [
+   "contention",
+   "contention_ceiling_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_ceiling_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_carves",
+   "5"
+  ],
+  [
+   "contention",
+   "contention_checkpoint_runs",
+   "11"
+  ],
+  [
+   "contention",
+   "contention_refused_btree_descend",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_btree_parent",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_btree_secure",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_btree_lookup",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_index_descend",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_index_parent",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_index_secure",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_structural_reruns",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_catalog_memo_drops",
+   "1"
+  ],
+  [
+   "contention",
+   "contention_word_moves_root",
+   "1"
+  ],
+  [
+   "contention",
+   "contention_word_moves_cabin",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_word_moves_schema",
+   "6"
+  ],
+  [
+   "contention",
+   "contention_word_moves_resolve",
+   "2"
+  ],
+  [
+   "contention",
+   "contention_inflight_asks",
+   "265704"
+  ],
+  [
+   "contention",
+   "contention_inflight_misses",
+   "259679"
+  ],
+  [
+   "contention",
+   "contention_inflight_miss_ids_read",
+   "132631"
+  ],
+  [
+   "contention",
+   "contention_checkpoint_pages_written",
+   "4139"
+  ],
+  [
+   "contention",
+   "contention_data_syncs",
+   "76"
+  ],
+  [
+   "contention",
+   "contention_fence_walks",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_drain_latch_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_roll_blocked_waits",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_roll_blocked_wait_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_visibility_window_lookups",
+   "130428"
+  ],
+  [
+   "contention",
+   "contention_miss_reruns",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_descent_hops",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walks",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walk_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walks_over_100us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walks_over_1ms",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walks_over_10ms",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_refused_btree_descend_stale_root",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_claim_first_reruns",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_flush_wait_outs",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_wal_flush_wait_out_us",
+   "0"
+  ],
+  [
+   "contention",
+   "contention_carve_longest_us",
+   "101"
+  ],
+  [
+   "contention",
+   "contention_checkpoint_longest_us",
+   "2976031"
+  ],
+  [
+   "contention",
+   "contention_frame_table_walk_longest_us",
+   "0"
+  ]
+ ]
+}

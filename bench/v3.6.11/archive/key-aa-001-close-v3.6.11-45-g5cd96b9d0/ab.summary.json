@@ -1,0 +1,4532 @@
+{
+ "reps": {
+  "A1": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-124831-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-124831-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 86850.0,
+   "tpm": 192319.14285714287,
+   "commits": 673117,
+   "tps": 3205.3,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 22
+   },
+   "tx": {
+    "new_order": {
+     "commits": 303975,
+     "p50_ms": 2.677,
+     "p90_ms": 10.934,
+     "p95_ms": 13.125,
+     "p99_ms": 22.488,
+     "p999_ms": 175.763,
+     "max_ms": 683.159,
+     "mean_ms": 4.730184607286784
+    },
+    "payment": {
+     "commits": 290350,
+     "p50_ms": 3.491,
+     "p90_ms": 13.257,
+     "p95_ms": 16.349,
+     "p99_ms": 26.87,
+     "p999_ms": 365.454,
+     "max_ms": 683.263,
+     "mean_ms": 6.267756907180988
+    },
+    "order_status": {
+     "commits": 27059,
+     "p50_ms": 0.5,
+     "p90_ms": 2.542,
+     "p95_ms": 4.868,
+     "p99_ms": 15.492,
+     "p999_ms": 64.545,
+     "max_ms": 679.535,
+     "mean_ms": 1.6106714586644
+    },
+    "delivery": {
+     "commits": 24621,
+     "p50_ms": 2636.391,
+     "p90_ms": 17533.989,
+     "p95_ms": 20267.24,
+     "p99_ms": 25618.921,
+     "p999_ms": 26115.317,
+     "max_ms": 26218.902,
+     "mean_ms": 5869.438249746151
+    },
+    "stock_level": {
+     "commits": 27112,
+     "p50_ms": 1.444,
+     "p90_ms": 2.858,
+     "p95_ms": 3.899,
+     "p99_ms": 13.385,
+     "p999_ms": 65.843,
+     "max_ms": 680.765,
+     "mean_ms": 2.1403242475656534
+    }
+   },
+   "delivery": {
+    "queued": 27378,
+    "completed": 24621,
+    "ratio": 0.899,
+    "queue_end": 2753,
+    "lost_race_a_delivery": 2.2,
+    "districts_skipped": 2963,
+    "per_30s": [
+     127.5,
+     144.7,
+     124.1,
+     128.0,
+     105.0,
+     97.4,
+     94.0
+    ],
+    "queue_per_30s": [
+     0,
+     165,
+     514,
+     236,
+     1194,
+     2307,
+     2753
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.232,
+    0.315,
+    0.387,
+    0.441,
+    0.586,
+    0.677,
+    0.688
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.054,
+    "foreign_write_mib": 21.4,
+    "top_cpu": [
+     "claude (4 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "claude (14 MiB)",
+     "kds_server (8 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.23,
+    1.2,
+    2.44
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 243747,
+    "purged": 0,
+    "delete_marked_start": 67213,
+    "delete_marked_end": 310960,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 922,
+    "leaves_end": 4365,
+    "lock_waits": 53723,
+    "lock_wait_s": 382.4
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2595.7,
+    "Idle": 2491.7,
+    "Application": 1984.3,
+    "CPU": 980.6,
+    "Scheduler": 151.9,
+    "System I/O": 49.9,
+    "User I/O": 2.1
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 632406,
+     "total_s": 1747.19,
+     "us_a_txn": 2595.7
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4788,
+     "total_s": 1677.2,
+     "us_a_txn": 2491.7
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1625998,
+     "total_s": 1335.65,
+     "us_a_txn": 1984.3
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 660.08,
+     "us_a_txn": 980.6
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8760412,
+     "total_s": 102.24,
+     "us_a_txn": 151.9
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2842,
+     "total_s": 22.63,
+     "us_a_txn": 33.6
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 13101,
+     "total_s": 10.84,
+     "us_a_txn": 16.1
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 6366,
+     "total_s": 1.32,
+     "us_a_txn": 2.0
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 153,
+     "total_s": 0.11,
+     "us_a_txn": 0.2
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1606,
+     "total_s": 0.1,
+     "us_a_txn": 0.2
+    }
+   ],
+   "server_cpu_us_a_txn": 819.7,
+   "server_cpu_cores": 2.63,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 544352.0,
+    "writes": 1642649,
+    "ms_a_write": 3.099,
+    "write_gib": 21.74
+   },
+   "retire_meta": {}
+  },
+  "B1": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-125445-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-125445-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 90799.71428571429,
+   "tpm": 201769.7142857143,
+   "commits": 706194,
+   "tps": 3362.8,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 25
+   },
+   "tx": {
+    "new_order": {
+     "commits": 317799,
+     "p50_ms": 2.47,
+     "p90_ms": 10.42,
+     "p95_ms": 12.922,
+     "p99_ms": 22.503,
+     "p999_ms": 345.233,
+     "max_ms": 629.844,
+     "mean_ms": 4.610950150881532
+    },
+    "payment": {
+     "commits": 303651,
+     "p50_ms": 3.276,
+     "p90_ms": 12.867,
+     "p95_ms": 16.015,
+     "p99_ms": 25.413,
+     "p999_ms": 347.471,
+     "max_ms": 629.82,
+     "mean_ms": 5.894301148357818
+    },
+    "order_status": {
+     "commits": 28216,
+     "p50_ms": 0.465,
+     "p90_ms": 2.325,
+     "p95_ms": 4.47,
+     "p99_ms": 16.976,
+     "p999_ms": 114.897,
+     "max_ms": 508.11,
+     "mean_ms": 1.688475793875815
+    },
+    "delivery": {
+     "commits": 28200,
+     "p50_ms": 618.452,
+     "p90_ms": 2684.536,
+     "p95_ms": 3221.571,
+     "p99_ms": 4833.445,
+     "p999_ms": 5180.13,
+     "max_ms": 5254.711,
+     "mean_ms": 1020.1263469148936
+    },
+    "stock_level": {
+     "commits": 28328,
+     "p50_ms": 1.287,
+     "p90_ms": 2.575,
+     "p95_ms": 3.494,
+     "p99_ms": 12.679,
+     "p999_ms": 67.992,
+     "max_ms": 508.03,
+     "mean_ms": 2.0003914854560856
+    }
+   },
+   "delivery": {
+    "queued": 28611,
+    "completed": 28200,
+    "ratio": 0.986,
+    "queue_end": 407,
+    "lost_race_a_delivery": 2.04,
+    "districts_skipped": 2863,
+    "per_30s": [
+     156.7,
+     140.2,
+     133.0,
+     133.6,
+     130.2,
+     137.0,
+     109.3
+    ],
+    "queue_per_30s": [
+     0,
+     0,
+     323,
+     242,
+     95,
+     87,
+     407
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.143,
+    0.194,
+    0.25,
+    0.273,
+    0.35,
+    0.352,
+    0.455
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.8,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.74,
+    2.12,
+    2.59
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 279182,
+    "purged": 279260,
+    "delete_marked_start": 81,
+    "delete_marked_end": 3,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 474,
+    "leaves_end": 2369,
+    "lock_waits": 57286,
+    "lock_wait_s": 329.9
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2556.9,
+    "Idle": 2377.2,
+    "Application": 1780.5,
+    "CPU": 886.4,
+    "Scheduler": 111.9,
+    "System I/O": 46.9,
+    "User I/O": 1.7
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 664406,
+     "total_s": 1805.65,
+     "us_a_txn": 2556.9
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4618,
+     "total_s": 1678.78,
+     "us_a_txn": 2377.2
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1730718,
+     "total_s": 1257.4,
+     "us_a_txn": 1780.5
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 625.98,
+     "us_a_txn": 886.4
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8924914,
+     "total_s": 79.05,
+     "us_a_txn": 111.9
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 3035,
+     "total_s": 21.32,
+     "us_a_txn": 30.2
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 13282,
+     "total_s": 11.66,
+     "us_a_txn": 16.5
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 8511,
+     "total_s": 1.12,
+     "us_a_txn": 1.6
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 164,
+     "total_s": 0.15,
+     "us_a_txn": 0.2
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1746,
+     "total_s": 0.09,
+     "us_a_txn": 0.1
+    }
+   ],
+   "server_cpu_us_a_txn": 747.3,
+   "server_cpu_cores": 2.51,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 559116.0,
+    "writes": 1670529,
+    "ms_a_write": 3.241,
+    "write_gib": 22.42
+   },
+   "retire_meta": {
+    "retire_notes": "340924",
+    "retire_notes_dropped": "0",
+    "retire_notes_pending": "131"
+   }
+  },
+  "A2": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-130045-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-130045-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 84248.57142857143,
+   "tpm": 186570.0,
+   "commits": 652995,
+   "tps": 3109.5,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 11
+   },
+   "tx": {
+    "new_order": {
+     "commits": 294870,
+     "p50_ms": 2.747,
+     "p90_ms": 11.068,
+     "p95_ms": 13.229,
+     "p99_ms": 23.255,
+     "p999_ms": 314.37,
+     "max_ms": 604.32,
+     "mean_ms": 4.905316217316106
+    },
+    "payment": {
+     "commits": 281523,
+     "p50_ms": 3.614,
+     "p90_ms": 13.488,
+     "p95_ms": 16.667,
+     "p99_ms": 28.539,
+     "p999_ms": 360.605,
+     "max_ms": 604.356,
+     "mean_ms": 6.431441644199586
+    },
+    "order_status": {
+     "commits": 26226,
+     "p50_ms": 0.506,
+     "p90_ms": 2.537,
+     "p95_ms": 4.762,
+     "p99_ms": 17.318,
+     "p999_ms": 81.495,
+     "max_ms": 501.025,
+     "mean_ms": 1.705174940898345
+    },
+    "delivery": {
+     "commits": 24018,
+     "p50_ms": 2962.114,
+     "p90_ms": 14040.979,
+     "p95_ms": 16975.937,
+     "p99_ms": 19401.458,
+     "p999_ms": 20976.304,
+     "max_ms": 21182.762,
+     "mean_ms": 5165.261332334083
+    },
+    "stock_level": {
+     "commits": 26358,
+     "p50_ms": 1.514,
+     "p90_ms": 2.933,
+     "p95_ms": 4.001,
+     "p99_ms": 13.73,
+     "p999_ms": 55.205,
+     "max_ms": 381.737,
+     "mean_ms": 2.1919293573108733
+    }
+   },
+   "delivery": {
+    "queued": 26636,
+    "completed": 24018,
+    "ratio": 0.902,
+    "queue_end": 2614,
+    "lost_race_a_delivery": 2.16,
+    "districts_skipped": 2731,
+    "per_30s": [
+     121.8,
+     134.0,
+     114.5,
+     125.8,
+     115.3,
+     97.3,
+     92.0
+    ],
+    "queue_per_30s": [
+     157,
+     0,
+     472,
+     539,
+     742,
+     1540,
+     2614
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.227,
+    0.318,
+    0.41,
+    0.43,
+    0.524,
+    0.652,
+    0.721
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.049,
+    "foreign_write_mib": 3.4,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.93,
+    2.32,
+    2.63
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 239603,
+    "purged": 0,
+    "delete_marked_start": 60844,
+    "delete_marked_end": 300447,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 863,
+    "leaves_end": 4203,
+    "lock_waits": 51906,
+    "lock_wait_s": 376.7
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2675.1,
+    "Idle": 2575.6,
+    "Application": 2051.0,
+    "CPU": 1017.5,
+    "Scheduler": 146.2,
+    "System I/O": 50.4,
+    "User I/O": 3.3
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 613186,
+     "total_s": 1746.85,
+     "us_a_txn": 2675.1
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4882,
+     "total_s": 1681.82,
+     "us_a_txn": 2575.6
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1602272,
+     "total_s": 1339.28,
+     "us_a_txn": 2051.0
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 664.44,
+     "us_a_txn": 1017.5
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8489773,
+     "total_s": 95.49,
+     "us_a_txn": 146.2
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2874,
+     "total_s": 21.64,
+     "us_a_txn": 33.1
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 12698,
+     "total_s": 11.18,
+     "us_a_txn": 17.1
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 8381,
+     "total_s": 1.89,
+     "us_a_txn": 2.9
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1886,
+     "total_s": 0.3,
+     "us_a_txn": 0.5
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 138,
+     "total_s": 0.1,
+     "us_a_txn": 0.2
+    }
+   ],
+   "server_cpu_us_a_txn": 842.6,
+   "server_cpu_cores": 2.62,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 534889.0,
+    "writes": 1608887,
+    "ms_a_write": 3.231,
+    "write_gib": 21.22
+   },
+   "retire_meta": {},
+   "ash": {
+    "samples_read": 47310,
+    "samples_in_window": 39372,
+    "window": "the driver's window, on the monotonic clock",
+    "last_sample_after_window_end_s": 3.92,
+    "interval_ms": 100,
+    "long_wait_share_of_session_samples_pct": {
+     "commit.wal_flush>=10ms": 18.24,
+     "commit.wal_flush>=20ms": 13.99,
+     "app.lock_wait>=10ms": 1.75,
+     "app.lock_wait>=20ms": 0.28
+    },
+    "commit_10ms_samples_by_core": [
+     880,
+     899,
+     831,
+     881,
+     927,
+     917,
+     908,
+     819
+    ],
+    "late": 17,
+    "span_s_in_ring": 258.9,
+    "share_by_class": {
+     "Commit": 52.4,
+     "Application": 35.8,
+     "CPU": 10.9,
+     "System I/O": 0.8,
+     "User I/O": 0.0
+    },
+    "top_events": [
+     {
+      "class": "Commit",
+      "event": "commit.wal_flush",
+      "state": "WAITING",
+      "samples": 20623,
+      "share_pct": 52.4
+     },
+     {
+      "class": "Application",
+      "event": "app.lock_wait",
+      "state": "WAITING",
+      "samples": 14104,
+      "share_pct": 35.8
+     },
+     {
+      "class": "CPU",
+      "event": "cpu.on_cpu",
+      "state": "RUNNABLE",
+      "samples": 4305,
+      "share_pct": 10.9
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_write",
+      "state": "WAITING",
+      "samples": 196,
+      "share_pct": 0.5
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.checkpoint",
+      "state": "WAITING",
+      "samples": 134,
+      "share_pct": 0.3
+     },
+     {
+      "class": "User I/O",
+      "event": "io.page_read",
+      "state": "WAITING",
+      "samples": 9,
+      "share_pct": 0.0
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_roll",
+      "state": "WAITING",
+      "samples": 1,
+      "share_pct": 0.0
+     }
+    ],
+    "by_core_top_class": {
+     "0": {
+      "Commit": 54.9,
+      "Application": 34.0,
+      "CPU": 10.2
+     },
+     "1": {
+      "Commit": 51.8,
+      "Application": 35.8,
+      "CPU": 11.8
+     },
+     "2": {
+      "Commit": 50.3,
+      "Application": 37.2,
+      "CPU": 11.2
+     },
+     "3": {
+      "Commit": 52.4,
+      "Application": 35.5,
+      "CPU": 11.1
+     },
+     "4": {
+      "Commit": 53.8,
+      "Application": 34.9,
+      "CPU": 10.4
+     },
+     "5": {
+      "Commit": 52.7,
+      "Application": 35.5,
+      "CPU": 10.9
+     },
+     "6": {
+      "Commit": 53.3,
+      "Application": 36.3,
+      "CPU": 9.7
+     },
+     "7": {
+      "Commit": 49.9,
+      "Application": 37.3,
+      "CPU": 12.0
+     }
+    },
+    "by_session_kind": {
+     "session": 38707,
+     "background": 665
+    },
+    "ash_busy": [
+     [
+      "ash",
+      "ash_recorded",
+      "47312"
+     ],
+     [
+      "ash",
+      "ash_dropped",
+      "0"
+     ],
+     [
+      "ash",
+      "ash_busy",
+      "0"
+     ]
+    ]
+   }
+  },
+  "B2": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-130643-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-130643-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 83326.85714285714,
+   "tpm": 185263.14285714287,
+   "commits": 648421,
+   "tps": 3087.7,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 24
+   },
+   "tx": {
+    "new_order": {
+     "commits": 291644,
+     "p50_ms": 2.734,
+     "p90_ms": 11.361,
+     "p95_ms": 13.546,
+     "p99_ms": 25.182,
+     "p999_ms": 350.845,
+     "max_ms": 723.083,
+     "mean_ms": 5.063730932232448
+    },
+    "payment": {
+     "commits": 278582,
+     "p50_ms": 3.495,
+     "p90_ms": 13.581,
+     "p95_ms": 16.676,
+     "p99_ms": 30.864,
+     "p999_ms": 360.915,
+     "max_ms": 723.081,
+     "mean_ms": 6.385992016713212
+    },
+    "order_status": {
+     "commits": 25933,
+     "p50_ms": 0.5,
+     "p90_ms": 2.564,
+     "p95_ms": 5.43,
+     "p99_ms": 16.388,
+     "p999_ms": 92.313,
+     "max_ms": 533.938,
+     "mean_ms": 1.7690201287934293
+    },
+    "delivery": {
+     "commits": 26215,
+     "p50_ms": 516.754,
+     "p90_ms": 2761.263,
+     "p95_ms": 4320.693,
+     "p99_ms": 5041.198,
+     "p999_ms": 5217.828,
+     "max_ms": 5263.57,
+     "mean_ms": 1003.6082150677094
+    },
+    "stock_level": {
+     "commits": 26047,
+     "p50_ms": 1.441,
+     "p90_ms": 2.892,
+     "p95_ms": 4.079,
+     "p99_ms": 13.912,
+     "p999_ms": 75.408,
+     "max_ms": 538.178,
+     "mean_ms": 2.2206156179214496
+    }
+   },
+   "delivery": {
+    "queued": 26399,
+    "completed": 26215,
+    "ratio": 0.993,
+    "queue_end": 180,
+    "lost_race_a_delivery": 1.95,
+    "districts_skipped": 2538,
+    "per_30s": [
+     123.3,
+     136.3,
+     139.3,
+     120.1,
+     124.0,
+     113.9,
+     117.0
+    ],
+    "queue_per_30s": [
+     32,
+     0,
+     0,
+     487,
+     0,
+     153,
+     180
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.153,
+    0.196,
+    0.241,
+    0.304,
+    0.346,
+    0.333,
+    0.408
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.9,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (2 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.94,
+    2.32,
+    2.63
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 260106,
+    "purged": 260145,
+    "delete_marked_start": 46,
+    "delete_marked_end": 7,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 459,
+    "leaves_end": 2198,
+    "lock_waits": 51118,
+    "lock_wait_s": 308.0
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2833.8,
+    "Idle": 2592.0,
+    "Application": 1847.3,
+    "CPU": 946.9,
+    "Scheduler": 121.7,
+    "System I/O": 59.3,
+    "User I/O": 2.0
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 609721,
+     "total_s": 1837.46,
+     "us_a_txn": 2833.8
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4752,
+     "total_s": 1680.72,
+     "us_a_txn": 2592.0
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1544485,
+     "total_s": 1197.8,
+     "us_a_txn": 1847.3
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 614.01,
+     "us_a_txn": 946.9
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8176236,
+     "total_s": 78.91,
+     "us_a_txn": 121.7
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2982,
+     "total_s": 26.26,
+     "us_a_txn": 40.5
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 12832,
+     "total_s": 12.1,
+     "us_a_txn": 18.7
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 8723,
+     "total_s": 1.18,
+     "us_a_txn": 1.8
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1098,
+     "total_s": 0.09,
+     "us_a_txn": 0.1
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 140,
+     "total_s": 0.09,
+     "us_a_txn": 0.1
+    }
+   ],
+   "server_cpu_us_a_txn": 776.8,
+   "server_cpu_cores": 2.4,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 505646.0,
+    "writes": 1557828,
+    "ms_a_write": 3.449,
+    "write_gib": 21.17
+   },
+   "retire_meta": {
+    "retire_notes": "318589",
+    "retire_notes_dropped": "0",
+    "retire_notes_pending": "170"
+   },
+   "ash": {
+    "samples_read": 46007,
+    "samples_in_window": 38083,
+    "window": "the driver's window, on the monotonic clock",
+    "last_sample_after_window_end_s": 3.93,
+    "interval_ms": 100,
+    "long_wait_share_of_session_samples_pct": {
+     "commit.wal_flush>=10ms": 19.96,
+     "commit.wal_flush>=20ms": 15.35,
+     "app.lock_wait>=10ms": 1.07,
+     "app.lock_wait>=20ms": 0.14
+    },
+    "commit_10ms_samples_by_core": [
+     890,
+     987,
+     981,
+     961,
+     856,
+     943,
+     867,
+     976
+    ],
+    "late": 0,
+    "span_s_in_ring": 258.9,
+    "share_by_class": {
+     "Commit": 55.3,
+     "Application": 33.2,
+     "CPU": 10.5,
+     "System I/O": 1.0
+    },
+    "top_events": [
+     {
+      "class": "Commit",
+      "event": "commit.wal_flush",
+      "state": "WAITING",
+      "samples": 21075,
+      "share_pct": 55.3
+     },
+     {
+      "class": "Application",
+      "event": "app.lock_wait",
+      "state": "WAITING",
+      "samples": 12633,
+      "share_pct": 33.2
+     },
+     {
+      "class": "CPU",
+      "event": "cpu.on_cpu",
+      "state": "RUNNABLE",
+      "samples": 3990,
+      "share_pct": 10.5
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_write",
+      "state": "WAITING",
+      "samples": 254,
+      "share_pct": 0.7
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.checkpoint",
+      "state": "WAITING",
+      "samples": 131,
+      "share_pct": 0.3
+     }
+    ],
+    "by_core_top_class": {
+     "0": {
+      "Commit": 54.7,
+      "Application": 33.3,
+      "CPU": 10.8
+     },
+     "1": {
+      "Commit": 56.8,
+      "Application": 31.5,
+      "CPU": 10.6
+     },
+     "2": {
+      "Commit": 56.4,
+      "Application": 32.0,
+      "CPU": 10.3
+     },
+     "3": {
+      "Commit": 57.5,
+      "Application": 31.2,
+      "CPU": 10.4
+     },
+     "4": {
+      "Commit": 54.4,
+      "Application": 34.3,
+      "CPU": 10.4
+     },
+     "5": {
+      "Commit": 53.8,
+      "Application": 34.8,
+      "CPU": 10.3
+     },
+     "6": {
+      "Commit": 52.4,
+      "Application": 35.1,
+      "CPU": 11.4
+     },
+     "7": {
+      "Commit": 56.6,
+      "Application": 33.3,
+      "CPU": 9.7
+     }
+    },
+    "by_session_kind": {
+     "session": 37374,
+     "background": 709
+    },
+    "ash_busy": [
+     [
+      "ash",
+      "ash_recorded",
+      "46009"
+     ],
+     [
+      "ash",
+      "ash_dropped",
+      "0"
+     ],
+     [
+      "ash",
+      "ash_busy",
+      "0"
+     ]
+    ]
+   }
+  },
+  "B3": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-131718-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-131718-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 87324.0,
+   "tpm": 194156.2857142857,
+   "commits": 679547,
+   "tps": 3235.9,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 25
+   },
+   "tx": {
+    "new_order": {
+     "commits": 305634,
+     "p50_ms": 2.598,
+     "p90_ms": 11.165,
+     "p95_ms": 13.027,
+     "p99_ms": 25.0,
+     "p999_ms": 320.136,
+     "max_ms": 699.254,
+     "mean_ms": 4.846989333647434
+    },
+    "payment": {
+     "commits": 291931,
+     "p50_ms": 3.372,
+     "p90_ms": 13.036,
+     "p95_ms": 15.956,
+     "p99_ms": 27.618,
+     "p999_ms": 360.344,
+     "max_ms": 697.782,
+     "mean_ms": 6.078340183125464
+    },
+    "order_status": {
+     "commits": 27174,
+     "p50_ms": 0.486,
+     "p90_ms": 2.46,
+     "p95_ms": 5.387,
+     "p99_ms": 17.149,
+     "p999_ms": 67.346,
+     "max_ms": 399.531,
+     "mean_ms": 1.6345601678074628
+    },
+    "delivery": {
+     "commits": 27452,
+     "p50_ms": 565.637,
+     "p90_ms": 3032.502,
+     "p95_ms": 3925.904,
+     "p99_ms": 5501.226,
+     "p999_ms": 5798.619,
+     "max_ms": 5910.131,
+     "mean_ms": 1162.652913631065
+    },
+    "stock_level": {
+     "commits": 27356,
+     "p50_ms": 1.336,
+     "p90_ms": 2.736,
+     "p95_ms": 3.983,
+     "p99_ms": 13.713,
+     "p999_ms": 67.206,
+     "max_ms": 420.514,
+     "mean_ms": 2.1268998391577716
+    }
+   },
+   "delivery": {
+    "queued": 27577,
+    "completed": 27452,
+    "ratio": 0.995,
+    "queue_end": 121,
+    "lost_race_a_delivery": 2.02,
+    "districts_skipped": 2789,
+    "per_30s": [
+     149.9,
+     129.1,
+     113.9,
+     140.6,
+     126.0,
+     132.5,
+     123.0
+    ],
+    "queue_per_30s": [
+     0,
+     0,
+     0,
+     0,
+     533,
+     233,
+     121
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.152,
+    0.217,
+    0.205,
+    0.264,
+    0.359,
+    0.354,
+    0.428
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.054,
+    "foreign_write_mib": 4.4,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "node-22 (1 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (4 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.26,
+    1.09,
+    2.04
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 271691,
+    "purged": 271760,
+    "delete_marked_start": 70,
+    "delete_marked_end": 1,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 459,
+    "leaves_end": 2280,
+    "lock_waits": 55070,
+    "lock_wait_s": 320.1
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2684.9,
+    "Idle": 2470.7,
+    "Application": 1803.7,
+    "CPU": 915.1,
+    "Scheduler": 117.7,
+    "System I/O": 52.3,
+    "User I/O": 1.9
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 639319,
+     "total_s": 1824.5,
+     "us_a_txn": 2684.9
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4696,
+     "total_s": 1678.97,
+     "us_a_txn": 2470.7
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1635224,
+     "total_s": 1225.67,
+     "us_a_txn": 1803.7
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 621.86,
+     "us_a_txn": 915.1
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8590295,
+     "total_s": 79.97,
+     "us_a_txn": 117.7
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 3105,
+     "total_s": 23.98,
+     "us_a_txn": 35.3
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 13303,
+     "total_s": 11.38,
+     "us_a_txn": 16.7
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 9956,
+     "total_s": 1.21,
+     "us_a_txn": 1.8
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 162,
+     "total_s": 0.16,
+     "us_a_txn": 0.2
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1505,
+     "total_s": 0.06,
+     "us_a_txn": 0.1
+    }
+   ],
+   "server_cpu_us_a_txn": 756.0,
+   "server_cpu_cores": 2.45,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 529224.0,
+    "writes": 1609022,
+    "ms_a_write": 3.267,
+    "write_gib": 22.02
+   },
+   "retire_meta": {
+    "retire_notes": "331059",
+    "retire_notes_dropped": "0",
+    "retire_notes_pending": "87"
+   }
+  },
+  "A3": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-132318-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-132318-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 85695.14285714286,
+   "tpm": 189904.85714285713,
+   "commits": 664667,
+   "tps": 3165.1,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 18
+   },
+   "tx": {
+    "new_order": {
+     "commits": 299933,
+     "p50_ms": 2.716,
+     "p90_ms": 11.092,
+     "p95_ms": 13.145,
+     "p99_ms": 22.989,
+     "p999_ms": 313.832,
+     "max_ms": 706.114,
+     "mean_ms": 4.89404769398499
+    },
+    "payment": {
+     "commits": 286357,
+     "p50_ms": 3.494,
+     "p90_ms": 13.231,
+     "p95_ms": 16.267,
+     "p99_ms": 26.123,
+     "p999_ms": 361.984,
+     "max_ms": 706.095,
+     "mean_ms": 6.226375283300216
+    },
+    "order_status": {
+     "commits": 26656,
+     "p50_ms": 0.502,
+     "p90_ms": 2.5,
+     "p95_ms": 4.821,
+     "p99_ms": 16.921,
+     "p999_ms": 100.002,
+     "max_ms": 614.312,
+     "mean_ms": 1.803704681872749
+    },
+    "delivery": {
+     "commits": 24911,
+     "p50_ms": 2986.058,
+     "p90_ms": 9012.136,
+     "p95_ms": 11067.254,
+     "p99_ms": 15445.037,
+     "p999_ms": 17238.363,
+     "max_ms": 17461.332,
+     "mean_ms": 4113.450217534422
+    },
+    "stock_level": {
+     "commits": 26810,
+     "p50_ms": 1.425,
+     "p90_ms": 2.854,
+     "p95_ms": 3.937,
+     "p99_ms": 13.69,
+     "p999_ms": 79.082,
+     "max_ms": 675.692,
+     "mean_ms": 2.2598213726221563
+    }
+   },
+   "delivery": {
+    "queued": 27056,
+    "completed": 24911,
+    "ratio": 0.921,
+    "queue_end": 2141,
+    "lost_race_a_delivery": 2.19,
+    "districts_skipped": 2916,
+    "per_30s": [
+     129.5,
+     139.8,
+     128.0,
+     113.8,
+     112.7,
+     112.5,
+     94.0
+    ],
+    "queue_per_30s": [
+     307,
+     15,
+     187,
+     711,
+     871,
+     910,
+     2141
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.264,
+    0.277,
+    0.384,
+    0.482,
+    0.526,
+    0.537,
+    0.701
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.05,
+    "foreign_write_mib": 3.6,
+    "top_cpu": [
+     "claude (3 core\u00b7s)",
+     "kds_server (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (4 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    1.05,
+    2.33,
+    2.44
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 246197,
+    "purged": 0,
+    "delete_marked_start": 60957,
+    "delete_marked_end": 307154,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 832,
+    "leaves_end": 4231,
+    "lock_waits": 54172,
+    "lock_wait_s": 382.0
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2668.8,
+    "Idle": 2531.3,
+    "Application": 1991.2,
+    "CPU": 989.3,
+    "Scheduler": 147.0,
+    "System I/O": 52.6,
+    "User I/O": 1.8
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 624628,
+     "total_s": 1773.84,
+     "us_a_txn": 2668.8
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4873,
+     "total_s": 1682.49,
+     "us_a_txn": 2531.3
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1598294,
+     "total_s": 1323.46,
+     "us_a_txn": 1991.2
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 657.53,
+     "us_a_txn": 989.3
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8682248,
+     "total_s": 97.68,
+     "us_a_txn": 147.0
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2916,
+     "total_s": 23.93,
+     "us_a_txn": 36.0
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 12893,
+     "total_s": 10.89,
+     "us_a_txn": 16.4
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 7409,
+     "total_s": 1.07,
+     "us_a_txn": 1.6
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1446,
+     "total_s": 0.15,
+     "us_a_txn": 0.2
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 146,
+     "total_s": 0.11,
+     "us_a_txn": 0.2
+    }
+   ],
+   "server_cpu_us_a_txn": 815.9,
+   "server_cpu_cores": 2.58,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 530346.0,
+    "writes": 1601388,
+    "ms_a_write": 3.328,
+    "write_gib": 21.46
+   },
+   "retire_meta": {}
+  },
+  "B4": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-132916-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-132916-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 85849.14285714286,
+   "tpm": 190792.2857142857,
+   "commits": 667773,
+   "tps": 3179.9,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 10
+   },
+   "tx": {
+    "new_order": {
+     "commits": 300472,
+     "p50_ms": 2.673,
+     "p90_ms": 10.867,
+     "p95_ms": 13.106,
+     "p99_ms": 23.375,
+     "p999_ms": 253.776,
+     "max_ms": 666.753,
+     "mean_ms": 4.795774597965867
+    },
+    "payment": {
+     "commits": 286915,
+     "p50_ms": 3.546,
+     "p90_ms": 13.094,
+     "p95_ms": 16.359,
+     "p99_ms": 30.696,
+     "p999_ms": 361.833,
+     "max_ms": 670.493,
+     "mean_ms": 6.328310820277783
+    },
+    "order_status": {
+     "commits": 26718,
+     "p50_ms": 0.493,
+     "p90_ms": 2.487,
+     "p95_ms": 4.901,
+     "p99_ms": 16.936,
+     "p999_ms": 70.612,
+     "max_ms": 662.611,
+     "mean_ms": 1.6865799461037503
+    },
+    "delivery": {
+     "commits": 26832,
+     "p50_ms": 785.634,
+     "p90_ms": 3141.133,
+     "p95_ms": 4074.131,
+     "p99_ms": 5155.774,
+     "p999_ms": 5600.313,
+     "max_ms": 5721.297,
+     "mean_ms": 1205.693616689028
+    },
+    "stock_level": {
+     "commits": 26836,
+     "p50_ms": 1.465,
+     "p90_ms": 2.847,
+     "p95_ms": 3.894,
+     "p99_ms": 14.51,
+     "p999_ms": 66.09,
+     "max_ms": 344.393,
+     "mean_ms": 2.154087867044269
+    }
+   },
+   "delivery": {
+    "queued": 27084,
+    "completed": 26832,
+    "ratio": 0.991,
+    "queue_end": 249,
+    "lost_race_a_delivery": 2.08,
+    "districts_skipped": 2968,
+    "per_30s": [
+     139.5,
+     134.6,
+     131.9,
+     122.2,
+     130.4,
+     120.8,
+     115.0
+    ],
+    "queue_per_30s": [
+     0,
+     64,
+     129,
+     117,
+     239,
+     269,
+     249
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.161,
+    0.219,
+    0.246,
+    0.294,
+    0.343,
+    0.418,
+    0.438
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.048,
+    "foreign_write_mib": 2.9,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.94,
+    2.56,
+    2.62
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 265555,
+    "purged": 265612,
+    "delete_marked_start": 67,
+    "delete_marked_end": 10,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 506,
+    "leaves_end": 2295,
+    "lock_waits": 55491,
+    "lock_wait_s": 337.4
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2639.3,
+    "Idle": 2517.0,
+    "Application": 1916.5,
+    "CPU": 964.2,
+    "Scheduler": 121.6,
+    "System I/O": 52.4,
+    "User I/O": 2.2
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 627614,
+     "total_s": 1762.44,
+     "us_a_txn": 2639.3
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4739,
+     "total_s": 1680.78,
+     "us_a_txn": 2517.0
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1641356,
+     "total_s": 1279.76,
+     "us_a_txn": 1916.5
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 643.85,
+     "us_a_txn": 964.2
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8445985,
+     "total_s": 81.21,
+     "us_a_txn": 121.6
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2955,
+     "total_s": 23.86,
+     "us_a_txn": 35.7
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 13141,
+     "total_s": 11.03,
+     "us_a_txn": 16.5
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 9055,
+     "total_s": 1.44,
+     "us_a_txn": 2.1
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 141,
+     "total_s": 0.09,
+     "us_a_txn": 0.1
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 1788,
+     "total_s": 0.06,
+     "us_a_txn": 0.1
+    }
+   ],
+   "server_cpu_us_a_txn": 799.8,
+   "server_cpu_cores": 2.54,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 538877.0,
+    "writes": 1626162,
+    "ms_a_write": 3.296,
+    "write_gib": 21.8
+   },
+   "retire_meta": {
+    "retire_notes": "331356",
+    "retire_notes_dropped": "0",
+    "retire_notes_pending": "189"
+   },
+   "ash": {
+    "samples_read": 46282,
+    "samples_in_window": 38365,
+    "window": "the driver's window, on the monotonic clock",
+    "last_sample_after_window_end_s": 3.92,
+    "interval_ms": 100,
+    "long_wait_share_of_session_samples_pct": {
+     "commit.wal_flush>=10ms": 18.7,
+     "commit.wal_flush>=20ms": 14.81,
+     "app.lock_wait>=10ms": 0.94,
+     "app.lock_wait>=20ms": 0.14
+    },
+    "commit_10ms_samples_by_core": [
+     898,
+     818,
+     804,
+     923,
+     835,
+     903,
+     918,
+     951
+    ],
+    "late": 37,
+    "span_s_in_ring": 258.9,
+    "share_by_class": {
+     "Commit": 53.2,
+     "Application": 35.3,
+     "CPU": 10.5,
+     "System I/O": 0.9,
+     "User I/O": 0.0
+    },
+    "top_events": [
+     {
+      "class": "Commit",
+      "event": "commit.wal_flush",
+      "state": "WAITING",
+      "samples": 20428,
+      "share_pct": 53.2
+     },
+     {
+      "class": "Application",
+      "event": "app.lock_wait",
+      "state": "WAITING",
+      "samples": 13540,
+      "share_pct": 35.3
+     },
+     {
+      "class": "CPU",
+      "event": "cpu.on_cpu",
+      "state": "RUNNABLE",
+      "samples": 4041,
+      "share_pct": 10.5
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_write",
+      "state": "WAITING",
+      "samples": 221,
+      "share_pct": 0.6
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.checkpoint",
+      "state": "WAITING",
+      "samples": 129,
+      "share_pct": 0.3
+     },
+     {
+      "class": "User I/O",
+      "event": "io.page_read",
+      "state": "WAITING",
+      "samples": 5,
+      "share_pct": 0.0
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_roll",
+      "state": "WAITING",
+      "samples": 1,
+      "share_pct": 0.0
+     }
+    ],
+    "by_core_top_class": {
+     "0": {
+      "Commit": 51.1,
+      "Application": 36.8,
+      "CPU": 10.9
+     },
+     "1": {
+      "Commit": 53.7,
+      "Application": 35.2,
+      "CPU": 9.8
+     },
+     "2": {
+      "Commit": 52.3,
+      "Application": 35.3,
+      "CPU": 11.6
+     },
+     "3": {
+      "Commit": 53.6,
+      "Application": 35.8,
+      "CPU": 9.8
+     },
+     "4": {
+      "Commit": 53.5,
+      "Application": 35.1,
+      "CPU": 10.6
+     },
+     "5": {
+      "Commit": 53.3,
+      "Application": 35.5,
+      "CPU": 10.4
+     },
+     "6": {
+      "Commit": 54.1,
+      "Application": 34.1,
+      "CPU": 10.8
+     },
+     "7": {
+      "Commit": 54.4,
+      "Application": 34.6,
+      "CPU": 10.4
+     }
+    },
+    "by_session_kind": {
+     "session": 37693,
+     "background": 672
+    },
+    "ash_busy": [
+     [
+      "ash",
+      "ash_recorded",
+      "46284"
+     ],
+     [
+      "ash",
+      "ash_dropped",
+      "0"
+     ],
+     [
+      "ash",
+      "ash_busy",
+      "0"
+     ]
+    ]
+   }
+  },
+  "A4": {
+   "run": "/home/ukjin/bench-runs/dpa/runs/20261204-133514-smoke",
+   "dir": "/home/ukjin/bench-runs/dpa/runs/20261204-133514-smoke/DBC-C02-ICR-KDS-0013/rep1",
+   "discarded": false,
+   "window_s": 210,
+   "nopm": 86889.71428571429,
+   "tpm": 192493.7142857143,
+   "commits": 673728,
+   "tps": 3208.2,
+   "failed": 0,
+   "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 18
+   },
+   "tx": {
+    "new_order": {
+     "commits": 304114,
+     "p50_ms": 2.715,
+     "p90_ms": 10.579,
+     "p95_ms": 12.883,
+     "p99_ms": 22.578,
+     "p999_ms": 222.716,
+     "max_ms": 850.045,
+     "mean_ms": 4.759521485364041
+    },
+    "payment": {
+     "commits": 290470,
+     "p50_ms": 3.615,
+     "p90_ms": 12.983,
+     "p95_ms": 16.171,
+     "p99_ms": 26.727,
+     "p999_ms": 359.493,
+     "max_ms": 832.227,
+     "mean_ms": 6.2217749302854
+    },
+    "order_status": {
+     "commits": 27037,
+     "p50_ms": 0.5,
+     "p90_ms": 2.532,
+     "p95_ms": 4.737,
+     "p99_ms": 16.868,
+     "p999_ms": 75.761,
+     "max_ms": 541.022,
+     "mean_ms": 1.6326633872101195
+    },
+    "delivery": {
+     "commits": 24915,
+     "p50_ms": 3421.759,
+     "p90_ms": 14134.115,
+     "p95_ms": 16812.14,
+     "p99_ms": 21387.353,
+     "p999_ms": 22305.11,
+     "max_ms": 22470.194,
+     "mean_ms": 5421.237373750752
+    },
+    "stock_level": {
+     "commits": 27192,
+     "p50_ms": 1.523,
+     "p90_ms": 2.876,
+     "p95_ms": 3.787,
+     "p99_ms": 12.69,
+     "p999_ms": 77.459,
+     "max_ms": 489.682,
+     "mean_ms": 2.2191864151220946
+    }
+   },
+   "delivery": {
+    "queued": 27447,
+    "completed": 24915,
+    "ratio": 0.908,
+    "queue_end": 2528,
+    "lost_race_a_delivery": 2.23,
+    "districts_skipped": 3100,
+    "per_30s": [
+     138.9,
+     132.4,
+     135.0,
+     107.9,
+     114.4,
+     109.5,
+     92.4
+    ],
+    "queue_per_30s": [
+     204,
+     332,
+     11,
+     775,
+     1080,
+     1429,
+     2528
+    ]
+   },
+   "oldest_read_mean_ms_per_30s": [
+    0.255,
+    0.321,
+    0.383,
+    0.526,
+    0.531,
+    0.614,
+    0.727
+   ],
+   "guard": {
+    "seconds": 259,
+    "foreign_cpu_cores": 0.05,
+    "foreign_write_mib": 3.3,
+    "top_cpu": [
+     "kds_server (3 core\u00b7s)",
+     "claude (3 core\u00b7s)",
+     "python (2 core\u00b7s)",
+     "sqlservr (1 core\u00b7s)"
+    ],
+    "top_writes": [
+     "kds_server (3 MiB)"
+    ],
+    "clean": true,
+    "reasons": []
+   },
+   "loadavg": [
+    0.88,
+    2.36,
+    2.61
+   ],
+   "competing": [],
+   "quiet_wait_s": 6,
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "oc_new_order": {
+    "deletes": 246295,
+    "purged": 0,
+    "delete_marked_start": 63395,
+    "delete_marked_end": 309690,
+    "est_delete_marked_start": null,
+    "est_delete_marked_end": null,
+    "leaves_start": 874,
+    "leaves_end": 4316,
+    "lock_waits": 55301,
+    "lock_wait_s": 397.7
+   },
+   "wait_us_a_txn_by_class": {
+    "Commit": 2508.6,
+    "Idle": 2489.4,
+    "Application": 2060.0,
+    "CPU": 1013.0,
+    "Scheduler": 149.2,
+    "System I/O": 50.4,
+    "User I/O": 0.9
+   },
+   "wait_top_events": [
+    {
+     "class": "Commit",
+     "event": "commit.wal_flush",
+     "count": 632216,
+     "total_s": 1690.11,
+     "us_a_txn": 2508.6
+    },
+    {
+     "class": "Idle",
+     "event": "idle.background",
+     "count": 4931,
+     "total_s": 1677.16,
+     "us_a_txn": 2489.4
+    },
+    {
+     "class": "Application",
+     "event": "app.lock_wait",
+     "count": 1661585,
+     "total_s": 1387.9,
+     "us_a_txn": 2060.0
+    },
+    {
+     "class": "CPU",
+     "event": "cpu.on_cpu",
+     "count": 0,
+     "total_s": 682.48,
+     "us_a_txn": 1013.0
+    },
+    {
+     "class": "Scheduler",
+     "event": "sched.run_queue",
+     "count": 8780001,
+     "total_s": 100.53,
+     "us_a_txn": 149.2
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_write",
+     "count": 2912,
+     "total_s": 22.54,
+     "us_a_txn": 33.4
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.checkpoint",
+     "count": 13059,
+     "total_s": 11.27,
+     "us_a_txn": 16.7
+    },
+    {
+     "class": "User I/O",
+     "event": "io.page_read",
+     "count": 7312,
+     "total_s": 0.55,
+     "us_a_txn": 0.8
+    },
+    {
+     "class": "System I/O",
+     "event": "sysio.wal_roll",
+     "count": 103,
+     "total_s": 0.13,
+     "us_a_txn": 0.2
+    },
+    {
+     "class": "User I/O",
+     "event": "io.var_heap_read",
+     "count": 981,
+     "total_s": 0.07,
+     "us_a_txn": 0.1
+    }
+   ],
+   "server_cpu_us_a_txn": 845.9,
+   "server_cpu_cores": 2.71,
+   "device": {
+    "flushes": 0,
+    "ms_a_flush": 559979.0,
+    "writes": 1670073,
+    "ms_a_write": 2.992,
+    "write_gib": 21.64
+   },
+   "retire_meta": {},
+   "ash": {
+    "samples_read": 47553,
+    "samples_in_window": 39485,
+    "window": "the driver's window, on the monotonic clock",
+    "last_sample_after_window_end_s": 3.94,
+    "interval_ms": 100,
+    "long_wait_share_of_session_samples_pct": {
+     "commit.wal_flush>=10ms": 17.59,
+     "commit.wal_flush>=20ms": 13.58,
+     "app.lock_wait>=10ms": 1.6,
+     "app.lock_wait>=20ms": 0.28
+    },
+    "commit_10ms_samples_by_core": [
+     821,
+     819,
+     779,
+     838,
+     862,
+     962,
+     848,
+     897
+    ],
+    "late": 48,
+    "span_s_in_ring": 258.8,
+    "share_by_class": {
+     "Commit": 50.9,
+     "Application": 36.8,
+     "CPU": 11.5,
+     "System I/O": 0.9,
+     "User I/O": 0.0
+    },
+    "top_events": [
+     {
+      "class": "Commit",
+      "event": "commit.wal_flush",
+      "state": "WAITING",
+      "samples": 20099,
+      "share_pct": 50.9
+     },
+     {
+      "class": "Application",
+      "event": "app.lock_wait",
+      "state": "WAITING",
+      "samples": 14513,
+      "share_pct": 36.8
+     },
+     {
+      "class": "CPU",
+      "event": "cpu.on_cpu",
+      "state": "RUNNABLE",
+      "samples": 4528,
+      "share_pct": 11.5
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_write",
+      "state": "WAITING",
+      "samples": 205,
+      "share_pct": 0.5
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.checkpoint",
+      "state": "WAITING",
+      "samples": 134,
+      "share_pct": 0.3
+     },
+     {
+      "class": "User I/O",
+      "event": "io.page_read",
+      "state": "WAITING",
+      "samples": 5,
+      "share_pct": 0.0
+     },
+     {
+      "class": "System I/O",
+      "event": "sysio.wal_roll",
+      "state": "WAITING",
+      "samples": 1,
+      "share_pct": 0.0
+     }
+    ],
+    "by_core_top_class": {
+     "0": {
+      "Commit": 51.9,
+      "Application": 36.1,
+      "CPU": 11.3
+     },
+     "1": {
+      "Commit": 50.7,
+      "Application": 35.9,
+      "CPU": 12.1
+     },
+     "2": {
+      "Commit": 49.4,
+      "Application": 38.1,
+      "CPU": 11.7
+     },
+     "3": {
+      "Commit": 51.8,
+      "Application": 37.0,
+      "CPU": 10.6
+     },
+     "4": {
+      "Commit": 50.7,
+      "Application": 36.4,
+      "CPU": 12.2
+     },
+     "5": {
+      "Commit": 51.3,
+      "Application": 36.3,
+      "CPU": 11.5
+     },
+     "6": {
+      "Commit": 49.9,
+      "Application": 37.4,
+      "CPU": 11.6
+     },
+     "7": {
+      "Commit": 51.6,
+      "Application": 36.9,
+      "CPU": 10.7
+     }
+    },
+    "by_session_kind": {
+     "session": 38808,
+     "background": 677
+    },
+    "ash_busy": [
+     [
+      "ash",
+      "ash_recorded",
+      "47554"
+     ],
+     [
+      "ash",
+      "ash_dropped",
+      "0"
+     ],
+     [
+      "ash",
+      "ash_busy",
+      "0"
+     ]
+    ]
+   }
+  }
+ },
+ "h6": {
+  "blocks": [
+   {
+    "block": 1,
+    "arm": "U",
+    "txns": 9363,
+    "wall_s": 5.003,
+    "tps": 1871.7,
+    "lat_us": {
+     "p0": 120.8,
+     "p25": 134.5,
+     "p50": 151.8,
+     "p90": 404.6,
+     "p99": 11122.2,
+     "p99.9": 13118.5,
+     "p100": 1031499.7
+    },
+    "mean_us": 532.9,
+    "server_cpu_us_a_txn": 30.9,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 9363,
+      "total_us": 4351183
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 9,
+      "total_us": 5425
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 6,
+      "total_us": 414839
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 9372,
+      "total_us": 1605
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 44,
+     "RUNNABLE|CPU|cpu.on_cpu": 7,
+     "WAITING|System I/O|sysio.wal_write": 3,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "3.32 3.11 2.92 1/1474 1226527",
+     "builds": []
+    }
+   },
+   {
+    "block": 1,
+    "arm": "D",
+    "txns": 14231,
+    "wall_s": 5.001,
+    "tps": 2845.9,
+    "lat_us": {
+     "p0": 153.2,
+     "p25": 166.8,
+     "p50": 169.3,
+     "p90": 341.1,
+     "p99": 3715.9,
+     "p99.9": 13609.1,
+     "p100": 26827.7
+    },
+    "mean_us": 350.7,
+    "server_cpu_us_a_txn": 35.2,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 14231,
+      "total_us": 3815960
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 8,
+      "total_us": 2396
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 5,
+      "total_us": 2593
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 56932,
+      "total_us": 4983
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 42,
+     "RUNNABLE|CPU|cpu.on_cpu": 5,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "3.13 3.08 2.91 1/1469 1226642",
+     "builds": []
+    }
+   },
+   {
+    "block": 2,
+    "arm": "U",
+    "txns": 26280,
+    "wall_s": 5.0,
+    "tps": 5256.0,
+    "lat_us": {
+     "p0": 114.4,
+     "p25": 130.5,
+     "p50": 134.2,
+     "p90": 261.7,
+     "p99": 1120.3,
+     "p99.9": 3773.2,
+     "p100": 14836.6
+    },
+    "mean_us": 189.4,
+    "server_cpu_us_a_txn": 15.6,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 26280,
+      "total_us": 4013253
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2269
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 452
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 26291,
+      "total_us": 2846
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 40,
+     "RUNNABLE|CPU|cpu.on_cpu": 9,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "3.04 3.06 2.90 14/1515 1226708",
+     "builds": []
+    }
+   },
+   {
+    "block": 2,
+    "arm": "D",
+    "txns": 27638,
+    "wall_s": 5.0,
+    "tps": 5527.5,
+    "lat_us": {
+     "p0": 146.1,
+     "p25": 161.5,
+     "p50": 162.6,
+     "p90": 187.8,
+     "p99": 273.3,
+     "p99.9": 2432.9,
+     "p100": 60816.4
+    },
+    "mean_us": 180.5,
+    "server_cpu_us_a_txn": 24.3,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 27638,
+      "total_us": 3529857
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2254
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 364
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 110563,
+      "total_us": 7799
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 39,
+     "RUNNABLE|CPU|cpu.on_cpu": 10,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.88 3.03 2.89 4/1455 1226777",
+     "builds": []
+    }
+   },
+   {
+    "block": 3,
+    "arm": "U",
+    "txns": 31226,
+    "wall_s": 5.0,
+    "tps": 6245.1,
+    "lat_us": {
+     "p0": 113.6,
+     "p25": 130.1,
+     "p50": 131.6,
+     "p90": 236.4,
+     "p99": 378.5,
+     "p99.9": 2209.0,
+     "p100": 5192.6
+    },
+    "mean_us": 159.4,
+    "server_cpu_us_a_txn": 13.6,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31226,
+      "total_us": 3990518
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2351
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 396
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31237,
+      "total_us": 4163
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 41,
+     "RUNNABLE|CPU|cpu.on_cpu": 9,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.73 2.99 2.88 1/1455 1226877",
+     "builds": []
+    }
+   },
+   {
+    "block": 3,
+    "arm": "D",
+    "txns": 27828,
+    "wall_s": 5.0,
+    "tps": 5565.4,
+    "lat_us": {
+     "p0": 147.7,
+     "p25": 161.6,
+     "p50": 162.8,
+     "p90": 193.8,
+     "p99": 304.8,
+     "p99.9": 2205.6,
+     "p100": 5223.5
+    },
+    "mean_us": 179.2,
+    "server_cpu_us_a_txn": 24.2,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 27828,
+      "total_us": 3450025
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1865
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 3,
+      "total_us": 799
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 111323,
+      "total_us": 8342
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 33,
+     "RUNNABLE|CPU|cpu.on_cpu": 7,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.59 2.96 2.87 1/1470 1226971",
+     "builds": []
+    }
+   },
+   {
+    "block": 4,
+    "arm": "U",
+    "txns": 31873,
+    "wall_s": 5.0,
+    "tps": 6374.4,
+    "lat_us": {
+     "p0": 116.1,
+     "p25": 129.8,
+     "p50": 130.8,
+     "p90": 185.3,
+     "p99": 359.6,
+     "p99.9": 2463.4,
+     "p100": 26479.0
+    },
+    "mean_us": 156.2,
+    "server_cpu_us_a_txn": 13.2,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31873,
+      "total_us": 4070921
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1893
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 432
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31884,
+      "total_us": 3204
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 36,
+     "RUNNABLE|CPU|cpu.on_cpu": 11,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.46 2.93 2.86 1/1471 1227094",
+     "builds": []
+    }
+   },
+   {
+    "block": 4,
+    "arm": "D",
+    "txns": 28156,
+    "wall_s": 5.0,
+    "tps": 5631.0,
+    "lat_us": {
+     "p0": 148.9,
+     "p25": 161.5,
+     "p50": 162.6,
+     "p90": 188.8,
+     "p99": 252.7,
+     "p99.9": 2409.4,
+     "p100": 5205.2
+    },
+    "mean_us": 177.1,
+    "server_cpu_us_a_txn": 24.2,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 28156,
+      "total_us": 3484954
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1672
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 340
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 112635,
+      "total_us": 8057
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 9,
+     "WAITING|Commit|commit.wal_flush": 36,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.34 2.89 2.85 1/1472 1227188",
+     "builds": []
+    }
+   },
+   {
+    "block": 5,
+    "arm": "U",
+    "txns": 31092,
+    "wall_s": 5.0,
+    "tps": 6217.8,
+    "lat_us": {
+     "p0": 117.1,
+     "p25": 129.9,
+     "p50": 131.2,
+     "p90": 233.9,
+     "p99": 384.1,
+     "p99.9": 2423.1,
+     "p100": 5199.7
+    },
+    "mean_us": 160.1,
+    "server_cpu_us_a_txn": 13.7,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31092,
+      "total_us": 4002560
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2272
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 362
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31103,
+      "total_us": 3803
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 40,
+     "RUNNABLE|CPU|cpu.on_cpu": 8
+    },
+    "host": {
+     "loadavg": "2.24 2.86 2.84 1/1471 1227301",
+     "builds": []
+    }
+   },
+   {
+    "block": 5,
+    "arm": "D",
+    "txns": 27709,
+    "wall_s": 5.0,
+    "tps": 5541.8,
+    "lat_us": {
+     "p0": 147.4,
+     "p25": 161.6,
+     "p50": 162.8,
+     "p90": 199.3,
+     "p99": 260.6,
+     "p99.9": 2266.8,
+     "p100": 22937.9
+    },
+    "mean_us": 180.0,
+    "server_cpu_us_a_txn": 24.4,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 27709,
+      "total_us": 3439144
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 12139
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 4,
+      "total_us": 10102
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 110847,
+      "total_us": 33764
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 41,
+     "RUNNABLE|CPU|cpu.on_cpu": 3,
+     "WAITING|System I/O|sysio.wal_write": 1
+    },
+    "host": {
+     "loadavg": "2.22 2.85 2.83 1/1454 1227381",
+     "builds": []
+    }
+   },
+   {
+    "block": 6,
+    "arm": "U",
+    "txns": 31225,
+    "wall_s": 5.0,
+    "tps": 6244.9,
+    "lat_us": {
+     "p0": 114.6,
+     "p25": 129.8,
+     "p50": 131.2,
+     "p90": 230.1,
+     "p99": 388.5,
+     "p99.9": 2486.3,
+     "p100": 5217.8
+    },
+    "mean_us": 159.4,
+    "server_cpu_us_a_txn": 13.7,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31225,
+      "total_us": 4026307
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 3412
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 533
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31236,
+      "total_us": 3009
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 41,
+     "RUNNABLE|CPU|cpu.on_cpu": 8,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.12 2.82 2.82 1/1462 1227508",
+     "builds": []
+    }
+   },
+   {
+    "block": 6,
+    "arm": "D",
+    "txns": 27987,
+    "wall_s": 5.0,
+    "tps": 5597.2,
+    "lat_us": {
+     "p0": 149.6,
+     "p25": 161.6,
+     "p50": 162.7,
+     "p90": 189.9,
+     "p99": 275.9,
+     "p99.9": 2350.6,
+     "p100": 5212.4
+    },
+    "mean_us": 178.2,
+    "server_cpu_us_a_txn": 24.1,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 27987,
+      "total_us": 3462627
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1750
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 623
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 111959,
+      "total_us": 8259
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 18,
+     "WAITING|Commit|commit.wal_flush": 25,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "2.03 2.79 2.81 1/1469 1227594",
+     "builds": []
+    }
+   }
+  ],
+  "relation_stats": [
+   [
+    "h6",
+    "174049",
+    "161559",
+    "154049",
+    "315568",
+    "0"
+   ]
+  ],
+  "rows_at_end": [
+   [
+    "20000"
+   ]
+  ],
+  "retire": [
+   [
+    "retire",
+    "retire_notes",
+    "315608"
+   ],
+   [
+    "retire",
+    "retire_notes_dropped",
+    "0"
+   ],
+   [
+    "retire",
+    "retire_notes_pending",
+    "50"
+   ],
+   [
+    "ash",
+    "ash_recorded",
+    "580"
+   ],
+   [
+    "ash",
+    "ash_dropped",
+    "0"
+   ],
+   [
+    "ash",
+    "ash_busy",
+    "0"
+   ]
+  ],
+  "conf": "data_file = /home/ukjin/bench-runs/key-aa-001-s6/h6/run/h6.db\nport = 15741\nlisten_address = 127.0.0.1\ncores = 1\nreactor_cpus = 0\ndurability = group\nbuffer_pool_frames = 131072\nlog_file = h6.log\nlog_dir = /home/ukjin/bench-runs/key-aa-001-s6/h6/run\nlog_level = warn\nash_interval_ms = 100\n",
+  "bin_sha256": "49d6ec24e70bec7caf5e6ecd7081520aa25b284e43e8300e286430f6745e87b8",
+  "client_cpus": [
+   4
+  ],
+  "server_cpus": "0-3",
+  "host_before": {
+   "loadavg": "3.32 3.11 2.92 1/1467 1226518",
+   "builds": []
+  }
+ },
+ "h6b": {
+  "blocks": [
+   {
+    "block": 1,
+    "arm": "U",
+    "txns": 32702,
+    "wall_s": 5.0,
+    "tps": 6540.2,
+    "lat_us": {
+     "p0": 116.7,
+     "p25": 130.1,
+     "p50": 131.1,
+     "p90": 173.8,
+     "p99": 344.4,
+     "p99.9": 1894.8,
+     "p100": 4521.7
+    },
+    "mean_us": 152.2,
+    "server_cpu_us_a_txn": 13.0,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 32702,
+      "total_us": 4040007
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2585
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 568
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 32714,
+      "total_us": 3102
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 32702,
+      "total_us": 2102
+     },
+     "w2_flush": {
+      "count": 32702,
+      "total_us": 24422
+     },
+     "w3_sync_wait": {
+      "count": 32702,
+      "total_us": 721
+     },
+     "w4_sync": {
+      "count": 32702,
+      "total_us": 3998129
+     },
+     "w5_resume": {
+      "count": 32702,
+      "total_us": 16063
+     },
+     "flush_write": {
+      "count": 32702,
+      "total_us": 23581
+     },
+     "commits": {
+      "count": 32702,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 1,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 32702,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 32701,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 32704,
+      "total_us": 23589
+     },
+     "device_sync": {
+      "count": 32705,
+      "total_us": 3998705
+     },
+     "device_sync_beside_data": {
+      "count": 130,
+      "total_us": 15757
+     },
+     "data_sync": {
+      "count": 7,
+      "total_us": 3083
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 38,
+     "RUNNABLE|CPU|cpu.on_cpu": 12,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.41 3.01 2.96 1/1467 1267893",
+     "builds": []
+    }
+   },
+   {
+    "block": 1,
+    "arm": "D",
+    "txns": 16730,
+    "wall_s": 5.003,
+    "tps": 3344.3,
+    "lat_us": {
+     "p0": 148.9,
+     "p25": 163.0,
+     "p50": 167.2,
+     "p90": 208.4,
+     "p99": 1601.1,
+     "p99.9": 11399.1,
+     "p100": 14284.3
+    },
+    "mean_us": 298.4,
+    "server_cpu_us_a_txn": 31.5,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 16730,
+      "total_us": 3757661
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 10,
+      "total_us": 3163
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 5,
+      "total_us": 15909
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 66931,
+      "total_us": 5524
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 16730,
+      "total_us": 1211
+     },
+     "w2_flush": {
+      "count": 16730,
+      "total_us": 18256
+     },
+     "w3_sync_wait": {
+      "count": 16730,
+      "total_us": 59961
+     },
+     "w4_sync": {
+      "count": 16730,
+      "total_us": 3611241
+     },
+     "w5_resume": {
+      "count": 16730,
+      "total_us": 67782
+     },
+     "flush_write": {
+      "count": 16730,
+      "total_us": 17866
+     },
+     "commits": {
+      "count": 16730,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 1,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 16730,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 16727,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 3,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 16778,
+      "total_us": 18090
+     },
+     "device_sync": {
+      "count": 16777,
+      "total_us": 3632064
+     },
+     "device_sync_beside_data": {
+      "count": 40,
+      "total_us": 45590
+     },
+     "data_sync": {
+      "count": 8,
+      "total_us": 19274
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 5,
+     "WAITING|Commit|commit.wal_flush": 42,
+     "WAITING|System I/O|sysio.wal_write": 1
+    },
+    "host": {
+     "loadavg": "1.37 2.98 2.95 1/1468 1267978",
+     "builds": []
+    }
+   },
+   {
+    "block": 2,
+    "arm": "U",
+    "txns": 12805,
+    "wall_s": 5.0,
+    "tps": 2561.0,
+    "lat_us": {
+     "p0": 120.6,
+     "p25": 135.1,
+     "p50": 153.4,
+     "p90": 394.4,
+     "p99": 10981.8,
+     "p99.9": 13067.4,
+     "p100": 13474.0
+    },
+    "mean_us": 389.1,
+    "server_cpu_us_a_txn": 29.1,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 12805,
+      "total_us": 4119690
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 9,
+      "total_us": 2377
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 5,
+      "total_us": 18869
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 12815,
+      "total_us": 2139
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 12805,
+      "total_us": 1397
+     },
+     "w2_flush": {
+      "count": 12805,
+      "total_us": 21932
+     },
+     "w3_sync_wait": {
+      "count": 12805,
+      "total_us": 85078
+     },
+     "w4_sync": {
+      "count": 12805,
+      "total_us": 3825054
+     },
+     "w5_resume": {
+      "count": 12805,
+      "total_us": 187033
+     },
+     "flush_write": {
+      "count": 12805,
+      "total_us": 21490
+     },
+     "commits": {
+      "count": 12805,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 2,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 12805,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 12803,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 2,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 12860,
+      "total_us": 21790
+     },
+     "device_sync": {
+      "count": 12859,
+      "total_us": 3847865
+     },
+     "device_sync_beside_data": {
+      "count": 53,
+      "total_us": 27828
+     },
+     "data_sync": {
+      "count": 6,
+      "total_us": 13159
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 39,
+     "RUNNABLE|CPU|cpu.on_cpu": 11,
+     "WAITING|System I/O|sysio.wal_write": 1
+    },
+    "host": {
+     "loadavg": "1.34 2.95 2.94 1/1467 1268095",
+     "builds": []
+    }
+   },
+   {
+    "block": 2,
+    "arm": "D",
+    "txns": 10646,
+    "wall_s": 5.0,
+    "tps": 2129.1,
+    "lat_us": {
+     "p0": 158.7,
+     "p25": 167.4,
+     "p50": 171.9,
+     "p90": 380.6,
+     "p99": 11085.1,
+     "p99.9": 17071.5,
+     "p100": 353587.2
+    },
+    "mean_us": 468.8,
+    "server_cpu_us_a_txn": 39.8,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 10646,
+      "total_us": 3951793
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 8,
+      "total_us": 33305
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 5,
+      "total_us": 21696
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 42593,
+      "total_us": 4060
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 10646,
+      "total_us": 833
+     },
+     "w2_flush": {
+      "count": 10646,
+      "total_us": 15545
+     },
+     "w3_sync_wait": {
+      "count": 10646,
+      "total_us": 66634
+     },
+     "w4_sync": {
+      "count": 10646,
+      "total_us": 3788555
+     },
+     "w5_resume": {
+      "count": 10646,
+      "total_us": 80792
+     },
+     "flush_write": {
+      "count": 10646,
+      "total_us": 15295
+     },
+     "commits": {
+      "count": 10646,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 10646,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 10640,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 6,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 10677,
+      "total_us": 15481
+     },
+     "device_sync": {
+      "count": 10676,
+      "total_us": 3803785
+     },
+     "device_sync_beside_data": {
+      "count": 11,
+      "total_us": 59774
+     },
+     "data_sync": {
+      "count": 5,
+      "total_us": 49164
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 43,
+     "RUNNABLE|CPU|cpu.on_cpu": 6,
+     "WAITING|System I/O|sysio.wal_write": 1
+    },
+    "host": {
+     "loadavg": "1.32 2.91 2.93 1/1454 1268181",
+     "builds": []
+    }
+   },
+   {
+    "block": 3,
+    "arm": "U",
+    "txns": 20340,
+    "wall_s": 5.208,
+    "tps": 3905.3,
+    "lat_us": {
+     "p0": 117.6,
+     "p25": 130.2,
+     "p50": 131.7,
+     "p90": 263.6,
+     "p99": 1197.4,
+     "p99.9": 3714.3,
+     "p100": 422075.1
+    },
+    "mean_us": 255.2,
+    "server_cpu_us_a_txn": 14.8,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 20340,
+      "total_us": 4420697
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 7,
+      "total_us": 2399
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 1,
+      "total_us": 199744
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 20351,
+      "total_us": 2121
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 20340,
+      "total_us": 1422
+     },
+     "w2_flush": {
+      "count": 20340,
+      "total_us": 16920
+     },
+     "w3_sync_wait": {
+      "count": 20340,
+      "total_us": 259888
+     },
+     "w4_sync": {
+      "count": 20340,
+      "total_us": 4127805
+     },
+     "w5_resume": {
+      "count": 20340,
+      "total_us": 15609
+     },
+     "flush_write": {
+      "count": 20340,
+      "total_us": 16358
+     },
+     "commits": {
+      "count": 20340,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 20340,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 20339,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 20345,
+      "total_us": 16395
+     },
+     "device_sync": {
+      "count": 20341,
+      "total_us": 4384939
+     },
+     "device_sync_beside_data": {
+      "count": 4,
+      "total_us": 398278
+     },
+     "data_sync": {
+      "count": 1,
+      "total_us": 1043
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 11,
+     "WAITING|Commit|commit.wal_flush": 39,
+     "WAITING|System I/O|sysio.wal_write": 5,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.29 2.88 2.91 1/1463 1268308",
+     "builds": []
+    }
+   },
+   {
+    "block": 3,
+    "arm": "D",
+    "txns": 8753,
+    "wall_s": 5.431,
+    "tps": 1611.7,
+    "lat_us": {
+     "p0": 149.1,
+     "p25": 161.9,
+     "p50": 162.8,
+     "p90": 187.0,
+     "p99": 233.7,
+     "p99.9": 1233.8,
+     "p100": 956975.9
+    },
+    "mean_us": 620.0,
+    "server_cpu_us_a_txn": 30.8,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 8753,
+      "total_us": 4971613
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 4,
+      "total_us": 361196
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 4,
+      "total_us": 2430347
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 35017,
+      "total_us": 2512
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 8753,
+      "total_us": 578
+     },
+     "w2_flush": {
+      "count": 8753,
+      "total_us": 6239
+     },
+     "w3_sync_wait": {
+      "count": 8753,
+      "total_us": 1671542
+     },
+     "w4_sync": {
+      "count": 8753,
+      "total_us": 3288945
+     },
+     "w5_resume": {
+      "count": 8753,
+      "total_us": 4662
+     },
+     "flush_write": {
+      "count": 8753,
+      "total_us": 6031
+     },
+     "commits": {
+      "count": 8753,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 8753,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 8749,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 4,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 8761,
+      "total_us": 6106
+     },
+     "device_sync": {
+      "count": 8758,
+      "total_us": 4986504
+     },
+     "device_sync_beside_data": {
+      "count": 68,
+      "total_us": 1346362
+     },
+     "data_sync": {
+      "count": 4,
+      "total_us": 1479119
+     }
+    },
+    "ash": {
+     "WAITING|System I/O|sysio.wal_write": 21,
+     "WAITING|Commit|commit.wal_flush": 50,
+     "WAITING|System I/O|sysio.checkpoint": 4,
+     "RUNNABLE|CPU|cpu.on_cpu": 1
+    },
+    "host": {
+     "loadavg": "1.27 2.85 2.90 2/1472 1268471",
+     "builds": []
+    }
+   },
+   {
+    "block": 4,
+    "arm": "U",
+    "txns": 19625,
+    "wall_s": 5.0,
+    "tps": 3925.0,
+    "lat_us": {
+     "p0": 115.4,
+     "p25": 130.1,
+     "p50": 131.0,
+     "p90": 201.0,
+     "p99": 370.5,
+     "p99.9": 2661.1,
+     "p100": 1902679.4
+    },
+    "mean_us": 254.1,
+    "server_cpu_us_a_txn": 14.7,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 19625,
+      "total_us": 4410934
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 13,
+      "total_us": 3899
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 4,
+      "total_us": 1918174
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 19636,
+      "total_us": 2488
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 19625,
+      "total_us": 1291
+     },
+     "w2_flush": {
+      "count": 19625,
+      "total_us": 15108
+     },
+     "w3_sync_wait": {
+      "count": 19625,
+      "total_us": 809824
+     },
+     "w4_sync": {
+      "count": 19625,
+      "total_us": 3575347
+     },
+     "w5_resume": {
+      "count": 19625,
+      "total_us": 10249
+     },
+     "flush_write": {
+      "count": 19625,
+      "total_us": 14593
+     },
+     "commits": {
+      "count": 19625,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 1,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 19625,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 19623,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 2,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 19627,
+      "total_us": 14600
+     },
+     "device_sync": {
+      "count": 19628,
+      "total_us": 4400405
+     },
+     "device_sync_beside_data": {
+      "count": 273,
+      "total_us": 1963210
+     },
+     "data_sync": {
+      "count": 10,
+      "total_us": 1923984
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 42,
+     "WAITING|System I/O|sysio.wal_write": 19,
+     "RUNNABLE|CPU|cpu.on_cpu": 7,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.33 2.83 2.90 1/1473 1268609",
+     "builds": []
+    }
+   },
+   {
+    "block": 4,
+    "arm": "D",
+    "txns": 28113,
+    "wall_s": 5.0,
+    "tps": 5622.6,
+    "lat_us": {
+     "p0": 148.8,
+     "p25": 162.2,
+     "p50": 163.1,
+     "p90": 189.0,
+     "p99": 252.9,
+     "p99.9": 2389.5,
+     "p100": 5348.4
+    },
+    "mean_us": 177.4,
+    "server_cpu_us_a_txn": 24.2,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 28113,
+      "total_us": 3477296
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2262
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 617
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 112464,
+      "total_us": 8147
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 28113,
+      "total_us": 1868
+     },
+     "w2_flush": {
+      "count": 28113,
+      "total_us": 20116
+     },
+     "w3_sync_wait": {
+      "count": 28113,
+      "total_us": 624
+     },
+     "w4_sync": {
+      "count": 28113,
+      "total_us": 3443987
+     },
+     "w5_resume": {
+      "count": 28113,
+      "total_us": 11842
+     },
+     "flush_write": {
+      "count": 28113,
+      "total_us": 19447
+     },
+     "commits": {
+      "count": 28113,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 28113,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 28112,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 28117,
+      "total_us": 19458
+     },
+     "device_sync": {
+      "count": 28117,
+      "total_us": 3444623
+     },
+     "device_sync_beside_data": {
+      "count": 99,
+      "total_us": 11918
+     },
+     "data_sync": {
+      "count": 5,
+      "total_us": 2464
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 15,
+     "WAITING|Commit|commit.wal_flush": 29,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.54 2.85 2.91 1/1473 1268707",
+     "builds": []
+    }
+   },
+   {
+    "block": 5,
+    "arm": "U",
+    "txns": 31573,
+    "wall_s": 5.001,
+    "tps": 6312.8,
+    "lat_us": {
+     "p0": 116.0,
+     "p25": 130.0,
+     "p50": 131.0,
+     "p90": 226.9,
+     "p99": 378.6,
+     "p99.9": 2447.3,
+     "p100": 5215.4
+    },
+    "mean_us": 157.7,
+    "server_cpu_us_a_txn": 13.4,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31573,
+      "total_us": 4035673
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1944
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 590
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31585,
+      "total_us": 3312
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 31573,
+      "total_us": 2104
+     },
+     "w2_flush": {
+      "count": 31573,
+      "total_us": 24704
+     },
+     "w3_sync_wait": {
+      "count": 31573,
+      "total_us": 1148
+     },
+     "w4_sync": {
+      "count": 31573,
+      "total_us": 3991891
+     },
+     "w5_resume": {
+      "count": 31573,
+      "total_us": 17261
+     },
+     "flush_write": {
+      "count": 31573,
+      "total_us": 23860
+     },
+     "commits": {
+      "count": 31573,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 1,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 31573,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 31572,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 31574,
+      "total_us": 23861
+     },
+     "device_sync": {
+      "count": 31575,
+      "total_us": 3993223
+     },
+     "device_sync_beside_data": {
+      "count": 242,
+      "total_us": 30590
+     },
+     "data_sync": {
+      "count": 8,
+      "total_us": 3102
+     }
+    },
+    "ash": {
+     "RUNNABLE|CPU|cpu.on_cpu": 10,
+     "WAITING|Commit|commit.wal_flush": 38,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.50 2.82 2.89 1/1472 1268828",
+     "builds": []
+    }
+   },
+   {
+    "block": 5,
+    "arm": "D",
+    "txns": 27893,
+    "wall_s": 5.0,
+    "tps": 5578.6,
+    "lat_us": {
+     "p0": 149.3,
+     "p25": 161.6,
+     "p50": 162.9,
+     "p90": 188.9,
+     "p99": 337.8,
+     "p99.9": 2589.8,
+     "p100": 5242.8
+    },
+    "mean_us": 178.8,
+    "server_cpu_us_a_txn": 24.3,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 27893,
+      "total_us": 3454130
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 1750
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 3,
+      "total_us": 784
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 111584,
+      "total_us": 8271
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 27893,
+      "total_us": 1848
+     },
+     "w2_flush": {
+      "count": 27893,
+      "total_us": 20223
+     },
+     "w3_sync_wait": {
+      "count": 27893,
+      "total_us": 636
+     },
+     "w4_sync": {
+      "count": 27893,
+      "total_us": 3420876
+     },
+     "w5_resume": {
+      "count": 27893,
+      "total_us": 11685
+     },
+     "flush_write": {
+      "count": 27893,
+      "total_us": 19556
+     },
+     "commits": {
+      "count": 27893,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 27893,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 27891,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 2,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 27897,
+      "total_us": 19569
+     },
+     "device_sync": {
+      "count": 27897,
+      "total_us": 3423168
+     },
+     "device_sync_beside_data": {
+      "count": 97,
+      "total_us": 11548
+     },
+     "data_sync": {
+      "count": 5,
+      "total_us": 2604
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 35,
+     "RUNNABLE|CPU|cpu.on_cpu": 7,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.46 2.79 2.88 1/1453 1268841",
+     "builds": []
+    }
+   },
+   {
+    "block": 6,
+    "arm": "U",
+    "txns": 31032,
+    "wall_s": 5.0,
+    "tps": 6206.3,
+    "lat_us": {
+     "p0": 115.9,
+     "p25": 130.1,
+     "p50": 131.4,
+     "p90": 237.2,
+     "p99": 381.6,
+     "p99.9": 2204.3,
+     "p100": 18000.3
+    },
+    "mean_us": 160.4,
+    "server_cpu_us_a_txn": 13.8,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 31032,
+      "total_us": 3980279
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 11,
+      "total_us": 2163
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 495
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 31044,
+      "total_us": 4095
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 31032,
+      "total_us": 2145
+     },
+     "w2_flush": {
+      "count": 31032,
+      "total_us": 24985
+     },
+     "w3_sync_wait": {
+      "count": 31032,
+      "total_us": 2341
+     },
+     "w4_sync": {
+      "count": 31032,
+      "total_us": 3934922
+     },
+     "w5_resume": {
+      "count": 31032,
+      "total_us": 17319
+     },
+     "flush_write": {
+      "count": 31032,
+      "total_us": 24135
+     },
+     "commits": {
+      "count": 31032,
+      "total_us": 0
+     },
+     "written_before_drain": {
+      "count": 1,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 31032,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 31031,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 31033,
+      "total_us": 24136
+     },
+     "device_sync": {
+      "count": 31034,
+      "total_us": 3935546
+     },
+     "device_sync_beside_data": {
+      "count": 223,
+      "total_us": 27717
+     },
+     "data_sync": {
+      "count": 10,
+      "total_us": 3344
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 32,
+     "RUNNABLE|CPU|cpu.on_cpu": 17,
+     "WAITING|System I/O|sysio.checkpoint": 1
+    },
+    "host": {
+     "loadavg": "1.50 2.78 2.88 2/1460 1268934",
+     "builds": []
+    }
+   },
+   {
+    "block": 6,
+    "arm": "D",
+    "txns": 18467,
+    "wall_s": 5.805,
+    "tps": 3181.2,
+    "lat_us": {
+     "p0": 148.6,
+     "p25": 162.0,
+     "p50": 162.9,
+     "p90": 187.4,
+     "p99": 244.4,
+     "p99.9": 2610.0,
+     "p100": 1205550.9
+    },
+    "mean_us": 313.9,
+    "server_cpu_us_a_txn": 26.0,
+    "waits": {
+     "Commit/commit.wal_flush": {
+      "count": 18467,
+      "total_us": 4837485
+     },
+     "System I/O/sysio.checkpoint": {
+      "count": 6,
+      "total_us": 5261
+     },
+     "System I/O/sysio.wal_write": {
+      "count": 2,
+      "total_us": 2004947
+     },
+     "Scheduler/sched.run_queue": {
+      "count": 73878,
+      "total_us": 5552
+     }
+    },
+    "commit_spans": {
+     "w1_drain": {
+      "count": 18467,
+      "total_us": 1242
+     },
+     "w2_flush": {
+      "count": 18467,
+      "total_us": 13294
+     },
+     "w3_sync_wait": {
+      "count": 18467,
+      "total_us": 454699
+     },
+     "w4_sync": {
+      "count": 18467,
+      "total_us": 4361175
+     },
+     "w5_resume": {
+      "count": 18467,
+      "total_us": 7826
+     },
+     "flush_write": {
+      "count": 18467,
+      "total_us": 12856
+     },
+     "commits": {
+      "count": 18467,
+      "total_us": 0
+     },
+     "releasing_syncs": {
+      "count": 18467,
+      "total_us": 0
+     },
+     "syncs_waited_1": {
+      "count": 18466,
+      "total_us": 0
+     },
+     "syncs_waited_2": {
+      "count": 1,
+      "total_us": 0
+     },
+     "device_write": {
+      "count": 18472,
+      "total_us": 12895
+     },
+     "device_sync": {
+      "count": 18469,
+      "total_us": 4816804
+     },
+     "device_sync_beside_data": {
+      "count": 1,
+      "total_us": 1204468
+     },
+     "data_sync": {
+      "count": 1,
+      "total_us": 720531
+     }
+    },
+    "ash": {
+     "WAITING|Commit|commit.wal_flush": 43,
+     "RUNNABLE|CPU|cpu.on_cpu": 9,
+     "WAITING|System I/O|sysio.wal_write": 21
+    },
+    "host": {
+     "loadavg": "1.54 2.77 2.87 1/1476 1269067",
+     "builds": []
+    }
+   }
+  ],
+  "relation_stats": [
+   [
+    "h6",
+    "131102",
+    "148577",
+    "111102",
+    "259679",
+    "0"
+   ]
+  ],
+  "rows_at_end": [
+   [
+    "20000"
+   ]
+  ],
+  "retire": [
+   [
+    "retire",
+    "retire_notes",
+    "259679"
+   ],
+   [
+    "retire",
+    "retire_notes_dropped",
+    "0"
+   ],
+   [
+    "retire",
+    "retire_notes_pending",
+    "0"
+   ],
+   [
+    "ash",
+    "ash_recorded",
+    "663"
+   ],
+   [
+    "ash",
+    "ash_dropped",
+    "0"
+   ],
+   [
+    "ash",
+    "ash_busy",
+    "0"
+   ]
+  ],
+  "conf": "data_file = /home/ukjin/bench-runs/key-aa-001-s6/h6/run/h6.db\nport = 15741\nlisten_address = 127.0.0.1\ncores = 1\nreactor_cpus = 0\ndurability = group\nbuffer_pool_frames = 131072\nlog_file = h6.log\nlog_dir = /home/ukjin/bench-runs/key-aa-001-s6/h6/run\nlog_level = warn\nash_interval_ms = 100\n",
+  "bin_sha256": "49d6ec24e70bec7caf5e6ecd7081520aa25b284e43e8300e286430f6745e87b8",
+  "client_cpus": [
+   4
+  ],
+  "server_cpus": "0-3",
+  "host_before": {
+   "loadavg": "1.41 3.01 2.96 1/1467 1267885",
+   "builds": []
+  }
+ }
+}

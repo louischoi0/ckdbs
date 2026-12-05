@@ -1,0 +1,67 @@
+A reps: ['A2', 'A4', 'A6', 'A7', 'A8', 'A5r']
+B reps: ['B2', 'B4', 'B5', 'B6', 'B7', 'B8']
+run order: ['A2', 'B2', 'B4', 'A4', 'B5', 'B6', 'A6', 'A7', 'B7', 'B8', 'A8', 'A5r']
+
+| rep | A2 | B2 | B4 | A4 | B5 | B6 | A6 | A7 | B7 | B8 | A8 | A5r |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| NOPM | 84,248.57 | 83,326.86 | 85,849.14 | 86,889.71 | 83,936.00 | 83,997.71 | 84,273.71 | 82,632.00 | 85,327.71 | 85,679.43 | 83,974.57 | 86,721.14 |
+| commits a second, all types | 3,109.50 | 3,087.70 | 3,179.90 | 3,208.20 | 3,109.60 | 3,114.90 | 3,113.10 | 3,053.80 | 3,161.00 | 3,176.10 | 3,097.90 | 3,202.70 |
+| new_order p50 | 2.75 | 2.73 | 2.67 | 2.71 | 2.75 | 2.64 | 2.78 | 2.73 | 2.65 | 2.61 | 2.70 | 2.69 |
+| new_order p99 | 23.25 | 25.18 | 23.38 | 22.58 | 22.84 | 24.66 | 22.95 | 26.00 | 26.75 | 25.20 | 24.63 | 22.84 |
+| payment p50 | 3.61 | 3.50 | 3.55 | 3.62 | 3.58 | 3.47 | 3.61 | 3.57 | 3.45 | 3.43 | 3.57 | 3.52 |
+| payment p99 | 28.54 | 30.86 | 30.70 | 26.73 | 26.57 | 29.39 | 27.63 | 29.81 | 28.21 | 28.37 | 28.26 | 26.09 |
+| order_status p50 | 0.51 | 0.50 | 0.49 | 0.50 | 0.50 | 0.48 | 0.51 | 0.50 | 0.49 | 0.48 | 0.49 | 0.48 |
+| order_status p99 | 17.32 | 16.39 | 16.94 | 16.87 | 15.68 | 20.28 | 17.46 | 22.07 | 21.09 | 21.56 | 20.24 | 16.39 |
+| stock_level p50 | 1.51 | 1.44 | 1.47 | 1.52 | 1.48 | 1.42 | 1.53 | 1.50 | 1.43 | 1.42 | 1.49 | 1.49 |
+| stock_level p99 | 13.73 | 13.91 | 14.51 | 12.69 | 12.81 | 13.87 | 13.70 | 13.84 | 13.79 | 13.72 | 13.65 | 14.57 |
+| delivery p50 | 2,962.11 | 516.75 | 785.63 | 3,421.76 | 563.20 | 344.68 | 2,456.15 | 2,112.11 | 619.99 | 432.29 | 1,527.94 | 2,552.69 |
+| delivery p99 | 19,401.46 | 5,041.20 | 5,155.77 | 21,387.35 | 3,209.59 | 2,951.21 | 18,946.97 | 11,627.68 | 3,195.64 | 4,302.18 | 21,547.62 | 20,344.95 |
+| Delivery completed / queued | 0.90 | 0.99 | 0.99 | 0.91 | 0.99 | 1.00 | 0.91 | 0.93 | 0.99 | 1.00 | 0.89 | 0.90 |
+| commit wait a commit (us) | 2,675.10 | 2,833.80 | 2,639.30 | 2,508.60 | 2,751.10 | 2,870.10 | 2,712.30 | 2,903.80 | 2,781.20 | 2,831.20 | 2,783.80 | 2,588.00 |
+| lock wait a commit (us) | 2,051.00 | 1,847.30 | 1,916.50 | 2,060.00 | 1,879.60 | 1,765.50 | 1,999.00 | 1,951.20 | 1,827.20 | 1,749.40 | 1,943.00 | 1,952.10 |
+| server CPU a commit (us) | 842.60 | 776.80 | 799.80 | 845.90 | 795.90 | 767.00 | 842.20 | 837.70 | 782.80 | 781.40 | 835.70 | 819.80 |
+| device, ms a write | 3.23 | 3.45 | 3.30 | 2.99 | 3.32 | 3.93 | 3.68 | 3.91 | 3.49 | 3.84 | 3.16 | 3.09 |
+| ASH: commit.wal_flush >= 10 ms, % of session samples | 18.24 | 19.96 | 18.70 | 17.59 | 18.70 | 20.08 | 19.50 | 20.81 | 20.32 | 20.45 | 19.12 | 17.70 |
+| ASH: commit.wal_flush >= 20 ms, % of session samples | 13.99 | 15.35 | 14.81 | 13.58 | 14.54 | 15.06 | 15.24 | 15.84 | 15.81 | 15.85 | 15.18 | 13.60 |
+
+| figure | A, lowest to highest | B, lowest to highest | B's mean against A's | B's reps outside A's spread |
+|---|---|---|---|---|
+| NOPM | 82,632 NOPM to 86,890 NOPM | 83,327 NOPM to 85,849 NOPM | -0.1 % | worse: none; better: none |
+| commits a second, all types | 3,053.8 tps to 3,208.2 tps | 3,087.7 tps to 3,179.9 tps | +0.2 % | worse: none; better: none |
+| new_order p50 | 2.69 ms to 2.78 ms | 2.61 ms to 2.75 ms | -1.9 % | worse: none; better: B4, B6, B7, B8 |
+| new_order p99 | 22.58 ms to 26.00 ms | 22.84 ms to 26.75 ms | +4.0 % | worse: B7; better: none |
+| payment p50 | 3.52 ms to 3.62 ms | 3.43 ms to 3.58 ms | -2.5 % | worse: none; better: B2, B6, B7, B8 |
+| payment p99 | 26.09 ms to 29.81 ms | 26.57 ms to 30.86 ms | +4.2 % | worse: B2, B4; better: none |
+| order_status p50 | 0.48 ms to 0.51 ms | 0.48 ms to 0.50 ms | -1.7 % | worse: none; better: B6, B8 |
+| order_status p99 | 16.39 ms to 22.07 ms | 15.68 ms to 21.56 ms | +1.4 % | worse: none; better: B5 |
+| stock_level p50 | 1.49 ms to 1.53 ms | 1.42 ms to 1.48 ms | -4.4 % | worse: none; better: B2, B4, B5, B6, B7, B8 |
+| stock_level p99 | 12.69 ms to 14.57 ms | 12.81 ms to 14.51 ms | +0.5 % | worse: none; better: none |
+| delivery p50 | 1.53 s to 3.42 s | 0.34 s to 0.79 s | -78.3 % | worse: none; better: B2, B4, B5, B6, B7, B8 |
+| delivery p99 | 11.63 s to 21.55 s | 2.95 s to 5.16 s | -78.9 % | worse: none; better: B2, B4, B5, B6, B7, B8 |
+| Delivery completed / queued | 0.893 to 0.930 | 0.988 to 1.000 | +9.4 % | worse: none; better: B2, B4, B5, B6, B7, B8 |
+| commit wait a commit (us) | 2,508.6 µs to 2,903.8 µs | 2,639.3 µs to 2,870.1 µs | +3.3 % | - |
+| lock wait a commit (us) | 1,943.0 µs to 2,060.0 µs | 1,749.4 µs to 1,916.5 µs | -8.1 % | - |
+| server CPU a commit (us) | 819.8 µs to 845.9 µs | 767.0 µs to 799.8 µs | -6.4 % | - |
+| device, ms a write | 2.992 ms to 3.913 ms | 3.296 ms to 3.927 ms | +6.3 % | - |
+| ASH: commit.wal_flush >= 10 ms, % of session samples | 17.59 % to 20.81 % | 18.70 % to 20.45 % | +4.6 % | - |
+| ASH: commit.wal_flush >= 20 ms, % of session samples | 13.58 % to 15.84 % | 14.54 % to 15.85 % | +4.6 % | - |
+
+bars crossed by any B rep: [('new_order p99', ['B7']), ('payment p99', ['B2', 'B4'])]
+  new_order p99: 1 of 6 B reps outside A's spread
+  payment p99: 2 of 6 B reps outside A's spread
+
+| figure | A, lowest to highest | B's median rep | inside A's spread | A's reps outside B's spread on B's worse side | Mann-Whitney U (B worse), one-sided p |
+|---|---|---|---|---|---|
+| NOPM | 82,632 NOPM to 86,890 NOPM | 84,663 NOPM | yes | A7 | U = 20 of 36, p = 0.409 |
+| commits a second, all types | 3,053.8 tps to 3,208.2 tps | 3,137.9 tps | yes | A7 | U = 16 of 36, p = 0.650 |
+| new_order p50 | 2.69 ms to 2.78 ms | 2.66 ms | yes | A2, A6 | U = 7 of 36, p = 0.968 |
+| new_order p99 | 22.58 ms to 26.00 ms | 24.92 ms | yes | none | U = 26 of 36, p = 0.120 |
+| payment p50 | 3.52 ms to 3.62 ms | 3.48 ms | yes | A2, A4, A6 | U = 4 of 36, p = 0.991 |
+| payment p99 | 26.09 ms to 29.81 ms | 28.88 ms | yes | none | U = 25 of 36, p = 0.155 |
+| order_status p50 | 0.48 ms to 0.51 ms | 0.49 ms | yes | A2, A6, A7 | U = 7.5 of 36, p = 0.958 |
+| order_status p99 | 16.39 ms to 22.07 ms | 18.61 ms | yes | A7 | U = 18 of 36, p = 0.531 |
+| stock_level p50 | 1.49 ms to 1.53 ms | 1.44 ms | yes | A2, A4, A6, A7, A8, A5r | U = 0 of 36, p = 1.000 |
+| stock_level p99 | 12.69 ms to 14.57 ms | 13.83 ms | yes | A5r | U = 23 of 36, p = 0.242 |
+| delivery p50 | 1.53 s to 3.42 s | 0.54 s | yes | A2, A4, A6, A7, A8, A5r | U = 0 of 36, p = 1.000 |
+| delivery p99 | 11.63 s to 21.55 s | 3.76 s | yes | A2, A4, A6, A7, A8, A5r | U = 0 of 36, p = 1.000 |
+| Delivery completed / queued | 0.893 to 0.930 | 0.992 | yes | A2, A4, A6, A7, A8, A5r | U = 0 of 36, p = 1.000 |

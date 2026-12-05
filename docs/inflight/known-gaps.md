@@ -1511,8 +1511,104 @@ re-read sixteen**; the others are as true as the commit each names.
   the statement - undone whole in autocommit, the transaction to be
   rolled back inside `BEGIN` - where the same wait before any write
   parks it. Never a wrong answer: both writes are one transaction's.
-  H6, the statement's cost against its `DELETE` and `INSERT`, is not
-  measured. Owner: `heap-and-tuple.md` §4.1f.
+  H6, the statement's cost against its `DELETE` and `INSERT` in one
+  transaction, is read and not decided (KEY-AA-001-S6, `DEV-ASIS`,
+  `bench/v3.6.11/results-key-aa-001-close-v3.6.11-45-g5cd96b9d0.md`):
+  13 % more rows a second, a p50 32 µs lower, a p99 about 90 µs higher,
+  in one round trip against four and with the arms' order not rotated.
+  Not verified, named at S5 and still open: a template's `INTO` over a
+  key `UPDATE`; the run-time refusal of a plan that pins the statement
+  off its key arm; `ANALYZE UPDATE` of a key `UPDATE`.
+  Owner: `heap-and-tuple.md` §4.1f.
+
+- **KG-524. With the engine's retire, C02's short transaction types read a
+  higher p99 than at the opening commit; what the p99 follows is read, and
+  Payment's part of it is not explained.**
+  Measured at `5cd96b9d0` against `863b0c2a5` (KEY-AA-001-S6;
+  `bench/v3.6.11/results-key-aa-001-close-v3.6.11-45-g5cd96b9d0.md`,
+  `DEV-GATED` as TXN-AA-002-S1 cut it, C02's arm M, four reps an arm in
+  two configurations of two, read apart). NewOrder's p99 is above both
+  opening-commit reps of its configuration in 3 of 4 reps (25.00 ms against
+  22.49 and 22.99 ms; 23.38 and 25.18 ms against 22.58 and 23.25 ms),
+  Payment's in 3 of 4 (27.62 ms against 26.12 and 26.87 ms; 30.70 and
+  30.86 ms against 26.73 and 28.54 ms), StockLevel's in 3 of 4 (by 0.02,
+  0.18 and 0.78 ms) and OrderStatus's in both reps of the default
+  configuration (by 0.06 and 0.23 ms), beside no type's p50 above the
+  opening commit's higher rep, a Delivery p99 down by three quarters and a
+  throughput 3.2 % over and 1.1 % under the opening commit's in the two
+  configurations. **Restated at the stage's second session** (set 3, the
+  opening commit's binary with TXN-AA-002-S1's arm P, a `PURGE` session
+  every 10 s, two reps back to back under the same cut;
+  `bench/v3.6.11/results-key-aa-001-close-set3-v3.6.11-45-g5cd96b9d0.md`),
+  read on `wf-key-aa-001` at `752da4b5d`:
+  - **The retire's log is not the cause**: 0.75 % more log bytes a commit
+    on the means (10,390 to 10,635 against 10,411 to 10,510), and as many
+    commits a releasing sync.
+  - **On the opening commit's binary NewOrder's, OrderStatus's and
+    StockLevel's p99 follow what the log's sync met in the rep.** That
+    binary alone read
+    22.32 and 25.00 ms, 14.48 and 20.28 ms and 12.12 and 15.45 ms in the
+    two adjacent arm P reps, beside a device write time of 2.964 and
+    3.842 ms and a commit wait of 2,232 and 2,868 µs a commit; the second
+    is at the closing commit's highest reps or above them. Across the
+    opening commit's six reps the three p99s rank with the device's write
+    time at +0.89, +0.89 and +0.94 (Spearman, n = 6) and with commit wait
+    a commit, a part of every latency, at +0.94, +0.94 and +1.00. On the
+    closing commit's four reps, of the three, NewOrder's p99 alone ranks
+    with commit wait (+1.00; OrderStatus's -0.40, StockLevel's +0.40). That
+    cut of the method - one probe a set, none a
+    rep - does not hold the device closely enough to read a 1 to 2 ms
+    difference in a p99; the seconds in which the cell stalls fall on the
+    checkpoint's 5 s cadence (41 or 42 runs a 210 s window, 35 to 42 s of
+    it).
+  - **Not separated**: whether Delivery keeping up adds to the p99. Of the
+    opening commit's six reps only the two arm P reps come near keeping up
+    (0.968 and 0.999), and they read the lowest and the highest p99.
+  - **Not explained**: Payment's p99 in the closing commit's two
+    `ash_interval_ms = 100` reps, 30.70 and 30.86 ms against 26.45 to
+    28.54 ms in the opening commit's four reps of that configuration
+    (arm M and arm P), where its default-configuration reps read 25.41 and
+    27.62 ms; and NewOrder's 25.00 ms in one default-configuration rep at a
+    commit wait (2,685 µs) where the opening commit read 22.99 and
+    23.25 ms.
+  - **Not verified**: whether the closing commit raises the device's write
+    time itself (3.241 to 3.449 ms against 2.992 to 3.328 ms in arm M),
+    which this cut cannot separate from the drive's state. The check: the
+    A/B with the device held (`DEV-FIXED` at a level), or `DEV-GATED` with
+    a probe a rep and more than two reps a configuration, arm P beside
+    arm M.
+
+  **Restated at the stage's fourth session** (set 4, a `DEV-GATED` re-run
+  of arm M by the operator's (B), A and B in ABBA blocks, `ash_interval_ms =
+  100` and ASH in every rep, read with the close's four reps of that
+  configuration: six reps an arm;
+  `bench/v3.6.11/results-key-aa-001-close-set4-v3.6.11-45-g5cd96b9d0.md`),
+  read on `wf-key-aa-001` at `82c70f703`:
+  - **The closing commit's median is on no bar's worse side of the
+    opening commit's spread**, throughput and each type's p50 and p99
+    (inside it for throughput and every p99), and every p50 is lower. The p99 means are higher: NewOrder +4.0 %, Payment
+    +4.2 %, OrderStatus +1.4 %, StockLevel +0.5 %; none separates at six
+    reps (one-sided Mann-Whitney p = 0.120, 0.155, 0.531, 0.242).
+  - **Rep by rep, three closing-commit reps still cross** the opening
+    commit's highest: one in NewOrder's p99 (26.75 ms against 26.00) and
+    the close's two `ash_interval_ms = 100` reps in Payment's (30.86 and
+    30.70 ms against 29.81), which stay the two highest of the twelve and
+    are not explained.
+  - **The closing commit writes 1.1 % more bytes a commit to the device**
+    (33.83 to 34.99 KiB against 33.55 to 34.09 KiB) in 1.5 % fewer writes,
+    beside a device write time 6.3 % and a commit wait a commit 3.3 % higher
+    on the means; of it, the log's 0.75 % is read (set 3), the rest is not.
+  - **Not verified**: whether the +4 % p99 means are the retire's cost or
+    the drive's; what the extra bytes are. The check is unchanged: the A/B
+    with the device held (`DEV-FIXED`, whose rig needs root).
+
+  **KEY-AA-001's H4 is refuted on the per-rep reading**, on the close's
+  first reps and on set 4's twelve; on B's median against A's spread
+  (KEY-AA-001-Q17, CLA's proposal adopted under auto gate, chosen after the
+  figures were read) no regression is detected, a reading that catches a
+  cost of half a rep-to-rep standard deviation in about 1 draw of 6 at six
+  reps an arm. Not a pass: this entry stays open for the p99 means and the
+  bytes. Owner: `heap-and-tuple.md` §4.1e.
 
 - **KG-060. What bounds the retire of a tombstone** (BH, `instructions/v3.0.0/workorder-bh-purge-key.md`
   §0), verified at `469e0b92` (BH-S4) and restated for the engine's retire

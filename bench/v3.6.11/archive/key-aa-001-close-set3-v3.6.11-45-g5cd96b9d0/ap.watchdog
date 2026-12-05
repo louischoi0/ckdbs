@@ -1,0 +1,15 @@
+23:47:52 alive=3 age=60 s last: 23:46:52 idle 90 s before probe 1
+23:48:52 alive=4 age=24 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:49:52 alive=4 age=84 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:50:52 alive=4 age=47 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:51:52 alive=4 age=107 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:52:52 alive=4 age=167 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:53:52 alive=4 age=227 s last: 23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:54:52 alive=4 age=25 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+23:55:52 alive=4 age=85 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+23:56:52 alive=4 age=48 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+23:57:52 alive=4 age=108 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+23:58:52 alive=4 age=168 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+23:59:52 alive=4 age=228 s last: 23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+00:00:52 alive=0 age=27 s last: 00:00:25 set 3 end
+00:00:52 done

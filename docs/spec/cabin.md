@@ -114,7 +114,7 @@ CabinEntry (24 B):
 
 **C2 — authority lives in the tuple key, never the location.** The tuple key is
 resolved through the clustered tree when the hint fails; under the
-adopted issue-once invariant (K1/K2) a stored id is a
+Keystone id contract (K1, K2) a stored id is a
 **name no write rebinds in place**: it can dangle, and a committed id names
 another row only after its row was deleted or moved off the key by a key
 `UPDATE` (`heap-and-tuple.md` §4.1f); an entry naming a rolled-back or deleted key

@@ -666,6 +666,9 @@ order, whose own text says what it does with it.
 | KG-519 | WAL | A leaf split's record images the parent whole | - | - | - | `docs/spec/wal.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-520 | Keystone ids | A leaf a `PURGE` emptied stays in the leaf chain, and a range walk pays for it, about 2 µs a leaf | - | - | - | `docs/spec/heap-and-tuple.md` | `52d6f4f6f` | added at TXN-AA-002's close |
 | KG-521 | Multi-core state | A Cabin set banked after a commit can be served to a reader that holds an older snapshot and no transaction id (a `READ ONLY` transaction, an autocommit `SELECT`); read, not executed (`[quiet-wrong]` if it reproduces) | - | - | cell | `docs/spec/cabin.md` | `863b0c2a5` (read) | added at KEY-AA-001-S0, outside that order's scope |
+| KG-522 | Keystone ids | A tombstone whose retire note is lost waits for a write to its leaf: the btree retire's driver visits only the leaves a `DELETE` noted, and no pass walks a relation whole | - | - | - | `docs/spec/heap-and-tuple.md` | `d58250b73` | added at KEY-AA-001-S3; its row here at S6 |
+| KG-523 | Keystone ids | A key `UPDATE` moves one row of a btree, and nothing else: a heap's, a multi-row one and `ON CONFLICT DO UPDATE` assigning the key are refused `NotImplemented`; a refusal after the old key's delete-mark is not re-run | - | - | - | `docs/spec/heap-and-tuple.md` | `3aec3fa73` | added at KEY-AA-001-S5; its row here at S6 |
+| KG-524 | Keystone ids | With the engine's retire, C02's short types' p99 means read 0.5 to 4.2 % above the opening commit's over six reps an arm, the median rep inside its spread, none separated (p >= 0.120); 1.1 % more device bytes a commit; Payment's in two of the closing commit's reps is not explained | - | - | measurement | `docs/spec/heap-and-tuple.md` | `5cd96b9d0` | added at KEY-AA-001-S6; restated at set 4 |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

@@ -1,0 +1,28 @@
+17:47:54 alive=3 age=60 s last: 17:46:54 idle 90 s before probe 1
+17:48:54 alive=3 age=8 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:49:54 alive=3 age=68 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:50:54 alive=3 age=31 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:51:54 alive=3 age=91 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:52:54 alive=3 age=151 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:53:54 alive=3 age=211 s last: 17:48:31 rep A1 start (960b0751); loadavg 0.46 1.66 2.73 1/1451 1192670
+17:54:54 alive=3 age=9 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+17:55:55 alive=3 age=69 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+17:56:55 alive=3 age=33 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+17:57:55 alive=3 age=93 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+17:58:55 alive=3 age=153 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+17:59:55 alive=3 age=213 s last: 17:54:45 rep B1 start (49d6ec24); loadavg 3.50 2.90 2.87 1/1467 1200944
+18:00:55 alive=4 age=10 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:01:55 alive=4 age=70 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:02:55 alive=4 age=33 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:03:55 alive=4 age=93 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:04:55 alive=4 age=153 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:05:55 alive=4 age=213 s last: 18:00:45 rep A2 start (960b0751); loadavg 3.43 3.09 2.89 1/1469 1208134
+18:06:55 alive=4 age=11 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:07:55 alive=4 age=71 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:08:55 alive=4 age=34 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:09:55 alive=4 age=94 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:10:55 alive=4 age=154 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:11:55 alive=4 age=214 s last: 18:06:43 rep B2 start (49d6ec24); loadavg 3.59 3.13 2.90 1/1466 1217249
+18:12:55 alive=3 age=13 s last: 18:12:42 C02 end; H6 start
+18:13:55 alive=0 age=12 s last: 18:13:43 cell end
+18:13:55 done

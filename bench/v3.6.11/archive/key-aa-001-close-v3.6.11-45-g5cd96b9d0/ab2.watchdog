@@ -1,0 +1,28 @@
+18:16:42 alive=3 age=60 s last: 18:15:42 idle 90 s before probe 1
+18:17:42 alive=3 age=24 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:18:42 alive=3 age=84 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:19:42 alive=3 age=47 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:20:42 alive=3 age=107 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:21:42 alive=3 age=167 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:22:42 alive=3 age=227 s last: 18:17:18 rep B3 start (49d6ec24); loadavg 0.30 1.43 2.25 1/1461 1232783
+18:23:42 alive=3 age=24 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:24:42 alive=3 age=84 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:25:42 alive=3 age=47 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:26:42 alive=3 age=107 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:27:42 alive=3 age=167 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:28:42 alive=3 age=227 s last: 18:23:18 rep A3 start (960b0751); loadavg 4.42 3.13 2.68 2/1466 1240083
+18:29:42 alive=4 age=26 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:30:42 alive=4 age=86 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:31:42 alive=4 age=49 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:32:42 alive=4 age=109 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:33:42 alive=4 age=169 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:34:42 alive=4 age=229 s last: 18:29:16 rep B4 start (49d6ec24); loadavg 4.50 3.51 2.90 1/1470 1247204
+18:35:42 alive=4 age=28 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:36:42 alive=4 age=88 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:37:42 alive=4 age=51 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:38:42 alive=4 age=111 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:39:42 alive=4 age=171 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:40:42 alive=4 age=231 s last: 18:35:13 rep A4 start (960b0751); loadavg 3.77 3.24 2.89 1/1467 1256558
+18:41:42 alive=3 age=29 s last: 18:41:13 C02 end; idle 90 s; H6 start
+18:42:42 alive=3 age=89 s last: 18:41:13 C02 end; idle 90 s; H6 start
+18:43:43 alive=3 age=150 s last: 18:41:13 C02 end; idle 90 s; H6 start

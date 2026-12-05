@@ -208,9 +208,10 @@ CREATE TABLE [<namespace>.]<name>
     a row moved off stay on either kind until a `PURGE INDEX`. A server
     started with `index_purge_driver = on` purges the index entries of
     both kinds by itself (`manual/server/server.md`).
-  - **An embedded key** never changes (`UPDATE` of a key column is
-    `UNSUPPORTED`, and the column cannot be dropped); a deleted key can be
-    inserted again. In return a row is found by its key in one descent,
+  - **An embedded key** is the row's id: an `UPDATE` that assigns a key
+    column moves the row to its new key (UPDATE, below: one row, named by
+    the whole key with `=`), the column cannot be dropped, and a deleted
+    key can be inserted again. In return a row is found by its key in one descent,
     and a range of the key (`a = 1 AND b BETWEEN 10 AND 20`, or `a = 1`
     alone) reads rows stored side by side. Its largest key - the largest
     value of every column together, where the key fills all 48 bits - is

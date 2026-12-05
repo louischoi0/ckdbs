@@ -1,0 +1,12 @@
+23:46:52 set 3 start; harness c3eac14; A v3.6.10-24-g863b0c2a5
+23:46:52 loadavg 0.18 0.20 0.18 1/1469 1623764; builds: 0
+23:46:52 idle 90 s before probe 1
+23:48:28 probe 1: 79271 syncs / 6 s
+23:48:28 gate pass
+23:48:28 rep AP5 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 0.28 0.22 0.19 1/1457 1626458
+23:54:25 ash AP5: 46962 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-184828-smoke
+23:54:27 rep AP5 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-184828-smoke
+23:54:27 rep AP6 start (960b0751); OLTPC_PURGE_EVERY_S=10; loadavg 4.94 2.67 1.20 2/1480 1636104
+00:00:24 ash AP6: 46666 samples read from /home/ukjin/bench-runs/dpa/runs/20261204-185427-smoke
+00:00:25 rep AP6 exit 0; run /home/ukjin/bench-runs/dpa/runs/20261204-185427-smoke
+00:00:25 set 3 end

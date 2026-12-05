@@ -114,12 +114,16 @@ What this buys, engine-wide:
    `sys.tables.next_id` advances through a logged catalog write that
    precedes the row it covers and replays with every other catalog write
    (`docs/spec/wal.md`), so a crash burns ids and never reissues one.
-3. **Audit posture.** "A row's identifier never changes, and names
-   another row only after a logged `DELETE` of the first and a logged
-   `INSERT` naming the key" is a compliance sentence, not just an
-   implementation detail. An external system that captured a Keystone id
-   must treat a key deleted and inserted again as a new identity, and both
-   statements are in the log to say when it became one.
+3. **Audit posture.** "A row's identifier is never rewritten in place: it
+   changes only by a logged key `UPDATE`, which is the old key's
+   delete-mark and the row's insert at the new key, and a key names
+   another row only after a logged `DELETE` of the first (or its move off
+   the key) and a logged `INSERT` naming the key or a logged key `UPDATE`
+   moving a row onto it" is a compliance
+   sentence, not just an implementation detail. An external system that
+   captured a Keystone id must treat a key deleted and inserted again as a
+   new identity, and a key its row was moved off as free; the records are
+   in the log to say when each happened.
 4. **Simpler invalidation everywhere.** Validation logic that would
    otherwise need epoch-style incarnation checks on ids reduces to
    existence + visibility checks.
