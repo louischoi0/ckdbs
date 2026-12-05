@@ -872,8 +872,10 @@ re-read sixteen**; the others are as true as the commit each names.
   `checkpoint_interval_ms` and the cores take turns (`wal.md` §11), so a
   core's contribution to the anchor's fold comes from a run up to `cores`
   intervals old, its redo start about one interval below that run, where
-  the run was one interval old - about 45 s at eight cores and the
-  default. Until every core has run once after a mount the fold stays
+  the run was one interval old - about 135 s at eight cores and the
+  15,000 ms default. The default was 5,000 ms until WAL-AD-002-Q5, and
+  each measurement below names the interval it ran at; none ran at
+  15,000 ms. Until every core has run once after a mount the fold stays
   where the mount's completion checkpoints put it, now for up to `cores`
   intervals. What follows the fold follows it there: a crash replays that much log, the log keeps that
   much from recycling, a dropped relation's pages and a dropped index's
@@ -922,8 +924,15 @@ re-read sixteen**; the others are as true as the commit each names.
   `(cores + 1) x interval` and WAL-AD-002-S1's `wal_append_lsn`, a run
   outlasting the 5 s period lengthening it (5.52 s read in S1's ramp-up);
   confidence: low). No bar is set
-  (WAL-AD-002-Q3 (a)), and whether the default moves is WAL-AD-002-Q5,
-  the operator's. **Not covered by the suite**: that the cores' ticks
+  (WAL-AD-002-Q3 (a)). **The default is 15,000 ms since WAL-AD-002-Q5**
+  (the operator's mark, `instructions/v3.6.0/raft-marks-2026-12-05.md`
+  §1), **and its range and mount are unmeasured** at any core count: the
+  operator's word was to move it without a measurement (Estimate at eight
+  cores on that cell: up to about 135 s of log, half the 30 s range in
+  time and more than half in bytes, a mount of 12 s or more; basis:
+  `(cores + 1) x interval`, the 30 s kill's 24.51 s over 269 s of log, a
+  mount linear in records replayed, and more log a second at a shorter
+  interval; confidence: low). **Not covered by the suite**: that the cores' ticks
   are armed in phase (`src/server/core_runtime.cpp`) - the gate's cases
   drive the gate with in-phase asks, and a stagger put back would pass
   them, giving one run every interval x (1 + 1/`cores`); a test of two
