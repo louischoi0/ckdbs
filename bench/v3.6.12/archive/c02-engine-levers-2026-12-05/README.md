@@ -1,9 +1,9 @@
 # The raw material of the C02 engine-levers research, 2026-12-05
 
 This directory holds what the agents of a read-only research run produced
-on 2026-12-05: their structured outputs, two investigators' running notes,
-the three workflow scripts as run, and the python files they wrote for
-their arithmetic. The report that reads it is
+on 2026-12-05: their structured outputs, two investigators' and three
+verifiers' running notes, the three workflow scripts as run, and the python
+files they wrote for their arithmetic. The report that reads it is
 `instructions/v3.6.0/c02-engine-levers-2026-12-05.md`; this file says only
 what each file is.
 
@@ -52,23 +52,29 @@ verdict's range is the one the report uses.**
 | `reactor-cpu.findings.json` | the investigator of the **second** run (the first was stopped): 5 levers (REACT-HOL-1, REACT-PARK-1, LATCH-SYS-1, TXN-RO-1, WIRE-CALL-1), 9 rejected ideas, 11 unverified items |
 | `reactor-cpu.verdict.json` | the verifier: 5 verdicts, 9 figure corrections, 6 missed levers. Verified, and outside the composition |
 
-There is no `commit-path.findings.json` and no `commit-path.verdict.json`:
-that area's investigator was stopped twice by the API's safeguards and
-returned no structured output. The two verifiers started on its notes
-(`workflow/c02-commit-verify.js`) were still running when the files were
-copied here at 2026-12-05 05:25 UTC (`[measured]`, file times: their
-output in the session's scratch directory is dated 05:26 UTC); nothing of
-theirs is here.
+**The commit path's files are not of the same form.** There is no
+`commit-path.findings.json`: that area's investigator was stopped twice by
+the API's safeguards and returned no structured output. Two verifiers were
+then run on its notes and on five levers the coordinator drew from them
+(`workflow/c02-commit-verify.js`); their outputs arrived after the report
+was begun, and **nothing of theirs is in the report or in
+`compose-four-areas.json`**:
+
+| file | what it is |
+|---|---|
+| `commit-path.verdict-evidence.json` | the verifier with the evidence-and-arithmetic lens: 5 verdicts (COMMIT-1 to COMMIT-5), 11 figure corrections, 5 missed levers |
+| `commit-path.verdict-correctness.json` | the verifier with the correctness, durability, recovery and prior-work lens: 5 verdicts, 12 figure corrections, 8 missed levers |
+| `commit-path.verdicts-ADDENDUM.md` | the coordinator's note on the two files above, dated 2026-12-05 05:52 UTC: when they arrived, each lever's two verdicts and ranges, and one citation of the coordinator's that both verifiers found wrong |
 
 ## The running notes
 
 | file | what it is |
 |---|---|
-| `commit-path.investigator-notes.md` | the stopped commit-path investigator's running notes: the commit protocol as read in the source, the wait spans and sync counts of the four runs, the per-second rate's two states, the sync gate sampled at the rolls, the checkpoint's share, the device bytes by writer, and the PostgreSQL case beside them. **No verifier has checked a line of it** |
+| `commit-path.investigator-notes.md` | the stopped commit-path investigator's running notes: the commit protocol as read in the source, the wait spans and sync counts of the four runs, the per-second rate's two states, the sync gate sampled at the rolls, the checkpoint's share, the device bytes by writer, and the PostgreSQL case beside them. **The report summarizes it as unverified**; what the two verifiers made of it is in their verdict files and not in the report |
 | `reactor-cpu.investigator-notes.md` | the reactor-cpu investigator's running notes, behind `reactor-cpu.findings.json` |
-
-The notes file `reactor-cpu.verdict.json` names for its verifier
-(`notes-verify-reactor-cpu.md`) was not copied here.
+| `reactor-cpu.verifier-notes.md` | the reactor-cpu verifier's running notes, behind `reactor-cpu.verdict.json`, which names the file by its scratch name `notes-verify-reactor-cpu.md` |
+| `commit-path.verifier-evidence-notes.md` | the evidence-lens verifier's running notes, behind `commit-path.verdict-evidence.json` |
+| `commit-path.verifier-correctness-notes.md` | the correctness-lens verifier's running notes, behind `commit-path.verdict-correctness.json` |
 
 ## The workflow scripts
 
@@ -79,7 +85,7 @@ given.
 |---|---|
 | `workflow/c02-engine-levers.js` | the first run: the task frame every agent received (with the figures later corrected - the report's §3.3), six areas each investigated and then verified, and the composition's prompt; 13 agents |
 | `workflow/c02-engine-levers-rerun.js` | the second run of commit-path and reactor-cpu after the first investigators were stopped; adds the instruction to keep running notes |
-| `workflow/c02-commit-verify.js` | two verifiers with different lenses (evidence and arithmetic; correctness, durability and prior work) on the commit path's notes and on five levers passed as arguments. The five levers are in no file here; the report's §5.2 records them |
+| `workflow/c02-commit-verify.js` | two verifiers with different lenses (evidence and arithmetic; correctness, durability and prior work) on the commit path's notes and on five levers passed as arguments. The five levers as given, with their first-guess ranges, are in no file here; the report's §5.2 records them |
 
 ## The scripts
 
@@ -99,6 +105,6 @@ only and is `[assumed]`.**
 | `hotrow__` | 2: `hr_model`, `hr_model_g` | the hot-row investigator's discrete-event model of the two row queues |
 | `verify-hotrow__` | 3: `m`, `mva`, `run1` | the hot-row verifier's: the re-run of the model with an all-or-nothing claim, and an independent MVA |
 | `v__` | 3: `a`, `tl`, `ts` | a verifier's; cited by no JSON file, attribution `[assumed]` |
-| `vc__` | 8: `eta`, `lat`, `os`, `pg`, `phase`, `rollstall`, `spans`, `ss` | cited by no JSON file; reads as verification work on the commit path's notes `[assumed]` |
-| `vcp__` | 6: `body`, `bucket`, `ev1`, `gatex`, `phases`, `view` | as `vc__` `[assumed]` |
+| `vc__` | 8: `eta`, `lat`, `os`, `pg`, `phase`, `rollstall`, `spans`, `ss` | the commit path's correctness-lens verifier's (`commit-path.verifier-correctness-notes.md` names `scratchpad/vc/`) |
+| `vcp__` | 6: `body`, `bucket`, `ev1`, `gatex`, `phases`, `view` | the commit path's evidence-lens verifier's (`commit-path.verifier-evidence-notes.md` names `scratchpad/vcp/`) |
 | `vreact__` | 2: `m`, `s1` | cited by no JSON file; reads as the reactor-cpu verifier's `[assumed]` |
