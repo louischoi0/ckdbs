@@ -1749,3 +1749,45 @@ what is left of the close's budget holds no fix, suite and A/B.
   commits are on `wf-key-aa-001`, pushed as a backup with `--no-verify`
   (the pre-push hook skipped: documents only since the suite's run), and
   **not merged into `dev`**. `main` is untouched.
+
+### S6 stopped a third time 2026-12-05, the device-held reading refused
+
+Runner run 1796431247234, workflow mode, auto gate on, the stage's third
+session, on `wf-key-aa-001` at `bda8f2506` (`v3.6.11-59-gbda8f2506`).
+**Stopped, not landed**: nothing was measured, built or run.
+
+- [opened] The operator's note to this run is "go ahead from what done".
+  CLA's reading: it answers the second session's question with (1), the
+  device-held reading, since (2), a narrow close over a measured
+  regression, is barred by the run's own "gates still gate". The note
+  names no budget, and the run's own text restates the close's 80
+  minutes, of which 76 min 3 s are spent; the budget is read as **not
+  lifted** ("only the operator lifts it").
+- [error] The device-held reading cannot run in this session:
+  `DEV-FIXED`'s rig (`bench/v3.6.5/archive/wal-ab-002-s0/rig/devfixed.sh`)
+  runs as root through `sudo -n kds-devfixed`, and the session's gate
+  refuses a privileged command under auto gate ("held under auto gate,
+  so it is refused instead of waiting for the operator"), as it did at
+  WAL-AB-002-S0 (run 1796309004180).
+- [discarded] Not taken in its place: `DEV-TMPFS` (the log on tmpfs via
+  `wal_dir`, no root). Its figure is compared with no `DEV-GATED` one,
+  so it cannot re-judge H4 under Q8's mark; swapping the method to read
+  a pass would be method shopping. It could locate a cost in the engine
+  as a diagnostic, beside a lifted budget.
+- [paused] No tag; `origin/dev` (`55623850c`) not merged, for the second
+  session's reason (it voids the suite's reading on `72e98f509`).
+- [stopped] S6 waits on the operator, one of: (A) the device-held reading
+  run with root allowed (`DEV-FIXED` `L100`, A's arm M and arm P, B's arm
+  M, four reps an arm; estimate about an hour, confidence low) and the
+  budget lifted for it and a fix; (B) the budget lifted for a `DEV-GATED`
+  re-run of arm M, A and B interleaved, four more reps an arm with ASH in
+  every rep (estimate about 55 minutes, confidence medium: 6.5 min a
+  rep), H4 re-judged on every arm M rep of the one configuration; (C) the
+  p99 accepted as a trade by the operator's word, then a narrow close
+  with KG-524 open: `origin/dev` merged, the suite on the merged tree
+  (about 6 min), the merge into `dev`, the tags due. CLA's proposal: (B),
+  then (A) only if B's p99 still lies above A's spread. Basis: the close
+  had two A reps a configuration, so A's spread is the range of two
+  figures on a device that stepped 0.878 ms a write between adjacent
+  reps. Trade-off: (B) holds no device, and a pass under it says the
+  regression is inside the drive's spread, not that the retire is free.
