@@ -155,6 +155,29 @@ default moves stays WAL-AD-001-Q4's, reopened here as Q5, the operator's.
   consistency checks still gate the stage.
 - **Q5** stays the operator's; a run does not adopt it.
 
+### Marks (2026-12-05, runner run 1796454140723, auto gate on)
+
+- **S1's set, cut to Q4 (a)'s 25 minutes**: one interleaved pair, 5 s
+  (`KDS-0015`) then 30 s (`KDS-0016`), one rep an arm, each rep
+  240 s ramp-up + 240 s window, each preceded by the S0 gate (90 s idle,
+  probe >= 73,332), the harness's own `--idle 0`, `--attempts 1`, seed 1
+  (driver seed 2) in both arms. CLA's proposal, adopted under auto gate
+  (runner run 1796454140723). Basis: at 8 cores and 30 s a core's turn
+  comes every 240 s (S0), so a ramp-up shorter than 240 s leaves the 30 s
+  arm before its first full rotation and a window shorter than 240 s
+  reads part of one; four shorter reps (60 s + 180 s) would read the
+  30 s arm's warm-up, which favours it. Cut: the three reps an arm, the
+  5, 30 / 30, 5 alternation, and the 120 s + 600 s rep shape. Effect: H1,
+  H2 and H4 read one rep an arm, so "median rep" and "rep range" are a
+  single rep, and no spread inside an arm is measured on this day; the
+  case reps of `KDS-0015` r2 (NOPM 84,435 to 86,714) are cited for the
+  spread only, not compared (R2).
+- **R5's ASH read**: a sidecar (`rig/ash_sidecar.py`) reads `sys.ash` and
+  `sys.checkpoints` when the driver writes `marks/measure_end`, before the
+  harness stops the server; the window is the samples within 240 s of the
+  newest one. CLA's design, adopted under auto gate (runner run
+  1796454140723).
+
 ## 5. Stages
 
 Three stages: a small milestone. No tag from `dev` (R9).
@@ -242,4 +265,112 @@ confidence: medium).
 - Suite: not run. No build input moved; the stage changes documents only
   (`bench/`, `instructions/`).
 - Budget: 19 min of 25 under `mlock measure`, no wait for the lock.
+- Overhead: not measured; this order measures nothing of its own build.
+
+### WAL-AD-002-S1 - landed 2026-12-05 (runner run 1796454140723, auto gate on)
+
+- [opened] On `wf-wal-ad-002` from `cedb59ae6`, the set as the Marks of
+  run 1796454140723 cut it. Method `DEV-GATED`, probes 81,146 (before 5 s)
+  and 78,438 (before 30 s) against 73,332. Harness `c59c530`, unpublished; binary `v3.6.12`;
+  the settings read back as 5000 and 30000. The guard was clean in both reps.
+  Raw data, rig and readings are in `bench/v3.6.12/archive/wal-ad-002-s1/`.
+- [measured] By arm, 5 s -> 30 s, over the 240 s window. "A commit" is one
+  parked commit as `sys.commit_wait_spans` counts it.
+
+  | figure | 5 s | 30 s | 30 s / 5 s |
+  |---|---|---|---|
+  | NOPM | 83,627 | 91,542 | 1.095 |
+  | parked commits | 689,158 | 741,269 | 1.076 |
+  | bytes written to the device (`/proc/diskstats`) | 26.55 GB | 18.42 GB | 0.694 |
+  | device bytes a commit | 38,527 | 24,856 | **0.645** |
+  | log bytes a commit (`wal_append_lsn`) | 11,610 | 8,123 | 0.700 |
+  | `pool_fetch_image_bytes` | 3.17 GB | 0.857 GB | 0.271 |
+  | `contention_checkpoint_pages_written` | 936,976 | 395,060 | 0.422 |
+  | `wal_rolls` | 119 | 90 | 0.756 |
+  | commit wait a commit (`w3_sync_wait` + `w4_sync`) | 2,792.2 µs | 2,321.9 µs | **0.832** |
+  | `device_sync`: count, mean | 583,362, 322.9 µs | 652,199, 282.0 µs | mean 0.873 |
+  | device busy | 79.5 % | 76.9 % | |
+
+- [verified] H1 holds at one rep an arm. Device bytes a commit came to
+  0.645 of the 5 s arm's, below the 0.75 refutation line. Over the
+  driver's writer transactions instead of the parked commits, the ratio is
+  0.637.
+- [verified] H2 is not refuted at one rep an arm. With H1 holding, NOPM
+  rose 9.5 %, past the 5 % falsifier. The commit wait fell 16.8 %, and the
+  5 s arm's single rep is its whole "range". `device_sync`'s p99 is not
+  read, and S2 cannot read it from these reps. `collect.json` carries the
+  spans' count, total and max only. Neither the collector nor the sidecar
+  read `sys.commit_wait_span_histogram`.
+- [measured] H4, by arm, 5 s -> 30 s:
+  - NewOrder p99.9: 236.8 -> 213.4 ms.
+  - Payment p99.9: 363.7 -> 355.1 ms.
+  - Aborts: deadlock 9 -> 0, serialization 16 -> 27.
+  - Failed: 0 and 0. The driver's `rt90_ok` holds for every type in both
+    arms. The four consistency checks pass in both reps.
+  - H4's refuter is therefore not met.
+  - Not readable: CV (one rep an arm), p0 and p25 (the driver records none).
+- [hypothesis] Three readings S2 must state and not weigh as H4:
+  - Delivery's response time rose: p50 6.88 -> 18.21 s, p90 21.36 ->
+    42.96 s. Delivery is queued, its time includes the queue, and the
+    deliveries run fell 26,245 -> 25,276 while NewOrders rose 9.5 %. The
+    queue grew through the window in both arms (`delivery_queue_1s`, first
+    to last second: 361 -> 3,476 at 5 s, 345 -> 7,317 at 30 s), so a 240 s
+    window understates Delivery's time against the 120 s + 600 s shape. It
+    is the record's package A and not this order's (§6).
+  - Both arms dip at the window's start (`series.tps_1s`): the 5 s arm ran
+    22 and 38 tps in seconds 4 and 5, against 1,500 to 5,400 around them,
+    about 0.9 % of its transactions; the 30 s arm holds the 4.8 s stall
+    below at the same point. Both line up with the collector's start
+    snapshot, which reads the sys views when `measure_start` appears.
+    Cause unverified; S2 checks it before reading a NOPM difference below
+    about 2 %.
+  - The 30 s arm's max NewOrder and Payment are 4,578 ms and 4,543 ms,
+    against 791 ms and 2,794 ms. Among runs started inside the window, the
+    longest checkpoint run was longer in the 30 s arm (3.12 s against
+    1.71 s, `sys.checkpoints`); the 5 s arm's 5.52 s run started in the
+    ramp-up. The driver's oldest call peaks at 4,826 ms in the window's
+    fifth second, so the stall began about 0.8 s before the window opened,
+    beside core 7's 0.96 s run that ended 0.1 s before the window. Its
+    cause is unverified.
+- [measured] ASH (R5), samples in the last 240 s, 5 s -> 30 s. The
+  sidecar polls for the `measure_end` mark every 0.5 s, and its read ended
+  0.01 to 0.02 s after it saw the mark, so the read came at most about
+  0.5 s after the window's end:
+  - Total samples: 4,887 -> 4,513.
+  - `commit.wal_flush`: 2,286 (46.8 %) -> 2,205 (48.9 %).
+  - `app.lock_wait`: 1,668 (34.1 %) -> 1,664 (36.9 %).
+  - Session RUNNABLE: 550 -> 572.
+  - Background RUNNABLE: 361 -> 56.
+  - `sysio.checkpoint`: 9 -> 6; `sysio.wal_write`: 13 -> 6.
+  - Checkpoint runs since start: 95 -> 16.
+- [hypothesis] The 13,229 gap S0 flagged is not settled. The collector's
+  `window_ns` equals the driver's `window` by construction: `collect.rs`
+  copies it from the mark files. The engine snapshots are taken after the
+  collector sees each mark, within a 20 ms poll plus the snapshot's own
+  read time, and that time is not recorded. Their alignment with the
+  window is therefore unverified.
+  Here the gaps are 8,622 (5 s) and 71 (30 s) parked commits over the
+  driver's writer commits. `sys.commit_wait_spans` books every park,
+  including a `COMMIT` that wrote nothing (`wait-events.md`,
+  `commit.wal_flush`), and Order-Status and Stock-Level run as explicit
+  transactions (`oltpc.rs:552`; 59,324 and 64,790 of them). Which parks
+  make up the gap is unverified.
+- Cut: as the Marks, by R7. Without the 30, 5 half, arm order is
+  confounded with the device's history: the 30 s arm always ran 90 s
+  after the 5 s arm wrote 26.5 GB (probe 78,438 against 81,146). If
+  anything this works against the 30 s arm, so it does not weaken H1 or H2.
+- Review: one `critics-developer` pass over every figure and the rig.
+  Every table figure reproduced from the raw data.
+  - Applied: the checkpoint-stall comparison was inverted (the 5 s arm's
+    5.52 s run fell in the ramp-up); the window alignment was downgraded
+    from verified to a hypothesis (`window_ns` is copied from the marks);
+    the promise of `device_sync`'s p99 for S2 was withdrawn (no histogram
+    was read); the sidecar's lag was restated as at most about 0.5 s; an
+    R2-breaking comparison with `KDS-0015` r2 was removed; the
+    window-start dip, the Delivery queue's growth and the arm-order
+    confound were added; the duplicated set and cut text was cut.
+  - Rejected: none.
+- Budget: 19 min 52 s under `mlock measure` (07:04:15 to 07:24:07 UTC),
+  no wait for the lock; about 23 min of 25 for the stage.
+- Suite: not run. No build input moved; documents and bench data only.
 - Overhead: not measured; this order measures nothing of its own build.
