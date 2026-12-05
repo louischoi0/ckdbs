@@ -7,7 +7,10 @@ census, H1 holds in-process, `btree-ab-001-s0-census.md`). **Q1 marked
 (b), F3, by the operator's own word of 2026-12-05, with the page freed
 after a grace and not at once** (`raft-marks-2026-12-05.md` §1; §0a
 below); F2 withdrawn; S2 to S5 restated for F3; **S1 landed** (F1 behind
-`pass_emptied_leaves`, off by default; runner run 1796462932893). Written by CLA in a Claude
+`pass_emptied_leaves`, off by default; runner run 1796462932893); **S2
+landed** (F3 on paper, `btree-ab-001-s2-proof.md`; Q5 (a') and Q6 (a)
+marked as CLA's proposals under auto gate, runner run 1796464698535).
+Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
 words of 2026-12-05, given in Korean and rendered here: *"Look at the C02
@@ -90,14 +93,20 @@ page allocated."*; then, to CLA's answer that an immediate reallocation is
   descent that read the parent before it, a walk parked holding L's id
   (`src/exec/step_vm.cpp:2724-2745`, DE-Q8: a parked walk keeps `cur` and
   fetches it again by id) - reads the flag and treats L as covering no key:
-  a read walk passes to the right link, a write descent moves right (the
+  a read walk passes to the right link, ~~a write descent moves right (the
   existing move-right, up to 8 hops) or is refused `TxnConflict` and
-  re-run. **No row is ever placed in a removed leaf.**
+  re-run~~ **every descent and every hop that lands on L starts over from
+  the root** (S2 correction, `btree-ab-001-s2-proof.md` §0 item 1, L4: L's
+  interval is its left sibling's after the unlink, so a move right is
+  `[quiet-wrong]`). **No row is ever placed in a removed leaf.**
 - **The page freed after a grace, never at once.** L's page id goes on a
   pending list stamped at the unlink; it is handed to the one free
   primitive (`page.md` §5) only once no task that could hold L's id is
   still live: every task started before the unlink has finished, on every
-  core (Q5). Only then can the id be reallocated, as a new creation (hard
+  core (Q5); **and, by S2, every transaction begun before the unlink has
+  ended (an undo trail names its leaf; judged by per-core start stamps)
+  and the durable redo start is past L's `page_lsn` read at the free
+  (BF-R4)** (`btree-ab-001-s2-proof.md` §5, Q5 (a')). Only then can the id be reallocated, as a new creation (hard
   invariant 2). An immediate free is rejected: a walk parked holding L's id
   would read the page's next owner - another relation's rows or another key
   range - and answer from it (`[quiet-wrong]`).
@@ -157,8 +166,8 @@ page allocated."*; then, to CLA's answer that an immediate reallocation is
 | Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05, at S0 (S1 builds on it) |
 | Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | **withdrawn** with F2 (Q1 (b)) |
 | Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close | open |
-| Q5 `[quiet-wrong]` | The grace's form: when a removed leaf's page may be freed | (a) a per-core start stamp of the oldest live task, the page freed once every core's is past the unlink's stamp (a parked task stays live); (b) every core has passed one task boundary since the unlink | (a): (b) is unsafe for a walk parked across task boundaries of other tasks; S2 proves (a) | open until S2; the operator's (`[quiet-wrong]`) |
-| Q6 `[quiet-wrong]` | The unlink's record and a crash before the free | (a) a new record kind, replayed whole; a removed leaf whose free did not happen is freed at the end of mount recovery (no task outlives a mount); (b) the `BTREE_SPLIT` record reused, the leaf left allocated and counted by `volume_census_at_mount` | (a): (b) leaks a page a crash, and a queue relation crashes with many pending | open until S2; the operator's (`[quiet-wrong]`) |
+| Q5 `[quiet-wrong]` | The grace's form: when a removed leaf's page may be freed | (a) a per-core start stamp of the oldest live task, the page freed once every core's is past the unlink's stamp (a parked task stays live); (b) every core has passed one task boundary since the unlink | (a): (b) is unsafe for a walk parked across task boundaries of other tasks; S2 proves (a). **S2 restates it as (a')**: (a) with the unit named (a statement's execution, a driver's step), and every core's oldest unresolved transaction begun after the unlink (a start stamp, not an id floor, which an idle core can hold), and the durable redo start past L's `page_lsn` at the free, and the page still a removed leaf (`btree-ab-001-s2-proof.md` §5) | **(a')**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; the order reserved it for the operator, and the run's prompt has auto gate adopt a `[quiet-wrong]` decision, so it is adopted and flagged here for the operator's reversal before S4 builds the free |
+| Q6 `[quiet-wrong]` | The unlink's record and a crash before the free | (a) a new record kind, replayed whole; a removed leaf whose free did not happen is freed at the end of mount recovery (no task outlives a mount); (b) the `BTREE_SPLIT` record reused, the leaf left allocated and counted by `volume_census_at_mount` | (a): (b) leaks a page a crash, and a queue relation crashes with many pending. S2: kind 44 `BTREE_UNLINK`, the three pages' images; `CHECKPOINT_BEGIN` carries the pending set; the mount frees after undo and its completion checkpoint (no transaction outlives a mount, `TXN_PREPARE` retired); a format event, so `kSuperBlockVersion` moves at S3 (`btree-ab-001-s2-proof.md` §6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; reserved for the operator by the order, adopted as Q5 (a') is |
 | Q7 | Whether F1 (S1) stays beside F3 | (a) kept: it bounds the walk until S3 lands and costs a directory scan; (b) dropped | (a) | **(a)**, CLA's proposal; the operator's word of 2026-12-05 ("go with the grace") left it unanswered, adopted under the standing go-ahead (not `[quiet-wrong]`) |
 
 ## 4. Stages
@@ -190,7 +199,9 @@ rule 6).
 ## 6. What must be met first
 
 - The operator opens the order (Q0). Q1 is marked (b) (2026-12-05); S3
-  waits for Q5 and Q6, the operator's, proposed at S2.
+  waited for Q5 and Q6, proposed at S2 and marked there under auto gate
+  (runner run 1796464698535); an operator's mark that differs replaces
+  them before S3 or S4 builds what they decide.
 
 ## 7. Stage log (CLA, appended as stages land)
 
@@ -293,3 +304,58 @@ rule 6).
   an earlier run before the review's fixes read 5,986 of 5,986 and is not
   the gate. No performance figure: overhead not measured; measured at the
   milestone's close.
+
+### S2 landed 2026-12-05
+
+- [verified] F3 proved on paper over the census, documents only, on
+  `wf-btree-ab-001` from `c1940e0df` (runner run 1796464698535):
+  `btree-ab-001-s2-proof.md`. The unlink (U1 to U5: left sibling, leaf,
+  parent exclusive in that order, four checks under the holds, one
+  record); routing exact after it (L1, L2, P1 by induction on level);
+  no row placed in a removed leaf (L3); no descent answering from one
+  (L4); every census chain reader correct, with the moving-phantom class
+  shown harmless (L5, L6); the unlink against splits of the sibling, the
+  leaf, the right neighbour and a divide or growth of the parent (§3.1);
+  the grace over every holder of the id (G1 to G4); the record and R3's
+  four crash cases (§6); spec drafts for S3 and S4 (§7). Nothing built,
+  run or measured.
+- [error] §0a's "a write descent moves right" over a removed leaf is
+  `[quiet-wrong]`: the key belongs to the left sibling after the unlink,
+  and a move right lands on a leaf whose coverage test asks only the
+  upper end. Corrected in §0a: every descent and hop that lands on a
+  removed leaf starts over from the root.
+- [error] Q5 (a) as written (task stamps alone) is `[quiet-wrong]`: a
+  live rollback fetches its trail's leaf id with no owner check
+  (`src/txn/manager.cpp:480-510`), so the free also waits for every
+  transaction begun before the unlink.
+- [discarded] Unlinking a parent's leftmost child (L1): it would move the
+  low end of the interval the grandparent routes to the parent. At most
+  one emptied leaf per level-1 node stays, which F1 passes.
+- [opened] Q5 (a') and Q6 (a) marked, CLA's proposals adopted under auto
+  gate (runner run 1796464698535). The order reserved both for the
+  operator (§3, §4's S2 gate "stops for Q5 and Q6"); the run's prompt has
+  auto gate adopt a `[quiet-wrong]` decision, and R1's exclusion names Q1
+  only. An operator's mark that differs replaces them before S3 or S4
+  builds what they decide.
+- [verified] Review (`critics-developer`): the routing, the restart and
+  the lock order hold. Fixed by the reviewer in the proof: gate 3 read
+  the unlink record's LSN where L's `page_lsn` at the free is needed (a
+  stale write descent or a rollback's exclusive fetch can image L after
+  the record), `[quiet-wrong]`; gate 2 compared a core's own id counter
+  where ids are carved per core, `[quiet-wrong]`; the crash path read one
+  checkpoint where only core 0's begin record carries the list; the
+  reverse walk's helper has no restart loop (S3 adds one); P6's holders
+  and four citations. Fixed by CLA after it: gate 1's unit named (a
+  statement's execution, a driver's step) with S4's obligation to
+  classify every looping coroutine; gate 2 made stamp-based, since an id
+  floor can be held by an idle core's unspent window
+  (`src/txn/manager.cpp:626-651`); P1's induction; the `HighWaterKey`
+  reading; U3 (b) made debug assertions; the superblock move left to S3
+  by the precedent (kind 35 moved none); one packed kind. Rejected: the
+  cut of §0 to pointers (about 45 lines), because §0 is the summary the
+  order and the next session read first; the duplication of §3.1's
+  deadlock paragraph with P3 is kept for the same reason.
+- [verified] Gates: documents only (`instructions/`), so no build input
+  moved and no suite was required; the S1 suite (5,988 of 5,988 at
+  `563ebbfb7`) still covers the tree's build inputs. Overhead not
+  measured; measured at the milestone's close.
