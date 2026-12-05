@@ -520,6 +520,7 @@ struct StatementLimits {
     std::size_t sort_max_rows = exec::kDefaultSortMaxRows;
     std::size_t join_build_max_rows = exec::kDefaultJoinBuildMaxRows;
     bool scan_kernel = true;
+    bool pass_emptied_leaves = false;
 };
 
 // **The Cabin controller's surface, as one value** (AT-S8, on the
@@ -2542,6 +2543,7 @@ public:
         set_sort_max_rows(limits.sort_max_rows);
         set_join_build_max_rows(limits.join_build_max_rows);
         budget_.set_scan_kernel(limits.scan_kernel);
+        budget_.set_pass_emptied_leaves(limits.pass_emptied_leaves);
     }
 
 

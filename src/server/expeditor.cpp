@@ -87,7 +87,8 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "indexes",
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
-            "join_build_max_rows",   "scan_kernel",  "join_order",  "disk_queue",
+            "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
+            "join_order",  "disk_queue",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -465,6 +466,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     // while leaving the grammar in place.
     if (Status s = number("sort_max_rows", sort_max_rows); !s.ok()) return s;
     if (Status s = flag("scan_kernel", scan_kernel); !s.ok()) return s;
+    if (Status s = flag("pass_emptied_leaves", pass_emptied_leaves); !s.ok()) return s;
     if (file.Has("join_order")) {
         auto v = file.GetString("join_order");
         if (!v.ok()) return v.status();

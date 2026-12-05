@@ -213,6 +213,45 @@ TEST_F(WalkSliceRigTest, ASplitBetweenTwoSlicesMissesAndRepeatsNoRow) {
     EXPECT_EQ(ids, expected) << "the walk read under its own view and walked every row once";
 }
 
+// BTREE-AB-001 F1: with `pass_emptied_leaves` on, a leaf every slot of which
+// is retired is passed whole - and still counted toward the slice, so the
+// walk yields across a run of them and resumes at the leaf it named. Rows
+// placed in emptied leaves ahead of the walk while it is away walk those
+// leaves slot by slot again, and are past its view.
+TEST_F(WalkSliceRigTest, EmptiedLeavesArePassedAcrossSlices) {
+    Load(1, 1, kRows);
+    ASSERT_EQ(d().Dispatch("DELETE FROM t WHERE id BETWEEN 101 AND 1500").response.rfind("ERR", 0),
+              std::string::npos);
+    ASSERT_EQ(testing_retire::RetireKeys(d().catalog(), rig_->store(), &rig_->wal(), "t", 101, 1500),
+              1400u);
+    StatementLimits limits;
+    limits.pass_emptied_leaves = true;
+    d().set_statement_limits(limits);
+    SliceTheReadWalkFiner();
+    Script walk{&long_, {"SELECT id FROM t"}};
+    Script writer{&other_, {}};
+    for (int id = 1200; id < 1210; ++id) {
+        writer.lines.push_back("INSERT INTO t VALUES (" + std::to_string(id) + ", 'x')");
+    }
+    std::atomic<bool> walk_running{false};
+    writer.after = [&] { walk_running.store(walk.done.load() == 0); };
+    RunBoth(walk, writer);
+
+    ASSERT_TRUE(walk_running.load()) << "the walk ended before the inserts: nothing yielded";
+    for (const DispatchOutcome& out : writer.outs) {
+        ASSERT_EQ(out.response.rfind("ERR", 0), std::string::npos) << out.response;
+    }
+    ASSERT_TRUE(walk.outs[0].status.ok()) << walk.outs[0].response;
+    std::vector<std::int64_t> ids = Ids(walk.outs[0].response);
+    std::sort(ids.begin(), ids.end());
+    std::vector<std::int64_t> expected;
+    for (int i = 1; i <= 100; ++i) expected.push_back(i);
+    for (int i = 1501; i <= kRows; ++i) expected.push_back(i);
+    EXPECT_EQ(ids, expected) << "the walk passed the emptied leaves and read under its own view";
+    std::vector<std::int64_t> after = Ids(d().Dispatch("SELECT id FROM t").response);
+    EXPECT_EQ(after.size(), expected.size() + 10) << "a later walk finds the rows placed in them";
+}
+
 // ---- The reverse walk (CV O2, CV-R3, CV-R4) --------------------------------
 //
 // `ORDER BY id DESC LIMIT <more than the relation>` is elided onto a walk

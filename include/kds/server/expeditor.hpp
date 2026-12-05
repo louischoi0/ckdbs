@@ -477,6 +477,10 @@ public:
         // Whether a walk consults its scan kernel (BM-Q5 (a); exec/budget.hpp).
         bool scan_kernel = true;
 
+        // Whether a `SELECT` walk passes an emptied page whole
+        // (BTREE-AB-001 F1; exec/budget.hpp). Off by default.
+        bool pass_emptied_leaves = false;
+
         // `join_order` (CX-R10, `exec/join_order.hpp`): who may change a
         // join's plan. **`fixed` by default** (the operator's word of
         // 2026-11-18): a shape's first priced search is captured and kept.
@@ -606,7 +610,8 @@ public:
             return StatementLimits{indexes, max_insert_rows,
                                    exec::AggregateLimits{aggregate_max_groups,
                                                          aggregate_max_distinct},
-                                   sort_max_rows, join_build_max_rows, scan_kernel};
+                                   sort_max_rows, join_build_max_rows, scan_kernel,
+                                   pass_emptied_leaves};
         }
 
         // Every key a config file may set (config_file.hpp). Kept next to

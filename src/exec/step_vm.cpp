@@ -2551,15 +2551,11 @@ private:
             return storage::VisitControl::kStop;
         };
 
-        // One slot of the walk. **No `Status` and no `StatusOr` per slot**
-        // (BM-R5): a failure is parked in `inner` and answered as a stop,
-        // and the page loop below reads `inner` before anything else, so a
-        // failed row still ends the walk with its own Status. `nr_slots` is
-        // the page's slot count, read once per page by the loop that owns
-        // it.
-        const auto visit_slot = [&](PageId page_id, heap::PageView& page, std::uint16_t slot,
-                                    std::uint16_t nr_slots) -> storage::VisitControl {
-            if (walk_ends_on_stop()) return stop_here();
+        // What a page's every slot asks before its row, and a passed page
+        // (`visit_leaf`) asks once: whether the walk ends here - a stop, or
+        // the first page past the range - with the page counted.
+        const auto walk_ends_at = [&](PageId page_id, const heap::PageView& page) -> bool {
+            if (walk_ends_on_stop()) return true;
 
             // The walk's page count, exact by construction: the chain hands
             // the visitor one page's slots consecutively, so a transition
@@ -2569,14 +2565,25 @@ private:
                 walk_last_page = page_id;
             }
 
-            // Checked per slot rather than per page because the walk has no
-            // per-page hook; it costs one compare against a header field
-            // already in cache, and it fires on the first slot of the first
-            // page past the range.
+            // Asked at every slot, and once for a passed page: one compare
+            // against a header field already in cache, and it fires on the
+            // first slot (or the pass) of the first page past the range.
             if (pruning && page.min_key() > range_high) {
                 ++stats_.For(step.step_id).range_pages_pruned;
-                return stop_here();
+                return true;
             }
+            return false;
+        };
+
+        // One slot of the walk. **No `Status` and no `StatusOr` per slot**
+        // (BM-R5): a failure is parked in `inner` and answered as a stop,
+        // and the page loop below reads `inner` before anything else, so a
+        // failed row still ends the walk with its own Status. `nr_slots` is
+        // the page's slot count, read once per page by the loop that owns
+        // it.
+        const auto visit_slot = [&](PageId page_id, heap::PageView& page, std::uint16_t slot,
+                                    std::uint16_t nr_slots) -> storage::VisitControl {
+            if (walk_ends_at(page_id, page)) return stop_here();
 
             // One row of this page, in the page's own emission order, with
             // JB6's skip and mark applied. **Every accepted tuple of a walk
@@ -2642,12 +2649,37 @@ private:
         // per slot. `btree::BtreeVisitLeafPage` makes the same walk through
         // a `std::function`, for its other callers (UPDATE's and DELETE's
         // row loops); the page's type check is the one it makes.
+        //
+        // **An emptied page is passed whole** where `pass_emptied_leaves` is
+        // on (BTREE-AB-001 F1): every slot retired - a leaf the retire
+        // emptied (KG-520) or a heap page whose rows were all released - is
+        // no row for any reader, and `AcceptTupleAt` would decline each slot
+        // with nothing counted. So one pass over the directory, under the
+        // hold the slot loop would take, stands for the loop; the page is
+        // still counted and asked the tail prune, as its first slot would
+        // be, so a bounded walk stops where it stops today. Off, the loop
+        // runs as it always has.
+        const bool pass_emptied = budget_.pass_emptied_leaves();
         const auto visit_leaf = [&](PageId leaf_id,
                                     storage::PageAccess access_mode) -> StatusOr<PageId> {
             auto leaf_ref = btree::BtreeFetchLeaf(store_, leaf_id, access_mode);
             if (!leaf_ref.ok()) return leaf_ref.status();
             heap::PageView leaf(leaf_ref.value().bytes());
             const std::uint16_t n = leaf.slot_count();
+            // `n != 0`: a page of no slot is never counted or asked the
+            // prune by the loop, so it is not passed either. A frozen
+            // build's resume freezes its mark at the first retired slot it
+            // hands `AcceptTupleAt` (`accept` above), so a passed page does
+            // too.
+            if (pass_emptied && n != 0 && leaf.AllSlotsRetired(n)) {
+                if (walk_ends_at(leaf_id, leaf)) {
+                    stop_here();
+                    return kInvalidPageId;
+                }
+                if (extending && building_->over_cap) mark_frozen = true;
+                ++stats_.For(step.step_id).pages_passed;
+                return leaf.next_page_id();
+            }
             for (std::uint16_t i = 0; i < n; ++i) {
                 // A stop leaves the leaves to the right unfetched, as the
                 // primitive's early exit does.
@@ -3802,6 +3834,7 @@ StepStats& StepStats::operator+=(const StepStats& other) noexcept {
     trail_replays += other.trail_replays;
     trail_misses += other.trail_misses;
     range_pages_pruned += other.range_pages_pruned;
+    pages_passed += other.pages_passed;
     index_entries_scanned += other.index_entries_scanned;
     index_entries_filtered += other.index_entries_filtered;
     index_rows_resolved += other.index_rows_resolved;

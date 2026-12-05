@@ -505,6 +505,7 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         // "how many pages did that cost" is the number the cost-benefit
         // model prices and an operator sanity-checks it here.
         if (counters.pages_fetched > 0) os << " pages=" << counters.pages_fetched;
+        if (counters.pages_passed > 0) os << " passed=" << counters.pages_passed;
         if (counters.sub_chain_runs > 0) os << " sub_runs=" << counters.sub_chain_runs;
         if (counters.correlated_scans > 0) os << " corr_scans=" << counters.correlated_scans;
         if (counters.probe_memo_hits > 0) os << " memo_hits=" << counters.probe_memo_hits;

@@ -96,6 +96,12 @@ public:
     bool scan_kernel() const noexcept { return scan_kernel_; }
     void set_scan_kernel(bool on) noexcept { scan_kernel_ = on; }
 
+    // Whether a read walk passes a page every slot of which is retired
+    // without visiting its slots: `pass_emptied_leaves = on|off`, off by
+    // default; changes work, never an answer (`heap-and-tuple.md` §4.1e).
+    bool pass_emptied_leaves() const noexcept { return pass_emptied_leaves_; }
+    void set_pass_emptied_leaves(bool on) noexcept { pass_emptied_leaves_ = on; }
+
     // A copy of the limits and knobs with the spend counter at zero - what
     // an entry point takes, so a Budget stays reusable across statements
     // without a caller resetting it. A new field is carried by being a
@@ -130,6 +136,7 @@ private:
     std::uint64_t touched_ = 0;
     std::size_t join_build_max_rows_ = kDefaultJoinBuildMaxRows;
     bool scan_kernel_ = true;
+    bool pass_emptied_leaves_ = false;
 };
 
 }  // namespace kds::exec
