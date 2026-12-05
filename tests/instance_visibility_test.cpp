@@ -1,8 +1,11 @@
 #include "kds/txn/instance_visibility.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
+#include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -1429,6 +1432,195 @@ TEST(InstanceVisibilityTest, TheInFlightPeakOutlivesItsIdsAndNamesItsCore) {
     const InstanceVisibility::InFlightPeak peak = vis.InFlightHighWaterMax();
     EXPECT_EQ(peak.high_water, 2u);
     EXPECT_EQ(peak.core, kCore1);
+}
+
+
+// ---- TXN-AA-003: the horizon source's pass may skip ------------------------
+//
+// `HorizonReclaim` is the undo purge's horizon source's pass
+// (`workorder-txn-aa-003-reclaim-skips-the-window-latch.md`): `Reclaim`,
+// unless `reclaim_skip_ids` = G > 0 and the floor candidate stands fewer
+// than G ids above the floor. A skip changes nothing; only this caller
+// skips.
+
+std::uint64_t Delta(const Contention::Snapshot& after, const Contention::Snapshot& before,
+                    Tally t) {
+    return after.of(t) - before.of(t);
+}
+
+// R1: at G = 0 the pass is today's `Reclaim` then `Floor()`, call for call.
+TEST(InstanceVisibilityTest, AtGapZeroTheHorizonPassIsReclaim) {
+    InstanceVisibility today;
+    InstanceVisibility gated;  // G = 0 by default
+    for (InstanceVisibility* vis : {&today, &gated}) {
+        vis->PublishIssueCursor(kCore0, 9000);
+        vis->PublishOldestUnresolved(kCore0, 8500);
+        vis->PublishCommit(8000, 10);
+        vis->PublishCommit(8600, 20);
+    }
+    const Contention::Snapshot before = Contention::Read();
+    today.Reclaim();
+    EXPECT_EQ(gated.HorizonReclaim(), today.Floor());
+    EXPECT_EQ(gated.Floor(), 8500u);
+    EXPECT_EQ(gated.window_size(), today.window_size());
+
+    // And with the candidate one id above the floor - the case a G of 2
+    // would skip - the pass still runs at 0.
+    for (InstanceVisibility* vis : {&today, &gated}) {
+        vis->PublishOldestUnresolved(kCore0, 8501);
+        vis->PublishCommit(8500, 30);
+    }
+    today.Reclaim();
+    EXPECT_EQ(gated.HorizonReclaim(), today.Floor());
+    EXPECT_EQ(gated.Floor(), 8501u);
+    EXPECT_EQ(gated.window_size(), today.window_size());
+    const Contention::Snapshot after = Contention::Read();
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaims), 2u);
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaimsSkipped), 0u);
+}
+
+// The skip: below G ids of the floor nothing moves and the window latch is
+// not taken; at G the pass runs and takes what it would have taken.
+TEST(InstanceVisibilityTest, TheHorizonPassSkipsBelowTheGapAndRunsAtIt) {
+    InstanceVisibility vis;
+    vis.SetHorizonReclaimGap(64);
+    vis.PublishIssueCursor(kCore0, 1000);
+    vis.PublishOldestUnresolved(kCore0, kUnboundedBound);
+    ASSERT_EQ(vis.Reclaim(), 0u);
+    ASSERT_EQ(vis.Floor(), 1000u);
+
+    for (std::uint64_t id = 1000; id < 1063; ++id) vis.PublishCommit(id, id);
+    vis.PublishIssueCursor(kCore0, 1063);  // 63 ids above the floor
+
+    const Contention::Snapshot before = Contention::Read();
+    {
+        // The window latch held here (armed: `shared` by default) while the
+        // ask runs on another thread under a deadline: an answer within it
+        // is the proof the skip returned before the latch, and a pass that
+        // took the latch fails the cell rather than hanging it.
+        Latch* latch = vis.WindowLatchForTest();
+        ASSERT_NE(latch, nullptr);
+        std::optional<LatchGuard> hold(std::in_place, latch);
+        auto asked = std::async(std::launch::async, [&vis] { return vis.HorizonReclaim(); });
+        const bool answered =
+            asked.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+        hold.reset();
+        EXPECT_TRUE(answered) << "the skip took the window latch";
+        EXPECT_EQ(asked.get(), 1000u);
+    }
+    EXPECT_EQ(vis.window_size(), 63u);
+    EXPECT_EQ(vis.Floor(), 1000u);
+    // A skipped floor is a floor some pass left: every entry it no longer
+    // covers is still in the window.
+    EXPECT_EQ(vis.LookupCommit(1062).commit_lsn, 1062u);
+
+    vis.PublishCommit(1063, 1063);
+    vis.PublishIssueCursor(kCore0, 1064);  // 64 above: due
+    EXPECT_EQ(vis.HorizonReclaim(), 1064u);
+    EXPECT_EQ(vis.window_size(), 0u);
+    const Contention::Snapshot after = Contention::Read();
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaimsSkipped), 1u);
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaims), 1u);
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaimsPinned), 0u);
+
+    // The other callers never skip: `Reclaim` itself is unconditional.
+    vis.PublishCommit(1064, 1064);
+    vis.PublishIssueCursor(kCore0, 1065);
+    EXPECT_EQ(vis.Reclaim(), 1u);
+    EXPECT_EQ(vis.Floor(), 1065u);
+}
+
+// H1a's reading: a pass whose floor a live snapshot holds more than G ids
+// below the candidate is counted pinned, and the predicate then never
+// skips however little the candidate moved (§7a.5).
+TEST(InstanceVisibilityTest, APassAReaderHoldsBelowTheCandidateIsCountedPinned) {
+    InstanceVisibility vis;
+    vis.SetHorizonReclaimGap(16);
+    vis.PublishIssueCursor(kCore0, 100);
+    vis.PublishOldestUnresolved(kCore0, kUnboundedBound);
+    ASSERT_EQ(vis.Reclaim(), 0u);
+    // A reader at LSN 5; commit 120 at LSN 50 is above it and pins.
+    vis.PublishSnapshotBound(kCore1, 5);
+    for (std::uint64_t id = 100; id < 140; ++id) vis.PublishCommit(id, id < 120 ? 1 : 50);
+    vis.PublishIssueCursor(kCore0, 140);
+
+    const Contention::Snapshot before = Contention::Read();
+    EXPECT_EQ(vis.HorizonReclaim(), 120u);  // pinned at the commit it cannot see
+    vis.PublishIssueCursor(kCore0, 141);    // the candidate gains one id
+    EXPECT_EQ(vis.HorizonReclaim(), 120u);  // 21 above the floor: runs, pinned again
+    const Contention::Snapshot after = Contention::Read();
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaims), 2u);
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaimsPinned), 2u);
+    EXPECT_EQ(Delta(after, before, Tally::kHorizonReclaimsSkipped), 0u);
+
+    // The reader ends: the next pass reaches the candidate, unpinned.
+    vis.PublishSnapshotBound(kCore1, kUnboundedBound);
+    EXPECT_EQ(vis.HorizonReclaim(), 141u);
+    EXPECT_EQ(Delta(Contention::Read(), after, Tally::kHorizonReclaimsPinned), 0u);
+}
+
+// `TransactionManager::kBurnWindowThreshold`, which is private. A raised
+// threshold reads here as no burn at all, which the cells below refuse.
+constexpr std::size_t kBurnThreshold = 4096;
+
+// `ticks` idle ticks on both cores; the burns they made.
+std::size_t TickIdle(TransactionManager& a, TransactionManager& b, int ticks) {
+    std::size_t burns = 0;
+    for (int tick = 0; tick < ticks; ++tick) {
+        for (TransactionManager* mgr : {&a, &b}) {
+            if (mgr->MaybeBurnIdleBlock() == TransactionManager::BurnOutcome::kBurned) ++burns;
+        }
+    }
+    return burns;
+}
+
+// H3: commits stop with two cores attached and the window above the burn
+// threshold. Each attached core burns at most once and the gate then stays
+// shut, **because the burn's own pass never skips** (TXN-AA-003-Q2 (a),
+// §7a.2): the gap is set to the whole id space, so a burn whose pass went
+// through `HorizonReclaim` would drain nothing and burn on every tick.
+TEST_F(VisibilityWiringTest, AnIdleInstanceBurnsAtMostOnceACoreWhateverTheGap) {
+    vis_.SetHorizonReclaimGap(kMaxTrxId);
+    auto mgr0 = Attach();
+    auto mgr1 = AttachPeer();
+    // Core 1 works, core 0 never begins: core 0's cursor pins the floor and
+    // the window grows past the threshold. A transaction that wrote nothing
+    // may write no commit record, so its entry is published here
+    // (`try_emplace` keeps a first one).
+    for (std::size_t i = 0; i < kBurnThreshold + 512; ++i) {
+        vis_.PublishCommit(CommitOne(*mgr1), kNoCommitLsn);
+    }
+    ASSERT_GE(vis_.window_size(), kBurnThreshold);
+
+    const std::size_t burns = TickIdle(*mgr0, *mgr1, 10);
+    EXPECT_GE(burns, 1u);
+    EXPECT_LE(burns, 2u) << "more than one burn an attached core after the commits stopped";
+    EXPECT_LT(vis_.window_size(), kBurnThreshold);
+}
+
+// KG-525's case, read and not gated: a snapshot held across the stop keeps
+// every entry committed after it, so a burn's pass cannot drain the window
+// and the idle cores may burn in turn while it is held. What is pinned
+// here is that the burns stop once the snapshot ends; the count while it is
+// held is recorded as the reading.
+TEST_F(VisibilityWiringTest, KG525AHeldSnapshotKeepsTheIdleCoresBurningUntilItEnds) {
+    constexpr std::uint32_t kReaderCore = 2;
+    vis_.SetHorizonReclaimGap(64);
+    auto mgr0 = Attach();
+    auto mgr1 = AttachPeer();
+    // A `READ ONLY` view on a third core, older than every commit below: a
+    // snapshot bound and no id.
+    vis_.PublishSnapshotBound(kReaderCore, 0);
+    for (std::size_t i = 0; i < kBurnThreshold + 512; ++i) {
+        vis_.PublishCommit(CommitOne(*mgr1), kNoCommitLsn);
+    }
+    ASSERT_GE(vis_.window_size(), kBurnThreshold);
+
+    RecordProperty("kg525_burns_in_10_ticks", static_cast<int>(TickIdle(*mgr0, *mgr1, 10)));
+
+    vis_.PublishSnapshotBound(kReaderCore, kUnboundedBound);
+    EXPECT_LE(TickIdle(*mgr0, *mgr1, 10), 2u);
+    EXPECT_LT(vis_.window_size(), kBurnThreshold);
 }
 
 }  // namespace

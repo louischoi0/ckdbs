@@ -156,6 +156,15 @@ enum class Tally : std::uint8_t {
     // in flight and spun until it ended, and the time it spun.
     kWalFlushWaitOuts,
     kWalFlushWaitOutNs,
+    // TXN-AA-003-S1 (`workorder-txn-aa-003-reclaim-skips-the-window-latch.md`
+    // H1, H1a): the undo purge's horizon source's passes - one a call that
+    // ran `Reclaim`, one a call `reclaim_skip_ids` returned before the
+    // window latch, and the passes that ended with the floor more than
+    // `reclaim_skip_ids` ids below the candidate (pinned by a commit a live
+    // snapshot cannot see; at 0, any pinned pass).
+    kHorizonReclaims,
+    kHorizonReclaimsSkipped,
+    kHorizonReclaimsPinned,
     kCount,
 };
 
@@ -179,6 +188,7 @@ inline constexpr std::array<const char*, kTallyCount> kTallyNames = {
     "frame_table_walks_over_10ms",
     "refused_btree_descend_stale_root", "claim_first_reruns",
     "wal_flush_wait_outs",    "wal_flush_wait_out_us",
+    "horizon_reclaims",       "horizon_reclaims_skipped", "horizon_reclaims_pinned",
 };
 static_assert(kTallyNames.back() != nullptr, "a Tally without a name");
 

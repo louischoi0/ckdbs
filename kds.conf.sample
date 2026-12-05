@@ -611,6 +611,17 @@ pass_emptied_leaves = off
 # Off by default.
 unlink_emptied_leaves = off
 
+# How many trx ids the floor candidate must stand above the visibility floor
+# before the undo purge's horizon source takes the window latch to raise it
+# (TXN-AA-003, docs/spec/txn.md §4.1). The source asks at every undo tail
+# growth; below this gap it answers the floor as it stands, a floor that only
+# keeps more of the commit window and of the undo log until a later pass,
+# never a different answer. The commit's own pass, an attach's and the idle
+# burn's never skip. sys.meta's contention_horizon_reclaims,
+# contention_horizon_reclaims_skipped and contention_horizon_reclaims_pinned
+# count the passes. 0, the default, runs every pass.
+reclaim_skip_ids = 0
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in

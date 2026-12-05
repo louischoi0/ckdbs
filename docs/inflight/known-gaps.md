@@ -1737,6 +1737,26 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Transactions
 
+- **KG-525. An old snapshot can keep the idle burn running while the
+  commits are stopped** (read from the source at `88c62d407`, on
+  `wf-txn-aa-003`, TXN-AA-003-S0's review; unrun, confidence medium).
+  `MaybeBurnIdleBlock` (`src/txn/manager.cpp:636-680`) terminates because
+  its own `Reclaim` drains the window below `kBurnWindowThreshold`
+  (4,096). An entry committed after the oldest live snapshot pins the
+  floor at its id (`src/txn/instance_visibility.cpp:401-405`) and is not
+  erased; with 4,096 or more such entries held while the commits stop and
+  two or more cores idle, the burn's pass cannot close the gate, the next
+  idle core with the lowest cursor pins the floor, and the idle cores burn
+  in turn, a carve and a superblock sync each, until the snapshot ends
+  (an explicit transaction's at `txn_lifetime_ceiling_ms`). Costs syncs
+  and ids, never an answer. Read by TXN-AA-003-S1's idle cell's held-
+  snapshot variant (`instructions/v3.6.0/workorder-txn-aa-003-reclaim-skips-the-window-latch.md`
+  §7a.2 step 4): **reproduced in-process on `wf-txn-aa-003`** (S1's
+  commit, Debug), `VisibilityWiringTest.KG525AHeldSnapshotKeepsTheIdleCoresBurningUntilItEnds`
+  reads 18 burns in 10 ticks on 2 idle cores with a snapshot older than
+  4,608 window entries held, and at most 2 once it ends (the cell gates
+  only the second figure). Not read on a served instance.
+
 - **KG-472. The claim-first re-run's ceiling wait is unpriced on the bench,
   and two of its cells are cut** (read at `258b7c606`, on `wf-cr`, CR's
   close). CR-S1 made the re-run wait for the snapshot ceiling to cover the

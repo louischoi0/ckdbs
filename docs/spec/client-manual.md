@@ -540,6 +540,12 @@ field, read differently:
   `LookupCommit` - a read view's question its floor did not answer, or a
   horizon wait's - counted at every core count, under the window latch only
   above one core.
+- **`contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`,
+  `contention_horizon_reclaims_pinned`** (TXN-AA-003): the undo purge's
+  asks for the visibility floor (`txn.md` §4.1) - one that ran a
+  reclamation pass, one `reclaim_skip_ids` answered without it, and the
+  passes that left the floor more than `reclaim_skip_ids` ids below its
+  candidate (at 0, any pass a live snapshot held back).
 - **Per core, beside `load_c<k>_waited_wal_stream_us`**:
   `load_c<k>_wal_drain_latch_wait_us`, `load_c<k>_wal_roll_blocked_waits`,
   `load_c<k>_wal_roll_blocked_wait_us` and `load_c<k>_visibility_window_lookups`,

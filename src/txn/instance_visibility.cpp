@@ -372,12 +372,40 @@ std::size_t InstanceVisibility::window_size() const {
     return window_.size();
 }
 
-std::size_t InstanceVisibility::Reclaim() {
+std::size_t InstanceVisibility::Reclaim() { return RunReclaim().dropped; }
+
+std::uint64_t InstanceVisibility::HorizonReclaim() {
+    const std::uint64_t gap = horizon_reclaim_gap_.load(std::memory_order_relaxed);
+    if (gap != 0) {
+        // Floor first, then the candidate, both unlatched: a pass between
+        // them leaves the floor read stale-low, so the candidate can only
+        // look farther above the floor than it is - an extra pass, never a
+        // missed one. A candidate read below the floor (a torn or stale
+        // one) is a pass that would raise nothing; the test also keeps the
+        // subtraction from wrapping.
+        const std::uint64_t floor = Floor();
+        const std::uint64_t candidate = FloorCandidate();
+        if (candidate < floor || candidate - floor < gap) {
+            Contention::Add(Tally::kHorizonReclaimsSkipped);
+            return floor;
+        }
+    }
+    const ReclaimPass pass = RunReclaim();
+    Contention::Add(Tally::kHorizonReclaims);
+    if (pass.candidate != kUnboundedBound && pass.candidate - pass.reachable > gap) {
+        Contention::Add(Tally::kHorizonReclaimsPinned);
+    }
+    return Floor();
+}
+
+InstanceVisibility::ReclaimPass InstanceVisibility::RunReclaim() {
+    ReclaimPass pass;
     const std::uint64_t candidate = FloorCandidate();
+    pass.candidate = candidate;
     // No core has attached: nothing is known about what may still be
     // issued, so nothing may be dropped. Raising the floor here would be
     // raising it on no evidence at all.
-    if (candidate == kUnboundedBound) return 0;
+    if (candidate == kUnboundedBound) return pass;
 
     LatchGuard guard(window_latch_);
 
@@ -434,7 +462,9 @@ std::size_t InstanceVisibility::Reclaim() {
     }
 
     reclaim_at_ = std::max(kReclaimFloor, window_.size() * 2);
-    return dropped;
+    pass.dropped = dropped;
+    pass.reachable = reachable;
+    return pass;
 }
 
 }  // namespace kds::txn
