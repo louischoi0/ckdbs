@@ -1,4 +1,5 @@
 #include "file_rig_crash.hpp"
+#include "reclaim_census.hpp"
 #include "tree_structure.hpp"
 
 #include <algorithm>
@@ -14,6 +15,8 @@
 #include "kds/base/current_core.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/tombstone_retire.hpp"
+#include "kds/sched/unit_stamps.hpp"
+#include "kds/server/session.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/btree/btree_page.hpp"
@@ -44,8 +47,18 @@
 //     sibling ahead of its walk and does not read them (the proof's L6
 //     `[assumed]`);
 //   - a crash at every record of the step mounts whole, the leaf linked
-//     before the record and removed after it (R3's first two cases; the
-//     cases after a free are S4's).
+//     before the record and removed after it (R3's first two cases);
+//
+// and S4's grace and free (Q5 (a'), Q6 (a); the proof's §5, §6):
+//
+//   - the free waits for every core's unit word and transaction word to
+//     pass the unlink's stamp, and for the durable redo start to pass the
+//     leaf's `page_lsn`, then frees it and counts it (each gate dropped);
+//   - a mount after the record frees the leaf after its completion
+//     checkpoint, and a crash after that free, the id reused or not, mounts
+//     with the id free or its new owner's whole (R3's last two cases);
+//   - a dropped relation's reclaim frees its unlinked leaves (the claim
+//     dropped: the page stays allocated).
 
 namespace kds::server {
 namespace {
@@ -514,6 +527,230 @@ TEST(EmptiedLeafUnlinkTest, ACrashAtEveryRecordOfTheStepMountsWhole) {
             EXPECT_EQ(at.value().page_id, l.page) << where;
         }
     });
+}
+
+
+// ---- S4: the grace and the free -------------------------------------------
+
+std::vector<std::uint64_t> SurvivorsOfL(const LeafFacts& l, const LeafFacts& r) {
+    std::vector<std::uint64_t> out = Range(1, l.min_key);
+    for (std::uint64_t k = r.min_key; k <= kRows; ++k) out.push_back(k);
+    return out;
+}
+
+// A volume of `History`'s rows written to `dir`, L's rows deleted and the
+// leaf unlinked where `retire` asks; otherwise nothing deleted, since the
+// retire's notes are memory only and a mount starts with none.
+struct EmptiedVolume {
+    LeafFacts l;
+    LeafFacts r;
+    std::uint64_t oid = 0;
+};
+EmptiedVolume WriteEmptiedVolume(const std::filesystem::path& dir, bool retire) {
+    EmptiedVolume out;
+    History on(/*unlink=*/true);
+    EXPECT_TRUE(on.ok());
+    if (!on.ok()) return out;
+    CurrentCoreGuard as(0);
+    if (retire) {
+        Ok(on.d(), "DELETE FROM t WHERE id >= " + std::to_string(on.l().min_key) + " AND id < " +
+                       std::to_string(on.r().min_key));
+        on.Retire();
+        EXPECT_EQ(on.d().retire_queue().counters().pending_leaves, 1u);
+    }
+    EXPECT_TRUE(on.rig().Snapshot(dir).ok());
+    out.l = on.l();
+    out.r = on.r();
+    out.oid = on.access()->oid;
+    return out;
+}
+
+void DeleteL(Expeditor& db, const EmptiedVolume& v) {
+    CurrentCoreGuard as(0);
+    Ok(db.dispatcher(), "DELETE FROM t WHERE id >= " + std::to_string(v.l.min_key) +
+                            " AND id < " + std::to_string(v.r.min_key));
+}
+
+// The retire stepped on a mounted instance with the unlink on.
+void RetireOn(Expeditor& db) {
+    CurrentCoreGuard as(0);
+    db.dispatcher().SetUnlinkEmptiedLeaves(true);
+    for (int step = 0; step < 16; ++step) {
+        auto owed = db.dispatcher().StepTombstoneRetire(64);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        if (!owed.value()) return;
+    }
+    ADD_FAILURE() << "the retire still held notes after 16 steps";
+}
+
+std::uint64_t FreeStep(Expeditor& db) {
+    CurrentCoreGuard as(0);
+    auto freed = db.FreeUnlinkedLeavesStep();
+    EXPECT_TRUE(freed.ok()) << freed.status().message();
+    return freed.ok() ? freed.value().freed : 0;
+}
+
+TEST(EmptiedLeafFreeTest, TheFreeWaitsForEveryGateThenFreesTheLeaf) {
+    TempDir dir;
+    const EmptiedVolume v = WriteEmptiedVolume(dir.path, /*retire=*/false);
+    ASSERT_NE(v.l.page, kInvalidPageId);
+    auto opened = reclaim_census::Mount(dir.path, /*cores=*/1);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    CurrentCoreGuard as(0);
+    sched::UnitStamps& stamps = db.unit_stamps();
+    DeleteL(db, v);
+    // A transaction begun before the unlink, on a row far from L.
+    Session holder;
+    Ok(db.dispatcher(), "BEGIN", &holder);
+    Ok(db.dispatcher(), "INSERT INTO t VALUES (100000, 'held')", &holder);
+    RetireOn(db);
+    const auto pending = db.dispatcher().retire_queue().PendingLeaves();
+    ASSERT_EQ(pending.size(), 1u);
+    ASSERT_EQ(pending[0].page, v.l.page);
+    const std::uint64_t s_l = pending[0].stamp;
+    ASSERT_GE(s_l, 2u) << "the unlink read no stamp";
+    // No reactor runs here: core 0's word as an iteration after the unlink
+    // would publish it.
+    stamps.PublishUnits(0, stamps.Now());
+    reclaim_census::CleanShutdownCheckpoint(db);
+    reclaim_census::CleanShutdownCheckpoint(db);
+
+    // Gate 2: the transaction begun before the unlink.
+    EXPECT_EQ(FreeStep(db), 0u);
+    EXPECT_TRUE(db.store().IsAllocated(v.l.page)) << "freed under an earlier transaction";
+    Ok(db.dispatcher(), "COMMIT", &holder);
+    // Gate 1: a unit begun before the unlink, on core 0.
+    stamps.PublishUnits(0, s_l - 1);
+    EXPECT_EQ(FreeStep(db), 0u);
+    EXPECT_TRUE(db.store().IsAllocated(v.l.page)) << "freed under an earlier unit";
+    stamps.PublishUnits(0, stamps.Now());
+    // Gate 3: the commit dirtied pages; L itself is clean, so its `page_lsn`
+    // is below the redo start once a checkpoint passes it.
+    reclaim_census::CleanShutdownCheckpoint(db);
+    EXPECT_EQ(FreeStep(db), 1u);
+    EXPECT_FALSE(db.store().IsAllocated(v.l.page));
+    const exec::RetireQueue::Counters c = db.dispatcher().retire_queue().counters();
+    EXPECT_EQ(c.leaves_unlinked, 1u);
+    EXPECT_EQ(c.pending_leaves, 0u);
+    EXPECT_EQ(c.leaves_freed, 1u);
+    EXPECT_EQ(c.oldest_pending_age_ms, 0u);
+    EXPECT_EQ(FreeStep(db), 0u) << "a free is asked once";
+    std::vector<std::uint64_t> want = SurvivorsOfL(v.l, v.r);
+    want.push_back(100000);
+    EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), want);
+    const std::string meta = db.dispatcher().Dispatch("SHOW META").response;
+    EXPECT_EQ(testing_view::MetaField(meta, "retire_leaves_freed"), "1");
+    EXPECT_EQ(testing_view::MetaField(meta, "retire_leaves_pending"), "0");
+    EXPECT_EQ(testing_view::MetaField(meta, "retire_leaves_unlinked"), "1");
+    EXPECT_EQ(testing_view::MetaField(meta, "retire_leaves_oldest_pending_ms"), "0");
+}
+
+TEST(EmptiedLeafFreeTest, TheRedoStartGateHoldsUntilACheckpointPassesTheLeaf) {
+    TempDir dir;
+    const EmptiedVolume v = WriteEmptiedVolume(dir.path, /*retire=*/false);
+    ASSERT_NE(v.l.page, kInvalidPageId);
+    auto opened = reclaim_census::Mount(dir.path, /*cores=*/1);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    CurrentCoreGuard as(0);
+    DeleteL(db, v);
+    RetireOn(db);
+    db.unit_stamps().PublishUnits(0, db.unit_stamps().Now());
+    EXPECT_EQ(FreeStep(db), 0u) << "freed with its unlink record above the redo start";
+    EXPECT_TRUE(db.store().IsAllocated(v.l.page));
+    EXPECT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 1u);
+    reclaim_census::CleanShutdownCheckpoint(db);
+    EXPECT_EQ(FreeStep(db), 1u);
+    EXPECT_FALSE(db.store().IsAllocated(v.l.page));
+}
+
+// R3's second case at a mount that can free (one core: its completion
+// checkpoint moves the redo start past the scan), then the two after a free.
+TEST(EmptiedLeafFreeTest, AMountFreesAPendingLeafAndACrashAfterTheFreeMountsWhole) {
+    TempDir dir;
+    const EmptiedVolume v = WriteEmptiedVolume(dir.path, /*retire=*/true);
+    ASSERT_NE(v.l.page, kInvalidPageId);
+    const std::vector<std::uint64_t> survivors = SurvivorsOfL(v.l, v.r);
+    TempDir freed_img;
+    TempDir reused_img;
+    {
+        auto opened = reclaim_census::Mount(dir.path, /*cores=*/1);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        EXPECT_FALSE(db.store().IsAllocated(v.l.page)) << "the mount left the leaf allocated";
+        EXPECT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 0u);
+        EXPECT_EQ(db.dispatcher().retire_queue().counters().leaves_freed, 1u);
+        EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), survivors);
+        // A crash after the free, the id not reused: the map as it stands.
+        reclaim_census::CrashImage(dir.path, freed_img.path);
+        // Then the id reused by another relation, and a crash.
+        Ok(db.dispatcher(), "CREATE TABLE u (id int64, s varchar(1000)) BTREE");
+        int rows = 0;
+        // Rows whatever took the id - the create's own page may.
+        while ((rows < 50 || !db.store().IsAllocated(v.l.page)) && rows < 2000) {
+            std::string sql = "INSERT INTO u VALUES ";
+            for (int k = 0; k < 10; ++k, ++rows) {
+                if (k != 0) sql += ", ";
+                sql += "(" + std::to_string(rows + 1) + ", 'u')";
+            }
+            Ok(db.dispatcher(), sql);
+        }
+        ASSERT_TRUE(db.store().IsAllocated(v.l.page)) << "the freed id was never reused";
+        // The commits drained and the pages written: the reuse is durable,
+        // and the map's bit for L is set on the device.
+        ASSERT_TRUE(db.Sync().ok());
+        reclaim_census::CrashImage(dir.path, reused_img.path);
+    }
+    {
+        auto opened = reclaim_census::Mount(freed_img.path, /*cores=*/1);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        EXPECT_FALSE(db.store().IsAllocated(v.l.page)) << "after the free, not reused";
+        EXPECT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 0u);
+        EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), survivors);
+    }
+    {
+        auto opened = reclaim_census::Mount(reused_img.path, /*cores=*/1);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        CurrentCoreGuard as(0);
+        ASSERT_TRUE(db.store().IsAllocated(v.l.page)) << "the new owner's page was freed";
+        auto bytes = db.store().GetForRead(v.l.page);
+        ASSERT_TRUE(bytes.ok());
+        EXPECT_FALSE(heap::PageView(bytes.value().bytes()).removed());
+        EXPECT_NE(storage::GetOwnerOid(bytes.value().bytes()), v.oid);
+        EXPECT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 0u);
+        EXPECT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t"), survivors);
+        const std::vector<std::uint64_t> u = crash_rig::Ids(db.dispatcher(), "SELECT id FROM u");
+        EXPECT_FALSE(u.empty());
+        EXPECT_EQ(u, Range(1, u.size() + 1));
+    }
+}
+
+TEST(EmptiedLeafFreeTest, ADroppedRelationsReclaimFreesItsUnlinkedLeaves) {
+    TempDir dir;
+    const EmptiedVolume v = WriteEmptiedVolume(dir.path, /*retire=*/false);
+    ASSERT_NE(v.l.page, kInvalidPageId);
+    auto opened = reclaim_census::Mount(dir.path, /*cores=*/1);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    CurrentCoreGuard as(0);
+    DeleteL(db, v);
+    RetireOn(db);
+    // Core 0's unit word unpublished: gate 1 holds the list's free.
+    ASSERT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 1u);
+    Ok(db.dispatcher(), "DROP TABLE t");
+    reclaim_census::CleanShutdownCheckpoint(db);
+    reclaim_census::Settle(db);
+    EXPECT_EQ(db.reclaim_counters().refused.load(), 0u);
+    EXPECT_FALSE(db.store().IsAllocated(v.l.page)) << "the drop left the unlinked leaf";
+    EXPECT_TRUE(reclaim_census::PagesOf(db.store(), v.oid).empty());
+    EXPECT_EQ(FreeStep(db), 0u);
+    EXPECT_EQ(db.dispatcher().retire_queue().counters().pending_leaves, 0u)
+        << "the entry outlived its page";
 }
 
 }  // namespace

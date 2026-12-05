@@ -1410,6 +1410,26 @@ TEST(SimMinimizeTest, AFailureShrinksAndTheShrunkCaseStillFailsTheSameWay) {
 // Every enum that crosses a command line or a case file goes both ways in
 // one place. The direction that was open-coded twice is the one that
 // drifts, so it is the one pinned.
+// A queue delete's range end (BTREE-AB-001, the seeds that unlink) travels
+// with the case, so a replay deletes the range and not its first key.
+TEST(SimCase, AQueueDeletesRangeEndRoundTrips) {
+    SimConfig config;
+    config.seed = 20261205003;  // 3 mod 8
+    config.ops = 3000;
+    const SimPlan plan = BuildPlan(config, 0);
+    std::size_t ranges = 0;
+    for (const SimPlan::Entry& entry : plan.entries) ranges += entry.op.key_hi != 0 ? 1 : 0;
+    ASSERT_GT(ranges, 0u) << "the seed drew no queue delete";
+    const std::string path = std::string(KDS_BINARY_DIR) + "/queue_roundtrip.sim";
+    ASSERT_TRUE(WriteCase(path, config, plan, "a signature").ok());
+    auto loaded = ReadCase(path);
+    ASSERT_TRUE(loaded.ok()) << loaded.status().message();
+    ASSERT_EQ(loaded.value().plan.entries.size(), plan.entries.size());
+    for (std::size_t i = 0; i < plan.entries.size(); ++i) {
+        EXPECT_EQ(loaded.value().plan.entries[i].op.key_hi, plan.entries[i].op.key_hi) << "op " << i;
+    }
+}
+
 TEST(SimCase, EveryNamedEnumRoundTrips) {
     for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
         EXPECT_EQ(ParseSimMode(SimModeName(mode)), mode);

@@ -21,6 +21,9 @@ class TransactionManager;
 namespace kds::wal {
 class WalManager;
 }
+namespace kds::sched {
+class UnitStamps;
+}
 
 // **The engine's retire of a delete-marked row** (KEY-AA-001-S3;
 // `docs/spec/heap-and-tuple.md` §4.1e; the proof's RT1 to RT6,
@@ -105,18 +108,33 @@ public:
         std::uint64_t noted = 0;    // notes taken in, cumulative
         std::uint64_t dropped = 0;  // notes a full queue refused, cumulative
         std::uint64_t pending = 0;  // notes held now
-        // Leaves unlinked and not yet freed (F3): all of them until S4 frees.
+        // **The unlinked leaves** (BTREE-AB-001 F3): unlinked since the
+        // instance started; held now, awaiting the grace; freed since the
+        // instance started; and how long ago the oldest held one was put
+        // on the list, in ms (0 when none is held).
+        std::uint64_t leaves_unlinked = 0;
         std::uint64_t pending_leaves = 0;
+        std::uint64_t leaves_freed = 0;
+        std::uint64_t oldest_pending_age_ms = 0;
     };
     // **An unlinked leaf awaiting its free** (BTREE-AB-001 F3, U5): its page,
-    // its relation and the LSN of its `BTREE_UNLINK`. Kept in memory until
-    // S4's grace frees it; nothing is freed while the list only grows, and an
-    // entry a restart loses is a page left allocated and unreachable, which
-    // the volume census counts (`sys.volume_census`) and no answer reads.
+    // its relation, the LSN of its `BTREE_UNLINK` and its stamp `s_L`
+    // (`sched/unit_stamps.hpp`), read under the unlink's holds. Freed by
+    // `FreePendingLeaves` after the grace (Q5 (a')). A stamp of 0 is a leaf
+    // the mount found pending, past gates 1 and 2 since no task or
+    // transaction outlives a mount; an oid of 0 is one the mount has not yet
+    // read the owner of. An entry a restart loses (a checkpoint's list cut
+    // short) is a page left allocated and unreachable, which the volume
+    // census counts (`sys.volume_census`) and no answer reads.
     struct PendingLeaf {
         std::uint64_t oid = 0;
         PageId page = kInvalidPageId;
         std::uint64_t unlink_lsn = 0;
+        std::uint64_t stamp = 0;
+        std::uint64_t pended_ns = 0;  // steady clock, for the oldest age
+        // Taken by a dropped relation's reclaim, which frees the page: the
+        // list's free never frees it, and drops it once it is gone.
+        bool claimed = false;
     };
 
     // Any core: `key`'s row on relation `oid` was delete-marked.
@@ -138,9 +156,24 @@ public:
 
     Counters counters() const;
 
-    // The driver's, core 0 alone: an unlinked leaf goes on the pending list.
-    void Pend(const PendingLeaf& leaf);
+    // The driver's, core 0 alone: an unlinked leaf goes on the pending list
+    // (`unlinked` false for one the mount found, not counted as unlinked).
+    // A page already listed is replaced: the newest unlink of a page is
+    // the one its free is owed for.
+    void Pend(PendingLeaf leaf, bool unlinked = true);
     std::vector<PendingLeaf> PendingLeaves() const;
+    // The pages of `oid` on the list, claimed: a dropped relation's reclaim
+    // frees them with the rest of its tree (`page_reclaim.cpp`), so the
+    // list's free must not, or a page the reclaim planned could be freed,
+    // reused and then freed again under its next owner. The entries stay
+    // listed (a checkpoint still names them) until the free finds each page
+    // gone or another owner's.
+    std::vector<PageId> ClaimPagesOf(std::uint64_t oid);
+    // `FreePendingLeaves`' two halves, core 0 alone: the list taken whole,
+    // and what is still owed put back. Both run on core 0's tick with no
+    // suspension between them, so nothing is pended in between.
+    std::vector<PendingLeaf> TakePending();
+    void ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed);
 
 private:
     struct Due {
@@ -166,6 +199,8 @@ private:
     std::uint64_t noted_ = 0;
     std::uint64_t dropped_ = 0;
     std::vector<PendingLeaf> pending_leaves_;
+    std::uint64_t leaves_unlinked_ = 0;
+    std::uint64_t leaves_freed_ = 0;
 };
 
 // What one leaf's visit did.
@@ -203,8 +238,30 @@ StatusOr<LeafRetire> RetireLeafTombstones(storage::PageStore& store, wal::WalMan
 // `BTREE_UNLINK` under the holds, and the leaf put on `queue`'s pending
 // list. Answers whether the leaf was unlinked; an abandoned unlink writes
 // nothing. The caller holds no page of the tree.
+//
+// `stamps` gives the leaf its `s_L` (`sched/unit_stamps.hpp`), advanced
+// under the three holds; null leaves the entry at a stamp no published
+// word reaches, so it is never freed (a fixture with no stamps).
 StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal,
                                  const catalog::TableAccess& access, PageId leaf,
-                                 RetireQueue& queue);
+                                 RetireQueue& queue, sched::UnitStamps* stamps);
+
+// **The grace and the free** (BTREE-AB-001 Q5 (a'), the S2 proof's §5 gates
+// 1 to 4), core 0's: each pending leaf is handed to `PageStore::FreePage`
+// once (1, 2) `stamps` shows every task and transaction begun before its
+// unlink ended, (4) its page still reads as a removed btree leaf of its
+// relation - asked by a read that a clear id refuses `NotFound`, which is a
+// free already done - and (3) `durable_redo_start` is above the page's
+// `page_lsn` read then. An entry whose page is free or is no longer its
+// removed leaf is dropped; one a gate holds, or a deferred free, stays.
+// `durable_redo_start` is the reclaim's bound (an open backup's start
+// included). Answers the pages freed.
+struct LeafFrees {
+    std::uint64_t freed = 0;
+    std::uint64_t dropped = 0;  // already free, or no longer this leaf
+};
+StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& queue,
+                                      const sched::UnitStamps* stamps,
+                                      std::uint64_t durable_redo_start);
 
 }  // namespace kds::exec

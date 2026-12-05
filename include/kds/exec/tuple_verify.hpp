@@ -58,10 +58,13 @@
 // design, and the epoch is 0 on most pages - so without this a location
 // remembered for a dropped relation, read on a page another relation now
 // owns, validates whenever that relation's row there carries the expected
-// tuple key. **It is defence, not the authority**: no reader reaches a freed page
-// (BF-R8's mount-time argument), and this turns a defect in that gate into
-// a miss rather than another relation's row. The header bytes are already
-// in hand, so it costs a branch.
+// tuple key. **It is the authority for a hint that outlives a freed removed
+// leaf** (BTREE-AB-001 F3, the S2 proof's G2): an unlinked leaf's page is
+// freed after a grace that waits for tasks and transactions, not for hints,
+// so a hint naming it can be read on its next owner's page, and this is what
+// makes that read a miss. For a dropped relation's pages it stays defence:
+// no reader reaches a freed page there (BF-R8's mount-time argument). The
+// header bytes are already in hand, so it costs a branch.
 //
 // ---- What this deliberately does not check -------------------------------
 //

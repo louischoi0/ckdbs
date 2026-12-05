@@ -2,7 +2,10 @@
 
 #include <array>
 #include <functional>
+#include <cstdint>
 #include <memory>
+
+#include "kds/sched/unit_stamps.hpp"
 
 // The type-erased "runnable task handle" contract the scheduler needs
 // (docs/spec/sched.md §3: a queue of runnable task handles). Scheduler only
@@ -44,7 +47,11 @@ struct TaskWaitState;
 class Task {
 public:
     explicit Task(SchedulingGroup group) noexcept : group_(group) {}
-    virtual ~Task() = default;
+    // Gives back the start stamp `Scheduler::Submit` took (`unit_stamps.hpp`,
+    // gate 1), after a derived task's frame - and every id it held - is gone.
+    virtual ~Task() {
+        if (live_ != nullptr) live_->Leave(stamp_);
+    }
 
     Task(const Task&) = delete;
     Task& operator=(const Task&) = delete;
@@ -74,8 +81,26 @@ public:
 
     SchedulingGroup group() const noexcept { return group_; }
 
+    // **Whether this task is a unit** (BTREE-AB-001 Q5 (a'), gate 1): one
+    // that may hold a page id across its polls, stamped at `Submit`. A host
+    // that loops over other work and holds no page id between iterations is
+    // set false before its submit, and holds no gate.
+    void set_unit(bool unit) noexcept { unit_ = unit; }
+    bool unit() const noexcept { return unit_; }
+    // Taken by `Scheduler::Submit` once: the stamp and the core's table it
+    // is given back to.
+    void TakeStamp(LiveStamps* live, std::uint64_t stamp) {
+        if (!unit_ || live_ != nullptr) return;
+        live->Enter(stamp);
+        live_ = live;
+        stamp_ = stamp;
+    }
+
 private:
     SchedulingGroup group_;
+    bool unit_ = true;
+    LiveStamps* live_ = nullptr;
+    std::uint64_t stamp_ = 0;
 };
 
 using TaskPtr = std::unique_ptr<Task>;

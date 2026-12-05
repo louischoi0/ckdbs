@@ -28,6 +28,9 @@
 
 #include "kds/base/current_core.hpp"
 #include "kds/catalog/catalog_cache.hpp"
+#include "kds/exec/tombstone_retire.hpp"
+#include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/page_header.hpp"
 #include "kds/sched/coro.hpp"
 #include "kds/sched/task.hpp"
 #include "kds/server/cancel_registry.hpp"
@@ -81,10 +84,13 @@ std::vector<std::int64_t> Ids(const std::string& reply) {
 
 class WalkSliceRigTest : public ::testing::Test {
 protected:
-    void SetUp() override {
+    virtual TwoCoreRig::Options RigOptions() {
         TwoCoreRig::Options options;
         options.max_idle_block_ms = 20;
-        auto opened = TwoCoreRig::Open(options);
+        return options;
+    }
+    void SetUp() override {
+        auto opened = TwoCoreRig::Open(RigOptions());
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         rig_ = std::move(opened.value());
         ASSERT_EQ(d().Dispatch("CREATE TABLE t (id int64, name varchar(2000))").response.rfind(
@@ -261,27 +267,46 @@ TEST_F(WalkSliceRigTest, EmptiedLeavesArePassedAcrossSlices) {
 // slice falls, not read by the cell.
 class WalkSliceUnlinkTest : public WalkSliceRigTest {
 protected:
-    void ParkAcrossTheUnlink(const std::string& select) {
-        Load(1, 1, kRows);
+    // `t` loaded with `rows` named rows, 21 to 1500 deleted: the run of
+    // leaves the retire empties.
+    void LoadAndDelete(int rows) {
+        Load(1, 1, rows);
         ASSERT_EQ(d().Dispatch("DELETE FROM t WHERE id BETWEEN 21 AND 1500").response.rfind(
                       "ERR", 0),
                   std::string::npos);
         SliceTheReadWalkFiner();
+    }
+    // The retire stepped with the unlink on, on core 0's reactor.
+    void UnlinkTheEmptied() {
+        d().SetUnlinkEmptiedLeaves(true);
+        for (int step = 0; step < 64; ++step) {
+            auto owed = d().StepTombstoneRetire(64);
+            if (!owed.ok() || !owed.value()) break;
+        }
+    }
+    void PlaceInTheUnlinkedIntervals() {
+        for (int id = 1000; id < 1010; ++id) {
+            (void)d().Dispatch("INSERT INTO t VALUES (" + std::to_string(id) + ", 'x')");
+        }
+    }
+    static std::vector<std::int64_t> ExpectedAfterDelete(int rows) {
+        std::vector<std::int64_t> expected;
+        for (int i = 1; i <= 20; ++i) expected.push_back(i);
+        for (int i = 1501; i <= rows; ++i) expected.push_back(i);
+        return expected;
+    }
+
+    void ParkAcrossTheUnlink(const std::string& select) {
+        LoadAndDelete(kRows);
         Script walk{&long_, {select}};
         Script writer{&other_, {}};
         std::atomic<bool> walk_running{false};
         std::uint64_t unlinked = 0;
         writer.after = [&] {
             walk_running.store(walk.done.load() == 0);
-            d().SetUnlinkEmptiedLeaves(true);
-            for (int step = 0; step < 64; ++step) {
-                auto owed = d().StepTombstoneRetire(64);
-                if (!owed.ok() || !owed.value()) break;
-            }
+            UnlinkTheEmptied();
             unlinked = d().retire_queue().counters().pending_leaves;
-            for (int id = 1000; id < 1010; ++id) {
-                (void)d().Dispatch("INSERT INTO t VALUES (" + std::to_string(id) + ", 'x')");
-            }
+            PlaceInTheUnlinkedIntervals();
         };
         RunBoth(walk, writer);
         ASSERT_TRUE(walk_running.load()) << "the walk ended before the unlink: nothing yielded";
@@ -289,9 +314,7 @@ protected:
         ASSERT_TRUE(walk.outs[0].status.ok()) << walk.outs[0].response;
         std::vector<std::int64_t> ids = Ids(walk.outs[0].response);
         std::sort(ids.begin(), ids.end());
-        std::vector<std::int64_t> expected;
-        for (int i = 1; i <= 20; ++i) expected.push_back(i);
-        for (int i = 1501; i <= kRows; ++i) expected.push_back(i);
+        const std::vector<std::int64_t> expected = ExpectedAfterDelete(kRows);
         EXPECT_EQ(ids, expected) << "the walk read a row of its view twice, missed one, or read "
                                     "one placed after it began";
         std::vector<std::int64_t> now = Ids(d().Dispatch("SELECT id FROM t").response);
@@ -305,6 +328,180 @@ TEST_F(WalkSliceUnlinkTest, AForwardWalkParkedAcrossTheUnlinkAnswersUnderItsView
 
 TEST_F(WalkSliceUnlinkTest, AReverseWalkParkedAcrossTheUnlinkAnswersUnderItsView) {
     ParkAcrossTheUnlink("SELECT id FROM t ORDER BY id DESC LIMIT 100000");
+}
+
+// **R3's multi-core case** (BTREE-AB-001): a walk parked inside the run of
+// leaves the retire unlinks, on a two-core instance whose reactors publish
+// their start stamps. The free is asked by a probe task submitted after the
+// unlink (its own stamp at or past `s_L`) once core 1 has published past the
+// unlink twice, so the parked walk is the only thing left below `s_L`: no
+// unlinked leaf is freed and another relation's pages take none of their ids,
+// and the walk answers under its view. Once it ends, the leaves are freed, a
+// new relation's rows take the ids, and the old relation reads whole. Gate 3
+// (the redo start) is opened by its bound; `EmptiedLeafFreeTest` pins it.
+class WalkSliceUnlinkFreeTest : public WalkSliceUnlinkTest {
+protected:
+    // Long enough a walk that it is still parked when core 1 has answered.
+    static constexpr int kFreeRows = 8000;
+    static constexpr wal::Lsn kGate3Open = std::numeric_limits<wal::Lsn>::max();
+
+    TwoCoreRig::Options RigOptions() override {
+        TwoCoreRig::Options options = WalkSliceUnlinkTest::RigOptions();
+        options.unit_stamps = true;
+        return options;
+    }
+    // The ids of `pages` that are allocated, removed btree leaves of `oid`.
+    std::size_t StillRemovedLeavesOf(const std::vector<PageId>& pages, std::uint64_t oid) {
+        std::size_t n = 0;
+        for (const PageId page : pages) {
+            if (!rig_->store().IsAllocated(page)) continue;
+            auto bytes = rig_->store().GetForRead(page);
+            if (!bytes.ok()) continue;
+            if (heap::PageView(bytes.value().bytes()).removed() &&
+                storage::GetOwnerOid(bytes.value().bytes()) == oid) {
+                ++n;
+            }
+        }
+        return n;
+    }
+    std::uint64_t OidOf(const std::string& name) {
+        const std::vector<std::int64_t> oid = Ids(
+            d().Dispatch("SELECT oid FROM sys.tables WHERE name = '" + name + "'").response);
+        return oid.empty() ? 0 : static_cast<std::uint64_t>(oid.front());
+    }
+    // `count` rows of `table` (id, s) from id `first`, ten a statement; the
+    // rows placed.
+    int InsertRows(const std::string& table, int first, int count) {
+        int placed = 0;
+        for (int i = 0; i < count; i += 10) {
+            std::string sql = "INSERT INTO " + table + " VALUES ";
+            for (int k = 0; k < 10; ++k) {
+                if (k != 0) sql += ", ";
+                sql += "(" + std::to_string(first + i + k) + ", 'r')";
+            }
+            if (d().Dispatch(sql).response.rfind("ERR", 0) != 0) placed += 10;
+        }
+        return placed;
+    }
+
+    struct Probe {
+        WalkSliceUnlinkFreeTest* cell = nullptr;
+        Script* walk = nullptr;
+        std::vector<PageId> pages;
+        std::uint64_t t_oid = 0;
+        std::atomic<int> core1_ran{0};
+        int round = 0;
+        std::function<bool()> core1_past = [this] { return core1_ran.load() >= round; };
+        bool walk_running = false;
+        Status free_status;
+        std::uint64_t freed = 0;
+        int u_rows = 0;
+        std::size_t removed_after_reuse = 0;
+        std::atomic<bool> done{false};
+    };
+    static sched::Coro Bump(std::atomic<int>& n) {
+        n.fetch_add(1);
+        co_return Status::OK();
+    }
+    static sched::Coro RunProbe(Probe& p) {
+        // Each no-op runs on core 1 in an iteration that began after the one
+        // its predecessor ran in, so after the second, core 1's word was
+        // published after the unlink with nothing older live there.
+        for (p.round = 1; p.round <= 2; ++p.round) {
+            p.cell->rig_->Post(1, sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                                      Bump(p.core1_ran)));
+            sched::WaitScope idle(stats::WaitEvent::kIdleBackground);
+            co_await sched::WaitUntil{&p.core1_past};
+        }
+        // And core 0 has published at least once since the probe began: only
+        // the walk's stamp is below `s_L` on either core now.
+        {
+            sched::WaitScope idle(stats::WaitEvent::kIdleBackground);
+            co_await sched::Yield{};
+        }
+        p.walk_running = p.walk->done.load() == 0;
+        CommandDispatcher& d = p.cell->d();
+        auto freed = exec::FreePendingLeaves(p.cell->rig_->store(), d.retire_queue(),
+                                             p.cell->rig_->unit_stamps(), kGate3Open);
+        p.free_status = freed.status();
+        p.freed = freed.ok() ? freed.value().freed : 0;
+        // Pages offered to another relation while the walk is parked.
+        (void)d.Dispatch("CREATE TABLE u (id int64, s varchar(2000))");
+        p.u_rows = p.cell->InsertRows("u", 1, 400);
+        p.removed_after_reuse = p.cell->StillRemovedLeavesOf(p.pages, p.t_oid);
+        p.cell->PlaceInTheUnlinkedIntervals();
+        p.done.store(true);
+        co_return Status::OK();
+    }
+};
+
+TEST_F(WalkSliceUnlinkFreeTest, AParkedWalkHoldsTheFreeAndTheIdsReuseUntilItEnds) {
+    LoadAndDelete(kFreeRows);
+    Probe probe;
+    probe.cell = this;
+    probe.t_oid = OidOf("t");
+    ASSERT_NE(probe.t_oid, 0u);
+    Script walk{&long_, {"SELECT id FROM t"}};
+    Script writer{&other_, {}};
+    probe.walk = &walk;
+    std::uint64_t s_max = 0;
+    writer.after = [&] {
+        UnlinkTheEmptied();
+        for (const exec::RetireQueue::PendingLeaf& leaf : d().retire_queue().PendingLeaves()) {
+            probe.pages.push_back(leaf.page);
+            s_max = std::max(s_max, leaf.stamp);
+        }
+        rig_->core(0).scheduler().Submit(
+            sched::MakeCoroTask(sched::SchedulingGroup::kForeground, RunProbe(probe)));
+    };
+    RunBoth(walk, writer);
+    ASSERT_TRUE(Within(60000ms, [&] { return probe.done.load(); })) << "the probe never ended";
+    ASSERT_FALSE(probe.pages.empty()) << "the retire unlinked nothing, so the cell tests nothing";
+    ASSERT_TRUE(probe.walk_running) << "the walk ended before the probe asked: it tests nothing";
+    ASSERT_TRUE(probe.free_status.ok()) << probe.free_status.message();
+    EXPECT_EQ(probe.freed, 0u) << "a leaf was freed under a walk parked before its unlink";
+    EXPECT_EQ(probe.u_rows, 400);
+    EXPECT_EQ(probe.removed_after_reuse, probe.pages.size())
+        << "an unlinked leaf's id was reissued while the walk was parked";
+    ASSERT_TRUE(walk.outs[0].status.ok()) << walk.outs[0].response;
+    std::vector<std::int64_t> ids = Ids(walk.outs[0].response);
+    std::sort(ids.begin(), ids.end());
+    std::vector<std::int64_t> expected = ExpectedAfterDelete(kFreeRows);
+    EXPECT_EQ(ids, expected) << "the parked walk answered other than its view";
+
+    // The walk ended: both reactors publish past the unlinks' stamps.
+    sched::UnitStamps& stamps = *rig_->unit_stamps();
+    ASSERT_TRUE(Within(5000ms, [&] { return stamps.AllPast(s_max); }))
+        << "a core's word stayed below the unlinks after the walk ended";
+    rig_->Stop();
+    CurrentCoreGuard as(0);
+    auto freed = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open);
+    ASSERT_TRUE(freed.ok()) << freed.status().message();
+    EXPECT_EQ(freed.value().freed, probe.pages.size());
+    EXPECT_EQ(d().retire_queue().counters().pending_leaves, 0u);
+    // The freed ids reissued to another relation's rows; `t` reads whole.
+    ASSERT_EQ(d().Dispatch("CREATE TABLE w (id int64, s varchar(2000))").response.rfind(
+                  "CREATED", 0),
+              0u);
+    const auto reused = [&] {
+        for (const PageId page : probe.pages) {
+            if (rig_->store().IsAllocated(page)) return true;
+        }
+        return false;
+    };
+    int rows = 0;
+    while (!reused() && rows < 4000) {
+        const int placed = InsertRows("w", rows + 1, 100);
+        ASSERT_EQ(placed, 100);
+        rows += placed;
+    }
+    ASSERT_TRUE(reused()) << "no freed id was reissued";
+    EXPECT_EQ(StillRemovedLeavesOf(probe.pages, probe.t_oid), 0u);
+    std::vector<std::int64_t> now = Ids(d().Dispatch("SELECT id FROM t").response);
+    std::sort(now.begin(), now.end());
+    for (int id = 1000; id < 1010; ++id) expected.push_back(id);
+    std::sort(expected.begin(), expected.end());
+    EXPECT_EQ(now, expected) << "the old relation read rows of the ids' next owner";
 }
 
 // ---- The reverse walk (CV O2, CV-R3, CV-R4) --------------------------------

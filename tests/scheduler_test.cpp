@@ -1,4 +1,5 @@
 #include "kds/sched/scheduler.hpp"
+#include "kds/sched/unit_stamps.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -791,6 +792,61 @@ TEST_F(SchedulerWakeTest, AParkedCoroutineWithOnlyAKickIsResumedPromptly) {
     EXPECT_GE(scheduler.wakes_received(), 1u) << "the wake reached no eventfd";
     EXPECT_EQ(scheduler.wakes_received(), scheduler.wakes_sent())
         << "the instance's sent count and the one destination's received count disagree";
+}
+
+
+// **Gate 1's word** (BTREE-AB-001 Q5 (a'), `unit_stamps.hpp`): a stamped
+// task holds the core's word at its stamp from its submit to its end, across
+// iterations; a host does not; an empty core publishes the counter.
+TEST_F(SchedulerTimerTest, AUnitHoldsItsCoresWordUntilItEndsAndAHostDoesNot) {
+    UnitStamps stamps(1);
+    scheduler_.AttachUnitStamps(&stamps, 0);
+    EXPECT_FALSE(stamps.AllPast(1)) << "an unpublished core passed";
+    scheduler_.RunOnce();
+    EXPECT_TRUE(stamps.AllPast(1));
+
+    bool finish = false;
+    scheduler_.Submit(std::make_unique<FunctionTask>(SchedulingGroup::kSystem, [&] {
+        return finish ? PollResult::kDone : PollResult::kSuspended;
+    }));
+    auto host = std::make_unique<FunctionTask>(SchedulingGroup::kSystem,
+                                               [] { return PollResult::kSuspended; });
+    host->set_unit(false);
+    scheduler_.Submit(std::move(host));
+    const std::uint64_t s_l = stamps.Advance();  // an unlink after the submits
+    scheduler_.RunOnce();
+    scheduler_.RunOnce();
+    EXPECT_FALSE(stamps.AllPast(s_l)) << "a unit begun before the unlink was not counted";
+    finish = true;
+    scheduler_.RunOnce();  // the unit ends here
+    scheduler_.RunOnce();  // and the next iteration publishes past it
+    EXPECT_TRUE(stamps.AllPast(s_l)) << "the host held the word";
+}
+
+TEST(UnitStampsTest, ATransactionWordHoldsEveryGateItIsBelow) {
+    UnitStamps stamps(2);
+    stamps.PublishUnits(0, stamps.Now());
+    stamps.PublishUnits(1, stamps.Now());
+    EXPECT_TRUE(stamps.AllPast(1));
+    stamps.PublishTxns(1, stamps.Now());  // core 1 begins a transaction
+    const std::uint64_t s_l = stamps.Advance();
+    stamps.PublishUnits(0, stamps.Now());
+    stamps.PublishUnits(1, stamps.Now());
+    EXPECT_FALSE(stamps.AllPast(s_l));
+    stamps.PublishTxns(1, UnitStamps::kNone);  // and ends it
+    EXPECT_TRUE(stamps.AllPast(s_l));
+
+    LiveStamps live;
+    live.Enter(5);
+    live.Enter(3);
+    live.Enter(5);
+    EXPECT_EQ(live.Min(), 3u);
+    live.Leave(3);
+    EXPECT_EQ(live.Min(), 5u);
+    live.Leave(5);
+    EXPECT_EQ(live.Min(), 5u);
+    live.Leave(5);
+    EXPECT_EQ(live.Min(), LiveStamps::kNone);
 }
 
 }  // namespace

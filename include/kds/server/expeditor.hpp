@@ -730,6 +730,15 @@ public:
     // 0's system tick calls, exposed so a test drives it deterministically.
     Status ReclaimStep();
 
+    // **One pass of the unlinked leaves' grace and free** (BTREE-AB-001 Q5
+    // (a'), `exec::FreePendingLeaves`): against the instance's start stamps
+    // and the reclaim's bound. What core 0's system tick calls, exposed so a
+    // test drives it deterministically.
+    StatusOr<exec::LeafFrees> FreeUnlinkedLeavesStep();
+    // The instance's start stamps (`sched/unit_stamps.hpp`); a test publishes
+    // a core's word where no reactor runs.
+    sched::UnitStamps& unit_stamps() noexcept { return *unit_stamps_; }
+
     // CY-S1: writes the join planner's relation priors to `sys.statistics`
     // with their closing mark (`plan-stats.md` §8). The shutdown tail's,
     // after the cores are joined and before its final sync, which is what
@@ -823,6 +832,9 @@ public:
     void set_stop_signal(StopSignal* stop) noexcept { stop_signal_ = stop; }
 
 private:
+    // The unlinked leaves not yet freed, as every core's checkpoint lists
+    // them (BTREE-AB-001 Q6 (a)).
+    std::function<std::vector<wal::CheckpointPendingLeaf>()> PendingLeavesSource();
     Expeditor(Config config, std::unique_ptr<storage::PageDevice> device,
               std::unique_ptr<storage::DevicePageStore> store) noexcept;
 
@@ -884,6 +896,12 @@ private:
     // record's LSN, and `SuperBlock::Decode` refuses a volume with more
     // than one stream, so every mount has one order and records it.
     std::optional<txn::InstanceVisibility> visibility_;
+    // **The instance's start stamps** (BTREE-AB-001 Q5 (a'),
+    // `sched/unit_stamps.hpp`): every core's reactor and transaction manager
+    // publish to it, an unlink reads its `s_L` from it, and the free of an
+    // unlinked leaf asks it. Declared ahead of every manager and core, so it
+    // outlives each publisher.
+    std::optional<sched::UnitStamps> unit_stamps_;
 
     // **The instance's lock table** (AO-R2, built here at AO-S5): one for
     // every core, 64 partitions at any core count, latchless at one. Core 0's

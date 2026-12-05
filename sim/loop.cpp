@@ -110,6 +110,10 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     if (unasked_retired_rows != 0) {
         out += " unasked_retired_rows=" + std::to_string(unasked_retired_rows);
     }
+    if (config.seed % 8 == 3) {
+        out += " unlinked=" + std::to_string(leaves_unlinked) +
+               " freed=" + std::to_string(leaves_freed);
+    }
     if (mounts_refused != 0) out += " mounts_refused=" + std::to_string(mounts_refused);
     if (volume_censuses != 0) {
         out += " volume_censuses=" + std::to_string(volume_censuses) +
@@ -439,7 +443,7 @@ bool CheckDerived(Iteration& it, const Op& op, const std::string& reply, std::si
 }
 
 Oracle::Predicate PredicateOf(const Op& op) {
-    return Oracle::Predicate{op.by_tuple_key, op.key, op.pred_v};
+    return Oracle::Predicate{op.by_tuple_key, op.key, op.pred_v, op.key_hi};
 }
 
 // **What a constrained write must answer** (BS-S6, BS-A12): the foreign key
@@ -489,7 +493,10 @@ Refusal ConstraintRefusal(const Iteration& it, const Op& op) {
             arriving = 1;
         } else {
             for (const auto& [id, row] : *asserted) {
-                const bool matches = op.by_tuple_key ? id == op.key : row.v == op.pred_v;
+                const bool matches =
+                    op.by_tuple_key
+                        ? (op.key_hi != 0 ? id >= op.key && id < op.key_hi : id == op.key)
+                        : row.v == op.pred_v;
                 if (matches && row.v != op.v) ++arriving;
             }
         }
@@ -1463,6 +1470,8 @@ SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggl
     // DW: the unasked index purge on half of those, so the other half keeps
     // a lock table with nothing purging unasked.
     options.index_purge_driver = config.seed % 8 == 7;
+    // BTREE-AB-001 F3: the unlink and its free on the other half.
+    options.unlink_emptied_leaves = config.seed % 8 == 3;
     // A cap per seed (BE-Q2): two of the three sit near the floor (128
     // system pages plus a working minimum of 256), so a seed's workload runs
     // against reclaim, and the third leaves room, so the corpus keeps the
@@ -1781,6 +1790,8 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         verdict.recycles = it.instance.recycles();
         verdict.unasked_purged_entries = it.instance.unasked_purged_entries();
         verdict.unasked_retired_rows = it.instance.unasked_retired_rows();
+        verdict.leaves_unlinked = it.instance.leaves_unlinked();
+        verdict.leaves_freed = it.instance.leaves_freed();
         verdict.segments_recycled = it.instance.segments_recycled();
         verdict.crashes_reviving_segments = it.instance.crashes_reviving_segments();
     };
@@ -1932,6 +1943,8 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     recycles += other.recycles;
     unasked_purged_entries += other.unasked_purged_entries;
     unasked_retired_rows += other.unasked_retired_rows;
+    leaves_unlinked += other.leaves_unlinked;
+    leaves_freed += other.leaves_freed;
     segments_recycled += other.segments_recycled;
     crashes_reviving_segments += other.crashes_reviving_segments;
     backups_restored += other.backups_restored;
@@ -1989,6 +2002,7 @@ SimPlan BuildPlan(const SimConfig& config, std::size_t iteration) {
     const FaultSchedule faults(iteration_rng.Fork("faults"), config.ops, config.faults,
                                config.fault_rate);
     Workload workload(iteration_rng.Fork("workload"), config.profile, config.shapes);
+    workload.set_queue_deletes(config.seed % 8 == 3);  // the seeds that unlink
 
     plan.entries.reserve(stop_at);
     for (std::size_t i = 0; i < stop_at; ++i) {

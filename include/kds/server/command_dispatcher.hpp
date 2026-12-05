@@ -127,6 +127,7 @@
 namespace kds::sched {
 // Only the pointer is held here; `set_scheduler_view` below says what for.
 class Scheduler;
+class UnitStamps;  // `unit_stamps.hpp`
 }  // namespace kds::sched
 
 namespace kds::exec {
@@ -2648,6 +2649,11 @@ public:
     // (`exec::UnlinkEmptiedLeaf`). Set on the dispatcher whose tick drives
     // the retire - core 0's - at boot; a test's to set on its own.
     void SetUnlinkEmptiedLeaves(bool on) noexcept { unlink_emptied_leaves_ = on; }
+    // **The instance's start stamps** (`sched/unit_stamps.hpp`): what an
+    // unlink reads its `s_L` from and the free's gates 1 and 2 ask. Null - a
+    // fixture's - leaves every unlinked leaf pending.
+    void SetUnitStamps(sched::UnitStamps* stamps) noexcept { unit_stamps_ = stamps; }
+    sched::UnitStamps* unit_stamps() const noexcept { return unit_stamps_; }
     // A test's seam between the driver's shared judgment of a leaf and its
     // exclusive retire (`exec::RetireLeafTombstones`' `between`).
     void SetRetireSeamForTest(std::function<void()> hook) {
@@ -3786,6 +3792,7 @@ private:
     exec::RetireQueue own_retire_queue_;
     bool retire_on_insert_ = true;
     bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
+    sched::UnitStamps* unit_stamps_ = nullptr;
     std::function<void()> retire_seam_for_test_;
     std::optional<exec::HeapSlotRelease> heap_release_;
     exec::HeapReleaseCounts last_heap_release_;

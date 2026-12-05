@@ -605,7 +605,9 @@ pass_emptied_leaves = off
 # with no row out of its chain and out of its parent (BTREE-AB-001 F3,
 # docs/spec/heap-and-tuple.md §4.1e): a walk then no longer reads it, and a
 # lookup that reaches it by a stale route starts over from the root. The
-# leftmost leaf under each parent stays. The page is kept, not yet freed.
+# leftmost leaf under each parent stays. The page is freed once every task
+# and transaction begun before the unlink has ended and the durable redo
+# start has passed it, or by the next mount (sys.meta's retire_leaves_*).
 # Off by default.
 unlink_emptied_leaves = off
 

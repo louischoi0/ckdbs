@@ -167,6 +167,14 @@ StatusOr<Transaction*> TransactionManager::Begin(IsolationLevel isolation,
     // back, and before the handle is returned, so nothing this transaction
     // writes can be read anywhere before its id answers "in flight".
     visibility_->PublishInFlight(core_, live_.back()->id_);
+    // Gate 2's stamp (`sched/unit_stamps.hpp`), before the handle is
+    // returned and so before this transaction can write a leaf.
+    if (unit_stamps_ != nullptr) {
+        const std::uint64_t stamp = unit_stamps_->Now();
+        live_.back()->unit_stamp_ = stamp;
+        live_stamps_.Enter(stamp);
+        unit_stamps_->PublishTxns(core_, live_stamps_.Min());
+    }
     // After the push: `OldestActiveTrxId()` and `LocalSnapshotBound()` read
     // `live_`, and this transaction is exactly what may have lowered both.
     PublishCoreBounds();
@@ -331,6 +339,7 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // after the entry and the ceiling are both in.
     visibility_->PublishCommit(txn.id_, lsn);
     txn.active_ = false;
+    EndStamp(txn);  // the trail is cleared above
     stats::TxnStats::Count(core_, stats::TxnEnd::kCommit);  // DF-Q13 (a)
     PublishCoreBounds();
     // **The marker lifts before the borrows go** (AT-S5e), the order AO-R6
@@ -598,6 +607,7 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
 
     txn.trail_.clear();
     txn.active_ = false;
+    EndStamp(txn);
     // After the compensations, which is what lets "not in flight" mean "no
     // rollback is coming" on every core (`manager.hpp`'s `IsInFlight`); before
     // the schema word and the borrows, as at commit.
@@ -776,6 +786,13 @@ StatusOr<TransactionManager::UndoReservation> TransactionManager::ReserveUndo(
 
 void TransactionManager::PublishUndo(Transaction& txn, std::uint64_t ptr) noexcept {
     txn.last_undo_ptr_ = ptr;
+}
+
+void TransactionManager::EndStamp(Transaction& txn) noexcept {
+    if (!txn.unit_stamp_.has_value()) return;
+    live_stamps_.Leave(*txn.unit_stamp_);
+    txn.unit_stamp_.reset();
+    if (unit_stamps_ != nullptr) unit_stamps_->PublishTxns(core_, live_stamps_.Min());
 }
 
 void TransactionManager::Release(Transaction& txn) {

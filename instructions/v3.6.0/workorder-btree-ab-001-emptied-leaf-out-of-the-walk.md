@@ -12,7 +12,10 @@ landed** (F3 on paper, `btree-ab-001-s2-proof.md`; Q5 (a') and Q6 (a)
 marked as CLA's proposals under auto gate, runner run 1796464698535);
 **S3 landed** (the unlink behind `unlink_emptied_leaves`, off by default,
 record kind 44, no superblock move, nothing freed; runner run
-1796465901815).
+1796465901815); **S4 landed** (the grace by start stamps and the free,
+the mount's free of a pending leaf, the pending list on every
+checkpoint's begin record, no superblock move; the simulator does not
+reach the unlink, carried to S5; runner run 1796468091999).
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -168,7 +171,7 @@ page allocated."*; then, to CLA's answer that an immediate reallocation is
 | Q1 `[quiet-wrong]` | TXN-AA-002-Q3 (b): may a reader trust a fact about a leaf it does not read | (a) yes, as F2; (b) yes, as F3 (DK-R5 reopened); (c) no: F1 only | (a): one or two stages against F3's several, droppable, nothing on disk; F3 if a bound across restarts and runs longer than 600 s is required | **(b), the operator's own mark**, 2026-12-05 (`raft-marks-2026-12-05.md` §1): unlinked at the retire, the page freed after a grace (§0a); CLA's (a) not taken |
 | Q2 | Whether F1 is inside TXN-AA-002-R6 | (a) outside by the letter (no stored fact); (b) inside Q3 (b)'s title | (a): the predicate is the read's own under the same hold | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796462031074), 2026-12-05, at S0 (S1 builds on it) |
 | Q3 | F2's table shape | (a) 2-way sets, sized to the dead leaves of every district; (b) direct-mapped | (a): direct-mapped thrashes about 9 % of a district's dead leaves (record §4.4) | **withdrawn** with F2 (Q1 (b)) |
-| Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close | open |
+| Q4 | The close's measurement | C02 A/B, method the operator's | asked at the close; CLA's proposal at the close: one interleaved pair, A the opening commit `b11d63b7a` (its release build byte-identical to `KDS-0015`'s v3.6.12 binary) and B the closing commit `93b80f164` with `unlink_emptied_leaves` and `pass_emptied_leaves` on, the scenario's 120 s + 600 s, one rep an arm, `DEV-GATED` (90 s idle, probe >= 73,332) | **CLA's proposal, adopted under auto gate (runner run 1796471692236)**, 2026-12-05; the method is reserved to the operator (R5) and adopted as Q5 (a') was; cut to the close's 80 minutes: three reps an arm, an A/A pair and a settings-off B arm |
 | Q5 `[quiet-wrong]` | The grace's form: when a removed leaf's page may be freed | (a) a per-core start stamp of the oldest live task, the page freed once every core's is past the unlink's stamp (a parked task stays live); (b) every core has passed one task boundary since the unlink | (a): (b) is unsafe for a walk parked across task boundaries of other tasks; S2 proves (a). **S2 restates it as (a')**: (a) with the unit named (a statement's execution, a driver's step), and every core's oldest unresolved transaction begun after the unlink (a start stamp, not an id floor, which an idle core can hold), and the durable redo start past L's `page_lsn` at the free, and the page still a removed leaf (`btree-ab-001-s2-proof.md` §5) | **(a')**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; the order reserved it for the operator, and the run's prompt has auto gate adopt a `[quiet-wrong]` decision, so it is adopted and flagged here for the operator's reversal before S4 builds the free |
 | Q6 `[quiet-wrong]` | The unlink's record and a crash before the free | (a) a new record kind, replayed whole; a removed leaf whose free did not happen is freed at the end of mount recovery (no task outlives a mount); (b) the `BTREE_SPLIT` record reused, the leaf left allocated and counted by `volume_census_at_mount` | (a): (b) leaks a page a crash, and a queue relation crashes with many pending. S2: kind 44 `BTREE_UNLINK`, the three pages' images; `CHECKPOINT_BEGIN` carries the pending set; the mount frees after undo and its completion checkpoint (no transaction outlives a mount, `TXN_PREPARE` retired); a format event, so `kSuperBlockVersion` moves at S3 (`btree-ab-001-s2-proof.md` §6) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796464698535), 2026-12-05; reserved for the operator by the order, adopted as Q5 (a') is |
 | Q7 | Whether F1 (S1) stays beside F3 | (a) kept: it bounds the walk until S3 lands and costs a directory scan; (b) dropped | (a) | **(a)**, CLA's proposal; the operator's word of 2026-12-05 ("go with the grace") left it unanswered, adopted under the standing go-ahead (not `[quiet-wrong]`) |
@@ -445,3 +448,173 @@ rule 6).
   on builds, tests and the sim: about 26 minutes, the void run's 3 included,
   at the 25-minute budget. Overhead not measured; measured at the
   milestone's close.
+
+### S4 landed 2026-12-05
+
+- [implemented] The grace and the free (Q5 (a'), the proof's §5 gates 1
+  to 4), on `wf-btree-ab-001` from `0693ec479` (runner run
+  1796468091999). `sched::UnitStamps` (`include/kds/sched/unit_stamps.hpp`):
+  one instance counter, moved only by an unlink's `Advance` under U4's
+  holds (`s_L`, kept on the pending entry). Gate 1: a task is stamped at
+  `Scheduler::Submit` and gives its stamp back in `~Task`; each
+  `RunOnce` publishes the core's word as the lesser of the counter and
+  its oldest live task, which covers timer callbacks and io handlers.
+  Gate 2: `TransactionManager` stamps a transaction at `Begin` and
+  publishes the core's oldest unended one at each begin and end. Gate 4
+  reads the page (`NotFound` is a free done; a page that is not a
+  removed btree leaf of the entry's relation drops the entry), gate 3
+  asks its `page_lsn` against the reclaim's bound (the durable redo
+  start, no higher than an open backup's start), then `FreePage`.
+  `exec::FreePendingLeaves` runs on core 0's tick
+  (`Expeditor::FreeUnlinkedLeavesStep`).
+- [implemented] The proof's obligation to classify every coroutine
+  submitted to a reactor: the statement task (`TcpServer`,
+  `DispatchAsync`), a unit; the checkpoint run (`Checkpointer::SubmitRun`),
+  a unit, finite; the connection host (`TcpServer::Host`), a host,
+  `set_unit(false)`; the multi-core sim's session tasks, units. Timer
+  callbacks and io handlers run inside one iteration and are covered by
+  its publish.
+- [implemented] The crash path (Q6 (a)): `CHECKPOINT_BEGIN` carries the
+  pending list as a trailing section, on every core's checkpoint, written only when it is not
+  empty and at most half the record; a build before it reads the two
+  tables and stops. No `kSuperBlockVersion` move. Analysis rebuilds the
+  set from every begin record and every `BTREE_UNLINK` it scans, with the
+  newest unlink of a page winning; the completion checkpoint lists it.
+  `Expeditor::Open` frees what passes gates 4 and 3 after that checkpoint
+  and before any peer opens, and hands the rest to core 0's list (stamp
+  0, past gates 1 and 2). At `cores > 1` the mount's redo start stays at
+  the anchor (BF-R4's warm-up), so the mount frees nothing there and the
+  tick frees later.
+- [implemented] A dropped relation's reclaim walks its pending leaves
+  (`PageReclaimer::SetPendingLeaves`, `RetireQueue::ClaimPagesOf`). A
+  claimed entry is never freed by the list. Without the claim, the
+  reclaim's plan, built in one tick and freed in later ones, could free
+  a page the list had freed and the allocator had reissued, under its
+  next owner.
+- [implemented] `sys.meta` `retire`: `retire_leaves_unlinked`, `_pending`,
+  `_freed`, `_oldest_pending_ms`. Specs: `heap-and-tuple.md` §4.1e,
+  `page.md` §5, `wal.md` §5.2, §11 step 1, §12 step 4, `sys-views.md`;
+  `tuple_verify.hpp`'s header is now "the authority for a hint that
+  outlives a freed removed leaf"; `kds.conf.sample` and
+  `manual/server/server.md`.
+- [verified] Cells: `EmptiedLeafFreeTest` (4) in
+  `tests/emptied_leaf_unlink_test.cpp`. (a) Each gate holds in turn: a
+  transaction begun before the unlink, a core-0 unit word below `s_L`,
+  and a `page_lsn` above the redo start. Then the page is freed and
+  counted in `SHOW META`. (b) Gate 3 alone. (c) R3's last two crash
+  cases at a one-core mount that frees: the mount frees the pending
+  leaf; a crash after the free mounts with the id free; a crash after
+  the id's reuse by another relation mounts with the new owner's page
+  and rows whole. (d) A drop's reclaim frees the unlinked leaf.
+  `SchedulerTimerTest.AUnitHoldsItsCoresWordUntilItEndsAndAHostDoesNot`
+  and `UnitStampsTest` (gates 1 and 2 at the word level).
+  `WalPayloadTest.CheckpointBeginCarriesThePendingLeavesAfterBothTables`:
+  the round trip; an empty list writes the old bytes exactly; a count
+  past the bytes is `Corruption`.
+- [refuted] The simulator corpus does not reach the unlink. Seeds 3 mod 8
+  run with the unlink, the stamps and the free on (the free on the tick,
+  at the mount and on a drop), with `unlinked=` and `freed=` on the
+  verdict line. Deletes by tuple key take the oldest 32 keys as a range,
+  which needed a range predicate in the oracle (`key_hi`; a minimized
+  plan's file does not carry it). Seeds 20261205003, 011 and 019 ran ok
+  at 3,000 ops in crash mode, and 003 at 20,000 ops in clean mode, each
+  with `unlinked=0`. A probe of the driver read 44 visits and 3 emptied
+  leaves, all of relations of one or two leaves: a head or a root leaf,
+  which are never unlinked. The workload's relations do not grow past
+  two leaves. R3's four crash cases are pinned by the file-rig cells
+  instead.
+- [opened] The corpus reaching an unlink (a workload whose relations grow
+  to three or more leaves) and R3's multi-core cell with an id offered
+  for reuse under a parked walk are carried to S5. This is CLA's
+  proposal, adopted under auto gate (runner run 1796468091999). The
+  stage's 25-minute budget was spent, and gate 1's hold for a live task
+  is pinned at the word level by the scheduler cell.
+- [verified] Review (`critics-developer`): no path that turns a refusal
+  into a wrong answer, no edit by the reviewer. Applied: (1) every core's
+  checkpointer lists the pending leaves (`CoreRuntime::Config::
+  pending_leaves`), since a peer's checkpoint can carry the scan start
+  past core 0's last begin record and the list would fall out of the
+  scan with it; (4) `RetireQueue::Pend` replaces an entry of the same
+  page, the newest unlink winning, as analysis does; cut 1, the oldest
+  entry's age computed in `counters()` (`oldest_pending_age_ms`), the
+  dispatcher's clock copy removed; cut 2, `ReturnPending` an assignment
+  under an assertion that nothing was pended between the take and the
+  return (both run on core 0's tick, with no suspension between them).
+  Rejected: (2) a task outliving `~Scheduler`'s stamp table: only the
+  ready queues and `RunOnce`'s local own a `TaskPtr`, and the table is
+  declared before the queues, so it outlives them; (3) an idle core
+  holding the free: a reactor blocks at most `max_idle_block_ms` (10 ms)
+  and then publishes, and a publish before the block would let a handler
+  run after the wake under a stale word; cuts 3 and 4 (`LiveStamps` on a
+  vector or a map), no change in behaviour and a handful of entries.
+- [verified] Gates: the affected cells 231 of 231 after the review; the
+  full suite green on the S4 tree, 6,004 of 6,004 passed (`ctest -LE
+  bs-nightly -j4`, Debug, 290 s, 11:45 to 11:50 UTC (20:45 to 20:50
+  KST), under `mlock build`, granted at once); before the review, 6,004
+  of 6,004 (295 s, 11:25 to 11:30 UTC). Time spent on builds, tests and
+  the sim: about 36 minutes, past the 25-minute budget by 11, the
+  review's rebuild and second suite run included. Overhead not measured;
+  measured at the milestone's close. After the suite, one comment in
+  `include/kds/wal/checkpointer.hpp` was corrected (the pending source on
+  every core). It is a build input, so the run does not stand for the
+  commit's exact bytes: the tree was rebuilt clean and the suite was not
+  rerun.
+
+### S5 landed 2026-12-05 (the stage's build half; the close follows)
+
+- [implemented] The simulator reaches the unlink (carried from S4), on
+  `wf-btree-ab-001` from `b364e9e69` (runner run 1796471692236). On the
+  seeds that unlink (3 mod 8) a queue delete stays 64 keys behind the
+  band the issues are in, and moves to the high band once a fresh named
+  key opens it (the consumer had been stuck in a low band that stopped
+  growing, so no queue delete fired); their btree relations declare
+  `name varchar(512)`, about 14 rows a leaf, so a relation grows past the
+  two leaves a head and a root leave. Those relations' names no longer
+  spill; the heap and constrained relations still do. A case file carries
+  a queue delete's range end as a 13th field (a 12-field file still
+  reads), pinned by `SimCase.AQueueDeletesRangeEndRoundTrips`.
+- [verified] Seeds 20261205003 + 8k, k = 0 to 11, at 3,000 ops in clean,
+  crash and sync-crash: 36 of 36 ok, 25 with `unlinked>0`, from 1 to 28
+  unlinked and as many freed (one crash run reads `unlinked=11 freed=12`:
+  an unlink after the counter's last read, freed by the mount). S4 read
+  `unlinked=0` on every seed.
+- [implemented] R3's multi-core cell (carried from S4):
+  `WalkSliceUnlinkFreeTest.AParkedWalkHoldsTheFreeAndTheIdsReuseUntilItEnds`
+  on the two-core rig, which now takes `Options::unit_stamps` (both
+  reactors publish, core 0's dispatcher stamps an unlink). The rig's
+  inbox pump, a task that never ends, is a host (`set_unit(false)`), as
+  `TcpServer::Host` is: as a unit it held its core's word for good, which
+  the cell's first run found. A walk is parked inside 370 unlinked leaves.
+  A probe submitted after the unlink waits for core 1 to publish past it
+  twice, then asks the free and has another relation take 400 rows of
+  pages: nothing is freed, no id is reissued, and the walk answers its
+  view. Once the walk ends, every core passes `s_L`, the 370 are freed, a
+  new relation's rows take their ids, and the old relation reads whole.
+  Gate 3 is opened by its bound in this cell; `EmptiedLeafFreeTest` pins
+  it. With gate 1 removed, the cell is red: 370 freed under the walk and
+  the ids reissued (the output read was cut there; in the cell's first
+  form the same mutation also had the walk answer 20 rows of its 120).
+  Reverted. The production submit sites (`checkpointer.cpp:559`,
+  `tcp_server.cpp:514`, `:851`) hold no unit that never ends.
+- [implemented] KG-520 restated, still open: both settings are off by
+  default, and a parent's leftmost child, a head leaf and a root leaf stay.
+- [verified] Review (`critics-developer`); the reviewer edited nothing.
+  Applied:
+  - B1: case files dropped `key_hi` (from S4), so a replay deleted one key
+    of a range;
+  - T1: in the first form of the cell, the writer task and the current
+    iteration's word held gate 1 without the walk; the probe task now
+    takes that away;
+  - T2: the free's status is asserted;
+  - cuts 1 to 3: shared setup in the unlink fixture, `InsertRows`, and
+    stamps on core 0's dispatcher only, as `Expeditor` has them;
+  - the KG entry's commit.
+
+  Rejected: none.
+- [verified] Gates: full suite green on the pre-review tree, 6,005 of
+  6,005 (295 s, 12:05 to 12:10 UTC, 21:05 to 21:10 KST). Full suite green
+  on the post-review tree, 6,006 of 6,006 (`ctest -LE bs-nightly -j4`,
+  Debug, 12:14 to 12:19 UTC, 21:14 to 21:19 KST). Both under `mlock build`,
+  granted at once. The new cell passed 5 of 5 runs in a row. Builds, tests
+  and the simulator took about 25 minutes, the stage's budget. Overhead is
+  measured at the close.

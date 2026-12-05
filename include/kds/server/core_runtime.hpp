@@ -221,6 +221,17 @@ public:
         // every *fixture's* answer - a `CoreRuntime` built without one keeps
         // the per-core `ReadView`.
         txn::InstanceVisibility* visibility = nullptr;
+        // **The instance's start stamps** (BTREE-AB-001 Q5 (a'),
+        // `sched/unit_stamps.hpp`): this core's reactor publishes its units'
+        // word and its transaction manager its transactions'. Null - a
+        // runtime built alone - publishes nothing.
+        sched::UnitStamps* unit_stamps = nullptr;
+        // **The unlinked leaves not yet freed** (BTREE-AB-001 Q6 (a)), which
+        // every checkpoint's begin record lists, this core's as well as core
+        // 0's: a peer's checkpoint can carry the scan start past core 0's
+        // last begin, and the list must not fall out of the scan with it.
+        // Empty - a runtime built alone - lists none.
+        std::function<std::vector<wal::CheckpointPendingLeaf>()> pending_leaves;
 
         // **This core's reactor configuration** (AV-S1). `Expeditor` leaves
         // it default-constructed, which is what every core ran on before the

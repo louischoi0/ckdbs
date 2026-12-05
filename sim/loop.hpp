@@ -289,6 +289,10 @@ struct SimVerdict {
     // shows the driver's retires were among what a crash was reconciled
     // against.
     std::size_t unasked_retired_rows = 0;
+    // BTREE-AB-001 F3, on the seeds that unlink (3 mod 8): leaves the driver
+    // unlinked and the grace or a mount freed.
+    std::size_t leaves_unlinked = 0;
+    std::size_t leaves_freed = 0;
     std::size_t segments_recycled = 0;
     std::size_t crashes_reviving_segments = 0;
     // Iterations the log fail-stopped in (`wal/stream.hpp`): each ended its

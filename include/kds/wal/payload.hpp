@@ -814,18 +814,36 @@ inline constexpr std::size_t kDirtyPageIdOffset = 0;
 inline constexpr std::size_t kDirtyRecLsnOffset = 4;
 inline constexpr std::size_t kDirtyEntrySize = 12;
 
+// **The pending leaves** (BTREE-AB-001 Q6 (a), `wal.md` §11 step 1): the
+// btree leaves unlinked (`BTREE_UNLINK`) and not yet freed, as core 0's
+// list stood. A trailing section, present only when the list is not empty:
+// a `u32` count, then `count` entries of a page id and its unlink record's
+// LSN. A begin record without it lists none, and a build that predates it
+// reads the tables before it and ignores the rest.
+struct CheckpointPendingLeaf {
+    PageId page_id;
+    Lsn unlink_lsn;
+};
+inline constexpr std::size_t kPendingLeafCountSize = 4;
+inline constexpr std::size_t kPendingLeafPageIdOffset = 0;
+inline constexpr std::size_t kPendingLeafLsnOffset = 4;
+inline constexpr std::size_t kPendingLeafEntrySize = 12;
+
 struct DecodedCheckpointBegin {
     std::vector<CheckpointActiveTxn> active_txns;
     std::vector<CheckpointDirtyPage> dirty_pages;
+    std::vector<CheckpointPendingLeaf> pending_leaves;
 };
 
-// Bytes this table pair needs, so a caller can size its buffer before
+// Bytes these tables need, so a caller can size its buffer before
 // deciding whether the checkpoint record fits the segment.
-std::size_t CheckpointBeginSize(std::size_t txn_count, std::size_t dirty_count) noexcept;
+std::size_t CheckpointBeginSize(std::size_t txn_count, std::size_t dirty_count,
+                                std::size_t pending_count = 0) noexcept;
 
-StatusOr<std::size_t> EncodeCheckpointBegin(std::span<std::byte> out,
-                                            std::span<const CheckpointActiveTxn> active_txns,
-                                            std::span<const CheckpointDirtyPage> dirty_pages);
+StatusOr<std::size_t> EncodeCheckpointBegin(
+    std::span<std::byte> out, std::span<const CheckpointActiveTxn> active_txns,
+    std::span<const CheckpointDirtyPage> dirty_pages,
+    std::span<const CheckpointPendingLeaf> pending_leaves = {});
 StatusOr<DecodedCheckpointBegin> DecodeCheckpointBegin(std::span<const std::byte> in);
 
 // ---- CHECKPOINT_END ------------------------------------------------------
