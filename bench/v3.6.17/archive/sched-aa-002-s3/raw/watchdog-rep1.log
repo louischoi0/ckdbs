@@ -1,0 +1,20 @@
+[2026-12-06 06:38:15 UTC] progress:1s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:38:14 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:39:15 UTC] progress:61s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:38:14 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:40:15 UTC] progress:121s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:38:14 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:41:15 UTC] progress:181s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:38:14 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:42:15 UTC] progress:13s sidecar_s2.json:absent run-rep1.log:13s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:43:15 UTC] progress:73s sidecar_s2.json:absent run-rep1.log:50s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:44:15 UTC] progress:133s sidecar_s2.json:9s run-rep1.log:110s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:45:15 UTC] progress:193s sidecar_s2.json:9s run-rep1.log:170s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:46:15 UTC] progress:253s sidecar_s2.json:9s run-rep1.log:230s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:47:15 UTC] progress:313s sidecar_s2.json:9s run-rep1.log:290s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:48:15 UTC] progress:373s sidecar_s2.json:9s run-rep1.log:350s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:49:15 UTC] progress:433s sidecar_s2.json:9s run-rep1.log:410s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:50:15 UTC] progress:493s sidecar_s2.json:9s run-rep1.log:470s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:51:15 UTC] progress:553s sidecar_s2.json:9s run-rep1.log:530s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:52:15 UTC] progress:613s sidecar_s2.json:9s run-rep1.log:590s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:53:15 UTC] progress:673s sidecar_s2.json:9s run-rep1.log:650s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:54:15 UTC] progress:733s sidecar_s2.json:9s run-rep1.log:710s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:55:15 UTC] progress:793s sidecar_s2.json:9s run-rep1.log:770s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:56:15 UTC] progress:853s sidecar_s2.json:9s run-rep1.log:830s | [2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s
+[2026-12-06 06:57:15 UTC] progress:30s sidecar_s2.json:49s run-rep1.log:30s | [2026-12-06 06:56:45 UTC] rep1: RUN DONE

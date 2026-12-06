@@ -191,7 +191,7 @@ and S0 says so before S1 runs.
 | Q1 | The method and the cell | (a) `DEV-GATED`, C02 at eight cores with `KDS-0019`'s settings, as S2 and S3; (b) `DEV-FIXED` at a level beside it; (c) the operator's | (a): the finding is a `DEV-GATED` figure and is compared with nothing else. (b) would say whether the loss follows the sync's length, and needs the fixed device's rig | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | **(a) only where S1 refutes H2, else (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392). Under (a) the arms still wait for a launcher the operator approves (R4); auto gate grants no privilege. **At S1**: H2 read as refuted in its throughput clause with the throughput's spread at ±5.89 %, wider than R8's 3.6 %, the `d` (-9.99 %) outside it and against H2's direction; reading that as Q2's condition met is CLA's proposal, adopted under auto gate (runner run 1796536988173). No launcher exists in the run, so S2 stays not opened |
 | Q3 | Whether `A+ask` is run (H3) | (a) yes, where H2 holds; (b) no | (a): one more arm of the same binary, and it is the reading that says whether the finding is a lever | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
-| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4 |
+| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4. **At S3**: H7 holds as read, with "throughput" read as the instance's total (three types' own rates fall outside their spreads by under 0.5 point, against H7); that reading is CLA's proposal, adopted under auto gate (runner run 1796538826662) |
 | Q5 | Whether S3 belongs here or is an order of its own | (a) here; (b) its own | (a): it is what SCHED-AA-001's close left, on the same cell and method, one stage long | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | Q6 | How S3 forms H7's spread inside its stage | (a) the operator lifts S3's budget to two gated reps an arm, the client's percentiles by arm; (b) a spike over the head that reads the key from a flag file each core polls, both arms in windows of one rep as S2's and S3's were, the server's histogram extended to the five types; (c) one rep an arm: a direction, no bar, and the setting stays off | (b): the one form that yields a spread in 25 minutes. Its cost: what is measured is the build plus the switch, not the build as it boots, and the percentiles are the server's (S3's limits). (a) is the reading Q4's words ask for and is the operator's to allow | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 
@@ -338,3 +338,54 @@ rule 6).
 - [discarded] Suite not run: no build input moved since `ec120358e`, whose suite read 0 failed
   of 6,019 (SCHED-AA-001-S4). This stage changes `bench/` and
   `instructions/` only, so the suite was not run again.
+
+### S2 - not opened
+
+- [paused] Not opened under Q0 (b). Q2's condition reads as met at S1,
+  but `B+shallow` and `B+eevdf` need a launcher the operator approves
+  (R4), and none exists in the run. H4 and H5 stay unread.
+
+### S3 - landed 2026-12-06
+
+- [measured] SCHED-AA-002-S3 on `wf-sched-aa-002` at `6ba92e15c`
+  (`v3.6.17-16-g6ba92e15c`), `DEV-GATED`, C02 with `KDS-0019`'s settings,
+  one gated rep of 40 windows (10 blocks), the setting off against on in
+  Q6 (b)'s form. Results:
+  `bench/v3.6.17/results-sched-aa-002-s3-v3.6.17-16-g6ba92e15c.md`; raw
+  output and rig: `bench/v3.6.17/archive/sched-aa-002-s3/`. Build and rep
+  took 19.1 of the stage's 25 minutes (the gate's three tries 228 s), with
+  no lock wait. Milestone so far: 60.4 of 80 minutes.
+- [implemented] The spike (`rig/apply_s3.py`, `rig/sched_aa_s3.hpp`) sets
+  each core's `call_yields_to_durable_commit_` from a flag file polled
+  every 20 ms at a statement's head. It times the explicit transactions
+  (OrderStatus, Delivery, StockLevel, a 15-line NewOrder) from `BEGIN` to
+  their end, keyed by session. 232 per-core switches (29 arm changes, 8
+  cores); 0 untyped, 0 orphan. Not landed (R1).
+- [verified] H7 ("`call_yields_to_durable_commit` on repeats the spike's
+  gain with no regression") holds as read. NewOrder's server p50 falls
+  -8.60 % (outside ±3.47 %, 0 of 10 blocks up), and `COMMIT`'s p50
+  -4.35 % (outside). No type's p50 or p99 moves the other way outside its
+  spread. The driver's throughput reads -2.57 %, inside ±3.35 %, a spread
+  that meets R8. Beside it: throughput up in 3 of 10 blocks, NewOrder's
+  p99 up in 9 of 10 (inside), the mean run-queue wait +10.9 % (outside),
+  row-lock wait time -3.7 % in sum (per wait -0.94 %, inside; the length
+  a call holds its rows was not measured). "Throughput" is read as the
+  total, CLA's proposal, adopted under auto gate (runner run
+  1796538826662), in Q4's mark. Q4 therefore reads (a) at S4.
+- [verified] H6 under today's kick in both arms: 0 lost kicks over 2,077
+  timeout-ended durable resumes.
+- Review (`critics-developer`), one pass over the spike during the rep:
+  no correctness bug. Biases B1 to B4 are stated in results §4. B1 was
+  read against the refusals: off refuses more, so it does not favour on.
+  Its three cuts were rejected: the spike is not landed and none changes a
+  reading.
+  One pass over the documents: 5 errors fixed by the reviewer (a row-lock
+  claim the per-wait figure did not support, `w3_sync_wait` +7.56 % left
+  out, a false resolution sentence, a rounding, a mislabelled column) and
+  two causes reduced to `[assumed]`. Its point that H7's verdict rests on
+  reading "throughput" as the total was applied (above). Its two cuts
+  (fold the verdict's repeats, shorten the Version row) were rejected as
+  style.
+- [discarded] Suite not run: no build input moved since `ec120358e`,
+  whose suite read 0 failed of 6,019 (SCHED-AA-001-S4). This stage
+  changes `bench/` and `instructions/` only.

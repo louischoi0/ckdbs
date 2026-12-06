@@ -1,0 +1,13 @@
+[2026-12-06 06:38:14 UTC] rep1: mlock measure requested (A=off against B=yield on; 40 s + 800 s, ten blocks)
+[2026-12-06 06:38:14 UTC] rep1: lock acquired
+[2026-12-06 06:38:14 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+06:42:02 gate try 3: 80882 syncs (need 73332)
+0.64 0.98 1.85 1/3099 107489
+[2026-12-06 06:42:02 UTC] rep1: rep DBC02-KDS-0019 --binary s3 (A=, B=yield), 40 s + 800 s, windows of 20 s
+[2026-12-06 06:56:45 UTC] rep1: harness exit 0
+[01:42:18] KDS-0019: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 7.780435086, 'c_last_load': 157}
+[01:42:25] DBC02-KDS-0019 rep 1: run 40 s ramp-up + 800 s
+[01:56:43] DBC02-KDS-0019 rep 1: NOPM 71,395, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 60}, failed 0
+[01:56:45] DBC02-KDS-0019: assembled /home/ukjin/bench-runs/dpa/runs/20261206-014202-smoke/DBC02-KDS-0019/case.json
+[2026-12-06 06:56:45 UTC] rep1: sidecar: {"windows": 40, "arms": "ABBABAABABBABAABABBABAABABBABAABABBABAAB", "pid": 108336, "set_ash": "", "end_rows": {"run_queue_waits": 54, "commit_wait_spans": 148, "wait_stats": 198, "meta": 2753, "ash": 148748, "lock_waits": 32768}, "read_s_max": 0.015}
+[2026-12-06 06:56:45 UTC] rep1: RUN DONE
