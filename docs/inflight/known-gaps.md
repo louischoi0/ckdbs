@@ -2793,6 +2793,27 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   that answers it; the uncached price is that host's allocator's and is not
   a server host's (`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`).
   Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
+- **KG-527. The WAL writer's kicks of a core with nothing made durable
+  carry about 5 % of C02's throughput, and why is not read.** Verified on
+  `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,
+  `bench/v3.6.16/results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2 to
+  §6). The writer kicks every core whose count of parked durability waits
+  is above 0 (`src/wal/writer.cpp:184-196`; `wal.md` §3): 32.2 % and
+  33.3 % of its kicks at C02 reach a core none of whose waits the durable
+  mark covers. A spike that kicked covered cores only took those wakes
+  away, left `w5_resume` unmoved, and **the throughput fell**: `d` -5.28 %
+  (outside rep1's spread of ±3.60 %) and -4.97 % (inside rep2's -5.31 %
+  to +5.22 %), 0 of 9 blocks up, the writer's sync cycle 7.4 % and 8.9 %
+  longer. The cause is not read: three candidates, none separated (the
+  results file's §5). **So a change that makes the writer's kick exact
+  reads as a regression at this cell until the cause is read, and the
+  kicks for nothing are not to be removed as waste.** What limits the
+  figure: two `DEV-GATED` reps of alternating 20 s windows in one binary,
+  one cell (eight cores, 20 sessions), one host, no rep of one arm alone,
+  no `DEV-FIXED` arm; the spike is not landed, and whether a kick was
+  lost under its rule was not counted (the results file's §6). The order
+  that would read the cause is SCHED-AA-002, written and not opened.
+  Owner: `docs/spec/wal.md` §3.
 
 ## Placement per transaction (BL)
 
@@ -5765,7 +5786,19 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   wake, an arrival (S3 refuted the form that paused for any kick). No cell
   for: the key on started reactors (EN's cells are not extended), the
   claim-first guard, a body statement parked mid-walk at the boundary; and
-  the simulator calls no template (KG-488).
+  the simulator calls no template (KG-488). **SCHED-AA-001's close ran
+  none of it either**: not the setting's A/B, not the overhead A/B of the
+  opening commit against the closing one, and no run of the simulator's
+  corpus on the build, each cut by the milestone's time budget. At the
+  default the build adds, by reading and unmeasured, one branch before a
+  body statement, a bool read and a branch where a commit parks and one
+  at its resume (`ParkedCommit`, an object in the commit's coroutine
+  frame), and one tally slot a core. The order's H6 (no kick lost, no
+  answer changed) is read at the default by the full suite; with the key
+  on it is not read: the stage's seven hand-turned rig cells run the key,
+  and no cell counts a wait that ends at a timer where a kick was owed. The
+  setting's A/B is SCHED-AA-002-S3's, written and not opened; **the
+  overhead A/B is owned by no order** and is recorded here.
 
 - **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`

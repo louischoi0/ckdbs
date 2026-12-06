@@ -1,6 +1,17 @@
 # Work order SCHED-AA-001 - what a woken task waits for: the reactor's idle block, its poll order inside a round, a `CALL` body's poll, and the WAL writer's kick (exploratory)
 
-Status: **OPEN 2026-12-06** (workflow mode, auto gate, runner run
+Status: **CLOSED NARROW 2026-12-06** (S5, runner run 1796531398689, auto
+gate): **one thing is built, `call_yields_to_durable_commit`, and it is
+switched off and unmeasured** (KG-526); P1, P1h, P2, P3, P4 (2), the
+any-kick pause and P5 are not built; **the close's overhead A/B, the
+setting's A/B and the simulator's corpus are not executed** (0.4 of the
+milestone's 80 minutes were left); H6 is read at the default by the full
+suite (0 failed of 6,019 on `ec120358e`'s build inputs) and, with the key
+on, by seven hand-turned cells alone, which is not a reading of it; S2's
+finding is KG-527 and its order is SCHED-AA-002, written and not opened;
+`wal.md` §3's sentence on the writer's kick is restated to the code; Q9
+(no tag from `dev`) and Q10 (the narrow close) marked as CLA's proposals
+under auto gate. Opened 2026-12-06 (workflow mode, auto gate, runner run
 1796517073521, on worktree `wf-sched-aa-001` from `694c0c395`); Q0 (b),
 Q1 (c), Q2 (a) and Q3 (a) for the spike only, Q5 (b) and Q6 (a) marked as
 CLA's proposals under auto gate; **S0 landed** (the census and one
@@ -258,7 +269,9 @@ today's behaviour (R2).
 | Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: the fixed device's rig needs a privileged command the runner's session refuses, so no `DEV-FIXED` arm can run in it |
 | Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06 |
 | Q7 | How S2's A/A spread is formed inside the stage's 25 minutes (R1's bar needs one; four gated reps of two arms at S0's length are 48 minutes) | (a) reps of one arm each, as many as fit: one an arm, no spread; (b) both arms in one binary, alternating in 20 s windows inside a gated rep (`ABBA` then `BAAB`), the spread being the statistic under every within-block relabelling of the windows; (c) the operator lifts the budget | (b): the one design that yields a spread in the budget. Its cost: no client-side percentile by arm, a p99 a 20 s window resolved poorly, and a spread that is not one between reps | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; the design, its statistic and its limits: the S2 results file's §1 and §9 |
-| Q8 | Where the cause of P5's throughput loss is read (S2 left three candidates, the drain's pump, the idle state's depth and the CPU scheduler's wake path, unseparated: the S2 results file's §5) | (a) the separating arms inside S3; (b) a follow-up order (`SCHED-AA-002`) written at this order's close, opened by the operator; (c) not read | (b): S3 is P4's and has 25 minutes; two of the separating arms need the host's settings (cpuidle, the CPU scheduler), which §6 leaves to HOST-AA-001; and the finding (today's kicks for nothing carry about 5 % of C02's throughput by a mechanism not read) is a lever of its own, not P5's | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; S5 writes the order and a `known-gaps.md` entry for the finding, and this run opens neither |
+| Q8 | Where the cause of P5's throughput loss is read (S2 left three candidates, the drain's pump, the idle state's depth and the CPU scheduler's wake path, unseparated: the S2 results file's §5) | (a) the separating arms inside S3; (b) a follow-up order (`SCHED-AA-002`) written at this order's close, opened by the operator; (c) not read | (b): S3 is P4's and has 25 minutes; two of the separating arms need the host's settings (cpuidle, the CPU scheduler), which §6 leaves to HOST-AA-001; and the finding (today's kicks for nothing carry about 5 % of C02's throughput by a mechanism not read) is a lever of its own, not P5's | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; S5 writes the order and a `known-gaps.md` entry for the finding, and this run opens neither. **At S5: written** (`workorder-sched-aa-002-what-the-writers-kicks-for-nothing-carry.md`, KG-527), not opened |
+| Q9 | The group tags §5 left to the close, and the close's tag (added at S5) | (a) none from `dev`: `rule-dev-branch.md` rule 6, the superblock version not having moved; the version is tagged when the operator merges `dev` into `main`; (b) a `z` tag on `dev`'s closing merge | (a): rule 6 allows a tag from `dev` only for a superblock move, `kSuperBlockVersion` did not move (`include/kds/server/superblock.hpp` is untouched since `694c0c395`), and TXN-AA-001's and WAL-AD-002's records take none, as TXN-AA-003's order says it will not | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796531398689), 2026-12-06; the order fixed no groups, which `CLAUDE.md` asks of a six-stage order before its first stage lands; rule 6 makes that moot on `dev` |
+| Q10 | How the order closes with the overhead A/B, the setting's A/B and the simulator's corpus unrun (added at S5; the milestone's 80 minutes are used but 0.4) | (a) closed narrow, each named as not executed, the setting off, the setting's A/B handed to SCHED-AA-002-S3, the overhead A/B owned by no order and recorded in KG-526; (b) held open until the operator lifts the budget; (c) the build reverted | (a): `CLAUDE.md` lets a close say it is unmeasured, the built path is behind a key that is off by default, and the suite is green on the build's inputs; (b) holds `dev` for a figure whose absence changes no default; (c) discards a reviewed build for want of a measurement | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796531398689), 2026-12-06. The budget is the operator's to lift; the overhead A/B runs only on a lift and a word for it |
 
 ## 5. Stages
 
@@ -273,7 +286,7 @@ before the operator's merge.
 | **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput. **Landed: the bar is refuted** (the throughput falls); both arms in one binary, in alternating windows (Q7 (b)) | results file; review |
 | **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on. **Landed: P4 (1) spiked in two forms; the durable-kick form meets R1's bar on NewOrder's p50 (two of five types read by arm), the any-kick form is refuted on H4's first refuter; P3 and P4 (2) not spiked** | results file; review; **stops for Q4** (adopted under auto gate) |
 | **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases. **Landed: `call_yields_to_durable_commit`, off by default; `template.md` §4, `sched.md` §3 and `protocol.md` §10 restated (`sched.md` §4 and §7 and `wal.md` untouched: nothing built moves them); seven two-core rig cells; EN's cells not extended, no simulator case (its workload calls no template, KG-488), the simulator corpus not run, the build's A/B not executed** | review; full suite; simulator corpus |
-| **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them; S2's finding, Q8), the follow-up order Q8 (b) names, what is built and switched off | the close's suite |
+| **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them; S2's finding, Q8), the follow-up order Q8 (b) names, what is built and switched off. **Landed, the close narrow: H6 read at the default by the suite, not read with the key on; the overhead A/B not executed (the budget); KG-527 for S2's finding and KG-526 restated, KG-501 and KG-502 answered by no reading; `wal.md` §3's kick sentence restated to the code (an error the close's review found); SCHED-AA-002 written, not opened; no tag (Q9)** | the close's suite |
 
 ## 6. What SCHED-AA-001 does not do
 
@@ -949,3 +962,127 @@ before the operator's merge.
   is built and switched off, the group-tag question, and the merge into
   `dev`. No build input is owed a change at S5, so the suite at
   `ec120358e` stands for the close unless one moves.
+
+### S5 landed 2026-12-06, the close (narrow)
+
+- [opened] Taken up on `wf-sched-aa-001` at `1597e66a7`
+  (`v3.6.16-12-g1597e66a7`) by a new session, from the handoff of runner run
+  1796529326434; workflow mode, auto gate, runner run 1796531398689. Two
+  marks at this stage, each CLA's proposal under auto gate: **Q9** (no tag
+  from `dev`) and **Q10** (the order closes narrow with three readings
+  named as not executed). The handoff asked the operator for a lift of the
+  time budget; the run's prompt restates 25 and 80 minutes and lifts
+  nothing, so **nothing is built, run or measured at this stage**.
+- [verified] H6 ("no kick is lost and no answer changes") **at the
+  default only** (the key off): the full suite, 0 failed of 6,019 on
+  `ec120358e`'s build inputs (S4's entry), EN's cells and the two-core
+  rig's among them as they stand. With the key on, H6 is read by S4's
+  seven hand-turned rig cells alone, and its second refuter (a wait that
+  ends at a timer where a kick was owed) is counted by no cell: **H6 with
+  the key on is not read.**
+- [hypothesis] R3 for the build, by reading and unrun: it adds, moves and
+  drops no kick, wake or registration (the turn is `sched::Yield`, the
+  commit's own wait is unchanged), so no kick can be lost by it. The check
+  that would falsify it is the key on started reactors under EN's cells
+  with a seeded kick delay, which nothing runs (KG-526).
+- [discarded] H6's other readings, not taken: **the simulator's corpus was
+  not run on the build** (S4 and this stage: the budget; the simulator
+  calls no template, KG-488, and the key is off there); **EN's cells were
+  not extended**; no cell covers the claim-first guard or a statement
+  parked mid-walk at the boundary. For the spikes H6 is not read: under
+  P5's rule 2.9 and 4.5 more durable resumes a second followed a
+  timed-out block and whether any was owed a kick was not counted (the S2
+  results file's §6). No spike is landed, so that bears on no code in the
+  tree; SCHED-AA-002's H6 defines the counter (a timed-out block whose
+  first covering kick round ended before the timeout fired).
+- [discarded] **The close's overhead A/B (`694c0c395` against the closing
+  commit, `build-release`) is not executed**: 79.6 of the milestone's 80
+  minutes were used when S4 landed, a release build of two arms and one
+  gated cell do not fit in 0.4, and the budget is the operator's to lift.
+  **The milestone closes unmeasured, and says so; no order owns this A/B**
+  (KG-526). What the opening and closing commits differ by in the engine
+  is S4's build alone. At the default it adds one branch before a body
+  statement (`src/server/command_dispatcher.cpp:4842`), a bool read and a
+  branch where a commit parks and one at its resume (`ParkedCommit`'s
+  constructor and destructor, an object in the commit's coroutine frame,
+  `include/kds/server/command_dispatcher.hpp:3523-3544`), and one tally
+  slot a core. Estimate: under the resolution of a C02 cell (basis: the
+  source; confidence: medium; unmeasured).
+- [discarded] **The setting's A/B, off against on, is not executed**
+  (S4's entry; the same budget), so by Q4 **the setting stays off**. It is
+  SCHED-AA-002-S3's reading, whose form inside a 25-minute stage is that
+  order's Q6.
+- [verified] §6's last line holds at the close: no default, hard
+  invariant, on-disk format or superblock version moved
+  (`include/kds/server/superblock.hpp` untouched since `694c0c395`; the
+  one new key is off by default); `sched.md` §4's FIFO and §7's "There is
+  no busy-poll mode" stand. What is built and what is not: the status
+  header.
+- [implemented] `docs/inflight/known-gaps.md`: **KG-527**, new, for S2's
+  finding (the writer's kicks for nothing carry about 5 % of C02's
+  throughput by a cause not read, so an exact kick reads as a regression
+  until it is); **KG-526** restated with what the close did not run and
+  what the default path gained.
+- [error] `docs/spec/wal.md` §3 said the writer "kicks each core whose
+  committer parked on a durability point when the watermark passes",
+  which reads as the covered-cores rule S2 spiked; the code kicks every
+  core whose count of parked durability waits is above 0
+  (`src/wal/writer.cpp:184-196`). Found by this stage's review.
+- [implemented] `docs/spec/wal.md` §3's kick sentence restated to the
+  code: after a pass that calls the sync, failed or not
+  (`src/wal/writer.cpp:146`, `:172`; a pass with nothing to sync returns
+  at `:129-132` and kicks no one), each core with a parked durability
+  wait, by a count a core and no LSN. No other meaning of the paragraph
+  moves.
+- [discarded] **KG-501 and KG-502 are answered by no reading and stand as
+  written**: the spikes' `sys.meta` sections were summed over the cores,
+  but no spike is landed, so KG-501's text is unchanged (the landed
+  fields were not re-read in the code at this stage); no stage booked a
+  statement's wait before its frame is read (KG-502; S3 found 39.2 % and
+  38.7 % of busy durable kicks meeting a poll that entered no call and
+  did not read what those polls run).
+- [implemented] **SCHED-AA-002, written and not opened** (Q8 (b)):
+  `workorder-sched-aa-002-what-the-writers-kicks-for-nothing-carry.md`,
+  measurement only. Arms that restore one candidate mechanism each, a rule
+  for when a spread resolves a reading (its R8), and, as its S3, the
+  setting's A/B this order did not run. Its Q0 is the operator's; this
+  run opens nothing.
+- [verified] Gates. **Review**: `critics-developer` (the agent type),
+  report only, on the stage's uncommitted diff at `1597e66a7`, three
+  passes, the last ended by 04:47 UTC on the host's clock (the reviewer's
+  own stamps ran ahead of it and are not used). Every figure
+  carried from S0, S2 and S3 matched its source and every code citation
+  of SCHED-AA-002's §0 was correct. **First pass FAIL, on text: nine
+  findings, every one applied.** Wrong or overclaimed: SCHED-AA-002's
+  kick-loss counter defined so that it missed a covering round that skips
+  a core during the block; H6 written as verified where the suite reads
+  the default path alone; three of SCHED-AA-002's hypotheses read off a
+  spread too wide to tell "gone" from "not resolved" (its R8 added); its
+  H7 unreadable in a 25-minute stage as written (its Q6 added); Q10
+  handing the overhead A/B to an order that does not run it (it is owned
+  by no order, and says so); the default path's cost short by a branch,
+  an object and a tally slot; KG-527 citing `wal.md` §3 for what only the
+  code says (the spec sentence then restated); the register's `landed`
+  cell naming no commit; two notes under `[opened]` that took nothing up.
+  Seven nits applied. Of three cuts proposed, applied: the register's row
+  cut to the close, KG-527 cut to a pointer for the three candidates, the
+  "what the milestone leaves" note cut to §6's last line. Rejected: the
+  same cut for the `index.md` row, that file's rows of closed orders
+  keeping their per-stage summary (WAL-AB-001's, BTREE-AB-001's).
+  **Second pass FAIL, on text: three findings, every one applied** (the
+  restated `wal.md` sentence said "after every pass", and a pass with
+  nothing to sync kicks no one; R8's bar set under the example it cited;
+  KG-526 and the index row still reading H6 with the key on), with four
+  nits, all applied. **Third pass PASS**, one cosmetic nit applied.
+  **Suite**: not executed at this stage. It ran green on `ec120358e`'s
+  build inputs (0 failed of 6,019, S4's entry), and every change since is
+  under `docs/` and `instructions/` (`git diff --stat ec120358e`).
+  Aspects: no engine code, so no invariant, recovery or concurrency
+  aspect of the tree moves, and no on-disk format; spec conformance - one
+  sentence of `wal.md` §3 restated to the code and read against
+  `src/wal/writer.cpp` by the reviewer; performance - not measured (the
+  notes above); the doc trail - KG-526, KG-527, SCHED-AA-002, the
+  register and the index. 0 of the stage's 25 minutes used, 79.6 of the
+  milestone's 80; no lock was taken. Lands by a two-parent merge of
+  `wf-sched-aa-001` into `dev`, pushed with the hook skipped on the suite
+  run named above; no tag (Q9).
