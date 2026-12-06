@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""SCHED-AA-001-S3: switches P4's arm at window boundaries inside one harness rep, and reads the server at each.
+
+Three arms (sched_aa_p4.hpp): A, today's behaviour (no flag file); B, a `CALL` body pauses at a statement boundary for
+the WAL writer's kick alone (p4.kd); C, for a kick of any cause (p4.k). The measured window is cut into windows of
+<window s> in blocks of six, each block mirrored so that every arm's two windows have the same mean place in it:
+ABCCBA BCAACB CABBAC, repeated. At every boundary, in this order: the reactor CPUs' cpuidle counters and the WAL
+writer's thread (S2's reads), sys.commit_wait_spans, sys.wait_stats, the server's CPU by thread (/proc), sys.meta (the
+spike's counters among it), and then the arm of the window that begins is set. At measure_start also
+`SET ASH INTERVAL_MS 100` (bench/README.md, the last run's sampler) and sys.run_queue_waits; at measure_end also
+sys.run_queue_waits, sys.ash and sys.lock_waits. Both flag files are absent before the first boundary (the load and the
+ramp-up run arm A) and removed at the end; P5's flag (s2/p5.on) is removed at the start and never set.
+Usage: sidecar_s3.py <runs dir> <started-after epoch> <port> <measure s> <window s> <out dir> <server binary>"""
+import json, os, subprocess, sys, threading, time
+from pathlib import Path
+
+OLTPC = Path.home() / "workspaces/db-perf-archive/harness/oltpc/target/release/oltpc"
+S3 = Path.home() / "bench-runs/sched-aa-001/s3"
+FLAGS = {"B": S3 / "p4.kd", "C": S3 / "p4.k"}
+P5_FLAG = Path.home() / "bench-runs/sched-aa-001/s2/p5.on"
+runs, t_after, port, measure, window, out, binary = (Path(sys.argv[1]), float(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4]),
+                                                    int(sys.argv[5]), Path(sys.argv[6]), os.path.realpath(sys.argv[7]))
+out.mkdir(parents=True, exist_ok=True)
+conn = f"127.0.0.1:{port}:2"
+K = measure // window
+ARMS = "".join(("ABCCBA", "BCAACB", "CABBAC")[b % 3] for b in range((K + 5) // 6))[:K]
+EACH = {
+    "commit_wait_spans": "SELECT core, span, count, total_us, max_us FROM sys.commit_wait_spans",
+    "wait_stats": "SELECT core, event, class, count, total_us, max_us FROM sys.wait_stats",
+    "meta": "SELECT section, field, value FROM sys.meta",
+}
+EDGE = {"run_queue_waits": "SELECT * FROM sys.run_queue_waits"}
+END = {
+    "ash": "SELECT sample_ts_us, core, session_kind, state, event, class, late FROM sys.ash",
+    "lock_waits": "SELECT seq, core, waited_us, unit, mode, outcome, rel_oid FROM sys.lock_waits",
+}
+
+
+def set_arm(arm):
+    """The flag of the arm that begins is made before the other's is removed (p4.k outranks p4.kd)."""
+    if arm in FLAGS:
+        FLAGS[arm].touch()
+    for a, f in FLAGS.items():
+        if a != arm:
+            f.unlink(missing_ok=True)
+
+
+set_arm("A")
+P5_FLAG.unlink(missing_ok=True)
+
+
+def sql(q):
+    r = subprocess.run([str(OLTPC), "sql", "--engine", "kds", "--conn", conn, "--q", q], capture_output=True, text=True, timeout=120)
+    return r.returncode, r.stdout, r.stderr
+
+
+def wait_mark(name, deadline):
+    while time.time() < deadline:
+        for d in runs.iterdir():
+            if d.is_dir() and d.stat().st_mtime >= t_after:
+                for m in d.glob(f"*/rep1/marks/{name}"):
+                    if m.stat().st_mtime >= t_after:
+                        return m
+        time.sleep(0.05)
+    return None
+
+
+def server_pid():
+    for p in Path("/proc").iterdir():
+        if p.name.isdigit():
+            try:
+                if os.path.realpath(p / "exe") == binary:
+                    return int(p.name)
+            except OSError:
+                pass
+    return None
+
+
+def cpu(pid):
+    """utime + stime in clock ticks: the process's, and each thread's by tid with its comm."""
+    got = {"threads": {}}
+    try:
+        for t in (Path("/proc") / str(pid) / "task").iterdir():
+            s = (t / "stat").read_text()
+            comm = s[s.index("(") + 1:s.rindex(")")]
+            f = s[s.rindex(")") + 2:].split()
+            got["threads"][t.name] = [comm, int(f[11]) + int(f[12])]
+        got["total"] = sum(v[1] for v in got["threads"].values())
+    except OSError as e:
+        got["error"] = str(e)
+    return got
+
+
+def cpuidle():
+    got = {}
+    for c in range(8):
+        d = Path(f"/sys/devices/system/cpu/cpu{c}/cpuidle")
+        got[str(c)] = {(s / "name").read_text().strip(): [int((s / f).read_text()) for f in ("usage", "time", "above", "below")]
+                       for s in sorted(d.glob("state*"))}
+    return got
+
+
+def boundary(i, views):
+    b = {"i": i, "wall_before": time.time(), "mono_before": time.monotonic(), "views": {}}
+    b["cpuidle"] = cpuidle()
+    for name, q in views.items():
+        if name == "meta":
+            b["cpu"] = cpu(pid)
+            b["cpu_wall"] = time.time()
+        t = time.time()
+        rc, o, e = sql(q)
+        (out / f"b{i:02d}_{name}.txt").write_text(o)
+        b["views"][name] = {"rc": rc, "rows": sum(1 for l in o.splitlines() if l.startswith("[")), "wall": t, "s": round(time.time() - t, 3),
+                            "stderr": e[-200:]}
+    b["meta_wall"] = b["views"]["meta"]["wall"]
+    if i < K:
+        set_arm(ARMS[i])
+        b["arm_set"] = ARMS[i]
+    else:
+        set_arm("A")
+    b["wall_after"] = time.time()
+    b["mono_after"] = time.monotonic()
+    return b
+
+
+summary = {"window_s": window, "windows": K, "arms": ARMS, "clk_tck": os.sysconf("SC_CLK_TCK"), "binary": binary, "boundaries": []}
+m = wait_mark("measure_start", time.time() + 3600)
+if m is None:
+    sys.exit("no measure_start mark")
+t0 = time.time()
+pid = server_pid()
+summary["pid"] = pid
+summary["measure_start_mark"] = {"path": str(m), "mtime": m.stat().st_mtime, "seen": t0}
+rc, o, e = sql("SET ASH INTERVAL_MS 100")
+summary["set_ash"] = {"rc": rc, "out": o.strip()[-200:], "stderr": e[-200:]}
+summary["boundaries"].append(boundary(0, {**EDGE, **EACH}))
+for i in range(1, K):
+    d = t0 + i * window - time.time()
+    if d > 0:
+        time.sleep(d)
+    summary["boundaries"].append(boundary(i, EACH))
+    (out / "sidecar_s3.json").write_text(json.dumps(summary, indent=1))
+m = wait_mark("measure_end", t0 + measure + 60)
+summary["measure_end_mark"] = {"path": str(m), "mtime": m.stat().st_mtime if m else None, "seen": time.time()}
+summary["boundaries"].append(boundary(K, {**EDGE, **EACH, **END}))
+(out / "sidecar_s3.json").write_text(json.dumps(summary, indent=1))
+print(json.dumps({"windows": K, "arms": ARMS, "pid": pid, "set_ash": summary["set_ash"]["out"],
+                  "end_rows": {k: v["rows"] for k, v in summary["boundaries"][-1]["views"].items()},
+                  "read_s_max": max(sum(v["s"] for v in b["views"].values()) for b in summary["boundaries"][1:-1])}))

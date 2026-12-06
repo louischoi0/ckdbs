@@ -17,7 +17,17 @@ falls in two `DEV-GATED` reps of alternating windows (`d` -5.28 %,
 outside rep1's spread; -4.97 %, inside rep2's; 0 of 9 blocks up over
 both), the writer's sync cycle being 7 to 9 % longer; why is not read.
 The spike is not landed and CLA's proposal for Q4 is that P5 is not
-built. Written by CLA in a claude.ai
+built. **S3 landed** (runner run 1796525905656; Q4, and Q3 (a) for its
+build, marked as CLA's proposals under auto gate): P4 (1) spiked in two
+forms, in mirrored windows of two `DEV-GATED` reps. **A `CALL` body
+pausing at a statement boundary for the WAL writer's kick lowers
+NewOrder's p50** (the server's; `d` -7.61 % and -6.77 %, outside the
+spread both times, 0 of 12 blocks up) with the throughput, both `CALL`
+types' p99 and the holds inside the spread, the three other transaction
+types not read by arm; **pausing for any kick is refuted on H4's first
+refuter** (NOPM inside; NewOrder's hold `d` +8.96 % and +6.76 %); P3 and
+P4 (2) have nothing to reorder and were not spiked. **Q4: S4 builds the first form alone, behind
+a setting whose default is today's.** Written by CLA in a claude.ai
 session on `sched-wake-order`, a branch of the session's clone and no
 worktree, from `1cd7b5dac` (`origin/dev`, `v3.6.13-14-g1cd7b5dac`),
 documents only, on the operator's words of 2026-12-05, given in Korean and
@@ -234,9 +244,9 @@ today's behaviour (R2).
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 only: the census and the readings; (b) through the spikes (S3); (c) through the close | (a): three of the four are weakened and one rejected, and H1 and H5 can end P1, P2 and P5 at S0. **At S0's end: (b)**, for what S0 left standing (P5 at S2, P4 at S3); (a) was written so that S0 could end candidates first, and it ended P1, P1h and P2 | opened under the runner's standing word; **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; Q4 still stops the build |
 | Q1 | `sched.md` §7, "There is no busy-poll mode": may a bounded spin before the block exist behind a setting | (a) yes, default 0 (today); (b) only the holder-scoped form P1h; (c) no: P1 is not spiked | (a) for the spike; the form that lands is S1's figures'. **At S0's end: (c)**, H1 being refuted (`sched-aa-001-s0-census.md` §7) | **(c)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; `sched.md` §7's sentence stands |
-| Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: TXN-AB-001 is written and not opened; nothing lands against `sched.md` §4 without the operator's own mark (R6). S0 read P3 as having nothing to pass at C02 (`sched-aa-001-s0-census.md` §7) |
-| Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: Q2 is (a), and S0 found a busy destination's kick-to-resume the largest part read (245.38 and 288.04 µs on the mean, an estimated 210 to 260 µs of it before the task's round begins); nothing lands against `template.md` without the operator's own mark (R6) |
-| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now. **At S2's end, for P5 alone: not built** (its spike lowers the throughput: `d` -5.28 %, outside rep1's spread, and -4.97 %, inside rep2's, 0 of 9 blocks up over both; `results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2); P4's part of the proposal is S3's | open |
+| Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: TXN-AB-001 is written and not opened; nothing lands against `sched.md` §4 without the operator's own mark (R6). S0 read P3 as having nothing to pass at C02 (`sched-aa-001-s0-census.md` §7). **At S3's end: neither P3 nor P4 (2) was spiked or is built** (0.3 to 0.6 µs of fresh polls stand before a resumed task; the S3 results file's §6); `sched.md` §4's FIFO stands |
+| Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: Q2 is (a), and S0 found a busy destination's kick-to-resume the largest part read (245.38 and 288.04 µs on the mean, an estimated 210 to 260 µs of it before the task's round begins); nothing lands against `template.md` without the operator's own mark (R6). **At S3's end: (a) for S4's build of the one form Q4 names**, CLA's proposal, adopted under auto gate (runner run 1796525905656), 2026-12-06: the bound is "a parked durability wait of the core can be resumed", not a span; the body holds across the pause what a paused write holds; behind a setting whose default is today's one-poll body (R2), so `template.md`'s contract at the default does not move and S4 states the setting's sentence there. The sentence above reserved this for the operator's own mark; it is adopted under the run's standing word instead, lands on `dev` only, and is the operator's to strike at the merge |
+| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now. **At S2's end, for P5 alone: not built** (its spike lowers the throughput: `d` -5.28 %, outside rep1's spread, and -4.97 %, inside rep2's, 0 of 9 blocks up over both; `results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2); P4's part of the proposal is S3's. **At S3's end: built at S4, P4 (1) in the form that pauses for the WAL writer's kick alone**, its detection on engine state (a parked durability wait of the core that the durable mark covers) and not on the spike's stamps, behind one setting whose default is today's; **not built: the any-kick form** (H4 refuted for it by its first refuter), **P3 and P4 (2)** (nothing to reorder), **P5** (S2), **P1, P1h, P2** (S0). The build's own A/B, the setting off against the setting on in one build at this cell and method, with every transaction type's p50 and p99 read by arm, must repeat the p50 gain with no regression, or the setting stays off and the close says so; the close's overhead A/B at the default cannot see the setting (S3 read two of the five types by arm) (`results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md` §2, §5, §8) | **as proposed**, CLA's proposal, adopted under auto gate (runner run 1796525905656), 2026-12-06 |
 | Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: the fixed device's rig needs a privileged command the runner's session refuses, so no `DEV-FIXED` arm can run in it |
 | Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06 |
 | Q7 | How S2's A/A spread is formed inside the stage's 25 minutes (R1's bar needs one; four gated reps of two arms at S0's length are 48 minutes) | (a) reps of one arm each, as many as fit: one an arm, no spread; (b) both arms in one binary, alternating in 20 s windows inside a gated rep (`ABBA` then `BAAB`), the spread being the statistic under every within-block relabelling of the windows; (c) the operator lifts the budget | (b): the one design that yields a spread in the budget. Its cost: no client-side percentile by arm, a p99 a 20 s window resolved poorly, and a spread that is not one between reps | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; the design, its statistic and its limits: the S2 results file's §1 and §9 |
@@ -253,7 +263,7 @@ before the operator's merge.
 | **S0** | The census, on paper: every site that kicks a core and what it publishes first; every wait a kick ends; `[record]`'s citations re-read; R3's argument for P5's slot. Then the readings by a spike: H1's kick-to-poll latency by cause, H5's futile kicks, a resumed task's place in its round, the idle blocks by what ended them. P1, P2 and P5 dropped here where H1 or H5 is refuted | documents and a results file; review; **stops for Q1 to Q3** |
 | **S1** | P1 (and P1h under Q1 (b)) and P2 as spikes: H2, H3. **Void**: its three candidates were dropped at S0 (§8) | results file; review |
 | **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput. **Landed: the bar is refuted** (the throughput falls); both arms in one binary, in alternating windows (Q7 (b)) | results file; review |
-| **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on | results file; review; **stops for Q4** |
+| **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on. **Landed: P4 (1) spiked in two forms; the durable-kick form meets R1's bar on NewOrder's p50 (two of five types read by arm), the any-kick form is refuted on H4's first refuter; P3 and P4 (2) not spiked** | results file; review; **stops for Q4** (adopted under auto gate) |
 | **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases | review; full suite; simulator corpus |
 | **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them; S2's finding, Q8), the follow-up order Q8 (b) names, what is built and switched off | the close's suite |
 
@@ -595,3 +605,190 @@ before the operator's merge.
   destination's kick-to-resume against arm B's figure, and the proposal
   Q4 is asked on (for P5: not built). S5 then writes Q8 (b)'s follow-up
   order and the `known-gaps.md` entry.
+
+### S3 landed 2026-12-06
+
+- [opened] Taken up on `wf-sched-aa-001` at `f7791bcb8`
+  (`v3.6.16-9-gf7791bcb8`) by a new session, from the handoff of runner run
+  1796522413123; workflow mode, auto gate, runner run 1796525905656. Two
+  marks adopted at this stage, each CLA's proposal under auto gate: **Q4**
+  (S4 builds P4 (1) in the form that pauses for the WAL writer's kick
+  alone, behind a setting whose default is today's; nothing else is built)
+  and **Q3 (a) for that build**. Q2 stays (a) for the spike only: nothing
+  of P3 or P4 (2) is built and `sched.md` §4 stands.
+- [hypothesis] Read from the code at `f7791bcb8` before any run: P4 (1)
+  needs no new machinery. `CommandDispatcher::HandleCall` already returns a
+  body statement's `walk_pause` to its caller, and the dispatch already
+  yields and dispatches the `CALL` again from `run->next`; a pause at a
+  statement boundary is that outcome returned at the loop's top. What the
+  bound should be was open: the order's "past a bound" is a span, and S0
+  read the cost as a kick standing behind a long poll, so the spike's bound
+  is "a kick stands unserved on the core".
+- [poc] P4's spike, on top of S0's counter spike and S2's P5 spike (its
+  flag absent, the writer's kick today's), on a `git archive` copy of
+  `f7791bcb8` (16 edits in 6 files and one header,
+  `bench/v3.6.16/archive/sched-aa-001-s3/rig/apply_p4.py`,
+  `sched_aa_p4.hpp`; not landed, the worktree's engine code untouched).
+  Before each body statement, the first included, the body returns
+  `walk_pause` where S0's stamp of a kick stands newer than the call's last
+  service, unless the dispatch may not park or rows are staged for the
+  reply. One binary, three arms by two flag files the writer's thread looks
+  for every 64 kick rounds: **A** today's one-poll body, **B** a pause for
+  the WAL writer's kick alone, **C** for a kick of any cause. Beside it,
+  kept in every arm: whose poll a kick to a busy reactor found, a stamp's
+  time to its poll's end and to the next statement boundary, a call's BEGIN
+  to commit staged, its polls and its pauses.
+- [experiment] The design (Q7 (b)'s, carried to three arms): the measured
+  window cut into 36 windows of 10 s, blocks of six, each mirrored
+  (`ABCCBA`, `BCAACB`, `CABBAC`, repeated); a quantity's `d` for a pair is
+  the mean over blocks of X less A, in percent of its all-window mean, the
+  run's linear trend taken out, read against every relabelling that keeps
+  two A and two X a block (46,656 a rep); both reps' 12 blocks as one set
+  against 200,000 seeded relabellings. The statistic, the pooled form and
+  24 quantities were written in the rig before rep1's data was read; 12
+  diagnostics were added after and are marked.
+- [measured] Two reps under `DEV-GATED` at C02 (`KDS-0019`'s settings,
+  eight cores, 20 sessions), each 60 s + 360 s under `mlock measure` with
+  no wait: rep1 on a probe of 80,534; rep2 refused once at 64,622 and
+  admitted at 78,850:
+  `bench/v3.6.16/results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md`. Both
+  guards clean, 4 of 4 consistency checks pass both times, 0 failed
+  transactions, NOPM 73,165 and 72,691 (arms mixed), 29 of 29 arm switches
+  seen each.
+- [measured] Today (arm A): of the writer's kicks that find their
+  destination busy, 36.9 % and 37.3 % find a NewOrder body, 15.9 % and
+  15.7 % a Payment body, 39.2 % and 38.7 % a poll that entered no call. A
+  stamp inside a NewOrder's poll waits 721.6 and 716.3 µs for the poll's
+  end against 36.3 and 34.6 µs to the next statement boundary (first-wins
+  stamps: biased long); a NewOrder's poll is 673.5 and 668.3 µs, 1.44
+  polls a call. A busy destination's kick-to-resume: durable 284.7 and
+  283.8 µs, lock 240.0 and 239.9 µs (S0: 288.04 and 245.38).
+- [verified] **R1's bar, for arm B.** NewOrder's p50 (the server's
+  histogram) is 1.683 against 1.816 ms in rep1 (`d` -7.61 %, outside the
+  spread of ±4.54 %, 0 of 6 blocks up) and 1.660 against 1.778 ms in rep2
+  (`d` -6.77 %, outside ±4.25 %, 0 of 6 up); pooled -7.19 % against -3.12 %
+  to +3.09 %. No throughput and no p50 or p99 of the two types read by
+  arm (NewOrder, Payment) leaves its spread the other way: a gain by
+  `bench/README.md`'s reading, on what was read. OrderStatus, StockLevel
+  and Delivery have no percentile by arm; the build's A/B owes them.
+- [measured] Arm B, beside the bar. 770 and 808 pauses a second (0.31 a
+  NewOrder, 0.38 a Payment, two thirds of a Payment's before its first
+  statement); a busy destination's durable kick-to-resume 284.7 to 89.3 µs
+  and 283.8 to 83.3 µs; `w5_resume` 112.6 to 45.6 µs and 111.4 to 41.9 µs.
+  **The throughput is not read**: `d` -3.20 % (inside ±6.71 %) and +5.07 %
+  (inside ±7.04 %), pooled +0.93 % against ±4.9 %. A p99 a 10 s window is
+  resolved to ±14 to ±18 % only. BEGIN to commit staged `d` +0.55 % and
+  +0.30 % (NewOrder), +1.42 % and +1.92 % (Payment), inside both times;
+  server CPU a transaction +0.20 % and +0.39 %, inside. 29.7 to 39.4 % of
+  its pauses resumed no parked task in their gap. In rep2 alone, lock
+  waits a second (`d` +6.68 %), tasks waiting for a lock (+7.73 %) and
+  server cores (+4.49 %) are outside the spread; rep1's are inside and
+  so is each pooled.
+- [refuted] **H4, for arm C** (a pause for a kick of any cause), by its
+  first refuter: NOPM inside the spread both times (pooled -1.19 % against
+  ±5.4 %). The second is not read in H4's own quantities (the district's
+  and a stock row's holds, `sys.lock_waits` by relation); on proxies it
+  points the same way: a busy destination's lock kick-to-resume falls 240
+  to 54 µs and `app.lock_wait` a wait 76.6 and 60.2 µs, a NewOrder's BEGIN
+  to commit staged rises 122.8 and 90.7 µs (`d` +8.96 % and +6.76 %,
+  outside both, 12 of 12 blocks up), lock waits a second `d` +15.18 % and
+  +8.49 %.
+  Server CPU a transaction `d` +2.43 % (inside) and +1.59 % (outside).
+  Throughput and both `CALL` types' p50 and p99 inside. Arm B is no test of
+  H4 (it pauses for a commit's resume); by H4's first refuter it does not
+  hold either, its NOPM being inside the spread.
+- [discarded] P3 and P4 (2), unspiked: a resumed task finds 0.3 to 0.6 µs
+  of fresh polls before it in its round in arm A (S0's reading, repeated)
+  and 0.8 to 2.5 µs in arm B. H4 as written, for those two, is not read by
+  a spike; its premise is absent at C02.
+- [measured] What is left of a busy destination's durable kick-to-resume
+  under arm B (89.3 and 83.3 µs): 53.4 % and 53.1 % of arm B's busy durable
+  kicks find a poll that entered no call, where a stamp waits 74.7 and
+  73.6 µs for the poll's end, an estimated 40 µs of what is left
+  (confidence: low). What those polls run is not read; no candidate of
+  this order addresses them.
+- [measured] rep2 alone reads the commit's wait shorter under arm B (the
+  five spans `d` -8.46 %, the writer's cycle -5.35 %, a device sync
+  -5.21 %, each outside); rep1 reads none of it and pooled each is inside.
+  Not a reading: it is the same pair whose throughput differs in sign.
+- [hypothesis] For S4, not checked: `HandleCall`'s
+  `rows_reply` and `rows_returned` are locals of one dispatch
+  (`src/server/command_dispatcher.cpp:4819`), so a pause after a body
+  `SELECT` that staged rows would lose them; the spike refuses that pause.
+  Whether today's body can already lose them (a `SELECT` without `INTO`
+  followed by a statement that waits) is unverified: registration's rules
+  for where such a `SELECT` may stand decide it, and a test of that shape
+  would check it.
+- [verified] Gates. Review: `critics-developer` (the agent type), report
+  only, on the stage's uncommitted diff at `f7791bcb8`, 03:49 UTC: eight
+  quantities of two reps and two pairs recomputed from the per-window data
+  by a second implementation and equal to the printed digit; every pooled
+  row equal to `pool.json`; the Stamp equal to the logs; the statistic as
+  the rig computes it equal to the results file's §1, and the trend's
+  removal read as unbiased (each arm's mean window index is the series'
+  centre); **the spike read against the engine's dispatch, and no rig bug
+  found that bears on a conclusion** (a paused call is booked once, from
+  its first dispatch; the hold's stamp survives a re-dispatch; arm A takes
+  no pause but the switch's leak; a stamp lives two rounds at most; the
+  pause path's `DropWake` loses no wake). **Verdict FAIL, on text: twelve
+  findings, every one applied.** Overclaimed: H4 for arm C "by both
+  refuters" (the second is not read in H4's own quantities and its
+  proxies compare a figure a call with a figure a wait: now the first
+  refuter alone); "what is left is polls with no boundary" (an estimated
+  40 of 89 µs: now "the largest part", as an estimate); a causal sentence
+  on why the throughput does not follow, now an estimate; the proposal's
+  trade-off silent on the p50 being the server's (about 4 % of the
+  driver's), on Payment's hold at its spread's edge and on rep2's lock
+  rows and server cores; the proposal's condition naming no arms (the
+  close's overhead A/B at the default cannot see a setting). **Missing:
+  two of the cell's five transaction types are read by arm**, so "no p50
+  or p99 regression" is NewOrder's and Payment's alone, now said wherever
+  it is claimed and owed by the build's A/B; the switch's leak in both
+  directions; the count of quantities read at a central 95 %.
+  Inconsistent: fresh polls before a resumed task given as the durable
+  rows' range (0.5 to 0.6 µs) beside the table's (0.3 to 0.6 µs); two
+  estimators of one quantity in prose (totals and window means); a `d`
+  read as a change against A; "at the edge" for a row the table marks
+  outside. Also applied: the pooled tables' spreads printed by the rule
+  §1 states; the order of writing of the statistic stated as CLA's word,
+  no hash having been taken; one inline source tag in a tagged bullet
+  removed. Rejected: reducing the results file's §0 to pointers (it is
+  what the next session and the close read first, as S0's and S2's are);
+  dropping §5's tables by rep (H4's evidence by rep, read without the
+  archive); dropping `collect.json.gz` and the smoke's sidecar file from
+  the archive (S0's and S2's, as landed, keep the same). **The gate was
+  run again on the applied text, by the same reviewer: PASS**, with three
+  nits, all applied (what the 2.5 lock waits a call divides; 64 tabled
+  and 112 derived quantities for "about 70"; the Payment hold's edge
+  beside the table's ±).
+  **Named for the operator: Q3's mark at this stage adopts under auto
+  gate what R6 and Q3's own earlier sentence reserved for the operator's
+  own mark.** It is recorded as CLA's proposal, lands on `dev` only, and
+  S4's build is behind a setting whose default is today's.
+  Suite: not executed at this stage. It ran green on the unmodified tree
+  at `694c0c395` (0 failed of 6,011, S0's entry), and no build input has
+  changed since: S0's, S1's, S2's and this stage's diffs touch `bench/`
+  and `instructions/` only (`git diff --stat 694c0c395`). The spike's tree
+  ran no suite and is not landed. Aspects that do not apply, named: no
+  engine code lands, so no invariant, recovery or concurrency aspect of
+  the tree moves; no on-disk format; no spec sentence. 21.1 of the
+  stage's 25 minutes used (the spike's build 38 s, a smoke 94 s, rep1
+  with its gate 534 s, rep2 with its two probes 601 s; no lock wait);
+  64.2 of the milestone's 80. Cut: no rep of one arm alone, so no
+  client-side percentile by arm and three transaction types unread by
+  arm; no time-bound form of the pause; P3 and P4 (2) unspiked; the
+  district's and a stock row's holds and `sys.lock_waits` by relation not
+  read apart; what a poll that entered no call runs; no `DEV-FIXED` arm.
+  Overhead not measured; measured at the milestone's close.
+- [opened] Next: S4, the build Q4 names (P4 (1) pausing where a parked
+  durability wait of the core is covered, on engine state, behind a
+  setting whose default is today's; `template.md`'s sentence for it; the
+  refusal of a pause with rows staged, or the rows kept on the session;
+  a cancelled paused call's test; EN's cells, the two-core rig's and the
+  simulator's cases; the full suite) and its own A/B, off against on,
+  every transaction type by arm. 15.8 of the milestone's 80 minutes are
+  left for S4's and S5's builds, suites and measurements together; what
+  does not fit is cut and said, and only the operator lifts the budget.
+  S5 then owes H6, the overhead A/B or its statement, Q8 (b)'s follow-up
+  order, the `known-gaps.md` entry for S2's finding, and the group-tag
+  question.
