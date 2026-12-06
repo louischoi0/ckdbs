@@ -1,0 +1,5 @@
+[2026-12-06 00:42:06 UTC] lock acquired; spike build from 694c0c395
+applied 29 edits to 11 files under /home/ukjin/bench-runs/sched-aa-001/s0/src-spike
+[2026-12-06 00:42:49 UTC] release build exit 0, 43 s
+81d29d248a009502f6701980c37abaa82014169f7b1db05dd06bffc1359e4d53  /home/ukjin/bench-runs/sched-aa-001/s0/bin/kds_server-spike
+[2026-12-06 00:42:50 UTC] BUILD DONE

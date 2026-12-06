@@ -1,0 +1,5 @@
+[22:22:39] DBC02-KDS-0019: exploration options {'layout': 'mixed', 'templates': 'mixed', 'binary': '/home/ukjin/bench-runs/sched-aa-001/s3/bin/kds_server-p4'} (differ from config: binary)
+[22:22:39] run 20261205-222239-smoke: 1 cases × 1 reps, 60 s + 360 s, harness 3f6307c
+[22:22:46] DBC02-KDS-0019 rep 1: run 60 s ramp-up + 360 s
+[22:29:56] DBC02-KDS-0019 rep 1: NOPM 72,691, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 25}, failed 0
+[22:29:58] DBC02-KDS-0019: assembled /home/ukjin/bench-runs/dpa/runs/20261205-222239-smoke/DBC02-KDS-0019/case.json

@@ -1,0 +1,13 @@
+[2026-12-06 02:09:53 UTC] progress:1s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 02:09:52 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 02:10:53 UTC] progress:61s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 02:09:52 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 02:11:53 UTC] progress:25s sidecar_s2.json:absent run-rep1.log:17s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:12:53 UTC] progress:85s sidecar_s2.json:absent run-rep1.log:77s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:13:53 UTC] progress:145s sidecar_s2.json:absent run-rep1.log:137s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:14:53 UTC] progress:205s sidecar_s2.json:17s run-rep1.log:197s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:15:53 UTC] progress:265s sidecar_s2.json:17s run-rep1.log:257s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:16:53 UTC] progress:325s sidecar_s2.json:17s run-rep1.log:317s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:17:53 UTC] progress:385s sidecar_s2.json:17s run-rep1.log:377s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:18:53 UTC] progress:445s sidecar_s2.json:17s run-rep1.log:437s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:19:53 UTC] progress:505s sidecar_s2.json:17s run-rep1.log:497s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:20:53 UTC] progress:565s sidecar_s2.json:17s run-rep1.log:557s | [2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 
+[2026-12-06 02:21:53 UTC] progress:3s sidecar_s2.json:17s run-rep1.log:3s | [2026-12-06 02:21:50 UTC] rep1: RUN DONE

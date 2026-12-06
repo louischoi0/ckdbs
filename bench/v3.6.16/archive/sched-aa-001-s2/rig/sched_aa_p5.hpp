@@ -1,0 +1,179 @@
+#pragma once
+
+// SCHED-AA-001-S2 SPIKE - NOT LANDED (the order's R1, R5). P5: the WAL writer kicks a core only where
+// one of its parked durability waits became durable, by the census's §4
+// (`instructions/v3.6.0/sched-aa-001-s0-census.md`): each core's slot is one word, the lowest LSN its
+// parked durability waits wait for (`g_writer.min_wait`, S0's, written by the core alone, stored before
+// `EnterDurableWait`'s fence), and the writer compares it, after its own fence, against the higher of the
+// writer's and the stream's durable marks (§4 item 7).
+//
+// One binary carries both arms. Arm A is today's rule (a core whose count is above 0 is kicked); arm B is
+// the slot's rule. The arm is the presence of a flag file the writer's thread looks for once every 64 kick
+// rounds; the count and the slot are both kept in both arms, so a switch at any instant leaves each rule's
+// own fence argument whole. Every counter is the writer thread's or one core's own, read through
+// `sys.meta`'s section `sched_aa_spike` as `spk_p5_*`.
+//
+// Beside it: a server-side latency histogram of the two `CALL` transaction types and of an explicit
+// transaction's `COMMIT`, at 16 buckets an octave, because the driver reports percentiles a run and the
+// arms alternate inside one run.
+
+#include <unistd.h>
+
+#include <string_view>
+
+#include "kds/sched/sched_aa_spike.hpp"
+
+namespace kds::sched::spike::p5 {
+
+inline constexpr const char* kFlagPath = "/home/ukjin/bench-runs/sched-aa-001/s2/p5.on";
+
+// The stream's durable mark: set by `WalManager::StartWriter` before the writer's thread exists.
+inline const void* g_stream = nullptr;
+inline std::uint64_t (*g_stream_mark)(const void*) = nullptr;
+inline std::uint64_t StreamMark() noexcept { return g_stream_mark != nullptr ? g_stream_mark(g_stream) : 0; }
+
+struct Stat {
+    std::atomic<bool> on{false};
+    std::atomic<std::uint64_t> switches{0};
+    // [arm]: 0 today's rule, 1 the slot's.
+    std::array<std::atomic<std::uint64_t>, 2> rounds{};
+    std::array<std::atomic<std::uint64_t>, 2> rounds_failed{};
+    std::array<std::atomic<std::uint64_t>, 2> kicks{};             // kicks sent
+    std::array<std::atomic<std::uint64_t>, 2> owed{};              // a slot the mark covers (or a failed sync)
+    std::array<std::atomic<std::uint64_t>, 2> owed_stream_only{};  // of them, covered by the stream's mark alone
+    std::array<std::atomic<std::uint64_t>, 2> not_owed{};          // a slot the mark does not cover
+    std::array<std::atomic<std::uint64_t>, 2> count_no_slot{};     // count above 0, slot "none"
+    std::array<std::atomic<std::uint64_t>, 2> slot_no_count{};     // a slot, count 0
+    std::array<std::atomic<std::uint64_t>, 2> slot_no_count_owed{};
+};
+inline Stat g;
+
+// The writer's thread, once a kick round.
+inline bool PollMode() noexcept {
+    static thread_local std::uint32_t n = 0;
+    bool on = g.on.load(std::memory_order_relaxed);
+    if ((n++ & 63u) == 0) {
+        const bool now = ::access(kFlagPath, F_OK) == 0;
+        if (now != on) {
+            g.on.store(now, std::memory_order_relaxed);
+            Bump(g.switches);
+            on = now;
+        }
+    }
+    return on;
+}
+
+// One core in a kick round: whether the round kicks it. `counted`: the core's count is above 0;
+// `mine`: the writer's own mark after the pass; `mark`: the higher of it and the stream's, both read after
+// the round's fence; `failed`: this pass's sync failed (every parked wait is owed its kick).
+inline bool Decide(bool p5, std::uint32_t core, bool counted, std::uint64_t mine, std::uint64_t mark,
+                   bool failed) noexcept {
+    const std::uint64_t min = core < kCores ? g_writer.min_wait[core].load(std::memory_order_relaxed) : 0;
+    const std::size_t m = p5 ? 1 : 0;
+    bool owed = false;
+    if (min != 0) {
+        const std::uint64_t lsn = min - 1;  // durable when the mark is above it (`WalDurability::IsDurable`)
+        owed = failed || mark > lsn;
+        if (owed) {
+            Bump(g.owed[m]);
+            if (!failed && mine <= lsn) Bump(g.owed_stream_only[m]);
+        } else {
+            Bump(g.not_owed[m]);
+        }
+        if (!counted) {
+            Bump(g.slot_no_count[m]);
+            if (owed) Bump(g.slot_no_count_owed[m]);
+        }
+    } else if (counted) {
+        Bump(g.count_no_slot[m]);
+    }
+    const bool kick = p5 ? owed : counted;
+    if (kick) Bump(g.kicks[m]);
+    return kick;
+}
+
+// ---- a statement's latency, server side: its first dispatch to its end, in microseconds ----
+enum Kind : std::uint8_t { kNewOrder = 0, kPayment, kCommit, kKindCount };
+inline constexpr std::array<const char*, kKindCount> kKindNames = {"no", "pay", "commit"};
+// Buckets: 0..15 one microsecond each; above, 16 an octave: index 16 + (k - 4) * 16 + s holds
+// [(16 + s) << (k - 4), (17 + s) << (k - 4)) for k = bit_width - 1 >= 4.
+inline constexpr std::size_t kFine = 16 + 27 * 16;
+inline std::size_t FineBucket(std::uint64_t us) noexcept {
+    if (us < 16) return static_cast<std::size_t>(us);
+    const unsigned k = static_cast<unsigned>(std::bit_width(us)) - 1;
+    const std::size_t i = 16 + (k - 4) * 16 + static_cast<std::size_t>((us >> (k - 4)) & 15u);
+    return i < kFine ? i : kFine - 1;
+}
+struct Lat {
+    std::atomic<std::uint64_t> n{0};
+    std::atomic<std::uint64_t> sum{0};
+    std::atomic<std::uint64_t> refused{0};
+    std::array<std::atomic<std::uint64_t>, kFine> b{};
+};
+inline std::array<std::array<Lat, kKindCount>, kCores> g_lat;
+
+// The statement's end, on its core (`CommandDispatcher`'s statistics record).
+inline void OnStatement(std::uint32_t core, std::string_view line, bool refused, std::uint64_t us) noexcept {
+    if (core >= kCores) return;
+    Kind kind;
+    if (line.starts_with("CALL oc_no")) {
+        kind = kNewOrder;
+    } else if (line.starts_with("CALL oc_pay")) {
+        kind = kPayment;
+    } else if (line.starts_with("COMMIT")) {
+        kind = kCommit;
+    } else {
+        return;
+    }
+    Lat& l = g_lat[core][kind];
+    if (refused) {
+        Bump(l.refused);
+        return;
+    }
+    Bump(l.n);
+    Bump(l.sum, us);
+    Bump(l.b[FineBucket(us)]);
+}
+
+inline std::string Dump() {
+    std::string out;
+    const auto kv = [&out](const std::string& k, std::uint64_t v) {
+        out += " spk_p5_" + k + "=" + std::to_string(v);
+    };
+    kv("on", g.on.load(std::memory_order_relaxed) ? 1 : 0);
+    kv("switches", g.switches.load(std::memory_order_relaxed));
+    static constexpr std::array<const char*, 2> kArm = {"a", "b"};
+    for (std::size_t m = 0; m < 2; ++m) {
+        const std::string arm = kArm[m];
+        kv("rounds_" + arm, g.rounds[m].load(std::memory_order_relaxed));
+        kv("rounds_failed_" + arm, g.rounds_failed[m].load(std::memory_order_relaxed));
+        kv("kicks_" + arm, g.kicks[m].load(std::memory_order_relaxed));
+        kv("owed_" + arm, g.owed[m].load(std::memory_order_relaxed));
+        kv("owed_stream_only_" + arm, g.owed_stream_only[m].load(std::memory_order_relaxed));
+        kv("not_owed_" + arm, g.not_owed[m].load(std::memory_order_relaxed));
+        kv("count_no_slot_" + arm, g.count_no_slot[m].load(std::memory_order_relaxed));
+        kv("slot_no_count_" + arm, g.slot_no_count[m].load(std::memory_order_relaxed));
+        kv("slot_no_count_owed_" + arm, g.slot_no_count_owed[m].load(std::memory_order_relaxed));
+    }
+    for (std::size_t k = 0; k < kKindCount; ++k) {
+        const std::string name = std::string("lat_") + kKindNames[k];
+        std::uint64_t n = 0, sum = 0, refused = 0;
+        std::array<std::uint64_t, kFine> b{};
+        for (const auto& core : g_lat) {
+            const Lat& l = core[k];
+            n += l.n.load(std::memory_order_relaxed);
+            sum += l.sum.load(std::memory_order_relaxed);
+            refused += l.refused.load(std::memory_order_relaxed);
+            for (std::size_t i = 0; i < kFine; ++i) b[i] += l.b[i].load(std::memory_order_relaxed);
+        }
+        kv(name + "_n", n);
+        kv(name + "_sum", sum);
+        kv(name + "_refused", refused);
+        for (std::size_t i = 0; i < kFine; ++i) {
+            if (b[i] != 0) kv(name + "_f" + std::to_string(i), b[i]);
+        }
+    }
+    return out;
+}
+
+}  // namespace kds::sched::spike::p5

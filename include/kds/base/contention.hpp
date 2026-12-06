@@ -165,6 +165,10 @@ enum class Tally : std::uint8_t {
     kHorizonReclaims,
     kHorizonReclaimsSkipped,
     kHorizonReclaimsPinned,
+    // SCHED-AA-001-S4 (`docs/spec/template.md` §4): the turns a `CALL` body
+    // gave its core at a statement boundary for a parked commit the durable
+    // mark covered. Counted only under `call_yields_to_durable_commit`.
+    kCallCommitYields,
     kCount,
 };
 
@@ -189,6 +193,7 @@ inline constexpr std::array<const char*, kTallyCount> kTallyNames = {
     "refused_btree_descend_stale_root", "claim_first_reruns",
     "wal_flush_wait_outs",    "wal_flush_wait_out_us",
     "horizon_reclaims",       "horizon_reclaims_skipped", "horizon_reclaims_pinned",
+    "call_commit_yields",
 };
 static_assert(kTallyNames.back() != nullptr, "a Tally without a name");
 

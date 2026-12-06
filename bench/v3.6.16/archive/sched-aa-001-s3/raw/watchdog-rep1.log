@@ -1,0 +1,10 @@
+[2026-12-06 03:10:40 UTC] progress:1s sidecar_s3.json:absent run-rep1.log:absent | [2026-12-06 03:10:39 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 03:11:40 UTC] progress:61s sidecar_s3.json:absent run-rep1.log:absent | [2026-12-06 03:10:39 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 03:12:40 UTC] progress:25s sidecar_s3.json:absent run-rep1.log:17s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:13:40 UTC] progress:85s sidecar_s3.json:7s run-rep1.log:77s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:14:40 UTC] progress:145s sidecar_s3.json:7s run-rep1.log:137s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:15:40 UTC] progress:205s sidecar_s3.json:7s run-rep1.log:197s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:16:40 UTC] progress:265s sidecar_s3.json:7s run-rep1.log:257s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:17:40 UTC] progress:325s sidecar_s3.json:7s run-rep1.log:317s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:18:40 UTC] progress:385s sidecar_s3.json:7s run-rep1.log:377s | [2026-12-06 03:12:15 UTC] rep1: rep DBC02-KDS-0019 --binary p4, 60 s + 360 s, windows of 1
+[2026-12-06 03:19:40 UTC] progress:7s sidecar_s3.json:17s run-rep1.log:7s | [2026-12-06 03:19:33 UTC] rep1: RUN DONE

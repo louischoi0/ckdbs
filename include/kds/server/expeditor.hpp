@@ -368,6 +368,12 @@ public:
         // (`InstanceVisibility::HorizonReclaim`). 0, the default, runs
         // every pass. At most 2^48 - 1, the id space.
         std::uint64_t reclaim_skip_ids = 0;
+        // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, Q4;
+        // `template.md` §4): a `CALL` body gives its core one turn at a
+        // statement boundary where a commit of that core is parked on a
+        // durability point the durable mark covers. Off by default: a body
+        // is one poll but for its statements' own waits.
+        bool call_yields_to_durable_commit = false;
         std::uint64_t cabin_optimizer_page_budget = 1024;
         std::uint32_t cabin_optimizer_theta_create_pct = 300;
         std::uint32_t cabin_optimizer_theta_drop_pct = 50;

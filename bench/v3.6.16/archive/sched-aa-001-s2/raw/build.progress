@@ -1,0 +1,6 @@
+[2026-12-06 02:06:41 UTC] lock acquired; P5 spike build from f0e785e96 (v3.6.16-8-gf0e785e96)
+applied 29 edits to 11 files under /home/ukjin/bench-runs/sched-aa-001/s2/src-p5
+applied 10 edits to 3 files under /home/ukjin/bench-runs/sched-aa-001/s2/src-p5
+[2026-12-06 02:07:19 UTC] release build exit 0, 38 s
+7a092d72643c2a8772d8a1df57c378e51385b032c920e829e0a0c8a15e7bfbb3  /home/ukjin/bench-runs/sched-aa-001/s2/bin/kds_server-p5
+[2026-12-06 02:07:19 UTC] BUILD DONE

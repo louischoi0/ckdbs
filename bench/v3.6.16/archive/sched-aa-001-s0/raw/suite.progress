@@ -1,0 +1,9 @@
+[2026-12-06 00:33:28 UTC] lock acquired; debug build at 694c0c395 (v3.6.16-6-g694c0c395)
+[2026-12-06 00:35:24 UTC] debug build exit 0, 116 s
+[2026-12-06 00:40:50 UTC] ctest exit 0, 326 s
+	1066 - CatalogNameRigTest.AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow (Disabled)
+	1096 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1097 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4335 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4343 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+[2026-12-06 00:40:50 UTC] SUITE DONE rc=0
