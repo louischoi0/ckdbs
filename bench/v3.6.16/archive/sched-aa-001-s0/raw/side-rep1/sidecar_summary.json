@@ -1,0 +1,88 @@
+{
+ "start": {
+  "mark": "/home/ukjin/bench-runs/dpa/runs/20261205-200218-smoke/DBC02-KDS-0019/rep1/marks/measure_start",
+  "views": {
+   "meta": {
+    "rc": 0,
+    "rows": 1290,
+    "stderr": ""
+   },
+   "run_queue_waits": {
+    "rc": 0,
+    "rows": 54,
+    "stderr": ""
+   },
+   "run_queue_histogram": {
+    "rc": 0,
+    "rows": 522,
+    "stderr": ""
+   },
+   "commit_wait_spans": {
+    "rc": 0,
+    "rows": 148,
+    "stderr": ""
+   },
+   "wait_stats": {
+    "rc": 0,
+    "rows": 198,
+    "stderr": ""
+   }
+  },
+  "read_s": 0.11
+ },
+ "end": {
+  "mark": "/home/ukjin/bench-runs/dpa/runs/20261205-200218-smoke/DBC02-KDS-0019/rep1/marks/measure_end",
+  "views": {
+   "meta": {
+    "rc": 0,
+    "rows": 1369,
+    "stderr": ""
+   },
+   "run_queue_waits": {
+    "rc": 0,
+    "rows": 54,
+    "stderr": ""
+   },
+   "run_queue_histogram": {
+    "rc": 0,
+    "rows": 573,
+    "stderr": ""
+   },
+   "commit_wait_spans": {
+    "rc": 0,
+    "rows": 148,
+    "stderr": ""
+   },
+   "wait_stats": {
+    "rc": 0,
+    "rows": 198,
+    "stderr": ""
+   },
+   "ash": {
+    "rc": 0,
+    "rows": 11794,
+    "stderr": ""
+   },
+   "lock_waits": {
+    "rc": 0,
+    "rows": 32768,
+    "stderr": ""
+   }
+  },
+  "read_s": 10.86
+ },
+ "ash": {
+  "window_rule": "samples with sample_ts_us >= max - 480 s",
+  "rows_total": 11794,
+  "samples": 9339,
+  "by_state_event_class_kind": {
+   "WAITING|commit.wal_flush|Commit|session": 5323,
+   "WAITING|app.lock_wait|Application|session": 2326,
+   "RUNNABLE|cpu.on_cpu|CPU|session": 898,
+   "RUNNABLE|cpu.on_cpu|CPU|background": 723,
+   "WAITING|sysio.wal_write|System I/O|background": 40,
+   "WAITING|sysio.checkpoint|System I/O|background": 27,
+   "WAITING|io.page_read|User I/O|session": 2
+  }
+ }
+}
