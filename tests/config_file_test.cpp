@@ -238,6 +238,19 @@ TEST(ExpeditorConfigTest, TheLatchSpinIsOffByDefaultAndBoundedByAMillisecond) {
     EXPECT_FALSE(config.ApplyFile(WithPool("latch_spin_us = soon\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, TheLockWakeIsEveryByDefaultAndFirstOnlyByName) {
+    // TXN-AA-001-S2, R1: today's wake unless the file names `first`.
+    Expeditor::Config config;
+    EXPECT_FALSE(config.lock_wake_first);
+    ASSERT_TRUE(config.ApplyFile(WithPool("lock_wake = first\n")).ok());
+    EXPECT_TRUE(config.lock_wake_first);
+    ASSERT_TRUE(config.ApplyFile(WithPool("lock_wake = every\n")).ok());
+    EXPECT_FALSE(config.lock_wake_first);
+    const Status bad = config.ApplyFile(WithPool("lock_wake = fifo\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

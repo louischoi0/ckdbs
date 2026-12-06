@@ -48,6 +48,7 @@ add_executable(kds_tests
     trx_id_test.cpp
     instance_visibility_test.cpp
     lock_table_test.cpp
+    lock_wake_first_test.cpp
     step_vm_mvcc_test.cpp
     txn_manager_test.cpp
     txn_session_test.cpp

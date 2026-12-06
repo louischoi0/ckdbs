@@ -142,7 +142,12 @@ void LockTable::EraseIfIdle(Partition& part, Entry* e) {
 StatusOr<bool> LockTable::TryAcquire(std::uint64_t txn, const LockKey& key, LockMode mode,
                                      LockHoldings& holdings, std::uint64_t* blocker,
                                      LockWake* wake) {
-    auto r = AcquireInner(txn, key, mode, holdings, /*register_wake=*/wake != nullptr);
+    // A handed-in registration is the woken waiter's own under `kFirst`
+    // only (the declaration). Passed as is: `*wake` is written only after
+    // `AcquireInner` returns.
+    const bool carrying = first_wake() && wake != nullptr && wake->slot != nullptr;
+    auto r = AcquireInner(txn, key, mode, holdings, /*register_wake=*/wake != nullptr,
+                          carrying ? wake : nullptr);
     if (!r.ok()) return r.status();
     if (wake != nullptr && !r.value().granted) *wake = r.value().wake;
     // `AcquireInner` has always computed this and this wrapper has always
@@ -155,8 +160,10 @@ StatusOr<bool> LockTable::TryAcquire(std::uint64_t txn, const LockKey& key, Lock
 
 StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey& key,
                                                 LockMode mode, LockHoldings& holdings,
-                                                bool register_wake) {
+                                                bool register_wake, const LockWake* carried) {
     AcquireResult result;
+    // `kFirst`'s re-selections, kicked once the partition latch is released.
+    DeferredKicks kicks{*this, {}};
 
     const bool fence = IsFence(key, mode);
 
@@ -240,10 +247,15 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
                             break;
                         }
                     }
+                    bool rearmed = false;
                     if (queued == nullptr) {
                         // Queued on the core that asked, which is the core
-                        // whose reactor will poll the slot (AU-S2).
-                        queued = &RegisterWake(*entry, txn, mode);
+                        // whose reactor will poll the slot (AU-S2) - or,
+                        // under `kFirst`, the woken registration `carried`
+                        // names, re-armed in its place (TXN-AA-001-S2).
+                        queued = &RegisterWake(*entry, txn, mode, carried, &rearmed);
+                    } else if (first_wake()) {
+                        rearmed = LockWaitReady(queued->slot);
                     }
                     // **The wake is consumed here, under this latch.** A
                     // waiter that was woken, re-asked, and is refused again
@@ -268,6 +280,13 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
                     // polled rather than where it first asked.
                     queued->core = CurrentCore();
                     result.wake = LockWake{key, queued->slot};
+                    // **A re-armed waiter's claim ends here** (`kFirst`):
+                    // the waiters its woken re-run held off are selected
+                    // again, under this latch. After `result.wake` took
+                    // its copy, so the selection's erase of abandoned
+                    // records cannot take this one; `queued` is not read
+                    // again.
+                    if (rearmed) WakeAdmissible(*entry, kicks.cores);
                     // **A wake is not a queue position** (AO-S6e-b), and
                     // `Release` does not withdraw it: a registration
                     // outlives the transaction that asked for it, since the
@@ -284,6 +303,15 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
             entry = &part.entries.back();
         }
         entry->holders.push_back(Tenant{txn, mode, nullptr});
+        // Under `kFirst`, a woken waiter of this transaction granted here
+        // ends its claim: the others are selected again, against the
+        // holder just added.
+        const bool granted_woken =
+            first_wake() && std::any_of(entry->waiters.begin(), entry->waiters.end(),
+                                        [&](const Tenant& w) {
+                                            return w.txn == txn && w.slot != nullptr &&
+                                                   LockWaitReady(w.slot);
+                                        });
         // A granted request leaves no queued request of its own behind. Its
         // slot dies with the record unless the waiter still holds a
         // `shared_ptr` to it, which is exactly the parked-and-since-granted
@@ -293,6 +321,7 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
         entry->waiters.erase(std::remove_if(entry->waiters.begin(), entry->waiters.end(),
                                             [&](const Tenant& w) { return w.txn == txn; }),
                              entry->waiters.end());
+        if (granted_woken) WakeAdmissible(*entry, kicks.cores);
     }
 
     holdings.held_.push_back(LockHoldings::Held{key, mode});
@@ -311,7 +340,9 @@ StatusOr<AcquireResult> LockTable::AcquireInner(std::uint64_t txn, const LockKey
     // **The containment wake** (AY-S2): a refusal found here is registered
     // on the entry that refused it, by the scan, under the latch that saw
     // its holder - `AcquireResult::wake` states the argument.
-    LockWake cross;
+    // Seeded with the carried registration, so a scan that refuses on its
+    // unit re-arms it in place (`RegisterWake`).
+    LockWake cross = carried != nullptr ? *carried : LockWake{};
     LockWake* const registering = register_wake ? &cross : nullptr;
     if (fence) {
         // A fence-taker looks down: any tuple inside the interval, held in
@@ -412,12 +443,22 @@ void LockTable::WakeWaiters(const LockKey& key) {
     // AO-R4's mandatory re-check makes unavoidable - a grant handed out
     // here would be a grant decided under this latch and consumed after it,
     // with nothing holding the unit in between.
+    //
+    // **Under `kFirst`, only the waiters the unit could admit**
+    // (TXN-AA-001-S2, `WakeAdmissible`): a waiter left unflipped is held
+    // off by a holder, whose own release selects again, or by a woken
+    // waiter's claim, whose end - a re-arm, a grant, a drop - does.
     std::vector<std::uint32_t> kick;
     {
         Partition& part = PartitionFor(key);
         LatchGuard guard(part.latch);
         if (Entry* e = FindEntry(part, key)) {
-            for (Tenant& w : e->waiters) FlipSlot(w, kick);
+            if (first_wake()) {
+                WakeAdmissible(*e, kick);
+                EraseIfIdle(part, e);
+            } else {
+                for (Tenant& w : e->waiters) FlipSlot(w, kick);
+            }
         }
     }
     // Write, then kick (AR0-6-R1): the flips above are the write, published
@@ -472,12 +513,22 @@ std::vector<std::uint64_t> LockTable::IntentionWriters(const LockKey& relation,
     if (wake->slot != nullptr && wake->key == relation) {
         for (const Tenant& w : entry->waiters) {
             if (w.slot == wake->slot) {
+                // No re-selection under `kFirst`: the drain's `IS` claim
+                // held off only an `X`, which the `IX` holder just counted
+                // refuses all the same - and a selection after this clear
+                // would admit the drain itself and flip it straight back,
+                // a drain spinning until the net.
                 wake->slot->ready.store(false, std::memory_order_release);
                 return writers;
             }
         }
     }
-    Tenant& registered = RegisterWake(*entry, self, LockMode::kShared);
+    // `IS`, not the `S` it never asks: the drain waits for a member's decide,
+    // not to be admitted, so under `kFirst` (`WakeAdmissible`) a writer that
+    // began after the build - an `IX` holder outside `among` - must not hold
+    // its wake off, or the drain waits for the net on a busy relation. `IS`
+    // meets only an `X`. Under `kEvery` a waiter's mode is read by nothing.
+    Tenant& registered = RegisterWake(*entry, self, LockMode::kIntentionShared);
     wake->key = relation;
     wake->slot = registered.slot;
     return writers;
@@ -485,6 +536,7 @@ std::vector<std::uint64_t> LockTable::IntentionWriters(const LockKey& relation,
 
 void LockTable::DropWake(const LockKey& key, const std::shared_ptr<LockWaitSlot>& slot) {
     if (slot == nullptr) return;
+    DeferredKicks kicks{*this, {}};
     Partition& part = PartitionFor(key);
     LatchGuard guard(part.latch);
     Entry* e = FindEntry(part, key);
@@ -496,6 +548,12 @@ void LockTable::DropWake(const LockKey& key, const std::shared_ptr<LockWaitSlot>
     e->waiters.erase(std::remove_if(e->waiters.begin(), e->waiters.end(),
                                     [&](const Tenant& w) { return w.slot == slot; }),
                      e->waiters.end());
+    // **Under `kFirst` the drop passes the wake** (TXN-AA-001-S2, R7): a
+    // woken waiter leaving by any exit but a re-arm ends its claim, so the
+    // others are selected again. Unconditional, because a selection only
+    // flips what the unit admits: a drop that held no claim changes
+    // nothing it would read.
+    if (first_wake()) WakeAdmissible(*e, kicks.cores);
     EraseIfIdle(part, e);
 }
 
@@ -571,6 +629,7 @@ bool LockTable::FenceCoversKey(catalog::Oid rel, std::uint64_t tuple_key, std::u
     // the right shape and an interval index is not: the common case does
     // not run this at all.
     Contention::Add(Tally::kFenceWalks);
+    DeferredKicks kicks{*this, {}};
     for (Partition& part : partitions_) {
         LatchGuard guard(part.latch);
         for (Entry& e : part.entries) {
@@ -587,7 +646,11 @@ bool LockTable::FenceCoversKey(catalog::Oid rel, std::uint64_t tuple_key, std::u
                 if (IsIntention(h.mode)) continue;
                 if (!Compatible(h.mode, want)) {
                     if (holder != nullptr) *holder = h.txn;
-                    if (wake != nullptr) *wake = LockWake{e.key, RegisterWake(e, txn, want).slot};
+                    if (wake != nullptr) {
+                        bool rearmed = false;
+                        *wake = LockWake{e.key, RegisterWake(e, txn, want, wake, &rearmed).slot};
+                        if (rearmed) WakeAdmissible(e, kicks.cores);
+                    }
                     return true;
                 }
             }
@@ -596,13 +659,66 @@ bool LockTable::FenceCoversKey(catalog::Oid rel, std::uint64_t tuple_key, std::u
     return false;
 }
 
-LockTable::Tenant& LockTable::RegisterWake(Entry& e, std::uint64_t txn, LockMode mode) {
+LockTable::Tenant& LockTable::RegisterWake(Entry& e, std::uint64_t txn, LockMode mode,
+                                           const LockWake* carried, bool* rearmed) {
     // Under the caller's latch, the one that observed the refusing holder,
     // and on the core that asked, whose reactor polls the slot (AU-S2). A
     // wake and not a queue position: `DropWake` by the slot, or the
     // waiter's own grant, is its only removal.
+    //
+    // **Under `kFirst`, the woken waiter's own record first** (TXN-AA-001-S2):
+    // a re-run refused on the unit it was woken from keeps its place. Its
+    // slot is cleared under this latch, as a same-transaction re-ask's is
+    // in `AcquireInner`: a release either lands before this - and the
+    // conflict just seen is what it left - or after it, and flips the slot
+    // again.
+    if (first_wake() && carried != nullptr && carried->slot != nullptr && carried->key == e.key) {
+        for (Tenant& w : e.waiters) {
+            if (w.slot != carried->slot) continue;
+            if (rearmed != nullptr) *rearmed = LockWaitReady(w.slot);
+            w.slot->ready.store(false, std::memory_order_release);
+            w.txn = txn;
+            w.mode = mode;
+            w.core = CurrentCore();
+            return w;
+        }
+    }
     e.waiters.push_back(Tenant{txn, mode, std::make_shared<LockWaitSlot>(), CurrentCore()});
     return e.waiters.back();
+}
+
+void LockTable::WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick) {
+    // **A record only the table holds is a waiter nobody will re-run** -
+    // its frame destroyed mid-wait, or a caller that let its copy go
+    // without `DropWake`. Every live waiter keeps a copy of its slot until
+    // it drops it (the dispatcher's park, its carry, `WakeHold`), and only
+    // the table hands copies out, under this latch: a count of one here
+    // cannot rise again. Erased, so an abandoned woken record holds no
+    // claim and an abandoned unwoken one is never woken into one.
+    e.waiters.erase(std::remove_if(e.waiters.begin(), e.waiters.end(),
+                                   [](const Tenant& w) {
+                                       return w.slot != nullptr && w.slot.use_count() == 1;
+                                   }),
+                    e.waiters.end());
+    // Admitted against every holder but its own transaction's, as the ask
+    // tests (`AcquireInner`), and against every woken waiter's mode: a woken
+    // waiter is running its statement again and will ask the unit, so a
+    // waiter it would refuse is not woken to lose. In order, so a waiter
+    // flipped here is a claim on every one after it.
+    const auto admitted = [&e](const Tenant& w) {
+        for (const Tenant& h : e.holders) {
+            if (h.txn != w.txn && !Compatible(h.mode, w.mode)) return false;
+        }
+        for (const Tenant& o : e.waiters) {
+            if (&o == &w || o.slot == nullptr || !LockWaitReady(o.slot)) continue;
+            if (o.txn != w.txn && !Compatible(o.mode, w.mode)) return false;
+        }
+        return true;
+    };
+    for (Tenant& w : e.waiters) {
+        if (w.slot == nullptr || LockWaitReady(w.slot)) continue;
+        if (admitted(w)) FlipSlot(w, kick);
+    }
 }
 
 bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uint64_t txn,
@@ -612,6 +728,7 @@ bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uin
     // `lo`, which this interval does not name. Reached only by a
     // fence-taker, which is one statement's single ask rather than a
     // per-row cost.
+    DeferredKicks kicks{*this, {}};
     for (Partition& part : partitions_) {
         LatchGuard guard(part.latch);
         for (Entry& e : part.entries) {
@@ -654,7 +771,11 @@ bool LockTable::ConflictingOverlap(const LockKey& fence, LockMode mode, std::uin
                 // answers drift apart.
                 if (!Compatible(h.mode, mode)) {
                     if (holder != nullptr) *holder = h.txn;
-                    if (wake != nullptr) *wake = LockWake{e.key, RegisterWake(e, txn, mode).slot};
+                    if (wake != nullptr) {
+                        bool rearmed = false;
+                        *wake = LockWake{e.key, RegisterWake(e, txn, mode, wake, &rearmed).slot};
+                        if (rearmed) WakeAdmissible(e, kicks.cores);
+                    }
                     return true;
                 }
             }

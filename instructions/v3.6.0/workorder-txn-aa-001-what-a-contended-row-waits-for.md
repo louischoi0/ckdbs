@@ -289,3 +289,65 @@ Suite: full suite (Debug, `ctest -LE bs-nightly -j4` under `mlock build`)
 0 failed of 6,024, 297 s, on the final tree; 3 cells disabled and 2
 skipped in their own source, none this change's. C02 A/B not executed
 (R2); overhead not measured; measured at the milestone's close.
+
+### S2 landed 2026-12-06 (workflow mode, runner run 1796542095110)
+
+[implemented] On worktree `wf-txn-aa-001` from `5560da58d`: C2, the
+first-waiter wake, under Q2 (a), behind `lock_wake` (`every`, the default,
+today's wake; `first`; R1).
+
+- `txn/lock_table`: `LockWakePolicy`. Under `kFirst` a release flips, in
+  registration order, each waiter the unit could admit - compatible with
+  every holder but its own transaction and with every waiter already woken
+  whose re-run has not asked yet (`WakeAdmissible`). A woken waiter's
+  re-run hands its registration back to `TryAcquire`; refused on the same
+  unit it is re-armed in place under the latch that saw the refusing
+  holder (`RegisterWake`'s `carried`); every other exit drops it, and a
+  drop selects again (R7). A grant of a woken waiter's transaction and a
+  woken drain's re-arm end its claim as well. A record whose slot only the
+  table holds is erased at the next selection; `WakeHold` gives a parked
+  frame's registration back when the frame is destroyed (a closed
+  session). Kicks after the latch (`DeferredKicks`).
+- The dispatcher carries a flipped slot across the one synchronous re-run
+  (`CarryWake`, `PrimedWake`, `NoteCarriedWake`, `SettleCarriedWake`) at
+  `AwaitWriteBlock`'s and `AwaitRelationLock`'s parks, on `BorrowChain`'s,
+  `BorrowRelationForDdl`'s and `WaitForRowWriter`'s asks.
+- **CLA's proposal, adopted under auto gate (runner run 1796542095110)**:
+  Q2 (a)'s "the first waiter and those compatible with it" is built as
+  "each waiter the unit could admit, in order": a waiter the first one
+  conflicts with does not hold back a later one the unit admits, so no
+  waiter waits behind one it does not conflict with - a wait the
+  wait-for graph could not see (H4). An ask still never queues.
+- Restated (R6): `txn.md` §5 (the lock table block), `lock_table.hpp`,
+  `manual/server/server.md`.
+- Cells (R7): `tests/lock_wake_first_test.cpp` - the default; one of
+  three `U` waiters woken; compatible waiters woken past an `X`; grant,
+  same-unit refusal, other-unit refusal, an unwoken drop under a holder,
+  an abandoned record, `WakeHold` armed and disarmed, `every` unchanged
+  twice; the drain's two. `row_wait_wake_rig_test.cpp`: three autocommit
+  writers on a held row across two cores under `first`, all proceed, no
+  registration left, the value 4. `config_file_test.cpp`: the key.
+
+Review (`critics-developer`): one defect, fixed - [error] under `first` an
+online `CREATE INDEX` drain registered in `S` was not admitted while a
+writer outside its snapshot held `IX`, and could wait out the net; it now
+registers `IS` (only an `X` refuses it) and its re-arm no longer
+re-selects. Applied: `TryAcquire` passes the handed-in wake without a
+copy. Rejected: one `AskCarrying` helper for the five asks and folding
+the re-select into `RegisterWake` (each site differs in its gate and
+latch scope; the gain is lines, not a contract); a `CarryOrDrop` helper
+(two sites). Residual, unverified, for the close's known gaps: a
+page-miss rewrite of an outcome that already carries a wait drops it
+without `DropWake` (before this change; under `first` a flipped one is
+a claim until the next selection on its unit); `WakeHold`'s destructor
+off its reactor kicks by `CurrentCore()`, costing an idle block, never
+liveness; `WakeAdmissible` is O(n^2) in waiters under the latch.
+
+Suite: [experiment] with `first` forced as the default (a temporary edit,
+reverted), 6 failed of 6,038, each a cell pinning `every` (every waiter
+woken, or the default); no cell stalled a net's length - run before the
+drain fix. [verified] Final tree (default `every`), full suite (Debug,
+`ctest -LE bs-nightly -j4` under `mlock build`) 0 failed of 6,039, 297 s;
+3 cells disabled and 2 skipped in their own source, none this change's.
+C02 A/B not executed (R2); overhead not measured; measured at the
+milestone's close.
