@@ -8,7 +8,8 @@ CLA's proposals under auto gate; **S0 landed** (the census and one
 refuted, so P1, P1h and P2 are dropped; H5 holds, so P5 stays**; a resumed
 task has nothing fresh before it in its round; the largest part found is
 a busy destination's kick-to-resume, 245.38 and 288.04 µs on the mean).
-**S1 is void** (no candidate left). Written by CLA in a claude.ai
+**S1 landed void** (runner run 1796522098207: no candidate left, nothing
+built, run or measured; H2 and H3 are not read). Written by CLA in a claude.ai
 session on `sched-wake-order`, a branch of the session's clone and no
 worktree, from `1cd7b5dac` (`origin/dev`, `v3.6.13-14-g1cd7b5dac`),
 documents only, on the operator's words of 2026-12-05, given in Korean and
@@ -240,7 +241,7 @@ before the operator's merge.
 | stage | what | gate |
 |---|---|---|
 | **S0** | The census, on paper: every site that kicks a core and what it publishes first; every wait a kick ends; `[record]`'s citations re-read; R3's argument for P5's slot. Then the readings by a spike: H1's kick-to-poll latency by cause, H5's futile kicks, a resumed task's place in its round, the idle blocks by what ended them. P1, P2 and P5 dropped here where H1 or H5 is refuted | documents and a results file; review; **stops for Q1 to Q3** |
-| **S1** | P1 (and P1h under Q1 (b)) and P2 as spikes: H2, H3 | results file; review |
+| **S1** | P1 (and P1h under Q1 (b)) and P2 as spikes: H2, H3. **Void**: its three candidates were dropped at S0 (§8) | results file; review |
 | **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput | results file; review |
 | **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on | results file; review; **stops for Q4** |
 | **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases | review; full suite; simulator corpus |
@@ -384,3 +385,63 @@ before the operator's merge.
   must read whose poll a kick waits for at a busy destination, whether
   that poll has a statement boundary to pause at, and what a pause adds to
   the body's holds).
+
+### S1 landed 2026-12-06, void
+
+- [opened] Taken up on `wf-sched-aa-001` at `7cd9ee3fb`
+  (`v3.6.16-7-g7cd9ee3fb`) by a new session, from the handoff of runner run
+  1796517073521; workflow mode, auto gate, runner run 1796522098207. **No
+  mark is adopted at this stage.**
+- [discarded] **S1 is void: nothing was built, run or measured.** Its
+  three candidates were dropped at S0 by H1's own refuter ("under 20 µs
+  for a sleeping destination (then P1 and P2 have nothing to cut and are
+  dropped at S0)"), and P1 and P1h also by Q1 (c). No spike exists, so
+  the row's results file
+  has no subject and none is written. **H2 and H3 are not read: neither
+  holds and neither is refuted.** `sched.md` §7's "There is no busy-poll
+  mode" stands, and nothing under `docs/` moves.
+- [verified] The premise the void rests on, re-read before it was
+  recorded: the archived derivation
+  (`bench/v3.6.16/archive/sched-aa-001-s0/raw/rep1_derive.json`,
+  `h1.durable_slept.mean_us` 13.37 and `h1.lock_slept.mean_us` 6.34)
+  equals the results file's §2 and the census's §7. **What limits it**,
+  each stated at S0 and none re-measured here: one `DEV-GATED` rep with
+  no arm and no spread; C02 at eight cores with 20 sessions; the verdict
+  is on the mean, and the durable kick's p99 is at most 262.14 µs; the
+  page reader's kick, the third cause H1 names, sent 0 kicks in the
+  window (`disk_queue = ring`) and is not read; a stamp is first-wins,
+  and 19.9 % of durable resumes and 32.3 % of lock resumes claimed none;
+  **the depth of the idle state a reactor sleeps in and the host's
+  `cpuidle` counters are not read**, so a wake's latency is assumed not
+  to follow the load (the results file's §7, `[assumed]`), and H3's
+  second refuter (C2 entries under a twentieth of idle entries in arm A;
+  S0 ran no arm) is
+  neither met nor missed: P2 is dropped on H1's wake latency at one
+  load, not on its own premise's reading. No other cell is read. Q1 (c)
+  is the operator's to reverse; a reversal reopens P1 or P1h here, and P2
+  returns only on a new H1 reading.
+- [verified] Gates. Review: `critics-developer` (the agent type), report
+  only, on the stage's uncommitted diff at `7cd9ee3fb`, documents only:
+  the quotation, the two means and the p99 against the raw derivation,
+  the suite's count against `raw/suite.tail.log`, the two run ids and the
+  three files' agreement all checked and stood. **Verdict FAIL on one
+  finding, fixed and stated above**: the limits left out what bears on
+  dropping P2 (the idle state's depth and the `cpuidle` counters not
+  read, the first-wins stamp). Applied beside it: the reopen sentence
+  narrowed (Q1 covers the spin only; H1 is what dropped P2); the row's
+  restatement and the repeated figures cut from the second entry; the
+  first entry's repeated reasoning cut. Rejected: cutting the aspects
+  named as not applying, since `rule-workflow-mode.md` asks that an
+  aspect that does not apply be named. **The gate was run again on the
+  applied text, by the same reviewer: PASS**, with two nits, both applied
+  (Q1 (c) credited with P1 and P1h only; H3's refuter quoted with its
+  "in arm A"). Suite: not run again. It ran green on
+  the unmodified tree at `694c0c395` (0 failed of 6,011, S0's entry), and
+  no build input has changed since: S0's diff and this stage's touch
+  `bench/` and `instructions/` only (`git diff --stat 694c0c395`).
+  Aspects that do not apply, named: no engine code, so no invariant,
+  recovery, concurrency or performance aspect; no on-disk format; no
+  spec sentence. 0 of the stage's 25 minutes used: nothing was built or
+  measured, and no lock was taken. Overhead not measured; measured at the
+  milestone's close.
+- [opened] Next: S2, P5's spike, as S0's entry states it.
