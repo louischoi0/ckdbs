@@ -2810,9 +2810,34 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   kicks for nothing are not to be removed as waste.** What limits the
   figure: two `DEV-GATED` reps of alternating 20 s windows in one binary,
   one cell (eight cores, 20 sessions), one host, no rep of one arm alone,
-  no `DEV-FIXED` arm; the spike is not landed, and whether a kick was
-  lost under its rule was not counted (the results file's §6). The order
-  that would read the cause is SCHED-AA-002, written and not opened.
+  no `DEV-FIXED` arm; the spike is not landed. **SCHED-AA-002 (closed
+  2026-12-06, measurement only) did not read the cause either.** Verified
+  on `wf-sched-aa-002` at `05c8d4ed3`, from its S0 and S1 results files
+  (`bench/v3.6.17/results-sched-aa-002-s0-v3.6.17-14-g2a03a6851.md`,
+  `-s1-v3.6.17-15-gd0c9fab63.md`):
+  - **the loss itself is not resolved at `2a03a6851`** (H1): the exact
+    kick (arm B) against today's read +2.98 % inside ±4.03 % and -4.01 % inside ±7.10 %,
+    6 of 11 blocks up; neither spread is at or under the order's 3.6 %;
+  - **the writer's gap between two device syncs is longer under arm B** in
+    all 11 blocks (+15.0 % and +16.3 %, both outside), as at S2;
+  - **the drain's pump (M1) is read as not the cause** (CLA's reading
+    under auto gate; the spread misses the order's 3.6 %): a writer that tries a
+    flush and asks itself for the flushed point after each pass, with
+    exact kicks, takes 21 % more syncs a second and cuts the gap from 79.9
+    to 15.5 µs, and **loses 9.99 % of the throughput against arm B**
+    (outside ±5.89 %), `COMMIT`'s server p50 +21.4 %;
+  - **no kick is lost under the exact rule**: 0 over 12,395
+    timeout-ended durable resumes (S0, S1); 412 and 306 waits covered by no
+    mark at their leave are of a cause not read;
+  - **the idle-state depth (M2) and the CPU scheduler's wake path (M3) are
+    not read**: their arms need privileged host commands from a launcher
+    the operator approves, and none existed in the run (its S2, not
+    opened).
+
+  So the rule above stands: a kick made exact is not to land as a
+  cleanup. What would read the rest: M2's and M3's arms under an approved
+  launcher (HOST-AA-001's host), and a `DEV-FIXED` arm saying whether the
+  loss follows the sync's length. No order is written for them.
   Owner: `docs/spec/wal.md` §3.
 
 ## Placement per transaction (BL)
@@ -5769,8 +5794,8 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   `CALL` and a `DROP TEMPLATE` each cut after every record and mounted -
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
-- **KG-526. `call_yields_to_durable_commit` is built, switched off, and
-  unmeasured.** Verified on `wf-sched-aa-001` at `ec120358e`
+- **KG-526. `call_yields_to_durable_commit` is built and switched off;
+  its A/B is read once, server-side, by a switch.** Verified on `wf-sched-aa-001` at `ec120358e`
   (SCHED-AA-001-S4, `template.md` §4). The form that met the order's bar
   was a spike's (S3,
   `bench/v3.6.16/results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md`:
@@ -5778,27 +5803,42 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   transaction types read by arm, the throughput not read), which paused
   for a stamp of the WAL writer's kick; the build asks whether a parked
   commit of the core is durable and yields at most once a body statement.
-  **No run of the built form exists**: its turns a second, every
-  transaction type's p50 and p99, its throughput and the length a call
-  holds its rows are unread, and SCHED-AA-001-Q4 keeps the key off until
-  an A/B of off against on in one build repeats the gain with no
-  regression. Not asked about: a checkpoint's parks on the log, a lock's
+  SCHED-AA-001-Q4 keeps the key off until an A/B of off against on in one
+  build repeats the gain with no regression (read once, below). Not asked about: a checkpoint's parks on the log, a lock's
   wake, an arrival (S3 refuted the form that paused for any kick). No cell
   for: the key on started reactors (EN's cells are not extended), the
   claim-first guard, a body statement parked mid-walk at the boundary; and
-  the simulator calls no template (KG-488). **SCHED-AA-001's close ran
-  none of it either**: not the setting's A/B, not the overhead A/B of the
-  opening commit against the closing one, and no run of the simulator's
-  corpus on the build, each cut by the milestone's time budget. At the
+  the simulator calls no template (KG-488). At the
   default the build adds, by reading and unmeasured, one branch before a
   body statement, a bool read and a branch where a commit parks and one
   at its resume (`ParkedCommit`, an object in the commit's coroutine
   frame), and one tally slot a core. The order's H6 (no kick lost, no
   answer changed) is read at the default by the full suite; with the key
-  on it is not read: the stage's seven hand-turned rig cells run the key,
-  and no cell counts a wait that ends at a timer where a kick was owed. The
-  setting's A/B is SCHED-AA-002-S3's, written and not opened; **the
-  overhead A/B is owned by no order** and is recorded here.
+  on, only by SCHED-AA-002-S3's lost-kick counter (below): the stage's
+  seven hand-turned rig cells run the key, and none counts a wait that
+  ends at a timer where a kick was owed.
+  **The setting's A/B is read once since** (SCHED-AA-002-S3, verified on
+  `wf-sched-aa-002` at `05c8d4ed3`,
+  `bench/v3.6.17/results-sched-aa-002-s3-v3.6.17-16-g6ba92e15c.md`):
+  `DEV-GATED`, C02, one gated rep of 40 alternating 20 s windows, the
+  key turned by a spike's flag file each core polls rather than at boot.
+  On against off: NewOrder's server p50 -8.60 % (outside ±3.47 %, 0 of 10
+  blocks up), `COMMIT`'s -4.35 % (outside); no type's server p50 or p99 the
+  other way outside its spread; the driver's total throughput -2.57 %
+  inside ±3.35 %, 3 of 10 blocks up; the mean run-queue wait +10.9 % and
+  the commit's wait on the log sync +7.56 %, both outside; 0 lost kicks
+  over 2,077 timeout-ended durable resumes. Its H7 holds as read only with
+  "throughput" read as the instance's total: Payment's, StockLevel's and
+  the explicit NewOrder's own rates fall outside their spreads by under
+  0.5 point. So the key stays, off by default (SCHED-AA-002-Q4 (a));
+  turning the default on is the operator's word, and is still unread by
+  what SCHED-AA-001-Q4 names: the percentiles are the server's, not the
+  client's by arm, of one rep, of the build plus a switch and not the
+  build as it boots, and the length a call holds its rows is not read.
+  **Still owned by no order and recorded here**: the overhead A/B of
+  SCHED-AA-001's opening commit against its closing one, the simulator's
+  corpus on the build, the cells named above, and a client-side reading
+  by arm (SCHED-AA-002-Q6 (a)).
 
 - **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`
