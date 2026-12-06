@@ -1,7 +1,12 @@
 # Work order SCHED-AA-002 - what the WAL writer's kicks for nothing carry, and the built yield's A/B: the two readings SCHED-AA-001's close left (exploratory, measurement only)
 
-Status: **OPENED 2026-12-06** in workflow mode on worktree `wf-sched-aa-002` at `2a03a6851`
-(`v3.6.17-14-g2a03a6851`), under auto gate (runner run 1796534707392): Q0 (b), S0, S1 and S3.
+Status: **CLOSED NARROW 2026-12-06** at S4 on worktree `wf-sched-aa-002`
+(runner run 1796540567402): S0, S1 and S3 landed, S2 not opened (no
+launcher, R4). The mechanism is not read: H1 not resolved, M1 read as
+refuted (H2, CLA's reading; R8 not met), M2 and M3 unread; KG-527 and KG-526 restated; no lever's order
+written (H3 not run); Q4 (a). Opened 2026-12-06 in workflow mode at
+`2a03a6851` (`v3.6.17-14-g2a03a6851`), under auto gate (runner run
+1796534707392): Q0 (b), S0, S1 and S3.
 Written 2026-12-06, before it was opened. Written by CLA in workflow
 mode on worktree `wf-sched-aa-001` at `1597e66a7`
 (`v3.6.16-12-g1597e66a7`), documents only, at SCHED-AA-001's close
@@ -191,7 +196,7 @@ and S0 says so before S1 runs.
 | Q1 | The method and the cell | (a) `DEV-GATED`, C02 at eight cores with `KDS-0019`'s settings, as S2 and S3; (b) `DEV-FIXED` at a level beside it; (c) the operator's | (a): the finding is a `DEV-GATED` figure and is compared with nothing else. (b) would say whether the loss follows the sync's length, and needs the fixed device's rig | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | **(a) only where S1 refutes H2, else (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392). Under (a) the arms still wait for a launcher the operator approves (R4); auto gate grants no privilege. **At S1**: H2 read as refuted in its throughput clause with the throughput's spread at ±5.89 %, wider than R8's 3.6 %, the `d` (-9.99 %) outside it and against H2's direction; reading that as Q2's condition met is CLA's proposal, adopted under auto gate (runner run 1796536988173). No launcher exists in the run, so S2 stays not opened |
 | Q3 | Whether `A+ask` is run (H3) | (a) yes, where H2 holds; (b) no | (a): one more arm of the same binary, and it is the reading that says whether the finding is a lever | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
-| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4. **At S3**: H7 holds as read, with "throughput" read as the instance's total (three types' own rates fall outside their spreads by under 0.5 point, against H7); that reading is CLA's proposal, adopted under auto gate (runner run 1796538826662) |
+| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4. **At S3**: H7 holds as read, with "throughput" read as the instance's total (three types' own rates fall outside their spreads by under 0.5 point, against H7); that reading is CLA's proposal, adopted under auto gate (runner run 1796538826662). **At S4: (a)**, CLA's proposal, adopted under auto gate (runner run 1796540567402): the setting and its code stay, off by default; nothing is removed |
 | Q5 | Whether S3 belongs here or is an order of its own | (a) here; (b) its own | (a): it is what SCHED-AA-001's close left, on the same cell and method, one stage long | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | Q6 | How S3 forms H7's spread inside its stage | (a) the operator lifts S3's budget to two gated reps an arm, the client's percentiles by arm; (b) a spike over the head that reads the key from a flag file each core polls, both arms in windows of one rep as S2's and S3's were, the server's histogram extended to the five types; (c) one rep an arm: a direction, no bar, and the setting stays off | (b): the one form that yields a spread in 25 minutes. Its cost: what is measured is the build plus the switch, not the build as it boots, and the percentiles are the server's (S3's limits). (a) is the reading Q4's words ask for and is the operator's to allow | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 
@@ -389,3 +394,54 @@ rule 6).
 - [discarded] Suite not run: no build input moved since `ec120358e`,
   whose suite read 0 failed of 6,019 (SCHED-AA-001-S4). This stage
   changes `bench/` and `instructions/` only.
+
+### S4 - landed 2026-12-06, the close (closed narrow)
+
+- [experiment] SCHED-AA-002-S4 on `wf-sched-aa-002` at `05c8d4ed3`
+  (`v3.6.17-17-g05c8d4ed3`), documents only. **Which mechanism: none is
+  read.** H1 is not resolved at S0: the loss did not repeat inside a
+  spread meeting R8. M1, the drain's pump, is read as refuted at S1 (H2,
+  CLA's reading under auto gate; R8 not met): `B+flushask` takes 21 % more
+  syncs a second than B and loses 9.99 % of the throughput against it. M2
+  and M3 stay unread, because S2 was not opened.
+- [verified] H6 ("No kick is lost under arm B") holds at every stage: 0
+  lost kicks over 12,395 timeout-ended durable resumes under the exact
+  kick (S0, S1) and 2,077 under today's kick (S3).
+- [implemented] `docs/inflight/known-gaps.md`: KG-527 and KG-526
+  restated, not struck, because what each records is still open.
+- [verified] H7 ("`call_yields_to_durable_commit` on repeats the spike's
+  gain") as read at S3 gives Q4 (a), CLA's proposal, adopted under auto gate (runner run
+  1796540567402): the setting stays, off by default, and nothing is
+  removed. `docs/spec/template.md` §4 and `docs/spec/sched.md` §3
+  already state the key as off by default. A measurement is not a
+  contract, so neither spec gains a sentence.
+- [discarded] No lever's order is written: H3 (`A+ask`) was not run
+  (Q3 (a) runs it only where H2 holds), so no reading names a lever (R1).
+- [discarded] R7: no overhead A/B is owed and none was run, because no
+  engine code landed from this order. Close measurement: not executed,
+  not owed.
+- [discarded] Suite not run: no build input moved since `ec120358e`,
+  whose suite read 0 failed of 6,019 (SCHED-AA-001-S4). This close
+  changes `docs/inflight/` and `instructions/` only.
+- [measured] Budget: S0 24.3 + S1 17.0 + S3 19.1 = 60.4 of the
+  milestone's 80 minutes. S4 ran nothing measured.
+- [paused] Left for the operator: whether the Q0, Q1, H2 (S1) and H7 (S3)
+  readings under auto gate stand; a launcher for S2's arms; and whether
+  `call_yields_to_durable_commit`'s default is turned on. That reading
+  would need Q6 (a), client-side by arm.
+- [error] Review (`critics-developer`), one pass over the close's
+  documents. Every figure matched its results file.
+  - The reviewer fixed 8 errors:
+    - KG-526's title and body still said the setting was unmeasured;
+    - KG-526 said H6 with the key on was unread;
+    - M1 was stated as refuted without R8's qualifier, in three places;
+    - "restores" was claimed against an arm A that S1 never ran;
+    - four Stage log tags were wrong or missing.
+  - CLA made 3 of its 6 cuts:
+    - dropped KG-526's duplicated "ran none of it" sentence;
+    - shortened this entry's KG list;
+    - added "R8 not met" to the two index rows.
+  - 3 cuts were rejected:
+    - the S3 and S1 figures stay in KG-526 and KG-527, so each entry
+      reads without its results file;
+    - the index row keeps the length of its neighbours.
