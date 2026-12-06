@@ -1,0 +1,11 @@
+[2026-12-06 05:43:15 UTC] progress:0s sidecar_s2.json:absent run-rep2.log:absent | [2026-12-06 05:43:15 UTC] rep2: mlock measure requested (binary p5b; 40 s + 400 s, five bl
+[2026-12-06 05:44:15 UTC] progress:60s sidecar_s2.json:absent run-rep2.log:absent | [2026-12-06 05:43:15 UTC] rep2: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 05:45:15 UTC] progress:24s sidecar_s2.json:absent run-rep2.log:5s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:46:15 UTC] progress:84s sidecar_s2.json:absent run-rep2.log:57s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:47:15 UTC] progress:144s sidecar_s2.json:17s run-rep2.log:117s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:48:15 UTC] progress:204s sidecar_s2.json:17s run-rep2.log:177s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:49:15 UTC] progress:264s sidecar_s2.json:17s run-rep2.log:237s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:50:15 UTC] progress:324s sidecar_s2.json:17s run-rep2.log:297s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:51:15 UTC] progress:384s sidecar_s2.json:17s run-rep2.log:357s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:52:15 UTC] progress:444s sidecar_s2.json:17s run-rep2.log:417s | [2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 2
+[2026-12-06 05:53:15 UTC] progress:27s sidecar_s2.json:30s run-rep2.log:27s | [2026-12-06 05:52:48 UTC] rep2: RUN DONE

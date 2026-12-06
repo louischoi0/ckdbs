@@ -1,13 +1,15 @@
 # Work order SCHED-AA-002 - what the WAL writer's kicks for nothing carry, and the built yield's A/B: the two readings SCHED-AA-001's close left (exploratory, measurement only)
 
-Status: **WRITTEN 2026-12-06, not opened.** Written by CLA in workflow
+Status: **OPENED 2026-12-06** in workflow mode on worktree `wf-sched-aa-002` at `2a03a6851`
+(`v3.6.17-14-g2a03a6851`), under auto gate (runner run 1796534707392): Q0 (b), S0, S1 and S3.
+Written 2026-12-06, before it was opened. Written by CLA in workflow
 mode on worktree `wf-sched-aa-001` at `1597e66a7`
 (`v3.6.16-12-g1597e66a7`), documents only, at SCHED-AA-001's close
 (SCHED-AA-001-S5, runner run 1796531398689). **No operator's word asked for
 it**: SCHED-AA-001-Q8 (b) names it, and that mark is CLA's proposal,
 adopted under auto gate (runner run 1796522413123), so this order is
 CLA's and opening it is the operator's (Q0). **Nothing was built, run or
-measured for it.** Inside this file `S0`, `R1`, `Q1` are `SCHED-AA-002-S0`,
+measured for it when it was written.** Inside this file `S0`, `R1`, `Q1` are `SCHED-AA-002-S0`,
 `-R1`, `-Q1`.
 
 **Follows SCHED-AA-001**
@@ -113,6 +115,7 @@ SCHED-AA-001-S4's edits is unverified; S0 checks it.
 | **B** | covered cores only | nothing |
 | **B+ask** | covered cores only | after a pass the writer reads the stream's flushed point and, where it is above the mark it just published, takes it as its next target without waiting to be asked |
 | **A+ask** | today's | the same self-ask |
+| **B+flushask** | covered cores only | after a pass the writer takes a tried flush of the instance's ring (`TryFlush`, busy answered rather than waited on) and takes the new flushed point as its next target without waiting to be asked. Added at S0 (results file §1): the flush half of M1, which `B+ask` cannot restore. CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | **B+pin** | covered cores only | the writer's thread on one CPU that S0 names with its core type, on which no reactor, driver, collector or sidecar runs (`sched_setaffinity`, the process's own right). The host is hybrid: a spare CPU may be an E-core, which changes the writer's speed as well as its placement, and the results file says which it was |
 | **B+shallow** | covered cores only | C2_ACPI and C3_ACPI held off on the server's CPUs for the arm (`cpuidle/state*/disable`, the host's, privileged) |
 | **B+eevdf** | covered cores only | the kernel's default CPU scheduler in place of `scx_bpfland` for the rep (the host's, privileged, host-wide) |
@@ -135,7 +138,7 @@ and S0 says so before S1 runs.
 | | hypothesis | reading | refuted by |
 |---|---|---|---|
 | H1 | The loss repeats at the head: under arm B the driver's throughput is below arm A's, outside the spread | A against B in windows inside two gated reps, S2's statistic | `d` inside a spread that resolves (R8) in both reps (the finding is then not there at the head: the order ends at S0 and KG-527 is restated) |
-| H2 | M1: `B+ask` restores the writer's cycle - device syncs a second and the throughput are inside the spread against A and above B | `B+ask` against B and against A, in windows of one rep (S1's row says whether as pairs or as three arms a block) | `B+ask` against B inside a spread that resolves (R8). It refutes M1's request half only; the flush half stays open unless S0 adds the arm that restores it |
+| H2 | M1: `B+flushask` (S0's replacement for `B+ask`, CLA's proposal, adopted under auto gate (runner run 1796534707392)) restores the writer's cycle - device syncs a second and the throughput are inside the spread against A and above B | `B+flushask` against B and against A, in windows of one rep (S1's row says whether as pairs or as three arms a block) | `B+flushask` against B inside a spread that resolves (R8). It refutes M1 as one arm restores it, the flush and the ask together |
 | H3 | If H2 holds, a self-asking writer is a lever of its own: `A+ask` moves the throughput or a transaction type's p50 or p99 outside the spread, as a gain | A against `A+ask` | every one of them inside the spread (today's kicks already pump enough; nothing is proposed) |
 | H4 | M2: with C2_ACPI and C3_ACPI held off, arm B's loss against arm A is gone | A and B, both under the shallow setting, the reactor CPUs' `cpuidle` counters as a per-window delta | B still below A outside the spread under it. It holds only where B against A is inside a spread that resolves (R8) and above S0's `d` of B against A by more than that spread's half-width |
 | H5 | M3: with the writer's thread on a CPU of its own, or under the kernel's default scheduler, arm B's loss is gone | A and B under each; the writer's CPU's idle states read apart (a pinned writer's CPU sleeps a sync's length, which bears on M2 as well, so `B+pin` alone does not tell M2 from M3) | B still below A outside the spread under both. It holds only where B against A is inside a spread that resolves (R8) and above S0's `d` of B against A by more than that spread's half-width |
@@ -184,13 +187,13 @@ and S0 says so before S1 runs.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through S1 and S3, the arms that need no privilege; (c) the whole order | (b): S2's two arms need the operator's launcher, and S1 may settle the cause without them | open |
-| Q1 | The method and the cell | (a) `DEV-GATED`, C02 at eight cores with `KDS-0019`'s settings, as S2 and S3; (b) `DEV-FIXED` at a level beside it; (c) the operator's | (a): the finding is a `DEV-GATED` figure and is compared with nothing else. (b) would say whether the loss follows the sync's length, and needs the fixed device's rig | open |
-| Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | open |
-| Q3 | Whether `A+ask` is run (H3) | (a) yes, where H2 holds; (b) no | (a): one more arm of the same binary, and it is the reading that says whether the finding is a lever | open |
-| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | open |
-| Q5 | Whether S3 belongs here or is an order of its own | (a) here; (b) its own | (a): it is what SCHED-AA-001's close left, on the same cell and method, one stage long | open |
-| Q6 | How S3 forms H7's spread inside its stage | (a) the operator lifts S3's budget to two gated reps an arm, the client's percentiles by arm; (b) a spike over the head that reads the key from a flag file each core polls, both arms in windows of one rep as S2's and S3's were, the server's histogram extended to the five types; (c) one rep an arm: a direction, no bar, and the setting stays off | (b): the one form that yields a spread in 25 minutes. Its cost: what is measured is the build plus the switch, not the build as it boots, and the percentiles are the server's (S3's limits). (a) is the reading Q4's words ask for and is the operator's to allow | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through S1 and S3, the arms that need no privilege; (c) the whole order | (b): S2's two arms need the operator's launcher, and S1 may settle the cause without them | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796534707392): S0, S1 and S3 are opened; S2 is not, short of Q2's condition and the operator's launcher |
+| Q1 | The method and the cell | (a) `DEV-GATED`, C02 at eight cores with `KDS-0019`'s settings, as S2 and S3; (b) `DEV-FIXED` at a level beside it; (c) the operator's | (a): the finding is a `DEV-GATED` figure and is compared with nothing else. (b) would say whether the loss follows the sync's length, and needs the fixed device's rig | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
+| Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | **(a) only where S1 refutes H2, else (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392). Under (a) the arms still wait for a launcher the operator approves (R4); auto gate grants no privilege |
+| Q3 | Whether `A+ask` is run (H3) | (a) yes, where H2 holds; (b) no | (a): one more arm of the same binary, and it is the reading that says whether the finding is a lever | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
+| Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4 |
+| Q5 | Whether S3 belongs here or is an order of its own | (a) here; (b) its own | (a): it is what SCHED-AA-001's close left, on the same cell and method, one stage long | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
+| Q6 | How S3 forms H7's spread inside its stage | (a) the operator lifts S3's budget to two gated reps an arm, the client's percentiles by arm; (b) a spike over the head that reads the key from a flag file each core polls, both arms in windows of one rep as S2's and S3's were, the server's histogram extended to the five types; (c) one rep an arm: a direction, no bar, and the setting stays off | (b): the one form that yields a spread in 25 minutes. Its cost: what is measured is the build plus the switch, not the build as it boots, and the percentiles are the server's (S3's limits). (a) is the reading Q4's words ask for and is the operator's to allow | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 
 ## 6. Stages
 
@@ -201,7 +204,7 @@ rule 6).
 | stage | what | gate |
 |---|---|---|
 | **S0** | On paper: what moves the writer's request and when the writer finds work at a pass's end; why a parked commit whose core asked could need a second ask; which half of M1 an arm must restore; H6's counter. Then the spike at the head and **H1 and H6**: A against B in two gated reps of S2's design, six blocks a rep or more (R8). Ends the order where H1 is refuted | documents and a results file; review |
-| **S1** | The pump: `B+ask` against B and against A, then `A+ask` against A under Q3, each pair at the blocks R8 needs (three arms in one block only if S0's spread says it resolves): **H2, H3**; `B+pin` if the budget holds it | results file; review |
+| **S1** | The pump: `B+flushask` against B and against A (`B+ask` only if the budget holds it after them; CLA's proposal, adopted under auto gate (runner run 1796534707392), at S0), then `A+ask` against A under Q3, each pair at the blocks R8 needs (three arms in one block only if S0's spread says it resolves): **H2, H3**; `B+pin` if the budget holds it | results file; review |
 | **S2** | The host's arms under Q2: `B+shallow`, `B+eevdf`, `B+pin` where S1 left it: **H4, H5** | results file; review; the operator's launcher |
 | **S3** | `call_yields_to_durable_commit`, off against on at the head in the form Q6 marks, every transaction type by arm, its turns a second (`contention_call_commit_yields`), the length a call holds its rows: **H7**. Independent of S0 to S2 and may run first | results file; review |
 | **S4** | The close: which mechanism, KG-527 and KG-526 restated or struck, the lever's order if a reading names one, Q4 | the close's suite (documents only: the suite stands on the last build input's run) |
@@ -221,7 +224,7 @@ rule 6).
 
 ## 8. What must be met first, and what waits for it
 
-- The operator opens the order (Q0) and names the method (Q1).
+- The operator opens the order (Q0) and names the method (Q1). Met for this run by the Q0 and Q1 marks, CLA's proposal, adopted under auto gate (runner run 1796534707392); whether that stands as the operator's opening is the operator's.
 - S2 waits for a launcher the operator approves (Q2, R4).
 - S3's rig was written at SCHED-AA-001-S4 and never run; it is outside
   the tree (`~/bench-runs/sched-aa-001/bin/` on the ukjin host:
@@ -239,3 +242,56 @@ rule 6).
   files and its Stage log. Re-read at `1597e66a7` by CLA:
   `src/wal/writer.cpp:99-175`, `:184-196`; `src/wal/manager.cpp:271-299`,
   `:754`, `:787-808`. It stands written and waits for the operator's Q0.
+
+### S0 - landed 2026-12-06
+
+- [measured] SCHED-AA-002-S0 on `wf-sched-aa-002` at `2a03a6851`
+  (`v3.6.17-14-g2a03a6851`), `DEV-GATED`, C02 with `KDS-0019`'s settings,
+  SCHED-AA-001-S2's window design. Both apply scripts applied unchanged
+  at the head. Results:
+  `bench/v3.6.17/results-sched-aa-002-s0-v3.6.17-14-g2a03a6851.md`;
+  raw output and rig: `bench/v3.6.17/archive/sched-aa-002-s0/`. The
+  stage's builds and reps took 24.3 of its 25 minutes, with no lock wait.
+- [experiment] On paper (results §1): only a reactor's ask moves the
+  writer's request. Each drain ask flushes the instance's whole ring, and
+  a core with a parked commit asks again on every iteration it runs, so a
+  kick for nothing pumps other cores' staged bytes to the writer. Bytes
+  flushed and never asked for come only from a roll, a seal or a ring-full
+  drain. `B+ask` should restore little, and the flush half is the
+  candidate. `B+flushask` (§2) replaces `B+ask` in S1 (H2, S1's row), CLA's
+  proposal, adopted under auto gate (runner run 1796534707392).
+- [measured] H1 is not resolved. Driver throughput, arm B against arm A:
+  rep1 `d` +2.98 % inside ±4.03 % (6 blocks; the harness's guard
+  discarded the rep for 430 MiB of foreign writes, and it is read as a
+  diagnostic); rep2 `d` -4.01 % inside ±7.10 % (5 blocks, cut to fit the
+  budget). Neither band is at or under R8's 3.6 %, so the order does not
+  end at S0. SCHED-AA-001-S2's 0-of-9 blocks up did not repeat: 6 of 11
+  blocks are up.
+- [measured] The writer's gap between two device syncs is longer under
+  arm B in all 11 blocks: +15.0 % (±7.66 %) and +16.3 % (±9.25 %), outside
+  both times (S2: +17 % and +21 %). In rep2 a device sync is also longer
+  (+15.5 %) and syncs a second fall (-13.6 %), both outside; in rep1
+  neither is outside.
+- [verified] H6 ("No kick is lost under arm B") holds. The counter found
+  0 lost kicks in each arm of each rep, over 2,917 and 1,221 timeout-ended
+  durable resumes under B. rep2's counter was corrected after the review:
+  a round that read the slot before the wait registered is not a loss.
+  The waits that no recorded writer round covered (`no_round`: 540 and 387
+  under B, 365 and 171 under A) fall outside H6's test, and why they found
+  none is open for S1's spike.
+- [hypothesis] S1's designs cannot resolve 4 % in its budget. Estimate:
+  8 to 19 blocks a rep are needed (confidence: low). S1 reads the writer's
+  cycle first and states the throughput's spread beside it.
+- Reviews (`critics-developer`): one pass over H6's counter code, during
+  rep1. Its findings 1 and 3 were fixed for rep2; findings 2 and 4 were
+  not, and both are stated in results §5. One pass over the documents: 8
+  errors fixed by the reviewer and 4 overreaches cut by CLA.
+  - The wrong flush-without-ask list was fixed.
+  - The `no_round` explanation was reduced to `[assumed]`.
+  - The block-count estimate was widened.
+  - The budget's wall time was stated.
+- Suite: no build input moved since `ec120358e`, whose suite read 0 failed
+  of 6,019 (SCHED-AA-001-S4). This stage changes `bench/` and
+  `instructions/` only, so the suite was not run again.
+- Aspects: no engine code, on-disk format, recovery path or cross-core
+  rule was touched, so those aspects do not apply.

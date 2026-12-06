@@ -1,0 +1,5 @@
+[2026-12-06 05:30:02 UTC] rep1: lock acquired
+[2026-12-06 05:30:02 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 05:32:44 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 60 s + 480 s, windows of 20 s
+[2026-12-06 05:42:28 UTC] rep1: harness exit 1
+[2026-12-06 05:42:28 UTC] rep1: RUN FAILED
