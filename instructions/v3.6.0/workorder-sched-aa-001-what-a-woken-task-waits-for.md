@@ -9,7 +9,15 @@ refuted, so P1, P1h and P2 are dropped; H5 holds, so P5 stays**; a resumed
 task has nothing fresh before it in its round; the largest part found is
 a busy destination's kick-to-resume, 245.38 and 288.04 µs on the mean).
 **S1 landed void** (runner run 1796522098207: no candidate left, nothing
-built, run or measured; H2 and H3 are not read). Written by CLA in a claude.ai
+built, run or measured; H2 and H3 are not read). **S2 landed** (runner run
+1796522413123; Q7 (b) and Q8 (b) marked as CLA's proposals under auto
+gate): **P5's bar is refuted**. Under P5's rule the wakes for nothing go
+(724.4 to 0.59 a second), `w5_resume` does not move, and the throughput
+falls in two `DEV-GATED` reps of alternating windows (`d` -5.28 %,
+outside rep1's spread; -4.97 %, inside rep2's; 0 of 9 blocks up over
+both), the writer's sync cycle being 7 to 9 % longer; why is not read.
+The spike is not landed and CLA's proposal for Q4 is that P5 is not
+built. Written by CLA in a claude.ai
 session on `sched-wake-order`, a branch of the session's clone and no
 worktree, from `1cd7b5dac` (`origin/dev`, `v3.6.13-14-g1cd7b5dac`),
 documents only, on the operator's words of 2026-12-05, given in Korean and
@@ -228,9 +236,11 @@ today's behaviour (R2).
 | Q1 | `sched.md` §7, "There is no busy-poll mode": may a bounded spin before the block exist behind a setting | (a) yes, default 0 (today); (b) only the holder-scoped form P1h; (c) no: P1 is not spiked | (a) for the spike; the form that lands is S1's figures'. **At S0's end: (c)**, H1 being refuted (`sched-aa-001-s0-census.md` §7) | **(c)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; `sched.md` §7's sentence stands |
 | Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: TXN-AB-001 is written and not opened; nothing lands against `sched.md` §4 without the operator's own mark (R6). S0 read P3 as having nothing to pass at C02 (`sched-aa-001-s0-census.md` §7) |
 | Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: Q2 is (a), and S0 found a busy destination's kick-to-resume the largest part read (245.38 and 288.04 µs on the mean, an estimated 210 to 260 µs of it before the task's round begins); nothing lands against `template.md` without the operator's own mark (R6) |
-| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now | open |
+| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now. **At S2's end, for P5 alone: not built** (its spike lowers the throughput: `d` -5.28 %, outside rep1's spread, and -4.97 %, inside rep2's, 0 of 9 blocks up over both; `results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2); P4's part of the proposal is S3's | open |
 | Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: the fixed device's rig needs a privileged command the runner's session refuses, so no `DEV-FIXED` arm can run in it |
 | Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06 |
+| Q7 | How S2's A/A spread is formed inside the stage's 25 minutes (R1's bar needs one; four gated reps of two arms at S0's length are 48 minutes) | (a) reps of one arm each, as many as fit: one an arm, no spread; (b) both arms in one binary, alternating in 20 s windows inside a gated rep (`ABBA` then `BAAB`), the spread being the statistic under every within-block relabelling of the windows; (c) the operator lifts the budget | (b): the one design that yields a spread in the budget. Its cost: no client-side percentile by arm, a p99 a 20 s window resolved poorly, and a spread that is not one between reps | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; the design, its statistic and its limits: the S2 results file's §1 and §9 |
+| Q8 | Where the cause of P5's throughput loss is read (S2 left three candidates, the drain's pump, the idle state's depth and the CPU scheduler's wake path, unseparated: the S2 results file's §5) | (a) the separating arms inside S3; (b) a follow-up order (`SCHED-AA-002`) written at this order's close, opened by the operator; (c) not read | (b): S3 is P4's and has 25 minutes; two of the separating arms need the host's settings (cpuidle, the CPU scheduler), which §6 leaves to HOST-AA-001; and the finding (today's kicks for nothing carry about 5 % of C02's throughput by a mechanism not read) is a lever of its own, not P5's | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; S5 writes the order and a `known-gaps.md` entry for the finding, and this run opens neither |
 
 ## 5. Stages
 
@@ -242,10 +252,10 @@ before the operator's merge.
 |---|---|---|
 | **S0** | The census, on paper: every site that kicks a core and what it publishes first; every wait a kick ends; `[record]`'s citations re-read; R3's argument for P5's slot. Then the readings by a spike: H1's kick-to-poll latency by cause, H5's futile kicks, a resumed task's place in its round, the idle blocks by what ended them. P1, P2 and P5 dropped here where H1 or H5 is refuted | documents and a results file; review; **stops for Q1 to Q3** |
 | **S1** | P1 (and P1h under Q1 (b)) and P2 as spikes: H2, H3. **Void**: its three candidates were dropped at S0 (§8) | results file; review |
-| **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput | results file; review |
+| **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput. **Landed: the bar is refuted** (the throughput falls); both arms in one binary, in alternating windows (Q7 (b)) | results file; review |
 | **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on | results file; review; **stops for Q4** |
 | **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases | review; full suite; simulator corpus |
-| **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them), what is built and switched off | the close's suite |
+| **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them; S2's finding, Q8), the follow-up order Q8 (b) names, what is built and switched off | the close's suite |
 
 ## 6. What SCHED-AA-001 does not do
 
@@ -445,3 +455,143 @@ before the operator's merge.
   measured, and no lock was taken. Overhead not measured; measured at the
   milestone's close.
 - [opened] Next: S2, P5's spike, as S0's entry states it.
+
+### S2 landed 2026-12-06
+
+- [opened] Taken up on `wf-sched-aa-001` at `f0e785e96`
+  (`v3.6.16-8-gf0e785e96`) by a new session, from the handoff of runner run
+  1796522098207; workflow mode, auto gate, runner run 1796522413123. Two
+  marks adopted at this stage, each CLA's proposal under auto gate: **Q7
+  (b)** (both arms in one binary, in alternating windows) and **Q8 (b)**
+  (the cause of what S2 found is a follow-up order's, written at the
+  close). Q4 stays open; CLA's proposal for P5's part of it is stated.
+- [poc] P5's spike, on top of S0's counter spike and on a `git archive`
+  copy of `f0e785e96` (10 edits in 3 files and one header,
+  `bench/v3.6.16/archive/sched-aa-001-s2/rig/apply_p5.py`,
+  `sched_aa_p5.hpp`; not landed, the worktree's engine code untouched): a
+  round kicks a core whose lowest waited LSN is under the higher of the
+  writer's and the stream's durable marks, both read after the round's
+  fence (the census's §4, item 7), and every slot after a failed sync. One
+  binary carries both rules; the rule a round runs is the presence of a
+  flag file the writer's thread looks for once every 64 rounds, and the
+  count and the slot are kept under both. Beside it a server-side latency
+  histogram for `CALL oc_no*`, `CALL oc_pay` and an explicit `COMMIT`.
+- [experiment] The design (Q7 (b)): the measured window cut into 20 s
+  windows, blocks of four in the order `ABBA` then `BAAB` (A today's rule,
+  B P5's); a quantity's `d` is the mean over blocks of B less A, in percent
+  of its all-window mean, read against the same statistic under every
+  relabelling that keeps two A and two B a block, the run's linear trend
+  taken out; outside is outside the relabellings' central 95 %. Stated in
+  the rig before rep1 ran.
+- [measured] Two reps under `DEV-GATED` at C02 (`KDS-0019`'s settings,
+  eight cores, 20 sessions), each under `mlock measure` with no wait:
+  rep1 120 s + 480 s, 24 windows, probe 81,726; rep2 60 s + 240 s, 12
+  windows, probe 78,147, with the reactor CPUs' cpuidle counters read at
+  every boundary: `bench/v3.6.16/results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md`.
+  Both guards clean, both consistency checks pass, 0 failed transactions.
+- [refuted] **P5's bar (R1).** The throughput under P5's rule is 2,580
+  against 2,720 tps in rep1 (`d` -5.28 %, outside the spread of ±3.60 %, 0
+  of 6 blocks up) and 2,675 against 2,812 tps in rep2 (`d` -4.97 %, 0 of 3
+  blocks up, inside that rep's -5.31 % to +5.22 %). NewOrder's p50 is 1.79
+  against 1.89 ms in rep1 (outside: a gain by R1's letter) and 1.74
+  against 1.77 ms in rep2 (inside); no p99 leaves its spread, and a p99 a
+  20 s window is resolved to ±7 to ±21 % only. A gain that carries a
+  regression is a regression (`bench/README.md`). **The spike is not
+  landed, and CLA's proposal for Q4 is that P5 is not built.**
+- [verified] P5's rule does what it was written for, and H5's count
+  repeats: the writer's kicks fall from 4,350 to 2,770 a second and the
+  wakes that resumed and ran nothing from 724.4 to 0.59 a second (rep1);
+  under today's rule 32.2 % (rep1) and 33.3 % (rep2) of the writer's kicks
+  reach a core whose lowest wait the mark does not cover (S0: 32.3 %).
+- [measured] The roll-published case of the census's §4 item 7, counted: a
+  core covered by the stream's mark alone was met twice in arm A's 684,128
+  rounds, where the count decides, and never in arm B's 634,704.
+- [measured] What does not move: `w5_resume` (119.0 against 116.8 µs,
+  107.9 against 107.8 µs, inside both times); server CPU a statement
+  (874.3 against 868.5 µs, 759.4 against 763.6 µs, inside both times). The
+  one CPU saving outside the spread is the writer's own thread, 1.44 % to
+  1.28 % of a core.
+- [measured] Where the throughput goes: the writer's cycle, 7.4 % and
+  8.9 % longer under P5 (530.2 to 569.3 µs and 516.5 to 562.6 µs a device
+  sync). A device sync takes 466.0 to 492.1 µs and 462.0 to 494.9 µs from
+  call to return, and the gap between two syncs is 65.9 to 78.1 µs and
+  55.6 to 68.9 µs. The five commit spans together rise 295 and 293 µs a
+  parked commit, in `w3_sync_wait` and `w4_sync` together (298 and
+  293 µs).
+- [hypothesis] Why the kicks for nothing shorten the writer's cycle is not
+  read. Three candidates, each `[assumed]`, none separated: (1) a reactor
+  woken for nothing takes a drain pass that flushes and asks the writer
+  again (drain passes with a commit pending: `d` -6.8 % and -7.7 % under
+  P5); (2) the idle state the server's CPUs reach, the writer's thread
+  being unpinned among them (rep2: the C2_ACPI share of idle entries
+  8.21 % against 8.65 %, time in C2 35.0 % against 37.0 %, each 3 of 3
+  blocks up and inside its spread); (3) the CPU scheduler's wake path
+  under `scx_bpfland` (a sleeping reactor's wake from a lock release is
+  0.50 and 0.39 µs slower, outside the spread in both reps, while every
+  idle state's share is inside). The arms that would separate them are
+  designed in the results file's §5 and were not run (Q8 (b)).
+- [measured] Bears on R3 and H6: under P5, 5.90 against 3.00 (rep1) and
+  6.66 against 2.20 (rep2) durable resumes a second follow a block the
+  1 ms timeout ended, 0.24 % and 0.26 % of P5's parked commits. Whether
+  any was owed a kick is not read; the spike has no counter that says.
+  A build of P5 would owe R3 that counter. None is proposed.
+- [measured] For S3: a busy destination's durable kick-to-resume reads
+  259.1 and 247.9 µs under P5 against 297.2 and 279.3 µs under today's
+  rule (S0: 288.04 µs). Estimate: the 38 and 31 µs are a later pass's
+  resume claiming a for-nothing kick's stamp, the bias S0's limits named
+  (basis: arm B leaves no such stamp; confidence: medium; the same figures
+  admit a busy turn that ends sooner under P5). S3 reads the busy figure
+  against arm B's.
+- [measured] H3's premise, unread at S1's void, is read: 8.21 % of the
+  reactor CPUs' idle entries are C2_ACPI's in arm A, above H3's refuter of
+  a twentieth; P2 stays dropped on H1's wake latency.
+- [verified] Gates. Review: `critics-developer` (the agent type), report
+  only, on the stage's uncommitted diff at `f0e785e96`, 02:51 UTC:
+  every table row regenerated from the raw derivations and equal; the
+  statistic as the rig computes it equal to the results file's §1; **the
+  spike's rule read against the census's §4 and the engine's
+  `IsDurable`, and no rig bug found that would explain the loss** (the
+  slot's strictness, the fences' order, the failed-sync flag, the mode
+  poll, arm B's kicks equal to its covered cores in both reps).
+  **Verdict FAIL, on text: twelve findings, every one applied.** Wrong:
+  the cycle's rise in rep2 (9.3 % written, 8.9 % read; 562.7 for
+  562.6 µs) and a split that did not sum; "every block of both reps" said
+  of the throughput's four rows (true of the driver's, 8 of 9 for the
+  server's three); 2.3 cores a round given as the drains' source (0.74
+  and 0.79 cores are kicked for nothing); a boundary read's 9 and 12 ms
+  (7.3 and 8.7 on the mean, 9.5 and 11.8 at most). Overclaimed or
+  unqualified: the roll-published case as "decided" (both were arm A's);
+  the headline silent on rep1's two p50s outside the spread; the "2 in
+  512" sign test not marked as read after the runs; a spread printed by
+  its upper edge alone (rep2's are uneven: -5.31 % to +5.22 %); `d` set
+  beside an A-to-B pair as if B over A; the busy destination's 38 and
+  31 µs stated as fact; the span rise put in `w3_sync_wait` alone.
+  **Missing: a third candidate cause, the CPU scheduler's wake path**,
+  added. Also applied: the uncounted wall time named in the Stamp;
+  `version.txt`'s commit explained; two notes of two facts split.
+  Rejected: cutting this entry to a pointer at the results file (the
+  entry is what the next session and the close read, as S0's is);
+  dropping §4's bullet on the drain (it is the reading §5's first
+  candidate cites); dropping `collect.json.gz` and the smoke's files
+  from the archive (S0's archive, as landed, keeps the same). **The gate was
+  run again on the applied text, by the same reviewer: PASS**, with four
+  nits, all applied (298 for 297 µs; the writer's saving 0.17 % both
+  times; uneven spreads not rep2's alone; two more percentages labelled
+  `d`).
+  Suite: not executed at this stage. It ran green on the unmodified tree
+  at `694c0c395` (0 failed of 6,011, S0's entry), and no build input has
+  changed since: S0's, S1's and this stage's diffs touch `bench/` and
+  `instructions/` only (`git diff --stat 694c0c395`). The spike's tree ran
+  no suite and is not landed. Aspects that do not apply, named: no engine
+  code lands, so no invariant, recovery or concurrency aspect of the tree
+  moves; no on-disk format; no spec sentence. 20.8 of the stage's 25
+  minutes used (the spike's build 38 s, a smoke 77 s, rep1 with its gate
+  718 s, rep2 with its gate 414 s; no lock wait); 43.1 of the milestone's
+  80. Cut: no rep of one arm alone, so no client-side percentile by arm;
+  rep2 at half length; no arm separating the three candidates; cpuidle
+  read in rep2 only; no `DEV-FIXED` arm. Overhead not measured; measured
+  at the milestone's close.
+- [opened] Next: S3, P4's spike under Q2 (a) and Q3 (a), reading the busy
+  destination's kick-to-resume against arm B's figure, and the proposal
+  Q4 is asked on (for P5: not built). S5 then writes Q8 (b)'s follow-up
+  order and the `known-gaps.md` entry.

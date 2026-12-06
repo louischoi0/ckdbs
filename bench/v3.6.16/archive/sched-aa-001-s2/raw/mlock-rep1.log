@@ -1,0 +1,6 @@
+[2026-12-06 02:09:52 UTC] rep1: lock acquired
+[2026-12-06 02:09:52 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 02:11:28 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 120 s + 480 s, windows of 20 s
+[2026-12-06 02:21:50 UTC] rep1: harness exit 0
+[2026-12-06 02:21:50 UTC] rep1: sidecar: {"windows": 24, "arms": "ABBABAABABBABAABABBABAAB", "pid": 3886511, "set_ash": "", "end_rows": {"run_queue_waits": 54, "commit_wait_spans": 148, "wait_stats": 198, "meta": 2041, "ash": 90575, "lock_waits": 32768}, "read_s_max": 0.01}
+[2026-12-06 02:21:50 UTC] rep1: RUN DONE

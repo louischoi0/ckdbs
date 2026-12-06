@@ -1,0 +1,826 @@
+{
+ "window_s": 5,
+ "windows": 8,
+ "arms": "ABBABAAB",
+ "clk_tck": 100,
+ "binary": "/home/ukjin/bench-runs/sched-aa-001/s2/bin/kds_server-p5",
+ "boundaries": [
+  {
+   "i": 0,
+   "wall_before": 1796522926.0500546,
+   "mono_before": 474847.874856025,
+   "views": {
+    "run_queue_waits": {
+     "rc": 0,
+     "rows": 54,
+     "wall": 1796522926.0500565,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522926.0511036,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522926.052041,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1700,
+     "wall": 1796522926.0534992,
+     "s": 0.004,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      348
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      24
+     ],
+     "3882346": [
+      "kds_server-p5",
+      4
+     ],
+     "3882347": [
+      "kds_server-p5",
+      12
+     ],
+     "3882348": [
+      "kds_server-p5",
+      338
+     ],
+     "3882349": [
+      "kds_server-p5",
+      321
+     ],
+     "3882350": [
+      "kds_server-p5",
+      309
+     ],
+     "3882351": [
+      "kds_server-p5",
+      331
+     ],
+     "3882352": [
+      "kds_server-p5",
+      324
+     ],
+     "3882353": [
+      "kds_server-p5",
+      363
+     ],
+     "3882354": [
+      "kds_server-p5",
+      334
+     ],
+     "3882382": [
+      "kds_server-p5",
+      3
+     ]
+    },
+    "total": 2711
+   },
+   "cpu_wall": 1796522926.053499,
+   "meta_wall": 1796522926.0534992,
+   "arm_set": "A",
+   "wall_after": 1796522926.0572357,
+   "mono_after": 474847.882037535
+  },
+  {
+   "i": 1,
+   "wall_before": 1796522930.886423,
+   "mono_before": 474852.711225252,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522930.8864286,
+     "s": 0.002,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522930.888244,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1737,
+     "wall": 1796522930.8896217,
+     "s": 0.004,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      450
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      31
+     ],
+     "3882346": [
+      "kds_server-p5",
+      5
+     ],
+     "3882347": [
+      "kds_server-p5",
+      15
+     ],
+     "3882348": [
+      "kds_server-p5",
+      433
+     ],
+     "3882349": [
+      "kds_server-p5",
+      402
+     ],
+     "3882350": [
+      "kds_server-p5",
+      401
+     ],
+     "3882351": [
+      "kds_server-p5",
+      420
+     ],
+     "3882352": [
+      "kds_server-p5",
+      417
+     ],
+     "3882353": [
+      "kds_server-p5",
+      456
+     ],
+     "3882354": [
+      "kds_server-p5",
+      425
+     ],
+     "3882382": [
+      "kds_server-p5",
+      4
+     ]
+    },
+    "total": 3459
+   },
+   "cpu_wall": 1796522930.8896215,
+   "meta_wall": 1796522930.8896217,
+   "arm_set": "B",
+   "wall_after": 1796522930.8935118,
+   "mono_after": 474852.718313139
+  },
+  {
+   "i": 2,
+   "wall_before": 1796522935.8864214,
+   "mono_before": 474857.711223147,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522935.8864253,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522935.8876681,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1773,
+     "wall": 1796522935.8888402,
+     "s": 0.004,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      633
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      41
+     ],
+     "3882346": [
+      "kds_server-p5",
+      7
+     ],
+     "3882347": [
+      "kds_server-p5",
+      20
+     ],
+     "3882348": [
+      "kds_server-p5",
+      604
+     ],
+     "3882349": [
+      "kds_server-p5",
+      588
+     ],
+     "3882350": [
+      "kds_server-p5",
+      577
+     ],
+     "3882351": [
+      "kds_server-p5",
+      571
+     ],
+     "3882352": [
+      "kds_server-p5",
+      589
+     ],
+     "3882353": [
+      "kds_server-p5",
+      637
+     ],
+     "3882354": [
+      "kds_server-p5",
+      599
+     ],
+     "3882382": [
+      "kds_server-p5",
+      6
+     ]
+    },
+    "total": 4872
+   },
+   "cpu_wall": 1796522935.88884,
+   "meta_wall": 1796522935.8888402,
+   "arm_set": "B",
+   "wall_after": 1796522935.892464,
+   "mono_after": 474857.717265319
+  },
+  {
+   "i": 3,
+   "wall_before": 1796522940.886363,
+   "mono_before": 474862.711164758,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522940.886367,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522940.887757,
+     "s": 0.003,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1787,
+     "wall": 1796522940.8906775,
+     "s": 0.004,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      739
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      49
+     ],
+     "3882346": [
+      "kds_server-p5",
+      9
+     ],
+     "3882347": [
+      "kds_server-p5",
+      24
+     ],
+     "3882348": [
+      "kds_server-p5",
+      700
+     ],
+     "3882349": [
+      "kds_server-p5",
+      700
+     ],
+     "3882350": [
+      "kds_server-p5",
+      679
+     ],
+     "3882351": [
+      "kds_server-p5",
+      682
+     ],
+     "3882352": [
+      "kds_server-p5",
+      688
+     ],
+     "3882353": [
+      "kds_server-p5",
+      741
+     ],
+     "3882354": [
+      "kds_server-p5",
+      717
+     ],
+     "3882382": [
+      "kds_server-p5",
+      7
+     ]
+    },
+    "total": 5735
+   },
+   "cpu_wall": 1796522940.8906772,
+   "meta_wall": 1796522940.8906775,
+   "arm_set": "A",
+   "wall_after": 1796522940.8944633,
+   "mono_after": 474862.719264712
+  },
+  {
+   "i": 4,
+   "wall_before": 1796522945.8863196,
+   "mono_before": 474867.711121312,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522945.8863237,
+     "s": 0.002,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522945.8880033,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1809,
+     "wall": 1796522945.8890555,
+     "s": 0.003,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      864
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      57
+     ],
+     "3882346": [
+      "kds_server-p5",
+      11
+     ],
+     "3882347": [
+      "kds_server-p5",
+      27
+     ],
+     "3882348": [
+      "kds_server-p5",
+      846
+     ],
+     "3882349": [
+      "kds_server-p5",
+      834
+     ],
+     "3882350": [
+      "kds_server-p5",
+      816
+     ],
+     "3882351": [
+      "kds_server-p5",
+      818
+     ],
+     "3882352": [
+      "kds_server-p5",
+      816
+     ],
+     "3882353": [
+      "kds_server-p5",
+      883
+     ],
+     "3882354": [
+      "kds_server-p5",
+      857
+     ],
+     "3882382": [
+      "kds_server-p5",
+      9
+     ]
+    },
+    "total": 6838
+   },
+   "cpu_wall": 1796522945.8890553,
+   "meta_wall": 1796522945.8890555,
+   "arm_set": "B",
+   "wall_after": 1796522945.8921766,
+   "mono_after": 474867.716977966
+  },
+  {
+   "i": 5,
+   "wall_before": 1796522950.8863888,
+   "mono_before": 474872.711190708,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522950.886393,
+     "s": 0.002,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522950.8883865,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1820,
+     "wall": 1796522950.8895054,
+     "s": 0.003,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      1029
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      69
+     ],
+     "3882346": [
+      "kds_server-p5",
+      13
+     ],
+     "3882347": [
+      "kds_server-p5",
+      32
+     ],
+     "3882348": [
+      "kds_server-p5",
+      1037
+     ],
+     "3882349": [
+      "kds_server-p5",
+      1014
+     ],
+     "3882350": [
+      "kds_server-p5",
+      988
+     ],
+     "3882351": [
+      "kds_server-p5",
+      984
+     ],
+     "3882352": [
+      "kds_server-p5",
+      996
+     ],
+     "3882353": [
+      "kds_server-p5",
+      1072
+     ],
+     "3882354": [
+      "kds_server-p5",
+      1011
+     ],
+     "3882382": [
+      "kds_server-p5",
+      10
+     ]
+    },
+    "total": 8255
+   },
+   "cpu_wall": 1796522950.8895047,
+   "meta_wall": 1796522950.8895054,
+   "arm_set": "A",
+   "wall_after": 1796522950.8929083,
+   "mono_after": 474872.717709618
+  },
+  {
+   "i": 6,
+   "wall_before": 1796522955.8864338,
+   "mono_before": 474877.711235991,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522955.8864393,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522955.887591,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1832,
+     "wall": 1796522955.8888986,
+     "s": 0.003,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      1124
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      75
+     ],
+     "3882346": [
+      "kds_server-p5",
+      14
+     ],
+     "3882347": [
+      "kds_server-p5",
+      36
+     ],
+     "3882348": [
+      "kds_server-p5",
+      1137
+     ],
+     "3882349": [
+      "kds_server-p5",
+      1104
+     ],
+     "3882350": [
+      "kds_server-p5",
+      1079
+     ],
+     "3882351": [
+      "kds_server-p5",
+      1078
+     ],
+     "3882352": [
+      "kds_server-p5",
+      1091
+     ],
+     "3882353": [
+      "kds_server-p5",
+      1161
+     ],
+     "3882354": [
+      "kds_server-p5",
+      1104
+     ],
+     "3882382": [
+      "kds_server-p5",
+      11
+     ]
+    },
+    "total": 9014
+   },
+   "cpu_wall": 1796522955.8888984,
+   "meta_wall": 1796522955.8888986,
+   "arm_set": "A",
+   "wall_after": 1796522955.8920276,
+   "mono_after": 474877.716829073
+  },
+  {
+   "i": 7,
+   "wall_before": 1796522960.8864334,
+   "mono_before": 474882.711235455,
+   "views": {
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522960.886442,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522960.8877404,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1837,
+     "wall": 1796522960.889235,
+     "s": 0.004,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      1255
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      84
+     ],
+     "3882346": [
+      "kds_server-p5",
+      16
+     ],
+     "3882347": [
+      "kds_server-p5",
+      39
+     ],
+     "3882348": [
+      "kds_server-p5",
+      1278
+     ],
+     "3882349": [
+      "kds_server-p5",
+      1251
+     ],
+     "3882350": [
+      "kds_server-p5",
+      1210
+     ],
+     "3882351": [
+      "kds_server-p5",
+      1202
+     ],
+     "3882352": [
+      "kds_server-p5",
+      1225
+     ],
+     "3882353": [
+      "kds_server-p5",
+      1300
+     ],
+     "3882354": [
+      "kds_server-p5",
+      1246
+     ],
+     "3882382": [
+      "kds_server-p5",
+      13
+     ]
+    },
+    "total": 10119
+   },
+   "cpu_wall": 1796522960.8892345,
+   "meta_wall": 1796522960.889235,
+   "arm_set": "B",
+   "wall_after": 1796522960.8929465,
+   "mono_after": 474882.717747782
+  },
+  {
+   "i": 8,
+   "wall_before": 1796522965.8831232,
+   "mono_before": 474887.707924964,
+   "views": {
+    "run_queue_waits": {
+     "rc": 0,
+     "rows": 54,
+     "wall": 1796522965.8831255,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "commit_wait_spans": {
+     "rc": 0,
+     "rows": 148,
+     "wall": 1796522965.884594,
+     "s": 0.002,
+     "stderr": ""
+    },
+    "wait_stats": {
+     "rc": 0,
+     "rows": 198,
+     "wall": 1796522965.8861015,
+     "s": 0.001,
+     "stderr": ""
+    },
+    "meta": {
+     "rc": 0,
+     "rows": 1851,
+     "wall": 1796522965.8873973,
+     "s": 0.003,
+     "stderr": ""
+    },
+    "ash": {
+     "rc": 0,
+     "rows": 6986,
+     "wall": 1796522965.8908627,
+     "s": 0.012,
+     "stderr": ""
+    },
+    "lock_waits": {
+     "rc": 0,
+     "rows": 32768,
+     "wall": 1796522965.9031239,
+     "s": 0.044,
+     "stderr": ""
+    }
+   },
+   "cpu": {
+    "threads": {
+     "3882343": [
+      "kds_server-p5",
+      1377
+     ],
+     "3882345": [
+      "kds-wal-writer",
+      90
+     ],
+     "3882346": [
+      "kds_server-p5",
+      18
+     ],
+     "3882347": [
+      "kds_server-p5",
+      44
+     ],
+     "3882348": [
+      "kds_server-p5",
+      1434
+     ],
+     "3882349": [
+      "kds_server-p5",
+      1412
+     ],
+     "3882350": [
+      "kds_server-p5",
+      1387
+     ],
+     "3882351": [
+      "kds_server-p5",
+      1360
+     ],
+     "3882352": [
+      "kds_server-p5",
+      1377
+     ],
+     "3882353": [
+      "kds_server-p5",
+      1450
+     ],
+     "3882354": [
+      "kds_server-p5",
+      1420
+     ],
+     "3882382": [
+      "kds_server-p5",
+      14
+     ]
+    },
+    "total": 11383
+   },
+   "cpu_wall": 1796522965.887397,
+   "meta_wall": 1796522965.8873973,
+   "wall_after": 1796522965.9473245,
+   "mono_after": 474887.772125872
+  }
+ ],
+ "pid": 3882343,
+ "measure_start_mark": {
+  "path": "/home/ukjin/bench-runs/dpa/runs/20261205-210809-smoke/DBC02-KDS-0019/rep1/marks/measure_start",
+  "mtime": 1796522925.8401623,
+  "seen": 1796522925.8862538
+ },
+ "set_ash": {
+  "rc": 0,
+  "out": "",
+  "stderr": ""
+ },
+ "measure_end_mark": {
+  "path": "/home/ukjin/bench-runs/dpa/runs/20261205-210809-smoke/DBC02-KDS-0019/rep1/marks/measure_end",
+  "mtime": 1796522965.8410325,
+  "seen": 1796522965.8831193
+ }
+}
