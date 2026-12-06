@@ -192,7 +192,7 @@ The census carries each statement with its lines; what the stages stand on:
 | Q1 | C1's kinds and its bound | (a) `window`, `frame_table`, `lock_partition`, a time bound set by the setting, default `0`; (b) every kind but the WAL's and the free map's flush; (c) a fixed bound, no setting | (a): the three the census measured, each a section that touches no device; a kind is added with its own reading | **(a), adopted as Q0** |
 | Q2 | C2's shape | (a) first waiter and its compatible followers, place kept on a re-refusal, wake passed on any other exit, barging still admitted; (b) a strict queue: an ask behind a waiter is refused; (c) a grant handed to the waiter | (a): (b) and (c) change "an ask never queues" and AO-R4's re-check; (a) changes only whom a release wakes | **(a), adopted as Q0** |
 | Q3 `[quiet-wrong]` | What the engine does for a queue relation's deleted rows | (a) nothing new: `PURGE` on the operator's schedule, the walk's cost documented; (b) a walk that passes a wholly delete-marked leaf without visiting its slots; (c) deleted rows retired unasked once no reader can see them | S3 reads the premise first; (c) widens K1's exception and is **not adoptable under the go-ahead** (R4) | **withdrawn to TXN-AA-002** (its Q6 (a)), answered there as (a) |
-| Q4 | FS's cell | (a) scenario 5 as written; (b) C02, by the archive's harness | (b), as a proposal to FS's order; FS is not opened here | open until S4 |
+| Q4 | FS's cell | (a) scenario 5 as written; (b) C02, by the archive's harness | (b), as a proposal to FS's order; FS is not opened here | **(b), CLA's proposal, adopted under auto gate (runner run 1796544601730)** at S4 (`txn-aa-001-s4-the-hold.md` §1); FS stays unopened |
 | Q5 | Whether a default moves | after a C02 reading under R3 | the operator's, on the reading | **the operator's own; not adopted** |
 
 ## 6. Stages
@@ -351,3 +351,31 @@ drain fix. [verified] Final tree (default `every`), full suite (Debug,
 3 cells disabled and 2 skipped in their own source, none this change's.
 C02 A/B not executed (R2); overhead not measured; measured at the
 milestone's close.
+
+### S3 withdrawn; S4 landed 2026-12-06 (workflow mode, runner run 1796544601730)
+
+[discarded] S3 lands nothing: withdrawn to TXN-AA-002 (its Q6 (a), the
+status header), no stage line of its own.
+
+[hypothesis] On worktree `wf-txn-aa-001` from `21f6cfdc5`, documents only:
+`txn-aa-001-s4-the-hold.md`, C4 on paper.
+
+- Q4 (b): FS's cell is C02, by the archive's harness - **CLA's proposal,
+  adopted under auto gate (runner run 1796544601730)**; FS is not opened
+  and its order is not edited.
+- The driver's change, written for the archive's owner (§7: the driver is
+  the archive's): Payment's hot row last - customer, history, the
+  customer's read, then `d_ytd`, then `w_ytd` - in every form and engine
+  alike, the history row's names passed in as a parameter (no statement
+  writes them; a carrying `SELECT` without `FOR UPDATE` is refused by
+  GB-R1). The one condition: both orders never run side by side (a
+  deadlock cycle). A second arm: NewOrder's stock `UPDATE`s before the
+  district bump (10 of 23 statements off the district's hold at 10 lines).
+- The arms are read against the default order at C02 by the measurement
+  host; S2's C02 A/B is read with the default order.
+
+Review: the S4 file's citations re-read against the archive at `3f6307c`
+and the tree at `21f6cfdc5` (two line ranges corrected); no
+`critics-developer` review on a documents-only step, as S0. No build input
+changed; no suite applies. C02 A/B not executed (R2); overhead not
+measured; measured at the milestone's close.
