@@ -1,0 +1,18 @@
+[2026-12-06 06:08:10 UTC] progress:1s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:08:09 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:09:10 UTC] progress:61s sidecar_s2.json:absent run-rep1.log:absent | [2026-12-06 06:08:09 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+[2026-12-06 06:10:10 UTC] progress:25s sidecar_s2.json:absent run-rep1.log:6s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:11:10 UTC] progress:85s sidecar_s2.json:absent run-rep1.log:58s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:12:10 UTC] progress:145s sidecar_s2.json:18s run-rep1.log:118s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:13:10 UTC] progress:205s sidecar_s2.json:18s run-rep1.log:178s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:14:10 UTC] progress:265s sidecar_s2.json:18s run-rep1.log:238s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:15:10 UTC] progress:325s sidecar_s2.json:18s run-rep1.log:298s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:16:10 UTC] progress:385s sidecar_s2.json:18s run-rep1.log:358s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:17:10 UTC] progress:445s sidecar_s2.json:18s run-rep1.log:418s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:18:10 UTC] progress:505s sidecar_s2.json:18s run-rep1.log:478s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:19:10 UTC] progress:565s sidecar_s2.json:18s run-rep1.log:538s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:20:10 UTC] progress:625s sidecar_s2.json:18s run-rep1.log:598s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:21:10 UTC] progress:685s sidecar_s2.json:18s run-rep1.log:658s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:22:10 UTC] progress:745s sidecar_s2.json:18s run-rep1.log:718s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:23:10 UTC] progress:805s sidecar_s2.json:18s run-rep1.log:778s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:24:10 UTC] progress:865s sidecar_s2.json:18s run-rep1.log:838s | [2026-12-06 06:09:45 UTC] rep1: rep DBC02-KDS-0019 --binary s1 (A=p5, B=p5,ask), 40 s + 80
+[2026-12-06 06:25:10 UTC] progress:40s sidecar_s2.json:44s run-rep1.log:40s | [2026-12-06 06:24:30 UTC] rep1: RUN DONE

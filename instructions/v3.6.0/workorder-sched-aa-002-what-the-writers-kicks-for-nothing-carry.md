@@ -189,7 +189,7 @@ and S0 says so before S1 runs.
 |---|---|---|---|---|
 | Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through S1 and S3, the arms that need no privilege; (c) the whole order | (b): S2's two arms need the operator's launcher, and S1 may settle the cause without them | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796534707392): S0, S1 and S3 are opened; S2 is not, short of Q2's condition and the operator's launcher |
 | Q1 | The method and the cell | (a) `DEV-GATED`, C02 at eight cores with `KDS-0019`'s settings, as S2 and S3; (b) `DEV-FIXED` at a level beside it; (c) the operator's | (a): the finding is a `DEV-GATED` figure and is compared with nothing else. (b) would say whether the loss follows the sync's length, and needs the fixed device's rig | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
-| Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | **(a) only where S1 refutes H2, else (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392). Under (a) the arms still wait for a launcher the operator approves (R4); auto gate grants no privilege |
+| Q2 | The privileged arms (`B+shallow`, `B+eevdf`) | (a) run here from a launcher the operator approves; (b) left to HOST-AA-001; (c) not run | (a) only where S1 refutes H2; else (c) | **(a) only where S1 refutes H2, else (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392). Under (a) the arms still wait for a launcher the operator approves (R4); auto gate grants no privilege. **At S1**: H2 read as refuted in its throughput clause with the throughput's spread at ±5.89 %, wider than R8's 3.6 %, the `d` (-9.99 %) outside it and against H2's direction; reading that as Q2's condition met is CLA's proposal, adopted under auto gate (runner run 1796536988173). No launcher exists in the run, so S2 stays not opened |
 | Q3 | Whether `A+ask` is run (H3) | (a) yes, where H2 holds; (b) no | (a): one more arm of the same binary, and it is the reading that says whether the finding is a lever | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
 | Q4 | `call_yields_to_durable_commit` after S3 | (a) H7 holds: the setting stays, off by default, and turning the default is a later word of the operator's; (b) H7 refuted: the setting and its code are removed by an order of its own; (c) H7 refuted: it stays, off | (a) or (b) by the reading; not (c), a switch nobody may turn being code the suite must carry | **(a) or (b) by H7's reading, never (c)**, CLA's proposal, adopted under auto gate (runner run 1796534707392); which one is read at S4 |
 | Q5 | Whether S3 belongs here or is an order of its own | (a) here; (b) its own | (a): it is what SCHED-AA-001's close left, on the same cell and method, one stage long | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796534707392) |
@@ -295,3 +295,46 @@ rule 6).
   `instructions/` only, so the suite was not run again.
 - Aspects: no engine code, on-disk format, recovery path or cross-core
   rule was touched, so those aspects do not apply.
+
+### S1 - landed 2026-12-06
+
+- [measured] SCHED-AA-002-S1 on `wf-sched-aa-002` at `d0c9fab63`
+  (`v3.6.17-15-gd0c9fab63`), `DEV-GATED`, C02 with `KDS-0019`'s settings,
+  one gated rep of 40 windows (10 blocks), arm B against `B+flushask`.
+  Results: `bench/v3.6.17/results-sched-aa-002-s1-v3.6.17-15-gd0c9fab63.md`;
+  raw output and rig: `bench/v3.6.17/archive/sched-aa-002-s1/`. Build and
+  rep took 17.0 of the stage's 25 minutes, with no lock wait.
+- [implemented] The spike gained `B+flushask` (`rig/apply_s1.py`): after a
+  successful pass's kick round the writer tries a flush of the ring and asks
+  itself for the flushed point, behind a second flag file. It also gained a
+  breakdown of H6's `no_round` waits. Not landed (R1).
+- [refuted] H2 ("M1: `B+flushask` restores the writer's cycle") in its
+  throughput clause. Device syncs a second rise +21.07 % (outside ±9.57 %)
+  and the gap between syncs falls from 79.9 to 15.5 µs, but the driver's
+  throughput falls 9.99 % (outside ±5.89 %, 1 of 10 blocks up). Parked
+  commits a sync fall from 1.34 to 0.99, and the server p50 of `COMMIT` and
+  NewOrder rise +21.4 % and +11.3 % (both outside). The spread is wider
+  than R8's 3.6 %, so the refutation is CLA's reading of a `d` outside it
+  and against H2's direction: CLA's proposal, adopted under auto gate
+  (runner run 1796536988173), recorded in Q2's mark.
+- [verified] H6 ("No kick is lost under arm B") holds again: 0 lost kicks
+  over 8,257 timeout-ended durable resumes. Of the `no_round` waits, 474
+  and 543 became durable between the writer's publish and the round's
+  record (the counter's blind spot). 412 and 306 are covered by no mark at
+  the leave; their cause is unread.
+- [discarded] `B+flushask` against A (H2's second leg) was not run: the
+  rep ran B against `B+flushask` only, and H2's "above B" already fails.
+  `A+ask` (H3) was not run: Q3 (a) runs it only where H2
+  holds. `B+pin` was cut: the 8 minutes left could not hold a gated rep.
+  S2 stays not opened: Q2's condition reads as met, but no launcher the
+  operator approves exists in this run (R4).
+- [error] Review (`critics-developer`), one pass over the spike during the rep's
+  gate. Finding 1 was fixed in the rig after the rep: on a one-core
+  instance the writer's flush would race the reactor on an unlatched
+  stream. The measured binary predates the fix, which is never reached at
+  `cores = 8`. Finding 4 (two biases in the `no_round` split) is stated in
+  results §3. The two cuts (merge the flag polls, derive `passes`) were
+  rejected: the spike is unlanded and they change no reading.
+- [discarded] Suite not run: no build input moved since `ec120358e`, whose suite read 0 failed
+  of 6,019 (SCHED-AA-001-S4). This stage changes `bench/` and
+  `instructions/` only, so the suite was not run again.
