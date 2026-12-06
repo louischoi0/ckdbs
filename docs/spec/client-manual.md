@@ -546,6 +546,10 @@ field, read differently:
   reclamation pass, one `reclaim_skip_ids` answered without it, and the
   passes that left the floor more than `reclaim_skip_ids` ids below its
   candidate (at 0, any pass a live snapshot held back).
+- **`contention_call_commit_yields`** (SCHED-AA-001): the turns a `CALL`
+  body gave its core at a statement boundary for a parked commit that was
+  durable (`template.md` §4); 0 unless `call_yields_to_durable_commit` is
+  on.
 - **Per core, beside `load_c<k>_waited_wal_stream_us`**:
   `load_c<k>_wal_drain_latch_wait_us`, `load_c<k>_wal_roll_blocked_waits`,
   `load_c<k>_wal_roll_blocked_wait_us` and `load_c<k>_visibility_window_lookups`,

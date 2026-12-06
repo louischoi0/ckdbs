@@ -622,6 +622,19 @@ unlink_emptied_leaves = off
 # count the passes. 0, the default, runs every pass.
 reclaim_skip_ids = 0
 
+# call_yields_to_durable_commit: whether a CALL's body gives its core one
+# turn between two statements for a commit that is ready to be answered
+# (docs/spec/template.md section 4). A commit parked on its durability point
+# is resumed by its core's reactor, and on a core that is running a templated
+# call's body it waits for the body's end. on: before each body statement the
+# call asks whether a commit of its core is parked on a point already
+# durable, and where one is gives the core one turn - at most once a body
+# statement, never after the last. Replies are the same; the call holds its
+# rows one round of its core's queue longer a turn. sys.meta's
+# contention_call_commit_yields counts the turns. off, the default, a body
+# runs in one poll but for its statements' own waits.
+call_yields_to_durable_commit = off
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in

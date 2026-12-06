@@ -96,6 +96,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
+            "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
             "cabin_optimizer_theta_swap_pct",   "cabin_optimizer_theta_extend_pct",
@@ -609,6 +610,10 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         return Status::InvalidArgument(file.origin() + ": reclaim_skip_ids " +
                                        std::to_string(reclaim_skip_ids) +
                                        " is above the id space, 2^48 - 1");
+    }
+    if (Status s = flag("call_yields_to_durable_commit", call_yields_to_durable_commit);
+        !s.ok()) {
+        return s;
     }
     if (Status s = flag("cabin_optimizer", cabin_optimizer); !s.ok()) return s;
     if (file.Has("cabin_optimizer_page_budget")) {
@@ -2760,6 +2765,7 @@ void Expeditor::WireInstanceServices(CommandDispatcher& dispatcher) {
     dispatcher.SetMountCensus(mount_census_.has_value() ? &*mount_census_ : nullptr);
     // DW-R3: an instance with no driver counts nothing for one.
     dispatcher.CountKeyUpdates(config_.index_purge_driver);
+    dispatcher.SetCallYieldsToDurableCommit(config_.call_yields_to_durable_commit);
 }
 
 void Expeditor::StopDataSync() {

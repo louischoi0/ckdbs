@@ -213,6 +213,17 @@ TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithout
     EXPECT_TRUE(zero.ApplyFile(WithPool("archive_command_timeout_s = 0\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOffByDefaultAndABooleanKey) {
+    // SCHED-AA-001-S4, R2: today's one-poll body unless the file says on.
+    Expeditor::Config config;
+    EXPECT_FALSE(config.call_yields_to_durable_commit);
+    ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = on\n")).ok());
+    EXPECT_TRUE(config.call_yields_to_durable_commit);
+    ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = off\n")).ok());
+    EXPECT_FALSE(config.call_yields_to_durable_commit);
+    EXPECT_FALSE(config.ApplyFile(WithPool("call_yields_to_durable_commit = sometimes\n")).ok());
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

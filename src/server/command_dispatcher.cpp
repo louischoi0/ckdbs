@@ -933,17 +933,9 @@ DispatchOutcome CommandDispatcher::PausedWalk(const WriteScope& scope, catalog::
                                                   RepeatableReadWait::kCapable)) {
         return Refused(*held);
     }
-    // **A pause is the statement's only wait.** No wait an earlier ask
-    // recorded stands at a leaf boundary - a held row stops the walk inside
-    // its leaf, a refused relation ends the statement - but a note left on
-    // these members would travel beside the pause and be overwritten by the
-    // resume with its registration still in the table. `StageStatement`
-    // drops a wake no blocker carries.
-    ClearBlocker();
-    if (lock_wait_.has_value()) {
-        if (locks_ != nullptr) locks_->DropWake(lock_wait_->key, lock_wait_->slot);
-        lock_wait_.reset();
-    }
+    // No wait an earlier ask recorded stands at a leaf boundary - a held row
+    // stops the walk inside its leaf, a refused relation ends the statement.
+    DropWaitNotesForPause();
     ++write_walk_pauses_;
     DispatchOutcome parked;
     parked.parked_mid_walk = true;
@@ -951,6 +943,21 @@ DispatchOutcome CommandDispatcher::PausedWalk(const WriteScope& scope, catalog::
     parked.walk_cursor = std::move(cursor);
     parked.walk_pause = true;
     return parked;
+}
+
+void CommandDispatcher::DropWaitNotesForPause() {
+    // `StageStatement` drops a wake no blocker carries.
+    ClearBlocker();
+    if (lock_wait_.has_value()) {
+        if (locks_ != nullptr) locks_->DropWake(lock_wait_->key, lock_wait_->slot);
+        lock_wait_.reset();
+    }
+}
+
+bool CommandDispatcher::ParkedCommitIsDurable() const noexcept {
+    if (parked_commits_.empty()) return false;
+    const wal::Lsn lowest = *std::min_element(parked_commits_.begin(), parked_commits_.end());
+    return wal_->IsDurable(lowest) || wal_->stopped();
 }
 
 sched::Coro CommandDispatcher::AwaitWalkPause(std::string_view line, Session* session,
@@ -963,7 +970,9 @@ sched::Coro CommandDispatcher::AwaitWalkPause(std::string_view line, Session* se
     // and so its lock units and the relation's `IX` (DT-R7), its snapshot,
     // its cursor (`Session::ParkedWrite`) - as a mid-walk park's is. Every
     // other session of the core runs; then `line` is dispatched again and
-    // `RunWalkWrite`'s resume branch carries the walk on.
+    // `RunWalkWrite`'s resume branch carries the walk on. A templated call's
+    // turn between two statements (`HandleCall`) comes here with no park:
+    // the `CALL` is dispatched again and goes on from its next statement.
     const std::uint64_t statement = out->statement;
     // One turn of the run queue, booked there (`sched.run_queue`), as a
     // `SELECT`'s slice boundary is.
@@ -1396,6 +1405,10 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
             // `sys.commit_wait_spans`' `releasing_syncs` beside `commits`.
             sched::WaitScope wait(stats::WaitEvent::kCommitWalFlush, lsn,
                                   static_cast<std::uint32_t>(effective_durability_));
+            // SCHED-AA-001-S4: named for the park's length alone, so a `CALL`
+            // body of this core can see a commit whose resume it stands
+            // before (`call_yields_to_durable_commit`).
+            const ParkedCommit parked(*this, lsn);
             co_await sched::WaitUntil{&durable};
         }
         wal_->EndCommitWait(spans);
@@ -4819,6 +4832,26 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     std::string rows_reply;  // the last statement's rows, where it is a SELECT
     std::uint64_t rows_returned = 0;
     while (run->next < run->def().statements.size()) {
+        // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, `template.md`
+        // §4): between two statements, one turn for a parked commit of this
+        // core that is durable, once a boundary. Not where the dispatch has
+        // no turn to give, nor inside a statement - one parked mid-walk is
+        // resumed first - nor before a re-run that claims its row first
+        // (EN-S2), which is its statement's one such re-run and would be run
+        // again without the claim.
+        if (call_yields_to_durable_commit_ && may_park_ && !claim_first_.has_value() &&
+            !session.parked_write().has_value() && run->yielded_before != run->next + 1 &&
+            ParkedCommitIsDurable()) {
+            // Nothing is staged for the reply: a `SELECT` that carries
+            // nothing is the body's last statement (§2).
+            assert(rows_reply.empty() && rows_returned == 0);
+            run->yielded_before = run->next + 1;
+            DropWaitNotesForPause();
+            Contention::Add(Tally::kCallCommitYields);
+            DispatchOutcome paused;
+            paused.walk_pause = true;
+            return paused;
+        }
         const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
