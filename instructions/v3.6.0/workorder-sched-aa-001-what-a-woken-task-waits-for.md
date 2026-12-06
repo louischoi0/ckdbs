@@ -1,6 +1,14 @@
 # Work order SCHED-AA-001 - what a woken task waits for: the reactor's idle block, its poll order inside a round, a `CALL` body's poll, and the WAL writer's kick (exploratory)
 
-Status: **WRITTEN 2026-12-05, not opened.** Written by CLA in a claude.ai
+Status: **OPEN 2026-12-06** (workflow mode, auto gate, runner run
+1796517073521, on worktree `wf-sched-aa-001` from `694c0c395`); Q0 (b),
+Q1 (c), Q2 (a) and Q3 (a) for the spike only, Q5 (b) and Q6 (a) marked as
+CLA's proposals under auto gate; **S0 landed** (the census and one
+`DEV-GATED` rep of a counter spike, `sched-aa-001-s0-census.md`: **H1
+refuted, so P1, P1h and P2 are dropped; H5 holds, so P5 stays**; a resumed
+task has nothing fresh before it in its round; the largest part found is
+a busy destination's kick-to-resume, 245.38 and 288.04 µs on the mean).
+**S1 is void** (no candidate left). Written by CLA in a claude.ai
 session on `sched-wake-order`, a branch of the session's clone and no
 worktree, from `1cd7b5dac` (`origin/dev`, `v3.6.13-14-g1cd7b5dac`),
 documents only, on the operator's words of 2026-12-05, given in Korean and
@@ -8,7 +16,8 @@ rendered here (`raft-marks-2026-12-05.md` §3): *"Write a milestone that
 deals with the content below and push it to dev"*, the content being four
 items of CLA's answer of the same session: HOT-5, REACT-PARK-1,
 REACT-HOL-1, and the WAL writer's kick of every core that has a durable
-waiter. **Nothing was built, run or measured.** Inside this file `S0`,
+waiter. **Nothing was built, run or measured in that session.** Inside
+this file `S0`,
 `R1`, `Q1` are `SCHED-AA-001-S0`, `-R1`, `-Q1`.
 
 **A new milestone at `001`, in a new category `SCHED`**
@@ -214,13 +223,13 @@ today's behaviour (R2).
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only: the census and the readings; (b) through the spikes (S3); (c) through the close | (a): three of the four are weakened and one rejected, and H1 and H5 can end P1, P2 and P5 at S0 | open |
-| Q1 | `sched.md` §7, "There is no busy-poll mode": may a bounded spin before the block exist behind a setting | (a) yes, default 0 (today); (b) only the holder-scoped form P1h; (c) no: P1 is not spiked | (a) for the spike; the form that lands is S1's figures' | open |
-| Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | open |
-| Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 only: the census and the readings; (b) through the spikes (S3); (c) through the close | (a): three of the four are weakened and one rejected, and H1 and H5 can end P1, P2 and P5 at S0. **At S0's end: (b)**, for what S0 left standing (P5 at S2, P4 at S3); (a) was written so that S0 could end candidates first, and it ended P1, P1h and P2 | opened under the runner's standing word; **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; Q4 still stops the build |
+| Q1 | `sched.md` §7, "There is no busy-poll mode": may a bounded spin before the block exist behind a setting | (a) yes, default 0 (today); (b) only the holder-scoped form P1h; (c) no: P1 is not spiked | (a) for the spike; the form that lands is S1's figures'. **At S0's end: (c)**, H1 being refuted (`sched-aa-001-s0-census.md` §7) | **(c)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; `sched.md` §7's sentence stands |
+| Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: TXN-AB-001 is written and not opened; nothing lands against `sched.md` §4 without the operator's own mark (R6). S0 read P3 as having nothing to pass at C02 (`sched-aa-001-s0-census.md` §7) |
+| Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: Q2 is (a), and S0 found a busy destination's kick-to-resume the largest part read (245.38 and 288.04 µs on the mean, an estimated 210 to 260 µs of it before the task's round begins); nothing lands against `template.md` without the operator's own mark (R6) |
 | Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now | open |
-| Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | open; asked when S0 opens |
-| Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | open |
+| Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: the fixed device's rig needs a privileged command the runner's session refuses, so no `DEV-FIXED` arm can run in it |
+| Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06 |
 
 ## 5. Stages
 
@@ -283,3 +292,95 @@ before the operator's merge.
   with no order; the record lists it among the reactor area's rejected
   ideas (CPU-only). The operator's words came after CLA's correction of
   that, and P5 is written as a count first (H5) for that reason.
+
+### S0 landed 2026-12-06
+
+- [opened] Opened in workflow mode under auto gate (runner run
+  1796517073521) on worktree `wf-sched-aa-001`, fast-forwarded from
+  `1cd7b5dac`'s line to `694c0c395` (`origin/dev`, `v3.6.16-6-g694c0c395`)
+  before any work. Q0 (b), Q1 (c), Q2 (a) and Q3 (a) for the spike only,
+  Q5 (b) and Q6 (a) are CLA's proposals, adopted under auto gate; Q4 stays
+  open. Two differ from the proposals this order was written with, on S0's
+  figures (Q0, Q1); Q5 is (b) because the runner's session refuses the
+  fixed device's privileged command, not on a figure; Q3 is the written
+  proposal's own (a) branch (`sched-aa-001-s0-census.md` §8).
+- [implemented] The census (`sched-aa-001-s0-census.md` §1 to §4): the
+  order's citations re-read at `694c0c395` (every claim stands, the lines
+  moved); eight kick sites, three of which kick cores for which nothing
+  changed (K1 cancel, K3 ceiling lift, K8 the writer); fifteen parks, five
+  ended by no kick; a lock waiter on the releaser's core gets no kick, and
+  `w5_resume` starts at the covering sync's return, before the kick; R3's
+  argument for P5's slot as one word carrying the lowest waited LSN.
+- [measured] One C02 rep of a counter spike under `DEV-GATED` (`KDS-0019`'s
+  settings, eight cores, 120 s + 480 s, probe 78,175 against 73,332; the
+  spike is 29 edits applied to a copy of `694c0c395`, not landed):
+  `bench/v3.6.16/results-sched-aa-001-s0-v3.6.16-6-g694c0c395.md`. One
+  rep, no arm, no spread. NOPM 71,526, not the stage's reading.
+- [refuted] H1: a sleeping reactor takes 13.37 µs (the writer's kick) and
+  6.34 µs (a lock release's) on the mean from the kick to the task's
+  resume, under H1's 20 µs; the wake a spin removes is 6.9 µs a parked
+  commit, 5.9 % of `w5_resume` (116.5 µs). **P1, P1h and P2 are dropped.**
+- [verified] H5: 659,722 of the writer's 2,041,275 kicks (32.3 %) reach a
+  core none of whose waits became durable at that pass; 339,739 blocks
+  were ended by a kick that resumed and ran nothing, 98.0 % of them
+  followed by a block. **P5 stays** for S2; what such a kick costs beyond
+  the kicked core's CPU is not read.
+- [measured] Where the time is: a kick that finds the reactor busy takes
+  288.04 µs (durable) and 245.38 µs (lock) to the resume; 35.1 % and
+  33.7 % of resumes follow a turn with no block. Estimate: 260 µs and
+  210 µs of it pass before the task's round begins (basis: the busy
+  kick-to-resume less the all-resume mean from the round's start;
+  confidence: medium); whose poll runs there is not read. Inside its round
+  a resumed task waits 27.94 µs and 33.78 µs, behind other resumed tasks;
+  a fresh poll stands before it in under half a percent of resumes, so P3
+  has nothing to pass at this cell (20 sessions on 8 cores, 2.5 a core).
+  Every idle block asks 1 ms; 0.30 % of resumes follow a block the timeout
+  ended.
+- [error] This stage's Debug build, suite and spike build (00:33 to 00:43
+  UTC, each under `mlock build`) ran over a C02 rep another session
+  measured without the lock (db-perf-archive run `20261205-193039`); that
+  run's guard discarded the rep and measured again. This stage's own rep
+  ran after it, under `mlock measure`, and its guard is clean.
+- [verified] Gates: review by an agent following `.claude/agents/critics-developer.md`
+  (a general-purpose agent: the interactive copy that ran it had no
+  `critics-developer` type), read-only, on the uncommitted tree at
+  `694c0c395`, 01:22 to 01:35 UTC: every quoted figure matched the raw
+  JSON and recomputed, and both verdicts stood; nine findings and nits.
+  Applied: the harness's `case.json` dropped from the archive (Korean
+  labels); the cell stated as 20 sessions on 8 cores; **a hole in the
+  census's §4 closed** (a slot compared against the pass's own watermark
+  would skip a kick today's count delivers when a roll publishes the
+  stream's mark alone: the writer compares against the higher of the two
+  marks); the 210 to 260 µs stated as an estimate with its basis, and the
+  busy timings' two biases as a limit; the throughput's fall across the
+  window (10.8 %) stated with its cause not read; which marks differ from
+  the written proposals; the suite's count and its summary line; what a
+  kick for nothing costs stated as not read; the census's §6 cut to a
+  pointer; the nits but one. Rejected: cutting the census's §5 (the
+  spike's description) to its limits, since the census would no longer
+  say what each figure is without the rig's header; and dropping the
+  smoke's two files and the run-queue histogram reads from the archive
+  (55 kB, kept as the run's raw record).
+  Full suite green on the unmodified tree at `694c0c395`: 0 failed of
+  6,011 (2 skipped inside the count; 3 disabled, not run;
+  `ctest -LE bs-nightly -j4`, Debug, 326 s, 00:35:24 to 00:40:50 UTC);
+  the stage lands documents, a results file
+  and the spike's rig under `bench/`, no build input. 22.3 of the stage's
+  25 minutes used; cut: one rep, a 480 s window, no `DEV-FIXED` arm, ASH
+  at 1 Hz. Overhead not measured; measured at the milestone's close.
+- [error] Two processes ran this session on S0 at once from 01:14 UTC: the
+  runner's, and an interactive resume of the same session id that went on
+  from a read-only question to write the results file, the census's
+  readings and this log. The runner's thread stopped writing in the
+  worktree, cross-checked the figures from its own reading of the rep
+  (equal), and took the stage back when the interactive copy exited at
+  01:39 UTC with its review partly applied. One commit, one `msync`
+  record, one offer to `dev`.
+- [discarded] **S1 is void**: P1, P1h and P2 are dropped at S0 (H1
+  refuted), so S1 has no candidate; its session records it so, with
+  nothing built or measured.
+- [opened] Next: S2 (P5's spike, under the census's §4, the slot compared
+  against the higher of the two durable marks), then S3 (P4's spike; it
+  must read whose poll a kick waits for at a busy destination, whether
+  that poll has a statement boundary to pause at, and what a pause adds to
+  the body's holds).

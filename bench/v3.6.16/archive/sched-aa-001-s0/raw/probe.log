@@ -1,0 +1,2 @@
+01:02:17 lone syncer: 78175 syncs in 6.0 s, 8.2 ms and over 2; device: 78203 flushes, 71 us a flush, 84 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796518931.951, "t1": 1796518937.951}
+01:02:17 gate try 1: 78175 syncs (need 73332)

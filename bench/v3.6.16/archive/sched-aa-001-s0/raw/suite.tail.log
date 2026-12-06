@@ -1,0 +1,4 @@
+12031:100% tests passed, 0 tests failed out of 6011
+	1097 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4335 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4343 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)

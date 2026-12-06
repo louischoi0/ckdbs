@@ -1,0 +1,7 @@
+[19:58:08] DBC02-KDS-0019: exploration options {'layout': 'mixed', 'templates': 'mixed', 'binary': '/home/ukjin/bench-runs/sched-aa-001/s0/bin/kds_server-spike'} (differ from config: binary)
+[19:58:08] run 20261205-195808-smoke: 1 cases × 1 reps, 10 s + 20 s, harness 56ca236
+[19:58:08] KDS-0019: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-0019-81d29d24-W1
+[19:58:28] KDS-0019: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 12.635064114, 'c_last_load': 157}
+[19:59:48] DBC02-KDS-0019 rep 1: run 10 s ramp-up + 20 s
+[20:00:18] DBC02-KDS-0019 rep 1: NOPM 93,996, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 3}, failed 0
+[20:00:19] DBC02-KDS-0019: assembled /home/ukjin/bench-runs/dpa/runs/20261205-195808-smoke/DBC02-KDS-0019/case.json
