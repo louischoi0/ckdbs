@@ -1,0 +1,5 @@
+[2026-12-06 03:08:27 UTC] smoke: lock acquired
+[2026-12-06 03:08:27 UTC] smoke: rep DBC02-KDS-0019 --binary p4, 10 s + 60 s, windows of 5 s
+[2026-12-06 03:10:01 UTC] smoke: harness exit 0
+[2026-12-06 03:10:01 UTC] smoke: sidecar: {"windows": 12, "arms": "ABCCBABCAACB", "pid": 3966550, "set_ash": "", "end_rows": {"run_queue_waits": 54, "commit_wait_spans": 148, "wait_stats": 198, "meta": 2138, "ash": 10499, "lock_waits": 32768}, "read_s_max": 0.009000000000000001}
+[2026-12-06 03:10:01 UTC] smoke: RUN DONE

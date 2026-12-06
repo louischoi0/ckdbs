@@ -1,0 +1,6 @@
+03:12:15 lone syncer: 80534 syncs in 6.0 s, 8.2 ms and over 0; device: 80569 flushes, 69 us a flush, 171 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796526729.587, "t1": 1796526735.587}
+03:12:15 gate try 1: 80534 syncs (need 73332)
+03:21:33 lone syncer: 64622 syncs in 6.0 s, 8.2 ms and over 4; device: 64651 flushes, 93 us a flush, 140 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796527287.325, "t1": 1796527293.325}
+03:21:33 gate try 1: 64622 syncs (need 73332)
+03:22:39 lone syncer: 78850 syncs in 6.0 s, 8.2 ms and over 3; device: 78882 flushes, 70 us a flush, 182 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796527353.633, "t1": 1796527359.634}
+03:22:39 gate try 2: 78850 syncs (need 73332)

@@ -1,0 +1,4 @@
+[2026-12-06 03:07:43 UTC] lock acquired; P4 spike build from f7791bcb8 (v3.6.16-9-gf7791bcb8)
+[2026-12-06 03:08:21 UTC] release build exit 0, 38 s
+a948233e80d6cd27182550367dbb7a6ee4f19fd4949ab76fd42c5db696aa5d38  /home/ukjin/bench-runs/sched-aa-001/s3/bin/kds_server-p4
+[2026-12-06 03:08:21 UTC] BUILD DONE
