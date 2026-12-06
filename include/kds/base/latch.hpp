@@ -6,6 +6,7 @@
 #include <mutex>
 
 #include "kds/base/contention.hpp"
+#include "kds/base/cpu_pause.hpp"
 #include "kds/base/statistics_scope.hpp"
 
 // The latch AR0's revised G1 admits beside the ring indices
@@ -31,6 +32,20 @@
 // 100%; a futex sleeps, and uncontended it is the same single atomic
 // operation a spin would be (AR0-M2: the spin primitive was deleted at
 // `7839a29`).
+//
+// **A bounded spin before the park, for three kinds only** (TXN-AA-001-S1,
+// its C1 and Q1 (a)): `frame_table`, `window` and `lock_partition`, whose
+// sections touch no device and are mostly far shorter than the futex's sleep
+// and wake, which is then the wait (`txn-aa-001-s0-census.md` §4). The
+// exception is the frame table's dirty-table walk, a hold of up to about
+// 0.3 ms a chunk (`page.md` §8): a fetch behind it spins the whole bound,
+// then parks. Their owner
+// sets the bound from `latch_spin_us` (`SetSpinNs`); a contended
+// acquisition then retries the try with a pause hint until the bound, and
+// falls to `std::mutex::lock` after it. `0`, the default, is the path as it
+// was. Every other kind - the WAL's, the free map's flush - is refused a
+// bound, for the reason above. The uncontended path is unchanged: the spin
+// lives where a failed try already read the clock.
 //
 // Not a reader/writer lock and not recursive: no ownership check, so a
 // second acquisition on one thread hangs. A subsystem that takes this
@@ -79,8 +94,15 @@ public:
             return 0;
         }
         const auto start = std::chrono::steady_clock::now();
+        // A spinner counts among the waiters and, once in, among the handed,
+        // so the dirty-table walk that hands the latch over (`has_waiters`,
+        // `handed`) sees it as it sees a parked one.
         waiters_.fetch_add(1, std::memory_order_relaxed);
-        mutex_.lock();
+        const std::uint32_t spin_ns = spin_ns_.load(std::memory_order_relaxed);
+        if (spin_ns == 0 || !SpinUntil(start + std::chrono::nanoseconds(spin_ns))) {
+            Contention::LatchPark(kind_);
+            mutex_.lock();
+        }
         waiters_.fetch_sub(1, std::memory_order_relaxed);
         handed_.fetch_add(1, std::memory_order_relaxed);
         const auto acquired = std::chrono::steady_clock::now();
@@ -99,6 +121,20 @@ public:
     // `handed()` to move - one waiter in - before it takes the latch again.
     bool has_waiters() const noexcept { return waiters_.load(std::memory_order_relaxed) != 0; }
     std::uint32_t handed() const noexcept { return handed_.load(std::memory_order_relaxed); }
+
+    // **The kinds a spin bound is admitted for** (TXN-AA-001-Q1 (a)); a kind
+    // is added with its own reading.
+    static constexpr bool SpinAdmitted(LatchKind kind) noexcept {
+        return kind == LatchKind::kFrameTable || kind == LatchKind::kWindow ||
+               kind == LatchKind::kLockPartition;
+    }
+    // Sets the spin bound, in nanoseconds; set by the owner before the latch
+    // is shared, read relaxed on the contended path. A kind not admitted
+    // keeps `0`.
+    void SetSpinNs(std::uint32_t ns) noexcept {
+        spin_ns_.store(SpinAdmitted(kind_) ? ns : 0, std::memory_order_relaxed);
+    }
+    std::uint32_t spin_ns() const noexcept { return spin_ns_.load(std::memory_order_relaxed); }
 
     bool try_lock() noexcept {
         if (!mutex_.try_lock()) return false;
@@ -120,6 +156,19 @@ public:
     }
 
 private:
+    // Pause hints between two tries: one try a few hundred cycles, so a
+    // spinner does not take the line from the holder on every turn, and the
+    // section of tens of nanoseconds is still met within a turn of its end.
+    static constexpr int kPausesPerTry = 4;
+
+    // Retries the try until `until`: whether the latch was taken.
+    bool SpinUntil(std::chrono::steady_clock::time_point until) noexcept {
+        for (;;) {
+            for (int i = 0; i < kPausesPerTry; ++i) CpuPause();
+            if (mutex_.try_lock()) return true;
+            if (std::chrono::steady_clock::now() >= until) return false;
+        }
+    }
     // **The census build times every hold** (DO-Q1 (a), the bench half):
     // the start is written by the holder alone, under the mutex, and read
     // back by the same holder at its release. Compiled out otherwise.
@@ -136,6 +185,7 @@ private:
     std::mutex mutex_;
     std::atomic<std::uint32_t> waiters_{0};
     std::atomic<std::uint32_t> handed_{0};
+    std::atomic<std::uint32_t> spin_ns_{0};
     LatchKind kind_ = LatchKind::kOther;
 #ifdef KDS_LATCH_HOLD_CENSUS
     std::chrono::steady_clock::time_point held_since_{};

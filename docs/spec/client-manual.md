@@ -461,7 +461,11 @@ session. Per latch kind - `other`, `frame_table`, `free_map`, `free_map_flush`, 
 `assertion_dir`, `optimizer`, `superblock`, `cabin_partition`, `handoff`,
 `stats_ring`, `plan_table` - `contention_<kind>_waits` and `contention_<kind>_wait_us`
 count only the acquisitions that found the latch held, and the time they
-waited. Beside them: `contention_page_latch_waits` and
+waited; for `frame_table`, `window` and `lock_partition`, the three kinds
+`latch_spin_us` lets spin before they park (TXN-AA-001-S1),
+`contention_<kind>_parks` counts those waits that parked on the latch's
+mutex - every one at `latch_spin_us = 0` - a wait the spin outlasted being
+a wait and not a park. Beside them: `contention_page_latch_waits` and
 `contention_page_latch_spin_turns`; `contention_syncs_inline` (a sync run
 inline on a reactor) and `contention_syncs_writer` (the writer
 thread's); `contention_drain_passes_pending`; `contention_ceiling_waits` and

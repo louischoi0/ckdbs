@@ -894,6 +894,9 @@ public:
         pin_ceiling_ = kPinCeiling * (concurrent_pinners == 0 ? 1 : concurrent_pinners);
     }
     bool latch_armed() const noexcept { return latch_armed_; }
+    // **The structure latch's spin bound** (`latch_spin_us`, TXN-AA-001-S1),
+    // set by the assembly beside the arm; the free map's latches take none.
+    void SetStructureLatchSpinNs(std::uint32_t ns) noexcept { frames_latch_.SetSpinNs(ns); }
 
     // Test hooks: hold a resident frame's latch as if another core held it,
     // with no pin, so the sweep's and `FreePage`'s latch refusals can be

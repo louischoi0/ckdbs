@@ -224,6 +224,20 @@ TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOffByDefaultAndABooleanKe
     EXPECT_FALSE(config.ApplyFile(WithPool("call_yields_to_durable_commit = sometimes\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, TheLatchSpinIsOffByDefaultAndBoundedByAMillisecond) {
+    // TXN-AA-001-S1, R1: `0` parks at once, as before the setting.
+    Expeditor::Config config;
+    EXPECT_EQ(config.latch_spin_us, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("latch_spin_us = 20\n")).ok());
+    EXPECT_EQ(config.latch_spin_us, 20u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("latch_spin_us = 1000\n")).ok());
+    EXPECT_EQ(config.latch_spin_us, 1000u);
+    const Status over = config.ApplyFile(WithPool("latch_spin_us = 1001\n"));
+    ASSERT_FALSE(over.ok());
+    EXPECT_NE(over.message().find("latch_spin_us"), std::string::npos) << over.message();
+    EXPECT_FALSE(config.ApplyFile(WithPool("latch_spin_us = soon\n")).ok());
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

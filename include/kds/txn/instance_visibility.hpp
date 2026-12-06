@@ -686,6 +686,12 @@ public:
     }
 
     std::size_t window_size() const;
+    // **The window latch's spin bound** (`latch_spin_us`, TXN-AA-001-S1):
+    // set once at `Expeditor::Open`, before any core reaches the window. No
+    // latch, no bound: unarmed there is nothing to wait for.
+    void SetLatchSpinNs(std::uint32_t ns) noexcept {
+        if (window_latch_ != nullptr) window_latch_->SetSpinNs(ns);
+    }
     // The window latch: what BA-S2's cell holds to make a reader wait under
     // its kind (`base/contention.hpp`).
     // Null when the latch is unarmed.

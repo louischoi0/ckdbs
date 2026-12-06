@@ -603,6 +603,13 @@ public:
     LockTable(const LockTable&) = delete;
     LockTable& operator=(const LockTable&) = delete;
 
+    // **The partition latches' spin bound** (`latch_spin_us`,
+    // TXN-AA-001-S1): set once at `Expeditor::Open`, before any core asks.
+    // The wait-for graph's latch takes none; at one core there is no latch.
+    void SetPartitionLatchSpinNs(std::uint32_t ns) noexcept {
+        for (const auto& latch : latches_) latch->SetSpinNs(ns);
+    }
+
     // Takes `key` in `mode` for `txn` if it is free, recording it in
     // `holdings` (AO-S6a): `true` on a grant - a re-borrow at a covering mode
     // adds no entry and spends no cap - and `false` on a conflict, with
@@ -845,6 +852,10 @@ public:
     // The wait-for graph's latch, null at `cores = 1`: what BA-S2's cell
     // holds to make an edge count wait under its kind.
     const Latch* WaitForLatchForTest() const noexcept { return wait_latch_.get(); }
+    // Partition `i`'s latch, null at one core (TXN-AA-001-S1's cell).
+    const Latch* PartitionLatchForTest(std::size_t i) const noexcept {
+        return i < latches_.size() ? latches_[i].get() : nullptr;
+    }
 
     bool latched() const noexcept { return !latches_.empty(); }
 

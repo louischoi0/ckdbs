@@ -3424,6 +3424,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     for (std::size_t i = 0; i < kLatchKindCount; ++i) {
         os << " contention_" << kLatchKindNames[i] << "_waits=" << contention.waits[i]
            << " contention_" << kLatchKindNames[i] << "_wait_us=" << contention.wait_ns[i] / 1000;
+        // TXN-AA-001-S1: only a kind that may spin parks fewer than it waits.
+        if (Latch::SpinAdmitted(static_cast<LatchKind>(i))) {
+            os << " contention_" << kLatchKindNames[i] << "_parks=" << contention.parks[i];
+        }
     }
     for (std::size_t i = 0; i < kTallyCount; ++i) {
         const bool ns = IsNsTally(static_cast<Tally>(i));

@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <thread>
 
+#include "kds/base/cpu_pause.hpp"
+
 // ---- The page latch word (AM-R3, AR2-R2) ----------------------------------
 //
 // One 32-bit word per resident buffer-pool frame, operated on through
@@ -240,11 +242,7 @@ private:
         return false;  // a foreign exclusive, or shared holders: never an upgrade
     }
 
-    static void Pause() noexcept {
-#if defined(__x86_64__) && (defined(__GNUC__) || defined(__clang__))
-        __builtin_ia32_pause();
-#endif
-    }
+    static void Pause() noexcept { CpuPause(); }
 };
 
 }  // namespace kds::storage

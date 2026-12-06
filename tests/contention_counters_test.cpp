@@ -11,12 +11,15 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include <unistd.h>
 
 #include <gtest/gtest.h>
 
@@ -28,6 +31,7 @@
 #include "kds/server/expeditor.hpp"
 #include "kds/server/session.hpp"
 #include "kds/server/superblock.hpp"
+#include "kds/txn/lock_table.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/wal/durability.hpp"
 #include "kds/wal/manager.hpp"
@@ -42,10 +46,11 @@ using namespace std::chrono_literals;
 std::uint64_t WaitsOf(LatchKind kind) { return Contention::Read().waits_of(kind); }
 std::uint64_t Of(Tally t) { return Contention::Read().of(t); }
 
-// Holds `latch` on this thread while `contender` runs on another, for 200 ms
-// after the contender's thread starts - ample for it to reach the futex -
-// then releases it and joins.
-void HoldWhile(Latch& latch, const std::function<void()>& contender) {
+// Holds `latch` on this thread while `contender` runs on another, for `hold`
+// (200 ms by default) after the contender is waiting on it - ample for it to
+// reach the futex - then releases it and joins.
+void HoldWhile(Latch& latch, const std::function<void()>& contender,
+               std::chrono::milliseconds hold = 200ms) {
     latch.lock();
     std::atomic<bool> started{false};
     std::thread other([&] {
@@ -53,7 +58,14 @@ void HoldWhile(Latch& latch, const std::function<void()>& contender) {
         contender();
     });
     while (!started.load(std::memory_order_acquire)) std::this_thread::yield();
-    std::this_thread::sleep_for(200ms);
+    // The hold is timed from the contender's arrival at the latch, so a
+    // contender descheduled before its `lock` still finds it held. Every
+    // contender here asks for the latch; the deadline is a guard.
+    const auto arrived_by = std::chrono::steady_clock::now() + 5s;
+    while (!latch.has_waiters() && std::chrono::steady_clock::now() < arrived_by) {
+        std::this_thread::yield();
+    }
+    std::this_thread::sleep_for(hold);
     latch.unlock();
     other.join();
 }
@@ -69,11 +81,71 @@ TEST(ContentionCountersTest, AContendedLatchCountsOneWaitUnderItsKindAndItsLengt
         });
         const Contention::Snapshot after = Contention::Read();
         EXPECT_EQ(after.waits_of(kind) - before.waits_of(kind), 1u) << kLatchKindNames[k];
+        // No spin bound: the one wait parked (TXN-AA-001-S1).
+        EXPECT_EQ(after.parks_of(kind) - before.parks_of(kind), 1u) << kLatchKindNames[k];
         // The holder slept 200 ms after the contender started; the wait is
         // most of that, and a clock that read nothing would be 0.
         EXPECT_GE(after.wait_ns_of(kind) - before.wait_ns_of(kind), 10'000'000u)
             << kLatchKindNames[k];
     }
+}
+
+// ---- TXN-AA-001-S1: the bounded spin (`latch.hpp`, `latch_spin_us`) -----
+
+TEST(ContentionCountersTest, ASpinBoundIsAdmittedForTheThreeKindsOnly) {
+    // Q1 (a): the frame table's, the window's and a lock partition's; every
+    // other kind - the WAL's, the free map's flush - keeps 0.
+    for (std::size_t k = 0; k < kLatchKindCount; ++k) {
+        const auto kind = static_cast<LatchKind>(k);
+        Latch latch(kind);
+        EXPECT_EQ(latch.spin_ns(), 0u) << "off by default: " << kLatchKindNames[k];
+        latch.SetSpinNs(5'000);
+        const bool admitted = kind == LatchKind::kFrameTable || kind == LatchKind::kWindow ||
+                              kind == LatchKind::kLockPartition;
+        EXPECT_EQ(latch.spin_ns(), admitted ? 5'000u : 0u) << kLatchKindNames[k];
+    }
+}
+
+TEST(ContentionCountersTest, AWaitTheSpinOutlastsIsCountedAndDoesNotPark) {
+    // A bound far past the hold: the contender spins until the release and
+    // takes the latch by its try - one wait, charged its length, no park -
+    // and the hand-over count moves as for a parked waiter, which the
+    // dirty-table walk reads (`DevicePageStore::AfterDirtyChunk`).
+    Latch latch(LatchKind::kWindow);
+    latch.SetSpinNs(2'000'000'000u);  // 2 s
+    const std::uint32_t handed = latch.handed();
+    const Contention::Snapshot before = Contention::Read();
+    HoldWhile(
+        latch,
+        [&] {
+            latch.lock();
+            latch.unlock();
+        },
+        20ms);
+    const Contention::Snapshot after = Contention::Read();
+    EXPECT_EQ(after.waits_of(LatchKind::kWindow) - before.waits_of(LatchKind::kWindow), 1u);
+    EXPECT_EQ(after.parks_of(LatchKind::kWindow) - before.parks_of(LatchKind::kWindow), 0u);
+    EXPECT_GE(after.wait_ns_of(LatchKind::kWindow) - before.wait_ns_of(LatchKind::kWindow),
+              1'000'000u);
+    EXPECT_EQ(latch.handed() - handed, 1u);
+    EXPECT_FALSE(latch.has_waiters());
+}
+
+TEST(ContentionCountersTest, AWaitPastTheSpinBoundParks) {
+    // A bound of 1 ms against a hold of 200 ms: the spin ends and the
+    // acquisition parks on the mutex, counted once.
+    Latch latch(LatchKind::kLockPartition);
+    latch.SetSpinNs(1'000'000u);
+    const Contention::Snapshot before = Contention::Read();
+    HoldWhile(latch, [&] {
+        latch.lock();
+        latch.unlock();
+    });
+    const Contention::Snapshot after = Contention::Read();
+    const LatchKind kind = LatchKind::kLockPartition;
+    EXPECT_EQ(after.waits_of(kind) - before.waits_of(kind), 1u);
+    EXPECT_EQ(after.parks_of(kind) - before.parks_of(kind), 1u);
+    EXPECT_GE(after.wait_ns_of(kind) - before.wait_ns_of(kind), 10'000'000u);
 }
 
 TEST(ContentionCountersTest, AnUncontendedLatchCountsNothing) {
@@ -479,6 +551,11 @@ TEST(ContentionCountersTest, ShowMetaPrintsTheBlockForEveryKindAndTally) {
         EXPECT_TRUE(filed(std::string("contention_") + name + "_waits")) << name;
         EXPECT_TRUE(filed(std::string("contention_") + name + "_wait_us")) << name;
     }
+    // TXN-AA-001-S1: the parks of the three kinds that may spin, no other's.
+    for (std::size_t k = 0; k < kLatchKindCount; ++k) {
+        const std::string parks = std::string("contention_") + kLatchKindNames[k] + "_parks";
+        EXPECT_EQ(filed(parks), Latch::SpinAdmitted(static_cast<LatchKind>(k))) << parks;
+    }
     for (const char* name : kTallyNames) {
         EXPECT_TRUE(filed(std::string("contention_") + name)) << name;
     }
@@ -506,6 +583,45 @@ TEST(ReactorCpusTest, NamesOneDistinctCpuPerCoreThisMachineHas) {
     EXPECT_FALSE(CheckReactorCpus({0, 2, 4}, 2, 8).ok()) << "one CPU over";
     EXPECT_FALSE(CheckReactorCpus({2, 2}, 2, 8).ok()) << "a CPU twice";
     EXPECT_FALSE(CheckReactorCpus({0, 8}, 2, 8).ok()) << "a CPU the machine lacks";
+}
+
+// TXN-AA-001-S1: `latch_spin_us` reaches the three latches it names and no
+// other - the free map's, the wait-for graph's - at an instance above one
+// core.
+TEST(ContentionCountersTest, TheSpinSettingBoundsTheFrameTableTheWindowAndTheLockPartitions) {
+    struct TempDir {
+        std::filesystem::path path = std::filesystem::temp_directory_path() /
+                                     ("kds_latch_spin_" + std::to_string(::getpid()));
+        TempDir() { std::filesystem::create_directories(path); }
+        ~TempDir() {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    } scratch;
+    const std::filesystem::path& dir = scratch.path;
+    {
+        Expeditor::Config config;
+        config.buffer_pool_frames = 4096;  // required (BE-R3)
+        config.data_file = (dir / "kds.db").string();
+        config.wal_dir = (dir / "wal").string();
+        config.log_file = {};
+        config.cores = 2;
+        config.debug_text_port = 0;
+        config.checkpoint_interval_ns = 0;
+        config.latch_spin_us = 7;
+        auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        ASSERT_NE(db.store().StructureLatchForTest(), nullptr);
+        EXPECT_EQ(db.store().StructureLatchForTest()->spin_ns(), 7'000u);
+        EXPECT_EQ(db.store().MapLatchForTest()->spin_ns(), 0u);
+        ASSERT_NE(db.visibility().WindowLatchForTest(), nullptr);
+        EXPECT_EQ(db.visibility().WindowLatchForTest()->spin_ns(), 7'000u);
+        ASSERT_NE(db.locks()->PartitionLatchForTest(0), nullptr);
+        EXPECT_EQ(db.locks()->PartitionLatchForTest(0)->spin_ns(), 7'000u);
+        EXPECT_EQ(db.locks()->PartitionLatchForTest(txn::kLockPartitions - 1)->spin_ns(), 7'000u);
+        EXPECT_EQ(db.locks()->WaitForLatchForTest()->spin_ns(), 0u);
+    }
 }
 
 }  // namespace

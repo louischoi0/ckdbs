@@ -240,3 +240,52 @@ against the archive's files and its line references against the tree at
 `5c7056b69` before the commit; no `critics-developer` review was run on a
 documents-only step. Overhead not measured; measured at the milestone's
 close.
+
+### S1 landed 2026-12-06 (workflow mode, runner run 1796540836776)
+
+[implemented] On worktree `wf-txn-aa-001` from `602febcc4`: C1, the bounded
+spin before the park, under Q1 (a).
+
+- `base/latch.hpp`: a contended acquisition of a `frame_table`, `window` or
+  `lock_partition` latch retries its try with a pause hint (4 a try) until
+  its bound, then parks on the mutex as before; every other kind is refused
+  a bound (`Latch::SpinAdmitted`). The uncontended path is one `try_lock`
+  and no clock read, as before (R5). A spinner counts in `waiters_` and,
+  once in, in `handed_`, so the dirty-table walk's hand-over reads it as a
+  parked waiter.
+- The setting `latch_spin_us` (default `0`, at most 1,000; R1), set in
+  `Expeditor::Open` on the store's structure latch, the window latch and
+  the 64 partition latches; the free map's and the wait-for graph's
+  latches take none. `Open` clamps a `Config` built in code.
+- `contention_<kind>_parks` in `SHOW META`, for the three kinds only: the
+  waits that parked (R9: a relaxed per-core counter on the contended path).
+  H1's "parked share" is `_parks / _waits`.
+- Restated (R6): `docs/rules/rules.md` §3 (a bullet for the primitive under
+  the table, which has no row for it), `latch.hpp`'s header,
+  `docs/spec/client-manual.md`, `manual/server/server.md`. One pause helper
+  for both latches (`base/cpu_pause.hpp`).
+- Cells: the admitted kinds; a wait the spin outlasts counted with no park
+  and the hand-over moved; a wait past the bound parked; the setting
+  reaching the three latches and no other at `cores = 2`; the key's
+  default, bound and refusal; the `_parks` fields in `SHOW META`.
+
+Review (`critics-developer`): no correctness defect. Applied: the clamp in
+`Open` (a code-built `Config` past 4,294 us wrapped the `* 1000`); the
+citation `page.md` §8 for the hand-over; the test holder timing its hold
+from the contender's arrival (`has_waiters`), so a descheduled contender
+cannot miss the hold; an RAII scratch directory; `_parks` printed for the
+three kinds only; one `CpuPause`; the comments no longer call every
+frame-table hold "nanoseconds" (the dirty walk holds up to about 0.3 ms a
+chunk, and a fetch behind it spins the whole bound). Rejected: storing the
+setting as nanoseconds in `Config` (the key's unit, as `reclaim_skip_ids`
+keeps its own; the clamp is two lines); a debug assert in `SetSpinNs` for
+a kind not admitted (the admission cell pins the zero). Not applying: no
+on-disk format, record or recovery path touched; concurrency aspect read
+by the review (hand-over, ordering, livelock); R6's "the latch's row" is a
+bullet because `rules.md` §3 has no row for the primitive - CLA's
+proposal, adopted under auto gate (runner run 1796540836776).
+
+Suite: full suite (Debug, `ctest -LE bs-nightly -j4` under `mlock build`)
+0 failed of 6,024, 297 s, on the final tree; 3 cells disabled and 2
+skipped in their own source, none this change's. C02 A/B not executed
+(R2); overhead not measured; measured at the milestone's close.
