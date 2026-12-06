@@ -1962,6 +1962,53 @@ re-read sixteen**; the others are as true as the commit each names.
   is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
   adds no qualified name to this window (`CatalogNamespaceCacheTest`,
   EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
+- **KG-528. `latch_spin_us` and `lock_wake = first` are built and
+  switched off, and neither is read at the cell that judges it.**
+  Verified on `wf-txn-aa-001` at `3c0f2d8a8` (TXN-AA-001's close). The
+  bounded spin of three latches (S1, default `0`) and the first-waiter wake
+  (S2, default `every`) are gated by the full suite only: TXN-AA-001's H1
+  to H4 (a window wait under 5 us, C02's throughput and each type's p50
+  and p99, lock waits a transaction falling by a fifth, no fault-net
+  refusal or deadlock added) are the measurement host's to read at C02
+  (`cores = 8`), and the overhead A/B of the closing commit against the
+  opening one is not executed (the order's R2). A default moves only on
+  that reading and the operator's word (its Q5). Owner:
+  `docs/rules/rules.md` §3, `docs/spec/txn.md` §5.
+- **KG-529. A statement refused a page drops a lock wait its body
+  registered without `DropWake`.** Verified on `wf-txn-aa-001` at
+  `3c0f2d8a8`, read, not driven. `StageStatement`'s page-miss rewrite
+  (`src/server/command_dispatcher.cpp:1627-1632`) keeps the waits: the
+  `write_block` and the relation `lock_wait` are installed after it
+  (`:1668`, `:1706`), beside `page_wait`. The page wait runs first and
+  its re-run overwrites the outcome whole (`:906`, `:1938`; the streamed
+  refusal at `:852`), so either wait's slot - registered on a unit - is
+  let go with no `DropWake`. From before TXN-AA-001: under `every` a
+  release flips the record and never erases it; only the same
+  transaction's grant on the unit (`src/txn/lock_table.cpp:321-323`)
+  removes it, until which it keeps the entry and costs a flip and a kick
+  a release. Under `lock_wake = first` the next selection on the unit
+  erases it (only the table holds its slot,
+  `src/txn/lock_table.cpp:698-701`); one flipped before the drop is a
+  claim until then: a waiter it holds back waits for that selection, at
+  worst the fault net. Never a wrong answer. Owner:
+  `docs/spec/txn.md` §5.
+- **KG-530. Under `lock_wake = first`, a destroyed parked frame's wake can
+  miss its kick.** Verified on `wf-txn-aa-001` at `3c0f2d8a8`, read, not
+  driven. `WakeHold`'s destructor calls `DropWake`, which selects again
+  and kicks by `CurrentCore()` (`include/kds/txn/lock_table.hpp:1037`,
+  `src/txn/lock_table.cpp:479`); destroyed off its reactor, where
+  `CurrentCore()` reads 0, a core-0 waiter it flips goes unkicked and
+  learns of the flip at its idle block's expiry (`max_idle_block_ms`):
+  a delay, never liveness (the park is level-triggered). Owner:
+  `docs/spec/txn.md` §5.
+- **KG-531. Under `lock_wake = first`, a selection is quadratic in a
+  unit's waiters, under its partition latch.** Verified on `wf-txn-aa-001`
+  at `3c0f2d8a8`, read, not measured. `WakeAdmissible` tests each unflipped
+  waiter against every holder and every flipped waiter
+  (`src/txn/lock_table.cpp:690-722`); at C02's 16 terminals that is about
+  16 x 16 plus 16 x the holders comparisons a release, unread
+  beside the partition latch's waits (KG-528). Owner: `docs/spec/txn.md`
+  §5.
 
 ## Page reclamation
 

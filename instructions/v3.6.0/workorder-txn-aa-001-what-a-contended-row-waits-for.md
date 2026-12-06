@@ -1,7 +1,12 @@
 # Work order TXN-AA-001 - what a contended row waits for at one warehouse: the latches a reactor sleeps on, the wake that re-runs every waiter, a queue relation's delete-marked rows, and the hold itself
 
-Status: **OPENED 2026-12-04; S0 landed with the commit that wrote this
-file.** Written and opened by CLA in a Claude Code session on worktree
+Status: **CLOSED NARROW 2026-12-06** (S5, workflow mode, runner run
+1796544808740): `latch_spin_us` (S1) and `lock_wake` (S2) built and
+switched off at today's behaviour; S3 withdrawn to TXN-AA-002; S4 on paper;
+H1 to H4 and the overhead A/B not executed (R2), asked of the measurement
+host in §8a; KG-528 to KG-531 written; no default moved (Q5 the
+operator's); the narrow close CLA's proposal, adopted under auto gate. **OPENED 2026-12-04; S0 landed with the commit
+that wrote this file.** Written and opened by CLA in a Claude Code session on worktree
 `review-tpcc-contention` from `5c7056b69` (`origin/dev`,
 `v3.6.10-6-g5c7056b69`), on the operator's words of 2026-12-04, given in
 Korean and rendered here (`raft-marks-2026-12-04.md` §16, §17): *"Review
@@ -228,6 +233,23 @@ milestone's close", and the close states what R2 leaves unmeasured.
 - **Waits for this order**: a C02 A/B of each switch on the measurement
   host (Q5); FS's opening at C02 (Q4).
 
+## 8a. What the measurement host is asked to read (written at S5)
+
+Nothing below has run. Each reading is C02 (one warehouse, 16 terminals,
+`cores = 8`, `group`) by the archive's harness, interleaved A/B in one
+build, under the method the operator names (CLAUDE.md, "A measurement
+names its method"), judged by R3 with the waits by class beside it.
+
+| reading | arms | what is read | answers |
+|---|---|---|---|
+| M1 | `latch_spin_us` `0` against a bound (CLA's proposal: 20 us, then 100 us if the parked share stays above a tenth) | `SHOW META` deltas: `contention_window_wait_us` / `_waits`, `contention_<kind>_parks` / `_waits` for the three kinds; throughput, each type's p50 and p99 | H1, H2 |
+| M2 | `lock_wake` `every` against `first` | `sys.lock_waits` and `sys.wait_stats` (`app.lock_wait`) a transaction; `sys.relation_stats`' `lock_fault_nets` and `lock_deadlocks`; throughput, p50, p99 | H3, H4 |
+| M3 | S4's driver arms (`txn-aa-001-s4-the-hold.md`): Payment's hot row last; NewOrder's stock before the district - each against the default order, never two orders side by side | the hold on the warehouse and district rows (FS's census at C02), throughput, p50, p99 | C4, FS's Q at C02 (Q4) |
+| M4 | the overhead A/B: `602febcc4` (opening) against this order's closing commit on `dev`, every setting at its default | throughput, p50, p99, server CPU beside | that the default path did not move (R5) |
+
+M1 and M2 run with the default statement order; M3 with both switches at
+their defaults. Where M1 or M2 meets its bar, Q5 is the operator's.
+
 ## 9. Stage log (CLA, appended as stages land)
 
 ### Written and opened 2026-12-04; S0 landed
@@ -379,3 +401,42 @@ and the tree at `21f6cfdc5` (two line ranges corrected); no
 `critics-developer` review on a documents-only step, as S0. No build input
 changed; no suite applies. C02 A/B not executed (R2); overhead not
 measured; measured at the milestone's close.
+
+### S5 landed 2026-12-06, the close (workflow mode, runner run 1796544808740)
+
+[verified] On worktree `wf-txn-aa-001` from `3c0f2d8a8`, documents only.
+
+- **Built and switched off**: `latch_spin_us` (S1, default `0`) and
+  `lock_wake` (S2, default `every`). `rules.md` §3, `txn.md` §5,
+  `manual/server/server.md` and `client-manual.md` already state both
+  (re-read at `3c0f2d8a8`); no CLAUDE.md row moves (nothing is enforcing
+  by default). No default moved; Q5 stays the operator's.
+- **Asked of the measurement host**: §8a - M1 and M2 (H1 to H4; H5
+  withdrawn to TXN-AA-002), M3 (S4's driver arms against the default
+  order), M4 (the overhead A/B, `602febcc4` against the closing commit).
+- **Known gaps**: KG-528 (both switches unread at C02), KG-529 (a page
+  wait's re-run drops a lock wait's registration without `DropWake`),
+  KG-530 (`WakeHold`'s kick off its reactor), KG-531 (`WakeAdmissible`'s
+  quadratic selection), each verified at `3c0f2d8a8` by reading. The
+  register's rows for KG-525 to KG-527, entered without them by earlier
+  orders, are added beside them.
+- **The close is narrow**: no hypothesis is read and the overhead is not
+  measured (R2) - CLA's proposal, adopted under auto gate (runner run
+  1796544808740).
+
+Review (`critics-developer`): two factual errors in KG-529, fixed - the
+outcome rewrite at `command_dispatcher.cpp:1627-1632` drops no wait (the
+`write_block` and the relation `lock_wait_` are installed after it); the
+slot is let go where the page wait's re-run replaces the outcome
+(`:852`, `:906`, `:938`), for either wait; and under `every` a release
+flips and never erases, so an orphaned record lasts until its own
+transaction's grant on the unit. KG-531's line range corrected. Applied
+besides: the register rows for KG-525 to KG-527; KG-531's count including
+the holders; the view named for `lock_fault_nets`; a repeated run id cut.
+None rejected.
+
+Suite: full suite (Debug, `ctest -LE bs-nightly -j4` under `mlock build`)
+0 failed of 6,039, 295.8 s, on `3c0f2d8a8`'s build inputs (this stage
+changes none); 3 cells disabled and 2 skipped in their own source, none
+this order's. **C02 A/B not executed (R2); the overhead not measured**:
+the milestone closes unmeasured, as §8a records.
