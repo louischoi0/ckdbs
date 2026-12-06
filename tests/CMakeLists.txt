@@ -179,6 +179,7 @@ add_executable(kds_tests
     template_test.cpp
     template_crash_test.cpp
     template_carriage_rig_test.cpp
+    call_commit_yield_rig_test.cpp
     function_conjunct_test.cpp
     where_bool_test.cpp
     where_value_list_test.cpp

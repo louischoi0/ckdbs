@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -328,7 +329,10 @@ struct DispatchOutcome {
     // statement is resumed after one yield. Never beside `write_block`: a
     // pause is taken between two leaves and a held row inside one. The
     // statement may have written nothing; it is resumed all the same, under
-    // the view it has, because a pause is no conflict.
+    // the view it has, because a pause is no conflict. **A templated call's
+    // turn between two statements is this outcome alone** (SCHED-AA-001-S4,
+    // `HandleCall`): no `parked_mid_walk`, no cursor, the call's place on
+    // `Session::TemplateCallRun`.
     bool walk_pause = false;
 
     // The commit this statement staged, when the client may not be told
@@ -2797,6 +2801,13 @@ public:
     // FQ-S3. On in every server.
     std::uint64_t template_parses_served() const noexcept { return template_parses_served_; }
     void set_template_parses_kept(bool kept) noexcept { template_parses_kept_ = kept; }
+    // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, `template.md`
+    // §4): a `CALL` body gives its core one turn at a statement boundary
+    // where a commit of this core is parked on a durability point the
+    // durable mark already covers. Off by default, and off, a body is the
+    // one poll it was and no parked commit is named. Set once, before the
+    // first statement.
+    void SetCallYieldsToDurableCommit(bool on) noexcept { call_yields_to_durable_commit_ = on; }
     // Which table this dispatcher records its edges in, so an assembly cell
     // can name it (AO-S4b).
     const txn::LockTable* locks() const noexcept { return locks_; }
@@ -3497,6 +3508,50 @@ private:
         std::uint64_t statement = 0;
     };
     std::vector<DeferredCommit> deferred_commits_;
+
+    // **This core's commits parked on a durability point, each by the LSN
+    // it waits for** (SCHED-AA-001-S4): what a `CALL` body asks at a
+    // statement boundary (`ParkedCommitIsDurable`). Named only under
+    // `call_yields_to_durable_commit`; read and written on this core's
+    // reactor alone. Unordered - a park ends by its value - and as long as
+    // the core has commits parked at once.
+    std::vector<wal::Lsn> parked_commits_;
+    bool call_yields_to_durable_commit_ = false;
+    // A commit's park, named for its length: constructed before the wait
+    // and destroyed at its resume, or with a frame dropped at the park
+    // (`~CoreRuntime` discards its tasks while the dispatcher stands).
+    class ParkedCommit {
+    public:
+        ParkedCommit(CommandDispatcher& owner, wal::Lsn lsn)
+            : owner_(owner), lsn_(lsn), named_(owner.call_yields_to_durable_commit_) {
+            if (named_) owner_.parked_commits_.push_back(lsn_);
+        }
+        ~ParkedCommit() {
+            if (!named_) return;
+            std::vector<wal::Lsn>& parked = owner_.parked_commits_;
+            if (const auto at = std::find(parked.begin(), parked.end(), lsn_); at != parked.end()) {
+                *at = parked.back();
+                parked.pop_back();
+            }
+        }
+        ParkedCommit(const ParkedCommit&) = delete;
+        ParkedCommit& operator=(const ParkedCommit&) = delete;
+
+    private:
+        CommandDispatcher& owner_;
+        wal::Lsn lsn_;
+        bool named_;
+    };
+    // Whether a parked commit of this core would resume at its next poll:
+    // the lowest LSN parked is durable, or the log has stopped and every
+    // wait ends with its refusal. The wait's own predicate, asked of the
+    // one park it is true of first.
+    bool ParkedCommitIsDurable() const noexcept;
+    // **A pause is its statement's only wait** (DT): a blocker or a relation
+    // wait an earlier ask recorded is dropped, its wake with it, before the
+    // statement's body returns a pause - the resume would overwrite the note
+    // with its registration still in the table.
+    void DropWaitNotesForPause();
 
     // Both commit arms' deferred tail: the statement parks on `lsn`, and
     // `FinishDeferredCommits` owns `txn` from here.

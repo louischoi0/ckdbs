@@ -5748,6 +5748,24 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   `CALL` and a `DROP TEMPLATE` each cut after every record and mounted -
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
+- **KG-526. `call_yields_to_durable_commit` is built, switched off, and
+  unmeasured.** Verified on `wf-sched-aa-001` at `ec120358e`
+  (SCHED-AA-001-S4, `template.md` §4). The form that met the order's bar
+  was a spike's (S3,
+  `bench/v3.6.16/results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md`:
+  NewOrder's server-side p50 `d` -7.61 % and -6.77 % at C02, two of five
+  transaction types read by arm, the throughput not read), which paused
+  for a stamp of the WAL writer's kick; the build asks whether a parked
+  commit of the core is durable and yields at most once a body statement.
+  **No run of the built form exists**: its turns a second, every
+  transaction type's p50 and p99, its throughput and the length a call
+  holds its rows are unread, and SCHED-AA-001-Q4 keeps the key off until
+  an A/B of off against on in one build repeats the gain with no
+  regression. Not asked about: a checkpoint's parks on the log, a lock's
+  wake, an arrival (S3 refuted the form that paused for any kick). No cell
+  for: the key on started reactors (EN's cells are not extended), the
+  claim-first guard, a body statement parked mid-walk at the boundary; and
+  the simulator calls no template (KG-488).
 
 - **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`

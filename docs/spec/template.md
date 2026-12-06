@@ -215,6 +215,50 @@ deadline is the dispatched statement's, which is the call, so three body
 statements that each wait 0.4 s are refused where three statements of a
 client's transaction would not be.
 
+**Under `call_yields_to_durable_commit` a body gives its core one turn for
+a commit that is ready to be answered** (SCHED-AA-001-S4; a boot key, **off
+by default**, and off a body runs in one poll but for the waits above). A
+commit parked on its durability point is resumed by its core's reactor, and
+on a core that is running a body it waits for that poll's end. With the key
+on, before each body statement the call asks whether a commit of its core
+is parked on a point the durable mark already covers (or the log has
+stopped, which ends every such wait); where one is, the body returns as a
+walked write does at a slice boundary (`sched.md` §3), the tasks queued
+ahead of it on its core are polled - the parked commit among them, every
+session's statement being a `foreground` task and a task that suspends
+going to the back of its queue (`sched.md` §4) - and the call is dispatched
+again and goes on from that statement.
+
+- **What the call holds across the turn is what a client's transaction
+  holds between two statements**: its transaction, so its lock units, its
+  snapshot and what it has carried (§4a). No statement is open: no page,
+  pin, latch, borrow or cursor. A body statement that stopped inside its
+  own walk - at a slice boundary, or on a row another writer holds - is
+  resumed when the call is dispatched again, and no turn is given before
+  it.
+- **Once a boundary**: the statement a call gave the core before is run
+  before the call gives it again, so a call takes at most one turn a body
+  statement however often the mark moves. No turn is taken after the last
+  statement - the commit is not held back - and none with rows staged for
+  the reply, a `SELECT` that carries nothing being the body's last
+  statement (§2).
+- **Only a commit's park is asked about, and only this core's**: a
+  checkpoint's wait on the log, a lock's wake and an arrival do not make a
+  body yield. A dispatch with no reactor to give (`Dispatch`, the
+  synchronous entry) never does, and the question is not asked in front of
+  a statement's re-run that claims its row first (`txn.md` §5), which is
+  that statement's one such re-run.
+- **A cancel is taken at the turn** as at a write's pause (`protocol.md`
+  §10): the call is refused `Cancelled` and rolled back, named as a refused
+  body statement is. The call's lock waits still share the one fault net,
+  and `txn_lifetime_ceiling_ms` counts the turns as it counts any wait.
+- **No answer changes**: the body's statements, their order, their rows and
+  the call's one transaction are the same; what moves is when a commit of
+  the same core is answered, and how long the call holds its rows (one
+  round of its core's queue a turn). `sys.meta`'s
+  `contention_call_commit_yields` counts the turns, and is 0 with the key
+  off.
+
 **The reply** (CN-11 O7): `CALLED <name> statements=<n> rows=<r1>,<r2>,...`,
 one count per statement - rows affected for a write, rows returned for a
 `SELECT`, 0 for a `CHECK` - preceded by the last statement's rows where it

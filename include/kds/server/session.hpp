@@ -498,6 +498,12 @@ public:
         mutable bool from_kept_parse = false;
         std::size_t next = 0;             // the body statement to run
         std::vector<std::uint64_t> rows;  // per statement run, its row count
+        // One past the boundary the call last gave its core at for a parked
+        // commit (`call_yields_to_durable_commit`, `template.md` §4), 0
+        // before any: the statement at that boundary runs before the call
+        // gives the core again, so a call yields at most once a statement
+        // however often the durable mark moves.
+        std::size_t yielded_before = 0;
     };
     TemplateCallRun* template_call() noexcept { return template_call_.get(); }
     const TemplateCallRun* template_call() const noexcept { return template_call_.get(); }
