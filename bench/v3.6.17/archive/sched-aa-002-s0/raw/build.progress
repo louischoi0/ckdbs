@@ -1,0 +1,18 @@
+[2026-12-06 05:27:40 UTC] lock acquired; P5 spike build from 2a03a6851 (v3.6.17-14-g2a03a6851)
+applied 29 edits to 11 files under /home/ukjin/bench-runs/sched-aa-002/s0/src-p5
+applied 13 edits to 4 files under /home/ukjin/bench-runs/sched-aa-002/s0/src-p5
+[2026-12-06 05:28:18 UTC] release build exit 0, 38 s
+7c9d04ef7fb80eda3bfe89e47462a5832692b631395a7ed850cbc9b0b187d072  /home/ukjin/bench-runs/sched-aa-002/s0/bin/kds_server-p5
+[2026-12-06 05:28:18 UTC] BUILD DONE
+[2026-12-06 05:28:33 UTC] lock acquired; P5 spike build from 2a03a6851 (v3.6.17-14-g2a03a6851)
+[2026-12-06 05:29:05 UTC] release build exit 0, 32 s
+7c9d04ef7fb80eda3bfe89e47462a5832692b631395a7ed850cbc9b0b187d072  /home/ukjin/bench-runs/sched-aa-002/s0/bin/kds_server-p5
+[2026-12-06 05:29:05 UTC] BUILD DONE
+[2026-12-06 05:29:16 UTC] lock acquired; P5 spike build from 2a03a6851 (v3.6.17-14-g2a03a6851)
+[2026-12-06 05:29:49 UTC] release build exit 0, 33 s
+92a89be2c50aae0f74b2513b3e7bb16af74f10f18f26280011f9cd56f0e0a3d7  /home/ukjin/bench-runs/sched-aa-002/s0/bin/kds_server-p5
+[2026-12-06 05:29:49 UTC] BUILD DONE
+[2026-12-06 05:42:28 UTC] lock acquired; P5 spike build (p5b: H6 fixed after the review) from 2a03a6851 (v3.6.17-14-g2a03a6851)
+[2026-12-06 05:43:04 UTC] release build exit 0, 36 s
+77528786669a163706c80a9fa2c59c1433bba1a511551afb4d43d03df658b9b4  /home/ukjin/bench-runs/sched-aa-002/s0/bin/kds_server-p5b
+[2026-12-06 05:43:04 UTC] BUILD DONE
