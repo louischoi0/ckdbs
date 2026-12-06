@@ -27,7 +27,15 @@ types' p99 and the holds inside the spread, the three other transaction
 types not read by arm; **pausing for any kick is refuted on H4's first
 refuter** (NOPM inside; NewOrder's hold `d` +8.96 % and +6.76 %); P3 and
 P4 (2) have nothing to reorder and were not spiked. **Q4: S4 builds the first form alone, behind
-a setting whose default is today's.** Written by CLA in a claude.ai
+a setting whose default is today's.** **S4 landed** (runner run
+1796529326434; the build at `ec120358e`): **`call_yields_to_durable_commit`,
+a boot key, off by default** - on, a `CALL` body gives its core one turn
+before a body statement where a commit of that core is parked on a
+durability point the durable mark covers, at most once a statement
+boundary; review applied, the suite 0 failed of 6,019. **Its own A/B, off
+against on, is not executed** (79.6 of the milestone's 80 minutes are
+used), so by Q4's mark the setting stays off and what the built form does
+to a latency is unmeasured (KG-526). Written by CLA in a claude.ai
 session on `sched-wake-order`, a branch of the session's clone and no
 worktree, from `1cd7b5dac` (`origin/dev`, `v3.6.13-14-g1cd7b5dac`),
 documents only, on the operator's words of 2026-12-05, given in Korean and
@@ -246,7 +254,7 @@ today's behaviour (R2).
 | Q1 | `sched.md` §7, "There is no busy-poll mode": may a bounded spin before the block exist behind a setting | (a) yes, default 0 (today); (b) only the holder-scoped form P1h; (c) no: P1 is not spiked | (a) for the spike; the form that lands is S1's figures'. **At S0's end: (c)**, H1 being refuted (`sched-aa-001-s0-census.md` §7) | **(c)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06; `sched.md` §7's sentence stands |
 | Q2 | `sched.md` §4, FIFO inside `foreground`: may a woken task or a holder's arrival be polled ahead of the queue | (a) yes, behind a setting; (b) no: P3 and P4 (2) are not spiked | (a) for the spike only; (b) if TXN-AB-001 is opened first, since the verifier reads the queue as under one waiter after HOT-1 | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: TXN-AB-001 is written and not opened; nothing lands against `sched.md` §4 without the operator's own mark (R6). S0 read P3 as having nothing to pass at C02 (`sched-aa-001-s0-census.md` §7). **At S3's end: neither P3 nor P4 (2) was spiked or is built** (0.3 to 0.6 µs of fresh polls stand before a resumed task; the S3 results file's §6); `sched.md` §4's FIFO stands |
 | Q3 | Whether a `CALL` body may pause between statements (P4 (1); `docs/spec/template.md` §4, the record §10.1) | (a) yes, at a bound, holding what a paused write holds; (b) no | (b) unless Q2 is (a): alone it gains nothing by the verifier's reading | **(a), for the spike only**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: Q2 is (a), and S0 found a busy destination's kick-to-resume the largest part read (245.38 and 288.04 µs on the mean, an estimated 210 to 260 µs of it before the task's round begins); nothing lands against `template.md` without the operator's own mark (R6). **At S3's end: (a) for S4's build of the one form Q4 names**, CLA's proposal, adopted under auto gate (runner run 1796525905656), 2026-12-06: the bound is "a parked durability wait of the core can be resumed", not a span; the body holds across the pause what a paused write holds; behind a setting whose default is today's one-poll body (R2), so `template.md`'s contract at the default does not move and S4 states the setting's sentence there. The sentence above reserved this for the operator's own mark; it is adopted under the run's standing word instead, lands on `dev` only, and is the operator's to strike at the merge |
-| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now. **At S2's end, for P5 alone: not built** (its spike lowers the throughput: `d` -5.28 %, outside rep1's spread, and -4.97 %, inside rep2's, 0 of 9 blocks up over both; `results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2); P4's part of the proposal is S3's. **At S3's end: built at S4, P4 (1) in the form that pauses for the WAL writer's kick alone**, its detection on engine state (a parked durability wait of the core that the durable mark covers) and not on the spike's stamps, behind one setting whose default is today's; **not built: the any-kick form** (H4 refuted for it by its first refuter), **P3 and P4 (2)** (nothing to reorder), **P5** (S2), **P1, P1h, P2** (S0). The build's own A/B, the setting off against the setting on in one build at this cell and method, with every transaction type's p50 and p99 read by arm, must repeat the p50 gain with no regression, or the setting stays off and the close says so; the close's overhead A/B at the default cannot see the setting (S3 read two of the five types by arm) (`results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md` §2, §5, §8) | **as proposed**, CLA's proposal, adopted under auto gate (runner run 1796525905656), 2026-12-06 |
+| Q4 | Which candidates are built at S4 | the operator's, on S1 to S3's results files | asked at S3's end; none proposed now. **At S2's end, for P5 alone: not built** (its spike lowers the throughput: `d` -5.28 %, outside rep1's spread, and -4.97 %, inside rep2's, 0 of 9 blocks up over both; `results-sched-aa-001-s2-v3.6.16-8-gf0e785e96.md` §2); P4's part of the proposal is S3's. **At S3's end: built at S4, P4 (1) in the form that pauses for the WAL writer's kick alone**, its detection on engine state (a parked durability wait of the core that the durable mark covers) and not on the spike's stamps, behind one setting whose default is today's; **not built: the any-kick form** (H4 refuted for it by its first refuter), **P3 and P4 (2)** (nothing to reorder), **P5** (S2), **P1, P1h, P2** (S0). The build's own A/B, the setting off against the setting on in one build at this cell and method, with every transaction type's p50 and p99 read by arm, must repeat the p50 gain with no regression, or the setting stays off and the close says so; the close's overhead A/B at the default cannot see the setting (S3 read two of the five types by arm) (`results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md` §2, §5, §8) | **as proposed**, CLA's proposal, adopted under auto gate (runner run 1796525905656), 2026-12-06. **At S4, the form as built**, CLA's proposal, adopted under auto gate (runner run 1796529326434), 2026-12-06: "a parked durability wait of the core" is a parked **commit** of the core (the wait `DispatchAsync` parks a commit on, `commit.wal_flush`); a checkpoint's two parks on the log are not asked about (core 0's, a `system` task's, no client's reply behind them), and a call gives its core at most once a statement boundary (S3's spike had no such bound; without it a writer that syncs every round holds a call before one statement). **The build's A/B is not executed** (the time budget), so the setting stays off, as the sentence before this one says |
 | Q5 | The method and the cell | (a) C02 at eight cores under `DEV-FIXED` at `L100`, with one `DEV-GATED` rep an arm beside it; (b) `DEV-GATED` only; (c) the operator's | (a), once WAL-AB-002-S0 has verified the rig; else (b) | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06: the fixed device's rig needs a privileged command the runner's session refuses, so no `DEV-FIXED` arm can run in it |
 | Q6 | Whether P5 stays here or becomes a `WAL` order | (a) here: its question is what a kick costs a reactor; (b) a `WAL` order of its own | (a) | **(a)**, CLA's proposal, adopted under auto gate (runner run 1796517073521), 2026-12-06 |
 | Q7 | How S2's A/A spread is formed inside the stage's 25 minutes (R1's bar needs one; four gated reps of two arms at S0's length are 48 minutes) | (a) reps of one arm each, as many as fit: one an arm, no spread; (b) both arms in one binary, alternating in 20 s windows inside a gated rep (`ABBA` then `BAAB`), the spread being the statistic under every within-block relabelling of the windows; (c) the operator lifts the budget | (b): the one design that yields a spread in the budget. Its cost: no client-side percentile by arm, a p99 a 20 s window resolved poorly, and a spread that is not one between reps | **(b)**, CLA's proposal, adopted under auto gate (runner run 1796522413123), 2026-12-06; the design, its statistic and its limits: the S2 results file's §1 and §9 |
@@ -264,7 +272,7 @@ before the operator's merge.
 | **S1** | P1 (and P1h under Q1 (b)) and P2 as spikes: H2, H3. **Void**: its three candidates were dropped at S0 (§8) | results file; review |
 | **S2** | P5 as a spike, if H5 held: `w5_resume`, the reactor's futile wakes, throughput. **Landed: the bar is refuted** (the throughput falls); both arms in one binary, in alternating windows (Q7 (b)) | results file; review |
 | **S3** | P3 and P4 as spikes under Q2 and Q3: H4. The proposal Q4 is asked on. **Landed: P4 (1) spiked in two forms; the durable-kick form meets R1's bar on NewOrder's p50 (two of five types read by arm), the any-kick form is refuted on H4's first refuter; P3 and P4 (2) not spiked** | results file; review; **stops for Q4** (adopted under auto gate) |
-| **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases | review; full suite; simulator corpus |
+| **S4** | The build of what Q4 marks: each behind its setting, `sched.md` §4 and §7 (and `wal.md`, `template.md` where touched) restated, EN's cells extended, the two-core rig's and the simulator's cases. **Landed: `call_yields_to_durable_commit`, off by default; `template.md` §4, `sched.md` §3 and `protocol.md` §10 restated (`sched.md` §4 and §7 and `wal.md` untouched: nothing built moves them); seven two-core rig cells; EN's cells not extended, no simulator case (its workload calls no template, KG-488), the simulator corpus not run, the build's A/B not executed** | review; full suite; simulator corpus |
 | **S5** | The close: H6, the overhead A/B, `known-gaps.md` (KG-501, KG-502 where a reading answers them; S2's finding, Q8), the follow-up order Q8 (b) names, what is built and switched off | the close's suite |
 
 ## 6. What SCHED-AA-001 does not do
@@ -792,3 +800,152 @@ before the operator's merge.
   S5 then owes H6, the overhead A/B or its statement, Q8 (b)'s follow-up
   order, the `known-gaps.md` entry for S2's finding, and the group-tag
   question.
+
+### S4 landed 2026-12-06
+
+- [opened] Taken up on `wf-sched-aa-001` at `ac3a50796`
+  (`v3.6.16-10-gac3a50796`) by a new session, from the handoff of runner run
+  1796525905656; workflow mode, auto gate, runner run 1796529326434. One
+  mark at this stage, CLA's proposal under auto gate: **Q4's form as
+  built** (a parked commit, not every durability wait; once a boundary).
+  Q3 (a) for this build stands as adopted at S3, and stays named for the
+  operator: it lands on `dev` only and is the operator's to strike at the
+  merge.
+- [verified] S3's hypothesis "a pause after a body `SELECT` that staged
+  rows would lose them; whether today's body can already lose them is
+  unverified": **it cannot, and no pause meets staged rows.** Read at
+  `ac3a50796`: `ParseTemplate` refuses a `SELECT` that carries nothing
+  unless it is the body's last statement
+  (`src/exec/template_catalog.cpp:376-383`), every definition a call runs
+  is parsed by it from the stored source (`TemplateBodyOf`), and
+  `rows_reply` is set by the last statement only, after which the loop
+  ends. The build asserts it at the pause.
+- [hypothesis] Read from the code before the build, each then built
+  against: (1) a call that gave its core wherever a durable commit stood
+  could be held before one statement for as long as the writer syncs once a
+  round of its core's queue, so the build yields **once a statement
+  boundary**; (2) after one yield the parked commit is polled before the
+  call is (`RunReadyTasks`: every session's statement is a `foreground`
+  task, FIFO, a suspended task to the back), so one turn is enough; (3) a
+  body statement's claim-first re-run (EN-S2) reaches the loop's top with
+  its one claim armed, and a yield there would run the statement again
+  without it.
+- [implemented] **`call_yields_to_durable_commit`**, a boot key, off by
+  default (R2), wired to every core's dispatcher, at `ec120358e`
+  (`v3.6.16-11-gec120358e`). `DispatchAsync` names each commit's park by
+  its LSN for the park's length, only while the key is on
+  (`CommandDispatcher::ParkedCommit`); before a body statement
+  `HandleCall` asks whether the lowest LSN parked on its core is durable,
+  or the log stopped - the park's own predicate - and where it is returns
+  a pause with no cursor, which `AwaitWalkPause` turns into one yield and a
+  second dispatch of the `CALL` from `TemplateCallRun::next`. Not taken:
+  twice at one boundary (`yielded_before`), after the last statement, over
+  a statement parked mid-walk, in front of a claim-first re-run, from a
+  dispatch that may not park. `sys.meta`'s `contention_call_commit_yields`
+  counts the turns and is 0 with the key off (R5: a tally, no record that
+  waits). `PausedWalk`'s dropping of a wait's notes is shared with it
+  (`DropWaitNotesForPause`). **Not the spike's detection**: S3's arm B
+  paused where a stamp of the writer's kick stood newer than the call's
+  last service, and 30 to 39 % of its pauses resumed nothing; the build
+  asks what a turn would resume.
+- [implemented] The contract: `docs/spec/template.md` §4 (the setting's
+  paragraph: what a call holds across a turn, once a boundary, what is and
+  is not asked about, the cancel, that no answer changes), `sched.md` §3
+  (one sentence beside the write walk's pause), `protocol.md` §10 (the
+  turn among the places a cancel is taken, and the statement ceiling's
+  sentence), `client-manual.md` (the `sys.meta` field),
+  `manual/server/server.md` and `kds.conf.sample` (the key), `CLAUDE.md`'s
+  cross-core row. `sched.md` §4 (FIFO) and §7 (no busy-poll mode) and
+  `wal.md` are untouched: the build reorders nothing, spins nowhere and
+  changes nothing in the writer.
+- [verified] Cells, `tests/call_commit_yield_rig_test.cpp`, seven on the
+  two-core rig with core 0 turned by hand (`BeginTurns`, `Turn`) and the
+  log's sync gated, so the order is forced: a call stopped on a held row
+  stands ahead of a parked commit in its core's queue, the commit's record
+  is made durable, and the row's release dispatches the call again. **The
+  yield** (the commit answered in the round the call did not end in, one
+  turn counted, the call then whole: the value it carried before the turn
+  written after it, its last `SELECT`'s row in its reply); **off, one
+  poll**, same order, no turn counted; **no yield for a commit the mark
+  does not cover**; **once a boundary** (a second durable commit at the
+  boundary already yielded at: the statement runs and the turn is given at
+  the next boundary; without the bound the cell reads the call still
+  before that statement); **before the first statement**; **a cancel at
+  the turn** (`Cancelled`, named as statement 2's refusal, rolled back,
+  the session free); **the synchronous entry gives none**. And the key's
+  parse (`tests/config_file_test.cpp`). The first run of the cells failed
+  on the rig's own premise, not the build's: a reactor turned by
+  `RunOnce` alone has no drain hook, so nothing asked the writer for the
+  parked commit's sync; the fixture turns the core as `sim/` does.
+- [verified] Gates. **Review**: `critics-developer` (the agent type),
+  report only, on the stage's uncommitted diff at `ac3a50796`, 04:12 UTC:
+  every re-dispatch site traced (15) and none lets a pause reach
+  `EndUnfinishedCall` or drops one-shot state but the claim-first re-run,
+  which the diff guards; the synchronous entry cannot yield; a
+  `ParkedCommit`'s frame never outlives its dispatcher (`~CoreRuntime`
+  discards tasks first; core 0's serving runtime is reset before its
+  dispatcher goes); the lowest LSN is the park's own predicate; nothing is
+  staged at a boundary; the default-off path is one predictable branch.
+  **Verdict FAIL, on text: two findings, both applied.** M1: a yield could
+  land where a body statement stood parked mid-walk (a slice pause, or a
+  park on a held row, re-dispatched), which `sched.md` and `template.md`
+  said never happens - sound in what it held, false as written; fixed in
+  the code (`!session.parked_write().has_value()`), so a turn is given
+  between statements only, and both specs say so. M2: `protocol.md` §10's
+  list of where a cancel is taken did not name the turn; both sentences
+  now do. Also applied: the `walk_pause` field's and `AwaitWalkPause`'s
+  comments, an `assert` that nothing is staged at the pause, the
+  `foreground` clause in `template.md`, the loop-top comment cut from
+  fifteen lines to seven, and the cells it named as missing that fit (a
+  yield before statement 0; a carried value and the last `SELECT`'s row
+  across a turn; the config key's parse). Rejected: moving
+  `~ParkedCommit` out of line to drop `<algorithm>` from the header (ten
+  lines that read whole where they are; the include costs nothing beside
+  what the header pulls) and the `yielded_before` re-encoding (optional by
+  the reviewer's own reading). **The gate was run again on the applied
+  tree, by the same reviewer: PASS**, with two nits, both applied (a
+  doubled comment line; `template.md` naming the claim-first exception).
+  **Suite**: the hook's range, `ctest -LE bs-nightly -j4`, Debug, under
+  `mlock build` with no wait, twice: 0 failed of 6,017 in 300 s on the
+  tree before the review's fixes, and **0 failed of 6,019 in 292 s on the
+  build inputs of `ec120358e`** (6,011 at `694c0c395` and the stage's
+  eight cells; 3 more disabled and 2 skipped).
+  Aspects: invariants - none touched, no page, no on-disk format, no
+  superblock move; recovery and restart - none, the registry of parked
+  commits is memory and empty at a mount; concurrency - the registry is
+  one core's, read and written on its reactor, and R3 holds because no
+  kick, wake or registration is added, moved or dropped (the yield is
+  `sched::Yield`, the commit's own wait is unchanged); R4 - nothing moves
+  between cores; performance - not measured (below).
+- [discarded] **The build's own A/B, off against on, is not executed**,
+  and neither is a smoke of the built server at C02: after the second
+  suite 15.4 of the stage's 25 minutes and **79.6 of the milestone's 80**
+  are used (the Debug builds 96, 31, 17, 92 and 20 s, the cells' runs
+  74 s, the two suites 301 and 292 s; no lock wait), a `DEV-GATED` cell alone
+  costs 96 s of gate, and the budget is the operator's to lift. So, by
+  Q4's mark, **the setting stays off**: the p50 gain S3 read is the
+  spike's form's, the built form asks a different question (what a turn
+  would resume) and bounds its turns, and its turns a second, every
+  transaction type's p50 and p99 and its throughput are unmeasured
+  (KG-526). The rig for it is written and unrun
+  (`~/bench-runs/sched-aa-001/bin/build_s4.sh`, `run_s4.sh`,
+  `sidecar_s4.py`, and `kds_server-s4-on`, a wrapper that adds the key to
+  the harness's `kds.conf`).
+- [discarded] Of S4's row, not done: **EN's cells are not extended** (the
+  stage's cells are the two-core rig's, hand-turned; no cell runs the key
+  on started reactors); **no simulator case** (its workload registers and
+  calls no template, KG-488) and **the simulator corpus is not run** (the
+  key is off there and no path the corpus takes moves but one branch that
+  is false; the budget); no cell for the claim-first guard, for a
+  statement parked mid-walk at the boundary, or for the turn of the
+  dispatch that also ran the call's `BEGIN` (the same loop top, reached by
+  the cells through a wait's second dispatch). H6 is read for the build
+  by the suite alone; S5 states it so. Overhead not measured; measured at
+  the milestone's close.
+- [opened] Next: S5, the close: H6's statement, the overhead A/B or its
+  statement (0.4 of the 80 minutes are left: it does not fit, and only
+  the operator lifts the budget), Q8 (b)'s follow-up order `SCHED-AA-002`
+  written and not opened, the `known-gaps.md` entry for S2's finding, what
+  is built and switched off, the group-tag question, and the merge into
+  `dev`. No build input is owed a change at S5, so the suite at
+  `ec120358e` stands for the close unless one moves.
