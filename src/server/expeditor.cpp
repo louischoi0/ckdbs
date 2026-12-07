@@ -71,7 +71,7 @@ std::string Expeditor::Config::LogPath() const {
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
-            "checkpoint_interval_ms", "durability",
+            "checkpoint_interval_ms", "checkpoint_backlog", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -623,6 +623,17 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 "is admitted for last nanoseconds)");
         }
         latch_spin_us = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("checkpoint_backlog")) {
+        auto v = file.GetString("checkpoint_backlog");
+        if (!v.ok()) return v.status();
+        if (v.value() != "datasync" && v.value() != "writeback") {
+            return Status::InvalidArgument(file.origin() + ": checkpoint_backlog must be "
+                                                           "'datasync' or 'writeback', not '" +
+                                           v.value() + "'");
+        }
+        checkpoint_backlog = v.value() == "writeback" ? storage::BacklogSync::kWriteback
+                                                      : storage::BacklogSync::kDataSync;
     }
     if (file.Has("lock_wake")) {
         auto v = file.GetString("lock_wake");
@@ -1971,6 +1982,7 @@ Status Expeditor::Start() {
     });
     // Each data-file sync is stamped on the log's span clock (GE-S1).
     store_->data_sync().SetSpanLog(&wal_->stream()->spans());
+    store_->data_sync().SetBacklogMode(config_.checkpoint_backlog);
     store_->data_sync().Start();
 
     running_ = std::make_unique<ServeRuntime>();

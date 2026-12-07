@@ -297,4 +297,25 @@ Status FilePageDevice::Sync() {
     return Status::OK();
 }
 
+Status FilePageDevice::SyncData() {
+    while (::fdatasync(fd_.get()) != 0) {
+        if (errno == EINTR) {
+            continue;
+        }
+        return ErrnoStatus("FilePageDevice: fdatasync " + path_, errno);
+    }
+    return Status::OK();
+}
+
+Status FilePageDevice::StartWriteback() {
+    // Offset 0 and length 0: from the file's start to its end.
+    while (::sync_file_range(fd_.get(), 0, 0, SYNC_FILE_RANGE_WRITE) != 0) {
+        if (errno == EINTR) {
+            continue;
+        }
+        return ErrnoStatus("FilePageDevice: sync_file_range " + path_, errno);
+    }
+    return Status::OK();
+}
+
 }  // namespace kds::storage

@@ -257,6 +257,19 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointBacklogIsADataSyncByDefaultAndWritebackOnlyByName) {
+    // WAL-AF-001-S2: `datasync` by the operator's word of 2026-12-07.
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kDataSync);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog = writeback\n")).ok());
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kWriteback);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog = datasync\n")).ok());
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kDataSync);
+    const Status bad = config.ApplyFile(WithPool("checkpoint_backlog = fsync\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_backlog"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

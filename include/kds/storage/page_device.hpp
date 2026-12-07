@@ -148,6 +148,20 @@ public:
     // metadata after a growth - durable.
     virtual Status Sync() = 0;
 
+    // **The data alone** (WAL-AF-001-S2): every previously written page's
+    // bytes durable, and of the device's metadata only what reading them
+    // back needs - `fdatasync`'s contract. Whoever grew the device and needs
+    // the growth durable calls `Sync`. A device with one kind of sync
+    // answers with it.
+    virtual Status SyncData() { return Sync(); }
+
+    // **Writeback started, nothing waited for** (WAL-AF-001-S2): asks the
+    // device to begin writing what was written to it and is not yet on its
+    // way, and returns. Nothing is durable by it: that is `Sync`'s and
+    // `SyncData`'s word alone. A device with nothing of its own to start
+    // does nothing.
+    virtual Status StartWriteback() { return Status::OK(); }
+
     // ---- The backup copier's fence (BR, `page_write_fence.hpp`) --------
     //
     // An implementation whose writes can interleave with a concurrent read

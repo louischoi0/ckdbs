@@ -53,6 +53,20 @@ std::uint64_t DataSyncer::Request() {
     return ticket;
 }
 
+void DataSyncer::RequestBacklog() {
+    {
+        std::lock_guard lock(mu_);
+        if (running_) {
+            backlog_ = true;
+            cv_.notify_all();
+            return;
+        }
+    }
+    // No thread: the call is the caller's. Its status is the sticky failure's
+    // to carry; a backlog request answers nobody.
+    (void)SyncOnce(Class::kBacklog);
+}
+
 Status DataSyncer::Result(std::uint64_t ticket) const {
     if (failed()) {
         std::lock_guard lock(mu_);
@@ -72,19 +86,27 @@ Status DataSyncer::SyncNow() {
     return Result(ticket);
 }
 
-Status DataSyncer::SyncOnce() {
+Status DataSyncer::SyncOnce(Class cls) {
     std::lock_guard sync(sync_mu_);
     if (failed()) {
         std::lock_guard lock(mu_);
         return failure_;
     }
-    // Stamped on the log's span clock, failed or not: the device was busy
-    // with it either way (GE-S1, `wal/commit_span_log.hpp`).
-    const sched::MonoTimeNs begin = spans_ != nullptr ? spans_->BeginDataSync() : 0;
-    const std::uint64_t pushed = written_pages_.exchange(0, std::memory_order_relaxed) * kPageSize;
-    Status s = device_.Sync();
-    if (spans_ != nullptr) spans_->EndDataSync(begin, pushed);
-    Contention::Add(Tally::kDataSyncs);
+    Status s;
+    if (cls == Class::kBacklog && backlog_mode_ == BacklogSync::kWriteback) {
+        // Not a sync: nothing is waited for and nothing flushed, so it is
+        // neither stamped beside the log's syncs nor counted as one.
+        s = device_.StartWriteback();
+    } else {
+        // Stamped on the log's span clock, failed or not: the device was
+        // busy with it either way (GE-S1, `wal/commit_span_log.hpp`).
+        const sched::MonoTimeNs begin = spans_ != nullptr ? spans_->BeginDataSync() : 0;
+        const std::uint64_t pushed =
+            written_pages_.exchange(0, std::memory_order_relaxed) * kPageSize;
+        s = cls == Class::kDurable ? device_.Sync() : device_.SyncData();
+        if (spans_ != nullptr) spans_->EndDataSync(begin, pushed);
+        Contention::Add(Tally::kDataSyncs);
+    }
     if (s.ok()) return s;
     Status failure = Status::IoError(
         "pagestore: the data file's sync failed (" + s.message() +
@@ -133,7 +155,7 @@ void DataSyncer::Run() {
     std::unique_lock lock(mu_);
     while (true) {
         cv_.wait(lock, [this] {
-            return stopping_ ||
+            return stopping_ || backlog_ ||
                    requested_.load(std::memory_order_acquire) >
                        completed_.load(std::memory_order_acquire);
         });
@@ -141,10 +163,18 @@ void DataSyncer::Run() {
         // The latest ticket, read before the sync: every byte written before
         // it was issued is on the descriptor now, so this sync covers it.
         const std::uint64_t target = requested_.load(std::memory_order_acquire);
+        // **A ticket first** (WAL-AF-001-S2, Q7): with one pending the call
+        // is an `fsync`, which pushes everything a backlog request asked
+        // about, so that request is served by it either way. With none, the
+        // backlog's call - **which moves no ticket** (Q2): one issued while
+        // it runs is still above `completed_` when it returns, and the next
+        // turn of this loop answers it with an `fsync` of its own.
+        const bool durable = target > completed_.load(std::memory_order_acquire);
+        backlog_ = false;
         lock.unlock();
-        const Status s = SyncOnce();
+        const Status s = SyncOnce(durable ? Class::kDurable : Class::kBacklog);
         lock.lock();
-        if (s.ok()) completed_.store(target, std::memory_order_release);
+        if (durable && s.ok()) completed_.store(target, std::memory_order_release);
         cv_.notify_all();
         if (failed()) {
             // Sticky: nothing more to do but answer waiters, who read it.

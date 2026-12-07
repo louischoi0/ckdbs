@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -37,8 +38,9 @@ namespace {
 
 constexpr std::uint64_t kSegmentSize = 1024 * 1024;
 
-// A page device whose `Sync` can be held or failed, and which records the
-// order of its writes and syncs.
+// A page device whose syncs can be held or failed, and which records the
+// order of its writes and of its three calls: 's' a `Sync`, 'd' a `SyncData`,
+// 'b' a `StartWriteback` (WAL-AF-001-S2).
 class HeldPageDevice final : public PageDevice {
 public:
     explicit HeldPageDevice(PageDevice& inner) : inner_(inner) {}
@@ -55,16 +57,9 @@ public:
         return inner_.WritePageRun(first, n, in);
     }
     Status EnsureCapacity(std::uint32_t n) override { return inner_.EnsureCapacity(n); }
-    Status Sync() override {
-        std::unique_lock lock(mu_);
-        ++syncs_entered_;
-        cv_.notify_all();
-        cv_.wait(lock, [this] { return !held_; });
-        trace_.push_back({'s', 0});
-        if (fail_) return Status::IoError("injected: data sync failed");
-        lock.unlock();
-        return inner_.Sync();
-    }
+    Status Sync() override { return Call('s'); }
+    Status SyncData() override { return Call('d'); }
+    Status StartWriteback() override { return Call('b'); }
 
     void Hold() {
         std::lock_guard lock(mu_);
@@ -80,6 +75,20 @@ public:
         std::lock_guard lock(mu_);
         return syncs_entered_;
     }
+    // The kind of the call entered last, 0 before any.
+    char last_entered() {
+        std::lock_guard lock(mu_);
+        return last_entered_;
+    }
+    // The calls' kinds in the order they returned, the writes left out.
+    std::string calls() {
+        std::lock_guard lock(mu_);
+        std::string out;
+        for (const auto& [kind, id] : trace_) {
+            if (kind != 'w') out.push_back(kind);
+        }
+        return out;
+    }
     std::vector<std::pair<char, PageId>> trace() {
         std::lock_guard lock(mu_);
         return trace_;
@@ -90,12 +99,24 @@ private:
         std::lock_guard lock(mu_);
         trace_.push_back({kind, id});
     }
+    Status Call(char kind) {
+        std::unique_lock lock(mu_);
+        ++syncs_entered_;
+        last_entered_ = kind;
+        cv_.notify_all();
+        cv_.wait(lock, [this] { return !held_; });
+        trace_.push_back({kind, 0});
+        if (fail_) return Status::IoError("injected: data sync failed");
+        lock.unlock();
+        return kind == 'b' ? Status::OK() : inner_.Sync();
+    }
     PageDevice& inner_;
     std::mutex mu_;
     std::condition_variable cv_;
     bool held_ = false;
     bool fail_ = false;
     std::uint64_t syncs_entered_ = 0;
+    char last_entered_ = 0;
     std::vector<std::pair<char, PageId>> trace_;
 };
 
@@ -198,6 +219,9 @@ TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
     };
     reactor_.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground, counter(&polls, &stop)));
     ASSERT_TRUE(TurnUntil(reactor_, [&] { return held_->syncs_entered() > entered; }));
+    // WAL-AF-001-S2: the first call a run makes is a step's backlog request,
+    // a data sync - no durable request exists before the publish.
+    EXPECT_EQ(held_->last_entered(), 'd');
     const std::uint64_t polls_at_hold = polls;
     const auto writes = [this] {
         std::size_t n = 0;
@@ -484,6 +508,120 @@ TEST(DataSyncerTest, ASyncCarriesThePagesWrittenSinceTheOneBefore) {
     ASSERT_TRUE(syncer.SyncNow().ok());
     EXPECT_EQ(bytes(), 8 * kPageSize) << "nothing was written between the two";
     syncer.SetSpanLog(nullptr);
+}
+
+// ---- WAL-AF-001-S2: the two classes on the one line ---------------------------
+
+// Releases the device when a cell leaves, ahead of the syncer's join.
+struct ReleaseAtExit {
+    HeldPageDevice& device;
+    ~ReleaseAtExit() { device.Release(); }
+};
+
+bool WaitFor(const std::function<bool()>& done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() > deadline) return false;
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+// Q2 (`[quiet-wrong]`): a backlog request's data sync completes no ticket. A
+// ticket issued while it is in flight is answered by an `fsync` that began
+// after it, never by the data sync's return.
+TEST(DataSyncerTest, ABacklogSyncCompletesNoTicket) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    const ReleaseAtExit release{held};
+    syncer.Start();
+    held.Hold();
+    syncer.RequestBacklog();
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 1; }));
+    EXPECT_EQ(held.last_entered(), 'd');
+    const std::uint64_t ticket = syncer.Request();
+    EXPECT_FALSE(syncer.Done(ticket));
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return syncer.Done(ticket); }));
+    EXPECT_TRUE(syncer.Result(ticket).ok());
+    syncer.Stop();
+    // Done only once an fsync had returned: a data sync that had moved the
+    // ticket would have left the line with nothing more to do.
+    EXPECT_EQ(held.calls(), "ds") << "the data sync's return answered a durable ticket";
+}
+
+// Q7: a durable request is served ahead of a backlog request pending beside
+// it, and its `fsync` is the backlog's answer too - no data sync follows.
+TEST(DataSyncerTest, ADurableRequestIsServedFirstAndAbsorbsABacklogRequest) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    const ReleaseAtExit release{held};
+    syncer.Start();
+    held.Hold();
+    std::thread first([&] { EXPECT_TRUE(syncer.SyncNow().ok()); });  // in the device, held
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 1; }));
+    syncer.RequestBacklog();
+    const std::uint64_t ticket = syncer.Request();
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return syncer.Done(ticket); }));
+    first.join();
+    syncer.Stop();  // after the call in flight, if any
+    EXPECT_EQ(held.calls(), "ss") << "a backlog request was served beside a durable one";
+}
+
+// Q3: with no thread a backlog request is the caller's call - a data sync,
+// stamped as a sync is, or under `kWriteback` a start that is not a sync and
+// is stamped nowhere.
+TEST(DataSyncerTest, ABacklogRequestWithNoThreadIsMadeInline) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    wal::CommitSpanLog spans;
+    syncer.SetSpanLog(&spans);
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "d");
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 1u);
+
+    syncer.SetBacklogMode(BacklogSync::kWriteback);
+    syncer.NoteWritten(4);
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "db");
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 1u) << "a writeback start is not a sync";
+    // What was written is still the next sync's to carry.
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(held.calls(), "dbs");
+    std::uint64_t bytes = 0;
+    for (const sched::RelaxedU64& b : spans.data_sync_bytes()) bytes += b.get();
+    EXPECT_EQ(bytes, 4 * kPageSize);
+    syncer.SetSpanLog(nullptr);
+}
+
+// R2: a failed backlog call is as sticky as a failed `fsync` - a data sync
+// that failed took the descriptor's error with it, so no later sync may
+// report OK - in either mode, and the handler hears it once.
+TEST(DataSyncerTest, AFailedBacklogCallIsSticky) {
+    for (const BacklogSync mode : {BacklogSync::kDataSync, BacklogSync::kWriteback}) {
+        auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+        ASSERT_TRUE(mem.ok());
+        HeldPageDevice held(*mem.value());
+        DataSyncer syncer(held);
+        syncer.SetBacklogMode(mode);
+        int handed = 0;
+        syncer.SetFailureHandler([&](const Status&) { ++handed; });
+        held.Release(/*fail=*/true);
+        syncer.RequestBacklog();
+        EXPECT_TRUE(syncer.failed());
+        held.Release(/*fail=*/false);  // the device is healthy again
+        EXPECT_FALSE(syncer.SyncNow().ok());
+        syncer.RequestBacklog();
+        EXPECT_EQ(held.calls().size(), 1u) << "a call reached the device after the failure";
+        EXPECT_EQ(handed, 1);
+    }
 }
 
 TEST(DataSyncerTest, ATicketIsNotDoneBeforeItsSyncReturns) {

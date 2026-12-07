@@ -58,6 +58,7 @@ public:
         return std::shared_ptr<StagedPages>(std::make_shared<Staged>(store_, std::move(staged.value())));
     }
     std::uint64_t RequestSync() override { return store_.data_sync().Request(); }
+    void RequestBacklogSync() override { store_.data_sync().RequestBacklog(); }
     bool SyncDone(std::uint64_t ticket) override { return store_.data_sync().Done(ticket); }
     Status SyncResult(std::uint64_t ticket) override { return store_.data_sync().Result(ticket); }
 

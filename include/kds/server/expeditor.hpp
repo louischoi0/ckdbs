@@ -205,6 +205,15 @@ public:
         // 0 disables the timer entirely, which puts durability back on
         // SYNC and STOP alone.
         sched::MonoTimeNs checkpoint_interval_ns = 15'000'000'000;  // 15 s
+        // **`checkpoint_backlog`** (WAL-AF-001-S2, Q1 and Q13;
+        // `storage/data_syncer.hpp`): the device call behind a cadence
+        // run's step. `datasync`, the default (the operator's word of
+        // 2026-12-07), is an `fdatasync` of the data file, asked for and not
+        // waited on. `writeback` starts the kernel writing the file's dirty
+        // pages and neither waits nor flushes the device's cache. Nothing
+        // durable rests on either: the publish's `fsync` is what an anchor
+        // waits for.
+        storage::BacklogSync checkpoint_backlog = storage::BacklogSync::kDataSync;
 
         // The server's default durability class (wal.md section 1): every
         // session starts at it (`ClientSetup::durability`), and KWP/1's

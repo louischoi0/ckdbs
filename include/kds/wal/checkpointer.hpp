@@ -230,6 +230,12 @@ public:
         return std::size_t{0};
     }
     virtual std::uint64_t RequestSync() { return 0; }
+    // **A step's ask** (WAL-AF-001-S2, BI-Q13): that what the run has
+    // written be pushed toward the device now, so the publish's sync does
+    // not inherit a run's worth of writeback. No ticket and no answer:
+    // nothing durable rests on it (`storage/data_syncer.hpp`). A scripted
+    // target has nothing to push.
+    virtual void RequestBacklogSync() {}
     virtual bool SyncDone(std::uint64_t /*ticket*/) { return true; }
     virtual Status SyncResult(std::uint64_t /*ticket*/) { return Status::OK(); }
 
@@ -563,8 +569,9 @@ public:
     // been written back, at which point Complete() is the next call. A
     // failed step leaves the checkpoint in progress and its remaining pages
     // unflushed, so the next Step() retries them. The synchronous callers'
-    // step; the run task's writes and does not sync, off its reactor
-    // (`WriteOffReactor`, DZ-S2), and the publish's sync covers it (BI-Q13).
+    // step; the run task's writes off its reactor (`WriteOffReactor`,
+    // DZ-S2) and asks for a backlog sync it does not wait for (BI-Q13,
+    // WAL-AF-001-S2), and the publish's sync covers it.
     StatusOr<bool> Step();
 
     // Logs CHECKPOINT_END, makes it durable, and publishes the anchor -

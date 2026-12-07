@@ -640,10 +640,11 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // hands back the LSN instead of waiting (BI-Q4 (a)); the task asks the
     // writer for the sync and parks, counted into the writer's kick
     // (BI-Q6-R), and runs the step again, inline after `kGateParks` parks.
-    // **A step asks for no data-file sync** (BI-Q13): the publish's sync of
+    // **A step waits for no data-file sync** (BI-Q13): the publish's sync of
     // its collection follows every step's writes and precedes the anchor's
     // page, which is the order the anchor needs, and a sync per step cost
-    // each step a park. The reactor polls everything else meanwhile.
+    // each step a park. A step asks for a backlog sync and goes on
+    // (WAL-AF-001-S2). The reactor polls everything else meanwhile.
     // **And every write is off the reactor** (DZ-S2): a step's batch is
     // staged here and written by the data-sync thread while the task parks.
     int parks = 0;
@@ -668,7 +669,10 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             // keeps the unsynced backlog near one step, so a synchronous sync
             // landing mid-run - a carve's page 0, the reclaimer's maps - does
             // not inherit a run's worth of writeback; only the publish parks.
-            (void)target_.RequestSync();
+            // **A backlog request, not a ticket** (WAL-AF-001-S2): a data
+            // sync that completes nothing durable, and that a durable
+            // request arriving beside it is served ahead of.
+            target_.RequestBacklogSync();
         }
         if (deferred != kNoLsn) {
             // A page_lsn at or past the append point names no record, and no

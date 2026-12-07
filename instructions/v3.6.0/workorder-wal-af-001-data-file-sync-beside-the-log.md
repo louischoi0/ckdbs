@@ -185,6 +185,7 @@ operator's own per-item mark.
 | Q10 `[quiet-wrong]` | The publish's page set | (a) as built: every page dirty at the collection (BI-Q5 (a), CLA's proposal adopted on the go-ahead of 2026-10-11, not the operator's own mark); (b) a page is written iff its recLSN is 0 or below this run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish` (`needed`, the default; `all` is (a)) | (b), revised from (a) on the operator's word of 2026-12-07 to consider an algorithm of a larger gain: (a) copies every page re-dirtied during the run a second time a period (359,196 of `KDS-0015`'s 2,336,937 pages, 15 %), each copy owing an image at the page's next write (`wal.md` §10), and under Q4 that set is about the snapshot's size. Soundness: §6, "S4". The cost is the next redo start, older by one run's length | **(b)**, adopted 2026-12-07; premise re-read at `6da719f99` (§6) |
 | Q11 | The counters | - | IMP-006's item 2 and this session's (2) and (3) | **built in S1** `[operator]` 2026-12-07 |
 | Q12 | An algorithm other than PostgreSQL's | (a) Q4, Q5 and Q10 (b); (b) a continuous writer that keeps the redo start within a byte target of the append point (InnoDB's adaptive flushing, SQL Server's indirect checkpoint), replacing the cadence run; (c) the data file written direct at a bounded queue depth (IO-AB-001) | (a): (b) has no burst by construction but replaces what an anchor and a `CHECKPOINT_BEGIN` are, a recovery contract change no review-only session should land; (c) is IO-AB-001's order. Q10 (b) is the part of (b)'s gain reachable inside the contract: one copy a page a period instead of two | **(a)**, adopted 2026-12-07; (b) and (c) recorded as candidates, not built |
+| Q13 | Whether the backlog's device call is selectable | (a) `fdatasync` alone; (b) a setting `checkpoint_backlog`: `datasync` (Q1's call, the default) or `writeback`, which starts the kernel writing the file's dirty pages (`sync_file_range(SYNC_FILE_RANGE_WRITE)`) and neither waits nor flushes the device's cache | (b): a data sync is a write, a wait and a cache flush of its own beside the log's 2,500 a second, and what delays a log sync beside it is not determined (§1); a start with no flush leaves the device's cache to the log's own flushes, each carrying what arrived since the one before, and the publish's `fsync` then finds little to write. Which is the better default is the next C02 run's to read; `datasync` stays the default as the operator named it. Nothing durable rests on either (R1) | **(b)**, adopted 2026-12-07, on the operator's word to consider an algorithm of a larger gain |
 
 ## 5. Stages
 
@@ -223,7 +224,10 @@ durable, and of its metadata only what reading the data back needs",
 defaulting to `Sync()` so every other device is unchanged;
 `FilePageDevice` overrides it with `fdatasync`. `DataSyncer` gains
 `RequestBacklog()`: it sets a flag and wakes the thread, returning
-nothing; with no thread it syncs inline as a data sync (Q3). The thread's
+nothing; with no thread it syncs inline as a data sync (Q3). Under
+`checkpoint_backlog = writeback` (Q13) the backlog's call is
+`PageDevice::StartWriteback` instead, which is no sync: it is not stamped
+beside the log's syncs and not counted as one. The thread's
 loop serves a pending ticket first - an `fsync`, which covers every byte a
 backlog request asked for, so the flag is cleared before it - and a
 backlog request only when no ticket is pending, as a data sync that moves
