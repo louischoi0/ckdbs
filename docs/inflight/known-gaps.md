@@ -1261,7 +1261,15 @@ re-read sixteen**; the others are as true as the commit each names.
   page runs on a core's reactor thread, never on the disk queue's or the
   data sync's; (4) `[assumed]` a created page is formatted and its
   creation logged before any copy of the frame is taken (the creator's
-  hold, or no yield). No cell crashes and recovers across a filtered
+  hold, or no yield) - **read false on `wf-wal-af-002` at `2a966a511`**
+  (`instructions/v3.6.0/wal-af-002-s0-census.md` §4 C4, `[source-read]`,
+  no cell): `CreatePinned` admits a writeback copy of the zeroed frame
+  before the creator's exclusive grant, the copy clears `never_landed`,
+  and at a site whose `PAGE_INIT` is unstamped the frame's recLSN becomes
+  its first row's; a `PAGE_INIT` below the begin record with the row at or
+  above it leaves an unformatted page on the device and its creation below
+  the redo start. WAL-AF-002's S1 owes the cell, its S2 the fix (a copy
+  clears the mark only when it carries a `page_lsn`). No cell crashes and recovers across a filtered
   publish: `ckdbs-sim`'s checkpoints are synchronous and never reach the
   filter; `ckdbs-sim-mc`'s cadence tasks run it, unspread, at whatever
   seeds a run draws. The cell that would close it: the cell above carried

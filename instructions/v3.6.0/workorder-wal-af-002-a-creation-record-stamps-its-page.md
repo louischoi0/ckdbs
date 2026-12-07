@@ -1,6 +1,7 @@
 # Work order WAL-AF-002 - a page's creation record stamps it: the publish leaves a page created after its run's begin record
 
-Status: **WRITTEN 2026-12-07**, not opened (Q0 unmarked). **Follows
+Status: **OPEN 2026-12-07** (Q0 (a) under auto gate, runner run
+1796655116265, on `wf-wal-af-002` from `2a966a511`); S0 landed. **Follows
 WAL-AF-001** (`workorder-wal-af-001-data-file-sync-beside-the-log.md`),
 whose close left this: the publish under `checkpoint_publish = needed`
 writes every page created and not yet written, about 17 % of a run's
@@ -181,18 +182,18 @@ Read at S3 under the method the operator names (Q6).
 
 ## 4. Items (WAL-AF-002-Q), CLA's proposals
 
-None is marked. A proposal is CLA's and decides nothing.
+Marked at S0 under auto gate (runner run 1796655116265), each in its row; Q6 is marked when S3 opens. A proposal is CLA's and decides nothing until marked.
 
 | item | question | options | CLA's proposal and reason | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order opens | (a) now; (b) after C02 is read at `v3.6.22` (KG-533) | (a), with S0 read-only: the census costs no build, and S1's cells close a `[quiet-wrong]` gap whether or not S2 follows. S2 and S3 want the host quiet | - |
-| Q1 `[quiet-wrong]` | Where a created frame's recLSN comes from | (a) its creation record's LSN, stamped at the site that logs it; (b) the log's durable position read in `InsertFrame` (`WalDurability::durable_lsn`); (c) the append position, on a widened interface | (a): it is exact, it removes the exemption B1 came from rather than working beside it, the audit then checks every site, and an unlogged class's page keeps recLSN 0 with no rule about its class (R2). (b) and (c) give every created frame a bound, an unlogged one's included, so the publish would leave an unlogged page the maps name, and what each unlogged class's mount does with a page allocated and never written would have to be read and decided first; the store does not know a frame's class at its creation. (b) is also loose by the unsynced tail | - |
-| Q2 `[quiet-wrong]` | What the creation's stamp writes | (a) a whole stamp: `page_lsn`, the dirty mark, recLSN; (b) recLSN alone | (a), if S0 confirms a `PAGE_INIT`'s page always has a header: the frame then carries what redo leaves after the same record (`redo.cpp:641`), and the page comes under the write-ahead gate - today a created page's bytes can reach the device before its `PAGE_INIT` is durable. The cost: a created page's writeback waits on the log as every other page's does. (b) if a `PAGE_INIT`ed class has no header | - |
-| Q3 | Whether `never_landed` stays | (a) stays, cleared by a creation stamp or a landed copy; (b) removed | (a): R3. One bit in the frame's padding | - |
-| Q4 | A page created by a record other than `PAGE_INIT` (a split's new page, if S0 finds one) | (a) that record's stamp is the creation's, where the record is replayed whole; (b) left never-landed, written by the publish | By S0's census: (a) where such pages are over a tenth of the creations a publish writes, else (b) | - |
-| Q5 | The steps taking the whole spread once the publish is near empty | (a) not in this order; (b) a stage after S2 | (a): it changes what `checkpoint_spread_percent` means for a run and wants its own reading (KG-533) | - |
+| Q0 | Whether the order opens | (a) now; (b) after C02 is read at `v3.6.22` (KG-533) | (a), with S0 read-only: the census costs no build, and S1's cells close a `[quiet-wrong]` gap whether or not S2 follows. S2 and S3 want the host quiet | (a), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
+| Q1 `[quiet-wrong]` | Where a created frame's recLSN comes from | (a) its creation record's LSN, stamped at the site that logs it; (b) the log's durable position read in `InsertFrame` (`WalDurability::durable_lsn`); (c) the append position, on a widened interface | (a): it is exact, it removes the exemption B1 came from rather than working beside it, the audit then checks every site, and an unlogged class's page keeps recLSN 0 with no rule about its class (R2). (b) and (c) give every created frame a bound, an unlogged one's included, so the publish would leave an unlogged page the maps name, and what each unlogged class's mount does with a page allocated and never written would have to be read and decided first; the store does not know a frame's class at its creation. (b) is also loose by the unsynced tail | (a), with the census's C1 and C4 (`wal-af-002-s0-census.md` §4), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
+| Q2 `[quiet-wrong]` | What the creation's stamp writes | (a) a whole stamp: `page_lsn`, the dirty mark, recLSN; (b) recLSN alone | (a), if S0 confirms a `PAGE_INIT`'s page always has a header: the frame then carries what redo leaves after the same record (`redo.cpp:641`), and the page comes under the write-ahead gate - today a created page's bytes can reach the device before its `PAGE_INIT` is durable. The cost: a created page's writeback waits on the log as every other page's does. (b) if a `PAGE_INIT`ed class has no header | (a): every `PAGE_INIT`ed class is headered (census §3.1); `page_lsn` kept as a maximum (census C2), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
+| Q3 | Whether `never_landed` stays | (a) stays, cleared by a creation stamp or a landed copy; (b) removed | (a): R3. One bit in the frame's padding | (a), with the copy's clear narrowed to a copy that carries a `page_lsn` (census C4), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
+| Q4 | A page created by a record other than `PAGE_INIT` (a split's new page, if S0 finds one) | (a) that record's stamp is the creation's, where the record is replayed whole; (b) left never-landed, written by the publish | By S0's census: (a) where such pages are over a tenth of the creations a publish writes, else (b) | (a), widened: every whole-page record's stamp clears the mark for the pages it carries (census C1, §5), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
+| Q5 | The steps taking the whole spread once the publish is near empty | (a) not in this order; (b) a stage after S2 | (a): it changes what `checkpoint_spread_percent` means for a run and wants its own reading (KG-533) | (a), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
 | Q6 | S3's method and cell | (a) C02 on the measuring host; (b) `DEV-GATED`, WAL-AF-001's S4 cell, three reps an arm, interleaved; (c) `DEV-FIXED` | The operator names it when S3 opens (`CLAUDE.md`, "A measurement names its method"). CLA's proposal is (b) for H1 to H4 and (a) for the close if the session may run it | - |
-| Q7 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one; (b) no A/B, as WAL-AF-001 | (a): WAL-AF-001's waiver was that order's | - |
+| Q7 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one; (b) no A/B, as WAL-AF-001 | (a): WAL-AF-001's waiver was that order's | (a), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
 
 ## 5. Stages
 
@@ -282,3 +283,37 @@ pushed to `dev` on the word. Not opened: Q0 is unmarked. The premises of
 §1.1 were read in the tree at that commit; nothing was built, no test and
 no measurement was run, on the operator's word (a bench was running in
 another session on the host).
+
+### S0 - 2026-12-07, landed
+
+[verified] The census is `wal-af-002-s0-census.md`, on `wf-wal-af-002`
+from `2a966a511`, read-only: nothing built, run or measured. The S0 gate
+holds: no class was found that cannot be stamped, since every `PAGE_INIT`ed
+class is headered and the audit comment that called the var-heap headerless
+is wrong. Q2's condition reads (a), and Q4 reads (a) by the paths. The
+OLTP scenarios create every data page by a split record (a btree leaf or
+node, a heap's growth, an index split), which already stamps.
+
+[error] `[quiet-wrong]` The census's review found that KG-534's assumed
+premise (4) is false. A writeback copy of a just-created zeroed frame
+clears `never_landed` (census §4 C4, `[source-read]`, no cell yet), which
+leaves a WAL-AF-001 gap open at `2a966a511`. KG-534 is amended. S1 owes
+the cell, and S2's fix is the census's C4: a copy clears the mark only when
+it carries a `page_lsn`.
+
+[hypothesis] The review widened C1. Every whole-page record's stamp
+(`PAGE_INIT`, image, page list) may clear the mark for the pages it
+carries, so S2 needs no list of created pages. C5 notes that redo's undo
+page differs from the live one outside `page_lsn`.
+
+Marks under auto gate: Q0, Q1, Q2, Q3, Q4, Q5 and Q7, each recorded in its
+row. Q6 is marked when S3 opens.
+
+Review: `critics-developer` over the census, and a second reader over the
+creation sites. Applied: line citations, the hold column, C3's erasers,
+C4, C1's widening, and the two-core answer (C6). Rejected: none.
+
+Suite not executed. The stage changes documents only (the census,
+`known-gaps.md` and this order), and no build input moved. Overhead was
+not measured; it is measured at the milestone's close.
+
