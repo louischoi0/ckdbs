@@ -73,6 +73,22 @@ TEST(DirtyTableCollectorTest, TheSlicedSortAndMergeAnswerWhatMergeDirtyTableAnsw
     EXPECT_TRUE(c.Advance()) << "a whole collection answered not whole";
 }
 
+// A publish's table (WAL-AF-001-S4): a page met twice keeps a 0 - "no landed
+// copy holds its creation: write it" - where a start's keeps the lowest
+// non-zero.
+TEST(DirtyTableCollectorTest, APublishTableKeepsNoLsnOverALoggedOne) {
+    const std::vector<wal::CheckpointDirtyPage> met = {
+        {7, 40}, {7, wal::kNoLsn}, {9, wal::kNoLsn}, {9, 30}, {11, 50}, {11, 20}};
+    DirtyTableCollector start = DirtyTableCollector::ForEntriesForTest(met);
+    while (!start.Advance()) {
+    }
+    EXPECT_EQ(AsPairs(start.table()), (Pairs{{7, 40}, {9, 30}, {11, 20}}));
+    DirtyTableCollector publish = DirtyTableCollector::ForEntriesForTest(met, /*for_publish=*/true);
+    while (!publish.Advance()) {
+    }
+    EXPECT_EQ(AsPairs(publish.table()), (Pairs{{7, wal::kNoLsn}, {9, wal::kNoLsn}, {11, 20}}));
+}
+
 TEST(DirtyTableCollectorTest, AnEmptyTableIsWholeInOneCall) {
     DirtyTableCollector c = DirtyTableCollector::ForEntriesForTest({});
     EXPECT_TRUE(c.Advance());

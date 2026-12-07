@@ -258,7 +258,8 @@ public:
     virtual StatusOr<std::shared_ptr<StagedPages>> StageWrite(std::span<const PageId> page_ids,
                                                                Lsn* defer);
 
-    // The paced publish (BI-Q5 (a)): every page dirty now, for the task to
+    // The paced publish (BI-Q5 (a)): every page dirty now - of which the
+    // task writes those its anchor needs (WAL-AF-001-S4) - for the task to
     // write in batches, and the maps after all of them, in two halves the
     // task parks between on the ticket the first answers (`page.md`
     // section 5, the map write order). A scripted target has neither.

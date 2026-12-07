@@ -884,6 +884,9 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
     // bytes, so a write that tears them later is healed from the image the
     // next write fetch logs. A created one owes none until its first copy.
     slot->owes_image = why == Inserting::kFault;
+    // A created page is on no device until a copy of it lands
+    // (`Frame::never_landed`); a faulted one was read from there.
+    slot->never_landed = why == Inserting::kCreate;
     return std::span<std::byte, kPageSize>(*slot->bytes);
 }
 
@@ -2418,6 +2421,9 @@ void DevicePageStore::CleanCopiedLocked(std::span<CopiedPage> copied) {
     for (CopiedPage& page : copied) {
         Frame& frame = *page.frame;  // resident: claimed, so dirty
         frame.writing = false;
+        // The copy reached the device, a creation's bytes in it, whether or
+        // not the frame moved on since.
+        frame.never_landed = false;
         if (frame.dirty_gen != page.dirty_gen) {
             if (frame.stamped_since_copy != wal::kNoLsn) frame.rec_lsn = frame.stamped_since_copy;
             continue;
@@ -2647,7 +2653,8 @@ Status DevicePageStore::Sync() {
 constexpr std::chrono::microseconds kChunkHandover{20};
 
 template <typename Emit>
-bool DevicePageStore::EmitDirtyChunk(std::size_t base, bool* last, Emit&& emit) const {
+bool DevicePageStore::EmitDirtyChunk(std::size_t base, bool* last, bool for_publish,
+                                     Emit&& emit) const {
     const WalkHold structure(structure_latch());
     if (base >= slot_count_) return false;
     const std::size_t end = std::min(base + kFrameChunk, slot_count_);
@@ -2661,7 +2668,7 @@ bool DevicePageStore::EmitDirtyChunk(std::size_t base, bool* last, Emit&& emit) 
         const auto found = frames_.find(owner);
         assert(found != frames_.end() && found->second.slot == slot &&
                "a slot names a page whose frame is not in it");
-        if (found->second.dirty) emit(owner, found->second.rec_lsn);
+        if (found->second.dirty) emit(owner, WalkedRecLsn(found->second, for_publish));
     }
     return true;
 }
@@ -2710,21 +2717,22 @@ void DevicePageStore::ForEachDirtyFrame(Emit&& emit) const {
     // between (`WalkDirtySlice`), for which DZ-S0 re-read §5a.
     for (std::size_t base = 0;; base += kFrameChunk) {
         bool last = false;
-        if (!EmitDirtyChunk(base, &last, emit)) return;
+        if (!EmitDirtyChunk(base, &last, /*for_publish=*/false, emit)) return;
         AfterDirtyChunk(base / kFrameChunk, last);
         if (last) return;
     }
 }
 
 bool DevicePageStore::WalkDirtySlice(std::size_t* next_slot, std::size_t chunks,
-                                     std::vector<wal::CheckpointDirtyPage>* out) const {
+                                     std::vector<wal::CheckpointDirtyPage>* out,
+                                     bool for_publish) const {
     const auto emit = [out](PageId page_id, wal::Lsn rec_lsn) {
         out->push_back(wal::CheckpointDirtyPage{page_id, rec_lsn});
     };
     for (std::size_t n = 0; n < chunks; ++n) {
         const std::size_t base = *next_slot;
         bool last = false;
-        if (!EmitDirtyChunk(base, &last, emit)) return true;
+        if (!EmitDirtyChunk(base, &last, for_publish, emit)) return true;
         *next_slot = base + kFrameChunk;
         // No handover after a slice's last chunk: the task yields next,
         // holding nothing.

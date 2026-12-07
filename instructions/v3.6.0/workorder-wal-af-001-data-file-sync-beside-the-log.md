@@ -184,7 +184,7 @@ operator's own per-item mark.
 | Q7 | What "the one sync line per file, optimized" builds | (a) the data file stays one file with one line; the line gains two classes - durable (ticketed `fsync`) served first and absorbing a pending backlog request, backlog (`fdatasync`, no ticket) only when no durable request is pending; (b) a second descriptor so a backlog sync and a durable sync overlap; (c) the data file split by relation | (a): (b) overturns "one at a time" (`wal.md` §6 item 5, BI-Q2 (a)) on an argument about `errseq` this order cannot test, (c) is a format event. Under (a) a durable caller waits out at most one device call in flight, which under Q4 is a step's 64 pages | **(a)**, adopted 2026-12-07 |
 | Q8 | The spikes' method and cell | (a) `DEV-GATED`, GE's cell (`bench/v3.6.2/archive/ge/cell.sh`: eqbench scenario 5, 8 warehouses, 32 terminals) at 8 cores with `checkpoint_interval_ms = 5000` and a 60 s window, one rep an arm, the arm the binary; (b) `DEV-ASIS`; (c) C02 | (a): C02 is not run in this session `[operator]`; two gated arms of that cell fit 10 minutes; 5,000 ms puts twelve runs in a window where the default puts four, so the spike reads the checkpoint's share enlarged and says so; nothing is read across `DEV-ASIS` cells (`CLAUDE.md`) | **(a)**, adopted 2026-12-07 |
 | Q9 | The close's verification | - | review, reasoning, `critics-developer`; no A/B | **as worded** `[operator]` 2026-12-07; the suite is run once on the closing build inputs, CLA's own choice |
-| Q10 `[quiet-wrong]` | The publish's page set | (a) as built: every page dirty at the collection (BI-Q5 (a), CLA's proposal adopted on the go-ahead of 2026-10-11, not the operator's own mark); (b) a page is written iff its recLSN is 0 or below this run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish` (`needed`, the default; `all` is (a)) | (b), revised from (a) on the operator's word of 2026-12-07 to consider an algorithm of a larger gain: (a) copies every page re-dirtied during the run a second time a period (359,196 of `KDS-0015`'s 2,336,937 pages, 15 %), each copy owing an image at the page's next write (`wal.md` §10), and under Q4 that set is about the snapshot's size. Soundness: §6, "S4". The cost is the next redo start, older by one run's length | **(b)**, adopted 2026-12-07; premise re-read at `6da719f99` (§6) |
+| Q10 `[quiet-wrong]` | The publish's page set | (a) as built: every page dirty at the collection (BI-Q5 (a), CLA's proposal adopted on the go-ahead of 2026-10-11, not the operator's own mark); (b) a page is written iff its recLSN is 0 or below this run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish` (`needed`, the default; `all` is (a)) | (b), revised from (a) on the operator's word of 2026-12-07 to consider an algorithm of a larger gain: (a) copies every page re-dirtied during the run a second time a period (359,196 of `KDS-0015`'s 2,336,937 pages, 15 %), each copy owing an image at the page's next write (`wal.md` §10), and under Q4 that set is about the snapshot's size. Soundness: §6, "S4". The cost is the next redo start, older by one run's length | **(b)**, adopted 2026-12-07; premise re-read at `6da719f99` (§6); **revised at S4's review**: a page created and not yet landed is written too (§6 S4 point 8), adopted on the operator's standing go-ahead of 2026-12-07 (go-ahead-achieving-milestone) |
 | Q11 | The counters | - | IMP-006's item 2 and this session's (2) and (3) | **built in S1** `[operator]` 2026-12-07 |
 | Q12 | An algorithm other than PostgreSQL's | (a) Q4, Q5 and Q10 (b); (b) a continuous writer that keeps the redo start within a byte target of the append point (InnoDB's adaptive flushing, SQL Server's indirect checkpoint), replacing the cadence run; (c) the data file written direct at a bounded queue depth (IO-AB-001) | (a): (b) has no burst by construction but replaces what an anchor and a `CHECKPOINT_BEGIN` are, a recovery contract change no review-only session should land; (c) is IO-AB-001's order. Q10 (b) is the part of (b)'s gain reachable inside the contract: one copy a page a period instead of two | **(a)**, adopted 2026-12-07; (b) and (c) recorded as candidates, not built |
 | Q13 | Whether the backlog's device call is selectable | (a) `fdatasync` alone; (b) a setting `checkpoint_backlog`: `datasync` (Q1's call, the default) or `writeback`, which starts the kernel writing the file's dirty pages (`sync_file_range(SYNC_FILE_RANGE_WRITE)`) and neither waits nor flushes the device's cache | (b): a data sync is a write, a wait and a cache flush of its own beside the log's 2,500 a second, and what delays a log sync beside it is not determined (§1); a start with no flush leaves the device's cache to the log's own flushes, each carrying what arrived since the one before, and the publish's `fsync` then finds little to write. Which is the better default is the next C02 run's to read; `datasync` stays the default as the operator named it. Nothing durable rests on either (R1) | **(b)**, adopted 2026-12-07 on the operator's standing go-ahead (go-ahead-achieving-milestone); raised by the operator's word of that day to consider an algorithm of a larger gain |
@@ -319,6 +319,36 @@ premise `[source-read]` at `6da719f99`:
    whole publish was not. Stated, not closed: it is the premise's gap, and
    a spread run is longer than an unspread one, which makes the gap
    narrower. The proposal stands as written.
+8. **Revised at S4's review** (on `01e04cb9d`; section 8's S4 log). Points
+   4 and 5 missed one page, and the proposal as built was unsound at one
+   core, the default. `PAGE_INIT` is the one record that stamps no page
+   (`wal/stamp_audit.cpp`), and a cadence run's start walks the frame
+   table in slices with a yield between (DZ-S1). A page created during
+   that walk in a slot already passed has its `PAGE_INIT` below the begin
+   record, is in no snapshot and gives the redo start nothing (recLSN 0);
+   its first row, stamped at or above the begin record before the publish,
+   makes its recLSN read "leave it". The anchor then stands over a page
+   whose creation is on no device and below the redo start: the mount is
+   refused, or, on a reused id, the row is laid over the id's old bytes.
+   The whole publish wrote that page - DO's section 5a case 4 rests on it.
+   At two cores and above the fold's minimum covers it (every other core's
+   redo start is from a run begun earlier).
+   **The revision**: the store marks a frame from its creation until a
+   copy of it reaches the device (`Frame::never_landed`), and the
+   publish's table reads such a frame as recLSN 0, so the filter's first
+   arm writes it. Chosen over the review's own proposal (leave a page only
+   if this run's snapshot held it), which writes again every page first
+   dirtied during the run; this one writes again only pages created since
+   the begin record and not yet written, which the store cannot tell from
+   the one that matters. A tighter form - the log's position at the
+   creation kept on the frame, compared with the begin record - needs the
+   store to read the log's position and is not built.
+   Point 7's residual is overstated, by the same review: a record appended
+   by a core and stamped late is above that core's latest begin record,
+   which the redo start never exceeds, so it is replayed with the filter
+   or without. The gap the filter had was this point's, not that one.
+   Adopted as Q10's proposal revised, on the operator's standing go-ahead
+   of 2026-12-07 (go-ahead-achieving-milestone).
 
 The synchronous publish (`SuperBlockCheckpointAnchor::Publish`, mount's
 and shutdown's) is unchanged: it flushes the store whole. The cost: the

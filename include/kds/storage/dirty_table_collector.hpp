@@ -55,13 +55,21 @@ public:
 
     // `chunks_per_slice` is `kChunksPerSlice` but in a cell that needs a
     // store of a few chunks to take several slices.
+    //
+    // `for_publish` (WAL-AF-001-S4): the table a cadence run's publish
+    // filters by recLSN. A frame that never landed reads 0 in it
+    // (`DevicePageStore::Frame::never_landed`), and where a page is met
+    // twice a 0 wins the merge - "write it" is the answer that cannot lose a
+    // page - where a start's table keeps the lowest non-zero.
     explicit DirtyTableCollector(const DevicePageStore& store,
-                                 std::size_t chunks_per_slice = kChunksPerSlice) noexcept
-        : store_(&store), chunks_per_slice_(chunks_per_slice) {}
+                                 std::size_t chunks_per_slice = kChunksPerSlice,
+                                 bool for_publish = false) noexcept
+        : store_(&store), chunks_per_slice_(chunks_per_slice), for_publish_(for_publish) {}
 
     // A collector over `entries` already walked: the sort and the merge
     // alone. Its test's door.
-    static DirtyTableCollector ForEntriesForTest(std::vector<wal::CheckpointDirtyPage> entries);
+    static DirtyTableCollector ForEntriesForTest(std::vector<wal::CheckpointDirtyPage> entries,
+                                                 bool for_publish = false);
 
     // One slice of the work: a walk slice, or up to `kEntriesPerSlice`
     // entries of the sort's passes, which share the budget (the call that
@@ -86,6 +94,7 @@ private:
 
     const DevicePageStore* store_ = nullptr;
     std::size_t chunks_per_slice_ = kChunksPerSlice;
+    bool for_publish_ = false;
     Phase phase_ = Phase::kWalk;
     std::size_t next_slot_ = 0;
     std::size_t at_ = 0;   // the next entry of the current pass

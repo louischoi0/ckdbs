@@ -790,6 +790,13 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // dirtied after the snapshot passed (CZ-S0) among them. That last rests
     // on what the whole publish rested on: no core yields between a
     // record's append and its page's stamp (`wal/stamp_audit.hpp`).
+    // **And a page that never landed since it was created reads no recLSN
+    // here** (`DevicePageStore::Frame::never_landed`): `PAGE_INIT` is the
+    // one record that stamps nothing, so a page created while this run's
+    // start walked - below the begin record and outside the snapshot - and
+    // stamped since would read at or above the begin record with its
+    // creation on no device (the review's B1). The store's publish table
+    // answers 0 for it.
     std::vector<PageId> dirty;
     {
         const std::vector<CheckpointDirtyPage>& collected = collection->Table();

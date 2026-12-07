@@ -1,6 +1,7 @@
 #include "kds/storage/data_syncer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -26,6 +27,7 @@
 #include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/commit_span_log.hpp"
+#include "kds/wal/log_page_init.hpp"
 #include "kds/wal/memory_log_device.hpp"
 
 // BI-S4 (BI-R2's second half, BI-Q2 (a), BI-Q3 (a), BI-Q5 (a)): a checkpoint
@@ -250,6 +252,65 @@ TEST_F(CheckpointDataSyncTest, ThePublishLeavesAPageItsAnchorDoesNotNeed) {
             EXPECT_TRUE(store_->DirtyPageIds().empty());
         }
     }
+}
+
+// S4's review, B1. `PAGE_INIT` stamps no page, so a page created while the
+// run's start walked - its creation logged below the begin record, the page
+// in no snapshot - and stamped above the record before the publish reads
+// "at or above the begin record" by its recLSN, with its creation on no
+// device and below the anchor's redo start. The publish's table reads a
+// frame no copy of which has landed as recLSN 0, and the publish writes it.
+// A page created after the begin record is written with it: the store does
+// not know which side of the record a creation fell on.
+TEST_F(CheckpointDataSyncTest, APageCreatedDuringTheStartsWalkIsWrittenByThePublish) {
+    ASSERT_TRUE(store_->Sync().ok());  // an empty snapshot: the redo start is the begin record
+    wal::InMemoryCheckpointAnchor anchor;
+    wal::Checkpointer c(*wal_, *target_, txns_, anchor,
+                        wal::CheckpointerConfig{.pages_per_step = 4});
+    PageId created = kInvalidPageId;
+    wal::Lsn init = wal::kNoLsn;
+    // After the start's walk passed every slot, before its begin record.
+    store_->SetAfterDirtyTableChunkForTest([&](std::size_t) {
+        if (created != kInvalidPageId || c.stats().started != 0) return;
+        auto made = store_->CreateNew();
+        ASSERT_TRUE(made.ok());
+        FormatPage(made.value().second.bytes(), PageType::kHeap);
+        created = made.value().first;
+        auto logged = wal::LogPageInit(wal_.get(), wal::kNoTxnId, created, PageType::kHeap,
+                                       /*min_key=*/0, /*owner_oid=*/0);
+        ASSERT_TRUE(logged.ok());
+        init = logged.value();
+    });
+    c.SubmitRun(reactor_, nullptr, 0);
+    ASSERT_TRUE(TurnUntil(reactor_, [&] { return c.stats().started == 1; }));
+    store_->SetAfterDirtyTableChunkForTest(nullptr);
+    ASSERT_NE(created, kInvalidPageId) << "the start's walk visited no chunk";
+    ASSERT_TRUE(c.run_in_flight());
+    // The page's first row, above the begin record and before the publish.
+    auto high = wal_->Commit(7, wal::DurabilityClass::kGroup);
+    ASSERT_TRUE(high.ok());
+    ASSERT_TRUE(store_->StampPageLsn(created, high.value()).ok());
+    PageId later = kInvalidPageId;
+    {
+        auto made = store_->CreateNew();
+        ASSERT_TRUE(made.ok());
+        FormatPage(made.value().second.bytes(), PageType::kHeap);
+        later = made.value().first;
+    }
+    ASSERT_TRUE(store_->StampPageLsn(later, high.value()).ok());
+    ASSERT_TRUE(TurnUntil(reactor_, [&] { return !c.run_in_flight(); }));
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_LT(init, anchor.anchor().redo_start_lsn)
+        << "the cell's premise: this anchor does not replay the creation";
+    ASSERT_GT(high.value(), anchor.anchor().checkpoint_lsn);
+
+    EXPECT_TRUE(store_->DirtyPageIds().empty())
+        << "a page that never landed was left to a replay that does not hold its creation";
+    std::array<std::byte, kPageSize> on_device{};
+    ASSERT_TRUE(memory_->ReadPage(created, on_device).ok());
+    EXPECT_EQ(std::to_integer<std::uint8_t>(on_device[kPageTypeOffset]),
+              static_cast<std::uint8_t>(PageType::kHeap))
+        << "the anchor stands over a page whose creation is on no device";
 }
 
 TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {

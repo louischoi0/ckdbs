@@ -63,10 +63,12 @@ public:
     Status SyncResult(std::uint64_t ticket) override { return store_.data_sync().Result(ticket); }
 
     std::vector<PageId> DirtyPages() override { return store_.DirtyPageIds(); }
-    // Both tables are the store's one walk in slices (DZ-S1); the publish
-    // reads the page ids and leaves the recLSNs.
-    std::unique_ptr<wal::DirtyCollection> CollectDirty(wal::DirtyCollectionFor) override {
-        return std::make_unique<Collection>(store_, chunks_per_slice_);
+    // Both tables are the store's one walk in slices (DZ-S1). The publish's
+    // is filtered by recLSN (WAL-AF-001-S4), so a frame that never landed
+    // reads 0 in it: its `PAGE_INIT` stamped nothing.
+    std::unique_ptr<wal::DirtyCollection> CollectDirty(wal::DirtyCollectionFor use) override {
+        return std::make_unique<Collection>(store_, chunks_per_slice_,
+                                            use == wal::DirtyCollectionFor::kPublish);
     }
     // A cell's: the walk's slice in chunks, so a store of a few chunks takes
     // several slices.
@@ -91,8 +93,8 @@ private:
 
     class Collection final : public wal::DirtyCollection {
     public:
-        Collection(const DevicePageStore& store, std::size_t chunks) noexcept
-            : collector_(store, chunks) {}
+        Collection(const DevicePageStore& store, std::size_t chunks, bool for_publish) noexcept
+            : collector_(store, chunks, for_publish) {}
         bool Advance() override { return collector_.Advance(); }
         std::vector<wal::CheckpointDirtyPage>& Table() override { return collector_.table(); }
 
