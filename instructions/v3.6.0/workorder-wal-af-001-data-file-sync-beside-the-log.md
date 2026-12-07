@@ -1,6 +1,9 @@
 # Work order WAL-AF-001 - the data file's sync beside the log: a run's backlog synced as data, its writes spread over the interval, and the file's one sync line serving a durable request first
 
-Status: **OPEN 2026-12-07** (Q0 (a), CLA's proposal, adopted on the
+Status: **CLOSED NARROW 2026-12-07** on `wal-af-001-data-sync-pacing`
+(section 8's close: four stages landed and reviewed; the suite 6,100 of
+6,101 at `f54743391`; no overhead A/B and no C02 reading, by the operator's
+words; KG-533 to KG-537). Opened 2026-12-07 (Q0 (a), CLA's proposal, adopted on the
 operator's standing go-ahead of 2026-12-07, `go-ahead-achieving-milestone`;
 `raft-marks-2026-12-07.md` §4). Written by CLA in a Claude Code session on
 worktree `wal-af-001-data-sync-pacing` from `6da719f99` (`origin/dev`;
@@ -709,3 +712,59 @@ creation only when it is below the begin record - it takes the 17 % out
 again and moves what the redo start reads, so it wants its own review;
 and, should that land, the steps taking the whole spread under `needed`,
 the publish then being near empty.
+
+### Closed narrow 2026-12-07
+
+**Landed on `worktree-wal-af-001-data-sync-pacing`**: S0 `f1ccec2d3` (the
+order); the body pool's branch merged `6bcd4f139`; S1 `32c173563`, its
+review `8b21a9db5`; S2 `de7e5efdf`, its review `bd833dfdf`; S3
+`af9ee32d3`, its review in `01e04cb9d`; S4 `01e04cb9d`, its review
+`65841fa6e`; `origin/dev` (`d01e0b1c8`, which holds `main` at
+`5e06f65c8`) merged `cf02563ba`; the close's documents `f54743391` and
+the commit this section lands in.
+
+**What is built and on by default**: a cadence run's steps ask the data
+file for an `fdatasync` no durable ticket rests on, on a sync line that
+serves a durable request first (`checkpoint_backlog = datasync`); the
+run's page writes are held to a line over half the period
+(`checkpoint_spread_percent = 50`); its publish writes the pages its
+anchor needs and every page created and not yet written
+(`checkpoint_publish = needed`); and `sys.commit_wait_spans` and
+`sys.checkpoints` book a commit's wait beside a data sync, a data sync's
+bytes and a run's share. `checkpoint_interval_ms` stays 15,000 (Q6). The
+contract: `docs/spec/wal.md` §8 items 2 and 3, `docs/spec/sys-views.md`
+§6.4 and §6.6a.
+
+**The merge of `origin/dev`** (`cf02563ba`): one conflict, in
+`raft-marks-2026-12-07.md` - `dev`'s sections 2 and 3 keep their numbers
+and this branch's two became 4 and 5, with the citations. It brought one
+build input, `KDS_WAL_SEGMENT_POOL` on by default (`722736822`, pushed to
+`dev` unbuilt), so the suite below is also that default's first build and
+run.
+
+**The suite** (Q9: once, on the closing build inputs): `ctest -LE
+bs-nightly -j4`, Debug, `KDS_WAL_SEGMENT_POOL=ON`, at `f54743391`, 5 minutes 22 seconds:
+**6,100 of 6,101 green**. The one red,
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(growth 68 pages against a bound of 40), is red at `f1ccec2d3`, whose
+build inputs are `origin/dev`'s at `6da719f99`, and at `6bcd4f139`: found
+by this milestone, not caused by it, cause not established, filed as
+`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+It is not a pass. No cell failed for the pool's default.
+
+**Not executed**: the overhead A/B of the closing commit against the
+opening one (the operator's word: no A/B); C02 (not allowed in the
+session); any cell at the default interval; a second rep of any spike.
+
+**Narrow, because**: the suite is not green whole (above); the three
+defaults are read at no cell that judges them (KG-533); the publish's
+filter is `[quiet-wrong]`, was found unsound once in review, and stands on
+two assumed premises with no crash rig over it (KG-534); the spread and
+`writeback` are under no crash rig (KG-535).
+
+**The stages are offered to `dev` once, here**, and not stage by stage: no
+stage had a suite of its own (Q9), so there was no confirmed stage to
+offer before this run. `main` is not pushed, and **no tag is made and no
+version moved**: the standing word stops before both, and `dev` carries no
+tags (`docs/rules/rule-dev-branch.md` rule 6). The milestone moves no
+superblock version.
