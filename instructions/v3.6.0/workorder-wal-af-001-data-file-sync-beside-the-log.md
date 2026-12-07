@@ -602,3 +602,110 @@ Read, the arms' ops/s again ranked by nothing (S2's note):
 What the spike does not read: the same at `checkpoint_interval_ms = 15000`
 (the default; a spread of 7.5 s over a snapshot three times the size), a
 second rep, and C02.
+
+### S4 landed 2026-12-07 - the publish writes what its anchor needs
+
+**What was built** (`01e04cb9d`; the review applied in `65841fa6e`):
+`checkpoint_publish = needed | all` (`needed` by default; Q10 (b)
+`[quiet-wrong]`, as section 6 words it with its point 8). A cadence run's
+publish writes, of the pages dirty at its collection, those with no
+recLSN and those whose recLSN is below the run's begin record, and leaves
+the rest dirty for the next run's snapshot. `publish_left` in the run's
+log line. The synchronous publish (mount, shutdown) is the whole-store
+sync it was.
+
+**Review** (`critics-developer`, report only, on `01e04cb9d`; twelve
+attacks on the claim "a page left is replayed whole from this anchor").
+**One break, B1, at one core - the default** - and eleven attacks that
+hold or inherit it; section 6 S4 point 8 states the break and the
+revision. In short: a page created while the run's start walk yielded
+between slices has its `PAGE_INIT` (the one record that stamps no page)
+below the begin record and is in no snapshot; stamped above the begin
+record before the publish, it was left, with its creation on no device
+and below the redo start. Applied:
+
+- B1, by the store's mark and not by the review's own fix: a frame is
+  marked from its creation until a copy of it reaches the device
+  (`Frame::never_landed`, in the frame's padding) and reads recLSN 0 in a
+  publish's dirty table, where a 0 wins the merge of a page met twice.
+  The review proposed leaving a page only if this run's snapshot held it,
+  which writes again every page first dirtied during the run.
+- Two cells: `CheckpointDataSyncTest.APageCreatedDuringTheStartsWalkIsWrittenByThePublish`
+  (the creation logged inside the start walk's seam, the page stamped
+  above the begin record, the device read after the anchor; **red with
+  the mark switched off, read once, then restored**) and
+  `DirtyTableCollectorTest.APublishTableKeepsNoLsnOverALoggedOne`.
+- The stale text it listed: `wal/stamp_audit.cpp`'s and `wal/redo.cpp`'s
+  comments, `checkpointer.hpp`, `device_page_store.hpp`, `page.md` §8's
+  two sentences, `wal.md` §8 item 3 (and its doubled word), and this
+  order's section 6 S4 points 4, 5 and 7, corrected by point 8.
+- `01e04cb9d`'s message says the simulator's checkpointers run the filter.
+  That holds for `ckdbs-sim-mc` (cadence tasks) and not for `ckdbs-sim`,
+  whose checkpoints are synchronous; `65841fa6e`'s message says so.
+
+Rejected: the filter loop as an in-place `erase_if` on the collection's
+table (five lines; the table is read-only through `DirtyCollection`,
+which the cells' scripted collection implements). Not built and recorded
+as KG-534: the crash-and-recover form of the first cell, on a fresh id
+and on a reused one.
+
+**Cells**: 795 of the checkpoint, store, eviction, redo, recovery, backup,
+reclaim, view, configuration and simulator cells at `65841fa6e`, 794 green
+(Debug, `ctest -R`); the one red is S3's, red at `origin/dev`'s build
+inputs. The full suite: not executed at this stage; once, at the close.
+**Overhead not measured.**
+
+**Spike** (R6; `DEV-GATED`, Q8's cell, one rep an arm, spread 50 in every
+arm; raw under `~/bench-runs/wal-af-001/s4/` and `s4r/`). Two arms at
+`v3.6.20-14-g01e04cb9d`, 7 minutes 9 seconds with the gate's waits, the
+gate refusing once; then, after the review, one cell of the fixed binary
+at `v3.6.20-15-g65841fa6e`, 5 minutes 8 seconds, the gate refusing once.
+The three cells are 4 minutes 10 seconds of it; **with the gate's waits
+the stage's spike is 12 minutes 17 seconds, past its 10**. The second
+column is the filter as first built - unsound at one core, kept here
+because it is what the fixed one is read against.
+
+| | `all` | `needed`, before the review | `needed`, as landed |
+|---|---|---|---|
+| mix, ops/s | 5,090 | 4,990 | 6,889 |
+| mix p50 / p99, ms | 3.98 / 24.07 | 4.43 / 23.07 | 3.15 / 17.20 |
+| new-order p99, ms | 25.60 | 24.44 | 18.46 |
+| `w3 + w4` a commit, us | 2,525 | 2,049 | 1,570 |
+| checkpoint pages written | 212,702 | 168,631 | 217,045 |
+| runs ended in the window | 11 | 12 | 11 |
+| a run: wall ms, steps' pages, parked on the log ms | 2,525, 12,293, 606 | 1,318, 14,203, 383 | 2,531, 16,414, 285 |
+| the publish's pages, estimate (written less runs times a run's) | 77,500, 36 % | about none | 36,500, 17 % |
+| the window inside a run | 48.7 % | 27.7 % | 48.8 % |
+| commits inside a run: count, `w3 + w4` us each | 120,285, 3,361 | 61,936, 3,487 | 172,697, 1,945 |
+| commits outside a run: count, `w3 + w4` us each | 153,962, 1,872 | 201,186, 1,606 | 200,726, 1,247 |
+| inside over outside, the wait | 1.80 | 2.17 | 1.56 |
+| data syncs: count, ms each | 3,062, 3.45 | 2,347, 3.24 | 3,190, 2.37 |
+| log syncs beside a data sync: count, us each | 71,019, 366 | 37,444, 367 | 67,434, 281 |
+| log syncs away from one, us each | 255 | 251 | 246 |
+| device: GB written, ms a write request, in flight | 6.26, 1.10, 8.8 | 5.52, 1.08, 8.4 | 7.16, 0.76, 6.8 |
+
+Read, no arm ranked by its rate (S2's note; the third cell ran at 1.38
+times the second's rate on a probe of 81,560 against 74,652):
+
+- **The filter takes pages out of the publish, and the review's fix puts
+  half of them back.** Under `all` the publish wrote about 36 % of a
+  run's pages. As first built, `needed` wrote about none and the run
+  ended at half the spread. As landed, the publish writes about 17 %:
+  the pages created since the begin record and not yet written - new
+  leaves and undo pages - which the store cannot tell from the one page
+  B1 loses. The run is back to the whole spread, its batches on the line.
+- **Pages a transaction, the one figure that crosses cells**: checkpoint
+  pages written over commits booked is 0.776 under `all`, 0.641 as first
+  built and 0.581 as landed. The landed cell's lower figure is partly its
+  higher rate (more commits a page re-dirtied); it does not show the
+  fix costing pages a transaction.
+- Inside over outside reads 1.80, 2.17 and 1.56: spread, a commit inside
+  a run waits under twice a commit outside one in every arm, and the
+  arms are not told apart at one rep.
+
+**Candidates, not built** (KG-533, KG-534): the log's position kept at a
+frame's creation (as its recLSN, or beside it), so the publish writes a
+creation only when it is below the begin record - it takes the 17 % out
+again and moves what the redo start reads, so it wants its own review;
+and, should that land, the steps taking the whole spread under `needed`,
+the publish then being near empty.
