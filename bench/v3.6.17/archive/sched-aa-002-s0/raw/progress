@@ -1,0 +1,25 @@
+[2026-12-06 05:30:02 UTC] rep1: mlock measure requested
+[2026-12-06 05:30:02 UTC] rep1: lock acquired
+[2026-12-06 05:30:02 UTC] rep1: gate (90 s idle, lone-syncer probe >= 73,332)
+05:32:44 gate try 2: 81316 syncs (need 73332)
+1.17 1.64 1.03 1/3579 4191554
+[2026-12-06 05:32:44 UTC] rep1: rep DBC02-KDS-0019 --binary p5, 60 s + 480 s, windows of 20 s
+[2026-12-06 05:42:28 UTC] rep1: harness exit 1
+[00:33:16] DBC02-KDS-0019 rep 1: run 60 s ramp-up + 480 s
+[00:42:28] DBC02-KDS-0019 rep 1: NOPM 68,266, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 34}, failed 0
+[00:42:28] DBC02-KDS-0019 rep 1: discarded (foreign writes 430 MiB (limit 256); claude (8 core·s), kds_server (6 core·s), python (4 core·s), ora_cjq0_free (3 core·s), sqlservr (3 core·s), cloudflared (2 core·s), claude (409 MiB), kds_server (9 MiB), bash (7 MiB), python3 (4 MiB))
+DBC02-KDS-0019 rep 1: 1 attempts, none clean; the host is not free for measurement
+[2026-12-06 05:42:28 UTC] rep1: RUN FAILED
+[2026-12-06 05:43:15 UTC] rep2: mlock measure requested (binary p5b; 40 s + 400 s, five blocks: the stage's budget)
+[2026-12-06 05:43:15 UTC] rep2: lock acquired
+[2026-12-06 05:43:15 UTC] rep2: gate (90 s idle, lone-syncer probe >= 73,332)
+05:44:51 gate try 1: 78103 syncs (need 73332)
+1.52 4.08 3.10 3/1555 15161
+[2026-12-06 05:44:51 UTC] rep2: rep DBC02-KDS-0019 --binary p5, 40 s + 400 s, windows of 20 s
+[2026-12-06 05:52:48 UTC] rep2: harness exit 0
+[00:45:10] KDS-0019: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 11.497536342, 'c_last_load': 157}
+[00:45:18] DBC02-KDS-0019 rep 1: run 40 s ramp-up + 400 s
+[00:52:47] DBC02-KDS-0019 rep 1: NOPM 72,828, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 31}, failed 0
+[00:52:48] DBC02-KDS-0019: assembled /home/ukjin/bench-runs/dpa/runs/20261206-004451-smoke/DBC02-KDS-0019/case.json
+[2026-12-06 05:52:48 UTC] rep2: sidecar: {"windows": 20, "arms": "ABBABAABABBABAABABBA", "pid": 15804, "set_ash": "", "end_rows": {"run_queue_waits": 54, "commit_wait_spans": 148, "wait_stats": 198, "meta": 2042, "ash": 73033, "lock_waits": 32768}, "read_s_max": 0.007}
+[2026-12-06 05:52:48 UTC] rep2: RUN DONE

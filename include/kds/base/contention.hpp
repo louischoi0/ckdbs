@@ -234,6 +234,9 @@ namespace detail {
 struct alignas(64) ContentionSlot {
     std::array<std::atomic<std::uint64_t>, kLatchKindCount> waits{};
     std::array<std::atomic<std::uint64_t>, kLatchKindCount> wait_ns{};
+    // TXN-AA-001-S1: of `waits`, those that fell to the mutex's park - all
+    // of them unless the latch spins (`latch.hpp`, `latch_spin_us`).
+    std::array<std::atomic<std::uint64_t>, kLatchKindCount> parks{};
     std::array<std::atomic<std::uint64_t>, kTallyCount> tallies{};
     std::array<std::atomic<std::uint64_t>, kLongestCount> longest_ns{};
 #ifdef KDS_LATCH_HOLD_CENSUS
@@ -255,6 +258,7 @@ public:
     struct Snapshot {
         std::array<std::uint64_t, kLatchKindCount> waits{};
         std::array<std::uint64_t, kLatchKindCount> wait_ns{};
+        std::array<std::uint64_t, kLatchKindCount> parks{};
         std::array<std::uint64_t, kTallyCount> tallies{};
         std::array<std::uint64_t, kLongestCount> longest_ns{};
 #ifdef KDS_LATCH_HOLD_CENSUS
@@ -269,6 +273,9 @@ public:
         std::uint64_t wait_ns_of(LatchKind k) const noexcept {
             return wait_ns[static_cast<std::size_t>(k)];
         }
+        std::uint64_t parks_of(LatchKind k) const noexcept {
+            return parks[static_cast<std::size_t>(k)];
+        }
         std::uint64_t of(Tally t) const noexcept { return tallies[static_cast<std::size_t>(t)]; }
         std::uint64_t of(Longest l) const noexcept {
             return longest_ns[static_cast<std::size_t>(l)];
@@ -281,6 +288,11 @@ public:
         const auto i = static_cast<std::size_t>(kind);
         s.waits[i].fetch_add(1, std::memory_order_relaxed);
         s.wait_ns[i].fetch_add(ns, std::memory_order_relaxed);
+    }
+
+    // A contended acquisition of a `kind` latch that parked on the mutex.
+    static void LatchPark(LatchKind kind) noexcept {
+        Mine().parks[static_cast<std::size_t>(kind)].fetch_add(1, std::memory_order_relaxed);
     }
 
     static void Add(Tally t, std::uint64_t n = 1) noexcept {
@@ -326,6 +338,7 @@ public:
             for (std::size_t i = 0; i < kLatchKindCount; ++i) {
                 out.waits[i] += s.waits[i].load(std::memory_order_relaxed);
                 out.wait_ns[i] += s.wait_ns[i].load(std::memory_order_relaxed);
+                out.parks[i] += s.parks[i].load(std::memory_order_relaxed);
             }
             for (std::size_t i = 0; i < kTallyCount; ++i) {
                 out.tallies[i] += s.tallies[i].load(std::memory_order_relaxed);

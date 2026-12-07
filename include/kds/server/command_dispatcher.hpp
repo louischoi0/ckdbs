@@ -1379,6 +1379,21 @@ private:
     void TakeLockWait(std::optional<DispatchOutcome::LockWait>& into,
                       DispatchOutcome::LockWait wait);
 
+    // **A woken registration carried across its statement's re-run**
+    // (`lock_wake = first`, TXN-AA-001-S2, Q2 (a)). A park that ended on a
+    // flipped slot keeps the registration instead of dropping it
+    // (`CarryWake`); the re-run's asks hand it to `TryAcquire`
+    // (`PrimedWake`), which re-arms it in place when the re-run is refused
+    // on that unit (`NoteCarriedWake` then lets it go to the wait that
+    // took it); `SettleCarriedWake`, right after the one synchronous
+    // `DispatchAndStage`, drops it otherwise - which passes the wake on.
+    // Set and settled around that call alone, so no other statement of
+    // this dispatcher sees it.
+    bool CarryWake(const txn::LockKey& key, const std::shared_ptr<txn::LockWaitSlot>& slot);
+    txn::LockWake* PrimedWake(txn::LockWake& wake);
+    void NoteCarriedWake(const StatusOr<bool>& took, const txn::LockWake& wake);
+    void SettleCarriedWake();
+
 
     // `{CREATE | DROP} NAMESPACE <name>` (AF-T3). One handler for both, as
     // the parser has one production - see `NamespaceStmt` (ast.hpp).
@@ -3959,6 +3974,9 @@ private:
     std::optional<DispatchOutcome::LockWait> lock_wait_ = std::nullopt;
     // **The wake a refused unit ask registered** (AX-S2b), on the same
     std::optional<DispatchOutcome::LockWait> blocking_wake_ = std::nullopt;
+    // The woken registration a re-run carries (`CarryWake`); empty outside
+    // that re-run.
+    std::optional<txn::LockWake> carried_wake_ = std::nullopt;
     std::size_t statement_trail_mark_ = 0;
     // The running statement's `fetch_id`, set by the parse that has one and
     // copied onto its outcome by `DispatchAndStage` (BO-S5).

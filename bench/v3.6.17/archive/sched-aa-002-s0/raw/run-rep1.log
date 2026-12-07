@@ -1,0 +1,8 @@
+[00:32:44] DBC02-KDS-0019: exploration options {'layout': 'mixed', 'templates': 'mixed', 'binary': '/home/ukjin/bench-runs/sched-aa-002/s0/bin/kds_server-p5'} (differ from config: binary)
+[00:32:44] run 20261206-003244-smoke: 1 cases × 1 reps, 60 s + 480 s, harness 3f6307c
+[00:32:44] KDS-0019: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-0019-92a89be2-W1
+[00:33:09] KDS-0019: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 16.926621606, 'c_last_load': 157}
+[00:33:16] DBC02-KDS-0019 rep 1: run 60 s ramp-up + 480 s
+[00:42:28] DBC02-KDS-0019 rep 1: NOPM 68,266, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 34}, failed 0
+[00:42:28] DBC02-KDS-0019 rep 1: discarded (foreign writes 430 MiB (limit 256); claude (8 core·s), kds_server (6 core·s), python (4 core·s), ora_cjq0_free (3 core·s), sqlservr (3 core·s), cloudflared (2 core·s), claude (409 MiB), kds_server (9 MiB), bash (7 MiB), python3 (4 MiB))
+DBC02-KDS-0019 rep 1: 1 attempts, none clean; the host is not free for measurement

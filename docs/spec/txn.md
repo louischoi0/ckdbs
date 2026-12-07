@@ -1574,6 +1574,30 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > because every guard in `src/txn/lock_table.cpp` is function-scoped and
 > the file contains no `co_await`.
 >
+> **Whom a release wakes** (`lock_wake`, TXN-AA-001-S2, Q2 (a);
+> `lock_table.hpp`'s `LockWakePolicy`). A registration is a wake, never
+> a queue position, and a wake is never a grant: a woken waiter asks
+> again, and an ask that meets a holder is refused whoever waited first.
+> Under **`every`**, the default, a release flips every registration on
+> the unit. Under **`first`** it flips, in registration order, each
+> waiter the unit could admit - compatible with every holder but its own
+> transaction and with every waiter already woken whose re-run has not
+> yet asked - so of `n` writers parked on one row one re-runs, not `n`.
+> A woken waiter keeps its registration while its statement runs again
+> (the dispatcher's `CarryWake`): refused again on the same unit, it is
+> re-armed in place under the latch that saw the refusing holder; ended
+> any other way - granted, refused on another unit, the fault net, a
+> deadlock victim, a cancel - its registration is dropped, and the drop
+> selects again, so the wake passes on. A frame destroyed mid-wait (a
+> closed session) gives its registration back (`WakeHold`), and a
+> registration whose slot only the table still holds is erased at the
+> next selection rather than keeping a claim. A waiter left unflipped is
+> held off by a holder, whose release selects again, or by a woken
+> waiter's claim, whose end selects again: no wake is lost, and no waiter
+> is held behind one it does not conflict with. The setting is read at
+> mount; whether its default moves is the operator's, on a C02 reading
+> (TXN-AA-001-Q5).
+>
 > Nothing of it is persisted (AO-R3): no WAL record type, no page bit, no
 > superblock field. A crash releases every lock because the loser is rolled
 > back at mount.

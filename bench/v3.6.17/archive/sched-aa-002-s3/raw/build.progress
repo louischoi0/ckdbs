@@ -1,0 +1,8 @@
+[2026-12-06 06:37:18 UTC] lock acquired; S3 spike build (S1 spike + call_yields_to_durable_commit from a flag file + explicit-type histograms) from 6ba92e15c (v3.6.17-16-g6ba92e15c)
+applied 29 edits to 11 files under /home/ukjin/bench-runs/sched-aa-002/s3/src-s3
+applied 15 edits to 4 files under /home/ukjin/bench-runs/sched-aa-002/s3/src-s3
+applied 3 edits to 2 files under /home/ukjin/bench-runs/sched-aa-002/s3/src-s3
+applied 4 edits to 1 files under /home/ukjin/bench-runs/sched-aa-002/s3/src-s3
+[2026-12-06 06:37:55 UTC] release build exit 0, 37 s
+45284dc816f48648e9d5096b816181b0d4cceeaf7e837d54f89a75de10cc46a0  /home/ukjin/bench-runs/sched-aa-002/s3/bin/kds_server-s3
+[2026-12-06 06:37:55 UTC] BUILD DONE

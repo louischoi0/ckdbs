@@ -481,6 +481,23 @@ struct LockWake {
     std::shared_ptr<LockWaitSlot> slot;
 };
 
+// **Whom a release wakes** (`lock_wake`, TXN-AA-001-S2, Q2 (a);
+// `txn.md` §5). Set once at `Expeditor::Open`, before any core asks.
+//
+// - `kEvery`, the default: every waiter registered on the unit.
+// - `kFirst`: in registration order, each waiter the unit could admit
+//   now - compatible with every holder but its own transaction, and with
+//   every waiter already woken and not yet asked again, whose re-run is a
+//   claim on the unit until it ends. A woken waiter keeps its place while
+//   its statement runs again: re-refused on the same unit it is re-armed in
+//   place (`TryAcquire`'s `wake` handed in naming it); any other end drops
+//   it (`DropWake`), which passes the wake on. A waiter whose every copy of
+//   its slot is gone - a frame destroyed mid-wait - is erased at the next
+//   selection rather than holding a claim. **A wake is still not a grant
+//   and an ask still never queues**: barging is admitted, and the re-check
+//   stays mandatory.
+enum class LockWakePolicy : std::uint8_t { kEvery, kFirst };
+
 struct AcquireResult {
     bool granted = false;
     // Set only when `granted` is false: **one** conflicting holder, which
@@ -603,6 +620,18 @@ public:
     LockTable(const LockTable&) = delete;
     LockTable& operator=(const LockTable&) = delete;
 
+    // **The partition latches' spin bound** (`latch_spin_us`,
+    // TXN-AA-001-S1): set once at `Expeditor::Open`, before any core asks.
+    // The wait-for graph's latch takes none; at one core there is no latch.
+    void SetPartitionLatchSpinNs(std::uint32_t ns) noexcept {
+        for (const auto& latch : latches_) latch->SetSpinNs(ns);
+    }
+
+    // **Whom a release wakes** (`lock_wake`, TXN-AA-001-S2): set once at
+    // `Expeditor::Open`, before any core asks; read without a latch.
+    void SetWakePolicy(LockWakePolicy policy) noexcept { wake_policy_ = policy; }
+    LockWakePolicy wake_policy() const noexcept { return wake_policy_; }
+
     // Takes `key` in `mode` for `txn` if it is free, recording it in
     // `holdings` (AO-S6a): `true` on a grant - a re-borrow at a covering mode
     // adds no entry and spends no cap - and `false` on a conflict, with
@@ -643,6 +672,15 @@ public:
     // The registration is the caller's to remove - `DropWake(wake->key,
     // wake->slot)` - because the statement that took it is torn down and
     // re-run between the ask and the grant, so no scope here outlives it.
+    //
+    // **Under `LockWakePolicy::kFirst`, a `wake` handed in naming a
+    // registration is the woken waiter's own** (TXN-AA-001-S2): a refusal
+    // that would register on that registration's unit re-arms it in place -
+    // its place kept, its slot cleared under the latch that saw the
+    // refusing holder - and hands the same slot back; the caller then owns
+    // it as before. Under `kEvery` a handed-in value is overwritten, as it
+    // always was. Untouched on a grant: the caller still owns the old
+    // registration and drops it.
     StatusOr<bool> TryAcquire(std::uint64_t txn, const LockKey& key, LockMode mode,
                               LockHoldings& holdings, std::uint64_t* blocker = nullptr,
                               LockWake* wake = nullptr);
@@ -679,6 +717,10 @@ public:
     // id, because a statement's re-run asks under a new one. A slot this
     // table no longer knows about - the entry went with its last holder -
     // is not an error and does nothing.
+    //
+    // **Under `kFirst` a drop passes the wake** (TXN-AA-001-S2): the
+    // waiters left are selected again, so a woken waiter that ends any
+    // way but a re-arm in place hands its turn on.
     void DropWake(const LockKey& key, const std::shared_ptr<LockWaitSlot>& slot);
 
     // Releases every borrow `holdings` records, **wakes everyone queued on
@@ -730,7 +772,8 @@ public:
     // net expires asks it before refusing.
     HolderProgress& progress() noexcept { return progress_; }
 
-    // Wakes every waiter queued on `key` without releasing anything.
+    // Wakes every waiter queued on `key` without releasing anything - under
+    // `kFirst`, those the unit could admit (`LockWakePolicy`).
     // `Release` is its only engine caller; it is public because "a wake is
     // not a grant" cannot be asserted any other way - every `Release`
     // removes a holder, and the cell's whole point is a wake with none.
@@ -845,6 +888,10 @@ public:
     // The wait-for graph's latch, null at `cores = 1`: what BA-S2's cell
     // holds to make an edge count wait under its kind.
     const Latch* WaitForLatchForTest() const noexcept { return wait_latch_.get(); }
+    // Partition `i`'s latch, null at one core (TXN-AA-001-S1's cell).
+    const Latch* PartitionLatchForTest(std::size_t i) const noexcept {
+        return i < latches_.size() ? latches_[i].get() : nullptr;
+    }
 
     bool latched() const noexcept { return !latches_.empty(); }
 
@@ -853,8 +900,11 @@ private:
     // leaves a waiter record and hands its slot back (AO-S6e-b's statement
     // wait - a wake with no queue position) or leaves the table as it found
     // it.
+    // `carried`, under `kFirst` only, names the woken registration a
+    // refusal re-arms in place (`TryAcquire`'s `wake` note).
     StatusOr<AcquireResult> AcquireInner(std::uint64_t txn, const LockKey& key, LockMode mode,
-                                         LockHoldings& holdings, bool register_wake);
+                                         LockHoldings& holdings, bool register_wake,
+                                         const LockWake* carried);
 
     // One tenancy. Holders and waiters are the same shape, so they are the
     // same type: a waiter is a tenant that has not been admitted.
@@ -912,7 +962,32 @@ private:
     // caller holds - the latch under which it saw the holder that refused
     // `txn` (AY-S2) - and returns it. The record is valid until that latch
     // is released.
-    Tenant& RegisterWake(Entry& e, std::uint64_t txn, LockMode mode);
+    //
+    // **Or re-arms the woken registration `carried` names** (`kFirst`,
+    // TXN-AA-001-S2): where `carried` is on `e`, its record takes `txn`,
+    // `mode` and the asking core in place, keeping its place, and its slot
+    // is cleared; `rearmed` (when given) is set when that slot had been
+    // flipped, so the caller re-selects (`WakeAdmissible`).
+    Tenant& RegisterWake(Entry& e, std::uint64_t txn, LockMode mode,
+                         const LockWake* carried = nullptr, bool* rearmed = nullptr);
+
+    // **`kFirst`'s selection** (TXN-AA-001-S2), under `e`'s partition
+    // latch: erases the waiters whose slot nobody but the table holds (a
+    // frame destroyed mid-wait), then flips, in order, each waiter not yet
+    // woken that every holder but its own transaction and every woken
+    // waiter admits. The kicks go in `kick`, sent after the latch is
+    // released. `e` may be left idle: the caller erases it.
+    void WakeAdmissible(Entry& e, std::vector<std::uint32_t>& kick);
+
+    // Kicks the cores it collected when it goes out of scope - declared
+    // before a `LatchGuard`, so after the latch is released (AR0-6-R1).
+    struct DeferredKicks {
+        const LockTable& table;
+        std::vector<std::uint32_t> cores;
+        ~DeferredKicks() { table.KickAll(cores); }
+    };
+
+    bool first_wake() const noexcept { return wake_policy_ == LockWakePolicy::kFirst; }
 
 
     // The wait-for graph, `waiter -> holder`. One entry per waiting
@@ -935,7 +1010,42 @@ private:
     std::vector<std::atomic<std::uint64_t>> fence_counters_;
     // Borrowed; null at `cores = 1` and before `SetWakeRegistry`.
     const sched::WakeRegistry* wake_ = nullptr;
+    LockWakePolicy wake_policy_ = LockWakePolicy::kEvery;
     std::function<void(std::uint64_t, VerifyPoint)> verify_hook_;
+};
+
+// **A parked statement's registration, given back if its frame is
+// destroyed mid-wait** (TXN-AA-001-S2, R7's closed session) - the shape
+// `~IndexBuildRun` gives its drain's wake. Under `kFirst` only: a woken
+// registration abandoned there would hold its claim on the unit until the
+// next selection on it, and a waiter behind it could wait for the net.
+// Under `kEvery` it does nothing, today's behaviour. Every ordinary exit
+// drops or carries the registration itself and calls `Disarm` first.
+//
+// `table` must outlive the hold: a frame holding one is a core's or the
+// expeditor's dispatcher's, each destroyed before the instance's table
+// (`Expeditor`'s member order, and `cores_.clear()` in its destructor).
+class WakeHold {
+public:
+    WakeHold(LockTable* table, const LockKey& key, std::shared_ptr<LockWaitSlot> slot) noexcept
+        : table_(table != nullptr && table->wake_policy() == LockWakePolicy::kFirst ? table
+                                                                                  : nullptr),
+          key_(key),
+          slot_(std::move(slot)) {}
+    WakeHold(const WakeHold&) = delete;
+    WakeHold& operator=(const WakeHold&) = delete;
+    ~WakeHold() {
+        if (table_ != nullptr && slot_ != nullptr) table_->DropWake(key_, slot_);
+    }
+    void Disarm() noexcept {
+        table_ = nullptr;
+        slot_.reset();
+    }
+
+private:
+    LockTable* table_;
+    LockKey key_;
+    std::shared_ptr<LockWaitSlot> slot_;
 };
 
 }  // namespace kds::txn

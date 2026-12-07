@@ -368,6 +368,19 @@ public:
         // (`InstanceVisibility::HorizonReclaim`). 0, the default, runs
         // every pass. At most 2^48 - 1, the id space.
         std::uint64_t reclaim_skip_ids = 0;
+        // **`latch_spin_us`** (TXN-AA-001-S1, Q1 (a); `base/latch.hpp`): a
+        // contended acquisition of the frame table's, the visibility
+        // window's or a lock partition's latch retries its try for this
+        // long before it parks on the mutex. 0, the default, parks at once.
+        // At most `kMaxLatchSpinUs`.
+        std::uint32_t latch_spin_us = 0;
+        static constexpr std::uint32_t kMaxLatchSpinUs = 1000;
+        // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
+        // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
+        // `every`, the default, wakes every waiter on the unit; `first`
+        // wakes those the unit could admit, a woken waiter keeping its
+        // place while its statement runs again.
+        bool lock_wake_first = false;
         // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, Q4;
         // `template.md` §4): a `CALL` body gives its core one turn at a
         // statement boundary where a commit of that core is parked on a

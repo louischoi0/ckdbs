@@ -1962,6 +1962,53 @@ re-read sixteen**; the others are as true as the commit each names.
   is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
   adds no qualified name to this window (`CatalogNamespaceCacheTest`,
   EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
+- **KG-528. `latch_spin_us` and `lock_wake = first` are built and
+  switched off, and neither is read at the cell that judges it.**
+  Verified on `wf-txn-aa-001` at `3c0f2d8a8` (TXN-AA-001's close). The
+  bounded spin of three latches (S1, default `0`) and the first-waiter wake
+  (S2, default `every`) are gated by the full suite only: TXN-AA-001's H1
+  to H4 (a window wait under 5 us, C02's throughput and each type's p50
+  and p99, lock waits a transaction falling by a fifth, no fault-net
+  refusal or deadlock added) are the measurement host's to read at C02
+  (`cores = 8`), and the overhead A/B of the closing commit against the
+  opening one is not executed (the order's R2). A default moves only on
+  that reading and the operator's word (its Q5). Owner:
+  `docs/rules/rules.md` §3, `docs/spec/txn.md` §5.
+- **KG-529. A statement refused a page drops a lock wait its body
+  registered without `DropWake`.** Verified on `wf-txn-aa-001` at
+  `3c0f2d8a8`, read, not driven. `StageStatement`'s page-miss rewrite
+  (`src/server/command_dispatcher.cpp:1627-1632`) keeps the waits: the
+  `write_block` and the relation `lock_wait` are installed after it
+  (`:1668`, `:1706`), beside `page_wait`. The page wait runs first and
+  its re-run overwrites the outcome whole (`:906`, `:1938`; the streamed
+  refusal at `:852`), so either wait's slot - registered on a unit - is
+  let go with no `DropWake`. From before TXN-AA-001: under `every` a
+  release flips the record and never erases it; only the same
+  transaction's grant on the unit (`src/txn/lock_table.cpp:321-323`)
+  removes it, until which it keeps the entry and costs a flip and a kick
+  a release. Under `lock_wake = first` the next selection on the unit
+  erases it (only the table holds its slot,
+  `src/txn/lock_table.cpp:698-701`); one flipped before the drop is a
+  claim until then: a waiter it holds back waits for that selection, at
+  worst the fault net. Never a wrong answer. Owner:
+  `docs/spec/txn.md` §5.
+- **KG-530. Under `lock_wake = first`, a destroyed parked frame's wake can
+  miss its kick.** Verified on `wf-txn-aa-001` at `3c0f2d8a8`, read, not
+  driven. `WakeHold`'s destructor calls `DropWake`, which selects again
+  and kicks by `CurrentCore()` (`include/kds/txn/lock_table.hpp:1037`,
+  `src/txn/lock_table.cpp:479`); destroyed off its reactor, where
+  `CurrentCore()` reads 0, a core-0 waiter it flips goes unkicked and
+  learns of the flip at its idle block's expiry (`max_idle_block_ms`):
+  a delay, never liveness (the park is level-triggered). Owner:
+  `docs/spec/txn.md` §5.
+- **KG-531. Under `lock_wake = first`, a selection is quadratic in a
+  unit's waiters, under its partition latch.** Verified on `wf-txn-aa-001`
+  at `3c0f2d8a8`, read, not measured. `WakeAdmissible` tests each unflipped
+  waiter against every holder and every flipped waiter
+  (`src/txn/lock_table.cpp:690-722`); at C02's 16 terminals that is about
+  16 x 16 plus 16 x the holders comparisons a release, unread
+  beside the partition latch's waits (KG-528). Owner: `docs/spec/txn.md`
+  §5.
 
 ## Page reclamation
 
@@ -2810,9 +2857,34 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   kicks for nothing are not to be removed as waste.** What limits the
   figure: two `DEV-GATED` reps of alternating 20 s windows in one binary,
   one cell (eight cores, 20 sessions), one host, no rep of one arm alone,
-  no `DEV-FIXED` arm; the spike is not landed, and whether a kick was
-  lost under its rule was not counted (the results file's §6). The order
-  that would read the cause is SCHED-AA-002, written and not opened.
+  no `DEV-FIXED` arm; the spike is not landed. **SCHED-AA-002 (closed
+  2026-12-06, measurement only) did not read the cause either.** Verified
+  on `wf-sched-aa-002` at `05c8d4ed3`, from its S0 and S1 results files
+  (`bench/v3.6.17/results-sched-aa-002-s0-v3.6.17-14-g2a03a6851.md`,
+  `-s1-v3.6.17-15-gd0c9fab63.md`):
+  - **the loss itself is not resolved at `2a03a6851`** (H1): the exact
+    kick (arm B) against today's read +2.98 % inside ±4.03 % and -4.01 % inside ±7.10 %,
+    6 of 11 blocks up; neither spread is at or under the order's 3.6 %;
+  - **the writer's gap between two device syncs is longer under arm B** in
+    all 11 blocks (+15.0 % and +16.3 %, both outside), as at S2;
+  - **the drain's pump (M1) is read as not the cause** (CLA's reading
+    under auto gate; the spread misses the order's 3.6 %): a writer that tries a
+    flush and asks itself for the flushed point after each pass, with
+    exact kicks, takes 21 % more syncs a second and cuts the gap from 79.9
+    to 15.5 µs, and **loses 9.99 % of the throughput against arm B**
+    (outside ±5.89 %), `COMMIT`'s server p50 +21.4 %;
+  - **no kick is lost under the exact rule**: 0 over 12,395
+    timeout-ended durable resumes (S0, S1); 412 and 306 waits covered by no
+    mark at their leave are of a cause not read;
+  - **the idle-state depth (M2) and the CPU scheduler's wake path (M3) are
+    not read**: their arms need privileged host commands from a launcher
+    the operator approves, and none existed in the run (its S2, not
+    opened).
+
+  So the rule above stands: a kick made exact is not to land as a
+  cleanup. What would read the rest: M2's and M3's arms under an approved
+  launcher (HOST-AA-001's host), and a `DEV-FIXED` arm saying whether the
+  loss follows the sync's length. No order is written for them.
   Owner: `docs/spec/wal.md` §3.
 
 ## Placement per transaction (BL)
@@ -5769,8 +5841,8 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   `CALL` and a `DROP TEMPLATE` each cut after every record and mounted -
   and its one two-core cell runs the cores in turn from one thread; `sim/`'s
   seeded crash loop and no concurrent two-core run exercise a template.
-- **KG-526. `call_yields_to_durable_commit` is built, switched off, and
-  unmeasured.** Verified on `wf-sched-aa-001` at `ec120358e`
+- **KG-526. `call_yields_to_durable_commit` is built and switched off;
+  its A/B is read once, server-side, by a switch.** Verified on `wf-sched-aa-001` at `ec120358e`
   (SCHED-AA-001-S4, `template.md` §4). The form that met the order's bar
   was a spike's (S3,
   `bench/v3.6.16/results-sched-aa-001-s3-v3.6.16-9-gf7791bcb8.md`:
@@ -5778,27 +5850,42 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   transaction types read by arm, the throughput not read), which paused
   for a stamp of the WAL writer's kick; the build asks whether a parked
   commit of the core is durable and yields at most once a body statement.
-  **No run of the built form exists**: its turns a second, every
-  transaction type's p50 and p99, its throughput and the length a call
-  holds its rows are unread, and SCHED-AA-001-Q4 keeps the key off until
-  an A/B of off against on in one build repeats the gain with no
-  regression. Not asked about: a checkpoint's parks on the log, a lock's
+  SCHED-AA-001-Q4 keeps the key off until an A/B of off against on in one
+  build repeats the gain with no regression (read once, below). Not asked about: a checkpoint's parks on the log, a lock's
   wake, an arrival (S3 refuted the form that paused for any kick). No cell
   for: the key on started reactors (EN's cells are not extended), the
   claim-first guard, a body statement parked mid-walk at the boundary; and
-  the simulator calls no template (KG-488). **SCHED-AA-001's close ran
-  none of it either**: not the setting's A/B, not the overhead A/B of the
-  opening commit against the closing one, and no run of the simulator's
-  corpus on the build, each cut by the milestone's time budget. At the
+  the simulator calls no template (KG-488). At the
   default the build adds, by reading and unmeasured, one branch before a
   body statement, a bool read and a branch where a commit parks and one
   at its resume (`ParkedCommit`, an object in the commit's coroutine
   frame), and one tally slot a core. The order's H6 (no kick lost, no
   answer changed) is read at the default by the full suite; with the key
-  on it is not read: the stage's seven hand-turned rig cells run the key,
-  and no cell counts a wait that ends at a timer where a kick was owed. The
-  setting's A/B is SCHED-AA-002-S3's, written and not opened; **the
-  overhead A/B is owned by no order** and is recorded here.
+  on, only by SCHED-AA-002-S3's lost-kick counter (below): the stage's
+  seven hand-turned rig cells run the key, and none counts a wait that
+  ends at a timer where a kick was owed.
+  **The setting's A/B is read once since** (SCHED-AA-002-S3, verified on
+  `wf-sched-aa-002` at `05c8d4ed3`,
+  `bench/v3.6.17/results-sched-aa-002-s3-v3.6.17-16-g6ba92e15c.md`):
+  `DEV-GATED`, C02, one gated rep of 40 alternating 20 s windows, the
+  key turned by a spike's flag file each core polls rather than at boot.
+  On against off: NewOrder's server p50 -8.60 % (outside ±3.47 %, 0 of 10
+  blocks up), `COMMIT`'s -4.35 % (outside); no type's server p50 or p99 the
+  other way outside its spread; the driver's total throughput -2.57 %
+  inside ±3.35 %, 3 of 10 blocks up; the mean run-queue wait +10.9 % and
+  the commit's wait on the log sync +7.56 %, both outside; 0 lost kicks
+  over 2,077 timeout-ended durable resumes. Its H7 holds as read only with
+  "throughput" read as the instance's total: Payment's, StockLevel's and
+  the explicit NewOrder's own rates fall outside their spreads by under
+  0.5 point. So the key stays, off by default (SCHED-AA-002-Q4 (a));
+  turning the default on is the operator's word, and is still unread by
+  what SCHED-AA-001-Q4 names: the percentiles are the server's, not the
+  client's by arm, of one rep, of the build plus a switch and not the
+  build as it boots, and the length a call holds its rows is not read.
+  **Still owned by no order and recorded here**: the overhead A/B of
+  SCHED-AA-001's opening commit against its closing one, the simulator's
+  corpus on the build, the cells named above, and a client-side reading
+  by arm (SCHED-AA-002-Q6 (a)).
 
 - **KG-494. The reference client drops a `BEGIN`'s access mode.** Verified
   on `wf-fr` at `3bac0000e` (FR-S5's run). `tools/ckdbs_cli.py:196-203`

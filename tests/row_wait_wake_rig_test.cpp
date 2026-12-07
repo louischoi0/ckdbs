@@ -697,5 +697,65 @@ TEST(RowWaitWakeRigTest, ABusyUniqueKeyUnderADeclaredRangeIsKickedAtItsRelease) 
                                       "UPDATE t SET owner = 8 WHERE id < 5", "COMMIT", "INSERTED");
 }
 
+TEST(RowWaitWakeRigTest, UnderLockWakeFirstThreeWritersOnAHeldRowAllProceedLeavingNoRegistration) {
+    // TXN-AA-001-S2 end to end: core 0 holds a row; three autocommit
+    // `UPDATE`s on core 1 park on it. Under `lock_wake = first` the commit
+    // wakes the first, whose re-run carries its registration (`CarryWake`)
+    // and, granted, drops it - its own commit then wakes the next. Every
+    // writer proceeds well inside the fault net, and no registration
+    // outlives its statement.
+    TwoCoreRig::Options options;  // kicks delivered at once
+    auto opened = TwoCoreRig::Open(options);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    std::unique_ptr<TwoCoreRig> rig = std::move(opened.value());
+    rig->locks().SetWakePolicy(txn::LockWakePolicy::kFirst);
+    CommandDispatcher& d0 = rig->core(0).dispatcher();
+    CommandDispatcher& d1 = rig->core(1).dispatcher();
+
+    ASSERT_TRUE(StartsWith(d0.Dispatch("CREATE TABLE t (id int64, v int64)").response, "CREATED"));
+    ASSERT_FALSE(StartsWith(d0.Dispatch("INSERT INTO t VALUES (1, 0)").response, "ERR"));
+    Session holder;
+    ASSERT_TRUE(StartsWith(d0.Dispatch("BEGIN", &holder).response, "BEGIN"));
+    ASSERT_FALSE(StartsWith(d0.Dispatch("UPDATE t SET v = 1 WHERE id = 1", &holder).response,
+                            "ERR"));
+
+    Session w1, w2, w3;
+    for (Session* w : {&w1, &w2, &w3}) w->set_durability(wal::DurabilityClass::kRelaxed);
+    Statement u1{&w1, "UPDATE t SET v = v + 1 WHERE id = 1"};
+    Statement u2{&w2, "UPDATE t SET v = v + 1 WHERE id = 1"};
+    Statement u3{&w3, "UPDATE t SET v = v + 1 WHERE id = 1"};
+    Statement commit{&holder, "COMMIT"};
+    commit.go.store(false, std::memory_order_release);
+    for (Statement* u : {&u1, &u2, &u3}) {
+        rig->core(1).scheduler().Submit(
+            sched::MakeCoroTask(sched::SchedulingGroup::kForeground, RunStatement(d1, *u)));
+    }
+    rig->core(0).scheduler().Submit(
+        sched::MakeCoroTask(sched::SchedulingGroup::kForeground, RunStatement(d0, commit)));
+    rig->Start();
+
+    ASSERT_TRUE(Within(2000ms, [&] { return rig->core(1).scheduler().idle_blocks() >= 1; }))
+        << "core 1 never blocked with its UPDATEs parked";
+    for (const Statement* u : {&u1, &u2, &u3}) {
+        ASSERT_FALSE(u->done.load(std::memory_order_acquire)) << u->out.response;
+    }
+    commit.go.store(true, std::memory_order_release);
+    ASSERT_TRUE(KickUntil(*rig, 0, [&] { return commit.done.load(std::memory_order_acquire); }))
+        << "core 0's COMMIT never finished; saw " << Seen(commit);
+    ASSERT_TRUE(Within(3000ms, [&] {
+        return u1.done.load(std::memory_order_acquire) &&
+               u2.done.load(std::memory_order_acquire) &&
+               u3.done.load(std::memory_order_acquire);
+    })) << Seen(u1) << "; " << Seen(u2) << "; " << Seen(u3);
+    for (const Statement* u : {&u1, &u2, &u3}) {
+        EXPECT_TRUE(StartsWith(u->out.response, "UPDATED 1")) << u->out.response;
+    }
+    rig->Stop();
+    EXPECT_EQ(rig->locks().EntryCount(), 0u) << "no registration outlives its statement";
+    EXPECT_EQ(rig->locks().WaitEdgeCount(), 0u);
+    const std::string v = d0.Dispatch("SELECT v FROM t WHERE id = 1").response;
+    EXPECT_EQ(v, "v\\n4") << "the holder's 1 and three increments, none lost";
+}
+
 }  // namespace
 }  // namespace kds::server

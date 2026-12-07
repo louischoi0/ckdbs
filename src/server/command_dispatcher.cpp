@@ -625,10 +625,15 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
                 // the order `CeilingWait` states.
                 std::optional<txn::TransactionManager::CeilingWait> counted;
                 if (on_ceiling) counted.emplace(*txn_);
+                // Given back if the frame is destroyed here (`lock_wake =
+                // first` only, TXN-AA-001-S2); every exit below drops or
+                // carries it itself.
+                txn::WakeHold hold(locks_, block.key, block.slot);
                 sched::WaitScope wait(on_ceiling ? stats::WaitEvent::kCommitCeilingWait
                                                  : stats::WaitEvent::kAppLockWait,
                                       on_ceiling ? block.ceiling_lsn : block.trx_id);
                 co_await sched::WaitUntil{&released};
+                hold.Disarm();
             }
             const bool settled = freed();
             if (row.has_value()) {
@@ -637,9 +642,13 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
             }
             // Dropped however the wait ended, as `AwaitRelationLock` drops
             // its own - and cleared on the outcome, so an exit below that
-            // refuses the statement has nothing left to drop.
+            // refuses the statement has nothing left to drop. **Under
+            // `lock_wake = first` a flipped one is carried** into the re-run
+            // instead (`CarryWake`, TXN-AA-001-S2) and settled after it.
             if (block.slot != nullptr) {
-                locks_->DropWake(block.key, block.slot);
+                if (!(settled && CarryWake(block.key, block.slot))) {
+                    locks_->DropWake(block.key, block.slot);
+                }
                 out->write_block->slot.reset();
             }
             if (!settled) break;  // the net, not the decision
@@ -653,6 +662,7 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
             }
             const MayParkScope parking(*this, /*allowed=*/true, out->statement);
             *out = DispatchAndStage(line, session);
+            SettleCarriedWake();
         }
         // However the wait ended - granted, victim, or the net - this
         // transaction is no longer waiting for anything, and an edge left
@@ -1101,8 +1111,10 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
         return false;
     };
     {
+        txn::WakeHold hold(locks_, wait.key, slot);  // `AwaitWriteBlock`'s
         sched::WaitScope lock_wait(stats::WaitEvent::kAppLockWait, wait.holder);
         co_await sched::WaitUntil{&freed};
+        hold.Disarm();
     }
     if (row.has_value()) {
         row->End(txn::LockWaitReady(slot) ? stats::LockWaitOutcome::kGranted
@@ -1113,8 +1125,10 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     // the statement that made it and would keep its entry alive with a
     // waiter nobody flips a second time - and the re-run cannot reclaim it,
     // because it asks under a new id and this record is addressable only by
-    // its slot.
-    locks_->DropWake(wait.key, slot);
+    // its slot. **Under `lock_wake = first` a flipped one is carried** into
+    // the re-run below instead (`CarryWake`, TXN-AA-001-S2): the net's exit
+    // reads an unflipped slot and so drops it here.
+    if (!CarryWake(wait.key, slot)) locks_->DropWake(wait.key, slot);
 
     if (!txn::LockWaitReady(slot)) {
         // **The net fired, and that is a defect report** (AO-R8): the
@@ -1148,6 +1162,7 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     // what bounds the sequence rather than each turn of it.
     const MayParkScope parking(*this, /*allowed=*/true, out->statement);
     *out = DispatchAndStage(line, session);
+    SettleCarriedWake();
     co_return Status::OK();
 }
 
@@ -3424,6 +3439,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     for (std::size_t i = 0; i < kLatchKindCount; ++i) {
         os << " contention_" << kLatchKindNames[i] << "_waits=" << contention.waits[i]
            << " contention_" << kLatchKindNames[i] << "_wait_us=" << contention.wait_ns[i] / 1000;
+        // TXN-AA-001-S1: only a kind that may spin parks fewer than it waits.
+        if (Latch::SpinAdmitted(static_cast<LatchKind>(i))) {
+            os << " contention_" << kLatchKindNames[i] << "_parks=" << contention.parks[i];
+        }
     }
     for (std::size_t i = 0; i < kTallyCount; ++i) {
         const bool ns = IsNsTally(static_cast<Tally>(i));
@@ -8557,7 +8576,8 @@ void CommandDispatcher::WaitForRowWriter(const WriteScope& scope, catalog::Oid r
         std::uint64_t blocker = 0;
         txn::LockWake wake;
         auto took = locks_->TryAcquire(scope.txn->id(), unit, txn::LockMode::kUpdate,
-                                       scope.txn->borrows(), &blocker, &wake);
+                                       scope.txn->borrows(), &blocker, PrimedWake(wake));
+        NoteCarriedWake(took, wake);
         if (took.ok() && took.value()) {
             locks_->ReleaseOne(scope.txn->id(), unit, txn::LockMode::kUpdate, scope.txn->borrows());
             // **Granted, so the writer has released - and the re-run waits
@@ -19216,7 +19236,8 @@ std::optional<Status> CommandDispatcher::BorrowRelationForDdl(txn::Transaction* 
     // it the honest answer is the refusal itself, which is what a
     // synchronous `Dispatch()` has always had.
     auto took = locks_->TryAcquire(holder->id(), unit, mode, holder->borrows(), &blocker,
-                                   may_park_ ? &wake : nullptr);
+                                   PrimedWake(wake));
+    NoteCarriedWake(took, wake);
     if (!took.ok()) return took.status();
     if (took.value()) return std::nullopt;
     if (wake.slot != nullptr) {
@@ -19247,6 +19268,40 @@ void CommandDispatcher::TakeLockWait(std::optional<DispatchOutcome::LockWait>& i
         locks_->DropWake(into->key, into->slot);
     }
     into = std::move(wait);
+}
+
+bool CommandDispatcher::CarryWake(const txn::LockKey& key,
+                                  const std::shared_ptr<txn::LockWaitSlot>& slot) {
+    // Only a flipped slot under `first`: one the net or a victim ended is
+    // no turn to keep, and under `every` the drop was always the exit.
+    if (locks_ == nullptr || slot == nullptr ||
+        locks_->wake_policy() != txn::LockWakePolicy::kFirst || !txn::LockWaitReady(slot)) {
+        return false;
+    }
+    carried_wake_ = txn::LockWake{key, slot};
+    return true;
+}
+
+txn::LockWake* CommandDispatcher::PrimedWake(txn::LockWake& wake) {
+    if (!may_park_) return nullptr;
+    if (carried_wake_.has_value()) wake = *carried_wake_;
+    return &wake;
+}
+
+void CommandDispatcher::NoteCarriedWake(const StatusOr<bool>& took, const txn::LockWake& wake) {
+    // Re-armed in place: the same slot came back on a refusal, and the
+    // wait that takes it now owns it. On a grant `wake` still holds the
+    // carried copy and means nothing.
+    if (carried_wake_.has_value() && took.ok() && !took.value() &&
+        wake.slot == carried_wake_->slot) {
+        carried_wake_.reset();
+    }
+}
+
+void CommandDispatcher::SettleCarriedWake() {
+    if (!carried_wake_.has_value()) return;
+    locks_->DropWake(carried_wake_->key, carried_wake_->slot);
+    carried_wake_.reset();
 }
 
 StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
@@ -19301,8 +19356,8 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     // and which now writes it is a first writer all the same (CI §3.5 A3).
     const bool first_intention = !holdings.HoldsCovering(relation, intention);
     txn::LockWake wake;
-    auto rel = locks_->TryAcquire(id, relation, intention, holdings, blocker,
-                                  may_park_ ? &wake : nullptr);
+    auto rel = locks_->TryAcquire(id, relation, intention, holdings, blocker, PrimedWake(wake));
+    NoteCarriedWake(rel, wake);
     if (!rel.ok()) return refused(rel.status());
     if (!rel.value()) {
         if (wake.slot != nullptr) {
@@ -19359,8 +19414,8 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     // then that refusal came back with no slot and the wait was a poll of
     // `IsInFlight` that no release kicked.
     txn::LockWake unit_wake;
-    auto under = locks_->TryAcquire(id, unit, mode, holdings, blocker,
-                                    may_park_ ? &unit_wake : nullptr);
+    auto under = locks_->TryAcquire(id, unit, mode, holdings, blocker, PrimedWake(unit_wake));
+    NoteCarriedWake(under, unit_wake);
     if (!under.ok()) return refused(under.status());
     if (!under.value() && unit_wake.slot != nullptr) {
         TakeLockWait(blocking_wake_, DispatchOutcome::LockWait{unit_wake.key, *blocker,

@@ -96,6 +96,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
+            "latch_spin_us",         "lock_wake",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -610,6 +611,28 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         return Status::InvalidArgument(file.origin() + ": reclaim_skip_ids " +
                                        std::to_string(reclaim_skip_ids) +
                                        " is above the id space, 2^48 - 1");
+    }
+    if (file.Has("latch_spin_us")) {
+        auto v = file.GetUint("latch_spin_us");
+        if (!v.ok()) return v.status();
+        if (v.value() > kMaxLatchSpinUs) {
+            return Status::InvalidArgument(
+                file.origin() + ": latch_spin_us " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(kMaxLatchSpinUs) +
+                " (microseconds a contended latch spins before it parks; the sections it "
+                "is admitted for last nanoseconds)");
+        }
+        latch_spin_us = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("lock_wake")) {
+        auto v = file.GetString("lock_wake");
+        if (!v.ok()) return v.status();
+        if (v.value() != "every" && v.value() != "first") {
+            return Status::InvalidArgument(file.origin() + ": lock_wake must be 'every' or "
+                                                           "'first', not '" +
+                                           v.value() + "'");
+        }
+        lock_wake_first = v.value() == "first";
     }
     if (Status s = flag("call_yields_to_durable_commit", call_yields_to_durable_commit);
         !s.ok()) {
@@ -1323,6 +1346,13 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // build one directly.
     expeditor->visibility_.emplace(/*shared=*/expeditor->config_.cores > 1);
     expeditor->visibility_->SetHorizonReclaimGap(expeditor->config_.reclaim_skip_ids);
+    // TXN-AA-001-S1: the three latches `latch_spin_us` bounds a spin for,
+    // each set before any core reaches it. Clamped: a `Config` built in code
+    // skips `ApplyFile`'s bound, and past it the `* 1000` wraps a `uint32`.
+    const std::uint32_t latch_spin_ns =
+        std::min(expeditor->config_.latch_spin_us, Config::kMaxLatchSpinUs) * 1000u;
+    expeditor->visibility_->SetLatchSpinNs(latch_spin_ns);
+    expeditor->store_->SetStructureLatchSpinNs(latch_spin_ns);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
@@ -1334,6 +1364,11 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                             expeditor->config_.max_locks_per_txn);
         if (!locks.ok()) return locks.status();
         expeditor->locks_ = std::move(locks.value());
+        expeditor->locks_->SetPartitionLatchSpinNs(latch_spin_ns);
+        // TXN-AA-001-S2: whom a release wakes, before any core asks.
+        expeditor->locks_->SetWakePolicy(expeditor->config_.lock_wake_first
+                                             ? txn::LockWakePolicy::kFirst
+                                             : txn::LockWakePolicy::kEvery);
     }
     expeditor->txn_manager_.emplace(*expeditor->trx_ids_, *expeditor->undo_log_,
                                     *expeditor->store_, &*expeditor->wal_,
