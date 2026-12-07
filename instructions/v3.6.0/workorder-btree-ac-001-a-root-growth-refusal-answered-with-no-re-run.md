@@ -1,6 +1,6 @@
 # Work order BTREE-AC-001 - a root-growth refusal answered with no re-run: why BA-S14's re-run did not take a concurrent load's `INSERT`, and the cure
 
-Status: **CLOSED NARROW 2026-12-07** (`v3.6.23`), opened at `91d6d77b4`
+Status: **CLOSED NARROW 2026-12-07**, untagged (§8, S2), opened at `91d6d77b4`
 (`v3.6.22-5-g91d6d77b4`), in workflow mode on worktree `wf-btree-ac-001`,
 under auto gate (Marks, §4a). S0, S1 and S2 landed. Narrow: the close's
 suite is not green, its one red cell pre-existing and unrelated (§8, S2).
@@ -407,4 +407,8 @@ statement).
   is the suite and the rig (§8b). Time: about 16 minutes of the
   80-minute milestone budget at this stage, no lock wait read.
 - **Version**: `kSuperBlockVersion` unmoved (`superblock.hpp` unchanged
-  since `91d6d77b4`), so `z` is raised: `v3.6.23` on the closing commit.
+  since `91d6d77b4`), so `z` is due: `v3.6.23` on the landing commit.
+  **Not created**: the session's `git tag -a` was refused by the runner's
+  auto-gate guard as a history-changing command, recorded with msync; the
+  close is untagged until a session or the operator annotates it on the
+  dev merge that lands this close.
