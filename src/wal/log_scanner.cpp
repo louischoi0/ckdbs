@@ -176,7 +176,7 @@ StatusOr<ScanOutcome> ScanLog(LogDevice& device, std::uint32_t core_id, Lsn from
         if (!sealed) {
             // **A segment can be sealed without a PAD.** `WalStream::Seal`
             // writes the marker only when the tail can hold a record header;
-            // a shorter tail is left zeroed (stream.cpp), and the stream
+            // a shorter tail is written as zeroes (`SealLocked`, E1), and the stream
             // continues in the next segment. Read as a torn tail, every record
             // in every later segment would be silently dropped (found by the
             // simulator's crash loop, 2026-08-12).

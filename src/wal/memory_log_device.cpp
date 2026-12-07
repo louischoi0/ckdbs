@@ -36,7 +36,7 @@ Status MemoryLogDevice::CreateSegment(std::uint64_t segment_no, std::span<const 
     // The body built ahead, if any, was this number's: used or not, it is
     // not a later creation's.
     prepared_no_ = kNoneAdopted;
-    base_.emplace_back();
+    base_.push_back(TakeBody(header));
     pending_.emplace_back();
     if (!header.empty()) {
         // Into the durable base, and the segment's existence with it.
@@ -46,6 +46,39 @@ Status MemoryLogDevice::CreateSegment(std::uint64_t segment_no, std::span<const 
     ++stats_.segments_created;
     trace_.push_back({OpKind::kCreate, segment_no, 0, header.size()});
     return Status::OK();
+}
+
+MemoryLogDevice::Segment MemoryLogDevice::TakeBody(std::span<const std::byte> header) {
+    // A whole header block or no take (P6): a shorter header would leave an
+    // earlier segment's under the new one, and a creation with none is the
+    // test double it always was.
+    if (!pool_on_ || pool_.empty() || header.size() < kSegmentHeaderSize) {
+        ++pool_counts_.built;
+        return Segment{};
+    }
+    // The newest, as `FileLogDevice::TakePooled` takes (P5).
+    Segment body = std::move(pool_.back());
+    pool_.pop_back();
+    ++pool_counts_.taken;
+    return body;
+}
+
+void MemoryLogDevice::ResetPool() {
+    pool_.clear();
+    poolable_from_ = base_.size();
+}
+
+void MemoryLogDevice::BeginRun(BodyPool pool) {
+    std::lock_guard<std::mutex> guard(mutex_);
+    pool_on_ = pool == BodyPool::kOn;
+    ResetPool();
+}
+
+BodyPoolCounts MemoryLogDevice::body_pool() const noexcept {
+    std::lock_guard<std::mutex> guard(mutex_);
+    BodyPoolCounts counts = pool_counts_;
+    counts.held = pool_.size();
+    return counts;
 }
 
 void MemoryLogDevice::PrepareSegment(std::uint64_t segment_no, std::span<const std::byte> header) {
@@ -69,7 +102,7 @@ Adoption MemoryLogDevice::AdoptPrepared(std::uint64_t segment_no,
     if (unnamed >= kMaxUnnamedSegments) return Adoption::kAtBound;
     // The header is in the base - the preparer synced it - and still lost
     // with the segment at any crash before its name (`DropUnnamed`).
-    base_.emplace_back();
+    base_.push_back(TakeBody(header));
     pending_.emplace_back();
     for (std::size_t i = 0; i < header.size(); ++i) base_.back()[i] = header[i];
     if (adopted_from_ == kNoneAdopted) adopted_from_ = segment_no;
@@ -150,7 +183,9 @@ Status MemoryLogDevice::ReadAt(std::uint64_t segment_no, std::uint64_t offset,
     const Segment& base = base_[segment_no];
     for (std::size_t i = 0; i < out.size(); ++i) {
         // Un-synced overlay first, then the durable base. Never-written
-        // bytes read as zeroes, as a body FileLogDevice built does.
+        // bytes read as zeroes, as a body `FileLogDevice` built does - or,
+        // where the base was taken from the pool, as the retired segment's
+        // bytes, as its pooled file does.
         if (auto it = pending.find(offset + i); it != pending.end()) {
             out[i] = it->second;
             continue;
@@ -229,6 +264,16 @@ Status MemoryLogDevice::ReclaimDetached() {
     if (power_lost_) return Status::IoError("MemoryLogDevice: the power is lost");
     trace_.push_back({OpKind::kReclaim, first_, 0, 0});
     for (std::uint64_t seg = durable_first_; seg < first_; ++seg) {
+        // P2, P3: a segment this run built, while the pool has room, keeps
+        // its durable bytes for a later segment; any other is emptied.
+        if (pool_on_ && seg >= poolable_from_) {
+            if (pool_.size() < kMaxPooledBodies) {
+                pool_.push_back(std::move(base_[seg]));
+                ++pool_counts_.pooled;
+            } else {
+                ++pool_counts_.overflow;
+            }
+        }
         base_[seg].clear();
         pending_[seg].clear();
     }
@@ -278,6 +323,7 @@ void MemoryLogDevice::Crash() {
     pending_.clear();
     pending_.resize(durable_end_);
     first_ = durable_first_;
+    ResetPool();
 }
 
 std::uint64_t MemoryLogDevice::UnsyncedBytes() const noexcept {
@@ -353,6 +399,7 @@ void MemoryLogDevice::Crash(std::uint64_t keep_bytes) {
         pending_.pop_back();
     }
     first_ = durable_first_;
+    ResetPool();
 }
 
 }  // namespace kds::wal

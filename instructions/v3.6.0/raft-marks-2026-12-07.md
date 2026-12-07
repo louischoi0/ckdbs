@@ -4,10 +4,15 @@ The operator's words of 2026-12-07 (KST), recorded in English. Sections
 are appended as words arrive; an order's own stage log may carry earlier
 marks of the same day.
 
-**§1 of this date is not in this file on `dev`**: it records the segment
-body pool reinstated on a branch of its own and lives on that branch
-(`wal-segment-body-pool`, `577354838`). The numbering here starts at §2 so
-the two files merge without a renumbering.
+## 1. The body pool reinstated on a branch of its own
+
+| | |
+|---|---|
+| **Words** | In an interactive Claude Code session, about 12:00 (KST), 03:00 UTC, with a pasted description of the segment body pool as built before its deletion (P1 to P8, E1, the keyed tag, the E2 marker, the volume identity, C4's one-core policy, `sys.meta`'s `wal_pool_*`, the simulator's `--pool`, Q10): *"Implement the following, make a pool branch for now and push it. Do not measure; push the branch after verifying with critics-developer only"* (given in Korean, rendered here) |
+| **Mark** | `[operator]` **The segment body pool is implemented again on its own branch and pushed**, with no measurement and a `critics-developer` review as the verification asked for. This marks the work on the branch; it does not by itself undo `raft-marks-2026-12-04.md` §6 for `dev` or `main` |
+| **CLA's reading and what CLA did** | `[design]` "Implement the following" is read as restoring the pool as it stood before its deletion, Q10 included: a revert of `358011996` (itself a revert of `c93ee5bab` and `7c5b194c4`) on `wal-segment-body-pool` from `origin/dev` at `b674f6491`. `instructions/` is left as it stood (history); specs, the manual, `CLAUDE.md`'s WAL row, KG-513 and KG-514 restated as the revert gives them. `KDS_WAL_SEGMENT_POOL` stays off by default and active at two cores and above. Built Debug with the option off and on; the review found no code defect against the 182 `dev` commits since the deletion. The review's cuts (the option's `PUBLIC` definition made `PRIVATE`, the archiver's setter folded into `Wiring`, `sim.sh`'s second count parse, `BodyPoolCounts`' measuring fields) were not applied, so that the code stays byte for byte the last state that was green with the pool in the tree. Nothing measured |
+| **Does not settle** | whether the branch merges to `dev` or `main`; whether §6 of `raft-marks-2026-12-04.md` is withdrawn; the option's default; KG-513's and KG-514's re-verification at this branch's commit; WAL-AB-004's open items, which lapsed with the deletion |
+| **Recorded at** | this file; `index.md` |
 
 ## 2. WAL-AF-001 written and opened on the standing go-ahead; its scope, its verification and its spike budget
 
@@ -18,3 +23,13 @@ the two files merge without a renumbering.
 | **CLA's reading and what CLA did** | `[design]` No order covered the matter (IMP-006 is a proposal that licenses no code), so CLA wrote `workorder-wal-af-001-data-file-sync-beside-the-log.md` as the next free WAL id and opened it (Q0 (a)). Every item but Q1, Q9 and Q11 is CLA's proposal **adopted on the operator's standing go-ahead of 2026-12-07 (go-ahead-achieving-milestone)**, not the operator's own per-item mark: Q2 `[quiet-wrong]` (a data sync never completes a durable ticket), Q3, Q4 (`checkpoint_spread_percent`, default 50), Q5 (steps and publish batches under one deadline), **Q6 (`checkpoint_interval_ms` stays 15,000: CLA's recommended value is the standing one)**, Q7 (one file, one line, two classes), Q8 (the spike is GE's scenario 5 cell, since C02 is not run here), **Q10 `[quiet-wrong]` (b) (the publish writes only a page whose recLSN is 0 or below the run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish`)**, taken on word (iii), and Q12 (a) (a continuous writer and a direct data file recorded as candidates, not built) |
 | **Does not settle** | C02's score, which the next C02 run reads; whether `checkpoint_spread_percent`'s 50 or `checkpoint_publish`'s `needed` is the right default (no measurement stands behind either); Q12 (b) and (c); BI-Q5 (a) as a mark for the synchronous publish, unchanged; anything of `main`, a tag or a version |
 | **Recorded at** | this file; `workorder-wal-af-001-data-file-sync-beside-the-log.md` (status, §4, §8); `index.md`; `milestones.md` |
+
+## 3. The body pool's branch merged into WAL-AF-001's work branch; it is bound for `dev`
+
+| | |
+|---|---|
+| **Words** | In the same Claude Code session as §2, at about 15:45 (KST), 06:45 UTC, while WAL-AF-001-S1 was being read: *"And merge the wal segment body pool branch and work on that. This branch is going to go up to dev"* (given in Korean, rendered here) |
+| **Mark** | `[operator]` **`wal-segment-body-pool` (`577354838`) is merged into WAL-AF-001's work branch, and WAL-AF-001 is built on the merged tree. The pool's branch reaches `dev`**: this settles §1's "whether it reaches `dev`" for `dev`; it reaches there with WAL-AF-001's stages |
+| **CLA's reading and what CLA did** | `[design]` Merged `origin/wal-segment-body-pool` into `worktree-wal-af-001-data-sync-pacing` with a merge commit. Two document conflicts, both sides kept: this file (the pool's §1, then §2) and `index.md` (one row for this file). No code conflict. The option stays as that branch built it: `KDS_WAL_SEGMENT_POOL`, off by default. Nothing of the pool is changed, measured or reviewed again by WAL-AF-001; its suite cells run with WAL-AF-001's suite |
+| **Does not settle** | `main`; whether the pool's option is ever on by default; `raft-marks-2026-12-04.md` §5 and §6 as the record of what was decided then; any reading of the pool on C02 |
+| **Recorded at** | this file; `index.md`; `workorder-wal-af-001-data-file-sync-beside-the-log.md` §8 |

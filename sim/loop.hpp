@@ -195,6 +195,12 @@ struct SimConfig {
     // Fault-free runs only: an injected error under a backup proves the
     // injection, not the backup.
     bool backup = false;
+
+    // **The log's body pool** (`SimInstanceOptions::pool_bodies`): every
+    // instance of the run, a restored one included, lays its new segments
+    // over the ones it retired. A run-level switch, never drawn from the
+    // seed, so a committed seed's plan stays the plan it was.
+    bool pool_bodies = false;
 };
 
 struct SimVerdict {
@@ -266,6 +272,10 @@ struct SimVerdict {
     std::map<std::string, std::size_t> volume_unreached_by_class;
     // BR-S8: backups taken and restored and reconciled.
     std::size_t backups_restored = 0;
+    // Bodies the log's pool handed out (`SimConfig::pool_bodies`), the
+    // restored instances' included: a pooled run in which it is 0 laid no
+    // segment over another.
+    std::size_t bodies_taken = 0;
     // CL-Q5 (a): restarts after which the asserted relation's group totals
     // were re-summed against its rows, and those whose assertion the mount
     // left unenforcing (nothing to re-sum; under a fault only, at the mount

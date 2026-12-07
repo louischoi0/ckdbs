@@ -62,6 +62,14 @@ struct SimInstanceOptions {
     // checkpoints recycle what lies below their anchor, and the deepest
     // split's record still fits one.
     std::uint64_t wal_segment_bytes = wal::kMinSegmentSize;
+    // **The log's body pool** (WAL-AB-001; `MemoryLogDevice::BeginRun`): a
+    // retired segment's bytes lie under a later segment, so the run's
+    // crashes, backups and restores read an earlier segment's records
+    // wherever the stream has not written. The device's mechanics only:
+    // this instance is one core, where a server's mount never pools
+    // (`wal.md` §4.2) - the lemmas are the same at every core count, and
+    // this is where the corpus's backups are.
+    bool pool_bodies = false;
     std::uint32_t extent_pages = 64;
     std::uint32_t initial_pages = 64;
     // The buffer pool's maximum (BE-Q2): the harness runs under a real cap,
@@ -244,6 +252,9 @@ public:
     std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
+    // Bodies the log's pool handed to creations, over every run of this
+    // instance (`pool_bodies`).
+    std::uint64_t bodies_taken() const noexcept { return log_device_->body_pool().taken; }
     // Detaches the recycler's detach-only arm had refused.
     std::uint64_t detach_refusals() const noexcept { return detach_refusals_; }
 

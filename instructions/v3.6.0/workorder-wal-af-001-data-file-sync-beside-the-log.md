@@ -303,3 +303,11 @@ S3, 7.5 s at the defaults.
 Written on `wal-af-001-data-sync-pacing` from `6da719f99`. Q0 to Q12 as
 §4; Q8 and Q10 revised and Q11 and Q12 added the same day, on the
 operator's later words (the status header). Nothing built.
+
+### The body pool's branch merged 2026-12-07
+
+On the operator's word (`raft-marks-2026-12-07.md` §3),
+`origin/wal-segment-body-pool` (`577354838`) is merged into this branch
+after S0; every later stage is built on the merged tree, and a spike's
+base arm is a build of the merge commit, not of `v3.6.21`. The pool's
+option is off by default and no stage of this order turns it on.
