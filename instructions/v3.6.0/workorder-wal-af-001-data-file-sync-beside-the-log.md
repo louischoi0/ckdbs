@@ -149,7 +149,8 @@ and never a bar.
   publish's parked syncs, a carve's, the maps', `SYNC`'s, shutdown's -
   stays a ticketed `fsync` as before.
 - **R2. One device sync at a time, of either kind, and a failure of either
-  is sticky** (`data_syncer.hpp`, BI-Q2 (a), BI-Q3 (a)), unchanged.
+  is sticky** (`data_syncer.hpp`, BI-Q2 (a), BI-Q3 (a)), unchanged. A
+  writeback start (Q13) is no sync, and its failure is dropped (Q14).
 - **R3. A paced park holds nothing.** It is taken only where the run task
   already yields (BI-R3), is ended by the log's stop, and a frame resumed
   after `Abandon` returns on its generation as at every other park.
@@ -185,7 +186,8 @@ operator's own per-item mark.
 | Q10 `[quiet-wrong]` | The publish's page set | (a) as built: every page dirty at the collection (BI-Q5 (a), CLA's proposal adopted on the go-ahead of 2026-10-11, not the operator's own mark); (b) a page is written iff its recLSN is 0 or below this run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish` (`needed`, the default; `all` is (a)) | (b), revised from (a) on the operator's word of 2026-12-07 to consider an algorithm of a larger gain: (a) copies every page re-dirtied during the run a second time a period (359,196 of `KDS-0015`'s 2,336,937 pages, 15 %), each copy owing an image at the page's next write (`wal.md` §10), and under Q4 that set is about the snapshot's size. Soundness: §6, "S4". The cost is the next redo start, older by one run's length | **(b)**, adopted 2026-12-07; premise re-read at `6da719f99` (§6) |
 | Q11 | The counters | - | IMP-006's item 2 and this session's (2) and (3) | **built in S1** `[operator]` 2026-12-07 |
 | Q12 | An algorithm other than PostgreSQL's | (a) Q4, Q5 and Q10 (b); (b) a continuous writer that keeps the redo start within a byte target of the append point (InnoDB's adaptive flushing, SQL Server's indirect checkpoint), replacing the cadence run; (c) the data file written direct at a bounded queue depth (IO-AB-001) | (a): (b) has no burst by construction but replaces what an anchor and a `CHECKPOINT_BEGIN` are, a recovery contract change no review-only session should land; (c) is IO-AB-001's order. Q10 (b) is the part of (b)'s gain reachable inside the contract: one copy a page a period instead of two | **(a)**, adopted 2026-12-07; (b) and (c) recorded as candidates, not built |
-| Q13 | Whether the backlog's device call is selectable | (a) `fdatasync` alone; (b) a setting `checkpoint_backlog`: `datasync` (Q1's call, the default) or `writeback`, which starts the kernel writing the file's dirty pages (`sync_file_range(SYNC_FILE_RANGE_WRITE)`) and neither waits nor flushes the device's cache | (b): a data sync is a write, a wait and a cache flush of its own beside the log's 2,500 a second, and what delays a log sync beside it is not determined (§1); a start with no flush leaves the device's cache to the log's own flushes, each carrying what arrived since the one before, and the publish's `fsync` then finds little to write. Which is the better default is the next C02 run's to read; `datasync` stays the default as the operator named it. Nothing durable rests on either (R1) | **(b)**, adopted 2026-12-07, on the operator's word to consider an algorithm of a larger gain |
+| Q13 | Whether the backlog's device call is selectable | (a) `fdatasync` alone; (b) a setting `checkpoint_backlog`: `datasync` (Q1's call, the default) or `writeback`, which starts the kernel writing the file's dirty pages (`sync_file_range(SYNC_FILE_RANGE_WRITE)`) and neither waits nor flushes the device's cache | (b): a data sync is a write, a wait and a cache flush of its own beside the log's 2,500 a second, and what delays a log sync beside it is not determined (§1); a start with no flush leaves the device's cache to the log's own flushes, each carrying what arrived since the one before, and the publish's `fsync` then finds little to write. Which is the better default is the next C02 run's to read; `datasync` stays the default as the operator named it. Nothing durable rests on either (R1) | **(b)**, adopted 2026-12-07 on the operator's standing go-ahead (go-ahead-achieving-milestone); raised by the operator's word of that day to consider an algorithm of a larger gain |
+| Q14 | What a failed writeback start does | (a) sticky, as a failed sync: the instance stops; (b) dropped: nothing stops | (b): the reason a failed sync is sticky - it has taken the descriptor's error, so a later `fsync` could report OK over lost pages - does not hold for `sync_file_range(SYNC_FILE_RANGE_WRITE)`, which waits for nothing and reads no error sequence (`[assumed]`, from `fs/sync.c` as recalled: only the two WAIT flags go through `file_fdatawait_range`; check: read the running kernel's source); a transient `ENOMEM` from a call that makes nothing durable would otherwise abort the server. Raised by S2's review (R1). R2's "a failure of either is sticky" is narrowed to the two syncs. Not `[quiet-wrong]` while the assumption holds; if it does not, a dropped failure is a lost page reported OK, so the mode stays off by default | **(b)**, adopted 2026-12-07 on the operator's standing go-ahead (go-ahead-achieving-milestone) |
 
 ## 5. Stages
 
@@ -384,3 +386,77 @@ outside (2,950 a second against 6,670), so the runs hold 33 % of the
 window's `w3 + w4` in 14.6 % of its time. The two beside rows together are
 30.6 % of `w3 + w4`. This is the figure S2 to S4 are read against; the
 binary is the pre-review one, whose `w3` test was looser by F3.
+
+### S2 landed 2026-12-07 - the sync line
+
+**What was built** (`de7e5efdf`, review applied in the commit after it): a
+cadence run's step asks for a backlog sync - `PageDevice::SyncData`, an
+`fdatasync` on the file device (Q1) - where it asked for a ticket and
+dropped it. The data syncer serves it only with no durable ticket pending,
+completes no ticket by it (Q2), and lets a durable `fsync` pending beside it
+absorb it (Q7); with no thread the call is made inline (Q3).
+`checkpoint_backlog = writeback` makes the call a writeback start (Q13).
+
+**Review** (`critics-developer`, report only, on `de7e5efdf`): no
+correctness bug. Every caller of a durable sync was listed and none is
+served by a data sync or a writeback start; the thread's loop has no lost
+wakeup, no stranded ticket and no spin; every test wrapper of a page device
+overrides `Sync` alone and so holds, counts or fails a backlog call as it
+did the step's ticket. Applied: R1 (a failed writeback start stopped the
+instance for a reason that is a sync's - now dropped, Q14), T1 (a failed
+assertion in one cell ended the binary: a `jthread` and a release ahead of
+its join), and the stale text it listed in `wal.md` section 8 item 2,
+`sys-views.md` section 6.6a, `wait-events.md` and two comments. R2 (the
+beside rows cannot see a writeback start's writes) is stated in
+`sys-views.md` and below. The settings' rows in `server.md`,
+`client-manual.md` and `kds.conf.sample` are the close's. Rejected: none.
+
+**Cells**: the data sync, file device and configuration cells, 78 of 78
+green (Debug, `ctest -R`), after the 358 of the stage's first run less one
+cell of the stage's own that hung on its own hold and was rewritten. The
+full suite: not executed. **Overhead not measured.**
+
+**Spike** (R6; `DEV-GATED`, Q8's cell, one rep an arm, 12 minutes 12
+seconds with the gate's waits, the three cells 4 minutes 6 seconds of it;
+raw under `~/bench-runs/wal-af-001/s2/`). The gate refused twice before the
+first cell (61,362 and 70,456 syncs against 73,332, after this session's
+release build) and admitted at 81,844, 78,776 and 76,810.
+
+| | `fsync` (S1's binary) | `datasync` | `writeback` |
+|---|---|---|---|
+| version | `v3.6.20-9-g32c173563` | `v3.6.20-11-gde7e5efdf` | `v3.6.20-11-gde7e5efdf` |
+| mix, ops/s | 4,561 | 5,860 | 5,252 |
+| mix p50 / p99, ms | 4.56 / 26.71 | 3.45 / 22.91 | 3.98 / 25.00 |
+| `w3 + w4` a commit, us | 2,423 | 2,074 | 2,128 |
+| data syncs: count, ms each | 1,460, 4.06 | 1,699, 4.12 | 23, 31.86 |
+| log syncs beside a data sync: count, us each | 7,659, 851 | 7,215, 1,087 | 837, 1,079 |
+| log syncs away from one, us each | 256 | 245 | 271 |
+| a run: wall ms, parked on the log ms | 690, 396 | 699, 428 | 694, 438 |
+| commits inside a run, `w3 + w4` us each | 8,090 | 7,142 | 8,658 |
+| commits outside a run, `w3 + w4` us each | 1,916 | 1,654 | 1,643 |
+| inside over outside | 4.2 | 4.3 | 5.3 |
+| device: ms a write request, in flight | 1.70, 13.6 | 1.76, 15.3 | 1.67, 13.9 |
+
+Read, with what it cannot say first: **the same binary read 6,588 ops/s
+in S1's spike and 4,561 here**, so one rep an arm resolves nothing under
+about 30 % in the mix, and no arm is ranked by its ops/s. What the three
+arms agree on is inside one cell each and does not need the comparison:
+
+- **H1 is not borne out.** An `fdatasync` costs what the `fsync` did (4.12
+  against 4.06 ms): the file's size does not change between two steps, so
+  the two calls do the same work on this filesystem.
+- **The sync call is not what a commit inside a run waits on.** With the
+  backlog's sync gone altogether (`writeback`: 23 data syncs in the window,
+  the publishes'), a commit inside a run still waits 8,658 us against
+  1,643 outside it. The step's sync was 14 % of the log's sync time by the
+  beside rows and the runs' cost is about four times a commit's wait in
+  all three arms: what is beside the log during a run is the run's page
+  writes themselves - 14 to 15 write requests in flight at 1.7 ms each -
+  and the run's own parks on the log.
+- So the lever is the rate the pages arrive at (S3) and how many arrive
+  (S4), which is what the two stages left are; the sync line's two classes
+  stand as the order's "one sync line optimized" and cost nothing here.
+- `writeback`'s beside rows are low by construction (the review's R2) and
+  say nothing of its writes.
+
+Q13's default stays `datasync`: no arm separates the two.

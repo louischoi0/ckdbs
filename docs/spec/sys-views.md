@@ -813,7 +813,10 @@ no latch as §6.6's views are; emptied by a restart.
   `wal_sync_calls` (§7).
 - **Two more, the data file's syncs on the log's clock**, under a NULL
   core: `data_sync`, every sync of the data file a served instance's data
-  syncer made, failed or not, from its call to its return; and
+  syncer made - an `fsync` or a checkpoint step's backlog `fdatasync` -
+  failed or not, from its call to its return (a writeback start under
+  `checkpoint_backlog = writeback` is no sync and is not a row here, and the
+  writes it starts are seen by no row below); and
   `device_sync_beside_data`, the log's device syncs whose device call began
   while a data-file sync was in flight or within 16.384 ms after one
   ended - a part of `device_sync`, never beside it. The log sync asks as

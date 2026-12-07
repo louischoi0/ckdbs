@@ -644,7 +644,8 @@ public:
     //
     // Every sync of the data file in this store goes through `data_sync()`:
     // one at a time, sticky on failure, and on the instance's thread once
-    // `data_sync().Start()` has run. A checkpoint task requests and parks;
+    // `data_sync().Start()` has run. A checkpoint task's publish requests
+    // and parks, its steps ask for a backlog sync and go on (WAL-AF-001-S2);
     // every other caller waits.
     DataSyncer& data_sync() noexcept { return data_sync_; }
 

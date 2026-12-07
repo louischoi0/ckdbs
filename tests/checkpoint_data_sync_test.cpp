@@ -562,7 +562,8 @@ TEST(DataSyncerTest, ADurableRequestIsServedFirstAndAbsorbsABacklogRequest) {
     const ReleaseAtExit release{held};
     syncer.Start();
     held.Hold();
-    std::thread first([&] { EXPECT_TRUE(syncer.SyncNow().ok()); });  // in the device, held
+    std::jthread first([&] { EXPECT_TRUE(syncer.SyncNow().ok()); });  // in the device, held
+    const ReleaseAtExit release_first{held};  // ahead of `first`'s join, on any way out
     ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 1; }));
     syncer.RequestBacklog();
     const std::uint64_t ticket = syncer.Request();
@@ -604,24 +605,40 @@ TEST(DataSyncerTest, ABacklogRequestWithNoThreadIsMadeInline) {
 // R2: a failed backlog call is as sticky as a failed `fsync` - a data sync
 // that failed took the descriptor's error with it, so no later sync may
 // report OK - in either mode, and the handler hears it once.
-TEST(DataSyncerTest, AFailedBacklogCallIsSticky) {
-    for (const BacklogSync mode : {BacklogSync::kDataSync, BacklogSync::kWriteback}) {
-        auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
-        ASSERT_TRUE(mem.ok());
-        HeldPageDevice held(*mem.value());
-        DataSyncer syncer(held);
-        syncer.SetBacklogMode(mode);
-        int handed = 0;
-        syncer.SetFailureHandler([&](const Status&) { ++handed; });
-        held.Release(/*fail=*/true);
-        syncer.RequestBacklog();
-        EXPECT_TRUE(syncer.failed());
-        held.Release(/*fail=*/false);  // the device is healthy again
-        EXPECT_FALSE(syncer.SyncNow().ok());
-        syncer.RequestBacklog();
-        EXPECT_EQ(held.calls().size(), 1u) << "a call reached the device after the failure";
-        EXPECT_EQ(handed, 1);
-    }
+TEST(DataSyncerTest, AFailedBacklogSyncIsSticky) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    int handed = 0;
+    syncer.SetFailureHandler([&](const Status&) { ++handed; });
+    held.Release(/*fail=*/true);
+    syncer.RequestBacklog();
+    EXPECT_TRUE(syncer.failed());
+    held.Release(/*fail=*/false);  // the device is healthy again
+    EXPECT_FALSE(syncer.SyncNow().ok());
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "d") << "a call reached the device after the failure";
+    EXPECT_EQ(handed, 1);
+}
+
+// Q14: a writeback start is no sync. One that fails has made nothing durable
+// and taken no error, so it stops nothing and the next `fsync` is made.
+TEST(DataSyncerTest, AFailedWritebackStartStopsNothing) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    syncer.SetBacklogMode(BacklogSync::kWriteback);
+    int handed = 0;
+    syncer.SetFailureHandler([&](const Status&) { ++handed; });
+    held.Release(/*fail=*/true);
+    syncer.RequestBacklog();
+    EXPECT_FALSE(syncer.failed());
+    EXPECT_EQ(handed, 0);
+    held.Release(/*fail=*/false);
+    EXPECT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(held.calls(), "bs");
 }
 
 TEST(DataSyncerTest, ATicketIsNotDoneBeforeItsSyncReturns) {

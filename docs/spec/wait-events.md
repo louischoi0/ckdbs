@@ -166,7 +166,7 @@ data-file sync.
 - **p1:** lsn — not filled yet.
 - **p2:** bytes — not filled yet.
 - **p3:** (unused)
-- **Meaning:** A checkpoint step parked on the instance's data-file sync. Booked to the checkpoint task, which is a background task with no session.
+- **Meaning:** A checkpoint run's publish parked on the instance's data-file sync (a step parks on none, `wal.md` §8 item 2). Booked to the checkpoint task, which is a background task with no session.
 - **Usual causes:** A large dirty set; a slow data device sync.
 - **Remedies:** `checkpoint_interval_ms`; a faster device.
 - **Sites:** The checkpointer.

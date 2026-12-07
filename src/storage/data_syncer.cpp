@@ -95,8 +95,13 @@ Status DataSyncer::SyncOnce(Class cls) {
     Status s;
     if (cls == Class::kBacklog && backlog_mode_ == BacklogSync::kWriteback) {
         // Not a sync: nothing is waited for and nothing flushed, so it is
-        // neither stamped beside the log's syncs nor counted as one.
-        s = device_.StartWriteback();
+        // neither stamped beside the log's syncs nor counted as one. **And
+        // its failure stops nothing** (Q14): a start that did not start has
+        // made nothing durable and taken no error from the descriptor, so
+        // the `fsync` every durable point waits for still reports a lost
+        // page, and the pages stay that sync's to push.
+        (void)device_.StartWriteback();
+        return Status::OK();
     } else {
         // Stamped on the log's span clock, failed or not: the device was
         // busy with it either way (GE-S1, `wal/commit_span_log.hpp`).

@@ -48,9 +48,11 @@ class CommitSpanLog;
 //     makes a backlog call only with no ticket pending. A durable caller
 //     therefore waits out at most the one device call in flight.
 //   - Both classes are one device call at a time under `sync_mu_`, and a
-//     failure of either is sticky: an `fdatasync` that failed has taken the
-//     descriptor's error with it, so an `fsync` after it could report OK
-//     over lost pages exactly as after a failed `fsync`.
+//     failed sync of either is sticky: an `fdatasync` that failed has taken
+//     the descriptor's error with it, so an `fsync` after it could report OK
+//     over lost pages exactly as after a failed `fsync`. A writeback start
+//     (`BacklogSync::kWriteback`) is no sync and takes no error: its failure
+//     is dropped (Q14).
 //
 // **A failure stops the instance** (BI-Q3 (a)). A writeback cleans its
 // frames before the sync, so after a failure frames this pool calls clean
