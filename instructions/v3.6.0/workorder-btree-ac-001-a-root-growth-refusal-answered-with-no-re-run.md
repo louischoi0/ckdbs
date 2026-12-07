@@ -1,6 +1,11 @@
 # Work order BTREE-AC-001 - a root-growth refusal answered with no re-run: why BA-S14's re-run did not take a concurrent load's `INSERT`, and the cure
 
-Status: **WRITTEN 2026-12-07, not opened.** Written by CLA in a claude.ai
+Status: **CLOSED NARROW 2026-12-07** (`v3.6.23`), opened at `91d6d77b4`
+(`v3.6.22-5-g91d6d77b4`), in workflow mode on worktree `wf-btree-ac-001`,
+under auto gate (Marks, §4a). S0, S1 and S2 landed. Narrow: the close's
+suite is not green, its one red cell pre-existing and unrelated (§8, S2).
+
+Written 2026-12-07 by CLA in a claude.ai
 session in a clone's checkout on `dev` at `057d9e02a`
 (`v3.6.22-4-g057d9e02`), documents only, on the operator's words of
 2026-12-07, given in Korean and rendered here: *"Look at the recent root
@@ -117,6 +122,55 @@ another statement's `StageStatement`.
 | Q3 | The close's measurement | (a) the suite and the rig only; (b) an overhead A/B as well | (a), unless S1 touches the unrefused path | open |
 | Q4 | Whether the same test is audited at the other six sites BA-S14 names and at the pool's re-run (`pool_refused_`, same trail test, `:19878-19880`) | (a) in S0's census; (b) not in this order | (a): one test, one reading | open |
 
+## 4a. Marks
+
+Every mark below is **CLA's proposal, adopted under auto gate (runner run
+1796651682535)**, not the operator's word; each can be reversed.
+
+- **Q0 (b)**: opened through the close.
+- **Q1 (b)**: the seam `storage::ForceGrownOverForTest`
+  (`include/kds/storage/insert_placement.hpp`), read in `SecureParents` only
+  where a tree is about to grow a level. The natural two-core race also
+  reached the refusal in every run (§8a), so the seam is kept for the
+  deterministic cells, not because the race failed to reach it.
+- **Q2 (b), restricted to spills - a departure from the order's proposal
+  (a)**: before a re-run, the statement's own trail entries above
+  `statement_trail_mark_` are compensated and dropped **only when every one
+  of them is a `kVarHeapAppend`** (the statement placed no row); any other
+  entry keeps today's answer (R2). Why not (a): moving the spill after the
+  secure puts the var-heap append - a page fetch that can miss, an undo
+  append and a `VARHEAP_APPEND` record - inside the hold of the leaf and
+  every secured parent, a no-refuse window it does not fit, and changes the
+  placement's interface for every insert. Why (b) is exact for a spill:
+  the compensation is `TransactionManager::Compensate`'s var-heap arm,
+  `ReleaseVarHeapSlot` logged under the transaction's id; a released slot
+  is a tombstone never reused and releasing it again is a no-op
+  (`include/kds/storage/varheap.hpp:249-267`, `src/storage/varheap.cpp`'s
+  `PageAppend` taking only slot `nr_slots`), so the undo record the append
+  left in the chain, re-released by a loser's undo
+  (`src/txn/recovery_undo.cpp:51-72`), does nothing; a live `ROLLBACK`
+  walks the trail, not the chain (`TransactionManager::Abort`), and never
+  sees the dropped entries; a version walk reads a `kVarHeapAppend` link as
+  no version (`src/txn/visibility.cpp:54-61`); no row ever named the
+  released value. (c) is KG-057 restated and no cure. **Narrowed at S1**
+  (CLA's proposal, adopted under auto gate, runner run 1796652915794): no
+  release in an explicit transaction holding an assertion reservation,
+  the pool re-run's `[quiet-wrong]` guard, because an `UPDATE` reserves
+  before it spills and a re-run the release admitted would reserve again.
+  There the refusal is answered as before the cure.
+- **Q3 (a)**: the suite and the rig only. The cure runs only on a statement
+  already refused; an unrefused statement's path gains nothing to execute.
+  If S1's diff reaches the unrefused path, this mark is re-read at S1.
+- **Q4 (a)**: the census is §8a's item 4.
+- **The close narrow on a pre-existing red cell** (CLA's proposal, adopted
+  under auto gate, runner run 1796654059368): the close's suite fails only
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+  which failed before this order opened (`f1ccec2d3`, `6bcd4f139`), is filed
+  in `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`
+  and lies in drop and reclaim, which this order does not touch (§6). Per
+  `CLAUDE.md`'s "A close reads its suite green, or names what is not", it is
+  named and the close is narrow; it is not fixed here and not read as a pass.
+
 ## 5. Stages
 
 Three stages: a small milestone, `z` raised once at its close.
@@ -141,6 +195,92 @@ Three stages: a small milestone, `z` raised once at its close.
 
 - The operator opens the order (Q0). Nothing else precedes S0.
 
+## 8a. S0's readings (`[measured]` on worktree `wf-btree-ac-001` at `91d6d77b4` plus S0's rig, Debug)
+
+The rig is `tests/btree_ac_root_growth_rerun_rig_test.cpp` (R4): one
+fresh `CREATE TABLE t (id int64 PRIMARY KEY, s varchar(W)) BTREE`, rows of
+a 20-byte string, `W = 16` (capacity 13: every row spills) or `W = 32`
+(inline). `kAnsweredAfterASpill = true` holds the bug as the spilled
+cells' expectation until S1 flips it.
+
+1. **`oc_stock` spills every row** `[source-read]`: db-perf-archive's
+   dialect renders `Str(24)` as `varchar(24)` (`harness/oltpc/src/dialect.rs:22`),
+   capacity 21, and the loader writes ten `rng.word(24)` values a row
+   (`harness/oltpc/src/oltpc.rs:203`). The encode precedes the descent
+   (`src/server/command_dispatcher.cpp:11599-11606`), so ten or eleven
+   `kVarHeapAppend` trail entries precede every refusal the placement can
+   raise.
+2. **Forced cells** (seam, one session on core 0, 400 rows): with inline
+   rows the one refused growth is re-run, in `BEGIN` and in autocommit -
+   no client answered, `contention_structural_reruns` +1, `COUNT(*)` 400.
+   With spilled rows the refusal reaches the client
+   (`would grow a level over page`) with 0 re-runs, in both.
+3. **The race** (two cores, one `BEGIN` of 600 rows each, keys from
+   1,000,000 and 2,000,000, 5 rounds a run, 10 runs each):
+
+   | rows | secure refusals | parent / descend | re-runs | writers answered |
+   |---|---|---|---|---|
+   | spilled | 25 (2 or 3 a run) | 0 / 0 | 0 | 25 |
+   | inline | 29 (2 to 4 a run) | 0 / 0 | 29 | 0 |
+
+   **H1 verified; H2 and H3 refuted on this path**: the same race on the
+   same `DispatchAsync` path re-runs every refusal when no trail entry
+   precedes it, so neither a park nor another clearer reaches the note;
+   the spill is the whole difference. The bug reproduces in every run
+   of the two-core cell, far more often than the 1 in 23 loads observed.
+4. **Q4 census** `[source-read]`: of the four marking sites, descend,
+   parent and secure are on the insert path, after the encode, so all
+   three carry the bug for a spilled row (only secure was reached here);
+   the lookup site precedes any spill (an `UPDATE` encodes after it finds
+   its row), and an `UPDATE` moving a key re-enters the insert path. The
+   pool re-run (`pool_refused_`, `:19878-19880`) applies the same trail
+   test, so a pool refusal after a spill is answered too; the cure covers
+   it by the same compensation, its assertion-reservation guard
+   unchanged. **A fourth place, refuted at S1** `[measured]`: `EndWrite`'s
+   first two trail tests, the undecided-holder wait (`NoteBlockingWriter`)
+   and the relation-lock wait, read the same mark, but a named key's `X`
+   borrow is taken before the encode (`BorrowOrWait` ahead of `encode()`,
+   "the borrow always precedes the encode"), so its wait is noted with the
+   trail at the mark: two S1 cells (a spilled `INSERT` behind another
+   session's undecided insert, and behind its undecided delete, of the
+   key) parked with the cure disabled, and were dropped as covering
+   nothing the cure changes. A spill can precede such a wait only by a
+   race on the issued-key round or the hashed-home fallback; the cure
+   covers those by the same release, with no cell.
+5. **The cure named for S1** (Q2 as marked in §4a): at the top of
+   `EndWrite`'s refused arm, before all four trail tests, a refused
+   statement whose trail above `statement_trail_mark_` is all
+   `kVarHeapAppend` has those entries compensated and dropped (a
+   `TransactionManager` method over the tail), so every test reads an
+   unmoved trail; any other entry above the mark keeps the refusal (R2).
+   Two requirements: a release that fails (a full pool) keeps the entries
+   and today's answer, and runs holding no pin, as `Abort` does; and the
+   transaction's `last_undo_ptr_` is not moved back - the compensated
+   records stay in the chain, so the transaction still writes a commit
+   record, which recovery's reading of those records needs. The note stays
+   a run's (R3 is moot: H2 refuted).
+
+## 8b. S2's readings (`[measured]` on worktree `wf-btree-ac-001`, Debug)
+
+H4, the rig run 20 times as 20 processes (`build/tests/kds_tests
+--gtest_filter='BtreeAcRootGrowthRerunRigTest.*'`, one XML each, under
+`mlock build`), the two-core cells' recorded properties summed:
+
+| tree | cells run | failed | cell | secure refusals | re-runs | writers answered |
+|---|---|---|---|---|---|---|
+| `ddb5f0a0a` (S1's code, 7 cells) | 140 | 0 | spilled | 50 | 50 | 0 |
+| | | | inline | 62 | 62 | 0 |
+| S2's tree (9 cells) | 180 | 0 | spilled | 52 | 52 | 0 |
+| | | | inline | 58 | 58 | 0 |
+
+**H4 verified**: zero refusals answered, `structural_reruns` above zero
+(per run 0 to 5: a run whose race met no refusal reads 0). Against S0's
+uncured reading (spilled: 25 refusals, 0 re-runs, 25 answered), the
+spilled cell now matches the inline control. The R2 cells, in autocommit
+and inside `BEGIN`, answered their one refusal and re-ran nothing in every
+run. The bar cell fails when the bar is removed from `EndWrite` (a mutation
+run: 1 re-run, 0 answered), so it discriminates.
+
 ## 8. Stage log (CLA, appended as stages land)
 
 ### Written 2026-12-07, not opened
@@ -148,3 +288,123 @@ Three stages: a small milestone, `z` raised once at its close.
 Written from the bug file and the reading of §1 at `057d9e02a`. Not built,
 the suite not executed, nothing measured. Category `BTREE`, letters `AC`
 (after `AA` and `AB`).
+
+### S0 - 2026-12-07, landed
+
+[verified] H1 holds, H2 and H3 refuted on this path; the cure is named
+(§4a Q2, §8a item 5). Opened at `91d6d77b4` under auto gate, every mark
+CLA's proposal (§4a). Built: the seam `storage::ForceGrownOverForTest`
+(read only where a clustered tree is about to grow a level) and the rig
+`tests/btree_ac_root_growth_rerun_rig_test.cpp` (four forced cells, two
+two-core cells), its spilled cells holding the bug as their expectation
+(`kAnsweredAfterASpill = true`, S1 flips it). Readings in §8a: on the race,
+spilled rows met 25 refusals in 10 runs, re-ran none and answered all 25.
+Inline rows met 29 and re-ran all 29.
+
+- **Review** (`critics-developer`): correct and lean. Applied: (1) the
+  seam disarmed by a guard on every exit, which the reviewer edited into
+  the rig; (2) §4a's `ROLLBACK` citation corrected (it walks the trail,
+  not the chain); (3) §8a item 4 gains a fourth place, the
+  undecided-holder and lock waits dropped after a spill; (4) §8a item 5
+  moves the cure to the top of `EndWrite`, with two requirements: a
+  failed release keeps the answer, and `last_undo_ptr_` is kept.
+  Rejected for now: folding the rig helpers into `two_core_rig.hpp`,
+  because it touches ten other suites and needs its own change; and a
+  `FirstAnswered` helper, a two-line saving.
+- **Suite** (Debug, `ctest -LE bs-nightly -j4`, on the tree committed
+  here): 6,106 of 6,107 passed. **Not green**: one cell failed,
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 vs 40). That is pre-existing and recorded:
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`,
+  same figures at `f1ccec2d3`. It fails 10 of 10 runs alone, and S0
+  touches nothing in drop or reclaim. It is named here and narrows the
+  close; it is not read as a pass.
+- **Not offered to `dev`** (`rule-dev-branch.md` 2b: the suite is not
+  green); the close's merge carries it.
+- Overhead not measured; measured at the milestone's close (Q3 (a): the
+  suite and the rig).
+
+### S1 - 2026-12-07, landed
+
+[implemented] The cure (§4a Q2 as narrowed): `TransactionManager::
+ReleaseSpillsAbove` compensates and pops a trail tail above a mark when it is
+all `kVarHeapAppend`, keeping `last_undo_ptr_`, holding no pin, draining on
+a full pool, and stopping with the rest kept on a failed release. `EndWrite`
+calls it on a refused statement before its four trail tests, where a wait
+or a re-run could follow, and not in an explicit transaction holding an
+assertion reservation. The rig's spilled cells now hold the contract: the
+two forced spilled cells re-run their refusal and read every row's value
+back, and the two-core spilled cell answers no writer. A new R2 cell: one
+400-row `INSERT` refused after placing rows is answered, re-run 0 times, and
+leaves 0 rows. With the cure disabled (a mutation run), the three spilled
+cells fail. `heap-and-tuple.md` §5 and KG-057 are restated. The bug file is
+deleted.
+
+- **Review** (`critics-developer`): no correctness bug found; it made no
+  edits. Applied:
+  - (R-1) The two cells for §8a item 4's "fourth place" passed with the
+    cure disabled. A named key's borrow precedes the encode, so they were
+    dropped and item 4 corrected (`[refuted]`).
+  - (R-2) A spilled `UPDATE` re-run inside `BEGIN` could reserve an
+    assertion delta twice. Index trees note no structural refusal (premise
+    (a) false), but a clustered key move could. The release is barred under
+    a pending reservation, the pool re-run's guard (§4a Q2, narrowed).
+  - (S-1) The structural and pool predicates are computed once.
+  - (S-2) The empty-tail test comes first.
+  - (S-3) The value read-back is added.
+  Not done: a crash cell for a loser whose chain names released slots.
+  Recovery's re-release is the no-op S0 read from the code; the cell is
+  rig time beyond this stage.
+- **Suite** (Debug, `ctest -LE bs-nightly -j4`, on the tree committed
+  here): 6,107 of 6,108 passed. **Not green**: the one failure is the same
+  pre-existing `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 vs 40), filed in
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+  It is named here, narrows the close, and is not read as a pass.
+- **Not offered to `dev`** (`rule-dev-branch.md` 2b: the suite is not
+  green).
+- Q3 re-read: the diff adds nothing a statement that is not refused
+  executes (the new block is under `!result.ok()`), so Q3 (a) stands.
+  Overhead not measured; measured at the milestone's close as Q3 (a).
+
+### S2 - 2026-12-07, landed (the close, narrow)
+
+[verified] H4 holds (§8b): over 20 runs, each tree's spilled two-core cell
+re-ran every refusal it met (50 of 50, then 52 of 52) and answered none. Q3 (a): the
+suite and the rig, no overhead A/B (the diff executes only on a refused
+statement).
+
+- **Review** (`critics-developer`, the milestone's whole diff
+  `91d6d77b4..4209c9dbe`): no correctness bug; R2 holds (the release
+  admits only what an inline row's statement was already re-run with); the
+  compensation is exact (logged, idempotent at a loser's undo, a failed
+  release keeps the rest and the answer). Applied:
+  - (1) `heap-and-tuple.md` §5's spill sentence names the
+    assertion-reservation bar and any write's encode, not only an `INSERT`'s;
+  - (2) two cells: the R2 cell inside `BEGIN`
+    (`AStatementThatPlacedRowsInsideBeginIsAnsweredNotReRun`), and the bar
+    cell (`ASpilledRefusalUnderAPendingReservationIsAnswered`), red under
+    the mutation named in §8b;
+  - (3) `EndWrite`'s trail test computed once after the release
+    (`trail_moved`), used by its four tests;
+  - (4) the reservation guard computed once (`reservation_free`), read
+    only for a refused statement, so an answered one asks no lookup;
+  - the rig's forced run folded into one helper (`RunOnceForced`), used
+    by the forced, R2 and bar cells.
+  Rejected: (5) the seam's count as a `bool` - it saves four lines of a test
+  seam and drops nothing that is wrong; (6) `std::all_of` in
+  `ReleaseSpillsAbove`, cosmetic; (7) a `FirstAnswered` helper, declined
+  at S0 and not reopened.
+- **Suite** (Debug, `ctest -LE bs-nightly -j4` under `mlock build`, on the
+  tree committed here, `origin/dev` at `e6a5c5903` merged in, docs only):
+  6,109 of 6,110 passed. **Not green**: the one failure is the pre-existing
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 vs 40), filed in
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`;
+  named, the close narrow (§4a), not read as a pass. The same suite before
+  the review's changes, at `ddb5f0a0a`: 6,107 of 6,108, the same one cell.
+- **Overhead**: not measured by an A/B, by Q3 (a); the close's measurement
+  is the suite and the rig (§8b). Time: about 16 minutes of the
+  80-minute milestone budget at this stage, no lock wait read.
+- **Version**: `kSuperBlockVersion` unmoved (`superblock.hpp` unchanged
+  since `91d6d77b4`), so `z` is raised: `v3.6.23` on the closing commit.

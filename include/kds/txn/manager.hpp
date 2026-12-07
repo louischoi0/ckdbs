@@ -510,6 +510,20 @@ public:
     // anyway. Undo pages are not freed here; the undo purge recycles them.
     Status Abort(Transaction& txn, const RowLocator& locate_row = {});
 
+    // **A refused statement's spills, released so it can wait or re-run**
+    // (BTREE-AC-001): when every trail entry above `mark` is a
+    // `kVarHeapAppend` - the statement spilled values and placed no row -
+    // each is compensated in reverse and popped, so the trail reads as it
+    // did when the statement opened. Anything else above the mark is left
+    // whole (a statement that wrote is never re-run). A release that fails
+    // stops the walk with the unreleased entries kept, and is returned.
+    // `last_undo_ptr_` is not moved back: the append records stay in the
+    // chain, and a released slot released again is a no-op, so the
+    // transaction still writes a commit record and a loser's undo is exact.
+    // Entered holding no pin; a full pool drains rather than refuses, as in
+    // `Abort`.
+    Status ReleaseSpillsAbove(Transaction& txn, std::size_t mark);
+
     // ---- First-updater-wins (section 5) --------------------------------
     //
     // The verdict for writer `txn` over a tuple whose current header
