@@ -60,7 +60,10 @@ run_one() {
     shift
     runs=$((runs + 1))
     if out=$("$BIN" "$@" 2>&1); then
-        echo "ok   $label"
+        # A pooled pass says how many bodies it took: one that took none
+        # laid no segment over another and proves nothing of the pool.
+        taken=$(printf '%s\n' "$out" | grep -o 'bodies_taken=[0-9]*' | tail -n 1)
+        echo "ok   $label${taken:+ ($taken)}"
     else
         failures=$((failures + 1))
         echo "FAIL $label"
@@ -98,6 +101,23 @@ for seed in $COMMITTED $FRESH_SEEDS; do
     run_one "seed=$seed view-diff" --seed "$seed" --ops "$OPS" --iterations 1 --view-diff
 done
 
+# WAL-AB-001: the log's body pool under a backup and its restore
+# (`--pool`, `sim/instance.hpp`): the device's mechanics at one core, where
+# a server's mount never pools. A clean run of ${SIM_POOL_OPS:-3000} ops in one
+# iteration, long enough to retire a segment and roll onto its file; the
+# passes above are unchanged and run with no pool.
+pool_taken=0
+for seed in $COMMITTED; do
+    run_one "seed=$seed pool backup" --seed "$seed" --ops "${SIM_POOL_OPS:-3000}" \
+        --iterations 1 --mode clean --backup --pool
+    n=$(printf '%s\n' "$out" | grep -o 'bodies_taken=[0-9]*' | tail -n 1 | cut -d= -f2)
+    pool_taken=$((pool_taken + ${n:-0}))
+done
+if [ "$pool_taken" -eq 0 ]; then
+    failures=$((failures + 1))
+    echo "FAIL pool backup: no body was taken from the pool on any committed seed"
+fi
+
 # EC: the multi-core harness's smoke corpus - two cores, crashed and mounted,
 # every seed run twice and its two traces compared (EC-R1). The whole corpus
 # is scripts/bs/nightly.sh's `mc-sim` step.
@@ -106,6 +126,14 @@ if [ -x "$MC_BIN" ]; then
     BIN="$MC_BIN"
     run_one "multi-core seeds=1..${SIM_MC_SEEDS:-20} twice" \
         --seed 1 --seeds "${SIM_MC_SEEDS:-20}" --twice --quiet
+    # WAL-AB-001: the same corpus's crash and mount over a pooled log, two
+    # cores and then four, with enough transactions for the log to retire
+    # segments and take their files. The binary exits 1 where none was taken.
+    for cores in 2 4; do
+        run_one "multi-core pool cores=$cores seeds=1..${SIM_MC_POOL_SEEDS:-8} twice" \
+            --seed 1 --seeds "${SIM_MC_POOL_SEEDS:-8}" --cores "$cores" --pool \
+            --txns "${SIM_MC_POOL_TXNS:-200}" --sessions 6 --twice --quiet
+    done
 else
     echo "skip multi-core smoke: no $MC_BIN"
 fi

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -95,6 +96,32 @@ public:
     // The first adopted segment still unnamed, or `end_segment()`.
     std::uint64_t named_end() const noexcept;
     static constexpr std::uint64_t kKeepEverything = ~std::uint64_t{0};
+
+    // ---- A retired segment's bytes under a later segment (WAL-AB-001) ----
+    //
+    // `FileLogDevice`'s pool, modelled (`log_device.hpp`, P1 to P8). While
+    // a run pools, `ReclaimDetached` keeps the durable bytes of a retired
+    // segment **this run created or adopted** (P2), up to
+    // `kMaxPooledBodies` of them (P3), and a creation or an adoption that
+    // carries a whole header block takes the newest as the new segment's
+    // durable base and writes the header over its first block (P5, P6): the
+    // segment then reads an earlier segment's bytes wherever its own stream
+    // has not written, and a crash that drops an unsynced write brings them
+    // back, as a sector not kept holds what was durable there before.
+    //
+    // **`BeginRun` is the open** (P1): it empties the pool and makes every
+    // segment then present one this run did not build, whatever `pool`
+    // says. A harness calls it where it opens the log on this device; both
+    // crashes do the same, since no run survives one. A device nobody
+    // called it on never pools.
+    //
+    // Not modelled, and planted by hand where a cell needs it: a hole over
+    // such bytes (the simulated cut is a suffix), a file the run did not
+    // build, a second link and a shared extent, which are the file system's
+    // and `FileLogDevice`'s cells.
+    void BeginRun(BodyPool pool);
+    BodyPoolCounts body_pool() const noexcept override;
+
     Status WriteAt(std::uint64_t segment_no, std::uint64_t offset,
                    std::span<const std::byte> in) override;
     Status ReadAt(std::uint64_t segment_no, std::uint64_t offset,
@@ -229,6 +256,21 @@ private:
     // Drops every adopted, unnamed segment and the body built ahead: what
     // both crashes do first. Under mutex_.
     void DropUnnamed();
+
+    // The pool (`BeginRun`): retired segments' durable bytes in the order
+    // they were pooled; a take pops the back. No page cache is modelled, so
+    // the preparer's read (`BodyPoolCounts::read`) is never counted here.
+    // Segments below `poolable_from_` were not built by this run (P2).
+    bool pool_on_ = false;
+    std::deque<Segment> pool_;
+    std::uint64_t poolable_from_ = 0;
+    BodyPoolCounts pool_counts_;
+    // The new segment's durable base: the pool's newest where this run
+    // pools and `header` is a whole block, otherwise empty. Under mutex_.
+    Segment TakeBody(std::span<const std::byte> header);
+    // P1 and P2 at a run's start, the pool's switch left as it is. Under
+    // mutex_, after the run's segments are settled.
+    void ResetPool();
 
     InjectedFailure fail_next_write_;
     InjectedFailure fail_next_sync_;

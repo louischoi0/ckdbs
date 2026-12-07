@@ -120,6 +120,39 @@ TEST(SimLoop, ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed) {
     }
 }
 
+// WAL-AB-001-S3, `gf-s2-proof.md` §6's C13 (lemma (f); no guard - it pins
+// that no reader refuses an earlier segment's bytes): the same backups, with
+// the log's body pool on, so the copied segments, the restore's mount and
+// every crash of the run read new segments laid over retired ones. The
+// backup here is the server copy's log range; a snapshot's differs in how
+// the data file is copied, not in what the log's readers meet. Five times
+// the other cell's ops, in one iteration: a body is taken only once a run
+// has retired a segment and rolled again, which a crash mode's drawn cut
+// often comes before - so the count that must not be zero is the clean
+// mode's, and what it shows is that the runs met the pool, not that each
+// backup's own range held a taken body (that reading is
+// `wal_body_pool_test.cpp`'s copied-segment cell).
+TEST(SimLoop, ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommittedSeed) {
+    std::size_t taken_clean = 0;
+    for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
+        for (const std::uint64_t seed : CommittedSeeds()) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 3000;
+            config.iterations = 1;
+            config.mode = mode;
+            config.backup = true;
+            config.pool_bodies = true;
+            config.power_cut = mode == SimMode::kCrash ? PowerCut::kLog : PowerCut::kNone;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            EXPECT_GT(verdict.backups_restored, 0u) << verdict.Summary(config);
+            if (mode == SimMode::kClean) taken_clean += verdict.bodies_taken;
+        }
+    }
+    EXPECT_GT(taken_clean, 0u) << "no run laid a segment over another: the pool was not met";
+}
+
 TEST(SimLoop, SyncCrashKeepsEverySyncedRowOnEveryCommittedSeed) {
     std::size_t rebound = 0;
     for (const std::uint64_t seed : CommittedSeeds()) {
