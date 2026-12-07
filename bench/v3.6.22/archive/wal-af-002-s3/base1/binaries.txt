@@ -1,0 +1,2 @@
+93a32c17f39eb4a02e85f15679301a2280e0fc64e6a3f23a7e68be69fe409486  /home/ukjin/bench-runs/wal-af-002/bin-base/kds_server
+cda601dd8c6d539d150cea23bcca07df1a090af8bb196c60c6f058c24a6b6e7e  /home/ukjin/bench-runs/wal-af-002/bin-base/eqbench

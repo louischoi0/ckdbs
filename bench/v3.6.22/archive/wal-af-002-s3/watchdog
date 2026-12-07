@@ -1,0 +1,21 @@
+16:07:59 progress age 60s: 16:06:59 gate before base1
+16:09:00 progress age 24s: 16:08:36 cell base1 (16:08:36 lone syncer: 78187 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:10:00 progress age 84s: 16:08:36 cell base1 (16:08:36 lone syncer: 78187 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:11:00 progress age 56s: 16:10:04 gate before close1
+16:12:00 progress age 116s: 16:10:04 gate before close1
+16:13:00 progress age 14s: 16:12:46 cell close1 (16:12:46 lone syncer: 78601 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:14:00 progress age 74s: 16:12:46 cell close1 (16:12:46 lone syncer: 78601 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:15:00 progress age 53s: 16:14:07 gate before base2
+16:16:00 progress age 16s: 16:15:44 cell base2 (16:15:44 lone syncer: 74243 syncs in 6.0 s, 8.2 ms and over 3; device:)
+16:17:00 progress age 76s: 16:15:44 cell base2 (16:15:44 lone syncer: 74243 syncs in 6.0 s, 8.2 ms and over 3; device:)
+16:18:00 progress age 54s: 16:17:06 gate before close2
+16:19:00 progress age 114s: 16:17:06 gate before close2
+16:20:00 progress age 174s: 16:17:06 gate before close2
+16:21:00 progress age 6s: 16:20:54 cell close2 (16:20:54 lone syncer: 79094 syncs in 6.0 s, 8.2 ms and over 10; device)
+16:22:00 progress age 66s: 16:20:54 cell close2 (16:20:54 lone syncer: 79094 syncs in 6.0 s, 8.2 ms and over 10; device)
+16:23:00 progress age 44s: 16:22:16 gate before base3
+16:24:00 progress age 8s: 16:23:52 cell base3 (16:23:52 lone syncer: 78378 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:25:01 progress age 69s: 16:23:52 cell base3 (16:23:52 lone syncer: 78378 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:26:01 progress age 49s: 16:25:12 gate before close3
+16:27:01 progress age 13s: 16:26:48 cell close3 (16:26:48 lone syncer: 78072 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:28:01 progress age 73s: 16:26:48 cell close3 (16:26:48 lone syncer: 78072 syncs in 6.0 s, 8.2 ms and over 0; device:)
