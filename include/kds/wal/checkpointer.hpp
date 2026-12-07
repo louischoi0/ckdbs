@@ -508,6 +508,16 @@ struct CheckpointerConfig {
     // 100`. No synchronous run reads it: mount's, shutdown's and a test's
     // `RunGated` go straight through.
     std::uint64_t spread_ns = 0;
+    // **What a cadence run's publish writes** (WAL-AF-001-S4, Q10 (b)
+    // `[quiet-wrong]`). False, the default: the pages its anchor needs - an
+    // entry of the publish's collection with no recLSN, or one below the
+    // run's `CHECKPOINT_BEGIN`. A page whose recLSN is at or above the begin
+    // record has no change the device lacks below the anchor's redo start,
+    // which is at most that record: it stays dirty and the next run's
+    // snapshot takes it. True writes every dirty page, as before S4. The
+    // argument and what it rests on: `wal.md` section 8 item 3. A
+    // synchronous publish flushes the store whole either way.
+    bool publish_all = false;
     // The wall clock `CHECKPOINT_END` carries (ED-S1), in Unix
     // microseconds; null reads `std::chrono::system_clock`. A harness on a
     // virtual clock sets its own, so a seeded run writes the same bytes.

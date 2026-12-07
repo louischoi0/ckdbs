@@ -338,8 +338,10 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // log a page there, below begin_lsn_ and absent from the snapshot. Two
     // things cover it - the fold, whose minimum keeps that core's own last
     // redo start, below this record, until its next run snapshots the page;
-    // and the publish, which writes every page dirty before the anchor's
-    // page. Both rest on no core yielding between an append and its stamp.
+    // and the publish, which writes every page dirty with a recLSN below
+    // this record before the anchor's page (WAL-AF-001-S4; every dirty page
+    // under `publish_all`). Both rest on no core yielding between an append
+    // and its stamp.
     // §11-3's rule lives in RedoStartFrom (wal/analysis.hpp), shared with
     // recovery's analysis phase, which recomputes the same number backward
     // from the table it rebuilds. Two copies of "skip a recLSN of 0" is two
@@ -763,7 +765,8 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     }
     if (generation != task_generation_) co_return Status::OK();
 
-    // **The publish, paced** (BI-Q5 (a)). Every page dirty now, written in a
+    // **The publish, paced** (BI-Q5 (a)). The pages dirty now that the anchor
+    // needs (WAL-AF-001-S4, below), written in a
     // step's batches with a yield between, then the maps after all of them
     // (BI-Q12), then one parked sync. Only then is the anchor encoded and its
     // page written and synced, so the anchor reaches the device after every
@@ -776,7 +779,28 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     const std::unique_ptr<DirtyCollection> collection =
         target_.CollectDirty(DirtyCollectionFor::kPublish);
     if (!(co_await CollectSliced(*collection, generation, /*start=*/false)).ok()) co_return Status::OK();
-    const std::vector<CheckpointDirtyPage>& dirty = collection->Table();
+    // **What the anchor needs, and no more** (WAL-AF-001-S4, Q10 (b)
+    // `[quiet-wrong]`). The anchor's redo start is at most `begin_lsn_`, and
+    // a frame's recLSN is the minimum LSN stamped on it that no landed copy
+    // holds (`DevicePageStore::StampPageLsn`), so a page whose recLSN is at
+    // or above `begin_lsn_` lacks nothing on the device that redo from this
+    // anchor does not replay. Written still: a page with no recLSN - one no
+    // record describes, which the maps written next may name - and every
+    // page below the begin record, the one another core logged below it and
+    // dirtied after the snapshot passed (CZ-S0) among them. That last rests
+    // on what the whole publish rested on: no core yields between a
+    // record's append and its page's stamp (`wal/stamp_audit.hpp`).
+    std::vector<PageId> dirty;
+    {
+        const std::vector<CheckpointDirtyPage>& collected = collection->Table();
+        dirty.reserve(collected.size());
+        for (const CheckpointDirtyPage& page : collected) {
+            if (config_.publish_all || page.rec_lsn == kNoLsn || page.rec_lsn < begin_lsn_) {
+                dirty.push_back(page.page_id);
+            }
+        }
+        task_report_.publish_left += collected.size() - dirty.size();
+    }
     std::vector<PageId> batch;
     batch.reserve(config_.pages_per_step);
     // **The batches on the rest of the line** (WAL-AF-001-S3): from the
@@ -787,9 +811,9 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     const sched::MonoTimeNs publish_by = paced_from + config_.spread_ns;
     const bool publish_paced = config_.spread_ns != 0 && publish_from < publish_by;
     for (std::size_t at = 0; at < dirty.size(); at += config_.pages_per_step) {
-        batch.clear();
         const std::size_t end = std::min(dirty.size(), at + config_.pages_per_step);
-        for (std::size_t i = at; i < end; ++i) batch.push_back(dirty[i].page_id);
+        batch.assign(dirty.begin() + static_cast<std::ptrdiff_t>(at),
+                     dirty.begin() + static_cast<std::ptrdiff_t>(end));
         std::size_t wrote = 0;
         if (Status s = co_await WriteForPublish(batch, core_id, generation, &wrote); !s.ok()) {
             co_return FinishTask(core_id, generation, s);
@@ -1245,6 +1269,7 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " data_park_us=" + std::to_string(r.data_park_ns / 1000) +
                        " pace_parks=" + std::to_string(r.pace_parks) +
                        " pace_park_us=" + std::to_string(r.pace_park_ns / 1000) +
+                       " publish_left=" + std::to_string(r.publish_left) +
                        " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
                        " log_sync_beside_data_us=" +
                        std::to_string(r.log.sync_beside_data_ns / 1000) +

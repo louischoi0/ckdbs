@@ -71,7 +71,7 @@ std::string Expeditor::Config::LogPath() const {
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
-            "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "durability",
+            "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -634,6 +634,16 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         checkpoint_backlog = v.value() == "writeback" ? storage::BacklogSync::kWriteback
                                                       : storage::BacklogSync::kDataSync;
+    }
+    if (file.Has("checkpoint_publish")) {
+        auto v = file.GetString("checkpoint_publish");
+        if (!v.ok()) return v.status();
+        if (v.value() != "needed" && v.value() != "all") {
+            return Status::InvalidArgument(file.origin() + ": checkpoint_publish must be "
+                                                           "'needed' or 'all', not '" +
+                                           v.value() + "'");
+        }
+        checkpoint_publish_all = v.value() == "all";
     }
     if (file.Has("checkpoint_spread_percent")) {
         auto v = file.GetUint("checkpoint_spread_percent");
@@ -1704,7 +1714,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     expeditor->checkpointer_.emplace(
         *expeditor->wal_, *expeditor->checkpoint_target_, *expeditor->txn_manager_,
         *expeditor->checkpoint_anchor_,
-        wal::CheckpointerConfig{.spread_ns = expeditor->config_.CheckpointSpreadNs()});
+        expeditor->config_.CadenceCheckpointer());
     // AS6a's snapshot source (RC07): every cadence checkpoint from here on writes
     // each live cabin's group headers, which is what the *next* mount folds onto.
     // The registry is the source because it owns the directories.
@@ -2374,7 +2384,7 @@ Status Expeditor::Start() {
             CoreRuntime::Config core_config;
             core_config.core_id = core_id;
             core_config.checkpoint_interval_ns = config_.checkpoint_interval_ns;
-            core_config.checkpoint_spread_ns = config_.CheckpointSpreadNs();
+            core_config.checkpointer = config_.CadenceCheckpointer();
             core_config.wal_drain_interval_ns = config_.wal_drain_interval_ns;
             core_config.inline_cell_width = database_->superblock.inline_cell_width();
             core_config.core_count = database_->superblock.core_count();

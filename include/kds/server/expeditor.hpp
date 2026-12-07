@@ -223,6 +223,17 @@ public:
         // published that much later, so that much more log kept and replayed.
         std::uint32_t checkpoint_spread_percent = 50;
         static constexpr std::uint32_t kMaxCheckpointSpreadPercent = 90;
+        // **`checkpoint_publish`** (WAL-AF-001-S4, Q10 (b)): `needed`, the
+        // default, has a cadence run's publish write the dirty pages its
+        // anchor needs - those with no recLSN or one below the run's begin
+        // record - and leave the rest to the next run; `all` writes every
+        // dirty page (`wal::CheckpointerConfig::publish_all`). `needed`
+        // keeps and replays one run's length more of log.
+        bool checkpoint_publish_all = false;
+        wal::CheckpointerConfig CadenceCheckpointer() const noexcept {
+            return wal::CheckpointerConfig{.spread_ns = CheckpointSpreadNs(),
+                                           .publish_all = checkpoint_publish_all};
+        }
         sched::MonoTimeNs CheckpointSpreadNs() const noexcept {
             return checkpoint_interval_ns / 100 * checkpoint_spread_percent;
         }

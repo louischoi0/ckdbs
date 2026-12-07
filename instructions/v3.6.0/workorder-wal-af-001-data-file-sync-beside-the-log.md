@@ -151,7 +151,8 @@ and never a bar.
 - **R2. One device sync at a time, of either kind, and a failure of either
   is sticky** (`data_syncer.hpp`, BI-Q2 (a), BI-Q3 (a)), unchanged. A
   writeback start (Q13) is no sync, and its failure is dropped (Q14).
-- **R3. A paced park holds nothing.** It is taken only where the run task
+- **R3. A paced park holds no latch, page or claim** (the run's hold of
+  the instance's gate stays, as at every park). It is taken only where the run task
   already yields (BI-R3), is ended by the log's stop, and a frame resumed
   after `Abandon` returns on its generation as at every other park.
 - **R4. Pacing changes no set and no order**: the snapshot, the publish's
@@ -297,6 +298,27 @@ premise `[source-read]` at `6da719f99`:
    `PAGE_INIT`, which is above the redo start.
 6. The parked sync before the anchor's page still follows every write of
    the run, a step's among them.
+7. **Re-read at `af9ee32d3` before the build** (the skill's rule for a
+   `[quiet-wrong]` item). Premise 2 holds in the code: `StampPageLsn`
+   keeps the minimum of the LSNs stamped (`device_page_store.cpp`, "the
+   minimum, not the first"), and a clean the generation skips sets the
+   recLSN to the minimum stamped since the copy. Premise 1 holds: the
+   encoded redo start is the maximum of the fold and the highest anchor
+   encoded, each at most an earlier run's begin record or this one's. One
+   case the filter and the whole publish answer differently, and neither
+   soundly: a record appended below the begin record whose stamp lands
+   after the publish's collection. The whole publish wrote the page's
+   change only if the page was dirty for another reason at the collection
+   and its write came after the late stamp; a page clean at the collection
+   was lost to it as well. The filter leaves the page whenever its recLSN
+   read at or above the begin record at the collection. Both rest on the
+   engine's standing premise that no core yields between an append and its
+   stamp (`wal/stamp_audit.hpp`, `checkpointer.cpp`'s redo-start comment);
+   a thread descheduled by the host for a run's length between the two is
+   outside both, and the filter is exposed to it for one class of page the
+   whole publish was not. Stated, not closed: it is the premise's gap, and
+   a spread run is longer than an unspread one, which makes the gap
+   narrower. The proposal stands as written.
 
 The synchronous publish (`SuperBlockCheckpointAnchor::Publish`, mount's
 and shutdown's) is unchanged: it flushes the store whole. The cost: the
@@ -466,3 +488,87 @@ arms agree on is inside one cell each and does not need the comparison:
   say nothing of its writes.
 
 Q13's default stays `datasync`: no arm separates the two.
+
+### S3 landed 2026-12-07 - the pacing
+
+**What was built** (`af9ee32d3`, review applied in the commit after it):
+`checkpoint_spread_percent` (50 by default, 0 to 90; Q4, Q5) and the run
+task's line of progress against the clock, as section 6 words it, with the
+three things added at the build that it names. `sys.checkpoints` gains
+`pace_wait_us`.
+
+**Review** (`critics-developer`, report only, on `af9ee32d3`): no
+correctness bug in the engine. No division by zero and no overflow on the
+line; an idle reactor reads a paced park within its 10 ms idle block and
+does not spin on it; shutdown abandons a parked frame as at every other
+park; nothing waits on "the next anchor", and what reads the durable redo
+start (the log's recycling, a dropped relation's reclaim, a backup's
+start) is later by the spread and refuses nothing; R4 holds. Applied: F1
+(two cells read the process's checkpoint log by its last row, which is
+another core's when the binary runs in one process - reset, and one row
+asserted), F9 (two cells more: a batch that wrote nothing asks for no
+backlog sync; the log's stop ends a paced park), and the text - F2 (a run
+that outlasts the period costs the instance that period: `wal.md`), F3 (a
+restore to a time resolves coarser by a run's steps: `backup.md`,
+`backup-restore.md`), F4 (`server.md`'s replay bound), F5
+(`wait-events.md`'s sites), F6 ("holds nothing" is "no latch, page or
+claim"; the gate's hold stays: `wal.md`, R3). Rejected: F7 (one
+`ParkUntil` for the brief park and the paced one - eight lines, for a
+map half's park that would then also end on the log's stop), F8 (no yield
+after a park that waited - a turn a step, and the line does not
+accumulate it), and F9's third cell (a resumed run's line: the mutation it
+would catch makes a resumed run park longer and nothing else).
+
+**Cells**: 656 of the checkpoint, data sync, span, view, configuration,
+simulator, recovery, backup and reclaim cells, 655 green (Debug,
+`ctest -R`). The one red,
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(growth 68 pages against a bound of 40), **is red at `f1ccec2d3`, whose
+build inputs are `origin/dev`'s (`6da719f99`), and at `6bcd4f139`** - built
+and run in this tree at both. It is not this milestone's, was recorded
+nowhere, and is filed at the close. The full suite: not executed.
+**Overhead not measured.**
+
+**Spike** (R6; `DEV-GATED`, Q8's cell, `v3.6.20-13-gaf9ee32d3`, one rep an
+arm, 13 minutes 32 seconds with the gate's waits, the three cells 4 minutes
+4 seconds of it; raw under `~/bench-runs/wal-af-001/s3/`). The gate
+refused once before the second cell and three times before the third.
+`checkpoint_interval_ms = 5000`, so a spread of 50 is 2.5 s.
+
+| | spread 0 | spread 50 | spread 50, `writeback` |
+|---|---|---|---|
+| mix, ops/s | 4,214 | 5,020 | 4,861 |
+| mix p50 / p99, ms | 4.71 / 35.13 | 4.42 / 24.31 | 4.66 / 22.95 |
+| new-order p99, ms | 40.87 | 26.27 | 24.19 |
+| `w3 + w4` a commit, us | 2,637 | 1,672 | 1,894 |
+| a run: wall ms, parked on the log ms | 1,020, 641 | 2,525, 330 | 2,552, 399 |
+| the window inside a run | 19.7 % | 53.2 % | 49.2 % |
+| commits inside a run: a second, `w3 + w4` us each | 1,717, 12,446 | 4,612, 1,823 | 4,224, 2,370 |
+| commits outside a run: a second, `w3 + w4` us each | 4,392, 1,696 | 4,675, 1,503 | 4,779, 1,488 |
+| inside over outside, the wait | 7.3 | 1.2 | 1.6 |
+| data syncs: count, ms each, KiB each | 1,275, 5.87, 1,086 | 3,185, 2.26, 521 | 22, 0.81, - |
+| log syncs beside a data sync: count, us each | 6,018, 1,405 | 93,403, 278 | 680, 265 |
+| log syncs away from one, us each | 261 | 254 | 274 |
+| device: ms a write request, in flight | 2.65, 19.5 | 1.05, 9.0 | 0.93, 7.7 |
+
+Read, the arms' ops/s again ranked by nothing (S2's note):
+
+- **H2 is borne out inside each cell.** Unspread, a commit inside a run
+  waits 7.3 times a commit outside one and commits are booked at 39 % of
+  the rate outside. Spread over half the period, it waits 1.2 times and
+  commits are booked at 99 % of the rate outside: the run is 2.5 times as
+  long and costs a commit almost nothing while it lasts. The device agrees:
+  a write request takes 1.05 ms against 2.65 with 9 in flight against 19.5.
+- **A step's `fdatasync` is cheap at a step's size.** Paced, every step
+  gets a sync of its own (3,185 of 521 KiB at 2.26 ms), half the window's
+  log syncs begin beside one, and they take 278 us against 254 away from
+  one. So the unspread runs' 1,405 us beside a data sync was the megabyte
+  behind the sync, not the call: section 1's reading.
+- **`writeback` paced reads no better than `datasync` paced** (1.6 against
+  1.2 inside over outside; one rep). Q13's default stands.
+- The mix's p99 follows: 35.13 ms unspread, 24.31 and 22.95 spread; the
+  new-order p99 40.87 against 26.27 and 24.19.
+
+What the spike does not read: the same at `checkpoint_interval_ms = 15000`
+(the default; a spread of 7.5 s over a snapshot three times the size), a
+second rep, and C02.

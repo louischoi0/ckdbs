@@ -248,6 +248,28 @@ auth = off
 # after a crash.
 checkpoint_interval_ms = 15000
 
+# How much of the interval a checkpoint spreads its page writes over, in
+# percent, 0 to 90. The run's own writes take the first half of the spread and
+# its publish the rest, each batch held until the clock reaches its share, so
+# the data file's writes arrive beside the log's syncs a batch at a time and
+# not as one burst. 0 writes them as fast as the log admits. A larger spread
+# publishes its anchor that much later: that much more log is kept, and
+# replayed after a crash (docs/spec/wal.md §8).
+checkpoint_spread_percent = 50
+
+# What a checkpoint step asks of the data file after its writes, without
+# waiting for it: `datasync` an fdatasync, `writeback` a start of the kernel's
+# writeback with no wait and no flush of the device's cache. Nothing durable
+# rests on either; the checkpoint's publish makes its own fsync and waits.
+checkpoint_backlog = datasync
+
+# What a checkpoint's publish writes: `needed` the dirty pages its anchor
+# needs - those changed before the checkpoint began, and pages no log record
+# describes - leaving the rest to the next checkpoint; `all` every dirty page.
+# `needed` writes fewer pages beside the log and keeps, and replays after a
+# crash, one checkpoint's length more of log.
+checkpoint_publish = needed
+
 # Durability class applied to every logged statement (docs/spec/wal.md §1).
 # Today that means INSERT and nothing else — CREATE TABLE, UPDATE and the
 # catalog rows under both still write pages outside the log, so no setting

@@ -358,7 +358,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
         runtime->checkpointer_.emplace(
             *runtime->wal_, *runtime->checkpoint_target_, *runtime->txn_manager_,
             *config.checkpoint_anchor,
-            wal::CheckpointerConfig{.spread_ns = config.checkpoint_spread_ns});
+            config.checkpointer);
         runtime->checkpointer_->SetLogger(log);
         // AS6a's snapshot source - **only for a registry this runtime owns**
         // (AT-S5d). The instance's registry is snapshotted by core 0's

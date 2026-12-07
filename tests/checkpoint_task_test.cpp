@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -83,8 +84,10 @@ public:
     // answers 0, and a run asks for a backlog sync only behind a write.
     StatusOr<std::size_t> WritePages(std::span<const PageId> page_ids, Lsn* /*defer*/) override {
         ++flushes_;
-        return page_ids.size();
+        return writes ? page_ids.size() : 0;
     }
+    // False: every page is found clean, by another writer's hand.
+    bool writes = true;
     void RequestBacklogSync() override { ++backlogs_; }
     std::vector<PageId> DirtyPages() override {
         std::vector<PageId> ids;
@@ -97,6 +100,35 @@ public:
 private:
     std::uint64_t flushes_ = 0;
     std::uint64_t backlogs_ = 0;
+};
+
+// A target whose publish collection is scripted, recLSNs and all, with
+// nothing in its snapshot, and that records the pages written
+// (WAL-AF-001-S4).
+class PublishTarget final : public ScriptedTarget {
+public:
+    std::function<std::vector<CheckpointDirtyPage>()> at_publish;
+    std::unique_ptr<DirtyCollection> CollectDirty(DirtyCollectionFor use) override {
+        if (use == DirtyCollectionFor::kStart) return ScriptedTarget::CollectDirty(use);
+        return std::make_unique<Scripted>(at_publish());
+    }
+    Status FlushPages(std::span<const PageId> page_ids) override {
+        written_.insert(written_.end(), page_ids.begin(), page_ids.end());
+        return Status::OK();
+    }
+    const std::vector<PageId>& written() const noexcept { return written_; }
+
+private:
+    class Scripted final : public DirtyCollection {
+    public:
+        explicit Scripted(std::vector<CheckpointDirtyPage> table) : table_(std::move(table)) {}
+        bool Advance() override { return true; }
+        std::vector<CheckpointDirtyPage>& Table() override { return table_; }
+
+    private:
+        std::vector<CheckpointDirtyPage> table_;
+    };
+    std::vector<PageId> written_;
 };
 
 // `n` dirty pages, each with a recLSN of `rec_lsn`.
@@ -170,6 +202,47 @@ TEST_F(CheckpointTaskTest, TheCallbackReturnsWithoutRunningAStep) {
     EXPECT_EQ(target.batches(), 0u) << "the submit ran a step inline";
 }
 
+// WAL-AF-001-S4 (Q10 (b) `[quiet-wrong]`): the publish writes the pages its
+// anchor needs - no recLSN, or one below the run's begin record - and leaves
+// a page at or above it, whose every change redo from the anchor replays.
+TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());  // an LSN below the begin record
+    const Lsn begin = wal_->appended_lsn();
+    PublishTarget target;
+    target.at_publish = [begin] {
+        return std::vector<CheckpointDirtyPage>{
+            {200, kNoLsn}, {201, begin - 1}, {202, begin}, {203, begin + 1}};
+    };
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
+    ASSERT_LE(anchor.anchor().redo_start_lsn, begin);
+    EXPECT_EQ(target.written(), (std::vector<PageId>{200, 201}));
+}
+
+// `publish_all`: every dirty page, as before S4.
+TEST_F(CheckpointTaskTest, APublishOfEveryPageWritesThoseItsAnchorDoesNotNeed) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn begin = wal_->appended_lsn();
+    PublishTarget target;
+    target.at_publish = [begin] {
+        return std::vector<CheckpointDirtyPage>{
+            {200, kNoLsn}, {201, begin - 1}, {202, begin}, {203, begin + 1}};
+    };
+    InMemoryCheckpointAnchor anchor;
+    Checkpointer c(*wal_, target, txns_, anchor,
+                   CheckpointerConfig{.pages_per_step = 2, .publish_all = true});
+
+    c.SubmitRun(scheduler_, &gate_, 0);
+    Drain(c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    EXPECT_EQ(target.written(), (std::vector<PageId>{200, 201, 202, 203}));
+}
+
 // WAL-AF-001-S3: a spread run holds its steps to a line over the first half
 // of the spread - here five steps over 500 us, one each 100 us.
 TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
@@ -177,6 +250,7 @@ TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
     target.SetDirty(Pages(10, 1));  // five steps of two
     InMemoryCheckpointAnchor anchor;
     auto c = MakePaced(target, anchor, 1'000'000);
+    stats::CheckpointLog::ResetForTest();  // the process's log: this cell's row alone
 
     c->SubmitRun(scheduler_, &gate_, 0);
     for (std::uint64_t step = 1; step <= 5; ++step) {
@@ -194,8 +268,8 @@ TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
     EXPECT_FALSE(c->run_in_flight());
     EXPECT_EQ(anchor.publishes(), 1u);
     const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
-    ASSERT_FALSE(rows.empty());
-    EXPECT_EQ(rows.back().pace_wait_us, 400u);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].pace_wait_us, 400u);
 }
 
 // The line is of progress against the clock, never a gap between two steps:
@@ -222,13 +296,14 @@ TEST_F(CheckpointTaskTest, ASynchronousRunTakesNoPace) {
     target.SetDirty(Pages(10, 1));
     InMemoryCheckpointAnchor anchor;
     auto c = MakePaced(target, anchor, 1'000'000);
+    stats::CheckpointLog::ResetForTest();
 
     ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
     EXPECT_EQ(target.batches(), 5u);
     EXPECT_EQ(anchor.publishes(), 1u);
     const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
-    ASSERT_FALSE(rows.empty());
-    EXPECT_EQ(rows.back().pace_wait_us, 0u);
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].pace_wait_us, 0u);
 }
 
 // The publish's batches take the rest of the line: from its collection to
@@ -262,6 +337,45 @@ TEST_F(CheckpointTaskTest, APacedPublishHoldsItsBatchesToTheRestOfTheLine) {
     EXPECT_FALSE(c->run_in_flight());
     EXPECT_EQ(anchor.publishes(), 1u);
     EXPECT_EQ(target.backlogs(), asked_by_steps + 4) << "the last batch asked for a backlog sync";
+}
+
+// A batch that wrote nothing - another writer carried its pages - asks for no
+// backlog sync: a sync with nothing to push is a cache flush beside the log.
+TEST_F(CheckpointTaskTest, APacedBatchThatWroteNothingAsksForNoBacklogSync) {
+    StickyTarget target;
+    target.writes = false;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    for (int turn = 0; turn < 1000 && c->run_in_flight(); ++turn) {
+        clock_.Advance(100'000);
+        scheduler_.RunOnce();
+    }
+    ASSERT_FALSE(c->run_in_flight());
+    EXPECT_EQ(target.flushes(), 10u);
+    EXPECT_EQ(target.backlogs(), 0u);
+}
+
+// R3: the log's stop ends a paced park, and the run with it - no anchor.
+TEST_F(CheckpointTaskTest, AStoppedLogEndsAPacedPark) {
+    ScriptedTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Settle(*c);
+    ASSERT_EQ(target.batches(), 1u);
+    ASSERT_TRUE(c->run_in_flight());
+    device_->FailNextSync(Status::IoError("injected: the log's sync failed"));
+    EXPECT_FALSE(wal_->Commit(7, DurabilityClass::kStrict).ok());
+    ASSERT_TRUE(wal_->stopped());
+    Settle(*c);  // the clock has not moved
+    EXPECT_FALSE(c->run_in_flight()) << "the park outlived the log's stop";
+    EXPECT_EQ(target.batches(), 1u);
+    EXPECT_EQ(anchor.publishes(), 0u);
 }
 
 // A run whose steps ran past the spread publishes with no park.

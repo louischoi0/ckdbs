@@ -289,6 +289,21 @@ TEST(ExpeditorConfigTest, TheCheckpointSpreadIsHalfThePeriodByDefaultAndBounded)
     EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointPublishWritesWhatIsNeededByDefaultAndAllOnlyByName) {
+    // WAL-AF-001-S4 (Q10 (b)).
+    Expeditor::Config config;
+    EXPECT_FALSE(config.checkpoint_publish_all);
+    EXPECT_FALSE(config.CadenceCheckpointer().publish_all);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_publish = all\n")).ok());
+    EXPECT_TRUE(config.CadenceCheckpointer().publish_all);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_publish = needed\n")).ok());
+    EXPECT_FALSE(config.CadenceCheckpointer().publish_all);
+    EXPECT_EQ(config.CadenceCheckpointer().spread_ns, config.CheckpointSpreadNs());
+    const Status bad = config.ApplyFile(WithPool("checkpoint_publish = most\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_publish"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

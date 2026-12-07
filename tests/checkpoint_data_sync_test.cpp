@@ -200,6 +200,58 @@ protected:
     std::vector<PageId> pages_;
 };
 
+// WAL-AF-001-S4 (Q10 (b) `[quiet-wrong]`), through the store. A page stamped
+// during the run with an LSN below its begin record - logged by another core
+// before the record, dirtied after the snapshot passed (CZ-S0) - is written
+// by the publish; a page stamped above the begin record is left dirty with
+// its recLSN, and the next run's snapshot takes it.
+TEST_F(CheckpointDataSyncTest, ThePublishLeavesAPageItsAnchorDoesNotNeed) {
+    for (const bool all : {false, true}) {
+        SCOPED_TRACE(all ? "publish_all" : "needed");
+        auto low = wal_->Commit(7, wal::DurabilityClass::kGroup);  // below the begin record
+        ASSERT_TRUE(low.ok());
+        wal::InMemoryCheckpointAnchor anchor;
+        wal::Checkpointer c(*wal_, *target_, txns_, anchor,
+                            wal::CheckpointerConfig{.pages_per_step = 4, .publish_all = all});
+        // Every page clean but one, which is the snapshot's and a step's.
+        ASSERT_TRUE(store_->Sync().ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[2], low.value()).ok());
+        c.SubmitRun(reactor_, nullptr, 0);
+        // Stopped at the turn the begin record was appended in: the task has
+        // yielded with its snapshot taken and no step run.
+        ASSERT_TRUE(TurnUntil(reactor_, [&] { return c.stats().started == 1; }));
+        ASSERT_TRUE(c.run_in_flight());
+        auto high = wal_->Commit(7, wal::DurabilityClass::kGroup);  // above the begin record
+        ASSERT_TRUE(high.ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[0], high.value()).ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[1], low.value()).ok());
+        ASSERT_TRUE(TurnUntil(reactor_, [&] { return !c.run_in_flight(); }));
+        ASSERT_EQ(anchor.publishes(), 1u);
+        ASSERT_GT(high.value(), anchor.anchor().checkpoint_lsn);
+        ASSERT_LT(low.value(), anchor.anchor().checkpoint_lsn);
+
+        const auto dirty = store_->DirtyPagesWithRecLsn();
+        if (all) {
+            EXPECT_TRUE(dirty.empty());
+        } else {
+            ASSERT_EQ(dirty.size(), 1u) << "the page below the begin record was left, or the one "
+                                           "above it written";
+            EXPECT_EQ(dirty[0].first, pages_[0]);
+            EXPECT_EQ(dirty[0].second, high.value());
+            // The next run's snapshot takes it, and its redo start is no
+            // higher than the page's recLSN.
+            wal::InMemoryCheckpointAnchor next;
+            wal::Checkpointer after(*wal_, *target_, txns_, next,
+                                    wal::CheckpointerConfig{.pages_per_step = 4});
+            after.SubmitRun(reactor_, nullptr, 0);
+            ASSERT_TRUE(TurnUntil(reactor_, [&] { return !after.run_in_flight(); }));
+            ASSERT_EQ(next.publishes(), 1u);
+            EXPECT_LE(next.anchor().redo_start_lsn, high.value());
+            EXPECT_TRUE(store_->DirtyPageIds().empty());
+        }
+    }
+}
+
 TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
     store_->data_sync().Start();
     wal::InMemoryCheckpointAnchor anchor;

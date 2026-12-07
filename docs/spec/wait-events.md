@@ -360,7 +360,7 @@ data-file sync.
 - **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Three sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
 - **Usual causes:** Normal operation.
 - **Remedies:** None.
-- **Sites:** The server's host loop; `BuildRun::Execute`'s paced park (a gather).
+- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather).
 
 ## What the events do not cover
 
