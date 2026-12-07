@@ -1,6 +1,6 @@
 # Work order WAL-AF-002 - a page's creation record stamps it: the publish leaves a page created after its run's begin record
 
-Status: **CLOSED NARROW 2026-12-07** (`v3.6.23`), opened 2026-12-07 (Q0 (a)
+Status: **CLOSED NARROW 2026-12-07**, untagged (§8, S3), opened 2026-12-07 (Q0 (a)
 under auto gate, runner run 1796655116265, on `wf-wal-af-002` from
 `2a966a511`); S0, S1, S2 and S3 landed. Narrow: the close's suite is not
 green, its one red cell pre-existing and filed (§8, S3). **Follows
@@ -569,7 +569,10 @@ The close is narrow on it.
 
 Version: `kSuperBlockVersion` is unmoved
 (`include/kds/server/superblock.hpp` unchanged since `2a966a511`), so `z`
-is raised: `v3.6.23` on the close's merge into `dev`. That is the highest
+is due: `v3.6.23` on the close's merge into `dev`. That is the highest
 `v*` tag, `v3.6.22`, plus one; BTREE-AC-001's close left `v3.6.23`
-uncreated.
+uncreated. **Not created**: the runner's auto-gate guard refused the
+session's annotate command as a history-changing command, and that is
+recorded with msync. The close stays untagged until a session or the
+operator annotates the dev merge that lands it.
 
