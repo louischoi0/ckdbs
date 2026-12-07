@@ -458,8 +458,8 @@ and then offered to a roll; an inline take is not read), `wal_pool_built`
 of the pool: a second link, a shared or unwritten extent, a file system
 that does not answer for its extents, a short file), `wal_pool_overflow`
 (files retired while the pool was full) and `wal_pool_held` (pool files
-now). A refused or overflowing file is unlinked. In a build without
-`-DKDS_WAL_SEGMENT_POOL=ON`, and at one core in any build, every count but
+now). A refused or overflowing file is unlinked. In a build with
+`-DKDS_WAL_SEGMENT_POOL=OFF`, and at one core in any build, every count but
 `wal_pool_built` reads 0. A taken body is counted beside the roll's
 outcome (`wal_roll_body_hit`, `_waited`, `_inline`), not as a fourth one:
 a body built ahead and one built by the roll can each be a taken file. The

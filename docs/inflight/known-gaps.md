@@ -857,7 +857,7 @@ re-read sixteen**; the others are as true as the commit each names.
   red with the marker left out).
   **What a pooled segment body adds** (WAL-AB-001-S3, on
   `wal-ab-001-s2-wip` at `c93ee5bab`; built behind
-  `KDS_WAL_SEGMENT_POOL`, a build option that is off, and then only at two
+  `KDS_WAL_SEGMENT_POOL`, a build option on by default since 2026-12-07, and then only at two
   cores and above - `docs/spec/wal.md` §4.1): on a pooled body the lost
   sectors hold an earlier segment's bytes and not zeros, so **the gap is
   wider there than over zeros** - a client other than the record's

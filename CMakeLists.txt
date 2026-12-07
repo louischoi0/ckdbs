@@ -317,7 +317,7 @@ endif()
 # by default until its measurement closes (WAL-AB-001-Q8). The option gates
 # the mount's argument alone: the pool's code is in every build, and every
 # build's open removes the pool files a build with it on left.
-option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies above one core" OFF)
+option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies above one core" ON)
 if(KDS_WAL_SEGMENT_POOL)
     target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
 endif()
