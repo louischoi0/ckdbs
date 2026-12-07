@@ -1,0 +1,284 @@
+# Work order WAL-AF-002 - a page's creation record stamps it: the publish leaves a page created after its run's begin record
+
+Status: **WRITTEN 2026-12-07**, not opened (Q0 unmarked). **Follows
+WAL-AF-001** (`workorder-wal-af-001-data-file-sync-beside-the-log.md`),
+whose close left this: the publish under `checkpoint_publish = needed`
+writes every page created and not yet written, about 17 % of a run's
+pages, because the store cannot tell a creation below the run's begin
+record, which must be written, from one above it, which the anchor
+replays (its §6 S4 point 8, §8's S4 log, KG-533, KG-534).
+
+Written by CLA in a Claude Code session on worktree
+`wal-af-001-data-sync-pacing`, branch `wal-af-002-creation-record-reclsn`,
+from `f754a3d31` (`origin/dev`, `v3.6.22-2-gf754a3d31`), documents only.
+**Nothing was built or run for this order**: the operator's words of
+2026-12-07, given in Korean and rendered here, were *"Write the next
+milestone with the creation-position recLSN method"*, *"Push to dev right
+away"*, *"From now on only read documents here; do not build or test"* and
+*"A bench is running in another session"*
+(`raft-marks-2026-12-07.md` §8). Inside this file `S0`, `R1`, `Q1` are
+`WAL-AF-002-S0`, `-R1`, `-Q1`.
+
+**Source**: WAL-AF-001's S4 review (B1) and its revision; this session's
+answer to the operator on the method, which proposed the log's durable
+position read at a frame's creation. **This order proposes the creation
+record's own LSN instead** (Q1), and section 6 says why the proposal
+moved.
+
+Tags: `[source-read]` at `f754a3d31` with `path:line`; `[measured]` with
+the file; `[design]` CLA's proposal, unbuilt; `[assumed]` unverified;
+`[operator]` the operator's word.
+
+## 0. What WAL-AF-002 is
+
+One change to what a frame's recLSN says, and the cells that should have
+stood under WAL-AF-001's filter before it landed:
+
+1. **The record that creates a page stamps it.** `PAGE_INIT` is the one
+   record kind that names a page and stamps none; each site that logs one
+   stamps the page with the record's LSN before it can suspend, and the
+   stamp audit's exemption for the kind goes. A created frame's recLSN is
+   then at most its creation's LSN, which is the premise the publish's
+   filter rests on and the one B1 broke.
+2. **The publish stops writing a creation its anchor replays.** A frame
+   whose creation was stamped is no longer read as "never landed"; the
+   filter's own comparison decides it: below the begin record, written;
+   at or above it, left for the next run's snapshot.
+3. **The crash cells first.** A filtered publish, a crash after its
+   anchor, a mount: on a fresh page id and on a reused one. They pass
+   under WAL-AF-001's mark and must pass after the change (KG-534).
+
+Nothing else of the checkpoint moves: no setting, no record kind, no
+superblock version, no default.
+
+## 1. Survey
+
+### 1.1 What the code holds `[source-read]`
+
+- **`PAGE_INIT` stamps no page.** `Stamps` answers false for
+  `RecordType::kPageInit` alone (`src/wal/stamp_audit.cpp:32-49`); the
+  comment gives the reason as "stamped by the record that first fills it,
+  or never".
+- **A created frame is dirty with recLSN 0 and the mark `never_landed`**
+  (`src/storage/device_page_store.cpp:889`, set in `InsertFrame` for
+  `Inserting::kCreate`; `Frame::never_landed`,
+  `include/kds/storage/device_page_store.hpp:1095`). The mark is cleared
+  where a copy of the frame reaches the device
+  (`device_page_store.cpp:2426`, `CleanCopiedLocked`).
+- **A publish's dirty table reads a never-landed frame as recLSN 0**
+  (`WalkedRecLsn`, `device_page_store.hpp:1552-1555`), and the publish
+  writes a page iff `publish_all`, or its recLSN is 0, or it is below the
+  run's begin record (`src/wal/checkpointer.cpp:805`).
+- **A stamp keeps the minimum.** `StampPageLsn` writes `page_lsn`, marks
+  the frame dirty and lowers both `rec_lsn` and `stamped_since_copy` to
+  the LSN where it is lower or they are 0
+  (`device_page_store.cpp:1926-1957`). A clean the generation skips sets
+  `rec_lsn` to `stamped_since_copy` where one exists, and a clean that
+  holds sets it to 0 (`device_page_store.cpp:2420-2437`).
+- **The redo start skips a recLSN of 0.** A run's start computes
+  `RedoStartFrom(begin_lsn_, dirty)` (`checkpointer.cpp:350`;
+  `include/kds/wal/analysis.hpp:166-167`), so a created, unstamped page in
+  the snapshot gives it nothing.
+- **Redo creates a page it does not hold from its `PAGE_INIT`**
+  (`src/wal/redo.cpp:576-583`, `CreateAt`), heals a torn one from it
+  (`redo.cpp:556-575`), and leaves `page_lsn` at the record's LSN after
+  every record it applies (`redo.cpp:638-641`). So a page replayed from
+  its `PAGE_INIT` carries that LSN, where the same page at run time
+  carries 0 until its first row.
+- **One emitter, seven sites.** `wal::LogPageInit`
+  (`include/kds/wal/log_page_init.hpp`) returns the record's LSN. Its
+  callers: `src/exec/assertion_build.cpp:153`,
+  `src/catalog/catalog.cpp:361` and `:1567`,
+  `src/exec/wal_row_log.cpp:37` and `:87`, and `src/txn/undo_log.cpp:27`
+  (reached from `:119` and `:139`). The helper's comment names one caller
+  that already takes the LSN to stamp: the undo log's reclaim arm.
+- **Three places publish a fresh frame**: `PublishFreshPage`'s callers at
+  `device_page_store.cpp:1635`, `:1692` and `:1782`. Which of redo's
+  `CreateAt` and `CreateOverTorn` each serves is S0's to read.
+- **What the store knows of the log** is `wal::WalDurability`
+  (`include/kds/wal/durability.hpp`): `durable_lsn`, `EnsureDurable`,
+  `stopped` and the write fetch's image. The log's append position is
+  `WalManager::appended_lsn` (`include/kds/wal/manager.hpp:268`), not on
+  that interface.
+- **The page classes.** Headerless pages are the Waystone directory's
+  interior pages only, and recovery never replays onto one
+  (`docs/spec/page.md` §1, lines 22-24). Waystone entry pages are headered
+  and unlogged; the var-heap is headered and logged
+  (`include/kds/base/common.hpp:57-97`). **Two texts disagree**: the stamp
+  audit's comment calls a var-heap body "headerless" with no `page_lsn`
+  (`stamp_audit.cpp:35-36`). Which holds is unverified; S0 reads it.
+
+### 1.2 What WAL-AF-001 read `[measured]`
+
+`workorder-wal-af-001-data-file-sync-beside-the-log.md` §8, S4's spike
+(`DEV-GATED`, scenario 5, 8 cores, `checkpoint_interval_ms = 5000`, spread
+50, one rep an arm; raw under `~/bench-runs/wal-af-001/s4/` and `s4r/`,
+outside the tree):
+
+| | `all` | `needed`, before the review | `needed`, as landed |
+|---|---|---|---|
+| the publish's pages, estimate | about 36 % of a run's | about none | about 17 % |
+| a run's wall, ms | 2,525 | 1,318 | 2,531 |
+| checkpoint pages written a commit booked | 0.776 | 0.641 | 0.581 |
+| a commit's wait inside a run over outside | 1.80 | 2.17 | 1.56 |
+
+No arm is ranked by its rate (one binary read 6,588 and 4,561 ops/s in two
+spikes). The middle column is a filter unsound at one core. **What the
+17 % is made of is not read**: new leaves, undo pages, catalog and
+var-heap pages are all creations, and which carry a `PAGE_INIT` and which
+are created by another record (a split's) is S0's census.
+
+### 1.3 What a left page costs and saves `[design]`
+
+A page the publish leaves is in the next run's snapshot, and that run's
+steps write it. So leaving a page saves a write only where the page is
+dirtied again between this publish and that step; otherwise the write
+moves from the publish to the next run. What moves with it: the run ends
+earlier (the publish's batches are paced over the second half of the
+spread), and the anchor is published earlier. The size of each is the
+measurement's to read; section 2 states them as hypotheses, not as gains.
+
+## 2. The hypotheses `[design]`
+
+Read at S3 under the method the operator names (Q6).
+
+- **H1**: the publish's share of a run's pages falls from about 17 % to
+  under 3 % on WAL-AF-001's S4 cell. Refuted above 10 %: the creations
+  the publish writes are then mostly not `PAGE_INIT`'s, and Q4 decides
+  what is done about the rest.
+- **H2**: checkpoint pages written a commit do not rise. Refuted by a
+  rise over 5 % at interleaved arms.
+- **H3**: a commit's `w3 + w4` inside a run over outside one does not
+  rise, and no transaction type's p99 rises by more than 10 %.
+- **H4**: the anchor's redo start is no further below its begin record
+  than one period more than before (the anchor's `redo_start_lsn` beside
+  its `checkpoint_lsn`; `sys.checkpoints` carries neither). Refuted if a
+  created page holds the redo start across two runs.
+
+## 3. Rules
+
+- **R1. The claim is WAL-AF-001's, unchanged**: a page the publish leaves
+  loses nothing at a crash after the run's anchor - every change of it the
+  device lacks is at or above the redo start. S2 changes what makes it
+  true for a created page, not what is claimed.
+- **R2. A recLSN of 0 keeps its meaning**: no record describes the frame,
+  and the publish writes it before the maps (`page.md` §5, BI-Q12). An
+  unlogged class's page is never stamped by this order and is written as
+  now.
+- **R3. A site that forgets costs a write, never a page.** The mark
+  `never_landed` stays; a creation stamp or a landed copy clears it, and
+  a frame neither reached reads recLSN 0 in a publish's table as now (Q3).
+- **R4. The audit checks the sites.** With the exemption gone, a
+  `PAGE_INIT` appended and not stamped before a suspension is reported in
+  debug builds, as for every other kind (`wal/stamp_audit.hpp`).
+- **R5. Redo's and restore's creations are not this path.** A page
+  created by replay is stamped as redo stamps (`redo.cpp:638-641`); S2
+  adds nothing there, and the mount's synchronous checkpoint lands it.
+- **R6. `checkpoint_publish = all` and the synchronous publish are as
+  built.** No setting is added: the change is under `needed`.
+- **R7. The cells come before the change** (S1 before S2): a crash cell
+  that passes only after S2 is a cell S2 wrote for itself.
+
+## 4. Items (WAL-AF-002-Q), CLA's proposals
+
+None is marked. A proposal is CLA's and decides nothing.
+
+| item | question | options | CLA's proposal and reason | mark |
+|---|---|---|---|---|
+| Q0 | Whether the order opens | (a) now; (b) after C02 is read at `v3.6.22` (KG-533) | (a), with S0 read-only: the census costs no build, and S1's cells close a `[quiet-wrong]` gap whether or not S2 follows. S2 and S3 want the host quiet | - |
+| Q1 `[quiet-wrong]` | Where a created frame's recLSN comes from | (a) its creation record's LSN, stamped at the site that logs it; (b) the log's durable position read in `InsertFrame` (`WalDurability::durable_lsn`); (c) the append position, on a widened interface | (a): it is exact, it removes the exemption B1 came from rather than working beside it, the audit then checks every site, and an unlogged class's page keeps recLSN 0 with no rule about its class (R2). (b) and (c) give every created frame a bound, an unlogged one's included, so the publish would leave an unlogged page the maps name, and what each unlogged class's mount does with a page allocated and never written would have to be read and decided first; the store does not know a frame's class at its creation. (b) is also loose by the unsynced tail | - |
+| Q2 `[quiet-wrong]` | What the creation's stamp writes | (a) a whole stamp: `page_lsn`, the dirty mark, recLSN; (b) recLSN alone | (a), if S0 confirms a `PAGE_INIT`'s page always has a header: the frame then carries what redo leaves after the same record (`redo.cpp:641`), and the page comes under the write-ahead gate - today a created page's bytes can reach the device before its `PAGE_INIT` is durable. The cost: a created page's writeback waits on the log as every other page's does. (b) if a `PAGE_INIT`ed class has no header | - |
+| Q3 | Whether `never_landed` stays | (a) stays, cleared by a creation stamp or a landed copy; (b) removed | (a): R3. One bit in the frame's padding | - |
+| Q4 | A page created by a record other than `PAGE_INIT` (a split's new page, if S0 finds one) | (a) that record's stamp is the creation's, where the record is replayed whole; (b) left never-landed, written by the publish | By S0's census: (a) where such pages are over a tenth of the creations a publish writes, else (b) | - |
+| Q5 | The steps taking the whole spread once the publish is near empty | (a) not in this order; (b) a stage after S2 | (a): it changes what `checkpoint_spread_percent` means for a run and wants its own reading (KG-533) | - |
+| Q6 | S3's method and cell | (a) C02 on the measuring host; (b) `DEV-GATED`, WAL-AF-001's S4 cell, three reps an arm, interleaved; (c) `DEV-FIXED` | The operator names it when S3 opens (`CLAUDE.md`, "A measurement names its method"). CLA's proposal is (b) for H1 to H4 and (a) for the close if the session may run it | - |
+| Q7 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one; (b) no A/B, as WAL-AF-001 | (a): WAL-AF-001's waiver was that order's | - |
+
+## 5. Stages
+
+| stage | what | gate |
+|---|---|---|
+| **S0** | The census, read-only, written to `wal-af-002-s0-census.md`: every creation path and the record that creates its page; which `PAGE_INIT` sites can stamp before a suspension; the header of every `PAGE_INIT`ed class (the two texts of §1.1); what redo, restore and a backup's copy do with a created page; what else reads a frame's recLSN | the census answers Q2's and Q4's conditions; a class found that cannot be stamped stops the order here for the operator |
+| **S1** | The crash cells of KG-534: a filtered task publish, a crash after the anchor, a mount, on a fresh id and on a reused one; a page created after the begin record and stamped; a page of an unlogged class. Tests only | review; the subsystem's suites; each cell read red once under a mutation that leaves the page (the mark switched off) |
+| **S2** | The creation's stamp at each site (Q1, Q2), the audit's exemption removed (R4), the mark cleared by it (Q3), Q4 as marked; `wal.md` §8 item 3 and §11, `page.md` §8, the audit's comment | review, `[quiet-wrong]`; the subsystem's suites and S1's cells; the simulators' crash runs |
+| **S3** | The reading of H1 to H4 (Q6), and the close: `known-gaps.md` (KG-533's sentence, KG-534), the register, `CLAUDE.md` if a row's sentence moves; the full suite; the A/B (Q7) | review; suite; the measurement |
+
+Four stages: one `z` tag at the close, on the operator's word for the
+push.
+
+## 6. The design `[design]`
+
+**Why the creation's record, and not the position at the frame's
+creation.** The session's first answer was to set a created frame's
+recLSN in `InsertFrame` to a lower bound of the log's position. It is
+sound for a logged page and needs no site to change. It was dropped as
+the proposal for one reason: it gives a bound to every created frame, and
+a frame of an unlogged class would then be left by the publish while the
+maps written after it name its id. Today recLSN 0 is what keeps such a
+page in the publish (R2). Keeping that under a store-side bound needs the
+frame's class at its creation, which the store does not have - the caller
+formats the page afterwards. The creation record's LSN has no such case:
+only a page that has a creation record is stamped.
+
+**S2, in order.**
+
+1. `DevicePageStore` gains the creation's stamp - `StampPageLsn`'s work
+   (Q2) and `never_landed` cleared, under the same hold.
+2. Each `LogPageInit` site calls it with the LSN the helper returns,
+   before anything that can suspend. The helper stays storage-free.
+3. `Stamps(RecordType::kPageInit)` answers true.
+4. The publish's table and the filter are untouched: `WalkedRecLsn` reads
+   a frame whose mark is cleared by its recLSN.
+
+**Why a left page loses nothing.** Take a frame the publish leaves under
+`needed`: its mark is cleared and its recLSN is at or above the run's
+begin record.
+
+- The mark was cleared by a landed copy: the device holds the creation,
+  and WAL-AF-001's argument applies as written (its §6 S4 points 1 to 3).
+- The mark was cleared by the creation's stamp at LSN `L`: recLSN is a
+  minimum over stamps, so recLSN is at most `L`, so `L` is at or above the
+  begin record, which the anchor's redo start never exceeds. Redo meets
+  the `PAGE_INIT` and creates the page (`redo.cpp:576-583`) or, on a
+  reused id whose old image the device holds, formats it whole under the
+  `page_lsn` gate; every later record of the page follows it in the
+  replay.
+- B1's page - created while the start's walk yielded, below the begin
+  record - is stamped at an `L` below the begin record and is written.
+
+**What else moves.**
+
+- **The redo start** reads a created page in the snapshot at its
+  creation's LSN where it read nothing. It is the same or lower. A
+  snapshot's pages are written by that run's steps, so no creation holds
+  it past the run (H4).
+- **The write-ahead gate** covers a created page under Q2 (a).
+- **The frame at run time and after replay agree** on `page_lsn` for an
+  empty created page under Q2 (a).
+
+**What is not yet known**, and S0 reads: whether every `PAGE_INIT` site
+holds its page from the creation to the point a stamp can be made;
+whether a page is ever created and logged on two different cores; the
+var-heap's header (§1.1); how a split creates its new page and what the
+record that carries it stamps.
+
+## 7. What WAL-AF-002 does not do
+
+- It adds no setting and moves no default; `checkpoint_spread_percent`'s
+  meaning is as WAL-AF-001 left it (Q5).
+- It does not change what an unlogged class's page does in a publish.
+- It does not build the continuous writer or the direct data file
+  (WAL-AF-001's Q12 (b), (c)).
+- It does not read C02 for WAL-AF-001's three defaults; KG-533 stands
+  until that reading exists.
+- It moves no superblock version and adds no record kind.
+
+## 8. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-07
+
+Written from `f754a3d31` on the operator's word, documents only, and
+pushed to `dev` on the word. Not opened: Q0 is unmarked. The premises of
+§1.1 were read in the tree at that commit; nothing was built, no test and
+no measurement was run, on the operator's word (a bench was running in
+another session on the host).
