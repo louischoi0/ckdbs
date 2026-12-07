@@ -170,6 +170,16 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
 - **Performance is weighed read 45, update 25, insert 20, delete 10** — a
   direction for design, not a bar; applying the weights in a measurement
   is optional.
+- **The perf archive's TPC-C shaped scenarios are weighed C01 0.2, C02
+  0.3, C03 0.2, C04 0.3** (operator, 2026-12-07; `db-perf-archive`:
+  C01 baseline mix, C02 high contention, C03 memory exceeded, C04 single
+  terminal). The weights lean toward OLTP's own cases - one hot
+  warehouse's contention and one terminal's commit cost - and are applied
+  heuristically: a direction for choosing and judging work, not an
+  absolute weighting and not a gate. **The ceiling target is +40 % over
+  PostgreSQL with templated transactions on**, read across the four
+  scenarios by these weights; it is the most this work aims for, not a
+  bar a stage must pass.
 - **A feature is built for what KDS is**: a high-performance OLTP engine
   that guarantees consistency, for environments such as microservices;
   "What This Project Is" bounds the scope.
