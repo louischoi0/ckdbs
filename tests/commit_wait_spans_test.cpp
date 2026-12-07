@@ -791,6 +791,34 @@ TEST(CommitWaitSpansTest, ACommitsSyncSpansAreBookedAgainBesideADataFileSync) {
     EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 1u);
     EXPECT_EQ(Booked().sync_wait_beside_data.total_ns.get(), 9 * kUs);
     EXPECT_EQ(Booked().sync_beside_data.count.get(), 1u) << "the covering sync was not beside one";
+
+    // The same shape with the sync before away from any data sync: nothing
+    // is booked again.
+    auto plain = m.Commit(7, DurabilityClass::kGroup);
+    ASSERT_TRUE(plain.ok());
+    const WalManager::CommitWaitStamp plain_stamp = m.BeginCommitWait(plain.value());
+    const sched::MonoTimeNs u = events.Now();
+    events.NoteWrite(plain.value() + 1, u, u + kUs);
+    events.NoteSync(plain.value(), u, u + 10 * kUs);
+    events.NoteSync(plain.value() + 1, u + 10 * kUs, u + 20 * kUs);
+    log.Advance(25);
+    m.EndCommitWait(plain_stamp);
+    EXPECT_EQ(Booked().commits.get(), 4u);
+    EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 1u);
+
+    // And a sync beside a data sync that was called after the covering one
+    // and served ahead of it at the gate ran inside `w4_sync`, not `w3`.
+    auto late = m.Commit(7, DurabilityClass::kGroup);
+    ASSERT_TRUE(late.ok());
+    const WalManager::CommitWaitStamp late_stamp = m.BeginCommitWait(late.value());
+    const sched::MonoTimeNs v = events.Now();
+    events.NoteWrite(late.value() + 1, v, v + kUs);
+    events.NoteSync(late.value(), v + 3 * kUs, v + 10 * kUs, /*beside_data_sync=*/true);
+    events.NoteSync(late.value() + 1, v + 2 * kUs, v + 20 * kUs);
+    log.Advance(25);
+    m.EndCommitWait(late_stamp);
+    EXPECT_EQ(Booked().commits.get(), 5u);
+    EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 1u);
 }
 
 // A commit its core drained more than `kDrainEpochs` times under has lost its

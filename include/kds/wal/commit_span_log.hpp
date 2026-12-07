@@ -190,7 +190,7 @@ public:
     }
     // The sync numbered `number`, where the ring still holds it whole.
     bool SyncNumbered(std::uint64_t number, Event* out) const noexcept {
-        return number < syncs_.head() && syncs_.Read(number, out);
+        return syncs_.Read(number, out);
     }
 
 private:

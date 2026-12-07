@@ -447,6 +447,23 @@ TEST(DataSyncerTest, EachSyncIsStampedOnTheSpanLogItWasGiven) {
     syncer.SetSpanLog(nullptr);
 }
 
+// WAL-AF-001-S1: the store's writes are what a sync carries - every page a
+// writeback put on the device, and the maps'.
+TEST_F(CheckpointDataSyncTest, ASyncCarriesThePagesTheStoreWrote) {
+    wal::CommitSpanLog spans;
+    store_->data_sync().SetSpanLog(&spans);
+    const std::size_t from = held_->trace().size();
+    ASSERT_TRUE(store_->Sync().ok());  // every dirty page and the maps, then a sync
+    std::uint64_t writes = 0;
+    const auto trace = held_->trace();
+    for (std::size_t i = from; i < trace.size(); ++i) writes += trace[i].first == 'w' ? 1 : 0;
+    ASSERT_GE(writes, pages_.size());
+    std::uint64_t bytes = 0;
+    for (const sched::RelaxedU64& b : spans.data_sync_bytes()) bytes += b.get();
+    EXPECT_EQ(bytes, writes * kPageSize) << "a page reached the device that no sync carried";
+    store_->data_sync().SetSpanLog(nullptr);
+}
+
 // WAL-AF-001-S1: a sync carries the pages written since the sync before it,
 // once.
 TEST(DataSyncerTest, ASyncCarriesThePagesWrittenSinceTheOneBefore) {

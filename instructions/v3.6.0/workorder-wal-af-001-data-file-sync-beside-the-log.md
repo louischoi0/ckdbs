@@ -3,8 +3,10 @@
 Status: **OPEN 2026-12-07** (Q0 (a), CLA's proposal, adopted on the
 operator's standing go-ahead of 2026-12-07, `go-ahead-achieving-milestone`;
 `raft-marks-2026-12-07.md` §2). Written by CLA in a Claude Code session on
-worktree `wal-af-001-data-sync-pacing` from `6da719f99` (`origin/dev`,
-`v3.6.21-4-g6da719f99`; no build input differs from `v3.6.21`), on the
+worktree `wal-af-001-data-sync-pacing` from `6da719f99` (`origin/dev`;
+`git describe --tags` read `v3.6.21-4-g6da719f99` when the order was written
+and reads `v3.6.20-5-g6da719f99` since a fetch brought a tag `v3.6.20`
+made on 2026-12-07 at `722bc4c3d`, not this session's), on the
 operator's words of 2026-12-07, given in Korean and rendered here: *"Work
 with code review and reasoning plus the critics-developer review only, with
 no A/B, and land it on dev; work from a base synced to dev again. Deal with
@@ -202,11 +204,15 @@ skill's stop on a tag.
 
 **S1 - the counters.** `CommitSpanLog`'s sync ring keeps
 `DataSyncNear`'s answer with each event, in no wider a slot, and
-`EndCommitWait` books a commit's `w3_sync_wait` and `w4_sync` a second
-time, as `w3_beside_data` and `w4_beside_data`, when the sync that
-covered it carries the flag: rows of `sys.commit_wait_spans` after the
-existing ones. The data syncer counts the pages written to the device
-since its last sync and totals them with its syncs (`data_sync_pages`).
+`EndCommitWait` books a commit's two sync spans a second time, as the
+operator's words put it by "the sync it waited on and the sync that
+covered it": `w4_sync` as `w4_beside_data` when the covering sync carries
+the flag, and `w3_sync_wait` as `w3_beside_data` when the sync served just
+before the covering one carries it and overlaps that span. Rows of
+`sys.commit_wait_spans` after the existing ones. The data syncer counts
+the pages the store wrote to the device since its last sync, and the span
+log keeps them as bytes by the bucket of the sync's length
+(`sys.commit_wait_span_histogram`'s `bytes` on `data_sync`).
 A run's report gains the log-sync time begun beside a data sync and the
 commits' `w3 + w4` over its length, read as differences of the instance's
 totals. Statistics only: nothing waits and no decision reads them
@@ -311,3 +317,66 @@ On the operator's word (`raft-marks-2026-12-07.md` §3),
 after S0; every later stage is built on the merged tree, and a spike's
 base arm is a build of the merge commit, not of `v3.6.21`. The pool's
 option is off by default and no stage of this order turns it on.
+
+### S1 landed 2026-12-07 - the counters
+
+**What was built** (`32c173563`, review applied in the commit after it):
+the three counters of Q11 as §6 words them. `sys.commit_wait_spans` and its
+histogram gain `w3_beside_data` and `w4_beside_data`; the histogram's
+`data_sync` rows gain `bytes`; `sys.checkpoints` gains
+`log_syncs_beside_data`, `log_sync_beside_data_us`, `commits`,
+`commit_sync_us`, and the run's log line the same four. Text:
+`docs/spec/sys-views.md` §6.4 and §6.6a, `manual/sql/sql.md`.
+
+**Review** (`critics-developer`, report only, on `32c173563`): no race and
+no wrong value found; the seqlock read stands after the refactor. Applied:
+F3 (the `w3` test made an overlap: the sync before was called before the
+covering one, and the span is not empty), F4 (the three direct map and
+zero-page writes counted), F5 (two phases more in the commit cell, one
+through-the-store cell for the bytes), F6 (the census cell's cleanup ahead
+of its assertions), F7 (the base kept in the run's own report, a member
+removed), F8 (the clamp's comment), F9 (a redundant bound). F1 (the order's
+S1 paragraph said "the covering sync" for both spans, the code two syncs)
+is answered by the operator's own pasted words, which name two syncs: §6
+is amended to them, and to bytes by bucket for the data sync. F2 (the
+spec) applied here. Rejected: F10's first half - `EndDataSync`'s default
+argument is used by five cells of GE's, not one.
+
+**Cells**: 308 of the span, data sync, checkpoint, view and expeditor cells
+green in the Debug tree (`ctest -R`, one process a cell). The full suite:
+not executed; it runs once on the closing inputs (Q9). **Overhead not
+measured; not measured at the close either (R7).**
+
+**Stages are offered to `dev` once, at the close**, after that one suite
+run: `rule-dev-branch.md` rule 2b offers a stage whose suite is green, and
+no stage here has one of its own.
+
+**Spike** (R6; `DEV-GATED`, Q8's cell, `v3.6.20-9-g32c173563`, one rep,
+4 minutes 30 seconds of the 10; raw under
+`~/bench-runs/wal-af-001/s1/`, outside the tree). The cell of the base
+binary (`6bcd4f139`) did not run - `cell.sh` was not executable when the
+script reached it - and was not run again: the stage's reading is the S1
+binary's own. Gate before the cell: 80,984 syncs in 6 s. A 57.0 s read of
+the 60 s mix, `checkpoint_interval_ms = 5000`, 12 runs:
+
+| | S1 binary |
+|---|---|
+| mix | 6,588 ops/s; p50 3.21 ms, p95 13.12 ms, p99 20.82 ms |
+| `w3 + w4` a commit | 1,628 us over 349,380 commits |
+| `w3_beside_data` | 20,794 commits, 94.20 s, 16.6 % of `w3 + w4` |
+| `w4_beside_data` | 22,083 commits, 79.57 s, 14.0 % of `w3 + w4` |
+| log syncs | 219,144 at 243 us; 8,224 beside a data sync at 907 us (14.0 % of the time); 217 us away from one |
+| data syncs | 1,713, 6.85 s, 4.00 ms each, 1,129 KiB each |
+| a run | 695 ms wall, 468 ms of it parked on the log, 379 steps, 16,910 pages |
+| checkpoint pages written | 241,661, of which the steps' 202,920: the publish wrote 16 % |
+| commits inside a run | 24,615 at 7,617 us of `w3 + w4` each |
+| commits outside a run | 324,765 at 1,174 us each |
+| the window inside a run | 14.6 % |
+| device | 7.45 GB written, 548,225 write requests at 1.72 ms, 16.5 in flight |
+
+Read: a commit inside a run waits 6.5 times a commit outside one on the
+log's sync, and commits inside a run are booked at 44 % of the rate
+outside (2,950 a second against 6,670), so the runs hold 33 % of the
+window's `w3 + w4` in 14.6 % of its time. The two beside rows together are
+30.6 % of `w3 + w4`. This is the figure S2 to S4 are read against; the
+binary is the pre-review one, whose `w3` test was looser by F3.

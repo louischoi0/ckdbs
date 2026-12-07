@@ -217,17 +217,24 @@ TEST_F(CheckpointCensusTest, ARunsRowCarriesTheLogsShareOverItsLength) {
 
     stats::CheckpointLog::ResetForTest();
     DirtyPages(3);
+    bool fired = false;
     slow_->on_sync = [&] {
+        if (fired) return;  // once: the run's first sync
+        fired = true;
         on_other([&](sched::CommitSpanTotals& t) {
             book(t, 30'000, 400'000);
             book(t, 0, 70'000);
         });
         spans.NoteSync(1, 0, 2'000'000, /*beside_data_sync=*/true);
         spans.NoteSync(1, 0, 5'000'000, /*beside_data_sync=*/false);
-        slow_->on_sync = nullptr;  // once
     };
     wal::Checkpointer checkpointer(*wal_, *target_, txns_, anchor_);
-    ASSERT_TRUE(checkpointer.RunGated(nullptr, kCore).ok());
+    const Status ran = checkpointer.RunGated(nullptr, kCore);
+    // Before any assertion can leave the cell: the hook holds this frame's
+    // locals, and the slot goes back as this cell found it.
+    slow_->on_sync = nullptr;
+    on_other([](sched::CommitSpanTotals& t) { t = {}; });
+    ASSERT_TRUE(ran.ok()) << ran.message();
 
     const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
     ASSERT_EQ(rows.size(), 1u);
@@ -235,7 +242,6 @@ TEST_F(CheckpointCensusTest, ARunsRowCarriesTheLogsShareOverItsLength) {
     EXPECT_EQ(rows[0].log_sync_beside_data_us, 2'000u);
     EXPECT_EQ(rows[0].commits, 2u);
     EXPECT_EQ(rows[0].commit_sync_us, 500u);
-    on_other([](sched::CommitSpanTotals& t) { t = {}; });  // the slot as this cell found it
     EXPECT_EQ(stats::CheckpointLog::Read().recorded, 1u);
 }
 

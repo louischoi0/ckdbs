@@ -1122,7 +1122,7 @@ void Checkpointer::BeginRun(std::uint32_t core_id, CheckpointRunReport& report) 
     report.start_ns = wal_.clock().Now();
     report.resumed = in_progress_;
     run_report_ = &report;
-    run_log_base_ = ReadLogShare(wal_);
+    report.log = ReadLogShare(wal_);  // the base, until `EndRun` takes it from its own reading
     CheckpointCensus::RunEdge(core_id);
 }
 
@@ -1132,17 +1132,17 @@ void Checkpointer::EndRun(std::uint32_t core_id, const Status& ran) {
     r.end_ns = wal_.clock().Now();
     r.completed = ran.ok();
     {
-        // Each total only grows; a reading torn across its words can still
-        // stand below the base by a commit, which is clamped to 0.
+        // A total only grows where its one writer holds: clamped for the
+        // cases it does not - a slot reset under the run, or two threads
+        // bound to one core's slot, whose adds can lose one another.
         const CheckpointRunReport::LogShare now = ReadLogShare(wal_);
         const auto since = [](std::uint64_t at, std::uint64_t base) {
             return at > base ? at - base : 0;
         };
-        r.log.syncs_beside_data = since(now.syncs_beside_data, run_log_base_.syncs_beside_data);
-        r.log.sync_beside_data_ns =
-            since(now.sync_beside_data_ns, run_log_base_.sync_beside_data_ns);
-        r.log.commits = since(now.commits, run_log_base_.commits);
-        r.log.commit_sync_ns = since(now.commit_sync_ns, run_log_base_.commit_sync_ns);
+        r.log.syncs_beside_data = since(now.syncs_beside_data, r.log.syncs_beside_data);
+        r.log.sync_beside_data_ns = since(now.sync_beside_data_ns, r.log.sync_beside_data_ns);
+        r.log.commits = since(now.commits, r.log.commits);
+        r.log.commit_sync_ns = since(now.commit_sync_ns, r.log.commit_sync_ns);
     }
     CheckpointCensus::Publish(core_id, r);
     CheckpointCensus::RunEdge(core_id);

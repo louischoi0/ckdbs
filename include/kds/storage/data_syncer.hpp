@@ -96,8 +96,9 @@ public:
     // joins.
     void Post(std::function<void()> job);
 
-    // **Pages the store wrote to the device** (WAL-AF-001-S1), from whichever
-    // thread wrote them: a relaxed add, read and zeroed by the next sync as
+    // **Pages the store wrote to the device** (WAL-AF-001-S1) - a writeback's,
+    // a staged batch's, a map's, a headerless page's zeros - from whichever
+    // thread wrote them: an add, read and zeroed by the next sync as
     // what it had to push (`CommitSpanLog::EndDataSync`'s bytes). A
     // statistic: a page written while a sync is in its device call is the
     // next sync's.

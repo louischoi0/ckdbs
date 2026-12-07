@@ -2841,8 +2841,12 @@ newline protocol.
   how long, and how it ended (`granted`, `deadlock`, `fault_net`,
   `cancelled`).
 - `sys.checkpoints`: one row per checkpoint run - `duration_us`, `steps`,
-  `pages_flushed`, the waits on the log and on the data file, `resumed`, and
-  `outcome` (`completed`, `failed`).
+  `pages_flushed`, the waits on the log and on the data file, `resumed`,
+  `outcome` (`completed`, `failed`), and what the instance's log did over
+  the run's length: the log syncs begun beside a data-file sync
+  (`log_syncs_beside_data`, `log_sync_beside_data_us`) and every core's
+  commits with the time they waited on a log sync (`commits`,
+  `commit_sync_us`).
 - `sys.volume_census`: what the startup count found, where the server was
   started with `volume_census_at_mount = on` (`manual/server/server.md`):
   a first row `allocated` with the data file's allocated pages, then one

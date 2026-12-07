@@ -124,7 +124,8 @@ struct CheckpointRunReport {
     // every core with their `w3_sync_wait + w4_sync`
     // (`sched::CommitSpanTotals`) - each the totals at the run's end less
     // the totals at its begin, read with no latch. Not the run's own waits:
-    // what commits paid on the log while it ran, whatever the cause.
+    // what commits paid on the log while it ran, whatever the cause. While
+    // the run is in flight the fields hold the totals at its begin.
     struct LogShare {
         std::uint64_t syncs_beside_data = 0;
         std::uint64_t sync_beside_data_ns = 0;

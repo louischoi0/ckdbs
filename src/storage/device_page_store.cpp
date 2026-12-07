@@ -507,6 +507,7 @@ Status DevicePageStore::MarkHeaderlessBeforeInsert(PageId headerless_page) {
             !s.ok()) {
             return s;
         }
+        data_sync_.NoteWritten(1);
         if (Status s = data_sync_.SyncNow(); !s.ok()) return s;
     }
     // Both map lookups run **before** the hold, because either may reach the
@@ -638,6 +639,7 @@ StatusOr<bool> DevicePageStore::StageMapsLocked() {
             RemarkStagedLocked(s);
             return s;
         }
+        data_sync_.NoteWritten(1);
     }
     return !headerless.empty();
 }
@@ -664,6 +666,7 @@ StatusOr<std::size_t> DevicePageStore::WriteStagedFreeMapsLocked() {
             RemarkStagedLocked(s);
             return s;
         }
+        data_sync_.NoteWritten(1);
         it = staged_maps_.erase(it);
         ++written;
     }

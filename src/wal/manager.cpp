@@ -403,10 +403,15 @@ void WalManager::EndCommitWait(const CommitWaitStamp& stamp) noexcept {
         // WAL-AF-001-S1: the two spans a second time where a data-file sync
         // stood beside the log sync behind them (`sched/wait_state.hpp`).
         // The sync before the covering one is the one the gate served just
-        // ahead of it; one written over costs the commit this row only.
+        // ahead of it; one written over costs the commit this row only. It
+        // is the one the commit waited out where it overlaps the span: it
+        // was called before the covering sync was (a sync's `begin_ns` is
+        // its call, ahead of its wait at the gate) and ended inside or after
+        // the span. Called after, it ran inside `w4_sync`'s gate wait.
         if (sync.beside_data) totals.sync_beside_data.Record(synced);
         CommitSpanLog::Event before;
-        if (sync.number > 0 && log.SyncNumbered(sync.number - 1, &before) && before.beside_data &&
+        if (sync_wait > 0 && sync.number > 0 && log.SyncNumbered(sync.number - 1, &before) &&
+            before.beside_data && before.begin_ns < sync.begin_ns &&
             before.end_ns > sync_wait_from) {
             totals.sync_wait_beside_data.Record(sync_wait);
         }

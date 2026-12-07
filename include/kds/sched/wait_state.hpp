@@ -280,9 +280,11 @@ struct CommitSpanTotals {
     // (WAL-AF-001-S1, `wal/commit_span_log.hpp`): of the booked commits not
     // durable at their park, `w4_sync` booked a second time where the sync
     // that covered the commit carried the flag, and `w3_sync_wait` a second
-    // time where the sync noted just before it carried the flag and ended
-    // inside or after that span - the one the commit waited out. Parts of
-    // the two spans, never added to them.
+    // time where the sync noted just before it carried the flag, was called
+    // before the covering one and ended inside or after that span - the one
+    // the commit waited out. A sync two or more before the covering one is
+    // not looked at: the row's miss. Parts of the two spans, never added to
+    // them.
     EventTotals sync_wait_beside_data;
     EventTotals sync_beside_data;
 };
