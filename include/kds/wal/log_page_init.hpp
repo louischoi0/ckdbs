@@ -13,9 +13,9 @@
 // Storage-free on purpose - a PAGE_INIT carries no page bytes, because an
 // empty formatted page is exactly what redo rebuilds.
 //
-// The envelope's `flags` byte is 0: no record names a core (BP-S3). The
-// one caller that needs the LSN anyway (the undo log's reclaim arm stamps
-// *before* the wipe) takes it from the return.
+// The envelope's `flags` byte is 0: no record names a core (BP-S3). Every
+// caller stamps the page whole with the returned LSN
+// (`PageStore::StampWholePage`), most through `storage::LogCreatedPage`.
 //
 // A null `wal` answers kNoLsn: the unlogged path every socket-free test
 // runs, matching every sibling emitter.

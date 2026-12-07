@@ -785,6 +785,20 @@ public:
         return Status::OK();
     }
 
+    // The stamp of a record that carries `page_id` whole - a `PAGE_INIT`, a
+    // page image, every page of a page-list record (WAL-AF-002-S2): redo
+    // rebuilds the page from it whatever the device holds, so it may stand
+    // for the page's creation. Unlike `StampPageLsn` it never lowers
+    // `page_lsn`. The default is that stamp alone; `DevicePageStore` also
+    // clears its frame's creation mark and answers a page not resident OK.
+    virtual Status StampWholePage(PageId page_id, std::uint64_t lsn) {
+        wal::NoteStamp(page_id, lsn);
+        auto page = Get(page_id);
+        if (!page.ok()) return page.status();
+        if (GetPageLsn(page.value().bytes()) < lsn) SetPageLsn(page.value().bytes(), lsn);
+        return Status::OK();
+    }
+
     // Makes everything written through this store durable: after an OK
     // return, the state survives the process dying by any means.
     //

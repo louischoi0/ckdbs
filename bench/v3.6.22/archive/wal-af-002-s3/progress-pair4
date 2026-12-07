@@ -1,0 +1,8 @@
+16:36:39 start: base4:/home/ukjin/bench-runs/wal-af-002/bin-base:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf close4:/home/ukjin/bench-runs/wal-af-002/bin-close:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf
+16:36:39 gate before base4
+16:38:15 cell base4 (16:38:15 lone syncer: 81283 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:39:43 cell base4 ended: rc 0 88s 
+16:39:43 gate before close4
+16:41:19 cell close4 (16:41:19 lone syncer: 78380 syncs in 6.0 s, 8.2 ms and over 1; device:)
+16:42:42 cell close4 ended: rc 0 83s 
+16:42:42 finished

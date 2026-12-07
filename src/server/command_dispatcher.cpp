@@ -19841,15 +19841,42 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     // the client gets the conflict now. Only a statement that wrote nothing
     // reaches `DispatchAsync`'s wait.
     // (`scope.txn` is non-null here: the no-manager arm returned above.)
-    if (blocking_writer_ != 0 &&
-        (result.ok() || scope.txn->trail().size() != statement_trail_mark_)) {
+    //
+    // **A spill is not a write that forbids the re-run** (BTREE-AC-001): an
+    // `INSERT`'s encode spills its long values before the placement, so a
+    // refusal a wait or a re-run would answer finds the trail moved by
+    // entries no row names. Where those are all the statement wrote, they
+    // are released and dropped first, so the four tests below read the
+    // trail the statement opened with; a release that fails keeps them, and
+    // the refusal is answered as before. Asked only where one of the four
+    // could hold, and **not in an explicit transaction holding an assertion
+    // reservation** (`[quiet-wrong]`, the pool arm's reason below): an
+    // `UPDATE` reserves before it spills, so a re-run the release admitted
+    // would reserve again; there the refusal is answered as before.
+    const bool structural_noted =
+        (may_park_ || reruns_structural_) && storage::StructuralRefusalNoted();
+    const bool pool_noted = may_park_ && storage::PoolRefusalNoted();
+    // Read only for a refused statement: an answered one asks no lookup.
+    const bool reservation_free =
+        result.ok() || scope.owned || !enforcer_->HasPending(scope.txn->id());
+    if (!result.ok() &&
+        (blocking_writer_ != 0 || lock_wait_.has_value() || structural_noted || pool_noted) &&
+        reservation_free) {
+        if (Status s = txn_->ReleaseSpillsAbove(*scope.txn, statement_trail_mark_);
+            !s.ok() && logging(LogLevel::kWarn)) {
+            log_->Warn("txn", "a refused statement's spilled values were not released before "
+                              "its re-run, so it is answered: " +
+                                  s.message());
+        }
+    }
+    const bool trail_moved = scope.txn->trail().size() != statement_trail_mark_;
+    if (blocking_writer_ != 0 && (result.ok() || trail_moved)) {
         ClearBlocker();
     }
     // **And the relation-lock wait (AO-S6e-b), on the same test**, its
     // registration dropped with it so it cannot outlive a statement that
     // will not be re-run.
-    if (lock_wait_.has_value() &&
-        (result.ok() || scope.txn->trail().size() != statement_trail_mark_)) {
+    if (lock_wait_.has_value() && (result.ok() || trail_moved)) {
         if (locks_ != nullptr) locks_->DropWake(lock_wait_->key, lock_wait_->slot);
         lock_wait_.reset();
     }
@@ -19861,9 +19888,7 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     // the note, so the refusal is answered as before. Not
     // a test on `result`'s code: the write paths hand this an
     // `InvalidArgument` verdict built from the rendered line.
-    const bool structural_rerun = (may_park_ || reruns_structural_) && !result.ok() &&
-                                  storage::StructuralRefusalNoted() &&
-                                  scope.txn->trail().size() == statement_trail_mark_;
+    const bool structural_rerun = structural_noted && !result.ok() && !trail_moved;
     if (!structural_rerun) storage::ClearStructuralRefusal();
     // **A pool refusal before the statement wrote a row is re-run** (DX-S2),
     // on the same test, by `DispatchAsync` only: a synchronous dispatcher
@@ -19875,9 +19900,7 @@ Status CommandDispatcher::EndWrite(Session& session, WriteScope& scope, const St
     // assertion's chain - leaves a reservation the trail does not show, and
     // the re-run would reserve the departure again, kept by the `COMMIT`. An
     // owned scope's abort unwinds it, so autocommit re-runs.
-    pool_refused_ = may_park_ && !result.ok() && storage::PoolRefusalNoted() &&
-                    scope.txn->trail().size() == statement_trail_mark_ &&
-                    (scope.owned || !enforcer_->HasPending(scope.txn->id()));
+    pool_refused_ = pool_noted && !result.ok() && !trail_moved && reservation_free;
     storage::ClearPoolRefusal();
     const bool rerun_due = structural_rerun || pool_refused_;
 

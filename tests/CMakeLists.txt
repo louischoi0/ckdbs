@@ -99,6 +99,7 @@ add_executable(kds_tests
     lock_release_before_sync_rig_test.cpp
     trx_id_carve_crash_rig_test.cpp
     structural_rerun_rig_test.cpp
+    btree_ac_root_growth_rerun_rig_test.cpp
     walk_slice_rig_test.cpp
     index_build_slice_rig_test.cpp
     index_online_build_rig_test.cpp
@@ -324,6 +325,7 @@ add_executable(kds_tests
     dirty_table_collector_test.cpp
     checkpoint_offreactor_write_test.cpp
     checkpoint_data_sync_test.cpp
+    checkpoint_publish_crash_test.cpp
     map_write_order_test.cpp
     memory_log_device_test.cpp
     file_log_device_test.cpp

@@ -145,15 +145,14 @@ Status BoundCabinChainWriter::Grow(storage::PageStore& store, wal::WalManager* w
     if (Status s = BoundCabinPage::Format(bytes); !s.ok()) return s;
     ++pages_;
 
-    // Deliberately unstamped, LogInsert's rule for a new tuple page: the
-    // first entry record into it stamps it. owner_oid 0, spelled rather
+    // Stamped whole at its creation (WAL-AF-002-S2). owner_oid 0, spelled rather
     // than defaulted: a Bound Cabin page is the assertion registry's, not
     // a relation's (page.md §2a leaves the class unattributed), so 0 is
     // what BoundCabinPage::Format() stamps and redo must not diverge.
-    if (auto rec = wal::LogPageInit(wal, wal::kNoTxnId, pid, PageType::kCabinBound,
-                                    /*min_key=*/0, /*owner_oid=*/0);
-        !rec.ok()) {
-        return rec.status();
+    if (Status s = storage::LogCreatedPage(wal, store, wal::kNoTxnId, pid, PageType::kCabinBound,
+                                           /*min_key=*/0, /*owner_oid=*/0);
+        !s.ok()) {
+        return s;
     }
 
     if (tail_ == kInvalidPageId) {

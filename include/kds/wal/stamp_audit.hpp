@@ -13,15 +13,14 @@
 // (`known-gaps.md`, "The frame table's structure latch (DO)").
 //
 // A thread notes each record it appends that names a page
-// (`WalManager`'s appends), and the store's `StampPageLsn` clears the notes
+// (`WalManager`'s appends), and the store's `StampPageLsn` and `StampWholePage` clear the notes
 // its stamp covers. The executor's suspend audit (`exec/step_vm.hpp`) asks
 // `AppendAwaitsStampOnThisThread` at every coroutine suspension, so a
 // suspension between the two is recorded as the audit's other findings are:
 // in debug builds, read by a test, never fatal (`sched/coro.cpp`'s rule).
 //
-// **Not every record that names a page stamps it**: `Stamps`
-// (stamp_audit.cpp) is the set noted, every kind left out with its reason.
-// Release builds note nothing and answer false.
+// Every record kind that names a page is noted, `PAGE_INIT` included since
+// WAL-AF-002-S2. Release builds note nothing and answer false.
 
 namespace kds::wal {
 

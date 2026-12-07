@@ -31,14 +31,16 @@ Status LogSpill(wal::WalManager* wal, storage::PageStore& store, const AppendedS
     // a kVarHeap page, so this is the record nobody wrote rather than an
     // applier nobody built.
     //
-    // Unstamped, for the reason the heap path gives for a new tuple page:
-    // the append below lands in exactly this page and stamps it.
+    // Stamped whole after the append below, as `LogChainInsert` stamps its
+    // growth (WAL-AF-002-S2): the value is already in the page, which a
+    // spill without a transaction does not hold here, so a `page_lsn` set
+    // now could land the value under the creation's LSN, ahead of its record.
+    wal::Lsn created_at = wal::kNoLsn;
     if (spill.created_page_id != kInvalidPageId) {
-        if (auto rec = wal::LogPageInit(wal, env_txn, spill.created_page_id,
-                                        PageType::kVarHeap, /*min_key=*/0, owner_oid);
-            !rec.ok()) {
-            return rec.status();
-        }
+        auto init = wal::LogPageInit(wal, env_txn, spill.created_page_id, PageType::kVarHeap,
+                                     /*min_key=*/0, owner_oid);
+        if (!init.ok()) return init.status();
+        created_at = init.value();
     }
 
     // ---- The link that made it reachable -----------------------------
@@ -64,7 +66,8 @@ Status LogSpill(wal::WalManager* wal, storage::PageStore& store, const AppendedS
         wal::RecordSpec{wal::RecordType::kVarHeapAppend, env_txn, spill.ptr.page_id}, vh);
     if (!rec.ok()) return rec.status();
     if (Status s = store.StampPageLsn(spill.ptr.page_id, rec.value()); !s.ok()) return s;
-    return Status::OK();
+    if (created_at == wal::kNoLsn) return Status::OK();
+    return store.StampWholePage(spill.created_page_id, created_at);
 }
 
 Status LogChainInsert(wal::WalManager* wal, storage::PageStore& store,
@@ -72,6 +75,7 @@ Status LogChainInsert(wal::WalManager* wal, storage::PageStore& store,
                       std::uint64_t hdr_trx, std::uint64_t owner_oid) {
     if (wal == nullptr) return Status::OK();
 
+    wal::Lsn created_at = wal::kNoLsn;
     if (placed.grew_chain) {
         // Read back off the landed page rather than derived from the
         // tuple's Keystone id (which is what ChainInsert sets it to
@@ -83,12 +87,14 @@ Status LogChainInsert(wal::WalManager* wal, storage::PageStore& store,
             if (!bytes.ok()) return bytes.status();
             min_key = heap::PageView(bytes.value().bytes()).min_key();
         }
-        // Unstamped: the HEAP_INSERT below lands in this page and stamps it.
-        if (auto rec = wal::LogPageInit(wal, wal::kNoTxnId, placed.page_id, PageType::kHeap,
-                                        min_key, owner_oid);
-            !rec.ok()) {
-            return rec.status();
-        }
+        // Stamped whole only after the HEAP_INSERT below (WAL-AF-002-S2):
+        // `ChainInsert` placed the row before this record, and the page is
+        // not held here, so a `page_lsn` set now would let a writeback copy
+        // land the row under the creation's LSN alone, ahead of its record.
+        auto rec = wal::LogPageInit(wal, wal::kNoTxnId, placed.page_id, PageType::kHeap, min_key,
+                                    owner_oid);
+        if (!rec.ok()) return rec.status();
+        created_at = rec.value();
         if (placed.linked_from != kInvalidPageId) {
             if (Status s =
                     storage::LogFullPageImage(wal, store, wal::kNoTxnId, placed.linked_from);
@@ -98,8 +104,15 @@ Status LogChainInsert(wal::WalManager* wal, storage::PageStore& store,
         }
     }
 
-    return LogHeapWrite(wal, store, wal::RecordType::kHeapInsert, wal::kNoTxnId, placed.page_id,
-                        placed.slot, tuple, hdr_trx, /*hdr_undo=*/0);
+    if (Status s = LogHeapWrite(wal, store, wal::RecordType::kHeapInsert, wal::kNoTxnId,
+                                placed.page_id, placed.slot, tuple, hdr_trx, /*hdr_undo=*/0);
+        !s.ok()) {
+        return s;
+    }
+    // The creation's stamp: recLSN lowered to the `PAGE_INIT`, `page_lsn`
+    // kept at the row's.
+    if (created_at == wal::kNoLsn) return Status::OK();
+    return store.StampWholePage(placed.page_id, created_at);
 }
 
 namespace {

@@ -1924,6 +1924,14 @@ Status DevicePageStore::NotAllocated(PageId page_id) const {
 }
 
 Status DevicePageStore::StampPageLsn(PageId page_id, std::uint64_t lsn) {
+    return Stamp(page_id, lsn, /*whole_page=*/false);
+}
+
+Status DevicePageStore::StampWholePage(PageId page_id, std::uint64_t lsn) {
+    return Stamp(page_id, lsn, /*whole_page=*/true);
+}
+
+Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page) {
     if (lsn == wal::kNoLsn) {
         return Status::InvalidArgument(
             "DevicePageStore: page_lsn 0 means 'never logged' and cannot be stamped");
@@ -1932,18 +1940,32 @@ Status DevicePageStore::StampPageLsn(PageId page_id, std::uint64_t lsn) {
     // **Under the structure latch** (AM-S2 step 3e): the `find` walks a
     // table another core may be growing, and a miss on a rehash would lose
     // the stamp of a resident page (`tests/frame_table_race_test.cpp`). The
-    // byte writes are memory, made safe by the caller's page latch. No
-    // caller reaches this with the latch held.
+    // byte writes are memory, made safe by the caller's page hold - or, for
+    // a whole-page stamp taken after a later stamp of the page, never made
+    // (`page_lsn` is already higher). No caller reaches this with the
+    // structure latch held.
     LatchGuard structure(structure_latch());
     auto it = frames_.find(page_id);
     if (it == frames_.end()) {
+        // A whole-page record's page gone from the table was written back
+        // before its eviction (census §4 C3): the device holds it, and its
+        // record rebuilds it at redo over a lower `page_lsn`.
+        if (whole_page) return Status::OK();
         return Status::NotFound("DevicePageStore: page " + std::to_string(page_id) +
                                 " is not resident, so its page_lsn cannot be stamped");
     }
 
     Frame& frame = it->second;
-    SetPageLsn(std::span<std::byte, kPageSize>(*frame.bytes), lsn);
+    const std::span<std::byte, kPageSize> bytes(*frame.bytes);
+    // A whole-page record never lowers `page_lsn` below a change the page
+    // holds (census §4 C2); a row record's stamp is the page's newest.
+    if (!whole_page || GetPageLsn(std::span<const std::byte, kPageSize>(bytes)) < lsn) {
+        SetPageLsn(bytes, lsn);
+    }
     frame.MarkDirty(++dirty_gens_);
+    // A whole-page record clears the creation's mark (`Frame::never_landed`
+    // says why); a row record's does not.
+    if (whole_page) frame.never_landed = false;
     // recLSN is the *oldest* LSN redo must replay to make the page whole,
     // so it is the minimum, not the first: a record logged after its page
     // is released can be stamped after a higher one (wal.md section 11-2).
@@ -2317,6 +2339,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
             const std::uint64_t lsn = GetPageLsn(std::span<const std::byte, kPageSize>(
                 scratch.data() + k * kPageSize, kPageSize));
             if (lsn > run_lsn) run_lsn = lsn;
+            page.carries_lsn = lsn != wal::kNoLsn;
         }
         // Every pin the claim took is back - by `UnpinFrame`, or uncounted
         // with the held suffix - and nothing above leaves the loop early.
@@ -2421,9 +2444,14 @@ void DevicePageStore::CleanCopiedLocked(std::span<CopiedPage> copied) {
     for (CopiedPage& page : copied) {
         Frame& frame = *page.frame;  // resident: claimed, so dirty
         frame.writing = false;
-        // The copy reached the device, a creation's bytes in it, whether or
-        // not the frame moved on since.
-        frame.never_landed = false;
+        // The copy reached the device with a creation's bytes in it -
+        // **only if it carries a `page_lsn`** (WAL-AF-002 census §4 C4):
+        // every creator formats before it logs and stamps after, and a copy
+        // is taken under a share that excludes the creator's hold, so a
+        // stamped copy holds the format. A copy of the zeroed frame taken
+        // before its creator's grant (`CreatePinned`) lands no format, and
+        // the mark stays for the publish to write the page.
+        if (page.carries_lsn) frame.never_landed = false;
         if (frame.dirty_gen != page.dirty_gen) {
             if (frame.stamped_since_copy != wal::kNoLsn) frame.rec_lsn = frame.stamped_since_copy;
             continue;
@@ -2926,10 +2954,11 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
     if (lsn == wal::kNoLsn) return Status::OK();  // a gate that logs no image
     fetch_images_logged_.Add();
     fetch_image_bytes_logged_.Add(logged.value().record_bytes);
-    // The stamp is the image's recLSN too (`StampPageLsn` keeps the
-    // minimum): a checkpoint that collects this page carries a redo start
-    // at or below the image, or redo would start past it.
-    return StampPageLsn(page_id, lsn);
+    // The stamp is the image's recLSN too (the stamp keeps the minimum): a
+    // checkpoint that collects this page carries a redo start at or below
+    // the image, or redo would start past it. A whole-page stamp: the image
+    // rebuilds the page at redo.
+    return StampWholePage(page_id, lsn);
 }
 
 bool DevicePageStore::ImagedClass(PageId page_id,

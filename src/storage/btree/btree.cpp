@@ -621,7 +621,7 @@ StatusOr<Parents> SecureParents(storage::PageStore& store, const Descent& descen
     const bool grown_over = out.count == 0
                                 ? heap::PageView(descent.leaf.bytes()).grown_over()
                                 : InternalView(out.held[out.count - 1].bytes()).grown_over();
-    if (grown_over) {
+    if (grown_over || storage::TakeForcedGrownOverForTest()) {
         Contention::Add(Tally::kRefusalBtreeSecure);
         storage::NoteStructuralRefusal();
         return Status::TxnConflict(

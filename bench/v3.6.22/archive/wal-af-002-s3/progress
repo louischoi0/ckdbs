@@ -1,0 +1,20 @@
+16:06:59 start: base1:/home/ukjin/bench-runs/wal-af-002/bin-base:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf close1:/home/ukjin/bench-runs/wal-af-002/bin-close:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf base2:/home/ukjin/bench-runs/wal-af-002/bin-base:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf close2:/home/ukjin/bench-runs/wal-af-002/bin-close:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf base3:/home/ukjin/bench-runs/wal-af-002/bin-base:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf close3:/home/ukjin/bench-runs/wal-af-002/bin-close:/home/ukjin/bench-runs/wal-af-002/conf/needed.conf
+16:06:59 gate before base1
+16:08:36 cell base1 (16:08:36 lone syncer: 78187 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:10:04 cell base1 ended: rc 0 88s 
+16:10:04 gate before close1
+16:12:46 cell close1 (16:12:46 lone syncer: 78601 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:14:07 cell close1 ended: rc 0 81s 
+16:14:07 gate before base2
+16:15:44 cell base2 (16:15:44 lone syncer: 74243 syncs in 6.0 s, 8.2 ms and over 3; device:)
+16:17:06 cell base2 ended: rc 0 82s 
+16:17:06 gate before close2
+16:20:54 cell close2 (16:20:54 lone syncer: 79094 syncs in 6.0 s, 8.2 ms and over 10; device)
+16:22:16 cell close2 ended: rc 0 81s 
+16:22:16 gate before base3
+16:23:52 cell base3 (16:23:52 lone syncer: 78378 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:25:12 cell base3 ended: rc 0 80s 
+16:25:12 gate before close3
+16:26:48 cell close3 (16:26:48 lone syncer: 78072 syncs in 6.0 s, 8.2 ms and over 0; device:)
+16:28:12 cell close3 ended: rc 0 84s 
+16:28:12 finished

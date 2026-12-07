@@ -402,7 +402,10 @@ TEST_F(ExecChainTest, ASubqueryBearingChainExecutes) {
 
 TEST(ExecSuspendAuditTest, TheExecutorReportsAPageSpanAsUnsafeToSuspendUnder) {
     // Installed before any executor suspension point exists, which is the
-    // point: the rule is checkable before anything can break it.
+    // point: the rule is checkable before anything can break it. The
+    // thread's stamp notes are cleared first: a cell run before this one in
+    // the same process may leave a record unstamped.
+    wal::ResetStampAuditForTest();
     exec::InstallSuspendAudit();
     ASSERT_NE(sched::suspend_audit(), nullptr);
 
@@ -422,6 +425,7 @@ TEST(ExecSuspendAuditTest, TheExecutorReportsALivePinAsUnsafeToSuspendUnder) {
     auto store = storage::DevicePageStore::Open(*device.value(), ::kds::storage::FrameCapacity{4096}, /*first_new_page_id=*/16);
     ASSERT_TRUE(store.ok()) << store.status().message();
 
+    wal::ResetStampAuditForTest();  // as the cell above
     exec::InstallSuspendAudit();
     ASSERT_NE(sched::suspend_audit(), nullptr);
     EXPECT_TRUE(sched::suspend_audit()().empty());
@@ -443,7 +447,8 @@ TEST(ExecSuspendAuditTest, TheExecutorReportsALivePinAsUnsafeToSuspendUnder) {
 
 // **DZ-S1's premise check** (`wal/stamp_audit.hpp`): a record appended that
 // names a page makes the suspension point unsafe until the page is stamped
-// at or past it; a PAGE_INIT, which nothing need stamp, does not.
+// at or past it - a PAGE_INIT too since WAL-AF-002-S2 (R4), cleared by its
+// creation's whole-page stamp.
 TEST(ExecSuspendAuditTest, ARecordAppendedAndNotYetStampedIsUnsafeToSuspendUnder) {
 #ifdef NDEBUG
     GTEST_SKIP() << "the premise check notes nothing in a release build";
@@ -475,8 +480,12 @@ TEST(ExecSuspendAuditTest, ARecordAppendedAndNotYetStampedIsUnsafeToSuspendUnder
     ASSERT_TRUE(store.value()->StampPageLsn(page, lsn.value()).ok());
     EXPECT_TRUE(sched::suspend_audit()().empty()) << "the stamp did not clear the append";
 
-    ASSERT_TRUE(wal.value()->Append({wal::RecordType::kPageInit, 7, page}, payload).ok());
-    EXPECT_TRUE(sched::suspend_audit()().empty()) << "a PAGE_INIT was owed a stamp";
+    auto init = wal.value()->Append({wal::RecordType::kPageInit, 7, page}, payload);
+    ASSERT_TRUE(init.ok()) << init.status().message();
+    EXPECT_NE(sched::suspend_audit()().find("stamp"), std::string_view::npos)
+        << "a PAGE_INIT awaiting its creation's stamp must make the suspension point unsafe";
+    ASSERT_TRUE(store.value()->StampWholePage(page, init.value()).ok());
+    EXPECT_TRUE(sched::suspend_audit()().empty()) << "the creation's stamp did not clear it";
 
     exec::UninstallSuspendAudit();
     wal::ResetStampAuditForTest();
