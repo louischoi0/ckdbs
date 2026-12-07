@@ -317,3 +317,82 @@ Suite not executed. The stage changes documents only (the census,
 `known-gaps.md` and this order), and no build input moved. Overhead was
 not measured; it is measured at the milestone's close.
 
+
+### S1 - 2026-12-07, landed
+
+[verified] `[quiet-wrong]` The census's C4 is real, read by a cell on
+`wf-wal-af-002` (code at `2a966a511`, Debug): a writeback copy of a
+just-created zeroed frame, then the creator's format and an unstamped
+`PAGE_INIT` inside the start's walk, then the first row's stamp above the
+begin record. The publish under `needed` leaves the page, and after a crash
+past the anchor the mount reads it as page type 0 on a fresh id and on a
+reused one (`ZeroedCopyCrashTest`, its two `InTheWalk` variants). KG-534's
+premise (4) is false by a cell now, not by reading only.
+
+[implemented] `tests/checkpoint_publish_crash_test.cpp`, the order's crash
+cells. Each runs one cadence run under `needed`, creates a page in the
+start's walk (below the begin record) or after the begin record, on a fresh
+id or on a freed id whose old bytes the device holds, then crashes after the
+anchor (the store's frames dropped, the log made durable) and mounts (the
+store reopened, `Analyze` and `Redo` from the anchor). There are 5 suites
+and 4 variants each, 20 cells:
+- `UndoPageCrashTest`: `UndoLog::Append`, a `PAGE_INIT` site that stamps;
+- `HeapChainGrowthCrashTest`: `heap::ChainInsert` with
+  `exec::LogChainInsert`, a `PAGE_INIT` site that does not stamp;
+- `SplitRecordCrashTest`: `LogBtreeSplit`, a page-list record;
+- `UnloggedPageCrashTest`: a Waystone page, which R2 keeps written;
+- `ZeroedCopyCrashTest`: C4's window.
+
+Readings (`[measured]`, `kds_tests --gtest_filter='Kg534/*'`, raw output not
+kept):
+
+| build | red cells |
+|---|---|
+| the code as is | 2 of 20: C4's two walk variants |
+| M1, `never_landed` never set (the order's named mutation) | the same 2, and the B1 cell `CheckpointDataSyncTest.APageCreatedDuringTheStartsWalkIsWrittenByThePublish` |
+| M2, the publish leaves every page | 12: every walk variant and every Waystone variant |
+| M2 and M3, with redo skipping `PAGE_INIT` and whole-page records | 20 of 20 |
+
+M1 alone cannot redden a cell whose creation is stamped below the begin
+record (the filter writes it) or replayed (R1's claim). M2 is the mutation
+that leaves the page outright, and M3 shows the after-begin cells see a lost
+creation. The undo cell also checks its page's type: on a reused id under
+M2 and M3, the UNDO_WRITE replays onto the id's old heap page, and
+`UndoLog::Read` reads the record whatever the page's class.
+
+[hypothesis] Redo's `ApplyUndoWrite` lays an undo record on a page of
+another class (a heap page, above) without refusing it. This is outside
+this order and unverified as reachable outside a lost creation.
+
+Decision, CLA's proposal, adopted under auto gate (runner run
+1796656056571): `ZeroedCopyCrashTest` is committed instantiated
+`DISABLED_Kg534`, because the stage lands on `dev` and its two red cells
+would redden the suite there. S2 enables it with C4's fix, and that is the
+only edit S2 makes to an S1 cell (R7).
+
+Review: `critics-developer` over the cells. Applied:
+- `RunFilteredRun` asserts the cells' premise: an empty snapshot (redo
+  start equal to the begin record), a walk creation's records at or below
+  the redo start, an after-begin creation's above it, and no publish before
+  `after_begin`;
+- the run's failures are fatal (`ASSERT_NO_FATAL_FAILURE`), with the anchor
+  returned through an out-parameter;
+- `KeystoneIdOfPayload` replaces a hand-written decode;
+- the `Variant` struct, an explicit default and an unused include are cut.
+
+Rejected: a shared test-support header for `MakeTuple` and `TurnUntil`. It
+would change files outside this stage; the copies are recorded here. After
+the fixes, all 20 cells were read again with the disabled ones run: 18
+green and C4's two walk cells red.
+
+Suite, `[measured]`: `ctest -LE bs-nightly -j4`, Debug, on the stage's final
+tree, under `mlock build`. 6,125 of 6,126 passed in 301 s; 4 were disabled
+(C4's) and 2 skipped. **One failed**:
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+68 vs 40, 5 of 5 when run alone. It is already filed as
+`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`
+from WAL-AF-001 with the same reading, and this stage changes no engine
+code. So the stage closes narrow on it. The run before the review's fixes
+read the same, 6,125 of 6,126 in 320 s.
+
+Overhead was not measured; it is measured at the milestone's close.

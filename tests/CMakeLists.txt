@@ -325,6 +325,7 @@ add_executable(kds_tests
     dirty_table_collector_test.cpp
     checkpoint_offreactor_write_test.cpp
     checkpoint_data_sync_test.cpp
+    checkpoint_publish_crash_test.cpp
     map_write_order_test.cpp
     memory_log_device_test.cpp
     file_log_device_test.cpp
