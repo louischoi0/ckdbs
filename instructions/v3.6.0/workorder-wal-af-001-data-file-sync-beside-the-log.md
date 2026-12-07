@@ -1,0 +1,305 @@
+# Work order WAL-AF-001 - the data file's sync beside the log: a run's backlog synced as data, its writes spread over the interval, and the file's one sync line serving a durable request first
+
+Status: **OPEN 2026-12-07** (Q0 (a), CLA's proposal, adopted on the
+operator's standing go-ahead of 2026-12-07, `go-ahead-achieving-milestone`;
+`raft-marks-2026-12-07.md` §2). Written by CLA in a Claude Code session on
+worktree `wal-af-001-data-sync-pacing` from `6da719f99` (`origin/dev`,
+`v3.6.21-4-g6da719f99`; no build input differs from `v3.6.21`), on the
+operator's words of 2026-12-07, given in Korean and rendered here: *"Work
+with code review and reasoning plus the critics-developer review only, with
+no A/B, and land it on dev; work from a base synced to dev again. Deal with
+the points that raise load and contention against PostgreSQL; make the
+backlog control an fdatasync and then add a pacing feature. Apply the
+recommended value for the interval too. Implement number 4 as well, the one
+sync line per file, optimized."* and, while the order was being written:
+*"For now give each stage a 10-minute spike test budget and proceed."*;
+*"It need not follow PostgreSQL's style: if the improvement is larger,
+consider applying a new algorithm."*; *"This milestone's first goal is a
+better C02 score. Running C02 directly in this work session is not allowed
+(use the spike budget given)."*; and *"Add the statistics below too"*, with
+the three counters of §6 quoted from CLA's earlier answer (a commit's wait
+attributed to a log sync beside a data sync; what one data sync pushed; a
+run's share). Inside this file `S0`, `R1`, `Q1` are `WAL-AF-001-S0`, `-R1`, `-Q1`.
+
+**Source**: `IMP/IMP-006-commit-wait-beside-data/proposal.md` (taken up
+by this order's S1, on the operator's word) and this session's reading of db-perf-archive's C02 cases beside PostgreSQL (§1).
+`001` names no order it follows.
+
+Tags: `[source-read]` at `6da719f99` with `path:line`; `[measured]` with
+the file; `[design]` CLA's proposal; `[assumed]` unverified; `[operator]`
+the operator's word.
+
+## 0. What WAL-AF-001 is
+
+A cadence checkpoint run writes its snapshot as fast as its polls go and
+asks for an `fsync` of the whole data file after every step. Beside
+PostgreSQL on the same cell that is ten times the data-file syncs and a
+write rate seven times as dense, and a log sync that begins beside a
+data-file sync lasts 7 to 10 times a log sync that does not (§1). This
+order's first goal is db-perf-archive's C02 score `[operator]`; C02 is not
+run in this session `[operator]`, so every reading here is a spike's on
+another cell (Q8) and the score is the next C02 run's to read. It changes
+four things in the engine, adds counters and decides one default:
+
+0. **The counters** `[operator]`: a commit's `w3`/`w4` booked a second
+   time when its sync began beside a data sync, the pages one data sync
+   pushed, and a run's share of both.
+1. **The backlog sync is a data sync** (`fdatasync`), asked for and not
+   waited on as before; nothing durable rests on it (R1).
+2. **A cadence run's page writes are spread** over a share of
+   `checkpoint_interval_ms`, behind a setting.
+3. **The data file's one sync line serves a durable request first**: a
+   request somebody waits on is never queued behind a backlog request, and
+   absorbs it.
+4. **The publish writes what its anchor needs** (Q10): a page whose
+   every unwritten change is above the run's `CHECKPOINT_BEGIN` is left to
+   the next run. This is the order's one change that is not PostgreSQL's
+   shape, taken for the larger cut (§6, Q12).
+5. **The interval's default** is decided (Q6).
+
+It is engine work verified by reading, reasoning and review, with one spike
+of at most 10 minutes a stage (`[operator]`); the close's overhead A/B is
+not executed, on the operator's word.
+
+## 1. Survey
+
+Every figure is `[measured]` from db-perf-archive
+`cases/DBC02-<id>/<rev>/raw/1/collect.json` and `engine.log` (scenario C02:
+one warehouse, 16 terminals, 8 reactors on P cores, a 600 s window), read
+in this session: `KDS-0015` r2 (`v3.6.12`, interval 5,000 ms), `KDS-0021`
+r1 (`694c0c395`, 5,000 ms), `PGS-0004` r1 (PostgreSQL 17.12, 1 GB shared
+buffers). One rep each; the method of those runs is not named in their
+files, so nothing below is a bar.
+
+| | KDS-0015 | PGS-0004 |
+|---|---|---|
+| data-file syncs in the window | 14,071, 95.4 s | 1,303, 5.1 s |
+| checkpoint pages written | 2,336,937 (19.1 GB) in 112.7 s of run wall | 1,657,121 (13.6 GB) over 540.0 s of write phase |
+| checkpoints | 120 (5 s timer) | 35 (WAL volume, about 17 s) |
+| device: bytes written | 66.7 GB | 51.0 GB |
+| device: write requests, mean time a request | 4.75 M, 3.27 ms | 4.19 M, 0.53 ms |
+| device: mean requests in flight | 26.5 | 4.3 |
+| log syncs, mean | 1,522,497, 317 µs (261 µs away from a data sync) | 1,801,801, 226 µs |
+| log syncs begun beside a data sync | 54,484 (3.6 %), 1,819 µs, 20.5 % of log-sync time | - |
+
+Where the engine differs, each `[source-read]`:
+
+1. **The backlog is bounded with `fsync`.** A step asks for a sync of the
+   data file and does not wait (`src/wal/checkpointer.cpp:669`, BI-Q13);
+   the device call is `fsync` (`src/storage/file_page_device.cpp:291`).
+   PostgreSQL bounds its backlog with `sync_file_range` every 256 kB and
+   `fsync`s each file once at the end.
+2. **A run is not paced in time.** One step a poll, a yield between
+   (`checkpointer.cpp:648-710`); `docs/spec/wal.md` §8 item 2: "not
+   SLO-throttled: no controller exists". PostgreSQL spreads its writes
+   over `checkpoint_completion_target` of the gap to the next checkpoint.
+3. **The interval.** The runs above set 5,000 ms; the default has been
+   15,000 ms since `5f77d9980` (WAL-AD-002-Q5, `[operator]`).
+4. **One file, one sync line.** Every sync of the data file is serialized
+   by `DataSyncer::sync_mu_` and covers the whole file; a synchronous
+   caller - a carve's page 0 (`src/storage/device_page_store.cpp:510`), the
+   map flush holding the map write barrier (`:702`), `PersistMaps`
+   (`:774`), `PersistPage` (`:2796`) - waits out the sync in flight, a
+   step's among them, and then its own.
+5. **The run and the log wait on each other.** A step parks until the log
+   is durable past a page's LSN (`ParkOnLog`): 8,940 parks and 67.4 s of
+   the 112.7 s of run wall in `KDS-0015`. Not changed by this order; it
+   is why a run's length is not its write rate.
+
+Two more facts the design rests on:
+
+- `[source-read]` **The publish writes every page dirty at its
+  collection** (`checkpointer.cpp:737-760`, BI-Q5 (a)), not the snapshot's
+  alone: 359,196 of `KDS-0015`'s 2,336,937 pages. Its set grows with the
+  run's length, so a run stretched by pacing writes more at its publish
+  (Q5, §6).
+- `[source-read]` **A cadence entry is refused inside half a period of the
+  last one admitted, and a tick during a run submits nothing**
+  (`include/kds/wal/checkpointer.hpp`, `CheckpointGate`,
+  `Checkpointer::SubmitRun`): a run that outlasts its period costs the
+  next tick.
+
+`[assumed]`, not verified here: on XFS an `fsync` after a buffered write
+forces the file system's log for the inode's timestamps, which an
+`fdatasync` skips; both end with a device cache flush. Which of the write
+burst, the cache flush and the journal force lengthens a log sync beside a
+data sync is not determined (GE's H1 stands "not determined as written",
+`bench/v3.6.2/results-ge-s2-two-syncs-baseline-v3.6.2-18-g3ddad5856.md`).
+
+## 2. The hypotheses `[design]`
+
+Each is read by its stage's spike (§5, R6): one rep an arm, so a reading
+and never a bar.
+
+- **H1** (S2): with the backlog sync a data sync, `data_sync`'s mean and
+  `device_sync_beside_data`'s mean fall. Refuted if both stand within 10 %.
+- **H3** (S4): with the publish narrowed, the checkpoint's pages written a
+  window and the log's bytes a commit fall. Refuted if neither falls.
+- **H2** (S3): with the writes spread, the device's mean requests in
+  flight and the share of log-sync time begun beside a data sync fall, and
+  `w3_sync_wait + w4_sync` a commit does not rise. Refuted if the share
+  does not fall or the commit wait rises by more than 10 %.
+
+## 3. Rules
+
+- **R1. Nothing durable rests on a backlog sync.** A backlog sync
+  completes no ticket and answers no waiter; every durability point - the
+  publish's parked syncs, a carve's, the maps', `SYNC`'s, shutdown's -
+  stays a ticketed `fsync` as before.
+- **R2. One device sync at a time, of either kind, and a failure of either
+  is sticky** (`data_syncer.hpp`, BI-Q2 (a), BI-Q3 (a)), unchanged.
+- **R3. A paced park holds nothing.** It is taken only where the run task
+  already yields (BI-R3), is ended by the log's stop, and a frame resumed
+  after `Abandon` returns on its generation as at every other park.
+- **R4. Pacing changes no set and no order**: the snapshot, the publish's
+  collection, the maps after the pages, the anchor after the sync are as
+  built. Only the time between two batches moves.
+- **R5. A synchronous run is never paced**: mount's, shutdown's, `SYNC`'s
+  and `RunGated`'s.
+- **R6. A spike is one stage's, at most 10 minutes of run time**
+  `[operator]`, building outside it; what does not fit is cut and the
+  stage log says what.
+- **R7. No overhead A/B at the close** `[operator]`; the close says "not
+  executed".
+
+## 4. Items (WAL-AF-001-Q), CLA's proposals
+
+Every mark but Q1's, Q9's and Q11's is CLA's proposal **adopted on the operator's
+standing go-ahead of 2026-12-07 (go-ahead-achieving-milestone)**, not the
+operator's own per-item mark.
+
+| item | question | options | CLA's proposal and reason | mark |
+|---|---|---|---|---|
+| Q0 | Whether the order opens | (a) now; (b) written only | (a): the operator's words ask for the work | **(a)**, adopted 2026-12-07 |
+| Q1 | The backlog sync's device call | - | `fdatasync` | **`fdatasync`** `[operator]` 2026-12-07 |
+| Q2 `[quiet-wrong]` | Whether a data sync may complete a durable ticket | (a) never; (b) where no capacity change is pending | (a): a ticket's holders were built against `fsync`, and `file_page_device.hpp:113` keeps `fsync` for the size and block map; (b) saves a sync at the publish for an argument about metadata this order does not make | **(a)**, adopted 2026-12-07; premise re-read at `6da719f99` (`file_page_device.hpp:113-115`, `data_syncer.cpp:146-151`) |
+| Q3 | A backlog request with no sync thread (tests, tools, mount) | (a) synced inline as a data sync; (b) dropped | (a): one shape for every caller, as `Request` (`data_syncer.hpp:44-46`), and the device traces the suites pin keep their syncs | **(a)**, adopted 2026-12-07 |
+| Q4 | The pacing's surface and default | (a) `checkpoint_spread_percent`, 0 to 90, default 50; (b) the same, default 0; (c) default 90 | (a): 0 is the run as built. 50 ends the paced part at half a period, where the gate's own spacing rule already sits, and leaves the rest for the log parks and the publish's tail; 90 puts the tail on the next tick (§1). On by default because the operator asked for the feature applied, with no measurement behind the number | **(a)**, adopted 2026-12-07 |
+| Q5 | What is paced | (a) the snapshot's steps alone; (b) the steps and the publish's batches, under one deadline: the steps over the first half of the spread, the publish over what is left of it | (b): the publish writes every page dirty at its collection (§1), about as many as the snapshot once the run is long, so pacing the steps alone moves half the bytes into an unpaced burst | **(b)**, adopted 2026-12-07 |
+| Q6 | `checkpoint_interval_ms`'s default | (a) keep 15,000; (b) 30,000; (c) 10,000 | (a): 15,000 is the operator's mark of 2026-12-05 and sits at PostgreSQL's observed 17 s on the same cell; 30,000 read +9.5 % NOPM against 5,000 at one rep with a 24.51 s mount (`bench/v3.6.12/results-wal-ad-002-s1-v3.6.12.md`, `results-wal-ad-002-s0-v3.6.12.md` §2a), and Q4 already adds half a period to the anchor's age; 10,000 has no reading | **(a)**, adopted 2026-12-07: no default moves |
+| Q7 | What "the one sync line per file, optimized" builds | (a) the data file stays one file with one line; the line gains two classes - durable (ticketed `fsync`) served first and absorbing a pending backlog request, backlog (`fdatasync`, no ticket) only when no durable request is pending; (b) a second descriptor so a backlog sync and a durable sync overlap; (c) the data file split by relation | (a): (b) overturns "one at a time" (`wal.md` §6 item 5, BI-Q2 (a)) on an argument about `errseq` this order cannot test, (c) is a format event. Under (a) a durable caller waits out at most one device call in flight, which under Q4 is a step's 64 pages | **(a)**, adopted 2026-12-07 |
+| Q8 | The spikes' method and cell | (a) `DEV-GATED`, GE's cell (`bench/v3.6.2/archive/ge/cell.sh`: eqbench scenario 5, 8 warehouses, 32 terminals) at 8 cores with `checkpoint_interval_ms = 5000` and a 60 s window, one rep an arm, the arm the binary; (b) `DEV-ASIS`; (c) C02 | (a): C02 is not run in this session `[operator]`; two gated arms of that cell fit 10 minutes; 5,000 ms puts twelve runs in a window where the default puts four, so the spike reads the checkpoint's share enlarged and says so; nothing is read across `DEV-ASIS` cells (`CLAUDE.md`) | **(a)**, adopted 2026-12-07 |
+| Q9 | The close's verification | - | review, reasoning, `critics-developer`; no A/B | **as worded** `[operator]` 2026-12-07; the suite is run once on the closing build inputs, CLA's own choice |
+| Q10 `[quiet-wrong]` | The publish's page set | (a) as built: every page dirty at the collection (BI-Q5 (a), CLA's proposal adopted on the go-ahead of 2026-10-11, not the operator's own mark); (b) a page is written iff its recLSN is 0 or below this run's `CHECKPOINT_BEGIN`, behind `checkpoint_publish` (`needed`, the default; `all` is (a)) | (b), revised from (a) on the operator's word of 2026-12-07 to consider an algorithm of a larger gain: (a) copies every page re-dirtied during the run a second time a period (359,196 of `KDS-0015`'s 2,336,937 pages, 15 %), each copy owing an image at the page's next write (`wal.md` §10), and under Q4 that set is about the snapshot's size. Soundness: §6, "S4". The cost is the next redo start, older by one run's length | **(b)**, adopted 2026-12-07; premise re-read at `6da719f99` (§6) |
+| Q11 | The counters | - | IMP-006's item 2 and this session's (2) and (3) | **built in S1** `[operator]` 2026-12-07 |
+| Q12 | An algorithm other than PostgreSQL's | (a) Q4, Q5 and Q10 (b); (b) a continuous writer that keeps the redo start within a byte target of the append point (InnoDB's adaptive flushing, SQL Server's indirect checkpoint), replacing the cadence run; (c) the data file written direct at a bounded queue depth (IO-AB-001) | (a): (b) has no burst by construction but replaces what an anchor and a `CHECKPOINT_BEGIN` are, a recovery contract change no review-only session should land; (c) is IO-AB-001's order. Q10 (b) is the part of (b)'s gain reachable inside the contract: one copy a page a period instead of two | **(a)**, adopted 2026-12-07; (b) and (c) recorded as candidates, not built |
+
+## 5. Stages
+
+| stage | what | gate |
+|---|---|---|
+| **S0** | This order: the survey, the items, the design (§6). Documents only | - |
+| **S1** | The counters (Q11): the beside-data flag on the sync ring's entry and the commit's two spans booked again under it, the pages a data sync pushed, a run's share; tests | review; the subsystem's suites; spike: the base read with the counters |
+| **S2** | `PageDevice::SyncData` (`fdatasync` on the file device), `DataSyncer`'s two classes (Q2, Q3, Q7), the run task's step asking for a backlog sync; tests | review; the subsystem's suites; spike H1 |
+| **S3** | `checkpoint_spread_percent` and the run task's paced parks (Q4, Q5); tests | review; the subsystem's suites; spike H2 |
+| **S4** | `checkpoint_publish` and the publish's filter (Q10 (b)); tests | review; the subsystem's suites and the crash rigs; spike H3 |
+| **S5** | The close: Q6 recorded, specs (`wal.md` §8, §10, §11, `sys-views.md`), the manual, `known-gaps.md`, the register, `CLAUDE.md`'s WAL row; the full suite on the closing inputs; the merge of `origin/main`; the offer to `dev` | review; suite |
+
+Five stages in one group, tagged by nobody here: `rule-dev-branch.md` rule 6, and the
+skill's stop on a tag.
+
+## 6. The design `[design]`
+
+**S1 - the counters.** `CommitSpanLog`'s sync ring keeps
+`DataSyncNear`'s answer with each event, in no wider a slot, and
+`EndCommitWait` books a commit's `w3_sync_wait` and `w4_sync` a second
+time, as `w3_beside_data` and `w4_beside_data`, when the sync that
+covered it carries the flag: rows of `sys.commit_wait_spans` after the
+existing ones. The data syncer counts the pages written to the device
+since its last sync and totals them with its syncs (`data_sync_pages`).
+A run's report gains the log-sync time begun beside a data sync and the
+commits' `w3 + w4` over its length, read as differences of the instance's
+totals. Statistics only: nothing waits and no decision reads them
+(`rules.md` §3a).
+
+**S2 - the sync line.** `PageDevice` gains `SyncData()`, "the file's data
+durable, and of its metadata only what reading the data back needs",
+defaulting to `Sync()` so every other device is unchanged;
+`FilePageDevice` overrides it with `fdatasync`. `DataSyncer` gains
+`RequestBacklog()`: it sets a flag and wakes the thread, returning
+nothing; with no thread it syncs inline as a data sync (Q3). The thread's
+loop serves a pending ticket first - an `fsync`, which covers every byte a
+backlog request asked for, so the flag is cleared before it - and a
+backlog request only when no ticket is pending, as a data sync that moves
+no ticket (R1, Q2). Both kinds go through `SyncOnce` under `sync_mu_`, are
+stamped on the span clock and counted, and both stop the instance on a
+failure (R2). `CheckpointTarget` gains `RequestBacklogSync()` (a scripted
+target's does nothing); the run task's step calls it where it called
+`RequestSync()` and dropped the ticket.
+
+**S3 - the pacing.** `CheckpointerConfig::spread_ns` (0: as built) is the
+time a cadence run's page writes are spread over; the server sets it to
+`checkpoint_interval_ms x checkpoint_spread_percent / 100`. The run task
+notes the clock after its begin record is durable. After a step that
+moved the cursor, with pages left, it parks until
+`start + (spread / 2) x pages_done / pages_total`; after a publish batch,
+with batches left, until
+`collected + (start + spread - collected) x batches_done / batches_total`,
+or not at all when the collection came after `start + spread`. A park is
+a `WaitUntil` on the clock and the log's stop, as `ParkBriefly`; time lost
+to a log park is caught up, since the schedule is of progress against the
+clock. `RunToCompletion` and `RunGated` have no park (R5).
+
+What it costs, stated and not measured: the anchor is published up to
+`spread` later; the snapshot it stands for is as much older, so the worst
+replay range stays about two periods while the publish is whole, and the
+publish's set grows with the run - which S4 answers.
+
+**S4 - the publish writes what its anchor needs** (Q10 (b),
+`[quiet-wrong]`). The publish's collection already carries each page's
+recLSN (`page_store_checkpoint_target.hpp:66-69`: "reads the page ids and
+leaves the recLSNs"). Under `checkpoint_publish = needed` the task writes
+an entry iff `rec_lsn == 0 || rec_lsn < begin_lsn_`. The argument, each
+premise `[source-read]` at `6da719f99`:
+
+1. Recovery replays every record at or above the anchor's redo start, and
+   a run's redo start is at most its `begin_lsn_`
+   (`checkpointer.cpp:320-339`, `RedoStartFrom`); the fold publishes the
+   minimum over the cores, lower still.
+2. A page's recLSN is a lower bound on the LSN of every change of it that
+   no landed copy holds (`wal.md` §8 item 2: "moves its recLSN up to the
+   lowest LSN stamped since the copy ... the image holds every change
+   stamped before the copy, and a change missing from it is stamped after
+   its own mutation"), resting on the rule that a record's change is in
+   the frame at its append or made under a page hold kept to the stamp.
+3. So a page with `rec_lsn >= begin_lsn_` loses nothing at a crash after
+   this anchor: every change the device lacks is replayed. It is left
+   dirty and the next run's snapshot takes it.
+4. What the whole publish covered and the filter keeps: a page another
+   core logged below `begin_lsn_` and dirtied after the snapshot's slice
+   passed it (`checkpointer.cpp:326-333`, CZ-S0) has `rec_lsn <
+   begin_lsn_` and is written; a page no record describes (recLSN 0: an
+   unlogged class, a Waystone directory's headerless page, a page created
+   and never logged) is written before the maps, as BI-Q12 and the map
+   write order need (`page.md` §5); a snapshot page a step did not land is
+   still below `begin_lsn_` and is written.
+5. A logged page allocated after the begin record is left unwritten with
+   its free bit on the device: `page.md` §3 calls that state ordinary
+   ("allocated but was never written"), and redo creates it from its
+   `PAGE_INIT`, which is above the redo start.
+6. The parked sync before the anchor's page still follows every write of
+   the run, a step's among them.
+
+The synchronous publish (`SuperBlockCheckpointAnchor::Publish`, mount's
+and shutdown's) is unchanged: it flushes the store whole. The cost: the
+next run's redo start is this run's begin rather than its publish, so the
+replay range and the log kept grow by one run's length - `spread` under
+S3, 7.5 s at the defaults.
+
+## 7. What WAL-AF-001 does not do
+
+- It does not change the map write order, the synchronous publish, or
+  when an anchor may be published; it does not run C02.
+- It does not replace the cadence run with a continuous writer (Q12).
+- It does not pace a synchronous run, split the data file, or open a
+  second descriptor.
+- It does not move `checkpoint_interval_ms` (Q6 (a)).
+- It runs no overhead A/B (R7).
+
+## 8. Stage log (CLA, appended as stages land)
+
+### Written and opened 2026-12-07
+
+Written on `wal-af-001-data-sync-pacing` from `6da719f99`. Q0 to Q12 as
+§4; Q8 and Q10 revised and Q11 and Q12 added the same day, on the
+operator's later words (the status header). Nothing built.
