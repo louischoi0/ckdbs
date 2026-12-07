@@ -42,6 +42,9 @@ Status McInstance::Boot(std::uint32_t cores) {
     const CurrentCoreGuard as_core_zero(0);
 
     // ---- The stream and the store: `Expeditor::Open`'s stack --------------
+    // The device's open (P1), and the mount's policy for the pool.
+    log_device_->BeginRun(options_.pool_bodies && cores > 1 ? wal::BodyPool::kOn
+                                                            : wal::BodyPool::kOff);
     wal::WalManagerConfig wal_config;
     wal_config.shared_stream = true;
     auto wal = wal::WalManager::Open(log_device_.get(), clock_, /*core_id=*/0, wal_config);

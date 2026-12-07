@@ -504,9 +504,16 @@ struct Run {
         McOptions options;
         options.cores = config.cores;
         options.checkpoint_interval_ns = config.checkpoint_interval_ns;
+        options.pool_bodies = config.pool_bodies;
         auto made = McInstance::Create(options);
         if (!made.ok()) return Fail("create: " + made.status().message());
         McInstance& in = *made.value();
+        // Read on every way out: the instance outlives each of them.
+        struct TakenAtExit {
+            McInstance& in;
+            McResult& r;
+            ~TakenAtExit() { r.bodies_taken = in.BodiesTaken(); }
+        } const taken_at_exit{in, r};
 
         for (const std::string sql :
              {std::string("CREATE TABLE kv (k int64, val varchar) BTREE"),
