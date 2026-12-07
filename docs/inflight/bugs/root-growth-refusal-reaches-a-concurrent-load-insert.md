@@ -114,3 +114,13 @@ from 1 and 2.
 retry a `Conflict`-class refusal (`harness/oltpc/src/oltpc.rs`,
 `Loader::put`). Its measured transactions do retry. That gap is the
 harness's, and it is tracked there, not here.
+
+**Owned by** BTREE-AC-001
+(`instructions/v3.6.0/workorder-btree-ac-001-a-root-growth-refusal-answered-with-no-re-run.md`,
+written 2026-12-07, not opened). Its §1 reads further at `057d9e02a`: the
+35 us above is one run's time, not the statement's, so it does not by
+itself show "no re-run"; `kds.log`'s one `[btree]` and one `[query]` line
+do, each being written once a refused run. That leaves candidate 3 out and
+narrows candidate 1 to the note being false when `StructuralRerunDue` read
+it (the trail moved before the refusal, or the note cleared across a
+park), both unverified.
