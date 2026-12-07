@@ -1883,7 +1883,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::CheckpointsView() {
     // it filters nothing. `outcome` is `completed` or `failed`; a run that took
     // up a failed run's snapshot is `resumed`, whatever its outcome, and took
     // no snapshot of its own (`dirty_at_start` 0). The waits are on the log
-    // and on the data file's sync (`stats/checkpoint_log.hpp`).
+    // and on the data file's sync (`stats/checkpoint_log.hpp`). The last four
+    // columns are the instance's log over the run's length (WAL-AF-001-S1):
+    // the log syncs begun beside a data-file sync and their time, and every
+    // core's commits with their `w3_sync_wait + w4_sync`.
     Define(view, {{"seq", kInt},
                   {"core", kInt},
                   {"started", kTimestamp},
@@ -1894,12 +1897,18 @@ StatusOr<exec::CatalogView> CommandDispatcher::CheckpointsView() {
                   {"log_wait_us", kInt},
                   {"data_wait_us", kInt},
                   {"resumed", kInt},
-                  {"outcome", kStr}});
+                  {"outcome", kStr},
+                  {"log_syncs_beside_data", kInt},
+                  {"log_sync_beside_data_us", kInt},
+                  {"commits", kInt},
+                  {"commit_sync_us", kInt}});
     for (const stats::CheckpointRecord& r : stats::CheckpointLog::Snapshot()) {
         view.rows.push_back({Int(r.seq), Int(r.core), Timestamp(r.started_us),
                              Int(r.duration_us), Int(r.steps), Int(r.pages_flushed),
                              Int(r.dirty_at_start), Int(r.log_wait_us), Int(r.data_wait_us),
-                             Bool(r.resumed), Str(r.completed ? "completed" : "failed")});
+                             Bool(r.resumed), Str(r.completed ? "completed" : "failed"),
+                             Int(r.log_syncs_beside_data), Int(r.log_sync_beside_data_us),
+                             Int(r.commits), Int(r.commit_sync_us)});
     }
     return view;
 }
@@ -2054,7 +2063,11 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
     // segment roll overlapped, and their whole waits), `releasing_syncs`
     // (device syncs that released at least one of the core's commits) and
     // `syncs_waited_1` to `syncs_waited_5_or_more` (booked commits by the
-    // device syncs that ended from their park to their durable point).
+    // device syncs that ended from their park to their durable point), then
+    // `w3_beside_data` and `w4_beside_data` (WAL-AF-001-S1): a commit's
+    // `w3_sync_wait` where the log sync it waited out began beside a
+    // data-file sync, and its `w4_sync` where the sync that covered it did -
+    // parts of those two rows.
     // Two rows more have a NULL core and no core's rows, the instance's log
     // being one: `device_write` and `device_sync`, every device write and
     // device sync of the log once, whoever waited on it. Two more beside
@@ -2072,11 +2085,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
     struct Row {
         std::uint64_t count = 0, total = 0, max = 0;
     };
-    constexpr std::size_t kRows = stats::kCommitSpanCount + 11;
-    static constexpr std::array<const char*, 11> kTail = {
-        "flush_write",     "commits",        "unattributed",   "written_before_drain",
+    constexpr std::size_t kRows = stats::kCommitSpanCount + 13;
+    static constexpr std::array<const char*, 13> kTail = {
+        "flush_write",     "commits",         "unattributed",   "written_before_drain",
         "roll_overlapped", "releasing_syncs", "syncs_waited_1", "syncs_waited_2",
-        "syncs_waited_3",  "syncs_waited_4",  "syncs_waited_5_or_more"};
+        "syncs_waited_3",  "syncs_waited_4",  "syncs_waited_5_or_more",
+        "w3_beside_data",  "w4_beside_data"};
     const auto name = [](std::size_t i) {
         return i < stats::kCommitSpanCount ? stats::kCommitSpanNames[i]
                                             : kTail[i - stats::kCommitSpanCount];
@@ -2097,6 +2111,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpansView() {
         rows[at++] = {t.roll_overlapped.get(), t.roll_overlapped_ns.get(), 0};
         rows[at++] = {t.releasing_syncs.get(), 0, 0};
         for (const sched::RelaxedU64& n : t.syncs_waited) rows[at++] = {n.get(), 0, 0};
+        rows[at++] = of(t.sync_wait_beside_data);
+        rows[at++] = of(t.sync_beside_data);
         for (std::size_t i = 0; i < kRows; ++i) {
             sum[i].count += rows[i].count;
             sum[i].total += rows[i].total;
@@ -2209,7 +2225,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpanHistogramView() {
     // `device_write`, `device_sync`, `device_sync_beside_data` and
     // `data_sync` are the instance's, under a NULL core. `bytes` (GE-S1) is
     // the log's bytes the bucket's events carried - what its writes wrote,
-    // what its syncs newly covered - and NULL on every other row.
+    // what its syncs newly covered - on `data_sync` the data file's bytes
+    // written since the sync before (WAL-AF-001-S1), and NULL on every other
+    // row. `w3_beside_data` and `w4_beside_data` are `sys.commit_wait_spans`'.
     Define(view, {{"core", kInt},
                   {"span", kStr},
                   {"bucket", kInt},
@@ -2231,13 +2249,15 @@ StatusOr<exec::CatalogView> CommandDispatcher::CommitWaitSpanHistogramView() {
             rows(Int(core), stats::kCommitSpanNames[i], c.commit_spans.spans[i]);
         }
         rows(Int(core), "flush_write", c.commit_spans.flush_write);
+        rows(Int(core), "w3_beside_data", c.commit_spans.sync_wait_beside_data);
+        rows(Int(core), "w4_beside_data", c.commit_spans.sync_beside_data);
     });
     if (wal_ != nullptr) {
         const wal::CommitSpanLog& log = wal_->stream()->spans();
         rows(Null(), "device_write", log.write_totals(), &log.write_bytes());
         rows(Null(), "device_sync", log.sync_totals(), &log.sync_bytes());
         rows(Null(), "device_sync_beside_data", log.sync_beside_data_totals());
-        rows(Null(), "data_sync", log.data_sync_totals());
+        rows(Null(), "data_sync", log.data_sync_totals(), &log.data_sync_bytes());
     }
     return view;
 }

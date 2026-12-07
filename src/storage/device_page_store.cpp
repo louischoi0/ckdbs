@@ -2373,6 +2373,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
                             : device_.WritePage(ordered[i], std::span<const std::byte, kPageSize>(
                                                                 scratch.data(), kPageSize));
         }
+        if (wrote.ok()) data_sync_.NoteWritten(run);
         if (!wrote.ok()) {
             if (log_ != nullptr && log_->enabled(LogLevel::kError)) {
                 log_->Error("pagestore", "write failed for page " +
@@ -2479,6 +2480,7 @@ void DevicePageStore::WriteStagedRuns(StagedWrite& staged) {
                               : device_.WritePage(r.first, std::span<const std::byte, kPageSize>(
                                                                r.bytes.data(), kPageSize));
         }
+        if (wrote.ok()) data_sync_.NoteWritten(pages);
         if (!wrote.ok()) {
             if (log_ != nullptr && log_->enabled(LogLevel::kError)) {
                 log_->Error("pagestore", "staged write failed for page " + std::to_string(r.first) +

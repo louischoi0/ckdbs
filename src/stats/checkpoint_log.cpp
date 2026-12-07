@@ -23,6 +23,10 @@ void CheckpointLog::Record(std::uint32_t core, const CheckpointRunReport& report
                          phase(CheckpointPhase::kLogGateRun) + phase(CheckpointPhase::kEndWait));
     row.data_wait_us = us(report.data_park_ns + phase(CheckpointPhase::kDataSync) +
                           phase(CheckpointPhase::kPublishSync));
+    row.log_syncs_beside_data = report.log.syncs_beside_data;
+    row.log_sync_beside_data_us = us(report.log.sync_beside_data_ns);
+    row.commits = report.log.commits;
+    row.commit_sync_us = us(report.log.commit_sync_ns);
     row.core = core;
     row.resumed = report.resumed;
     row.completed = report.completed;

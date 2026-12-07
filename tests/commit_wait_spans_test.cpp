@@ -289,6 +289,55 @@ TEST(CommitSpanLogTest, ALogSyncBegunBesideADataFileSyncIsTotalledApart) {
     EXPECT_EQ(log.sync_beside_data_totals().count.get(), 1u);
 }
 
+// WAL-AF-001-S1: a sync's event carries whether its device call began beside
+// a data-file sync, and its end is the end it was given.
+TEST(CommitSpanLogTest, ASyncsEventCarriesWhetherItBeganBesideADataFileSync) {
+    CommitSpanLog log;
+    log.NoteSync(10, 100, 500, /*beside_data_sync=*/true);
+    log.NoteSync(20, 600, 700, /*beside_data_sync=*/false);
+    log.NoteWrite(40, 900, 950);
+
+    CommitSpanLog::Event e;
+    ASSERT_EQ(log.FirstSyncAbove(5, 0, &e), CommitSpanLog::Find::kFound);
+    EXPECT_TRUE(e.beside_data);
+    EXPECT_EQ(e.begin_ns, 100u);
+    EXPECT_EQ(e.end_ns, 500u) << "the flag is not read as time";
+    ASSERT_EQ(log.FirstSyncAbove(10, 0, &e), CommitSpanLog::Find::kFound);
+    EXPECT_FALSE(e.beside_data);
+    EXPECT_EQ(e.end_ns, 700u);
+    ASSERT_EQ(log.FirstWriteAbove(0, 0, &e), CommitSpanLog::Find::kFound);
+    EXPECT_FALSE(e.beside_data) << "a write is never classified";
+
+    // By its number: the first is there, the third was never noted.
+    ASSERT_TRUE(log.SyncNumbered(0, &e));
+    EXPECT_EQ(e.lsn, 10u);
+    EXPECT_TRUE(e.beside_data);
+    EXPECT_FALSE(log.SyncNumbered(2, &e));
+    // And one the ring has written over is not read as another's.
+    for (std::uint64_t n = 0; n < CommitSpanLog::kEntries; ++n) log.NoteSync(100 + n, n, n + 1);
+    EXPECT_FALSE(log.SyncNumbered(0, &e));
+    ASSERT_TRUE(log.SyncNumbered(2, &e));
+    EXPECT_EQ(e.lsn, 100u);
+}
+
+// WAL-AF-001-S1: a data-file sync carries the bytes it was given, in the
+// bucket of its length.
+TEST(CommitSpanLogTest, ADataFileSyncCarriesTheBytesWrittenBeforeIt) {
+    sched::ManualClock clock{1'000'000'000};
+    CommitSpanLog log;
+    log.SetClockForTest(&clock);
+    const sched::MonoTimeNs first = log.BeginDataSync();
+    clock.Advance(3'000'000);  // bucket 11: [2048, 4096) us
+    log.EndDataSync(first, 524'288);
+    const sched::MonoTimeNs second = log.BeginDataSync();
+    clock.Advance(3'000'000);
+    log.EndDataSync(second);  // nothing written since
+    EXPECT_EQ(log.data_sync_bytes()[11].get(), 524'288u);
+    std::uint64_t all = 0;
+    for (const sched::RelaxedU64& b : log.data_sync_bytes()) all += b.get();
+    EXPECT_EQ(all, 524'288u);
+}
+
 // GE-S1: the bytes an event carried, by the bucket of its length.
 TEST(CommitSpanLogTest, AnEventsBytesAreSummedByTheBucketOfItsLength) {
     CommitSpanLog log;
@@ -689,6 +738,61 @@ TEST(CommitWaitSpansTest, AWaitWhoseEventsAreMissingIsCountedUnattributed) {
     EXPECT_EQ(SpanSumNs(), 0u);
 }
 
+// WAL-AF-001-S1: a commit's `w4_sync` is booked a second time where the sync
+// that covered it began beside a data-file sync, and its `w3_sync_wait` where
+// the sync noted just before that one did and was still running inside it.
+TEST(CommitWaitSpansTest, ACommitsSyncSpansAreBookedAgainBesideADataFileSync) {
+    Log log;
+    log.Open(/*writer=*/true);
+    CurrentCoreGuard core0(0);
+    WalManager& m = *log.owner;
+    CommitSpanLog& events = m.stream()->spans();
+    const auto wait_one = [&] {
+        auto lsn = m.Commit(7, DurabilityClass::kGroup);
+        ASSERT_TRUE(lsn.ok()) << lsn.status().message();
+        const WalManager::CommitWaitStamp stamp = m.BeginCommitWait(lsn.value());
+        ASSERT_TRUE(m.DrainOnce().ok());
+        log.Advance(50);
+        ASSERT_TRUE(m.writer()->StepManual());
+        m.EndCommitWait(stamp);
+    };
+
+    // The covering sync reaches the device while a data-file sync is in
+    // flight: its `w4_sync` is booked again, and nothing of `w3`.
+    const sched::MonoTimeNs data = events.BeginDataSync();
+    wait_one();
+    events.EndDataSync(data);
+    EXPECT_EQ(Booked().sync_beside_data.count.get(), 1u);
+    EXPECT_EQ(Booked().sync_beside_data.total_ns.get(), kSyncNs);
+    EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 0u);
+
+    // Past the window: the sync before this commit's was beside a data sync
+    // and ended before this commit's wait for a sync began, so neither row
+    // moves.
+    log.Advance(CommitSpanLog::kBesideDataSyncNs / kUs + 1);
+    wait_one();
+    EXPECT_EQ(Booked().sync_beside_data.count.get(), 1u);
+    EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 0u);
+    EXPECT_EQ(Booked().commits.get(), 2u);
+
+    // A sync beside a data sync that does not cover the record runs inside
+    // the commit's wait, and the next one covers it: `w3_sync_wait` is
+    // booked again, whole, and `w4_sync` is not.
+    auto lsn = m.Commit(7, DurabilityClass::kGroup);
+    ASSERT_TRUE(lsn.ok());
+    const WalManager::CommitWaitStamp stamp = m.BeginCommitWait(lsn.value());
+    const sched::MonoTimeNs t = events.Now();
+    events.NoteWrite(lsn.value() + 1, t, t + kUs);
+    events.NoteSync(lsn.value(), t, t + 10 * kUs, /*beside_data_sync=*/true);
+    events.NoteSync(lsn.value() + 1, t + 10 * kUs, t + 20 * kUs);
+    log.Advance(25);
+    m.EndCommitWait(stamp);
+    EXPECT_EQ(Booked().commits.get(), 3u);
+    EXPECT_EQ(Booked().sync_wait_beside_data.count.get(), 1u);
+    EXPECT_EQ(Booked().sync_wait_beside_data.total_ns.get(), 9 * kUs);
+    EXPECT_EQ(Booked().sync_beside_data.count.get(), 1u) << "the covering sync was not beside one";
+}
+
 // A commit its core drained more than `kDrainEpochs` times under has lost its
 // drain's stamp: nothing of it is booked - no span and no releasing sync -
 // while one drained exactly that many times still has it.
@@ -937,7 +1041,7 @@ TEST(CommitWaitSpansTest, AnInstanceServesTheViewsAndTheLogsFields) {
     }
     for (const char* row : {"flush_write", "commits", "unattributed", "written_before_drain",
                             "roll_overlapped", "releasing_syncs", "syncs_waited_1",
-                            "syncs_waited_5_or_more"}) {
+                            "syncs_waited_5_or_more", "w3_beside_data", "w4_beside_data"}) {
         EXPECT_EQ(SpanCell(spans, "NULL", row, "count"), 0) << row;
     }
     // The device's own rows are the instance's: every write and sync of the

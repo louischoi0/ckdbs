@@ -81,8 +81,9 @@ Status DataSyncer::SyncOnce() {
     // Stamped on the log's span clock, failed or not: the device was busy
     // with it either way (GE-S1, `wal/commit_span_log.hpp`).
     const sched::MonoTimeNs begin = spans_ != nullptr ? spans_->BeginDataSync() : 0;
+    const std::uint64_t pushed = written_pages_.exchange(0, std::memory_order_relaxed) * kPageSize;
     Status s = device_.Sync();
-    if (spans_ != nullptr) spans_->EndDataSync(begin);
+    if (spans_ != nullptr) spans_->EndDataSync(begin, pushed);
     Contention::Add(Tally::kDataSyncs);
     if (s.ok()) return s;
     Status failure = Status::IoError(

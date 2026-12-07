@@ -671,6 +671,9 @@ private:
     // `sched/checkpoint_census.hpp`), so a direct caller - mount, a test -
     // records nothing.
     CheckpointRunReport* run_report_ = nullptr;
+    // The instance's totals `BeginRun` read, which `EndRun` takes from its
+    // own reading (`CheckpointRunReport::LogShare`).
+    CheckpointRunReport::LogShare run_log_base_;
 
     // The run task's body, and what it keeps outside its frame (BI-R4).
     sched::Coro RunTask(CheckpointGate* gate, std::uint32_t core_id, std::uint64_t generation);

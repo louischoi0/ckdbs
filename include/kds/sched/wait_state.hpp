@@ -276,6 +276,15 @@ struct CommitSpanTotals {
     // say whether that sync was running at the park. A 1 also holds a commit
     // whose covering sync was noted before its park and published after.
     std::array<RelaxedU64, 5> syncs_waited{};
+    // **A commit's wait on a log sync that began beside a data-file sync**
+    // (WAL-AF-001-S1, `wal/commit_span_log.hpp`): of the booked commits not
+    // durable at their park, `w4_sync` booked a second time where the sync
+    // that covered the commit carried the flag, and `w3_sync_wait` a second
+    // time where the sync noted just before it carried the flag and ended
+    // inside or after that span - the one the commit waited out. Parts of
+    // the two spans, never added to them.
+    EventTotals sync_wait_beside_data;
+    EventTotals sync_beside_data;
 };
 
 // What a core accumulates and any core may read: a static slot per core id

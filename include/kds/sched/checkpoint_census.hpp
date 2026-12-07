@@ -118,6 +118,20 @@ struct CheckpointRunReport {
     // a row.
     std::uint64_t recycle_skips = 0;
     std::uint64_t recycle_blocked = 0;
+    // **The instance's log over the run's length** (WAL-AF-001-S1): the log
+    // syncs whose device call began beside a data-file sync and their time
+    // (`CommitSpanLog::sync_beside_data_totals`), and the commits booked on
+    // every core with their `w3_sync_wait + w4_sync`
+    // (`sched::CommitSpanTotals`) - each the totals at the run's end less
+    // the totals at its begin, read with no latch. Not the run's own waits:
+    // what commits paid on the log while it ran, whatever the cause.
+    struct LogShare {
+        std::uint64_t syncs_beside_data = 0;
+        std::uint64_t sync_beside_data_ns = 0;
+        std::uint64_t commits = 0;
+        std::uint64_t commit_sync_ns = 0;
+    };
+    LogShare log;
 
     // The run's length on the injected clock, 0 for a report never ended.
     std::uint64_t wall_ns() const noexcept { return end_ns > start_ns ? end_ns - start_ns : 0; }

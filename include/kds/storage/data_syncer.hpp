@@ -96,6 +96,15 @@ public:
     // joins.
     void Post(std::function<void()> job);
 
+    // **Pages the store wrote to the device** (WAL-AF-001-S1), from whichever
+    // thread wrote them: a relaxed add, read and zeroed by the next sync as
+    // what it had to push (`CommitSpanLog::EndDataSync`'s bytes). A
+    // statistic: a page written while a sync is in its device call is the
+    // next sync's.
+    void NoteWritten(std::uint64_t pages) noexcept {
+        written_pages_.fetch_add(pages, std::memory_order_relaxed);
+    }
+
     bool failed() const noexcept { return failed_.load(std::memory_order_acquire); }
     // The thread runs: after `Start`, until `Stop` has joined it.
     bool running() const {
@@ -140,6 +149,7 @@ private:
     std::atomic<std::uint64_t> requested_{0};
     std::atomic<std::uint64_t> completed_{0};
     std::atomic<bool> failed_{false};
+    std::atomic<std::uint64_t> written_pages_{0};  // since the last sync began
     Status failure_;  // under mu_
     std::function<void(const Status&)> on_failure_;  // under mu_
 };

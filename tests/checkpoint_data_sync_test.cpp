@@ -447,6 +447,28 @@ TEST(DataSyncerTest, EachSyncIsStampedOnTheSpanLogItWasGiven) {
     syncer.SetSpanLog(nullptr);
 }
 
+// WAL-AF-001-S1: a sync carries the pages written since the sync before it,
+// once.
+TEST(DataSyncerTest, ASyncCarriesThePagesWrittenSinceTheOneBefore) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    DataSyncer syncer(*mem.value());
+    wal::CommitSpanLog spans;
+    syncer.SetSpanLog(&spans);
+    const auto bytes = [&] {
+        std::uint64_t all = 0;
+        for (const sched::RelaxedU64& b : spans.data_sync_bytes()) all += b.get();
+        return all;
+    };
+    syncer.NoteWritten(3);
+    syncer.NoteWritten(5);
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(bytes(), 8 * kPageSize);
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(bytes(), 8 * kPageSize) << "nothing was written between the two";
+    syncer.SetSpanLog(nullptr);
+}
+
 TEST(DataSyncerTest, ATicketIsNotDoneBeforeItsSyncReturns) {
     auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
     ASSERT_TRUE(mem.ok());

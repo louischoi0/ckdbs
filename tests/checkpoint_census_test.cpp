@@ -1,8 +1,10 @@
 #include "kds/sched/checkpoint_census.hpp"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -11,6 +13,8 @@
 #include "kds/sched/clock.hpp"
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
+#include "kds/sched/wait_state.hpp"
+#include "kds/stats/commit_span.hpp"
 #include "kds/stats/checkpoint_log.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
@@ -55,8 +59,11 @@ public:
     Status Sync() override {
         clock_.Advance(sync_ns);
         ++syncs;
+        if (on_sync) on_sync();
         return inner_.Sync();
     }
+
+    std::function<void()> on_sync;  // inside a sync, so inside the run that asked for it
 
     std::uint64_t write_ns = 0;
     std::uint64_t sync_ns = 0;
@@ -183,6 +190,52 @@ TEST_F(CheckpointCensusTest, EveryRunIsOneRowOfTheCheckpointLog) {
     EXPECT_EQ(r.data_wait_us, 1'000u);
     EXPECT_EQ(r.log_wait_us, 0u);
     EXPECT_GT(r.started_us, 0) << "a wall instant, not the injected clock's";
+    EXPECT_EQ(r.log_syncs_beside_data, 0u) << "no data-file sync was stamped on this log";
+    EXPECT_EQ(r.commits, 0u);
+}
+
+// WAL-AF-001-S1: a run's row carries what the instance's log and commits paid
+// over its length - the totals at its end less the totals at its begin.
+TEST_F(CheckpointCensusTest, ARunsRowCarriesTheLogsShareOverItsLength) {
+    constexpr std::uint32_t kOther = 63;  // a core bound by this cell alone
+    const auto on_other = [&](const std::function<void(sched::CommitSpanTotals&)>& fn) {
+        std::thread t([&] {
+            sched::BindWaitContext(kOther);
+            fn(sched::WaitTotals().commit_spans);
+        });
+        t.join();
+    };
+    const auto book = [](sched::CommitSpanTotals& t, std::uint64_t wait_ns, std::uint64_t sync_ns) {
+        t.commits.add(1);
+        t.spans[static_cast<std::size_t>(stats::CommitSpan::kSyncWait)].Record(wait_ns);
+        t.spans[static_cast<std::size_t>(stats::CommitSpan::kSync)].Record(sync_ns);
+    };
+    wal::CommitSpanLog& spans = wal_->stream()->spans();
+    // Before the run: in neither total's difference.
+    on_other([&](sched::CommitSpanTotals& t) { book(t, 1'000'000, 1'000'000); });
+    spans.NoteSync(1, 0, 9'000'000, /*beside_data_sync=*/true);
+
+    stats::CheckpointLog::ResetForTest();
+    DirtyPages(3);
+    slow_->on_sync = [&] {
+        on_other([&](sched::CommitSpanTotals& t) {
+            book(t, 30'000, 400'000);
+            book(t, 0, 70'000);
+        });
+        spans.NoteSync(1, 0, 2'000'000, /*beside_data_sync=*/true);
+        spans.NoteSync(1, 0, 5'000'000, /*beside_data_sync=*/false);
+        slow_->on_sync = nullptr;  // once
+    };
+    wal::Checkpointer checkpointer(*wal_, *target_, txns_, anchor_);
+    ASSERT_TRUE(checkpointer.RunGated(nullptr, kCore).ok());
+
+    const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
+    ASSERT_EQ(rows.size(), 1u);
+    EXPECT_EQ(rows[0].log_syncs_beside_data, 1u);
+    EXPECT_EQ(rows[0].log_sync_beside_data_us, 2'000u);
+    EXPECT_EQ(rows[0].commits, 2u);
+    EXPECT_EQ(rows[0].commit_sync_us, 500u);
+    on_other([](sched::CommitSpanTotals& t) { t = {}; });  // the slot as this cell found it
     EXPECT_EQ(stats::CheckpointLog::Read().recorded, 1u);
 }
 

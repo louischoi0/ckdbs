@@ -35,6 +35,14 @@ struct CheckpointRecord {
     // column; a task run's publish parks are in `log_wait_us`.
     std::uint64_t log_wait_us = 0;
     std::uint64_t data_wait_us = 0;
+    // The instance's log over the run's length (WAL-AF-001-S1,
+    // `CheckpointRunReport::LogShare`): the log syncs begun beside a
+    // data-file sync and their time, and every core's commits with their
+    // `w3_sync_wait + w4_sync`.
+    std::uint64_t log_syncs_beside_data = 0;
+    std::uint64_t log_sync_beside_data_us = 0;
+    std::uint64_t commits = 0;
+    std::uint64_t commit_sync_us = 0;
     std::uint32_t core = 0;
     bool resumed = false;    // a failed run's snapshot, taken up again
     bool completed = false;  // `false`: the run failed, its snapshot left for the next

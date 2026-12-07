@@ -387,16 +387,29 @@ void WalManager::EndCommitWait(const CommitWaitStamp& stamp) noexcept {
     sched::MonoTimeNs at = parked;
     const auto book = [&](stats::CommitSpan span, sched::MonoTimeNs until) {
         const sched::MonoTimeNs cut = std::clamp(until, at, resumed);
-        totals.spans[static_cast<std::size_t>(span)].Record(cut - at);
+        const sched::MonoTimeNs length = cut - at;
+        totals.spans[static_cast<std::size_t>(span)].Record(length);
         at = cut;
+        return length;
     };
     book(stats::CommitSpan::kDrain, drained);
     book(stats::CommitSpan::kFlush, write.end_ns);
-    book(stats::CommitSpan::kSyncWait, sync.begin_ns);
-    book(stats::CommitSpan::kSync, sync.end_ns);
+    const sched::MonoTimeNs sync_wait_from = at;
+    const sched::MonoTimeNs sync_wait = book(stats::CommitSpan::kSyncWait, sync.begin_ns);
+    const sched::MonoTimeNs synced = book(stats::CommitSpan::kSync, sync.end_ns);
     book(stats::CommitSpan::kResume, resumed);
     totals.commits.add(1);
     if (!stamp.durable) {
+        // WAL-AF-001-S1: the two spans a second time where a data-file sync
+        // stood beside the log sync behind them (`sched/wait_state.hpp`).
+        // The sync before the covering one is the one the gate served just
+        // ahead of it; one written over costs the commit this row only.
+        if (sync.beside_data) totals.sync_beside_data.Record(synced);
+        CommitSpanLog::Event before;
+        if (sync.number > 0 && log.SyncNumbered(sync.number - 1, &before) && before.beside_data &&
+            before.end_ns > sync_wait_from) {
+            totals.sync_wait_beside_data.Record(sync_wait);
+        }
         // The syncs noted from the park's count through the covering one. A
         // covering sync numbered below that count ended before the park.
         const std::uint64_t ended =

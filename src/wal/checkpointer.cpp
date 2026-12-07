@@ -7,7 +7,9 @@
 #include <utility>
 
 #include "kds/base/contention.hpp"
+#include "kds/sched/wait_state.hpp"
 #include "kds/stats/checkpoint_log.hpp"
+#include "kds/stats/commit_span.hpp"
 #include "kds/wal/analysis.hpp"
 
 namespace kds::wal {
@@ -1091,10 +1093,36 @@ void Checkpointer::LogSkip(std::uint32_t core_id) const {
     }
 }
 
+namespace {
+
+// The instance's log-sync and commit totals now (WAL-AF-001-S1): every word a
+// relaxed load of another thread's counter, so a moment's view.
+CheckpointRunReport::LogShare ReadLogShare(const WalManager& wal) noexcept {
+    CheckpointRunReport::LogShare now;
+    if (const WalStream* stream = wal.stream()) {
+        const sched::EventTotals& beside = stream->spans().sync_beside_data_totals();
+        now.syncs_beside_data = beside.count.get();
+        now.sync_beside_data_ns = beside.total_ns.get();
+    }
+    for (std::uint32_t core = 0; core < sched::kWaitCores; ++core) {
+        const sched::CoreWaitTotals* c = sched::WaitContextOfCore(core);
+        if (c == nullptr) continue;
+        const sched::CommitSpanTotals& t = c->commit_spans;
+        now.commits += t.commits.get();
+        now.commit_sync_ns +=
+            t.spans[static_cast<std::size_t>(stats::CommitSpan::kSyncWait)].total_ns.get() +
+            t.spans[static_cast<std::size_t>(stats::CommitSpan::kSync)].total_ns.get();
+    }
+    return now;
+}
+
+}  // namespace
+
 void Checkpointer::BeginRun(std::uint32_t core_id, CheckpointRunReport& report) {
     report.start_ns = wal_.clock().Now();
     report.resumed = in_progress_;
     run_report_ = &report;
+    run_log_base_ = ReadLogShare(wal_);
     CheckpointCensus::RunEdge(core_id);
 }
 
@@ -1103,6 +1131,19 @@ void Checkpointer::EndRun(std::uint32_t core_id, const Status& ran) {
     run_report_ = nullptr;
     r.end_ns = wal_.clock().Now();
     r.completed = ran.ok();
+    {
+        // Each total only grows; a reading torn across its words can still
+        // stand below the base by a commit, which is clamped to 0.
+        const CheckpointRunReport::LogShare now = ReadLogShare(wal_);
+        const auto since = [](std::uint64_t at, std::uint64_t base) {
+            return at > base ? at - base : 0;
+        };
+        r.log.syncs_beside_data = since(now.syncs_beside_data, run_log_base_.syncs_beside_data);
+        r.log.sync_beside_data_ns =
+            since(now.sync_beside_data_ns, run_log_base_.sync_beside_data_ns);
+        r.log.commits = since(now.commits, run_log_base_.commits);
+        r.log.commit_sync_ns = since(now.commit_sync_ns, run_log_base_.commit_sync_ns);
+    }
     CheckpointCensus::Publish(core_id, r);
     CheckpointCensus::RunEdge(core_id);
     // `sys.checkpoints`' row (BO-S7): the report handed over, nothing else
@@ -1137,7 +1178,12 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " gate_parks=" + std::to_string(r.gate_parks) +
                        " end_parks=" + std::to_string(r.end_parks) +
                        " log_park_us=" + std::to_string(r.log_park_ns / 1000) +
-                       " data_park_us=" + std::to_string(r.data_park_ns / 1000);
+                       " data_park_us=" + std::to_string(r.data_park_ns / 1000) +
+                       " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
+                       " log_sync_beside_data_us=" +
+                       std::to_string(r.log.sync_beside_data_ns / 1000) +
+                       " commits=" + std::to_string(r.log.commits) +
+                       " commit_sync_us=" + std::to_string(r.log.commit_sync_ns / 1000);
     // CZ-S3's sites (§8.7 of the CZ order), then the assertion visit and the
     // recycle.
     for (std::size_t i = 0; i < r.latch_sites.size(); ++i) {
