@@ -1,0 +1,154 @@
+{
+  "engine": "kds",
+  "warehouses": 2,
+  "terminals": 4,
+  "delivery_workers": 2,
+  "rampup_s": 5,
+  "measure_s": 30,
+  "seed": 1,
+  "window": {
+    "start_unix_ns": 1796189110215216444,
+    "end_unix_ns": 1796189140214905567
+  },
+  "throughput": {
+    "nopm": 9970.0,
+    "tpm": 22034.0
+  },
+  "tx": {
+    "delivery": {
+      "commits": 466,
+      "p50_ms": 28.707,
+      "p90_ms": 93.744,
+      "p95_ms": 196.46,
+      "p99_ms": 1753.031,
+      "p999_ms": 11501.987,
+      "max_ms": 11501.987,
+      "mean_ms": 164.10752789699572,
+      "rt90_limit_ms": 80000.0,
+      "rt90_ok": true
+    },
+    "new_order": {
+      "commits": 4985,
+      "p50_ms": 3.144,
+      "p90_ms": 16.122,
+      "p95_ms": 22.533,
+      "p99_ms": 80.761,
+      "p999_ms": 953.271,
+      "max_ms": 10897.18,
+      "mean_ms": 16.92613861584754,
+      "rt90_limit_ms": 5000.0,
+      "rt90_ok": true
+    },
+    "order_status": {
+      "commits": 475,
+      "p50_ms": 0.852,
+      "p90_ms": 2.329,
+      "p95_ms": 13.41,
+      "p99_ms": 54.259,
+      "p999_ms": 892.452,
+      "max_ms": 892.452,
+      "mean_ms": 5.2404442105263165,
+      "rt90_limit_ms": 5000.0,
+      "rt90_ok": true
+    },
+    "payment": {
+      "commits": 4638,
+      "p50_ms": 0.718,
+      "p90_ms": 2.832,
+      "p95_ms": 13.692,
+      "p99_ms": 41.909,
+      "p999_ms": 659.437,
+      "max_ms": 10893.224,
+      "mean_ms": 6.628521992238034,
+      "rt90_limit_ms": 5000.0,
+      "rt90_ok": true
+    },
+    "stock_level": {
+      "commits": 453,
+      "p50_ms": 0.666,
+      "p90_ms": 1.767,
+      "p95_ms": 13.587,
+      "p99_ms": 35.753,
+      "p999_ms": 303.637,
+      "max_ms": 303.637,
+      "mean_ms": 2.6982935982339953,
+      "rt90_limit_ms": 20000.0,
+      "rt90_ok": true
+    }
+  },
+  "aborts": {
+    "deadlock": 0,
+    "lock_timeout": 0,
+    "other": 0,
+    "serialization": 0
+  },
+  "intended_rollback": 63,
+  "failed": 0,
+  "inputs": {
+    "new_orders": 4986,
+    "rollbacks": 63,
+    "order_lines": 50170,
+    "remote_lines": 472,
+    "payments": 4640,
+    "remote_payments": 693,
+    "payments_by_name": 2803,
+    "order_status": 475,
+    "order_status_by_name": 296,
+    "deliveries_run": 466,
+    "districts_skipped": 0
+  },
+  "series": {
+    "tps_1s": [
+      371,
+      539,
+      144,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      340,
+      1059,
+      319,
+      1260,
+      948,
+      152,
+      210,
+      338,
+      174,
+      1328,
+      1206,
+      615,
+      1207,
+      702,
+      5,
+      42,
+      57
+    ]
+  },
+  "client_cpu_us_per_tx": 43.1544885177453,
+  "client_decode_us_per_tx": 1.5343122447127167,
+  "templates": {
+    "mode": "only",
+    "covered": [
+      "new_order",
+      "payment",
+      "order_status",
+      "delivery",
+      "stock_level"
+    ],
+    "registered": 104,
+    "counts": {
+      "calls": 14767,
+      "pre_reads": 70780,
+      "explicit_fallback": 468,
+      "delivery_lost_race": 17
+    }
+  },
+  "last_error": null
+}
