@@ -1901,14 +1901,15 @@ StatusOr<exec::CatalogView> CommandDispatcher::CheckpointsView() {
                   {"log_syncs_beside_data", kInt},
                   {"log_sync_beside_data_us", kInt},
                   {"commits", kInt},
-                  {"commit_sync_us", kInt}});
+                  {"commit_sync_us", kInt},
+                  {"pace_wait_us", kInt}});
     for (const stats::CheckpointRecord& r : stats::CheckpointLog::Snapshot()) {
         view.rows.push_back({Int(r.seq), Int(r.core), Timestamp(r.started_us),
                              Int(r.duration_us), Int(r.steps), Int(r.pages_flushed),
                              Int(r.dirty_at_start), Int(r.log_wait_us), Int(r.data_wait_us),
                              Bool(r.resumed), Str(r.completed ? "completed" : "failed"),
                              Int(r.log_syncs_beside_data), Int(r.log_sync_beside_data_us),
-                             Int(r.commits), Int(r.commit_sync_us)});
+                             Int(r.commits), Int(r.commit_sync_us), Int(r.pace_wait_us)});
     }
     return view;
 }

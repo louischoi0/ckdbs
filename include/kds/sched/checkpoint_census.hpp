@@ -92,6 +92,10 @@ struct CheckpointRunReport {
     // other work meanwhile - on the log and on the data file's sync.
     std::uint64_t log_park_ns = 0;
     std::uint64_t data_park_ns = 0;
+    // WAL-AF-001-S3: the parks a spread run took for its pace, and their
+    // wall time. A part of the run's length that waited on nothing.
+    std::uint64_t pace_parks = 0;
+    std::uint64_t pace_park_ns = 0;
     // DZ-S2: wall time parked while another thread wrote a batch, and the
     // map halves' busy answers at the map write barrier (DZ-Q6 (a)).
     std::uint64_t write_park_ns = 0;

@@ -214,6 +214,18 @@ public:
         // durable rests on either: the publish's `fsync` is what an anchor
         // waits for.
         storage::BacklogSync checkpoint_backlog = storage::BacklogSync::kDataSync;
+        // **`checkpoint_spread_percent`** (WAL-AF-001-S3, Q4 and Q5): the
+        // share of `checkpoint_interval_ms` a cadence run spreads its page
+        // writes over, 0 to `kMaxCheckpointSpreadPercent`; 0 writes them as
+        // fast as the log admits, as before the setting. The run's steps
+        // take the first half of the spread and its publish the rest
+        // (`wal::CheckpointerConfig::spread_ns`). What it costs: an anchor
+        // published that much later, so that much more log kept and replayed.
+        std::uint32_t checkpoint_spread_percent = 50;
+        static constexpr std::uint32_t kMaxCheckpointSpreadPercent = 90;
+        sched::MonoTimeNs CheckpointSpreadNs() const noexcept {
+            return checkpoint_interval_ns / 100 * checkpoint_spread_percent;
+        }
 
         // The server's default durability class (wal.md section 1): every
         // session starts at it (`ClientSetup::durability`), and KWP/1's

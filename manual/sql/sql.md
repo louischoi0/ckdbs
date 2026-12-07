@@ -2846,7 +2846,8 @@ newline protocol.
   the run's length: the log syncs begun beside a data-file sync
   (`log_syncs_beside_data`, `log_sync_beside_data_us`) and every core's
   commits with the time they waited on a log sync (`commits`,
-  `commit_sync_us`).
+  `commit_sync_us`), then the time the run parked to spread its writes
+  (`pace_wait_us`).
 - `sys.volume_census`: what the startup count found, where the server was
   started with `volume_census_at_mount = on` (`manual/server/server.md`):
   a first row `allocated` with the data file's allocated pages, then one

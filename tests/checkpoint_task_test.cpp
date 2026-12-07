@@ -13,6 +13,7 @@
 #include "kds/sched/coro.hpp"
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
+#include "kds/stats/checkpoint_log.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
@@ -69,6 +70,35 @@ private:
     bool released_ = false;
 };
 
+// A target whose pages stay dirty when written, so the publish's collection
+// holds every one of them again, and that counts the backlog syncs asked of
+// it (WAL-AF-001-S3).
+class StickyTarget final : public ScriptedTarget {
+public:
+    Status FlushPages(std::span<const PageId>) override {
+        ++flushes_;
+        return Status::OK();
+    }
+    // Reports what it wrote, as a store does: a scripted target's default
+    // answers 0, and a run asks for a backlog sync only behind a write.
+    StatusOr<std::size_t> WritePages(std::span<const PageId> page_ids, Lsn* /*defer*/) override {
+        ++flushes_;
+        return page_ids.size();
+    }
+    void RequestBacklogSync() override { ++backlogs_; }
+    std::vector<PageId> DirtyPages() override {
+        std::vector<PageId> ids;
+        for (const CheckpointDirtyPage& page : DirtyTable()) ids.push_back(page.page_id);
+        return ids;
+    }
+    std::uint64_t flushes() const noexcept { return flushes_; }
+    std::uint64_t backlogs() const noexcept { return backlogs_; }
+
+private:
+    std::uint64_t flushes_ = 0;
+    std::uint64_t backlogs_ = 0;
+};
+
 // `n` dirty pages, each with a recLSN of `rec_lsn`.
 std::vector<CheckpointDirtyPage> Pages(int n, Lsn rec_lsn) {
     std::vector<CheckpointDirtyPage> out;
@@ -91,6 +121,21 @@ protected:
                                        std::size_t pages_per_step = 2) {
         return std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
                                               CheckpointerConfig{.pages_per_step = pages_per_step});
+    }
+
+    // A run of two pages a step spread over `spread_ns` (WAL-AF-001-S3).
+    std::unique_ptr<Checkpointer> MakePaced(CheckpointTarget& target,
+                                            InMemoryCheckpointAnchor& anchor,
+                                            std::uint64_t spread_ns) {
+        return std::make_unique<Checkpointer>(
+            *wal_, target, txns_, anchor,
+            CheckpointerConfig{.pages_per_step = 2, .spread_ns = spread_ns});
+    }
+
+    // Far more turns than one step needs, on a clock that stands still: what
+    // the run can do without the clock moving, it has done.
+    void Settle(Checkpointer& c) {
+        for (int turn = 0; turn < 64 && c.run_in_flight(); ++turn) scheduler_.RunOnce();
     }
 
     // Turns the reactor until the run task is gone, returning the turns.
@@ -123,6 +168,138 @@ TEST_F(CheckpointTaskTest, TheCallbackReturnsWithoutRunningAStep) {
     EXPECT_TRUE(c->run_in_flight());
     EXPECT_EQ(c->stats().started, 0u) << "the submit ran the checkpoint's Start inline";
     EXPECT_EQ(target.batches(), 0u) << "the submit ran a step inline";
+}
+
+// WAL-AF-001-S3: a spread run holds its steps to a line over the first half
+// of the spread - here five steps over 500 us, one each 100 us.
+TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
+    ScriptedTarget target;
+    target.SetDirty(Pages(10, 1));  // five steps of two
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    for (std::uint64_t step = 1; step <= 5; ++step) {
+        Settle(*c);
+        ASSERT_EQ(target.batches(), step) << "a step ran ahead of its line, or not at all";
+        if (step == 5) break;
+        ASSERT_TRUE(c->run_in_flight());
+        clock_.Advance(99'999);
+        Settle(*c);
+        ASSERT_EQ(target.batches(), step) << "the park ended short of its line";
+        clock_.Advance(1);
+    }
+    // Nothing is left to hold back after the last step: the run ends with
+    // the clock where the fourth park left it.
+    EXPECT_FALSE(c->run_in_flight());
+    EXPECT_EQ(anchor.publishes(), 1u);
+    const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows.back().pace_wait_us, 400u);
+}
+
+// The line is of progress against the clock, never a gap between two steps:
+// a run that fell behind it parks no more until it is ahead again.
+TEST_F(CheckpointTaskTest, APacedRunBehindItsLineTakesNoPark) {
+    ScriptedTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Settle(*c);
+    ASSERT_EQ(target.batches(), 1u);
+    clock_.Advance(10'000'000);  // ten spreads late
+    Settle(*c);
+    EXPECT_FALSE(c->run_in_flight()) << "a late run parked for its pace";
+    EXPECT_EQ(target.batches(), 5u);
+    EXPECT_EQ(anchor.publishes(), 1u);
+}
+
+// R5: a synchronous run - mount's, shutdown's - reads no spread.
+TEST_F(CheckpointTaskTest, ASynchronousRunTakesNoPace) {
+    ScriptedTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
+    EXPECT_EQ(target.batches(), 5u);
+    EXPECT_EQ(anchor.publishes(), 1u);
+    const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
+    ASSERT_FALSE(rows.empty());
+    EXPECT_EQ(rows.back().pace_wait_us, 0u);
+}
+
+// The publish's batches take the rest of the line: from its collection to
+// the spread's end. Five steps leave the clock at 400 us of a 1,000 us
+// spread, so five batches have 600 us: one each 120 us. A paced batch asks
+// for a backlog sync, the last for none - the publish's own sync follows it.
+TEST_F(CheckpointTaskTest, APacedPublishHoldsItsBatchesToTheRestOfTheLine) {
+    StickyTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    for (std::uint64_t step = 1; step <= 4; ++step) {
+        Settle(*c);
+        ASSERT_EQ(target.flushes(), step);
+        clock_.Advance(100'000);
+    }
+    const std::uint64_t asked_by_steps = 5;
+    for (std::uint64_t batch = 1; batch <= 5; ++batch) {
+        Settle(*c);
+        ASSERT_EQ(target.flushes(), 5 + batch) << "a publish batch ran ahead of its line";
+        if (batch == 5) break;
+        ASSERT_TRUE(c->run_in_flight());
+        EXPECT_EQ(target.backlogs(), asked_by_steps + batch);
+        clock_.Advance(119'999);
+        Settle(*c);
+        ASSERT_EQ(target.flushes(), 5 + batch) << "the park ended short of its line";
+        clock_.Advance(1);
+    }
+    EXPECT_FALSE(c->run_in_flight());
+    EXPECT_EQ(anchor.publishes(), 1u);
+    EXPECT_EQ(target.backlogs(), asked_by_steps + 4) << "the last batch asked for a backlog sync";
+}
+
+// A run whose steps ran past the spread publishes with no park.
+TEST_F(CheckpointTaskTest, APublishPastTheSpreadTakesNoPark) {
+    StickyTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Settle(*c);
+    ASSERT_EQ(target.flushes(), 1u);
+    clock_.Advance(1'000'000);  // the whole spread, inside the steps
+    Settle(*c);
+    EXPECT_FALSE(c->run_in_flight());
+    EXPECT_EQ(target.flushes(), 10u);
+    EXPECT_EQ(anchor.publishes(), 1u);
+}
+
+// R3: a paced park holds nothing, and shutdown's abandon leaves it behind -
+// the synchronous run after it starts fresh and goes straight through.
+TEST_F(CheckpointTaskTest, AnAbandonedPacedParkHoldsNothing) {
+    ScriptedTarget target;
+    target.SetDirty(Pages(10, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = MakePaced(target, anchor, 1'000'000);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Settle(*c);
+    ASSERT_EQ(target.batches(), 1u);
+    ASSERT_TRUE(c->run_in_flight());
+    c->Abandon();
+    ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
+    EXPECT_EQ(anchor.publishes(), 1u);
+    // The parked frame, polled once its deadline passes, ends nothing.
+    clock_.Advance(1'000'000);
+    for (int turn = 0; turn < 8; ++turn) scheduler_.RunOnce();
+    EXPECT_EQ(anchor.publishes(), 1u);
 }
 
 TEST_F(CheckpointTaskTest, ARunOfNStepsSpansAtLeastNIterations) {

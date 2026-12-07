@@ -27,6 +27,7 @@ void CheckpointLog::Record(std::uint32_t core, const CheckpointRunReport& report
     row.log_sync_beside_data_us = us(report.log.sync_beside_data_ns);
     row.commits = report.log.commits;
     row.commit_sync_us = us(report.log.commit_sync_ns);
+    row.pace_wait_us = us(report.pace_park_ns);
     row.core = core;
     row.resumed = report.resumed;
     row.completed = report.completed;

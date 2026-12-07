@@ -499,6 +499,15 @@ struct CheckpointerConfig {
     // SLO-feedback controller would replace it; none exists, so this is a
     // fixed batch size, deliberately a parameter and not a constant.
     std::size_t pages_per_step = 64;
+    // **The time a cadence run's page writes are spread over**
+    // (WAL-AF-001-S3); 0, the default, parks for no pace. The run task holds
+    // its steps to a line from its durable begin record to half of this and
+    // its publish's batches to the rest, so the data file's writes arrive
+    // beside the log's syncs a batch at a time rather than as one burst.
+    // The server sets `checkpoint_interval_ms x checkpoint_spread_percent /
+    // 100`. No synchronous run reads it: mount's, shutdown's and a test's
+    // `RunGated` go straight through.
+    std::uint64_t spread_ns = 0;
     // The wall clock `CHECKPOINT_END` carries (ED-S1), in Unix
     // microseconds; null reads `std::chrono::system_clock`. A harness on a
     // virtual clock sets its own, so a seeded run writes the same bytes.
@@ -719,7 +728,12 @@ private:
     // Writes `pages` for the publish, deferring on the log and parking as a
     // step does (BI-Q5 (a)).
     sched::Coro WriteForPublish(std::span<const PageId> pages, std::uint32_t core_id,
-                                std::uint64_t generation);
+                                std::uint64_t generation, std::size_t* wrote_out = nullptr);
+    // **One park for the pace** (WAL-AF-001-S3): until the clock reads
+    // `until` or the log stops, booked `idle.background` - the run is giving
+    // way, not waiting on a device. A deadline in the predicate, no timer,
+    // as `ParkBriefly`: an idle reactor reads it within its idle block.
+    sched::Coro ParkPaced(sched::MonoTimeNs until, std::uint64_t generation);
     // Advances `collection` to whole, one slice a poll with a yield between
     // (DZ-S1), a start's slices timed as its phase. Cancelled when the run
     // was abandoned meanwhile (`generation`).

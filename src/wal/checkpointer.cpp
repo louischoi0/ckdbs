@@ -203,6 +203,12 @@ Status Checkpointer::LogAssertionSnapshots() {
 
 namespace {
 
+// `span x done / total` with no overflow at any interval the file admits:
+// where a paced run's line stands after `done` of `total` (WAL-AF-001-S3).
+std::uint64_t PacedShare(std::uint64_t span, std::size_t done, std::size_t total) {
+    return static_cast<std::uint64_t>(static_cast<unsigned __int128>(span) * done / total);
+}
+
 // `CheckpointTarget::CollectDirty`'s default: the whole table at once.
 class WholeCollection final : public DirtyCollection {
 public:
@@ -636,6 +642,15 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         co_return FinishTask(core_id, generation, s);
     }
     if (generation != task_generation_) co_return Status::OK();
+    // **The page writes against the clock** (WAL-AF-001-S3). With a spread
+    // set, the steps are held to a line from here to half the spread and the
+    // publish's batches to the rest: after each, a park until the clock
+    // reads the share of the span its progress stands for. The line is of
+    // progress, never a gap between two writes, so a step or a log park that
+    // ran long is caught up by the parks after it being shorter or none. A
+    // resumed run paces what it has left.
+    const sched::MonoTimeNs paced_from = wal_.clock().Now();
+    const std::size_t paced_first = next_page_;
     // **Every wait is a park** (BI-R2). A step that needs the log further
     // hands back the LSN instead of waiting (BI-Q4 (a)); the task asks the
     // writer for the sync and parks, counted into the writer's kick
@@ -697,6 +712,15 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         stats_.pages_flushed += batch;
         task_report_.pages += batch;
         parks = 0;
+        if (config_.spread_ns != 0 && next_page_ < pending_pages_.size()) {
+            const sched::MonoTimeNs due =
+                paced_from + PacedShare(config_.spread_ns / 2, next_page_ - paced_first,
+                                        pending_pages_.size() - paced_first);
+            if (Status s = co_await ParkPaced(due, generation); !s.ok()) {
+                co_return FinishTask(core_id, generation, s);
+            }
+            if (generation != task_generation_) co_return Status::OK();
+        }
         co_await sched::Yield{};
         if (generation != task_generation_) co_return Status::OK();
     }
@@ -755,14 +779,31 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     const std::vector<CheckpointDirtyPage>& dirty = collection->Table();
     std::vector<PageId> batch;
     batch.reserve(config_.pages_per_step);
+    // **The batches on the rest of the line** (WAL-AF-001-S3): from the
+    // collection to the spread's end, or with no park when the steps ran
+    // past it. A paced batch asks for a backlog sync as a step does, so the
+    // publish's `fsync` finds a batch to push and not the whole collection.
+    const sched::MonoTimeNs publish_from = wal_.clock().Now();
+    const sched::MonoTimeNs publish_by = paced_from + config_.spread_ns;
+    const bool publish_paced = config_.spread_ns != 0 && publish_from < publish_by;
     for (std::size_t at = 0; at < dirty.size(); at += config_.pages_per_step) {
         batch.clear();
         const std::size_t end = std::min(dirty.size(), at + config_.pages_per_step);
         for (std::size_t i = at; i < end; ++i) batch.push_back(dirty[i].page_id);
-        if (Status s = co_await WriteForPublish(batch, core_id, generation); !s.ok()) {
+        std::size_t wrote = 0;
+        if (Status s = co_await WriteForPublish(batch, core_id, generation, &wrote); !s.ok()) {
             co_return FinishTask(core_id, generation, s);
         }
         if (generation != task_generation_) co_return Status::OK();
+        if (publish_paced && end < dirty.size()) {
+            if (wrote > 0) target_.RequestBacklogSync();
+            const sched::MonoTimeNs due =
+                publish_from + PacedShare(publish_by - publish_from, end, dirty.size());
+            if (Status s = co_await ParkPaced(due, generation); !s.ok()) {
+                co_return FinishTask(core_id, generation, s);
+            }
+            if (generation != task_generation_) co_return Status::OK();
+        }
         co_await sched::Yield{};
         if (generation != task_generation_) co_return Status::OK();
     }
@@ -919,6 +960,24 @@ sched::Coro Checkpointer::ParkBriefly() {
     co_return Status::OK();
 }
 
+sched::Coro Checkpointer::ParkPaced(sched::MonoTimeNs until, std::uint64_t generation) {
+    const sched::MonoTimeNs parked = wal_.clock().Now();
+    if (parked >= until) co_return Status::OK();  // behind the line: no park
+    const std::function<bool()> ended = [this, until] {
+        return wal_.stopped() || wal_.clock().Now() >= until;
+    };
+    {
+        sched::WaitScope wait(stats::WaitEvent::kIdleBackground);
+        co_await sched::WaitUntil{&ended};
+    }
+    // Abandoned meanwhile: the report is a newer task's.
+    if (generation != task_generation_) co_return Status::OK();
+    ++task_report_.pace_parks;
+    task_report_.pace_park_ns += wal_.clock().Now() - parked;
+    // The stop ends every park, and the task ends with it (CZ-R8).
+    co_return wal_.stopped() ? LogStopped() : Status::OK();
+}
+
 sched::Coro Checkpointer::ParkOnDataSync(std::uint64_t generation) {
     co_return co_await ParkOnDataSyncTicket(target_.RequestSync(), generation);
 }
@@ -939,7 +998,7 @@ sched::Coro Checkpointer::ParkOnDataSyncTicket(std::uint64_t ticket, std::uint64
 }
 
 sched::Coro Checkpointer::WriteForPublish(std::span<const PageId> pages, std::uint32_t core_id,
-                                          std::uint64_t generation) {
+                                          std::uint64_t generation, std::size_t* wrote_out) {
     for (int parks = 0;; ++parks) {
         Lsn deferred = kNoLsn;
         std::size_t wrote = 0;
@@ -948,6 +1007,7 @@ sched::Coro Checkpointer::WriteForPublish(std::span<const PageId> pages, std::ui
         if (generation != task_generation_) co_return Status::OK();
         if (!written.ok()) co_return written;
         Contention::Add(Tally::kCheckpointPagesWritten, wrote);
+        if (wrote_out != nullptr) *wrote_out += wrote;
         if (deferred == kNoLsn) co_return Status::OK();
         if (deferred >= wal_.appended_lsn()) {
             parks = kGateParks - 1;  // the next attempt's inline gate refuses it
@@ -1183,6 +1243,8 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " end_parks=" + std::to_string(r.end_parks) +
                        " log_park_us=" + std::to_string(r.log_park_ns / 1000) +
                        " data_park_us=" + std::to_string(r.data_park_ns / 1000) +
+                       " pace_parks=" + std::to_string(r.pace_parks) +
+                       " pace_park_us=" + std::to_string(r.pace_park_ns / 1000) +
                        " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
                        " log_sync_beside_data_us=" +
                        std::to_string(r.log.sync_beside_data_ns / 1000) +

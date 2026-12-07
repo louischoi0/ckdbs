@@ -644,7 +644,9 @@ device call began beside a data-file sync, and their time: §6.6a's
 and `commit_sync_us` (the commits booked on every core and their
 `w3_sync_wait + w4_sync`, the same difference of §6.6a's rows). Each is read
 with no latch at the run's two ends, so a commit that resumes across an end
-is in one run or none. A `resumed` run took up a
+is in one run or none. `pace_wait_us`, last, is the part of `duration_us`
+the run parked for its pace (`wal.md` §8 item 2): it waited on nothing
+there. A `resumed` run took up a
 failed run's snapshot and took none of its own (`dirty_at_start` 0); it can
 itself fail, which is why `resumed` is a column and not an outcome. The
 waits are a task run's park times plus a synchronous call's time inside the

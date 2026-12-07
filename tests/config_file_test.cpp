@@ -270,6 +270,25 @@ TEST(ExpeditorConfigTest, TheCheckpointBacklogIsADataSyncByDefaultAndWritebackOn
     EXPECT_NE(bad.message().find("checkpoint_backlog"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointSpreadIsHalfThePeriodByDefaultAndBounded) {
+    // WAL-AF-001-S3 (Q4, Q5): a share of the period, 0 to 90.
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_spread_percent, 50u);
+    EXPECT_EQ(config.CheckpointSpreadNs(), config.checkpoint_interval_ns / 2);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_interval_ms = 5000\n"
+                                          "checkpoint_spread_percent = 90\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 4'500'000'000u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_spread_percent = 0\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
+    const Status bad = config.ApplyFile(WithPool("checkpoint_spread_percent = 91\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_spread_percent"), std::string::npos) << bad.message();
+    // No cadence, nothing to spread over.
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_interval_ms = 0\n"
+                                          "checkpoint_spread_percent = 50\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

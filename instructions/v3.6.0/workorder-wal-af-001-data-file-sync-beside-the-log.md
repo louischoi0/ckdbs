@@ -250,7 +250,13 @@ with batches left, until
 or not at all when the collection came after `start + spread`. A park is
 a `WaitUntil` on the clock and the log's stop, as `ParkBriefly`; time lost
 to a log park is caught up, since the schedule is of progress against the
-clock. `RunToCompletion` and `RunGated` have no park (R5).
+clock. `RunToCompletion` and `RunGated` have no park (R5). Added at the
+build: a paced publish batch asks for a backlog sync as a step does, so
+the publish's `fsync` does not find the whole collection to push; the park
+is booked `idle.background`, as a gather's pace is; and the run's row
+gains `pace_wait_us`. The simulator's and a fixture's checkpointers keep a
+spread of 0: the paced path is covered by the task's cells on a manual
+clock and by no crash rig.
 
 What it costs, stated and not measured: the anchor is published up to
 `spread` later; the snapshot it stands for is as much older, so the worst

@@ -86,6 +86,10 @@ public:
         // No `wal_dir`: the cross-stream prepared resolver that needed one
         // retired (AM-S4(d)); its history is at cf889b63.
         sched::MonoTimeNs checkpoint_interval_ns = 0;
+        // What this core's cadence runs spread their page writes over
+        // (WAL-AF-001-S3, `wal::CheckpointerConfig::spread_ns`); 0, a
+        // fixture's and the simulator's, does not pace.
+        sched::MonoTimeNs checkpoint_spread_ns = 0;
         sched::MonoTimeNs wal_drain_interval_ns = 0;
 
         // Copied from the superblock core 0 already decoded, on the startup
