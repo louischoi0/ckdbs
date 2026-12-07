@@ -24,8 +24,10 @@
 // The cure (S1): `EndWrite` releases and drops a refused statement's spills
 // when they are all it wrote (`TransactionManager::ReleaseSpillsAbove`), so
 // every wait and re-run test reads the trail the statement opened with.
-// - The R2 cell: a statement that placed rows before its refusal is still
-//   answered and never re-run.
+// - The R2 cells: a statement that placed rows before its refusal is still
+//   answered and never re-run, in autocommit and inside `BEGIN` (S2).
+// - The bar cell (S2): inside `BEGIN`, under a pending assertion reservation,
+//   a spilled refusal is answered, not released and re-run.
 
 #include "two_core_rig.hpp"
 
@@ -119,6 +121,28 @@ std::unique_ptr<TwoCoreRig> OpenWithTable(int width) {
     return rig;
 }
 
+// Runs `script` on core 0 with the next root growth refused once, and returns
+// the refusals and re-runs it counted.
+struct ForcedRun {
+    std::uint64_t refused = 0;
+    std::uint64_t reruns = 0;
+};
+ForcedRun RunOnceForced(TwoCoreRig& rig, Script& script) {
+    const auto before = Contention::Read();
+    {
+        const ForcedGrownOver forced{1};
+        StopAtExit stop_at_exit{rig};
+        rig.core(0).scheduler().Submit(sched::MakeCoroTask(
+            sched::SchedulingGroup::kForeground, RunScript(rig.core(0).dispatcher(), script)));
+        rig.Start();
+        EXPECT_TRUE(Within(60000ms, [&] { return script.done.load() == script.lines.size(); }))
+            << "the writer stopped at line " << script.done.load();
+    }
+    const auto after = Contention::Read();
+    return {after.of(Tally::kRefusalBtreeSecure) - before.of(Tally::kRefusalBtreeSecure),
+            after.of(Tally::kStructuralReruns) - before.of(Tally::kStructuralReruns)};
+}
+
 // One session on core 0 inserts until the root leaf grows, and that one
 // growth is refused as grown over.
 void RunForced(bool spills, bool in_txn) {
@@ -128,21 +152,7 @@ void RunForced(bool spills, bool in_txn) {
     Session session;
     session.set_durability(wal::DurabilityClass::kRelaxed);
     Script script{&session, Inserts(in_txn, 1, kRows)};
-    const auto before = Contention::Read();
-    {
-        const ForcedGrownOver forced{1};  // declared first: disarmed after the rig stops
-        StopAtExit stop_at_exit{*rig};
-        rig->core(0).scheduler().Submit(sched::MakeCoroTask(
-            sched::SchedulingGroup::kForeground, RunScript(rig->core(0).dispatcher(), script)));
-        rig->Start();
-        ASSERT_TRUE(Within(60000ms, [&] { return script.done.load() == script.lines.size(); }))
-            << "the writer stopped at line " << script.done.load();
-    }
-    const auto after = Contention::Read();
-    const std::uint64_t refused =
-        after.of(Tally::kRefusalBtreeSecure) - before.of(Tally::kRefusalBtreeSecure);
-    const std::uint64_t reruns =
-        after.of(Tally::kStructuralReruns) - before.of(Tally::kStructuralReruns);
+    const auto [refused, reruns] = RunOnceForced(*rig, script);
     ASSERT_EQ(refused, 1u) << "the seam did not refuse the root's growth once";
 
     std::string first_answered;
@@ -241,8 +251,9 @@ TEST(BtreeAcRootGrowthRerunRigTest, TwoCoresGrowingOneFreshTreeWithSpilledRows) 
 }
 
 // R2: a statement that placed rows before its refusal is answered, never
-// re-run - one multi-row `INSERT` whose own rows grow the root.
-TEST(BtreeAcRootGrowthRerunRigTest, AStatementThatPlacedRowsIsAnsweredNotReRun) {
+// re-run - one multi-row `INSERT` whose own rows grow the root. Inside
+// `BEGIN` the placed rows would stay, so a wrong re-run would double them.
+void RunPlacedRows(bool in_txn) {
     constexpr int kRows = 400;
     std::unique_ptr<TwoCoreRig> rig = OpenWithTable(16);
     ASSERT_NE(rig, nullptr);
@@ -252,22 +263,49 @@ TEST(BtreeAcRootGrowthRerunRigTest, AStatementThatPlacedRowsIsAnsweredNotReRun) 
         values += (i > 1 ? ", (" : "(") + std::to_string(i) + ", '" + kValue + "')";
     }
     Script script{&session, {values}};
-    const auto before = Contention::Read();
-    {
-        const ForcedGrownOver forced{1};
-        StopAtExit stop_at_exit{*rig};
-        rig->core(0).scheduler().Submit(sched::MakeCoroTask(
-            sched::SchedulingGroup::kForeground, RunScript(rig->core(0).dispatcher(), script)));
-        rig->Start();
-        ASSERT_TRUE(Within(60000ms, [&] { return script.done.load() == 1; }));
-    }
-    const auto after = Contention::Read();
-    ASSERT_EQ(after.of(Tally::kRefusalBtreeSecure) - before.of(Tally::kRefusalBtreeSecure), 1u);
-    EXPECT_EQ(after.of(Tally::kStructuralReruns) - before.of(Tally::kStructuralReruns), 0u);
-    EXPECT_EQ(Answered(script), 1u) << script.outs[0].response;
+    if (in_txn) script.lines = {"BEGIN", values, "ROLLBACK"};
+    const ForcedRun run = RunOnceForced(*rig, script);
+    ASSERT_EQ(run.refused, 1u);
+    EXPECT_EQ(run.reruns, 0u);
+    EXPECT_EQ(Answered(script), 1u);
+    EXPECT_EQ(script.outs[in_txn ? 1 : 0].response.rfind("ERR", 0), 0u)
+        << "the placing INSERT was not the one answered";
     EXPECT_EQ(rig->core(0).dispatcher().Dispatch("SELECT COUNT(*) FROM t").response,
               "count(*)\\n0")
         << "the refused statement kept rows";
+}
+
+TEST(BtreeAcRootGrowthRerunRigTest, AStatementThatPlacedRowsIsAnsweredNotReRun) {
+    RunPlacedRows(/*in_txn=*/false);
+}
+
+TEST(BtreeAcRootGrowthRerunRigTest, AStatementThatPlacedRowsInsideBeginIsAnsweredNotReRun) {
+    RunPlacedRows(/*in_txn=*/true);
+}
+
+// The `[quiet-wrong]` bar (S1): inside `BEGIN`, after a write that holds an
+// assertion reservation, a spilled `INSERT`'s refusal is answered, its
+// spills kept, never re-run.
+TEST(BtreeAcRootGrowthRerunRigTest, ASpilledRefusalUnderAPendingReservationIsAnswered) {
+    std::unique_ptr<TwoCoreRig> rig = OpenWithTable(16);
+    ASSERT_NE(rig, nullptr);
+    CommandDispatcher& d = rig->core(0).dispatcher();
+    ASSERT_EQ(d.Dispatch("CREATE TABLE g (id int64 PRIMARY KEY, grp int32) BTREE")
+                  .response.rfind("CREATED", 0),
+              0u);
+    const std::string asserted =
+        d.Dispatch("CREATE ASSERTION cap ON g GROUP BY (grp) CHECK COUNT(*) <= 5").response;
+    ASSERT_EQ(asserted.rfind("ERR", 0), std::string::npos) << asserted;
+    Session session;
+    Script script{&session, Inserts(/*in_txn=*/true, 1, 400)};
+    script.lines.insert(script.lines.begin() + 1, "INSERT INTO g VALUES (1, 1)");
+    script.lines.back() = "ROLLBACK";
+    const ForcedRun run = RunOnceForced(*rig, script);
+    ASSERT_EQ(run.refused, 1u);
+    EXPECT_EQ(run.reruns, 0u) << "a re-run under a pending reservation";
+    ASSERT_GE(Answered(script), 1u) << "the refusal was not answered";
+    EXPECT_EQ(script.outs[1].response.rfind("ERR", 0), std::string::npos)
+        << script.outs[1].response;
 }
 
 }  // namespace

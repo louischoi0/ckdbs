@@ -1,8 +1,9 @@
 # Work order BTREE-AC-001 - a root-growth refusal answered with no re-run: why BA-S14's re-run did not take a concurrent load's `INSERT`, and the cure
 
-Status: **OPENED 2026-12-07** at `91d6d77b4` (`v3.6.22-5-g91d6d77b4`), in
-workflow mode on worktree `wf-btree-ac-001`, under auto gate (Marks, §4a).
-S0 and S1 landed; S2 open.
+Status: **CLOSED NARROW 2026-12-07** (`v3.6.23`), opened at `91d6d77b4`
+(`v3.6.22-5-g91d6d77b4`), in workflow mode on worktree `wf-btree-ac-001`,
+under auto gate (Marks, §4a). S0, S1 and S2 landed. Narrow: the close's
+suite is not green, its one red cell pre-existing and unrelated (§8, S2).
 
 Written 2026-12-07 by CLA in a claude.ai
 session in a clone's checkout on `dev` at `057d9e02a`
@@ -161,6 +162,14 @@ Every mark below is **CLA's proposal, adopted under auto gate (runner run
   already refused; an unrefused statement's path gains nothing to execute.
   If S1's diff reaches the unrefused path, this mark is re-read at S1.
 - **Q4 (a)**: the census is §8a's item 4.
+- **The close narrow on a pre-existing red cell** (CLA's proposal, adopted
+  under auto gate, runner run 1796654059368): the close's suite fails only
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+  which failed before this order opened (`f1ccec2d3`, `6bcd4f139`), is filed
+  in `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`
+  and lies in drop and reclaim, which this order does not touch (§6). Per
+  `CLAUDE.md`'s "A close reads its suite green, or names what is not", it is
+  named and the close is narrow; it is not fixed here and not read as a pass.
 
 ## 5. Stages
 
@@ -251,6 +260,27 @@ cells' expectation until S1 flips it.
    record, which recovery's reading of those records needs. The note stays
    a run's (R3 is moot: H2 refuted).
 
+## 8b. S2's readings (`[measured]` on worktree `wf-btree-ac-001`, Debug)
+
+H4, the rig run 20 times as 20 processes (`build/tests/kds_tests
+--gtest_filter='BtreeAcRootGrowthRerunRigTest.*'`, one XML each, under
+`mlock build`), the two-core cells' recorded properties summed:
+
+| tree | cells run | failed | cell | secure refusals | re-runs | writers answered |
+|---|---|---|---|---|---|---|
+| `ddb5f0a0a` (S1's code, 7 cells) | 140 | 0 | spilled | 50 | 50 | 0 |
+| | | | inline | 62 | 62 | 0 |
+| S2's tree (9 cells) | 180 | 0 | spilled | 52 | 52 | 0 |
+| | | | inline | 58 | 58 | 0 |
+
+**H4 verified**: zero refusals answered, `structural_reruns` above zero
+(per run 0 to 5: a run whose race met no refusal reads 0). Against S0's
+uncured reading (spilled: 25 refusals, 0 re-runs, 25 answered), the
+spilled cell now matches the inline control. The R2 cells, in autocommit
+and inside `BEGIN`, answered their one refusal and re-ran nothing in every
+run. The bar cell fails when the bar is removed from `EndWrite` (a mutation
+run: 1 re-run, 0 answered), so it discriminates.
+
 ## 8. Stage log (CLA, appended as stages land)
 
 ### Written 2026-12-07, not opened
@@ -336,3 +366,45 @@ deleted.
 - Q3 re-read: the diff adds nothing a statement that is not refused
   executes (the new block is under `!result.ok()`), so Q3 (a) stands.
   Overhead not measured; measured at the milestone's close as Q3 (a).
+
+### S2 - 2026-12-07, landed (the close, narrow)
+
+[verified] H4 holds (§8b): over 20 runs, each tree's spilled two-core cell
+re-ran every refusal it met (50 of 50, then 52 of 52) and answered none. Q3 (a): the
+suite and the rig, no overhead A/B (the diff executes only on a refused
+statement).
+
+- **Review** (`critics-developer`, the milestone's whole diff
+  `91d6d77b4..4209c9dbe`): no correctness bug; R2 holds (the release
+  admits only what an inline row's statement was already re-run with); the
+  compensation is exact (logged, idempotent at a loser's undo, a failed
+  release keeps the rest and the answer). Applied:
+  - (1) `heap-and-tuple.md` §5's spill sentence names the
+    assertion-reservation bar and any write's encode, not only an `INSERT`'s;
+  - (2) two cells: the R2 cell inside `BEGIN`
+    (`AStatementThatPlacedRowsInsideBeginIsAnsweredNotReRun`), and the bar
+    cell (`ASpilledRefusalUnderAPendingReservationIsAnswered`), red under
+    the mutation named in §8b;
+  - (3) `EndWrite`'s trail test computed once after the release
+    (`trail_moved`), used by its four tests;
+  - (4) the reservation guard computed once (`reservation_free`), read
+    only for a refused statement, so an answered one asks no lookup;
+  - the rig's forced run folded into one helper (`RunOnceForced`), used
+    by the forced, R2 and bar cells.
+  Rejected: (5) the seam's count as a `bool` - it saves four lines of a test
+  seam and drops nothing that is wrong; (6) `std::all_of` in
+  `ReleaseSpillsAbove`, cosmetic; (7) a `FirstAnswered` helper, declined
+  at S0 and not reopened.
+- **Suite** (Debug, `ctest -LE bs-nightly -j4` under `mlock build`, on the
+  tree committed here, `origin/dev` at `e6a5c5903` merged in, docs only):
+  6,109 of 6,110 passed. **Not green**: the one failure is the pre-existing
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 vs 40), filed in
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`;
+  named, the close narrow (§4a), not read as a pass. The same suite before
+  the review's changes, at `ddb5f0a0a`: 6,107 of 6,108, the same one cell.
+- **Overhead**: not measured by an A/B, by Q3 (a); the close's measurement
+  is the suite and the rig (§8b). Time: about 16 minutes of the
+  80-minute milestone budget at this stage, no lock wait read.
+- **Version**: `kSuperBlockVersion` unmoved (`superblock.hpp` unchanged
+  since `91d6d77b4`), so `z` is raised: `v3.6.23` on the closing commit.
