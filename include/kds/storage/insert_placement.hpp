@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <optional>
 #include <cstdint>
 #include <span>
@@ -63,6 +64,27 @@ inline thread_local bool g_structural_refusal = false;
 inline void NoteStructuralRefusal() noexcept { detail::g_structural_refusal = true; }
 inline bool StructuralRefusalNoted() noexcept { return detail::g_structural_refusal; }
 inline void ClearStructuralRefusal() noexcept { detail::g_structural_refusal = false; }
+
+// **A test seam: the next `n` root growths of any clustered tree are refused
+// as grown over** (BTREE-AC-001 Q1 (b)), as though another core had grown
+// a level over the root this descent read. It reaches `SecureParents`'
+// refusal, its tally and its note, without a race a run may not meet; the
+// tree is not touched, so the re-run grows the root. Process-wide, because
+// a rig's reactors are not the thread that arms it. Zero in production,
+// and read only where a tree is about to grow a level.
+namespace detail {
+inline std::atomic<int> g_forced_grown_over_for_test{0};
+}  // namespace detail
+inline void ForceGrownOverForTest(int n) noexcept {
+    detail::g_forced_grown_over_for_test.store(n, std::memory_order_relaxed);
+}
+inline bool TakeForcedGrownOverForTest() noexcept {
+    int n = detail::g_forced_grown_over_for_test.load(std::memory_order_relaxed);
+    while (n > 0 && !detail::g_forced_grown_over_for_test.compare_exchange_weak(
+                        n, n - 1, std::memory_order_relaxed)) {
+    }
+    return n > 0;
+}
 
 // One insert records at most: the new page, the old page whose link moved,
 // **two** nodes per level it propagated a split back up (`depth <=

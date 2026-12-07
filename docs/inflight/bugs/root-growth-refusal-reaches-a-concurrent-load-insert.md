@@ -115,9 +115,26 @@ retry a `Conflict`-class refusal (`harness/oltpc/src/oltpc.rs`,
 `Loader::put`). Its measured transactions do retry. That gap is the
 harness's, and it is tracked there, not here.
 
+**The cause, read by BTREE-AC-001-S0** (worktree `wf-btree-ac-001` at
+`91d6d77b4`, measured in a Debug build). Every `oc_stock` row spills:
+its `varchar(24)` cells have a 21-byte capacity and the loader writes
+24-byte words. The encode, which spills, runs before the descent, so each
+spill is a trail entry written before `SecureParents` refuses. `EndWrite`
+then sees the trail moved and clears the note, and the refusal is
+answered. Candidates 1 and 2 above are both out. The rig
+`tests/btree_ac_root_growth_rerun_rig_test.cpp` reproduces it in every
+run: two cores growing one fresh tree with spilled rows met 25 secure
+refusals in 10 runs, re-ran none and answered all 25. The same race with
+inline rows met 29 and re-ran all 29. Reproduction now: that rig's
+`TwoCoresGrowingOneFreshTreeWithSpilledRows`, or its forced cells
+(`storage::ForceGrownOverForTest`). The pool re-run applies the same trail
+test, so the same thing happens to it. The cure, for S1: release the
+statement's spills before the re-run when they are the only entries it
+wrote (order §4a, Q2; §8a).
+
 **Owned by** BTREE-AC-001
 (`instructions/v3.6.0/workorder-btree-ac-001-a-root-growth-refusal-answered-with-no-re-run.md`,
-written 2026-12-07, not opened). Its §1 reads further at `057d9e02a`: the
+opened 2026-12-07, S0 landed). Its §1 reads further at `057d9e02a`: the
 35 us above is one run's time, not the statement's, so it does not by
 itself show "no re-run"; `kds.log`'s one `[btree]` and one `[query]` line
 do, each being written once a refused run. That leaves candidate 3 out and
