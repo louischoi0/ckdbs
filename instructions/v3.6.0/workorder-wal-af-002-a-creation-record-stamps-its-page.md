@@ -1,7 +1,9 @@
 # Work order WAL-AF-002 - a page's creation record stamps it: the publish leaves a page created after its run's begin record
 
-Status: **OPEN 2026-12-07** (Q0 (a) under auto gate, runner run
-1796655116265, on `wf-wal-af-002` from `2a966a511`); S0, S1 and S2 landed. **Follows
+Status: **CLOSED NARROW 2026-12-07** (`v3.6.23`), opened 2026-12-07 (Q0 (a)
+under auto gate, runner run 1796655116265, on `wf-wal-af-002` from
+`2a966a511`); S0, S1, S2 and S3 landed. Narrow: the close's suite is not
+green, its one red cell pre-existing and filed (§8, S3). **Follows
 WAL-AF-001** (`workorder-wal-af-001-data-file-sync-beside-the-log.md`),
 whose close left this: the publish under `checkpoint_publish = needed`
 writes every page created and not yet written, about 17 % of a run's
@@ -192,7 +194,7 @@ Marked at S0 under auto gate (runner run 1796655116265), each in its row; Q6 is 
 | Q3 | Whether `never_landed` stays | (a) stays, cleared by a creation stamp or a landed copy; (b) removed | (a): R3. One bit in the frame's padding | (a), with the copy's clear narrowed to a copy that carries a `page_lsn` (census C4), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
 | Q4 | A page created by a record other than `PAGE_INIT` (a split's new page, if S0 finds one) | (a) that record's stamp is the creation's, where the record is replayed whole; (b) left never-landed, written by the publish | By S0's census: (a) where such pages are over a tenth of the creations a publish writes, else (b) | (a), widened: every whole-page record's stamp clears the mark for the pages it carries (census C1, §5), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
 | Q5 | The steps taking the whole spread once the publish is near empty | (a) not in this order; (b) a stage after S2 | (a): it changes what `checkpoint_spread_percent` means for a run and wants its own reading (KG-533) | (a), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
-| Q6 | S3's method and cell | (a) C02 on the measuring host; (b) `DEV-GATED`, WAL-AF-001's S4 cell, three reps an arm, interleaved; (c) `DEV-FIXED` | The operator names it when S3 opens (`CLAUDE.md`, "A measurement names its method"). CLA's proposal is (b) for H1 to H4 and (a) for the close if the session may run it | - |
+| Q6 | S3's method and cell | (a) C02 on the measuring host; (b) `DEV-GATED`, WAL-AF-001's S4 cell, three reps an arm, interleaved; (c) `DEV-FIXED` | The operator names it when S3 opens (`CLAUDE.md`, "A measurement names its method"). CLA's proposal is (b) for H1 to H4 and (a) for the close if the session may run it | (b) for H1 to H4, its three reps an arm read as the close's interleaved A/B too (Q7); (a) only if it fits the budget, CLA's proposal, adopted under auto gate (runner run 1796659472378), 2026-12-07 |
 | Q7 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one; (b) no A/B, as WAL-AF-001 | (a): WAL-AF-001's waiver was that order's | (a), CLA's proposal, adopted under auto gate (runner run 1796655116265), 2026-12-07 |
 
 ## 5. Stages
@@ -481,3 +483,93 @@ Simulators, `[measured]`, on the final tree:
 Before the review's fixes they read the same.
 
 Overhead was not measured; it is measured at the milestone's close.
+
+### S3 - 2026-12-07, landed: the reading and the close
+
+[measured] On `wf-wal-af-002` at `a0beb0592` (code), runner run
+1796659472378. Q6 (b) was marked under auto gate (its row): `DEV-GATED`,
+WAL-AF-001's S4 cell, with `log_level = info` so each run's `publish_left`
+and each anchor's `redo_start` are logged. The opening commit `2a966a511` and
+`a0beb0592` were built as Release binaries, and four interleaved pairs were
+run. Those pairs are also the close's A/B (Q7 (a)). Results:
+`bench/v3.6.22/results-wal-af-002-s3-close-v3.6.22-16-ga0beb0592.md`, raw
+under `bench/v3.6.22/archive/wal-af-002-s3/`.
+
+- **H1 held.** Per run, the publish's pages are 0.0 to 0.1 % of a run's
+  pages, against 8.8 to 10.4 % at the opening commit. The publish leaves
+  99.8 % of its table, against 74 to 77 %.
+- **H2 held.** Checkpoint pages written a commit: 0.628 against 0.675 by
+  the mean (-7.0 %).
+- [refuted] **H3's first clause is refuted.** A commit inside a run waits
+  1.97 times one outside, against 1.68, by the mean. Why: with the publish
+  near empty, a run ends with its steps at half the spread (1.28 to 1.36 s
+  against about 2.5 s). The run keeps only the dense step half, and the
+  share of the window inside a run falls from about 50 % to about 26 %.
+  This is the case Q5 (a) kept out of this order. Across the window a
+  commit's `w3 + w4` falls by the mean from 4,045 to 2,897 us. H3's second
+  clause holds: no type's p99 median rises by more than 10 %.
+- **H4 held.** The redo start sits about one period below the begin record
+  in both arms (0.96 to 1.03 periods). No anchor's redo start falls below the
+  previous run's begin record: 0 of 117.
+- **The A/B: no regression.** No B cell is outside A's spread on rate or on
+  any type's p50 or p99. B's median is 4,818 ops/s against A's 3,971
+  (+21.3 %), and its mix p99 median is 23.49 ms against 32.98. A gain is
+  read on the arm's median, not on every cell, and none is claimed for this
+  correctness change. Server CPU an op is 1,025 against 1,136 us by the
+  mean, a diagnostic only.
+- **Waits**, from the last run of each arm: `commit.wal_flush` is 51.3 % of
+  ASH samples at B and 61.7 % at A, and CPU is 35.6 % and 27.9 %.
+
+Cut: C02 for the close, which did not fit the budget. Time:
+- 22.5 minutes for the build and three pairs;
+- the fourth pair, 6 minutes more, taken after the review (below). That is
+  28.5 minutes against the stage's 25, 3.5 over, inside the milestone's 80;
+- the suite, 5 minutes.
+
+No lock wait.
+
+Review: `critics-developer` over the results file, `known-gaps.md` and Q6's
+mark, with every figure checked against the raw outputs. Applied:
+- the H4 table counted the stop's synchronous anchors. `s3summ.py` now drops
+  every anchor whose redo start equals its begin, and the verdict stands;
+- the H3 mechanism was wrong. The steps are paced to half the spread in both
+  arms (`checkpointer.cpp:716-724`, unchanged between the commits); what
+  changed is that the run loses the publish's half;
+- seven figures corrected (a p50 change, H2's means, H3's ratio, the CPU
+  sentence's order, H1's run gap 2.2 s, the bracket's coverage, a word);
+- KG-534 names the premise the copy's clear rests on (a creator formats
+  before it logs), run by the cells and checked by no audit;
+- KG-533 names the commit its new sentences were read at.
+
+M1, the review's open reading: with three reps, close3 read below A's rate
+spread and above it on four types' p50. Decision, CLA's proposal, adopted
+under auto gate (runner run 1796659472378): run a fourth pair rather than
+pick a reading. With four reps, A's spread holds every B cell under either
+reading, and the file says so.
+
+Not edited: the stale "Disabled until S2" comment at
+`tests/checkpoint_publish_crash_test.cpp:488-489`. A test file is a build
+input, and the close's suite was run on this tree; it goes with the next
+change to that file.
+
+Close:
+- `known-gaps.md`: KG-533's sentence on the two forms (the first built, the
+  second unbuilt and read), and KG-534 rewritten to its state after S2;
+- the register (`instructions/v3.6.0/index.md`, `instructions/milestones.md`);
+- `CLAUDE.md`'s WAL row is unchanged: its sentence ("its publish writing what
+  its anchor needs") does not move.
+
+Suite, `[measured]`: `ctest -LE bs-nightly -j4`, Debug, on `a0beb0592`'s
+build inputs (S3 changes none), under `mlock build`. 6,129 of 6,130 passed
+in 306 s. The one failure is
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+68 vs 40, as at S1 and S2 and filed
+(`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`).
+The close is narrow on it.
+
+Version: `kSuperBlockVersion` is unmoved
+(`include/kds/server/superblock.hpp` unchanged since `2a966a511`), so `z`
+is raised: `v3.6.23` on the close's merge into `dev`. That is the highest
+`v*` tag, `v3.6.22`, plus one; BTREE-AC-001's close left `v3.6.23`
+uncreated.
+

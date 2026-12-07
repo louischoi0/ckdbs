@@ -1,0 +1,2 @@
+16:06:14 build /home/ukjin/bench-runs/wal-af-002/src-base -> /home/ukjin/bench-runs/wal-af-002/bin-base rc=0 41s
+16:06:53 build /home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-wal-af-002 -> /home/ukjin/bench-runs/wal-af-002/bin-close rc=0 39s

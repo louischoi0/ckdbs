@@ -1221,7 +1221,8 @@ re-read sixteen**; the others are as true as the commit each names.
   histogram of the sync's own duration would say). Cost and a measurement
   hazard: a two-round A/B of a write cell's rate is not a reading.
 - **KG-533. WAL-AF-001's three defaults are on and read at no cell that
-  judges them.** Verified on `wal-af-001-data-sync-pacing` at `65841fa6e`.
+  judges them.** Verified on `wal-af-001-data-sync-pacing` at `65841fa6e`;
+  the last sentences on `wf-wal-af-002` at `a0beb0592` (WAL-AF-002 S3).
   `checkpoint_backlog = datasync`, `checkpoint_spread_percent = 50` and
   `checkpoint_publish = needed` are the defaults on the operator's words of
   2026-12-07 ("no A/B", "apply the recommended value"), with CLA's values.
@@ -1235,47 +1236,39 @@ re-read sixteen**; the others are as true as the commit each names.
   opening one, not executed. The spikes rank no arm by rate: one binary
   read 6,588 and 4,561 ops/s in two of them, so each reading is a ratio
   inside one cell (a commit's wait inside a run over outside one: 7.3
-  unspread, 1.2 spread). Two forms the readings point at are unbuilt: the
-  log's position kept on a created frame, so the publish writes only a
-  creation below its begin record (as landed it writes every page created
-  and not yet written, about 17 % of a run's pages in S4's last cell,
-  against about 36 % under `all`; KG-534 is why); and, with that, the
-  steps taking the whole spread, the publish then being near empty.
-  Owner: `docs/spec/wal.md` §8.
-- **KG-534 `[quiet-wrong]`. The publish's filter rests on four premises,
-  two of them read and two assumed, and no crash rig runs it.** Verified on
-  `wal-af-001-data-sync-pacing` at `65841fa6e`. Under `checkpoint_publish =
-  needed` a cadence run's publish leaves dirty every page whose recLSN is
-  at or above its begin record; a wrong leave is a committed change on no
-  device and below the redo start - a refused mount or, on a reused page
-  id, a row laid over the id's old bytes. S4's review found one such leave
-  at one core (a page created while the start's walk yielded; closed by
-  `Frame::never_landed`, pinned by
-  `CheckpointDataSyncTest.APageCreatedDuringTheStartsWalkIsWrittenByThePublish`).
+  unspread, 1.2 spread). Of the two forms the readings pointed at, WAL-AF-002
+  built the first: a page's creation record stamps it, and the publish
+  writes 0.0 to 0.1 % of a run's pages where it wrote 8.8 to 10.4 %
+  (`bench/v3.6.22/results-wal-af-002-s3-close-v3.6.22-16-ga0beb0592.md`,
+  `DEV-GATED`, S4's cell, four reps an arm, no rate, p50 or p99
+  regression). The second is unbuilt: the steps taking the whole spread.
+  With the publish near empty a run ends at half its spread (about 1.3 s
+  of 2.5), and a commit inside a run waits 1.97 times one outside, against
+  1.68 before. Owner: `docs/spec/wal.md` §8.
+- **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
+  one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`
+  (WAL-AF-002 S1 and S2). Under `checkpoint_publish = needed` a cadence
+  run's publish leaves dirty every page whose recLSN is at or above its
+  begin record; a wrong leave is a committed change on no device and below
+  the redo start - a refused mount or, on a reused page id, a row laid over
+  the id's old bytes. Every record that names a page now stamps it,
+  `PAGE_INIT` included (WAL-AF-002 S2): a created frame's recLSN is at most
+  its creation's LSN, `never_landed` is cleared by that stamp or by a landed
+  copy whose bytes carry a `page_lsn`, and a frame neither reached reads
+  recLSN 0 in the publish's table. The crash cells run the filter: a
+  filtered publish, a crash after its anchor and a mount, on a fresh id and
+  on a reused one (`tests/checkpoint_publish_crash_test.cpp`, `Kg534/*`).
   What the filter still rests on: (1) no core yields between a record's
   append and its page's stamp - checked in debug builds by the suspend
-  audit (`wal/stamp_audit.hpp`); (2) `PAGE_INIT` is the one record kind
-  that names a page and stamps none - the audit's census over the suite at
-  DZ-S1, so a kind added later that stamps none reopens the case for a
-  page that is not a creation; (3) `[assumed]` every append that names a
-  page runs on a core's reactor thread, never on the disk queue's or the
-  data sync's; (4) `[assumed]` a created page is formatted and its
-  creation logged before any copy of the frame is taken (the creator's
-  hold, or no yield) - **read false on `wf-wal-af-002` at `2a966a511`**
-  (`instructions/v3.6.0/wal-af-002-s0-census.md` §4 C4, `[source-read]`,
-  no cell): `CreatePinned` admits a writeback copy of the zeroed frame
-  before the creator's exclusive grant, the copy clears `never_landed`,
-  and at a site whose `PAGE_INIT` is unstamped the frame's recLSN becomes
-  its first row's; a `PAGE_INIT` below the begin record with the row at or
-  above it leaves an unformatted page on the device and its creation below
-  the redo start. WAL-AF-002's S1 owes the cell, its S2 the fix (a copy
-  clears the mark only when it carries a `page_lsn`). No cell crashes and recovers across a filtered
-  publish: `ckdbs-sim`'s checkpoints are synchronous and never reach the
-  filter; `ckdbs-sim-mc`'s cadence tasks run it, unspread, at whatever
-  seeds a run draws. The cell that would close it: the cell above carried
-  through a crash after the anchor and a mount, once on a fresh id and
-  once on a reused one. `checkpoint_publish = all` is the publish as it
-  was. Owner: `docs/spec/wal.md` §8 item 3.
+  audit (`wal/stamp_audit.hpp`), which no record kind is exempt from; (2)
+  every creator formats its page before it logs the creation and stamps
+  it after, so a landed copy carrying a `page_lsn` holds a formatted page -
+  read in the source and run by the crash cells, checked by no audit; (3)
+  `[assumed]` every append that names a page runs on a core's reactor
+  thread, never on the disk queue's or the data sync's. `ckdbs-sim`'s
+  checkpoints are synchronous and never reach the filter; `ckdbs-sim-mc`'s
+  cadence tasks run it, unspread. `checkpoint_publish = all` is the publish
+  as it was. Owner: `docs/spec/wal.md` §8 item 3.
 - **KG-535. The spread and `checkpoint_backlog = writeback` are covered by
   no crash rig.** Verified on `wal-af-001-data-sync-pacing` at `65841fa6e`. The
   simulators and the power-loss rigs build their checkpointers with the
