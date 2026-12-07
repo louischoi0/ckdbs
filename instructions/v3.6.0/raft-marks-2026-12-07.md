@@ -14,7 +14,29 @@ marks of the same day.
 | **Does not settle** | whether the branch merges to `dev` or `main`; whether §6 of `raft-marks-2026-12-04.md` is withdrawn; the option's default; KG-513's and KG-514's re-verification at this branch's commit; WAL-AB-004's open items, which lapsed with the deletion |
 | **Recorded at** | this file; `index.md` |
 
-## 2. WAL-AF-001 written and opened on the standing go-ahead; its scope, its verification and its spike budget
+## 2. The body pool branch merged into `dev`
+
+| | |
+|---|---|
+| **Words** | In a claude.ai session, 15:33 (KST), 06:33 UTC: *"Merge `wal-segment-body-pool` into dev"*, then *"and push"* (given in Korean, rendered here) |
+| **Mark** | `[operator]` **`wal-segment-body-pool` (`577354838`) is merged into `dev` and pushed.** For `dev` this withdraws `raft-marks-2026-12-04.md` §6's deletion of the pool; `main` is not touched by this word |
+| **CLA's reading and what CLA did** | `[design]` A `--no-ff` merge of the branch into `origin/dev` at `6da719f99`, no conflict. `dev` had moved past the branch's base `b674f6491` by documents, `IMP/` and `bench/` files only - no source, build or test file - so the merged tree's code is the branch's, byte for byte. Not rebuilt, the suite not executed, nothing measured |
+| **Does not settle** | the option's default (`KDS_WAL_SEGMENT_POOL` stays off, active at two cores and above); whether `main` takes it; KG-513's and KG-514's re-verification; the pool's measurement under C02 (the next segment's zero-filled body, about 20 GB a 600 s window, is the reading it would move) |
+| **Recorded at** | this file |
+
+## 3. The body pool on by default on `dev`
+
+| | |
+|---|---|
+| **Words** | In a claude.ai session, 15:34 (KST), 06:34 UTC: *"Set `KDS_WAL_SEGMENT_POOL` default on, reflect it in dev and push"* (given in Korean, rendered here) |
+| **Mark** | `[operator]` **`KDS_WAL_SEGMENT_POOL` defaults to `ON`** (`CMakeLists.txt`); the pool still pools only where the instance runs two cores or more. Settles §2's open "the option's default" for `dev` |
+| **CLA's reading and what CLA did** | `[design]` The option's default flipped, and the texts that stated it off restated: `docs/spec/wal.md` §4.1, `docs/spec/client-manual.md`'s `wal_pool_*` paragraph, `known-gaps.md` (the pooled-body entry's wording), `manual/server/backup-restore.md` and `CLAUDE.md`'s WAL row. Pushed to `dev` on the word, **not built and the suite not executed** with the new default; the hook skipped. Nothing measured: the pool's effect on C02 (the zero-filled next segment, about 20 GB a 600 s window) is not read, and KG-513 and KG-514 are not re-verified at this commit |
+| **Does not settle** | whether `main` takes it; the measurement the default now rests on |
+| **Recorded at** | this file |
+
+Sections 4 and 5 were written on WAL-AF-001's work branch as sections 2 and 3 and renumbered when `dev`, which carried its own 2 and 3, was merged into it (2026-12-07).
+
+## 4. WAL-AF-001 written and opened on the standing go-ahead; its scope, its verification and its spike budget
 
 | | |
 |---|---|
@@ -24,12 +46,12 @@ marks of the same day.
 | **Does not settle** | C02's score, which the next C02 run reads; whether `checkpoint_spread_percent`'s 50 or `checkpoint_publish`'s `needed` is the right default (no measurement stands behind either); Q12 (b) and (c); BI-Q5 (a) as a mark for the synchronous publish, unchanged; anything of `main`, a tag or a version |
 | **Recorded at** | this file; `workorder-wal-af-001-data-file-sync-beside-the-log.md` (status, §4, §8); `index.md`; `milestones.md` |
 
-## 3. The body pool's branch merged into WAL-AF-001's work branch; it is bound for `dev`
+## 5. The body pool's branch merged into WAL-AF-001's work branch; it is bound for `dev`
 
 | | |
 |---|---|
-| **Words** | In the same Claude Code session as §2, at about 15:45 (KST), 06:45 UTC, while WAL-AF-001-S1 was being read: *"And merge the wal segment body pool branch and work on that. This branch is going to go up to dev"* (given in Korean, rendered here) |
+| **Words** | In the same Claude Code session as §4, at about 15:45 (KST), 06:45 UTC, while WAL-AF-001-S1 was being read: *"And merge the wal segment body pool branch and work on that. This branch is going to go up to dev"* (given in Korean, rendered here) |
 | **Mark** | `[operator]` **`wal-segment-body-pool` (`577354838`) is merged into WAL-AF-001's work branch, and WAL-AF-001 is built on the merged tree. The pool's branch reaches `dev`**: this settles §1's "whether it reaches `dev`" for `dev`; it reaches there with WAL-AF-001's stages |
-| **CLA's reading and what CLA did** | `[design]` Merged `origin/wal-segment-body-pool` into `worktree-wal-af-001-data-sync-pacing` with a merge commit. Two document conflicts, both sides kept: this file (the pool's §1, then §2) and `index.md` (one row for this file). No code conflict. The option stays as that branch built it: `KDS_WAL_SEGMENT_POOL`, off by default. Nothing of the pool is changed, measured or reviewed again by WAL-AF-001; its suite cells run with WAL-AF-001's suite |
+| **CLA's reading and what CLA did** | `[design]` Merged `origin/wal-segment-body-pool` into `worktree-wal-af-001-data-sync-pacing` with a merge commit. Two document conflicts, both sides kept: this file (the pool's §1, then this branch's section, §4 now) and `index.md` (one row for this file). No code conflict. The option stays as that branch built it: `KDS_WAL_SEGMENT_POOL`, off by default. Nothing of the pool is changed, measured or reviewed again by WAL-AF-001; its suite cells run with WAL-AF-001's suite |
 | **Does not settle** | `main`; whether the pool's option is ever on by default; `raft-marks-2026-12-04.md` §5 and §6 as the record of what was decided then; any reading of the pool on C02 |
 | **Recorded at** | this file; `index.md`; `workorder-wal-af-001-data-file-sync-beside-the-log.md` §8 |

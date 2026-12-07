@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-07** (Q0 (a), CLA's proposal, adopted on the
 operator's standing go-ahead of 2026-12-07, `go-ahead-achieving-milestone`;
-`raft-marks-2026-12-07.md` §2). Written by CLA in a Claude Code session on
+`raft-marks-2026-12-07.md` §4). Written by CLA in a Claude Code session on
 worktree `wal-af-001-data-sync-pacing` from `6da719f99` (`origin/dev`;
 `git describe --tags` read `v3.6.21-4-g6da719f99` when the order was written
 and reads `v3.6.20-5-g6da719f99` since a fetch brought a tag `v3.6.20`
@@ -376,7 +376,7 @@ operator's later words (the status header). Nothing built.
 
 ### The body pool's branch merged 2026-12-07
 
-On the operator's word (`raft-marks-2026-12-07.md` §3),
+On the operator's word (`raft-marks-2026-12-07.md` §5),
 `origin/wal-segment-body-pool` (`577354838`) is merged into this branch
 after S0; every later stage is built on the merged tree, and a spike's
 base arm is a build of the merge commit, not of `v3.6.21`. The pool's

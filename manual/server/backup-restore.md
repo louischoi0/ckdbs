@@ -146,7 +146,7 @@ is skipped (a restart), and with different bytes stops archiving with
 `wal_archive_last_error`. An `archive_command` must be idempotent.
 
 **An `archive_command` copies the bytes and lets go of the file.** A server
-built with `-DKDS_WAL_SEGMENT_POOL=ON` (off by default) and run at two cores
+built with `-DKDS_WAL_SEGMENT_POOL=ON` (the default) and run at two cores
 or more reuses a retired segment's file as a later segment's body, so
 nothing may hard-link, copy by reference (`cp --reflink=always`, a
 snapshotting copy) or keep open a file of `wal_dir` once the command has
