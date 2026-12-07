@@ -1,7 +1,7 @@
 # Work order WAL-AF-002 - a page's creation record stamps it: the publish leaves a page created after its run's begin record
 
 Status: **OPEN 2026-12-07** (Q0 (a) under auto gate, runner run
-1796655116265, on `wf-wal-af-002` from `2a966a511`); S0 landed. **Follows
+1796655116265, on `wf-wal-af-002` from `2a966a511`); S0, S1 and S2 landed. **Follows
 WAL-AF-001** (`workorder-wal-af-001-data-file-sync-beside-the-log.md`),
 whose close left this: the publish under `checkpoint_publish = needed`
 writes every page created and not yet written, about 17 % of a run's
@@ -394,5 +394,90 @@ tree, under `mlock build`. 6,125 of 6,126 passed in 301 s; 4 were disabled
 from WAL-AF-001 with the same reading, and this stage changes no engine
 code. So the stage closes narrow on it. The run before the review's fixes
 read the same, 6,125 of 6,126 in 320 s.
+
+Overhead was not measured; it is measured at the milestone's close.
+
+### S2 - 2026-12-07, landed
+
+[implemented] `[quiet-wrong]` On `wf-wal-af-002` from `bbd4691fd`, runner
+run 1796657326794, Debug. A page's creation record stamps it, and the
+publish under `needed` leaves a created page its anchor replays:
+- `PageStore::StampWholePage`, the stamp of a record that carries its page
+  whole (`PAGE_INIT`, a page image, every page of a page-list record):
+  `page_lsn` kept as a maximum (census C2), recLSN and `stamped_since_copy`
+  as a minimum, and in `DevicePageStore` the frame's `never_landed` cleared
+  (C1) and a frame not resident answered OK (C3);
+- `storage::LogCreatedPage` (`log_page_image.hpp`): the `PAGE_INIT`
+  appended and stamped whole, taken by the catalog's chain growth and
+  `CREATE TABLE`'s four roots (the var-heap root now logged under a hold)
+  and by the Bound Cabin growth; the undo log's two arms stamp whole;
+  `LogChainInsert` and `LogSpill` stamp whole only after their row's or
+  value's record, because the row or value is in the page before its
+  `PAGE_INIT` and the page is not held there (a `page_lsn` set first would
+  let a copy land it under the creation's LSN alone, and redo then skips
+  the `PAGE_INIT` over it);
+- `LogFullPageImage`, `AppendPageList` and the write fetch's owed image
+  stamp whole; `AppendPageList`'s `copied` parameter is gone with the
+  `NotFound` it excused;
+- `CleanCopiedLocked` clears the mark only for a copy whose bytes carry a
+  `page_lsn` (C4);
+- the stamp audit's `PAGE_INIT` exemption is removed (R4);
+- `wal.md` §11 item 3 and the relation-root note after §5.2's ordering
+  rules, `page.md` §8, and the comments of `redo.cpp`, `stamp_audit`,
+  `log_page_init.hpp` and the checkpoint target;
+- `ZeroedCopyCrashTest` is instantiated `Kg534` (the R7 rename).
+
+[error] S1's cell file at `bbd4691fd` did not compile: a local `reused` in
+five cells shadowed the accessor `reused()` in its own initializer. S1's
+recorded suite reading cannot have included the file as committed (its
+object was built at 15:16 UTC, the commit is 15:28 UTC). The local is
+renamed `reused_id`; no cell's logic moved. `dev` carried the
+non-compiling test from S1's push until this stage lands.
+
+[verified] All 20 `Kg534` cells are green, C4's two walk cells among them
+(red at S1). Changed beside them, each to the new contract:
+- `CheckpointDataSyncTest`'s fixture creates its pages with a logged,
+  stamped `PAGE_INIT`: unlogged creations landed with `page_lsn` 0 now
+  keep their mark, and `ThePublishLeavesAPageItsAnchorDoesNotNeed` read
+  the extra write;
+- `ExecSuspendAuditTest.ARecordAppendedAndNotYetStampedIsUnsafeToSuspendUnder`
+  now expects a `PAGE_INIT` to be owed a stamp, cleared by `StampWholePage`;
+- two `ExecSuspendAuditTest` cells reset the thread's stamp notes first.
+  Run in one process after `SuperBlockAnchorTest`, whose cells append
+  `HEAP_INSERT`s they never stamp, they read the leftover note. That is an
+  order dependence that predates this order and that ctest's one process a
+  cell hides.
+
+Review: `critics-developer` over the diff; no page-losing defect. Applied:
+- F1, the spill's whole stamp moved after its `VARHEAP_APPEND`, where the
+  draft's early stamp let a copy land a value with no record (a leaked
+  slot);
+- F2, the var-heap root logged under a hold, so its stamp's byte write
+  races no writeback copy;
+- F3, the stale texts in `wal.md`, the checkpoint target and
+  `stamp_audit.hpp`;
+- cut 2, `AppendPageList`'s dead `copied`;
+- cut 1 in part, the repeated argument trimmed in four comments.
+
+Rejected:
+- cut 3, a `min_key` parameter on `LogCatPageInit`, which is 4 lines in a
+  function S2 touches only for the stamp;
+- cut 4, which the reviewer also proposed to leave.
+
+Suite, `[measured]`: `ctest -LE bs-nightly -j4`, Debug, the final tree,
+under `mlock build`: 6,129 of 6,130 in 301 s. The one failure is
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+68 vs 40, as at S1 and filed
+(`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`).
+The stage closes narrow on it. The run before the review's fixes read the
+same failure, plus the audit cell since updated.
+
+Simulators, `[measured]`, on the final tree:
+- `scripts/sim.sh 4`: 299 runs, 0 failures;
+- `ckdbs-sim-mc --seeds 300 --twice`: 189 crashed, 0 failed;
+- `--seeds 120 --cores 4 --sessions 8 --mount-cores 0`: 95 crashed, 0
+  failed.
+
+Before the review's fixes they read the same.
 
 Overhead was not measured; it is measured at the milestone's close.

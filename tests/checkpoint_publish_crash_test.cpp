@@ -228,7 +228,7 @@ using UndoPageCrashTest = CheckpointPublishCrashTest;
 // the live one in `page_lsn` only, and `Read` is what a loser's rollback
 // reads).
 TEST_P(UndoPageCrashTest, TheUndoPageCreatedInTheRunReadsBackAfterTheMount) {
-    const PageId reused = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
+    const PageId reused_id = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
     txn::UndoLog undo(*store_, wal_.get());
     const std::vector<std::byte> image(64, kNewMarker);
     const auto fields = [&](std::uint64_t prior_ptr) {
@@ -260,7 +260,7 @@ TEST_P(UndoPageCrashTest, TheUndoPageCreatedInTheRunReadsBackAfterTheMount) {
         &anchor));
     const PageId page = txn::UndoPtrPageId(first);
     ASSERT_EQ(txn::UndoPtrPageId(second), page) << "the cell's premise: one undo page";
-    if (reused()) ASSERT_EQ(page, reused) << "the cell's premise: the freed id reused";
+    if (reused()) ASSERT_EQ(page, reused_id) << "the cell's premise: the freed id reused";
 
     auto mounted = CrashAndMount(anchor);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
@@ -310,13 +310,13 @@ TEST_P(HeapChainGrowthCrashTest, TheChainsNewPageHoldsItsRowsAfterTheMount) {
         return placed.value().page_id;
     };
     ASSERT_EQ(insert(1, kFiller), head);
-    const PageId reused = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
+    const PageId reused_id = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
     PageId grown = kInvalidPageId;
     wal::CheckpointAnchorRecord anchor;
     ASSERT_NO_FATAL_FAILURE(RunFilteredRun([&] { grown = insert(2, kFiller); },
                                        [&] { ASSERT_EQ(insert(3, 16), grown); }, &anchor));
     ASSERT_NE(grown, head) << "the cell's premise: the chain grew";
-    if (reused()) ASSERT_EQ(grown, reused) << "the cell's premise: the freed id reused";
+    if (reused()) ASSERT_EQ(grown, reused_id) << "the cell's premise: the freed id reused";
 
     auto mounted = CrashAndMount(anchor);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
@@ -353,7 +353,7 @@ using SplitRecordCrashTest = CheckpointPublishCrashTest;
 // `AppendPageList` stamps it (census §2 B). After the mount the page is the
 // record's image.
 TEST_P(SplitRecordCrashTest, TheSplitsNewPageIsItsImageAfterTheMount) {
-    const PageId reused = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
+    const PageId reused_id = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
     PageId created = kInvalidPageId;
     wal::CheckpointAnchorRecord anchor;
     ASSERT_NO_FATAL_FAILURE(RunFilteredRun(
@@ -378,7 +378,7 @@ TEST_P(SplitRecordCrashTest, TheSplitsNewPageIsItsImageAfterTheMount) {
             ASSERT_TRUE(store_->StampPageLsn(created, high.value()).ok());
         },
         &anchor));
-    if (reused()) ASSERT_EQ(created, reused) << "the cell's premise: the freed id reused";
+    if (reused()) ASSERT_EQ(created, reused_id) << "the cell's premise: the freed id reused";
 
     auto mounted = CrashAndMount(anchor);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
@@ -396,7 +396,7 @@ using UnloggedPageCrashTest = CheckpointPublishCrashTest;
 // is 0 for life and the publish writes it before the maps that name it; no
 // replay can rebuild it. The page is on the device after the mount.
 TEST_P(UnloggedPageCrashTest, AWaystonePageCreatedInTheRunIsOnTheDeviceAfterTheMount) {
-    const PageId reused = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
+    const PageId reused_id = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
     PageId created = kInvalidPageId;
     wal::CheckpointAnchorRecord anchor;
     ASSERT_NO_FATAL_FAILURE(RunFilteredRun(
@@ -412,7 +412,7 @@ TEST_P(UnloggedPageCrashTest, AWaystonePageCreatedInTheRunIsOnTheDeviceAfterTheM
             page.value().bytes()[kMarkerOffset] = kNewMarker;
         },
         &anchor));
-    if (reused()) ASSERT_EQ(created, reused) << "the cell's premise: the freed id reused";
+    if (reused()) ASSERT_EQ(created, reused_id) << "the cell's premise: the freed id reused";
     {
         const auto dirty = store_->DirtyPageIds();
         EXPECT_EQ(std::count(dirty.begin(), dirty.end(), created), 0)
@@ -443,7 +443,7 @@ using ZeroedCopyCrashTest = CheckpointPublishCrashTest;
 // census's C4: a copy clears the mark only when it carries a `page_lsn`);
 // instantiated disabled below until then.
 TEST_P(ZeroedCopyCrashTest, ACopyOfTheZeroedFrameDoesNotLeaveTheCreationToNoOne) {
-    const PageId reused = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
+    const PageId reused_id = reused() ? FreedIdWithOldBytes() : kInvalidPageId;
     PageId created = kInvalidPageId;
     wal::CheckpointAnchorRecord anchor;
     ASSERT_NO_FATAL_FAILURE(RunFilteredRun(
@@ -468,7 +468,7 @@ TEST_P(ZeroedCopyCrashTest, ACopyOfTheZeroedFrameDoesNotLeaveTheCreationToNoOne)
             ASSERT_TRUE(store_->StampPageLsn(created, high.value()).ok());
         },
         &anchor));
-    if (reused()) ASSERT_EQ(created, reused) << "the cell's premise: the freed id reused";
+    if (reused()) ASSERT_EQ(created, reused_id) << "the cell's premise: the freed id reused";
 
     auto mounted = CrashAndMount(anchor);
     ASSERT_TRUE(mounted.ok()) << mounted.status().message();
@@ -487,7 +487,7 @@ INSTANTIATE_TEST_SUITE_P(Kg534, SplitRecordCrashTest, kVariants, VariantName);
 INSTANTIATE_TEST_SUITE_P(Kg534, UnloggedPageCrashTest, kVariants, VariantName);
 // Disabled until S2 builds the census's C4: its two walk variants are red on
 // `2a966a511`'s code (read at S1, the order's Stage log). S2 enables it.
-INSTANTIATE_TEST_SUITE_P(DISABLED_Kg534, ZeroedCopyCrashTest, kVariants, VariantName);
+INSTANTIATE_TEST_SUITE_P(Kg534, ZeroedCopyCrashTest, kVariants, VariantName);
 
 }  // namespace
 }  // namespace kds::storage

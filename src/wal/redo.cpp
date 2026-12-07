@@ -541,13 +541,14 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
         // **A whole-page record heals a tear** (page.md §10): an image, and a
         // PAGE_INIT (DB), which formats a zeroed page as its creation did.
         // A page created and never copied owes no image (the store's
-        // `Frame::owes_image`): it was created after the last anchor's
-        // publish listed the dirty pages, or that publish would have
-        // written and synced it (a frame no copy of which has landed reads
-        // no recLSN in a publish's table and is written, WAL-AF-001-S4:
-        // `DevicePageStore::Frame::never_landed`), so its PAGE_INIT is in
-        // this replay range,
-        // and the PAGE_INIT and every record after it rebuild it. **Every
+        // `Frame::owes_image`), and its PAGE_INIT is in this replay range:
+        // the last anchor's publish either wrote and synced it or left it,
+        // and it leaves a created frame only once a whole-page record's
+        // stamp cleared its creation mark (`DevicePageStore::Frame::
+        // never_landed`, WAL-AF-002-S2) with recLSN at or above the run's
+        // begin record - so that record, at or above the recLSN, is at or
+        // above the redo start. The PAGE_INIT and every record after it
+        // rebuild it. **Every
         // PAGE_INIT applier is a whole-page format** - `FormatPage` zeroes the
         // page, and the heap, var-heap and Bound Cabin formats go through it -
         // so a PAGE_INIT laid over a torn page yields what replaying it over

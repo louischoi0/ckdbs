@@ -347,26 +347,22 @@ Status RetireLogged(wal::WalManager* wal, storage::PageStore& store, heap::PageV
     return LogCatRetire(wal, store, env_trx, page_id, slot);
 }
 
-// A page a DDL created, deliberately unstamped like the DML path's
-// new-tuple-page PAGE_INIT: the first record that lands in it stamps it,
-// and an empty formatted page is exactly what redo rebuilds. min_key is
-// always 0; every caller names the type and the owning oid - a catalog
-// chain's growth page its relation's (kHeap), a relation's own root pages
-// theirs.
-Status LogCatPageInit(wal::WalManager* wal, std::uint64_t trx_id, PageId page_id,
-                      PageType type, Oid owner_oid) {
+// A page a DDL created, logged and stamped whole (WAL-AF-002-S2): an empty
+// formatted page is exactly what redo rebuilds. min_key is always 0; every
+// caller names the type and the owning oid - a catalog chain's growth page
+// its relation's (kHeap), a relation's own root pages theirs.
+Status LogCatPageInit(wal::WalManager* wal, storage::PageStore& store, std::uint64_t trx_id,
+                      PageId page_id, PageType type, Oid owner_oid) {
     // LogCatRow's envelope rule (B1), stated there; min_key 0 - catalog
     // rows carry no key space, and a relation root passes owner + type.
     if (trx_id == kBootstrapXid) trx_id = wal::kNoTxnId;
-    auto rec = wal::LogPageInit(wal, trx_id, page_id, type, /*min_key=*/0, owner_oid);
-    return rec.ok() ? Status::OK() : rec.status();
+    return storage::LogCreatedPage(wal, store, trx_id, page_id, type, /*min_key=*/0, owner_oid);
 }
 
 // One anchor slot's durable half (PW2-1): PAGE_INIT rebuilds only the
 // common header, so the roots ride ANCHOR_UPDATE - the same record a
-// root move writes. Stamps, unlike LogCatPageInit: this IS the first
-// record that lands in the page, and an anchor is not an empty
-// formatted page - its roots are body content. Replay stays safe without ordering care because the redo range
+// root move writes, and stamps: an anchor is not an empty formatted page -
+// its roots are body content. Replay stays safe without ordering care because the redo range
 // is a suffix: a replayed PAGE_INIT that wipes the body is necessarily
 // followed in-range by every ANCHOR_UPDATE that refills it, and by every
 // BTREE_SPLIT that carries the page whole after a root growth.
@@ -574,9 +570,9 @@ Status InsertRow(wal::WalManager* wal, const Catalog::DdlUndoHook& hook,
         const Oid owner = CatalogRelationAtRoot(root);
         auto fresh = heap::PageView::CreateEmpty(new_page.bytes(), 0, owner);
         if (!fresh.ok()) return fresh.status();
-        // Logged before the insert below, whose record then stamps the
-        // page - the DML path's new-tuple-page discipline exactly.
-        if (Status s = LogCatPageInit(wal, trx_id, new_id, PageType::kHeap, owner); !s.ok()) {
+        // Logged and stamped before the insert below, under the hold.
+        if (Status s = LogCatPageInit(wal, store, trx_id, new_id, PageType::kHeap, owner);
+            !s.ok()) {
             return s;
         }
 
@@ -1564,9 +1560,12 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
                                                            PageType::kHeapData, new_oid);
             if (!formatted.ok()) return formatted.status();
             const std::uint64_t env = trx_id == kBootstrapXid ? wal::kNoTxnId : trx_id;
-            auto rec = wal::LogPageInit(wal_, env, root_id, PageType::kHeapData,
-                                        heap::kHeapHeadMinKey, new_oid);
-            if (!rec.ok()) return rec.status();
+            if (Status s = storage::LogCreatedPage(wal_, store_, env, root_id,
+                                                   PageType::kHeapData, heap::kHeapHeadMinKey,
+                                                   new_oid);
+                !s.ok()) {
+                return s;
+            }
         } else {
             // A btree relation is a clustered B+ tree (BZ-R1), rooted at
             // `desc_page_id` as one leaf. It grows its first internal level
@@ -1578,7 +1577,7 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
             // irreplayable - redo refuses a record naming a page nothing
             // creates. The root is one leaf, which is exactly what a
             // PAGE_INIT rebuilds.
-            if (Status s = LogCatPageInit(wal_, trx_id, root_id, PageType::kBtreeLeaf, new_oid);
+            if (Status s = LogCatPageInit(wal_, store_, trx_id, root_id, PageType::kBtreeLeaf, new_oid);
                 !s.ok()) {
                 return s;
             }
@@ -1605,7 +1604,10 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
         varheap_root = created_varheap.value();
         // Same argument as the root above: a VARHEAP_APPEND replayed into
         // a page nothing creates refuses the mount (RC03's reproducer).
-        if (Status s = LogCatPageInit(wal_, trx_id, varheap_root, PageType::kVarHeap, new_oid);
+        // Logged under a hold, so its stamp's byte write races no copy.
+        auto held = store_.Get(varheap_root);
+        if (!held.ok()) return held.status();
+        if (Status s = LogCatPageInit(wal_, store_, trx_id, varheap_root, PageType::kVarHeap, new_oid);
             !s.ok()) {
             return s;
         }
@@ -1626,7 +1628,7 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
         storage::FormatAnchorPage(created_anchor.value().second.bytes(), new_oid, root_id);
         // From here every page made so far hangs from the anchor (DV-S2).
         if (made != nullptr) *made = PendingReclaim{new_oid, PendingRoots{anchor_id, varheap_root}};
-        if (Status s = LogCatPageInit(wal_, trx_id, anchor_id, PageType::kAnchor, new_oid);
+        if (Status s = LogCatPageInit(wal_, store_, trx_id, anchor_id, PageType::kAnchor, new_oid);
             !s.ok()) {
             return s;
         }

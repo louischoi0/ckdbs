@@ -22,6 +22,7 @@
 #include "kds/sched/io_backend.hpp"
 #include "kds/sched/scheduler.hpp"
 #include "kds/storage/device_page_store.hpp"
+#include "kds/storage/log_page_image.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/page_store_checkpoint_target.hpp"
@@ -167,10 +168,16 @@ protected:
         ASSERT_TRUE(wal.ok());
         wal_ = std::move(wal.value());
         target_ = std::make_unique<PageStoreCheckpointTarget>(*store_);
+        // Created as the engine creates a page: formatted, its PAGE_INIT
+        // logged and stamped whole (WAL-AF-002-S2), so a landed copy carries
+        // a `page_lsn` and clears the creation mark.
         for (int i = 0; i < 10; ++i) {
             auto made = store_->CreateNew();
             ASSERT_TRUE(made.ok());
             FormatPage(made.value().second.bytes(), PageType::kHeap);
+            ASSERT_TRUE(LogCreatedPage(wal_.get(), *store_, wal::kNoTxnId, made.value().first,
+                                       PageType::kHeap, /*min_key=*/0, /*owner_oid=*/0)
+                            .ok());
             pages_.push_back(made.value().first);
         }
     }

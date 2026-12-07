@@ -30,7 +30,7 @@ StatusOr<wal::Lsn> UndoLog::LogPageInit(std::uint64_t trx_id, PageId page_id) {
 
 Status UndoLog::StampInit(PageId page_id, wal::Lsn lsn) {
     if (lsn == wal::kNoLsn) return Status::OK();  // the unlogged path
-    return store_.StampPageLsn(page_id, lsn);
+    return store_.StampWholePage(page_id, lsn);  // a PAGE_INIT carries its page whole
 }
 
 Status UndoLog::LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t offset,

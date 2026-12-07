@@ -407,6 +407,8 @@ public:
 
 private:
     struct Frame;  // below, with the table
+    // `StampPageLsn` and `StampWholePage`, one body.
+    Status Stamp(PageId page_id, std::uint64_t lsn, bool whole_page);
 
 public:
     struct CopiedPage;
@@ -427,11 +429,13 @@ public:
     // Unarmed: cleans every staged write already written (`AwaitWritebackClaim`).
     void CleanWrittenStagedUnarmed();
 
-    // A writeback's copy of one frame: the frame, claimed, and its
-    // generation at the copy, which the clean compares.
+    // A writeback's copy of one frame: the frame, claimed, its generation
+    // at the copy, which the clean compares, and whether the copied bytes
+    // carry a `page_lsn` (which alone lets the clean clear `never_landed`).
     struct CopiedPage {
         Frame* frame = nullptr;
         std::uint32_t dirty_gen = 0;
+        bool carries_lsn = false;
     };
 
     // Pages one coalesced run may span, and so the scratch bound: 8 pages
@@ -597,6 +601,12 @@ public:
     // cannot also mean "logged at 0"; a real record LSN is never 0 because
     // offset 0 is the segment header - record.hpp).
     Status StampPageLsn(PageId page_id, std::uint64_t lsn) override;
+
+    // `PageStore::StampWholePage`: the stamp above, with `page_lsn` kept as
+    // a maximum and `Frame::never_landed` cleared, and a page not resident
+    // answered OK - a frame gone was written back before it was evicted, so
+    // the device holds it (WAL-AF-002 census §4 C3).
+    Status StampWholePage(PageId page_id, std::uint64_t lsn) override;
 
     // Page ids currently dirty, in ascending order, each once. Armed, the
     // walk takes the structure latch a slot chunk at a time (DO's E2), so a
@@ -1082,16 +1092,19 @@ private:
         // On the dirty eviction queue already (BE-R1): the sweep's test,
         // which was a `std::find` over the queue per dirty victim.
         bool queued = false;
-        // **Created here and never yet copied out by a writeback that landed**
-        // (WAL-AF-001-S4, the review's B1). A created page's `PAGE_INIT` is
-        // the one record that stamps no page (`wal/stamp_audit.cpp`), so
-        // until the frame lands its `rec_lsn` - 0, or its first stamp - says
-        // nothing of that record. A publish's dirty walk reads such a frame
-        // as recLSN 0, "no record describes it: write it", whatever was
-        // stamped since. Set at `PublishFreshPage`'s insert, cleared at the
-        // clean of any copy that reached the device. Under the structure
-        // latch, as `rec_lsn`. In the padding after `queued`, so the frame's
-        // size does not move.
+        // **Created here, and neither stamped by a whole-page record nor
+        // landed with a format** (WAL-AF-001-S4's B1, WAL-AF-002-S2). Until
+        // one of those, the frame's `rec_lsn` - 0, or a row record's stamp -
+        // need not reach the record that creates the page, so a publish's
+        // dirty walk reads the frame as recLSN 0, "no record describes it:
+        // write it", whatever was stamped since. Set at `PublishFreshPage`'s
+        // insert; cleared by `StampWholePage` (the record rebuilds the page
+        // whole at redo, so recLSN at most its LSN covers the creation) and
+        // by the clean of a landed copy whose bytes carry a `page_lsn` (a
+        // copy of the zeroed frame before its creator formats it does not
+        // clear it: `CleanCopiedLocked`). A site that takes neither costs a
+        // write, never a page. Under the structure latch, as `rec_lsn`. In
+        // the padding after `queued`, so the frame's size does not move.
         bool never_landed = false;
         // The page latch word (page_latch.hpp). A plain integer rather than
         // a `std::atomic`, as it was while the table moved frames in; every

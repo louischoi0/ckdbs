@@ -26,32 +26,13 @@ struct Notes {
 };
 thread_local Notes t_notes;
 
-// The record kinds whose page the appender stamps before it suspends -
-// every kind that names a page, but one. Found by running the suite with the
-// audit reporting each kind it met (DZ-S1): `PAGE_INIT` alone, 31 times.
-bool Stamps(RecordType type) noexcept {
-    switch (type) {
-        // A page created empty: stamped by the record that first fills it,
-        // or never - a var-heap body is headerless and has no page_lsn
-        // (`wal/log_page_init.hpp`). Until then its frame is dirty with
-        // recLSN 0, which a dirty-table walk reads as "nothing to replay",
-        // so an unstamped PAGE_INIT hides nothing a stamped one would show:
-        // the publish writes the page before its anchor lands either way
-        // (DZ-S0's re-read of §5a, case 4) - **since WAL-AF-001-S4 because
-        // the publish's table reads a frame that never landed as recLSN 0**
-        // (`DevicePageStore::Frame::never_landed`), whatever a later record
-        // stamped on it: the publish no longer writes every dirty page.
-        case RecordType::kPageInit:
-            return false;
-        default:
-            return true;
-    }
-}
-
 }  // namespace
 
-void NoteAppendAwaitingStamp(RecordType type, PageId page, Lsn lsn) noexcept {
-    if (page == kInvalidPageId || !Stamps(type)) return;
+// Every record kind that names a page is stamped before its appender
+// suspends, `PAGE_INIT` included since WAL-AF-002-S2 (its page is stamped
+// whole, `PageStore::StampWholePage`).
+void NoteAppendAwaitingStamp(RecordType, PageId page, Lsn lsn) noexcept {
+    if (page == kInvalidPageId) return;
     Notes& n = t_notes;
     for (std::size_t i = 0; i < n.used; ++i) {
         if (n.at[i].page == page) {

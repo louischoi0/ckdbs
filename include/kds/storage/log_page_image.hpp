@@ -9,6 +9,7 @@
 #include "kds/base/status.hpp"
 #include "kds/storage/insert_placement.hpp"
 #include "kds/storage/page_store.hpp"
+#include "kds/wal/log_page_init.hpp"
 #include "kds/wal/manager.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
@@ -41,7 +42,23 @@ inline Status LogFullPageImage(wal::WalManager* wal, PageStore& store, std::uint
     auto fpi = wal->Append(wal::RecordSpec{wal::RecordType::kFullPageImage, txn_id, page_id},
                            bytes.value().bytes());
     if (!fpi.ok()) return fpi.status();
-    return store.StampPageLsn(page_id, fpi.value());
+    return store.StampWholePage(page_id, fpi.value());
+}
+
+// **A page's creation, logged and stamped** (WAL-AF-002-S2): the
+// `PAGE_INIT` appended and its page stamped whole with the record's LSN,
+// before anything that can suspend. The stamp is what lets a publish under
+// `checkpoint_publish = needed` leave a page created after its run's begin
+// record (the anchor replays the `PAGE_INIT`), and what puts the created
+// page under the write-ahead gate. The caller has formatted the page as
+// redo's `ApplyPageInit` does. A null `wal` logs and stamps nothing.
+inline Status LogCreatedPage(wal::WalManager* wal, PageStore& store, std::uint64_t txn_id,
+                             PageId page_id, PageType type, std::uint64_t min_key,
+                             std::uint64_t owner_oid) {
+    auto rec = wal::LogPageInit(wal, txn_id, page_id, type, min_key, owner_oid);
+    if (!rec.ok()) return rec.status();
+    if (rec.value() == wal::kNoLsn) return Status::OK();
+    return store.StampWholePage(page_id, rec.value());
 }
 
 // **A B+ tree split, as one record** (BTREE_SPLIT, BD-R12): every page a
@@ -60,7 +77,7 @@ inline Status LogFullPageImage(wal::WalManager* wal, PageStore& store, std::uint
 // within the pool's per-pinner ceiling (`kPinCeiling`). Unpinned, a created
 // page can be written back and evicted before its stamp; its disk copy is
 // then this record's image, which redo replays over a lower `page_lsn`, so
-// its stamp's `NotFound` is not a failure.
+// its stamp finding no frame is not a failure.
 //
 // **A split that grew a root passes the relation's anchor page too**, its
 // root slot already moved and still held by the caller
@@ -78,14 +95,14 @@ static_assert(kMaxStructuralChanges + 1 <= wal::kMaxBtreeSplitPages);
 
 // The page list both records carry, encoded packed where a page packs, as
 // `kind` - or, where `kind` is not given, as kind 37 where any page packed
-// and kind 30 where none did - appended and every page stamped. A copied
-// page's stamp may miss (`NotFound`): it was written back and evicted, and
-// its disk copy is the record's image.
+// and kind 30 where none did - appended and every page stamped whole. A
+// copied page written back and evicted before its stamp is answered OK by
+// the store (`DevicePageStore::StampWholePage`): its disk copy is the
+// record's image.
 inline StatusOr<wal::Lsn> AppendPageList(wal::WalManager* wal, PageStore& store,
                                          std::uint64_t txn_id, PageId envelope,
                                          std::span<const wal::BtreeSplitImage> images,
-                                         std::optional<wal::RecordType> kind,
-                                         std::span<const std::vector<std::byte>> copied = {}) {
+                                         std::optional<wal::RecordType> kind) {
     std::vector<std::byte> payload(wal::BtreeSplitSize(images.size()));
     auto size = wal::EncodePackedBtreeSplit(payload, images);
     if (!size.ok()) return size.status();
@@ -96,10 +113,7 @@ inline StatusOr<wal::Lsn> AppendPageList(wal::WalManager* wal, PageStore& store,
                            std::span<const std::byte>(payload).first(size.value()));
     if (!rec.ok()) return rec.status();
     for (const wal::BtreeSplitImage& image : images) {
-        Status s = store.StampPageLsn(image.page_id, rec.value());
-        const bool was_copied = std::ranges::any_of(
-            copied, [&](const std::vector<std::byte>& c) { return c.data() == image.image.data(); });
-        if (!s.ok() && !(was_copied && s.code() == StatusCode::kNotFound)) return s;
+        if (Status s = store.StampWholePage(image.page_id, rec.value()); !s.ok()) return s;
     }
     return rec.value();
 }
@@ -133,7 +147,7 @@ inline Status LogBtreeSplit(wal::WalManager* wal, PageStore& store, std::uint64_
     // packs encodes to kind 30's payload byte for byte and is logged as
     // kind 30 (`payload.hpp`). Either is one record, so BD-R12 stands, and
     // neither is longer than kind 30's, so the stream's floors hold it.
-    auto rec = AppendPageList(wal, store, txn_id, pages.front(), images, std::nullopt, created);
+    auto rec = AppendPageList(wal, store, txn_id, pages.front(), images, std::nullopt);
     return rec.ok() ? Status::OK() : rec.status();
 }
 

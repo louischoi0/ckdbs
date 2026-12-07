@@ -64,8 +64,8 @@ public:
 
     std::vector<PageId> DirtyPages() override { return store_.DirtyPageIds(); }
     // Both tables are the store's one walk in slices (DZ-S1). The publish's
-    // is filtered by recLSN (WAL-AF-001-S4), so a frame that never landed
-    // reads 0 in it: its `PAGE_INIT` stamped nothing.
+    // is filtered by recLSN (WAL-AF-001-S4), so a frame still carrying its
+    // creation mark reads 0 in it (`DevicePageStore::Frame::never_landed`).
     std::unique_ptr<wal::DirtyCollection> CollectDirty(wal::DirtyCollectionFor use) override {
         return std::make_unique<Collection>(store_, chunks_per_slice_,
                                             use == wal::DirtyCollectionFor::kPublish);
