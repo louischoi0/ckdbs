@@ -166,7 +166,7 @@ data-file sync.
 - **p1:** lsn — not filled yet.
 - **p2:** bytes — not filled yet.
 - **p3:** (unused)
-- **Meaning:** A checkpoint step parked on the instance's data-file sync. Booked to the checkpoint task, which is a background task with no session.
+- **Meaning:** A checkpoint run's publish parked on the instance's data-file sync (a step parks on none, `wal.md` §8 item 2). Booked to the checkpoint task, which is a background task with no session.
 - **Usual causes:** A large dirty set; a slow data device sync.
 - **Remedies:** `checkpoint_interval_ms`; a faster device.
 - **Sites:** The checkpointer.
@@ -357,10 +357,10 @@ data-file sync.
 - **p1:** (unused)
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Two sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
+- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Three sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
 - **Usual causes:** Normal operation.
 - **Remedies:** None.
-- **Sites:** The server's host loop; `BuildRun::Execute`'s paced park (a gather).
+- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather).
 
 ## What the events do not cover
 

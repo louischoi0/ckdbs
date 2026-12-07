@@ -205,6 +205,38 @@ public:
         // 0 disables the timer entirely, which puts durability back on
         // SYNC and STOP alone.
         sched::MonoTimeNs checkpoint_interval_ns = 15'000'000'000;  // 15 s
+        // **`checkpoint_backlog`** (WAL-AF-001-S2, Q1 and Q13;
+        // `storage/data_syncer.hpp`): the device call behind a cadence
+        // run's step. `datasync`, the default (the operator's word of
+        // 2026-12-07), is an `fdatasync` of the data file, asked for and not
+        // waited on. `writeback` starts the kernel writing the file's dirty
+        // pages and neither waits nor flushes the device's cache. Nothing
+        // durable rests on either: the publish's `fsync` is what an anchor
+        // waits for.
+        storage::BacklogSync checkpoint_backlog = storage::BacklogSync::kDataSync;
+        // **`checkpoint_spread_percent`** (WAL-AF-001-S3, Q4 and Q5): the
+        // share of `checkpoint_interval_ms` a cadence run spreads its page
+        // writes over, 0 to `kMaxCheckpointSpreadPercent`; 0 writes them as
+        // fast as the log admits, as before the setting. The run's steps
+        // take the first half of the spread and its publish the rest
+        // (`wal::CheckpointerConfig::spread_ns`). What it costs: an anchor
+        // published that much later, so that much more log kept and replayed.
+        std::uint32_t checkpoint_spread_percent = 50;
+        static constexpr std::uint32_t kMaxCheckpointSpreadPercent = 90;
+        // **`checkpoint_publish`** (WAL-AF-001-S4, Q10 (b)): `needed`, the
+        // default, has a cadence run's publish write the dirty pages its
+        // anchor needs - those with no recLSN or one below the run's begin
+        // record - and leave the rest to the next run; `all` writes every
+        // dirty page (`wal::CheckpointerConfig::publish_all`). `needed`
+        // keeps and replays one run's length more of log.
+        bool checkpoint_publish_all = false;
+        wal::CheckpointerConfig CadenceCheckpointer() const noexcept {
+            return wal::CheckpointerConfig{.spread_ns = CheckpointSpreadNs(),
+                                           .publish_all = checkpoint_publish_all};
+        }
+        sched::MonoTimeNs CheckpointSpreadNs() const noexcept {
+            return checkpoint_interval_ns / 100 * checkpoint_spread_percent;
+        }
 
         // The server's default durability class (wal.md section 1): every
         // session starts at it (`ClientSetup::durability`), and KWP/1's

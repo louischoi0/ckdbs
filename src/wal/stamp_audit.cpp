@@ -37,7 +37,10 @@ bool Stamps(RecordType type) noexcept {
         // recLSN 0, which a dirty-table walk reads as "nothing to replay",
         // so an unstamped PAGE_INIT hides nothing a stamped one would show:
         // the publish writes the page before its anchor lands either way
-        // (DZ-S0's re-read of §5a, case 4).
+        // (DZ-S0's re-read of §5a, case 4) - **since WAL-AF-001-S4 because
+        // the publish's table reads a frame that never landed as recLSN 0**
+        // (`DevicePageStore::Frame::never_landed`), whatever a later record
+        // stamped on it: the publish no longer writes every dirty page.
         case RecordType::kPageInit:
             return false;
         default:

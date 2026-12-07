@@ -80,7 +80,13 @@
 //     question is two relaxed loads; it waits for nothing and decides
 //     nothing (`docs/rules/rules.md` §3a). A data-file sync that begins
 //     between the question and the device call's first instruction is not
-//     seen: the statistic's miss.
+//     seen: the statistic's miss. **The answer is kept with the sync's
+//     event** (WAL-AF-001-S1, `Event::beside_data`), so a commit that reads
+//     the sync that covered it reads whether that sync began beside a data
+//     sync (`WalManager::EndCommitWait`), **and each data sync carries the
+//     bytes written to the data file since the one before it**
+//     (`data_sync_bytes`, by the bucket of the sync's length): what it had
+//     to push.
 //
 // ---- Time -----------------------------------------------------------------
 //
@@ -123,6 +129,9 @@ public:
         Lsn lsn = 0;  // a write's end (`flushed_lsn` after it), a sync's published point
         sched::MonoTimeNs begin_ns = 0;
         sched::MonoTimeNs end_ns = 0;
+        // A sync's: `DataSyncNear`'s answer as its device call began. A
+        // write's is always false.
+        bool beside_data = false;
     };
 
     enum class Find : std::uint8_t { kFound, kNotYet, kLost };
@@ -132,7 +141,7 @@ public:
 
     // One device write of the log's bytes below `to`.
     void NoteWrite(Lsn to, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns) noexcept {
-        writes_.Put(to, begin_ns, end_ns);
+        writes_.Put(to, begin_ns, end_ns, false);
     }
     // One device sync that is about to publish `published` as durable.
     // `beside_data_sync` is `DataSyncNear`'s answer as its device call began.
@@ -140,16 +149,17 @@ public:
                   bool beside_data_sync = false) noexcept {
         // Single-writer as `syncs_`' own totals are: the stream notes a
         // sync inside its sync gate.
-        if (syncs_.Put(published, begin_ns, end_ns) && beside_data_sync) {
+        if (syncs_.Put(published, begin_ns, end_ns, beside_data_sync) && beside_data_sync) {
             sync_beside_data_totals_.Record(end_ns > begin_ns ? end_ns - begin_ns : 0);
         }
     }
 
     // One sync of the data file, from the thread that makes it; the data
     // syncer makes them one at a time. `EndDataSync` takes what
-    // `BeginDataSync` returned.
+    // `BeginDataSync` returned, and the bytes written to the data file since
+    // the sync before this one began (WAL-AF-001-S1).
     sched::MonoTimeNs BeginDataSync() noexcept;
-    void EndDataSync(sched::MonoTimeNs begin_ns) noexcept;
+    void EndDataSync(sched::MonoTimeNs begin_ns, std::uint64_t bytes = 0) noexcept;
     // Whether a data-file sync is in flight, or ended within
     // `kBesideDataSyncNs` before `now`. Any thread, no latch.
     bool DataSyncNear(sched::MonoTimeNs now) const noexcept;
@@ -165,6 +175,7 @@ public:
     const BytesByBucket& sync_bytes() const noexcept { return syncs_.bytes(); }
     // The data file's syncs, and the log's syncs begun beside one.
     const sched::EventTotals& data_sync_totals() const noexcept { return data_sync_totals_; }
+    const BytesByBucket& data_sync_bytes() const noexcept { return data_sync_bytes_; }
     const sched::EventTotals& sync_beside_data_totals() const noexcept {
         return sync_beside_data_totals_;
     }
@@ -177,13 +188,21 @@ public:
     Find FirstSyncAbove(Lsn lsn, std::uint64_t from, Event* out) const noexcept {
         return syncs_.FirstAbove(lsn, from, out);
     }
+    // The sync numbered `number`, where the ring still holds it whole.
+    bool SyncNumbered(std::uint64_t number, Event* out) const noexcept {
+        return syncs_.Read(number, out);
+    }
 
 private:
     class Ring {
     public:
         // False where the note was dropped.
-        bool Put(Lsn lsn, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns) noexcept;
+        bool Put(Lsn lsn, sched::MonoTimeNs begin_ns, sched::MonoTimeNs end_ns,
+                 bool beside_data) noexcept;
         Find FirstAbove(Lsn lsn, std::uint64_t from, Event* out) const noexcept;
+        // Event `n` as it was noted; false where its slot holds another
+        // event, or one being written.
+        bool Read(std::uint64_t n, Event* out) const noexcept;
         std::uint64_t head() const noexcept { return head_.load(std::memory_order_acquire); }
         std::uint64_t dropped() const noexcept {
             return dropped_.load(std::memory_order_relaxed);
@@ -193,7 +212,11 @@ private:
 
     private:
         // `seq` is `2n + 1` while event `n` is being written into the slot
-        // and `2n + 2` once it is whole; 0 is a slot never written.
+        // and `2n + 2` once it is whole; 0 is a slot never written. **The
+        // event's `beside_data` is `end_ns`' top bit** (`kBesideDataBit`): a
+        // steady clock's nanoseconds reach it in 292 years, and a fifth
+        // word would make the slot 40 bytes and the ring 640 KiB.
+        static constexpr std::uint64_t kBesideDataBit = std::uint64_t{1} << 63;
         struct Slot {
             std::atomic<std::uint64_t> seq{0};
             std::atomic<std::uint64_t> lsn{0};
@@ -224,6 +247,7 @@ private:
     std::atomic<std::uint64_t> data_sync_seq_{0};
     std::atomic<sched::MonoTimeNs> data_sync_ended_ns_{0};
     sched::EventTotals data_sync_totals_;  // the data syncer's one writer
+    BytesByBucket data_sync_bytes_{};      // the data syncer's one writer
     const sched::Clock* clock_ = nullptr;  // null: the process's steady clock
 };
 

@@ -629,7 +629,8 @@ public:
     // but the calling thread's own tasks. A page can be appended twice; the
     // collector merges.
     bool WalkDirtySlice(std::size_t* next_slot, std::size_t chunks,
-                        std::vector<wal::CheckpointDirtyPage>* out) const;
+                        std::vector<wal::CheckpointDirtyPage>* out,
+                        bool for_publish = false) const;
     // The frame capacity fixed at `Open`, which bounds every dirty table.
     std::size_t configured_capacity() const noexcept { return configured_capacity_; }
 
@@ -644,13 +645,14 @@ public:
     //
     // Every sync of the data file in this store goes through `data_sync()`:
     // one at a time, sticky on failure, and on the instance's thread once
-    // `data_sync().Start()` has run. A checkpoint task requests and parks;
+    // `data_sync().Start()` has run. A checkpoint task's publish requests
+    // and parks, its steps ask for a backlog sync and go on (WAL-AF-001-S2);
     // every other caller waits.
     DataSyncer& data_sync() noexcept { return data_sync_; }
 
     // A checkpoint task's writes, without the sync (the task asks
     // `data_sync()` and parks): `WriteBack` with its `defer`, and the
-    // publish's map write, after every dirty page. Each returns what it
+    // publish's map write, after the pages the publish writes. Each returns what it
     // wrote.
     StatusOr<std::size_t> WriteBackPages(std::span<const PageId> page_ids, wal::Lsn* defer) {
         return WriteBack(page_ids, HeldFrames::kWait, defer);
@@ -1080,6 +1082,17 @@ private:
         // On the dirty eviction queue already (BE-R1): the sweep's test,
         // which was a `std::find` over the queue per dirty victim.
         bool queued = false;
+        // **Created here and never yet copied out by a writeback that landed**
+        // (WAL-AF-001-S4, the review's B1). A created page's `PAGE_INIT` is
+        // the one record that stamps no page (`wal/stamp_audit.cpp`), so
+        // until the frame lands its `rec_lsn` - 0, or its first stamp - says
+        // nothing of that record. A publish's dirty walk reads such a frame
+        // as recLSN 0, "no record describes it: write it", whatever was
+        // stamped since. Set at `PublishFreshPage`'s insert, cleared at the
+        // clean of any copy that reached the device. Under the structure
+        // latch, as `rec_lsn`. In the padding after `queued`, so the frame's
+        // size does not move.
+        bool never_landed = false;
         // The page latch word (page_latch.hpp). A plain integer rather than
         // a `std::atomic`, as it was while the table moved frames in; every
         // access goes through `std::atomic_ref`, and only when the store is
@@ -1534,7 +1547,12 @@ private:
     // `emit`ted; false once `base` is past the last slot. `*last` is set when
     // this chunk was the last one.
     template <typename Emit>
-    bool EmitDirtyChunk(std::size_t base, bool* last, Emit&& emit) const;
+    bool EmitDirtyChunk(std::size_t base, bool* last, bool for_publish, Emit&& emit) const;
+    // What a dirty walk reports as a frame's recLSN: for a publish, 0 for a
+    // frame that never landed (`Frame::never_landed`).
+    static wal::Lsn WalkedRecLsn(const Frame& frame, bool for_publish) noexcept {
+        return for_publish && frame.never_landed ? wal::kNoLsn : frame.rec_lsn;
+    }
     // After each chunk of a walk: the test seam, then, unless the chunk was
     // the last, the latch handed to one waiter (`ForEachDirtyFrame`'s comment).
     void AfterDirtyChunk(std::size_t chunk, bool last) const;

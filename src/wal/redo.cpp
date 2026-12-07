@@ -543,7 +543,10 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
         // A page created and never copied owes no image (the store's
         // `Frame::owes_image`): it was created after the last anchor's
         // publish listed the dirty pages, or that publish would have
-        // written and synced it, so its PAGE_INIT is in this replay range,
+        // written and synced it (a frame no copy of which has landed reads
+        // no recLSN in a publish's table and is written, WAL-AF-001-S4:
+        // `DevicePageStore::Frame::never_landed`), so its PAGE_INIT is in
+        // this replay range,
         // and the PAGE_INIT and every record after it rebuild it. **Every
         // PAGE_INIT applier is a whole-page format** - `FormatPage` zeroes the
         // page, and the heap, var-heap and Bound Cabin formats go through it -

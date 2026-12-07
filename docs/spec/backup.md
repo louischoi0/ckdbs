@@ -282,8 +282,10 @@ before the time, scanning in log order and stopping at the first later mark,
 so a clock stepped back cannot carry the cut past an earlier later-timed
 mark (ED-R4: the restore never opens past the time asked). The layout names
 the LSN and the mark's time; **the resolution is the checkpoint cadence**
-(`checkpoint_interval_ms`): what committed between the mark and the time is
-not restored. A time that resolves below the stop is refused
+(`checkpoint_interval_ms`) **and a run's begin-to-end span**, which a
+spread run's steps make half of `checkpoint_spread_percent` of the
+interval (`wal.md` §8 item 2): the cut is the marked run's begin record, so
+what committed between that record and the time is not restored. A time that resolves below the stop is refused
 `InvalidArgument` - a time after the stop but before the first mark past it
 included, since the stop carries no time - a time before every mark
 `NotFound`, a time of 0 and two targets at once `InvalidArgument`, and

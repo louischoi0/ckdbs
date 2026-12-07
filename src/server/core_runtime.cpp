@@ -355,8 +355,10 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     // (`Expeditor`'s `SuperBlockCheckpointAnchor`).
     if (config.checkpoint_anchor != nullptr) {
         runtime->checkpoint_target_.emplace(*runtime->store_);
-        runtime->checkpointer_.emplace(*runtime->wal_, *runtime->checkpoint_target_,
-                                       *runtime->txn_manager_, *config.checkpoint_anchor);
+        runtime->checkpointer_.emplace(
+            *runtime->wal_, *runtime->checkpoint_target_, *runtime->txn_manager_,
+            *config.checkpoint_anchor,
+            config.checkpointer);
         runtime->checkpointer_->SetLogger(log);
         // AS6a's snapshot source - **only for a registry this runtime owns**
         // (AT-S5d). The instance's registry is snapshotted by core 0's
