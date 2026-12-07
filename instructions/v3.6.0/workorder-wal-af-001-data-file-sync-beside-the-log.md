@@ -768,3 +768,16 @@ offer before this run. `main` is not pushed, and **no tag is made and no
 version moved**: the standing word stops before both, and `dev` carries no
 tags (`docs/rules/rule-dev-branch.md` rule 6). The milestone moves no
 superblock version.
+
+### Landed on `main` 2026-12-07, `v3.6.22`
+
+On the operator's word (`raft-marks-2026-12-07.md` §7) the work branch is
+merged into `main` and pushed with the hook skipped - the suite is the
+close's run at `f54743391`, 6,100 of 6,101, and nothing but documents
+changed after it - and `z` is raised by one: `v3.6.22`, annotated on
+`main`'s merge commit. `main` takes the segment body pool and
+`KDS_WAL_SEGMENT_POOL`'s default with the branch. The close's "no tag is
+made" is superseded by that word. The operator's second word, every added
+setting on by default, moved nothing: `checkpoint_backlog = datasync`,
+`checkpoint_spread_percent = 50` and `checkpoint_publish = needed` are
+the defaults the stages landed.
