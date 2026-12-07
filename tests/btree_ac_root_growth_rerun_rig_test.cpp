@@ -21,10 +21,11 @@
 //   the race, so it reads the tallies and requires nothing of a round that
 //   met none.
 //
-// `kAnsweredAfterASpill` is the bug, held as the cells' expectation until
-// the cure lands (S1 flips it): while it is true, a spilled row's refusal
-// must still reach the client, so the cell documents the bug rather than
-// failing the suite on it.
+// The cure (S1): `EndWrite` releases and drops a refused statement's spills
+// when they are all it wrote (`TransactionManager::ReleaseSpillsAbove`), so
+// every wait and re-run test reads the trail the statement opened with.
+// - The R2 cell: a statement that placed rows before its refusal is still
+//   answered and never re-run.
 
 #include "two_core_rig.hpp"
 
@@ -47,8 +48,6 @@ namespace kds::server {
 namespace {
 
 using namespace std::chrono_literals;
-
-constexpr bool kAnsweredAfterASpill = true;
 
 // 20 bytes: past `varchar(16)`'s 13-byte capacity, inside `varchar(32)`'s.
 constexpr const char* kValue = "abcdefghijklmnopqrst";
@@ -153,20 +152,20 @@ void RunForced(bool spills, bool in_txn) {
             break;
         }
     }
-    if (spills && kAnsweredAfterASpill) {
-        // The bug as observed: the refusal reaches the client, not re-run.
-        EXPECT_NE(first_answered.find("would grow a level over page"), std::string::npos)
-            << "a spilled row's grown-over refusal was not answered - has the cure landed? "
-               "Flip kAnsweredAfterASpill. First answer: "
-            << first_answered;
-        EXPECT_EQ(reruns, 0u);
-        return;
-    }
     EXPECT_EQ(Answered(script), 0u) << "a client was answered: " << first_answered;
     EXPECT_GE(reruns, refused) << "a structural refusal was not re-run";
     const std::string count = rig->core(0).dispatcher().Dispatch("SELECT COUNT(*) FROM t").response;
     EXPECT_NE(count.find(std::to_string(kRows)), std::string::npos)
         << "a re-run lost or doubled a row: " << count;
+    // Every row's value reads back whole: the release tombstoned the refused
+    // run's own spills, never a slot a placed row names.
+    const std::string values = rig->core(0).dispatcher().Dispatch("SELECT s FROM t").response;
+    std::size_t found = 0;
+    for (std::size_t at = values.find(kValue); at != std::string::npos;
+         at = values.find(kValue, at + 1)) {
+        ++found;
+    }
+    EXPECT_EQ(found, static_cast<std::size_t>(kRows)) << "a row's value did not read back";
 }
 
 TEST(BtreeAcRootGrowthRerunRigTest, AnInlineRowsRefusalIsReRunInsideBegin) {
@@ -229,12 +228,6 @@ void RunTwoCores(bool spills) {
     ::testing::Test::RecordProperty("refused_descend", static_cast<int>(descend));
     ::testing::Test::RecordProperty("structural_reruns", static_cast<int>(reruns));
     ::testing::Test::RecordProperty("writers_answered_a_refusal", static_cast<int>(answered));
-    if (spills && kAnsweredAfterASpill) {
-        // The bug as observed: every refusal the race met reached a writer.
-        EXPECT_EQ(reruns, 0u);
-        EXPECT_EQ(answered, refused);
-        return;
-    }
     EXPECT_EQ(answered, 0u) << "a client was answered a refusal";
     EXPECT_GE(reruns, refused) << "a structural refusal was not re-run";
 }
@@ -245,6 +238,36 @@ TEST(BtreeAcRootGrowthRerunRigTest, TwoCoresGrowingOneFreshTreeWithInlineRows) {
 
 TEST(BtreeAcRootGrowthRerunRigTest, TwoCoresGrowingOneFreshTreeWithSpilledRows) {
     RunTwoCores(/*spills=*/true);
+}
+
+// R2: a statement that placed rows before its refusal is answered, never
+// re-run - one multi-row `INSERT` whose own rows grow the root.
+TEST(BtreeAcRootGrowthRerunRigTest, AStatementThatPlacedRowsIsAnsweredNotReRun) {
+    constexpr int kRows = 400;
+    std::unique_ptr<TwoCoreRig> rig = OpenWithTable(16);
+    ASSERT_NE(rig, nullptr);
+    Session session;
+    std::string values = "INSERT INTO t VALUES ";
+    for (int i = 1; i <= kRows; ++i) {
+        values += (i > 1 ? ", (" : "(") + std::to_string(i) + ", '" + kValue + "')";
+    }
+    Script script{&session, {values}};
+    const auto before = Contention::Read();
+    {
+        const ForcedGrownOver forced{1};
+        StopAtExit stop_at_exit{*rig};
+        rig->core(0).scheduler().Submit(sched::MakeCoroTask(
+            sched::SchedulingGroup::kForeground, RunScript(rig->core(0).dispatcher(), script)));
+        rig->Start();
+        ASSERT_TRUE(Within(60000ms, [&] { return script.done.load() == 1; }));
+    }
+    const auto after = Contention::Read();
+    ASSERT_EQ(after.of(Tally::kRefusalBtreeSecure) - before.of(Tally::kRefusalBtreeSecure), 1u);
+    EXPECT_EQ(after.of(Tally::kStructuralReruns) - before.of(Tally::kStructuralReruns), 0u);
+    EXPECT_EQ(Answered(script), 1u) << script.outs[0].response;
+    EXPECT_EQ(rig->core(0).dispatcher().Dispatch("SELECT COUNT(*) FROM t").response,
+              "count(*)\\n0")
+        << "the refused statement kept rows";
 }
 
 }  // namespace

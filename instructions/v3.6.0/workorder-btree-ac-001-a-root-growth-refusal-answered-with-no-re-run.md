@@ -2,7 +2,7 @@
 
 Status: **OPENED 2026-12-07** at `91d6d77b4` (`v3.6.22-5-g91d6d77b4`), in
 workflow mode on worktree `wf-btree-ac-001`, under auto gate (Marks, §4a).
-S0 landed; S1 and S2 open.
+S0 and S1 landed; S2 open.
 
 Written 2026-12-07 by CLA in a claude.ai
 session in a clone's checkout on `dev` at `057d9e02a`
@@ -151,7 +151,12 @@ Every mark below is **CLA's proposal, adopted under auto gate (runner run
   walks the trail, not the chain (`TransactionManager::Abort`), and never
   sees the dropped entries; a version walk reads a `kVarHeapAppend` link as
   no version (`src/txn/visibility.cpp:54-61`); no row ever named the
-  released value. (c) is KG-057 restated and no cure.
+  released value. (c) is KG-057 restated and no cure. **Narrowed at S1**
+  (CLA's proposal, adopted under auto gate, runner run 1796652915794): no
+  release in an explicit transaction holding an assertion reservation,
+  the pool re-run's `[quiet-wrong]` guard, because an `UPDATE` reserves
+  before it spills and a re-run the release admitted would reserve again.
+  There the refusal is answered as before the cure.
 - **Q3 (a)**: the suite and the rig only. The cure runs only on a statement
   already refused; an unrefused statement's path gains nothing to execute.
   If S1's diff reaches the unrefused path, this mark is re-read at S1.
@@ -222,13 +227,17 @@ cells' expectation until S1 flips it.
    pool re-run (`pool_refused_`, `:19878-19880`) applies the same trail
    test, so a pool refusal after a spill is answered too; the cure covers
    it by the same compensation, its assertion-reservation guard
-   unchanged. **And a fourth place** (S0's review): `EndWrite`'s first two
-   trail tests, the undecided-holder wait (`NoteBlockingWriter`) and the
-   relation-lock wait (`:19843`, `:19850`), read the same mark, and a named
-   key's duplicate wait is recorded after the encode, so a spilled
-   `INSERT` naming a key whose insert or delete is undecided has its wait
-   dropped and its refusal answered, not parked. Unreached by a rig in S0;
-   S1 adds the cell.
+   unchanged. **A fourth place, refuted at S1** `[measured]`: `EndWrite`'s
+   first two trail tests, the undecided-holder wait (`NoteBlockingWriter`)
+   and the relation-lock wait, read the same mark, but a named key's `X`
+   borrow is taken before the encode (`BorrowOrWait` ahead of `encode()`,
+   "the borrow always precedes the encode"), so its wait is noted with the
+   trail at the mark: two S1 cells (a spilled `INSERT` behind another
+   session's undecided insert, and behind its undecided delete, of the
+   key) parked with the cure disabled, and were dropped as covering
+   nothing the cure changes. A spill can precede such a wait only by a
+   race on the issued-key round or the hashed-home fallback; the cure
+   covers those by the same release, with no cell.
 5. **The cure named for S1** (Q2 as marked in §4a): at the top of
    `EndWrite`'s refused arm, before all four trail tests, a refused
    statement whose trail above `statement_trail_mark_` is all
@@ -284,3 +293,46 @@ Inline rows met 29 and re-ran all 29.
   green); the close's merge carries it.
 - Overhead not measured; measured at the milestone's close (Q3 (a): the
   suite and the rig).
+
+### S1 - 2026-12-07, landed
+
+[implemented] The cure (§4a Q2 as narrowed): `TransactionManager::
+ReleaseSpillsAbove` compensates and pops a trail tail above a mark when it is
+all `kVarHeapAppend`, keeping `last_undo_ptr_`, holding no pin, draining on
+a full pool, and stopping with the rest kept on a failed release. `EndWrite`
+calls it on a refused statement before its four trail tests, where a wait
+or a re-run could follow, and not in an explicit transaction holding an
+assertion reservation. The rig's spilled cells now hold the contract: the
+two forced spilled cells re-run their refusal and read every row's value
+back, and the two-core spilled cell answers no writer. A new R2 cell: one
+400-row `INSERT` refused after placing rows is answered, re-run 0 times, and
+leaves 0 rows. With the cure disabled (a mutation run), the three spilled
+cells fail. `heap-and-tuple.md` §5 and KG-057 are restated. The bug file is
+deleted.
+
+- **Review** (`critics-developer`): no correctness bug found; it made no
+  edits. Applied:
+  - (R-1) The two cells for §8a item 4's "fourth place" passed with the
+    cure disabled. A named key's borrow precedes the encode, so they were
+    dropped and item 4 corrected (`[refuted]`).
+  - (R-2) A spilled `UPDATE` re-run inside `BEGIN` could reserve an
+    assertion delta twice. Index trees note no structural refusal (premise
+    (a) false), but a clustered key move could. The release is barred under
+    a pending reservation, the pool re-run's guard (§4a Q2, narrowed).
+  - (S-1) The structural and pool predicates are computed once.
+  - (S-2) The empty-tail test comes first.
+  - (S-3) The value read-back is added.
+  Not done: a crash cell for a loser whose chain names released slots.
+  Recovery's re-release is the no-op S0 read from the code; the cell is
+  rig time beyond this stage.
+- **Suite** (Debug, `ctest -LE bs-nightly -j4`, on the tree committed
+  here): 6,107 of 6,108 passed. **Not green**: the one failure is the same
+  pre-existing `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 vs 40), filed in
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+  It is named here, narrows the close, and is not read as a pass.
+- **Not offered to `dev`** (`rule-dev-branch.md` 2b: the suite is not
+  green).
+- Q3 re-read: the diff adds nothing a statement that is not refused
+  executes (the new block is under `!result.ok()`), so Q3 (a) stands.
+  Overhead not measured; measured at the milestone's close as Q3 (a).

@@ -1637,7 +1637,12 @@ re-read sixteen**; the others are as true as the commit each names.
   a memoised root that has since grown a level; the repeated key and page
   fit the stale root, unproven. Since BA-S14 (`6aa76ec7`) a statement that
   wrote nothing before the refusal is re-run inside the engine, so that case
-  no longer reaches the client; not re-measured. No cell isolates which
+  no longer reaches the client; not re-measured. Until BTREE-AC-001-S1 an
+  `INSERT` that had spilled a value before the refusal counted as one that
+  wrote, and its refusal was answered: a four-connection load's `oc_stock`
+  insert, whose every row spills, reached the client that way. Since S1 the
+  spills are released before the test
+  (`tests/btree_ac_root_growth_rerun_rig_test.cpp`). No cell isolates which
   cause fires (a grown-over root carries a mark `SecureParents` reads and
   `DescendTo` does not). The cited results files are not in the working
   tree. Constant and message re-verified at `bf289a82`: since DK (`46ee8a6e`)

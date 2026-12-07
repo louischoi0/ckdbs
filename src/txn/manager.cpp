@@ -633,6 +633,20 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
     return first_failure;
 }
 
+Status TransactionManager::ReleaseSpillsAbove(Transaction& txn, std::size_t mark) {
+    if (txn.trail_.size() <= mark) return Status::OK();
+    for (std::size_t i = mark; i < txn.trail_.size(); ++i) {
+        if (txn.trail_[i].action != TrailAction::kVarHeapAppend) return Status::OK();
+    }
+    storage::RequireNoPinsHeld("TransactionManager::ReleaseSpillsAbove");
+    const storage::DrainOnPressure drain(store_);
+    while (txn.trail_.size() > mark) {
+        if (Status s = Compensate(txn.trail_.back(), txn.id_, {}); !s.ok()) return s;
+        txn.trail_.pop_back();
+    }
+    return Status::OK();
+}
+
 TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     // Idle since the previous tick. Checked before anything that touches
     // the shared structure, so a busy core pays one load of its own
