@@ -177,8 +177,9 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
   warehouse's contention and one terminal's commit cost - and are applied
   heuristically: a direction for choosing and judging work, not an
   absolute weighting and not a gate. **The ceiling target is +50 % over
-  PostgreSQL's case `PGS-0004` with templated transactions on**
-  (operator, 2026-12-07, raised from +40 %), read across the four
+  PostgreSQL's case `PGS-0004` with templated transactions on**, the
+  driver in mode `templates mixed` (operator, 2026-12-07, raised from
+  +40 %), read across the four
   scenarios by these weights; it is the most this work aims for, not a
   bar a stage must pass.
 - **A feature is built for what KDS is**: a high-performance OLTP engine
