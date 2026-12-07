@@ -636,7 +636,17 @@ handed over by `Checkpointer::EndRun`; the checkpointer writes nothing else
 (BI-S2's rule: no catalog page). `seq`, `core`, `started` (the wall instant
 at the end less the run's length on the injected clock), `duration_us`,
 `steps`, `pages_flushed`, `dirty_at_start`, `log_wait_us`, `data_wait_us`,
-`resumed` and `outcome` (`completed`, `failed`). A `resumed` run took up a
+`resumed`, `outcome` (`completed`, `failed`), and four columns that are
+**the instance's log over the run's length, not the run's own waits**:
+`log_syncs_beside_data` and `log_sync_beside_data_us` (the log syncs whose
+device call began beside a data-file sync, and their time: §6.6a's
+`device_sync_beside_data` at the run's end less at its begin) and `commits`
+and `commit_sync_us` (the commits booked on every core and their
+`w3_sync_wait + w4_sync`, the same difference of §6.6a's rows). Each is read
+with no latch at the run's two ends, so a commit that resumes across an end
+is in one run or none. `pace_wait_us`, last, is the part of `duration_us`
+the run parked for its pace (`wal.md` §8 item 2): it waited on nothing
+there. A `resumed` run took up a
 failed run's snapshot and took none of its own (`dirty_at_start` 0); it can
 itself fail, which is why `resumed` is a column and not an outcome. The
 waits are a task run's park times plus a synchronous call's time inside the
@@ -781,7 +791,16 @@ no latch as §6.6's views are; emptied by a restart.
   durable point, the covering one included - a 2 is a commit for which one
   sync ended inside the wait without covering it, whether or not that sync
   was running at the park, and a 1 also holds a commit whose covering sync
-  was noted before its park and published after. A count row's `max_us`, and its
+  was noted before its park and published after; then two rows that are
+  **parts of `w3_sync_wait` and `w4_sync`, never added to the five spans**:
+  `w4_beside_data`, a commit's `w4_sync` booked a second time where the
+  log sync that covered it began beside a data-file sync
+  (`device_sync_beside_data`'s test, below), and `w3_beside_data`, its
+  `w3_sync_wait` booked a second time where the log sync served just before
+  the covering one began beside a data-file sync, was called before the
+  covering one and ended inside or after that span - the sync the commit
+  waited out. A sync two or more before the covering one is not looked at,
+  and one the ring has written over costs the commit that row. A count row's `max_us`, and its
   `total_us` where it has no time, read 0. `core` is NULL on a total row
   for each (the sum over cores, `max_us` the largest). **The five span rows
   of a core sum to the park-to-resume time of its `commits`**, which is
@@ -796,7 +815,10 @@ no latch as §6.6's views are; emptied by a restart.
   `wal_sync_calls` (§7).
 - **Two more, the data file's syncs on the log's clock**, under a NULL
   core: `data_sync`, every sync of the data file a served instance's data
-  syncer made, failed or not, from its call to its return; and
+  syncer made - an `fsync` or a checkpoint step's backlog `fdatasync` -
+  failed or not, from its call to its return (a writeback start under
+  `checkpoint_backlog = writeback` is no sync and is not a row here, and the
+  writes it starts are seen by no row below); and
   `device_sync_beside_data`, the log's device syncs whose device call began
   while a data-file sync was in flight or within 16.384 ms after one
   ended - a part of `device_sync`, never beside it. The log sync asks as
@@ -805,10 +827,14 @@ no latch as §6.6's views are; emptied by a restart.
   syncer was given no log (the simulator's, a tool's) reads 0 in both.
 - `commit_wait_span_histogram`: `core`, `span`, `bucket`, `lo_us`, `count`,
   `bytes`, in `wait_histogram`'s buckets, one row per core, span and
-  non-empty bucket for the five spans and `flush_write`, and under a NULL
+  non-empty bucket for the five spans, `flush_write`, `w3_beside_data` and
+  `w4_beside_data`, and under a NULL
   core for `device_write`, `device_sync`, `device_sync_beside_data` and
-  `data_sync`. `bytes` is NULL but on `device_write` and `device_sync`
-  rows, where it is the log's bytes the bucket's events carried: how far
+  `data_sync`. `bytes` is NULL but on three rows. On `data_sync` it is the
+  data file's bytes the store wrote to the device since the sync before
+  began - what the bucket's syncs had to push; a page written while a sync
+  is in its device call is the next sync's. On `device_write` and `device_sync`
+  rows it is the log's bytes the bucket's events carried: how far
   each event's LSN stood above the highest one noted before it - what a
   write wrote (a new segment's header with it, across a roll), what a sync
   newly covered (0 for a sync that published nothing new). Each of the two

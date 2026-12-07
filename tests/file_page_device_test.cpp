@@ -158,6 +158,30 @@ TEST_F(FilePageDeviceTest, WriteThenReadRoundTrips) {
     EXPECT_EQ(std::memcmp(read.data(), written.data(), kPageSize), 0);
 }
 
+// WAL-AF-001-S2: the device's two other calls reach the file - a data sync
+// and a writeback start are both answered OK over written pages, and what
+// was written reads back after either.
+TEST_F(FilePageDeviceTest, SyncDataAndStartWritebackAreServedOverWrittenPages) {
+    auto device = OpenDevice(/*extent_pages=*/4);
+    ASSERT_NE(device, nullptr);
+    ASSERT_TRUE(device->EnsureCapacity(4).ok());
+    ASSERT_TRUE(device->Sync().ok());  // the growth is `Sync`'s
+
+    const Page written = PatternPage(5);
+    ASSERT_TRUE(device->WritePage(1, Const(written)).ok());
+    const Status started = device->StartWriteback();
+    EXPECT_TRUE(started.ok()) << started.message();
+    ASSERT_TRUE(device->WritePage(3, Const(written)).ok());
+    const Status synced = device->SyncData();
+    EXPECT_TRUE(synced.ok()) << synced.message();
+
+    Page read{};
+    ASSERT_TRUE(device->ReadPage(1, Mut(read)).ok());
+    EXPECT_EQ(std::memcmp(read.data(), written.data(), kPageSize), 0);
+    ASSERT_TRUE(device->ReadPage(3, Mut(read)).ok());
+    EXPECT_EQ(std::memcmp(read.data(), written.data(), kPageSize), 0);
+}
+
 // Decision S5: the mapping is pure arithmetic, file_offset = page_id *
 // 8192. Asserted against the raw file so nothing can quietly introduce an
 // indirection layer.

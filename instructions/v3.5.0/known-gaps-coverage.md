@@ -676,6 +676,11 @@ order, whose own text says what it does with it.
 | KG-529 | Locks | A page wait's re-run drops a row or relation lock wait registered beside it without `DropWake`; under `first` a flipped record is a claim until the next selection | - | - | fix | `docs/spec/txn.md` | `3c0f2d8a8` (read) | added at TXN-AA-001's close |
 | KG-530 | Locks | Under `first`, a destroyed parked frame's wake can miss its kick off its reactor: an idle block, never liveness | - | - | fix | `docs/spec/txn.md` | `3c0f2d8a8` (read) | added at TXN-AA-001's close |
 | KG-531 | Locks | Under `first`, a selection is quadratic in a unit's waiters under its partition latch | - | - | measurement | `docs/spec/txn.md` | `3c0f2d8a8` (read) | added at TXN-AA-001's close |
+| KG-533 | WAL | WAL-AF-001's three defaults (`checkpoint_backlog`, `checkpoint_spread_percent`, `checkpoint_publish`) are on and unread at C02, at the default interval and past one rep; no overhead A/B | - | - | measurement | `docs/spec/wal.md` | `65841fa6e` | added at WAL-AF-001's close |
+| KG-534 | WAL | `[quiet-wrong]` the publish's filter rests on four premises, two assumed; no crash rig runs a filtered publish | - | - | fix | `docs/spec/wal.md` | `65841fa6e` (read; one cell) | added at WAL-AF-001's close |
+| KG-535 | WAL | The spread and `checkpoint_backlog = writeback` are covered by no crash rig | - | - | fix | `docs/spec/wal.md` | `65841fa6e` (read) | added at WAL-AF-001's close |
+| KG-536 | WAL | Under `writeback` a failed writeback start is dropped and reported nowhere, on an unverified reading of the call | - | - | fix | `docs/spec/wal.md` | `65841fa6e` (read) | added at WAL-AF-001's close |
+| KG-537 | WAL | The "beside a data sync" rows see one sync back, and nothing under `writeback` | - | - | measurement | `docs/spec/sys-views.md` | `65841fa6e` | added at WAL-AF-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

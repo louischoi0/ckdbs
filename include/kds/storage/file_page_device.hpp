@@ -113,6 +113,14 @@ public:
     // fsync, not fdatasync: after EnsureCapacity() the file's size and
     // block map have changed, and those are metadata (page.md section 14).
     Status Sync() override;
+    // `fdatasync`: the pages' bytes, and no metadata a read of them does not
+    // need (the timestamps a write moves). A growth is `Sync`'s.
+    Status SyncData() override;
+    // `sync_file_range(SYNC_FILE_RANGE_WRITE)` over the whole file: the
+    // kernel starts writing the file's dirty pages that are not already
+    // under writeback and the call returns - no wait for them, no device
+    // cache flush, no file-system log force.
+    Status StartWriteback() override;
 
 private:
     FilePageDevice(FileDescriptor fd, std::string path, std::uint32_t extent_pages,

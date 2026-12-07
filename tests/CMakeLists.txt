@@ -328,6 +328,7 @@ add_executable(kds_tests
     memory_log_device_test.cpp
     file_log_device_test.cpp
     wal_segment_adopt_test.cpp
+    wal_body_pool_test.cpp
     wal_append_off_latch_test.cpp
     wal_roll_instruments_test.cpp
     commit_wait_spans_test.cpp

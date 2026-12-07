@@ -230,6 +230,12 @@ public:
         return std::size_t{0};
     }
     virtual std::uint64_t RequestSync() { return 0; }
+    // **A step's ask** (WAL-AF-001-S2, BI-Q13): that what the run has
+    // written be pushed toward the device now, so the publish's sync does
+    // not inherit a run's worth of writeback. No ticket and no answer:
+    // nothing durable rests on it (`storage/data_syncer.hpp`). A scripted
+    // target has nothing to push.
+    virtual void RequestBacklogSync() {}
     virtual bool SyncDone(std::uint64_t /*ticket*/) { return true; }
     virtual Status SyncResult(std::uint64_t /*ticket*/) { return Status::OK(); }
 
@@ -252,7 +258,8 @@ public:
     virtual StatusOr<std::shared_ptr<StagedPages>> StageWrite(std::span<const PageId> page_ids,
                                                                Lsn* defer);
 
-    // The paced publish (BI-Q5 (a)): every page dirty now, for the task to
+    // The paced publish (BI-Q5 (a)): every page dirty now - of which the
+    // task writes those its anchor needs (WAL-AF-001-S4) - for the task to
     // write in batches, and the maps after all of them, in two halves the
     // task parks between on the ticket the first answers (`page.md`
     // section 5, the map write order). A scripted target has neither.
@@ -493,6 +500,25 @@ struct CheckpointerConfig {
     // SLO-feedback controller would replace it; none exists, so this is a
     // fixed batch size, deliberately a parameter and not a constant.
     std::size_t pages_per_step = 64;
+    // **The time a cadence run's page writes are spread over**
+    // (WAL-AF-001-S3); 0, the default, parks for no pace. The run task holds
+    // its steps to a line from its durable begin record to half of this and
+    // its publish's batches to the rest, so the data file's writes arrive
+    // beside the log's syncs a batch at a time rather than as one burst.
+    // The server sets `checkpoint_interval_ms x checkpoint_spread_percent /
+    // 100`. No synchronous run reads it: mount's, shutdown's and a test's
+    // `RunGated` go straight through.
+    std::uint64_t spread_ns = 0;
+    // **What a cadence run's publish writes** (WAL-AF-001-S4, Q10 (b)
+    // `[quiet-wrong]`). False, the default: the pages its anchor needs - an
+    // entry of the publish's collection with no recLSN, or one below the
+    // run's `CHECKPOINT_BEGIN`. A page whose recLSN is at or above the begin
+    // record has no change the device lacks below the anchor's redo start,
+    // which is at most that record: it stays dirty and the next run's
+    // snapshot takes it. True writes every dirty page, as before S4. The
+    // argument and what it rests on: `wal.md` section 8 item 3. A
+    // synchronous publish flushes the store whole either way.
+    bool publish_all = false;
     // The wall clock `CHECKPOINT_END` carries (ED-S1), in Unix
     // microseconds; null reads `std::chrono::system_clock`. A harness on a
     // virtual clock sets its own, so a seeded run writes the same bytes.
@@ -563,8 +589,9 @@ public:
     // been written back, at which point Complete() is the next call. A
     // failed step leaves the checkpoint in progress and its remaining pages
     // unflushed, so the next Step() retries them. The synchronous callers'
-    // step; the run task's writes and does not sync, off its reactor
-    // (`WriteOffReactor`, DZ-S2), and the publish's sync covers it (BI-Q13).
+    // step; the run task's writes off its reactor (`WriteOffReactor`,
+    // DZ-S2) and asks for a backlog sync it does not wait for (BI-Q13,
+    // WAL-AF-001-S2), and the publish's sync covers it.
     StatusOr<bool> Step();
 
     // Logs CHECKPOINT_END, makes it durable, and publishes the anchor -
@@ -712,7 +739,12 @@ private:
     // Writes `pages` for the publish, deferring on the log and parking as a
     // step does (BI-Q5 (a)).
     sched::Coro WriteForPublish(std::span<const PageId> pages, std::uint32_t core_id,
-                                std::uint64_t generation);
+                                std::uint64_t generation, std::size_t* wrote_out = nullptr);
+    // **One park for the pace** (WAL-AF-001-S3): until the clock reads
+    // `until` or the log stops, booked `idle.background` - the run is giving
+    // way, not waiting on a device. A deadline in the predicate, no timer,
+    // as `ParkBriefly`: an idle reactor reads it within its idle block.
+    sched::Coro ParkPaced(sched::MonoTimeNs until, std::uint64_t generation);
     // Advances `collection` to whole, one slice a poll with a yield between
     // (DZ-S1), a start's slices timed as its phase. Cancelled when the run
     // was abandoned meanwhile (`generation`).

@@ -1,6 +1,7 @@
 #include "kds/storage/data_syncer.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -9,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -25,6 +27,7 @@
 #include "kds/storage/page_store_checkpoint_target.hpp"
 #include "kds/wal/checkpointer.hpp"
 #include "kds/wal/commit_span_log.hpp"
+#include "kds/wal/log_page_init.hpp"
 #include "kds/wal/memory_log_device.hpp"
 
 // BI-S4 (BI-R2's second half, BI-Q2 (a), BI-Q3 (a), BI-Q5 (a)): a checkpoint
@@ -37,8 +40,9 @@ namespace {
 
 constexpr std::uint64_t kSegmentSize = 1024 * 1024;
 
-// A page device whose `Sync` can be held or failed, and which records the
-// order of its writes and syncs.
+// A page device whose syncs can be held or failed, and which records the
+// order of its writes and of its three calls: 's' a `Sync`, 'd' a `SyncData`,
+// 'b' a `StartWriteback` (WAL-AF-001-S2).
 class HeldPageDevice final : public PageDevice {
 public:
     explicit HeldPageDevice(PageDevice& inner) : inner_(inner) {}
@@ -55,16 +59,9 @@ public:
         return inner_.WritePageRun(first, n, in);
     }
     Status EnsureCapacity(std::uint32_t n) override { return inner_.EnsureCapacity(n); }
-    Status Sync() override {
-        std::unique_lock lock(mu_);
-        ++syncs_entered_;
-        cv_.notify_all();
-        cv_.wait(lock, [this] { return !held_; });
-        trace_.push_back({'s', 0});
-        if (fail_) return Status::IoError("injected: data sync failed");
-        lock.unlock();
-        return inner_.Sync();
-    }
+    Status Sync() override { return Call('s'); }
+    Status SyncData() override { return Call('d'); }
+    Status StartWriteback() override { return Call('b'); }
 
     void Hold() {
         std::lock_guard lock(mu_);
@@ -80,6 +77,20 @@ public:
         std::lock_guard lock(mu_);
         return syncs_entered_;
     }
+    // The kind of the call entered last, 0 before any.
+    char last_entered() {
+        std::lock_guard lock(mu_);
+        return last_entered_;
+    }
+    // The calls' kinds in the order they returned, the writes left out.
+    std::string calls() {
+        std::lock_guard lock(mu_);
+        std::string out;
+        for (const auto& [kind, id] : trace_) {
+            if (kind != 'w') out.push_back(kind);
+        }
+        return out;
+    }
     std::vector<std::pair<char, PageId>> trace() {
         std::lock_guard lock(mu_);
         return trace_;
@@ -90,12 +101,24 @@ private:
         std::lock_guard lock(mu_);
         trace_.push_back({kind, id});
     }
+    Status Call(char kind) {
+        std::unique_lock lock(mu_);
+        ++syncs_entered_;
+        last_entered_ = kind;
+        cv_.notify_all();
+        cv_.wait(lock, [this] { return !held_; });
+        trace_.push_back({kind, 0});
+        if (fail_) return Status::IoError("injected: data sync failed");
+        lock.unlock();
+        return kind == 'b' ? Status::OK() : inner_.Sync();
+    }
     PageDevice& inner_;
     std::mutex mu_;
     std::condition_variable cv_;
     bool held_ = false;
     bool fail_ = false;
     std::uint64_t syncs_entered_ = 0;
+    char last_entered_ = 0;
     std::vector<std::pair<char, PageId>> trace_;
 };
 
@@ -179,6 +202,117 @@ protected:
     std::vector<PageId> pages_;
 };
 
+// WAL-AF-001-S4 (Q10 (b) `[quiet-wrong]`), through the store. A page stamped
+// during the run with an LSN below its begin record - logged by another core
+// before the record, dirtied after the snapshot passed (CZ-S0) - is written
+// by the publish; a page stamped above the begin record is left dirty with
+// its recLSN, and the next run's snapshot takes it.
+TEST_F(CheckpointDataSyncTest, ThePublishLeavesAPageItsAnchorDoesNotNeed) {
+    for (const bool all : {false, true}) {
+        SCOPED_TRACE(all ? "publish_all" : "needed");
+        auto low = wal_->Commit(7, wal::DurabilityClass::kGroup);  // below the begin record
+        ASSERT_TRUE(low.ok());
+        wal::InMemoryCheckpointAnchor anchor;
+        wal::Checkpointer c(*wal_, *target_, txns_, anchor,
+                            wal::CheckpointerConfig{.pages_per_step = 4, .publish_all = all});
+        // Every page clean but one, which is the snapshot's and a step's.
+        ASSERT_TRUE(store_->Sync().ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[2], low.value()).ok());
+        c.SubmitRun(reactor_, nullptr, 0);
+        // Stopped at the turn the begin record was appended in: the task has
+        // yielded with its snapshot taken and no step run.
+        ASSERT_TRUE(TurnUntil(reactor_, [&] { return c.stats().started == 1; }));
+        ASSERT_TRUE(c.run_in_flight());
+        auto high = wal_->Commit(7, wal::DurabilityClass::kGroup);  // above the begin record
+        ASSERT_TRUE(high.ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[0], high.value()).ok());
+        ASSERT_TRUE(store_->StampPageLsn(pages_[1], low.value()).ok());
+        ASSERT_TRUE(TurnUntil(reactor_, [&] { return !c.run_in_flight(); }));
+        ASSERT_EQ(anchor.publishes(), 1u);
+        ASSERT_GT(high.value(), anchor.anchor().checkpoint_lsn);
+        ASSERT_LT(low.value(), anchor.anchor().checkpoint_lsn);
+
+        const auto dirty = store_->DirtyPagesWithRecLsn();
+        if (all) {
+            EXPECT_TRUE(dirty.empty());
+        } else {
+            ASSERT_EQ(dirty.size(), 1u) << "the page below the begin record was left, or the one "
+                                           "above it written";
+            EXPECT_EQ(dirty[0].first, pages_[0]);
+            EXPECT_EQ(dirty[0].second, high.value());
+            // The next run's snapshot takes it, and its redo start is no
+            // higher than the page's recLSN.
+            wal::InMemoryCheckpointAnchor next;
+            wal::Checkpointer after(*wal_, *target_, txns_, next,
+                                    wal::CheckpointerConfig{.pages_per_step = 4});
+            after.SubmitRun(reactor_, nullptr, 0);
+            ASSERT_TRUE(TurnUntil(reactor_, [&] { return !after.run_in_flight(); }));
+            ASSERT_EQ(next.publishes(), 1u);
+            EXPECT_LE(next.anchor().redo_start_lsn, high.value());
+            EXPECT_TRUE(store_->DirtyPageIds().empty());
+        }
+    }
+}
+
+// S4's review, B1. `PAGE_INIT` stamps no page, so a page created while the
+// run's start walked - its creation logged below the begin record, the page
+// in no snapshot - and stamped above the record before the publish reads
+// "at or above the begin record" by its recLSN, with its creation on no
+// device and below the anchor's redo start. The publish's table reads a
+// frame no copy of which has landed as recLSN 0, and the publish writes it.
+// A page created after the begin record is written with it: the store does
+// not know which side of the record a creation fell on.
+TEST_F(CheckpointDataSyncTest, APageCreatedDuringTheStartsWalkIsWrittenByThePublish) {
+    ASSERT_TRUE(store_->Sync().ok());  // an empty snapshot: the redo start is the begin record
+    wal::InMemoryCheckpointAnchor anchor;
+    wal::Checkpointer c(*wal_, *target_, txns_, anchor,
+                        wal::CheckpointerConfig{.pages_per_step = 4});
+    PageId created = kInvalidPageId;
+    wal::Lsn init = wal::kNoLsn;
+    // After the start's walk passed every slot, before its begin record.
+    store_->SetAfterDirtyTableChunkForTest([&](std::size_t) {
+        if (created != kInvalidPageId || c.stats().started != 0) return;
+        auto made = store_->CreateNew();
+        ASSERT_TRUE(made.ok());
+        FormatPage(made.value().second.bytes(), PageType::kHeap);
+        created = made.value().first;
+        auto logged = wal::LogPageInit(wal_.get(), wal::kNoTxnId, created, PageType::kHeap,
+                                       /*min_key=*/0, /*owner_oid=*/0);
+        ASSERT_TRUE(logged.ok());
+        init = logged.value();
+    });
+    c.SubmitRun(reactor_, nullptr, 0);
+    ASSERT_TRUE(TurnUntil(reactor_, [&] { return c.stats().started == 1; }));
+    store_->SetAfterDirtyTableChunkForTest(nullptr);
+    ASSERT_NE(created, kInvalidPageId) << "the start's walk visited no chunk";
+    ASSERT_TRUE(c.run_in_flight());
+    // The page's first row, above the begin record and before the publish.
+    auto high = wal_->Commit(7, wal::DurabilityClass::kGroup);
+    ASSERT_TRUE(high.ok());
+    ASSERT_TRUE(store_->StampPageLsn(created, high.value()).ok());
+    PageId later = kInvalidPageId;
+    {
+        auto made = store_->CreateNew();
+        ASSERT_TRUE(made.ok());
+        FormatPage(made.value().second.bytes(), PageType::kHeap);
+        later = made.value().first;
+    }
+    ASSERT_TRUE(store_->StampPageLsn(later, high.value()).ok());
+    ASSERT_TRUE(TurnUntil(reactor_, [&] { return !c.run_in_flight(); }));
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_LT(init, anchor.anchor().redo_start_lsn)
+        << "the cell's premise: this anchor does not replay the creation";
+    ASSERT_GT(high.value(), anchor.anchor().checkpoint_lsn);
+
+    EXPECT_TRUE(store_->DirtyPageIds().empty())
+        << "a page that never landed was left to a replay that does not hold its creation";
+    std::array<std::byte, kPageSize> on_device{};
+    ASSERT_TRUE(memory_->ReadPage(created, on_device).ok());
+    EXPECT_EQ(std::to_integer<std::uint8_t>(on_device[kPageTypeOffset]),
+              static_cast<std::uint8_t>(PageType::kHeap))
+        << "the anchor stands over a page whose creation is on no device";
+}
+
 TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
     store_->data_sync().Start();
     wal::InMemoryCheckpointAnchor anchor;
@@ -198,6 +332,9 @@ TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
     };
     reactor_.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground, counter(&polls, &stop)));
     ASSERT_TRUE(TurnUntil(reactor_, [&] { return held_->syncs_entered() > entered; }));
+    // WAL-AF-001-S2: the first call a run makes is a step's backlog request,
+    // a data sync - no durable request exists before the publish.
+    EXPECT_EQ(held_->last_entered(), 'd');
     const std::uint64_t polls_at_hold = polls;
     const auto writes = [this] {
         std::size_t n = 0;
@@ -445,6 +582,176 @@ TEST(DataSyncerTest, EachSyncIsStampedOnTheSpanLogItWasGiven) {
     EXPECT_FALSE(syncer.SyncNow().ok());
     EXPECT_EQ(spans.data_sync_totals().count.get(), 2u);
     syncer.SetSpanLog(nullptr);
+}
+
+// WAL-AF-001-S1: the store's writes are what a sync carries - every page a
+// writeback put on the device, and the maps'.
+TEST_F(CheckpointDataSyncTest, ASyncCarriesThePagesTheStoreWrote) {
+    wal::CommitSpanLog spans;
+    store_->data_sync().SetSpanLog(&spans);
+    const std::size_t from = held_->trace().size();
+    ASSERT_TRUE(store_->Sync().ok());  // every dirty page and the maps, then a sync
+    std::uint64_t writes = 0;
+    const auto trace = held_->trace();
+    for (std::size_t i = from; i < trace.size(); ++i) writes += trace[i].first == 'w' ? 1 : 0;
+    ASSERT_GE(writes, pages_.size());
+    std::uint64_t bytes = 0;
+    for (const sched::RelaxedU64& b : spans.data_sync_bytes()) bytes += b.get();
+    EXPECT_EQ(bytes, writes * kPageSize) << "a page reached the device that no sync carried";
+    store_->data_sync().SetSpanLog(nullptr);
+}
+
+// WAL-AF-001-S1: a sync carries the pages written since the sync before it,
+// once.
+TEST(DataSyncerTest, ASyncCarriesThePagesWrittenSinceTheOneBefore) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    DataSyncer syncer(*mem.value());
+    wal::CommitSpanLog spans;
+    syncer.SetSpanLog(&spans);
+    const auto bytes = [&] {
+        std::uint64_t all = 0;
+        for (const sched::RelaxedU64& b : spans.data_sync_bytes()) all += b.get();
+        return all;
+    };
+    syncer.NoteWritten(3);
+    syncer.NoteWritten(5);
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(bytes(), 8 * kPageSize);
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(bytes(), 8 * kPageSize) << "nothing was written between the two";
+    syncer.SetSpanLog(nullptr);
+}
+
+// ---- WAL-AF-001-S2: the two classes on the one line ---------------------------
+
+// Releases the device when a cell leaves, ahead of the syncer's join.
+struct ReleaseAtExit {
+    HeldPageDevice& device;
+    ~ReleaseAtExit() { device.Release(); }
+};
+
+bool WaitFor(const std::function<bool()>& done) {
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!done()) {
+        if (std::chrono::steady_clock::now() > deadline) return false;
+        std::this_thread::yield();
+    }
+    return true;
+}
+
+// Q2 (`[quiet-wrong]`): a backlog request's data sync completes no ticket. A
+// ticket issued while it is in flight is answered by an `fsync` that began
+// after it, never by the data sync's return.
+TEST(DataSyncerTest, ABacklogSyncCompletesNoTicket) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    const ReleaseAtExit release{held};
+    syncer.Start();
+    held.Hold();
+    syncer.RequestBacklog();
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 1; }));
+    EXPECT_EQ(held.last_entered(), 'd');
+    const std::uint64_t ticket = syncer.Request();
+    EXPECT_FALSE(syncer.Done(ticket));
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return syncer.Done(ticket); }));
+    EXPECT_TRUE(syncer.Result(ticket).ok());
+    syncer.Stop();
+    // Done only once an fsync had returned: a data sync that had moved the
+    // ticket would have left the line with nothing more to do.
+    EXPECT_EQ(held.calls(), "ds") << "the data sync's return answered a durable ticket";
+}
+
+// Q7: a durable request is served ahead of a backlog request pending beside
+// it, and its `fsync` is the backlog's answer too - no data sync follows.
+TEST(DataSyncerTest, ADurableRequestIsServedFirstAndAbsorbsABacklogRequest) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    const ReleaseAtExit release{held};
+    syncer.Start();
+    held.Hold();
+    std::jthread first([&] { EXPECT_TRUE(syncer.SyncNow().ok()); });  // in the device, held
+    const ReleaseAtExit release_first{held};  // ahead of `first`'s join, on any way out
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 1; }));
+    syncer.RequestBacklog();
+    const std::uint64_t ticket = syncer.Request();
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return syncer.Done(ticket); }));
+    first.join();
+    syncer.Stop();  // after the call in flight, if any
+    EXPECT_EQ(held.calls(), "ss") << "a backlog request was served beside a durable one";
+}
+
+// Q3: with no thread a backlog request is the caller's call - a data sync,
+// stamped as a sync is, or under `kWriteback` a start that is not a sync and
+// is stamped nowhere.
+TEST(DataSyncerTest, ABacklogRequestWithNoThreadIsMadeInline) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    wal::CommitSpanLog spans;
+    syncer.SetSpanLog(&spans);
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "d");
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 1u);
+
+    syncer.SetBacklogMode(BacklogSync::kWriteback);
+    syncer.NoteWritten(4);
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "db");
+    EXPECT_EQ(spans.data_sync_totals().count.get(), 1u) << "a writeback start is not a sync";
+    // What was written is still the next sync's to carry.
+    ASSERT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(held.calls(), "dbs");
+    std::uint64_t bytes = 0;
+    for (const sched::RelaxedU64& b : spans.data_sync_bytes()) bytes += b.get();
+    EXPECT_EQ(bytes, 4 * kPageSize);
+    syncer.SetSpanLog(nullptr);
+}
+
+// R2: a failed backlog call is as sticky as a failed `fsync` - a data sync
+// that failed took the descriptor's error with it, so no later sync may
+// report OK - in either mode, and the handler hears it once.
+TEST(DataSyncerTest, AFailedBacklogSyncIsSticky) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    int handed = 0;
+    syncer.SetFailureHandler([&](const Status&) { ++handed; });
+    held.Release(/*fail=*/true);
+    syncer.RequestBacklog();
+    EXPECT_TRUE(syncer.failed());
+    held.Release(/*fail=*/false);  // the device is healthy again
+    EXPECT_FALSE(syncer.SyncNow().ok());
+    syncer.RequestBacklog();
+    EXPECT_EQ(held.calls(), "d") << "a call reached the device after the failure";
+    EXPECT_EQ(handed, 1);
+}
+
+// Q14: a writeback start is no sync. One that fails has made nothing durable
+// and taken no error, so it stops nothing and the next `fsync` is made.
+TEST(DataSyncerTest, AFailedWritebackStartStopsNothing) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    syncer.SetBacklogMode(BacklogSync::kWriteback);
+    int handed = 0;
+    syncer.SetFailureHandler([&](const Status&) { ++handed; });
+    held.Release(/*fail=*/true);
+    syncer.RequestBacklog();
+    EXPECT_FALSE(syncer.failed());
+    EXPECT_EQ(handed, 0);
+    held.Release(/*fail=*/false);
+    EXPECT_TRUE(syncer.SyncNow().ok());
+    EXPECT_EQ(held.calls(), "bs");
 }
 
 TEST(DataSyncerTest, ATicketIsNotDoneBeforeItsSyncReturns) {

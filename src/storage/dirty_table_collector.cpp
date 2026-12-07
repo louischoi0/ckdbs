@@ -25,8 +25,9 @@ void ToOffsets(std::vector<std::uint32_t>& counts) noexcept {
 }  // namespace
 
 DirtyTableCollector DirtyTableCollector::ForEntriesForTest(
-    std::vector<wal::CheckpointDirtyPage> entries) {
+    std::vector<wal::CheckpointDirtyPage> entries, bool for_publish) {
     DirtyTableCollector c;
+    c.for_publish_ = for_publish;
     c.entries_ = std::move(entries);
     c.BeginSort();
     return c;
@@ -45,7 +46,9 @@ bool DirtyTableCollector::Advance() {
         // The store's capacity bounds the table: reserved once, so no walk
         // slice pays a reallocation of everything collected before it.
         if (next_slot_ == 0) entries_.reserve(store_->configured_capacity());
-        if (!store_->WalkDirtySlice(&next_slot_, chunks_per_slice_, &entries_)) return false;
+        if (!store_->WalkDirtySlice(&next_slot_, chunks_per_slice_, &entries_, for_publish_)) {
+            return false;
+        }
         BeginSort();
     }
     // The sort's passes share one slice's budget, so a small table is whole
@@ -89,7 +92,13 @@ std::size_t DirtyTableCollector::Pass(std::size_t budget) {
                 const wal::CheckpointDirtyPage e = entries_[i];
                 if (out_ != 0 && entries_[out_ - 1].page_id == e.page_id) {
                     wal::Lsn& kept = entries_[out_ - 1].rec_lsn;
-                    if (kept == wal::kNoLsn || (e.rec_lsn != wal::kNoLsn && e.rec_lsn < kept)) {
+                    if (for_publish_) {
+                        // A publish's table: a 0 is "write it", and wins.
+                        if (kept != wal::kNoLsn && (e.rec_lsn == wal::kNoLsn || e.rec_lsn < kept)) {
+                            kept = e.rec_lsn;
+                        }
+                    } else if (kept == wal::kNoLsn ||
+                               (e.rec_lsn != wal::kNoLsn && e.rec_lsn < kept)) {
                         kept = e.rec_lsn;
                     }
                 } else {

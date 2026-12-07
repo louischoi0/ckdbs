@@ -71,7 +71,7 @@ std::string Expeditor::Config::LogPath() const {
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
-            "checkpoint_interval_ms", "durability",
+            "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -624,6 +624,39 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         latch_spin_us = static_cast<std::uint32_t>(v.value());
     }
+    if (file.Has("checkpoint_backlog")) {
+        auto v = file.GetString("checkpoint_backlog");
+        if (!v.ok()) return v.status();
+        if (v.value() != "datasync" && v.value() != "writeback") {
+            return Status::InvalidArgument(file.origin() + ": checkpoint_backlog must be "
+                                                           "'datasync' or 'writeback', not '" +
+                                           v.value() + "'");
+        }
+        checkpoint_backlog = v.value() == "writeback" ? storage::BacklogSync::kWriteback
+                                                      : storage::BacklogSync::kDataSync;
+    }
+    if (file.Has("checkpoint_publish")) {
+        auto v = file.GetString("checkpoint_publish");
+        if (!v.ok()) return v.status();
+        if (v.value() != "needed" && v.value() != "all") {
+            return Status::InvalidArgument(file.origin() + ": checkpoint_publish must be "
+                                                           "'needed' or 'all', not '" +
+                                           v.value() + "'");
+        }
+        checkpoint_publish_all = v.value() == "all";
+    }
+    if (file.Has("checkpoint_spread_percent")) {
+        auto v = file.GetUint("checkpoint_spread_percent");
+        if (!v.ok()) return v.status();
+        if (v.value() > kMaxCheckpointSpreadPercent) {
+            return Status::InvalidArgument(
+                file.origin() + ": checkpoint_spread_percent " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(kMaxCheckpointSpreadPercent) +
+                " (the share of checkpoint_interval_ms a run spreads its page writes over; "
+                "0 does not spread them)");
+        }
+        checkpoint_spread_percent = static_cast<std::uint32_t>(v.value());
+    }
     if (file.Has("lock_wake")) {
         auto v = file.GetString("lock_wake");
         if (!v.ok()) return v.status();
@@ -1023,9 +1056,22 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // **Under the volume's identity**: a segment in `wal_dir` that carries
     // another is refused by the stream's open below, before recovery reads a
     // record of it (KG-512's case, a fresh data file on a used directory).
+    //
+    // **The body pool, at two cores and above, in a build that has it**
+    // (wal.md §4.1; WAL-AB-001-C4): the stream's own predicate below, read
+    // here once and written nowhere. One core builds every body as it
+    // always did, and so does a build without the option; either one's open
+    // still removes the pool files another run left.
+#ifdef KDS_WAL_SEGMENT_POOL
+    const wal::BodyPool body_pool = expeditor->database_->superblock.core_count() > 1
+                                        ? wal::BodyPool::kOn
+                                        : wal::BodyPool::kOff;
+#else
+    const wal::BodyPool body_pool = wal::BodyPool::kOff;
+#endif
     auto log_device = wal::FileLogDevice::Open(
         mounted.volume_id(), expeditor->config_.wal_dir, /*core_id=*/0, wal::kDefaultSegmentSize,
-        mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0);
+        mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0, body_pool);
     if (!log_device.ok()) return log_device.status();
     expeditor->log_device_ = std::move(log_device.value());
 
@@ -1477,6 +1523,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                 device->HoldDetachedFrom(next);
             },
             &*expeditor->logger_});
+        expeditor->archiver_->CountPooledBodies(
+            [device = expeditor->log_device_.get()] { return device->body_pool().held; });
         // Held before the completion checkpoint's reclaim can run.
         expeditor->log_device_->HoldDetachedFrom(expeditor->log_device_->lowest_segment());
     }
@@ -1663,9 +1711,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // The target and the anchor already exist - the completion checkpoint
     // above built them, and re-emplacing here would hand the cadence a fresh
     // anchor whose publish count starts at zero, hiding the mount's own.
-    expeditor->checkpointer_.emplace(*expeditor->wal_, *expeditor->checkpoint_target_,
-                                     *expeditor->txn_manager_,
-                                     *expeditor->checkpoint_anchor_);
+    expeditor->checkpointer_.emplace(
+        *expeditor->wal_, *expeditor->checkpoint_target_, *expeditor->txn_manager_,
+        *expeditor->checkpoint_anchor_,
+        expeditor->config_.CadenceCheckpointer());
     // AS6a's snapshot source (RC07): every cadence checkpoint from here on writes
     // each live cabin's group headers, which is what the *next* mount folds onto.
     // The registry is the source because it owns the directories.
@@ -1956,6 +2005,7 @@ Status Expeditor::Start() {
     });
     // Each data-file sync is stamped on the log's span clock (GE-S1).
     store_->data_sync().SetSpanLog(&wal_->stream()->spans());
+    store_->data_sync().SetBacklogMode(config_.checkpoint_backlog);
     store_->data_sync().Start();
 
     running_ = std::make_unique<ServeRuntime>();
@@ -2334,6 +2384,7 @@ Status Expeditor::Start() {
             CoreRuntime::Config core_config;
             core_config.core_id = core_id;
             core_config.checkpoint_interval_ns = config_.checkpoint_interval_ns;
+            core_config.checkpointer = config_.CadenceCheckpointer();
             core_config.wal_drain_interval_ns = config_.wal_drain_interval_ns;
             core_config.inline_cell_width = database_->superblock.inline_cell_width();
             core_config.core_count = database_->superblock.core_count();

@@ -257,6 +257,53 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointBacklogIsADataSyncByDefaultAndWritebackOnlyByName) {
+    // WAL-AF-001-S2: `datasync` by the operator's word of 2026-12-07.
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kDataSync);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog = writeback\n")).ok());
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kWriteback);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog = datasync\n")).ok());
+    EXPECT_EQ(config.checkpoint_backlog, storage::BacklogSync::kDataSync);
+    const Status bad = config.ApplyFile(WithPool("checkpoint_backlog = fsync\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_backlog"), std::string::npos) << bad.message();
+}
+
+TEST(ExpeditorConfigTest, TheCheckpointSpreadIsHalfThePeriodByDefaultAndBounded) {
+    // WAL-AF-001-S3 (Q4, Q5): a share of the period, 0 to 90.
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_spread_percent, 50u);
+    EXPECT_EQ(config.CheckpointSpreadNs(), config.checkpoint_interval_ns / 2);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_interval_ms = 5000\n"
+                                          "checkpoint_spread_percent = 90\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 4'500'000'000u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_spread_percent = 0\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
+    const Status bad = config.ApplyFile(WithPool("checkpoint_spread_percent = 91\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_spread_percent"), std::string::npos) << bad.message();
+    // No cadence, nothing to spread over.
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_interval_ms = 0\n"
+                                          "checkpoint_spread_percent = 50\n")).ok());
+    EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
+}
+
+TEST(ExpeditorConfigTest, TheCheckpointPublishWritesWhatIsNeededByDefaultAndAllOnlyByName) {
+    // WAL-AF-001-S4 (Q10 (b)).
+    Expeditor::Config config;
+    EXPECT_FALSE(config.checkpoint_publish_all);
+    EXPECT_FALSE(config.CadenceCheckpointer().publish_all);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_publish = all\n")).ok());
+    EXPECT_TRUE(config.CadenceCheckpointer().publish_all);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_publish = needed\n")).ok());
+    EXPECT_FALSE(config.CadenceCheckpointer().publish_all);
+    EXPECT_EQ(config.CadenceCheckpointer().spread_ns, config.CheckpointSpreadNs());
+    const Status bad = config.ApplyFile(WithPool("checkpoint_publish = most\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("checkpoint_publish"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     // DW-Q3 (a): off unless the file says on.
     Expeditor::Config config;

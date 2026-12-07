@@ -17,7 +17,7 @@ class CommitSpanLog;
 
 // **The data file's one sync** (BI-S4: BI-Q2 (a), BI-Q3 (a)).
 //
-// Every `fsync` of the data file goes through here: a checkpoint step's, the
+// Every sync of the data file goes through here: the
 // publish's map write barrier (`DevicePageStore::WriteHeaderlessMaps`) and
 // the anchor publish's as a request the caller parks on, and `SYNC`'s, the
 // carve's, `PersistMaps`', shutdown's and a blocking map flush's barrier
@@ -29,6 +29,30 @@ class CommitSpanLog;
 // reporting OK would cover bytes that are gone. Before BI-S4
 // `FilePageDevice::Sync` returned the failure and recorded nothing
 // (the bug entry BI-S4 closed and deleted, at `397bd0fc`).
+//
+// **Two classes on the one line** (WAL-AF-001-S2: Q2 (a), Q3 (a), Q7 (a)).
+//   - **A durable request** (`Request`, `SyncNow`): a ticket, answered by an
+//     `fsync` (`PageDevice::Sync`) that began after it was issued. Every
+//     durability point is one.
+//   - **A backlog request** (`RequestBacklog`): a checkpoint step's, asking
+//     that what the run wrote not pile up in the kernel behind the publish's
+//     sync. It has no ticket and no waiter, and its device call is
+//     `PageDevice::SyncData` (`fdatasync`) or, by `SetBacklogMode`,
+//     `PageDevice::StartWriteback`. **It completes no ticket** (Q2,
+//     `[quiet-wrong]` otherwise): a ticket's holders were built against
+//     `fsync` - the file's size and block map after a growth among what
+//     they wait for - so nothing durable rests on a backlog call.
+//   - **The durable class is served first and absorbs the other**: with a
+//     ticket pending the thread makes one `fsync`, which pushes every byte a
+//     backlog request asked about, and the backlog request is dropped; it
+//     makes a backlog call only with no ticket pending. A durable caller
+//     therefore waits out at most the one device call in flight.
+//   - Both classes are one device call at a time under `sync_mu_`, and a
+//     failed sync of either is sticky: an `fdatasync` that failed has taken
+//     the descriptor's error with it, so an `fsync` after it could report OK
+//     over lost pages exactly as after a failed `fsync`. A writeback start
+//     (`BacklogSync::kWriteback`) is no sync and takes no error: its failure
+//     is dropped (Q14).
 //
 // **A failure stops the instance** (BI-Q3 (a)). A writeback cleans its
 // frames before the sync, so after a failure frames this pool calls clean
@@ -44,7 +68,7 @@ class CommitSpanLog;
 // tests, tools, the mount itself - a request syncs inline and returns a
 // ticket already complete, so every caller has one shape.
 //
-// **A ticket is satisfied by a sync that began after it was issued**: the
+// **A ticket is satisfied by an `fsync` that began after it was issued**: the
 // thread reads the latest ticket before it syncs and completes exactly up
 // to it, so every byte written before `Request` returned is covered.
 //
@@ -53,6 +77,12 @@ class CommitSpanLog;
 // the innermost lock any caller of this class takes. Neither is held across
 // a reactor park: a caller parks on `Done`, which reads atomics.
 namespace kds::storage {
+
+// What a backlog request's device call is (`checkpoint_backlog`).
+enum class BacklogSync : std::uint8_t {
+    kDataSync,   // `PageDevice::SyncData`: written, waited for, the device's cache flushed
+    kWriteback,  // `PageDevice::StartWriteback`: started, nothing waited for, no flush
+};
 
 class DataSyncer {
 public:
@@ -82,6 +112,18 @@ public:
     // Request and wait: the synchronous callers' shape.
     Status SyncNow();
 
+    // **A backlog request** (the class comment): asks that what was written
+    // so far be pushed toward the device, answers nothing and is waited on
+    // by nobody. Does no I/O on the caller's thread when the thread runs;
+    // with no thread the call is made inline, so every caller has one
+    // shape (Q3). A failure is sticky as a durable sync's is.
+    void RequestBacklog();
+    // Before `Start`, or at any time: taken under `sync_mu_`.
+    void SetBacklogMode(BacklogSync mode) {
+        std::lock_guard sync(sync_mu_);
+        backlog_mode_ = mode;
+    }
+
     // **A write handed off the caller** (DZ-S2): a checkpoint run's page
     // writes, so their `pwrite`s - DZ-S0 measured one step's at up to 1.26 s
     // in the kernel's writeback throttle at 1 Mi dirty frames - are not on
@@ -95,6 +137,16 @@ public:
     // job runs inline on the caller; `Stop` runs every queued job before it
     // joins.
     void Post(std::function<void()> job);
+
+    // **Pages the store wrote to the device** (WAL-AF-001-S1) - a writeback's,
+    // a staged batch's, a map's, a headerless page's zeros - from whichever
+    // thread wrote them: an add, read and zeroed by the next sync as
+    // what it had to push (`CommitSpanLog::EndDataSync`'s bytes). A
+    // statistic: a page written while a sync is in its device call is the
+    // next sync's.
+    void NoteWritten(std::uint64_t pages) noexcept {
+        written_pages_.fetch_add(pages, std::memory_order_relaxed);
+    }
 
     bool failed() const noexcept { return failed_.load(std::memory_order_acquire); }
     // The thread runs: after `Start`, until `Stop` has joined it.
@@ -120,9 +172,10 @@ public:
     }
 
 private:
-    // One device sync under `sync_mu_`, refused once failed; the first
+    enum class Class : std::uint8_t { kDurable, kBacklog };
+    // One device call under `sync_mu_`, refused once failed; the first
     // failure is recorded and handed to the handler.
-    Status SyncOnce();
+    Status SyncOnce(Class cls = Class::kDurable);
     void Run();
     void RunWriter();
 
@@ -131,15 +184,18 @@ private:
     std::condition_variable cv_;
     std::mutex sync_mu_;
     wal::CommitSpanLog* spans_ = nullptr;  // under sync_mu_
+    BacklogSync backlog_mode_ = BacklogSync::kDataSync;  // under sync_mu_
     std::thread thread_;
     std::thread writer_;                      // DZ-S2: the posted jobs'
     std::deque<std::function<void()>> jobs_;  // under mu_
     std::condition_variable jobs_cv_;
     bool running_ = false;   // under mu_
     bool stopping_ = false;  // under mu_
+    bool backlog_ = false;   // under mu_: a backlog request not yet served or absorbed
     std::atomic<std::uint64_t> requested_{0};
     std::atomic<std::uint64_t> completed_{0};
     std::atomic<bool> failed_{false};
+    std::atomic<std::uint64_t> written_pages_{0};  // since the last sync began
     Status failure_;  // under mu_
     std::function<void(const Status&)> on_failure_;  // under mu_
 };

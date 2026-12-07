@@ -132,6 +132,9 @@ defaults → config file (`--config <path>`) → command-line flags.** See
 | `buffer_pool_frames` | — | **required** | The buffer pool's hard ceiling in frames, for the whole instance (`docs/spec/eviction.md`). A missing key, `0`, or a value below the volume's floor (resident-class pages plus 256) refuses startup. |
 | `isolation` | — | `read committed` | The level a connection starts at, and so the level an autocommit statement runs at (`docs/spec/txn.md` §1). `read committed` takes a read view per **statement**; `repeatable read` takes one per **transaction**. READ COMMITTED is the default for a reason specific to this engine: holding one view for a whole transaction turns more concurrent writes into retryable aborts, and it also **narrows what a write can wait for** — a repeatable-read statement waits on a holder of a coarser unit or on an `INSERT`'s refusal, never on the writer of the row it wants, because that commit is invisible to a view minted at `BEGIN` (`docs/spec/txn.md` §5). A writer meeting an undecided holder waits for its decide; a read-committed session refused four statements in a row because their row was committed after their view has its next such statement, having written nothing, run again once by the engine, claiming the row first (`docs/spec/txn.md` §5), so a retrying client cannot lose the row without bound. `serializable` and `read uncommitted` are refused by name, each with its reason. This is the server rung of a three-level chain — a connection overrides it with `SET ISOLATION LEVEL`, one transaction with `BEGIN ISOLATION LEVEL`. Names are case-insensitive and accept `-`/`_`. |
 | `checkpoint_interval_ms` | — | `15000` | How often dirty pages are flushed (`docs/spec/wal.md` §11). `0` disables the cadence, leaving `SYNC`/shutdown as the only durability points. |
+| `checkpoint_spread_percent` | — | `50` | The share of `checkpoint_interval_ms` a cadence run spreads its page writes over, `0`..`90`; `0` does not spread them (`docs/spec/wal.md` §8 item 2). |
+| `checkpoint_backlog` | — | `datasync` | The device call a checkpoint step asks for and does not wait on: `datasync` or `writeback` (`docs/spec/wal.md` §8 item 2). |
+| `checkpoint_publish` | — | `needed` | What a cadence run's publish writes: `needed` (the pages its anchor needs) or `all` (`docs/spec/wal.md` §8 item 3). |
 | `durability` | — | `group` | Durability class for every **logged** statement — `INSERT`, `UPDATE` and `DELETE` (`docs/spec/wal.md` §1). It is applied at `COMMIT`, so inside an explicit transaction one wait covers every statement in it rather than one per statement. `strict`/`d1` fsyncs before replying; `group`/`d2` is the same durability point with the fsync amortized over concurrent committers; `relaxed`/`d3` replies immediately and syncs on the drain below. Names are case-insensitive. |
 | `wal_drain_interval_us` | — | `1000` | How often the WAL drain runs. Bounds a `relaxed` commit's loss window; a tick with nothing staged does no I/O. `0` disables it. |
 | `inline_cell_width` | — | `64` | How many bytes a variable-width value (`varchar`) occupies inside a tuple (`docs/spec/heap-and-tuple.md` §3.3), unless the column declared its own width as `varchar(N)` (`docs/spec/types.md` §2b). A longer value still stores fine — it spills to the var-heap and the cell holds a pointer — so this is a **performance** knob, not a limit: raising it keeps more values in the tuple at the cost of padding every short one. Read **once**, at the bootstrap of a new database, and pinned into the superblock; every later mount validates the running value against the pinned one and refuses to start on a disagreement, naming both. Changing it for existing data is a rebuild, which is `Unsupported` — there is no migration. Legal range 16..4096. |
@@ -447,11 +450,27 @@ still holds), `wal_segments_removed` and `wal_remove_failures`; beside
 them, every device sync's live segments and the ones it `fdatasync`ed,
 totalled, `wal_sync_segments` and `wal_sync_synced` (a segment is synced
 only where it was written since its last sync, ET). A failed
-removal refuses nothing; the log is only larger than it needs to be. The
+removal refuses nothing; the log is only larger than it needs to be.
+**The body pool's counts** (`docs/spec/wal.md` §4.1), beside that block
+and **on every core** - the device is the instance's one, so every core
+prints the same counts: `wal_pool_pooled` (retired segment files kept as
+bodies), `wal_pool_taken` (bodies a creation took from the pool, the one
+pooled last first), `wal_pool_read` (taken bodies the preparer read whole
+and then offered to a roll; an inline take is not read), `wal_pool_built`
+(bodies built new), `wal_pool_refused` (files a test or a rename kept out
+of the pool: a second link, a shared or unwritten extent, a file system
+that does not answer for its extents, a short file), `wal_pool_overflow`
+(files retired while the pool was full) and `wal_pool_held` (pool files
+now). A refused or overflowing file is unlinked. In a build with
+`-DKDS_WAL_SEGMENT_POOL=OFF`, and at one core in any build, every count but
+`wal_pool_built` reads 0. A taken body is counted beside the roll's
+outcome (`wal_roll_body_hit`, `_waited`, `_inline`), not as a fourth one:
+a body built ahead and one built by the roll can each be a taken file. The
 recovery block prints `recovery_redo_start` and
 `recovery_redo_start_recomputed` only when redo's floor raised the start;
 its `recovery_torn_tail` is 1 where the mount's scan ended on bytes that
-were not zeroes - a record a crash cut.
+were not zeroes - a record a crash cut, or, on a pooled body, an earlier
+segment's bytes, which a clean stop leaves there too.
 
 **`SHOW META`'s `contention` block** (BA-S2,
 `include/kds/base/contention.hpp`). Unlike the WAL block it is the
