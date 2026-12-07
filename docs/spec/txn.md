@@ -868,7 +868,7 @@ floor at every undo tail growth, and the ask runs a reclamation pass first**
 (`InstanceVisibility::HorizonReclaim`), **unless `reclaim_skip_ids` is a G
 above 0 and the candidate stands fewer than G ids above the floor**: then
 it answers the floor as it stands, without the window latch (TXN-AA-003;
-0, the default, runs every pass). Only this ask skips: a commit's pass
+64 by default; 0 runs every pass). Only this ask skips: a commit's pass
 (once the window reaches what the last pass left, doubled, at least 1,024
 entries), an attach's (which raises the floor from 0 at mount) and the
 idle burn's (which is what ends a burn, `TransactionManager::MaybeBurnIdleBlock`)
@@ -1578,8 +1578,8 @@ never waiting, always a sink - is said of a `SELECT` without the clause.
 > `lock_table.hpp`'s `LockWakePolicy`). A registration is a wake, never
 > a queue position, and a wake is never a grant: a woken waiter asks
 > again, and an ask that meets a holder is refused whoever waited first.
-> Under **`every`**, the default, a release flips every registration on
-> the unit. Under **`first`** it flips, in registration order, each
+> Under **`every`** a release flips every registration on
+> the unit. Under **`first`**, the default, it flips, in registration order, each
 > waiter the unit could admit - compatible with every holder but its own
 > transaction and with every waiter already woken whose re-run has not
 > yet asked - so of `n` writers parked on one row one re-runs, not `n`.

@@ -1,0 +1,22 @@
+[
+  {
+    "name": "1 W_YTD = sum(D_YTD)",
+    "ok": true,
+    "detail": "0 of 2 warehouses off"
+  },
+  {
+    "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+    "ok": true,
+    "detail": "0 of 20 districts off"
+  },
+  {
+    "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+    "ok": true,
+    "detail": "0 of 20 districts off"
+  },
+  {
+    "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+    "ok": true,
+    "detail": "0 of 20 districts off"
+  }
+]

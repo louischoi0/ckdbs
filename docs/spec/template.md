@@ -216,7 +216,7 @@ statements that each wait 0.4 s are refused where three statements of a
 client's transaction would not be.
 
 **Under `call_yields_to_durable_commit` a body gives its core one turn for
-a commit that is ready to be answered** (SCHED-AA-001-S4; a boot key, **off
+a commit that is ready to be answered** (SCHED-AA-001-S4; a boot key, **on
 by default**, and off a body runs in one poll but for the waits above). A
 commit parked on its durability point is resumed by its core's reactor, and
 on a core that is running a body it waits for that poll's end. With the key

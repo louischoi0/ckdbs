@@ -598,8 +598,8 @@ scan_kernel = on
 # slot. The test is made on the page under the hold the slot loop would take,
 # and such a page holds no row for any reader, so on changes the work a walk
 # does and never an answer. The page is still fetched, counted and passed
-# through the tail prune. Off by default.
-pass_emptied_leaves = off
+# through the tail prune. On by default.
+pass_emptied_leaves = on
 
 # Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
 # with no row out of its chain and out of its parent (BTREE-AB-001 F3,
@@ -608,8 +608,8 @@ pass_emptied_leaves = off
 # leftmost leaf under each parent stays. The page is freed once every task
 # and transaction begun before the unlink has ended and the durable redo
 # start has passed it, or by the next mount (sys.meta's retire_leaves_*).
-# Off by default.
-unlink_emptied_leaves = off
+# On by default.
+unlink_emptied_leaves = on
 
 # How many trx ids the floor candidate must stand above the visibility floor
 # before the undo purge's horizon source takes the window latch to raise it
@@ -619,8 +619,8 @@ unlink_emptied_leaves = off
 # never a different answer. The commit's own pass, an attach's and the idle
 # burn's never skip. sys.meta's contention_horizon_reclaims,
 # contention_horizon_reclaims_skipped and contention_horizon_reclaims_pinned
-# count the passes. 0, the default, runs every pass.
-reclaim_skip_ids = 0
+# count the passes. 64 by default; 0 runs every pass.
+reclaim_skip_ids = 64
 
 # call_yields_to_durable_commit: whether a CALL's body gives its core one
 # turn between two statements for a commit that is ready to be answered
@@ -631,9 +631,9 @@ reclaim_skip_ids = 0
 # durable, and where one is gives the core one turn - at most once a body
 # statement, never after the last. Replies are the same; the call holds its
 # rows one round of its core's queue longer a turn. sys.meta's
-# contention_call_commit_yields counts the turns. off, the default, a body
+# contention_call_commit_yields counts the turns. On by default; off, a body
 # runs in one poll but for its statements' own waits.
-call_yields_to_durable_commit = off
+call_yields_to_durable_commit = on
 
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #

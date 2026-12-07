@@ -213,20 +213,23 @@ TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithout
     EXPECT_TRUE(zero.ApplyFile(WithPool("archive_command_timeout_s = 0\n")).ok());
 }
 
-TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOffByDefaultAndABooleanKey) {
-    // SCHED-AA-001-S4, R2: today's one-poll body unless the file says on.
+TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOnByDefaultAndABooleanKey) {
+    // SCHED-AA-001-S4; on by default by the operator's word of 2026-12-06.
     Expeditor::Config config;
-    EXPECT_FALSE(config.call_yields_to_durable_commit);
-    ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = on\n")).ok());
     EXPECT_TRUE(config.call_yields_to_durable_commit);
     ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = off\n")).ok());
     EXPECT_FALSE(config.call_yields_to_durable_commit);
+    ASSERT_TRUE(config.ApplyFile(WithPool("call_yields_to_durable_commit = on\n")).ok());
+    EXPECT_TRUE(config.call_yields_to_durable_commit);
     EXPECT_FALSE(config.ApplyFile(WithPool("call_yields_to_durable_commit = sometimes\n")).ok());
 }
 
-TEST(ExpeditorConfigTest, TheLatchSpinIsOffByDefaultAndBoundedByAMillisecond) {
-    // TXN-AA-001-S1, R1: `0` parks at once, as before the setting.
+TEST(ExpeditorConfigTest, TheLatchSpinIsTwentyByDefaultAndBoundedByAMillisecond) {
+    // TXN-AA-001-S1; 20 by default by the operator's word of 2026-12-06;
+    // `0` parks at once, as before the setting.
     Expeditor::Config config;
+    EXPECT_EQ(config.latch_spin_us, 20u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("latch_spin_us = 0\n")).ok());
     EXPECT_EQ(config.latch_spin_us, 0u);
     ASSERT_TRUE(config.ApplyFile(WithPool("latch_spin_us = 20\n")).ok());
     EXPECT_EQ(config.latch_spin_us, 20u);
@@ -238,9 +241,12 @@ TEST(ExpeditorConfigTest, TheLatchSpinIsOffByDefaultAndBoundedByAMillisecond) {
     EXPECT_FALSE(config.ApplyFile(WithPool("latch_spin_us = soon\n")).ok());
 }
 
-TEST(ExpeditorConfigTest, TheLockWakeIsEveryByDefaultAndFirstOnlyByName) {
-    // TXN-AA-001-S2, R1: today's wake unless the file names `first`.
+TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
+    // TXN-AA-001-S2; `first` by default by the operator's word of
+    // 2026-12-06.
     Expeditor::Config config;
+    EXPECT_TRUE(config.lock_wake_first);
+    ASSERT_TRUE(config.ApplyFile(WithPool("lock_wake = every\n")).ok());
     EXPECT_FALSE(config.lock_wake_first);
     ASSERT_TRUE(config.ApplyFile(WithPool("lock_wake = first\n")).ok());
     EXPECT_TRUE(config.lock_wake_first);

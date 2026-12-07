@@ -1962,6 +1962,32 @@ re-read sixteen**; the others are as true as the commit each names.
   is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
   adds no qualified name to this window (`CatalogNamespaceCacheTest`,
   EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
+- **KG-532. Six settings default on by the operator's word, and the tree
+  that carries the new defaults was never built or run.** Written on
+  `defaults-on` from `801dae785` (`v3.6.17-29-g801dae785`), by reading
+  only. `Expeditor::Config` now defaults `pass_emptied_leaves` and
+  `unlink_emptied_leaves` on (BTREE-AB-001), `reclaim_skip_ids` 64
+  (TXN-AA-003), `call_yields_to_durable_commit` on (SCHED-AA-001),
+  `latch_spin_us` 20 and `lock_wake` `first` (TXN-AA-001), on the
+  operator's words of 2026-12-06
+  (`instructions/v3.6.0/raft-marks-2026-12-06.md` §2), pushed with the
+  suite not executed. What is not known: whether it compiles (three
+  edited cells in `tests/config_file_test.cpp`); which cells that open an
+  `Expeditor` with a default `Config` pin the earlier defaults (with
+  `first` forced at TXN-AA-001-S2, 6 of 6,038 failed, each a cell pinning
+  `every`); any reading of the six together at C02. 64 and 20 are CLA's
+  values, taken from the orders' own estimates (TXN-AA-003 §0, "G of 16
+  to 64"; TXN-AA-001 §8a M1, "20 us") and measured nowhere. What each
+  entry below still records stands with the setting on: KG-526 (the
+  yield read once, by a switch, server-side), KG-528 (the spin and the
+  wake unread at C02), KG-529 to KG-531 (`lock_wake = first`'s three
+  residues, now on the default path), KG-520 and BTREE-AB-001's two p99
+  cells (one rep an arm, cause unread), and TXN-AA-003's S2, not run. A
+  member's own initializer in `CommandDispatcher`, `LockTable`,
+  `exec::Budget` and the simulator's options is unchanged: a test or a
+  harness that builds those without an `Expeditor` still gets the earlier
+  behaviour, and their comments say "off by default" of the member.
+
 - **KG-528. `latch_spin_us` and `lock_wake = first` are built and
   switched off, and neither is read at the cell that judges it.**
   Verified on `wf-txn-aa-001` at `3c0f2d8a8` (TXN-AA-001's close). The
