@@ -403,6 +403,8 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         // The `INTO` clause's bytes in the source, blanked out of `text`.
         std::uint32_t into_begin = 0;
         std::uint32_t into_end = 0;
+        // A carried sum's `SUM(` and `)`, blanked as the clause is.
+        std::pair<std::uint32_t, std::uint32_t> sum_blanks[2] = {};
         // A `CHECK` is `CHECK ( <predicate> )` and nothing else: the tokens
         // read, and how often the parentheses closed to the statement's level.
         std::uint32_t tokens = 0;
@@ -500,6 +502,42 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
             }
             if (depth == 0 && IsWord(tok, "FROM")) seen_from = true;
             if (depth == 0 && IsWord(tok, "RETURNING")) seen_returning = true;
+            // `RETURNING SUM(<column>) INTO $x` (TMPL-AA-001-S4): an
+            // `UPDATE`'s, the whole list, carried as one name.
+            if (depth == 0 && IsWord(tok, "RETURNING") &&
+                statement.kind == TemplateStatementKind::kUpdate &&
+                IsWord(lexer.Peek(), "SUM")) {
+                const Token sum = lexer.Next();
+                if (lexer.Peek().type != TokenType::kLParen) {
+                    // `RETURNING sum`: a column of that name, read on as any
+                    // token after `RETURNING` is.
+                    end = EndOf(tok);
+                    after_for = false;
+                    tok = sum;
+                    continue;
+                }
+                const Token open = lexer.Next();
+                const Token column = lexer.Next();
+                const Token close = lexer.Next();
+                if (open.type != TokenType::kLParen || column.type != TokenType::kIdent ||
+                    close.type != TokenType::kRParen) {
+                    return Status::NotImplemented(
+                        "a carried sum is RETURNING SUM(<column>) INTO $name, a column of the "
+                        "written relation by name" + At(sum.byte_offset));
+                }
+                tok = lexer.Next();
+                if (!IsWord(tok, "INTO")) {
+                    return Status::NotImplemented(
+                        "SUM in RETURNING is carried only: RETURNING SUM(<column>) INTO $name, "
+                        "the whole list" + At(tok.byte_offset));
+                }
+                statement.into_sum = true;
+                sum_blanks[0] = {sum.byte_offset, EndOf(open)};
+                sum_blanks[1] = {close.byte_offset, EndOf(close)};
+                end = EndOf(close);
+                after_for = false;
+                continue;  // `tok` is the INTO
+            }
             const bool carries =
                 depth == 0 && IsWord(tok, "INTO") &&
                 (statement.kind == TemplateStatementKind::kSelect ? !seen_from
@@ -548,6 +586,23 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
                     if (tok.type != TokenType::kComma) break;
                     into_end = EndOf(tok);
                 }
+                // `OPTIONAL` (TMPL-AA-001-S2): part of the clause, blanked
+                // with it. An `INSERT` always writes its row.
+                if (IsWord(tok, "OPTIONAL")) {
+                    if (statement.kind == TemplateStatementKind::kInsert) {
+                        return Status::InvalidArgument(
+                            "an INSERT writes its one row, so what it carries is never "
+                            "missing: OPTIONAL is for a locking read or an UPDATE" +
+                            At(tok.byte_offset));
+                    }
+                    statement.into_optional = true;
+                    into_end = EndOf(tok);
+                    tok = lexer.Next();
+                }
+                if (statement.into_sum && statement.into.size() != 1) {
+                    return Status::InvalidArgument(
+                        "RETURNING SUM(<column>) binds one name" + At(statement.into_byte));
+                }
                 // What follows the list: a `SELECT`'s `FROM`, a write's end.
                 const bool placed = statement.kind == TemplateStatementKind::kSelect
                                         ? IsWord(tok, "FROM")
@@ -578,6 +633,11 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         for (std::uint32_t at = into_begin; at < std::min(into_end, end); ++at) {
             statement.text[at - statement.byte_offset] = ' ';
         }
+        for (const auto& [from, to] : sum_blanks) {
+            for (std::uint32_t at = from; at < std::min(to, end); ++at) {
+                statement.text[at - statement.byte_offset] = ' ';
+            }
+        }
         statement.takes_plan =
             statement.kind == TemplateStatementKind::kUpdate ||
             statement.kind == TemplateStatementKind::kDelete ||
@@ -601,6 +661,41 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
     if (def.statements.empty()) {
         return Status::InvalidArgument("a template's body holds at least one statement" +
                                        At(static_cast<std::uint32_t>(source.size())));
+    }
+    // **What a missing row may leave unbound** (TMPL-AA-001-S2, R2): a name
+    // an `OPTIONAL` statement binds, and every name a statement binds that
+    // reads one of those - the closure the call's skips follow, fixed by the
+    // text. Neither a `CHECK` nor a body's answering `SELECT` is among the
+    // statements a call may skip.
+    std::vector<bool> may_be_unbound(def.carried.size(), false);
+    for (const TemplateStatement& statement : def.statements) {
+        bool reads_unbound = false;
+        for (const TemplateStatement::Hole& hole : statement.holes) {
+            if (hole.parameter >= def.parameters.size() &&
+                may_be_unbound[hole.parameter - def.parameters.size()]) {
+                reads_unbound = true;
+                // A guard skipped would let the writes after it that read no
+                // such name run unguarded, where a call with the row missing
+                // is refused today (GB-Q6).
+                if (statement.kind == TemplateStatementKind::kCheck) {
+                    return Status::NotImplemented(
+                        "a CHECK guards the statements after it, and '$" +
+                        def.name_of(hole.parameter) +
+                        "' may be unbound by an OPTIONAL statement before it, which would "
+                        "skip the guard" + At(statement.byte_offset + hole.at));
+                }
+                if (&statement == &def.statements.back() &&
+                    statement.kind == TemplateStatementKind::kSelect && statement.into.empty()) {
+                    return Status::NotImplemented(
+                        "a body's last SELECT answers the call, and '$" +
+                        def.name_of(hole.parameter) +
+                        "' may be unbound by an OPTIONAL statement before it" +
+                        At(statement.byte_offset + hole.at));
+                }
+            }
+        }
+        if (!statement.into_optional && !reads_unbound) continue;
+        for (const std::uint16_t name : statement.into) may_be_unbound[name] = true;
     }
     return def;
 }

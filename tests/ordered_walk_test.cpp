@@ -995,5 +995,200 @@ TEST_F(EmbeddedOrderTest, AUserIndexOnTheKeyTakesNoBareWalksOrder) {
     ExpectUnsorted(sql, "SELECT a, b FROM ep ORDER BY a LIMIT 5");
 }
 
+// ---- The tuple key alone over an index pinned whole (PLAN-AA-001) -----------
+//
+// `instructions/v3.6.0/workorder-plan-aa-001-tuple-key-order-over-an-index-probe.md`:
+// a driving index probe whose equalities pin every key column of its index
+// holds its entries in tuple key order (IX4b), so `ORDER BY <tuple key>
+// [DESC] LIMIT n` walks it in entry order, the sort dropped and the LIMIT
+// stopping it. Every reply is the sorted statement's window (R1), or a twin
+// relation's with no index at all.
+
+class TupleKeyOrderTest : public KeyBoundTest {
+protected:
+    // Both directions, at windows below, at and above the match count.
+    void ExpectBothDirections(const std::string& select_where) {
+        for (const char* direction : {"", " DESC"}) {
+            const std::string base = select_where + " ORDER BY id" + direction;
+            const std::string order = *direction == '\0' ? "index_asc" : "index_desc";
+            for (const auto& [limit, offset] : std::vector<std::pair<std::size_t, std::size_t>>{
+                     {1, 0}, {20, 0}, {20, 7}, {5, 290}, {700, 0}, {0, 0}}) {
+                ExpectElidedWindow(base, limit, offset, order);
+            }
+        }
+    }
+};
+
+TEST_F(TupleKeyOrderTest, ALatestRowOfAParentIsTheSortsWindow) {
+    LoadEvents();
+    Run("CREATE INDEX ev_user ON ev (user_id)");
+    for (const char* user : {"1", "2", "3", "4"}) {
+        ExpectBothDirections(std::string("SELECT id, created_at FROM ev WHERE user_id = ") + user);
+    }
+    // The LIMIT bounds what is resolved: 600 rows under user 3, one read.
+    for (const char* direction : {"", " DESC"}) {
+        const std::string plan = Plan(
+            std::string("SELECT id FROM ev WHERE user_id = 3 ORDER BY id") + direction + " LIMIT 1");
+        EXPECT_LE(Examined(plan), 1u) << plan;
+    }
+}
+
+TEST_F(TupleKeyOrderTest, AWholeCompositeKeyAResidualAndAPermutedPrefix) {
+    LoadEvents();
+    Run("CREATE INDEX ev_kind_user ON ev (kind, user_id)");
+    ExpectBothDirections("SELECT id, kind FROM ev WHERE user_id = 3 AND kind = 2");
+    // A conjunct off the key is a residual on each row the walk reaches,
+    // before the LIMIT counts it (R5).
+    ExpectBothDirections("SELECT id FROM ev WHERE kind = 1 AND user_id = 2 AND created_at > 60");
+}
+
+TEST_F(TupleKeyOrderTest, MovedKeysAMovedCoveredColumnAndDeletesLeaveTheSortsOrder) {
+    LoadEvents();
+    Run("CREATE INDEX ev_user ON ev (user_id) COVERING (kind)");
+    // A key moved away and back (an entry at each value, IX1), a covered
+    // column moved (two entries under one key, the seen set), deletes.
+    Run("UPDATE ev SET user_id = 2 WHERE id BETWEEN 400 AND 450");
+    Run("UPDATE ev SET user_id = 3 WHERE id BETWEEN 400 AND 420");
+    Run("UPDATE ev SET kind = 9 WHERE id BETWEEN 100 AND 200");
+    Run("DELETE FROM ev WHERE id BETWEEN 500 AND 560");
+    for (const char* user : {"2", "3"}) {
+        ExpectBothDirections(std::string("SELECT id, kind FROM ev WHERE user_id = ") + user);
+        ExpectBothDirections(std::string("SELECT id, kind FROM ev WHERE user_id = ") + user +
+                             " AND kind = 9");
+    }
+}
+
+TEST_F(TupleKeyOrderTest, AStringKeyLongerThanItsStoredPrefix) {
+    // Values sharing the 32 bytes the index stores (IX6): their entries
+    // interleave under one encoded key, each in tuple key order, and the
+    // residual drops the other values' (H3). `sp` is the twin with no index.
+    Run("CREATE TABLE s (id int64, name varchar(64))");
+    Run("CREATE TABLE sp (id int64, name varchar(64))");
+    const std::string stem(32, 'p');
+    for (int i = 1; i <= 120; ++i) {
+        const std::string name = "'" + stem + std::string(1, static_cast<char>('a' + i % 3)) + "'";
+        Run("INSERT INTO s VALUES (" + std::to_string(i) + ", " + name + ")");
+        Run("INSERT INTO sp VALUES (" + std::to_string(i) + ", " + name + ")");
+    }
+    Run("CREATE INDEX s_name ON s (name)");
+    for (const char* direction : {"", " DESC"}) {
+        for (const char* last : {"a", "b", "c", "d"}) {
+            const std::string where = std::string(" WHERE name = '") + stem + last +
+                                      "' ORDER BY id" + direction + " LIMIT 7 OFFSET 2";
+            EXPECT_TRUE(Has(Plan("SELECT id FROM s" + where), "order=index"))
+                << Plan("SELECT id FROM s" + where);
+            EXPECT_EQ(Rows("SELECT id, name FROM s" + where),
+                      Rows("SELECT id, name FROM sp" + where))
+                << where;
+        }
+    }
+}
+
+TEST_F(TupleKeyOrderTest, AHeapsTupleKeyOverAPinnedIndex) {
+    // A heap's entries sort by key and then tuple key as a btree's do (H6);
+    // its tuple key alone is already an order column (EB-S1), so the
+    // choice is asked once that one finds no index.
+    Run("CREATE TABLE h (k int64, v int64) HEAP");
+    Run("CREATE TABLE hp (k int64, v int64) HEAP");
+    for (int i = 1; i <= 300; ++i) {
+        const std::string row = "(" + std::to_string(i % 7) + ", " + std::to_string(i) + ")";
+        Run("INSERT INTO h (k, v) VALUES " + row);
+        Run("INSERT INTO hp (k, v) VALUES " + row);
+    }
+    for (const char* t : {"h", "hp"}) {
+        Run(std::string("DELETE FROM ") + t + " WHERE v BETWEEN 100 AND 130");
+        Run(std::string("UPDATE ") + t + " SET k = 3 WHERE v BETWEEN 200 AND 220");
+    }
+    Run("CREATE INDEX h_k ON h (k)");
+    for (const char* direction : {"", " DESC"}) {
+        for (const char* k : {"0", "3", "8"}) {
+            const std::string tail = std::string(" WHERE k = ") + k + " ORDER BY keyidentity" +
+                                     direction + " LIMIT 9 OFFSET 3";
+            EXPECT_TRUE(Has(Plan("SELECT keyidentity, v FROM h" + tail), "order=index"))
+                << Plan("SELECT keyidentity, v FROM h" + tail);
+            EXPECT_EQ(Rows("SELECT keyidentity, v FROM h" + tail),
+                      Rows("SELECT keyidentity, v FROM hp" + tail))
+                << tail;
+        }
+    }
+}
+
+TEST_F(TupleKeyOrderTest, AHeapsCoveredColumnIsReadPastItsRowid) {
+    // A heap's entry is `key || tuple key || rowid || covered` (IX1): the
+    // covering filter reads the covered cell past the rowid, never the
+    // rowid's bytes as the cell, or a residual on it drops rows it keeps.
+    Run("CREATE TABLE hc (k int64, v int64) HEAP");
+    Run("CREATE TABLE hcp (k int64, v int64) HEAP");
+    for (int i = 1; i <= 300; ++i) {
+        const std::string row = "(" + std::to_string(i % 7) + ", " + std::to_string(i) + ")";
+        Run("INSERT INTO hc (k, v) VALUES " + row);
+        Run("INSERT INTO hcp (k, v) VALUES " + row);
+    }
+    Run("CREATE INDEX hc_k ON hc (k) COVERING (v)");
+    for (const char* direction : {"", " DESC"}) {
+        for (const char* filter : {" AND v < 150", " AND v > 150"}) {
+            const std::string tail = std::string(" WHERE k = 3") + filter +
+                                     " ORDER BY keyidentity" + direction + " LIMIT 9 OFFSET 2";
+            EXPECT_TRUE(Has(Plan("SELECT keyidentity, v FROM hc" + tail), "order=index"))
+                << Plan("SELECT keyidentity, v FROM hc" + tail);
+            EXPECT_EQ(Rows("SELECT keyidentity, v FROM hc" + tail),
+                      Rows("SELECT keyidentity, v FROM hcp" + tail))
+                << tail;
+        }
+    }
+}
+
+// S1: what is not taken - each keeps the arm and the sort it had.
+TEST_F(TupleKeyOrderTest, WhatTheWalkDoesNotTake) {
+    LoadEvents();
+    Run("CREATE INDEX ev_user_kind ON ev (user_id, kind)");
+    Run("CREATE TABLE u (id int64, c int64)");
+    Run("CREATE UNIQUE INDEX u_c ON u (c)");
+    Run("INSERT INTO u VALUES (1, 5)");
+    Run("INSERT INTO u VALUES (2, 6)");
+    for (const std::string& sql : {
+             // No LIMIT (R7, KG-343).
+             std::string("SELECT id FROM ev WHERE user_id = 3 AND kind = 1 ORDER BY id DESC"),
+             // A second order key.
+             std::string("SELECT id FROM ev WHERE user_id = 3 AND kind = 1 "
+                         "ORDER BY id DESC, created_at LIMIT 3"),
+             // The index pinned in part: its entries are in `kind`'s order.
+             std::string("SELECT id FROM ev WHERE user_id = 3 ORDER BY id DESC LIMIT 3"),
+             // A range, and a key set.
+             std::string("SELECT id FROM ev WHERE user_id = 3 AND kind BETWEEN 1 AND 2 "
+                         "ORDER BY id DESC LIMIT 3"),
+             std::string("SELECT id FROM ev WHERE user_id = 3 AND kind IN (1, 2) "
+                         "ORDER BY id DESC LIMIT 3"),
+             // A unique index pinned whole: one row, a lookup's work.
+             std::string("SELECT id FROM u WHERE c = 5 ORDER BY id DESC LIMIT 1"),
+         }) {
+        const std::string plan = Plan(sql);
+        EXPECT_FALSE(Has(plan, "order=index")) << sql << ": " << plan;
+    }
+    // Their replies are still the sort's.
+    EXPECT_EQ(Rows("SELECT id FROM ev WHERE user_id = 3 ORDER BY id DESC LIMIT 3"),
+              Window("SELECT id FROM ev WHERE user_id = 3 ORDER BY id DESC", 3, 0));
+    EXPECT_EQ(Rows("SELECT id FROM u WHERE c = 5 ORDER BY id DESC LIMIT 1"),
+              (std::vector<std::string>{"1"}));
+}
+
+// A pinned form is honoured (R4): `PROBE` keeps the probe and its sort, and
+// `ORDERED` is met by the walk.
+TEST_F(TupleKeyOrderTest, APinnedFormIsHonoured) {
+    LoadEvents();
+    Run("CREATE INDEX ev_user ON ev (user_id)");
+    const std::string sql = "SELECT id FROM ev WHERE user_id = 2 ORDER BY id DESC LIMIT 4";
+    const std::string probe = Plan(sql + " PLAN (ACCESS ev INDEX (PROBE))");
+    EXPECT_FALSE(Has(probe, "order=index")) << probe;
+    EXPECT_FALSE(Has(probe, "clause_declined=1")) << probe;
+    const std::string ordered = Plan(sql + " PLAN (ACCESS ev INDEX (ORDERED))");
+    EXPECT_TRUE(Has(ordered, "order=index_desc")) << ordered;
+    EXPECT_FALSE(Has(ordered, "clause_declined=1")) << ordered;
+    const std::vector<std::string> want =
+        Window("SELECT id FROM ev WHERE user_id = 2 ORDER BY id DESC", 4, 0);
+    EXPECT_EQ(Rows(sql + " PLAN (ACCESS ev INDEX (PROBE))"), want);
+    EXPECT_EQ(Rows(sql + " PLAN (ACCESS ev INDEX (ORDERED))"), want);
+}
+
 }  // namespace
 }  // namespace kds::server

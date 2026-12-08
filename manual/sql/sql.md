@@ -927,6 +927,25 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   a decimal, a string, a date or a timestamp. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
+- **The first row of a key range** is carried by `SELECT ... INTO $a FROM
+  <btree> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
+  second call that meets the same row waits for the first to finish, then
+  takes the next.
+- **`INTO $a, ... OPTIONAL`** (a locking read or an `UPDATE`) binds nothing
+  where no row is found instead of refusing the call: each later statement
+  that reads one of those names is skipped, counted `0`, and the reply ends
+  ` skipped=<k>`. A `CHECK` or a body's last `SELECT` that reads such a name
+  is refused at `CREATE TEMPLATE`.
+- **`UPDATE ... RETURNING SUM(<column>) INTO $x`** carries the sum of an
+  integer column over every row the `UPDATE` wrote, as an `int64`; no row
+  written is no row (refused, or unbound under `OPTIONAL`), and an overflow
+  is `ERR OUT_OF_RANGE`.
+- **A key may be computed** in a `WHERE`'s compared value from integers,
+  parameters and carried names with `+ - * / %` and parentheses:
+  `WHERE id = $w * 100 + $d`, `ol_key BETWEEN $o * 100 AND $o * 100 + 99`.
+  It is folded once at the call; overflow is `ERR OUT_OF_RANGE` and a zero
+  divisor `ERR INVALID_ARGUMENT`, each at its operator's byte. A value that
+  begins with `(` is read as a subquery: write `0 + (...)`.
 - **`CHECK (<predicate>)`** is a predicate over the parameters and the
   carried names - no column, no subquery - written as a `SET` value is and
   typed at `CREATE TEMPLATE`. Where it is false or unknown the call is
@@ -2171,6 +2190,15 @@ some `n` rows of the reply. Write `ORDER BY` for a defined slice.
   (`order=index_desc`), where a sort would return them ascending. Write
   the tuple key last - `ORDER BY created_at DESC, id DESC` - when the tie
   order matters; that statement is served the same way.
+- **Ordering by the tuple key alone is free under a `LIMIT` when your
+  `WHERE` fixes every column of a non-unique index by equality**: with an
+  index on `(customer_id)`, `SELECT * FROM orders WHERE customer_id = 7
+  ORDER BY id DESC LIMIT 1` reads the customer's latest order and stops,
+  where without it every order of the customer is read. Ascending is
+  served the same way. `ANALYZE` shows `order=index_desc` (or
+  `order=index_asc`) on the step and no `sort` line. An index the `WHERE`
+  fixes only in part, a range on the index and an `IN` list are not served
+  this way.
 - Every other order is an output sort, which is not free; see the two
   notes below.
 - **That order holds on every `BTREE` page, at any number of cores.** A
@@ -2288,8 +2316,17 @@ lose one of the two writes, and nothing refuses either.
   key's index.
   One transaction holds at most 65,536 row claims; a read that needs more
   is refused `RESOURCE_EXHAUSTED` (a range or a `WHERE`-less read takes one).
+- **The first rows of a key range** (TMPL-AA-001, v3.6):
+  `SELECT ... FROM <btree table> WHERE <key range> ORDER BY <key> LIMIT n
+  FOR UPDATE` claims and returns the range's first `n` rows in key order,
+  and only those: a row of the range past them, and an insert into the
+  range, are not held (but a row a run that waited claimed first stays
+  held until you decide). A second transaction's same statement waits for the
+  first's decide and then takes what is left - the next row once the first
+  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a `BTREE`
+  table named directly is taken; with no `WHERE` the range is the table.
 - **Refused by name, at the byte**: a join, an aggregate or `GROUP BY`,
-  `ORDER BY`, `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
+  any other `ORDER BY` or `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
   list, a set operation, a clause inside a subquery or an `INSERT`'s
   source, `ANALYZE`, `WAYSTONE ON` and a plan over it; `FOR SHARE`,
   `FOR KEY SHARE`, `FOR NO KEY UPDATE`, `OF`, `NOWAIT` and `SKIP LOCKED`.

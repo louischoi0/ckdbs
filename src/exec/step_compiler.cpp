@@ -1616,6 +1616,9 @@ bool EmbeddedKeyOrderOf(const catalog::Schema& schema, std::span<const SortKey> 
 struct DriverOrder {
     std::vector<std::uint16_t> cols;  // the keys, in written order
     bool descending = false;
+    // The one key is the tuple key (PLAN-AA-001): `cols` is then empty, or
+    // on a heap the tuple key's own column (EB-S1).
+    bool tuple_key_alone = false;
 };
 
 // The statement's `DriverOrder`, or nullopt. Resolves the keys as section 5a
@@ -1639,6 +1642,7 @@ std::optional<DriverOrder> DriverOrderOf(const Scope& scope, const parser::Selec
         }
         if (IsTupleKey(ref.value())) {
             if (k + 1 != stmt.order_by.size()) return std::nullopt;
+            order.tuple_key_alone = k == 0;
             if (k == 0 && !scope.relations.empty() && scope.relations[0].access->heap()) {
                 order.cols.push_back(ref.value().col_pos);
             }
@@ -1646,7 +1650,7 @@ std::optional<DriverOrder> DriverOrderOf(const Scope& scope, const parser::Selec
         }
         order.cols.push_back(ref.value().col_pos);
     }
-    if (order.cols.empty()) return std::nullopt;
+    if (order.cols.empty() && !order.tuple_key_alone) return std::nullopt;
     return order;
 }
 
@@ -1693,6 +1697,7 @@ bool OrderPreservingKey(const catalog::SysColumnRow& col) {
 std::optional<IndexProbe> OrderedIndexChoiceOf(const catalog::TableAccess& access,
                                                const Step& step, const DriverOrder& order,
                                                std::string_view only) {
+    if (order.cols.empty()) return std::nullopt;  // the tuple key alone: below
     std::vector<std::uint16_t> prefix;
     const bool indexed = (step.kind == AccessKind::kIndexProbe ||
                           step.kind == AccessKind::kIndexRange) &&
@@ -1737,6 +1742,29 @@ std::optional<IndexProbe> OrderedIndexChoiceOf(const catalog::TableAccess& acces
         if (!indexed && step.residual.empty()) return ProbeOverIndex(ix);  // the whole index
     }
     return std::nullopt;
+}
+
+// **Whether the ladder's probe pins its index whole** (PLAN-AA-001): a plain
+// index probe whose equalities pin every key column of its index - no range,
+// no key set, no correlated key, not a unique index nor a hashed key's home
+// (DR-S3f) (each is one row, a lookup's work, and the ordered walk never
+// tries a home). The entries such a probe admits sort by tuple key (IX4b),
+// so the probe walked in entry order is the order of `ORDER BY <tuple key>`
+// and the `LIMIT` stops it. A string key column truncated by IX6 interleaves
+// other values' entries, each still in tuple key order, and the residual
+// drops them (H3). The ladder already took the lowest oid among the indexes
+// whose key columns are exactly the equality set (R3), and the walk keeps
+// its probe, so nothing it chose is displaced (R4).
+bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
+    if (step.kind != AccessKind::kIndexProbe || !step.index.has_value() || step.index->ranged ||
+        IndexKeyFromOf(step) != nullptr || step.key_set.has_value() || step.index->home != 0 ||
+        step.index->eq_prefix != step.index->key_cols.size()) {
+        return false;
+    }
+    const auto chosen = std::find_if(
+        access.indexes.begin(), access.indexes.end(),
+        [&](const catalog::TableAccess::IndexRef& ix) { return ix.index_oid == step.index->index_oid; });
+    return chosen != access.indexes.end() && !chosen->unique;
 }
 
 // **Which Cabins a step's Cabin ranks may take** (CX-S3b, CX-Q6 (a)). A
@@ -4230,14 +4258,25 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         // continue the prefix the ladder chose with the `ORDER BY` keys is
         // walked in its order and the sort dropped (section 5a). Only where
         // the pin admits the index class, and only the index it names.
+        //
+        // The tuple key alone over an index the equalities pin whole
+        // (PLAN-AA-001) is asked after CV's choice, which on a heap may
+        // already hold it as a column (H6), and only where no pinned form
+        // other than `ORDERED` would be left unmet by the walk (R4): the
+        // probe stays the ladder's, walked in entry order.
         if (i == 0 && index && driver_order.has_value()) {
+            const EmitOrder walk_order = driver_order->descending ? EmitOrder::kIndexKeyBackward
+                                                                  : EmitOrder::kIndexKeyForward;
             if (auto ordered = OrderedIndexChoiceOf(rel, step, *driver_order, pin.name);
                 ordered.has_value()) {
                 step.kind = ordered->eq_prefix > 0 && !ordered->ranged ? AccessKind::kIndexProbe
                                                                         : AccessKind::kIndexRange;
                 step.index = std::move(ordered);
-                step.emit_order = driver_order->descending ? EmitOrder::kIndexKeyBackward
-                                                           : EmitOrder::kIndexKeyForward;
+                step.emit_order = walk_order;
+            } else if (driver_order->tuple_key_alone &&
+                       (pin.form == ArmPin::Form::kAny || pin.form == ArmPin::Form::kOrdered) &&
+                       PinsItsIndexWhole(rel, step)) {
+                step.emit_order = walk_order;
             }
         }
 
@@ -4390,8 +4429,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // (`EmitOrder::kTupleKeyBackward`), so the order is the walk's and the
     // LIMIT stops it; tuple keys are unique, so CV-Q4's tie rule is vacuous.
     // A build keeps the sort: `RunStep` dispatches a build before it reads
-    // the order, so that test is load-bearing. A key set, an index or a
-    // Cabin arm is another kind and keeps it too.
+    // the order, so that test is load-bearing. A key set or a Cabin arm is
+    // another kind and keeps it too; an index probe pinned whole is section
+    // 4's ordered walk (PLAN-AA-001), its sort cleared by the index order arm.
     // Never a heap's (DN, invariant 4): its walk is page order, which is
     // no key's.
     const bool one_tuple_key = chain.sort_keys.size() == 1 &&
@@ -4433,7 +4473,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // so the step emits them in order, ties by ascending tuple key - the
     // sort's own tie order over IX8a's emission - or, descending (O3), from
     // the high end down with ties by descending tuple key (CV-Q4 (a),
-    // `parser-v2.md` I12).
+    // `parser-v2.md` I12). Or its probe pins its index whole and the one key
+    // is the tuple key (`PinsItsIndexWhole`, PLAN-AA-001): the entries are in
+    // that key's order, ties vacuous.
     if (!chain.steps.empty() && IsIndexOrder(chain.steps[0].emit_order)) {
         chain.sort_keys.clear();
     }

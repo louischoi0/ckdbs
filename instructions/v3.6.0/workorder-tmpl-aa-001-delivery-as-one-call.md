@@ -1,6 +1,6 @@
 # Work order TMPL-AA-001 - Delivery as one `CALL`: the four things a body cannot say today, built so the perf archive's Delivery is one templated transaction over its ten districts
 
-Status: **WRITTEN 2026-12-07, not opened.** Written by CLA in a claude.ai
+Status: **OPENED 2026-12-09** on the operator's invocation of the standing go-ahead (go-ahead-achieving-milestone, `raft-marks-2026-12-09.md` §1); Q0 to Q7 adopted on that go-ahead, CLA's proposals, not the operator's per-item marks; S0 landed (`tmpl-aa-001-s0-census.md`). **WRITTEN 2026-12-07.** Written by CLA in a claude.ai
 session in a clone's checkout on `dev` at `91d6d77b`
 (`v3.6.22-5-g91d6d77b`), documents only, on the operator's words of
 2026-12-07, given in Korean and rendered here: *"And write a milestone that
@@ -111,14 +111,14 @@ carried.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (a) first: Q1 to Q4 are grammar and each is the operator's | open |
-| Q1 | G1's form | (a) the native grammar admits `ORDER BY <tuple key> [ASC] LIMIT 1 FOR UPDATE` over a key window, and carriage takes it as a one-row source; (b) a template-only source, `FIRST` | (a): R4; the row is found by the window's descent and claimed with an `UPDATE`'s `U` as I11a's rows are | open |
-| Q2 | G2's form | (a) **optional carriage**: `INTO $ok OPTIONAL` binds nothing where no row is found, and every later statement that reads an unbound name, directly or through a name it would have bound, is skipped; (b) a guarded block, `WHEN BOUND($ok) ... END`; (c) no form: a district with no order refuses the call and the driver stays at one `CALL` a district | (a): no block syntax, the skipped set is the read-set's closure and is fixed at registration (R2); `CHECK` over an unbound name is skipped as a statement is | open |
-| Q3 | G3's form | (a) a write's `WHERE` reads an expression over parameters, carried names and literals as a key bound, typed at compile as a `SET` value is (`types.md` §3.2b), no column in it; (b) a body statement that binds a name from an expression, `LET $lo = ...` | (a): it is IMP-002's and removes G1's twenty parameters too; (b) adds a statement kind | open |
-| Q4 | G4's form | (a) `UPDATE ... RETURNING SUM(<column>) INTO $amt`: an aggregate over the rows the statement wrote, one value, zero rows giving the type's zero; (b) `SELECT SUM(...) INTO ... FOR UPDATE` over the window, claiming every row; (c) the sum kept on the order's row by NewOrder and carried by the form that exists (`RETURNING o_c_key, o_total INTO`) | (a): the rows are the call's own versions (R1) and are walked once; (c) needs no engine work and is a schema change of the benchmark's, which the archive must not make to one engine alone | open |
-| Q5 | The body's shape over ten districts | (a) written ten times in the text (60 statements, within today's bounds once Q3 (a) stands); (b) a repetition construct | (a): no construct, no bound moved; (b) is control flow (R3) | open |
-| Q6 | The close's measurement | (a) C02 and C01, `mixed` with Delivery explicit against Delivery as the template, method and reps the operator's; (b) the suite and rigs only | (a) | open; asked at the close |
-| Q7 | Whether mode `mixed` itself takes Delivery as a `CALL` once the close reads H3 holding - the mode the ceiling target is read in, compared against `PGS-0004`, whose Delivery is explicit | (a) `mixed` takes it; (b) a new mode, `mixed` unchanged | (b) until the operator says: it moves what the target's figure means | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (a) first: Q1 to Q4 are grammar and each is the operator's | (a), then through the close: adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q1 | G1's form | (a) the native grammar admits `ORDER BY <tuple key> [ASC] LIMIT 1 FOR UPDATE` over a key window, and carriage takes it as a one-row source; (b) a template-only source, `FIRST` | (a): R4; the row is found by the window's descent and claimed with an `UPDATE`'s `U` as I11a's rows are | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q2 | G2's form | (a) **optional carriage**: `INTO $ok OPTIONAL` binds nothing where no row is found, and every later statement that reads an unbound name, directly or through a name it would have bound, is skipped; (b) a guarded block, `WHEN BOUND($ok) ... END`; (c) no form: a district with no order refuses the call and the driver stays at one `CALL` a district | (a): no block syntax, the skipped set is the read-set's closure and is fixed at registration (R2); `CHECK` over an unbound name is skipped as a statement is | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q3 | G3's form | (a) a write's `WHERE` reads an expression over parameters, carried names and literals as a key bound, typed at compile as a `SET` value is (`types.md` §3.2b), no column in it; (b) a body statement that binds a name from an expression, `LET $lo = ...` | (a): it is IMP-002's and removes G1's twenty parameters too; (b) adds a statement kind | (a) with integer operands (census §3.3), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q4 | G4's form | (a) `UPDATE ... RETURNING SUM(<column>) INTO $amt`: an aggregate over the rows the statement wrote, one value, zero rows giving the type's zero; (b) `SELECT SUM(...) INTO ... FOR UPDATE` over the window, claiming every row; (c) the sum kept on the order's row by NewOrder and carried by the form that exists (`RETURNING o_c_key, o_total INTO`) | (a): the rows are the call's own versions (R1) and are walked once; (c) needs no engine work and is a schema change of the benchmark's, which the archive must not make to one engine alone | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q5 | The body's shape over ten districts | (a) written ten times in the text (60 statements, within today's bounds once Q3 (a) stands); (b) a repetition construct | (a): no construct, no bound moved; (b) is control flow (R3) | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q6 | The close's measurement | (a) C02 and C01, `mixed` with Delivery explicit against Delivery as the template, method and reps the operator's; (b) the suite and rigs only | (a) | (a), its method asked at the close; adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q7 | Whether mode `mixed` itself takes Delivery as a `CALL` once the close reads H3 holding - the mode the ceiling target is read in, compared against `PGS-0004`, whose Delivery is explicit | (a) `mixed` takes it; (b) a new mode, `mixed` unchanged | (b) until the operator says: it moves what the target's figure means | (b), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
 
 ## 5. Stages
 
@@ -160,3 +160,103 @@ Six stages: a large milestone. Tag groups, fixed here: **S1 and S2**, then
 Written from `template.md`, `parser-v2.md` I11a and the perf archive's
 driver as read at the commits above. Not built, the suite not executed,
 nothing measured. New category `TMPL`, letters `AA`.
+
+### S0 - the census and the forms' design, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` at `61a0993ec`, documents only:
+`tmpl-aa-001-s0-census.md`. Each of G1 to G4 registered and its refusal
+recorded with its byte (census §1); the native paths each form reuses
+(§2); the forms under Q1 to Q4 and the body under Q5 (§3); H2's argument
+(§4). Q0 to Q7 adopted on the operator's standing go-ahead of 2026-12-09
+(go-ahead-achieving-milestone), CLA's proposals (`raft-marks-2026-12-09.md`
+§1); Q3 narrowed to integer operands. Nothing built; the suite not
+executed for a documents-only stage; overhead not measured; measured at the
+milestone's close.
+
+### S1 - the window's first row claimed and carried, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` over `3d06aa346`. `SELECT ... FROM
+<btree> WHERE ... ORDER BY <tuple key> [ASC] LIMIT <n> FOR UPDATE`: the
+walk inside the tuple key's bound, stopped at the `n`th claim, each row
+under its own unit and no window declared; a body's carrying `LIMIT 1` is
+GB-R2's one row; registration asks a locking read's pagination
+(`parser-v2.md` I11a, `txn.md` §5, `template.md` §4a, the manual). Cells:
+`LockingReadFirstRowsTest` (six), `TemplateCarriageTest.
+AWindowsFirstRowIsClaimedAndCarried` and three registration cases, and the
+rig cell `TemplateCarriageRigTest.TwoCallsOfOneWindowDeliverEachOfItsRowsOnce`
+(H2, two cores). Review (critics-developer): no correctness bug; applied -
+the held-past-a-re-run clause in the three docs, the view refusal and the
+refusal byte folded into `LockingReadFirstRowsOn`, one walk block, the
+many-leaf and the parked-second-row cells. Not taken: a `REPEATABLE READ`
+cell for H2's refusal, which is `txn.md` §5's unchanged rule. Suite: 6,151
+of 6,152 passed; the one red cell is
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+open in `docs/inflight/bugs/` and red at every run since `f1ccec2d3`, so
+the close is narrow on it. Overhead not measured; measured at the
+milestone's close.
+
+### S2, S3 and S4 - the unbound name, the computed key, the carried sum, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` over `947cddab6`, one commit for
+the three (their code shares the call loop and the carriage cells).
+**S2**: `INTO ... OPTIONAL` on a locking read or an `UPDATE` binds
+nothing on no row; each later statement reading an unbound name is
+skipped, counted 0, and the reply ends ` skipped=<k>`; registration
+refuses a `CHECK` and an answering last `SELECT` over such a name, and
+`OPTIONAL` on an `INSERT` (R2: the skipped set is the text's).
+**S3**: a compared value of a `WHERE` (and of a `CREATE CABIN` predicate)
+is integer arithmetic over literals, holes and names, folded once - at
+the parse, or at a kept parse's bind - checked `int64`, the literal at its
+operator's byte (`parser-v2.md` I10a); registration defers a fold refusal
+to the call. **S4**: `UPDATE ... RETURNING SUM(<integer column>) INTO
+$x`, the `int64` sum of the call's own versions (R1), no GB-R2 proof;
+zero rows is no row. Cells: `TemplateCarriageTest` (`AnOptional*`,
+`OptionalIs*`, `AWhereKey*`, `AnUpdatesSum*`), `ParserTest.
+AComparedValuesIntegerArithmeticIsFoldedAtTheParse`, `KeptParseTest`
+(the arithmetic statements in the EA-R1 set, `AValuesArithmetic*`). The
+R1 and R2 rig cells are S5's whole Delivery on two cores, which reads
+both. Review (critics-developer): fixed by the reviewer - a fold refusal
+raised at a KWP bind (the text path answers it; `kwp_session.cpp`
+`BindKept`), and a carried column named `sum` read as the aggregate;
+applied - the hole count in place of a tree scan, the unread
+`bare_numeric` flag, the nesting cap at 32 as the spec says; written to
+the docs - the `CREATE CABIN` predicate (N2) and, in KG-491, the
+registration's deferral of every fold refusal (N1) and a decimal
+parameter's text path (N3). Not taken: folding inside `HoleWalk` (about
+90 lines fewer) - behaviour-preserving, left for a follow-up so the
+close's suite reads the code the review read. Overhead not measured;
+measured at the milestone's close.
+
+### S5 - the whole Delivery as one call, 2026-12-09
+
+`TemplateCarriageRigTest.TheWholeDeliveryDeliversEachOrderOnceOnTwoCores`:
+the archive's schema and keys, ten districts of five statements and three
+names; two calls on two cores deliver each of the twenty orders once
+(each customer one delivery, the lines' sums landed whole), and a third
+call skips all forty writes (` skipped=40`); 20 of 20 repeats. H2 holds
+there and in S1's rig cell. The archive's template is handed over in
+`tmpl-aa-001-archive-handover.md` (R6); H3 and H4 wait on its commit
+(`raft-marks-2026-12-09.md` §2). Docs: `template.md` §4a and §7, KG-491,
+the manual, `CLAUDE.md`'s row.
+
+### The close - overhead A/B, 2026-12-09
+
+`61a0993ec` (`v3.6.24-7-g61a0993ec`) against `76921a8c9`
+(`v3.6.24-10-g76921a8c9`), `build-release`, **`DEV-TMPFS`** (adopted,
+`raft-marks-2026-12-09.md` §2), the archive's C01 and C02 in `templates
+mixed` at archive `01a29ad`, arms interleaved AB BA AB, 3 reps of 30 s +
+90 s (cut from the archive's 120 s + 600 s to the budget):
+`bench/v3.6.24/results-tmpl-aa-001-close-v3.6.24-10-g76921a8c9.md`. **No
+resolvable loss in throughput, p50 or p99**: C02 NOPM B/A 0.991, 1.006,
+0.992 inside the arms' 2.7 to 2.9 % spread, server CPU/tx B/A 0.993 to
+1.006, row-lock waits equal (70 to 71 % of ASH samples in both); C01 B/A
+1.029, 1.047, 0.947 under a 12 to 24 % spread, which resolves nothing
+below about 12 %. What the workload reaches of the change is the compared
+value's parse alone: its `FOR UPDATE` is a keyed point read and its
+Delivery is no template in `mixed`, so the first-rows walk, `OPTIONAL` and
+`SUM` are unmeasured there; H3 and H4 wait on the archive's whole-Delivery
+mode (R6). **The milestone closes narrow** on
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(open in `docs/inflight/bugs/`, red before this order) and on H3/H4 not
+read.
+

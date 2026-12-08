@@ -697,6 +697,74 @@ TEST_F(WalkSliceRigTest, AReverseOrderedIndexWalkYieldsAndMissesAndRepeatsNoRowU
         << "the reverse ordered walk read under its own view, in order, every row once";
 }
 
+// ---- The tuple key alone over an index pinned whole (PLAN-AA-001) -----------
+//
+// Odd ids under `g = 1`, even ids under `g = 2`, each entry ~2 KB wide. The
+// writer moves every even id to `g = 1` - an entry between every two the walk
+// reads, a divide at each - and adds rows above the high end, while the walk
+// reads `g = 1` in tuple key order under its own view: the odd ids, once each.
+
+void LoadPinned(CommandDispatcher& d, int rows) {
+    ASSERT_EQ(d.Dispatch("CREATE TABLE p (id int64, g int64, name varchar(2000))")
+                  .response.rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(d.Dispatch("CREATE INDEX p_g ON p (g) COVERING (name)").response.rfind("CREATED", 0),
+              0u);
+    for (int i = 1; i <= rows;) {
+        std::string sql = "INSERT INTO p VALUES ";
+        for (int n = 0; n < 100 && i <= rows; ++n, ++i) {
+            if (n != 0) sql += ", ";
+            sql += "(" + std::to_string(i) + ", " + std::to_string(i % 2 == 1 ? 1 : 2) + ", 'x')";
+        }
+        const std::string reply = d.Dispatch(sql).response;
+        ASSERT_EQ(reply.rfind("ERR", 0), std::string::npos) << reply;
+    }
+}
+
+class PinnedOrderRigTest : public WalkSliceRigTest {
+protected:
+    void WalkUnderDivides(bool descending) {
+        LoadPinned(d(), kRows);
+        const std::string ordered = std::string("SELECT id FROM p WHERE g = 1 ORDER BY id") +
+                                    (descending ? " DESC" : "") + " LIMIT 100000";
+        ASSERT_NE(d().Dispatch("ANALYZE " + ordered)
+                      .response.find(descending ? "order=index_desc" : "order=index_asc"),
+                  std::string::npos);
+        if (descending) SliceTheReadWalkFiner();
+        Script walk{&long_, {ordered}};
+        Script writer{&other_, {"SELECT id FROM p WHERE id = 5"}};
+        for (int i = 2; i <= kRows; i += 2) {
+            writer.lines.push_back("UPDATE p SET g = 1 WHERE id = " + std::to_string(i));
+        }
+        for (int i = 1; i <= 200; ++i) {
+            writer.lines.push_back("INSERT INTO p VALUES (" + std::to_string(kRows + i) +
+                                   ", 1, 'x')");
+        }
+        std::atomic<bool> walk_running{false};
+        writer.after = [&] { walk_running.store(walk.done.load() == 0); };
+        RunBoth(walk, writer);
+
+        ASSERT_TRUE(walk_running.load()) << ordered << ": the walk ended before the writes";
+        for (const DispatchOutcome& out : writer.outs) {
+            ASSERT_EQ(out.response.rfind("ERR", 0), std::string::npos) << out.response;
+        }
+        ASSERT_TRUE(walk.outs[0].status.ok()) << walk.outs[0].response;
+        std::vector<std::int64_t> expected;
+        for (int i = 1; i <= kRows; i += 2) expected.push_back(i);
+        if (descending) std::reverse(expected.begin(), expected.end());
+        EXPECT_EQ(Ids(walk.outs[0].response), expected)
+            << ordered << ": read under its own view, in tuple key order, every row once";
+    }
+};
+
+TEST_F(PinnedOrderRigTest, AscendingMissesAndRepeatsNoRowUnderDivides) {
+    WalkUnderDivides(/*descending=*/false);
+}
+
+TEST_F(PinnedOrderRigTest, DescendingMissesAndRepeatsNoRowUnderDivides) {
+    WalkUnderDivides(/*descending=*/true);
+}
+
 TEST_F(WalkSliceRigTest, AnIndexRangeReadYieldsBetweenItsDescentsAndReadsUnderItsView) {
     // FA-S1: the outermost index step collects its range's entries, then
     // resolves each row by a descent - and gives its core back every

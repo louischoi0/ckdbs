@@ -2174,9 +2174,9 @@ private:
                         std::vector<std::byte>& batch) {
         StepStats& step_stats = stats_.For(step.step_id);
         ++step_stats.index_entries_scanned;
-        if (ix.entry_width > ix.key_width + index::kIndexTupleKeyWidth) {
-            auto kept = CoveredRowSurvives(step, access, ix,
-                                           e.subspan(ix.key_width + index::kIndexTupleKeyWidth));
+        // A heap's entry carries its rowid before the covered bytes (IX1).
+        if (const index::IndexLayout layout = IndexLayoutOf(ix); layout.covered_width > 0) {
+            auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
             if (!kept.ok()) return kept.status();
             if (!kept.value()) {
                 ++step_stats.index_entries_filtered;

@@ -799,7 +799,20 @@ Two rules that keep every existing proof standing:
   Because the keys after the prefix are exactly the `ORDER BY`'s, ties come
   out by ascending tuple key, the sort's tie order over IX8a's emission -
   and by descending tuple key under a descending order (`parser-v2.md`
-  I12).
+  I12). **The tuple key alone over an index pinned whole** (PLAN-AA-001):
+  where the `ORDER BY` is one key, the driving relation's tuple key, in
+  either direction, and the ladder left the step a plain probe whose
+  equalities pin every key column of its index - no range, no key set, no
+  correlated key, not a unique index - the entries the probe admits are in
+  tuple key order (IX4b), so among the indexes whose key columns are exactly
+  that equality set, in any order, the lowest `index_oid` is walked in entry
+  order and the sort dropped (IX8c), and the LIMIT stops it. A string key
+  column in the equality set is admitted: its truncated entries interleave
+  other values' rows, each in tuple key order, which the residual drops. On
+  a heap it is asked only after the Keystone choice above declines. A
+  statement pinned to an index form other than `ORDERED` keeps its probe
+  and its sort. An index pinned in part, a range and a key set keep IX8a's
+  collection and the sort (KG-343).
 
 The compiler asks the relation's cached index list (`TableAccess::IndexOn`,
 §12), which answers for an index's **leading** key column only — exactly the

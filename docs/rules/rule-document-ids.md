@@ -84,6 +84,7 @@ A milestone work order written from 2026-12-03 on is named
 | `KEY` | what a tuple key is: the Keystone's binding to a row, its release and its update (K1, K2), the delete-marked row and what retires it (`docs/rules/keystoneid-invariant.md`, `docs/spec/heap-and-tuple.md` §3.1b, §3.1c, §4.1, §4.1c) | `KEY-AA-001`, 2026-12-04 |
 | `SCHED` | the reactor: its loop, what a round polls and in what order, a task's poll and where it pauses, the idle block, and the kicks and wakes that end it (`docs/spec/sched.md` §2 to §4, §7; a lock's or a latch's own wake stays `TXN`'s, the host's CPUs `HOST`'s) | `SCHED-AA-001`, 2026-12-05 |
 | `TMPL` | templated transactions: what a body may say, what registration proves of it, carriage and the guard, a call's run (`docs/spec/template.md`; a `CALL`'s locks and waits among other transactions stay `TXN`'s) | `TMPL-AA-001`, 2026-12-07 |
+| `PLAN` | how a statement's read is chosen: the step compiler's ladder and its access arms, the orders a structure already holds and the sorts dropped onto them, the join planner's order and price, plans and pins (`docs/spec/parser-v2.md` I11 to I12, `docs/spec/index.md` IX8 to IX9, `docs/spec/plan-stats.md`; an index tree's own descent and placement stay `BTREE`'s) | `PLAN-AA-001`, 2026-12-08 |
 
 ## 5. What the operator has not said `[design]`
 

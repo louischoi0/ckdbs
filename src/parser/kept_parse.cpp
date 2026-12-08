@@ -99,6 +99,9 @@ private:
     void Cond(Condition& c) {
         Value(c.val);
         Value(c.val_high);
+        // A value's arithmetic (TMPL-AA-001-S3): its holes, folded at `Bind`.
+        c.val_expr = ExprOf(c.val_expr);
+        c.val_high_expr = ExprOf(c.val_high_expr);
         if (c.subquery != nullptr) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             const std::uint32_t before = filled_;
@@ -226,6 +229,7 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     KeptParse kept;
     kept.statement_ = std::move(parsed.value());
     kept.holes_ = parser.holes_read();
+    kept.value_arithmetic_ = HoldsConditionArithmetic(kept.statement_);
     kept.fingerprint_ = *fingerprint;
     for (const StatementArgument& arg : ArgumentsOf(sql)) {
         kept.arguments_.emplace_back(arg.kind, std::string(arg.text));
@@ -276,6 +280,18 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
     for (std::size_t i = 0; i < kinds.size(); ++i) {
         bound->arguments.push_back({kinds[i], bound->argument_texts[i]});
     }
+    // **A compared value's arithmetic is folded here, once** (TMPL-AA-001-S3):
+    // the holes filled, then every `val_expr` folded into its value, so the
+    // statement `Materialize` hands out carries none - what `Parse()` of the
+    // substituted text answers, which folds at the parse (EA-R1). A fold's
+    // refusal is the bind's, as it is that text's parse's.
+    if (kept->value_arithmetic_) {
+        Statement filled = kept->statement_;
+        (void)kept->Fill(filled, &values);
+        auto folded = FoldConditionArithmetic(filled);
+        if (!folded.ok()) return folded.status();
+        if (folded.value()) bound->folded = std::move(filled);
+    }
     bound->fingerprint = kept->fingerprint_;
     bound->fingerprint.arg_hash = ArgumentHashOf(bound->arguments);
     bound->fingerprint.literal_count += bound->fingerprint.param_count;
@@ -286,6 +302,7 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
 }
 
 Statement BoundStatement::Materialize() const {
+    if (folded.has_value()) return *folded;
     Statement stmt = kept->statement_;
     // Every hole was reached when the parse was kept, and the walk is the
     // same walk, so this fill cannot miss one.

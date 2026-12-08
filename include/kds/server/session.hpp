@@ -498,6 +498,9 @@ public:
         mutable bool from_kept_parse = false;
         std::size_t next = 0;             // the body statement to run
         std::vector<std::uint64_t> rows;  // per statement run, its row count
+        // Statements skipped for reading a name an `OPTIONAL` statement left
+        // unbound (TMPL-AA-001-S2): each counts 0 rows in `rows`.
+        std::uint32_t skipped = 0;
         // One past the boundary the call last gave its core at for a parked
         // commit (`call_yields_to_durable_commit`, `template.md` §4), 0
         // before any: the statement at that boundary runs before the call

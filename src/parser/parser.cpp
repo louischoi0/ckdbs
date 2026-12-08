@@ -1320,7 +1320,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         lexer_.Next();
         cond.kind = PredicateKind::kBetween;
 
-        auto low = ParseValue();
+        auto low = ParseBoundValue(&cond.val_expr);
         if (!low.ok()) return low.status();
         cond.val = std::move(low.value());
 
@@ -1332,7 +1332,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         }
         lexer_.Next();
 
-        auto high = ParseValue();
+        auto high = ParseBoundValue(&cond.val_high_expr);
         if (!high.ok()) return high.status();
         cond.val_high = std::move(high.value());
         return negate();
@@ -1408,11 +1408,132 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
         cond.rhs_col = std::move(rhs.value());
         return Status::OK();
     }
-    auto val = ParseValue();
+    auto val = ParseBoundValue(&cond.val_expr);
     if (!val.ok()) return val.status();
     cond.rhs_kind = RhsKind::kLiteral;
     cond.val = std::move(val.value());
     return Status::OK();
+}
+
+// TMPL-AA-001-S3: what follows a compared value. `-5` after a value is a
+// minus and a literal the lexer fused (BJ-Q9 (a)).
+namespace {
+bool AtArithSum(const Token& t) {
+    return t.type == TokenType::kPlus || t.type == TokenType::kMinus || IsSignedLiteral(t);
+}
+bool AtArithProduct(const Token& t) {
+    return t.type == TokenType::kStar || t.type == TokenType::kSlash ||
+           t.type == TokenType::kPercent;
+}
+// Parentheses nest at most this deep in a compared value: each is one call
+// of the operand's production on the stack.
+constexpr std::uint32_t kMaxArithNesting = 32;
+}  // namespace
+
+StatusOr<AstValue> Parser::ParseBoundValue(std::shared_ptr<const Expr>* expr) {
+    const std::uint32_t holes_before = holes_read_;
+    auto first = ParseValue();
+    if (!first.ok()) return first.status();
+    const Token& next = lexer_.Peek();
+    if (!AtArithSum(next) && !AtArithProduct(next)) return first;
+    auto product = ParseArithProduct(MakeLiteral(std::move(first.value()), false));
+    if (!product.ok()) return product.status();
+    auto sum = ParseArithSum(std::move(product.value()));
+    if (!sum.ok()) return sum.status();
+    const Expr& root = *sum.value();
+    // A hole is folded at the bind (`KeptParse` `Bind`); literals now.
+    if (holes_read_ == holes_before) {
+        auto folded = FoldValueArithmetic(root);
+        if (folded.ok() || !defer_arith_refusals_) {
+            // A fold's refusal is the value's own, read and refused: no
+            // second grammar re-reads it (`DeclineDmlWhereExpression`).
+            if (!folded.ok()) arith_refused_ = true;
+            return folded;
+        }
+        // A template's registration (TMPL-AA-001-S3): its placeholders are
+        // not the call's values, so what they fold to is no refusal of the
+        // statement; the call folds its own and refuses there.
+        AstValue stand_in;
+        stand_in.type = ValueType::kInt;
+        stand_in.int_val = 1;
+        stand_in.raw_int_text = "1";
+        stand_in.byte_offset = root.op_byte_offset;
+        return stand_in;
+    }
+    *expr = sum.value();
+    AstValue placeholder;  // read by no one: `Bind` replaces it
+    placeholder.type = ValueType::kInt;
+    placeholder.byte_offset = root.op_byte_offset;
+    return placeholder;
+}
+
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseArithSum(std::shared_ptr<const Expr> lhs) {
+    for (;;) {
+        const Token op = lexer_.Peek();
+        if (!AtArithSum(op)) return lhs;
+        lexer_.Next();
+        std::shared_ptr<const Expr> operand;
+        if (IsSignedLiteral(op)) {
+            operand = MagnitudeOf(op);
+        } else {
+            auto read = ParseArithOperand();
+            if (!read.ok()) return read.status();
+            operand = std::move(read.value());
+        }
+        auto product = ParseArithProduct(std::move(operand));
+        if (!product.ok()) return product.status();
+        lhs = MakeBinary(op.type == TokenType::kPlus ? ExprOp::kAdd : ExprOp::kSub,
+                         op.byte_offset, std::move(lhs), std::move(product.value()));
+        if (TooBig(*lhs)) return ExprTooDeep(op.byte_offset);
+    }
+}
+
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseArithProduct(std::shared_ptr<const Expr> lhs) {
+    for (;;) {
+        const Token op = lexer_.Peek();
+        if (!AtArithProduct(op)) return lhs;
+        lexer_.Next();
+        auto operand = ParseArithOperand();
+        if (!operand.ok()) return operand.status();
+        const ExprOp kind = op.type == TokenType::kStar    ? ExprOp::kMul
+                            : op.type == TokenType::kSlash ? ExprOp::kDiv
+                                                           : ExprOp::kMod;
+        lhs = MakeBinary(kind, op.byte_offset, std::move(lhs), std::move(operand.value()));
+        if (TooBig(*lhs)) return ExprTooDeep(op.byte_offset);
+    }
+}
+
+// An operand inside the arithmetic: a value, `-` an operand, or a
+// parenthesised sum. (A compared value's first operand is a value: `(` there
+// opens a scalar subquery.)
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseArithOperand() {
+    const Token head = lexer_.Peek();
+    if (arith_nesting_ >= kMaxArithNesting) {
+        return ExprTooDeep(head.byte_offset);
+    }
+    if (head.type == TokenType::kMinus) {
+        lexer_.Next();
+        DepthScope nested(arith_nesting_);
+        auto operand = ParseArithOperand();
+        if (!operand.ok()) return operand.status();
+        return MakeUnary(ExprOp::kNeg, head.byte_offset, head.byte_offset,
+                         std::move(operand.value()));
+    }
+    if (head.type == TokenType::kLParen) {
+        lexer_.Next();
+        DepthScope nested(arith_nesting_);
+        auto operand = ParseArithOperand();
+        if (!operand.ok()) return operand.status();
+        auto product = ParseArithProduct(std::move(operand.value()));
+        if (!product.ok()) return product.status();
+        auto sum = ParseArithSum(std::move(product.value()));
+        if (!sum.ok()) return sum.status();
+        if (Status s = ExpectToken(TokenType::kRParen, "')'"); !s.ok()) return s;
+        return sum;
+    }
+    auto value = ParseValue();
+    if (!value.ok()) return value.status();
+    return MakeLiteral(std::move(value.value()), false);
 }
 
 // `IS` is contextual - an unreserved word like REFERENCES, so it still
@@ -3924,7 +4045,8 @@ bool HoldsAggregate(const Expr& e) {
 // An aggregate outside a subquery is wrong in any WHERE - a SELECT's query
 // layer refuses it `InvalidArgument` - so it keeps the native refusal.
 Status Parser::DeclineDmlWhereExpression(Status native) const {
-    if (!dml_where_byte_.has_value() || native.code() != StatusCode::kInvalidArgument) {
+    if (!dml_where_byte_.has_value() || native.code() != StatusCode::kInvalidArgument ||
+        arith_refused_) {
         return native;
     }
     Parser probe(sql_.substr(*dml_where_byte_));
@@ -4881,6 +5003,177 @@ StatusOr<ViewStmt> Parser::ParseView() {
     stmt.body = std::string(body);
     while (lexer_.Peek().type != TokenType::kEof) lexer_.Next();
     return stmt;
+}
+
+// ---- TMPL-AA-001-S3: a compared value's integer arithmetic ------------------
+
+StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
+    const auto at = [](std::uint32_t byte) { return " (byte " + std::to_string(byte) + ")"; };
+    if (e.kind == Expr::Kind::kLiteral) {
+        const AstValue& v = e.literal;
+        if (v.type != ValueType::kInt) {
+            return Status::NotImplemented(
+                std::string("arithmetic in a compared value is over integers, and this operand "
+                            "is ") +
+                (v.type == ValueType::kNull    ? "NULL"
+                 : v.type == ValueType::kParam ? "an unbound '?'"
+                                               : "not an integer") +
+                "; a SELECT whose WHERE needs more is answered by the query layer" +
+                at(v.byte_offset));
+        }
+        if (IntLiteralWrapped(v)) {
+            return Status::OutOfRange("integer literal " + v.raw_int_text +
+                                      " is outside int64" + at(v.byte_offset));
+        }
+        return v;
+    }
+    if ((e.kind != Expr::Kind::kUnary && e.kind != Expr::Kind::kBinary) || e.lhs == nullptr) {
+        return Status::NotImplemented("a compared value's arithmetic is + - * / % and a unary "
+                                      "minus" + at(e.byte_offset));
+    }
+    auto lhs = FoldValueArithmetic(*e.lhs);
+    if (!lhs.ok()) return lhs.status();
+    const std::int64_t a = lhs.value().int_val;
+    std::int64_t r = 0;
+    bool overflow = false;
+    if (e.kind == Expr::Kind::kUnary) {
+        if (e.op != ExprOp::kNeg) {
+            return Status::NotImplemented("a compared value's arithmetic is + - * / % and a "
+                                          "unary minus" + at(e.op_byte_offset));
+        }
+        overflow = __builtin_sub_overflow(std::int64_t{0}, a, &r);
+    } else {
+        if (e.rhs == nullptr) {
+            return Status::Corruption("a binary arithmetic node with no right operand" +
+                                      at(e.op_byte_offset));
+        }
+        auto rhs = FoldValueArithmetic(*e.rhs);
+        if (!rhs.ok()) return rhs.status();
+        const std::int64_t b = rhs.value().int_val;
+        switch (e.op) {
+            case ExprOp::kAdd: overflow = __builtin_add_overflow(a, b, &r); break;
+            case ExprOp::kSub: overflow = __builtin_sub_overflow(a, b, &r); break;
+            case ExprOp::kMul: overflow = __builtin_mul_overflow(a, b, &r); break;
+            case ExprOp::kDiv:
+            case ExprOp::kMod:
+                if (b == 0) {
+                    return Status::InvalidArgument("division by zero in a compared value" +
+                                                   at(e.op_byte_offset));
+                }
+                if (a == std::numeric_limits<std::int64_t>::min() && b == -1) {
+                    overflow = e.op == ExprOp::kDiv;
+                    r = 0;
+                } else {
+                    r = e.op == ExprOp::kDiv ? a / b : a % b;
+                }
+                break;
+            default:
+                return Status::NotImplemented("a compared value's arithmetic is + - * / % and a "
+                                              "unary minus" + at(e.op_byte_offset));
+        }
+    }
+    if (overflow) {
+        return Status::OutOfRange("integer overflow in a compared value" + at(e.op_byte_offset));
+    }
+    // At the operator's byte, never a hole's (the header).
+    AstValue out;
+    out.type = ValueType::kInt;
+    out.int_val = r;
+    out.raw_int_text = std::to_string(r);
+    out.byte_offset = e.op_byte_offset;
+    return out;
+}
+
+namespace {
+class ArithmeticFold {
+public:
+    bool changed = false;
+    Status status;
+
+    void Where(std::vector<Condition>& where) {
+        for (Condition& c : where) Cond(c);
+    }
+    void Select(SelectStmt& s) { Where(s.where); }
+
+private:
+    void Fold(std::shared_ptr<const Expr>& expr, AstValue& into) {
+        if (expr == nullptr || !status.ok()) return;
+        auto value = FoldValueArithmetic(*expr);
+        if (!value.ok()) {
+            status = value.status();
+            return;
+        }
+        into = std::move(value.value());
+        expr.reset();
+        changed = true;
+    }
+    void Cond(Condition& c) {
+        Fold(c.val_expr, c.val);
+        Fold(c.val_high_expr, c.val_high);
+        if (c.subquery != nullptr && Holds(*c.subquery)) {
+            auto copy = std::make_shared<SelectStmt>(*c.subquery);
+            Select(*copy);
+            c.subquery = std::move(copy);
+        }
+        if (c.tree != nullptr && Holds(*c.tree)) {
+            auto copy = std::make_shared<BoolExpr>(*c.tree);
+            Tree(*copy);
+            c.tree = std::move(copy);
+        }
+    }
+    void Tree(BoolExpr& t) {
+        Cond(t.leaf);
+        for (BoolExpr& child : t.children) Tree(child);
+    }
+public:
+    static bool Holds(const std::vector<Condition>& where) {
+        return std::any_of(where.begin(), where.end(),
+                           [](const Condition& c) { return Holds(c); });
+    }
+    static bool Holds(const Condition& c) {
+        return c.val_expr != nullptr || c.val_high_expr != nullptr ||
+               (c.subquery != nullptr && Holds(*c.subquery)) ||
+               (c.tree != nullptr && Holds(*c.tree));
+    }
+    static bool Holds(const SelectStmt& s) {
+        return std::any_of(s.where.begin(), s.where.end(),
+                           [](const Condition& c) { return Holds(c); });
+    }
+    static bool Holds(const BoolExpr& t) {
+        return Holds(t.leaf) || std::any_of(t.children.begin(), t.children.end(),
+                                            [](const BoolExpr& c) { return Holds(c); });
+    }
+};
+}  // namespace
+
+bool HoldsConditionArithmetic(const Statement& stmt) {
+    return std::visit(
+        [](const auto& s) {
+            using T = std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T, SelectStmt> || std::is_same_v<T, UpdateStmt> ||
+                          std::is_same_v<T, DeleteStmt>) {
+                return ArithmeticFold::Holds(s.where);
+            } else {
+                return false;
+            }
+        },
+        stmt);
+}
+
+StatusOr<bool> FoldConditionArithmetic(Statement& stmt) {
+    ArithmeticFold fold;
+    std::visit(
+        [&](auto& s) {
+            using T = std::decay_t<decltype(s)>;
+            if constexpr (std::is_same_v<T, SelectStmt>) {
+                fold.Select(s);
+            } else if constexpr (std::is_same_v<T, UpdateStmt> || std::is_same_v<T, DeleteStmt>) {
+                fold.Where(s.where);
+            }
+        },
+        stmt);
+    if (!fold.status.ok()) return fold.status;
+    return fold.changed;
 }
 
 }  // namespace kds::parser

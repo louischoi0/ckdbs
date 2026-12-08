@@ -148,8 +148,11 @@ TEST_F(LockingReadTest, EveryUnbuiltShapeIsRefusedAtTheByteOfForAndFailsNothing)
         {"SELECT COUNT(*) FROM t FOR UPDATE", "over an aggregate"},
         {"SELECT v, COUNT(*) FROM t GROUP BY v FOR UPDATE", "over an aggregate"},
         {"SELECT v FROM t GROUP BY v FOR UPDATE", "over an aggregate"},
-        {"SELECT * FROM t ORDER BY id FOR UPDATE", "with ORDER BY"},
-        {"SELECT * FROM t LIMIT 1 FOR UPDATE", "with LIMIT"},
+        // TMPL-AA-001-S1: only `ORDER BY <tuple key> LIMIT <n>` of the tail.
+        {"SELECT * FROM t ORDER BY id FOR UPDATE", "with ORDER BY and no LIMIT"},
+        {"SELECT * FROM t LIMIT 1 FOR UPDATE", "with LIMIT and no ORDER BY"},
+        {"SELECT * FROM t ORDER BY id DESC LIMIT 1 FOR UPDATE", "DESC"},
+        {"SELECT * FROM t ORDER BY id, v LIMIT 1 FOR UPDATE", "the tuple key alone"},
         {"SELECT * FROM t OFFSET 1 FOR UPDATE", "with OFFSET"},
         // The query layer's forms: refused by its grammar, by name.
         {"SELECT v + 1 FROM t FOR UPDATE", "the query layer answers"},
@@ -750,6 +753,153 @@ TEST_F(LockingReadTest, AnIndexBuildWaitsForTheHolder) {
     ASSERT_TRUE(*build.done);
     EXPECT_EQ(build.out->response.rfind("ERR", 0), std::string::npos) << build.out->response;
     EXPECT_EQ(Local("SELECT v FROM t WHERE v = 20"), "v\\n20");
+}
+
+// ---- TMPL-AA-001-S1: a window's first rows (I11a) ---------------------------
+
+class LockingReadFirstRowsTest : public LockingReadTest {
+protected:
+    void SetUp() override {
+        LockingReadTest::SetUp();
+        ASSERT_EQ(Local("CREATE TABLE b (id int64 PRIMARY KEY, v int64) BTREE").rfind("CREATED", 0),
+                  0u);
+        ASSERT_EQ(Local("INSERT INTO b VALUES (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)")
+                      .rfind("INSERTED", 0),
+                  0u);
+        ASSERT_EQ(
+            Local("CREATE TABLE h (id int64 PRIMARY KEY, v int64) HEAP").rfind("CREATED", 0), 0u);
+    }
+    static constexpr const char* kFirst =
+        "SELECT id FROM b WHERE id >= 2 AND id <= 4 ORDER BY id LIMIT 1 FOR UPDATE";
+};
+
+TEST_F(LockingReadFirstRowsTest, TheWindowsFirstRowsAreClaimedAndNoOther) {
+    Session reader;
+    Begin(reader);
+    ASSERT_EQ(In(reader, kFirst).response, "id\\n2");
+    // A row of the window past the first is not claimed: its writer passes.
+    Session writer;
+    EXPECT_EQ(In(writer, "UPDATE b SET v = 31 WHERE id = 3").response, "UPDATED 1");
+    // The claimed one is: its writer waits for the reader's decide.
+    Started held = Start("UPDATE b SET v = 21 WHERE id = 2", writer);
+    Pump();
+    EXPECT_FALSE(*held.done) << "a writer passed the window's claimed first row: "
+                             << held.out->response;
+    ASSERT_EQ(In(reader, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    Pump();
+    ASSERT_TRUE(*held.done);
+    EXPECT_EQ(held.out->response, "UPDATED 1");
+
+    Session more;
+    Begin(more);
+    EXPECT_EQ(In(more, "SELECT * FROM b WHERE id >= 2 ORDER BY id ASC LIMIT 2 FOR UPDATE").response,
+              "id,v\\n2,21\\n3,31");
+    EXPECT_EQ(In(more, "SELECT * FROM b ORDER BY b.id LIMIT 0 FOR UPDATE").response, "id,v");
+    EXPECT_EQ(In(more, "SELECT id FROM b WHERE id = 4 ORDER BY id LIMIT 3 FOR UPDATE").response,
+              "id\\n4");
+    EXPECT_EQ(In(more, "SELECT id FROM b WHERE id > 5 ORDER BY id LIMIT 1 FOR UPDATE").response,
+              "id");
+    In(more, "ROLLBACK");
+}
+
+TEST_F(LockingReadFirstRowsTest, AWindowOverManyLeavesIsTakenInKeyOrderFromItsLowBound) {
+    ASSERT_EQ(Local("CREATE TABLE m (id int64 PRIMARY KEY, v int64) BTREE").rfind("CREATED", 0),
+              0u);
+    for (int base = 1; base <= 2000; base += 200) {
+        std::string sql = "INSERT INTO m VALUES ";
+        for (int id = base; id < base + 200; ++id) {
+            sql += (id == base ? "(" : ", (") + std::to_string(id) + ", 0)";
+        }
+        ASSERT_EQ(Local(sql).rfind("INSERTED", 0), 0u);
+    }
+    Session reader;
+    Begin(reader);
+    const DispatchOutcome out =
+        In(reader, "SELECT id FROM m WHERE id >= 900 ORDER BY id LIMIT 300 FOR UPDATE");
+    ASSERT_EQ(out.rows_returned, 300u) << out.response;
+    std::string want = "id";
+    for (int id = 900; id < 1200; ++id) want += "\\n" + std::to_string(id);
+    EXPECT_EQ(out.response, want);
+    Session writer;
+    EXPECT_EQ(In(writer, "UPDATE m SET v = 1 WHERE id = 1200").response, "UPDATED 1");
+    EXPECT_EQ(In(writer, "UPDATE m SET v = 1 WHERE id = 899").response, "UPDATED 1");
+    In(reader, "ROLLBACK");
+}
+
+// A run that parked on its second row is run again whole: the rows are the
+// first two of the window as it stands at the re-run.
+TEST_F(LockingReadFirstRowsTest, ARunParkedOnItsSecondRowAnswersTheFirstTwoAtItsReRun) {
+    Session holder;
+    Begin(holder);
+    ASSERT_EQ(In(holder, "DELETE FROM b WHERE id = 3").response, "DELETED 1");
+    Session reader;
+    Begin(reader);
+    Started r = Start("SELECT id FROM b WHERE id >= 2 ORDER BY id LIMIT 2 FOR UPDATE", reader);
+    Pump();
+    ASSERT_FALSE(*r.done) << r.out->response;
+    ASSERT_EQ(In(holder, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    Pump();
+    ASSERT_TRUE(*r.done);
+    EXPECT_EQ(r.out->response, "id\\n2\\n4");
+    In(reader, "ROLLBACK");
+}
+
+TEST_F(LockingReadFirstRowsTest, AnOrderedFormOverAnythingButABtreesTupleKeyIsRefusedAtFor) {
+    Session s;
+    Begin(s);
+    const std::pair<const char*, const char*> shapes[] = {
+        {"SELECT * FROM b ORDER BY v LIMIT 1 FOR UPDATE", "the tuple key alone"},
+        {"SELECT * FROM b ORDER BY t.id LIMIT 1 FOR UPDATE", "the tuple key alone"},
+        {"SELECT * FROM h ORDER BY id LIMIT 1 FOR UPDATE", "over a heap"},
+        {"SELECT * FROM b WHERE v IN (SELECT v FROM t) ORDER BY id LIMIT 1 FOR UPDATE",
+         "a subquery in its WHERE"},
+    };
+    for (const auto& [sql, why] : shapes) {
+        ExpectRefusedAtFor(s, sql, StatusCode::kNotImplemented, why);
+        EXPECT_FALSE(s.failed()) << sql << " failed the transaction";
+    }
+    In(s, "ROLLBACK");
+}
+
+// H2 (`tmpl-aa-001-s0-census.md` §4): a second claim of the window's first
+// row waits for the first's decide; at a commit that deleted the row its
+// re-run claims the next, at a rollback the row itself. Nobody is refused.
+TEST_F(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowWaitsAndTakesTheNextAfterADelete) {
+    Session first;
+    Begin(first);
+    ASSERT_EQ(In(first, kFirst).response, "id\\n2");
+    ASSERT_EQ(In(first, "DELETE FROM b WHERE id = 2").response, "DELETED 1");
+
+    Session second;
+    Begin(second);
+    Started r = Start(kFirst, second);
+    Pump();
+    ASSERT_FALSE(*r.done) << "the second claim passed an undecided delete: " << r.out->response;
+
+    ASSERT_EQ(In(first, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    Pump();
+    ASSERT_TRUE(*r.done);
+    EXPECT_EQ(r.out->response, "id\\n3");
+    EXPECT_FALSE(second.failed());
+    In(second, "ROLLBACK");
+}
+
+TEST_F(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowTakesItAfterTheHoldersRollback) {
+    Session first;
+    Begin(first);
+    ASSERT_EQ(In(first, kFirst).response, "id\\n2");
+    ASSERT_EQ(In(first, "DELETE FROM b WHERE id = 2").response, "DELETED 1");
+
+    Session second;
+    Begin(second);
+    Started r = Start(kFirst, second);
+    Pump();
+    ASSERT_FALSE(*r.done) << r.out->response;
+    ASSERT_EQ(In(first, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
+    Pump();
+    ASSERT_TRUE(*r.done);
+    EXPECT_EQ(r.out->response, "id\\n2");
+    In(second, "ROLLBACK");
 }
 
 // ---- DC-S2: the cap ---------------------------------------------------------

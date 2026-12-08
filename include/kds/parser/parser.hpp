@@ -26,6 +26,12 @@ class Parser {
 public:
     explicit Parser(std::string_view sql) noexcept : sql_(sql), lexer_(sql) {}
 
+    // A template's registration parse (TMPL-AA-001-S3): a compared value's
+    // fold that overflows or divides by zero over the registration's
+    // placeholders stands in as `1` at its operator's byte, the statement
+    // left to the call, which folds its own values.
+    void DeferArithmeticRefusals() noexcept { defer_arith_refusals_ = true; }
+
     // Parses exactly one statement from the input given at construction.
     // Fails with InvalidArgument (message describes the syntax error) if
     // the input is empty, uses an unsupported keyword, or is otherwise
@@ -272,6 +278,16 @@ private:
     // A comparison's right side, after its operator: a column, a call (which
     // makes the condition a kCompareFunction), or a value.
     Status ParseComparisonRhs(Condition& cond);
+    // **A compared value, perhaps written as integer arithmetic**
+    // (TMPL-AA-001-S3, `parser-v2.md` I10a): a value, then any of `+ - * /
+    // %` and its operand, with parentheses and a unary minus inside it.
+    // Folded at once where every leaf is a literal; where a leaf is a `?`
+    // hole, the tree is left in `*expr` for the kept parse's bind to fold
+    // and the value answered is a placeholder no reader is handed.
+    StatusOr<AstValue> ParseBoundValue(std::shared_ptr<const Expr>* expr);
+    StatusOr<std::shared_ptr<const Expr>> ParseArithSum(std::shared_ptr<const Expr> first);
+    StatusOr<std::shared_ptr<const Expr>> ParseArithProduct(std::shared_ptr<const Expr> first);
+    StatusOr<std::shared_ptr<const Expr>> ParseArithOperand();
     StatusOr<std::vector<Condition>> ParseOptionalWhere(std::uint32_t depth);
 
     // A WHERE's boolean structure (BU-S1): `OR` binds loosest, then `AND`
@@ -391,9 +407,31 @@ private:
     bool met_lock_clause_ = false;
     bool admit_holes_ = false;
     std::uint32_t holes_read_ = 0;
+    // Parentheses and unary minuses open in a compared value's arithmetic
+    // (`ParseArithOperand`).
+    std::uint32_t arith_nesting_ = 0;
+    bool arith_refused_ = false;  // a compared value's fold refused (TMPL-AA-001-S3)
+    bool defer_arith_refusals_ = false;  // `DeferArithmeticRefusals`
 };
 
 // Convenience free function: Parser(sql).Parse().
 StatusOr<Statement> Parse(std::string_view sql);
+
+// **The value of a compared value's integer arithmetic** (TMPL-AA-001-S3):
+// `+ - * / %` and a unary minus over integer literals, in `int64`, checked.
+// A leaf that is no integer literal (a string, a numeric, `NULL`, an unfilled
+// hole) is refused `NotImplemented` at its byte; an overflow `OutOfRange` and
+// a division by zero `InvalidArgument`, each at its operator's byte. The
+// answer is an integer literal standing at the root operator's byte - never
+// a hole's, so a kept chain finds no hole of it as a key and keeps nothing
+// (`exec/kept_chain.hpp`).
+StatusOr<AstValue> FoldValueArithmetic(const Expr& e);
+
+// Folds every `Condition::val_expr` and `val_high_expr` of `stmt` - its
+// WHERE, a boolean tree's leaves, a predicate subquery's - into the value
+// beside it and clears it. False with nothing changed where there is none.
+StatusOr<bool> FoldConditionArithmetic(Statement& stmt);
+// Whether `stmt` holds such a value - a kept parse's, with a hole in it.
+bool HoldsConditionArithmetic(const Statement& stmt);
 
 }  // namespace kds::parser
