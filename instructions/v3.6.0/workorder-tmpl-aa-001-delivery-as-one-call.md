@@ -1,6 +1,6 @@
 # Work order TMPL-AA-001 - Delivery as one `CALL`: the four things a body cannot say today, built so the perf archive's Delivery is one templated transaction over its ten districts
 
-Status: **WRITTEN 2026-12-07, not opened.** Written by CLA in a claude.ai
+Status: **OPENED 2026-12-09** on the operator's invocation of the standing go-ahead (go-ahead-achieving-milestone, `raft-marks-2026-12-09.md` §1); Q0 to Q7 adopted on that go-ahead, CLA's proposals, not the operator's per-item marks; S0 landed (`tmpl-aa-001-s0-census.md`). **WRITTEN 2026-12-07.** Written by CLA in a claude.ai
 session in a clone's checkout on `dev` at `91d6d77b`
 (`v3.6.22-5-g91d6d77b`), documents only, on the operator's words of
 2026-12-07, given in Korean and rendered here: *"And write a milestone that
@@ -111,14 +111,14 @@ carried.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (a) first: Q1 to Q4 are grammar and each is the operator's | open |
-| Q1 | G1's form | (a) the native grammar admits `ORDER BY <tuple key> [ASC] LIMIT 1 FOR UPDATE` over a key window, and carriage takes it as a one-row source; (b) a template-only source, `FIRST` | (a): R4; the row is found by the window's descent and claimed with an `UPDATE`'s `U` as I11a's rows are | open |
-| Q2 | G2's form | (a) **optional carriage**: `INTO $ok OPTIONAL` binds nothing where no row is found, and every later statement that reads an unbound name, directly or through a name it would have bound, is skipped; (b) a guarded block, `WHEN BOUND($ok) ... END`; (c) no form: a district with no order refuses the call and the driver stays at one `CALL` a district | (a): no block syntax, the skipped set is the read-set's closure and is fixed at registration (R2); `CHECK` over an unbound name is skipped as a statement is | open |
-| Q3 | G3's form | (a) a write's `WHERE` reads an expression over parameters, carried names and literals as a key bound, typed at compile as a `SET` value is (`types.md` §3.2b), no column in it; (b) a body statement that binds a name from an expression, `LET $lo = ...` | (a): it is IMP-002's and removes G1's twenty parameters too; (b) adds a statement kind | open |
-| Q4 | G4's form | (a) `UPDATE ... RETURNING SUM(<column>) INTO $amt`: an aggregate over the rows the statement wrote, one value, zero rows giving the type's zero; (b) `SELECT SUM(...) INTO ... FOR UPDATE` over the window, claiming every row; (c) the sum kept on the order's row by NewOrder and carried by the form that exists (`RETURNING o_c_key, o_total INTO`) | (a): the rows are the call's own versions (R1) and are walked once; (c) needs no engine work and is a schema change of the benchmark's, which the archive must not make to one engine alone | open |
-| Q5 | The body's shape over ten districts | (a) written ten times in the text (60 statements, within today's bounds once Q3 (a) stands); (b) a repetition construct | (a): no construct, no bound moved; (b) is control flow (R3) | open |
-| Q6 | The close's measurement | (a) C02 and C01, `mixed` with Delivery explicit against Delivery as the template, method and reps the operator's; (b) the suite and rigs only | (a) | open; asked at the close |
-| Q7 | Whether mode `mixed` itself takes Delivery as a `CALL` once the close reads H3 holding - the mode the ceiling target is read in, compared against `PGS-0004`, whose Delivery is explicit | (a) `mixed` takes it; (b) a new mode, `mixed` unchanged | (b) until the operator says: it moves what the target's figure means | open |
+| Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (a) first: Q1 to Q4 are grammar and each is the operator's | (a), then through the close: adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q1 | G1's form | (a) the native grammar admits `ORDER BY <tuple key> [ASC] LIMIT 1 FOR UPDATE` over a key window, and carriage takes it as a one-row source; (b) a template-only source, `FIRST` | (a): R4; the row is found by the window's descent and claimed with an `UPDATE`'s `U` as I11a's rows are | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q2 | G2's form | (a) **optional carriage**: `INTO $ok OPTIONAL` binds nothing where no row is found, and every later statement that reads an unbound name, directly or through a name it would have bound, is skipped; (b) a guarded block, `WHEN BOUND($ok) ... END`; (c) no form: a district with no order refuses the call and the driver stays at one `CALL` a district | (a): no block syntax, the skipped set is the read-set's closure and is fixed at registration (R2); `CHECK` over an unbound name is skipped as a statement is | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q3 | G3's form | (a) a write's `WHERE` reads an expression over parameters, carried names and literals as a key bound, typed at compile as a `SET` value is (`types.md` §3.2b), no column in it; (b) a body statement that binds a name from an expression, `LET $lo = ...` | (a): it is IMP-002's and removes G1's twenty parameters too; (b) adds a statement kind | (a) with integer operands (census §3.3), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q4 | G4's form | (a) `UPDATE ... RETURNING SUM(<column>) INTO $amt`: an aggregate over the rows the statement wrote, one value, zero rows giving the type's zero; (b) `SELECT SUM(...) INTO ... FOR UPDATE` over the window, claiming every row; (c) the sum kept on the order's row by NewOrder and carried by the form that exists (`RETURNING o_c_key, o_total INTO`) | (a): the rows are the call's own versions (R1) and are walked once; (c) needs no engine work and is a schema change of the benchmark's, which the archive must not make to one engine alone | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q5 | The body's shape over ten districts | (a) written ten times in the text (60 statements, within today's bounds once Q3 (a) stands); (b) a repetition construct | (a): no construct, no bound moved; (b) is control flow (R3) | (a), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q6 | The close's measurement | (a) C02 and C01, `mixed` with Delivery explicit against Delivery as the template, method and reps the operator's; (b) the suite and rigs only | (a) | (a), its method asked at the close; adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
+| Q7 | Whether mode `mixed` itself takes Delivery as a `CALL` once the close reads H3 holding - the mode the ceiling target is read in, compared against `PGS-0004`, whose Delivery is explicit | (a) `mixed` takes it; (b) a new mode, `mixed` unchanged | (b) until the operator says: it moves what the target's figure means | (b), adopted on the operator's standing go-ahead of 2026-12-09 (go-ahead-achieving-milestone) |
 
 ## 5. Stages
 
@@ -160,3 +160,15 @@ Six stages: a large milestone. Tag groups, fixed here: **S1 and S2**, then
 Written from `template.md`, `parser-v2.md` I11a and the perf archive's
 driver as read at the commits above. Not built, the suite not executed,
 nothing measured. New category `TMPL`, letters `AA`.
+
+### S0 - the census and the forms' design, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` at `61a0993ec`, documents only:
+`tmpl-aa-001-s0-census.md`. Each of G1 to G4 registered and its refusal
+recorded with its byte (census §1); the native paths each form reuses
+(§2); the forms under Q1 to Q4 and the body under Q5 (§3); H2's argument
+(§4). Q0 to Q7 adopted on the operator's standing go-ahead of 2026-12-09
+(go-ahead-achieving-milestone), CLA's proposals (`raft-marks-2026-12-09.md`
+§1); Q3 narrowed to integer operands. Nothing built; the suite not
+executed for a documents-only stage; overhead not measured; measured at the
+milestone's close.
