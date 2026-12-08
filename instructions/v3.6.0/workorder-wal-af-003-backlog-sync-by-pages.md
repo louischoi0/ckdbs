@@ -406,4 +406,7 @@ run, and no review was made of the order.
   2.1, and 0.5 charged for 5.1 min waiting for the build lock behind
   another session's measurement. Overhead not measured; measured at the
   milestone's close (Q8 (b), S2's arms).
-
+- Dev: not offered. The suite is not green, so the stage is not confirmed
+  (`rule-dev-branch.md` rule 2b, the red cell being the base's); the
+  close's merge (rule 2a) carries it. `3ad09cb22` is pushed to
+  `origin/wf-wal-af-003` as a backup.
