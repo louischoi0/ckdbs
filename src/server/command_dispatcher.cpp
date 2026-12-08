@@ -3489,6 +3489,14 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         os << " checkpoints_recorded=" << runs.recorded
            << " checkpoints_overwritten=" << runs.overwritten
            << " checkpoints_dropped=" << runs.dropped << " checkpoints_busy=" << runs.busy;
+        // **The periods the idle test did not take** (WAL-AG-001 R7), and
+        // the log since the oldest core's mark - what the next run's core
+        // measures, about. Both 0 with `checkpoint_skip_log_percent = 0`.
+        if (checkpoint_gate_ != nullptr && wal_ != nullptr) {
+            os << " checkpoints_idle_skipped=" << checkpoint_gate_->idle_skipped()
+               << " checkpoint_log_since_mark="
+               << checkpoint_gate_->LogSinceOldestMark(wal_->appended_lsn());
+        }
     }
     // **`sys.ash`' rings**, every core's summed: samples written, samples no
     // ring could be allocated for, and samples that met a reader's copy of

@@ -1321,6 +1321,28 @@ re-read sixteen**; the others are as true as the commit each names.
   the device carries the same pages (S3's spike: 680 log syncs beside
   against 93,403 under `datasync`). The rows attribute a wait to the
   call, not to the device's load. Owner: `docs/spec/sys-views.md` §6.6a.
+- **KG-538. A period not taken trades a restore-to-a-time's resolution and
+  the redo's length, at a bound the operator has not marked.** Verified on
+  `wal-ag-001-idle-checkpoint-skip` (WAL-AG-001-S1). With
+  `checkpoint_skip_log_percent = 20` a moved log is left without a cadence
+  run for up to four periods (`CheckpointGate::kIdleSkipMaxPeriods`, a
+  constant), so a restore to a time under a trickle resolves to four
+  periods where it resolved to one; and a core's contribution to the fold
+  is up to 12.8 MiB and a period's appends behind the log, so a crash
+  replays and the log keeps that much more. After a write and idleness the
+  fold passes the write only once every core has run past it, four periods
+  apart: up to `4 x cores` periods (8 minutes at eight cores) for a
+  dropped relation's pages to be reclaimed. The four and the 12.8 MiB were
+  adopted on the operator's standing go-ahead, not marked by the operator
+  (`raft-marks-2026-12-08.md` §7). A write by another thread inside the
+  one call that appends a run's begin record and reads the append point
+  after it is taken for the run's own and raises no floor: the other cores
+  then hold `D` below it until the next write. A synchronous run (`SYNC`, a
+  backup's) sets no mark, so its records read as a moved log and cost one
+  round of forced runs, `cores` of them four periods apart. A segment roll
+  inside a run's own begin or end append reads as a write the same way: one
+  such round, at most once a segment. A core past `CheckpointGate::kCores`
+  (64) has no mark and takes every period. Owner: `docs/spec/wal.md` §11.
 
 ## Multi-core state
 

@@ -1,0 +1,10 @@
+phase idle 13:09:32
+phase trickle 13:15:07
+phase loaded 13:20:13
+load base r1 rows=8872960 errs=0 seconds=60.03 rows_per_s=147801 13:21:16
+load build r1 rows=6230016 errs=0 seconds=60.04 rows_per_s=103772 13:22:22
+load base r2 rows=5976064 errs=0 seconds=60.01 rows_per_s=99577 13:23:27
+load build r2 rows=5838848 errs=0 seconds=60.01 rows_per_s=97301 13:24:33
+load base r3 rows=4774912 errs=0 seconds=60.03 rows_per_s=79535 13:25:37
+load build r3 rows=6454272 errs=0 seconds=60.01 rows_per_s=107551 13:26:39
+done 13:26:39

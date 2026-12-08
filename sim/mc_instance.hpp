@@ -73,6 +73,11 @@ struct McOptions {
     // it, as `Expeditor::Start` rotates it.
     sched::MonoTimeNs checkpoint_interval_ns = 0;
     sched::MonoTimeNs wal_drain_interval_ns = 1'000'000;
+    // **The idle test** (WAL-AG-001): a cadence period is not taken while
+    // the asking core's log since its last cadence run is at or under this
+    // share of a segment, as `checkpoint_skip_log_percent`; 0 takes every
+    // period.
+    std::uint32_t checkpoint_skip_log_percent = 0;
     // **The log's body pool** (WAL-AB-001; `MemoryLogDevice::BeginRun`): a
     // retired segment's bytes lie under a later segment, as the server's
     // device leaves them in a build that pools. The mount's own policy: on
@@ -138,6 +143,8 @@ public:
     // The bodies the log device's pool handed to creations, over every run
     // of this instance: a pooled pass in which it is 0 exercised nothing.
     std::uint64_t BodiesTaken() const noexcept { return log_device_->body_pool().taken; }
+    // Cadence periods the gate's idle test did not take (WAL-AG-001).
+    std::uint64_t IdleSkipped() const noexcept { return gate_ ? gate_->idle_skipped() : 0; }
     // A new stack over what the devices hold, at `cores`. Legal only after a
     // crash.
     Status Mount(std::uint32_t cores);

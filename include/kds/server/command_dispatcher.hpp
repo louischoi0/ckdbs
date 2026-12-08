@@ -2585,6 +2585,9 @@ public:
     // The mount's volume census for `sys.volume_census` (DV-S1); null where
     // the mount took none.
     void SetMountCensus(const VolumeCensus* census) noexcept { mount_census_ = census; }
+    // The instance's checkpoint gate, for `SHOW META`'s idle-skip counters
+    // (WAL-AG-001 R7); null - every hand-built dispatcher - prints none.
+    void SetCheckpointGate(const wal::CheckpointGate* gate) noexcept { checkpoint_gate_ = gate; }
     // **The instance's heap placement hints** (DN, `exec::HeapSpace`): every
     // core's dispatcher is handed the one the instance owns; one never handed
     // any keeps its own, which is what a single-dispatcher test runs on.
@@ -3856,6 +3859,7 @@ private:
     StatementEpochs* epochs_ = nullptr;
     PageReclaimer* reclaim_queue_ = nullptr;
     const VolumeCensus* mount_census_ = nullptr;
+    const wal::CheckpointGate* checkpoint_gate_ = nullptr;
     exec::HeapSpace* heap_space_ = nullptr;
     exec::HeapSpace own_heap_space_;
     exec::RetireQueue* retire_queue_ = nullptr;

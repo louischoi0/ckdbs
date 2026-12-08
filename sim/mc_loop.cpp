@@ -366,6 +366,7 @@ struct Run {
         if (crashed) {
             r.crashed = true;
             r.checkpoints_before_crash = runs();
+            r.idle_skipped_before_crash = in.IdleSkipped();
             const std::vector<std::uint32_t>& ran = in.run_cores();
             if (runs() > 0) r.last_run_core = static_cast<std::int32_t>(ran.back());
             // Whether the runs were strictly rotated (`McResult::runs_rotated`).
@@ -504,6 +505,7 @@ struct Run {
         McOptions options;
         options.cores = config.cores;
         options.checkpoint_interval_ns = config.checkpoint_interval_ns;
+        options.checkpoint_skip_log_percent = config.checkpoint_skip_log_percent;
         options.pool_bodies = config.pool_bodies;
         auto made = McInstance::Create(options);
         if (!made.ok()) return Fail("create: " + made.status().message());

@@ -656,7 +656,11 @@ writeback and a claim wait are inside the phases that hold them and in
 neither column. An abandoned task writes no row. The runs before a crash
 are gone with the process; the mount's recovery block stays in `sys.meta`.
 A ring of 1024 per core; `checkpoints_recorded`, `_overwritten`,
-`_dropped`.
+`_dropped`. **A period not taken is no row** (`wal.md` §11, WAL-AG-001):
+`sys.meta`'s `checkpoints` section counts them, `checkpoints_idle_skipped`
+over the process, beside `checkpoint_log_since_mark`, the log appended since
+the oldest core's last cadence publish; both are printed only where the
+instance's gate is wired, and read 0 with `checkpoint_skip_log_percent = 0`.
 
 ### 6.4a `sys.volume_census` (`server/volume_census.hpp`)
 

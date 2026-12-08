@@ -72,7 +72,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
             "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish",
-            "checkpoint_backlog_pages", "durability",
+            "checkpoint_backlog_pages", "checkpoint_skip_log_percent", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -668,6 +668,18 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 " (the pages a checkpoint writes between two backlog syncs)");
         }
         checkpoint_backlog_pages = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("checkpoint_skip_log_percent")) {
+        auto v = file.GetUint("checkpoint_skip_log_percent");
+        if (!v.ok()) return v.status();
+        if (v.value() > kMaxCheckpointSkipLogPercent) {
+            return Status::InvalidArgument(
+                file.origin() + ": checkpoint_skip_log_percent " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(kMaxCheckpointSkipLogPercent) +
+                " (the share of a log segment below which a cadence checkpoint is not taken; "
+                "0 takes every period)");
+        }
+        checkpoint_skip_log_percent = static_cast<std::uint32_t>(v.value());
     }
     if (file.Has("lock_wake")) {
         auto v = file.GetString("lock_wake");
@@ -2318,6 +2330,11 @@ Status Expeditor::Start() {
     // BL-S1: the cores whose load every core may read (`core_load.hpp`) -
     // none at one core, where nothing writes a load word (BL-R9).
     sched::CoreLoad::SetCores(config_.cores > 1 ? config_.cores : 0);
+    // **A period with little log is not taken** (WAL-AG-001): the threshold
+    // is `checkpoint_skip_log_percent` of a log segment, set before any
+    // reactor can ask the gate; 0 takes every period.
+    checkpoint_gate_.SetIdleSkip(config_.checkpoint_skip_log_percent, wal_->segment_size(),
+                                 config_.checkpoint_interval_ns);
     if (config_.cores > 1) {
         // AU-S3: the waker table, registered into by every core including
         // this one - since AT-S10d the only cross-core path the instance
@@ -2861,6 +2878,7 @@ void Expeditor::WireInstanceServices(CommandDispatcher& dispatcher) {
     dispatcher.SetHeapSpace(&heap_space_);
     dispatcher.SetRetireQueue(&retire_queue_);
     dispatcher.SetMountCensus(mount_census_.has_value() ? &*mount_census_ : nullptr);
+    dispatcher.SetCheckpointGate(&checkpoint_gate_);
     // DW-R3: an instance with no driver counts nothing for one.
     dispatcher.CountKeyUpdates(config_.index_purge_driver);
     dispatcher.SetCallYieldsToDurableCommit(config_.call_yields_to_durable_commit);

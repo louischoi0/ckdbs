@@ -1,0 +1,1 @@
+checkpoints_recorded,3\ncheckpoints,checkpoints_overwritten,0\ncheckpoints,checkpoints_dropped,0\ncheckpoints,checkpoints_busy,0\ncheckpoints,checkpoints_idle_skipped,0\ncheckpoints,checkpoint_log_since_mark,1077383040\nash,ash_recorded,256\nash,ash_dropped,0\nash,ash_busy,0\ncontention,contention_o

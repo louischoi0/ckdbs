@@ -1,0 +1,869 @@
+# KDS server configuration — sample
+#
+# Copy to kds.conf (or anywhere) and pass with:  kds_server --config <path>
+#
+# Format is `key = value`, one per line. `#` starts a comment. Quote a value
+# to keep surrounding whitespace or a literal '#'; after the closing quote
+# only whitespace or a `#` comment may follow, and anything else is refused.
+#
+# Precedence: built-in defaults, then this file, then command-line flags.
+# A later source wins, so a flag can override a deployed file for one run.
+#
+# Every key below is optional — an omitted key keeps its default. An
+# *unknown* key is a startup error rather than a warning: a typo like
+# `chekpoint_interval_ms` would otherwise look like it worked, and the
+# operator would find out when the loss window turned out to be the default.
+
+# ---- Storage ---------------------------------------------------------------
+
+# Path to the data file. Created if absent.
+data_file = /home/ukjin/bench-runs/wal-ag-001/s2/idle-build-c8/kds.db
+
+# Directory holding the WAL segment files (docs/spec/wal.md section 4.1).
+# Defaults to "<data_file>.wal" when unset.
+# wal_dir = kds.db.wal
+
+# How many bytes every variable-width value (a `varchar`) occupies inside a
+# tuple (docs/spec/heap-and-tuple.md §3.3). Every tuple is fixed-length: a
+# relation's row size is a schema constant, and a varchar gets exactly this
+# many bytes whatever it holds — which is what makes an UPDATE unable to
+# move a row.
+#
+# This key is read exactly once, when a *new* database is bootstrapped, and
+# the value is pinned into the superblock. Every later mount compares this
+# setting against the pinned one and refuses to start if they differ,
+# naming both: on-disk tuple layout is computed from the width, so running
+# with a different one would not fail, it would decode every row at the
+# wrong offsets. Changing it for an existing database is a rebuild, and
+# there is no migration path.
+#
+# The usable inline capacity is width − 3 (a tag byte and a u16 length); a
+# longer value belongs in the var-heap, which is specified but not yet
+# implemented, so it is refused today. Legal range 16..4096.
+#
+# 64 is [PROPOSED], not settled — sized so common OLTP strings (codes,
+# names, references) never spill, and to be measured against the real
+# string-length distributions of target schemas. The counter-cost is 64
+# bytes per string column per row, paid whether or not the value is short.
+inline_cell_width = 64
+
+# How many reactor cores this instance runs (docs/spec/crosscore.md).
+#
+# Pinned into the superblock when the database is created and validated
+# against it on every mount after — a mismatch refuses to start, naming both
+# numbers.
+#
+# A value above 1 spawns that many pinned reactor threads. They **share one
+# WAL stream**: core 0 opens the instance's log and every peer appends
+# through it, so every fdatasync is issued once, by one thread, over one
+# file (docs/spec/wal.md section 3). Relations are owned by a core — the
+# namespace selects it — and statements reach that owner over the cross-core
+# pipeline, so raising this buys parallel execution and costs a thread, a
+# ring matrix, and a latch on the WAL append path.
+#
+# The count stays pinned under one stream for the anchor's sake: its redo
+# start is the minimum over every core and is held back until each has
+# published at least once, so a changed count would either park it forever
+# or advance it past a core that no longer runs. (A database written before
+# the change reports `wal_topology=per-core` in SHOW META and has one stream
+# per core for life; mounting *that* under a different count would leave
+# streams with nothing to replay them.)
+#
+# Bounded above by the superblock's 64 WAL anchor slots, and refused if it
+# exceeds the machine's reported core count: reactors are pinned and never
+# block, so overcommitting them serializes whole workloads behind each other.
+cores = 8
+
+# The CPU each reactor is pinned to, core 0 first: `reactor_cpus = 0,2` puts
+# reactor 0 on CPU 0 and reactor 1 on CPU 2. Exactly `cores` distinct CPUs
+# this machine has, or the server refuses to start. Left out, a peer reactor
+# k runs on CPU k and core 0 runs unpinned - which on a host numbering SMT
+# siblings adjacently (0/1, 2/3, ...) shares one physical core between
+# reactors 0 and 1.
+# reactor_cpus = 0,2
+
+# The buffer pool's maximum, in 8 KiB frames, for the whole instance: one
+# pool every core shares (docs/spec/eviction.md section 6). **Required** -
+# a config without it, a 0, and a server started with no config are each
+# refused at boot - and a ceiling: resident pages never exceed it, a scan
+# larger than the pool reclaims in bounded batches as it goes, and a
+# statement that needs more frames than the pool can free is refused
+# `ResourceExhausted`. Size it to the memory the server may hold for pages;
+# a volume smaller than the pool is held whole.
+#
+# The floor: the volume's resident-class pages (the 128 system pages, plus
+# every Bound Cabin page) plus a working minimum of 256 frames. A value
+# below it is refused at mount, naming both numbers.
+#
+# Example: 131072 frames = 131072 x 8 KiB = 1 GiB of page memory, plus
+# about 48 bytes of frame metadata per frame (6 MiB) and the page table.
+buffer_pool_frames = 131072
+
+# Per-transaction borrow cap (AO-R10, AR2-R4): entries in the lock table,
+# one per relation a transaction writes and one per row. Its value is
+# `[provisional]` at 65,536 - the operator's mark of 2026-09-08 fixes it
+# and says AO-S7 is what would name it from a measurement. 0 is refused:
+# there is no unbounded setting, because a transaction that borrows
+# without limit is the escalation the borrow model exists to refuse.
+#
+# **At the cap the statement is refused** `ResourceExhausted`,
+# non-retryable, carrying a wire detail of its own so a client can tell it
+# from every other exhausted resource: the fix is a shorter transaction,
+# not a smaller statement or a slower client. It was swallowed while the
+# borrow was advisory - a ledger that guarded nothing must not fail a
+# statement that would otherwise succeed - and stopped being swallowed at
+# AO-S6c-c, when the lock became what a writer waits on and a truncated
+# ledger became rows with no protection and no wait behind them.
+#
+# The shape that reaches it is a write whose predicate names no tuple key
+# window, such as `WHERE name = 'x'`: one whose predicate does name one
+# borrows that window once instead of a row at a time, so a bulk write by
+# key range costs a single entry however many rows it touches.
+# max_locks_per_txn = 65536
+
+# Listeners. Every core accepts on `port` - with SO_REUSEPORT when
+# cores > 1, so the kernel distributes connections - and a session runs to
+# completion on the core that accepted it, under the same tls, auth and
+# statement limits as on any other core. There is no key for it:
+# `peer_listeners` was retired in v3.0.0's M3 (AT-S8) and a file that sets
+# it is refused. Note what SO_REUSEPORT costs: another process running as
+# the same user can bind the same port and take a share of the connections.
+
+# Relation placement is retired (v3.0.0's M3, AT-S9): no relation is owned
+# by a core, so there is nothing to place, and a file that sets `placement`
+# is refused. A namespace declares which relations belong together
+# (docs/spec/namespace.md NS10) and decides nothing about cores.
+
+# ---- Network ---------------------------------------------------------------
+
+# TCP port of the default (KWP) listener. 1..65535.
+port = 26004
+
+# The IPv4 address the default port binds, on every core. 0.0.0.0 is every
+# interface (what a container needs to publish the port); a name is refused.
+# debug_text_port and kwp_port stay loopback whatever this says. With
+# `auth = off`, a non-loopback address serves anyone who can reach it.
+listen_address = 127.0.0.1
+
+# TCP keepalive on every accepted client connection - the default port,
+# `debug_text_port` and `kwp_port` - in seconds of silence before the first
+# probe (CN-10 U7). There is no idle-session timeout, so this is what ends a
+# connection whose client vanished without closing it - a host that lost
+# power, a cable pulled. Six probes follow a sixth of this apart, and
+# TCP_USER_TIMEOUT is set to the same total, so a dead peer is reaped after
+# about twice this value. A live idle client is never ended; a live client
+# that leaves a reply unread (a zero receive window) for that long is.
+# 0 turns keepalive off; above 32767 (Linux's MAX_TCP_KEEPIDLE) is refused.
+tcp_keepalive_s = 60
+
+# The **connection cap** (`max_connections`): how many sessions the default
+# port serves, on every core together. 0 - the default - is no limit. A
+# session is a connection that has finished its handshake (authenticated,
+# under auth = scram); past the cap a new one is refused with
+# RESOURCE_EXHAUSTED (connection limit), this key named, and closed. A
+# cancel connection is never refused: it is not a session and takes no
+# seat. A connection still in its handshake takes none either. The cap
+# bounds sessions, not sockets. debug_text_port and kwp_port are neither
+# counted nor capped.
+# max_connections = 0
+
+# Seats past max_connections kept for `admin` sessions, so a full server
+# does not lock out the operator who would raise the cap. Default 3. In
+# force only with max_connections set and auth = scram; with auth = off
+# every session is admin and nothing is reserved, and naming this key
+# there, or without max_connections, is refused at startup.
+# reserved_admin_connections = 3
+
+# The **idle-session timeout** (`idle_session_timeout_s`): seconds a
+# connection may sit with no statement running, no transaction open and no
+# portal held before the server tells it why and closes it. 0 - the
+# default - is no timeout; 1 to 59 is refused (a held portal is released
+# at 60 s, and a session holding one is not idle before that). A C_PING is
+# not activity: a pool that pings to keep connections open sets this to 0
+# or above its own idle period. The default port and debug_text_port.
+# idle_session_timeout_s = 0
+
+# Direct TLS on the port above (docs/spec/protocol.md §1, decided 2026-08-13).
+# With `tls = on` every connection must open with a TLS 1.3 handshake -
+# there is no plaintext fallback on the same port and no STARTTLS-style
+# upgrade, so a plaintext client is refused at its first byte. Off by
+# default because the port is loopback-only today; turning TLS on is the
+# precondition for that ever changing, not a decoration on loopback.
+#
+# When on, both files are required (the server refuses to start
+# otherwise, naming the missing key): PEM, the certificate first with any
+# chain appended, the key unencrypted. They are read once at startup - a
+# rotated certificate takes effect at the next start.
+#
+# A server built without TLS (cmake -DKDS_WITH_TLS=OFF) refuses
+# `tls = on` at startup naming the build flag.
+tls = off
+# tls_cert_file = /etc/kds/server.crt
+# tls_key_file  = /etc/kds/server.key
+
+# Connection authentication (docs/spec/protocol.md D8). `off` (default) admits
+# every connection; `scram` requires every connection to complete a
+# SCRAM-SHA-256 exchange before its first statement - STOP included. The
+# password never crosses the wire and the file below stores salted
+# verifiers, not passwords; still, pair it with `tls = on` anywhere the
+# traffic itself matters.
+#
+# `users_file` is required when auth = scram, and must hold at least one
+# user (an empty file refuses to start - a server nobody can reach is a
+# provisioning mistake, not a configuration). Provision users with:
+#
+#   kds_server --add-user alice --users-file /etc/kds/users
+#
+# Each user carries a role in the users file - readonly, readwrite or
+# admin, ordered by inclusion - checked per statement: reads and
+# transaction control need readonly, DML needs readwrite, DDL and
+# STOP/SYNC/server-wide SET need admin (docs/spec/protocol.md §14). The role
+# is chosen at provisioning (`--add-user --role ...`, default readonly);
+# changing one is delete-then-add. Per-relation GRANT/REVOKE does not
+# exist yet - it is the recorded refinement, gated on catalog recovery.
+#
+# Incompatible with `kwp_port`: the **v0 bulk-load** endpoint has no auth
+# stage of its own, so `auth = scram` refuses to start while kwp_port is
+# set - an ungated second door on a guarded server is not a configuration.
+# The main port's KWP/1 handshake *does* authenticate (the same SCRAM
+# exchange, carried in C_AUTH frames), so `auth = scram` and `port` are
+# compatible and always were meant to be.
+auth = off
+# users_file = /etc/kds/users
+
+# ---- Durability ------------------------------------------------------------
+
+# How often the system-group checkpoint task flushes dirty pages
+# (docs/spec/wal.md §11). This is the loss-window knob: lower means less data at
+# risk on a crash and more I/O. 0 disables the cadence entirely, which puts
+# durability back on SYNC and clean shutdown alone.
+#
+# The interval is the instance's, not a core's: one checkpoint starts each
+# interval at any `cores`, the cores taking turns, so a core's own checkpoint
+# comes every `cores` intervals and crash recovery replays up to about that
+# much log.
+#
+# A longer interval writes fewer page images to the log (a page owes one after
+# every checkpoint copy, docs/spec/wal.md §10) and leaves more log to replay
+# after a crash.
+checkpoint_interval_ms = 15000
+
+# How much of the interval a checkpoint spreads its page writes over, in
+# percent, 0 to 90. The run's own writes take the first half of the spread and
+# its publish the rest, each batch held until the clock reaches its share, so
+# the data file's writes arrive beside the log's syncs a batch at a time and
+# not as one burst. 0 writes them as fast as the log admits. A larger spread
+# publishes its anchor that much later: that much more log is kept, and
+# replayed after a crash (docs/spec/wal.md §8).
+checkpoint_spread_percent = 50
+
+# What a checkpoint step asks of the data file after its writes, without
+# waiting for it: `datasync` an fdatasync, `writeback` a start of the kernel's
+# writeback with no wait and no flush of the device's cache. Nothing durable
+# rests on either; the checkpoint's publish makes its own fsync and waits.
+checkpoint_backlog = datasync
+
+# How many pages a checkpoint writes between two of those backlog requests,
+# 1 to 65536. 128, the default, asks every other checkpoint step of 64 pages,
+# each sync pushing more pages; 64 asks after every step. What the steps
+# leave under it is asked for once when they end.
+checkpoint_backlog_pages = 128
+
+# A checkpoint period is not taken while the log written since this core's
+# last checkpoint is at or under this percent of a log segment (64 MiB): 20,
+# the default, is 12.8 MiB, so an instance nobody writes to takes no
+# checkpoint and writes and syncs nothing. Once anything was written, a
+# checkpoint is still taken within four periods. 0 takes every period;
+# 0 to 100. What it costs: up to that much more log replayed after a crash.
+
+
+# What a checkpoint's publish writes: `needed` the dirty pages its anchor
+# needs - those changed before the checkpoint began, and pages no log record
+# describes - leaving the rest to the next checkpoint; `all` every dirty page.
+# `needed` writes fewer pages beside the log and keeps, and replays after a
+# crash, one checkpoint's length more of log.
+checkpoint_publish = needed
+
+# Durability class applied to every logged statement (docs/spec/wal.md §1).
+# Today that means INSERT and nothing else — CREATE TABLE, UPDATE and the
+# catalog rows under both still write pages outside the log, so no setting
+# here makes them crash-safe.
+#
+#   strict  (d1)  the INSERT reply is sent only after its commit record is
+#                 fsync'd. One fsync per insert.
+#   group   (d2)  same durability point, one fsync amortized over a batch
+#                 of concurrent committers. Identical in cost to `strict`
+#                 until the server serves more than one connection at a
+#                 time, since a batch of one is a batch.
+#   relaxed (d3)  the reply is sent immediately; commits become durable on
+#                 the drain below. Trades a bounded loss window for not
+#                 waiting on the device — measured here as ~8x the insert
+#                 throughput of strict on an EBS gp3 volume.
+#
+# Per-transaction in the design; per-server here only because the newline
+# protocol has nowhere to carry it. KWP/1 makes it a protocol field.
+durability = group
+
+# How often the system-group WAL drain runs, in microseconds. It bounds a
+# `relaxed` commit's loss window and resolves a `group` batch nobody is
+# waiting on. A tick with nothing staged does no I/O, so this is cheap to
+# run often. 0 disables it, which leaves relaxed commits unsynced until the
+# next checkpoint or shutdown.
+#
+# With one WAL stream this is one cadence for the instance, not one per
+# core: core 0's drain is the only one that ticks the relaxed interval, and
+# it covers every peer's staged bytes because the log's append point is
+# shared (docs/spec/wal.md section 3). A peer's drain closes its own group
+# batches and asks core 0's writer for a sync only when somebody is parked
+# on one.
+wal_drain_interval_us = 1000
+
+# How long a `relaxed` commit may sit unsynced - D3's loss window
+# (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
+# sync that enforces it runs on the reactor thread, so the statement in
+# flight when it fires pays the device's full latency. Measured on an EBS
+# volume, the default produced one ~2.2 ms statement every 12 ms and was the
+# whole of a relaxed instance's tail — measured on the pre-AR0 engine
+# (`git show 1769487:bench/results-latency-matrix.md`) and not yet re-priced
+# against the single stream.
+# Raising it thins the stalls out and lengthens the window of committed work
+# a crash can lose; it cannot remove them.
+relaxed_flush_interval_us = 10000
+
+# ---- Query limits ----------------------------------------------------------
+
+# Ceiling on the tuples a single statement may decode before it is refused
+# with `ResourceExhausted`. 0 means unlimited.
+#
+# This is not a performance knob, it is a availability one. Nothing
+# suspends mid-statement: the engine is thread-per-core and cooperative
+# (docs/rules/rules.md §3), so a statement runs to completion on the core it
+# started on and every other client on that core waits for it. A statement
+# that reads an unbounded number of rows therefore does not run slowly, it
+# takes a core out of service.
+#
+# The easy way to write one is a correlated subquery or a join on a non-tuple-key
+# column: both read the inner relation once per outer row, so two relations
+# of n rows is n² decodes from a statement that fits on one line and looks
+# entirely reasonable. Failing after a bounded amount of work is the kinder
+# answer than a connection that never replies - the client can rewrite the
+# statement, where it cannot diagnose a hang.
+#
+# The default is `[PROPOSED]`, set where it can only catch accidents: a
+# full scan of a relation filling a 64 MB buffer pool is on the order of
+# 10⁶ tuples, so 10⁸ leaves two orders of magnitude of headroom above
+# anything deliberate. The right number comes from measuring the workloads
+# this engine is actually pointed at.
+#
+# Set it to 0 for one honest purpose: measuring the cost of the very
+# statement the budget would refuse.
+max_rows_touched = 100000000
+
+# How many rows one INSERT statement may carry
+# (docs/spec/bulkinsert.md BI3: `INSERT INTO t VALUES (...), (...), ...`).
+#
+# A refusal, never a truncation: an over-cap statement is refused naming
+# the cap and the count, and inserts nothing. The cap bounds the memory a
+# statement holds before execution begins and the Keystone ids an aborted
+# bulk statement can burn (BI9). Must be at least 1; the default is
+# `[PROPOSED]`.
+max_insert_rows = 1024
+
+# ---- KWP (binary protocol) -------------------------------------------------
+
+# The newline text protocol's loopback debug surface (protocol.md 12).
+#
+# **`port` above speaks KWP/1** since 2026-08-31; this is where the newline
+# protocol survives, and 0 - the default - opens no socket at all. It is a
+# documented debug surface, not a second production surface.
+#
+# One thing to know before you need it: `STOP` is still a newline command,
+# so an instance started with no debug port cannot be stopped by connecting
+# and typing STOP. Sending STOP as an ordinary statement over KWP works.
+# `--debug-text-port <n>` is the same setting on the command line.
+debug_text_port = 26104
+
+# The KWP v0 load endpoint (docs/inflight/in-progress/workplan-kwp-load.md): a second, framed
+# listener carrying exactly the bulk load stream - handshake, BULK_LOAD
+# capability, C_LOAD_* session. It is KWP **v0** and not the protocol
+# `port` speaks: a separate listener with its own frame subset. 0 (the
+# default) opens no socket at all. Loopback only.
+kwp_port = 0
+
+# ---- Waystone --------------------------------------------------------------
+
+# **Nothing records until an operator opts a query shape in** with
+# `WAYSTONE ON <select>` (manual/sql/sql.md; docs/spec/waystone-concpets.md
+# section 4a). Since superblock 33 these two keys are the instance's
+# ceilings over the opted shapes, boot-only: `on` means an opted shape may
+# record (and replay), not that every repeated SELECT does. A shape nobody
+# opted never records or writes; it pays one memory load per SELECT while
+# nothing is opted, and once anything is, a SELECT with a tuple key lookup
+# or probe also pays a hash miss and a share of a sys.patterns rescan after
+# each catalog change. The boot
+# log line `[waystone] waystone_recording=... waystone_replay=...
+# waystone_opted=<n>` and SHOW META's `waystone` section say what is in
+# effect; `waystone_opted=0` means nothing records whatever these say.
+#
+# waystone_recording: whether an opted shape records where it found its
+# rows, so a repeated instance can later look instead of search.
+#
+# What it costs: one waystone page per opted pattern *instance* that
+# executes twice, plus one directory page per opted shape at every start.
+# Trails are unlogged and discarded at every start (the opt-in itself is
+# logged and survives), which costs future replays and never results. With
+# this off, `WAYSTONE ON` is still accepted and records nothing; the next
+# start with it on gives the shape its directory.
+#
+# What it buys: whatever `waystone_replay` below can then use. With replay
+# off this is pure write side and buys nothing, which is a reasonable way to
+# measure the recording cost on its own. Measured at v3.3.0-97-g3d628df4
+# (bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md): replay pays on
+# a scan-driven chain with many tuple-key probes, and nothing on point reads.
+#
+# Turning it on and off must never change a single reply. That equality is a
+# regression test, and it is also something you can check against your own
+# data.
+waystone_recording = on
+
+# Whether an opted SELECT may be served from a trail a previous execution
+# recorded: a validated location read directly, instead of a B+ tree descent.
+#
+# This is the half that repays recording, and the only Waystone setting that
+# can be asked to produce a row. It still cannot change one: a trail supplies
+# a *location*, which is then read and filtered by exactly the code a
+# descent's location would have been, and every entry is validated against
+# the tuple actually there before anything is read from it. Deleting every
+# trail in the database changes latency and nothing else - that is invariant
+# 8, and tests/waystone_contract_test.cpp compares five configurations byte
+# for byte to keep it true.
+waystone_replay = on
+
+# ---- Access statistics -----------------------------------------------------
+
+# Whether a successful SELECT records what each of its steps actually did:
+# one row per access *shape* in `sys.access_stats`, readable with
+# `SHOW ACCESS` (docs/spec/heap-and-tuple.md section 7).
+#
+# A shape is `(kind, relation, columns)` - `Lookup`, `Probe`, `Range`,
+# `FilterScan` or `Scan`, the relation, and the columns the access was keyed
+# or filtered on. **Never the values**: `WHERE flag = 1` and `WHERE flag = 2`
+# are one shape with two uses. That is what bounds the store by the schema
+# instead of by the data, so it needs no eviction; the per-core bound below
+# is a backstop.
+#
+# What it is for: "this relation was filter-scanned on `flag` 40,000
+# times" is the signal that would justify indexing it. SHOW ACCESS reports
+# it; nothing acts on it automatically.
+#
+# Memory-resident: one part per core, merged when read, emptied by a
+# restart (docs/spec/sys-views.md section 6.2d, which carries its cost).
+# Independent of the Waystone switches above.
+access_statistics = on
+
+# The bytes of one core's part: 56-byte slots, half of them admitted as
+# shapes, allocated at the core's first record. The default admits 4,096
+# shapes a core; [112, 268435456], 0 refused (access_statistics is the
+# switch). A shape past the bound is dropped and counted in SHOW META's
+# access_stats_dropped.
+# access_stats_bytes_per_core = 458752
+
+# ---- Decay score and the Cabin controller ---------------------------------
+
+# `physical_optimizer` is retired since BZ (docs/spec/heap-and-tuple.md
+# section 7.1): the relayout planner and SHOW RELAYOUT it switched are deleted,
+# and a file that still sets the key is refused at startup by name.
+
+# How long an untouched decay score takes to lose half its weight, in
+# seconds (docs/spec/decay.md R1). The lazy-decay score is the
+# one time-weighting the engine has: the cabin optimizer below reads its
+# signals through it, and nothing else does.
+#
+# Decay is computed lazily at read and touch - there is no background pass,
+# so this key prices nothing per second; it only decides how fast "hot"
+# goes cold. One half-life halves a score exactly; the default is the
+# spec's `[PROPOSED]` 600, ten minutes, to be settled against a measured
+# workload. 0 is refused - instant decay is "no score", which is not a
+# configuration this engine offers.
+decay_half_life = 600
+
+# The cabin optimizer - docs/spec/cabin-controller.md: the
+# background controller that CREATEs/EXTENDs/HEALs/DROPs Observational
+# Cabins under a cost-benefit rule. **Off by default, experimental**. `SET CABIN_OPTIMIZER ON|OFF` flips it at
+# runtime, non-destructively in both directions.
+#
+# The controller is built (experimental): while it is on, these keys steer
+# its decisions; while it is off they parse, validate and steer nothing.
+cabin_optimizer = off
+
+# The controller's tuning, every number `[PROPOSED]`
+# (docs/spec/cabin-controller.md section II.6).
+# Thresholds are percent integers - 300 means a benefit/cost ratio of 3.0 -
+# and the one rule validation enforces is the hysteresis gap the
+# anti-thrash design stands on: theta_drop < 100 < theta_create.
+#cabin_optimizer_page_budget = 1024
+#cabin_optimizer_theta_create_pct = 300
+#cabin_optimizer_theta_drop_pct = 50
+#cabin_optimizer_theta_swap_pct = 200
+#cabin_optimizer_theta_extend_pct = 20
+#cabin_optimizer_theta_heal_pct = 10
+#cabin_optimizer_confirm_snapshots = 3
+#cabin_optimizer_snapshot_interval_ms = 10000
+
+# ---- Wait events and the active-session history (CJ) ---------------------------
+# Cumulative wait statistics are always on and have no key. The active-session
+# sampler (`sys.ash`) is on by default, one sample per active task every
+# `ash_interval_ms` into a fixed per-core ring that overwrites its oldest.
+# `SET ASH ENABLED off|on`, `SET ASH INTERVAL_MS n` and `SET ASH
+# CAPTURE_ARG_HASH on|off` change the first, second and fourth at runtime
+# (admin); turning it off keeps the ring. The ring size changes on restart.
+# `ash_capture_arg_hash` is accepted and changes nothing yet: no statement
+# publishes an argument hash, because a KWP bind is substituted into the text
+# before the parse and WD11 forbids recording bind values (known-gaps.md, CJ).
+#ash_enabled = on
+#ash_interval_ms = 1000            # 100-10000
+#ash_ring_bytes_per_core = 4194304 # 1 MiB - 64 MiB
+#ash_capture_arg_hash = off
+
+# T_amort: how many decay half-lives a Cabin's build cost amortizes over.
+# One number, one belief - the structure's expected useful lifetime - read
+# by both sides of the cost model: the admission bar (build cost / window)
+# and the DROP cooldown (2 x window). The default 64 makes the cooldown
+# 21 h 20 m at the default 600 s half-life, so a Cabin survives a market's
+# close-to-open gap and the morning traffic recovers it without a rebuild;
+# a weekend of silence still drops it (re-nomination is cheap, staleness
+# is not). 1 restores the pre-2026-08-10 nightly-rebuild behaviour
+# (bench/results-cabin-optimizer-days.md is the measurement that moved
+# it). 0 is refused.
+#cabin_optimizer_amort_windows = 64
+
+# T_cooldown: how long a DECAYING Cabin is given to rebound before it is
+# dropped, in decay half-lives. Its own parameter since 2026-08-10 - it
+# used to be hardwired to 2 x the amortization window, which answered two
+# different questions with one number. The default 128 is what that
+# expression yielded at the shipped window (21 h 20 m at a 600 s
+# half-life), so decoupling changed no behaviour.
+#
+# Lowering it does NOT retire dead Cabins sooner unless your workload has
+# no quiet period: a dead Cabin and an overnight-quiet one both emit
+# silence, so anything below one night's worth of half-lives (~105 at the
+# default) retires live Cabins and brings back the nightly rebuild loop.
+# A 24/7 workload is the case that can safely lower it. 0 means no time
+# patience at all, leaving only the theta hysteresis.
+#cabin_optimizer_cooldown_half_lives = 128
+
+# ---- Cabins ----------------------------------------------------------------
+
+# Whether Cabins may be built and served (docs/spec/cabin.md).
+#
+# A Cabin is a per-(relation, non-tuple-key column) store that is **authoritative
+# for the values queries have actually observed** - the third trust class,
+# between the clustered tuple key tree (always authoritative) and a Waystone trail
+# (never authoritative). For an observed value it holds a superset of the
+# matching rows' tuple keys, so `WHERE sym = 'AAPL'` reads those rows
+# instead of the relation, and an observed value with *no* matching rows
+# answers zero rows without opening the relation at all - which no advisory
+# structure can do.
+#
+# What it costs: one in-memory directory probe per cabined column per write
+# to that relation. That is the price of authority - absence needs a witness
+# - and it is why a Cabin is per column and opt-in rather than automatic.
+# A relation with no Cabin pays one integer test.
+#
+# On by default because it does **nothing** until a `CREATE CABIN ON t(col)`
+# or a `CABIN` clause on a column at `CREATE TABLE`. Off is what the contract
+# tests compare against: replies must be byte-identical either way, one value
+# at a time, because un-observing a value is always legal.
+#
+# The sets live in memory only and do not survive a restart - by design, not
+# omission: the completeness promise holds only while the write hook is live,
+# so a crash declares every Cabin unobserved and traffic rebuilds it.
+cabins = on
+
+# ---- Secondary indexes (docs/spec/index.md) --------------------------------
+#
+# Whether a secondary index may be **read**. Off makes an index step take the
+# walk it would have taken had the index not existed.
+#
+# **A read-path switch only, and the asymmetry is deliberate.** There is no
+# key for index *maintenance*, because an index that stops being maintained
+# is wrong rather than slow - a config key that can produce a wrong answer is
+# not a config key. Turning the write cost off is a catalog act: `DROP INDEX`.
+#
+# On by default because it does nothing until a `CREATE INDEX`. Off is what
+# the contract tests compare against: replies must be byte-identical either
+# way, and the *compiled chain* is identical too - `indexes = off` steers the
+# branch inside an index step, never which step was compiled - so the
+# comparison is over execution rather than over planning.
+indexes = on
+
+# index_purge_driver: whether the engine purges index entries unasked
+# (docs/spec/index.md §2.3). On, core 0 runs `PURGE INDEX`'s own pass over
+# the indexes of a relation once the writes that left a dead entry - a
+# delete, and an update that changed a value an index carries - pass a
+# threshold: 4,096, and a fifth of the entries an index kept at its last
+# pass, which is about a fifth of the rows. A pass is one batch of 16 leaves
+# every 50 ms, holding the relation the way a writer does and only for the
+# batch. An update that changes no indexed or covered value buys nothing.
+# What a pass removes is exactly what the statement would: no query answers
+# differently with the key on or off.
+#
+# Off by default: off, a BTREE's index keeps a deleted row's entry, and any
+# index the entry of a value a row moved off, until an administrator runs
+# `PURGE INDEX`; a read by a key whose values recur pays for every one of
+# them. A HEAP relation purges its indexes for its deleted rows either way.
+# `sys.meta`'s `index_purge` section, read on core 0, shows what the driver
+# did.
+index_purge_driver = off
+
+# ---- The scan kernel (docs/spec/parser-v2.md §7) ---------------------------
+#
+# Whether a walk may reject a row on its cell's bytes before decoding it,
+# for a `column <op> literal` conjunct the kernel holds. A pre-filter only:
+# it rejects nothing the WHERE clause would keep, and every row it passes is
+# filtered exactly as before. **A read-path switch, like `indexes`:** off
+# changes the work a scan does and never an answer, and the contract suites
+# compare replies byte for byte across it. On by default.
+scan_kernel = on
+
+# ---- Emptied leaves in a walk (BTREE-AB-001 F1) -----------------------------
+#
+# Whether a read walk passes a page every slot of which is retired - a
+# leaf whose rows the engine's retire took (docs/spec/heap-and-tuple.md
+# §4.1e) - after one pass over its slot directory, rather than visiting each
+# slot. The test is made on the page under the hold the slot loop would take,
+# and such a page holds no row for any reader, so on changes the work a walk
+# does and never an answer. The page is still fetched, counted and passed
+# through the tail prune. On by default.
+pass_emptied_leaves = on
+
+# Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
+# with no row out of its chain and out of its parent (BTREE-AB-001 F3,
+# docs/spec/heap-and-tuple.md §4.1e): a walk then no longer reads it, and a
+# lookup that reaches it by a stale route starts over from the root. The
+# leftmost leaf under each parent stays. The page is freed once every task
+# and transaction begun before the unlink has ended and the durable redo
+# start has passed it, or by the next mount (sys.meta's retire_leaves_*).
+# On by default.
+unlink_emptied_leaves = on
+
+# How many trx ids the floor candidate must stand above the visibility floor
+# before the undo purge's horizon source takes the window latch to raise it
+# (TXN-AA-003, docs/spec/txn.md §4.1). The source asks at every undo tail
+# growth; below this gap it answers the floor as it stands, a floor that only
+# keeps more of the commit window and of the undo log until a later pass,
+# never a different answer. The commit's own pass, an attach's and the idle
+# burn's never skip. sys.meta's contention_horizon_reclaims,
+# contention_horizon_reclaims_skipped and contention_horizon_reclaims_pinned
+# count the passes. 64 by default; 0 runs every pass.
+reclaim_skip_ids = 64
+
+# call_yields_to_durable_commit: whether a CALL's body gives its core one
+# turn between two statements for a commit that is ready to be answered
+# (docs/spec/template.md section 4). A commit parked on its durability point
+# is resumed by its core's reactor, and on a core that is running a templated
+# call's body it waits for the body's end. on: before each body statement the
+# call asks whether a commit of its core is parked on a point already
+# durable, and where one is gives the core one turn - at most once a body
+# statement, never after the last. Replies are the same; the call holds its
+# rows one round of its core's queue longer a turn. sys.meta's
+# contention_call_commit_yields counts the turns. On by default; off, a body
+# runs in one poll but for its statements' own waits.
+call_yields_to_durable_commit = on
+
+# ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
+#
+# Who may change the order a SELECT's inner joins run in
+# (instructions/v3.4.0/workorder-cx-managed-plans.md, docs/spec/parser-v2.md
+# I12). Three values:
+#
+#   fixed    The default. The engine chooses a statement shape's order once -
+#            from the shape, the catalog and the join planner's statistics
+#            (docs/spec/plan-stats.md), the first time every relation of the
+#            join has a published size - and runs that order from then on,
+#            whatever the statistics do after. No plan changes on its own.
+#            A captured order is written to sys.plans within about a second
+#            and is in force again after a restart; DROP PLAN <name>
+#            (admin) removes one, and its shape is captured again.
+#   planned  The engine chooses at every compile, so a plan moves when the
+#            statistics move: one statement over one catalog and one
+#            statistics generation runs one plan.
+#   written  The order the statement wrote.
+#
+# `SET JOIN_ORDER <value>` (admin) changes it for the run, for every session;
+# a restart reads this key again. Without ORDER BY the order rows arrive in
+# is not a contract under any value. The relation a walked join builds its
+# map over is the one the order puts on the inner side.
+join_order = fixed
+
+# How much one Cabin may hold: distinct observed values, and entries per
+# value. `[PROPOSED]` - docs/spec/cabin.md section 8 leaves the budget open,
+# so these are configurable rather than compiled in, and nothing depends on
+# the numbers.
+#
+# What does depend on them is the rule they enforce: a cap **refuses to
+# observe** a value, and never truncates its entry set. A truncated set
+# marked authoritative would be missing rows a query is entitled to - a wrong
+# answer rather than a smaller one. So exceeding either limit returns that
+# value to the ordinary scan path, which is always legal.
+#
+# `cabin_max_values = 0` observes nothing, which switches the behaviour off
+# while keeping the catalog objects.
+cabin_max_values = 4096
+cabin_max_entries_per_value = 4096
+
+# ---- Aggregation -----------------------------------------------------------
+
+# How much one aggregated statement may hold: groups, and DISTINCT entries
+# summed over every set in the statement. `[PROPOSED]` - docs/spec/aggregate.md
+# section 6 leaves the numbers open until the first bench, so they are
+# configurable rather than compiled in and nothing depends on either value.
+#
+# What does depend on them is the rule they enforce, and it is a *different*
+# rule from the Cabin caps above. A Cabin that hits its cap stops observing
+# and falls back to a scan, which is always legal because a Cabin is only
+# ever a shortcut. An aggregation has no shortcut to fall back to: a group
+# set that stopped growing is missing groups, and a distinct set that stopped
+# growing counts too few. Both are wrong answers with a right answer's shape,
+# and no reader can detect either. So these caps **fail the statement**,
+# naming the key, and emit nothing at all - there is no spill, no truncation
+# and no partial answer.
+#
+# `aggregate_max_groups = 0` founds no group, which refuses every aggregated
+# statement while leaving the grammar in place.
+aggregate_max_groups = 65536
+aggregate_max_distinct = 1048576
+
+# How many rows one `ORDER BY` may hold. `[PROPOSED]` - the number was
+# left open when the sort was built, so it is configurable rather than
+# compiled in (docs/spec/parser-v2.md).
+#
+# A sort is on the aggregate side of the line drawn above, for the same
+# reason: it has no shortcut to fall back to. A sort that stopped holding
+# rows has silently dropped exactly the ones the client asked to see last,
+# which is a wrong answer with a right answer's shape. So this **fails the
+# statement**, naming the key, with no spill, no truncation and no partial
+# ordering.
+#
+# Counted in rows rather than bytes, following aggregate_max_groups: an
+# entry count is the number an operator can reason about against a row
+# width they already know.
+#
+# **A LIMIT is usually the answer to hitting this.** With one, a sort holds
+# `offset + limit` rows however large the relation is, so this cap binds
+# only an unlimited ORDER BY. A limit larger than the cap is not itself an
+# error - the cap fires only if that many rows actually arrive.
+#
+# `sort_max_rows = 0` holds no row, which refuses every statement needing a
+# sort while leaving the grammar in place. Statements ordered by the tuple
+# key ascending are unaffected either way: they are elided, not sorted.
+sort_max_rows = 1048576
+
+# How many rows one statement-local inner build may hold - the per-statement
+# map that serves a join on a column with no index and no Cabin
+# (docs/spec/join-inner-build.md). Counted in rows for sort_max_rows'
+# reason; each entry is 24 bytes.
+#
+# Unlike the sort's cap this never refuses a statement at any value: past
+# the cap the step reverts to per-row walks for the rest of the statement -
+# the map is a shortcut and the walk is always there. `join_build_max_rows
+# = 0` disables the build outright, which is also the A/B lever for
+# measuring it.
+join_build_max_rows = 65536
+
+# ---- Waits -----------------------------------------------------------------
+
+# How long a statement may wait for what it needs before the engine calls
+# the wait a **fault** and refuses the waiter (`lock_wait_fault_net_ms`).
+#
+# It is not the ordinary end of a wait. A statement that waits for a row,
+# a range or a relation is woken by the holder's decide, whenever that
+# comes; this bound exists for the case where no decide comes - a detector
+# that missed a cycle, or a holder that is stuck - and when it fires it
+# aborts the **waiter**, never the holder, and logs the fault as one.
+#
+# **This key was `in_doubt_ceiling_ms` and a file that still sets that is
+# refused at startup**, naming this one. The old key bounded a wait on a
+# row held by a transaction this core had prepared for a cross-owner
+# commit; there is no cross-owner transaction since v3.0.0's M3, and the
+# quantity the key named - how long a wait may run before it is a fault -
+# is this one.
+#
+# The default is 1 s. It was 11 s while two-phase commit was in the tree,
+# because an honest holder could sit inside a coordinator's 10 s phase
+# deadline and a shorter net would have fired on a transaction doing
+# nothing wrong. Nothing waits on another core now, so the longest honest
+# wait is a local statement's own work.
+#
+# `lock_wait_fault_net_ms = 0` refuses immediately instead of waiting. It
+# is not an off-switch - it is the other policy, kept reachable so the two
+# can be measured against each other.
+lock_wait_fault_net_ms = 1000
+
+# The **transaction lifetime ceiling** (`txn_lifetime_ceiling_ms`): an
+# explicit transaction older than this, counted from its `BEGIN`, is rolled
+# back by the server - busy or idle, poisoned or not, DDL inside it
+# included. A client that opens a transaction and stops talking would
+# otherwise hold the instance's read horizon and its undo for good.
+#
+# The client learns it at its next statement: everything but ROLLBACK is
+# refused `RESOURCE_EXHAUSTED` (detail: transaction lifetime ceiling), and
+# that includes COMMIT, because the writes are already gone. A statement
+# that is running is never interrupted; the transaction is rolled back at
+# the first sweep after it ends. The sweep runs every quarter of the
+# ceiling, so a transaction ends between 1x and 1.25x of it. Autocommit
+# statements are not transactions this bounds, and a KWP load session
+# (`kwp_port`) is exempt: a bulk load is one transaction and may honestly
+# run longer than the ceiling.
+#
+# 60 s is the operator's provisional number: the engine serves
+# transactions that complete within 10 s. `0` is refused - the ceiling has
+# no off-switch.
+txn_lifetime_ceiling_ms = 60000
+
+# Insert spreading and `range_size_ids` are retired (v3.0.0's M3, AT-S9):
+# no range of a relation is opened any more, and a file that sets the key
+# is refused. A relation split before it keeps its ranges and is read and
+# written whole on whichever core the session is on.
+
+# ---- Logging ---------------------------------------------------------------
+
+# Diagnostic log destination. `log_dir` is prepended to `log_file` unless
+# `log_file` is already absolute. Missing directories are created.
+# Set log_file empty to disable file logging entirely.
+log_dir = /home/ukjin/bench-runs/wal-ag-001/s2/idle-build-c8
+log_file = kdb.log
+
+# trace | debug | info | warn | error | off
+#
+# `debug` includes a line per checkpoint, which is the cheapest way to see
+# whether the cadence is actually running.
+log_level = info
+
+# The isolation level a session starts at, and therefore the level an
+# autocommit statement runs at (docs/spec/txn.md section 1).
+#
+#   read committed    (default) a read view per statement
+#   repeatable read             a read view per transaction
+#
+# READ COMMITTED is the default for a reason specific to this engine rather
+# than convention: under first-updater-wins with no waiting, REPEATABLE READ
+# holds one read view for a whole transaction and so turns more concurrent
+# writes into retryable aborts. SERIALIZABLE is out of scope, not unset.
+#
+# This is the server rung of a three-level chain - a session may override it
+# with `SET ISOLATION LEVEL`, and one transaction with
+# `BEGIN ISOLATION LEVEL`.
+# isolation = read committed
+
+# REMOVED 2026-08-25: default_key_mode
+#
+# There is no key mode to default (docs/spec/heap-and-tuple.md section 4.1).
+# Every relation takes a caller-named tuple key or issues one when INSERT
+# omits it, per row, so an instance whose keys come from outside - a
+# migration, an upstream system, natural keys - now simply supplies them and
+# has nothing to configure.
+#
+# The key is still *recognized* by the loader so a file that kept the line
+# is refused at startup naming the removal, rather than falling to the
+# generic unknown-key error. Delete the line.
