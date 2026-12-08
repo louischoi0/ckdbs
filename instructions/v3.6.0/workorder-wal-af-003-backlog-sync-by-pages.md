@@ -1,6 +1,9 @@
 # Work order WAL-AF-003 - a run's backlog sync asked for by pages written, not by step: fewer data syncs beside the log
 
-Status: **OPEN 2026-12-08** (Q0 (a) under auto gate); S0 and S1 landed. **Follows
+Status: **CLOSED-NARROW 2026-12-08** (Q0 (a) under auto gate); S0, S1 and S2
+landed. The setting is built and its default stays 64. At C02, 128 and 256
+cut a run's data syncs but no arm gained (S2), and the suite carries one red
+cell that also fails at the base. **Follows
 WAL-AF-001 and WAL-AF-002**
 (`workorder-wal-af-001-data-file-sync-beside-the-log.md`,
 `workorder-wal-af-002-a-creation-record-stamps-its-page.md`), whose closes
@@ -245,10 +248,10 @@ A proposal is CLA's and decides nothing until marked.
 | Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
 | Q3 | The base S1 is built on | (a) `origin/dev`'s tip, which holds WAL-AF-002; (b) `v3.6.22`'s tree | (a), with S0 read first: if H5 holds, the operator says whether WAL-AF-002 is looked at before this order goes on | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), at S0; H5 was refuted, so the conditional question does not arise |
 | Q4 | S0's and S2's method and cell | (a) the perf archive's C02 on its measuring host, interleaved, three reps an arm, the lone-syncer probe read before each rep; (b) `DEV-GATED`, WAL-AF-001's S4 cell | The operator names it when each stage opens. CLA's proposal is (a): the readings of §1.2 are C02's at the default interval, and scenario 5 at 5,000 ms read WAL-AF-002 as a gain where C02 read a drop | (a) for S0, CLA's proposal, adopted under auto gate (runner run 1796696413926); cut to one pair at a 120 s window by the operator's archive rule (S0's Stage log entry) |
-| Q5 | S2's arms | (a) 64, 128, 192, 256; (b) 64 and 128 only | (a) if the budget holds four arms at three reps, else 64, 128 and 256: §1.3 item 6's gap is what is unread | |
+| Q5 | S2's arms | (a) 64, 128, 192, 256; (b) 64 and 128 only | (a) if the budget holds four arms at three reps, else 64, 128 and 256: §1.3 item 6's gap is what is unread | (a) cut to 64, 128 and 256, the 64 arm run twice for a spread, one rep an arm at S0's 120 s window: three reps an arm do not fit the stage's budget. CLA's proposal, adopted under auto gate (runner run 1796699565222), at S2 |
 | Q6 | The publish's paced batches | (a) the same count; (b) left a request a batch | (a): R5. Under `needed` the publish writes about 500 to 3,400 pages a run, so either reads much the same | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
 | Q7 | Whether `pages_per_step` becomes a setting here | (a) no; (b) yes, to read 96 and 128 beside | (a): a larger step lengthens a step's hold of its reactor (about 0.7 ms at 64, the run lines' `step_max_us`), which this order's form avoids | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
-| Q8 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one at the default; (b) S2's arms read as the A/B | (b) if Q2 stays (a): at the default the closing commit runs the opening one's path, and the arm at 64 is that reading | |
+| Q8 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one at the default; (b) S2's arms read as the A/B | (b) if Q2 stays (a): at the default the closing commit runs the opening one's path, and the arm at 64 is that reading | (b), CLA's proposal, adopted under auto gate (runner run 1796699565222), at S2; the arm at 64 is a near match to the opening commit, not an exact one (S1's Stage log entry) |
 
 ## 5. Stages
 
@@ -410,3 +413,83 @@ run, and no review was made of the order.
   (`rule-dev-branch.md` rule 2b, the red cell being the base's); the
   close's merge (rule 2a) carries it. `3ad09cb22` is pushed to
   `origin/wf-wal-af-003` as a backup.
+
+### S2 landed 2026-12-08 - the arms read: fewer data syncs, no gain; the default stays 64; the close
+
+- [opened] Opened on `wf-wal-af-003` at `288e3b364`. Q5 is (a) cut to 64,
+  128 and 256, with the 64 arm run twice. Q8 is (b). Both are CLA's
+  proposals, adopted under auto gate (runner run 1796699565222).
+- [measured] C02 under S0's method: the 120 s cut, the probe before each
+  rep, one rep an arm, interleaved 64, 128, 256, 64, on a `build-release`
+  of `288e3b364`.
+  - NOPM: 89,727 and 100,942 at 64, 84,959 at 128, 92,787 at 256.
+  - Data syncs in the window: 2,536 and 3,160 at 64, 1,511 at 128, 905 at
+    256.
+  - The source is
+    `bench/v3.6.22/results-wal-af-003-s2-backlog-pages-v3.6.22-25-g288e3b364.md`.
+  - The lock was granted at once, so there was no wait.
+  - Budget: 18.2 min of 25.
+- [verified] H1 holds at 128, narrowly.
+  - Data syncs fell to 48 to 60 % of the count at 64.
+  - The share of a run with one in flight was 0.53, against 0.65 and 0.55.
+  - At 256 the count fell but the share did not (0.61).
+- [refuted] H2.
+  - Commits a second inside a run at 128 were 2,379, inside the 64 arm's
+    1,806 to 2,494.
+  - Log syncs of 8 ms and over fell by 6 to 9 % at 128 and rose at 256.
+  - The log's sync was 437 to 460 us, against 397 to 460.
+- [refuted] H3 at 256: 284 data syncs of 16 ms and over, against 138 and
+  84. 256 is rejected. H3 holds at 128 (137, inside the 64 pair's range).
+- [refuted] H4.
+  - 128 read below both reps at 64, and its delivery p99 was 161 ms
+    against 51 to 58.
+  - 256 read inside the spread, with new_order's p99 up 32 % or more.
+  - The 64 arm's own reps were 12.5 % apart, so nothing below that is
+    resolved.
+- [discarded] A larger backlog request as C02's lever: fewer and larger
+  data syncs stood beside the log for as much of a run as many small ones.
+  Q2 (a) stands, so the default stays 64. The order's §7 question reads
+  toward the log's own latency, not pages; that is a reading, not a
+  decision.
+- [verified] Q8 (b): no regression is resolvable.
+  - The 64 arm's two reps read 4.9 and 15.5 % below S0's same-method
+    `v3.6.23` rep (106,191), whose path the opening commit's matches; S0
+    read its pair's 21.9 % as the day's, so one rep a side resolves
+    nothing inside about 22 %.
+  - No interleaved rep of the opening commit was run (budget).
+  - Confidence: low.
+- Review: `critics-developer` over S2's diff (the results file, `read.py`,
+  the close's documents). It verified every figure against `read.jsonl`
+  and fixed: the wait share (61 to 65 %, not 66), an H2 sentence that
+  over-claimed the 8 ms row against the 64 pair, the §1.3 item 3 evidence
+  (now from the `data_sync` histogram), and the Q8 (b) range, which leaned
+  on `v3.6.22`'s reading (both 64 reps sit 4.9 and 15.5 % below
+  `v3.6.23`'s 106,191; no regression is excluded and none resolvable).
+  Applied from its flags: the publish's parked data sync (§6), now a
+  `read.py` field and a results row (median 10.5 ms at 128 and 13.2 at
+  256 against 2.2 to 2.3 at 64), and the `read.py` trim. Its tag flag is
+  applied: §5 puts the `z` tag on the operator's word for the push to
+  `main`, so no tag is cut at this close (WAL-AF-002's precedent).
+- Suite: not run again. Since S1's run, `3ad09cb22..` changes no build input
+  (`instructions/`, `bench/`, `docs/`, the register only). S1's reading
+  stands: 6,133 of 6,134, not green, with the one red cell
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  also failing at the base. The close is narrow on it.
+
+### Close 2026-12-08 - closed narrow
+
+- **Built and enforcing**: `checkpoint_backlog_pages` (1 to 65,536, default
+  64). A run asks for its backlog sync by pages written, its steps and its
+  paced publish batches sharing one count, and what the steps leave is
+  asked for once when they end (R4).
+- **Read**: at C02's 120 s cut, 128 and 256 cut the data syncs to 29 to
+  60 % of 64's. Neither moved the log's sync or NOPM upward, and the
+  publish's parked data sync grew 4.5 to 5.9 times. The default is
+  unchanged.
+- **Narrow on**:
+  - the suite's one red cell, which is the base's
+    (`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`);
+  - one rep an arm at a 120 s window, with 192 unread;
+  - the close's A/B, read through S0's same-method pair rather than an
+    interleaved opening-commit rep.
+- No superblock move and no record kind. KG-533 carries the reading.
