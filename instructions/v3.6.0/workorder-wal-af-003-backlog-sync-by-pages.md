@@ -1,6 +1,6 @@
 # Work order WAL-AF-003 - a run's backlog sync asked for by pages written, not by step: fewer data syncs beside the log
 
-Status: **WRITTEN 2026-12-08**, not opened (Q0 unmarked). **Follows
+Status: **OPEN 2026-12-08** (Q0 (a) under auto gate); S0 landed. **Follows
 WAL-AF-001 and WAL-AF-002**
 (`workorder-wal-af-001-data-file-sync-beside-the-log.md`,
 `workorder-wal-af-002-a-creation-record-stamps-its-page.md`), whose closes
@@ -112,27 +112,30 @@ instance rows (`device_sync`, `device_sync_beside_data`, `data_sync`,
 `reports/.../raw/kds0028-rep1/collect.json.gz`.
 
 **The run, by its own lines** `[computed]` (each rep's `engine.log`, the
-mean of its last 39 `[checkpoint] run:` lines; data syncs a run is the
-window's count over 40):
+mean of the `[checkpoint] run:` lines stamped inside the window less the
+first, 39 of 40; data syncs a run is the window's count over 40. Corrected
+at S0: as first written the rows took the log's last 39 lines, two of them
+after the window, one a 73-page run with no commits):
 
 | a run | KDS-0025 | KDS-0027 |
 |---|---|---|
-| wall, s | 7.36; 7.18; 7.28 | 3.83; 3.94; 3.86 |
-| steps | 688; 668; 644 | 647; 636; 642 |
-| step pages | 40,889; 39,802; 38,058 | 37,736; 37,090; 37,236 |
+| wall, s | 7.47; 7.37; 7.47 | 3.90; 3.91; 3.86 |
+| steps | 704; 682; 658 | 662; 650; 655 |
+| step pages | 41,756; 40,621; 38,833 | 38,502; 37,872; 37,915 |
 | data syncs | 587; 562; 553 | 445; 409; 441 |
-| pages a data sync (rep 1, the window's checkpoint pages over its data syncs) | 75 | 86 |
-| the run's park on the log, ms | 267; 396; 323 | 829; 874; 689 |
-| time with a data sync in flight (syncs times their mean length), s and share of the run | about 2.3, 31 % | about 2.7, about 70 % |
+| pages a data sync (rep 1, the window's checkpoint pages over its data syncs) | 71 (75 as written; corrected at S0) | 86 |
+| the run's park on the log, ms | 298; 408; 327 | 837; 897; 727 |
+| time with a data sync in flight (syncs times their mean length), s and share of the run | about 2.3, 30 % | about 2.8, about 70 % |
 
 **Inside a run against outside one** `[computed]` (the run lines'
 `commits` and `commit_sync_us` against the window's totals; an
-approximation, the last 39 lines taken as the window's runs):
+approximation, the same 39 lines taken as the window's runs; corrected at
+S0 as above):
 
 | | inside: commits a second | inside: `w3 + w4` us a commit | outside: commits a second | outside: `w3 + w4` us a commit |
 |---|---|---|---|---|
-| KDS-0025 | 3,855; 3,717; 3,560 | 2,031; 2,175; 1,980 | 4,811; 4,607; 4,345 | 1,362; 1,418; 1,317 |
-| KDS-0027 | 1,897; 1,997; 2,194 | 6,600; 6,113; 5,313 | 3,985; 3,927; 3,764 | 2,093; 2,250; 2,350 |
+| KDS-0025 | 4,019; 3,786; 3,716 | 2,001; 2,206; 1,909 | 4,669; 4,565; 4,217 | 1,357; 1,370; 1,340 |
+| KDS-0027 | 1,962; 2,101; 2,318 | 6,563; 6,104; 5,255 | 3,975; 3,886; 3,723 | 2,062; 2,222; 2,329 |
 
 **A data sync's length against what it pushed** `[computed]`
 (`sys.commit_wait_span_histogram`'s `data_sync` rows with their `bytes`,
@@ -161,7 +164,7 @@ rep 1, the bucket's lower bound in us: syncs, mean pages a sync):
    (217 and up), and those are a few hundred syncs a window. So in the
    range a step asks in, the cost is by the sync and not by the page.
 4. **A run's data syncs stand beside the log for much of its length**:
-   31 % of a KDS-0025 run and about 70 % of a KDS-0027 run, and a log sync
+   30 % of a KDS-0025 run and about 70 % of a KDS-0027 run, and a log sync
    beside one is 1.4 to 3.0 times one that is not.
 5. **Nothing but the run writes the data file in volume.** The pool's
    reclaim wrote 113 to 407 dirty pages a KDS-0025 window and 4,341 to
@@ -171,7 +174,7 @@ rep 1, the bucket's lower bound in us: syncs, mean pages a sync):
    and not pages written (`harness/assemble.py:303` at `85c744b`).
 6. **Many small syncs and few large ones are both worse than between.**
    KDS-0024's run asked for an `fsync` a step and its data syncs read 23
-   to 31 ms each; KDS-0025's read 4 ms each at 75 pages. What a sync of
+   to 31 ms each; KDS-0025's read 4 ms each at 71 pages. What a sync of
    128 to 256 pages costs is read by no case.
 
 **Not established**: whether `v3.6.23`'s drop is the binary's or the
@@ -237,11 +240,11 @@ A proposal is CLA's and decides nothing until marked.
 
 | item | question | options | CLA's proposal and reason | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order opens | (a) now; (b) after S0's question is answered by the measurement host on its own | (a): S0 is this order's first stage and S1 is small | |
+| Q0 | Whether the order opens | (a) now; (b) after S0's question is answered by the measurement host on its own | (a): S0 is this order's first stage and S1 is small | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), 2026-12-08 |
 | Q1 | The unit of the request | (a) pages written since the run's last request, `checkpoint_backlog_pages`; (b) steps, `checkpoint_backlog_steps` | (a): a step cut short by a log park and the last partial step fall under one rule, and the figure is what the device sees. The operator's "every 2 steps" is 128 | |
 | Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | |
-| Q3 | The base S1 is built on | (a) `origin/dev`'s tip, which holds WAL-AF-002; (b) `v3.6.22`'s tree | (a), with S0 read first: if H5 holds, the operator says whether WAL-AF-002 is looked at before this order goes on | |
-| Q4 | S0's and S2's method and cell | (a) the perf archive's C02 on its measuring host, interleaved, three reps an arm, the lone-syncer probe read before each rep; (b) `DEV-GATED`, WAL-AF-001's S4 cell | The operator names it when each stage opens. CLA's proposal is (a): the readings of §1.2 are C02's at the default interval, and scenario 5 at 5,000 ms read WAL-AF-002 as a gain where C02 read a drop | |
+| Q3 | The base S1 is built on | (a) `origin/dev`'s tip, which holds WAL-AF-002; (b) `v3.6.22`'s tree | (a), with S0 read first: if H5 holds, the operator says whether WAL-AF-002 is looked at before this order goes on | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), at S0; H5 was refuted, so the conditional question does not arise |
+| Q4 | S0's and S2's method and cell | (a) the perf archive's C02 on its measuring host, interleaved, three reps an arm, the lone-syncer probe read before each rep; (b) `DEV-GATED`, WAL-AF-001's S4 cell | The operator names it when each stage opens. CLA's proposal is (a): the readings of §1.2 are C02's at the default interval, and scenario 5 at 5,000 ms read WAL-AF-002 as a gain where C02 read a drop | (a) for S0, CLA's proposal, adopted under auto gate (runner run 1796696413926); cut to one pair at a 120 s window by the operator's archive rule (S0's Stage log entry) |
 | Q5 | S2's arms | (a) 64, 128, 192, 256; (b) 64 and 128 only | (a) if the budget holds four arms at three reps, else 64, 128 and 256: §1.3 item 6's gap is what is unread | |
 | Q6 | The publish's paced batches | (a) the same count; (b) left a request a batch | (a): R5. Under `needed` the publish writes about 500 to 3,400 pages a run, so either reads much the same | |
 | Q7 | Whether `pages_per_step` becomes a setting here | (a) no; (b) yes, to read 96 and 128 beside | (a): a larger step lengthens a step's hold of its reactor (about 0.7 ms at 64, the run lines' `step_max_us`), which this order's form avoids | |
@@ -316,3 +319,43 @@ pushed to `dev` on the word. Not opened: Q0 is unmarked. The premises of
 §1.1 were read in the tree at that commit and those of §1.2 in the perf
 archive at `85c744b`; nothing was built, no test and no measurement was
 run, and no review was made of the order.
+
+### S0 landed 2026-12-08 - the base read: H5 refuted, the drop is the day's
+
+- [opened] Opened 2026-12-08 on `wf-wal-af-003` from `fe5f788ff`. Q0 (a),
+  Q3 (a) and Q4 (a) are CLA's proposals, adopted under auto gate (runner
+  run 1796696413926).
+- [measured] C02 under Q4 (a), cut to the stage's budget (60 s ramp-up,
+  120 s window, 40 s idle, the probe before each rep), planned at three
+  interleaved pairs; pair 1 ran: `v3.6.22` 87,117 NOPM, `v3.6.23` 106,191,
+  at probes of 78,233 and 78,303 syncs in 6 s
+  (`bench/v3.6.22/results-wal-af-003-s0-base-v3.6.22-20-gfe5f788ff.md`).
+- [discarded] Pairs 2 and 3 were stopped 2 min into rep 2, on the
+  operator's word in the session to read the revised `CLAUDE.md` and avoid
+  re-measuring: its rule "The perf archive is read before anything is
+  measured again" (`origin/dev` `1dee0bc69`) keeps a re-measure of a case
+  the archive holds to the least the question needs, and the archive holds
+  a same-day interleaved pair with the probe (rep 4 of `KDS-0025` and
+  `KDS-0027`, at `56b3792`). That pair stands in for the cut ones.
+- [refuted] H5: the two same-day pairs disagree in sign (`v3.6.23` -9.9 %
+  in the archive's rep 4 at 600 s, +21.9 % in pair 1 at 120 s), and the
+  same-day ranges overlap. The 18.8 % between the cases' rep-1-to-3 medians
+  reads as the device's and the day's (confidence: low; one rep an arm a
+  pair, two window lengths). Q3's conditional question does not arise; S1
+  is built on `origin/dev`'s tip.
+- [measured] What follows the binary in all ten reps: a `v3.6.23` run
+  lasts 3.76 to 4.00 s against 7.37 to 7.47 s, so its data syncs stand
+  beside the log for 0.60 to 0.75 of it against 0.30 to 0.47 - WAL-AF-002's
+  run ending at half its spread. That is what H1's second clause reads.
+- [verified] §1.2's `[computed]` rows were re-derived by the kept
+  `bench/v3.6.22/archive/wal-af-003-s0/derive.py`. Correction: KDS-0025's
+  pages a data sync is 71, not 75. The review found that the last 39 run
+  lines included two after the window. The run rows and the inside/outside
+  rows of §1.2 now read the window's own runs, and no direction moved.
+- Review: `critics-developer` fixed the run-line selection, the H5 text's
+  over-reach (a device-against-binary attribution inside one mixed pair),
+  the 18.8 % basis and a stop time; its smaller findings were applied but
+  one: the 10 % lock-wait charge stays, since it is the operator's run
+  instruction of 2026-12-01, not an invented rule. Suite: not executed; S0
+  changes no build input (`bench/`, `instructions/` only). Overhead: not
+  applicable, measurement only.
