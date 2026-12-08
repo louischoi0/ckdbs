@@ -1,7 +1,8 @@
 # Work order WAL-AF-003 - a run's backlog sync asked for by pages written, not by step: fewer data syncs beside the log
 
 Status: **CLOSED-NARROW 2026-12-08** (Q0 (a) under auto gate); S0, S1 and S2
-landed. The setting is built and its default stays 64. At C02, 128 and 256
+landed. The setting is built; its default stayed 64 at the close and is
+128 since the operator's word after it (Q2 (b), the last Stage log entry). At C02, 128 and 256
 cut a run's data syncs but no arm gained (S2), and the suite carries one red
 cell that also fails at the base. **Follows
 WAL-AF-001 and WAL-AF-002**
@@ -245,7 +246,7 @@ A proposal is CLA's and decides nothing until marked.
 |---|---|---|---|---|
 | Q0 | Whether the order opens | (a) now; (b) after S0's question is answered by the measurement host on its own | (a): S0 is this order's first stage and S1 is small | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), 2026-12-08 |
 | Q1 | The unit of the request | (a) pages written since the run's last request, `checkpoint_backlog_pages`; (b) steps, `checkpoint_backlog_steps` | (a): a step cut short by a log park and the last partial step fall under one rule, and the figure is what the device sees. The operator's "every 2 steps" is 128 | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
-| Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
+| Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | (a) at S1 and the close, CLA's proposal, adopted under auto gate (runner run 1796698418288); **(b) 128 on the operator's word after the close, 2026-12-08 13:22 (KST)** (`raft-marks-2026-12-08.md` §3), S2's reading taken as the host's |
 | Q3 | The base S1 is built on | (a) `origin/dev`'s tip, which holds WAL-AF-002; (b) `v3.6.22`'s tree | (a), with S0 read first: if H5 holds, the operator says whether WAL-AF-002 is looked at before this order goes on | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), at S0; H5 was refuted, so the conditional question does not arise |
 | Q4 | S0's and S2's method and cell | (a) the perf archive's C02 on its measuring host, interleaved, three reps an arm, the lone-syncer probe read before each rep; (b) `DEV-GATED`, WAL-AF-001's S4 cell | The operator names it when each stage opens. CLA's proposal is (a): the readings of §1.2 are C02's at the default interval, and scenario 5 at 5,000 ms read WAL-AF-002 as a gain where C02 read a drop | (a) for S0, CLA's proposal, adopted under auto gate (runner run 1796696413926); cut to one pair at a 120 s window by the operator's archive rule (S0's Stage log entry) |
 | Q5 | S2's arms | (a) 64, 128, 192, 256; (b) 64 and 128 only | (a) if the budget holds four arms at three reps, else 64, 128 and 256: §1.3 item 6's gap is what is unread | (a) cut to 64, 128 and 256, the 64 arm run twice for a spread, one rep an arm at S0's 120 s window: three reps an arm do not fit the stage's budget. CLA's proposal, adopted under auto gate (runner run 1796699565222), at S2 |
@@ -493,3 +494,30 @@ run, and no review was made of the order.
   - the close's A/B, read through S0's same-method pair rather than an
     interleaved opening-commit rep.
 - No superblock move and no record kind. KG-533 carries the reading.
+
+### After the close 2026-12-08 - the default is 128, on the operator's word
+
+- [operator] At 13:22 (KST), 04:22 UTC, in a claude.ai session over CLA's
+  report of this order, given in Korean and rendered here: *"Read it as a
+  host problem, turn the default on and push to `dev`"*
+  (`raft-marks-2026-12-08.md` §3). Q2 is marked (b): the default of
+  `checkpoint_backlog_pages` is 128, a request every other full step of 64.
+  "On" is read by CLA as 128, the operator's "every 2 steps" of the order's
+  opening words; 256 stays rejected by H3.
+- [implemented] `Expeditor::Config::checkpoint_backlog_pages` 64 -> 128;
+  `kds.conf.sample`, `manual/server/server.md`, `docs/spec/client-manual.md`
+  and `docs/spec/wal.md` §11 item 2 say 128;
+  `ExpeditorConfigTest.TheCheckpointBacklogIsAskedEveryOtherStepByDefaultAndBounded`
+  reads the new default. `wal::CheckpointerConfig::backlog_pages` keeps 64
+  as a bare config's value, so the task cells that set no count read as
+  before.
+- [unverified] No measurement was made for the change. S2's reading at 128
+  (84,959 NOPM against 89,727 and 100,942 at 64; delivery p99 161 ms
+  against 51 to 58) stands as recorded; the operator reads it as the
+  host's, not the setting's. What 128 costs at a 600 s window and three
+  reps is unread.
+- Review: `critics-developer` over the diff found no correctness finding
+  and nothing to cut: the one cell reading the server default is updated,
+  and the task and data-sync cells set their own count or read the bare
+  config's 64. It fixed the Q2 row's time (13:22). Suite: see the commit
+  message.

@@ -289,15 +289,16 @@ TEST(ExpeditorConfigTest, TheCheckpointSpreadIsHalfThePeriodByDefaultAndBounded)
     EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
 }
 
-TEST(ExpeditorConfigTest, TheCheckpointBacklogIsAskedEveryStepByDefaultAndBounded) {
-    // WAL-AF-003-S1 (Q1 (a), Q2 (a)): pages between two backlog requests,
-    // 1 to 65,536, 64 - one step - by default.
+TEST(ExpeditorConfigTest, TheCheckpointBacklogIsAskedEveryOtherStepByDefaultAndBounded) {
+    // WAL-AF-003-S1 (Q1 (a)): pages between two backlog requests, 1 to
+    // 65,536; 128 - two steps - by default on the operator's word after the
+    // close (Q2 (b)).
     Expeditor::Config config;
-    EXPECT_EQ(config.checkpoint_backlog_pages, 64u);
-    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 64u);
-    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, config.CadenceCheckpointer().pages_per_step);
-    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 128\n")).ok());
+    EXPECT_EQ(config.checkpoint_backlog_pages, 128u);
     EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 128u);
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 2 * config.CadenceCheckpointer().pages_per_step);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 64\n")).ok());
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 64u);
     ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 1\n")).ok());
     ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 65536\n")).ok());
     EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 65'536u);

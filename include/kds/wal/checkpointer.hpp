@@ -509,7 +509,8 @@ struct CheckpointerConfig {
     // they end (R4); what the publish leaves, its parked sync covers. A
     // backlog request is no durable ticket (WAL-AF-003-R1), so the count
     // decides only how often the data file is synced beside the log. The
-    // server sets `checkpoint_backlog_pages`. No synchronous run reads it.
+    // server sets `checkpoint_backlog_pages` (128 by default there); this
+    // member's own 64 is a bare config's. No synchronous run reads it.
     std::size_t backlog_pages = 64;
     // **The time a cadence run's page writes are spread over**
     // (WAL-AF-001-S3); 0, the default, parks for no pace. The run task holds

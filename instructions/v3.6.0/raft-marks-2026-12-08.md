@@ -23,3 +23,13 @@ marks of the same day.
 | **CLA's reading and what CLA did** | `[design]` Written as one bullet under Working Rules, after the bullet on the archive's scenario weights, and pushed to `dev` with the hook skipped, documents only. Two sentences in it are CLA's and not the operator's: that a figure taken from the archive names its case and the archive's commit, and that it is compared only inside its method - both restate rules already in the file ("Every claim carries its worktree and commit", "A measurement names its method"). The rule changes no gate: a stage's suite, a milestone's close measurement and the time budget stand as written, and where a work order names a measurement the archive already holds, whether the archive's case stands in for it is the operator's to say |
 | **Does not settle** | whether an archive case may stand in for a milestone's close A/B (`CLAUDE.md`, Session Workflow step 3); how old or how different in build a case may be and still count as "the same case"; whether `bench/README.md` carries the rule too |
 | **Recorded at** | this file; `CLAUDE.md`, Working Rules; `index.md` |
+
+## 3. WAL-AF-003's default: `checkpoint_backlog_pages` = 128
+
+| | |
+|---|---|
+| **Words** | In a claude.ai session, 13:22 (KST), 04:22 UTC, over CLA's report of WAL-AF-003 and its answer that the every-two-steps request is built as a setting whose default stayed 64, given in Korean and rendered here: *"Read it as a host problem, turn the default on and push to `dev`"* |
+| **Mark** | `[operator]` **WAL-AF-003-Q2 is marked (b): the default of `checkpoint_backlog_pages` is 128. S2's reading at 128 is taken as the host's, not the setting's. Pushed to `dev`** |
+| **CLA's reading and what CLA did** | `[design]` "On" is read as 128, the operator's "every 2 steps" (§1 word (iv)); 256 stays rejected by H3. Built on `wal-af-003-default-128` from `5b040f182` (`origin/dev`): the server default, the sample config, the manual, `client-manual.md`, `wal.md` §11 item 2 and the config cell; `wal::CheckpointerConfig`'s bare default stays 64. No measurement was made; a `critics-developer` review found no finding. The suite's reading is in the commit message |
+| **Does not settle** | a re-measure of 128 at a 600 s window and three reps; 192; a push to `main`, a tag or a version |
+| **Recorded at** | this file; `workorder-wal-af-003-backlog-sync-by-pages.md` (Q2, the last Stage log entry); `milestones.md`; `docs/inflight/known-gaps.md` KG-533 |

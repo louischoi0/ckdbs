@@ -264,10 +264,10 @@ checkpoint_spread_percent = 50
 checkpoint_backlog = datasync
 
 # How many pages a checkpoint writes between two of those backlog requests,
-# 1 to 65536. 64, one checkpoint step, asks after every step; 128 asks every
-# other step, each sync pushing more pages. What the steps leave under it is
-# asked for once when they end.
-checkpoint_backlog_pages = 64
+# 1 to 65536. 128, the default, asks every other checkpoint step of 64 pages,
+# each sync pushing more pages; 64 asks after every step. What the steps
+# leave under it is asked for once when they end.
+checkpoint_backlog_pages = 128
 
 # What a checkpoint's publish writes: `needed` the dirty pages its anchor
 # needs - those changed before the checkpoint began, and pages no log record
