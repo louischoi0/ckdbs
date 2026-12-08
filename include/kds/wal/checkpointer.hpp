@@ -386,37 +386,110 @@ private:
 // age of the oldest page dirty at that run, about a period more. That is
 // what a crash replays and what the log keeps, never an answer - recovery
 // finds every core's `CHECKPOINT_BEGIN` above the fold at any age.
+//
+// **A cadence period with little log is not taken** (WAL-AG-001; the rule,
+// its bounds and why the mark is per core: wal.md section 11, "A period not
+// taken"). The test sits after the turn and before `running_`, so the core
+// in turn keeps its turn (Q5 (a)); it reads a few relaxed words and takes no
+// latch (R5). `marks_[c]` is written and read on core `c`'s thread, under the
+// run's hold; `newest_mark_`, `newest_mark_at_` and `data_floor_` are read by
+// every core, and a mismatched pair costs a forced run one ask early or late,
+// never an answer: a skip is the absence of a run (R2 `[quiet-wrong]`).
 class CheckpointGate {
 public:
     static constexpr std::uint32_t kAnyCore = ~std::uint32_t{0};
     static constexpr std::uint32_t kCores = CheckpointCensus::kSlots;
+    // An attempt that reads no append point: the idle test does not apply.
+    static constexpr std::uint64_t kNoAppended = ~std::uint64_t{0};
 
+private:
+    enum class Answer : std::uint8_t { kEntered, kRefused, kIdle };
+
+public:
     // One attempt at the run, released at scope end if it was taken. A null
     // gate always enters. Acquire on entry, so a run that follows another
     // sees every write-back the previous one made.
     class Hold {
     public:
         explicit Hold(CheckpointGate* gate) noexcept : Hold(gate, kAnyCore, 0) {}
-        // A cadence attempt by `core` at `now`, rotated when the gate is.
-        Hold(CheckpointGate* gate, std::uint32_t core, std::uint64_t now) noexcept
-            : gate_(gate), entered_(gate == nullptr || gate->TryEnter(core, now)) {}
+        // A cadence attempt by `core` at `now`, rotated when the gate is;
+        // `appended` is the log's append point for the idle test, which an
+        // attempt naming none is never refused by.
+        Hold(CheckpointGate* gate, std::uint32_t core, std::uint64_t now,
+             std::uint64_t appended = kNoAppended) noexcept
+            : gate_(gate),
+              answer_(gate == nullptr ? Answer::kEntered : gate->TryEnter(core, now, appended)) {}
         ~Hold() {
-            if (entered_ && gate_ != nullptr) gate_->running_.store(false, std::memory_order_release);
+            if (entered() && gate_ != nullptr) {
+                gate_->running_.store(false, std::memory_order_release);
+            }
         }
         Hold(const Hold&) = delete;
         Hold& operator=(const Hold&) = delete;
 
-        bool entered() const noexcept { return entered_; }
+        bool entered() const noexcept { return answer_ == Answer::kEntered; }
+        // Refused because the core's log since its mark is within the
+        // threshold, not because another run or turn held the gate.
+        bool idle() const noexcept { return answer_ == Answer::kIdle; }
 
     private:
         CheckpointGate* gate_;
-        bool entered_;
+        Answer answer_;
     };
 
     // Rotates the cadence's attempts and spaces them one to a `period_ns`;
     // 0, the default, leaves the gate first-come. Set once, before any
     // reactor runs.
     void SetRotation(std::uint64_t period_ns) noexcept { period_ns_ = period_ns; }
+
+    // **The idle test** (WAL-AG-001 R1, R6): a cadence attempt whose core's
+    // log since its mark is at most `percent` of `segment_bytes` is not
+    // taken; `period_ns` is the cadence's, for the time bound. `percent` 0
+    // leaves the test off and every period taken, as before the setting.
+    // Set once, before any reactor runs.
+    void SetIdleSkip(std::uint32_t percent, std::uint64_t segment_bytes,
+                     std::uint64_t period_ns) noexcept {
+        if (percent == 0) return;
+        idle_skip_bytes_ = segment_bytes / 100 * percent;
+        idle_period_ns_ = period_ns;
+        idle_skip_on_ = true;
+    }
+    // **The periods a moved log is left without a run** (Q3 (b')): four, a
+    // minute at the default cadence - the restore-to-a-time resolution a
+    // trickle reads, against one period with the skip off; a run in four
+    // periods is the saving a trickle keeps. A constant, not a setting (R6).
+    static constexpr std::uint64_t kIdleSkipMaxPeriods = 4;
+
+    // **`core`'s cadence run published** with the log appended to
+    // `appended` (R1): its next attempts measure from here. Called after the
+    // anchor is published, never at a submit, so a run that failed or was
+    // abandoned leaves the mark where it was. `appended + 1` is stored, so 0
+    // stays "no mark".
+    // `now` is the cadence clock's, as `TryEnter`'s. Called under the run's
+    // hold, so two marks never race; another core may read the newest mark
+    // and its time mismatched (the class comment).
+    // `wrote_inside`: the log took another writer's records while the run
+    // ran, so the floor rises to this mark and every other core is owed a
+    // run past it (B1); the run's own core, at the floor, is not.
+    void Mark(std::uint32_t core, std::uint64_t appended, std::uint64_t now,
+              bool wrote_inside = false) noexcept {
+        if (core < kCores) marks_[core].store(appended + 1, std::memory_order_relaxed);
+        if (wrote_inside) data_floor_.store(appended + 1, std::memory_order_relaxed);
+        newest_mark_.store(appended + 1, std::memory_order_relaxed);
+        newest_mark_at_.store(now, std::memory_order_relaxed);
+    }
+
+    // **The log no run has measured** (R7): the append point `appended` less
+    // the oldest mark among the cores that have one; 0 where none has. What
+    // the next taken run's core reads, about.
+    std::uint64_t LogSinceOldestMark(std::uint64_t appended) const noexcept {
+        std::uint64_t oldest = 0;
+        for (const auto& m : marks_) {
+            const std::uint64_t v = m.load(std::memory_order_relaxed);
+            if (v != 0 && (oldest == 0 || v < oldest)) oldest = v;
+        }
+        return oldest == 0 || appended + 1 < oldest ? 0 : appended + 1 - oldest;
+    }
 
     // A cadence attempt is refused within `period / kSpacingDivisor` of the
     // last one admitted. Half a period: far above the cores' start-up skew,
@@ -431,15 +504,52 @@ public:
     // process. A test's evidence that two cores met the gate; nothing else
     // reads it.
     std::uint64_t skipped() const noexcept { return skipped_.load(std::memory_order_relaxed); }
+    // Periods the core in turn did not take for its log being within the
+    // threshold (R7), over the process. Not in `skipped()`.
+    std::uint64_t idle_skipped() const noexcept {
+        return idle_skipped_.load(std::memory_order_relaxed);
+    }
 
 private:
-    bool TryEnter(std::uint32_t core, std::uint64_t now) noexcept {
+    // Whether `core`'s log since its mark is within the threshold, and no
+    // time bound forces the run. A core with no mark, or past `kCores`, is
+    // never idle. **Forced** four periods after the newest publish where the
+    // log moved since it, or where the core's own mark is below the data
+    // floor - a write a taken run saw that this core's contribution to the
+    // fold predates (review L1: without it, after one forced run the other
+    // cores would hold `D` below the write for as long as the instance stays
+    // idle, and with it the reclaim and the recycler).
+    bool Idle(std::uint32_t core, std::uint64_t now, std::uint64_t appended) const noexcept {
+        if (!idle_skip_on_ || core >= kCores || appended == kNoAppended) return false;
+        const std::uint64_t mark = marks_[core].load(std::memory_order_relaxed);
+        if (mark == 0) return false;
+        // `appended + 1 < mark` cannot happen on one stream; read as idle
+        // rather than as a wrapped distance.
+        if (appended + 1 >= mark && appended + 1 - mark > idle_skip_bytes_) return false;
+        const std::uint64_t newest = newest_mark_.load(std::memory_order_relaxed);
+        const std::uint64_t at = newest_mark_at_.load(std::memory_order_relaxed);
+        const bool owed = appended + 1 > newest ||
+                          mark < data_floor_.load(std::memory_order_relaxed);
+        return !(owed && now >= at && now - at >= kIdleSkipMaxPeriods * idle_period_ns_);
+    }
+
+    Answer TryEnter(std::uint32_t core, std::uint64_t now, std::uint64_t appended) noexcept {
         const bool rotated = core < kCores && period_ns_ != 0;
         // `now + 1`: an injected clock may read 0, and 0 is "never".
         if (rotated) last_ask_[core].store(now + 1, std::memory_order_relaxed);
-        if ((rotated && !Turn(core, now)) || running_.exchange(true, std::memory_order_acquire)) {
+        if (rotated && !Turn(core, now)) {
             skipped_.fetch_add(1, std::memory_order_relaxed);
-            return false;
+            return Answer::kRefused;
+        }
+        // **After the turn and before the hold** (Q5 (a)): the ask is
+        // stamped and the entry is not, so the core in turn stays in turn.
+        if (Idle(core, now, appended)) {
+            idle_skipped_.fetch_add(1, std::memory_order_relaxed);
+            return Answer::kIdle;
+        }
+        if (running_.exchange(true, std::memory_order_acquire)) {
+            skipped_.fetch_add(1, std::memory_order_relaxed);
+            return Answer::kRefused;
         }
         if (rotated) {
             // Read under `running_`, which every cadence entry stamps under:
@@ -450,12 +560,22 @@ private:
             if (last != 0 && (last > now + 1 || now + 1 - last < period_ns_ / kSpacingDivisor)) {
                 running_.store(false, std::memory_order_release);
                 skipped_.fetch_add(1, std::memory_order_relaxed);
-                return false;
+                return Answer::kRefused;
             }
             last_entry_[core].store(now + 1, std::memory_order_relaxed);
             last_cadence_entry_.store(now + 1, std::memory_order_relaxed);
         }
-        return true;
+        // **The data floor** (L1): an entry that finds the log moved since
+        // the newest publish saw a write, and every core's mark must pass it.
+        // Read here, under `running_` and past the spacing, never before:
+        // an ask refused there meets another core's run mid-way, whose own
+        // records read as a moved log, and a floor raised from it re-armed
+        // the force after every run (S2's eight-core idle cell).
+        if (idle_skip_on_ && appended != kNoAppended &&
+            appended + 1 > newest_mark_.load(std::memory_order_relaxed)) {
+            data_floor_.store(appended + 1, std::memory_order_relaxed);
+        }
+        return Answer::kEntered;
     }
 
     // Whether `core` is the asking core with the oldest entry. Advisory and
@@ -483,7 +603,19 @@ private:
 
     std::atomic<bool> running_{false};
     std::atomic<std::uint64_t> skipped_{0};
+    std::atomic<std::uint64_t> idle_skipped_{0};
     std::uint64_t period_ns_ = 0;
+    bool idle_skip_on_ = false;
+    std::uint64_t idle_skip_bytes_ = 0;
+    std::uint64_t idle_period_ns_ = 0;
+    // Each core's mark, `appended + 1`; 0, none yet. The newest of any core,
+    // and the clock when it was set.
+    std::array<std::atomic<std::uint64_t>, kCores> marks_{};
+    std::atomic<std::uint64_t> newest_mark_{0};
+    std::atomic<std::uint64_t> newest_mark_at_{0};
+    // The append point of the last entry that found the log moved, `+ 1`;
+    // a core whose mark is below it is owed a run (L1).
+    std::atomic<std::uint64_t> data_floor_{0};
     std::array<std::atomic<std::uint64_t>, kCores> last_ask_{};
     std::array<std::atomic<std::uint64_t>, kCores> last_entry_{};
     // The last cadence entry by any core, `now + 1` as the others; written
@@ -776,7 +908,7 @@ private:
     sched::Coro TryMapHalf(Write write, std::uint64_t* ticket, std::uint64_t generation);
     // A failed step's log line, `Step`'s and the task's.
     void LogStepFailure(std::size_t batch, const Status& s) const;
-    void LogSkip(std::uint32_t core_id) const;
+    void LogSkip(std::uint32_t core_id, bool idle = false) const;
     bool task_in_flight_ = false;
     // The run task's batch in flight off the reactor (DZ-S2), for `Abandon`.
     std::shared_ptr<CheckpointTarget::StagedPages> staged_;

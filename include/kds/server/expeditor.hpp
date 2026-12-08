@@ -241,6 +241,16 @@ public:
         // publish's sync, or a synchronous sync landing mid-run, to push.
         std::uint32_t checkpoint_backlog_pages = 128;
         static constexpr std::uint32_t kMaxCheckpointBacklogPages = 65'536;
+        // **`checkpoint_skip_log_percent`** (WAL-AG-001, Q6 (a)): a cadence
+        // period is not taken while the log appended since the asking core's
+        // last cadence run is at or under this share of a log segment - 20,
+        // the default, is 12.8 MiB of a 64 MiB segment, and an idle instance
+        // takes no run once every core has published one. 0 takes every
+        // period, as before the setting; 0 to 100
+        // (`wal::CheckpointGate::SetIdleSkip`). What it costs: up to that
+        // much more log replayed after a crash and kept from recycling.
+        std::uint32_t checkpoint_skip_log_percent = 20;
+        static constexpr std::uint32_t kMaxCheckpointSkipLogPercent = 100;
         wal::CheckpointerConfig CadenceCheckpointer() const noexcept {
             return wal::CheckpointerConfig{.backlog_pages = checkpoint_backlog_pages,
                                            .spread_ns = CheckpointSpreadNs(),

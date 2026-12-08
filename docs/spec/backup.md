@@ -285,7 +285,11 @@ the LSN and the mark's time; **the resolution is the checkpoint cadence**
 (`checkpoint_interval_ms`) **and a run's begin-to-end span**, which a
 spread run's steps make half of `checkpoint_spread_percent` of the
 interval (`wal.md` §8 item 2): the cut is the marked run's begin record, so
-what committed between that record and the time is not restored. A time that resolves below the stop is refused
+what committed between that record and the time is not restored. **A period
+the idle test did not take leaves no mark** (`wal.md` §11, "A period not
+taken"; WAL-AG-001): where the log moved, a run is forced within four
+periods, so the resolution is up to four periods under a trickle; where
+nothing was appended there is nothing past the last mark to restore. A time that resolves below the stop is refused
 `InvalidArgument` - a time after the stop but before the first mark past it
 included, since the stop carries no time - a time before every mark
 `NotFound`, a time of 0 and two targets at once `InvalidArgument`, and

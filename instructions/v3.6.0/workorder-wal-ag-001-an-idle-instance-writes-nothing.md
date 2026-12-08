@@ -1,6 +1,16 @@
 # Work order WAL-AG-001 - an idle instance writes nothing: a cadence checkpoint is not taken while the log written since the last one is 20 % of a segment or under
 
-Status: **WRITTEN 2026-12-08, not opened.** Written by CLA in a claude.ai
+Status: **CLOSED NARROW 2026-12-08** (S2; the suite's one pre-existing red cell, and the loaded rows/s unresolved); opened on the operator's invocation of
+`/go-ahead-achieving-milestone WAL-AG-001` (Q0 (a); `raft-marks-2026-12-08.md`
+§7), on `wal-ag-001-idle-checkpoint-skip` from `61a0993ec` (`origin/dev`).
+Every other item is CLA's proposal adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone), not the operator's own
+per-item mark: Q2 (a') per core, **Q3 (b') - a
+moved log forced after four periods**, Q5 (a), Q6 (a), Q7 (a), Q8 (b),
+Q9 (c), Q10 (a). **S0 landed** (`wal-ag-001-s0-idle-census.md`): the
+checkpoint is every write an idle instance makes (H2), 16.3 syncs a minute
+at 1 and 8 cores; C02 appends 23.4 MiB a period at the least (H5).
+
+Written 2026-12-08: **WRITTEN, not opened.** Written by CLA in a claude.ai
 session in a clone's checkout of `dev` at `6b9d4383`, documents only, on
 the operator's words of 2026-12-08, given in Korean and rendered here
 (`raft-marks-2026-12-08.md` §6):
@@ -189,17 +199,18 @@ before S1.
 
 | | the question | options | CLA proposes |
 |---|---|---|---|
-| Q0 | Is the order opened | (a) yes (b) no | - |
+| Q0 | Is the order opened | (a) yes (b) no | - **Marked (a) by the operator's invocation, 2026-12-08** |
 | Q1 | What the 20 % is of | - | **Marked by the operator, 2026-12-08: one log segment** (64 MiB; 12.8 MiB) |
-| Q2 | Where the log is measured from | (a) the append point as the last published run left it, so a run's own records do not count toward the next. (b) that run's begin record. (c) the anchor's redo start | (a): an idle instance then reads exactly zero, and the figure is "what was written since" |
-| Q3 | Whether time also forces a run | (a) no: the threshold is the bound. (b) a run at least every so many periods whatever the log | (a). (b) only if S0 finds something that waits on a run's records (R4) |
+| Q2 | Where the log is measured from | (a) the append point as the last published run left it, so a run's own records do not count toward the next. (b) that run's begin record. (c) the anchor's redo start | (a): an idle instance then reads exactly zero, and the figure is "what was written since". **Revised at S0 to (a'): the asking core's own last published cadence run**, since the anchor is a fold and an instance-wide mark ages a core's contribution by `cores` thresholds (census §4 item 1); **(a') adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q3 | Whether time also forces a run | (a) no: the threshold is the bound. (b) a run at least every so many periods whatever the log | (a). (b) only if S0 finds something that waits on a run's records (R4). **S0 found one - a restore to a time (census §3) - so revised to (b'): a run forced where the log moved since the instance's newest cadence publish and four periods passed since it; an unmoved log never forced. (b') adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone); the restore-to-a-time trade is listed first in the close's report** |
 | Q4 | (withdrawn: the log's override is the test itself) | - | - |
-| Q5 | The rotation under a skip | (a) the skipped turn is not an entry: the same core is due next period. (b) the turn passes | (a) |
-| Q6 | The setting's name and default | (a) `checkpoint_skip_log_percent`, default 20. (b) the same, default 0 until read. (c) a constant, no setting | (a): the operator named the figure and what it is for; S3 reads it before the close |
-| Q7 | The measurement | (a) one idle instance for 5 minutes, base against build: bytes written and sync calls to the log and the data file, by source; a trickle cell (one write a second); one loaded cell for H5. (b) (a) and several idle instances beside one loaded one, reading the loaded one's commit wait | (a). (b) is the operator's case in full and a longer run; CLA proposes it only if (a) leaves the gain in doubt |
-| Q8 | PITR to a time across skipped periods | (a) as it falls: a time resolves to the last run before it. (b) Q3 (b), to keep a point at least every so often | S0 reads what resolves a time first; (a) unless that reading says a restore gets worse |
-| Q9 | An idle writer S0 finds beside the checkpoint | (a) built in this order where it is a test of "nothing to do" at a timer. (b) a follow-up order. (c) reported only | (b) unless it is one line; the operator sees S0's list first |
-| Q10 | The crash reading (H4) | (a) the simulation harness, seeds crashing inside skipped stretches. (b) unit cells only | (a) |
+| Q5 | The rotation under a skip | (a) the skipped turn is not an entry: the same core is due next period. (b) the turn passes | (a). **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q6 | The setting's name and default | (a) `checkpoint_skip_log_percent`, default 20. (b) the same, default 0 until read. (c) a constant, no setting | (a): the operator named the figure and what it is for; S3 reads it before the close. **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q7 | The measurement | (a) one idle instance for 5 minutes, base against build: bytes written and sync calls to the log and the data file, by source; a trickle cell (one write a second); one loaded cell for H5. (b) (a) and several idle instances beside one loaded one, reading the loaded one's commit wait | (a). (b) is the operator's case in full and a longer run; CLA proposes it only if (a) leaves the gain in doubt. **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q8 | PITR to a time across skipped periods | (a) as it falls: a time resolves to the last run before it. (b) Q3 (b), to keep a point at least every so often | S0 reads what resolves a time first; (a) unless that reading says a restore gets worse. **S0: it does (census §3); (b), through Q3 (b'), adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q9 | An idle writer S0 finds beside the checkpoint | (a) built in this order where it is a test of "nothing to do" at a timer. (b) a follow-up order. (c) reported only | (b) unless it is one line; the operator sees S0's list first. **S0 found no other writer: (c), nothing to carry, adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q10 | The crash reading (H4) | (a) the simulation harness, seeds crashing inside skipped stretches. (b) unit cells only | (a). **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q11 | (S1's review, L1) A write followed by idleness at two cores and above: Q3 (b') forces one run, after which the other cores' marks - so the fold's `D`, the reclaim and the recycler - stay below the write for as long as the instance is idle | (a) a data floor: an entry that finds the log moved records its append point, and a core in turn whose mark is below it is forced on the four-period clock. (b) leave it: one forced run | (a): the idle instance stays at zero after each core has run past the write, `cores` runs more, and `D` passes it. **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
 
 ## 5. Stages
 
@@ -251,3 +262,92 @@ Written from `6b9d4383`, documents only: this file, its rows in
 `instructions/v3.6.0/index.md` and `instructions/milestones.md`, and
 `raft-marks-2026-12-08.md` §6. Nothing built, run or measured; no review.
 Q1 marked by the operator (one log segment); Q4 withdrawn; the rest open.
+
+### Opened 2026-12-08; S0 landed
+
+Opened by the operator's invocation of `/go-ahead-achieving-milestone
+WAL-AG-001` (Q0 (a)), on `wal-ag-001-idle-checkpoint-skip` from
+`61a0993ec`. **S0** (`wal-ag-001-s0-idle-census.md`, raw files in
+`bench/v3.6.24/archive/wal-ag-001-s0-v3.6.24-7-g61a0993ec/`): an idle
+instance at `cores` 1 and 8 writes only the cadence run's acts - 2 log
+writes and 2 log `fdatasync`s, page 0 and 2 data-file `fsync`s, two engine
+log lines a period, 16.3 syncs a minute - and nothing else (H2 held, Q9
+(c)); C02 appends at least 23.4 MiB between runs (H5 held at C02). Q2
+revised to (a') per core, Q3 to (b') with a four-period bound on a moved
+log, Q8 (b); all adopted on the operator's standing go-ahead, not the
+operator's marks.
+
+### S1 landed
+
+The test, the setting and the counters (`CheckpointGate`'s idle test,
+`checkpoint_skip_log_percent`, `SHOW META`'s `checkpoints_idle_skipped` and
+`checkpoint_log_since_mark`), the four-period bound (Q3 (b')) and the data
+floor (Q11 (a), from the review's L1), the harness's `--skip-log-percent`
+and its crash cell (Q10 (a)); `wal.md` §11, `backup.md` B14a,
+`sys-views.md` §6.4, `client-manual.md`, `manual/server/server.md`,
+`kds.conf.sample`, KG-538. The review (`critics-developer`): no
+correctness bug; L1 applied as Q11 (a); its cuts 2 to 6 applied; its cut 1
+(drop the `appended` default, 34 test sites) applied as a sentinel default
+that the idle test ignores, which removes the trap without the churn.
+The full suite (`ctest -LE bs-nightly -j4`, Debug): 6,158 of 6,159 passed;
+the one red cell, `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+fails the same at the opening commit `61a0993ec` (68 against 40), runs no
+cadence checkpoint, and is `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`;
+the close is narrow by it. Not offered to `dev` (rule 2b: a red suite is
+not offered), S0 with it. Overhead not measured; measured at the
+milestone's close.
+
+### S2 landed; closed narrow
+
+**The read** (`bench/v3.6.24/results-wal-ag-001-s2-v3.6.24-9-ge0d4f8a60.md`,
+`DEV-ASIS`, raw files in its archive). The first run, of `e0d4f8a60`, held
+H1 at one core and not at eight: a forced run every 75 s after warm-up.
+**Two gate defects found and fixed in S2:**
+- the data floor was read before the gate's `running_` and spacing checks,
+  so an ask that met another core's run mid-way read that run's records as a
+  write and re-armed the force after every run;
+- the review of that fix found the second (its B1): a write landing between a
+  run's entry and its mark was absorbed into the mark and carried past no
+  other core. Fixed by reading the append point at the entry, after the begin
+  call, at the end record and at the mark (`wal.md` §11).
+
+This is Q11 (a) as built, a revision recorded in `raft-marks-2026-12-08.md`
+§7, adopted on the operator's standing go-ahead.
+
+On the final binary:
+- **H1 holds at one core and at eight**: zero writes and syncs of every class
+  from 150 s to shutdown, where the base makes 16.4 syncs a minute.
+- **H3 holds**: 10 trickle runs to 20, latency unchanged.
+- **H5 holds**: nothing skipped under load.
+
+**Loaded rows/s, unresolved.** The loaded cell's rows/s reads 0.87 build over
+base by pooled medians of six pairs across both arm orders, with base's own
+spread at 1.82x and no mechanism in the change. Under `DEV-ASIS` this is not
+a finding in either direction. It is **unresolved, and named first in the
+close's report**; settling it takes `DEV-GATED` or `DEV-FIXED`, which were
+not run because the measurement budget was spent.
+
+**H4** (`[quiet-wrong]`) is read by Q10 (a)'s harness cell
+`SimMcTest.ACrashInsideSkippedPeriodsMountsToTheOraclesState`: cores 1 to 3,
+seeds 1 to 16, green.
+
+**The reviews** (`critics-developer`):
+- **Floor fix:** correct for S2's re-arm. Its B1 was applied. A synchronous
+  run or a failed run costs one bounded round of forced runs; recorded in
+  KG-538, not changed.
+- **B1 change:** correct; no forced-run loop is reachable. A segment roll
+  inside a run's own append reads as a write once a segment; recorded in
+  KG-538. Its test gap was applied: each of the two checks now has a variant
+  that fails with that check removed (mutation-read), and the begin-record
+  check's own variant was left out as the reviewer's optional item.
+
+**The suite:** recorded in the close's commit message and report. Its one red
+cell is the pre-existing `DropTableReclaimTest` bug, so the close is narrow;
+not offered to `dev` (rule 2b).
+
+**The overhead A/B:** the loaded cell above, the order's Q7 (a); no
+throughput bar is set by this order (§7).
+
+**Not done:**
+- Q7 (b), several idle instances beside a loaded one;
+- the tag, which waits for the operator's word.

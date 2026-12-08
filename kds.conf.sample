@@ -269,6 +269,14 @@ checkpoint_backlog = datasync
 # leave under it is asked for once when they end.
 checkpoint_backlog_pages = 128
 
+# A checkpoint period is not taken while the log written since this core's
+# last checkpoint is at or under this percent of a log segment (64 MiB): 20,
+# the default, is 12.8 MiB, so an instance nobody writes to takes no
+# checkpoint and writes and syncs nothing. Once anything was written, a
+# checkpoint is still taken within four periods. 0 takes every period;
+# 0 to 100. What it costs: up to that much more log replayed after a crash.
+checkpoint_skip_log_percent = 20
+
 # What a checkpoint's publish writes: `needed` the dirty pages its anchor
 # needs - those changed before the checkpoint began, and pages no log record
 # describes - leaving the rest to the next checkpoint; `all` every dirty page.

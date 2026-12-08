@@ -1,0 +1,17 @@
+13:10:48 phase idle 13:09:32 run=469956
+13:11:48 phase idle 13:09:32 run=469956
+13:12:48 phase idle 13:09:32 run=469956
+13:13:48 phase idle 13:09:32 run=469956
+13:14:48 phase idle 13:09:32 run=469956
+13:15:48 phase trickle 13:15:07 run=469956
+13:16:48 phase trickle 13:15:07 run=469956
+13:17:49 phase trickle 13:15:07 run=469956
+13:18:49 phase trickle 13:15:07 run=469956
+13:19:49 phase trickle 13:15:07 run=469956
+13:20:49 phase loaded 13:20:13 run=469956
+13:21:49 load base r1 rows=8872960 errs=0 seconds=60.03 rows_per_s=147801 13:21:16 run=469956
+13:22:50 load build r1 rows=6230016 errs=0 seconds=60.04 rows_per_s=103772 13:22:22 run=469956
+13:23:50 load base r2 rows=5976064 errs=0 seconds=60.01 rows_per_s=99577 13:23:27 run=469956
+13:24:50 load build r2 rows=5838848 errs=0 seconds=60.01 rows_per_s=97301 13:24:33 run=469956
+13:25:50 load base r3 rows=4774912 errs=0 seconds=60.03 rows_per_s=79535 13:25:37 run=469956
+13:26:50 done 13:26:39 run=
