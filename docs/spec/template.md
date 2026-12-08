@@ -330,7 +330,12 @@ byte:
   `WHERE` pins the tuple key, or every column of one unique index, by
   equality - the test a keyed write's descent is chosen by
   (`exec::WriteKeyOf`, `exec::WriteIndexKeyOf`) - and an `INSERT` writes
-  one `VALUES` row; anything else is `Unsupported`.
+  one `VALUES` row; anything else is `Unsupported`. **A locking read of a
+  window's first row** - `ORDER BY <tuple key> LIMIT 1 FOR UPDATE`
+  (TMPL-AA-001-S1, `parser-v2.md` I11a) - names at most one row and is
+  admitted, proved by the tuple key and holding no index; `LIMIT` of any
+  other count is `Unsupported`. Registration asks a locking read's
+  pagination as `SELECT ... FOR UPDATE` does, carrying or not.
 - **A carried item is a column, by name, that always has a value of a kind
   a later statement can take**: `NOT NULL`, and `int8`, `int16`, `int32`,
   `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date` or

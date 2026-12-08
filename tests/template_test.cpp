@@ -1524,6 +1524,26 @@ TEST_F(TemplateCarriageTest, ACarryingStatementThatFindsNoRowRefusesTheCall) {
     EXPECT_EQ(RowsOf("SELECT id FROM gb_ledger"), "");
 }
 
+// TMPL-AA-001-S1 (G1): a key window's first row, claimed and carried.
+TEST_F(TemplateCarriageTest, AWindowsFirstRowIsClaimedAndCarried) {
+    Ok("CREATE TABLE q (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO q VALUES (10, 1), (11, 2), (12, 3), (30, 4)");
+    Ok("CREATE TEMPLATE take_first (lo int64, hi int64) AS "
+       "SELECT id, v INTO $k, $v FROM q WHERE id >= $lo AND id <= $hi ORDER BY id LIMIT 1 "
+       "FOR UPDATE; "
+       "DELETE FROM q WHERE id = $k; "
+       "UPDATE q SET v = v + $v WHERE id = 30; "
+       "END");
+    Session s;
+    EXPECT_EQ(Do("CALL take_first(10, 20)", &s).response, "CALLED take_first statements=3 rows=1,1,1");
+    EXPECT_EQ(Do("CALL take_first(10, 20)", &s).response, "CALLED take_first statements=3 rows=1,1,1");
+    EXPECT_EQ(RowsOf("SELECT id, v FROM q"), "12,3\\n30,7");
+    // An empty window is no row, as an equality that finds none (GB-Q6).
+    const DispatchOutcome empty = Do("CALL take_first(13, 20)", &s);
+    EXPECT_EQ(empty.status.code(), StatusCode::kNotFound) << empty.response;
+    EXPECT_FALSE(s.in_explicit_txn());
+}
+
 TEST_F(TemplateCarriageTest, TheStockTradeAndTheOrderEntryRunAsWritten) {
     Ok("CREATE TABLE gb_positions (id int64 PRIMARY KEY, user_id int64, balance int64, "
        "asset_qty int64, trade_count int64, opened_day int32) BTREE");
@@ -1672,6 +1692,14 @@ TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
          "names one row"},
         {"SELECT v INTO $x FROM r WHERE id > $k FOR UPDATE;", "INTO $x",
          StatusCode::kUnsupported, "names one row"},
+        // TMPL-AA-001-S1: the window's first row is one; more are not.
+        {"SELECT v INTO $x FROM r WHERE id > $k ORDER BY id LIMIT 2 FOR UPDATE;", "INTO $x",
+         StatusCode::kUnsupported, "LIMIT 2 takes more"},
+        {"SELECT v INTO $x FROM r WHERE id > $k ORDER BY v LIMIT 1 FOR UPDATE;", "FOR UPDATE",
+         StatusCode::kNotImplemented, "the tuple key alone"},
+        // A locking read's shape is registration's, carrying or not.
+        {"UPDATE r SET v = 1 WHERE id = $k; SELECT v FROM r ORDER BY id DESC LIMIT 1 FOR UPDATE;",
+         "FOR UPDATE", StatusCode::kNotImplemented, "DESC"},
         {"UPDATE r SET v = v + 1 WHERE v = $k RETURNING v INTO $x;", "RETURNING",
          StatusCode::kUnsupported, "names one row"},
         {"INSERT INTO r (id, code, v, flag, note) VALUES ($k, 1, 1, TRUE, 'n'), (2, 2, 2, TRUE, "

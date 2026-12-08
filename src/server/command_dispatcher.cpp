@@ -172,6 +172,66 @@ bool NamesTupleKey(const catalog::Schema& schema, std::string_view name) {
     return found.ok() && found.value() != nullptr && found.value()->pos == 0;
 }
 
+// **A locking read's pagination** (I11a, TMPL-AA-001-S1): what of `ORDER BY`
+// and `LIMIT` it takes, asked of the text alone. Taken: `ORDER BY <one
+// column> [ASC] LIMIT <n>` - the window's first `n` rows, claimed and
+// returned - whose column `LockingReadFirstRowsOn` asks is the tuple key.
+// Refused, each `NotImplemented` naming the clause: `OFFSET`, `DESC`, more
+// than one key, an aggregate key, `LIMIT` with no `ORDER BY` and `ORDER BY`
+// with no `LIMIT`. `at` is the refusal's ` (byte N)`, the byte of `FOR`.
+Status LockingReadPagination(const parser::SelectStmt& stmt, const std::string& at) {
+    if (stmt.order_by.empty() && !stmt.limit.has_value() && stmt.offset == 0) {
+        return Status::OK();
+    }
+    const char* unbuilt = nullptr;
+    if (stmt.offset != 0) {
+        unbuilt = "with OFFSET";
+    } else if (stmt.order_by.empty()) {
+        unbuilt = "with LIMIT and no ORDER BY <tuple key>";
+    } else if (!stmt.limit.has_value()) {
+        unbuilt = "with ORDER BY and no LIMIT";
+    } else if (stmt.order_by.size() != 1 || stmt.order_by.front().key.is_aggregate) {
+        unbuilt = "with ORDER BY of anything but the tuple key alone";
+    } else if (stmt.order_by.front().descending) {
+        unbuilt = "with ORDER BY ... DESC";
+    }
+    if (unbuilt == nullptr) return Status::OK();
+    return Status::NotImplemented(
+        std::string("FOR UPDATE ") + unbuilt + " is not supported" + at +
+        ": a locking read is one SELECT of * or plain columns over one relation, its rows "
+        "returned in tuple key order, or its first rows by ORDER BY <tuple key> LIMIT <n> "
+        "over a btree");
+}
+
+// The catalog's half of `LockingReadPagination`: an ordered locking read
+// names a btree directly, not through a view, and the tuple key of
+// `access` - `binding` or unqualified - whose window's walk meets its rows
+// ascending by tuple key (invariant 4), the order its first `n` rows are
+// taken in; and its WHERE holds no subquery. Refused at the byte of `FOR`.
+Status LockingReadFirstRowsOn(const parser::SelectStmt& stmt, const catalog::TableAccess& access,
+                              const std::string& binding, bool through_view,
+                              bool where_has_subquery) {
+    if (stmt.order_by.empty()) return Status::OK();
+    const std::string at = " (byte " + std::to_string(stmt.lock->byte_offset) + ")";
+    const parser::ColumnName& key = stmt.order_by.front().key.column;
+    const char* unbuilt = nullptr;
+    if (through_view) {
+        unbuilt = "with ORDER BY through a view";
+    } else if ((!key.qualifier.empty() && !IEquals(key.qualifier, binding)) ||
+               !NamesTupleKey(access.schema, key.name)) {
+        unbuilt = "with ORDER BY of anything but the tuple key alone";
+    } else if (access.heap()) {
+        unbuilt = "with ORDER BY over a heap";
+    } else if (where_has_subquery) {
+        unbuilt = "with ORDER BY and a subquery in its WHERE";
+    }
+    if (unbuilt == nullptr) return Status::OK();
+    return Status::NotImplemented(
+        std::string("FOR UPDATE ") + unbuilt + " is not supported" + at +
+        ": a locking read's first rows are taken by ORDER BY <tuple key> LIMIT <n> over a "
+        "btree, whose window it walks in key order");
+}
+
 // Splits `line` into the first whitespace-delimited token and "the rest"
 // (trimmed), so multi-word commands like "SHOW META"/"FIND TABLE x" can
 // be matched one token at a time without pulling in a real tokenizer.
@@ -14019,12 +14079,6 @@ DispatchOutcome CommandDispatcher::HandleLockingRead(const parser::SelectStmt& s
         unbuilt = absorbed.value().has_value() ? "through a view over a join" : "over a join";
     } else if (shape.aggregated()) {
         unbuilt = "over an aggregate or GROUP BY";
-    } else if (!shape.order_by.empty()) {
-        unbuilt = "with ORDER BY";
-    } else if (shape.limit.has_value()) {
-        unbuilt = "with LIMIT";
-    } else if (shape.offset != 0) {
-        unbuilt = "with OFFSET";
     }
     if (unbuilt != nullptr) {
         return Refused(Status::NotImplemented(
@@ -14032,6 +14086,9 @@ DispatchOutcome CommandDispatcher::HandleLockingRead(const parser::SelectStmt& s
             ": a locking read is one SELECT of * or plain columns over one relation, its rows "
             "returned in tuple key order"));
     }
+    // TMPL-AA-001-S1: `ORDER BY <tuple key> LIMIT <n>` and nothing else of
+    // the pagination tail; its column and relation are `RunLockingRead`'s.
+    if (Status s = LockingReadPagination(shape, at); !s.ok()) return Refused(s);
 
     return RunLockingRead(shape, session, context, snap);
 }
@@ -18337,6 +18394,15 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     if (!predicates.ok()) return Refused(predicates.status());
     auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
     if (!list.ok()) return Refused(list.status());
+    // **The window's first rows** (TMPL-AA-001-S1): `ORDER BY <tuple key>
+    // LIMIT <n>` claims the first `n` qualifying rows of a btree's window
+    // walk and no other. Through a view its key would be the view's name.
+    const std::optional<std::uint64_t> first_rows = stmt.limit;
+    if (Status s = LockingReadFirstRowsOn(stmt, ta, binding, through != nullptr,
+                                          !predicates.value().sub_chains.empty());
+        !s.ok()) {
+        return Refused(s);
+    }
     NoteStatementCompiled();
 
     // **From here every end is the write scope's** (`EndWrite`): a refusal
@@ -18365,7 +18431,12 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // the rows claimed lie outside, and a row it covers takes no unit.
     const std::vector<parser::Condition>& where_on_relation =
         through != nullptr ? exec::WhereOnRelation(stmt) : stmt.where;
-    const std::optional<txn::LockKey> declared = DeclaredWriteBorrow(ta, where_on_relation);
+    // **The window's first rows declare no window** (TMPL-AA-001-S1): the
+    // window's `U` stands for a unit on every row in it, and these claim
+    // `n` of them - each under its own row unit - so a row of the window
+    // past them, or an insert into it, is not held off.
+    const std::optional<txn::LockKey> declared =
+        first_rows.has_value() ? std::nullopt : DeclaredWriteBorrow(ta, where_on_relation);
     walk.BoundBy(FoldTupleKeyWindow(ta, where_on_relation));  // DU-S1, as UPDATE's
     if (declared.has_value()) {
         // `kFutile` and `U`: `UpdateParsed`'s site states both arguments.
@@ -18402,16 +18473,20 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     };
 
     // Whether an arm answered for every row, so the walk is not owed.
-    bool answered = false;
+    // `LIMIT 0` claims nothing and asks nothing.
+    bool answered = first_rows == std::uint64_t{0};
     WalkCursor cursor;
-    if (std::optional<std::uint64_t> key = walk.PointKey(); key.has_value()) {
+    if (std::optional<std::uint64_t> key = walk.PointKey(); !answered && key.has_value()) {
         StatusOr<PointWrite> at = claim_at(*key);
         if (!at.ok()) return ended(Refused(at.status()));
         if (at.value() == PointWrite::kParked) return ended(Refused(walk.blocked_verdict));
         answered = at.value() != PointWrite::kScan;
     }
-    // The key arms, as UPDATE's (CU-S3, DR-S3a, DU; `WriteByKeys`).
-    if (!answered) {
+    // The key arms, as UPDATE's (CU-S3, DR-S3a, DU; `WriteByKeys`) - but
+    // for the window's first rows, which the walk inside the bound takes,
+    // its claims stopping at the `n`th (TMPL-AA-001-S1): a row past it is
+    // never claimed and never waited on.
+    if (!answered && !first_rows.has_value()) {
         auto all = walk.WriteByKeys(cursor, claim_at);
         if (!all.ok()) return ended(Refused(all.status()));
         if (walk.parked_on_row) return ended(Refused(walk.blocked_verdict));
@@ -18427,8 +18502,10 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
                 [&](PageId, heap::PageView& page,
                     std::uint16_t slot) -> StatusOr<storage::VisitControl> {
                     if (Status s = claim(page, slot); !s.ok()) return s;
-                    return walk.parked_on_row ? storage::VisitControl::kStop
-                                              : storage::VisitControl::kContinue;
+                    return walk.parked_on_row ||
+                                   (first_rows.has_value() && claimed.size() >= *first_rows)
+                               ? storage::VisitControl::kStop
+                               : storage::VisitControl::kContinue;
                 },
                 &cursor);
             if (!scan.ok()) return ended(Refused(scan));
@@ -20691,7 +20768,11 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
             return true;
         }
         // A locking read compiles no chain: an `UPDATE`'s `WHERE` and the
-        // statement's select list (`HandleSelectForUpdate`'s compile).
+        // statement's select list (`RunLockingRead`'s compile), and its
+        // pagination as `HandleLockingRead` and `RunLockingRead` ask it, so
+        // a form every call would refuse is refused here (TMPL-AA-001-S1).
+        const std::string at_lock = " (byte " + std::to_string(stmt.lock->byte_offset) + ")";
+        if (Status s = LockingReadPagination(stmt, at_lock); !s.ok()) return s;
         const parser::SelectStmt* through = stmt.views.empty() ? nullptr : &stmt;
         auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
             return catalog_.ResolveRelation(
@@ -20719,6 +20800,11 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         if (!predicates.ok()) return predicates.status();
         auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
         if (!list.ok()) return list.status();
+        if (Status s = LockingReadFirstRowsOn(stmt, ta, binding, through != nullptr,
+                                              !predicates.value().sub_chains.empty());
+            !s.ok()) {
+            return s;
+        }
         if (!carries) return true;
         // ---- What a carrying read must be (GB-R1, GB-R2) ------------------
         if (through != nullptr) {
@@ -20734,9 +20820,20 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                              : std::to_string(list.value().projection.size()) + " columns") +
                 in_bound(statement.into_byte));
         }
-        if (Status s = NamesOneRow(ta, predicates.value(), in_bound(statement.into_byte),
-                                   note != nullptr ? &note->proof_index : nullptr);
-            !s.ok()) {
+        // GB-R2: one row by a key named whole, or the window's first row
+        // (`ORDER BY <tuple key> LIMIT 1`, TMPL-AA-001-S1), which names at
+        // most one and is proved by the tuple key, holding no index.
+        if (stmt.limit.has_value()) {
+            if (*stmt.limit != 1) {
+                return Status::Unsupported(
+                    "a carrying statement names one row, and LIMIT " +
+                    std::to_string(*stmt.limit) + " takes " +
+                    (*stmt.limit == 0 ? std::string("none") : std::string("more")) +
+                    "; write LIMIT 1" + in_bound(statement.into_byte));
+            }
+        } else if (Status s = NamesOneRow(ta, predicates.value(), in_bound(statement.into_byte),
+                                          note != nullptr ? &note->proof_index : nullptr);
+                   !s.ok()) {
             return s;
         }
         for (std::size_t i = 0; i < statement.into.size(); ++i) {

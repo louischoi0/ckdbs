@@ -172,3 +172,26 @@ recorded with its byte (census §1); the native paths each form reuses
 §1); Q3 narrowed to integer operands. Nothing built; the suite not
 executed for a documents-only stage; overhead not measured; measured at the
 milestone's close.
+
+### S1 - the window's first row claimed and carried, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` over `3d06aa346`. `SELECT ... FROM
+<btree> WHERE ... ORDER BY <tuple key> [ASC] LIMIT <n> FOR UPDATE`: the
+walk inside the tuple key's bound, stopped at the `n`th claim, each row
+under its own unit and no window declared; a body's carrying `LIMIT 1` is
+GB-R2's one row; registration asks a locking read's pagination
+(`parser-v2.md` I11a, `txn.md` §5, `template.md` §4a, the manual). Cells:
+`LockingReadFirstRowsTest` (six), `TemplateCarriageTest.
+AWindowsFirstRowIsClaimedAndCarried` and three registration cases, and the
+rig cell `TemplateCarriageRigTest.TwoCallsOfOneWindowDeliverEachOfItsRowsOnce`
+(H2, two cores). Review (critics-developer): no correctness bug; applied -
+the held-past-a-re-run clause in the three docs, the view refusal and the
+refusal byte folded into `LockingReadFirstRowsOn`, one walk block, the
+many-leaf and the parked-second-row cells. Not taken: a `REPEATABLE READ`
+cell for H2's refusal, which is `txn.md` §5's unchanged rule. Suite: 6,151
+of 6,152 passed; the one red cell is
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+open in `docs/inflight/bugs/` and red at every run since `f1ccec2d3`, so
+the close is narrow on it. Overhead not measured; measured at the
+milestone's close.
+

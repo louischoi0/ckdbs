@@ -1382,6 +1382,17 @@ or locking read of a returned row waits.
   bound on the tuple key bounds the walk, an index the `WHERE` enters is
   read for its rows (DU), and every other predicate walks the whole
   relation without yielding its core (`known-gaps.md`, Locks).
+- **A window's first rows** (TMPL-AA-001-S1; `parser-v2.md` I11a). `ORDER
+  BY <tuple key> LIMIT <n>` over a btree takes the point key where the
+  `WHERE` pins one, else the walk inside the tuple key's bound, which meets
+  rows ascending by key, and stops at its `n`th claim; it takes no index
+  arm. **It declares no window**: each row it claims is under its own row
+  unit in `U`, so a row of the window past them, and an insert into the
+  window, are not held off. A row it meets under an undecided writer's
+  version parks it, and its re-run at the writer's decide judges that row
+  again - gone after a committed delete, so it claims the next. A row an
+  earlier run of the statement claimed before a park stays held to the
+  decide, returned or not: the lock family releases nothing mid-transaction.
 - **`U` under the spelling `FOR UPDATE`** (DC-Q1 (a), `[quiet-wrong]`). A
   foreign key child's share passes the claim, so a child `INSERT` naming a
   locked parent proceeds and commits, and the holder's later `DELETE` of

@@ -2297,8 +2297,17 @@ lose one of the two writes, and nothing refuses either.
   key's index.
   One transaction holds at most 65,536 row claims; a read that needs more
   is refused `RESOURCE_EXHAUSTED` (a range or a `WHERE`-less read takes one).
+- **The first rows of a key range** (TMPL-AA-001, v3.6):
+  `SELECT ... FROM <btree table> WHERE <key range> ORDER BY <key> LIMIT n
+  FOR UPDATE` claims and returns the range's first `n` rows in key order,
+  and only those: a row of the range past them, and an insert into the
+  range, are not held (but a row a run that waited claimed first stays
+  held until you decide). A second transaction's same statement waits for the
+  first's decide and then takes what is left - the next row once the first
+  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a `BTREE`
+  table named directly is taken; with no `WHERE` the range is the table.
 - **Refused by name, at the byte**: a join, an aggregate or `GROUP BY`,
-  `ORDER BY`, `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
+  any other `ORDER BY` or `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
   list, a set operation, a clause inside a subquery or an `INSERT`'s
   source, `ANALYZE`, `WAYSTONE ON` and a plan over it; `FOR SHARE`,
   `FOR KEY SHARE`, `FOR NO KEY UPDATE`, `OF`, `NOWAIT` and `SKIP LOCKED`.

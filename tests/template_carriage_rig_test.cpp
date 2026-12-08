@@ -194,5 +194,50 @@ TEST_F(TemplateCarriageRigTest, AWriterWaitsForACallThatCarriedFromAnInsertsRetu
     EXPECT_EQ(Rows("SELECT balance FROM accounts WHERE id = 2"), "80");
 }
 
+// **TMPL-AA-001-S1, H2**: two calls of one district, one a core. The first
+// claims the window's first order and deletes it, then stops on a row the
+// holder holds; the second, on the other core, meets the undecided delete
+// and waits rather than being refused. At the first's commit the second's
+// re-run takes the next order: each order is delivered once, by one call,
+// and neither call is refused for the race.
+TEST_F(TemplateCarriageRigTest, TwoCallsOfOneWindowDeliverEachOfItsRowsOnce) {
+    Ok("CREATE TABLE orders (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO orders VALUES (10, 1), (11, 2)");
+    Ok("CREATE TEMPLATE deliver (lo int64, hi int64) AS "
+       "SELECT id INTO $k FROM orders WHERE id >= $lo AND id <= $hi ORDER BY id LIMIT 1 "
+       "FOR UPDATE; "
+       "DELETE FROM orders WHERE id = $k; "
+       "UPDATE accounts SET balance = balance + 1 WHERE id = 2; "
+       "INSERT INTO log (id, v) VALUES ($k, 1); "
+       "END");
+    ASSERT_EQ(d1().Dispatch("BEGIN", &holder_).response.rfind("ERR", 0), std::string::npos);
+    ASSERT_EQ(d1().Dispatch("UPDATE accounts SET balance = balance + 0 WHERE id = 2", &holder_)
+                  .response,
+              "UPDATED 1");
+
+    Running first;
+    Submit(0, "CALL deliver(10, 19)", caller_, first);
+    Turn(8);
+    ASSERT_FALSE(first.done) << first.out.response;
+    ASSERT_NE(caller_.template_call(), nullptr);
+    ASSERT_EQ(caller_.template_call()->next, 2u) << "the first call stops at the held row";
+
+    Running second;
+    Submit(1, "CALL deliver(10, 19)", writer_, second);
+    Turn(8);
+    EXPECT_FALSE(second.done) << "H2: the second call passed the first's undecided delete: "
+                              << second.out.response;
+
+    ASSERT_EQ(d1().Dispatch("ROLLBACK", &holder_).response.rfind("ERR", 0), std::string::npos);
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (!(first.done && second.done) && std::chrono::steady_clock::now() < deadline) Turn(1);
+    ASSERT_TRUE(first.done && second.done);
+    EXPECT_EQ(first.out.response, "CALLED deliver statements=4 rows=1,1,1,1");
+    EXPECT_EQ(second.out.response, "CALLED deliver statements=4 rows=1,1,1,1");
+    EXPECT_EQ(Rows("SELECT id FROM log"), "10\\n11");
+    EXPECT_EQ(Rows("SELECT id FROM orders"), "");
+    EXPECT_EQ(Rows("SELECT balance FROM accounts WHERE id = 2"), "52");
+}
+
 }  // namespace
 }  // namespace kds::server
