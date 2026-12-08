@@ -346,3 +346,25 @@ revised (base and build read side by side in S3, `DEV-ASIS`).
   add a function argument for two callers). **Put to the record, not
   changed**: CV's ordered walk ignores a pinned form, so the two ordered
   arms differ under `INDEX (PROBE)`; FO-S2 now states the exception.
+
+### S3 and the close, 2026-12-08 - closed narrow
+
+- **The read** (`bench/v3.6.24/results-plan-aa-001-s3-v3.6.24-4-g851b5280a.md`,
+  `DEV-ASIS`, base `v3.6.24-3-g540b5a9d3` against build
+  `v3.6.24-4-g851b5280a` interleaved in one window, 5 rounds): the
+  descending read's `rows_examined` falls from the key's row count to 1 at
+  10, 100 and 1,000 rows and its `cpu_us` B/A to 0.65, 0.17 and 0.017; the
+  ascending read examined 1 row at both and its `cpu_us` B/A is 1.01,
+  0.59 and 0.14 (the collection gone); the point read's control 0.99.
+  Every reply agrees across the arms. Q6 (a) is met. This read is also the
+  milestone's close A/B (opening commit against closing commit).
+- **Narrow, because the suite is not green**: 6,143 of 6,144 at
+  `851b5280a`; `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  fails with the same figures at `540b5a9d3` (68 against 40 pages), recorded
+  in `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+- **Not offered to `dev`** at S0 to S2 (rule 2b asks a green suite), and not
+  landed: a push, a merge to `main` and a tag wait for the operator's word.
+- What the close leaves: KG-343's remainder (an index pinned in part, a
+  range, a key set, no `LIMIT`); CV's ordered walk under a pinned
+  non-`ORDERED` form (FO-S2's exception names it); no cell for a hashed
+  key's home under the class.

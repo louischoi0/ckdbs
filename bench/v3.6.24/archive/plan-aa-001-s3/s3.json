@@ -1,0 +1,1657 @@
+{
+ "meta": {
+  "bin_a": "/home/ukjin/bench-runs/plan-aa-001/a/build-release/kds_server",
+  "bin_b": "/home/ukjin/bench-runs/plan-aa-001/b/build-release/kds_server",
+  "rounds": 5,
+  "calls": 3000,
+  "sizes": [
+   10,
+   100,
+   1000
+  ],
+  "others": 200,
+  "other_rows": 20,
+  "started": "2026-12-08 09:33:18 UTC",
+  "ended": "2026-12-08 09:33:29 UTC"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "order": [
+    "A",
+    "B"
+   ],
+   "cpus": {
+    "A": 2,
+    "B": 4
+   },
+   "host": {
+    "loadavg": "5.15 6.58 5.41",
+    "cc1plus": "0"
+   },
+   "rows": {
+    "A": 13110,
+    "B": 13110
+   },
+   "cells": {
+    "asc10": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.787,
+      "total_us": 4.266333333333334,
+      "wall_us": 23.044102999847382
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.555666666666666,
+      "total_us": 4.044333333333333,
+      "wall_us": 19.10006499989928
+     }
+    },
+    "desc10": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.742666666666667,
+      "total_us": 4.080333333333333,
+      "wall_us": 19.018450999283232
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 10.0,
+      "pages": 11.0,
+      "cpu_us": 7.694,
+      "total_us": 7.06,
+      "wall_us": 22.58763699986351
+     }
+    },
+    "asc100": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 8.756333333333334,
+      "total_us": 8.11,
+      "wall_us": 23.835835666735267
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.191333333333334,
+      "total_us": 4.7683333333333335,
+      "wall_us": 20.03862066582466
+     }
+    },
+    "desc100": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.712666666666666,
+      "total_us": 5.054,
+      "wall_us": 20.336084333393956
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 100.0,
+      "pages": 101.0,
+      "cpu_us": 34.63366666666667,
+      "total_us": 34.11266666666667,
+      "wall_us": 50.793333666661056
+     }
+    },
+    "asc1000": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 49.663666666666664,
+      "total_us": 49.13066666666667,
+      "wall_us": 66.42003466671062
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 6.917666666666666,
+      "total_us": 6.285,
+      "wall_us": 21.62961800058838
+     }
+    },
+    "desc1000": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.083333333333333,
+      "total_us": 4.626,
+      "wall_us": 19.607535999966785
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1000.0,
+      "pages": 1001.0,
+      "cpu_us": 306.27633333333335,
+      "total_us": 305.75033333333334,
+      "wall_us": 330.0394966657526
+     }
+    },
+    "point": {
+     "A": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 1194",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.1693333333333333,
+      "total_us": 3.003,
+      "wall_us": 15.927596666491205
+     },
+     "B": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 1194",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 2.886,
+      "total_us": 2.179,
+      "wall_us": 16.33765799973238
+     }
+    }
+   }
+  },
+  {
+   "round": 1,
+   "order": [
+    "B",
+    "A"
+   ],
+   "cpus": {
+    "A": 4,
+    "B": 2
+   },
+   "host": {
+    "loadavg": "4.73 6.47 5.38",
+    "cc1plus": "0"
+   },
+   "rows": {
+    "B": 13110,
+    "A": 13110
+   },
+   "cells": {
+    "asc10": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.238,
+      "total_us": 4.022,
+      "wall_us": 25.051967000763398
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.474666666666667,
+      "total_us": 4.017,
+      "wall_us": 25.256466666178312
+     }
+    },
+    "desc10": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 10.0,
+      "pages": 11.0,
+      "cpu_us": 6.999333333333333,
+      "total_us": 6.363,
+      "wall_us": 27.89914666694434
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.129666666666667,
+      "total_us": 3.92,
+      "wall_us": 24.759476333808074
+     }
+    },
+    "asc100": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.01,
+      "total_us": 4.415,
+      "wall_us": 25.65155666767775
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 7.982,
+      "total_us": 7.3406666666666665,
+      "wall_us": 28.760893665700376
+     }
+    },
+    "desc100": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 100.0,
+      "pages": 101.0,
+      "cpu_us": 32.547,
+      "total_us": 32.005,
+      "wall_us": 53.59667366671298
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.066333333333334,
+      "total_us": 4.621333333333333,
+      "wall_us": 25.73276033338819
+     }
+    },
+    "asc1000": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 6.252666666666666,
+      "total_us": 5.933666666666666,
+      "wall_us": 27.245020999544067
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 48.284666666666666,
+      "total_us": 47.808,
+      "wall_us": 70.08824733444878
+     }
+    },
+    "desc1000": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1000.0,
+      "pages": 1001.0,
+      "cpu_us": 294.581,
+      "total_us": 294.0663333333333,
+      "wall_us": 318.135818666633
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.194,
+      "total_us": 4.840333333333334,
+      "wall_us": 19.882199999604683
+     }
+    },
+    "point": {
+     "B": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 4761",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.061,
+      "total_us": 2.69,
+      "wall_us": 15.644956667529186
+     },
+     "A": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 4761",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 2.89,
+      "total_us": 2.046333333333333,
+      "wall_us": 22.268306999952376
+     }
+    }
+   }
+  },
+  {
+   "round": 2,
+   "order": [
+    "A",
+    "B"
+   ],
+   "cpus": {
+    "A": 2,
+    "B": 4
+   },
+   "host": {
+    "loadavg": "4.73 6.47 5.38",
+    "cc1plus": "0"
+   },
+   "rows": {
+    "A": 13110,
+    "B": 13110
+   },
+   "cells": {
+    "asc10": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.496,
+      "total_us": 4.06,
+      "wall_us": 25.374348667052498
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.706333333333333,
+      "total_us": 4.084,
+      "wall_us": 19.321696666641703
+     }
+    },
+    "desc10": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.807666666666667,
+      "total_us": 4.129,
+      "wall_us": 19.320104334231775
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 10.0,
+      "pages": 11.0,
+      "cpu_us": 7.514666666666667,
+      "total_us": 6.965333333333334,
+      "wall_us": 22.45171400015048
+     }
+    },
+    "asc100": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 8.846,
+      "total_us": 8.237666666666666,
+      "wall_us": 23.72454666692647
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.643666666666666,
+      "total_us": 5.041666666666667,
+      "wall_us": 20.315757999924244
+     }
+    },
+    "desc100": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.735666666666667,
+      "total_us": 5.069333333333334,
+      "wall_us": 20.445165333512705
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 100.0,
+      "pages": 101.0,
+      "cpu_us": 33.83133333333333,
+      "total_us": 33.33266666666667,
+      "wall_us": 49.79258033320851
+     }
+    },
+    "asc1000": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 49.49666666666667,
+      "total_us": 48.99366666666667,
+      "wall_us": 66.28330333357249
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 6.8406666666666665,
+      "total_us": 6.269,
+      "wall_us": 21.989467000821605
+     }
+    },
+    "desc1000": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.112,
+      "total_us": 4.683,
+      "wall_us": 19.71469699977509
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1000.0,
+      "pages": 1001.0,
+      "cpu_us": 295.65133333333335,
+      "total_us": 295.1313333333333,
+      "wall_us": 319.11235166626284
+     }
+    },
+    "point": {
+     "A": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 1214",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.1203333333333334,
+      "total_us": 2.957333333333333,
+      "wall_us": 15.834949333414746
+     },
+     "B": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 1214",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.066,
+      "total_us": 2.6406666666666667,
+      "wall_us": 15.765165334111469
+     }
+    }
+   }
+  },
+  {
+   "round": 3,
+   "order": [
+    "B",
+    "A"
+   ],
+   "cpus": {
+    "A": 4,
+    "B": 2
+   },
+   "host": {
+    "loadavg": "4.73 6.47 5.38",
+    "cc1plus": "0"
+   },
+   "rows": {
+    "B": 13110,
+    "A": 13110
+   },
+   "cells": {
+    "asc10": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.294666666666667,
+      "total_us": 4.033,
+      "wall_us": 25.28489766700659
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.431666666666667,
+      "total_us": 4.009,
+      "wall_us": 24.956435333782185
+     }
+    },
+    "desc10": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 10.0,
+      "pages": 11.0,
+      "cpu_us": 7.007666666666666,
+      "total_us": 6.4206666666666665,
+      "wall_us": 27.55814866638199
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.135,
+      "total_us": 3.9443333333333332,
+      "wall_us": 24.954174332378898
+     }
+    },
+    "asc100": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.033666666666667,
+      "total_us": 4.514666666666667,
+      "wall_us": 25.60579100099858
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 7.949333333333334,
+      "total_us": 7.256333333333333,
+      "wall_us": 28.579855332888354
+     }
+    },
+    "desc100": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 100.0,
+      "pages": 101.0,
+      "cpu_us": 33.462,
+      "total_us": 32.913333333333334,
+      "wall_us": 54.27790433289677
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.558666666666666,
+      "total_us": 4.913333333333333,
+      "wall_us": 21.87459533282284
+     }
+    },
+    "asc1000": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 7.119666666666666,
+      "total_us": 6.634,
+      "wall_us": 22.444396333109278
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 49.11333333333334,
+      "total_us": 48.55166666666667,
+      "wall_us": 65.85813766650972
+     }
+    },
+    "desc1000": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1000.0,
+      "pages": 1001.0,
+      "cpu_us": 304.689,
+      "total_us": 304.16766666666666,
+      "wall_us": 323.30045433263876
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.480333333333333,
+      "total_us": 4.017,
+      "wall_us": 19.35878666699864
+     }
+    },
+    "point": {
+     "B": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 3738",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.084,
+      "total_us": 2.8423333333333334,
+      "wall_us": 15.830233666444354
+     },
+     "A": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 3738",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.105,
+      "total_us": 2.9393333333333334,
+      "wall_us": 15.742209667223507
+     }
+    }
+   }
+  },
+  {
+   "round": 4,
+   "order": [
+    "A",
+    "B"
+   ],
+   "cpus": {
+    "A": 2,
+    "B": 4
+   },
+   "host": {
+    "loadavg": "4.43 6.38 5.36",
+    "cc1plus": "0"
+   },
+   "rows": {
+    "A": 13110,
+    "B": 13110
+   },
+   "cells": {
+    "asc10": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.890666666666666,
+      "total_us": 4.2236666666666665,
+      "wall_us": 20.7008666669329
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.873,
+      "total_us": 4.297,
+      "wall_us": 19.84034799897927
+     }
+    },
+    "desc10": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 4.7043333333333335,
+      "total_us": 4.044666666666667,
+      "wall_us": 19.124241665849695
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc10 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 10.0,
+      "pages": 11.0,
+      "cpu_us": 7.253333333333333,
+      "total_us": 6.711,
+      "wall_us": 22.118019332992844
+     }
+    },
+    "asc100": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 8.957333333333333,
+      "total_us": 8.399,
+      "wall_us": 23.997494667128194
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 6.153,
+      "total_us": 5.7443333333333335,
+      "wall_us": 21.297070665847663
+     }
+    },
+    "desc100": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.582,
+      "total_us": 5.027666666666667,
+      "wall_us": 20.17411700095787
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc100 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 100.0,
+      "pages": 101.0,
+      "cpu_us": 33.684666666666665,
+      "total_us": 33.171,
+      "wall_us": 49.781326333080266
+     }
+    },
+    "asc1000": {
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 48.861666666666665,
+      "total_us": 48.338,
+      "wall_us": 65.52148699969014
+     },
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 8.478333333333333,
+      "total_us": 7.846333333333333,
+      "wall_us": 23.362313332957758
+     }
+    },
+    "desc1000": {
+     "B": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 2.0,
+      "cpu_us": 5.234333333333334,
+      "total_us": 4.9223333333333334,
+      "wall_us": 19.99211833390291
+     },
+     "A": {
+      "shape": "SELECT id, pad FROM oc1000 WHERE cust = 1 ORDER BY id DESC LIMIT 1",
+      "calls": 3000,
+      "rows_examined": 1000.0,
+      "pages": 1001.0,
+      "cpu_us": 295.2146666666667,
+      "total_us": 294.6886666666667,
+      "wall_us": 317.37511266571045
+     }
+    },
+    "point": {
+     "A": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 161",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.1133333333333333,
+      "total_us": 2.9623333333333335,
+      "wall_us": 15.771315000165487
+     },
+     "B": {
+      "shape": "SELECT pad FROM oc1000 WHERE id = 161",
+      "calls": 3000,
+      "rows_examined": 1.0,
+      "pages": 1.0,
+      "cpu_us": 3.082666666666667,
+      "total_us": 2.7626666666666666,
+      "wall_us": 15.961813999941418
+     }
+    }
+   }
+  }
+ ],
+ "replies": {
+  "asc10": {
+   "A": [
+    [
+     "873",
+     "6104"
+    ]
+   ],
+   "B": [
+    [
+     "873",
+     "6104"
+    ]
+   ]
+  },
+  "desc10": {
+   "B": [
+    [
+     "3760",
+     "26313"
+    ]
+   ],
+   "A": [
+    [
+     "3760",
+     "26313"
+    ]
+   ]
+  },
+  "asc100": {
+   "A": [
+    [
+     "10",
+     "63"
+    ]
+   ],
+   "B": [
+    [
+     "10",
+     "63"
+    ]
+   ]
+  },
+  "desc100": {
+   "B": [
+    [
+     "4091",
+     "28630"
+    ]
+   ],
+   "A": [
+    [
+     "4091",
+     "28630"
+    ]
+   ]
+  },
+  "asc1000": {
+   "A": [
+    [
+     "4",
+     "21"
+    ]
+   ],
+   "B": [
+    [
+     "4",
+     "21"
+    ]
+   ]
+  },
+  "desc1000": {
+   "B": [
+    [
+     "4999",
+     "34986"
+    ]
+   ],
+   "A": [
+    [
+     "4999",
+     "34986"
+    ]
+   ]
+  },
+  "point": {
+   "A": [
+    [
+     "8351"
+    ]
+   ],
+   "B": [
+    [
+     "8351"
+    ]
+   ]
+  }
+ },
+ "waits": {
+  "A": {
+   "ash": [
+    [
+     "RUNNABLE / cpu.on_cpu / CPU",
+     3
+    ]
+   ],
+   "wait_stats": [
+    [
+     "0",
+     "cpu.on_cpu",
+     "CPU",
+     "0",
+     "1235533",
+     "0"
+    ],
+    [
+     "0",
+     "commit.wal_flush",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "commit.ceiling_wait",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.page_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.var_heap_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.scan_ring_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.writeback",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.checkpoint",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.wal_write",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.wal_roll",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "xcore.step_response",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "xcore.credit",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sched.run_queue",
+     "Scheduler",
+     "21057",
+     "3038",
+     "1133"
+    ],
+    [
+     "0",
+     "res.eviction_retry",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "res.txn_slot",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "net.send_backpressure",
+     "Network",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.lock_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.horizon_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.lock_conflict",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.assertion_reservation",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "idle.client",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "idle.background",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "cpu.on_cpu",
+     "CPU",
+     "0",
+     "1235533",
+     "0"
+    ],
+    [
+     "NULL",
+     "commit.wal_flush",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "commit.ceiling_wait",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.page_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.var_heap_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.scan_ring_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.writeback",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.checkpoint",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.wal_write",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.wal_roll",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "xcore.step_response",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "xcore.credit",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sched.run_queue",
+     "Scheduler",
+     "21057",
+     "3038",
+     "1133"
+    ],
+    [
+     "NULL",
+     "res.eviction_retry",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "res.txn_slot",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "net.send_backpressure",
+     "Network",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.lock_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.horizon_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.lock_conflict",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.assertion_reservation",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "idle.client",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "idle.background",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ]
+   ]
+  },
+  "B": {
+   "ash": [
+    [
+     "RUNNABLE / cpu.on_cpu / CPU",
+     2
+    ]
+   ],
+   "wait_stats": [
+    [
+     "0",
+     "cpu.on_cpu",
+     "CPU",
+     "0",
+     "142844",
+     "0"
+    ],
+    [
+     "0",
+     "commit.wal_flush",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "commit.ceiling_wait",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.page_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.var_heap_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "io.scan_ring_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.writeback",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.checkpoint",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.wal_write",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sysio.wal_roll",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "xcore.step_response",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "xcore.credit",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "sched.run_queue",
+     "Scheduler",
+     "21057",
+     "2814",
+     "1144"
+    ],
+    [
+     "0",
+     "res.eviction_retry",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "res.txn_slot",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "net.send_backpressure",
+     "Network",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.lock_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.horizon_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.lock_conflict",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "app.assertion_reservation",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "idle.client",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "0",
+     "idle.background",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "cpu.on_cpu",
+     "CPU",
+     "0",
+     "142844",
+     "0"
+    ],
+    [
+     "NULL",
+     "commit.wal_flush",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "commit.ceiling_wait",
+     "Commit",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.page_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.var_heap_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "io.scan_ring_read",
+     "User I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.writeback",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.checkpoint",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.wal_write",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sysio.wal_roll",
+     "System I/O",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "xcore.step_response",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "xcore.credit",
+     "CrossCore",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "sched.run_queue",
+     "Scheduler",
+     "21057",
+     "2814",
+     "1144"
+    ],
+    [
+     "NULL",
+     "res.eviction_retry",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "res.txn_slot",
+     "Resource",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "net.send_backpressure",
+     "Network",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.lock_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.horizon_wait",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.lock_conflict",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "app.assertion_reservation",
+     "Application",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "idle.client",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ],
+    [
+     "NULL",
+     "idle.background",
+     "Idle",
+     "0",
+     "0",
+     "0"
+    ]
+   ]
+  }
+ },
+ "replies_agree": {
+  "asc10": true,
+  "desc10": true,
+  "asc100": true,
+  "desc100": true,
+  "asc1000": true,
+  "desc1000": true,
+  "point": true
+ }
+}
