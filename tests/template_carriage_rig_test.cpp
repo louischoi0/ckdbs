@@ -239,5 +239,89 @@ TEST_F(TemplateCarriageRigTest, TwoCallsOfOneWindowDeliverEachOfItsRowsOnce) {
     EXPECT_EQ(Rows("SELECT balance FROM accounts WHERE id = 2"), "52");
 }
 
+// TMPL-AA-001-S5: the whole Delivery as one template over the archive's
+// schema (keys as its driver builds them: `d_key = w*100 + d`, `o_key =
+// d_key*10^7 + o`, `ol_key = o_key*100 + n`), ten districts of five
+// statements each. Two calls on two cores deliver each district's oldest
+// new order once between them; a third finds every district empty and
+// skips what it would have written.
+TEST_F(TemplateCarriageRigTest, TheWholeDeliveryDeliversEachOrderOnceOnTwoCores) {
+    Ok("CREATE TABLE oc_new_order (no_key int64 PRIMARY KEY, no_d_key int64, no_o_id int64) "
+       "BTREE");
+    Ok("CREATE TABLE oc_orders (o_key int64 PRIMARY KEY, o_c_key int64, o_carrier_id int64) "
+       "BTREE");
+    Ok("CREATE TABLE oc_order_line (ol_key int64 PRIMARY KEY, ol_amount int64, "
+       "ol_delivery_d int64) BTREE");
+    Ok("CREATE TABLE oc_customer (c_key int64 PRIMARY KEY, c_balance int64, "
+       "c_delivery_cnt int64) BTREE");
+    constexpr std::int64_t kW = 1;
+    std::int64_t amounts = 0;
+    for (std::int64_t d = 1; d <= 10; ++d) {
+        const std::int64_t dk = kW * 100 + d;
+        for (std::int64_t o = 1; o <= 2; ++o) {
+            const std::int64_t ok = dk * 10'000'000 + o;
+            const std::int64_t c = dk * 10 + o;
+            Ok("INSERT INTO oc_new_order VALUES (" + std::to_string(ok) + ", " +
+               std::to_string(dk) + ", " + std::to_string(o) + ")");
+            Ok("INSERT INTO oc_orders VALUES (" + std::to_string(ok) + ", " + std::to_string(c) +
+               ", 0)");
+            Ok("INSERT INTO oc_customer VALUES (" + std::to_string(c) + ", 0, 0)");
+            for (std::int64_t n = 1; n <= 3; ++n) {
+                Ok("INSERT INTO oc_order_line VALUES (" + std::to_string(ok * 100 + n) + ", " +
+                   std::to_string(d * n) + ", 0)");
+                amounts += d * n;
+            }
+        }
+    }
+    std::string body = "CREATE TEMPLATE delivery (w int64, car int64) AS ";
+    std::string rows_one;
+    std::string rows_none;
+    for (int d = 1; d <= 10; ++d) {
+        const std::string n = std::to_string(d);
+        const std::string lo = "$w * 1000000000 + " + n + "0000000";
+        body += "SELECT no_key INTO $ok" + n + " OPTIONAL FROM oc_new_order WHERE no_key >= " +
+                lo + " AND no_key <= " + lo + " + 9999999 ORDER BY no_key LIMIT 1 FOR UPDATE; " +
+                "DELETE FROM oc_new_order WHERE no_key = $ok" + n + "; " +
+                "UPDATE oc_orders SET o_carrier_id = $car WHERE o_key = $ok" + n +
+                " RETURNING o_c_key INTO $c" + n + "; " +
+                "UPDATE oc_order_line SET ol_delivery_d = 3000000 WHERE ol_key >= $ok" + n +
+                " * 100 AND ol_key <= $ok" + n + " * 100 + 99 RETURNING SUM(ol_amount) INTO $amt" +
+                n + "; " +
+                "UPDATE oc_customer SET c_balance = c_balance + $amt" + n +
+                ", c_delivery_cnt = c_delivery_cnt + 1 WHERE c_key = $c" + n + "; ";
+        rows_one += std::string(d == 1 ? "" : ",") + "1,1,1,3,1";
+        rows_none += std::string(d == 1 ? "" : ",") + "0,0,0,0,0";
+    }
+    Ok(body + "END");
+
+    Running first;
+    Running second;
+    Submit(0, "CALL delivery(1, 7)", caller_, first);
+    Submit(1, "CALL delivery(1, 8)", writer_, second);
+    const auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (!(first.done && second.done) && std::chrono::steady_clock::now() < deadline) Turn(1);
+    ASSERT_TRUE(first.done && second.done);
+    const std::string delivered = "CALLED delivery statements=50 rows=" + rows_one;
+    EXPECT_EQ(first.out.response, delivered);
+    EXPECT_EQ(second.out.response, delivered);
+
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM oc_new_order"), "0");
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM oc_orders WHERE o_carrier_id = 0"), "0");
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM oc_order_line WHERE ol_delivery_d = 3000000"), "60");
+    // Each customer one delivery: no order delivered twice, none missed.
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM oc_customer WHERE c_delivery_cnt = 1"), "20");
+    EXPECT_EQ(Rows("SELECT SUM(c_balance) FROM oc_customer"), std::to_string(amounts));
+    // Each district's first order went to one carrier, its second to the other.
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM oc_orders WHERE o_carrier_id = 7"), "10");
+
+    Running third;
+    Submit(0, "CALL delivery(1, 9)", caller_, third);
+    const auto again = std::chrono::steady_clock::now() + 10s;
+    while (!third.done && std::chrono::steady_clock::now() < again) Turn(1);
+    ASSERT_TRUE(third.done);
+    EXPECT_EQ(third.out.response, "CALLED delivery statements=50 rows=" + rows_none +
+                                      " skipped=40");
+}
+
 }  // namespace
 }  // namespace kds::server

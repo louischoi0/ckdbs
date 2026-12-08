@@ -927,6 +927,25 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   a decimal, a string, a date or a timestamp. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
+- **The first row of a key range** is carried by `SELECT ... INTO $a FROM
+  <btree> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
+  second call that meets the same row waits for the first to finish, then
+  takes the next.
+- **`INTO $a, ... OPTIONAL`** (a locking read or an `UPDATE`) binds nothing
+  where no row is found instead of refusing the call: each later statement
+  that reads one of those names is skipped, counted `0`, and the reply ends
+  ` skipped=<k>`. A `CHECK` or a body's last `SELECT` that reads such a name
+  is refused at `CREATE TEMPLATE`.
+- **`UPDATE ... RETURNING SUM(<column>) INTO $x`** carries the sum of an
+  integer column over every row the `UPDATE` wrote, as an `int64`; no row
+  written is no row (refused, or unbound under `OPTIONAL`), and an overflow
+  is `ERR OUT_OF_RANGE`.
+- **A key may be computed** in a `WHERE`'s compared value from integers,
+  parameters and carried names with `+ - * / %` and parentheses:
+  `WHERE id = $w * 100 + $d`, `ol_key BETWEEN $o * 100 AND $o * 100 + 99`.
+  It is folded once at the call; overflow is `ERR OUT_OF_RANGE` and a zero
+  divisor `ERR INVALID_ARGUMENT`, each at its operator's byte. A value that
+  begins with `(` is read as a subquery: write `0 + (...)`.
 - **`CHECK (<predicate>)`** is a predicate over the parameters and the
   carried names - no column, no subquery - written as a `SET` value is and
   typed at `CREATE TEMPLATE`. Where it is false or unknown the call is

@@ -195,3 +195,47 @@ open in `docs/inflight/bugs/` and red at every run since `f1ccec2d3`, so
 the close is narrow on it. Overhead not measured; measured at the
 milestone's close.
 
+### S2, S3 and S4 - the unbound name, the computed key, the carried sum, 2026-12-09
+
+On `tmpl-aa-001-delivery-as-one-call` over `947cddab6`, one commit for
+the three (their code shares the call loop and the carriage cells).
+**S2**: `INTO ... OPTIONAL` on a locking read or an `UPDATE` binds
+nothing on no row; each later statement reading an unbound name is
+skipped, counted 0, and the reply ends ` skipped=<k>`; registration
+refuses a `CHECK` and an answering last `SELECT` over such a name, and
+`OPTIONAL` on an `INSERT` (R2: the skipped set is the text's).
+**S3**: a compared value of a `WHERE` (and of a `CREATE CABIN` predicate)
+is integer arithmetic over literals, holes and names, folded once - at
+the parse, or at a kept parse's bind - checked `int64`, the literal at its
+operator's byte (`parser-v2.md` I10a); registration defers a fold refusal
+to the call. **S4**: `UPDATE ... RETURNING SUM(<integer column>) INTO
+$x`, the `int64` sum of the call's own versions (R1), no GB-R2 proof;
+zero rows is no row. Cells: `TemplateCarriageTest` (`AnOptional*`,
+`OptionalIs*`, `AWhereKey*`, `AnUpdatesSum*`), `ParserTest.
+AComparedValuesIntegerArithmeticIsFoldedAtTheParse`, `KeptParseTest`
+(the arithmetic statements in the EA-R1 set, `AValuesArithmetic*`). The
+R1 and R2 rig cells are S5's whole Delivery on two cores, which reads
+both. Review (critics-developer): fixed by the reviewer - a fold refusal
+raised at a KWP bind (the text path answers it; `kwp_session.cpp`
+`BindKept`), and a carried column named `sum` read as the aggregate;
+applied - the hole count in place of a tree scan, the unread
+`bare_numeric` flag, the nesting cap at 32 as the spec says; written to
+the docs - the `CREATE CABIN` predicate (N2) and, in KG-491, the
+registration's deferral of every fold refusal (N1) and a decimal
+parameter's text path (N3). Not taken: folding inside `HoleWalk` (about
+90 lines fewer) - behaviour-preserving, left for a follow-up so the
+close's suite reads the code the review read. Overhead not measured;
+measured at the milestone's close.
+
+### S5 - the whole Delivery as one call, 2026-12-09
+
+`TemplateCarriageRigTest.TheWholeDeliveryDeliversEachOrderOnceOnTwoCores`:
+the archive's schema and keys, ten districts of five statements and three
+names; two calls on two cores deliver each of the twenty orders once
+(each customer one delivery, the lines' sums landed whole), and a third
+call skips all forty writes (` skipped=40`); 20 of 20 repeats. H2 holds
+there and in S1's rig cell. The archive's template is handed over in
+`tmpl-aa-001-archive-handover.md` (R6); H3 and H4 wait on its commit
+(`raft-marks-2026-12-09.md` §2). Docs: `template.md` §4a and §7, KG-491,
+the manual, `CLAUDE.md`'s row.
+

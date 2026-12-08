@@ -4669,6 +4669,10 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
 // it before the next, which is all this sink is for.
 class CarrySink final : public ResultSink {
 public:
+    // A carried `SUM` (TMPL-AA-001-S4): each row's one value added to the
+    // sum, checked `int64`.
+    explicit CarrySink(bool summing = false) noexcept : summing_(summing) {}
+
     Status Describe(std::vector<wire::FieldDescription> fields) override {
         fields_ = std::move(fields);
         return Status::OK();
@@ -4688,9 +4692,19 @@ public:
         return Status::OK();
     }
     Status Emit(std::string_view) override {
+        if (summing_) {
+            if (pending_.size() != 1 || pending_[0].type != parser::ValueType::kInt) {
+                return Status::Corruption("a carried sum read a row that is not one integer "
+                                          "(byte 0)");
+            }
+            if (__builtin_add_overflow(sum_, pending_[0].int_val, &sum_)) {
+                return Status::OutOfRange("the carried SUM overflows int64 (byte 0)");
+            }
+        }
         if (++rows_ == 1) row_ = std::move(pending_);
         return Status::OK();
     }
+    std::int64_t sum() const noexcept { return sum_; }
 
     std::uint64_t rows() const noexcept { return rows_; }
     const std::vector<wire::FieldDescription>& fields() const noexcept { return fields_; }
@@ -4701,6 +4715,8 @@ private:
     std::vector<parser::AstValue> pending_;
     std::vector<parser::AstValue> row_;
     std::uint64_t rows_ = 0;
+    bool summing_ = false;
+    std::int64_t sum_ = 0;
 };
 
 // What `statement` carried, bound to its names (GB-S2). **No row is a
@@ -4709,10 +4725,24 @@ private:
 // (GB-R2), and a unique index dropped since would leave it naming several.
 Status BindCarried(Session::TemplateCallRun& run, const exec::TemplateStatement& statement,
                    CarrySink& sink) {
+    // `INTO ... OPTIONAL` (TMPL-AA-001-S2): no row leaves the names unbound,
+    // and every statement after that reads one is skipped.
+    if (sink.rows() == 0 && statement.into_optional) return Status::OK();
     if (sink.rows() == 0) {
         return Status::NotFound("the statement found no row, and the names it binds ($" +
                                 run.def().carried[statement.into.front()].name +
                                 ") have no value (byte 0)");
+    }
+    if (statement.into_sum) {
+        Session::TemplateCallRun::Carried& carried = run.carried[statement.into.front()];
+        carried.bound = true;
+        carried.cell = parser::AstValue{};
+        carried.cell.type = parser::ValueType::kInt;
+        carried.cell.int_val = sink.sum();
+        carried.cell.raw_int_text = std::to_string(sink.sum());
+        carried.type_val = catalog::kTypeValInt64;
+        carried.type_mod = 0;
+        return Status::OK();
     }
     if (sink.rows() > 1) {
         return Status::Unsupported("a carrying statement names one row and this one answered " +
@@ -4738,6 +4768,20 @@ Status BindCarried(Session::TemplateCallRun& run, const exec::TemplateStatement&
         carried.type_mod = sink.fields()[i].type_mod;
     }
     return Status::OK();
+}
+
+// Whether `statement` reads a carried name an `OPTIONAL` statement before it
+// left unbound (TMPL-AA-001-S2): such a statement is skipped. Registration
+// refuses a `CHECK` and a body's answering `SELECT` that could be.
+bool ReadsUnboundName(const Session::TemplateCallRun& run,
+                      const exec::TemplateStatement& statement) {
+    const std::size_t parameters = run.def().parameters.size();
+    for (const exec::TemplateStatement::Hole& hole : statement.holes) {
+        if (hole.parameter >= parameters && !run.carried[hole.parameter - parameters].bound) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // A `CHECK` of a call in flight: the names it reads as cells - a
@@ -4950,6 +4994,15 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         const exec::TemplateStatement& statement = run->def().statements[run->next];
         const std::string& text = run->bound[run->next];
         const bool select = statement.kind == exec::TemplateStatementKind::kSelect;
+        // **A statement over a name left unbound is skipped** (TMPL-AA-001-S2):
+        // an `OPTIONAL` statement before it found no row. It runs nothing and
+        // counts 0; the call goes on.
+        if (statement.reads_carried && ReadsUnboundName(*run, statement)) {
+            run->rows.push_back(0);
+            ++run->skipped;
+            ++run->next;
+            continue;
+        }
         // **The guard** (GB-S2, GB-R3): a predicate over the call's own
         // values. It reads no row, takes no lock and cannot wait, so it
         // either holds and the call goes on, or refuses the call here.
@@ -4972,7 +5025,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         // **A carrying statement's row is the call's, not the client's**
         // (GB-S2): its emit lands in `carry` for this dispatch, and whatever
         // took the session's rows is back at every return.
-        CarrySink carry;
+        CarrySink carry(statement.into_sum);
         struct CarryFor {
             Session& session;
             ResultSink* before;
@@ -5045,7 +5098,9 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
     }
     committed.response = (rows_reply.empty() ? std::string() : rows_reply + "\\n") + "CALLED " +
                          done->def().name + " statements=" + std::to_string(done->rows.size()) +
-                         " rows=" + counts;
+                         " rows=" + counts +
+                         (done->skipped == 0 ? std::string()
+                                             : " skipped=" + std::to_string(done->skipped));
     committed.rows_affected = affected;
     committed.rows_returned = rows_returned;
     // A body ending in a `SELECT` answers rows besides its tag, as a
@@ -20648,6 +20703,7 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     }
 
     parser::Parser parser(bound);
+    parser.DeferArithmeticRefusals();
     auto parsed = parser.Parse();
 
     if (statement.kind == exec::TemplateStatementKind::kSelect) {
@@ -20988,12 +21044,26 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         }
     }
     if (carries) {
-        if (Status s = NamesOneRow(ta, predicates.value(), at_returning,
-                                   note != nullptr ? &note->proof_index : nullptr);
-            !s.ok()) {
-            return s;
+        // A sum is over the rows the write names, however many (S4); one
+        // value, every name of the call is one row's (GB-R2).
+        if (!statement.into_sum) {
+            if (Status s = NamesOneRow(ta, predicates.value(), at_returning,
+                                       note != nullptr ? &note->proof_index : nullptr);
+                !s.ok()) {
+                return s;
+            }
         }
         if (Status s = bind_returning(); !s.ok()) return s;
+        if (statement.into_sum) {
+            // **An integer column, carried as `int64`** whatever its width.
+            const std::uint32_t summed = carried_types.back().type_val;
+            if (summed != catalog::kTypeValInt8 && summed != catalog::kTypeValInt16 &&
+                summed != catalog::kTypeValInt32 && summed != catalog::kTypeValInt64) {
+                return Status::NotImplemented(
+                    "a carried SUM is of an integer column (int8 to int64)" + at_returning);
+            }
+            carried_types.back() = CarriedSetType(catalog::kTypeValInt64, 0);
+        }
     }
     // ---- The statement's plan (GB-S3) ---------------------------------------
     const std::optional<parser::PlanClause>& plan =

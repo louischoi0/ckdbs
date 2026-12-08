@@ -355,6 +355,20 @@ byte:
   at registration where it does not - and at a call it takes no `NULL`,
   `TRUE` or `FALSE` argument (§6: those send a statement to its text, and
   it has none to go to): `NotImplemented`, the call rolled back.
+- **An `UPDATE`'s sum** (TMPL-AA-001-S4): `RETURNING SUM(<column>) INTO
+  $x`, the whole list, binds `$x` to the sum of an integer column (`int8`
+  to `int64`, else `NotImplemented`) over the rows the statement wrote -
+  their own versions, read back as any `RETURNING` reads them (R1). It is
+  the one carrying statement that names any number of rows, so no GB-R2
+  proof is asked; the name is `int64` at registration and at the call, an
+  overflow `OutOfRange`. No row written is §4a's no row (GB-Q6): `NotFound`,
+  or unbound under `OPTIONAL`. Any other aggregate, an expression in it, or
+  `SUM` in a client's `RETURNING` is refused.
+- **A compared value may be computed** from the call's integers
+  (TMPL-AA-001-S3, `parser-v2.md` I10a): folded once at the call, a
+  carried name's at its statement's bind. Registration's placeholders fold
+  to anything, so a fold they overflow or divide by zero is left to the
+  call (KG-491).
 - **Not carried, refused by name**: a `DELETE ... RETURNING ... INTO`,
   carriage through a view, an `INSERT ... ON CONFLICT`, an `INSERT ...
   SELECT` and a write holding a subquery (`NotImplemented`, but the view and
@@ -363,7 +377,17 @@ byte:
 **At the call** a carrying statement runs as the statement it is, its row
 taken by the call instead of sent. **No row refuses the call** (GB-Q6):
 `NotFound`, "the statement found no row", rolled back - a name is never
-`NULL` for want of a row. More than one row - a unique index dropped since
+`NULL` for want of a row. **Unless the statement is written `INTO $a, ...
+OPTIONAL`** (TMPL-AA-001-S2): no row then leaves its names unbound and the
+call goes on; **each later statement that reads an unbound name is
+skipped** - it runs nothing, its count in the reply is 0, and the reply
+ends ` skipped=<k>` - while a statement that reads none runs as written.
+`OPTIONAL` is taken by a locking read and an `UPDATE ... RETURNING`, never
+an `INSERT`'s (`InvalidArgument`), which always writes its row. Refused
+`NotImplemented` at registration: a `CHECK` that reads a name an
+`OPTIONAL` may leave unbound - a skipped guard would let the writes after
+it run unguarded - and a body's answering last `SELECT` that reads one.
+More than one row - a unique index dropped since
 the registration - is refused `Unsupported`, rolled back. A call that
 waits, pauses or is run again (§4) goes on with the values it has carried:
 they are kept beside its arguments (`Session::TemplateCallRun`) and each
@@ -555,7 +579,8 @@ whether the table holds a template's definition as the instance stands.
 - A derived plan is the search's answer at one moment: nothing derives it
   again when the statistics, the indexes or `join_order` change. `ALTER
   TEMPLATE ... REPLAN` is the only mover.
-- No control flow. Carriage and the guard are §4a's, with what they do not
+- No control flow but `OPTIONAL`'s skip (§4a), which follows the names a
+  statement reads and nothing else. Carriage and the guard are §4a's, with what they do not
   take named there: a nullable or `bool` carried column, a carried
   expression, a carrying `DELETE`, carriage through a view or beside `ON
   CONFLICT`, a `CHECK` that reads a row.

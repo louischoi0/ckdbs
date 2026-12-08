@@ -378,7 +378,6 @@ TEST(ParserTest, AnExpressionInADmlWhereIsNotImplementedAtItsByte) {
         {"DELETE FROM t WHERE n + 1 = 3", "+ 1"},
         {"UPDATE t SET n = 10 WHERE 1 = 0", "0"},
         {"DELETE FROM t WHERE 1 = 0;", "0;"},
-        {"UPDATE t SET n = 10 WHERE n = 1 + 1 RETURNING id", "+ 1"},
         {"UPDATE t SET n = 10 FROM u WHERE t.n + 1 = u.m", "+ 1"},
         {"DELETE FROM t WHERE id IN (SELECT id FROM t WHERE n * 2 = 4)", "* 2"},
         // A subquery's aggregate is its own, not the WHERE's.
@@ -391,6 +390,73 @@ TEST(ParserTest, AnExpressionInADmlWhereIsNotImplementedAtItsByte) {
         EXPECT_NE(stmt.status().message().find("byte " + std::to_string(c.sql.rfind(c.at))),
                   std::string::npos)
             << c.sql << " -> " << stmt.status().message();
+    }
+}
+
+// TMPL-AA-001-S3: a compared value written as integer arithmetic over
+// literals is folded at the parse into one integer literal, at its root
+// operator's byte, in a SELECT's, an UPDATE's and a DELETE's WHERE alike.
+const std::vector<Condition>& WhereOf(const Statement& stmt) {
+    static const std::vector<Condition> none;
+    if (const auto* s = std::get_if<SelectStmt>(&stmt)) return s->where;
+    if (const auto* u = std::get_if<UpdateStmt>(&stmt)) return u->where;
+    if (const auto* d = std::get_if<DeleteStmt>(&stmt)) return d->where;
+    return none;
+}
+
+TEST(ParserTest, AComparedValuesIntegerArithmeticIsFoldedAtTheParse) {
+    struct Case {
+        std::string sql;
+        std::int64_t low;
+        std::int64_t high;  // a BETWEEN's, else unread
+        std::string_view at;
+    };
+    const Case cases[] = {
+        {"UPDATE t SET n = 10 WHERE n = 1 + 1 RETURNING id", 2, 0, "+ 1"},
+        {"DELETE FROM t WHERE id = 7 * 1000000000 + 10000000", 7010000000, 0, "+ 1"},
+        {"SELECT * FROM t WHERE id = 2 * (3 + 4) - 1", 13, 0, "- 1"},
+        {"SELECT * FROM t WHERE id = 500 -1", 499, 0, "-1"},
+        {"SELECT * FROM t WHERE id = -7 / 2", -3, 0, "/ 2"},
+        {"SELECT * FROM t WHERE id = -7 % 2", -1, 0, "% 2"},
+        {"SELECT * FROM t WHERE id = 3 * - 2", -6, 0, "* -"},
+        {"UPDATE t SET n = 1 WHERE id BETWEEN 3 * 100 AND 3 * 100 + 99", 300, 399, "* 100"},
+    };
+    for (const Case& c : cases) {
+        auto stmt = Parse(c.sql);
+        ASSERT_TRUE(stmt.ok()) << c.sql << " -> " << stmt.status().message();
+        const std::vector<Condition>& where = WhereOf(stmt.value());
+        ASSERT_EQ(where.size(), 1u) << c.sql;
+        EXPECT_EQ(where[0].val_expr, nullptr);
+        EXPECT_EQ(where[0].val.type, ValueType::kInt) << c.sql;
+        EXPECT_EQ(where[0].val.int_val, c.low) << c.sql;
+        EXPECT_EQ(where[0].val.raw_int_text, std::to_string(c.low)) << c.sql;
+        EXPECT_EQ(where[0].val.byte_offset, c.sql.find(c.at)) << c.sql;
+        if (where[0].kind == PredicateKind::kBetween) {
+            EXPECT_EQ(where[0].val_high.int_val, c.high) << c.sql;
+        }
+    }
+    struct Refusal {
+        std::string sql;
+        StatusCode code;
+        std::string_view at;
+    };
+    const Refusal refusals[] = {
+        {"SELECT * FROM t WHERE id = 1 / 0", StatusCode::kInvalidArgument, "/ 0"},
+        {"SELECT * FROM t WHERE id = 1 % 0", StatusCode::kInvalidArgument, "% 0"},
+        // A fold's refusal is its own in a DML WHERE too, never the decline's.
+        {"UPDATE t SET n = 1 WHERE id = 4 / 0", StatusCode::kInvalidArgument, "/ 0"},
+        {"DELETE FROM t WHERE id = 9223372036854775807 + 1", StatusCode::kOutOfRange, "+ 1"},
+        {"UPDATE t SET n = 1 WHERE id = 'a' + 1", StatusCode::kNotImplemented, "'a'"},
+        {"UPDATE t SET n = 1 WHERE id = 1.5 * 2", StatusCode::kNotImplemented, "1.5"},
+        {"UPDATE t SET n = 1 WHERE id = NULL + 1", StatusCode::kNotImplemented, "NULL"},
+    };
+    for (const Refusal& r : refusals) {
+        auto stmt = Parse(r.sql);
+        ASSERT_FALSE(stmt.ok()) << r.sql;
+        EXPECT_EQ(stmt.status().code(), r.code) << r.sql << " -> " << stmt.status().message();
+        EXPECT_NE(stmt.status().message().find("byte " + std::to_string(r.sql.find(r.at))),
+                  std::string::npos)
+            << r.sql << " -> " << stmt.status().message();
     }
 }
 

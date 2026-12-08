@@ -122,6 +122,9 @@ private:
     bool Fill(Statement& stmt, const std::vector<HoleValue>* values) const;
 
     Statement statement_;
+    // Whether a compared value of it is arithmetic over a hole, which `Bind`
+    // folds (TMPL-AA-001-S3); no other bind copies the statement.
+    bool value_arithmetic_ = false;
     std::uint32_t holes_ = 0;
     std::vector<std::uint32_t> hole_offsets_;
     Fingerprint fingerprint_;
@@ -156,6 +159,9 @@ struct BoundStatement {
 
     std::shared_ptr<const KeptParse> kept;
     std::vector<HoleValue> values;
+    // The AST with its holes filled and a compared value's arithmetic folded
+    // (TMPL-AA-001-S3), where the parse holds any; `Materialize` copies it.
+    std::optional<Statement> folded;
 };
 
 // `kept` bound with one value per hole, in marker order; `text` is what the

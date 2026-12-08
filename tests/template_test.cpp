@@ -1544,6 +1544,146 @@ TEST_F(TemplateCarriageTest, AWindowsFirstRowIsClaimedAndCarried) {
     EXPECT_FALSE(s.in_explicit_txn());
 }
 
+// TMPL-AA-001-S2: `INTO ... OPTIONAL` leaves its names unbound on no row,
+// and each statement after it that reads one is skipped - counted 0 and in
+// `skipped=` - while one that reads none runs.
+TEST_F(TemplateCarriageTest, AnOptionalMissSkipsWhatReadsItsNamesAndRunsTheRest) {
+    Ok("CREATE TABLE q (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE tally (id int64 PRIMARY KEY, n int64) BTREE");
+    Ok("INSERT INTO q VALUES (10, 1), (30, 4)");
+    Ok("INSERT INTO tally VALUES (1, 0)");
+    Ok("CREATE TEMPLATE take_or_skip (lo int64, hi int64) AS "
+       "SELECT id, v INTO $k, $v OPTIONAL FROM q WHERE id >= $lo AND id <= $hi ORDER BY id "
+       "LIMIT 1 FOR UPDATE; "
+       "DELETE FROM q WHERE id = $k; "
+       "UPDATE tally SET n = n + 1 WHERE id = 1; "
+       "UPDATE q SET v = v + $v WHERE id = 30; "
+       "END");
+    Session s;
+    EXPECT_EQ(Do("CALL take_or_skip(10, 20)", &s).response,
+              "CALLED take_or_skip statements=4 rows=1,1,1,1");
+    EXPECT_EQ(Do("CALL take_or_skip(10, 20)", &s).response,
+              "CALLED take_or_skip statements=4 rows=0,0,1,0 skipped=2");
+    EXPECT_FALSE(s.in_explicit_txn());
+    EXPECT_EQ(RowsOf("SELECT id, v FROM q"), "30,5");
+    EXPECT_EQ(RowsOf("SELECT n FROM tally"), "2");
+}
+
+// TMPL-AA-001-S3: a key computed from the call's values in a WHERE, folded
+// at the call; a fold the registration's placeholders cannot make (`/ $d`
+// with `$d` placed as 1 is fine, `/ ($d - 1)` divides by zero) is left to
+// the call, which refuses a zero divisor at its operator's byte.
+TEST_F(TemplateCarriageTest, AWhereKeyComputedFromTheCallsValuesIsFoldedAtTheCall) {
+    Ok("CREATE TABLE q (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO q VALUES (701, 1), (702, 2), (799, 9), (801, 8)");
+    Ok("CREATE TEMPLATE bump (w int64, d int64) AS "
+       "UPDATE q SET v = v + 10 WHERE id = $w * 100 + $d; "
+       "SELECT id, v FROM q WHERE id BETWEEN $w * 100 AND $w * 100 + 99 AND v > 5; "
+       "END");
+    Session s;
+    EXPECT_EQ(Do("CALL bump(7, 2)", &s).response,
+              "id,v\\n702,12\\n799,9\\nCALLED bump statements=2 rows=1,2");
+    Ok("CREATE TEMPLATE spread (k int64, d int64) AS "
+       "UPDATE q SET v = 0 WHERE id = $k / ($d - 1); END");
+    EXPECT_EQ(Do("CALL spread(1402, 3)", &s).response, "CALLED spread statements=1 rows=1");
+    const DispatchOutcome zero = Do("CALL spread(1402, 1)", &s);
+    EXPECT_EQ(zero.status.code(), StatusCode::kInvalidArgument) << zero.response;
+    EXPECT_FALSE(s.in_explicit_txn());
+}
+
+// TMPL-AA-001-S4: `UPDATE ... RETURNING SUM(col) INTO $x` carries the int64
+// sum over the rows written, however many; none is no row (GB-Q6).
+TEST_F(TemplateCarriageTest, AnUpdatesSumOverTheRowsItWroteIsCarried) {
+    Ok("CREATE TABLE lines (id int64 PRIMARY KEY, amount int32, done int64) BTREE");
+    Ok("CREATE TABLE acct (id int64 PRIMARY KEY, balance int64) BTREE");
+    Ok("INSERT INTO lines VALUES (101, 5, 0), (102, 7, 0), (103, 11, 0), (201, 2, 0)");
+    Ok("INSERT INTO acct VALUES (1, 0)");
+    Ok("CREATE TEMPLATE settle (o int64) AS "
+       "UPDATE lines SET done = 1 WHERE id BETWEEN $o * 100 AND $o * 100 + 99 "
+       "RETURNING SUM(amount) INTO $total; "
+       "UPDATE acct SET balance = balance + $total WHERE id = 1; "
+       "END");
+    Session s;
+    EXPECT_EQ(Do("CALL settle(1)", &s).response, "CALLED settle statements=2 rows=3,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM acct"), "23");
+    const DispatchOutcome none = Do("CALL settle(3)", &s);
+    EXPECT_EQ(none.status.code(), StatusCode::kNotFound) << none.response;
+    EXPECT_FALSE(s.in_explicit_txn());
+    Ok("CREATE TEMPLATE settle_or_skip (o int64) AS "
+       "UPDATE lines SET done = 2 WHERE id BETWEEN $o * 100 AND $o * 100 + 99 "
+       "RETURNING SUM(amount) INTO $total OPTIONAL; "
+       "UPDATE acct SET balance = balance + $total WHERE id = 1; "
+       "END");
+    EXPECT_EQ(Do("CALL settle_or_skip(3)", &s).response,
+              "CALLED settle_or_skip statements=2 rows=0,0 skipped=1");
+    EXPECT_EQ(Do("CALL settle_or_skip(2)", &s).response,
+              "CALLED settle_or_skip statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM acct"), "25");
+    // A column named `sum` is carried as any column is: no `(` after it.
+    Ok("CREATE TABLE tot (id int64 PRIMARY KEY, sum int64) BTREE");
+    Ok("INSERT INTO tot VALUES (1, 0)");
+    Ok("CREATE TEMPLATE named_sum (k int64) AS "
+       "UPDATE tot SET sum = 4 WHERE id = $k RETURNING sum INTO $s; "
+       "UPDATE acct SET balance = balance + $s WHERE id = 1; "
+       "END");
+    EXPECT_EQ(Do("CALL named_sum(1)", &s).response, "CALLED named_sum statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT balance FROM acct"), "29");
+
+    struct Case {
+        const char* sql;
+        StatusCode code;
+        const char* at;
+    };
+    const Case refused[] = {
+        {"CREATE TEMPLATE r1 (o int64) AS UPDATE acct SET balance = 0 WHERE id = $o "
+         "RETURNING SUM(balance), id INTO $a, $b; END",
+         StatusCode::kNotImplemented, ","},
+        {"CREATE TEMPLATE r2 (o int64) AS UPDATE acct SET balance = 0 WHERE id = $o "
+         "RETURNING SUM(balance + 1) INTO $a; END",
+         StatusCode::kNotImplemented, "SUM"},
+        {"CREATE TEMPLATE r3 (o int64) AS UPDATE acct SET balance = 0 WHERE id = $o "
+         "RETURNING SUM(balance); END",
+         StatusCode::kNotImplemented, ";"},
+    };
+    for (const Case& c : refused) {
+        const DispatchOutcome out = Do(c.sql);
+        EXPECT_EQ(out.status.code(), c.code) << c.sql << " -> " << out.response;
+        const std::string sql = c.sql;
+        EXPECT_NE(out.response.find("byte " + std::to_string(sql.find(c.at))), std::string::npos)
+            << c.sql << " -> " << out.response;
+    }
+}
+
+TEST_F(TemplateCarriageTest, OptionalIsRefusedWhereASkipWouldChangeTheCallsAnswer) {
+    Ok("CREATE TABLE q (id int64 PRIMARY KEY, v int64) BTREE");
+    struct Case {
+        const char* sql;
+        StatusCode code;
+        const char* at;  // the token the refusal names
+    };
+    const Case cases[] = {
+        // A guard over a name a miss leaves unbound would be skipped.
+        {"CREATE TEMPLATE c1 (k int64) AS SELECT v INTO $v OPTIONAL FROM q WHERE id = $k "
+         "FOR UPDATE; CHECK ($v > 0); UPDATE q SET v = 0 WHERE id = $k; END",
+         StatusCode::kNotImplemented, "$v > 0"},
+        // The answering SELECT over one would answer nothing.
+        {"CREATE TEMPLATE c2 (k int64) AS SELECT v INTO $v OPTIONAL FROM q WHERE id = $k "
+         "FOR UPDATE; SELECT id FROM q WHERE v = $v; END",
+         StatusCode::kNotImplemented, "$v; END"},
+        // An INSERT always writes its row.
+        {"CREATE TEMPLATE c3 (k int64) AS INSERT INTO q VALUES ($k, 1) RETURNING v INTO $v "
+         "OPTIONAL; END",
+         StatusCode::kInvalidArgument, "OPTIONAL"},
+    };
+    for (const Case& c : cases) {
+        const DispatchOutcome out = Do(c.sql);
+        EXPECT_EQ(out.status.code(), c.code) << c.sql << " -> " << out.response;
+        const std::string sql = c.sql;
+        EXPECT_NE(out.response.find("byte " + std::to_string(sql.find(c.at))), std::string::npos)
+            << c.sql << " -> " << out.response;
+    }
+}
+
 TEST_F(TemplateCarriageTest, TheStockTradeAndTheOrderEntryRunAsWritten) {
     Ok("CREATE TABLE gb_positions (id int64 PRIMARY KEY, user_id int64, balance int64, "
        "asset_qty int64, trade_count int64, opened_day int32) BTREE");

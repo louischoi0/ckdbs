@@ -71,7 +71,7 @@ void D(std::ostream& o, const Condition& c) {
         D(o, *c.tree);
         o << "]";
     }
-    o << c.at_most_one << ")";
+    o << c.at_most_one << (c.val_expr != nullptr) << (c.val_high_expr != nullptr) << ")";
 }
 void D(std::ostream& o, const BoolExpr& b) {
     o << "B(" << static_cast<int>(b.op) << ",";
@@ -294,6 +294,13 @@ std::vector<std::string> CorpusStatements() {
 
 // Shapes the corpus holds few of: every value position the walk reaches.
 const char* const kExtra[] = {
+    // TMPL-AA-001-S3: a compared value's integer arithmetic, folded alike.
+    "SELECT * FROM t WHERE id = 5 * 100 + 99",
+    "SELECT * FROM t WHERE id >= 7 * 1000000000 + 10000000 AND id <= 7 * 1000000000 + 19999999",
+    "UPDATE t SET v = 1 WHERE id BETWEEN 3 * 100 AND 3 * 100 + 99",
+    "DELETE FROM t WHERE id = 2 * (3 + 4) - 1 AND v = 10 % 3",
+    "SELECT * FROM t WHERE id = 5 -1",
+    "SELECT * FROM t WHERE (id = 2 + 2 OR v = 9 / 2)",
     "SELECT * FROM t WHERE id = 5",
     "SELECT a, b FROM t WHERE a = -7 AND b != 'x' AND c >= 12.50",
     "SELECT * FROM t WHERE id IN (1, 2, 3) AND v NOT IN ('a', 'b')",
@@ -462,6 +469,41 @@ TEST(KeptParseTest, ACollectingParseGivesArgumentsOfItsText) {
     Parser unasked("SELECT * FROM t WHERE id = 1");
     ASSERT_TRUE(unasked.Parse().ok());
     EXPECT_EQ(unasked.arguments(), nullptr);
+}
+
+// TMPL-AA-001-S3: a value's arithmetic over a hole is folded at the bind,
+// standing at its operator's byte and never a hole's (`exec/kept_chain.hpp`
+// finds no hole of it, so no chain rebinds it), and its refusal is the
+// bind's as it is the text's parse's.
+TEST(KeptParseTest, AValuesArithmeticOverAHoleIsFoldedAtTheBindAtItsOperatorsByte) {
+    const std::string sql = "SELECT * FROM t WHERE id = ? % 1000";
+    auto kept = KeptParse::Of(sql);
+    ASSERT_TRUE(kept.has_value());
+    auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+    const std::pair<const char*, std::int64_t> runs[] = {{"5", 5}, {"1005", 5}, {"-7", -7}};
+    for (const auto& [arg, want] : runs) {
+        auto v = HoleValueOfLiteral(arg);
+        ASSERT_TRUE(v.ok());
+        auto bound = Bind(shared, {v.value()}, "unused");
+        ASSERT_TRUE(bound.ok()) << bound.status().message();
+        const Statement stmt = bound.value()->Materialize();
+        const Condition& c = std::get<SelectStmt>(stmt).where.at(0);
+        EXPECT_EQ(c.val_expr, nullptr);
+        EXPECT_EQ(c.val.type, ValueType::kInt);
+        EXPECT_EQ(c.val.int_val, want) << arg;
+        EXPECT_EQ(c.val.byte_offset, sql.find('%'));
+        EXPECT_NE(c.val.byte_offset, sql.find('?'));
+    }
+    auto zero = HoleValueOfLiteral("0");
+    ASSERT_TRUE(zero.ok());
+    auto divided = KeptParse::Of("SELECT * FROM t WHERE id = 10 / ?");
+    ASSERT_TRUE(divided.has_value());
+    auto refused =
+        Bind(std::make_shared<const KeptParse>(std::move(*divided)), {zero.value()}, "u");
+    ASSERT_FALSE(refused.ok());
+    EXPECT_EQ(refused.status().code(), StatusCode::kInvalidArgument);
+    EXPECT_EQ(Parse("SELECT * FROM t WHERE id = 10 / 0").status().message(),
+              refused.status().message());
 }
 
 }  // namespace

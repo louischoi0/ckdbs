@@ -260,7 +260,13 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
     if (next != literals.size()) {
         return Status::InvalidArgument("C_BIND: the kept parse and the text disagree on '?'");
     }
-    return parser::Bind(kept, std::move(values), std::move(text));
+    // The count agrees (above), so a refusal here is a compared value's fold
+    // (TMPL-AA-001-S3): answered by the text path, as the substituted text's
+    // dispatch answers it - at execution, and for a `SELECT` by the query
+    // layer behind the native refusal (EA-R1).
+    auto bound = parser::Bind(kept, std::move(values), std::move(text));
+    if (!bound.ok()) return std::shared_ptr<const parser::BoundStatement>();
+    return bound;
 }
 
 // The `?` count, by the same scan. Reported at `C_PARSE` so a client knows

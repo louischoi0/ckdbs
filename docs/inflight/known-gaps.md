@@ -5970,7 +5970,23 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
   core's, and the dispatcher keeps no chain while a call runs.
 - **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
-  verified at the stage's commit; `template.md` §4a). A body carries values
+  verified at the stage's commit; `template.md` §4a; TMPL-AA-001 on
+  `tmpl-aa-001-delivery-as-one-call`). **Since TMPL-AA-001** a body carries
+  a window's first row, binds nothing under `OPTIONAL` and skips what reads
+  the name, computes a compared key from its integers and carries an
+  `UPDATE`'s `SUM`; what those forms do not take: an `OPTIONAL` over a
+  name a `CHECK` or the last `SELECT` reads (refused at registration); a
+  decimal name inside arithmetic, and a fold the registration placeholders
+  overflow or divide by zero (both left to the call, refused there); a
+  computed value in a `SET`'s key position or a select list (the `SET`
+  value grammar's own); `SUM` over a decimal column, any other aggregate,
+  and `SUM` beside another `RETURNING` item. **Registration defers every
+  fold refusal**, not only those its placeholders cause: a body whose
+  arithmetic is literals alone (`id = 1 / 0`) or holds a string or `NULL`
+  operand registers and is refused at every call. **A decimal parameter in
+  a non-locking `SELECT`'s arithmetic** fails the kept bind and is answered
+  by the statement's text through the query layer, where a carried decimal
+  name is refused. A body carries values
   from a locking read's row and from an `UPDATE`'s or an `INSERT`'s
   `RETURNING`, and `CHECK` guards the call. Not built, each refused by
   name: **a nullable, `bool` or `uint64` carried column** (a kept parse's

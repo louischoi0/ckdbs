@@ -259,6 +259,7 @@ struct FunctionCall {
 };
 
 struct BoolExpr;
+struct Expr;  // a value written as integer arithmetic - see Condition::val_expr
 
 struct Condition {
     PredicateKind kind = PredicateKind::kCompareValue;
@@ -279,6 +280,16 @@ struct Condition {
     AstValue val;       // rhs_kind == kLiteral; the low bound for kBetween
     AstValue val_high;  // kBetween only: the high bound
     ColumnName rhs_col; // rhs_kind == kColumn
+
+    // **A value written as integer arithmetic** (TMPL-AA-001-S3,
+    // `parser-v2.md` I10a): set only in a kept parse's own statement, where
+    // the expression holds a `?` hole and cannot be folded at the parse.
+    // `KeptParse` `Bind` folds it into `val` / `val_high` after filling the
+    // holes, so **no statement a reader is handed carries one** - every
+    // reader reads `val`. An expression of literals alone is folded at the
+    // parse and never stored.
+    std::shared_ptr<const Expr> val_expr;
+    std::shared_ptr<const Expr> val_high_expr;
 
     // kCompareFunction only: the call on each side, where there is one.
     std::optional<FunctionCall> lhs_fn;

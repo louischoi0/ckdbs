@@ -138,6 +138,15 @@ struct TemplateStatement {
     std::vector<std::uint16_t> into;
     // Of the `INTO` word, in the stored source; 0 where there is none.
     std::uint32_t into_byte = 0;
+    // `INTO ... OPTIONAL` (TMPL-AA-001-S2, `template.md` §4a): a statement
+    // that finds no row binds nothing and the call goes on. A statement that
+    // reads a name not bound - one such a statement left unbound, or one a
+    // statement not run would have bound - is not run (R2).
+    bool into_optional = false;
+    // `UPDATE ... RETURNING SUM(col) INTO $x` (TMPL-AA-001-S4): the one name
+    // is the `int64` sum of `col` over the rows written; `SUM(` and `)` are
+    // blanked out of `text`, which returns the column.
+    bool into_sum = false;
     // Whether a hole of it is a carried name's.
     bool reads_carried = false;
     // A `SELECT` carrying `FOR UPDATE`: its call's transaction is READ WRITE.
