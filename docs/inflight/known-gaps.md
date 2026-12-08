@@ -1334,7 +1334,14 @@ re-read sixteen**; the others are as true as the commit each names.
   apart: up to `4 x cores` periods (8 minutes at eight cores) for a
   dropped relation's pages to be reclaimed. The four and the 12.8 MiB were
   adopted on the operator's standing go-ahead, not marked by the operator
-  (`raft-marks-2026-12-08.md` §7). A core past `CheckpointGate::kCores`
+  (`raft-marks-2026-12-08.md` §7). A write by another thread inside the
+  one call that appends a run's begin record and reads the append point
+  after it is taken for the run's own and raises no floor: the other cores
+  then hold `D` below it until the next write. A synchronous run (`SYNC`, a
+  backup's) sets no mark, so its records read as a moved log and cost one
+  round of forced runs, `cores` of them four periods apart. A segment roll
+  inside a run's own begin or end append reads as a write the same way: one
+  such round, at most once a segment. A core past `CheckpointGate::kCores`
   (64) has no mark and takes every period. Owner: `docs/spec/wal.md` §11.
 
 ## Multi-core state

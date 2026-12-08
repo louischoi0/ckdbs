@@ -1,0 +1,23 @@
+1796736899 INFO [expeditor] opening database '/home/ukjin/bench-runs/wal-ag-001/s2b/idle-build2-c1/kds.db', wal dir '/home/ukjin/bench-runs/wal-ag-001/s2b/idle-build2-c1/kds.db.wal'
+1796736899 INFO [bootstrap] no superblock found; creating a fresh database (version 44, inline_cell_width 64, cores 1, one WAL stream)
+1796736899 INFO [catalog] bootstrapped 16 system tables and 13 types on the fixed catalog pages
+1796736899 INFO [wal] writer thread started; syncs leave the reactor from here on
+1796736899 INFO [recovery] core 0: stream holds no records, nothing to recover
+1796736899 INFO [recovery] post-recovery catalog audit: 0 relation(s) checked, all openable
+1796736899 INFO [plan_stats] statistics rows kept from the last shutdown: 0
+1796736899 INFO [waystone] waystone_recording=on waystone_replay=on waystone_opted=0
+1796736899 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=4096 redo_start=4096 durable_lsn=4184 segment=0
+1796736899 INFO [recovery] core 0: completion checkpoint at lsn 4096, the next recovery starts at 4096 (0 page(s) flushed)
+1796736899 INFO [expeditor] INSERT durability group, isolation read committed
+1796736899 INFO [expeditor] database ready: 24 pages, superblock version 44
+1796736899 INFO [expeditor] disk queue: thread backend, 4 threads
+1796736899 INFO [expeditor] checkpoint cadence 15000ms
+1796736899 INFO [expeditor] cabin optimizer cadence 10000ms, switch off
+1796736899 INFO [expeditor] listening on 127.0.0.1:26203
+1796736914 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=4184 redo_start=4184 durable_lsn=4272 segment=0
+1796736914 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=31052475901025 end_ns=31052480993941 wall_us=5092 steps=0 pages=0 dirty_at_start=0 step_max_us=13 step_page_write_max_us=0 gate_parks=1 end_parks=1 log_park_us=1404 data_park_us=2151 pace_parks=0 pace_park_us=0 publish_left=0 log_syncs_beside_data=0 log_sync_beside_data_us=0 commits=0 commit_sync_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=1 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=196 start_max_us=189 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=0 end_wait_sum_us=0 end_wait_max_us=0 publish_writeback_n=2 publish_writeback_sum_us=1 publish_writeback_max_us=1 publish_sync_n=0 publish_sync_sum_us=0 publish_sync_max_us=0
+1796737499 WARN [expeditor] stopping on signal 15 from pid 493077 uid 1000 [s2b_idle.sh]; the shutdown sync and checkpoint follow
+1796737499 INFO [expeditor] stopping
+1796737499 INFO [expeditor] stopped cleanly; 24 pages persisted
+1796737499 INFO [checkpoint] anchor published: core=0 checkpoint_lsn=4272 redo_start=4272 durable_lsn=4360 segment=0
+1796737499 INFO [checkpoint] run: core=0 completed=1 resumed=0 start_ns=31637666140250 end_ns=31637666939104 wall_us=798 steps=1 pages=0 dirty_at_start=0 step_max_us=0 step_page_write_max_us=0 gate_parks=0 end_parks=0 log_park_us=0 data_park_us=0 pace_parks=0 pace_park_us=0 publish_left=0 log_syncs_beside_data=1 log_sync_beside_data_us=175 commits=0 commit_sync_us=0 latch_begin_busy=0 latch_begin_roll_parks=0 latch_begin_bound=0 latch_begin_park_us=0 latch_begin_blocking_us=0 latch_end_busy=0 latch_end_roll_parks=0 latch_end_bound=0 latch_end_park_us=0 latch_end_blocking_us=0 latch_flush_busy=0 latch_flush_roll_parks=0 latch_flush_bound=0 latch_flush_park_us=0 latch_flush_blocking_us=0 assertion_visit_us=1 recycle_skips=0 recycle_blocked=0 start_n=2 start_sum_us=95 start_max_us=89 log_gate_batch_n=0 log_gate_batch_sum_us=0 log_gate_batch_max_us=0 log_gate_run_n=0 log_gate_run_sum_us=0 log_gate_run_max_us=0 page_write_n=0 page_write_sum_us=0 page_write_max_us=0 map_write_n=0 map_write_sum_us=0 map_write_max_us=0 claim_wait_n=0 claim_wait_sum_us=0 claim_wait_max_us=0 data_sync_n=0 data_sync_sum_us=0 data_sync_max_us=0 end_wait_n=1 end_wait_sum_us=199 end_wait_max_us=199 publish_writeback_n=2 publish_writeback_sum_us=21 publish_writeback_max_us=19 publish_sync_n=2 publish_sync_sum_us=448 publish_sync_max_us=332

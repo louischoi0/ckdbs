@@ -468,8 +468,13 @@ public:
     // `now` is the cadence clock's, as `TryEnter`'s. Called under the run's
     // hold, so two marks never race; another core may read the newest mark
     // and its time mismatched (the class comment).
-    void Mark(std::uint32_t core, std::uint64_t appended, std::uint64_t now) noexcept {
+    // `wrote_inside`: the log took another writer's records while the run
+    // ran, so the floor rises to this mark and every other core is owed a
+    // run past it (B1); the run's own core, at the floor, is not.
+    void Mark(std::uint32_t core, std::uint64_t appended, std::uint64_t now,
+              bool wrote_inside = false) noexcept {
         if (core < kCores) marks_[core].store(appended + 1, std::memory_order_relaxed);
+        if (wrote_inside) data_floor_.store(appended + 1, std::memory_order_relaxed);
         newest_mark_.store(appended + 1, std::memory_order_relaxed);
         newest_mark_at_.store(now, std::memory_order_relaxed);
     }
@@ -542,12 +547,6 @@ private:
             idle_skipped_.fetch_add(1, std::memory_order_relaxed);
             return Answer::kIdle;
         }
-        // **The data floor** (L1): an entry that finds the log moved since
-        // the newest publish saw a write, and every core's mark must pass it.
-        if (idle_skip_on_ && appended != kNoAppended &&
-            appended + 1 > newest_mark_.load(std::memory_order_relaxed)) {
-            data_floor_.store(appended + 1, std::memory_order_relaxed);
-        }
         if (running_.exchange(true, std::memory_order_acquire)) {
             skipped_.fetch_add(1, std::memory_order_relaxed);
             return Answer::kRefused;
@@ -565,6 +564,16 @@ private:
             }
             last_entry_[core].store(now + 1, std::memory_order_relaxed);
             last_cadence_entry_.store(now + 1, std::memory_order_relaxed);
+        }
+        // **The data floor** (L1): an entry that finds the log moved since
+        // the newest publish saw a write, and every core's mark must pass it.
+        // Read here, under `running_` and past the spacing, never before:
+        // an ask refused there meets another core's run mid-way, whose own
+        // records read as a moved log, and a floor raised from it re-armed
+        // the force after every run (S2's eight-core idle cell).
+        if (idle_skip_on_ && appended != kNoAppended &&
+            appended + 1 > newest_mark_.load(std::memory_order_relaxed)) {
+            data_floor_.store(appended + 1, std::memory_order_relaxed);
         }
         return Answer::kEntered;
     }

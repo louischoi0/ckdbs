@@ -1089,5 +1089,86 @@ TEST(CheckpointGateIdleTest, AnAttemptNamingNoAppendPointIsNeverIdle) {
     EXPECT_TRUE(attempt.entered());
 }
 
+// S2's eight-core idle cell: an ask that meets another core's run mid-way
+// reads that run's own records as a moved log; refused by the hold, it must
+// raise no floor, or every run re-arms the force and the idle instance runs
+// one every five periods for good.
+TEST(CheckpointGateIdleTest, AnAskRefusedByARunInProgressRaisesNoFloor) {
+    constexpr std::uint64_t kPeriod = 1000;
+    constexpr std::uint64_t kForce = CheckpointGate::kIdleSkipMaxPeriods * kPeriod;
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * 100, kPeriod);
+    gate.Mark(1, 1000, 0);
+    gate.Mark(0, 1000, 0);
+    {
+        // Core 0 runs at 1000 (a SYNC's run, naming no core, stands in for
+        // any run in progress) and appends its records to 1088.
+        const CheckpointGate::Hold running(&gate);
+        ASSERT_TRUE(running.entered());
+        // Core 1 asks mid-run, forced by time: refused by the hold.
+        const CheckpointGate::Hold asked(&gate, 1, kForce, 1088);
+        EXPECT_FALSE(asked.entered());
+    }
+    gate.Mark(0, 1088, kForce);
+    // Core 1's mark (1000) is not owed a run: no write happened.
+    for (std::uint64_t t : {2 * kForce, 10 * kForce}) {
+        const CheckpointGate::Hold quiet(&gate, 1, t, 1088);
+        EXPECT_TRUE(quiet.idle()) << t;
+    }
+}
+
+// B1: a write that lands inside a run is absorbed by its mark; told so, the
+// gate raises the floor there, and the other core is owed a run past it.
+TEST(CheckpointGateIdleTest, AWriteInsideARunIsCarriedPastTheOtherCores) {
+    constexpr std::uint64_t kPeriod = 1000;
+    constexpr std::uint64_t kForce = CheckpointGate::kIdleSkipMaxPeriods * kPeriod;
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * 100, kPeriod);
+    gate.Mark(1, 1000, 0);
+    gate.Mark(0, 1050, 0, /*wrote_inside=*/true);  // a 50-byte write inside core 0's run
+    { const CheckpointGate::Hold zero(&gate, 0, 10 * kForce, 1050); EXPECT_TRUE(zero.idle()); }
+    const CheckpointGate::Hold one(&gate, 1, kForce, 1050);
+    EXPECT_TRUE(one.entered()) << "core 1's contribution was left below the write";
+}
+
+// The task: a commit that lands while a run is parked is reported to the
+// gate, and core 1, marked before the run, is owed a run past it; with no
+// commit, core 1 stays idle (the control). `kBeforeEnd` commits at a step's
+// pace park (caught by the end record's place), `kAfterEnd` at the
+// publish's, once the end record is in (caught only by the mark's place).
+TEST_F(CheckpointTaskTest, AWriteInsideARunRaisesTheFloor) {
+    enum Write { kNone, kBeforeEnd, kAfterEnd };
+    for (const Write w : {kNone, kBeforeEnd, kAfterEnd}) {
+        const bool write = w != kNone;
+        CheckpointGate gate;
+        gate.SetIdleSkip(1, 100 * (1u << 20), kIdlePeriod);
+        gate.Mark(1, wal_->appended_lsn(), clock_.Now());
+        StickyTarget target;  // its pages stay dirty: the publish has batches to pace
+        target.SetDirty(Pages(10, 1));
+        InMemoryCheckpointAnchor anchor;
+        auto c = MakePaced(target, anchor, 1'000'000);
+        c->SubmitRun(scheduler_, &gate, 0);  // core 0 has no mark: it runs
+        Settle(*c);
+        ASSERT_TRUE(c->run_in_flight()) << "the run did not park on its pace";
+        if (w == kBeforeEnd) ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+        const Lsn steps_end = wal_->appended_lsn();
+        bool committed = w != kAfterEnd;
+        for (int turn = 0; turn < 1000 && c->run_in_flight(); ++turn) {
+            clock_.Advance(10'000);
+            Settle(*c);
+            if (!committed && c->run_in_flight() && wal_->appended_lsn() > steps_end) {
+                ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+                committed = true;
+            }
+        }
+        ASSERT_TRUE(committed) << "the run published with no park after its end record";
+        ASSERT_EQ(anchor.publishes(), 1u) << w;
+        const CheckpointGate::Hold one(&gate, 1, clock_.Now() + 4 * kIdlePeriod,
+                                       wal_->appended_lsn());
+        EXPECT_EQ(one.entered(), write) << (write ? "a write inside the run raised no floor"
+                                                  : "a run with no other writer raised one");
+    }
+}
+
 }  // namespace
 }  // namespace kds::wal

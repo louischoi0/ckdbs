@@ -1,0 +1,1 @@
+rows=5838848 errs=0 seconds=60.01 rows_per_s=97301

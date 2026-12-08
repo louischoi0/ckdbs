@@ -1,0 +1,4 @@
+ckdbs on /home/ukjin/bench-runs/wal-ag-001/s2b/idle-base-c8/kds.db: 24 pages, superblock version 44
+logging to /home/ukjin/bench-runs/wal-ag-001/s2b/idle-base-c8/kdb.log at level INFO
+listening on 127.0.0.1:26202
+stopped; 24 pages persisted

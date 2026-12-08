@@ -1,0 +1,19 @@
+phase idle 13:45:29
+phase trickle 13:51:05
+quiet done 13:56:10
+phase loaded 13:56:13
+load base r1 rows=9937920 errs=0 seconds=60.00 rows_per_s=165619 13:57:15
+load build r1 rows=5392384 errs=0 seconds=60.01 rows_per_s=89852 13:58:18
+load base r2 rows=5981184 errs=0 seconds=60.02 rows_per_s=99655 13:59:23
+load build r2 rows=5796864 errs=0 seconds=60.02 rows_per_s=96575 14:00:26
+load base r3 rows=6758400 errs=0 seconds=61.19 rows_per_s=110441 14:01:31
+load build r3 rows=5273600 errs=0 seconds=60.02 rows_per_s=87869 14:02:35
+done 14:02:35
+phase reversed 14:02:59
+rev build r1 rows=6247424 errs=0 seconds=61.24 rows_per_s=102010 14:04:05
+rev base r1 rows=6744064 errs=0 seconds=60.77 rows_per_s=110972 14:05:09
+rev build r2 rows=5722112 errs=0 seconds=60.03 rows_per_s=95326 14:06:13
+rev base r2 rows=5471232 errs=0 seconds=60.01 rows_per_s=91171 14:07:17
+rev build r3 rows=5692416 errs=0 seconds=60.11 rows_per_s=94704 14:08:19
+rev base r3 rows=6495232 errs=0 seconds=60.38 rows_per_s=107570 14:09:22
+done 14:09:22

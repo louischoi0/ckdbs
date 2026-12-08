@@ -1,0 +1,199 @@
+core,event,class,count,total_us,max_us
+0,cpu.on_cpu,CPU,0,8805930,0
+0,commit.wal_flush,Commit,5151,219956641,3478561
+0,commit.ceiling_wait,Commit,0,0,0
+0,io.page_read,User I/O,0,0,0
+0,io.var_heap_read,User I/O,0,0,0
+0,io.scan_ring_read,User I/O,0,0,0
+0,sysio.writeback,System I/O,0,0,0
+0,sysio.checkpoint,System I/O,734,819346,9399
+0,sysio.wal_write,System I/O,6,4960905,1933132
+0,sysio.wal_roll,System I/O,0,0,0
+0,xcore.step_response,CrossCore,0,0,0
+0,xcore.credit,CrossCore,0,0,0
+0,sched.run_queue,Scheduler,5896,1512704,3935
+0,res.eviction_retry,Resource,0,0,0
+0,res.txn_slot,Resource,0,0,0
+0,net.send_backpressure,Network,0,0,0
+0,app.lock_wait,Application,0,0,0
+0,app.horizon_wait,Application,0,0,0
+0,app.lock_conflict,Application,0,0,0
+0,app.assertion_reservation,Application,0,0,0
+0,idle.client,Idle,0,0,0
+0,idle.background,Idle,724,2825975,6441
+1,cpu.on_cpu,CPU,0,41686,0
+1,commit.wal_flush,Commit,0,0,0
+1,commit.ceiling_wait,Commit,0,0,0
+1,io.page_read,User I/O,0,0,0
+1,io.var_heap_read,User I/O,0,0,0
+1,io.scan_ring_read,User I/O,0,0,0
+1,sysio.writeback,System I/O,0,0,0
+1,sysio.checkpoint,System I/O,204,284123,40545
+1,sysio.wal_write,System I/O,18,312752,155463
+1,sysio.wal_roll,System I/O,1,1060,1060
+1,xcore.step_response,CrossCore,0,0,0
+1,xcore.credit,CrossCore,0,0,0
+1,sched.run_queue,Scheduler,213,10567,8531
+1,res.eviction_retry,Resource,0,0,0
+1,res.txn_slot,Resource,0,0,0
+1,net.send_backpressure,Network,0,0,0
+1,app.lock_wait,Application,0,0,0
+1,app.horizon_wait,Application,0,0,0
+1,app.lock_conflict,Application,0,0,0
+1,app.assertion_reservation,Application,0,0,0
+1,idle.client,Idle,0,0,0
+1,idle.background,Idle,192,3348064,18609
+2,cpu.on_cpu,CPU,0,75635,0
+2,commit.wal_flush,Commit,0,0,0
+2,commit.ceiling_wait,Commit,0,0,0
+2,io.page_read,User I/O,0,0,0
+2,io.var_heap_read,User I/O,0,0,0
+2,io.scan_ring_read,User I/O,0,0,0
+2,sysio.writeback,System I/O,0,0,0
+2,sysio.checkpoint,System I/O,329,421564,31688
+2,sysio.wal_write,System I/O,20,544823,197748
+2,sysio.wal_roll,System I/O,0,0,0
+2,xcore.step_response,CrossCore,0,0,0
+2,xcore.credit,CrossCore,0,0,0
+2,sched.run_queue,Scheduler,341,10133,7789
+2,res.eviction_retry,Resource,0,0,0
+2,res.txn_slot,Resource,0,0,0
+2,net.send_backpressure,Network,0,0,0
+2,app.lock_wait,Application,0,0,0
+2,app.horizon_wait,Application,0,0,0
+2,app.lock_conflict,Application,0,0,0
+2,app.assertion_reservation,Application,0,0,0
+2,idle.client,Idle,0,0,0
+2,idle.background,Idle,304,3117800,11454
+3,cpu.on_cpu,CPU,0,2438,0
+3,commit.wal_flush,Commit,0,0,0
+3,commit.ceiling_wait,Commit,0,0,0
+3,io.page_read,User I/O,0,0,0
+3,io.var_heap_read,User I/O,0,0,0
+3,io.scan_ring_read,User I/O,0,0,0
+3,sysio.writeback,System I/O,0,0,0
+3,sysio.checkpoint,System I/O,9,9587,1112
+3,sysio.wal_write,System I/O,4,70417,27543
+3,sysio.wal_roll,System I/O,0,0,0
+3,xcore.step_response,CrossCore,0,0,0
+3,xcore.credit,CrossCore,0,0,0
+3,sched.run_queue,Scheduler,20,8366,6133
+3,res.eviction_retry,Resource,0,0,0
+3,res.txn_slot,Resource,0,0,0
+3,net.send_backpressure,Network,0,0,0
+3,app.lock_wait,Application,0,0,0
+3,app.horizon_wait,Application,0,0,0
+3,app.lock_conflict,Application,0,0,0
+3,app.assertion_reservation,Application,0,0,0
+3,idle.client,Idle,0,0,0
+3,idle.background,Idle,4,38573,10671
+4,cpu.on_cpu,CPU,0,14,0
+4,commit.wal_flush,Commit,0,0,0
+4,commit.ceiling_wait,Commit,0,0,0
+4,io.page_read,User I/O,0,0,0
+4,io.var_heap_read,User I/O,0,0,0
+4,io.scan_ring_read,User I/O,0,0,0
+4,sysio.writeback,System I/O,0,0,0
+4,sysio.checkpoint,System I/O,0,0,0
+4,sysio.wal_write,System I/O,0,0,0
+4,sysio.wal_roll,System I/O,0,0,0
+4,xcore.step_response,CrossCore,0,0,0
+4,xcore.credit,CrossCore,0,0,0
+4,sched.run_queue,Scheduler,5,5854,4423
+4,res.eviction_retry,Resource,0,0,0
+4,res.txn_slot,Resource,0,0,0
+4,net.send_backpressure,Network,0,0,0
+4,app.lock_wait,Application,0,0,0
+4,app.horizon_wait,Application,0,0,0
+4,app.lock_conflict,Application,0,0,0
+4,app.assertion_reservation,Application,0,0,0
+4,idle.client,Idle,0,0,0
+4,idle.background,Idle,0,0,0
+5,cpu.on_cpu,CPU,0,6,0
+5,commit.wal_flush,Commit,0,0,0
+5,commit.ceiling_wait,Commit,0,0,0
+5,io.page_read,User I/O,0,0,0
+5,io.var_heap_read,User I/O,0,0,0
+5,io.scan_ring_read,User I/O,0,0,0
+5,sysio.writeback,System I/O,0,0,0
+5,sysio.checkpoint,System I/O,0,0,0
+5,sysio.wal_write,System I/O,0,0,0
+5,sysio.wal_roll,System I/O,0,0,0
+5,xcore.step_response,CrossCore,0,0,0
+5,xcore.credit,CrossCore,0,0,0
+5,sched.run_queue,Scheduler,5,5158,3197
+5,res.eviction_retry,Resource,0,0,0
+5,res.txn_slot,Resource,0,0,0
+5,net.send_backpressure,Network,0,0,0
+5,app.lock_wait,Application,0,0,0
+5,app.horizon_wait,Application,0,0,0
+5,app.lock_conflict,Application,0,0,0
+5,app.assertion_reservation,Application,0,0,0
+5,idle.client,Idle,0,0,0
+5,idle.background,Idle,0,0,0
+6,cpu.on_cpu,CPU,0,8,0
+6,commit.wal_flush,Commit,0,0,0
+6,commit.ceiling_wait,Commit,0,0,0
+6,io.page_read,User I/O,0,0,0
+6,io.var_heap_read,User I/O,0,0,0
+6,io.scan_ring_read,User I/O,0,0,0
+6,sysio.writeback,System I/O,0,0,0
+6,sysio.checkpoint,System I/O,0,0,0
+6,sysio.wal_write,System I/O,0,0,0
+6,sysio.wal_roll,System I/O,0,0,0
+6,xcore.step_response,CrossCore,0,0,0
+6,xcore.credit,CrossCore,0,0,0
+6,sched.run_queue,Scheduler,5,3598,1844
+6,res.eviction_retry,Resource,0,0,0
+6,res.txn_slot,Resource,0,0,0
+6,net.send_backpressure,Network,0,0,0
+6,app.lock_wait,Application,0,0,0
+6,app.horizon_wait,Application,0,0,0
+6,app.lock_conflict,Application,0,0,0
+6,app.assertion_reservation,Application,0,0,0
+6,idle.client,Idle,0,0,0
+6,idle.background,Idle,0,0,0
+7,cpu.on_cpu,CPU,0,8,0
+7,commit.wal_flush,Commit,0,0,0
+7,commit.ceiling_wait,Commit,0,0,0
+7,io.page_read,User I/O,0,0,0
+7,io.var_heap_read,User I/O,0,0,0
+7,io.scan_ring_read,User I/O,0,0,0
+7,sysio.writeback,System I/O,0,0,0
+7,sysio.checkpoint,System I/O,0,0,0
+7,sysio.wal_write,System I/O,0,0,0
+7,sysio.wal_roll,System I/O,0,0,0
+7,xcore.step_response,CrossCore,0,0,0
+7,xcore.credit,CrossCore,0,0,0
+7,sched.run_queue,Scheduler,5,2273,1918
+7,res.eviction_retry,Resource,0,0,0
+7,res.txn_slot,Resource,0,0,0
+7,net.send_backpressure,Network,0,0,0
+7,app.lock_wait,Application,0,0,0
+7,app.horizon_wait,Application,0,0,0
+7,app.lock_conflict,Application,0,0,0
+7,app.assertion_reservation,Application,0,0,0
+7,idle.client,Idle,0,0,0
+7,idle.background,Idle,0,0,0
+NULL,cpu.on_cpu,CPU,0,8925727,0
+NULL,commit.wal_flush,Commit,5151,219956641,3478561
+NULL,commit.ceiling_wait,Commit,0,0,0
+NULL,io.page_read,User I/O,0,0,0
+NULL,io.var_heap_read,User I/O,0,0,0
+NULL,io.scan_ring_read,User I/O,0,0,0
+NULL,sysio.writeback,System I/O,0,0,0
+NULL,sysio.checkpoint,System I/O,1276,1534623,40545
+NULL,sysio.wal_write,System I/O,48,5888899,1933132
+NULL,sysio.wal_roll,System I/O,1,1060,1060
+NULL,xcore.step_response,CrossCore,0,0,0
+NULL,xcore.credit,CrossCore,0,0,0
+NULL,sched.run_queue,Scheduler,6490,1558655,8531
+NULL,res.eviction_retry,Resource,0,0,0
+NULL,res.txn_slot,Resource,0,0,0
+NULL,net.send_backpressure,Network,0,0,0
+NULL,app.lock_wait,Application,0,0,0
+NULL,app.horizon_wait,Application,0,0,0
+NULL,app.lock_conflict,Application,0,0,0
+NULL,app.assertion_reservation,Application,0,0,0
+NULL,idle.client,Idle,0,0,0
+NULL,idle.background,Idle,1224,9330412,18609

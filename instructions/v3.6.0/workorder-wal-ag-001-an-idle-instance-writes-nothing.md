@@ -1,6 +1,6 @@
 # Work order WAL-AG-001 - an idle instance writes nothing: a cadence checkpoint is not taken while the log written since the last one is 20 % of a segment or under
 
-Status: **OPEN 2026-12-08** on the operator's invocation of
+Status: **CLOSED NARROW 2026-12-08** (S2; the suite's one pre-existing red cell, and the loaded rows/s unresolved); opened on the operator's invocation of
 `/go-ahead-achieving-milestone WAL-AG-001` (Q0 (a); `raft-marks-2026-12-08.md`
 §7), on `wal-ag-001-idle-checkpoint-skip` from `61a0993ec` (`origin/dev`).
 Every other item is CLA's proposal adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone), not the operator's own
@@ -296,3 +296,58 @@ cadence checkpoint, and is `docs/inflight/bugs/drop-table-reclaim-five-rounds-ce
 the close is narrow by it. Not offered to `dev` (rule 2b: a red suite is
 not offered), S0 with it. Overhead not measured; measured at the
 milestone's close.
+
+### S2 landed; closed narrow
+
+**The read** (`bench/v3.6.24/results-wal-ag-001-s2-v3.6.24-9-ge0d4f8a60.md`,
+`DEV-ASIS`, raw files in its archive). The first run, of `e0d4f8a60`, held
+H1 at one core and not at eight: a forced run every 75 s after warm-up.
+**Two gate defects found and fixed in S2:**
+- the data floor was read before the gate's `running_` and spacing checks,
+  so an ask that met another core's run mid-way read that run's records as a
+  write and re-armed the force after every run;
+- the review of that fix found the second (its B1): a write landing between a
+  run's entry and its mark was absorbed into the mark and carried past no
+  other core. Fixed by reading the append point at the entry, after the begin
+  call, at the end record and at the mark (`wal.md` §11).
+
+This is Q11 (a) as built, a revision recorded in `raft-marks-2026-12-08.md`
+§7, adopted on the operator's standing go-ahead.
+
+On the final binary:
+- **H1 holds at one core and at eight**: zero writes and syncs of every class
+  from 150 s to shutdown, where the base makes 16.4 syncs a minute.
+- **H3 holds**: 10 trickle runs to 20, latency unchanged.
+- **H5 holds**: nothing skipped under load.
+
+**Loaded rows/s, unresolved.** The loaded cell's rows/s reads 0.87 build over
+base by pooled medians of six pairs across both arm orders, with base's own
+spread at 1.82x and no mechanism in the change. Under `DEV-ASIS` this is not
+a finding in either direction. It is **unresolved, and named first in the
+close's report**; settling it takes `DEV-GATED` or `DEV-FIXED`, which were
+not run because the measurement budget was spent.
+
+**H4** (`[quiet-wrong]`) is read by Q10 (a)'s harness cell
+`SimMcTest.ACrashInsideSkippedPeriodsMountsToTheOraclesState`: cores 1 to 3,
+seeds 1 to 16, green.
+
+**The reviews** (`critics-developer`):
+- **Floor fix:** correct for S2's re-arm. Its B1 was applied. A synchronous
+  run or a failed run costs one bounded round of forced runs; recorded in
+  KG-538, not changed.
+- **B1 change:** correct; no forced-run loop is reachable. A segment roll
+  inside a run's own append reads as a write once a segment; recorded in
+  KG-538. Its test gap was applied: each of the two checks now has a variant
+  that fails with that check removed (mutation-read), and the begin-record
+  check's own variant was left out as the reviewer's optional item.
+
+**The suite:** recorded in the close's commit message and report. Its one red
+cell is the pre-existing `DropTableReclaimTest` bug, so the close is narrow;
+not offered to `dev` (rule 2b).
+
+**The overhead A/B:** the loaded cell above, the order's Q7 (a); no
+throughput bar is set by this order (§7).
+
+**Not done:**
+- Q7 (b), several idle instances beside a loaded one;
+- the tag, which waits for the operator's word.

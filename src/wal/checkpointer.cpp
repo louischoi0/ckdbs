@@ -576,7 +576,14 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // is its own any more.
     if (generation != task_generation_) co_return Status::OK();
     task_core_ = core_id;
-    task_hold_.emplace(gate, core_id, wal_.clock().Now(), wal_.appended_lsn());
+    // **What else the log took during this run** (WAL-AG-001, the review's
+    // B1): read at the entry, after the begin call and against the end
+    // record, so a write that lands inside the run - which the mark, read
+    // after the publish, would absorb - still raises the gate's data floor.
+    const Lsn entry_appended = wal_.appended_lsn();
+    Lsn after_begin = entry_appended;
+    bool wrote_inside = false;
+    task_hold_.emplace(gate, core_id, wal_.clock().Now(), entry_appended);
     if (!task_hold_->entered()) {
         const bool idle = task_hold_->idle();
         task_hold_.reset();
@@ -633,6 +640,11 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             }
             if (generation != task_generation_) co_return Status::OK();
         }
+        // Read in the call that appended the begin record and its assertion
+        // snapshots, before any yield: a writer on another thread between
+        // the two is missed, a window of one call, never the run's length.
+        after_begin = wal_.appended_lsn();
+        wrote_inside = begin_lsn_ > entry_appended;
         co_await sched::Yield{};
         if (generation != task_generation_) co_return Status::OK();
     }
@@ -777,6 +789,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             if (generation != task_generation_) co_return Status::OK();
         }
     }
+    wrote_inside = wrote_inside || end_lsn > after_begin;
     if (!wal_.IsDurable(end_lsn)) ++task_report_.end_parks;
     if (Status s = co_await ParkOnLog(end_lsn, core_id, generation); !s.ok()) {
         co_return FinishTask(core_id, generation, s);
@@ -913,7 +926,12 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // **The core's idle mark** (WAL-AG-001 R1, Q2 (a)): the append point as
     // this publish leaves it, so the run's own records count toward no
     // later test. Only a cadence run's publish sets it.
-    if (gate != nullptr) gate->Mark(core_id, wal_.appended_lsn(), wal_.clock().Now());
+    if (gate != nullptr) {
+        const Lsn at_mark = wal_.appended_lsn();
+        wrote_inside = wrote_inside ||
+                       at_mark > end_lsn + EncodedRecordSize(kCheckpointEndPayloadSize);
+        gate->Mark(core_id, at_mark, wal_.clock().Now(), wrote_inside);
+    }
     co_return FinishTask(core_id, generation, Status::OK());
 }
 
