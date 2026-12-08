@@ -296,6 +296,20 @@ const std::vector<std::string>& Queries() {
         "SELECT id, owner FROM b ORDER BY owner DESC, id DESC LIMIT 15",
         "SELECT id, code FROM b ORDER BY code DESC LIMIT 6",
         "SELECT id, code FROM b WHERE code BETWEEN 10 AND 200 ORDER BY code DESC LIMIT 5",
+        // The tuple key alone over an index the equalities pin whole
+        // (PLAN-AA-001): walked in entry order, which under a pinned key is
+        // tuple key order (IX4b), forward or from the high end down. The
+        // moved key (id 4), the covered column's move (id 5), the deleted
+        // row and the truncated string key (by_sym, H3) each meet the key
+        // check, the seen set and the residual before the LIMIT counts.
+        "SELECT id, qty FROM b WHERE owner = 1 ORDER BY id DESC LIMIT 2",
+        "SELECT id, qty FROM b WHERE owner = 0 ORDER BY id DESC LIMIT 20 OFFSET 1",
+        "SELECT id, qty FROM b WHERE owner = 0 ORDER BY id LIMIT 3",
+        "SELECT id, qty FROM b WHERE owner = 9 ORDER BY id DESC LIMIT 1",
+        "SELECT id FROM b WHERE owner = 42 ORDER BY id DESC LIMIT 1",
+        "SELECT id, code FROM b WHERE owner = 2 AND qty = 2 ORDER BY id DESC LIMIT 2",
+        "SELECT id, sym FROM b WHERE sym = 's1' ORDER BY id DESC LIMIT 3",
+        "SELECT id, sym FROM b WHERE sym = 's1' AND qty > 1 ORDER BY id LIMIT 2",
 
         // ---- An open or a strict end (EB-S1) ---------------------------------
         //
