@@ -664,6 +664,18 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // (WAL-AF-001-S2). The reactor polls everything else meanwhile.
     // **And every write is off the reactor** (DZ-S2): a step's batch is
     // staged here and written by the data-sync thread while the task parks.
+    // **A backlog request by pages written** (WAL-AF-003-S1): the steps and
+    // the paced publish batches count what they wrote since the last request
+    // and ask when the count reaches `backlog_pages` (Q1 (a), Q6 (a)).
+    std::size_t backlog_owed = 0;
+    const auto ask_backlog = [this, &backlog_owed] {
+        backlog_owed = 0;
+        target_.RequestBacklogSync();
+    };
+    const auto owe_backlog = [this, &backlog_owed, &ask_backlog](std::size_t wrote) {
+        backlog_owed += wrote;
+        if (wrote > 0 && backlog_owed >= config_.backlog_pages) ask_backlog();
+    };
     int parks = 0;
     while (next_page_ < pending_pages_.size()) {
         ++stats_.steps;
@@ -683,13 +695,14 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         if (wrote > 0) {
             Contention::Add(Tally::kCheckpointPagesWritten, wrote);
             // Asked for and not waited on (BI-Q13): the data-sync thread
-            // keeps the unsynced backlog near one step, so a synchronous sync
-            // landing mid-run - a carve's page 0, the reclaimer's maps - does
-            // not inherit a run's worth of writeback; only the publish parks.
+            // keeps the unsynced backlog near `backlog_pages`, so a
+            // synchronous sync landing mid-run - a carve's page 0, the
+            // reclaimer's maps - does not inherit a run's worth of
+            // writeback; only the publish parks.
             // **A backlog request, not a ticket** (WAL-AF-001-S2): a data
             // sync that completes nothing durable, and that a durable
             // request arriving beside it is served ahead of.
-            target_.RequestBacklogSync();
+            owe_backlog(wrote);
         }
         if (deferred != kNoLsn) {
             // A page_lsn at or past the append point names no record, and no
@@ -726,6 +739,10 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         co_await sched::Yield{};
         if (generation != task_generation_) co_return Status::OK();
     }
+    // What the steps wrote and did not ask about is asked about once here
+    // (WAL-AF-003-R4), so the steps' remainder is not left unasked for the
+    // publish's sync.
+    if (backlog_owed > 0) ask_backlog();
 
     // `CHECKPOINT_END`, durable before anything points at it. **Tried**
     // (CZ-S3, C1b): no snapshot is behind it, so a busy answer parks and
@@ -812,8 +829,9 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     batch.reserve(config_.pages_per_step);
     // **The batches on the rest of the line** (WAL-AF-001-S3): from the
     // collection to the spread's end, or with no park when the steps ran
-    // past it. A paced batch asks for a backlog sync as a step does, so the
-    // publish's `fsync` finds a batch to push and not the whole collection.
+    // past it. A paced batch counts toward a backlog request as a step does
+    // (WAL-AF-003-Q6 (a)), so the publish's `fsync` is left under
+    // `backlog_pages` unasked and not the whole collection.
     const sched::MonoTimeNs publish_from = wal_.clock().Now();
     const sched::MonoTimeNs publish_by = paced_from + config_.spread_ns;
     const bool publish_paced = config_.spread_ns != 0 && publish_from < publish_by;
@@ -827,7 +845,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         }
         if (generation != task_generation_) co_return Status::OK();
         if (publish_paced && end < dirty.size()) {
-            if (wrote > 0) target_.RequestBacklogSync();
+            owe_backlog(wrote);
             const sched::MonoTimeNs due =
                 publish_from + PacedShare(publish_by - publish_from, end, dirty.size());
             if (Status s = co_await ParkPaced(due, generation); !s.ok()) {

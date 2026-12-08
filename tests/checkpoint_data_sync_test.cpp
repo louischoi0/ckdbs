@@ -323,7 +323,10 @@ TEST_F(CheckpointDataSyncTest, APageCreatedDuringTheStartsWalkIsWrittenByThePubl
 TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
     store_->data_sync().Start();
     wal::InMemoryCheckpointAnchor anchor;
-    wal::Checkpointer c(*wal_, *target_, txns_, anchor, wal::CheckpointerConfig{.pages_per_step = 4});
+    // A request a step (WAL-AF-003-S1): the first step's backlog sync is the
+    // one held, so the later steps' writes land while it is.
+    wal::Checkpointer c(*wal_, *target_, txns_, anchor,
+                        wal::CheckpointerConfig{.pages_per_step = 4, .backlog_pages = 4});
     held_->Hold();
     const std::uint64_t entered = held_->syncs_entered();
     c.SubmitRun(reactor_, nullptr, 0);

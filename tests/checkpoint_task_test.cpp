@@ -161,7 +161,7 @@ protected:
                                             std::uint64_t spread_ns) {
         return std::make_unique<Checkpointer>(
             *wal_, target, txns_, anchor,
-            CheckpointerConfig{.pages_per_step = 2, .spread_ns = spread_ns});
+            CheckpointerConfig{.pages_per_step = 2, .backlog_pages = 2, .spread_ns = spread_ns});
     }
 
     // Far more turns than one step needs, on a clock that stands still: what
@@ -356,6 +356,60 @@ TEST_F(CheckpointTaskTest, APacedBatchThatWroteNothingAsksForNoBacklogSync) {
     ASSERT_FALSE(c->run_in_flight());
     EXPECT_EQ(target.flushes(), 10u);
     EXPECT_EQ(target.backlogs(), 0u);
+}
+
+// WAL-AF-003-S1: a run asks for a backlog sync by the pages it wrote since
+// its last request, here at the server's step of 64 pages. A written page
+// leaves the scripted table, so the publish finds nothing to write and every
+// request counted is a step's or the steps' last (R4).
+class BacklogByPagesTest : public CheckpointTaskTest {
+protected:
+    std::uint64_t Requests(std::size_t pages, std::size_t backlog_pages) {
+        CountingTarget target;
+        target.SetDirty(Pages(static_cast<int>(pages), 1));
+        InMemoryCheckpointAnchor anchor;
+        Checkpointer c(*wal_, target, txns_, anchor,
+                       CheckpointerConfig{.pages_per_step = 64, .backlog_pages = backlog_pages});
+        c.SubmitRun(scheduler_, &gate_, 0);
+        Drain(c);
+        EXPECT_FALSE(c.run_in_flight());
+        EXPECT_EQ(anchor.publishes(), 1u);
+        EXPECT_EQ(target.batches(), (pages + 63) / 64) << "the publish wrote, or a step did not";
+        return target.backlogs;
+    }
+
+private:
+    // Reports what it wrote, as a store does, and counts the requests.
+    class CountingTarget final : public ScriptedTarget {
+    public:
+        StatusOr<std::size_t> WritePages(std::span<const PageId> ids, Lsn* /*defer*/) override {
+            if (Status s = FlushPages(ids); !s.ok()) return s;
+            return ids.size();
+        }
+        void RequestBacklogSync() override { ++backlogs; }
+        std::uint64_t backlogs = 0;
+    };
+};
+
+// At 64, the default, a request after every full step, as before the setting.
+TEST_F(BacklogByPagesTest, AtOneStepEveryStepAsks) {
+    EXPECT_EQ(Requests(320, 64), 5u);
+}
+
+// At 128 every other step asks; the fifth step's 64 pages are asked about
+// once when the steps end (R4).
+TEST_F(BacklogByPagesTest, AtTwoStepsEveryOtherStepAsksAndTheRestOnceAtTheEnd) {
+    EXPECT_EQ(Requests(320, 128), 3u);
+    EXPECT_EQ(Requests(256, 128), 2u) << "the steps ended on a request and asked again";
+}
+
+// A partial last step counts what it wrote: at 64 its 44 pages ask at the
+// steps' end, as the step asked before the setting; at 128 they join the
+// fourth step's count below the setting and ask once at the end.
+TEST_F(BacklogByPagesTest, APartialLastStepIsAskedAboutOnce) {
+    EXPECT_EQ(Requests(300, 64), 5u);
+    EXPECT_EQ(Requests(300, 128), 3u);
+    EXPECT_EQ(Requests(44, 128), 1u);
 }
 
 // R3: the log's stop ends a paced park, and the run with it - no anchor.
