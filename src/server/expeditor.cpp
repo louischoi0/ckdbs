@@ -71,7 +71,8 @@ std::string Expeditor::Config::LogPath() const {
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
-            "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish", "durability",
+            "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish",
+            "checkpoint_backlog_pages", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -656,6 +657,17 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 "0 does not spread them)");
         }
         checkpoint_spread_percent = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("checkpoint_backlog_pages")) {
+        auto v = file.GetUint("checkpoint_backlog_pages");
+        if (!v.ok()) return v.status();
+        if (v.value() < 1 || v.value() > kMaxCheckpointBacklogPages) {
+            return Status::InvalidArgument(
+                file.origin() + ": checkpoint_backlog_pages " + std::to_string(v.value()) +
+                " is outside 1.." + std::to_string(kMaxCheckpointBacklogPages) +
+                " (the pages a checkpoint writes between two backlog syncs)");
+        }
+        checkpoint_backlog_pages = static_cast<std::uint32_t>(v.value());
     }
     if (file.Has("lock_wake")) {
         auto v = file.GetString("lock_wake");

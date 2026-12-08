@@ -26,7 +26,7 @@ dropped oid after the settle, and the undo extent's page count, per round.
 **Verified at.** `f1ccec2d3`, whose build inputs are `origin/dev`'s at
 `6da719f99` (`v3.6.20-5-g6da719f99`), and at `6bcd4f139`: built Debug and
 run under `ctest` at both on 2026-12-07 during WAL-AF-001, which found it
-and did not cause it. Which commit first failed it is not established; no
+and did not cause it. Failed again, with the same 68 against 40, at `60f47bf65` (`wf-wal-af-003`, WAL-AF-003-S1's base) on 2026-12-08, run twice from a copy of that tree, and on S1's own tree in its full suite. Which commit first failed it is not established; no
 entry of `known-gaps.md` and no file here named the cell.
 
 **Reproduction.**

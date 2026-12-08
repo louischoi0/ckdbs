@@ -500,6 +500,18 @@ struct CheckpointerConfig {
     // SLO-feedback controller would replace it; none exists, so this is a
     // fixed batch size, deliberately a parameter and not a constant.
     std::size_t pages_per_step = 64;
+    // **Pages a cadence run writes between two backlog requests**
+    // (WAL-AF-003-S1, Q1 (a)): the run task counts what its steps and its
+    // paced publish batches wrote since its last request and asks when the
+    // count reaches this; at `pages_per_step` that is a request after
+    // every step that wrote all its pages; a step that wrote fewer - another
+    // writer cleaned some - carries its count into the next. What the steps leave below it is asked for once when
+    // they end (R4); what the publish leaves, its parked sync covers. A
+    // backlog request is no durable ticket (WAL-AF-003-R1), so the count
+    // decides only how often the data file is synced beside the log. The
+    // server sets `checkpoint_backlog_pages` (128 by default there); this
+    // member's own 64 is a bare config's. No synchronous run reads it.
+    std::size_t backlog_pages = 64;
     // **The time a cadence run's page writes are spread over**
     // (WAL-AF-001-S3); 0, the default, parks for no pace. The run task holds
     // its steps to a line from its durable begin record to half of this and

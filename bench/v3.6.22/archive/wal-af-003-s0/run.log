@@ -1,0 +1,32 @@
+[21:35:28] run 20261207-213528-smoke: 2 cases × 3 reps, 60 s + 120 s, harness 56b3792 (dirty)
+[21:35:28] DBC02-KDS-0025 rep 1: idle 40 s before the measurement
+[21:36:10] quiet gate off; busy now: nothing
+[21:36:16] DBC02-KDS-0025 rep 1: device probe 78,233 syncs in 6 s, 172 us a write, 71 us a flush
+[21:36:17] DBC02-KDS-0025 rep 1: run 60 s ramp-up + 120 s
+[21:39:20] DBC02-KDS-0025 rep 1: NOPM 87,117, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 5}, failed 0
+[21:39:21] DBC02-KDS-0027 rep 1: idle 40 s before the measurement
+[21:40:03] quiet gate off; busy now: nothing
+[21:40:09] DBC02-KDS-0027 rep 1: device probe 78,303 syncs in 6 s, 64 us a write, 71 us a flush
+[21:40:10] DBC02-KDS-0027 rep 1: run 60 s ramp-up + 120 s
+[21:43:13] DBC02-KDS-0027 rep 1: NOPM 106,191, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 4}, failed 0
+[21:43:13] DBC02-KDS-0025 rep 2: idle 40 s before the measurement
+[21:43:55] quiet gate off; busy now: nothing
+[21:44:01] DBC02-KDS-0025 rep 2: device probe 79,399 syncs in 6 s, 160 us a write, 70 us a flush
+[21:44:02] DBC02-KDS-0025 rep 2: run 60 s ramp-up + 120 s
+Traceback (most recent call last):
+  File "/home/ukjin/workspaces/db-perf-archive/harness/run.py", line 1099, in <module>
+    c["full_settings"] = f"cases/{cid}/r{rev}/raw/1/settings.json"
+    ^^^^^^
+  File "/home/ukjin/workspaces/db-perf-archive/harness/run.py", line 1029, in main
+    if a.resume and (done / "driver.json").exists() and (done / "checks.json").exists() and jload(done / "host_load.json").get("guard", {}).get("clean"):
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/db-perf-archive/harness/run.py", line 680, in run_rep
+    for k in range(1, attempts + 1):
+              ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/db-perf-archive/harness/run.py", line 796, in _run_rep
+    # Stop the rep as soon as the guard has settled its discard (operator, 2026-12-07), instead of measuring to the end.
+  File "/usr/lib64/python3.15/threading.py", line 665, in wait
+    signaled = self._cond.wait(timeout)
+  File "/usr/lib64/python3.15/threading.py", line 370, in wait
+    gotit = waiter.acquire(True, timeout)
+KeyboardInterrupt

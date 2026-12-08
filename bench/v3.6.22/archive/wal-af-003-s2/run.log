@@ -1,0 +1,33 @@
+[22:14:45] run 20261207-221445-smoke: 4 cases × 1 reps, 60 s + 120 s, harness 59ae64e (dirty)
+[22:14:45] KDS-9064: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-9064-W1
+[22:15:11] KDS-9064: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 8.333773022, 'c_last_load': 157}
+[22:15:11] DBC02-KDS-9064 rep 1: idle 40 s before the measurement
+[22:15:53] quiet gate off; busy now: nothing
+[22:15:59] DBC02-KDS-9064 rep 1: device probe 69,732 syncs in 6 s, 254 us a write, 80 us a flush
+[22:16:00] DBC02-KDS-9064 rep 1: run 60 s ramp-up + 120 s
+[22:19:06] DBC02-KDS-9064 rep 1: NOPM 89,727, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1}, failed 0
+[22:19:06] KDS-9128: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-9128-W1
+[22:19:36] KDS-9128: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 11.678064587, 'c_last_load': 157}
+[22:19:36] DBC02-KDS-9128 rep 1: idle 40 s before the measurement
+[22:20:18] quiet gate off; busy now: nothing
+[22:20:24] DBC02-KDS-9128 rep 1: device probe 76,924 syncs in 6 s, 167 us a write, 73 us a flush
+[22:20:25] DBC02-KDS-9128 rep 1: run 60 s ramp-up + 120 s
+[22:23:28] DBC02-KDS-9128 rep 1: NOPM 84,959, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 5}, failed 0
+[22:23:28] KDS-9256: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-9256-W1
+[22:23:58] KDS-9256: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 11.135136457, 'c_last_load': 157}
+[22:23:58] DBC02-KDS-9256 rep 1: idle 40 s before the measurement
+[22:24:40] quiet gate off; busy now: nothing
+[22:24:46] DBC02-KDS-9256 rep 1: device probe 78,479 syncs in 6 s, 175 us a write, 71 us a flush
+[22:24:47] DBC02-KDS-9256 rep 1: run 60 s ramp-up + 120 s
+[22:27:51] DBC02-KDS-9256 rep 1: NOPM 92,787, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 4}, failed 0
+[22:27:51] KDS-9065: loading 1 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-9065-W1
+[22:28:20] KDS-9065: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 1, 'threads': 4, 'rows': 600115, 'seconds': 10.903528381, 'c_last_load': 157}
+[22:28:20] DBC02-KDS-9065 rep 1: idle 40 s before the measurement
+[22:29:02] quiet gate off; busy now: nothing
+[22:29:08] DBC02-KDS-9065 rep 1: device probe 51,918 syncs in 6 s, 126 us a write, 110 us a flush
+[22:29:09] DBC02-KDS-9065 rep 1: run 60 s ramp-up + 120 s
+[22:32:13] DBC02-KDS-9065 rep 1: NOPM 100,942, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 3}, failed 0
+[22:32:14] DBC02-KDS-9064: assembled /home/ukjin/bench-runs/dpa/runs/20261207-221445-smoke/DBC02-KDS-9064/case.json
+[22:32:14] DBC02-KDS-9128: assembled /home/ukjin/bench-runs/dpa/runs/20261207-221445-smoke/DBC02-KDS-9128/case.json
+[22:32:14] DBC02-KDS-9256: assembled /home/ukjin/bench-runs/dpa/runs/20261207-221445-smoke/DBC02-KDS-9256/case.json
+[22:32:14] DBC02-KDS-9065: assembled /home/ukjin/bench-runs/dpa/runs/20261207-221445-smoke/DBC02-KDS-9065/case.json

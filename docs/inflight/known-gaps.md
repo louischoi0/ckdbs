@@ -1244,7 +1244,26 @@ re-read sixteen**; the others are as true as the commit each names.
   regression). The second is unbuilt: the steps taking the whole spread.
   With the publish near empty a run ends at half its spread (about 1.3 s
   of 2.5), and a commit inside a run waits 1.97 times one outside, against
-  1.68 before. Owner: `docs/spec/wal.md` §8.
+  1.68 before. WAL-AF-003 added a fourth setting,
+  `checkpoint_backlog_pages` (default 64 at its close, a request after
+  every full step; 128 since), and read it at C02. This was verified on `wf-wal-af-003` at
+  `288e3b364`:
+  - the cell was cut to a 120 s window, one rep an arm, the 64 arm twice
+    (`bench/v3.6.22/results-wal-af-003-s2-backlog-pages-v3.6.22-25-g288e3b364.md`);
+  - 128 and 256 cut a run's data syncs to 29 to 60 % of 64's;
+  - but no arm moved the log's sync or NOPM above the 64 arm's
+    12.5 % spread;
+  - 128's delivery p99 rose 2.8 to 3.2 times, and 256 doubled the data
+    syncs of 16 ms and over.
+
+  So C02 has now read the backlog's frequency, at the default interval.
+  The operator then read S2's figures as the host's and set the default
+  to 128 (`instructions/v3.6.0/raft-marks-2026-12-08.md` §3); 128 is the
+  default with no reading that shows it a gain, and its cost at a 600 s
+  window and three reps is unread.
+  `checkpoint_spread_percent` and `checkpoint_publish` at C02 remain unread
+  by any arm of their own, and so does an overhead A/B at 600 s. Owner:
+  `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
   one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`
   (WAL-AF-002 S1 and S2). Under `checkpoint_publish = needed` a cadence

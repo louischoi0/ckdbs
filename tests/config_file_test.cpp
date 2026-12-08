@@ -289,6 +289,29 @@ TEST(ExpeditorConfigTest, TheCheckpointSpreadIsHalfThePeriodByDefaultAndBounded)
     EXPECT_EQ(config.CheckpointSpreadNs(), 0u);
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointBacklogIsAskedEveryOtherStepByDefaultAndBounded) {
+    // WAL-AF-003-S1 (Q1 (a)): pages between two backlog requests, 1 to
+    // 65,536; 128 - two steps - by default on the operator's word after the
+    // close (Q2 (b)).
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_backlog_pages, 128u);
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 128u);
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 2 * config.CadenceCheckpointer().pages_per_step);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 64\n")).ok());
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 64u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 1\n")).ok());
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_backlog_pages = 65536\n")).ok());
+    EXPECT_EQ(config.CadenceCheckpointer().backlog_pages, 65'536u);
+    for (const char* bad_value : {"0", "65537"}) {
+        const Status bad = config.ApplyFile(
+            WithPool(std::string("checkpoint_backlog_pages = ") + bad_value + "\n"));
+        ASSERT_FALSE(bad.ok()) << bad_value;
+        EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument) << bad.message();
+        EXPECT_NE(bad.message().find("checkpoint_backlog_pages"), std::string::npos) << bad.message();
+    }
+    EXPECT_EQ(config.checkpoint_backlog_pages, 65'536u) << "a refused value was kept";
+}
+
 TEST(ExpeditorConfigTest, TheCheckpointPublishWritesWhatIsNeededByDefaultAndAllOnlyByName) {
     // WAL-AF-001-S4 (Q10 (b)).
     Expeditor::Config config;

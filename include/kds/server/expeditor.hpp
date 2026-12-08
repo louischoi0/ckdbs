@@ -230,8 +230,20 @@ public:
         // dirty page (`wal::CheckpointerConfig::publish_all`). `needed`
         // keeps and replays one run's length more of log.
         bool checkpoint_publish_all = false;
+        // **`checkpoint_backlog_pages`** (WAL-AF-003-S1, Q1 (a); default
+        // 128 on the operator's word after the close, Q2 (b)): the pages a
+        // cadence run writes between two backlog requests, 1 to
+        // `kMaxCheckpointBacklogPages`; 128, the default, is a request every
+        // other full step of 64, and 64 a request after every step that
+        // wrote all its pages, as before the setting
+        // (`wal::CheckpointerConfig::backlog_pages`). What a larger value
+        // costs: that many more unsynced pages in the kernel for the
+        // publish's sync, or a synchronous sync landing mid-run, to push.
+        std::uint32_t checkpoint_backlog_pages = 128;
+        static constexpr std::uint32_t kMaxCheckpointBacklogPages = 65'536;
         wal::CheckpointerConfig CadenceCheckpointer() const noexcept {
-            return wal::CheckpointerConfig{.spread_ns = CheckpointSpreadNs(),
+            return wal::CheckpointerConfig{.backlog_pages = checkpoint_backlog_pages,
+                                           .spread_ns = CheckpointSpreadNs(),
                                            .publish_all = checkpoint_publish_all};
         }
         sched::MonoTimeNs CheckpointSpreadNs() const noexcept {
