@@ -182,6 +182,15 @@ The operator's words and dates behind each rule: `git show e71412f32:CLAUDE.md`.
   +40 %), read across the four
   scenarios by these weights; it is the most this work aims for, not a
   bar a stage must pass.
+- **The perf archive is read before anything is measured again**
+  (operator, 2026-12-08). `db-perf-archive` (`louischoi0/df-perf-archive`)
+  exists to raise ckdbs's development productivity, and its default is
+  that the same item is not measured twice. Before a version A/B, a
+  feature's spike, a breakdown of where time goes or a breakdown by the
+  weights, read the archive's reports and raw files first and keep a
+  re-measurement of a case it already holds to the least the question
+  needs. A figure taken from it names its case and the archive's commit,
+  and is compared only inside its method.
 - **A feature is built for what KDS is**: a high-performance OLTP engine
   that guarantees consistency, for environments such as microservices;
   "What This Project Is" bounds the scope.
