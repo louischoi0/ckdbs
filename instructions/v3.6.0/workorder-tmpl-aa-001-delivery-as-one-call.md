@@ -239,3 +239,24 @@ there and in S1's rig cell. The archive's template is handed over in
 (`raft-marks-2026-12-09.md` §2). Docs: `template.md` §4a and §7, KG-491,
 the manual, `CLAUDE.md`'s row.
 
+### The close - overhead A/B, 2026-12-09
+
+`61a0993ec` (`v3.6.24-7-g61a0993ec`) against `76921a8c9`
+(`v3.6.24-10-g76921a8c9`), `build-release`, **`DEV-TMPFS`** (adopted,
+`raft-marks-2026-12-09.md` §2), the archive's C01 and C02 in `templates
+mixed` at archive `01a29ad`, arms interleaved AB BA AB, 3 reps of 30 s +
+90 s (cut from the archive's 120 s + 600 s to the budget):
+`bench/v3.6.24/results-tmpl-aa-001-close-v3.6.24-10-g76921a8c9.md`. **No
+resolvable loss in throughput, p50 or p99**: C02 NOPM B/A 0.991, 1.006,
+0.992 inside the arms' 2.7 to 2.9 % spread, server CPU/tx B/A 0.993 to
+1.006, row-lock waits equal (70 to 71 % of ASH samples in both); C01 B/A
+1.029, 1.047, 0.947 under a 12 to 24 % spread, which resolves nothing
+below about 12 %. What the workload reaches of the change is the compared
+value's parse alone: its `FOR UPDATE` is a keyed point read and its
+Delivery is no template in `mixed`, so the first-rows walk, `OPTIONAL` and
+`SUM` are unmeasured there; H3 and H4 wait on the archive's whole-Delivery
+mode (R6). **The milestone closes narrow** on
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(open in `docs/inflight/bugs/`, red before this order) and on H3/H4 not
+read.
+
