@@ -1,6 +1,6 @@
 # Work order PLAN-AA-001 - `ORDER BY <tuple key> [DESC] LIMIT n` over an index probe that pins its whole key: the index walked in entry order, the sort dropped, the LIMIT stopping it
 
-Status: **WRITTEN 2026-12-08, not opened.** Written by CLA in a claude.ai
+Status: **OPEN 2026-12-08** on the operator's `/go-ahead-achieving-milestone plan 001`, Q1 to Q7 adopted on that standing go-ahead (`raft-marks-2026-12-08.md` §5), worked on worktree `plan-aa-001-tuple-key-order` from `540b5a9d3`. Written 2026-12-08. Written by CLA in a claude.ai
 session in a clone's checkout at `9f1ddb36` (`origin/dev` and `origin/main`
 both), documents only, on the operator's words of 2026-12-08, given in
 Korean and rendered here: *"Write a milestone for the proposal below"*,
@@ -221,16 +221,16 @@ linear in a count nothing bounds; after the order it is the `LIMIT`'s.
 
 ## 4. Items for the operator (PLAN-AA-001-Q), CLA's proposals
 
-| | the question | options | CLA proposes |
-|---|---|---|---|
-| Q0 | Is the order opened | (a) yes (b) no | - |
-| Q1 | The form | (a) the entry-order walk (IX8c) where the equalities pin the index's whole key - reads the `LIMIT`'s entries. (b) IX8a's collection kept and resolved from its high end under a descending order - any index step, reads every entry and resolves the `LIMIT`'s rows. (c) both: (a) where the key is pinned whole, (b) elsewhere | (a). It is the smaller statement of the class, its cost does not grow with the entry set, and its walks and checks exist. (b) is a second order if S0 finds a consumer for it |
-| Q2 | The ascending direction | (a) both directions take the walk (b) descending only, ascending left on IX8a's collection | (a) if S0 finds the ascending form resolving or collecting every match (H2); else (b) |
-| Q3 | Heap relations | (a) included (H6) (b) btree relations only | (a), behind its own cells |
-| Q4 | A string column in the equality set | (a) included, on H3's cell (b) excluded: such an index keeps the sort | (a) if the cell holds; (b) at the first doubt - it costs the class nothing the archive's shape needs |
-| Q5 | The measurement | (a) the shape alone on a built data set: `rows_examined`, `pages`, `cpu_us` a call at 10, 100 and 1,000 rows under one key, both directions, base against build. (b) (a) and one C02 case in the perf archive, three reps | (a). The archive's `KDS-0025` is the base reading already (`CLAUDE.md`, Working Rules: the archive is read before anything is measured again), and H5 expects nothing of NOPM |
-| Q6 | The close's bar | (a) `rows_examined` a call no more than `LIMIT + OFFSET` plus the dropped entries at every size of Q5, and no cell of the suite moved (b) (a) and a `cpu_us` figure | (a) |
-| Q7 | The join planner's price of the new elided chain | (a) as CV's: the rows the `LIMIT` lets out, KG-342 standing (b) priced with its descents | (a) |
+| | the question | options | CLA proposes | mark |
+|---|---|---|---|---|
+| Q0 | Is the order opened | (a) yes (b) no | - | `[operator]` (a), opened 2026-12-08 by `/go-ahead-achieving-milestone plan 001` |
+| Q1 | The form | (a) the entry-order walk (IX8c) where the equalities pin the index's whole key - reads the `LIMIT`'s entries. (b) IX8a's collection kept and resolved from its high end under a descending order - any index step, reads every entry and resolves the `LIMIT`'s rows. (c) both: (a) where the key is pinned whole, (b) elsewhere | (a). It is the smaller statement of the class, its cost does not grow with the entry set, and its walks and checks exist. (b) is a second order if S0 finds a consumer for it | (a), adopted on the standing go-ahead |
+| Q2 | The ascending direction | (a) both directions take the walk (b) descending only, ascending left on IX8a's collection | (a) if S0 finds the ascending form resolving or collecting every match (H2); else (b) | (a), adopted on the standing go-ahead (S0 census §1) |
+| Q3 | Heap relations | (a) included (H6) (b) btree relations only | (a), behind its own cells | (a), adopted on the standing go-ahead |
+| Q4 | A string column in the equality set | (a) included, on H3's cell (b) excluded: such an index keeps the sort | (a) if the cell holds; (b) at the first doubt - it costs the class nothing the archive's shape needs | (a), adopted on the standing go-ahead, on S2's cell |
+| Q5 | The measurement | (a) the shape alone on a built data set: `rows_examined`, `pages`, `cpu_us` a call at 10, 100 and 1,000 rows under one key, both directions, base against build. (b) (a) and one C02 case in the perf archive, three reps | (a). The archive's `KDS-0025` is the base reading already (`CLAUDE.md`, Working Rules: the archive is read before anything is measured again), and H5 expects nothing of NOPM | (a) as revised: base and build interleaved in S3, `DEV-ASIS`; adopted on the standing go-ahead (`raft-marks-2026-12-08.md` §5) |
+| Q6 | The close's bar | (a) `rows_examined` a call no more than `LIMIT + OFFSET` plus the dropped entries at every size of Q5, and no cell of the suite moved (b) (a) and a `cpu_us` figure | (a) | (a), adopted on the standing go-ahead |
+| Q7 | The join planner's price of the new elided chain | (a) as CV's: the rows the `LIMIT` lets out, KG-342 standing (b) priced with its descents | (a) | (a), adopted on the standing go-ahead |
 
 ## 5. Stages
 
@@ -301,3 +301,48 @@ Written from `9f1ddb36`, documents only: this file, its rows in
 category `PLAN` in `docs/rules/rule-document-ids.md` §4, and
 `raft-marks-2026-12-08.md` §4. Nothing built, run or measured; no review.
 Q0 to Q7 open.
+
+### S0 to S2, 2026-12-08, on worktree `plan-aa-001-tuple-key-order` from `540b5a9d3`
+
+Opened on the operator's `/go-ahead-achieving-milestone plan 001`; Q1 to Q7
+adopted on that standing go-ahead (`raft-marks-2026-12-08.md` §5), Q5 as
+revised (base and build read side by side in S3, `DEV-ASIS`).
+
+- **S0** - `plan-aa-001-s0-census.md`: IX8a under a `LIMIT` collects every
+  match and resolves only the `LIMIT`'s rows (H2, Q2 (a)); the key check
+  runs after the residual and before the count (R5, H4 hold); R2's survey
+  finds one reader CV did not weigh, the pinned form (`FormOf`); H3 and H6
+  read. The base figures move to S3 (§5 of the census).
+- **S1** - `src/exec/step_compiler.cpp`: `DriverOrder::tuple_key_alone`;
+  `DriverOrderOf` returns the lone tuple key order; `PinsItsIndexWhole`;
+  section 4 sets the walk's `emit_order` on the ladder's own probe where CV's
+  choice declined, the pin names no form or `ORDERED`, and the probe pins a
+  non-unique index whole with no hashed home. Compile cells:
+  `TupleKeyOrderTest.WhatTheWalkDoesNotTake` and `.APinnedFormIsHonoured`
+  in `tests/ordered_walk_test.cpp`, beside the answers, rather than in
+  `tests/index_compile_test.cpp` as §5 named - they read `ANALYZE` as that
+  file does. Not given a cell: a non-driver step, an aggregate, a correlated
+  probe, a build or Cabin arm (each declined before the class is asked, by
+  `i == 0`, `DriverOrderOf` and `PinsItsIndexWhole`'s guard), and a hashed
+  home.
+- **S2** - the answers: `TupleKeyOrderTest` (both directions at windows
+  below, at and above the match count, `OFFSET`, no match, a residual, a
+  whole composite key permuted, moved keys, a moved covered column,
+  deletes, a string key past its stored prefix (H3), a heap (H6), a heap's
+  covered column), `PinnedOrderRigTest` (divides under the walk while it
+  yields, both directions, `tests/walk_slice_rig_test.cpp`), and eight
+  statements in the index contract suite's shared set (indexed, backfilled,
+  `indexes = off`, no index). R10: `index.md` IX9, `parser-v2.md` I11 and
+  FO-S2's exception, `known-gaps.md` KG-343, `manual/sql/sql.md`.
+- **Review** (`critics-developer`): **a heap's covered column was read at
+  the tuple key's end, not past its rowid**, in `CollectEntry` - CV's
+  ordered walk on any heap index with `COVERING` could drop rows; fixed
+  (`layout.covered_offset()`) with the cell
+  `AHeapsCoveredColumnIsReadPastItsRowid`. A hashed key's home left out of
+  the class (R4). The re-search of the indexes cut to a test of the
+  ladder's own probe (the ladder already takes the lowest oid); the
+  fixture's helpers taken from `KeyBoundTest`. **Rejected**: folding the
+  rig's two loaders into one (their rows differ in shape and the fold would
+  add a function argument for two callers). **Put to the record, not
+  changed**: CV's ordered walk ignores a pinned form, so the two ordered
+  arms differ under `INDEX (PROBE)`; FO-S2 now states the exception.

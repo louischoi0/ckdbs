@@ -2171,6 +2171,15 @@ some `n` rows of the reply. Write `ORDER BY` for a defined slice.
   (`order=index_desc`), where a sort would return them ascending. Write
   the tuple key last - `ORDER BY created_at DESC, id DESC` - when the tie
   order matters; that statement is served the same way.
+- **Ordering by the tuple key alone is free under a `LIMIT` when your
+  `WHERE` fixes every column of a non-unique index by equality**: with an
+  index on `(customer_id)`, `SELECT * FROM orders WHERE customer_id = 7
+  ORDER BY id DESC LIMIT 1` reads the customer's latest order and stops,
+  where without it every order of the customer is read. Ascending is
+  served the same way. `ANALYZE` shows `order=index_desc` (or
+  `order=index_asc`) on the step and no `sort` line. An index the `WHERE`
+  fixes only in part, a range on the index and an `IN` list are not served
+  this way.
 - Every other order is an output sort, which is not free; see the two
   notes below.
 - **That order holds on every `BTREE` page, at any number of cores.** A

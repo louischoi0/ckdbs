@@ -5183,7 +5183,11 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   a forward one. And a reverse run's `pages_fetched` counts the leaf it
   reads, not those its move right passes over.
 - **KG-343. `ORDER BY <tuple key> DESC` without a `LIMIT` is still a sort**
-  (CV-Q2 (a)), and so is one over a key set, a build or a Cabin arm.
+  (CV-Q2 (a)), and so is one over a key set, a build or a Cabin arm, and
+  one over an index probe that pins its index only in part, a range on an
+  index, or a unique index pinned whole. An index probe pinning a
+  non-unique index whole is the ordered walk since PLAN-AA-001 (`index.md`
+  IX9); without a `LIMIT` it is still IX8a's collection and the sort.
 - **KG-344. An ordered index step's decline holds every match** (CV-S2, `index.md`
   IX8c): under `indexes = off`, or an index gone under the chain, the walk
   collects each matching row's key and tuple key, sorts them and resolves
