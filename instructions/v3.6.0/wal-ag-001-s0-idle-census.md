@@ -84,7 +84,7 @@ read; S2's loaded cell reads one load beside the build.
 | A backup's start (`backup.md` B3) | the durable redo start `D` at `BACKUP START` | older by at most the skipped log; the backup copies more log, never a wrong start |
 | The archive (`backup.md` §3) | sealed segments | nothing: a run seals nothing, and an idle instance seals no segment |
 | The recycler (`wal.md` §11 item 4) | `D` | moves less often; holds the skipped log, bounded as the redo is |
-| A dropped relation's reclaim (`drop-table.md`) | the durable redo start passing the drop | later, by the same bound; a `DROP` appends records, so §4's time bound forces a run within four periods |
+| A dropped relation's reclaim (`drop-table.md`) | the durable redo start passing the drop | later, by the same bound; a `DROP` appends records, so §4's time bound forces a run within four periods - **at one core only, as written here; S1's review found that at two cores and above one forced run leaves the other cores' marks below the write and `D` with them, and S1 adds the data floor (`wal.md` §11), which forces each core past it in turn** |
 | The warm-up (`wal.md` §3) | every core's first publish | unchanged: a core with no mark runs, so the warm-up ends in `cores` periods as today |
 | A restore's own clearing (`backup.md` B2) | the first anchor after the recovery | the mount's completion checkpoint, synchronous, untouched (R4) |
 | Mount, shutdown, `SYNC` | their own synchronous runs (`RunGated`, `kAnyCore`) | untouched (R4) |

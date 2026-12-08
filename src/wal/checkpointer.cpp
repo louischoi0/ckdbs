@@ -576,11 +576,12 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     // is its own any more.
     if (generation != task_generation_) co_return Status::OK();
     task_core_ = core_id;
-    task_hold_.emplace(gate, core_id, wal_.clock().Now());
+    task_hold_.emplace(gate, core_id, wal_.clock().Now(), wal_.appended_lsn());
     if (!task_hold_->entered()) {
+        const bool idle = task_hold_->idle();
         task_hold_.reset();
         task_in_flight_ = false;
-        LogSkip(core_id);
+        LogSkip(core_id, idle);
         co_return Status::OK();
     }
     task_report_ = CheckpointRunReport{};
@@ -909,6 +910,10 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         }
     }
     Published(anchor);
+    // **The core's idle mark** (WAL-AG-001 R1, Q2 (a)): the append point as
+    // this publish leaves it, so the run's own records count toward no
+    // later test. Only a cadence run's publish sets it.
+    if (gate != nullptr) gate->Mark(core_id, wal_.appended_lsn(), wal_.clock().Now());
     co_return FinishTask(core_id, generation, Status::OK());
 }
 
@@ -1199,10 +1204,13 @@ void Checkpointer::Abandon() noexcept {
     next_page_ = 0;
 }
 
-void Checkpointer::LogSkip(std::uint32_t core_id) const {
+void Checkpointer::LogSkip(std::uint32_t core_id, bool idle) const {
     if (log_ != nullptr && log_->enabled(LogLevel::kDebug)) {
-        log_->Debug("checkpoint", "core " + std::to_string(core_id) +
-                                      ": skipped: another core's checkpoint is running or due");
+        log_->Debug("checkpoint",
+                    "core " + std::to_string(core_id) +
+                        (idle ? ": period not taken: the log since this core's last run is "
+                                "within checkpoint_skip_log_percent"
+                              : ": skipped: another core's checkpoint is running or due"));
     }
 }
 

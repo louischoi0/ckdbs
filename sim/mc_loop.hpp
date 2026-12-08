@@ -39,6 +39,8 @@ struct McConfig {
     bool crash = true;
     // The cadence checkpoint's interval on the virtual clock; 0, none.
     sched::MonoTimeNs checkpoint_interval_ns = 20'000'000;
+    // `McOptions::checkpoint_skip_log_percent` (WAL-AG-001-Q10); 0, off.
+    std::uint32_t checkpoint_skip_log_percent = 0;
     // **A crash between two checkpoint runs with a transaction open on every
     // core** (EC-S2's cell): where not 0, the cut is taken at the first step,
     // at or after the seed's draw, at which exactly this many cadence runs
@@ -74,6 +76,8 @@ struct McResult {
     // schedule that starves a core of turns makes that happen.
     bool runs_rotated = true;
     std::uint64_t bodies_taken = 0;  // by the log's body pool, both phases
+    // Cadence periods not taken for a small log before the cut (WAL-AG-001).
+    std::uint64_t idle_skipped_before_crash = 0;
 };
 
 McResult RunMc(const McConfig& config);

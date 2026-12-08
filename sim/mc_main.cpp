@@ -68,6 +68,8 @@ int main(int argc, char** argv) {
             config.crash_after_runs = static_cast<std::uint32_t>(number());
         } else if (arg == "--checkpoint-us" && value) {
             config.checkpoint_interval_ns = static_cast<long long>(number()) * 1000;
+        } else if (arg == "--skip-log-percent" && value) {
+            config.checkpoint_skip_log_percent = static_cast<std::uint32_t>(number());
         } else if (arg == "--holder-think" && value) {
             config.holder_think = static_cast<std::uint32_t>(number());
         } else if (arg == "--pool") {
@@ -79,7 +81,7 @@ int main(int argc, char** argv) {
         } else {
             std::fprintf(stderr, "usage: %s --seed N [--seeds COUNT] [--cores N] [--mount-cores N] "
                                  "[--sessions N] [--txns N] [--mode crash|clean|between-runs] "
-                                 "[--pool] [--twice] [--quiet]\n", argv[0]);
+                                 "[--skip-log-percent P] [--pool] [--twice] [--quiet]\n", argv[0]);
             return 2;
         }
     }

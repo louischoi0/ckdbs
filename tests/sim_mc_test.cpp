@@ -120,6 +120,28 @@ TEST(SimMcTest, ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEver
     EXPECT_EQ(last_run_cores, (std::set<std::int32_t>{0, 1, 2}));
 }
 
+TEST(SimMcTest, ACrashInsideSkippedPeriodsMountsToTheOraclesState) {
+    // WAL-AG-001 H4 `[quiet-wrong]`, Q10 (a): with the idle test on, cadence
+    // periods are not taken while a core's log since its last run is within
+    // the threshold; a crash after such periods recovers from the last
+    // published anchor, and the oracle reconciles the mount. The threshold
+    // is the server's default share of the harness's segment.
+    std::uint32_t crashed_after_skips = 0;
+    for (const std::uint32_t cores : {1u, 2u, 3u}) {
+        for (std::uint64_t seed = 1; seed <= 16; ++seed) {
+            McConfig config;
+            config.seed = seed;
+            config.cores = cores;
+            config.checkpoint_skip_log_percent = 20;
+            const McResult r = RunMc(config);
+            ASSERT_TRUE(r.ok) << "cores " << cores << " seed " << seed << ": " << r.failure;
+            if (r.crashed && r.idle_skipped_before_crash > 0) ++crashed_after_skips;
+        }
+    }
+    // The corpus reaches the case: some seeds crash after a skipped period.
+    EXPECT_GT(crashed_after_skips, 0u);
+}
+
 TEST(SimMcTest, AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour) {
     // Nothing on disk names a core (`crosscore.md` CC7-CC10): the image a
     // two-core run left is mounted at one core and at four, and the second

@@ -210,6 +210,7 @@ before S1.
 | Q8 | PITR to a time across skipped periods | (a) as it falls: a time resolves to the last run before it. (b) Q3 (b), to keep a point at least every so often | S0 reads what resolves a time first; (a) unless that reading says a restore gets worse. **S0: it does (census §3); (b), through Q3 (b'), adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
 | Q9 | An idle writer S0 finds beside the checkpoint | (a) built in this order where it is a test of "nothing to do" at a timer. (b) a follow-up order. (c) reported only | (b) unless it is one line; the operator sees S0's list first. **S0 found no other writer: (c), nothing to carry, adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
 | Q10 | The crash reading (H4) | (a) the simulation harness, seeds crashing inside skipped stretches. (b) unit cells only | (a). **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
+| Q11 | (S1's review, L1) A write followed by idleness at two cores and above: Q3 (b') forces one run, after which the other cores' marks - so the fold's `D`, the reclaim and the recycler - stay below the write for as long as the instance is idle | (a) a data floor: an entry that finds the log moved records its append point, and a core in turn whose mark is below it is forced on the four-period clock. (b) leave it: one forced run | (a): the idle instance stays at zero after each core has run past the write, `cores` runs more, and `D` passes it. **(a) adopted on the operator's standing go-ahead of 2026-12-08 (go-ahead-achieving-milestone)** |
 
 ## 5. Stages
 
@@ -275,3 +276,23 @@ log lines a period, 16.3 syncs a minute - and nothing else (H2 held, Q9
 revised to (a') per core, Q3 to (b') with a four-period bound on a moved
 log, Q8 (b); all adopted on the operator's standing go-ahead, not the
 operator's marks.
+
+### S1 landed
+
+The test, the setting and the counters (`CheckpointGate`'s idle test,
+`checkpoint_skip_log_percent`, `SHOW META`'s `checkpoints_idle_skipped` and
+`checkpoint_log_since_mark`), the four-period bound (Q3 (b')) and the data
+floor (Q11 (a), from the review's L1), the harness's `--skip-log-percent`
+and its crash cell (Q10 (a)); `wal.md` §11, `backup.md` B14a,
+`sys-views.md` §6.4, `client-manual.md`, `manual/server/server.md`,
+`kds.conf.sample`, KG-538. The review (`critics-developer`): no
+correctness bug; L1 applied as Q11 (a); its cuts 2 to 6 applied; its cut 1
+(drop the `appended` default, 34 test sites) applied as a sentinel default
+that the idle test ignores, which removes the trap without the churn.
+The full suite (`ctest -LE bs-nightly -j4`, Debug): 6,158 of 6,159 passed;
+the one red cell, `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`,
+fails the same at the opening commit `61a0993ec` (68 against 40), runs no
+cadence checkpoint, and is `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`;
+the close is narrow by it. Not offered to `dev` (rule 2b: a red suite is
+not offered), S0 with it. Overhead not measured; measured at the
+milestone's close.

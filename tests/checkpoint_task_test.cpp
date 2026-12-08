@@ -867,5 +867,227 @@ TEST(CheckpointGateRotationTest, FirstComeStarvesHalfTheCores) {
     EXPECT_EQ(first_come[3], 0);
 }
 
+// ---- WAL-AG-001: a cadence period with little log is not taken -------------
+
+// The tests' cadence period for the time bound: far longer than any cell's
+// clock moves, unless a cell moves it on purpose.
+constexpr std::uint64_t kIdlePeriod = 1'000'000'000;
+
+// A core with no mark - before its first cadence publish - always runs (R1).
+TEST(CheckpointGateIdleTest, ACoreWithNoMarkAlwaysEnters) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * (100), kIdlePeriod);
+    const CheckpointGate::Hold first(&gate, 0, 0, /*appended=*/0);
+    EXPECT_TRUE(first.entered());
+    EXPECT_EQ(gate.idle_skipped(), 0u);
+}
+
+// At the threshold the period is not taken; one byte over, it is (R1).
+TEST(CheckpointGateIdleTest, AtTheThresholdSkipsAndOneByteOverEnters) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * (100), kIdlePeriod);
+    gate.Mark(0, 1000, 0);
+    {
+        const CheckpointGate::Hold same(&gate, 0, 0, 1000);
+        EXPECT_FALSE(same.entered());
+        EXPECT_TRUE(same.idle()) << "an idle instance - nothing appended - is the case of zero";
+    }
+    {
+        const CheckpointGate::Hold at(&gate, 0, 0, 1100);
+        EXPECT_FALSE(at.entered());
+        EXPECT_TRUE(at.idle());
+    }
+    EXPECT_EQ(gate.idle_skipped(), 2u);
+    const CheckpointGate::Hold over(&gate, 0, 0, 1101);
+    EXPECT_TRUE(over.entered());
+    EXPECT_EQ(gate.skipped(), 0u) << "an idle skip is not counted as another run's or turn's";
+}
+
+// `checkpoint_skip_log_percent = 0` takes every period.
+TEST(CheckpointGateIdleTest, OffTakesEveryPeriod) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(0, 1u << 20, kIdlePeriod);
+    gate.Mark(0, 1000, 0);
+    const CheckpointGate::Hold same(&gate, 0, 0, 1000);
+    EXPECT_TRUE(same.entered());
+}
+
+// An attempt naming no core - mount's, shutdown's, `SYNC`'s - is never
+// idle (R4).
+TEST(CheckpointGateIdleTest, AnAttemptNamingNoCoreIsNeverIdle) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * (100), kIdlePeriod);
+    gate.Mark(0, 1000, 0);
+    const CheckpointGate::Hold sync(&gate);
+    EXPECT_TRUE(sync.entered());
+}
+
+// Q5 (a): the skipped turn is not an entry, so the core in turn is the one
+// due next period, and the other core is not let in ahead of it.
+TEST(CheckpointGateIdleTest, ASkippedTurnStaysWithItsCore) {
+    constexpr std::uint64_t kPeriod = 1000;
+    CheckpointGate gate;
+    gate.SetRotation(kPeriod);
+    gate.SetIdleSkip(1, 100 * (100), kIdlePeriod);
+    // Core 0 runs at t=1000, core 1 at t=2000; both publish at append 500.
+    { const CheckpointGate::Hold r(&gate, 0, 1000, 0); ASSERT_TRUE(r.entered()); }
+    { const CheckpointGate::Hold r(&gate, 1, 2000, 0); ASSERT_TRUE(r.entered()); }
+    gate.Mark(0, 500, 0);
+    gate.Mark(1, 500, 0);
+    // Periods 3 and 4: core 0 is in turn and idle; core 1 is refused its
+    // ask as not its turn.
+    for (std::uint64_t t : {3000ULL, 4000ULL}) {
+        const CheckpointGate::Hold zero(&gate, 0, t, 550);
+        EXPECT_TRUE(zero.idle()) << t;
+        const CheckpointGate::Hold one(&gate, 1, t + 1, 550);
+        EXPECT_FALSE(one.entered()) << t;
+        EXPECT_FALSE(one.idle()) << "core 1's refusal is the turn's, read before its log";
+    }
+    // Period 5: the log passed the threshold; core 0, still in turn, runs.
+    { const CheckpointGate::Hold one(&gate, 1, 5000, 700); EXPECT_FALSE(one.entered()); }
+    const CheckpointGate::Hold zero(&gate, 0, 5001, 700);
+    EXPECT_TRUE(zero.entered());
+    EXPECT_EQ(gate.idle_skipped(), 2u);
+}
+
+// R7's figure: the log since the oldest mark, 0 before any.
+TEST(CheckpointGateIdleTest, TheLogSinceTheOldestMark) {
+    CheckpointGate gate;
+    EXPECT_EQ(gate.LogSinceOldestMark(5000), 0u);
+    gate.Mark(1, 3000, 0);
+    gate.Mark(0, 1000, 0);
+    EXPECT_EQ(gate.LogSinceOldestMark(5000), 4000u);
+}
+
+// The task: one cadence run publishes and marks; a period with nothing
+// appended since is not taken - no record, no anchor (R2); once the log
+// passes the threshold a run is taken.
+TEST_F(CheckpointTaskTest, AnIdleCoreTakesNoRunUntilItsLogPassesTheThreshold) {
+    ScriptedTarget target;
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+    gate_.SetIdleSkip(1, 100 * (256), kIdlePeriod);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    const Lsn after_first = wal_->appended_lsn();
+
+    for (int period = 0; period < 3; ++period) {
+        c->SubmitRun(scheduler_, &gate_, 0);
+        Drain(*c);
+    }
+    EXPECT_EQ(anchor.publishes(), 1u) << "an idle period was taken";
+    EXPECT_EQ(wal_->appended_lsn(), after_first) << "a skipped period appended a record";
+    EXPECT_EQ(gate_.idle_skipped(), 3u);
+    EXPECT_EQ(c->stats().started, 1u);
+
+    while (wal_->appended_lsn() - after_first <= 256) {
+        ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    }
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 2u) << "the log passed the threshold and no run was taken";
+}
+
+// A run that failed published nothing and sets no mark: the next period is
+// taken, though nothing was appended since (R1).
+TEST_F(CheckpointTaskTest, AFailedRunSetsNoMark) {
+    HeldSyncTarget target;
+    target.SetDirty(Pages(2, 1));
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+    gate_.SetIdleSkip(1, 100 * (1u << 20), kIdlePeriod);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Settle(*c);
+    target.Release();  // the held sync ends, failed
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 0u);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    EXPECT_EQ(gate_.idle_skipped(), 0u) << "a failed run set a mark";
+    EXPECT_EQ(anchor.publishes(), 1u);
+}
+
+// A synchronous run is never skipped and sets no mark (R4, R1).
+TEST_F(CheckpointTaskTest, ASynchronousRunIsNotSkippedAndSetsNoMark) {
+    ScriptedTarget target;
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+    gate_.SetIdleSkip(1, 100 * (1u << 20), kIdlePeriod);
+
+    ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
+    ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
+    EXPECT_EQ(anchor.publishes(), 2u);
+    EXPECT_EQ(gate_.LogSinceOldestMark(wal_->appended_lsn()), 0u) << "a synchronous run marked";
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 3u) << "the first cadence period after synchronous runs only";
+}
+
+// Q3 (b'): a moved log is left without a run at most `kIdleSkipMaxPeriods`
+// periods after the instance's newest cadence publish; the core in turn runs
+// then, whatever its log.
+TEST(CheckpointGateIdleTest, AMovedLogIsTakenAfterTheMaxPeriods) {
+    constexpr std::uint64_t kPeriod = 1000;
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * (100), kPeriod);
+    gate.Mark(0, 1000, /*now=*/10'000);
+    const std::uint64_t bound = 10'000 + CheckpointGate::kIdleSkipMaxPeriods * kPeriod;
+    { const CheckpointGate::Hold early(&gate, 0, bound - 1, 1010); EXPECT_TRUE(early.idle()); }
+    const CheckpointGate::Hold due(&gate, 0, bound, 1010);
+    EXPECT_TRUE(due.entered()) << "a moved log was left past the bound";
+}
+
+// The idle instance is never forced: nothing appended since the newest mark.
+TEST(CheckpointGateIdleTest, AnUnmovedLogIsNeverForced) {
+    constexpr std::uint64_t kPeriod = 1000;
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * (100), kPeriod);
+    gate.Mark(1, 900, 0);   // core 1's run, older
+    gate.Mark(0, 1000, 0);  // the newest run; nothing appended since
+    for (std::uint64_t t : {100'000ULL, 10'000'000ULL}) {
+        const CheckpointGate::Hold one(&gate, 1, t, 1000);
+        EXPECT_TRUE(one.idle()) << t;
+    }
+}
+
+// Review L1: after a write and idleness, every core whose mark predates the
+// write is forced in turn, four periods apart - not only the first - and
+// once each has run past the write, none is.
+TEST(CheckpointGateIdleTest, AWriteIsCarriedPastEveryCoresMark) {
+    constexpr std::uint64_t kPeriod = 1000;
+    constexpr std::uint64_t kForce = CheckpointGate::kIdleSkipMaxPeriods * kPeriod;
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * 100, kPeriod);
+    gate.Mark(1, 980, 0);
+    gate.Mark(0, 1000, 0);
+    // A write of 50 bytes: core 1, in turn, is forced once four periods pass.
+    { const CheckpointGate::Hold early(&gate, 1, kForce - 1, 1050); EXPECT_TRUE(early.idle()); }
+    { const CheckpointGate::Hold r(&gate, 1, kForce, 1050); ASSERT_TRUE(r.entered()); }
+    gate.Mark(1, 1100, kForce);
+    // Core 0's mark (1000) predates the write: it is owed a run, four periods on.
+    { const CheckpointGate::Hold early(&gate, 0, 2 * kForce - 1, 1100); EXPECT_TRUE(early.idle()); }
+    { const CheckpointGate::Hold r(&gate, 0, 2 * kForce, 1100); ASSERT_TRUE(r.entered()); }
+    gate.Mark(0, 1150, 2 * kForce);
+    // Both past the write: nothing more is forced, however long.
+    for (std::uint32_t core : {0u, 1u}) {
+        const CheckpointGate::Hold quiet(&gate, core, 100 * kForce, 1150);
+        EXPECT_TRUE(quiet.idle()) << core;
+    }
+}
+
+// Review cut 1: an attempt naming no append point is never idle.
+TEST(CheckpointGateIdleTest, AnAttemptNamingNoAppendPointIsNeverIdle) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(1, 100 * 100, kIdlePeriod);
+    gate.Mark(0, 1000, 0);
+    const CheckpointGate::Hold attempt(&gate, 0, 0);
+    EXPECT_TRUE(attempt.entered());
+}
+
 }  // namespace
 }  // namespace kds::wal

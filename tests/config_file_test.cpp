@@ -312,6 +312,22 @@ TEST(ExpeditorConfigTest, TheCheckpointBacklogIsAskedEveryOtherStepByDefaultAndB
     EXPECT_EQ(config.checkpoint_backlog_pages, 65'536u) << "a refused value was kept";
 }
 
+TEST(ExpeditorConfigTest, TheCheckpointSkipIsTwentyPercentOfASegmentByDefaultAndBounded) {
+    // WAL-AG-001 (Q1, the operator's; Q6 (a)): a share of a log segment, 0
+    // to 100; 20 by default; 0 takes every period.
+    Expeditor::Config config;
+    EXPECT_EQ(config.checkpoint_skip_log_percent, 20u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_skip_log_percent = 0\n")).ok());
+    EXPECT_EQ(config.checkpoint_skip_log_percent, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_skip_log_percent = 100\n")).ok());
+    EXPECT_EQ(config.checkpoint_skip_log_percent, 100u);
+    const Status bad = config.ApplyFile(WithPool("checkpoint_skip_log_percent = 101\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument) << bad.message();
+    EXPECT_NE(bad.message().find("checkpoint_skip_log_percent"), std::string::npos) << bad.message();
+    EXPECT_EQ(config.checkpoint_skip_log_percent, 100u) << "a refused value was kept";
+}
+
 TEST(ExpeditorConfigTest, TheCheckpointPublishWritesWhatIsNeededByDefaultAndAllOnlyByName) {
     // WAL-AF-001-S4 (Q10 (b)).
     Expeditor::Config config;
