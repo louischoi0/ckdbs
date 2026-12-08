@@ -1,6 +1,6 @@
 # Work order WAL-AF-003 - a run's backlog sync asked for by pages written, not by step: fewer data syncs beside the log
 
-Status: **OPEN 2026-12-08** (Q0 (a) under auto gate); S0 landed. **Follows
+Status: **OPEN 2026-12-08** (Q0 (a) under auto gate); S0 and S1 landed. **Follows
 WAL-AF-001 and WAL-AF-002**
 (`workorder-wal-af-001-data-file-sync-beside-the-log.md`,
 `workorder-wal-af-002-a-creation-record-stamps-its-page.md`), whose closes
@@ -241,13 +241,13 @@ A proposal is CLA's and decides nothing until marked.
 | item | question | options | CLA's proposal and reason | mark |
 |---|---|---|---|---|
 | Q0 | Whether the order opens | (a) now; (b) after S0's question is answered by the measurement host on its own | (a): S0 is this order's first stage and S1 is small | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), 2026-12-08 |
-| Q1 | The unit of the request | (a) pages written since the run's last request, `checkpoint_backlog_pages`; (b) steps, `checkpoint_backlog_steps` | (a): a step cut short by a log park and the last partial step fall under one rule, and the figure is what the device sees. The operator's "every 2 steps" is 128 | |
-| Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | |
+| Q1 | The unit of the request | (a) pages written since the run's last request, `checkpoint_backlog_pages`; (b) steps, `checkpoint_backlog_steps` | (a): a step cut short by a log park and the last partial step fall under one rule, and the figure is what the device sees. The operator's "every 2 steps" is 128 | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
+| Q2 | The default | (a) 64, today's behaviour, until S2 is read; (b) 128 at S1 | (a): R3. KG-533 already carries three defaults read at no cell | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
 | Q3 | The base S1 is built on | (a) `origin/dev`'s tip, which holds WAL-AF-002; (b) `v3.6.22`'s tree | (a), with S0 read first: if H5 holds, the operator says whether WAL-AF-002 is looked at before this order goes on | (a), CLA's proposal, adopted under auto gate (runner run 1796696413926), at S0; H5 was refuted, so the conditional question does not arise |
 | Q4 | S0's and S2's method and cell | (a) the perf archive's C02 on its measuring host, interleaved, three reps an arm, the lone-syncer probe read before each rep; (b) `DEV-GATED`, WAL-AF-001's S4 cell | The operator names it when each stage opens. CLA's proposal is (a): the readings of §1.2 are C02's at the default interval, and scenario 5 at 5,000 ms read WAL-AF-002 as a gain where C02 read a drop | (a) for S0, CLA's proposal, adopted under auto gate (runner run 1796696413926); cut to one pair at a 120 s window by the operator's archive rule (S0's Stage log entry) |
 | Q5 | S2's arms | (a) 64, 128, 192, 256; (b) 64 and 128 only | (a) if the budget holds four arms at three reps, else 64, 128 and 256: §1.3 item 6's gap is what is unread | |
-| Q6 | The publish's paced batches | (a) the same count; (b) left a request a batch | (a): R5. Under `needed` the publish writes about 500 to 3,400 pages a run, so either reads much the same | |
-| Q7 | Whether `pages_per_step` becomes a setting here | (a) no; (b) yes, to read 96 and 128 beside | (a): a larger step lengthens a step's hold of its reactor (about 0.7 ms at 64, the run lines' `step_max_us`), which this order's form avoids | |
+| Q6 | The publish's paced batches | (a) the same count; (b) left a request a batch | (a): R5. Under `needed` the publish writes about 500 to 3,400 pages a run, so either reads much the same | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
+| Q7 | Whether `pages_per_step` becomes a setting here | (a) no; (b) yes, to read 96 and 128 beside | (a): a larger step lengthens a step's hold of its reactor (about 0.7 ms at 64, the run lines' `step_max_us`), which this order's form avoids | (a), CLA's proposal, adopted under auto gate (runner run 1796698418288), at S1 |
 | Q8 | The close's verification | (a) the rule: the suite, and the interleaved A/B of the closing commit against the opening one at the default; (b) S2's arms read as the A/B | (b) if Q2 stays (a): at the default the closing commit runs the opening one's path, and the arm at 64 is that reading | |
 
 ## 5. Stages
@@ -359,3 +359,51 @@ run, and no review was made of the order.
   instruction of 2026-12-01, not an invented rule. Suite: not executed; S0
   changes no build input (`bench/`, `instructions/` only). Overhead: not
   applicable, measurement only.
+
+### S1 landed 2026-12-08 - `checkpoint_backlog_pages`: a backlog sync asked for by pages written
+
+- [implemented] `checkpoint_backlog_pages` (Q1 (a)), 1 to 65,536, default 64
+  (Q2 (a)), carried by `Expeditor::Config::CadenceCheckpointer` to
+  `CheckpointerConfig::backlog_pages`. The run task counts the pages its
+  steps and its paced publish batches (Q6 (a)) wrote since its last request
+  and asks when the count reaches the setting; what the steps leave below
+  it is asked for once when they end (R4); the publish's last batch asks
+  nothing, as before. `pages_per_step` is no setting (Q7 (a)). Q1, Q2, Q6
+  and Q7 are CLA's proposals, adopted under auto gate (runner run
+  1796698418288). Rows in `kds.conf.sample`, `client-manual.md`,
+  `manual/server/server.md`; `wal.md` §11 item 2.
+- [verified] At the default the behaviour is today's for a step that wrote
+  all its 64 pages. A step that wrote fewer - another writer cleaned some,
+  or a deferred page cut it short - now carries its count into the next
+  instead of asking at once; the order's form (§6) and the review's
+  finding 1, kept. The arm at 64 in S2 is therefore a near match to
+  `v3.6.23`, not an exact one (Q8 (b)).
+- [verified] Cells: `BacklogByPagesTest` on a manual clock counts requests
+  at 64 (320 pages: 5), at 128 (320: 3; 256: 2), and a partial last step
+  (300 at 64: 5; 300 at 128: 3; 44 at 128: 1);
+  `ExpeditorConfigTest.TheCheckpointBacklogIsAskedEveryStepByDefaultAndBounded`
+  the bounds. The paced cells and `TheRunParksWhileItsDataSyncIsHeld` set
+  `backlog_pages` to their step so they keep reading a request a step.
+- Review: `critics-developer` fixed `TheRunParksWhileItsDataSyncIsHeld`
+  (at 10 pages below 64 it no longer showed a step writing past a held
+  backlog sync) and a wrong section in the new `client-manual.md` row.
+  Applied: the "every full step" wording made exact (finding 1), one
+  `ask_backlog` for the two request sites (3), and the R4 and publish
+  comments no longer claiming a bound the unwaited request does not give
+  (5). Rejected: one shared counting target in `ScriptedTarget` (2) - it
+  would change what every scripted cell reports written; finding 4 needs
+  no change. Left: the older `client-manual.md` rows' section citations.
+- Suite (Debug, `ctest -j4 -LE bs-nightly`): 6,133 of 6,134 passed, 5 not
+  run (3 disabled, 2 skipped). **Not green**: one cell red,
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  (68 against 40), the open bug
+  `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`,
+  which fails the same at this stage's base `60f47bf65` (run twice from a
+  copy of that tree, recorded in the bug file). The stage lands narrow on
+  it. The subsystem cells (checkpoint task, data sync, data syncer,
+  checkpointer, config): 103 of 103.
+- Budget: 10.6 min of 25 - build 2.1, suite 5.4, the base's reproduction
+  2.1, and 0.5 charged for 5.1 min waiting for the build lock behind
+  another session's measurement. Overhead not measured; measured at the
+  milestone's close (Q8 (b), S2's arms).
+
