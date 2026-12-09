@@ -364,6 +364,20 @@ byte:
   overflow `OutOfRange`. No row written is §4a's no row (GB-Q6): `NotFound`,
   or unbound under `OPTIONAL`. Any other aggregate, an expression in it, or
   `SUM` in a client's `RETURNING` is refused.
+- **An `UPDATE` run from its form hands its row on from the version it
+  wrote** (TMPL-AB-001-S2, §6; `[quiet-wrong]`, GB-R1). Once the write of
+  the row has succeeded - the row overwritten, its record appended, its
+  undo published - the statement's `RETURNING` items, typed when the form
+  was made, are evaluated on the after-image the write encoded, spilled
+  values resolved, and bound as the read-back's cells are; the statement is
+  not parsed, bound, typed and descended to a second time. No row
+  written is §4a's no row. A statement that resumed after writing, that
+  kept no form or compiled for its call, and `RETURNING SUM(...) INTO`,
+  read back as before. **What is handed on is what the read-back
+  answers** (pinned by
+  `TemplateFormTest.ACarriedRowIsHandedOnFromTheVersionItsWriteHeld`,
+  `AServedWriteThatWaitedCarriesTheRowItWrote` and the both-ways series of
+  §6). A client's `RETURNING` is unchanged.
 - **A compared value may be computed** from the call's integers
   (TMPL-AA-001-S3, `parser-v2.md` I10a): folded once at the call, a
   carried name's at its statement's bind. Registration's placeholders fold
@@ -594,22 +608,76 @@ whether the table holds a template's definition as the instance stands.
   statement run from its kept parse names a byte of the text that parse is
   of, and one the query layer answers - which reads the bound text again -
   a byte of that text; each is mapped back from the text it is of.
-- **Not kept**: the relations a statement borrows and its compiled form.
-  **No chain is kept for a body's `SELECT` either**: the kept parse is every
-  core's, and the kept chain's slot on a parse is one session's
-  (`exec/kept_chain.hpp`), so a call's point read compiles where the same
-  statement prepared by name on one session would not (`protocol.md` §5).
+- **A body's `UPDATE` keeps its compiled form on the core that ran it**
+  (TMPL-AB-001-S2, `exec/update_form.hpp`). A statement run from its kept
+  parse leaves, at its first execution on a core, what its compile made -
+  the SET list's assignments and typed expressions, the filter, its WHERE -
+  with **the places each hole's value stands in them**; a later call on
+  that core writes its own values into those places and runs, filling no
+  parse and compiling nothing. **What a form answers is what a compile of
+  the call's values answers, reply for reply and row for row**
+  (`[quiet-wrong]`; pinned by
+  `TemplateFormTest.AKeyedUpdateRunFromItsFormAnswersWhatItsCompileDoes`,
+  one series of calls run both ways, and by
+  `TemplateFormTest.AFormIsPatchedOnlyWhereItsCompileLeftTheValueAsWritten`,
+  which compares a patched form's products with a fresh compile's):
+  - **A hole is a place only where the compile left its value as
+    written**: compared with the tuple key, an `int64` column or a
+    `varchar` column in a plain conjunct of the WHERE; a bare SET value;
+    an `int64` or `varchar` operand of a SET expression. Every hole must be
+    met once in the statement and found in what it compiled to, or the
+    statement keeps no form.
+  - **A statement keeps no form** where the compile rewrites or judges a
+    hole's value or reads more than the form holds: a hole compared with a
+    `date`, `timestamp`, `decimal`, `bool`, `char` or narrower integer
+    column or operand, a value list, an `OR`/`NOT` group, a function or a
+    subquery in the WHERE, a WHERE the compile folds arithmetic in, an
+    assignment to the tuple key or to a foreign-key column, a SET
+    subquery. It compiles at every call, as before.
+  - **A call whose value is not of its place's kind compiles for that
+    call** - an integer the lexer wrapped, a tuple key outside
+    `[1, 2^48 - 1]`, a string where an integer stands - and is answered as
+    the compile answers it; the form stays for the next call.
+  - **A stale form is never run** (`[quiet-wrong]`). A core's forms stand
+    under one stamp - the instance's schema word, the core's catalog
+    version and the template generation - and a call that reads another
+    stamp empties them before it looks; a statement whose stamp moved
+    between its lookup and its relation's borrow compiles. So any DDL, a
+    root growth and a catalog-writing transaction's end drop every form on
+    the core: coarser than a relation's own version, which does not exist,
+    never wrong (pinned by
+    `TemplateFormTest.AFormServesOnlyUnderTheCatalogItWasCompiledUnder`).
+  - **Asked at every execution, kept in no form**: the relation's name,
+    its borrow and its table access; the write's admission, assertions,
+    transitions and foreign keys; the point key and the key window, folded
+    from the patched WHERE; the plan an administrator gave the shape. A
+    stored clause's resolved variant is kept with the form.
+  - **A core keeps at most 32 MiB of forms** (`exec::kFormBytesACore`, no
+    setting), counted as each is built. A form past it is not kept and its
+    statement compiles at every call; nothing is evicted, and no later
+    statement's is built until the core's forms are next emptied.
+  - A form is memory, one core's: a mount starts with none, a session that
+    moves cores finds the other core's. Dropping every form changes no
+    answer.
+- **Not kept**: the relations a statement borrows, and any statement's
+  compiled form but an `UPDATE`'s. **No chain is kept for a body's `SELECT`
+  either**: the kept parse is every core's, and the kept chain's slot on a
+  parse is one session's (`exec/kept_chain.hpp`), so a call's point read
+  compiles where the same statement prepared by name on one session would
+  not (`protocol.md` §5).
 
 ## 7. What is not built
 
-- No compiled body: a call costs its statements' compiles, a point read's
-  included (§6).
+- No compiled body but its `UPDATE`s (§6): a call costs every other
+  statement's compile, a point read's included, and an `UPDATE`'s where §6
+  keeps no form for it. No view says which statements hold a form.
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
 - A stored plan is a clause, not a compiled form: a call still compiles
   each statement, under its clause, and a write's clause is resolved at
-  each execution. What stores no plan is §4b's list - an `INSERT`, a
+  each execution but an `UPDATE`'s run from its form (§6). What stores no
+  plan is §4b's list - an `INSERT`, a
   locking or carrying read, a write found by a window, an index's run or
   the walk, a `SELECT` the query layer answers - and those are planned at
   each call as an unregistered statement is.
@@ -624,6 +692,9 @@ whether the table holds a template's definition as the instance stands.
 - A write's `RETURNING ... INTO` reads its row back by key after the write
   (`WithReturning`), as a client's `RETURNING` does: the statement is
   parsed, bound and described again and the row descended to once more.
+  **An `UPDATE` run from its form is the exception** (§4a): an `INSERT`'s,
+  an `UPDATE`'s that keeps no form or compiled for its call, and
+  `RETURNING SUM(...) INTO` read back.
 - No per-template privilege: registering is `admin`'s, and a call needs the
   rank its body's statements need.
 

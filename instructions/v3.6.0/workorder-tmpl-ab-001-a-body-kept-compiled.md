@@ -293,7 +293,7 @@ or p99 rising. Server CPU is reported beside each and builds nothing.
 
 Decisions a stage met that no item above names. Each is **CLA's proposal,
 adopted under auto gate** by the run named, in full in
-`raft-marks-2026-12-09.md` §5.
+`raft-marks-2026-12-09.md` §5 (S1) and §6 (S2).
 
 | | stage | decision | mark |
 |---|---|---|---|
@@ -301,6 +301,11 @@ adopted under auto gate** by the run named, in full in
 | M2 | S1 | `[quiet-wrong]` what a definition is keyed by (R1, H6) | a generation of the template table's own, moved after every write of a `sys.templates` row whatever the writer answered; a relation or index a body names is held by RESTRICT, not by the key. CLA's proposal, adopted under auto gate (runner run 1796790089372) |
 | M3 | S1 | what of the head is built (census §5.1) | (b) for a body with at least two holes a parameter; (c) as the predicate's text and parse, the typed tree not kept; (a) and (d) not built. CLA's proposal, adopted under auto gate (runner run 1796790089372) |
 | M4 | S1 | a suite red on one cell that an open bug file already records | the stage lands narrow, the cell named and not read as a pass, and is not offered to `dev` (`rule-dev-branch.md` rule 2b). CLA's proposal, adopted under auto gate (runner run 1796790089372) |
+| M5 | S2 | the stage's premise and method (Q5 (a)) | S0's counters stand as the premise (a keyed update's compile 2.2 to 8.9 % of a call on the consumers' bodies, the `RETURNING` front end 1.2 to 6.1 %, its descent 0.7 to 4.8 %); nothing is measured in S2, and the built form and hand-on are read at the close by R4's A/B. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
+| M6 | S2 | `[quiet-wrong]` what a form is served under (R1) | one stamp - the instance's schema word, the core's catalog version, the template generation - for a core's forms, emptied whole when it moves, and each form's own stamp checked again under its relation's borrow; any DDL drops every form of the core. No per-relation key. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
+| M7 | S2 | R9's bound | a constant, 32 MiB a core (`exec::kFormBytesACore`), no setting; counted as a form is built, nothing evicted, and nothing more built once one is refused until the forms are emptied. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
+| M8 | S2 | what of census §5.2 and §5.3 is built | a hole's place: the tuple key, an `int64` or `varchar` column or operand, a bare SET value; no form for a foreign-key column's assignment, a `WHERE` with folded arithmetic, or any place the compile rewrites; no in-use flag (one execution runs from a form at a time by construction); the hand-on for an `UPDATE` run from its form alone; R8's column left to the close. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
+| M9 | S2 | the suite red on M4's cell again | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; the S1 and S2 group is not tagged. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
 
 ## 5. Stages
 
@@ -537,3 +542,145 @@ lands narrow (M4) and **is not offered to `dev`** (`rule-dev-branch.md`
 rule 2b); the work branch is pushed as a backup with the hook skipped. No
 tag: S1 and S2 are one group, tagged after S2. Overhead not measured;
 measured at the milestone's close. Time against the stage's 25 minutes: about 29.5 minutes, **over by about 4.5**: the Debug build 1.9, the cells and three mutation builds about 4.4, the spike's two builds and two runs 1.5, the key's suite 7.1, the head's three builds for its cells 3.5, a first run of the head's suite stopped after 0.7 to take a compiler warning out of a new cell, the head's suite 5.7, and 4.7 for three waits on the host's lock of about 11.5, 17 and 18.5 minutes counted at a tenth. Nothing was cut to meet it: the second commit's full suite is the stage's gate, and the overrun is stated for the operator, whose budget it is. Not measured: the built head under the counters, any A/B, any throughput.
+
+### S2 - the keyed update kept, and a carrying write's row handed on, 2026-12-09
+
+On `wf-tmpl-ab-001`, one commit over `17135cf9f`, by the runner's run
+1796795599973: the commit that carries this entry. The marks the stage met
+are §4.1's M5 to M9.
+
+[implemented] The form (P3, H1; `exec/update_form.{hpp,cpp}`,
+`CommandDispatcher::UpdateForms`): a body's `UPDATE` run from its kept
+parse leaves, at its first execution on a core, its compile's products -
+the compiled assignments with their typed trees, the value slots, the
+filter, its WHERE - with the places each hole's value stands in them, found
+by the hole's marker byte; a later call on that core writes its values
+into those places and runs with no parse filled and nothing compiled. A
+place is admitted only where the compile left the value as written: the
+tuple key, an `int64` or a `varchar` column in a plain conjunct, a bare SET
+value, an `int64` or `varchar` operand of a SET expression. Every other
+shape keeps no form and is marked so, so its later calls do not ask again;
+a call's value out of its place's kind compiles for that call. The
+relation's name, borrow and table access, the write's admission, its
+assertions, transitions and foreign keys, the point key, the key window
+and an administrator's plan are asked at every execution as before; a
+stored clause's resolved variant is kept with the form.
+
+[implemented] G2 (P2, H2): an `UPDATE` run from its form evaluates its
+typed `RETURNING` items on the after-image its write encoded, once the row
+is overwritten, its record appended and its undo published, and
+`WithReturning` describes and emits that row in place of the parse, bind,
+typing and descent of the read-back. A client's `RETURNING`, an `INSERT`'s
+(S3), `RETURNING SUM ... INTO`, a statement resumed after writing and one
+that kept no form read back as before.
+
+[discarded] Three things of census §5.2 and §5.3, on reading the source:
+a key a form (the relation's oid and its own catalog reading) - a core's
+forms stand under one stamp, emptied whole when it moves, and each form
+carries the stamp it was compiled under for the check made under the
+borrow; the in-use flag - `UpdateParsed` is a function re-run from its top
+after a wait or a slice's end, nothing a run from a form calls runs an
+`UPDATE`, and the flag as first written did not cover the patch, so it
+guarded nothing (the review's finding); and the serve condition "no
+administrator's plan" - the plan is asked at every execution, so it need
+not be one.
+
+[error] Two defects of the stage's own, both before the code was first
+run. A foreign-key column assigned a constant expression whose fold fails
+for the building call's values left no constant in the compile, so a form
+would have been kept and a later call's parent not hoisted
+(`[quiet-wrong]`, found by reading; any assignment to a foreign-key column
+now keeps no form, two cells). And the row was handed on only at the
+walk's end, so a statement that named its row by the key - every
+consumer's - still read back (the review's finding 1; the answer was
+right, G2 was not delivered): every end of the statement that wrote and
+was not refused now hands the row on.
+
+[verified] Seven cells of `TemplateFormTest`. R2: a form patched with
+five other value sets is its fresh compile, product for product and
+marker byte for marker byte, and ten values out of their place's kind are
+not admitted; fourteen shapes and values keep no form and four plain ones
+do. H1 and H2 both ways: one series of 44 calls of nine bodies run from
+forms with rows handed on and run compiled and read back, every reply and
+both relations' rows equal byte for byte, the arms told apart by their
+counts (served, handed, compiles; 0 on the compiled arm). R1: a form is
+built again after each of four DDLs and after its template's drop and
+re-create, the second definition's arithmetic and not the first's. R9: a
+form past the ceiling is not kept, the first kept is not put out, and
+after one refusal the next call builds none. R3: the carried row holds a
+200-byte value its own write spilled, a miss is `NotFound`, a client's
+`RETURNING` takes no form; and a served write that waited on a holder's
+row carries 75, the row its own write left, never the holder's 105.
+`Template*`, the carriage and generation rigs among them: 94 of 94.
+
+[verified] Three mutations in one build - both stamp checks out, every
+site kind admitted, the hand-on reading the before-image - fail six of the
+seven cells (the ceiling's passes, as it should); each mutation fails
+assertions no other reaches (the catalog cell's serve counts, the two unit
+cells, the carried rows' values). The files were restored byte for byte before the
+suite's build. Not mutated: the lookup's check and the check under the
+borrow apart (one cell covers both, and with either left in it passes).
+
+Not built, each named: R8's column - the dispatcher counts serves,
+compiles and rows handed on and no view shows them (`known-gaps.md`
+KG-483), left to the close with `sys-views.md` §4; a cell for the check
+under the borrow where the lookup's passed (it needs a DDL between two
+lines of one statement; the mutation above takes both checks out
+together); **a cell that registers the consumers' bodies as written** -
+the cells' stock line is its shape re-spelled over a test relation, and
+whether each of the archive's eleven NewOrder updates and Payment's three
+keeps a form is unverified until S3 opens on that cell
+(`tools/tmpl_ab_001_s0_premise.py` holds the bodies); the accounting cell
+against census §6's 9,161 B for the stock line (the ceiling's cell reads a
+small form's bytes between two bounds); a form for a `WHERE` with folded
+arithmetic (`oc_dlw`'s window), for a hole compared with or computed into
+a `decimal`, `date`, `timestamp`, `char`, `bool` or narrower integer (GB's
+transfer), and for an assignment to a foreign-key column. A form's bytes
+count its products as built: the statement's head, the resolved plan and a
+longer string patched in later are not counted.
+
+Review: `critics-developer`, one pass over the diff before its first
+build, read-only (the host's lock was held). No `[quiet-wrong]` finding in
+R1, R2 or R3. Applied: the hand-on reached from every successful end
+(above); nothing built for a statement once the ceiling has refused one
+(it paid a compile and a form's build at every call); the form's own
+stamp for the check under the borrow, where the table's would pass after a
+re-stamp; the in-use flag and its guard removed; the kept parse's pick-up
+and the slots' fill each in one function, the test compiling through the
+engine's own fill; one outcome pinned in the waiting cell, which accepted
+two; four sentences that said more than the code (the spec's "described",
+"more than one row", a comment's "none runs while the borrow stands", the
+gap entry's "verified" before a run). Rejected: `TypeReturningItems` as a
+file-local function (it returns a private nested type of the dispatcher);
+counting the head's bytes (stated as not counted instead); a two-row
+fallback cell (registration refuses a carrying `UPDATE` that does not name
+one row, GB-R2, so no call reaches it); the cell for the check under the
+borrow (above). The fixes applied after the review and this stage's
+documents were not given to the reviewer again.
+
+[error] The suite is not green (Debug, `ctest -j4 -LE bs-nightly`, under
+`mlock build`, on the tree this commit carries less its documents): 6,191
+of 6,192 passed, 5 not run (3 disabled, 2 skipped), and one cell red,
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(68 against 40: 41 pages after round 1, 109 after round 5) - S1's cell
+with S1's figures, the open bug of
+`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+It is named here and is not a pass, and it was not run again from a copy
+of this stage's base. No cell this stage added or touched failed.
+
+Gates: review, above. The suite, above: red on one cell, so the stage
+lands narrow (M9, M4's rule) and **is not offered to `dev`**
+(`rule-dev-branch.md` rule 2b); the work branch is pushed as a backup with
+the hook skipped. **No tag**: the S1 and S2 group's tag waits on gates
+that pass, and neither stage's suite did. Overhead not measured; measured
+at the milestone's close. Nothing was measured in this stage (M5): the
+form's and the hand-on's yield are S0's counters until the close's A/B.
+
+Time against the stage's 25 minutes: about 17.6 minutes - five builds of
+the test binary 7.5 (2.0, 1.7, 1.6, 0.5 for the mutations', 1.65), the
+`Template*` suites once 1.4, the full suite 5.2, and 3.5 for three waits
+on the host's lock of about 15.8, 7.0 and 12.3 minutes counted at a tenth
+(the first build's ask was stopped by the session's background limit
+after 15.8 minutes in the queue and asked again). Cut to keep the stage
+inside it: the cell for the consumers' bodies as written, which would
+have cost a second build and a second suite.

@@ -785,7 +785,11 @@ and the ceiling of §6 with its accounting cell. The stored clause's
 resolved plan is kept in the form (1.3 to 2.8 % of D). §3.4's cells for a
 form land here.
 
-**S3.** `INSERT ... VALUES`' form (§5.4): over the line (1.9 to 8.9 %).
+**S3.** Opens on a cell S2 left: the consumers' bodies registered as
+written (`tools/tmpl_ab_001_s0_premise.py`), each `UPDATE` read for
+whether it keeps a form - S2's cells hold the stock line's shape
+re-spelled, not the bodies. Then `INSERT ... VALUES`' form (§5.4): over
+the line (1.9 to 8.9 %).
 Its first figure is the typed trees' bytes, which S0 did not read (§6).
 
 **S4.** In this order, one a commit, each on its own re-measured figure:

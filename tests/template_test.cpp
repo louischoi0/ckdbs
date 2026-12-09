@@ -2843,5 +2843,595 @@ TEST_F(TemplatePlanTest, AClauseGivenWithACommentIsStoredWithoutIt) {
               "2,1 admin PLAN (ACCESS x SCAN); 2 registration PLAN (ACCESS x TUPLE_KEY)");
 }
 
+// ---- TMPL-AB-001-S2: a keyed UPDATE run from its form, and its row handed on
+//
+// `exec/update_form.hpp` argues the rule; these cells pin it. The first is
+// R2's own, on the products: what a form patches is what a compile of the
+// new values gives, a value out of its site's class is not patched, and a
+// place the compile rewrites or judges keeps no form.
+
+class TemplateFormTest : public TemplateCarriageTest {
+protected:
+    void SetUp() override {
+        TemplateCarriageTest::SetUp();
+        Ok("CREATE TABLE f (id int64 PRIMARY KEY, v int64, n int64, s varchar(16), "
+           "bal decimal(18,2), d date, c int32) BTREE");
+    }
+
+    // One UPDATE's compile as `UpdateParsed` makes it: `sql` with a `?` a
+    // hole, bound with `literals`.
+    struct Compiled {
+        std::shared_ptr<const parser::BoundStatement> bound;
+        parser::Statement statement;
+        exec::UpdateForm::Parts parts;
+        parser::UpdateStmt& stmt() { return std::get<parser::UpdateStmt>(statement); }
+    };
+    void Compile(const std::string& sql, const std::vector<std::string>& literals,
+                 Compiled* out) {
+        auto kept = parser::KeptParse::Of(sql);
+        ASSERT_TRUE(kept.has_value()) << sql;
+        std::vector<parser::HoleValue> values;
+        for (const std::string& literal : literals) {
+            auto value = parser::HoleValueOfLiteral(literal);
+            ASSERT_TRUE(value.ok()) << literal;
+            values.push_back(std::move(value.value()));
+        }
+        auto bound = parser::Bind(std::make_shared<const parser::KeptParse>(std::move(*kept)),
+                                  std::move(values), sql);
+        ASSERT_TRUE(bound.ok()) << bound.status().message();
+        out->bound = bound.value();
+        out->statement = out->bound->Materialize();
+        parser::UpdateStmt& stmt = out->stmt();
+        auto oid = boot_->catalog.FindTableOidByName(catalog::kNamespacePublic, stmt.table_name);
+        ASSERT_TRUE(oid.ok()) << oid.status().message();
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        ASSERT_TRUE(access.ok()) << access.status().message();
+        const catalog::TableAccess& ta = *access.value();
+        exec::UpdateForm::Parts& parts = out->parts;
+        const Status assigned =
+            exec::CompileAssignments(ta, stmt.assignments, &parts.assignments);
+        ASSERT_TRUE(assigned.ok()) << sql << ": " << assigned.message();
+        exec::FillUpdateSlots(stmt.assignments, parts);
+        auto filter = exec::CompileWhere(boot_->catalog, ta, stmt.table_name, stmt.where);
+        ASSERT_TRUE(filter.ok()) << sql << ": " << filter.status().message();
+        parts.filter = std::move(filter.value());
+    }
+    // The sites of `compiled`, or why none.
+    std::optional<std::vector<exec::UpdateForm::Site>> SitesOf(Compiled& compiled,
+                                                               exec::UpdateFormDecline* why) {
+        auto oid = boot_->catalog.FindTableOidByName(catalog::kNamespacePublic,
+                                                     compiled.stmt().table_name);
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        return exec::UpdateSitesOf(*access.value(), compiled.stmt().assignments,
+                                   compiled.stmt().where, compiled.parts, *compiled.bound, *why);
+    }
+
+    static bool Same(const parser::AstValue& a, const parser::AstValue& b) {
+        return a.type == b.type && a.byte_offset == b.byte_offset && a.int_val == b.int_val &&
+               a.str_val == b.str_val && a.raw_int_text == b.raw_int_text && a.scale == b.scale;
+    }
+    static bool Same(const exec::TypedSetExpr* a, const exec::TypedSetExpr* b) {
+        if (a == nullptr || b == nullptr) return a == b;
+        if (a->kind != b->kind || a->op != b->op || a->type.kind != b->type.kind ||
+            a->type.type_val != b->type.type_val || a->type.len != b->type.len ||
+            a->byte_offset != b->byte_offset || a->column_no != b->column_no ||
+            a->function != b->function || a->places != b->places ||
+            !Same(a->literal, b->literal) || a->args.size() != b->args.size() ||
+            !Same(a->lhs.get(), b->lhs.get()) || !Same(a->rhs.get(), b->rhs.get())) {
+            return false;
+        }
+        for (std::size_t i = 0; i < a->args.size(); ++i) {
+            if (!Same(a->args[i].get(), b->args[i].get())) return false;
+        }
+        return true;
+    }
+    // Whether two compiles' products and the WHEREs they read are one.
+    static bool Same(const exec::UpdateForm::Parts& a, const std::vector<parser::Condition>& wa,
+                     const exec::UpdateForm::Parts& b, const std::vector<parser::Condition>& wb) {
+        if (a.assignments.size() != b.assignments.size() || a.values.size() != b.values.size() ||
+            a.assigned.size() != b.assigned.size() || a.expression_bytes != b.expression_bytes ||
+            a.filter.residual.size() != b.filter.residual.size() ||
+            a.filter.filter_columns != b.filter.filter_columns || wa.size() != wb.size()) {
+            return false;
+        }
+        for (std::size_t i = 0; i < a.assignments.size(); ++i) {
+            if (a.assignments[i].column_no != b.assignments[i].column_no ||
+                a.assignments[i].key != b.assignments[i].key ||
+                a.assignments[i].constant.has_value() != b.assignments[i].constant.has_value() ||
+                !Same(a.assignments[i].expr.get(), b.assignments[i].expr.get()) ||
+                (a.assignments[i].expr == nullptr && !Same(a.values[i], b.values[i]))) {
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < a.filter.residual.size(); ++i) {
+            const exec::StepPredicate& x = a.filter.residual[i];
+            const exec::StepPredicate& y = b.filter.residual[i];
+            if (!(x.lhs == y.lhs) || x.op != y.op || x.rhs.kind != y.rhs.kind ||
+                !Same(x.rhs.literal, y.rhs.literal)) {
+                return false;
+            }
+        }
+        for (std::size_t i = 0; i < wa.size(); ++i) {
+            if (!Same(wa[i].val, wb[i].val) || !Same(wa[i].val_high, wb[i].val_high)) return false;
+        }
+        return true;
+    }
+    // A hole's value is one literal token (`parser::HoleValueOfLiteral`), a
+    // signed number among them.
+    static std::vector<parser::HoleValue> Values(const std::vector<std::string>& literals) {
+        std::vector<parser::HoleValue> out;
+        for (const std::string& literal : literals) {
+            auto value = parser::HoleValueOfLiteral(literal);
+            EXPECT_TRUE(value.ok()) << literal;
+            out.push_back(value.ok() ? std::move(value.value()) : parser::HoleValue{});
+        }
+        return out;
+    }
+
+    // The NewOrder stock line's shape (`tmpl-ab-001-s0-census.md` §1 item 5):
+    // holes inside a typed `CASE`, an arithmetic and a concatenation, a bare
+    // literal into a narrower integer, and a WHERE of the key and a string.
+    static constexpr const char* kStockLine =
+        "UPDATE f SET v = CASE WHEN v - ? >= 10 THEN v - ? ELSE v - ? + 91 END, n = n + ?, "
+        "s = s || ?, c = ? WHERE id = ? AND s = ?";
+};
+
+TEST_F(TemplateFormTest, AFormIsPatchedOnlyWhereItsCompileLeftTheValueAsWritten) {
+    Compiled first;
+    ASSERT_NO_FATAL_FAILURE(
+        Compile(kStockLine, {"3", "3", "3", "1", "'ab'", "7", "5", "'x'"}, &first));
+    exec::UpdateFormDecline why = exec::UpdateFormDecline::kShape;
+    auto sites = SitesOf(first, &why);
+    ASSERT_TRUE(sites.has_value());
+    exec::UpdateForm form;
+    form.parts = std::move(first.parts);
+    form.where = std::move(first.stmt().where);
+    form.sites = std::move(*sites);
+    // Each hole stands at one place of the products but a WHERE hole, which
+    // stands in the filter and in the WHERE the window is folded from.
+    EXPECT_EQ(form.sites.size(), 10u);
+    EXPECT_GT(exec::UpdateFormBytes(form), sizeof(exec::UpdateForm));
+
+    // **Patched, it is the other values' compile**, value for value and
+    // byte for byte of each marker.
+    const std::vector<std::vector<std::string>> others = {
+        {"3", "3", "3", "1", "'ab'", "7", "5", "'x'"},
+        {"-40", "-40", "-40", "9223372036854775807", "''", "-1", "281474976710655", "'a b'"},
+        {"40", "41", "42", "-9223372036854775808", "'x'", "0", "1", "'-1'"},
+        {"0", "12", "0", "0", "'a longer string than sixteen bytes'", "'abc'", "1", "1.5"},
+        {"7", "8", "9", "10", "'q'", "12.5", "2", "''"},
+    };
+    for (const auto& literals : others) {
+        const auto values = Values(literals);
+        ASSERT_TRUE(form.Admits(values)) << literals[5];
+        form.Patch(values);
+        Compiled fresh;
+        ASSERT_NO_FATAL_FAILURE(Compile(kStockLine, literals, &fresh));
+        EXPECT_TRUE(Same(form.parts, form.where, fresh.parts, fresh.stmt().where))
+            << "patched with " << literals[0] << ", " << literals[4] << ", " << literals[7];
+        // The assigned cells read the slots the patch wrote.
+        for (std::size_t i = 0; i < form.parts.assigned.size(); ++i) {
+            EXPECT_EQ(form.parts.assigned[i].value, &form.parts.values[i]);
+        }
+    }
+
+    // **A value out of its site's class is not patched**: the compile is
+    // what refuses it or reads it as another shape.
+    const std::vector<std::pair<std::size_t, std::string>> out_of_class = {
+        {6, "-1"},                    // the tuple key
+        {6, "0"},
+        {6, "281474976710656"},       // 2^48
+        {6, "'5'"},
+        {0, "'x'"},                   // an int64 operand
+        {3, "9223372036854775808"},   // wrapped in the lexer
+        {3, "1.5"},
+        {4, "5"},                     // a varchar operand
+        {4, "1.5"},                   // a numeric to the typer, a string to the lexer
+        {7, "5"},                     // compared with a varchar column
+    };
+    for (const auto& [hole, literal] : out_of_class) {
+        std::vector<std::string> literals = others[0];
+        literals[hole] = literal;
+        EXPECT_FALSE(form.Admits(Values(literals))) << "hole " << hole << " given " << literal;
+    }
+    // A bare literal is typed at the row's encode, whatever it is.
+    {
+        std::vector<std::string> literals = others[0];
+        literals[5] = "'not a number'";
+        EXPECT_TRUE(form.Admits(Values(literals)));
+    }
+}
+
+TEST_F(TemplateFormTest, APlaceTheCompileRewritesOrJudgesKeepsNoForm) {
+    Ok("CREATE TABLE fp (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE fch (id int64 PRIMARY KEY, p int64 REFERENCES fp, v int64) BTREE");
+    struct Cell {
+        const char* sql;
+        std::vector<std::string> literals;
+        exec::UpdateFormDecline why;
+    };
+    const Cell cells[] = {
+        // (T) a literal the compile rewrites: a decimal, a date.
+        {"UPDATE f SET bal = bal - ? WHERE id = ?", {"1.50", "5"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET n = 1 WHERE bal = ?", {"'1.50'"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET n = 1 WHERE d = ?", {"'2026-01-01'"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET bal = bal + ? WHERE id = 1", {"2"}, exec::UpdateFormDecline::kShape},
+        // (S) a value the compile judges the range of, or keys a set by.
+        {"UPDATE f SET n = 1 WHERE c = ?", {"5"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET c = c + ? WHERE id = 1", {"5"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET n = ? WHERE id IN (?, 2)", {"1", "5"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE f SET n = ? WHERE id = ? OR v = ?", {"1", "5", "6"},
+         exec::UpdateFormDecline::kShape},
+        // A key assignment moves its row.
+        {"UPDATE f SET id = ? WHERE id = ?", {"6", "5"}, exec::UpdateFormDecline::kShape},
+        // A foreign-key column's parent is hoisted from a constant the
+        // compile folds: one whose fold fails for these values (and so
+        // leaves none) would succeed for another call's.
+        {"UPDATE fch SET p = ? WHERE id = ?", {"1", "5"}, exec::UpdateFormDecline::kShape},
+        {"UPDATE fch SET p = ? / ? WHERE id = ?", {"1", "0", "5"},
+         exec::UpdateFormDecline::kShape},
+        // The build's own value out of its site's class: this call's alone.
+        {"UPDATE f SET n = ? WHERE id = ?", {"1", "0"}, exec::UpdateFormDecline::kValue},
+        {"UPDATE f SET n = ? WHERE id = ?", {"1", "-5"}, exec::UpdateFormDecline::kValue},
+        {"UPDATE f SET n = n + ? WHERE id = ?", {"1", "281474976710656"},
+         exec::UpdateFormDecline::kValue},
+    };
+    for (const Cell& cell : cells) {
+        Compiled compiled;
+        Compile(cell.sql, cell.literals, &compiled);
+        if (HasFatalFailure()) {
+            // A statement its compile refuses for these values is no cell
+            // of this test's: the form never sees it.
+            ADD_FAILURE() << "cell did not compile: " << cell.sql;
+            return;
+        }
+        exec::UpdateFormDecline why = exec::UpdateFormDecline::kShape;
+        EXPECT_FALSE(SitesOf(compiled, &why).has_value()) << cell.sql;
+        EXPECT_EQ(why, cell.why) << cell.sql;
+    }
+    // And the plain forms keep one: no hole, a bare literal, a range.
+    using Plain = std::pair<std::string, std::vector<std::string>>;
+    for (const auto& [sql, literals] : std::vector<Plain>{
+             {"UPDATE f SET n = n + 1 WHERE id = 1", {}},
+             {"UPDATE f SET d = ? WHERE id = ?", {"'2026-01-01'", "5"}},
+             {"UPDATE f SET n = n + ? WHERE id >= ? AND id <= ?", {"1", "2", "3"}},
+             {"UPDATE f SET n = ? WHERE id BETWEEN ? AND ?", {"1", "2", "3"}},
+         }) {
+        Compiled compiled;
+        ASSERT_NO_FATAL_FAILURE(Compile(sql, literals, &compiled));
+        exec::UpdateFormDecline why = exec::UpdateFormDecline::kShape;
+        EXPECT_TRUE(SitesOf(compiled, &why).has_value()) << sql;
+    }
+}
+
+// **H1 and H2, both ways** (`[quiet-wrong]`): one series of calls over two
+// relations of one content, one arm run from forms with its carried rows
+// handed on and one compiled and read back as before, every reply compared
+// byte for byte and the rows they left. The bodies hold the stock line's
+// typed tree, bare literals, a value over its column's inline width, a
+// decimal (which keeps no form), a window and a string walk, a carried name
+// read by a second update, a SET expression that divides by a call's zero
+// or overflows at its row, an integer the lexer wrapped and a bare literal
+// its column refuses.
+TEST_F(TemplateFormTest, AKeyedUpdateRunFromItsFormAnswersWhatItsCompileDoes) {
+    const auto bodies = [](const std::string& x) {
+        const std::string log =
+            "INSERT INTO l_" + x + " (k, rest, tag) VALUES ($k, $rest, $tag); END";
+        return std::vector<std::string>{
+            "CREATE TEMPLATE st_" + x + " (k int64, q int64, r int64, t varchar(16)) AS "
+            "UPDATE k_" + x + " SET v = CASE WHEN v - $q >= 10 THEN v - $q ELSE v - $q + 91 END, "
+            "n = n + $q, c = c + $r, s = s || $t WHERE id = $k "
+            "RETURNING v, s INTO $rest, $tag; " + log,
+            "CREATE TEMPLATE bare_" + x + " (k int64, n int64, s varchar(16)) AS "
+            "UPDATE k_" + x + " SET n = $n, w = $s WHERE id = $k "
+            "RETURNING n, w INTO $rest, $tag; " + log,
+            "CREATE TEMPLATE dec_" + x + " (k int64, amt decimal(18,2)) AS "
+            "UPDATE k_" + x + " SET bal = bal - $amt WHERE id = $k "
+            "RETURNING v, s INTO $rest, $tag; " + log,
+            "CREATE TEMPLATE rng_" + x + " (lo int64, hi int64, n int64) AS "
+            "UPDATE k_" + x + " SET n = n + $n WHERE id >= $lo AND id <= $hi; END",
+            "CREATE TEMPLATE str_" + x + " (s varchar(16), n int64) AS "
+            "UPDATE k_" + x + " SET c = $n WHERE s = $s; END",
+            "CREATE TEMPLATE two_" + x + " (k int64, n int64) AS "
+            "UPDATE k_" + x + " SET n = n + $n WHERE id = $k RETURNING n INTO $m; "
+            "UPDATE k_" + x + " SET v = $m, c = c + $m WHERE id = $k; END",
+            "CREATE TEMPLATE div_" + x + " (k int64, n int64) AS "
+            "UPDATE k_" + x + " SET c = v / $n WHERE id = $k RETURNING c INTO $q; "
+            "UPDATE k_" + x + " SET n = $q WHERE id = $k; END",
+            "CREATE TEMPLATE wr_" + x + " (k int64, s varchar(8)) AS "
+            "UPDATE k_" + x + " SET n = $s WHERE id = $k; END",
+            "CREATE TEMPLATE ovf_" + x + " (k int64, n int64) AS "
+            "UPDATE k_" + x + " SET n = n + $n WHERE id = $k; END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CALL st_" + x + "(1, 3, 0, 'x')",
+            "CALL st_" + x + "(1, 3, 1, 'y')",
+            "CALL st_" + x + "(2, 3, 0, '')",
+            "CALL st_" + x + "(2, 1, 0, 'it''s')",
+            "CALL st_" + x + "(9, 1, 0, 'z')",   // no row: the carried name finds none
+            "CALL st_" + x + "(-1, 1, 0, 'z')",  // out of the key's class: compiled
+            "CALL st_" + x + "(0, 1, 0, 'z')",
+            "CALL st_" + x + "(3, -4, 2, 'q')",
+            "CALL st_" + x + "(1, 3, 0, NULL)",
+            "CALL st_" + x + "(1, NULL, 0, 'x')",
+            "CALL st_" + x + "(1, 3, 0, 'x')",
+            "CALL bare_" + x + "(1, 7, 'hello')",
+            "CALL bare_" + x + "(2, -1, '')",
+            "CALL bare_" + x + "(1, 8, 'a value that is over the sixteen bytes its cell holds "
+            "inline, and so is spilled')",
+            "CALL bare_" + x + "(3, 0, 'x')",
+            "CALL bare_" + x + "(9, 1, 'x')",
+            "CALL dec_" + x + "(1, 1.50)",
+            "CALL dec_" + x + "(1, 2)",
+            "CALL dec_" + x + "(2, 0.25)",
+            "CALL rng_" + x + "(1, 2, 5)",
+            "CALL rng_" + x + "(2, 3, 1)",
+            "CALL rng_" + x + "(3, 1, 1)",
+            "CALL rng_" + x + "(-5, 2, 1)",
+            "CALL rng_" + x + "(1, 3, 0)",
+            "CALL str_" + x + "('a', 4)",
+            "CALL str_" + x + "('zz', 4)",
+            "CALL str_" + x + "('', 1)",
+            "CALL str_" + x + "('b', 6)",
+            "CALL two_" + x + "(1, 2)",
+            "CALL two_" + x + "(2, 3)",
+            "CALL two_" + x + "(9, 1)",
+            "CALL div_" + x + "(1, 5)",
+            "CALL div_" + x + "(2, 0)",  // refused at its row, nothing handed on
+            "CALL div_" + x + "(3, 4)",
+            "CALL div_" + x + "(1, 0)",
+            "CALL wr_" + x + "(1, 'abc')",
+            "CALL wr_" + x + "(1, 'abc')",
+            "CALL wr_" + x + "(2, '5')",
+            "CALL ovf_" + x + "(1, 9223372036854775807)",
+            "CALL ovf_" + x + "(1, 9223372036854775807)",
+            "CALL ovf_" + x + "(2, 1)",
+            "CALL ovf_" + x + "(2, 2)",
+            "CALL ovf_" + x + "(2, 9223372036854775808)",  // wrapped: the compile's to refuse
+            "CALL ovf_" + x + "(3, 3)",
+        };
+    };
+    struct Counts {
+        std::uint64_t served = 0;
+        std::uint64_t compiles = 0;
+        std::uint64_t handed = 0;
+        std::uint64_t parses = 0;
+    };
+    const auto counts = [&] {
+        return Counts{dispatcher_->template_forms_served(),
+                      dispatcher_->template_form_compiles(),
+                      dispatcher_->template_rows_handed_on(),
+                      dispatcher_->template_parses_served()};
+    };
+    Counts by_form;
+    Counts by_compile;
+    const auto run = [&](const std::string& x, bool forms) {
+        dispatcher_->set_template_forms_kept(forms);
+        Ok("CREATE TABLE k_" + x + " (id int64 PRIMARY KEY, v int64, n int64, c int64, "
+           "s varchar(16), w varchar(16), bal decimal(18,2)) BTREE");
+        Ok("CREATE TABLE l_" + x + " (id int64 PRIMARY KEY, k int64, rest int64, "
+           "tag varchar(16)) HEAP");
+        Ok("INSERT INTO k_" + x + " VALUES (1, 50, 0, 0, 'a', 'w1', 100.00), "
+           "(2, 5, 0, 0, 'b', 'w2', 50.00), (3, 20, 7, 0, 'a', 'w3', 1.00)");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        const Counts before = counts();
+        for (const std::string& call : calls(x)) {
+            std::string reply = Do(call, &s).response;
+            // The two runs name their own relations and templates.
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 1 + x.size(), "_#");
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        const Counts after = counts();
+        (forms ? by_form : by_compile) =
+            Counts{after.served - before.served, after.compiles - before.compiles,
+                   after.handed - before.handed, after.parses - before.parses};
+        replies.push_back(Local("SELECT id, v, n, c, s, w, bal FROM k_" + x));
+        replies.push_back(Local("SELECT k, rest, tag FROM l_" + x));
+        return replies;
+    };
+    const std::vector<std::string> formed = run("ff", true);
+    const std::vector<std::string> compiled = run("cc", false);
+    dispatcher_->set_template_forms_kept(true);
+    ASSERT_EQ(formed.size(), compiled.size());
+    std::size_t refused = 0;
+    for (std::size_t i = 0; i < formed.size(); ++i) {
+        EXPECT_EQ(formed[i], compiled[i]) << "reply " << i;
+        refused += formed[i].rfind("ERR", 0) == 0 ? 1 : 0;
+    }
+    // The series is not all of one answer.
+    EXPECT_GE(refused, 8u) << "of " << formed.size();
+    EXPECT_LE(refused, formed.size() - 20);
+    // Each arm took its own path: one served from forms and handed rows on,
+    // the other did neither; and each counted its statements' kept parses
+    // as the other did.
+    EXPECT_GE(by_form.served, 20u);
+    EXPECT_GE(by_form.handed, 6u);
+    EXPECT_GE(by_form.compiles, 8u);  // each body's first, and the values out of class
+    EXPECT_EQ(by_compile.served, 0u);
+    EXPECT_EQ(by_compile.handed, 0u);
+    EXPECT_EQ(by_compile.compiles, 0u);
+    EXPECT_EQ(by_form.parses, by_compile.parses);
+}
+
+// R1 for a form: served only under the reading of the catalog it was
+// compiled under, and never for another definition of its name.
+TEST_F(TemplateFormTest, AFormServesOnlyUnderTheCatalogItWasCompiledUnder) {
+    Ok("CREATE TABLE fk (id int64 PRIMARY KEY, n int64, m int64) BTREE SPARE 2");
+    Ok("CREATE TABLE fl (id int64 PRIMARY KEY, k int64, rest int64) HEAP");
+    Ok("INSERT INTO fk VALUES (1, 0, 0), (2, 0, 0)");
+    const std::string body =
+        " (k int64, d int64) AS UPDATE fk SET n = n + $d WHERE id = $k RETURNING n INTO $rest; "
+        "INSERT INTO fl (k, rest) VALUES ($k, $rest); END";
+    Ok("CREATE TEMPLATE bump" + body);
+    const auto served = [&] { return dispatcher_->template_forms_served(); };
+    const auto compiles = [&] { return dispatcher_->template_form_compiles(); };
+    const auto call = [&](int k, int d) {
+        return Do("CALL bump(" + std::to_string(k) + ", " + std::to_string(d) + ")").response;
+    };
+    const std::string called = "CALLED bump statements=2 rows=1,1";
+    std::uint64_t s0 = served();
+    std::uint64_t c0 = compiles();
+    EXPECT_EQ(call(1, 1), called);  // builds
+    EXPECT_EQ(served(), s0);
+    EXPECT_EQ(compiles(), c0 + 1);
+    EXPECT_EQ(dispatcher_->template_forms_held(), 1u);
+    EXPECT_EQ(call(2, 5), called);  // served
+    EXPECT_EQ(served(), s0 + 1);
+    EXPECT_EQ(compiles(), c0 + 1);
+
+    // **A DDL on another relation moves the instance's schema word**, and
+    // no per-relation version stands for it (H6's second half, refuted for
+    // a form): every form is dropped and built again by its next call.
+    for (const char* ddl : {"CREATE TABLE elsewhere (id int64)", "CREATE INDEX fk_m ON fk (m)",
+                            "ALTER TABLE fk ADD COLUMN z int64 NULL", "DROP TABLE elsewhere"}) {
+        s0 = served();
+        c0 = compiles();
+        Ok(ddl);
+        EXPECT_EQ(call(1, 1), called) << ddl;
+        EXPECT_EQ(served(), s0) << ddl;
+        EXPECT_EQ(compiles(), c0 + 1) << ddl;
+        EXPECT_EQ(call(1, 1), called) << ddl;
+        EXPECT_EQ(served(), s0 + 1) << ddl;
+        EXPECT_EQ(dispatcher_->template_forms_held(), 1u) << ddl;
+    }
+    EXPECT_EQ(RowsOf("SELECT n FROM fk WHERE id = 1"), "9");
+    EXPECT_EQ(RowsOf("SELECT n FROM fk WHERE id = 2"), "5");
+
+    // **Another definition under the name has no form of the first's**: the
+    // body subtracts now, and the first call after the re-create does.
+    Ok("DROP TEMPLATE bump");
+    Ok("CREATE TEMPLATE bump (k int64, d int64) AS "
+       "UPDATE fk SET n = n - $d WHERE id = $k RETURNING n INTO $rest; "
+       "INSERT INTO fl (k, rest) VALUES ($k, $rest); END");
+    s0 = served();
+    EXPECT_EQ(call(2, 5), called);
+    EXPECT_EQ(served(), s0);
+    EXPECT_EQ(call(2, 1), called);
+    EXPECT_EQ(served(), s0 + 1);
+    EXPECT_EQ(RowsOf("SELECT n FROM fk WHERE id = 2"), "-1");
+    // Every carried value was the row's as its write left it.
+    EXPECT_EQ(RowsOf("SELECT rest FROM fl WHERE k = 2"), "5\\n0\\n-1");
+}
+
+// R9: a form past its core's ceiling is not kept and its statement compiles
+// at every call, as before; nothing is evicted to make room.
+TEST_F(TemplateFormTest, AFormPastItsCoresCeilingIsNotKept) {
+    Ok("CREATE TABLE fc (id int64 PRIMARY KEY, n int64) BTREE");
+    Ok("INSERT INTO fc VALUES (1, 0)");
+    Ok("CREATE TEMPLATE inc (k int64, d int64) AS "
+       "UPDATE fc SET n = n + $d WHERE id = $k; END");
+    Ok("CREATE TEMPLATE dbl (k int64) AS UPDATE fc SET n = n + n WHERE id = $k; END");
+    const std::string inc = "CALLED inc statements=1 rows=1";
+    dispatcher_->set_template_form_bytes_ceiling(64);
+    const std::uint64_t served = dispatcher_->template_forms_served();
+    for (int i = 0; i < 3; ++i) EXPECT_EQ(Do("CALL inc(1, 2)").response, inc);
+    EXPECT_EQ(dispatcher_->template_forms_served(), served);
+    EXPECT_EQ(dispatcher_->template_forms_held(), 0u);
+    EXPECT_EQ(dispatcher_->template_form_bytes(), 0u);
+
+    // Room for one: the first statement to compile takes it, the second
+    // compiles at every call, and the first is not put out for it.
+    dispatcher_->set_template_form_bytes_ceiling(exec::kFormBytesACore);
+    EXPECT_EQ(Do("CALL inc(1, 2)").response, inc);
+    const std::size_t one = dispatcher_->template_form_bytes();
+    EXPECT_GT(one, sizeof(exec::UpdateForm));
+    EXPECT_LT(one, std::size_t{16} << 10);
+    dispatcher_->set_template_form_bytes_ceiling(one + 64);
+    // The statement refused for the ceiling is the last one built to be
+    // kept: its next call compiles and builds nothing.
+    const std::uint64_t built = dispatcher_->template_form_compiles();
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_EQ(Do("CALL dbl(1)").response, "CALLED dbl statements=1 rows=1");
+    }
+    EXPECT_EQ(dispatcher_->template_form_compiles(), built + 1);
+    EXPECT_EQ(dispatcher_->template_forms_held(), 1u);
+    EXPECT_EQ(dispatcher_->template_form_bytes(), one);
+    EXPECT_EQ(Do("CALL inc(1, 2)").response, inc);
+    EXPECT_EQ(dispatcher_->template_forms_served(), served + 1);
+    dispatcher_->set_template_form_bytes_ceiling(exec::kFormBytesACore);
+    // 6, 8, doubled three times to 64, then 66.
+    EXPECT_EQ(RowsOf("SELECT n FROM fc WHERE id = 1"), "66");
+}
+
+// G2's bounds (`tmpl-ab-001-s0-census.md` §5.3), each on the served path.
+TEST_F(TemplateFormTest, ACarriedRowIsHandedOnFromTheVersionItsWriteHeld) {
+    Ok("CREATE TABLE fh (id int64 PRIMARY KEY, n int64, w varchar(16)) BTREE");
+    Ok("CREATE TABLE fo (id int64 PRIMARY KEY, k int64, n int64, w varchar(16)) HEAP");
+    Ok("INSERT INTO fh VALUES (1, 0, 'a'), (2, 0, 'b')");
+    Ok("CREATE TEMPLATE note (k int64, d int64, s varchar(16)) AS "
+       "UPDATE fh SET n = n + $d, w = $s WHERE id = $k RETURNING n, w INTO $n, $w; "
+       "INSERT INTO fo (k, n, w) VALUES ($k, $n, $w); END");
+    const std::string called = "CALLED note statements=2 rows=1,1";
+    const std::string wide(200, 'w');
+    const std::uint64_t handed = dispatcher_->template_rows_handed_on();
+    // The first call compiles, and hands its row on from the form it made.
+    EXPECT_EQ(Do("CALL note(1, 1, 'short')").response, called);
+    EXPECT_EQ(dispatcher_->template_rows_handed_on(), handed + 1);
+    // **A value over the inline width, appended by this row's own encode**,
+    // is resolved from the image the write holds, under the leaf's hold.
+    EXPECT_EQ(Do("CALL note(1, 2, '" + wide + "')").response, called);
+    EXPECT_EQ(Do("CALL note(2, 5, '" + wide + "x')").response, called);
+    EXPECT_EQ(Do("CALL note(1, 4, '')").response, called);
+    EXPECT_EQ(dispatcher_->template_rows_handed_on(), handed + 4);
+    EXPECT_EQ(RowsOf("SELECT k, n, w FROM fo"),
+              "1,1,short\\n1,3," + wide + "\\n2,5," + wide + "x\\n1,7,");
+    EXPECT_EQ(RowsOf("SELECT id, n, w FROM fh"), "1,7,\\n2,5," + wide + "x");
+
+    // No row written: nothing is handed on and the call is refused as the
+    // read-back's is.
+    const std::uint64_t before = dispatcher_->template_rows_handed_on();
+    const DispatchOutcome missed = Do("CALL note(9, 1, 'x')");
+    EXPECT_EQ(missed.status.code(), StatusCode::kNotFound) << missed.response;
+    EXPECT_EQ(dispatcher_->template_rows_handed_on(), before);
+
+    // A client's `RETURNING` is the read-back's still: no call, no form.
+    const std::uint64_t served = dispatcher_->template_forms_served();
+    EXPECT_EQ(Do("UPDATE fh SET n = n + 1 WHERE id = 2 RETURNING n").response,
+              "n\\n6\\nUPDATED 1");
+    EXPECT_EQ(dispatcher_->template_forms_served(), served);
+    EXPECT_EQ(dispatcher_->template_rows_handed_on(), before);
+}
+
+// H2's writer: a served statement that waited on a row carries the row as
+// its own write left it, over the version the holder committed.
+TEST_F(TemplateFormTest, AServedWriteThatWaitedCarriesTheRowItWrote) {
+    Ok("CREATE TABLE fw (id int64 PRIMARY KEY, n int64) BTREE");
+    Ok("CREATE TABLE fx (id int64 PRIMARY KEY, k int64, n int64) HEAP");
+    Ok("INSERT INTO fw VALUES (1, 100), (2, 100)");
+    Ok("CREATE TEMPLATE takes (k int64, d int64) AS "
+       "UPDATE fw SET n = n - $d WHERE id = $k RETURNING n INTO $left; "
+       "INSERT INTO fx (k, n) VALUES ($k, $left); END");
+    EXPECT_EQ(Do("CALL takes(2, 1)").response, "CALLED takes statements=2 rows=1,1");
+    const std::uint64_t served = dispatcher_->template_forms_served();
+    const std::uint64_t handed = dispatcher_->template_rows_handed_on();
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE fw SET n = n + 5 WHERE id = 1", &holder);
+    Session caller;
+    Started call = Start("CALL takes(1, 30)", caller);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    RunAsync("COMMIT", holder);
+    for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    // Each dispatch of the waiting statement ran from the form, and the one
+    // that wrote handed its row on: the run that parked wrote nothing and
+    // left none.
+    EXPECT_GE(dispatcher_->template_forms_served(), served + 2);
+    ASSERT_EQ(call.out->response, "CALLED takes statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT n FROM fw WHERE id = 1"), "75");
+    EXPECT_EQ(RowsOf("SELECT n FROM fx WHERE k = 1"), "75")
+        << "the log holds a value the row never committed";
+    EXPECT_EQ(dispatcher_->template_rows_handed_on(), handed + 1);
+}
+
 }  // namespace
 }  // namespace kds::server

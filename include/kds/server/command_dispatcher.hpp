@@ -37,6 +37,7 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/exec/update_form.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/exec/fk_check.hpp"
 #include "kds/exec/index_maintain.hpp"
@@ -1069,6 +1070,9 @@ private:
     // `parser::Parse`, setting `statement_fetch_id_` from the parse (BO-S5),
     // or the session's kept parse where it was bound for `line` (`KeptFor`).
     StatusOr<parser::Statement> ParseKeepingShape(std::string_view line, const Session* session);
+    // A kept parse taken as this statement's: its shape ids where the
+    // statement has none yet, and the serve counted.
+    void PickUpKeptParse(const parser::BoundStatement& kept, const Session* session);
     // **The kept parse of the statement `line` is** (EA-S1,
     // `parser/kept_parse.hpp`): the session's bound statement when `line` is
     // the text it was bound for, else null - a statement not prepared, and
@@ -2842,6 +2846,27 @@ public:
     std::uint64_t template_calls_lexed_once() const noexcept {
         return template_calls_lexed_once_;
     }
+    // **A call's keyed `UPDATE` runs from this core's form** (TMPL-AB-001-S2,
+    // `exec/update_form.hpp`): the switch of the cells that compare the two
+    // paths - off, no form is looked for, kept or served and no row is
+    // handed on, as before. On in every server. The counts are how those
+    // cells know each arm took its own path: executions run from a form,
+    // executions of a statement that has or may have a form and compiled
+    // (the one a form is built from, a value out of its site's class, a
+    // moved catalog), the forms this core holds and their bytes, and the
+    // carried rows handed on from the version their write held. The ceiling
+    // is `exec::kFormBytesACore` in every server; a cell lowers it.
+    void set_template_forms_kept(bool kept) noexcept { template_forms_kept_ = kept; }
+    std::uint64_t template_forms_served() const noexcept { return template_forms_served_; }
+    std::uint64_t template_form_compiles() const noexcept { return template_form_compiles_; }
+    std::size_t template_forms_held() const noexcept { return update_forms_.forms; }
+    std::size_t template_form_bytes() const noexcept { return update_forms_.bytes; }
+    std::uint64_t template_rows_handed_on() const noexcept { return template_rows_handed_on_; }
+    // A test's: the ceiling moved, and the forms asked to fill again.
+    void set_template_form_bytes_ceiling(std::size_t bytes) noexcept {
+        template_form_bytes_ceiling_ = bytes;
+        update_forms_.full = false;
+    }
     // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, `template.md`
     // §4): a `CALL` body gives its core one turn at a statement boundary
     // where a commit of this core is parked on a durability point the
@@ -3222,12 +3247,143 @@ private:
     // key lookup, the WHERE must be empty, and a lookup that cannot answer
     // is refused rather than walked - a walk under an empty WHERE would
     // write every row.
-    DispatchOutcome UpdateParsed(parser::UpdateStmt& stmt, WriteScope& scope,
+    //
+    // `forms`, where given, is a call's body statement that may run from this
+    // core's form or have its compile kept as one (`UpdateFormUse`); `given`
+    // is then the form's head where one is served, which holds no SET list
+    // and no WHERE.
+    struct UpdateFormUse;
+    DispatchOutcome UpdateParsed(parser::UpdateStmt& given, WriteScope& scope,
                                  const txn::Snapshot& snapshot, WalkCursor resume_from,
                                  const exec::StatementContext& context,
                                  std::vector<exec::SubqueryResult>& subqueries,
                                  std::optional<std::uint64_t> arm_target,
-                                 std::string_view statement = {});
+                                 std::string_view statement = {},
+                                 UpdateFormUse* forms = nullptr);
+
+    // ---- A call's keyed `UPDATE`, kept compiled (TMPL-AB-001-S2) -----------
+    //
+    // `exec/update_form.hpp` argues what a form is and why a patched one
+    // answers what a compile would. Here: what the dispatcher keeps beside
+    // it, where the forms live and what they are keyed by.
+    //
+    // **A core's forms, keyed by the definition and the catalog** (R1,
+    // `[quiet-wrong]`). A form is found by the address of the definition its
+    // call runs (`Session::TemplateCallRun::kept`) and its statement's index,
+    // and holds that definition, so the address names one definition for as
+    // long as the form stands: a `REPLAN`, a `DROP` and a re-`CREATE` make
+    // another definition, which has no form. Every form of a core was
+    // compiled under one reading of the catalog - the instance's schema word,
+    // this core's catalog version (EU's pair, `exec/kept_chain.hpp`) and the
+    // template generation - and **all are dropped when any of the three
+    // reads otherwise**. No per-relation version exists, so a DDL on any
+    // relation, a tree's root growth and `WAYSTONE ON/OFF` drop every form,
+    // each rebuilt by its statement's next call (the order's H6, second
+    // half, refuted for a compiled form). The reading is compared where a
+    // form is found and again once the statement holds its relation's
+    // borrow (`UpdateParsed`).
+    //
+    // **Protocol**: no lock and no atomic; the table is this dispatcher's
+    // and is touched only by the statement its core is running.
+
+    // A `RETURNING` list typed over its relation's columns: what
+    // `WithReturning` evaluates per row and describes its rows by.
+    struct ReturningItems {
+        std::vector<std::unique_ptr<exec::TypedSetExpr>> items;
+        std::vector<wire::FieldDescription> fields;
+        std::vector<std::uint32_t> wire_types;
+    };
+    // `returning`'s items typed for `ta`, named `table` in the statement:
+    // the one typing, a write's own and a form's.
+    Status TypeReturningItems(const catalog::TableAccess& ta, const parser::Returning& returning,
+                              const std::string& table, ReturningItems* out);
+
+    // One reading of everything a form's compile read of the catalog: the
+    // instance's schema word, this core's catalog version and the template
+    // generation.
+    struct FormStamp {
+        std::uint64_t schema_word = 0;
+        std::uint64_t catalog_version = 0;
+        std::uint64_t template_generation = 0;
+        bool operator==(const FormStamp&) const = default;
+    };
+    struct KeptUpdate {
+        // The definition this is a statement of: held, so its address is no
+        // other definition's while this stands.
+        std::shared_ptr<const exec::KeptTemplate> definition;
+        // The statement's shape keeps no form (`exec::UpdateFormDecline`),
+        // and nothing below is filled: its later calls do not ask again.
+        bool declined = false;
+        catalog::Oid oid = 0;
+        // The catalog it was compiled under: it runs under no other.
+        FormStamp stamp;
+        exec::UpdateForm form;
+        // The statement less its SET list and its WHERE: the relation as
+        // written, the `PLAN` clause, the `RETURNING` list.
+        parser::UpdateStmt head;
+        // The clause's variant, resolved by the first execution that reached
+        // it (`StatementWritePlan`); null until then and with no clause.
+        std::shared_ptr<const exec::AdminPlan> plan;
+        // The `RETURNING` list typed, where the statement has one that types.
+        std::optional<ReturningItems> returning;
+        // What the core's ceiling counts for it: the form's products, its
+        // WHERE and sites and the typed `RETURNING` list. Not counted: `head`,
+        // `plan`, and what a patched string grows a site by past the value
+        // the form was built with (bounded by a call's argument).
+        std::size_t bytes = 0;
+    };
+    struct UpdateForms {
+        struct Key {
+            const exec::KeptTemplate* definition = nullptr;
+            std::size_t statement = 0;
+            bool operator==(const Key&) const = default;
+        };
+        struct KeyHash {
+            std::size_t operator()(const Key& k) const noexcept {
+                return std::hash<const void*>{}(k.definition) ^
+                       (k.statement * 0x9E3779B97F4A7C15ull);
+            }
+        };
+        FormStamp stamp;        // the reading the table was last emptied under
+        std::size_t bytes = 0;  // of every entry
+        std::size_t forms = 0;  // entries that are forms, not declines
+        // An entry was refused for the ceiling: no later compile is made a
+        // form until the table is emptied.
+        bool full = false;
+        std::unordered_map<Key, std::shared_ptr<KeptUpdate>, KeyHash> by_statement;
+    };
+    // One execution's use of the forms: the statement's bound parse, the
+    // form it runs from (patched with its values), or leave to keep its
+    // compile as one.
+    struct UpdateFormUse {
+        const parser::BoundStatement* bound = nullptr;
+        std::shared_ptr<KeptUpdate> served;
+        bool keep = false;
+    };
+    FormStamp FormStampNow() const noexcept;
+    // What `UpdateInner` asks first: `use` filled for a call's body statement
+    // whose parse is kept and bound, and nothing for any other.
+    void FindUpdateForm(const Session* session, std::string_view line, UpdateFormUse* use);
+    // One compile made into a form, `parts` and `stmt`'s WHERE moved into it,
+    // and kept where the core's ceiling admits it; null, with nothing moved,
+    // where the statement keeps none.
+    std::shared_ptr<KeptUpdate> MakeUpdateForm(const catalog::TableAccess& ta,
+                                               parser::UpdateStmt& stmt,
+                                               exec::UpdateForm::Parts& parts,
+                                               const UpdateFormUse& use,
+                                               const FormStamp& compiled_under,
+                                               const Session& session);
+    // **A carrying write's row, handed on from the version it wrote**
+    // (TMPL-AB-001-S2, G2; `template.md` §7): the `RETURNING` items of the
+    // one row a statement run from a form wrote, evaluated on the row's new
+    // image where it was written, or the failure that evaluation met.
+    // `WithReturning` emits it where it would have read the row back by key.
+    struct HandedRow {
+        std::shared_ptr<KeptUpdate> form;
+        bool has_row = false;
+        std::vector<parser::AstValue> row;
+        Status error;
+    };
 
     // **A write's plan** (DU-S3, DU-Q4 (a)): the administrator's plan for
     // this `UPDATE`'s or `DELETE`'s shape - the statement's own fetch id and
@@ -4076,6 +4232,16 @@ private:
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
     bool template_arguments_lexed_once_ = true;  // see `set_template_arguments_lexed_once`
     std::uint64_t template_calls_lexed_once_ = 0;  // see `template_calls_lexed_once`
+    // TMPL-AB-001-S2; see `set_template_forms_kept` and `UpdateForms`.
+    bool template_forms_kept_ = true;
+    std::uint64_t template_forms_served_ = 0;
+    std::uint64_t template_form_compiles_ = 0;
+    std::uint64_t template_rows_handed_on_ = 0;
+    std::size_t template_form_bytes_ceiling_ = exec::kFormBytesACore;
+    UpdateForms update_forms_;
+    // Set by an `UPDATE` run from a form at its end and taken by the
+    // `WithReturning` that follows it; empty at every other time.
+    std::optional<HandedRow> handed_returning_;
 
     // **The refusal the borrow cap raised on this statement, and the wire
     // detail that goes with it.** Carried as a member for
