@@ -17,6 +17,7 @@
 #include "kds/storage/crc32c.hpp"
 #include "kds/storage/page_device.hpp"
 #include "kds/wal/payload.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 namespace kds::server {
 namespace {
@@ -184,7 +185,12 @@ StatusOr<std::string> BackupControl::Copy(const std::string& dir, const std::str
     copier_running_ = true;
     copy_cancel_.store(false, std::memory_order_relaxed);
     Touch();
-    worker_ = std::thread([this] { RunCopy(); });
+    // KG-534: the worker appends no record naming a page; `BACKUP START`'s
+    // and `BACKUP STOP`'s marks are appended by the statement's own thread.
+    worker_ = std::thread([this] {
+        wal::DeclareOffReactorThread();
+        RunCopy();
+    });
     return "OK backup_id=" + std::to_string(backup_id_) +
            " copying_pages=" + std::to_string(start_capacity_) +
            (parent_ ? " incremental_over=" + std::to_string(parent_->backup_id) : std::string());
@@ -396,7 +402,10 @@ StatusOr<std::string> BackupControl::Stop(const std::string& dir, wal::WalManage
     stop_lsn_ = stop;
     Touch();
     if (worker_.joinable()) worker_.join();  // the finished copier
-    worker_ = std::thread([this, manifest, dir]() mutable { RunFinish(std::move(manifest), dir); });
+    worker_ = std::thread([this, manifest, dir]() mutable {
+        wal::DeclareOffReactorThread();  // KG-534, as the copy's worker
+        RunFinish(std::move(manifest), dir);
+    });
     return "OK backup_id=" + std::to_string(manifest.backup_id) +
            " stop_lsn=" + std::to_string(stop) + " stop_segment=" + std::to_string(stop_segment) +
            " path=" + std::string(1, manifest.path) + " finishing=1";

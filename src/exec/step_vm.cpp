@@ -3905,6 +3905,13 @@ void InstallSuspendAudit() noexcept {
             return "a coroutine suspended between a record's append and its page's stamp "
                    "(DZ-S1, the fuzzy dirty table's premise)";
         }
+        // Not this suspension's doing, and reported at it all the same: the
+        // thread that appended runs no audit of its own, and the count
+        // stays until a test zeroes it.
+        if (wal::OffReactorPageAppends() != 0) {
+            return "a record naming a page was appended off a reactor thread "
+                   "(KG-534, the publish filter's third premise)";
+        }
         return {};
     });
 }

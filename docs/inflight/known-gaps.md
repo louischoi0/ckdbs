@@ -1273,8 +1273,9 @@ re-read sixteen**; the others are as true as the commit each names.
   by any arm of their own, and so does an overhead A/B at 600 s. Owner:
   `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
-  one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`
-  (WAL-AF-002 S1 and S2). Under `checkpoint_publish = needed` a cadence
+  two audited in debug builds and one run by cells.** Verified on `wf-wal-af-002` at `a0beb0592`
+  (WAL-AF-002 S1 and S2), the third premise on `goal/1796779684267/r2` at
+  `0d181e12e`. Under `checkpoint_publish = needed` a cadence
   run's publish leaves dirty every page whose recLSN is at or above its
   begin record; a wrong leave is a committed change on no device and below
   the redo start - a refused mount or, on a reused page id, a row laid over
@@ -1291,8 +1292,23 @@ re-read sixteen**; the others are as true as the commit each names.
   every creator formats its page before it logs the creation and stamps
   it after, so a landed copy carrying a `page_lsn` holds a formatted page -
   read in the source and run by the crash cells, checked by no audit; (3)
-  `[assumed]` every append that names a page runs on a core's reactor
-  thread, never on the disk queue's or the data sync's. `ckdbs-sim`'s
+  every append that names a page runs on a core's reactor thread or on the
+  thread that mounts and shuts down, never on one of the engine's other
+  threads - `[source-read]`: every append goes through
+  `WalManager::AppendThrough` (`src/wal/manager.cpp`), and the entry
+  functions of the WAL writer, the segment preparer, the data syncer's two
+  threads, the disk queue's, the archiver and a backup's worker reach no
+  append (a backup's two marks are appended by the statement's thread and
+  name no page) - and checked in debug builds by the same audit: each of
+  those threads declares itself at its entry (`DeclareOffReactorThread`),
+  an append naming a page on a declared thread is counted
+  (`OffReactorPageAppends`) and reported by every reactor's suspend audit,
+  and `ExecSuspendAuditTest.ARecordNamingAPageAppendedOffAReactorThreadIsReported`
+  (`tests/exec_chain_test.cpp`) runs it. The audit covers the threads that
+  declare: a thread added to the engine that neither declares itself nor
+  is a reactor is not told from one, and release builds check nothing. The
+  suspend audit's findings are recorded and read by the cells that ask,
+  not by the server or the crash rigs. `ckdbs-sim`'s
   checkpoints are synchronous and never reach the filter; `ckdbs-sim-mc`'s
   cadence tasks run it, unspread. `checkpoint_publish = all` is the publish
   as it was. Owner: `docs/spec/wal.md` §8 item 3.

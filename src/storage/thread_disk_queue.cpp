@@ -2,6 +2,8 @@
 
 #include <utility>
 
+#include "kds/wal/stamp_audit.hpp"
+
 namespace kds::storage {
 
 void ThreadDiskQueue::Start(unsigned threads, const sched::WakeRegistry* wake) {
@@ -56,6 +58,7 @@ sched::DiskQueue::Ticket ThreadDiskQueue::SubmitWarm(PageId page_id, std::uint32
 }
 
 void ThreadDiskQueue::Run() {
+    wal::DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     for (;;) {
         std::shared_ptr<Request> request;
         {
