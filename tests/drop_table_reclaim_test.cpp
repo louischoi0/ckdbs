@@ -276,29 +276,121 @@ TEST(DropTableReclaimTest, ADroppedRelationsStatementRowsGoWithItsPages) {
     EXPECT_EQ(naming(), 0u);
 }
 
-TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound) {
-    // Red at `df741e3c`: every round's pages stay allocated, so five rounds
-    // hold five relations' worth. The allowance is the undo pages a run
-    // leaves behind (UP4, `txn.md` §4.1), which BF does not reclaim; it is
-    // far below one round's relation pages at this fill.
-    TempDir dir;
+// What five create-fill-drop rounds leave allocated, read after each round's
+// reclaim settled: every allocated page, the undo pages among them, and the
+// pages still stamped with the round's dropped relation.
+struct RoundCensus {
+    std::uint32_t allocated = 0;
+    std::size_t undo = 0;
+    std::size_t of_dropped = 0;
+};
+
+struct FiveRounds {
+    std::vector<RoundCensus> rounds;
+    std::size_t round_pages = 0;  // one round's relation, before its drop
+};
+
+FiveRounds RunFiveCreateFillDropRounds(const fs::path& dir, std::uint64_t reclaim_skip_ids) {
     constexpr int kRounds = 5;
-    std::vector<std::uint32_t> allocated;
-    std::size_t round_pages = 0;
+    const auto mount = [&] {
+        return Mount(dir, /*cores=*/1, Expeditor::Config{}.durability,
+                     Expeditor::Config{}.waystone_recording, reclaim_skip_ids);
+    };
+    FiveRounds out;
     for (int round = 0; round < kRounds; ++round) {
-        const Dropped dropped = CreateFillDrop(dir.path, "t", 3000);
-        if (round == 0) round_pages = dropped.pages.size();
-        auto opened = Mount(dir.path, /*cores=*/1);
-        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Dropped dropped;
+        {
+            // `CreateFillDrop`, under this cell's `reclaim_skip_ids`.
+            auto opened = mount();
+            EXPECT_TRUE(opened.ok()) << opened.status().message();
+            if (!opened.ok()) return out;
+            Expeditor& db = *opened.value();
+            CurrentCoreGuard as(0);
+            Settle(db);
+            Ok(db, "CREATE TABLE t (id int64, v varchar)");
+            Fill(db.dispatcher(), "t", 3000);
+            dropped.oid = DescribeField(db.dispatcher(), "t", "oid");
+            dropped.pages = PagesOf(db.store(), dropped.oid);
+            Ok(db, "DROP TABLE t");
+            CleanShutdownCheckpoint(db);
+        }
+        if (round == 0) out.round_pages = dropped.pages.size();
+        auto opened = mount();
+        EXPECT_TRUE(opened.ok()) << opened.status().message();
+        if (!opened.ok()) return out;
         CurrentCoreGuard as(0);
         Settle(*opened.value());
-        allocated.push_back(opened.value()->store().allocated_pages());
+        auto& store = opened.value()->store();
+        out.rounds.push_back(RoundCensus{store.allocated_pages(), reclaim_census::UndoPages(store),
+                                         PagesOf(store, dropped.oid).size()});
     }
-    ASSERT_GE(round_pages, 10u);
-    const std::uint32_t growth = allocated.back() - allocated.front();
-    EXPECT_LT(growth, round_pages)
-        << "after round 1: " << allocated.front() << " pages; after round " << kRounds << ": "
-        << allocated.back() << "; one round's relation holds " << round_pages;
+    return out;
+}
+
+std::string Describe(const FiveRounds& five) {
+    std::string out = "one round's relation holds " + std::to_string(five.round_pages) + " pages;";
+    for (std::size_t r = 0; r < five.rounds.size(); ++r) {
+        out += " round " + std::to_string(r + 1) + ": " + std::to_string(five.rounds[r].allocated) +
+               " allocated, " + std::to_string(five.rounds[r].undo) + " undo, " +
+               std::to_string(five.rounds[r].of_dropped) + " of the dropped relation;";
+    }
+    return out;
+}
+
+TEST(DropTableReclaimTest, FiveCreateFillDropRoundsLeaveNoPageOfADroppedRelation) {
+    // Red at `df741e3c`: every round's pages stay allocated, so five rounds
+    // hold five relations' worth.
+    //
+    // **What the volume still grows by is undo, and the bound is stated on
+    // what is not undo.** A previous run's undo pages are not reclaimed at
+    // mount (UP4, `txn.md` section 4.1), and BF does not reclaim them. How
+    // many a run leaves is the undo purge's matter, not the drop's: a round
+    // here is 31 transactions, fewer than `reclaim_skip_ids` (64, TXN-AA-003),
+    // so every purge ask of the run returns the floor as the mount left it
+    // and no undo page recycles - the round leaves its whole undo, about 17
+    // pages at this fill. The cell below holds the same rounds with every
+    // ask running its pass.
+    TempDir dir;
+    const FiveRounds five =
+        RunFiveCreateFillDropRounds(dir.path, Expeditor::Config{}.reclaim_skip_ids);
+    RecordProperty("census", Describe(five));
+    ASSERT_EQ(five.rounds.size(), 5u);
+    ASSERT_GE(five.round_pages, 10u);
+    for (const RoundCensus& round : five.rounds) {
+        EXPECT_EQ(round.of_dropped, 0u) << Describe(five);
+    }
+    const RoundCensus& first = five.rounds.front();
+    const RoundCensus& last = five.rounds.back();
+    const std::size_t growth = last.allocated - first.allocated;
+    const std::size_t undo_growth = last.undo - first.undo;
+    ASSERT_GE(growth, undo_growth) << Describe(five);
+    // Four more rounds add no page that is not undo: the relation's ids are
+    // reused round after round.
+    EXPECT_EQ(growth - undo_growth, 0u) << Describe(five);
+    // And the undo a round leaves is bounded by its fill, not by the rounds
+    // before it: a round's share stays below one round's relation.
+    EXPECT_LT(undo_growth / (five.rounds.size() - 1), five.round_pages) << Describe(five);
+}
+
+TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRoundWhenEveryPurgeAskRunsItsPass) {
+    // The bound BF wrote, under the purge it was written against
+    // (`reclaim_skip_ids = 0`: every undo growth's ask runs a reclamation
+    // pass): a run's chain plateaus by reuse, so a round leaves a few undo
+    // pages and four rounds stay below one round's relation. At the default
+    // of 64 the same rounds grow by 68 pages against 40, all of them undo
+    // (the cell above); that difference is the setting's stated price
+    // (`txn.md` section 4.1, "some undo pages kept until a later pass"), paid
+    // whole by a run that ends before its 64th transaction.
+    TempDir dir;
+    const FiveRounds five = RunFiveCreateFillDropRounds(dir.path, /*reclaim_skip_ids=*/0);
+    RecordProperty("census", Describe(five));
+    ASSERT_EQ(five.rounds.size(), 5u);
+    ASSERT_GE(five.round_pages, 10u);
+    const std::uint32_t growth = five.rounds.back().allocated - five.rounds.front().allocated;
+    EXPECT_LT(growth, five.round_pages) << Describe(five);
+    for (const RoundCensus& round : five.rounds) {
+        EXPECT_EQ(round.of_dropped, 0u) << Describe(five);
+    }
 }
 
 TEST(DropTableReclaimTest, ANewRelationLandsOnIdsADroppedRelationHeld) {

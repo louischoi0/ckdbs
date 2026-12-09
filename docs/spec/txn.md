@@ -873,7 +873,12 @@ it answers the floor as it stands, without the window latch (TXN-AA-003;
 entries), an attach's (which raises the floor from 0 at mount) and the
 idle burn's (which is what ends a burn, `TransactionManager::MaybeBurnIdleBlock`)
 always run. A skipped pass leaves the floor up to G - 1 ids lower, so the
-pages whose newest writer lies in that range wait for a later pass. While a
+pages whose newest writer lies in that range wait for a later pass. **A run
+that ends before its G-th transaction id therefore recycles no undo page**:
+every ask of it skips, and the mount after it leaks the run's whole undo
+(the last sentence of this section) - 17 pages for 3,000 inserted rows in
+31 transactions against 2 at G = 0
+(`DropTableReclaimTest.FiveCreateFillDropRounds*`). While a
 live snapshot pins the floor G or more ids below the candidate, no ask
 skips, so every ask takes the window latch as it does at 0.
 `sys.meta`'s `contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`
