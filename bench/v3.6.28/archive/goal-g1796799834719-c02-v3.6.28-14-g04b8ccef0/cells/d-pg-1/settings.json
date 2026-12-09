@@ -1,0 +1,156 @@
+[
+ {
+  "name": "application_name",
+  "setting": "psql",
+  "unit": "",
+  "boot_val": "",
+  "source": "client"
+ },
+ {
+  "name": "DateStyle",
+  "setting": "ISO, MDY",
+  "unit": "",
+  "boot_val": "ISO, MDY",
+  "source": "configuration file"
+ },
+ {
+  "name": "default_text_search_config",
+  "setting": "pg_catalog.english",
+  "unit": "",
+  "boot_val": "pg_catalog.simple",
+  "source": "configuration file"
+ },
+ {
+  "name": "dynamic_shared_memory_type",
+  "setting": "posix",
+  "unit": "",
+  "boot_val": "posix",
+  "source": "configuration file"
+ },
+ {
+  "name": "lc_messages",
+  "setting": "en_US.utf8",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "lc_monetary",
+  "setting": "en_US.utf8",
+  "unit": "",
+  "boot_val": "C",
+  "source": "configuration file"
+ },
+ {
+  "name": "lc_numeric",
+  "setting": "en_US.utf8",
+  "unit": "",
+  "boot_val": "C",
+  "source": "configuration file"
+ },
+ {
+  "name": "lc_time",
+  "setting": "en_US.utf8",
+  "unit": "",
+  "boot_val": "C",
+  "source": "configuration file"
+ },
+ {
+  "name": "listen_addresses",
+  "setting": "127.0.0.1",
+  "unit": "",
+  "boot_val": "localhost",
+  "source": "command line"
+ },
+ {
+  "name": "log_checkpoints",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "on",
+  "source": "command line"
+ },
+ {
+  "name": "log_lock_waits",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "off",
+  "source": "command line"
+ },
+ {
+  "name": "log_timezone",
+  "setting": "Etc/UTC",
+  "unit": "",
+  "boot_val": "GMT",
+  "source": "configuration file"
+ },
+ {
+  "name": "max_connections",
+  "setting": "100",
+  "unit": "",
+  "boot_val": "100",
+  "source": "command line"
+ },
+ {
+  "name": "max_wal_size",
+  "setting": "1024",
+  "unit": "MB",
+  "boot_val": "1024",
+  "source": "command line"
+ },
+ {
+  "name": "min_wal_size",
+  "setting": "80",
+  "unit": "MB",
+  "boot_val": "80",
+  "source": "configuration file"
+ },
+ {
+  "name": "port",
+  "setting": "15604",
+  "unit": "",
+  "boot_val": "5432",
+  "source": "command line"
+ },
+ {
+  "name": "shared_buffers",
+  "setting": "131072",
+  "unit": "8kB",
+  "boot_val": "16384",
+  "source": "command line"
+ },
+ {
+  "name": "shared_preload_libraries",
+  "setting": "pg_stat_statements",
+  "unit": "",
+  "boot_val": "",
+  "source": "command line"
+ },
+ {
+  "name": "synchronous_commit",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "on",
+  "source": "command line"
+ },
+ {
+  "name": "TimeZone",
+  "setting": "Etc/UTC",
+  "unit": "",
+  "boot_val": "GMT",
+  "source": "configuration file"
+ },
+ {
+  "name": "track_io_timing",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "off",
+  "source": "command line"
+ },
+ {
+  "name": "track_wal_io_timing",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "off",
+  "source": "command line"
+ }
+]

@@ -433,6 +433,37 @@ public:
         // parks at once. At most `kMaxLatchSpinUs`.
         std::uint32_t latch_spin_us = 20;
         static constexpr std::uint32_t kMaxLatchSpinUs = 1000;
+        // **`leaf_division_cut`** (`storage/btree/btree.hpp`'s `LeafDivisionCut`,
+        // `heap-and-tuple.md` §4.1): where a B+ tree leaf with a right
+        // sibling divides. `median`, the default, is BD-Q11 (a)'s rule;
+        // `run` cuts just above an incoming key that ends a run of keys, so
+        // the run goes on by appends. No record or page format differs.
+        bool leaf_division_cut_run = false;
+        // **`wal_sync_gap_us`** (`wal/writer.hpp`,
+        // "The sync gap"; `wal.md` §6 step 3): the least time the WAL
+        // writer thread leaves between the end of one sync and the start of
+        // its next, commits arriving meanwhile joining that next sync. 0,
+        // the default, is no gap: a sync starts as soon as one is asked
+        // for. At most `kMaxWalSyncGapUs`.
+        std::uint32_t wal_sync_gap_us = 0;
+        static constexpr std::uint32_t kMaxWalSyncGapUs = 10'000;
+        // **`wal_pool_bodies`** (`wal/log_device.hpp`, P3; `wal.md` §4.1):
+        // how many retired log segments' files the body pool keeps for
+        // later segments. The default is `wal::kMaxPooledBodies`; a reclaim
+        // that retires more than the pool has room for unlinks the rest,
+        // and the rolls before the next reclaim then build that many bodies
+        // (a segment-sized zero fill and its sync). At most
+        // `wal::kMaxPooledBodiesLimit`. Read only where the pool is on
+        // (two cores and above, a build with `KDS_WAL_SEGMENT_POOL`).
+        std::uint32_t wal_pool_bodies = static_cast<std::uint32_t>(wal::kMaxPooledBodies);
+        // **`wal_update_delta`** (`wal/record.hpp`, `kDeltaUpdateRow`;
+        // `wal.md` §5.2): whether an `UPDATE`'s one log record carries its
+        // new tuple as the bytes that differ from the before-image the same
+        // record holds. Off, the default, writes the packed record as
+        // before. On is a format event for the log written from then on: a
+        // build without the kind refuses such a log at recovery, restore
+        // and PITR. Every build with the kind reads it whatever the setting.
+        bool wal_update_delta = false;
         // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
         // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
         // `every` wakes every waiter on the unit; `first`, the default (the

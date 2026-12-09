@@ -314,6 +314,24 @@ enum class RecordType : std::uint8_t {
     // as kinds 35, 37 and 38 to 41): a log that holds none replays on an
     // older build exactly as before.
     kBtreeUnlink = 44,
+    // **An update's one record with its new tuple as its difference from
+    // the before-image** (goal run G1796799834719; WAL-AC-001's step 1 by a
+    // path that needs no page state): PACKED_UPDATE_ROW's payload, whose
+    // second image - the new tuple - was XORed byte for byte with the first,
+    // the before-image the same record carries, before the payload was
+    // packed. A byte the update did not change is then a zero, which the
+    // packing leaves out, so the record carries the before-image once and
+    // the bytes that differ. `AsRowRecord` unpacks it and XORs the second
+    // image back, which is the inverse, so redo and analysis are handed the
+    // UPDATE_ROW payload byte for byte; **nothing is read from a page to
+    // rebuild it**, unlike a record of changed ranges laid over the page's
+    // tuple. Written by `WalManager::AppendRow` only where the stream's
+    // `update_delta` is set (the setting `wal_update_delta`, off by default)
+    // and only where it is shorter than the packed record. **A format
+    // event, no superblock moved** (as kinds 38 to 41 and 43): a log that
+    // holds none replays on an older build exactly as before, and an older
+    // build refuses one at redo, as a page record it has no applier for.
+    kDeltaUpdateRow = 45,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -325,7 +343,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kBtreeUnlink);
+    static_cast<std::uint8_t>(RecordType::kDeltaUpdateRow);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

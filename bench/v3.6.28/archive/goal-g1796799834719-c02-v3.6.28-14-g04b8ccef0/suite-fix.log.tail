@@ -1,0 +1,18 @@
+
+6196/6196 Test #6106: BothTokenForms/TokenRecipeRigTest.ACrashAtEveryRecordOfTheOriginalLeavesTheResendOneRunToMake/24-byte object <F6-0A 61-00 00-00 00-00 00-0B 61-00 00-00 00-00 49-0B 61-00 00-00 00-00> ............   Passed   13.81 sec
+
+99% tests passed, 1 tests failed out of 6193
+
+Total Test time (real) = 307.44 sec
+
+The following tests did not run:
+	1089 - CatalogNameRigTest.AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow (Disabled)
+	1120 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1121 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4416 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4424 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+
+The following tests FAILED:
+	4405 - DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound (Failed)
+Errors while running CTest
+SUITE rc=8 09:23:53

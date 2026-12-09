@@ -1,0 +1,414 @@
+10 arms; medians over arms; us a call
+calibration: {'timer_pair_ns': 11.682, 'thread_cpu_read_ns': 88.793, 'rdtsc_ns': 5.931, 'sizeof_step': 744.0, 'sizeof_step_predicate': 136.0, 'sizeof_compiled_assignment': 128.0, 'sizeof_select_list': 96.0, 'sizeof_typed_set_expr': 184.0, 'sizeof_ast_value': 96.0, 'sizeof_table_access': 328.0, 'sizeof_update_stmt': 256.0}
+
+### gb_transfer: D = 25.35 us (thread CPU 25.44); kwp_bind 0.16 outside D; process CPU 30.1; client p50 43.3
+call: call_head 1.67 (6.6 %), call_parse 0.29 (1.2 %), call_find 0.06 (0.2 %), call_args 0.02 (0.1 %), begin 0.28 (1.1 %), call_alloc 0.12 (0.5 %), call_bind_text 0.20 (0.8 %), call_bind_kept 0.50 (2.0 %), call_bind_carried 0.54 (2.1 %), call_check 1.17 (4.6 %), commit 0.39 (1.5 %), call_tail 0.22 (0.9 %)
+  gb_transfer#0: span 2.42 (9.5 %) | materialize 0.17, bind 0.13, compile_where 0.14, compile_sel 0.10, locate 0.35, claim 0.08, qualify 0.11, row_read 0.23, scope 0.06, call_carry 0.01, step_copy 0.05, sel_copy 0.03
+  gb_transfer#2: span 4.16 (16.4 %) | materialize 0.26, bind 0.09, compile_where 0.11, compile_set 0.21, write_plan 0.28, locate 0.35, claim 0.05, qualify 0.08, apply 0.75, row_read 0.22, returning 0.89, ret_parse 0.21, ret_resolve 0.03, ret_items 0.13, ret_type 0.06, ret_trail 0.02, ret_read 0.23, scope 0.05, call_carry 0.01, step_copy 0.04, set_copy 0.06
+  gb_transfer#3: span 3.69 (14.5 %) | materialize 0.21, bind 0.07, compile_where 0.11, compile_set 0.18, write_plan 0.20, locate 0.38, claim 0.08, qualify 0.07, apply 0.68, row_read 0.25, returning 0.84, ret_parse 0.21, ret_resolve 0.03, ret_items 0.10, ret_type 0.06, ret_trail 0.02, ret_read 0.26, scope 0.04, call_carry 0.01, step_copy 0.04, set_copy 0.05
+  gb_transfer#4: span 5.05 (19.9 %) | materialize 0.24, bind 0.08, ins_eval 0.47, ins_norm 0.15, claim 0.04, claim_row 0.07, ins_row 3.21, place 1.70, place_locate 1.40, scope 0.04
+  gb_transfer#5: span 4.12 (16.2 %) | materialize 0.13, bind 0.07, ins_norm 0.18, claim 0.02, claim_row 0.05, ins_row 2.99, place 1.54, place_locate 1.35, scope 0.04
+  kinds: U x2, I x2, L x1
+  sum keyed update's compile (compile_where + compile_set): 0.60 (2.4 %)
+  sum stored clause resolved (write_plan): 0.48 (1.9 %)
+  sum RETURNING, whole: 1.73 (6.8 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 0.71 (2.8 %)
+  sum   its read-back (ret_read): 0.49 (1.9 %)
+  sum INSERT's compile-like part (ins_eval + ins_norm): 0.80 (3.2 %)
+  sum FOR UPDATE read's compile (compile_where + compile_sel): 0.24 (0.9 %)
+  sum kept parse materialized (materialize, the write's): 1.03 (4.0 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.26 (1.0 %)
+  the call's loop outside its statements and timers: 1.91 (7.5 %)
+  D less the copy probes the spike adds: 25.09 (probes 0.26, 1.0 % of D; the shares above are of D with them)
+  D over arms 25.09 to 25.57; client p0/p25/p50/p95/p99 40.8 / 42.7 / 43.3 / 46.0 / 57.1
+
+### gb_trade: D = 26.65 us (thread CPU 26.71); kwp_bind 0.19 outside D; process CPU 31.4; client p50 45.0
+call: call_head 1.79 (6.7 %), call_parse 0.35 (1.3 %), call_find 0.06 (0.2 %), call_args 0.03 (0.1 %), begin 0.27 (1.0 %), call_alloc 0.10 (0.4 %), call_bind_text 0.24 (0.9 %), call_bind_kept 0.55 (2.1 %), call_bind_carried 0.72 (2.7 %), call_check 1.66 (6.2 %), commit 0.39 (1.4 %), call_tail 0.23 (0.9 %)
+  gb_trade#0: span 5.97 (22.4 %) | materialize 0.50, bind 0.12, compile_where 0.13, compile_set 0.50, write_plan 0.31, locate 0.44, claim 0.10, qualify 0.11, apply 0.99, row_read 0.27, returning 1.26, ret_parse 0.47, ret_resolve 0.03, ret_items 0.13, ret_type 0.07, ret_trail 0.02, ret_read 0.29, scope 0.06, call_carry 0.02, step_copy 0.04, set_copy 0.21
+  gb_trade#2: span 5.31 (19.9 %) | materialize 0.46, bind 0.08, compile_where 0.11, compile_set 0.42, write_plan 0.24, locate 0.39, claim 0.07, qualify 0.08, apply 0.85, row_read 0.25, returning 1.30, ret_parse 0.47, ret_resolve 0.03, ret_items 0.20, ret_type 0.12, ret_trail 0.01, ret_read 0.27, scope 0.05, call_carry 0.02, step_copy 0.04, set_copy 0.17
+  gb_trade#4: span 4.57 (17.2 %) | materialize 0.17, bind 0.09, ins_norm 0.26, claim 0.04, claim_row 0.07, ins_row 3.11, place 1.63, place_locate 1.37, scope 0.04
+  gb_trade#5: span 4.31 (16.2 %) | materialize 0.14, bind 0.07, ins_norm 0.25, claim 0.02, claim_row 0.06, ins_row 3.00, place 1.51, place_locate 1.29, scope 0.04
+  kinds: U x2, I x2
+  sum keyed update's compile (compile_where + compile_set): 1.16 (4.4 %)
+  sum stored clause resolved (write_plan): 0.54 (2.0 %)
+  sum RETURNING, whole: 2.56 (9.6 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 1.33 (5.0 %)
+  sum   its read-back (ret_read): 0.55 (2.1 %)
+  sum INSERT's compile-like part (ins_eval + ins_norm): 0.51 (1.9 %)
+  sum kept parse materialized (materialize, the write's): 1.26 (4.7 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.46 (1.7 %)
+  the call's loop outside its statements and timers: 1.72 (6.5 %)
+  D less the copy probes the spike adds: 26.20 (probes 0.46, 1.7 % of D; the shares above are of D with them)
+  D over arms 26.16 to 26.80; client p0/p25/p50/p95/p99 42.6 / 44.4 / 45.0 / 47.7 / 58.0
+
+### gb_order_entry: D = 18.79 us (thread CPU 18.89); kwp_bind 0.19 outside D; process CPU 23.3; client p50 37.2
+call: call_head 1.50 (8.0 %), call_parse 0.35 (1.9 %), call_find 0.06 (0.3 %), call_args 0.03 (0.2 %), begin 0.26 (1.4 %), call_alloc 0.08 (0.4 %), call_bind_text 0.15 (0.8 %), call_bind_kept 0.40 (2.1 %), call_bind_carried 0.46 (2.5 %), call_check 0.88 (4.7 %), commit 0.36 (1.9 %), call_tail 0.18 (1.0 %)
+  gb_order_entry#0: span 4.26 (22.7 %) | materialize 0.19, bind 0.13, compile_where 0.13, compile_set 0.18, write_plan 0.29, locate 0.46, claim 0.08, qualify 0.10, apply 0.81, row_read 0.25, returning 0.86, ret_parse 0.16, ret_resolve 0.04, ret_items 0.12, ret_type 0.07, ret_trail 0.02, ret_read 0.26, scope 0.05, call_carry 0.01, step_copy 0.04, set_copy 0.06
+  gb_order_entry#1: span 4.72 (25.1 %) | materialize 0.49, bind 0.09, ins_eval 1.06, ins_norm 0.30, claim 0.04, claim_row 0.05, ins_row 1.55, place 0.56, scope 0.04
+  gb_order_entry#2: span 5.13 (27.3 %) | materialize 0.38, bind 0.09, compile_where 0.12, compile_set 0.41, write_plan 0.24, locate 0.45, claim 0.08, qualify 0.09, apply 0.90, row_read 0.25, returning 1.12, ret_parse 0.39, ret_resolve 0.03, ret_items 0.11, ret_type 0.07, ret_trail 0.02, ret_read 0.26, scope 0.05, call_carry 0.01, step_copy 0.04, set_copy 0.15
+  kinds: U x2, I x1
+  sum keyed update's compile (compile_where + compile_set): 0.84 (4.4 %)
+  sum stored clause resolved (write_plan): 0.52 (2.8 %)
+  sum RETURNING, whole: 1.98 (10.5 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 0.85 (4.5 %)
+  sum   its read-back (ret_read): 0.53 (2.8 %)
+  sum INSERT's compile-like part (ins_eval + ins_norm): 1.36 (7.2 %)
+  sum kept parse materialized (materialize, the write's): 1.06 (5.6 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.28 (1.5 %)
+  the call's loop outside its statements and timers: 1.29 (6.9 %)
+  D less the copy probes the spike adds: 18.51 (probes 0.28, 1.5 % of D; the shares above are of D with them)
+  D over arms 18.41 to 19.15; client p0/p25/p50/p95/p99 35.2 / 36.6 / 37.2 / 39.1 / 52.7
+
+### oc_pay: D = 37.74 us (thread CPU 37.82); kwp_bind 0.48 outside D; process CPU 44.8; client p50 75.1
+call: call_head 2.81 (7.5 %), call_parse 0.58 (1.5 %), call_find 0.09 (0.2 %), call_args 0.04 (0.1 %), begin 0.40 (1.0 %), call_alloc 0.13 (0.3 %), call_bind_text 0.35 (0.9 %), call_bind_kept 0.98 (2.6 %), call_bind_carried 0.51 (1.4 %), commit 0.50 (1.3 %), call_tail 0.30 (0.8 %)
+  oc_pay#0: span 5.54 (14.7 %) | materialize 0.35, bind 0.16, compile_where 0.19, compile_set 0.29, write_plan 0.39, locate 0.25, claim 0.12, qualify 0.13, apply 1.25, row_read 0.12, returning 1.11, ret_parse 0.24, ret_resolve 0.04, ret_items 0.21, ret_type 0.09, ret_trail 0.03, ret_read 0.13, scope 0.06, call_carry 0.03, step_copy 0.05, set_copy 0.08
+  oc_pay#1: span 4.30 (11.4 %) | materialize 0.22, bind 0.10, compile_where 0.16, compile_set 0.21, write_plan 0.26, locate 0.20, claim 0.10, qualify 0.09, apply 0.96, row_read 0.13, returning 0.93, ret_parse 0.22, ret_resolve 0.03, ret_items 0.14, ret_type 0.09, ret_trail 0.02, ret_read 0.15, scope 0.05, call_carry 0.01, step_copy 0.04, set_copy 0.05
+  oc_pay#2: span 8.48 (22.5 %) | materialize 0.69, bind 0.10, compile_where 0.16, compile_set 1.59, write_plan 0.31, locate 0.40, claim 0.09, qualify 0.17, apply 2.66, scope 0.05, step_copy 0.04, set_copy 0.52
+  oc_pay#3: span 6.75 (17.9 %) | materialize 0.48, bind 0.11, ins_eval 1.05, ins_norm 0.02, claim 0.04, claim_row 0.06, ins_row 3.99, place 1.86, place_locate 1.50, scope 0.04
+  oc_pay#4: span 6.52 (17.3 %) | materialize 0.28, compile_chain 3.60, scope 0.04
+  kinds: U x3, I x1, S x1
+  sum keyed update's compile (compile_where + compile_set): 2.61 (6.9 %)
+  sum stored clause resolved (write_plan): 0.97 (2.6 %)
+  sum RETURNING, whole: 2.05 (5.4 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 0.88 (2.3 %)
+  sum   its read-back (ret_read): 0.28 (0.7 %)
+  sum INSERT's compile-like part (ins_eval + ins_norm): 1.06 (2.8 %)
+  sum plain read's compile (compile_chain): 3.60 (9.5 %)
+  sum kept parse materialized (materialize, the write's): 2.01 (5.3 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.79 (2.1 %)
+  the call's loop outside its statements and timers: 2.03 (5.4 %)
+  D less the copy probes the spike adds: 36.96 (probes 0.79, 2.1 % of D; the shares above are of D with them)
+  D over arms 37.44 to 38.31; client p0/p25/p50/p95/p99 71.7 / 74.3 / 75.1 / 83.7 / 218.6
+
+### oc_no_l10_d1: D = 272.39 us (thread CPU 271.98); kwp_bind 0.69 outside D; process CPU 282.5; client p50 295.7
+call: call_head 13.80 (5.1 %), call_parse 0.87 (0.3 %), call_find 0.12 (0.0 %), call_args 0.07 (0.0 %), begin 0.51 (0.2 %), call_alloc 0.51 (0.2 %), call_bind_text 2.23 (0.8 %), call_bind_kept 9.03 (3.3 %), call_bind_carried 13.19 (4.8 %), commit 1.28 (0.5 %), call_tail 0.68 (0.2 %)
+  oc_no_l10_d1#0: span 6.44 (2.4 %) | materialize 0.31, bind 0.22, compile_where 0.27, compile_set 0.38, write_plan 0.49, locate 0.32, claim 0.14, qualify 0.14, apply 1.47, row_read 0.16, returning 1.26, ret_parse 0.21, ret_resolve 0.05, ret_items 0.25, ret_type 0.13, ret_trail 0.03, ret_read 0.18, scope 0.08, call_carry 0.03, step_copy 0.06, set_copy 0.10
+  oc_no_l10_d1#1: span 10.69 (3.9 %) | materialize 1.04, bind 0.13, ins_eval 2.37, ins_norm 0.01, claim 0.05, claim_row 0.07, row_read 0.24, ins_row 3.39, place 0.66, returning 1.98, ret_parse 0.84, ret_resolve 0.04, ret_items 0.35, ret_type 0.17, ret_trail 0.02, ret_read 0.25, scope 0.04, call_carry 0.03
+  oc_no_l10_d1#10: span 6.86 (2.5 %) | materialize 1.07, bind 0.08, ins_eval 2.15, ins_norm 0.01, claim 0.02, claim_row 0.05, ins_row 1.80, place 0.36, scope 0.04
+  oc_no_l10_d1#11: span 13.30 (4.9 %) | materialize 1.31, bind 0.09, compile_where 0.15, compile_set 2.08, write_plan 0.29, locate 0.39, claim 0.13, qualify 0.09, apply 1.81, row_read 0.25, returning 3.07, ret_parse 1.26, ret_resolve 0.03, ret_items 0.19, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.04, set_copy 1.00
+  oc_no_l10_d1#12: span 7.90 (2.9 %) | materialize 1.06, bind 0.08, ins_eval 2.14, ins_norm 0.01, claim 0.02, claim_row 0.05, ins_row 2.87, place 0.93, scope 0.04
+  oc_no_l10_d1#13: span 13.28 (4.9 %) | materialize 1.30, bind 0.09, compile_where 0.15, compile_set 2.09, write_plan 0.29, locate 0.40, claim 0.07, qualify 0.09, apply 1.76, row_read 0.25, returning 3.07, ret_parse 1.26, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.05, set_copy 1.03
+  oc_no_l10_d1#14: span 6.83 (2.5 %) | materialize 1.07, bind 0.08, ins_eval 2.14, ins_norm 0.01, claim 0.02, claim_row 0.05, ins_row 1.79, place 0.36, scope 0.04
+  oc_no_l10_d1#15: span 13.22 (4.9 %) | materialize 1.30, bind 0.09, compile_where 0.15, compile_set 2.07, write_plan 0.29, locate 0.39, claim 0.07, qualify 0.09, apply 1.77, row_read 0.25, returning 3.07, ret_parse 1.27, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.04, set_copy 1.00
+  oc_no_l10_d1#16: span 7.85 (2.9 %) | materialize 1.07, bind 0.08, ins_eval 2.13, ins_norm 0.01, claim 0.02, claim_row 0.06, ins_row 2.78, place 0.93, scope 0.04
+  oc_no_l10_d1#17: span 13.28 (4.9 %) | materialize 1.29, bind 0.08, compile_where 0.15, compile_set 2.08, write_plan 0.29, locate 0.39, claim 0.07, qualify 0.09, apply 1.77, row_read 0.25, returning 3.07, ret_parse 1.26, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.04, set_copy 1.01
+  oc_no_l10_d1#18: span 6.82 (2.5 %) | materialize 1.07, bind 0.08, ins_eval 2.16, ins_norm 0.01, claim 0.02, claim_row 0.06, ins_row 1.77, place 0.36, scope 0.04
+  oc_no_l10_d1#19: span 13.28 (4.9 %) | materialize 1.30, bind 0.09, compile_where 0.15, compile_set 2.07, write_plan 0.29, locate 0.38, claim 0.07, qualify 0.09, apply 1.77, row_read 0.25, returning 3.07, ret_parse 1.26, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.04, set_copy 0.98
+  oc_no_l10_d1#2: span 2.51 (0.9 %) | materialize 0.15, bind 0.10, ins_norm 0.01, claim 0.05, claim_row 0.05, ins_row 1.45, place 0.55, scope 0.04
+  oc_no_l10_d1#20: span 7.84 (2.9 %) | materialize 1.07, bind 0.08, ins_eval 2.15, ins_norm 0.01, claim 0.02, claim_row 0.06, ins_row 2.77, place 0.93, scope 0.04
+  oc_no_l10_d1#21: span 13.30 (4.9 %) | materialize 1.29, bind 0.08, compile_where 0.15, compile_set 2.07, write_plan 0.29, locate 0.38, claim 0.07, qualify 0.09, apply 1.81, row_read 0.25, returning 3.07, ret_parse 1.26, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.26, scope 0.06, call_carry 0.01, step_copy 0.05, set_copy 0.99
+  oc_no_l10_d1#22: span 7.00 (2.6 %) | materialize 1.06, bind 0.08, ins_eval 2.19, ins_norm 0.01, claim 0.02, claim_row 0.06, ins_row 1.91, place 0.36, scope 0.04
+  oc_no_l10_d1#3: span 15.51 (5.7 %) | materialize 1.38, bind 0.11, compile_where 0.24, compile_set 2.83, write_plan 0.37, locate 0.40, claim 0.10, qualify 0.13, apply 2.18, row_read 0.27, returning 3.40, ret_parse 1.33, ret_resolve 0.03, ret_items 0.22, ret_type 0.15, ret_trail 0.02, ret_read 0.28, scope 0.06, call_carry 0.02, step_copy 0.04, set_copy 1.08
+  oc_no_l10_d1#4: span 8.75 (3.2 %) | materialize 1.12, bind 0.11, ins_eval 2.39, ins_norm 0.01, claim 0.05, claim_row 0.06, ins_row 3.21, place 0.98, scope 0.04
+  oc_no_l10_d1#5: span 13.76 (5.1 %) | materialize 1.33, bind 0.10, compile_where 0.19, compile_set 2.29, write_plan 0.32, locate 0.39, claim 0.07, qualify 0.10, apply 1.88, row_read 0.26, returning 3.00, ret_parse 1.28, ret_resolve 0.03, ret_items 0.20, ret_type 0.14, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.05, set_copy 1.02
+  oc_no_l10_d1#6: span 7.03 (2.6 %) | materialize 1.06, bind 0.09, ins_eval 2.20, ins_norm 0.01, claim 0.02, claim_row 0.05, ins_row 1.91, place 0.37, scope 0.04
+  oc_no_l10_d1#7: span 13.37 (4.9 %) | materialize 1.31, bind 0.09, compile_where 0.16, compile_set 2.15, write_plan 0.30, locate 0.39, claim 0.07, qualify 0.09, apply 1.78, row_read 0.25, returning 3.09, ret_parse 1.27, ret_resolve 0.03, ret_items 0.19, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.04, set_copy 0.98
+  oc_no_l10_d1#8: span 7.89 (2.9 %) | materialize 1.06, bind 0.08, ins_eval 2.14, ins_norm 0.01, claim 0.02, claim_row 0.05, ins_row 2.82, place 0.94, scope 0.04
+  oc_no_l10_d1#9: span 13.27 (4.9 %) | materialize 1.32, bind 0.09, compile_where 0.16, compile_set 2.10, write_plan 0.29, locate 0.40, claim 0.07, qualify 0.09, apply 1.76, row_read 0.25, returning 3.08, ret_parse 1.27, ret_resolve 0.03, ret_items 0.18, ret_type 0.13, ret_trail 0.02, ret_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.05, set_copy 0.98
+  kinds: U x11, I x12
+  sum keyed update's compile (compile_where + compile_set): 24.13 (8.9 %)
+  sum stored clause resolved (write_plan): 3.50 (1.3 %)
+  sum RETURNING, whole: 34.24 (12.6 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 16.69 (6.1 %)
+  sum   its read-back (ret_read): 3.11 (1.1 %)
+  sum INSERT's compile-like part (ins_eval + ins_norm): 24.25 (8.9 %)
+  sum kept parse materialized (materialize, the write's): 25.35 (9.3 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 10.67 (3.9 %)
+  the call's loop outside its statements and timers: 13.47 (4.9 %)
+  D less the copy probes the spike adds: 261.72 (probes 10.67, 3.9 % of D; the shares above are of D with them)
+  D over arms 270.21 to 309.88; client p0/p25/p50/p95/p99 285.1 / 292.0 / 295.7 / 324.6 / 376.4
+
+### oc_dl: D = 27.68 us (thread CPU 27.78); kwp_bind 0.22 outside D; process CPU 33.5; client p50 46.8
+call: call_head 2.13 (7.7 %), call_parse 0.40 (1.5 %), call_find 0.07 (0.2 %), call_args 0.04 (0.1 %), begin 0.28 (1.0 %), call_alloc 0.09 (0.3 %), call_bind_text 0.21 (0.8 %), call_bind_kept 0.85 (3.1 %), call_check 1.07 (3.9 %), commit 0.48 (1.7 %), call_tail 0.24 (0.9 %)
+  oc_dl#0: span 2.25 (8.1 %) | materialize 0.17, bind 0.13, compile_where 0.12, compile_sel 0.10, locate 0.28, claim 0.08, qualify 0.10, row_read 0.21, scope 0.05, call_carry 0.01, step_copy 0.04, sel_copy 0.04
+  oc_dl#1: span 2.46 (8.9 %) | materialize 0.14, compile_where 0.11, locate 0.31, claim 0.07, qualify 0.08, scope 0.05
+  oc_dl#2: span 3.84 (13.9 %) | materialize 0.17, bind 0.09, compile_where 0.12, compile_set 0.06, write_plan 0.22, locate 0.30, claim 0.08, qualify 0.08, apply 0.89, row_read 0.20, returning 0.88, ret_parse 0.15, ret_resolve 0.03, ret_items 0.17, ret_type 0.09, ret_trail 0.03, ret_read 0.21, scope 0.05, call_carry 0.01, step_copy 0.04, set_copy 0.01
+  oc_dl#4: span 8.27 (29.9 %) | materialize 0.16, bind 0.09, compile_where 0.20, compile_set 0.06, write_plan 0.20, claim 0.25, qualify 0.53, apply 5.08, scope 0.04, step_copy 0.04, set_copy 0.01
+  oc_dl#5: span 5.02 (18.1 %) | materialize 0.28, bind 0.10, compile_where 0.15, compile_set 0.45, write_plan 0.32, locate 0.28, claim 0.09, qualify 0.10, apply 2.05, scope 0.05, step_copy 0.04, set_copy 0.11
+  kinds: U x3, L x1, D x1
+  sum keyed update's compile (compile_where + compile_set): 1.03 (3.7 %)
+  sum stored clause resolved (write_plan): 0.75 (2.7 %)
+  sum RETURNING, whole: 0.88 (3.2 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 0.34 (1.2 %)
+  sum   its read-back (ret_read): 0.21 (0.8 %)
+  sum FOR UPDATE read's compile (compile_where + compile_sel): 0.22 (0.8 %)
+  sum delete's compile (compile_where): 0.11 (0.4 %)
+  sum kept parse materialized (materialize, the write's): 0.92 (3.3 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.31 (1.1 %)
+  the call's loop outside its statements and timers: 1.94 (7.0 %)
+  D less the copy probes the spike adds: 27.37 (probes 0.31, 1.1 % of D; the shares above are of D with them)
+  D over arms 27.20 to 28.23; client p0/p25/p50/p95/p99 44.2 / 46.2 / 46.8 / 49.4 / 63.1
+
+### oc_dlw1: D = 48.20 us (thread CPU 48.27); kwp_bind 0.12 outside D; process CPU 53.7; client p50 66.0
+call: call_head 2.22 (4.6 %), call_parse 0.26 (0.5 %), call_find 0.07 (0.1 %), call_args 0.02 (0.0 %), begin 0.28 (0.6 %), call_alloc 0.11 (0.2 %), call_bind_text 0.18 (0.4 %), call_bind_kept 1.12 (2.3 %), call_bind_carried 1.25 (2.6 %), commit 0.46 (0.9 %), call_tail 0.23 (0.5 %)
+  oc_dlw1#0: span 18.48 (38.3 %) | materialize 0.12, bind 0.13, compile_where 0.19, compile_sel 0.10, claim 0.09, qualify 8.22, row_read 0.27, scope 0.06, call_carry 0.01, step_copy 0.05, sel_copy 0.04
+  oc_dlw1#1: span 2.56 (5.3 %) | materialize 0.15, compile_where 0.11, locate 0.34, claim 0.07, qualify 0.08, scope 0.06
+  oc_dlw1#2: span 3.88 (8.0 %) | materialize 0.17, bind 0.09, compile_where 0.11, compile_set 0.06, write_plan 0.23, locate 0.31, claim 0.08, qualify 0.08, apply 0.92, row_read 0.20, returning 0.87, ret_parse 0.15, ret_resolve 0.03, ret_items 0.16, ret_type 0.08, ret_trail 0.02, ret_read 0.22, scope 0.05, call_carry 0.02, step_copy 0.04, set_copy 0.01
+  oc_dlw1#3: span 11.97 (24.8 %) | materialize 0.11, bind 0.09, compile_where 0.20, compile_set 0.06, write_plan 0.21, claim 0.25, qualify 0.53, apply 5.05, row_read 1.96, returning 3.70, ret_parse 0.12, ret_resolve 0.03, ret_items 0.13, ret_type 0.09, ret_trail 0.15, ret_read 2.09, scope 0.05, call_carry 0.03, step_copy 0.04, set_copy 0.01
+  oc_dlw1#4: span 5.10 (10.6 %) | materialize 0.26, bind 0.10, compile_where 0.15, compile_set 0.48, write_plan 0.34, locate 0.28, claim 0.08, qualify 0.11, apply 2.08, scope 0.05, step_copy 0.04, set_copy 0.12
+  kinds: U x3, L x1, D x1
+  sum keyed update's compile (compile_where + compile_set): 1.06 (2.2 %)
+  sum stored clause resolved (write_plan): 0.78 (1.6 %)
+  sum RETURNING, whole: 4.57 (9.5 %)
+  sum   its front end (ret_parse + ret_resolve + ret_items): 0.62 (1.3 %)
+  sum   its read-back (ret_read): 2.31 (4.8 %)
+  sum FOR UPDATE read's compile (compile_where + compile_sel): 0.29 (0.6 %)
+  sum delete's compile (compile_where): 0.11 (0.2 %)
+  sum kept parse materialized (materialize, the write's): 0.82 (1.7 %)
+  sum copy probes (step_copy + set_copy + sel_copy): 0.33 (0.7 %)
+  the call's loop outside its statements and timers: 2.06 (4.3 %)
+  D less the copy probes the spike adds: 47.86 (probes 0.33, 0.7 % of D; the shares above are of D with them)
+  D over arms 45.91 to 90.23; client p0/p25/p50/p95/p99 54.5 / 62.6 / 66.0 / 75.5 / 86.4
+
+### oc_sl: D = 49.23 us (thread CPU 49.31); kwp_bind 0.12 outside D; process CPU 53.4; client p50 70.5
+call: call_head 0.96 (1.9 %), call_parse 0.24 (0.5 %), call_find 0.06 (0.1 %), call_args 0.02 (0.0 %), begin 0.15 (0.3 %), call_alloc 0.05 (0.1 %), call_bind_text 0.05 (0.1 %), call_bind_kept 0.28 (0.6 %), commit 0.04 (0.1 %), call_tail 0.13 (0.3 %)
+  oc_sl#0: span 47.60 (96.7 %) | materialize 0.30, compile_chain 2.91, scope 0.04
+  kinds: S x1
+  sum plain read's compile (compile_chain): 2.91 (5.9 %)
+  sum kept parse materialized (materialize, the write's): 0.30 (0.6 %)
+  the call's loop outside its statements and timers: 0.50 (1.0 %)
+  D less the copy probes the spike adds: 49.23 (probes 0.00, 0.0 % of D; the shares above are of D with them)
+  D over arms 47.32 to 50.96; client p0/p25/p50/p95/p99 66.2 / 69.6 / 70.5 / 73.4 / 76.3
+
+### oc_os: D = 7.34 us (thread CPU 7.45); kwp_bind 0.10 outside D; process CPU 11.6; client p50 37.6
+call: call_head 0.80 (10.9 %), call_parse 0.20 (2.7 %), call_find 0.05 (0.7 %), call_args 0.02 (0.2 %), begin 0.14 (1.9 %), call_alloc 0.04 (0.6 %), call_bind_text 0.03 (0.4 %), call_bind_kept 0.22 (2.9 %), commit 0.05 (0.6 %), call_tail 0.12 (1.6 %)
+  oc_os#0: span 5.90 (80.5 %) | materialize 0.21, compile_chain 1.76, scope 0.04
+  kinds: S x1
+  sum plain read's compile (compile_chain): 1.76 (24.0 %)
+  sum kept parse materialized (materialize, the write's): 0.21 (2.9 %)
+  the call's loop outside its statements and timers: 0.47 (6.4 %)
+  D less the copy probes the spike adds: 7.34 (probes 0.00, 0.0 % of D; the shares above are of D with them)
+  D over arms 7.30 to 7.48; client p0/p25/p50/p95/p99 35.6 / 37.1 / 37.6 / 38.9 / 40.6
+
+### heap bytes a part leaves live (net) and asks for (gross), per execution
+sizes: {'sizeof_step': 744, 'sizeof_step_predicate': 136, 'sizeof_compiled_assignment': 128, 'sizeof_select_list': 96, 'sizeof_typed_set_expr': 184, 'sizeof_ast_value': 96, 'sizeof_table_access': 328, 'sizeof_update_stmt': 256}
+  gb_order_entry | CALL gb_order_entry | call_alloc: net 696 B, gross 696 B
+  gb_order_entry | CALL gb_order_entry | call_bind_kept: net 1304 B, gross 1328 B
+  gb_order_entry | CALL gb_order_entry | call_bind_text: net 232 B, gross 407 B
+  gb_order_entry | gb_order_entry#0 | compile_set: net 688 B, gross 760 B
+  gb_order_entry | gb_order_entry#0 | compile_where: net 136 B, gross 248 B
+  gb_order_entry | gb_order_entry#0 | materialize: net 944 B, gross 968 B
+  gb_order_entry | gb_order_entry#0 | ret_items: net 312 B, gross 520 B
+  gb_order_entry | gb_order_entry#0 | ret_parse: net 944 B, gross 968 B
+  gb_order_entry | gb_order_entry#0 | write_plan: net 520 B, gross 776 B
+  gb_order_entry | gb_order_entry#1 | ins_eval: net 1200 B, gross 3744 B
+  gb_order_entry | gb_order_entry#1 | ins_norm: net 800 B, gross 1128 B
+  gb_order_entry | gb_order_entry#1 | materialize: net 4280 B, gross 4304 B
+  gb_order_entry | gb_order_entry#2 | compile_set: net 2048 B, gross 2280 B
+  gb_order_entry | gb_order_entry#2 | compile_where: net 136 B, gross 248 B
+  gb_order_entry | gb_order_entry#2 | materialize: net 3008 B, gross 3032 B
+  gb_order_entry | gb_order_entry#2 | ret_items: net 312 B, gross 520 B
+  gb_order_entry | gb_order_entry#2 | ret_parse: net 3008 B, gross 3032 B
+  gb_order_entry | gb_order_entry#2 | write_plan: net 520 B, gross 776 B
+  gb_trade | CALL gb_trade | call_alloc: net 888 B, gross 888 B
+  gb_trade | CALL gb_trade | call_bind_kept: net 1672 B, gross 1696 B
+  gb_trade | CALL gb_trade | call_bind_text: net 195 B, gross 344 B
+  gb_trade | gb_trade#0 | compile_set: net 2416 B, gross 2648 B
+  gb_trade | gb_trade#0 | compile_where: net 136 B, gross 248 B
+  gb_trade | gb_trade#0 | materialize: net 3888 B, gross 3912 B
+  gb_trade | gb_trade#0 | ret_items: net 312 B, gross 520 B
+  gb_trade | gb_trade#0 | ret_parse: net 3888 B, gross 3912 B
+  gb_trade | gb_trade#0 | write_plan: net 520 B, gross 776 B
+  gb_trade | gb_trade#2 | compile_set: net 2416 B, gross 2648 B
+  gb_trade | gb_trade#2 | compile_where: net 136 B, gross 248 B
+  gb_trade | gb_trade#2 | materialize: net 4016 B, gross 4040 B
+  gb_trade | gb_trade#2 | ret_items: net 544 B, gross 1064 B
+  gb_trade | gb_trade#2 | ret_parse: net 4016 B, gross 4040 B
+  gb_trade | gb_trade#2 | write_plan: net 520 B, gross 776 B
+  gb_trade | gb_trade#4 | ins_norm: net 704 B, gross 968 B
+  gb_trade | gb_trade#4 | materialize: net 856 B, gross 880 B
+  gb_trade | gb_trade#5 | ins_norm: net 704 B, gross 968 B
+  gb_trade | gb_trade#5 | materialize: net 856 B, gross 880 B
+  gb_transfer | CALL gb_transfer | call_alloc: net 968 B, gross 1136 B
+  gb_transfer | CALL gb_transfer | call_bind_kept: net 1131 B, gross 1155 B
+  gb_transfer | CALL gb_transfer | call_bind_text: net 133 B, gross 219 B
+  gb_transfer | gb_transfer#0 | compile_sel: net 112 B, gross 224 B
+  gb_transfer | gb_transfer#0 | compile_where: net 136 B, gross 248 B
+  gb_transfer | gb_transfer#0 | materialize: net 640 B, gross 664 B
+  gb_transfer | gb_transfer#2 | compile_set: net 688 B, gross 760 B
+  gb_transfer | gb_transfer#2 | compile_where: net 136 B, gross 248 B
+  gb_transfer | gb_transfer#2 | materialize: net 1824 B, gross 1848 B
+  gb_transfer | gb_transfer#2 | ret_items: net 312 B, gross 520 B
+  gb_transfer | gb_transfer#2 | ret_parse: net 1824 B, gross 1848 B
+  gb_transfer | gb_transfer#2 | write_plan: net 520 B, gross 776 B
+  gb_transfer | gb_transfer#3 | compile_set: net 688 B, gross 760 B
+  gb_transfer | gb_transfer#3 | compile_where: net 136 B, gross 248 B
+  gb_transfer | gb_transfer#3 | materialize: net 1824 B, gross 1848 B
+  gb_transfer | gb_transfer#3 | ret_items: net 312 B, gross 520 B
+  gb_transfer | gb_transfer#3 | ret_parse: net 1824 B, gross 1848 B
+  gb_transfer | gb_transfer#3 | write_plan: net 520 B, gross 776 B
+  gb_transfer | gb_transfer#4 | ins_eval: net 496 B, gross 1208 B
+  gb_transfer | gb_transfer#4 | ins_norm: net 416 B, gross 560 B
+  gb_transfer | gb_transfer#4 | materialize: net 1376 B, gross 1400 B
+  gb_transfer | gb_transfer#5 | ins_norm: net 416 B, gross 576 B
+  gb_transfer | gb_transfer#5 | materialize: net 456 B, gross 480 B
+  oc_dlw1 | CALL oc_dlw# | call_alloc: net 936 B, gross 1024 B
+  oc_dlw1 | CALL oc_dlw# | call_bind_kept: net 2912 B, gross 6040 B
+  oc_dlw1 | CALL oc_dlw# | call_bind_text: net 187 B, gross 330 B
+  oc_dlw1 | oc_dlw1#0 | compile_sel: net 112 B, gross 224 B
+  oc_dlw1 | oc_dlw1#0 | compile_where: net 280 B, gross 552 B
+  oc_dlw1 | oc_dlw1#0 | materialize: net 1320 B, gross 1320 B
+  oc_dlw1 | oc_dlw1#1 | compile_where: net 136 B, gross 248 B
+  oc_dlw1 | oc_dlw1#1 | materialize: net 656 B, gross 680 B
+  oc_dlw1 | oc_dlw1#2 | compile_set: net 136 B, gross 184 B
+  oc_dlw1 | oc_dlw1#2 | compile_where: net 136 B, gross 248 B
+  oc_dlw1 | oc_dlw1#2 | materialize: net 944 B, gross 968 B
+  oc_dlw1 | oc_dlw1#2 | ret_items: net 312 B, gross 520 B
+  oc_dlw1 | oc_dlw1#2 | ret_parse: net 944 B, gross 968 B
+  oc_dlw1 | oc_dlw1#2 | write_plan: net 520 B, gross 777 B
+  oc_dlw1 | oc_dlw1#3 | compile_set: net 136 B, gross 184 B
+  oc_dlw1 | oc_dlw1#3 | compile_where: net 280 B, gross 552 B
+  oc_dlw1 | oc_dlw1#3 | materialize: net 1432 B, gross 1432 B
+  oc_dlw1 | oc_dlw1#3 | ret_items: net 312 B, gross 520 B
+  oc_dlw1 | oc_dlw1#3 | ret_parse: net 1432 B, gross 1432 B
+  oc_dlw1 | oc_dlw1#3 | write_plan: net 0 B, gross 97 B
+  oc_dlw1 | oc_dlw1#4 | compile_set: net 1368 B, gross 1512 B
+  oc_dlw1 | oc_dlw1#4 | compile_where: net 136 B, gross 248 B
+  oc_dlw1 | oc_dlw1#4 | materialize: net 1848 B, gross 1872 B
+  oc_dlw1 | oc_dlw1#4 | write_plan: net 520 B, gross 776 B
+  oc_dl | CALL oc_dl | call_alloc: net 808 B, gross 808 B
+  oc_dl | CALL oc_dl | call_bind_kept: net 1141 B, gross 1165 B
+  oc_dl | CALL oc_dl | call_bind_text: net 136 B, gross 232 B
+  oc_dl | oc_dl#0 | compile_sel: net 112 B, gross 224 B
+  oc_dl | oc_dl#0 | compile_where: net 136 B, gross 248 B
+  oc_dl | oc_dl#0 | materialize: net 640 B, gross 664 B
+  oc_dl | oc_dl#1 | compile_where: net 136 B, gross 248 B
+  oc_dl | oc_dl#1 | materialize: net 656 B, gross 680 B
+  oc_dl | oc_dl#2 | compile_set: net 136 B, gross 184 B
+  oc_dl | oc_dl#2 | compile_where: net 136 B, gross 248 B
+  oc_dl | oc_dl#2 | materialize: net 944 B, gross 968 B
+  oc_dl | oc_dl#2 | ret_items: net 312 B, gross 520 B
+  oc_dl | oc_dl#2 | ret_parse: net 944 B, gross 968 B
+  oc_dl | oc_dl#2 | write_plan: net 520 B, gross 776 B
+  oc_dl | oc_dl#4 | compile_set: net 136 B, gross 184 B
+  oc_dl | oc_dl#4 | compile_where: net 280 B, gross 552 B
+  oc_dl | oc_dl#4 | materialize: net 1296 B, gross 1320 B
+  oc_dl | oc_dl#4 | write_plan: net 0 B, gross 96 B
+  oc_dl | oc_dl#5 | compile_set: net 1368 B, gross 1512 B
+  oc_dl | oc_dl#5 | compile_where: net 136 B, gross 248 B
+  oc_dl | oc_dl#5 | materialize: net 1848 B, gross 1872 B
+  oc_dl | oc_dl#5 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | CALL oc_no_l#_d# | call_alloc: net 3368 B, gross 4016 B
+  oc_no_l10_d1 | CALL oc_no_l#_d# | call_bind_kept: net 3691 B, gross 3715 B
+  oc_no_l10_d1 | CALL oc_no_l#_d# | call_bind_text: net 633 B, gross 1250 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | compile_set: net 688 B, gross 760 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | materialize: net 944 B, gross 968 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | ret_parse: net 944 B, gross 968 B
+  oc_no_l10_d1 | oc_no_l10_d1#0 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#1 | ins_eval: net 1200 B, gross 7136 B
+  oc_no_l10_d1 | oc_no_l10_d1#1 | materialize: net 7272 B, gross 7296 B
+  oc_no_l10_d1 | oc_no_l10_d1#1 | ret_items: net 544 B, gross 1064 B
+  oc_no_l10_d1 | oc_no_l10_d1#1 | ret_parse: net 7272 B, gross 7296 B
+  oc_no_l10_d1 | oc_no_l10_d1#10 | ins_eval: net 1301 B, gross 10174 B
+  oc_no_l10_d1 | oc_no_l10_d1#10 | materialize: net 9314 B, gross 9338 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | compile_set: net 8009 B, gross 9385 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | ret_parse: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#11 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#12 | ins_eval: net 1300 B, gross 10173 B
+  oc_no_l10_d1 | oc_no_l10_d1#12 | materialize: net 9312 B, gross 9336 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | compile_set: net 8009 B, gross 9385 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | ret_parse: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#13 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#14 | ins_eval: net 1297 B, gross 10170 B
+  oc_no_l10_d1 | oc_no_l10_d1#14 | materialize: net 9307 B, gross 9331 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | compile_set: net 8009 B, gross 9385 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#15 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#16 | ins_eval: net 1296 B, gross 10170 B
+  oc_no_l10_d1 | oc_no_l10_d1#16 | materialize: net 9305 B, gross 9329 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | compile_set: net 8011 B, gross 9387 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#17 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#18 | ins_eval: net 1296 B, gross 10173 B
+  oc_no_l10_d1 | oc_no_l10_d1#18 | materialize: net 9305 B, gross 9329 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | compile_set: net 8011 B, gross 9387 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#19 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#2 | materialize: net 320 B, gross 344 B
+  oc_no_l10_d1 | oc_no_l10_d1#20 | ins_eval: net 1296 B, gross 10174 B
+  oc_no_l10_d1 | oc_no_l10_d1#20 | materialize: net 9305 B, gross 9329 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | compile_set: net 8011 B, gross 9387 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | ret_parse: net 10529 B, gross 10553 B
+  oc_no_l10_d1 | oc_no_l10_d1#21 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#22 | ins_eval: net 1296 B, gross 10173 B
+  oc_no_l10_d1 | oc_no_l10_d1#22 | materialize: net 9305 B, gross 9329 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | compile_set: net 8012 B, gross 9388 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#3 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#4 | ins_eval: net 1301 B, gross 10174 B
+  oc_no_l10_d1 | oc_no_l10_d1#4 | materialize: net 9315 B, gross 9339 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | compile_set: net 8011 B, gross 9387 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | materialize: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#5 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#6 | ins_eval: net 1302 B, gross 10174 B
+  oc_no_l10_d1 | oc_no_l10_d1#6 | materialize: net 9315 B, gross 9339 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | compile_set: net 8011 B, gross 9387 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | ret_parse: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#7 | write_plan: net 520 B, gross 776 B
+  oc_no_l10_d1 | oc_no_l10_d1#8 | ins_eval: net 1302 B, gross 10175 B
+  oc_no_l10_d1 | oc_no_l10_d1#8 | materialize: net 9315 B, gross 9339 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | compile_set: net 8009 B, gross 9385 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | compile_where: net 136 B, gross 248 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | materialize: net 10533 B, gross 10557 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | ret_items: net 312 B, gross 520 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | ret_parse: net 10532 B, gross 10556 B
+  oc_no_l10_d1 | oc_no_l10_d1#9 | write_plan: net 520 B, gross 776 B
+  oc_os | CALL oc_os | call_alloc: net 304 B, gross 304 B
+  oc_os | CALL oc_os | call_bind_kept: net 1272 B, gross 1296 B
+  oc_os | CALL oc_os | call_bind_text: net 216 B, gross 336 B
+  oc_os | oc_os#0 | materialize: net 1592 B, gross 1616 B
+  oc_pay | CALL oc_pay | call_alloc: net 792 B, gross 792 B
+  oc_pay | CALL oc_pay | call_bind_kept: net 1407 B, gross 1431 B
+  oc_pay | CALL oc_pay | call_bind_text: net 245 B, gross 430 B
+  oc_pay | oc_pay#0 | compile_set: net 688 B, gross 760 B
+  oc_pay | oc_pay#0 | compile_where: net 136 B, gross 248 B
+  oc_pay | oc_pay#0 | materialize: net 1824 B, gross 1848 B
+  oc_pay | oc_pay#0 | ret_items: net 312 B, gross 520 B
+  oc_pay | oc_pay#0 | ret_parse: net 1824 B, gross 1848 B
+  oc_pay | oc_pay#0 | write_plan: net 520 B, gross 776 B
+  oc_pay | oc_pay#1 | compile_set: net 688 B, gross 760 B
+  oc_pay | oc_pay#1 | compile_where: net 136 B, gross 248 B
+  oc_pay | oc_pay#1 | materialize: net 1824 B, gross 1848 B
+  oc_pay | oc_pay#1 | ret_items: net 312 B, gross 520 B
+  oc_pay | oc_pay#1 | ret_parse: net 1824 B, gross 1848 B
+  oc_pay | oc_pay#1 | write_plan: net 520 B, gross 776 B
+  oc_pay | oc_pay#2 | compile_set: net 4336 B, gross 4856 B
+  oc_pay | oc_pay#2 | compile_where: net 136 B, gross 248 B
+  oc_pay | oc_pay#2 | materialize: net 4960 B, gross 4984 B
+  oc_pay | oc_pay#2 | write_plan: net 520 B, gross 776 B
+  oc_pay | oc_pay#3 | ins_eval: net 650 B, gross 2669 B
+  oc_pay | oc_pay#3 | materialize: net 2904 B, gross 2928 B
+  oc_pay | oc_pay#4 | materialize: net 1672 B, gross 1696 B
+  oc_sl | CALL oc_sl | call_alloc: net 320 B, gross 320 B
+  oc_sl | CALL oc_sl | call_bind_kept: net 1560 B, gross 1584 B
+  oc_sl | CALL oc_sl | call_bind_text: net 584 B, gross 1032 B
+  oc_sl | oc_sl#0 | materialize: net 2376 B, gross 2400 B

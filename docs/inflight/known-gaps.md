@@ -782,7 +782,15 @@ re-read sixteen**; the others are as true as the commit each names.
   the device's own housekeeping, the filesystem's, or the write pattern's
   is not known, and no candidate of GE addresses it. A second device model
   was not measured. Cost only; a property of this host until another
-  device is read.
+  device is read. **What brings the mode on, as far as a lone syncer shows**
+  (goal run G1796789916324, on `goal-1796789189035-r1` at `c0625ccb8`,
+  `bench/v3.6.28/results-goal-g1796789916324-c02-v3.6.28-7-gc0625ccb8.md`
+  §5): it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
+  write and once per 0.25 MiB at 4 KiB - whatever the pause between
+  syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
+  writes as with `fdatasync`. So it is by the count of flushes, not by the
+  byte, the clock or the call; which layer counts is still not traced.
+  `wal_sync_gap_us` (`wal.md` §6 step 3, 0 by default) lowers the count.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -3050,6 +3058,21 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   that answers it; the uncached price is that host's allocator's and is not
   a server host's (`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`).
   Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
+- **KG-539. With `wal_update_delta = on`, three test files' counts and the
+  golden log pin do not guard the delta record.** Verified on
+  `goal-1796789189035-r2` at `a79aa0f60` (goal run G1796799834719,
+  `docs/goal-runs/G1796799834719.md`, Improvements 2). The suite run once
+  with kind 45 forced on for every stream read 6,181 of 6,192: ten cells
+  failed, each at an assertion on a record-kind count
+  (`tests/wal_packed_row_test.cpp`, whose scanner does not name
+  `kDeltaUpdateRow`; `tests/packed_row_crash_test.cpp:167` and `:216`,
+  which count kind 43) or on the pinned bytes
+  (`tests/wal_golden_log_test.cpp:276`). None is a wrong row, a failed
+  mount or a refused redo, and the crash cell's mounts at every cut did
+  not fail. The setting is off by default, where the suite reads as
+  before. What is missing: kind 45 in those counts, and a golden pin of a
+  delta log. Kind 45's round trip, its refusals and its redo equivalence
+  are `tests/wal_update_row_test.cpp`'s.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,

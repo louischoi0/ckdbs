@@ -1,0 +1,41 @@
+{
+ "p4": {
+  "bin": "/home/ukjin/bench-runs/g1796799834719/bin/kds_server_pool",
+  "oltpc": "/home/ukjin/bench-runs/g1796789916324/bin/oltpc_g2",
+  "templates": "only-dlw",
+  "drv": [
+   "--tmpl-opts",
+   "pay-last"
+  ],
+  "conf": {
+   "leaf_division_cut": "run",
+   "wal_sync_gap_us": "800",
+   "wal_pool_bodies": "4"
+  }
+ },
+ "p16": {
+  "bin": "/home/ukjin/bench-runs/g1796799834719/bin/kds_server_pool",
+  "oltpc": "/home/ukjin/bench-runs/g1796789916324/bin/oltpc_g2",
+  "templates": "only-dlw",
+  "drv": [
+   "--tmpl-opts",
+   "pay-last"
+  ],
+  "conf": {
+   "leaf_division_cut": "run",
+   "wal_sync_gap_us": "800",
+   "wal_pool_bodies": "16"
+  }
+ },
+ "g800": {
+  "bin": "/home/ukjin/bench-runs/g1796799834719/bin/kds_server_fix",
+  "oltpc": "/home/ukjin/bench-runs/g1796789916324/bin/oltpc_stock",
+  "templates": "only-dlw",
+  "conf": {
+   "leaf_division_cut": "run",
+   "wal_sync_gap_us": "800",
+   "wal_pool_bodies": "16",
+   "wal_update_delta": "on"
+  }
+ }
+}

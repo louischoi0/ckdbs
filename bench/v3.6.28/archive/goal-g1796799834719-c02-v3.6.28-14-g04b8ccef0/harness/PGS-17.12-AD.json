@@ -1,0 +1,165 @@
+{
+ "id": "PGS-17.12-AD",
+ "engine": "PGS",
+ "status": "measured",
+ "host": "ICR-01",
+ "cpu_family": "ICR",
+ "title": "PostgreSQL 17 shared_buffers 1 GB, P코어 8개 (KDS-0013(삭제된 구성)과 버퍼 풀·CPU 동일)",
+ "short_title": "PostgreSQL 17.12 · shared_buffers 1 GB · P코어 8",
+ "intent": "PGS-17.12-AA에서 shared_buffers를 KDS-0013(삭제된 구성)의 버퍼 풀(buffer_pool_frames 131072 × 8 KiB = 1 GiB)과 같은 1GB로, 서버 CPU를 KDS-0013과 같은 P코어 0-7(8개)로 둔 구성. 드라이버·수집기 위치도 KDS-0013과 같습니다. 운영자 요청(2026-12-04): 시나리오 C02에서 메모리 버퍼 풀과 CPU 조건을 KDS와 맞춰 다시 측정.",
+ "engine_version": "17.12 (Debian 17.12-1.pgdg13+1)",
+ "image": "docker.io/library/postgres:17",
+ "image_digest": "sha256:e711be2c7ff64c9eb8883fc87571621be6caa2f943d825a49e5d20ac5b0221d7",
+ "container": {
+  "cpuset": "0-7",
+  "core_type": "P",
+  "memory_limit_gib": 8,
+  "shm_size_gib": 1,
+  "port": 15604,
+  "data_dir": "/home/ukjin/bench-runs/g1796799834719/dpa-work/PGS-17.12-AD",
+  "network": "host loopback",
+  "driver_cpus": "8-11",
+  "collector_cpus": "12",
+  "client_note": "서버가 P코어 0-7(8개)을 쓰므로 KDS-0013(삭제된 구성)과 같이 드라이버는 E코어 8-11(4개), 수집기는 E코어 12에 둡니다. PGS-17.12-AA~0003(서버 P코어 0-3, 드라이버 P코어 4-7)과 클라이언트 위치가 다릅니다."
+ },
+ "parameters": [
+  {
+   "name": "shared_buffers",
+   "value": "1GB",
+   "default": "128MB",
+   "why": "KDS-0013(삭제된 구성)의 버퍼 풀 1 GiB(buffer_pool_frames 131072 × 8 KiB)와 같은 크기"
+  },
+  {
+   "name": "max_wal_size",
+   "value": "1GB",
+   "default": "1GB",
+   "why": "기본값 유지"
+  },
+  {
+   "name": "synchronous_commit",
+   "value": "on",
+   "default": "on",
+   "why": "기본값 유지"
+  },
+  {
+   "name": "max_connections",
+   "value": "100",
+   "default": "100",
+   "why": "기본값 유지 (단말 최대 16)"
+  }
+ ],
+ "observability": [
+  {
+   "name": "shared_preload_libraries",
+   "value": "pg_stat_statements",
+   "why": "문장별 통계"
+  },
+  {
+   "name": "track_io_timing",
+   "value": "on",
+   "why": "읽기·쓰기 시간. 타이머 호출 비용이 있으므로 수집기 비용에 포함해 공개합니다"
+  },
+  {
+   "name": "track_wal_io_timing",
+   "value": "on",
+   "why": "WAL 쓰기·동기화 시간"
+  },
+  {
+   "name": "log_lock_waits",
+   "value": "on",
+   "why": "deadlock_timeout 이상 기다린 락 기록"
+  },
+  {
+   "name": "log_checkpoints",
+   "value": "on",
+   "why": "체크포인트 원인과 시간"
+  }
+ ],
+ "full_settings": "cases/DBC02-PGS-17.12-AD/r3/raw/1/settings.json",
+ "full_settings_note": "실행 시 SHOW ALL 전체를 raw/settings.tsv로 저장하고, 기본값과 다른 행만 케이스 페이지에 표시합니다.",
+ "os_tuning": {
+  "scheduler": "scx_bpfland -m auto",
+  "governor": "performance",
+  "cpu_power_limit_w": 220
+ },
+ "os_tuning_note": "sched_ext scx_bpfland 1.1.4 (scx_loader 기본: default_sched scx_bpfland, default_mode Auto). 주파수 정책은 측정 기간 동안 performance. 둘 중 하나라도 바뀌면 새 구성 ID입니다.",
+ "logical": {
+  "tables": [
+   {
+    "name": "oc_warehouse",
+    "kind": "heap",
+    "key": "w_id",
+    "access": "키로 한 행 읽기·갱신"
+   },
+   {
+    "name": "oc_district",
+    "kind": "heap",
+    "key": "d_key = w×100 + d",
+    "access": "키로 한 행 읽기·갱신"
+   },
+   {
+    "name": "oc_customer",
+    "kind": "heap",
+    "key": "c_key = district×100000 + c",
+    "access": "키 조회·갱신, 성으로 찾기(보조 인덱스)"
+   },
+   {
+    "name": "oc_history",
+    "kind": "heap",
+    "key": "h_id (클라이언트 발급)",
+    "access": "추가만"
+   },
+   {
+    "name": "oc_new_order",
+    "kind": "heap",
+    "key": "no_key = 주문 키",
+    "access": "키 범위·순서로 가장 오래된 주문 찾고 삭제"
+   },
+   {
+    "name": "oc_orders",
+    "kind": "heap",
+    "key": "o_key = district×10^7 + o",
+    "access": "키 조회, 고객별 최근 주문(보조 인덱스)"
+   },
+   {
+    "name": "oc_order_line",
+    "kind": "heap",
+    "key": "ol_key = 주문 키×100 + 행",
+    "access": "키 범위"
+   },
+   {
+    "name": "oc_item",
+    "kind": "heap",
+    "key": "i_id",
+    "access": "키 조회"
+   },
+   {
+    "name": "oc_stock",
+    "kind": "heap",
+    "key": "s_key = w×10^6 + i",
+    "access": "키 조회·갱신, 조인 탐색"
+   }
+  ],
+  "secondary_indexes": [
+   {
+    "name": "oc_orders_cust",
+    "table": "oc_orders",
+    "columns": [
+     "o_c_key"
+    ]
+   },
+   {
+    "name": "oc_customer_name",
+    "table": "oc_customer",
+    "columns": [
+     "c_d_key",
+     "c_last",
+     "c_first"
+    ]
+   }
+  ],
+  "isolation": "read committed (엔진 기본값)",
+  "note": "PostgreSQL에는 테이블 저장 종류 선택이 없어 모든 테이블이 heap이고, 기본키는 btree 인덱스입니다."
+ },
+ "based_on": "PGS-17.12-AA"
+}

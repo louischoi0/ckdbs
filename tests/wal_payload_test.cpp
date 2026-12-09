@@ -1358,7 +1358,9 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kUpdateRow), 42);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kPackedUpdateRow), 43);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kBtreeUnlink), 44);
-    EXPECT_EQ(kMaxAssignedRecordType, 44);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kDeltaUpdateRow), 45);
+    EXPECT_EQ(kMaxAssignedRecordType, 45);
+    EXPECT_STREQ(RecordTypeName(RecordType::kDeltaUpdateRow), "DELTA_UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kBtreeUnlink), "BTREE_UNLINK");
     EXPECT_STREQ(RecordTypeName(RecordType::kUpdateRow), "UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kPackedUpdateRow), "PACKED_UPDATE_ROW");

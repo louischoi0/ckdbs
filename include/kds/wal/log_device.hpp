@@ -86,7 +86,8 @@
 //       (`CreateSegment`) or adopted it (`AdoptPrepared`): a segment found
 //       by the open, at, above or below the anchor's, never is.
 //   P3  `ReclaimDetached` pools a poolable segment only if the pool is
-//       below `kMaxPooledBodies`, the file is exactly `segment_size()`
+//       below its bound (`kMaxPooledBodies` unless the device was given
+//       another, `wal_pool_bodies`), the file is exactly `segment_size()`
 //       long, has one link, and none of its extents is a hole, shared,
 //       unwritten or not yet allocated; a file system that does not answer
 //       for its extents pools nothing. Any other segment is unlinked.
@@ -168,7 +169,16 @@ inline constexpr std::uint64_t kMaxUnnamedSegments = 2;
 // `wal_segments_removed` a second that GF-S1's cells read (1 to 3 segments,
 // against 5 to 12 rolls a 30 s window); the pool's counters under scenario 5
 // set it. What is retired above it is unlinked.
+//
+// **The bound is the default of a setting** (`wal_pool_bodies`,
+// `FileLogDevice::SetMaxPooledBodies`): a reclaim retires in one batch what
+// a checkpoint period wrote, and a bound below that batch unlinks the rest
+// and then builds as many bodies - a segment-sized zero fill and its sync
+// beside the commits' - before the next reclaim. At most
+// `kMaxPooledBodiesLimit`, which bounds the disk the pool can hold to that
+// many segments.
 inline constexpr std::size_t kMaxPooledBodies = 4;
+inline constexpr std::size_t kMaxPooledBodiesLimit = 64;
 
 // Whether a device keeps retired segments' files as later segments' bodies
 // (P1 to P8). Read once where a run opens its device, kept in the object

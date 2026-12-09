@@ -1,0 +1,258 @@
+{
+ "id": "KDS-v3.6.28-ZA",
+ "engine": "KDS",
+ "status": "exploration",
+ "host": "ICR-01",
+ "cpu_family": "ICR",
+ "title": "goal run 1 composite: v3.6.28-AB + leaf_division_cut run, wal_sync_gap_us 800, pay-last driver (pool 4, delta off)",
+ "short_title": "KDBS v3.6.28 · 템플릿 only-dlw · spread 90, backlog 128p · 리액터 8 (P코어 8)",
+ "intent": "KDS-v3.6.28-AA와 같은 서버·설정에서 Delivery만 v3.6.28의 템플릿 형식으로 바꾼 구성. AA(only)는 Delivery를 지역마다 CALL 1회(10회)로 보내고, 그 전에 가장 오래된 주문·고객·행 금액 합계를 사전 읽기로 읽음. AB(only-dlw)는 Delivery 전체를 CALL oc_dlw(w, carrier) 1회로 보냄: 지역 창의 첫 행을 잠가 읽고(ORDER BY no_key LIMIT 1 FOR UPDATE … OPTIONAL), 행 금액 합계는 RETURNING SUM(ol_amount) INTO로 넘김. 사전 읽기와 lost race가 없음. 본문은 ckdbs TMPL-AA-001 R6의 인계 문서(instructions/v3.6.0/tmpl-aa-001-archive-handover.md) 그대로. NewOrder·Payment·OrderStatus·StockLevel은 AA와 같음. 운영자 요청(2026-12-09): Delivery를 v3.6.28 형식으로 바꿔 새 구성으로 측정, KDS-v3.6.22-AA(옛 KDS-0025)와 교차 측정(그쪽 먼저), 새 케이스만 게시.",
+ "engine_version": "v3.6.28 (1ac95b5ce, KDS_WAL_SEGMENT_POOL=ON)",
+ "image": null,
+ "image_digest": null,
+ "binary_sha256": "sha256:2a49e339ead0156fec29790858aba2f4f929126dca817e7e6b2796305581f2dd",
+ "container": {
+  "cpuset": "0-7",
+  "core_type": "P",
+  "memory_limit_gib": 8,
+  "port": 15641,
+  "data_dir": "/home/ukjin/bench-runs/g1796799834719/dpa-work/KDS-v3.6.28-ZA",
+  "network": "host loopback",
+  "runtime": "host process in a systemd --user scope (MemoryMax), pinned with taskset",
+  "driver_cpus": "8-11",
+  "collector_cpus": "12",
+  "client_note": "cores = 8은 서로 다른 CPU 8개가 필요해 서버가 P코어 0-7을 모두 씁니다. 드라이버는 E코어 8-11(4개), 수집기는 E코어 12로 옮겼습니다: 다른 구성과 클라이언트 위치가 다릅니다."
+ },
+ "parameters": [
+  {
+   "name": "buffer_pool_frames",
+   "value": "131072",
+   "default": "(필수, 기본값 없음)",
+   "why": "kds.conf.sample의 값: 131072 프레임 × 8 KiB = 1 GiB"
+  },
+  {
+   "name": "durability",
+   "value": "group",
+   "default": "group",
+   "why": "기본값 유지"
+  },
+  {
+   "name": "cores",
+   "value": "8",
+   "default": "1",
+   "why": "리액터 스레드 8개. 값은 DB를 만들 때 superblock에 고정되므로 이 구성은 자기 베이스 데이터를 씁니다"
+  },
+  {
+   "name": "reactor_cpus",
+   "value": "0,1,2,3,4,5,6,7",
+   "default": "(없음: 리액터 k는 CPU k, 리액터 0은 고정 안 함)",
+   "why": "리액터 0도 고정하려고 CPU 0,1,2,3,4,5,6,7를 차례로 지정. cpuset 0-7 안의 서로 다른 CPU"
+  },
+  {
+   "name": "checkpoint_interval_ms",
+   "value": "15000",
+   "default": "15000",
+   "why": "운영자 지정(2026-12-07): 바이너리 기본값 15000"
+  },
+  {
+   "name": "checkpoint_spread_percent",
+   "value": "90",
+   "default": "50 (v3.6.22에서 추가)",
+   "why": "운영자 지정(2026-12-08): 허용 최대값 90. 페이지 쓰기를 주기의 90 %에 나눠 씀"
+  },
+  {
+   "name": "checkpoint_backlog",
+   "value": "datasync",
+   "default": "datasync (v3.6.22에서 추가)",
+   "why": "WAL-AF-001-S2. 기본값 유지: 단계 뒤 데이터 파일 fdatasync를 요청하고 기다리지 않음"
+  },
+  {
+   "name": "checkpoint_backlog_pages",
+   "value": "128",
+   "default": "128 (v3.6.24에서 추가)",
+   "why": "WAL-AF-003. 운영자 지정(2026-12-08): 128. 체크포인트 실행 중 쓴 페이지가 이 수에 이를 때마다 backlog 데이터 sync를 요청"
+  },
+  {
+   "name": "checkpoint_publish",
+   "value": "needed",
+   "default": "needed (v3.6.22에서 추가)",
+   "why": "WAL-AF-001-S4. 기본값 유지: 게시 때 앵커에 필요한 페이지만 씀. all이면 v3.6.21 동작"
+  },
+  {
+   "name": "inline_cell_width",
+   "value": "64",
+   "default": "64",
+   "why": "기본값 유지: varchar 한 칸 64바이트"
+  },
+  {
+   "name": "disk_queue",
+   "value": "ring",
+   "default": "thread",
+   "why": "대기할 페이지 읽기를 코어마다 io_uring 하나로 제출·완료(IO-AA-001-S3). 커널이 거부하면 서버가 info로 알리고 thread로 동작하므로 SHOW META의 disk_queue 블록으로 확인합니다"
+  },
+  {
+   "name": "pass_emptied_leaves",
+   "value": "on",
+   "default": "on (v3.6.21; v3.6.19까지 off)",
+   "why": "BTREE-AB-001. 운영자가 2026-12-06에 기본값으로 켬"
+  },
+  {
+   "name": "unlink_emptied_leaves",
+   "value": "on",
+   "default": "on (v3.6.21; v3.6.19까지 off)",
+   "why": "BTREE-AB-001. 운영자가 2026-12-06에 기본값으로 켬"
+  },
+  {
+   "name": "reclaim_skip_ids",
+   "value": "64",
+   "default": "64 (v3.6.21; v3.6.19까지 0)",
+   "why": "TXN-AA-003. 운영자가 2026-12-06에 기본값으로 지정. 64는 측정된 적 없는 값"
+  },
+  {
+   "name": "call_yields_to_durable_commit",
+   "value": "on",
+   "default": "on (v3.6.21; v3.6.19는 off)",
+   "why": "SCHED-AA-001. 운영자가 2026-12-06에 기본값으로 켬"
+  },
+  {
+   "name": "latch_spin_us",
+   "value": "20",
+   "default": "20 (v3.6.21에서 추가)",
+   "why": "TXN-AA-001. 운영자가 2026-12-06에 기본값으로 지정. 20은 측정된 적 없는 값"
+  },
+  {
+   "name": "lock_wake",
+   "value": "first",
+   "default": "first (v3.6.21에서 추가, 이전 기본값 every)",
+   "why": "TXN-AA-001. 운영자가 2026-12-06에 기본값으로 지정"
+  },
+  {
+   "name": "leaf_division_cut",
+   "value": "run",
+   "default": "median",
+   "why": "goal run 1"
+  },
+  {
+   "name": "wal_sync_gap_us",
+   "value": "800",
+   "default": "0",
+   "why": "goal run 1"
+  },
+  {
+   "name": "wal_pool_bodies",
+   "value": "4",
+   "default": "4",
+   "why": "goal run 2"
+  },
+  {
+   "name": "wal_update_delta",
+   "value": "off",
+   "default": "",
+   "why": "goal run G1796799834719"
+  }
+ ],
+ "templates": "only-dlw",
+ "observability": [
+  {
+   "name": "ash_enabled / wait_stats",
+   "value": "기본값(켜짐)",
+   "why": "대기 통계는 항상 켜져 있어 추가 설정이 없습니다"
+  }
+ ],
+ "full_settings": "cases/DBC02-KDS-v3.6.28-AB/r1/raw/1/settings.json",
+ "full_settings_note": "실행 때 쓴 kds.conf 전체를 raw/1/settings.json에 저장합니다.",
+ "binary": "/home/ukjin/bench-runs/g1796799834719/bin/kds_server_delta",
+ "binary_source": "ckdbs tag v3.6.28 = 1ac95b5ce, git archive, cmake -DCMAKE_BUILD_TYPE=Release -DKDS_BUILD_SIM=OFF -DKDS_WAL_SEGMENT_POOL=ON (명시), target kds_server",
+ "os_tuning": {
+  "scheduler": "scx_bpfland -m auto",
+  "governor": "performance",
+  "cpu_power_limit_w": 220
+ },
+ "os_tuning_note": "sched_ext scx_bpfland 1.1.4 (scx_loader 기본: default_sched scx_bpfland, default_mode Auto). 주파수 정책은 측정 기간 동안 performance. 둘 중 하나라도 바뀌면 새 구성 ID입니다.",
+ "logical": {
+  "layout": "mixed",
+  "tables": [
+   {
+    "name": "oc_warehouse",
+    "kind": "BTREE",
+    "key": "w_id",
+    "access": "키로 한 행 읽기·갱신"
+   },
+   {
+    "name": "oc_district",
+    "kind": "BTREE",
+    "key": "d_key = w×100 + d",
+    "access": "키로 한 행 읽기·갱신"
+   },
+   {
+    "name": "oc_customer",
+    "kind": "BTREE",
+    "key": "c_key = district×100000 + c",
+    "access": "키 조회·갱신, 성으로 찾기(보조 인덱스)"
+   },
+   {
+    "name": "oc_history",
+    "kind": "HEAP",
+    "key": "h_id (클라이언트 발급)",
+    "access": "추가만"
+   },
+   {
+    "name": "oc_new_order",
+    "kind": "BTREE",
+    "key": "no_key = 주문 키",
+    "access": "키 범위·순서로 가장 오래된 주문 찾고 삭제"
+   },
+   {
+    "name": "oc_orders",
+    "kind": "BTREE",
+    "key": "o_key = district×10^7 + o",
+    "access": "키 조회, 고객별 최근 주문(보조 인덱스)"
+   },
+   {
+    "name": "oc_order_line",
+    "kind": "BTREE",
+    "key": "ol_key = 주문 키×100 + 행",
+    "access": "키 범위"
+   },
+   {
+    "name": "oc_item",
+    "kind": "BTREE",
+    "key": "i_id",
+    "access": "키 조회"
+   },
+   {
+    "name": "oc_stock",
+    "kind": "BTREE",
+    "key": "s_key = w×10^6 + i",
+    "access": "키 조회·갱신, 조인 탐색"
+   }
+  ],
+  "secondary_indexes": [
+   {
+    "name": "oc_orders_cust",
+    "table": "oc_orders",
+    "columns": [
+     "o_c_key"
+    ]
+   },
+   {
+    "name": "oc_customer_name",
+    "table": "oc_customer",
+    "columns": [
+     "c_d_key",
+     "c_last",
+     "c_first"
+    ]
+   }
+  ],
+  "isolation": "read committed (엔진 기본값)",
+  "note": "키로 한 행을 찾거나 키 범위·순서로 읽는 테이블은 BTREE, 추가만 하는 oc_history는 HEAP (ckdbs eqbench scenario 5의 배정 규칙)."
+ },
+ "based_on": "KDS-v3.6.28-AA",
+ "base_of": "KDS-v3.6.28-AB",
+ "driver_bin": "/home/ukjin/bench-runs/g1796789916324/bin/oltpc_g2",
+ "driver_extra": [
+  "--tmpl-opts",
+  "pay-last"
+ ]
+}

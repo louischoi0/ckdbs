@@ -1,0 +1,89 @@
+--- /home/ukjin/workspaces/db-perf-archive/harness/run.py	2026-12-08 21:10:23.773199455 -0500
++++ /home/ukjin/bench-runs/g1796799834719/dpa/harness/run.py	2026-12-09 02:52:14.474802984 -0500
+@@ -41,6 +41,8 @@
+ import ostune  # noqa: E402
+ 
+ BENCH = Path.home() / "bench-runs" / "dpa"
++RUNS = Path.home() / "bench-runs" / "g1796799834719" / "dpa-runs"  # this copy writes its runs here
++STOCK_OLTPC = None
+ # Where the client side runs, apart from the servers' cpusets (configs use P cores 0-3): the driver on the other
+ # P cores, the collector on one E core, so the client's scheduling is the same for every engine.
+ DRIVER_CPUS = "4-7"
+@@ -52,7 +54,7 @@
+     config with `cores = 8` takes P cores 0-7, so its driver moves to E cores and the config says so)."""
+     c = cfg.get("container", {})
+     return c.get("driver_cpus", DRIVER_CPUS), c.get("collector_cpus", COLLECTOR_CPUS)
+-OLTPC = ROOT / "harness" / "oltpc" / "target" / "release" / "oltpc"
++OLTPC = Path.home() / "workspaces" / "db-perf-archive" / "harness" / "oltpc" / "target" / "release" / "oltpc"  # the archive's own build (stock driver)
+ DRIVER_COMMIT = None  # --driver-commit
+ IDLE_S = 0  # --idle
+ ON_DISCARD = "retry"  # --on-discard
+@@ -391,7 +393,7 @@
+ 
+ def base_dir(cfg, warehouses, seed):
+     """Loads the config's base data once and keeps it."""
+-    key = cfg["id"] + cfg.get("_base_suffix", "")  # an exploration run's options get their own base: kinds and volume format
++    key = cfg.get("base_of", cfg["id"]) + cfg.get("_base_suffix", "")  # an exploration run's options get their own base: kinds and volume format
+     base = BENCH / "base" / f"{key}-W{warehouses}"
+     done = BENCH / "base" / f"{key}-W{warehouses}.loaded"  # outside the dir: the dir is owned by the container's user
+     if done.exists() and base.exists():
+@@ -742,6 +744,10 @@
+ 
+ 
+ def _run_rep(case_id, cfg, scenario, rep, run_dir, rampup, measure, seed, device, max_quiet_wait, discarded):
++    global OLTPC, STOCK_OLTPC
++    if STOCK_OLTPC is None:
++        STOCK_OLTPC = OLTPC
++    OLTPC = Path(os.path.expanduser(cfg["driver_bin"])) if cfg.get("driver_bin") else STOCK_OLTPC
+     cls, kind = ENGINES[cfg["engine"]]
+     eng = cls(cfg)
+     out = run_dir / case_id / f"rep{rep}"
+@@ -793,7 +799,7 @@
+         log(f"{case_id} rep {rep}: run {rampup} s ramp-up + {measure} s")
+         drv_cmd = ["taskset", "-c", drv_cpus, str(OLTPC), "run", "--engine", kind, "--conn", eng.conn, "--warehouses", str(scenario["warehouses"]), "--terminals", str(scenario["terminals"]),
+                    "--rampup", str(rampup), "--measure", str(measure), "--seed", str(seed + rep), "--mark-dir", str(marks),
+-                   *(["--templates", cfg["templates"]] if cfg.get("templates", "off") != "off" else []), "--out", str(out / "driver.json")]
++                   *(["--templates", cfg["templates"]] if cfg.get("templates", "off") != "off" else []), *cfg.get("driver_extra", []), "--out", str(out / "driver.json")]
+         # The driver's output goes to a file, not a pipe: the loop below does not read while it waits.
+         drv_log = open(out / "driver.out", "w")
+         drv_p = subprocess.Popen(drv_cmd, stdout=drv_log, stderr=subprocess.STDOUT)
+@@ -854,7 +860,7 @@
+ # ---------------------------------------------------------------- the client side
+ 
+ def cargo_lock_version(name):
+-    lock = (ROOT / "harness" / "oltpc" / "Cargo.lock").read_text()
++    lock = (Path.home() / "workspaces" / "db-perf-archive" / "harness" / "oltpc" / "Cargo.lock").read_text()
+     m = __import__("re").search(r'name = "' + name + r'"\nversion = "([^"]+)"', lock)
+     return m.group(1) if m else None
+ 
+@@ -974,7 +980,7 @@
+     if a.resume:
+         # Continue a stopped run: its driver copy, its clean reps. Same cases and times, or the reps do not pool.
+         run_id = a.resume
+-        run_dir = BENCH / "runs" / run_id
++        run_dir = RUNS / run_id
+         if not run_dir.exists() or smoke:
+             raise SystemExit(f"--resume {run_id}: no such run dir, or a smoke run")
+         OLTPC = run_dir / "oltpc"
+@@ -985,7 +991,7 @@
+         harness_commit = started.get("harness", harness_commit)
+     else:
+         run_id = dt.datetime.now().strftime("%Y%m%d-%H%M%S") + ("-smoke" if smoke else "")
+-        run_dir = BENCH / "runs" / run_id
++        run_dir = RUNS / run_id
+         run_dir.mkdir(parents=True)
+         # Measure a copy of the driver: a rebuild of harness/oltpc during the run must not change it between reps.
+         copy = run_dir / "oltpc"
+@@ -1004,10 +1010,10 @@
+             pub = jload(revs[-1] / "case.json")
+ 
+             def run_src(run_id):
+-                src = BENCH / "runs" / run_id / cid
++                src = RUNS / run_id / cid
+                 if not src.exists():  # runs before 2026-12-06 wrote the old ID, DBC-<scenario>-<CPU>-<engine>-<config>
+                     m = ID_RE.match(cid)
+-                    old = BENCH / "runs" / run_id / f"DBC-{m.group(1)}-{cfgs_by_id[cid]['cpu_family']}-{m.group(2)}-{m.group(3)}"
++                    old = RUNS / run_id / f"DBC-{m.group(1)}-{cfgs_by_id[cid]['cpu_family']}-{m.group(2)}-{m.group(3)}"
+                     src = old if old.exists() else src
+                 return src
+             # A revision that itself extended an earlier one: its first reps are that run's, the rest its own run's (rep1..).

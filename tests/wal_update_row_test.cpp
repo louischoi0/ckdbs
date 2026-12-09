@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstring>
@@ -122,7 +123,7 @@ DecodedRecord RecordOf(RecordType kind, PageId page, std::uint64_t txn_id,
     return r;
 }
 
-enum class Form { kPrefix, kToday, kOne, kOnePacked };
+enum class Form { kPrefix, kToday, kOne, kOnePacked, kOneDelta };
 
 // The log: both pages created, the prior row inserted at `kSlot` behind a
 // filler at slot 0, then the update as `form` logs it.
@@ -163,6 +164,17 @@ void WriteLog(LogDevice& device, Form form, const Update& u = Update{}) {
             ASSERT_NE(n, 0u) << "an UPDATE_ROW of a sparse row did not pack";
             ASSERT_TRUE(w.Append({RecordType::kPackedUpdateRow, kTxn, kData},
                                  std::span<const std::byte>(packed).first(n))
+                            .ok());
+            break;
+        }
+        case Form::kOneDelta: {
+            const auto raw = UpdateRowOf(u);
+            std::vector<std::byte> scratch(raw.size());
+            std::vector<std::byte> delta(AlignToRecord(raw.size()));
+            const std::size_t n = EncodeDeltaUpdateRowPayload(raw, scratch, delta);
+            ASSERT_NE(n, 0u) << "an UPDATE_ROW's delta did not pack";
+            ASSERT_TRUE(w.Append({RecordType::kDeltaUpdateRow, kTxn, kData},
+                                 std::span<const std::byte>(delta).first(n))
                             .ok());
             break;
         }
@@ -236,6 +248,112 @@ TEST(UpdateRowCodec, SplitRebuildsTodaysTwoPayloadsByteForByte) {
     ASSERT_TRUE(as_row.ok()) << as_row.status().message();
     EXPECT_EQ(as_row.value().type(), RecordType::kUpdateRow);
     EXPECT_TRUE(raw == one);
+}
+
+// DELTA_UPDATE_ROW (kind 45): the new tuple XORed with the before-image the
+// record carries, then packed. Rebuilt, it is the UPDATE_ROW payload byte for
+// byte, whatever the two images hold; and it is shorter than the packed
+// record by the bytes the update left alone.
+TEST(UpdateRowCodec, TheDeltaFormRebuildsThePayloadByteForByteAndLeavesOutUnchangedBytes) {
+    std::uint32_t seed = 0x9E3779B9u;
+    const auto next = [&seed] {
+        seed = seed * 1664525u + 1013904223u;
+        return seed >> 8;
+    };
+    for (const std::size_t len : {std::size_t{8}, std::size_t{20}, std::size_t{64}, std::size_t{333},
+                                  std::size_t{1024}, std::size_t{3000}}) {
+        for (int shape = 0; shape < 6; ++shape) {
+            Update u;
+            u.before.assign(len, std::byte{0});
+            for (auto& b : u.before) b = static_cast<std::byte>(shape == 0 ? 0 : 1 + next() % 255);
+            u.after = u.before;
+            switch (shape) {
+                case 1: break;                                           // nothing changed
+                case 2: u.after[len / 2] ^= std::byte{0x5A}; break;      // one byte
+                case 3:                                                  // a few cells
+                    for (int k = 0; k < 6; ++k) u.after[next() % len] = static_cast<std::byte>(next());
+                    break;
+                case 4: u.after.assign(len, std::byte{0}); break;        // all zeroed
+                case 5:                                                  // all different
+                    for (auto& b : u.after) b = static_cast<std::byte>(next());
+                    break;
+                default: u.after[0] = std::byte{7}; break;               // from zeroes
+            }
+            const auto one = UpdateRowOf(u);
+            std::vector<std::byte> scratch(one.size());
+            std::vector<std::byte> delta(AlignToRecord(one.size()));
+            const std::size_t n = EncodeDeltaUpdateRowPayload(one, scratch, delta);
+            if (n == 0) continue;  // not shorter than verbatim: the writer logs another form
+            std::vector<std::byte> raw;
+            auto as_row = AsRowRecord(RecordOf(RecordType::kDeltaUpdateRow, kData, kTxn,
+                                               std::span<const std::byte>(delta).first(n)),
+                                      raw);
+            ASSERT_TRUE(as_row.ok()) << as_row.status().message() << " len " << len << " shape "
+                                     << shape;
+            EXPECT_EQ(as_row.value().type(), RecordType::kUpdateRow);
+            EXPECT_TRUE(raw == one) << "len " << len << " shape " << shape;
+            auto decoded = DecodeUpdateRow(as_row.value().payload, /*rebuilt=*/true);
+            ASSERT_TRUE(decoded.ok()) << decoded.status().message();
+            EXPECT_TRUE(std::equal(decoded.value().tuple.begin(), decoded.value().tuple.end(),
+                                   u.after.begin(), u.after.end()));
+            if (shape == 1 || shape == 2 || shape == 3) {
+                std::vector<std::byte> packed(AlignToRecord(one.size()));
+                const std::size_t p = EncodePackedRowPayload(one, packed);
+                if (p != 0 && len >= 64) {
+                    EXPECT_LT(n, p) << "len " << len << " shape " << shape;
+                }
+            }
+        }
+    }
+    // A sparse row - the fixture's, which packs - with one cell changed:
+    // both forms pack, and the delta's record is the shorter.
+    {
+        Update sparse;
+        sparse.after = sparse.before;
+        sparse.after[sparse.after.size() / 2] ^= std::byte{0x11};
+        const auto one = UpdateRowOf(sparse);
+        std::vector<std::byte> scratch(one.size());
+        std::vector<std::byte> delta(AlignToRecord(one.size()));
+        std::vector<std::byte> packed(AlignToRecord(one.size()));
+        const std::size_t n = EncodeDeltaUpdateRowPayload(one, scratch, delta);
+        const std::size_t p = EncodePackedRowPayload(one, packed);
+        ASSERT_NE(p, 0u);
+        ASSERT_NE(n, 0u);
+        EXPECT_LT(n, p);
+    }
+    // XOR with the before-image is its own inverse.
+    Update u;
+    auto one = UpdateRowOf(u);
+    const auto kept = one;
+    ASSERT_TRUE(XorUpdateRowTuple(one).ok());
+    ASSERT_TRUE(XorUpdateRowTuple(one).ok());
+    EXPECT_TRUE(one == kept);
+}
+
+// A delta record whose unpacked payload is not an exact UPDATE_ROW payload is
+// refused by name, never rebuilt: a truncated one, and one whose tuple_len
+// disagrees with its size.
+TEST(UpdateRowCodec, ADeltaThatIsNotAnExactUpdateRowPayloadIsRefused) {
+    const auto one = UpdateRowOf(Update{});
+    const auto as_delta = [](std::vector<std::byte> unpacked) {
+        std::vector<std::byte> packed(AlignToRecord(unpacked.size()) + 64);
+        const std::size_t n = EncodePackedRowPayload(unpacked, packed);
+        std::vector<std::byte> raw;
+        if (n == 0) return std::string("did not pack");
+        auto row = AsRowRecord(RecordOf(RecordType::kDeltaUpdateRow, kData, kTxn,
+                                        std::span<const std::byte>(packed).first(n)),
+                               raw);
+        return row.ok() ? std::string("accepted") : std::string(row.status().message());
+    };
+    std::vector<std::byte> cut(one.begin(), one.end() - 8);
+    EXPECT_NE(as_delta(cut), "accepted");
+    EXPECT_NE(as_delta(cut), "did not pack");
+    std::vector<std::byte> head(one.begin(), one.begin() + 40);
+    EXPECT_NE(as_delta(head), "accepted");
+    EXPECT_NE(as_delta(head), "did not pack");
+    std::vector<std::byte> small(4, std::byte{1});
+    EXPECT_EQ(XorUpdateRowTuple(small).code(), StatusCode::kCorruption);
+    EXPECT_TRUE(small == std::vector<std::byte>(4, std::byte{1}));
 }
 
 TEST(UpdateRowCodec, APayloadThatIsNotExactlyOneEncodingIsRefused) {
@@ -319,9 +437,11 @@ TEST(UpdateRowCodec, SplitRefusesEveryPayloadR5Names) {
 TEST(UpdateRowRedo, ItLaysBothPagesAsTodaysTwoRecordsAndGivesAnalysisTheSameHead) {
     const Recovered today = RedoLog(Form::kToday);
     ASSERT_FALSE(today.data.empty());
-    for (const Form form : {Form::kOne, Form::kOnePacked}) {
+    for (const Form form : {Form::kOne, Form::kOnePacked, Form::kOneDelta}) {
         const Recovered one = RedoLog(form);
-        const char* name = form == Form::kOne ? "UPDATE_ROW" : "PACKED_UPDATE_ROW";
+        const char* name = form == Form::kOne         ? "UPDATE_ROW"
+                           : form == Form::kOnePacked ? "PACKED_UPDATE_ROW"
+                                                      : "DELTA_UPDATE_ROW";
         EXPECT_TRUE(one.data == today.data) << name << ": the data page differs";
         EXPECT_TRUE(one.undo == today.undo) << name << ": the undo page differs";
         ASSERT_EQ(one.analysis.transactions.count(kTxn), 1u) << name;

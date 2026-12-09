@@ -751,6 +751,39 @@ constexpr bool IsPackedRowRecord(RecordType type) noexcept {
     return RowKindOfPacked(type) != RecordType::kInvalid;
 }
 
+// ---- DELTA_UPDATE_ROW (45) -------------------------------------------------
+//
+// An UPDATE_ROW payload is 48 fixed bytes, the before-image and the new
+// tuple, the two images one length (`UpdateRowSize`). The delta form is that
+// payload with every byte of the new tuple XORed with the byte of the
+// before-image at the same offset, then packed as a row kind's payload is
+// (`EncodePackedRowPayload`): a byte the update left alone is a zero and is
+// left out. XOR with the before-image is its own inverse, and the
+// before-image travels in the same record, so the rebuild reads nothing but
+// the record. It is not one of the packed row kinds (`PackedRowKindOf` and
+// `RowKindOfPacked` do not name it): its unpacked payload is not a row
+// kind's until the XOR is undone.
+//
+// An update's record in any of its three forms.
+constexpr bool IsUpdateRowRecord(RecordType type) noexcept {
+    return type == RecordType::kUpdateRow || type == RecordType::kPackedUpdateRow ||
+           type == RecordType::kDeltaUpdateRow;
+}
+// XORs the new tuple of the UPDATE_ROW payload `payload` with its
+// before-image, in place: applied to an UPDATE_ROW payload it gives the
+// delta form's unpacked payload, and applied to that it gives the UPDATE_ROW
+// payload back. `payload` must be exactly `UpdateRowSize(tuple_len)` bytes
+// for the `tuple_len` it carries; any other size is refused `Corruption` and
+// nothing is changed.
+Status XorUpdateRowTuple(std::span<std::byte> payload);
+// The delta form of the UPDATE_ROW payload `raw`, packed into `out`: the
+// packed size, or 0 where `raw` is not an exact UPDATE_ROW payload, does not
+// fit `scratch` (which must hold `raw.size()` bytes), or does not pack
+// shorter than verbatim (`EncodePackedRowPayload`'s own refusals).
+std::size_t EncodeDeltaUpdateRowPayload(std::span<const std::byte> raw,
+                                        std::span<std::byte> scratch,
+                                        std::span<std::byte> out) noexcept;
+
 // Packs a row kind's payload `raw` into `out`, which holds at least
 // `AlignToRecord(raw.size())` bytes, and returns the packed payload's size -
 // or 0 when its record would not be shorter than the verbatim record of
@@ -774,7 +807,10 @@ Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::by
 // ones there are. The rebuilt payload is `raw_len` bytes exactly, where a
 // verbatim one arrives padded to the record alignment; the row kinds'
 // decoders read their own lengths and take either. A packed record that does
-// not decode is the refusal `DecodePackedRowPayload` gives (GA-R5).
+// not decode is the refusal `DecodePackedRowPayload` gives (GA-R5). **A
+// DELTA_UPDATE_ROW is handed back as the UPDATE_ROW it stands for**: unpacked
+// the same way, then its new tuple XORed with its before-image
+// (`XorUpdateRowTuple`), a payload of the wrong size refused `Corruption`.
 StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf);
 
 // ---- CHECKPOINT_BEGIN ----------------------------------------------------

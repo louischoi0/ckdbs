@@ -173,12 +173,11 @@ StatusOr<AnalysisResult> Analyze(LogDevice& device, std::uint32_t core_id,
         // is the undo part's pointer, **from the payload** - the envelope
         // names the data page - and the undo page is dirty as of this LSN
         // and in use, beside the data page the envelope names.
-        if (record.type() == RecordType::kUpdateRow ||
-            record.type() == RecordType::kPackedUpdateRow) {
+        if (IsUpdateRowRecord(record.type())) {
             auto row = AsRowRecord(record, undo_payload);
             auto decoded =
                 row.ok() ? DecodeUpdateRow(row.value().payload,
-                                           record.type() == RecordType::kPackedUpdateRow)
+                                           record.type() != RecordType::kUpdateRow)
                          : StatusOr<DecodedUpdateRow>(row.status());
             if (!decoded.ok()) {
                 return decoded.status().WithContext(std::string("analysis: ") +

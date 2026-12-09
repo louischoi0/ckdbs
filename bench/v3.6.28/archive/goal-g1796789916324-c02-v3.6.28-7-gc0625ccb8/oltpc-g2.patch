@@ -1,0 +1,292 @@
+diff --git a/src/engine.rs b/src/engine.rs
+index b2e30da..22f6f7f 100644
+--- a/src/engine.rs
++++ b/src/engine.rs
+@@ -140,6 +140,18 @@ pub trait Engine: Send {
+     fn run(&mut self, sql: &str) -> DbResult<()>;
+     /// One statement parsed into the unnamed slot, bound and run in one round trip: for statement texts too many to
+     /// keep named (KDS holds 64 named statements a session).
++    /// Several prepared statements sent in one write, their answers read in order (`outs[k]` for `reqs[k]`); the
++    /// first refusal is returned after every answer is read. The default runs them one by one.
++    fn query_batch(&mut self, reqs: &[(Stmt, Vec<Val>)], outs: &mut [Rows]) -> DbResult<()> {
++        let mut first = Ok(());
++        for (k, (s, p)) in reqs.iter().enumerate() {
++            let r = self.query(*s, p, &mut outs[k]);
++            if first.is_ok() {
++                first = r;
++            }
++        }
++        first
++    }
+     fn query_unnamed(&mut self, _sql: &str, _params: &[Val], _out: &mut Rows) -> DbResult<()> {
+         unimplemented!("query_unnamed: KDS only")
+     }
+diff --git a/src/kwp.rs b/src/kwp.rs
+index 26cf9e4..316dc7a 100644
+--- a/src/kwp.rs
++++ b/src/kwp.rs
+@@ -452,6 +452,24 @@ impl Engine for Kwp {
+         self.read_answer(Some(out)).map(|_| ())
+     }
+ 
++    fn query_batch(&mut self, reqs: &[(Stmt, Vec<Val>)], outs: &mut [Rows]) -> DbResult<()> {
++        for (s, params) in reqs {
++            let name = std::mem::take(&mut self.stmts[s.0]);
++            self.bind_tail(&name, params);
++            self.stmts[s.0] = name;
++        }
++        self.flush()?;
++        let mut first = Ok(());
++        for out in outs.iter_mut().take(reqs.len()) {
++            out.clear();
++            let r = self.read_answer(Some(out)).map(|_| ());
++            if first.is_ok() {
++                first = r;
++            }
++        }
++        first
++    }
++
+     fn exec(&mut self, s: Stmt, params: &[Val]) -> DbResult<u64> {
+         let name = std::mem::take(&mut self.stmts[s.0]);
+         self.bind_tail(&name, params);
+diff --git a/src/main.rs b/src/main.rs
+index 1e2bcb9..432ad2e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -92,6 +92,7 @@ fn main() {
+         }
+         "run" => {
+             let mode = tmpl::Mode::parse(o.get("templates").map(String::as_str).unwrap_or("off"));
++            tmpl::set_opts(o.get("tmpl-opts").map(String::as_str).unwrap_or(""));
+             if mode != tmpl::Mode::Off && !(kind == Kind::Kds || (kind == Kind::Mss && mode == tmpl::Mode::Mixed)) {
+                 panic!("--templates {}: KDS, or mixed on SQL Server", mode.name());
+             }
+diff --git a/src/oltpc.rs b/src/oltpc.rs
+index cf52a99..80afcc3 100644
+--- a/src/oltpc.rs
++++ b/src/oltpc.rs
+@@ -627,7 +627,8 @@ fn new_order(e: &mut dyn Engine, st: &St, cl: &Calls, g: &mut Gen, rows: &mut Ro
+     order.sort_by_key(|&k| (s_key(lines[k].1, lines[k].0), k));
+     let remote = lines.iter().filter(|&&(_, sw, _)| sw != w).count() as u64;
+     let all_local = (remote == 0) as i64;
+-    let templated = cl.mode.covers("new_order") && cnt <= tmpl::MAX_LINES;
++    let templated = cl.mode.covers("new_order") && cnt <= tmpl::max_lines()
++        && (cnt < 15 || lines.iter().all(|&(i, sw, _)| s_key(sw, i) < tmpl::PAIR));
+     if cl.mode.covers("new_order") && !templated {
+         if let Some(t) = tm(rec) {
+             t.explicit_fallback += 1;
+@@ -708,27 +709,52 @@ fn counted(rec: &mut Option<&mut Rec>, n: u64) {
+ fn new_order_call(e: &mut dyn Engine, st: &St, cl: &Calls, rows: &mut Rows, rec: &mut Option<&mut Rec>,
+     (w, d, dk, ck, cnt, rollback, all_local): (i64, i64, i64, i64, i64, bool, i64), lines: &[(i64, i64, i64)], order: &[usize]) -> Option<Outcome> {
+     let mut price = vec![0i64; lines.len()];
+-    for (k, &(i, _, _)) in lines.iter().enumerate() {
+-        if let Err(err) = e.query(st.i_get, &[i.into()], rows) {
++    if tmpl::opts().batch {
++        // The same statements as below - one item read a line, the warehouse, the customer - in one write.
++        let mut reqs: Vec<(Stmt, Vec<Val>)> = lines.iter().map(|&(i, _, _)| (st.i_get, vec![i.into()])).collect();
++        reqs.push((st.w_get, vec![w.into()]));
++        reqs.push((st.c_no, vec![ck.into()]));
++        let mut outs: Vec<Rows> = (0..reqs.len()).map(|_| Rows::new()).collect();
++        if let Err(err) = e.query_batch(&reqs, &mut outs) {
+             return pre_read_failed(rec, err);
+         }
+-        price[k] = rows.first().map(|r| r[0].i()).unwrap_or(0);
+-    }
+-    // The terminal's output values: W_TAX, C_DISCOUNT, C_LAST and C_CREDIT are never written. A body's SELECT that
+-    // finds them by a key spelled from the packed text is not a key lookup (it ran at ~286 ms a call), so they are
+-    // read here by key.
+-    for (s, k) in [(st.w_get, w), (st.c_no, ck)] {
+-        if let Err(err) = e.query(s, &[k.into()], rows) {
+-            return pre_read_failed(rec, err);
++        for k in 0..lines.len() {
++            price[k] = outs[k].first().map(|r| r[0].i()).unwrap_or(0);
++        }
++    } else {
++        for (k, &(i, _, _)) in lines.iter().enumerate() {
++            if let Err(err) = e.query(st.i_get, &[i.into()], rows) {
++                return pre_read_failed(rec, err);
++            }
++            price[k] = rows.first().map(|r| r[0].i()).unwrap_or(0);
++        }
++        // The terminal's output values: W_TAX, C_DISCOUNT, C_LAST and C_CREDIT are never written. A body's SELECT that
++        // finds them by a key spelled from the packed text is not a key lookup (it ran at ~286 ms a call), so they are
++        // read here by key.
++        for (s, k) in [(st.w_get, w), (st.c_no, ck)] {
++            if let Err(err) = e.query(s, &[k.into()], rows) {
++                return pre_read_failed(rec, err);
++            }
+         }
+     }
+     counted(rec, lines.len() as u64 + 2);
+     let mut v = tmpl::pack_head(ck, all_local, w);
+     let mut params: Vec<Val> = vec![dk.into(), Val::Null];
++    let mut keys: Vec<i64> = Vec::with_capacity(order.len());
++    let mut qtys: Vec<i64> = Vec::with_capacity(order.len());
+     for &k in order {
+         let (i, sw, q) = lines[k];
+         v.push_str(&tmpl::pack_line(q, price[k], (sw != w) as i64));
+-        params.push(s_key(sw, i).into());
++        keys.push(s_key(sw, i));
++        qtys.push(q);
++    }
++    if keys.len() == 15 {
++        // `no15`: lines 13 and 14 travel in one parameter, every other as key * 100 + quantity (tmpl.rs, `new_order`).
++        params.extend((0..12).map(|n| Val::from(keys[n] * 100 + qtys[n])));
++        params.push((keys[12] * tmpl::PAIR + keys[13]).into());
++        params.push((keys[14] * 100 + qtys[14]).into());
++    } else {
++        params.extend(keys.iter().map(|&k| Val::from(k)));
+     }
+     params[1] = v.into();
+     let sql = &cl.no[&(cnt, d)];
+diff --git a/src/tmpl.rs b/src/tmpl.rs
+index d37c1a0..7927a73 100644
+--- a/src/tmpl.rs
++++ b/src/tmpl.rs
+@@ -40,6 +40,49 @@ use crate::engine::*;
+ use std::collections::BTreeMap;
+ 
+ pub const DISTRICTS: i64 = 10;
++
++/// Goal run G1796789916324's driver options (`--tmpl-opts a,b,...`), each off unless named:
++/// - `pay-last`: Payment's template takes the district and the customer first and the warehouse row last, so the one
++///   row every Payment of a warehouse writes is held over two statements and the commit, not over the waits for the
++///   district and the customer rows. The same five statements, the same values; one transaction as before.
++/// - `no15`: a NewOrder of 15 lines runs as a CALL too: two of its stock keys travel in one parameter
++///   (`k13 * 10^9 + k14`, both under 10^9, i.e. warehouses to 999), every other key travels as `key * 100 + quantity`,
++///   and the body compares the computed key (ckdbs `parser-v2.md` I10a, v3.6.27).
++/// - `batch`: NewOrder's pre-reads (item prices, warehouse, customer) are sent in one write and their answers read
++///   in order - the same statements, one round trip instead of lines + 2.
++#[derive(Clone, Copy, Default, Debug)]
++pub struct Opts {
++    pub pay_last: bool,
++    pub no15: bool,
++    pub batch: bool,
++}
++
++static OPTS: std::sync::OnceLock<Opts> = std::sync::OnceLock::new();
++
++pub fn set_opts(text: &str) {
++    let mut o = Opts::default();
++    for part in text.split(',').filter(|p| !p.is_empty()) {
++        match part {
++            "pay-last" => o.pay_last = true,
++            "no15" => o.no15 = true,
++            "batch" => o.batch = true,
++            other => panic!("--tmpl-opts {other}: pay-last, no15, batch"),
++        }
++    }
++    let _ = OPTS.set(o);
++}
++
++pub fn opts() -> Opts {
++    OPTS.get().copied().unwrap_or_default()
++}
++
++/// The most lines a NewOrder CALL takes under the options in force.
++pub fn max_lines() -> i64 {
++    if opts().no15 { 15 } else { MAX_LINES }
++}
++
++/// Two stock keys in one parameter (`no15`): each under `PAIR`.
++pub const PAIR: i64 = 1_000_000_000;
+ /// The most lines a NewOrder template takes: 16 parameters = district key + packed data + one stock key a line.
+ pub const MAX_LINES: i64 = 14;
+ pub const MIN_LINES: i64 = 5;
+@@ -101,8 +144,31 @@ pub fn pack_line(qty: i64, price: i64, remote: i64) -> String {
+ }
+ 
+ fn new_order(lines: i64, d: i64) -> String {
++    // 15 lines (`no15`): parameters dk, v, s1..s12, q (= k13 * PAIR + k14), s15 - sixteen.
++    let paired = lines == 15;
+     let mut params = vec!["dk int64".to_string(), "v varchar(200)".to_string()];
+-    params.extend((1..=lines).map(|i| format!("s{i} int64")));
++    if paired {
++        params.extend((1..=12).map(|i| format!("s{i} int64")));
++        params.push("q int64".to_string());
++        params.push("s15 int64".to_string());
++    } else {
++        params.extend((1..=lines).map(|i| format!("s{i} int64")));
++    }
++    // A line's stock key as a WHERE's compared value (never opening with a parenthesis), as the VALUES list's three
++    // expressions (item, supply warehouse, key), and its quantity. 15 lines: every single-key parameter is
++    // `key * 100 + quantity`, which keeps the declaration under the 8,144 bytes one stored template may take (with
++    // the quantity spelled from the packed text five times a line it is 8,589).
++    let key = |i: i64| -> (String, [String; 3], Option<String>) {
++        if paired && i == 13 {
++            (format!("$q/{PAIR}"), [format!("MOD(($q/{PAIR}),1000000)"), format!("($q/{PAIR})/1000000"), format!("($q/{PAIR})")], None)
++        } else if paired && i == 14 {
++            (format!("$q%{PAIR}"), [format!("MOD(MOD($q,{PAIR}),1000000)"), format!("MOD($q,{PAIR})/1000000"), format!("MOD($q,{PAIR})")], None)
++        } else if paired {
++            (format!("$s{i}/100"), [format!("MOD($s{i}/100,1000000)"), format!("$s{i}/100000000"), format!("$s{i}/100")], Some(format!("MOD($s{i},100)")))
++        } else {
++            (format!("$s{i}"), [format!("MOD($s{i},1000000)"), format!("$s{i}/1000000"), format!("$s{i}")], None)
++        }
++    };
+     let mut b = vec![
+         "UPDATE oc_district SET d_next_o_id=d_next_o_id+1 WHERE d_key=$dk RETURNING d_next_o_id INTO $nx;".to_string(),
+         format!("INSERT INTO oc_orders VALUES($dk*10000000+$nx-1,$dk,$nx-1,{},2000000,0,{lines},{}) RETURNING o_key,o_id INTO $o,$oi;",
+@@ -111,13 +177,14 @@ fn new_order(lines: i64, d: i64) -> String {
+     ];
+     for i in 1..=lines {
+         let at = HEAD + 1 + (i as usize - 1) * LINE;
+-        let (q, p, r) = (field(at, 2), field(at + 2, 6), field(at + 8, 1));
++        let (kw, [ki, kwh, kk], kq) = key(i);
++        let (q, p, r) = (kq.unwrap_or_else(|| field(at, 2)), field(at + 2, 6), field(at + 8, 1));
+         // 2.4.2.2: S_QUANTITY drops by the order's quantity, raised by 91 when fewer than 10 would be left.
+         b.push(format!(
+             "UPDATE oc_stock SET s_quantity=s_quantity-{q}+CASE WHEN s_quantity>={q}+10 THEN 0 ELSE 91 END,s_ytd=s_ytd+{q},\
+-             s_order_cnt=s_order_cnt+1,s_remote_cnt=s_remote_cnt+{r} WHERE s_key=$s{i} RETURNING s_dist_{d:02} INTO $d{i};"
++             s_order_cnt=s_order_cnt+1,s_remote_cnt=s_remote_cnt+{r} WHERE s_key={kw} RETURNING s_dist_{d:02} INTO $d{i};"
+         ));
+-        b.push(format!("INSERT INTO oc_order_line VALUES($o*100+{i},$o,$oi,{i},MOD($s{i},1000000),$s{i}/1000000,$s{i},0,{q},{q}*{p},$d{i});"));
++        b.push(format!("INSERT INTO oc_order_line VALUES($o*100+{i},$o,$oi,{i},{ki},{kwh},{kk},0,{q},{q}*{p},$d{i});"));
+     }
+     format!("CREATE TEMPLATE oc_no_l{lines}_d{d} ({}) AS\n{}\nEND", params.join(", "), b.join("\n"))
+ }
+@@ -130,6 +197,15 @@ const PAYMENT: &str = "CREATE TEMPLATE oc_pay (w int64, dk int64, ck int64, amt
+   SELECT c_first, c_middle, c_last, c_street_1, c_street_2, c_city, c_state, c_zip, c_phone, c_since, c_credit, c_credit_lim, c_discount, c_balance FROM oc_customer WHERE c_key = $ck;
+ END";
+ 
++/// `pay-last`: the same statements with the warehouse row taken last of the three written rows.
++const PAYMENT_LAST: &str = "CREATE TEMPLATE oc_pay (w int64, dk int64, ck int64, amt int64, hid int64, bc varchar(100)) AS
++  UPDATE oc_district SET d_ytd = d_ytd + $amt WHERE d_key = $dk RETURNING d_name INTO $d_name;
++  UPDATE oc_customer SET c_balance = c_balance - $amt, c_ytd_payment = c_ytd_payment + $amt, c_payment_cnt = c_payment_cnt + 1, c_data = CASE WHEN c_credit = 'BC' THEN SUBSTRING($bc || c_data, 1, 500) ELSE c_data END WHERE c_key = $ck;
++  UPDATE oc_warehouse SET w_ytd = w_ytd + $amt WHERE w_id = $w RETURNING w_name INTO $w_name;
++  INSERT INTO oc_history VALUES ($hid, $ck, $dk, 2000000, $amt, SUBSTRING($w_name || '    ' || $d_name, 1, 24));
++  SELECT c_first, c_middle, c_last, c_street_1, c_street_2, c_city, c_state, c_zip, c_phone, c_since, c_credit, c_credit_lim, c_discount, c_balance FROM oc_customer WHERE c_key = $ck;
++END";
++
+ // One district's delivery. The NEW-ORDER row is locked first: a call whose order another Delivery took is refused
+ // (no row) and rolled back; the CHECK holds the client's read of the customer to the order's own.
+ const DELIVERY: &str = "CREATE TEMPLATE oc_dl (ok int64, lo int64, hi int64, car int64, ck int64, amt int64) AS
+@@ -251,14 +327,14 @@ pub fn ddl_mss(mode: Mode) -> Vec<(String, String)> {
+ pub fn ddl(mode: Mode) -> Vec<(String, String)> {
+     let mut v = Vec::new();
+     if mode.covers("new_order") {
+-        for lines in MIN_LINES..=MAX_LINES {
++        for lines in MIN_LINES..=max_lines() {
+             for d in 1..=DISTRICTS {
+                 v.push((format!("oc_no_l{lines}_d{d}"), new_order(lines, d)));
+             }
+         }
+     }
+     if mode.covers("payment") {
+-        v.push(("oc_pay".into(), PAYMENT.into()));
++        v.push(("oc_pay".into(), if opts().pay_last { PAYMENT_LAST } else { PAYMENT }.into()));
+     }
+     if mode == Mode::OnlyDlw {
+         v.push(("oc_dlw".into(), delivery_whole()));
+@@ -319,9 +395,9 @@ pub fn prepare(e: &mut dyn Engine, mode: Mode) -> Calls {
+         e.prepare(&sql).unwrap_or_else(|err| panic!("{sql}: {err}"))
+     };
+     if mode.covers("new_order") {
+-        for lines in MIN_LINES..=MAX_LINES {
++        for lines in MIN_LINES..=(if mss { MAX_LINES } else { max_lines() }) {
+             for d in 1..=DISTRICTS {
+-                c.no.insert((lines, d), text(&format!("oc_no_l{lines}_d{d}"), 2 + lines as usize));
++                c.no.insert((lines, d), text(&format!("oc_no_l{lines}_d{d}"), if lines == 15 { 16 } else { 2 + lines as usize }));
+             }
+         }
+     }
