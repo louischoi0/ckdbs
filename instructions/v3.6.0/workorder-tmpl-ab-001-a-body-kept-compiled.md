@@ -1,0 +1,353 @@
+# Work order TMPL-AB-001 - a body kept compiled, and a carrying write's row read once: the two things `template.md` §7 says a call still pays
+
+Status: **WRITTEN 2026-12-09, not opened.** Written by CLA in a claude.ai
+session on `tmpl-ab-001-a-body-kept-compiled`, a branch of the session's
+clone and no worktree, from `2582d73b4` (`v3.6.28-4-g2582d73b4`,
+`origin/dev`), documents only, on the operator's words of 2026-12-09 (§0,
+`raft-marks-2026-12-09.md` §3). **Nothing was built, run or measured, the
+suite was not executed, and no review was made.** Q4 is the operator's
+own mark (W3); every other item of §4 is unmarked and carries CLA's
+proposal. Inside this file `S0`, `R1`, `Q1` are
+`TMPL-AB-001-S0`, `-R1`, `-Q1`.
+
+**Follows GB** (`workorder-gb-template-read-modify-write.md`, open, GB-S0
+to GB-S3 landed, GB-S4 to GB-S7 not started): GB-S4 ("kept compiled, kind
+by kind") and GB-S5 ("one key read, then written") are the two stages that
+would remove what this order names, and neither has begun. A follow-up to
+a two-letter order is a new id at `001` in its category
+(`docs/rules/rule-document-ids.md` §3), so this is `TMPL-AB-001`, the
+category's second milestone, and not a number under GB. **Whether GB-S4
+and GB-S5 are carried out here or stay GB's is Q1**; until it is marked
+this order changes none of GB's stages and GB's header carries one
+sentence pointing here.
+
+**Sources**: `docs/spec/template.md` §6 and §7, `docs/inflight/known-gaps.md`
+KG-483, KG-490, KG-491 and KG-497, and the engine's source, each read at
+`2582d73b4`; GB's §2, §3.4, §3.5, §5.1, §5.4 and §5.5 and
+`instructions/v3.6.0/gb-s0-hole-census.md`, written against `4cefe2534`
+and **not re-read against `2582d73b4` here** - S0 re-reads them.
+**The perf archive was not read**: `louischoi0/df-perf-archive` refused
+the session's clone (no credentials), so what its templates hold is
+`[design]` here and S0's to read (`CLAUDE.md`, "The perf archive is read
+before anything is measured again").
+
+Tags: `[operator]` the operator's word; `[source-read]` read by CLA at the
+commit named, with `path:line`; `[measured]` another file's figure, cited
+with its file; `[design]` CLA's, unbuilt; `[quiet-wrong]` where a wrong
+choice turns a correct answer into a wrong one with no error.
+
+Related: `docs/conceptnotes/cn11-templated-transaction.md`,
+`workorder-fq-templated-transaction.md` (FQ-R3, FQ-R4, FQ-R7, FQ-R8),
+`instructions/v3.5.0/workorder-eu-prepared-chain-reuse.md` (the kept
+chain, EU-R1), `workorder-tmpl-aa-001-delivery-as-one-call.md` (closed
+narrow 2026-12-09; its §6 leaves the compiled body to GB-S4),
+`workorder-txn-ab-001-call-claims-its-keyed-rows-at-its-head.md` (a `CALL`'s rows claimed at its head, written,
+not opened).
+
+---
+
+## 0. What TMPL-AB-001 is
+
+The operator's words of 2026-12-09, given in Korean in a claude.ai session
+and rendered here. CLA had explained the templated transaction as the tree
+stands and listed, under "not built", two sentences of `template.md` §7.
+
+- **W1** `[operator]`, quoting those two sentences: *"Are GB-S4 and the
+  following not reflected because the work has not yet been started? -
+  There is no compiled body (KG-483, KG-490): a body's point read pays a
+  compile cost that a statement prepared by name does not. - `RETURNING ...
+  INTO` reads the row again by key after the write: it descends to the
+  same key once more."* CLA answered that both are unbuilt and belong to
+  GB-S4 and GB-S5.
+- **W2** `[operator]`: *"Write a milestone that covers this, then push to
+  dev."*
+
+- **W3** `[operator]`, while the order was being written, quoting five
+  rows of CLA's table of what GB-S0 measured and had not been built:
+  *"Include the following as well: the call's head (`ParseTemplateCall`,
+  two binds), 7.6 to 9.4 %, unassigned; the `RETURNING` list (the
+  statement's front end repeated and the re-descent), 4.3 to 9.0 %, GB-S4;
+  the keyed update's compile, 1.7 to 4.8 %, GB-S4; `INSERT ... VALUES`'
+  compile, 1.0 to 4.0 %, GB-S4; the re-descent of the update of the same
+  key after a `FOR UPDATE` read, 2.0 % (0.42 us), GB-S5."* §0.1 is that
+  list; the call's head, which no stage of GB owned, is in this order by
+  this word (Q4).
+
+`[design]` Restated: **a call runs each body statement from a form the
+instance keeps, compiled once and patched with the call's values, and a
+carrying write hands its values on from the row the write already holds.**
+The order has two gaps to close and one question to answer first.
+
+- **G1 - no compiled body.** `[source-read]` `template.md` §6 and §7 at
+  `2582d73b4`: the instance keeps each template's definition and each
+  statement's parse and nothing compiled; a call compiles every statement,
+  a point read's included, and a write's stored clause is resolved at each
+  execution. `known-gaps.md` KG-483 and KG-490 state the same.
+- **G2 - a carrying write reads its row twice.** `[source-read]`
+  `template.md` §7 at `2582d73b4`: "A write's `RETURNING ... INTO` reads
+  its row back by key after the write (`WithReturning`), as a client's
+  `RETURNING` does: the statement is parsed, bound and described again and
+  the row descended to once more." `src/server/command_dispatcher.cpp:15678-15717`
+  at `2582d73b4`: `WithReturning` takes the statement's parse again
+  (`ParseKeepingShape`), resolves the relation by name, takes its table
+  access and types the `RETURNING` items, after the write has ended.
+- **The question first - who the consumer is.** GB-R12 builds nothing no
+  body of GB §3.1 uses, and GB-S0 found the join, the index read, the
+  index update and the keyed delete in none of its three bodies. Since
+  then the perf archive's templates - NewOrder and Payment in mode
+  `templates mixed`, the mode the ceiling target is read in (`CLAUDE.md`,
+  Working Rules), and TMPL-AA-001's whole Delivery - have become bodies
+  the engine is judged by. Which statement kinds they hold was not read
+  here. Q2 is whether they are consumers beside GB's three; S0 reads them.
+
+### 0.1 The five parts in scope `[operator]` (W3)
+
+Each figure is `[measured]` GB-S0's (§1.1), a share of D with its timers
+inside. A part is built by R4's line on S0's reading at the opening
+commit, not on these.
+
+| | part | GB-S0's share of D | GB's owner | here |
+|---|---|---|---|---|
+| P1 | the call's head (`ParseTemplateCall`, two binds) | 7.6 % to 9.4 % a call | none | H9, S1 |
+| P2 | a write's `RETURNING` list: the statement's front end repeated and the row descended to again | 4.3 % to 9.0 % a statement | GB-S4 (and GB-S5 for the descent, GB §5.4 item 3) | G2, H2, S2 |
+| P3 | a keyed update's compile | 1.7 % to 4.8 % a statement | GB-S4 | G1, H1, S2 |
+| P4 | `INSERT ... VALUES`' compile | 1.0 % to 4.0 % a statement | GB-S4 | G1, H3, S3 |
+| P5 | the re-descent of an `UPDATE` of the same key after a `FOR UPDATE` read | 2.0 % (0.42 us) | GB-S5 | H5, S5 |
+
+Beside them, from G1 and not in W3's list: the `FOR UPDATE` read's
+compile (1.4 %, H4) and the kinds GB-R12 set aside (H8, by Q2).
+
+## 1. What a call pays today
+
+### 1.1 Measured `[measured]`
+
+`bench/v3.5.3/results-gb-s0-premise-v3.5.3-256-g4cefe2534.md`, as GB §5.1
+reads it: `cores = 1`, `relaxed`, one client, the commit plus a spike's
+counters never committed to the engine; shares of D (the dispatcher's span
+over the transaction's statements), timers inside, so upper bounds. **Taken
+before GB-S1 to GB-S3 and TMPL-AA-001 landed**: registration's compile, a
+stored clause resolved at each execution (GB §5.5 item 8) and a compared
+value's parse (`ParseBoundValue`, TMPL-AA-001) are not in these figures.
+
+| part | share of D | whose gap |
+|---|---|---|
+| the call's head (`ParseTemplateCall`, two binds) | 7.6 % to 9.4 % a call | P1 (W3) |
+| a keyed update's `RETURNING` list - the front end repeated and the row read back by a descent (0.9 to 1.4 us) | 4.3 % to 9.0 % a statement | G2 |
+| a keyed update's compile (`CompileWhere`, `CompileAssignments`) | 1.7 % to 4.8 % a statement | G1 |
+| `INSERT ... VALUES`' compile-like part (column list, the `VALUES` expressions' typing and fold) | 1.0 % to 4.0 % a statement | G1 |
+| the `FOR UPDATE` read's compile | 1.4 %, one body | G1 |
+| a kept parse's materialise | 0.7 % to 3.0 % a statement | - |
+| the `UPDATE` after a `FOR UPDATE` read of the same key: 0.37 us of descent, 0.05 us of claim | 2.0 % of D (the transfer) | G2's neighbour, GB §3.5 |
+| a join on a key, an index read, an index update, a keyed delete, a point read that does not lock | in none of GB's three bodies; not measured | G1, by Q2 |
+
+`bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md`, as KG-490
+reads it, on FQ's body: the compile is 12.6 % to 21.9 % of a call's server
+CPU for a point read, an index read and a join on a key, 7.7 % for a keyed
+update, 4.4 % and 4.1 % for an index update and a keyed delete.
+
+Four descents of one key stand in the transfer's first two statements: the
+`FOR UPDATE` read's claim and its row's read-back, the `UPDATE`'s own, and
+its `RETURNING`'s (GB §5.1).
+
+### 1.2 Read in source
+
+`[source-read]` at `2582d73b4`:
+
+- **The table's key is the instance's schema word.** `include/kds/exec/template_table.hpp:87-88`,
+  `:136-142`: an entry carries the word as it stood before its row was
+  read and `Find` drops one kept under another word. Any DDL on the
+  instance therefore empties the table, kept parses with it (KG-483).
+- **A call fills each statement's kept parse and compiles it.**
+  `src/server/command_dispatcher.cpp:4607` (`BindKeptStatement`), `:4971`
+  (its use where a call's run is made); `template.md` §6, "Not kept: the
+  relations a statement borrows and its compiled form."
+- **No chain is kept for a body's `SELECT`.** `template.md` §6: the kept
+  parse is every core's and the kept chain's slot on a parse is one
+  session's (`include/kds/exec/kept_chain.hpp`), so a call's point read
+  compiles where the same statement prepared by name on one session would
+  not.
+- **Bounds**: 64 statements, 16 parameters, 32 carried names a body
+  (`include/kds/exec/template_catalog.hpp:86`, `:87`, `:91`); 1,024
+  definitions for the instance (`template.md` §6).
+
+`[source-read]` by GB-S0's census at `4cefe2534` (`gb-s0-hole-census.md`,
+GB §5.1), **to be re-read by S0**:
+
+- A literal's value can decide the compiled form's shape: a negative key
+  gives no lookup, an inverted range no range step, an encoder's refusal
+  declines an index, an administrator's plan variant is chosen from the
+  arguments.
+- Coercion is in place by column type: an integer, bool, char or varchar
+  literal stays as written; a date, timestamp, decimal or decimal128
+  literal is rewritten at the compile.
+- **Keyed update: a patch of the compiled step and assignments alone is
+  `[quiet-wrong]`.** The statement's AST is read again after the compile -
+  the tuple key window fold, the declared write borrow on the `WHERE`, a
+  bare `SET` literal - so a kept form re-derives those from the filled
+  parse or holds them.
+- `RETURNING` is outside the compile and runs after the write. A `FOR
+  UPDATE` read compiles no chain: it runs `CompileWhere`, the select list
+  and the write's row walk.
+- An `INSERT` has no compiled structure. Keepable: the table access, the
+  column list's position map, the `VALUES` expressions' typed trees, the
+  arbiter. Per call: the fold, an embedded id or a hashed home, the
+  foreign-key, unique and assertion checks, the row's encode.
+- **GB-R9's key as GB wrote it is not enough** `[quiet-wrong]`: a kept
+  chain is served only under the schema word, the core's catalog version,
+  the namespace, `join_order` and both budgets, with no view in the
+  instance and no administrator's plan enabled; a DDL on another core
+  moves the schema word and not this core's catalog version; whether a
+  per-relation version exists that could stand for the instance word was
+  undetermined.
+
+## 2. The hypotheses `[design]`
+
+The line of R4 is GB-R5 as re-marked 2026-12-04: 1 % or more of the
+throughput of the call a form serves, or a fall in its p50 or p99 outside
+the base arm's spread, at a cell whose cores are saturated, no type's p50
+or p99 rising. Server CPU is reported beside each and builds nothing.
+
+| | hypothesis | reading | refuted by |
+|---|---|---|---|
+| H1 | A keyed update run from a kept form - its step, its assignments, its key window and borrow held or re-derived from the filled parse - meets the line on the consumer bodies | S0's counter net of the form's copy and patch; S2's A/B | a counter under the line, or an A/B that reads slower |
+| H2 | `[quiet-wrong]` A carrying write hands its values on from the row version the write holds, with no second parse, no second resolve and no second descent, and **every carried value and every refusal's byte is what `WithReturning` answers today** | one series of calls run both ways and compared reply for reply (the form of `TemplateTest.AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`); the two-core rig of `tests/template_carriage_rig_test.cpp` unchanged; S0's figure for the part against GB-S0's 0.9 to 1.4 us | one differing value, count or byte; a writer of the row that ends before the call decides |
+| H3 | `INSERT ... VALUES` run from a kept form (table access, position map, typed `VALUES` trees) meets the line | as H1; S3 | as H1 |
+| H4 | The `FOR UPDATE` read run from a kept form (the update's step and a select list) meets the line | as H1; S4 | as H1 |
+| H5 | `[quiet-wrong]` Where a `FOR UPDATE` read and a later write pin the same relation and key hole, the write starts from the leaf the read stood on - re-validated by its page epoch and the key's slot under the leaf's hold, a fresh descent on any doubt - and meets the line net of that re-validation | S0's counter (GB-S0: 0.42 us, 2.0 % of D on the transfer, before the re-validation); S5's A/B; a rig cell that divides the leaf between the read and the write | a counter under the line net; a write placed on a leaf the key no longer lives on |
+| H6 | `[quiet-wrong]` A key of the template's own - R1's list - serves no form after any change to what its compile read, **and** a DDL on a relation the template is not bound to drops nothing of it | a cell per member of the key, each failing with the member taken out; a cell that runs an unrelated DDL between two calls and reads `sys.templates` | a form served after a change to a bound relation, a `REPLAN` or a `DROP` and re-`CREATE`; or a form dropped by an unrelated DDL |
+| H7 | A statement outside any template pays nothing (FQ-R7, GB-R11) | the close's A/B on a point read, a keyed update and a single-row insert with no template registered | any of the three slower outside the arm's spread |
+| H8 | The kinds GB-R12 set aside (a point read that does not lock, an index read, a join on a key, an index update, a keyed delete) are held by a consumer body under Q2 and meet the line there | S0's census of the archive's templates by kind; S0's counter | a kind no consumer holds (then it stays a named gap), or a counter under the line |
+| H9 | The call's head - the `CALL` statement's parse and its two binds - is cut by what a kept definition can hold of it (the parameters' classes, the argument positions, a kept parse of the `CALL` itself where the client prepared it by name), every refusal of `template.md` §4's five kept at its byte, and meets the line | S0's net figure at the opening commit and its list of what the head does; S1's A/B | a counter under the line; a refusal of a call's argument whose code, words or byte moved |
+
+## 3. Rules
+
+- **R1. `[quiet-wrong]`: a stale form is never run** (FQ-R4, GB-R9
+  carried and re-stated from §1.2's last item). A kept form is served only
+  where everything its compile read is unchanged: the template's row
+  revision (`template.md` §4b), each bound relation's and view's oid and
+  column-set generation, the namespace, the plan clause it compiled under,
+  `join_order` and the budgets a chain reads, and the absence of an
+  enabled administrator's plan the stored clause does not outrank (GB-Q8)
+  and of a view over the statement's relations where the kept chain's rule
+  asks it. **S0 fixes the list by reading every input of each compile**,
+  and S1 builds the key with a test per member that fails with the member
+  taken out, before any form is kept. Where no per-relation version can
+  stand for the instance's schema word, the word stays in the key and H6's
+  second half is reported refuted, not worked around.
+- **R2. `[quiet-wrong]`: a hole is patched only where the compile left it
+  as written** (EU-R1, GB-R10 carried). Per kind, a test that fails with
+  the rule taken out, landed before the kind. A value whose literal the
+  compile transformed (a coerced date, timestamp or decimal; a key folded
+  into a bound; a foreign-key column's constant) or whose value decides the
+  form's shape (a negative key, an inverted range, an encoder's refusal)
+  sends that execution to the compile, counted, never to a patched form.
+- **R3. `[quiet-wrong]`: GB-R1 and GB-R4 stand.** A carried value is of a
+  row the call holds and is a typed value, never text. G2's change moves
+  where the value is read from - the write's own held version - and
+  nothing about which version it is.
+- **R4. The line is GB-R5's as re-marked 2026-12-04**, read as GB-Q7 (a)
+  reads it: an in-server counter before a form is built, an interleaved
+  A/B after; a built form the A/B reads slower is taken out, one it cannot
+  tell from level is kept and said so. CPU alone builds nothing.
+- **R5. Nothing is built that no consumer body holds** (GB-R12). The
+  consumers are Q2's set; a kind outside it is a named gap in
+  `known-gaps.md`, not a stage.
+- **R6. No answer changes.** No grammar, no reply, no refusal's code,
+  words or byte, no superblock version, no row of `sys.templates` but the
+  columns R8 names. A kept form is a cache: emptying it changes no result
+  (FQ-R3), and the stored source stays the authority.
+- **R7. One kind a commit**, each with its review, its R2 test and the
+  full suite (GB-S4's sentence).
+- **R8. `sys.templates` says per statement what is kept**, under one name
+  a quantity: S0 designs the column beside `kept` and `kept_parses`
+  (`template.md` §5) and a counter of the executions R2 sent to the
+  compile.
+- **R9. A kept form's memory is bounded and its bound is measured**: S0
+  reads a form's bytes a kind on the consumer bodies before any cap is
+  written; no constant is set without that figure.
+- **R10. The archive is read first and the method is the operator's**
+  (`CLAUDE.md`): S0 reads `df-perf-archive`'s reports for the cells this
+  order would measure and keeps a figure it already has; the method of
+  each measuring stage is asked when the stage opens (Q5). The budget is
+  `CLAUDE.md`'s, 25 minutes a stage and 80 the close (GB-Q11a).
+- **R11. Landing** is `docs/rules/rule-dev-branch.md`'s; overhead measured
+  once at the close.
+
+## 4. Items for the operator (TMPL-AB-001-Q), CLA's proposals
+
+| | item | options | CLA's proposal | mark |
+|---|---|---|---|---|
+| Q0 | Whether the order is opened, and how far | (a) S0 only: it reads and measures and builds nothing; (b) through the close | (a): Q1 to Q3 turn on what S0 reads | - |
+| Q1 | GB-S4 and GB-S5 against this order | (a) **they are carried out here**: GB keeps GB-S6 (the package and the agent's route), GB-S7 and its close, its stage log says where S4 and S5 went, and GB-S6 waits on nothing of this order; (b) they stay GB's and this order is withdrawn to a pointer; (c) both run, this order taking only what GB-R12 set aside | (a): W2 asks for a milestone that covers G1 and G2, GB-S0's findings and marks are carried as §1 and §3, and one owner a stage keeps two sessions out of `CommandDispatcher`'s call path | - |
+| Q2 | The consumer set of R5 | (a) GB's three bodies (`tools/gb_bodies.py`) and the perf archive's registered templates - NewOrder, Payment, the whole Delivery of `tmpl-aa-001-archive-handover.md`; (b) GB's three alone, as GB-R12 reads today | (a): the ceiling target is read in `templates mixed`, so a kind its bodies hold has a confirmed consumer; S0 lists each kind by body before S1 | - |
+| Q3 | `[quiet-wrong]` A stale leaf position in H5 (GB-Q13, unmarked there) | (a) used only under the claim the read took and only after the page epoch and the key's slot are re-checked under the leaf's hold; any doubt is a fresh descent; (b) S5 is not built whatever it measures | (a), with H5's rig cell landed before the change | - |
+| Q4 | The call's head (7.6 % to 9.4 % of D), which is no kind of GB §3.4 and neither G1 nor G2 | (a) in this order: S0 nets it at the opening commit and it is built by R4's line; (b) a named gap, its own order | (a): it is the largest single share GB-S0 read and every call pays it; S0 says what of it a kept definition can hold | **(a), the operator's own mark** (W3, 2026-12-09, `raft-marks-2026-12-09.md` §3) |
+| Q5 | The cells and the method | (a) the archive's C02 and C04 in `templates mixed` (weights 0.3 each) for the line, GB's three bodies for the counters, method named by the operator at each measuring stage's open; (b) GB's bodies alone | (a) | - |
+| Q6 | A kind that meets the line on the counter and that the A/B cannot tell from level | (a) kept and said so (GB-Q7 (a)); (b) taken out | (a) | - |
+
+## 5. Stages
+
+Seven stages: a large milestone. Tag groups, fixed here: **S1 and S2**,
+then **S3 and S4**; S5 and the close (S6) are tagged by the close.
+
+| stage | what | gate |
+|---|---|---|
+| **S0** | The census and the premise, no engine code. GB-S0's census re-read at the opening commit, every compile input of each kind listed (R1). The consumer bodies by statement kind (Q2), the archive read first (R10). In the server, a spike's counters never committed: each kind's compile, `WithReturning`'s parse, resolve, typing and descent, the call's head, the second descent of H5, a form's bytes (R9). The designs: the key, each kind's kept form and what it re-derives, G2's hand-on, R8's column. Closes with Q1 to Q3's, Q5's and Q6's marks | documents and a results file; review; Q1 to Q3 marked before S1 |
+| **S1** | The key (R1) and the table re-keyed by it, nothing compiled kept yet: a definition and its parses survive an unrelated DDL (H6). Then, its own commit, the call's head (P1, H9) by R4's line | review; full suite; a cell per key member; a cell per refusal of `template.md` §4's five, its byte unchanged |
+| **S2** | The keyed update kept, and G2: a carrying write's values handed on from the row it holds (H1, H2). The front end's repeat and the read-back descent both leave the carrying path; a client's `RETURNING` is unchanged | review; full suite; R2's test; H2's both-ways series; the carriage rig |
+| **S3** | `INSERT ... VALUES` kept (H3), its `RETURNING ... INTO` as S2's | review; full suite; R2's test |
+| **S4** | The `FOR UPDATE` read kept (H4), and each kind of H8 that S0 found a consumer for and over the line, one a commit | review; full suite; R2's test a kind |
+| **S5** | One key read, then written (H5), on S0's figure and Q3's mark; not built where the counter is under the line net of the re-validation | review; full suite; H5's rig cell |
+| **S6** | The close: the overhead A/B and H7's; each kept form's A/B by R4; `template.md` §6 and §7, `sys-views.md` §4, the manual, KG-483, KG-490, KG-491, KG-497 re-stated; the kinds not built named in `known-gaps.md` | the close's suite |
+
+## 6. What TMPL-AB-001 does not do
+
+- It adds no statement kind, no carriage source, no guard shape and no
+  control flow to a body, and raises no bound of `template_catalog.hpp`.
+- It keeps no compiled form for a statement outside a template (CX-S6),
+  and changes nothing of a named statement's kept parse or kept chain but
+  what R1's key shares with them.
+- It does not derive a stored plan again when statistics, indexes or
+  `join_order` change (`template.md` §7): `ALTER TEMPLATE ... REPLAN`
+  stays the only mover, and a `REPLAN` drops the forms compiled under the
+  clause it replaced (R1).
+- It builds nothing of GB-S6 (the package, the agent's route) or GB-S7
+  (the `sim/` cell, the racing `REPLAN` and `DROP`, the per-statement
+  fault net of KG-489), and nothing of TXN-AB-001 (a `CALL`'s rows claimed
+  at its head).
+- It does not remove a client's `RETURNING` read-back, a `FOR UPDATE`
+  read's own two descents outside H5's pair, or a heap `INSERT`'s
+  placement descent (4.7 % to 16.7 % of D, not a compile).
+- It moves no hard invariant and no superblock version.
+
+## 7. `[quiet-wrong]` risks
+
+- A stale form served after a DDL, a `REPLAN`, a `DROP` and re-`CREATE`,
+  or a setting the compile read (R1, H6).
+- A patched hole the compile had transformed, or a value that changes the
+  form's shape (R2).
+- A carried value read from a version other than the one the write holds,
+  or typed otherwise than `WithReturning` types it (R3, H2).
+- A write placed from a stale leaf (Q3, H5).
+- A refusal's byte that is no longer the stored source's (R6, FQ-R8).
+
+## 8. What must be met first
+
+- The operator opens the order (Q0) and marks Q1 before S1: under Q1 (b)
+  no stage after S0 is this order's.
+- Q2 and Q3 are marked at S0's close, Q3 before S5; Q4 is marked (W3).
+- The perf archive is readable to the session that runs S0 (R10); where it
+  is not, S0 says so and Q2 falls to (b) for that run.
+- TXN-AB-001, if it opens first, changes a call's head (the claims taken
+  there); Q4's reading is then taken after it. A merge with either is in
+  `src/server/command_dispatcher.cpp`'s call path.
+
+## 9. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-09, not opened
+
+Written from `template.md`, `known-gaps.md` and the source at `2582d73b4`
+and from GB's own sections as cited. Not built, the suite not executed,
+nothing measured, no review. The perf archive was not read (no
+credentials in the writing session). New letters `AB` in category `TMPL`.
+Q4 (a) is the operator's own mark, given while the order was written (W3).

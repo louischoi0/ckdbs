@@ -25,3 +25,13 @@ marks of the same day.
 | **Does not settle** | the archive's commit and H3/H4's reading; a push to `main`, a tag or a version |
 | **Recorded at** | this file; the order's stage log |
 
+
+## 3. TMPL-AB-001 written and pushed to `dev`
+
+| | |
+|---|---|
+| **Words** | In a claude.ai session, at 11:13 (KST) on 2026-12-09, given in Korean and rendered here. CLA had explained the templated transaction as the tree stands. The operator quoted two sentences of that reply's "not built" list (`template.md` §7) and asked: *"Are GB-S4 and the following not reflected because the work has not yet been started? - There is no compiled body (KG-483, KG-490): a body's point read pays a compile cost that a statement prepared by name does not. - `RETURNING ... INTO` reads the row again by key after the write: it descends to the same key once more."* CLA answered that both are unbuilt, the first GB-S4's and the second split between GB-S4 and GB-S5 (GB §5.4 item 3). The operator then: *"Write a milestone that covers this, then push to dev."* At 11:16 (KST), while the order was being written: *"Include the following as well"*, followed by five rows of CLA's table of what GB-S0 measured and nobody has built - the call's head (`ParseTemplateCall`, two binds), 7.6 to 9.4 %, unassigned; the `RETURNING` list (the front end repeated and the re-descent), 4.3 to 9.0 %, GB-S4; the keyed update's compile, 1.7 to 4.8 %, GB-S4; `INSERT ... VALUES`' compile, 1.0 to 4.0 %, GB-S4; the re-descent of the update of the same key after a `FOR UPDATE` read, 2.0 % (0.42 us), GB-S5 |
+| **Mark** | `[operator]` **A milestone covering the two gaps is written and pushed to `dev`.** The order is `TMPL-AB-001` (`workorder-tmpl-ab-001-a-body-kept-compiled.md`): the id, its hypotheses, rules and stages are CLA's, and every item is unmarked but one: **Q4 (a) - the call's head is in the order - is the operator's own mark**, by the second word; the five rows are the order's §0.1 |
+| **Does not settle** | whether the order is opened (Q0); **whether GB-S4 and GB-S5 are carried out under it or stay GB's (Q1)** - GB's stages are unchanged and its header carries one sentence pointing to the order; the consumer set (Q2); GB-Q13, carried as Q3; a push to `main`, a tag or a version |
+| **Not done** | nothing built, run or measured; the suite not executed; no review; the perf archive not read (the session's clone of `louischoi0/df-perf-archive` was refused for want of credentials) |
+| **Recorded at** | this file; the order; GB's header; `index.md`; `milestones.md` |

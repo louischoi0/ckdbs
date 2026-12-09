@@ -5,7 +5,7 @@ says what has landed). Written 2026-12-01 (`raft-marks-2026-12-01.md` §14),
 on the operator's words (§0). Written by CLA in a claude.ai session on
 `gb-template-read-modify-write`, a branch of the session's clone and no
 worktree, from `fe78d21ff` (`v3.5.3-236-gfe78d21ff`, `origin/dev`),
-documents only. **Nothing was built, run or measured.** **§4's marks are in its last column**: an item with `-` there is unmarked and carries CLA's proposal. GB follows FQ
+documents only. **Nothing was built, run or measured.** **TMPL-AB-001** (`workorder-tmpl-ab-001-a-body-kept-compiled.md`, written 2026-12-09, not opened) covers what GB-S4 and GB-S5 would build; whether those two stages are carried out there is its Q1, unmarked, and until then no stage of GB is changed. **§4's marks are in its last column**: an item with `-` there is unmarked and carries CLA's proposal. GB follows FQ
 (`workorder-fq-templated-transaction.md`, closed narrow 2026-12-01), takes
 up what FQ's close named and left (KG-483, KG-484, KG-485, KG-488, KG-489,
 the compiled forms, `CHECK`), takes FP-S5 (packages,
