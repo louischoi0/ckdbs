@@ -278,9 +278,11 @@ because what it will do is not known there.
   or none since the last sync - nothing is waited for and nothing is
   asked of the log; at `relaxed` nothing is waited for. A log that stops
   during the wait answers its own refusal in place of the duplicate.
-  **Not covered**: any other refusal or count that rests on a published
-  commit (`FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's refusal,
-  `0` rows from an `UPDATE` or `DELETE`).
+  **Not covered**: a KWP load chunk's `AlreadyExists`, which enters past
+  the statement's stage (`CommandDispatcher::ExecuteInsert`) and is
+  answered at once; and any other refusal or count that rests on a
+  published commit (`FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's
+  refusal, `0` rows from an `UPDATE` or `DELETE`).
 - **The tests**: `tests/no_write_commit_test.cpp` (no commit record, sync
   or registered commit; a write and a `FOR UPDATE` keep theirs; the wait
   per rung and per kind; a crash after a no-write `COMMIT` of the log as

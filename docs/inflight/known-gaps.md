@@ -2028,18 +2028,24 @@ re-read sixteen**; the others are as true as the commit each names.
   holder's sync mounts with no token row. So a client that reads "the
   first attempt committed" off the refusal can be told a commit that a
   power cut then takes back. At `strict` above one core the refusal waits
-  for the holder's sync. **E2 written, not built and not run** (over
-  `0d181e12e`; EL-Q7 (a) and FV-Q2 adopted under the auto gate, **not the
-  operator's mark**): an `AlreadyExists` refusal, and a statement whose
+  for the holder's sync. **E2 built** (goal run G1796830201026, `25a50e4cc`;
+  EL-Q7 (a) and FV-Q2 adopted under the auto gate, **not the operator's
+  mark**): an `AlreadyExists` refusal, and a statement whose
   `ON CONFLICT DO NOTHING` skipped a row, is answered only once the log is
   durable up to the commit ceiling read at the statement's end
   (`CommandDispatcher::AwaitObservedCommitDurable`, `txn.md` §1), at a
   session rung of `group` or `strict`. The cell is EL-S0's, turned:
   `TokenRecipeRigTest.AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync`
   and `CommitOutcomeRigTest.AResendParkedOnAnOriginalWhoseSyncFailsIsNotToldItCommitted`.
-  The code was written by reading, with no build tree: **the suite has not
-  been run on it and the entry stays open until it reads green**; its
-  overhead on a duplicate-heavy cell is not measured. What E2 leaves:
+  Both are red with the wait's call removed (the refusal is answered under
+  the held sync) and green with it; the suite at `25a50e4cc` read 6,199
+  passed, 2 skipped, 0 failed. Its overhead on a duplicate-heavy cell is
+  not measured (the scenario A/B of `docs/goal-runs/G1796830201026.md`
+  meets no duplicate). **The entry stays open for what E2 leaves**:
+  (0) a KWP load chunk refused `AlreadyExists` is answered at once: it
+  enters through `CommandDispatcher::ExecuteInsert`, past `StageStatement`
+  where the wait sits (`src/server/kwp_load_server.cpp`), and a loader
+  switches on that code;
   (1) a session at `relaxed` waits for nothing, as EQ's `COMMIT` does;
   (2) every other answer that rests on a published commit is still sent
   at once - `FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's
