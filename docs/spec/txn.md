@@ -677,11 +677,17 @@ can is the foreign key reverse check's (`foreign-keys.md` §4), which
 registers nothing and reads a moved row's head after its leaf visit - the
 other views minted by `MintCheckView` were not traced into a walk made
 after a leaf's release: the row's writer can end
-and a growth recycle the head's page in between, and the comparison refuses
-that read where it used to answer another row's image as the row's earlier
-version. A record names no relation, so a record of another relation's row
-with the same Keystone id is not told apart, and the refusal names
-corruption on a sound volume; both are in `known-gaps.md` (Foreign keys).
+and a growth recycle the head's page in between. A record names no
+relation, so the comparison does not tell a record of another relation's
+row with the same Keystone id apart, and its refusal names corruption on a
+sound volume. **That walk is therefore read as a seqlock reads**
+(KG-051, `foreign-keys.md` §4): the undo recycle epoch
+(`UndoLog::RecycleEpoch`, raised before a reused page's bytes change) is
+loaded before the row's writer is judged undecided and after the walk, and
+the view is asked about the writer again; a moved epoch or a writer now
+seen discards whatever the walk answered, the comparison's `Corruption`
+included, and the check runs again. What that leaves is in
+`known-gaps.md` (Foreign keys).
 `kMaxUndoChainLength` survives
 only as how far a named key's undecided-insert test asks down a chain of
 in-flight versions before answering "not an insert".
@@ -862,8 +868,10 @@ adopted from another transaction; every view is minted.
 instance's oldest live snapshot**, not this core's. A version superseded by
 a transaction below the floor, or committed at or below every live and
 future snapshot, is invisible to every view, so a purge may retire it. Views
-exempt by proof: latest-state check views (`MintCheckView`: they never read
-a superseded version, and they touch no slot) and views that never outlive
+exempt by proof: latest-state check views (`MintCheckView`: they touch no
+slot and read no superseded version, but for the foreign key reverse
+check's moved row, whose walk is bracketed by the undo recycle epoch and a
+second ask about the row's writer, §3.7) and views that never outlive
 one synchronous span on the core's single thread — an exemption to re-check
 whenever the executor gains a suspension point. **The horizon is
 instance-wide since AN-S2**: a reader on core 3 holding a snapshot from

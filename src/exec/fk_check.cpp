@@ -13,6 +13,7 @@
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/visit.hpp"
+#include "kds/txn/undo_log.hpp"
 #include "kds/txn/visibility.hpp"
 
 namespace kds::exec {
@@ -30,6 +31,13 @@ FkVerdict VerdictOf(txn::CheckVerdict verdict) noexcept {
     }
     return FkVerdict::kViolation;
 }
+
+// How many times the reverse check collects and walks before it answers
+// `TxnConflict`, when each round's undo read was overtaken (the walk's note
+// in `CheckNoChildReferences`). Each lost round needs an undo page reuse, or
+// a writer passed by the floor, inside its span, so a small bound is a
+// guard, not a budget.
+constexpr int kMovedRowRounds = 4;
 
 // The value a Cabin on the child's fk column is keyed by, for this parent.
 // A tuple key is an integer by invariant 11, so this never has to consider the
@@ -344,42 +352,86 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
         return storage::VisitControl::kStop;
     };
 
-    const Status walked =
-        btree::BtreeVisit(store, child.desc_page_id, storage::PageAccess::kRead, visitor);
-    if (!inner.ok()) return inner;
-    if (!walked.ok()) return walked;
+    // **A moved row's undo is read after the visit, under a view that holds
+    // back no floor - so the read is a seqlock's** (KG-051,
+    // `foreign-keys.md` §4). Between the visit's read of a row's `undo_ptr`
+    // and the walk the row's writer can end, the floor pass it and a growth
+    // of its log reuse the page the head record lies on; a record of another
+    // relation's row with the same Keystone id there passes the walk's
+    // identity check. The undo recycle epoch (`txn/undo_log.hpp`) is loaded
+    // before the visit - before any row's writer is judged undecided, which
+    // is what orders the load before a reuse of that writer's pages - and
+    // again after each row's walk. A pair that differs says a page was
+    // reused somewhere in the span: nothing that walk read or concluded is
+    // trusted, a `Corruption` included, and the whole collection runs again.
+    // By then a writer that ended is read as decided, off the page.
+    //
+    // Bounded: a round is lost only to a reuse, or to a writer the floor
+    // passed, inside its span, and the last one answers a retryable
+    // `TxnConflict` - a refusal, never an answer read from a record that
+    // may be another row's. **A round's span is the child's whole visit and
+    // the epoch is the process's**, so a reuse of any page loses the round
+    // (`known-gaps.md` KG-051).
+    for (int round = 0; round < kMovedRowRounds; ++round) {
+        verdict = FkVerdict::kPass;
+        inner = Status::OK();
+        moved.clear();
+        outcome.busy_trx = 0;
+        outcome.busy_tuple_key = 0;
+        const std::uint64_t epoch = txn::UndoLog::RecycleEpoch();
 
-    // The moved rows, only when the walk found nothing: a match already
-    // answers, and a moved row can only turn "no children" into busy.
-    for (Moved& row : moved) {
-        if (verdict != FkVerdict::kPass) break;
-        auto tuple_key = KeystoneIdOfPayload(row.payload);
-        if (!tuple_key.ok()) return tuple_key.status();
-        bool references = true;  // with no log to read, the row may reference it
-        if (options.undo != nullptr) {
-            // The head was read under the visit and is read back here, after
-            // it, under a view that holds back no purge: a page recycled in
-            // between answers `Corruption` by the walk's identity check, not
-            // another row's image (EX-S1; `known-gaps.md`, Foreign keys).
-            auto seen = txn::ResolveThroughUndo(check_view, *options.undo, row.trx_id, row.deleted,
-                                                row.undo_ptr, tuple_key.value(), row.payload);
-            if (!seen.ok()) return seen.status();
-            references = false;
-            if (seen.value() == txn::Visibility::kVisible) {
-                auto value = ForeignKeyValue(child, child_column_no, row.payload, scratch);
-                if (!value.ok()) return value.status();
-                references = value.value().has_value() && *value.value() == parent_tuple_key;
+        const Status walked =
+            btree::BtreeVisit(store, child.desc_page_id, storage::PageAccess::kRead, visitor);
+        if (!inner.ok()) return inner;
+        if (!walked.ok()) return walked;
+
+        // The moved rows, only when the walk found nothing: a match already
+        // answers, and a moved row can only turn "no children" into busy.
+        bool overtaken = false;
+        for (Moved& row : moved) {
+            if (verdict != FkVerdict::kPass) break;
+            auto tuple_key = KeystoneIdOfPayload(row.payload);
+            if (!tuple_key.ok()) return tuple_key.status();
+            bool references = true;  // with no log to read, the row may reference it
+            if (options.undo != nullptr) {
+                auto seen = txn::ResolveThroughUndo(check_view, *options.undo, row.trx_id,
+                                                    row.deleted, row.undo_ptr, tuple_key.value(),
+                                                    row.payload);
+                // Before the walk's answer is read, its failure included.
+                //
+                // **And the row's writer is still one the view cannot see.**
+                // A view's answer for a writer moves one way only, so an
+                // unseen writer now was unseen at every step. A writer the
+                // floor has passed is answered visible whether it committed
+                // or rolled back, and one that wrote the row twice and
+                // rolled back would have its own first version read as the
+                // row's state.
+                if (txn::UndoLog::RecycleEpoch() != epoch || check_view.Visible(row.trx_id)) {
+                    overtaken = true;
+                    break;
+                }
+                if (!seen.ok()) return seen.status();
+                references = false;
+                if (seen.value() == txn::Visibility::kVisible) {
+                    auto value = ForeignKeyValue(child, child_column_no, row.payload, scratch);
+                    if (!value.ok()) return value.status();
+                    references = value.value().has_value() && *value.value() == parent_tuple_key;
+                }
+            }
+            if (references) {
+                verdict = FkVerdict::kBusy;
+                outcome.busy_trx = row.trx_id;
+                outcome.busy_tuple_key = tuple_key.value();
             }
         }
-        if (references) {
-            verdict = FkVerdict::kBusy;
-            outcome.busy_trx = row.trx_id;
-            outcome.busy_tuple_key = tuple_key.value();
+        if (!overtaken) {
+            outcome.verdict = verdict;
+            return outcome;
         }
     }
-
-    outcome.verdict = verdict;
-    return outcome;
+    return Status::TxnConflict("the foreign key check of id=" + std::to_string(parent_tuple_key) +
+                               " read undo that was being reclaimed, " +
+                               std::to_string(kMovedRowRounds) + " times; retry");
 }
 
 }  // namespace kds::exec

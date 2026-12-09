@@ -169,9 +169,12 @@ inline Visibility Classify(const ReadView& view, VisibilityMemo& memo,
 // it can follow a link to is recycled (`undo_log.hpp`'s purge note). The
 // foreign key reverse check's view registers nothing and walks after its
 // leaf visit, so the head it carries can name a page a growth has recycled
-// since (`exec/fk_check.cpp`); the comparison is what refuses that read. A
-// record carries no relation, so a record of another relation's row with
-// the same Keystone id is not told apart here (`known-gaps.md`).
+// since (`exec/fk_check.cpp`); the comparison refuses that read when the
+// record is another key's. A record carries no relation, so a record of
+// another relation's row with the same Keystone id is not told apart here:
+// that caller brackets the walk with the undo recycle epoch
+// (`UndoLog::RecycleEpoch`) and trusts no answer of it, this `Corruption`
+// included, when a page was reused in between (KG-051).
 StatusOr<Visibility> ResolveThroughUndo(const ReadView& view, UndoLog& undo,
                                          std::uint64_t trx_id, bool deleted,
                                          std::uint64_t undo_ptr, std::uint64_t tuple_key,

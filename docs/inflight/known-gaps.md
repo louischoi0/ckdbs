@@ -1537,36 +1537,56 @@ re-read sixteen**; the others are as true as the commit each names.
   file is not in the working tree. Source structure re-read at `7dd9b789`.
 
 - **KG-051. A moved row's undo head is read after the leaf visit, under a view
-  that holds back no floor** `[quiet-wrong]` in what is left. **Shown and
-  narrowed by EX-S1** (`wf-ex`, over `4aabb0d39`). The reverse check
-  collects a row an undecided writer moved (`src/exec/fk_check.cpp:323`),
-  then walks its undo only after `BtreeVisit` returns (`:360`), under
-  `MintCheckView`. The writer can end in that span, the floor pass it, and
-  a growth of its log recycle the page that holds the head record. **Run,
-  on one thread**: with the writer rolled back and another row's record at
-  the head's address, the parent `DELETE` answered `DELETED 1` and left the
-  child referencing no parent
-  (`FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`,
-  red at `4aabb0d39`). `ResolveThroughUndo` now compares each record's
-  `tuple_key` with the row's (`txn.md` §3.7), so that read is refused and
-  the parent stays. **What is left**:
-  - **A record of another relation's row with the same Keystone id passes
-    the comparison** `[quiet-wrong]`: an undo record names no relation
-    (`txn.md` §3.3), and adding one moves a persisted format. Its
-    `target_page_id` and `target_slot` would tell a heap's rows apart and
-    not a btree's. No cell reaches it.
-  - **The refusal names corruption on a sound volume**: the `DELETE` is
-    answered `ERR undo chain of the row with tuple key ... reached a record
-    of tuple key ...` where its retry would answer correctly. Answering busy
-    and re-checking at the writer's decide, which it has already reached,
-    would be the correct answer with no refusal; not built.
-  - **Two cores have not driven it**: the rig puts the interleaving in
+  that holds back no floor.** Verified at `da3df5af8` and the cure's commit. The wrong answers shown are closed on one
+  thread, with no persisted format moved; what is left is below. The reverse
+  check collects a row an undecided writer moved (`src/exec/fk_check.cpp`),
+  then walks its undo only after `BtreeVisit` returns, under
+  `MintCheckView`. The writer can end in that span and the floor pass it.
+  Three shapes were run on one thread, each answering `DELETED 1` and
+  leaving a child referencing no parent before its cure
+  (`tests/fk_parent_hold_test.cpp`):
+  - a growth reuses the head's page and **another row's record** sits at
+    the head's address (red at `4aabb0d39`, EX-S1);
+  - the same with **another relation's row of the same Keystone id**, which
+    `ResolveThroughUndo`'s tuple key comparison passes (red at `da3df5af8`);
+  - no page reused: the mover wrote the row twice and rolled back, the
+    floor passed its id, and the view answered **the mover's own first
+    version** visible (red at `da3df5af8`).
+
+  **The cure** (`foreign-keys.md` §4): the walk's reads are a seqlock's. The
+  check loads the undo recycle epoch (`txn/undo_log.hpp`, raised before a
+  reused page's bytes change) before its visit and after each row's walk,
+  and asks its view about the row's writer again after the walk. A moved
+  epoch or a writer the view now sees discards what the walk read - a
+  `Corruption` included - and the collection runs again; after 4 rounds the
+  check answers `TxnConflict`. The other-row case is therefore answered by
+  the re-check (`FK_VIOLATION` in its cell) where it was refused as
+  corruption. **What is left**:
+  - **Two cores have not driven it**: the rig puts each interleaving in
     place through the walk's own fetch of the undo page
-    (`testing_race::ActOnFetchStore`), on one manager and one log.
-  - A lease on the check view would not close it: the undo purge is bounded
-    by the floor alone (`include/kds/txn/undo_log.hpp`). What would is the
-    walk done under the leaf's hold, or the checker's id held below the
-    mover's.
+    (`testing_race::ActOnFetchStore`), on one manager and one log. The
+    ordering argument for two cores is in `undo_log.hpp`'s header and is by
+    reading: it rests on the window latch, the floor's release/acquire pair
+    and the undo page's latch.
+  - **A round can be lost to a reuse that touched no record of the row**:
+    the epoch is the process's, and a round's span is the child's whole
+    visit and its walks. A check that collected any row (an undecided
+    writer's `UPDATE` of any child row that does not reference the parent
+    is one) on an instance reusing undo pages faster than the child is
+    walked loses its rounds and is refused `TxnConflict` where it answered
+    before. Not measured. Narrower: the one row re-read by its key under a
+    new pair of loads, not the collection.
+  - **The same span exists on the read path** `[quiet-wrong]`, not cured
+    here: a step VM reader copies a row an undecided writer wrote, releases
+    its leaf and then walks (`src/exec/step_vm.cpp`). A registered snapshot
+    holds the floor below a commit it cannot see, not below a writer that
+    rolled back. The third shape was run on one thread and a `SELECT`
+    answered a version never committed; the second is by reading
+    (`bugs/reader-walk-after-a-rollback-answers-a-version-never-committed.md`,
+    with its disabled cell). The named key's undecided-insert test
+    (`UndecidedInsert`) reads after its leaf's release too; a misread there
+    ends in `AlreadyExists` or in the placement's own descent, which judges
+    the key again under its leaf. The index backfill's walk is KG-086.
   **Owner**: `docs/spec/foreign-keys.md` §4; EX's order, §7.
 
 **The check-to-write window closed at AY-S5** (D9(a), `foreign-keys.md`

@@ -586,9 +586,12 @@ TEST_F(FkParentHoldTest, ABulkUpdateWindowPassesAChildsShareAndABulkDeleteWaitsF
 // a recycled page is refilled on the grid the head record lay on; the cell
 // checks that a stranger's record is there before it reads the answer.
 //
-// **Mutation**: `ResolveThroughUndo` without its tuple key comparison - the
-// walk at `acbb5b13b`. The `DELETE` answers `DELETED 1` and `k(1)` is left
-// referencing no parent.
+// **Mutation**: `ResolveThroughUndo` without its tuple key comparison and
+// the reverse check without its recycle epoch comparison - the walk at
+// `acbb5b13b`. The `DELETE` answers `DELETED 1` and `k(1)` is left
+// referencing no parent. With the comparison alone (`da3df5af8`) the
+// `DELETE` is refused `ERR undo chain of the row with tuple key 1 reached a
+// record ...`, corruption named on a sound volume.
 TEST_F(FkParentHoldTest, AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion) {
     constexpr int kStrangers = 600;
     for (int id : {7, 8, 9}) {
@@ -667,8 +670,247 @@ TEST_F(FkParentHoldTest, AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEa
     EXPECT_EQ(Run("SELECT pid FROM k WHERE id = 1"), "pid\\n7");
     EXPECT_EQ(Run("SELECT id FROM p WHERE id = 7"), "id\\n7")
         << "the DELETE answered '" << deleted << "' and left k(1, pid = 7) without its parent";
-    EXPECT_EQ(deleted.rfind("ERR undo chain of the row with tuple key 1 reached a record", 0), 0u)
-        << "a head record that is another row's was not refused: " << deleted;
+    // Re-checked, not refused as corruption (KG-051): the page's reuse moved
+    // the undo recycle epoch under the walk, so the walk's `Corruption` is
+    // not read and the second collection finds the row the rollback
+    // restored, a live child of 7.
+    EXPECT_NE(deleted.find("FK_VIOLATION"), std::string::npos)
+        << "a head record that is another row's was not re-checked: " << deleted;
+}
+
+// **The record at the recycled head's address is another relation's row with
+// the same Keystone id** (KG-051's first leftover). An undo record names no
+// relation (`txn.md` §3.3), so `ResolveThroughUndo`'s tuple key comparison
+// passes it: `s(1)`'s before-image, of `k`'s row size and naming parent 9,
+// is read as `k(1)`'s earlier version - "no children" of 7.
+//
+// The rig is the cell's above. The fillers are `k`'s own rows, written until
+// the next record would land on the head's address; that one write is
+// `s(1)`'s. `s(1)`'s earlier writer is its insert, decided before the
+// `DELETE` began, so the walk stops at that record.
+//
+// **Mutation**: the reverse check without its recycle epoch comparison
+// (`UndoLog::RecycleEpoch`) - the check at `da3df5af8`. The `DELETE` answers
+// `DELETED 1` and `k(1)` is left referencing no parent.
+TEST_F(FkParentHoldTest,
+       AMovedRowsUndoHeadRecycledToAnotherRelationsRowOfItsKeyIsNotReadAsItsVersion) {
+    constexpr int kStrangers = 600;
+    for (int id : {7, 8, 9}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    // `k`'s shape, so its rows and their undo records are `k`'s size.
+    ASSERT_EQ(Run("CREATE TABLE s (id int64, pid int64, n int64) BTREE").rfind("CREATED", 0), 0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    ASSERT_EQ(Run("INSERT INTO s VALUES (1, 9, 0)").rfind("INSERTED", 0), 0u);
+    for (int id = 2; id < 2 + kStrangers; ++id) {
+        ASSERT_EQ(Run("INSERT INTO k VALUES (" + std::to_string(id) + ", 9, 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    const auto root_of = [&](const char* name) {
+        auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, name);
+        EXPECT_TRUE(oid.ok()) << oid.status().message();
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        EXPECT_TRUE(access.ok()) << access.status().message();
+        return access.value()->desc_page_id;
+    };
+    const PageId k_root = root_of("k");
+    const PageId s_root = root_of("s");
+    // A row's head record, read off its leaf.
+    const auto head_of = [&](PageId root, std::uint64_t id) {
+        auto at = btree::BtreeLookup(store_, root, id);
+        EXPECT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        EXPECT_TRUE(tuple.ok()) << tuple.status().message();
+        return tuple.value().undo_ptr;
+    };
+    int next = 2;
+    int last = 0;  // the filler the last bump wrote
+    const auto bump = [&] {
+        last = next;
+        next = next + 1 < 2 + kStrangers ? next + 1 : 2;
+        return other_->Dispatch("UPDATE k SET n = n + 1 WHERE id = " + std::to_string(last)).response;
+    };
+    const auto grow = [&] {
+        const auto live = undo_->LivePages();
+        const auto recycled = undo_->PagesRecycled();
+        for (int i = 0; i < kStrangers; ++i) {
+            if (bump() != "UPDATED 1") return false;
+            if (undo_->LivePages() != live || undo_->PagesRecycled() != recycled) return true;
+        }
+        return false;
+    };
+    ASSERT_TRUE(grow()) << "the log never grew";
+    // The new tail's one record: the grid's origin on the head's page.
+    const std::uint64_t first = head_of(k_root, static_cast<std::uint64_t>(last));
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    const std::uint64_t head = head_of(k_root, 1);
+    ASSERT_NE(head, txn::kNoUndoPtr);
+    ASSERT_EQ(txn::UndoPtrPageId(head), txn::UndoPtrPageId(first));
+    ASSERT_GT(txn::UndoPtrOffset(head), txn::UndoPtrOffset(first));
+    const auto record = txn::UndoPtrOffset(head) - txn::UndoPtrOffset(first);
+    ASSERT_TRUE(grow()) << "the head's page never filled";
+    next = 2;  // each filler written at most once inside the seam
+
+    bool landed = false;
+    std::string rolled_back;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        rolled_back = other_->Dispatch("ROLLBACK", &mover).response;
+        for (int i = 0; i < kStrangers; ++i) {
+            if (bump() != "UPDATED 1") return;
+            const std::uint64_t at = head_of(k_root, static_cast<std::uint64_t>(last));
+            if (txn::UndoPtrPageId(at) != txn::UndoPtrPageId(head) ||
+                txn::UndoPtrOffset(at) + record != txn::UndoPtrOffset(head)) {
+                continue;
+            }
+            // The next record lands on the head's address: `s(1)`'s.
+            if (other_->Dispatch("UPDATE s SET n = n + 1 WHERE id = 1").response != "UPDATED 1") {
+                return;
+            }
+            auto at_head = undo_->Read(head);
+            landed = head_of(s_root, 1) == head && at_head.ok() &&
+                     at_head.value().type == txn::UndoRecordType::kOverwrite &&
+                     at_head.value().tuple_key == 1;
+            return;
+        }
+    });
+    const std::string deleted = Run("DELETE FROM p WHERE id = 7");
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_EQ(rolled_back.rfind("ROLLBACK", 0), 0u) << rolled_back;
+    ASSERT_TRUE(landed) << "s(1)'s record did not reach the head's address; the cell tested nothing";
+
+    EXPECT_EQ(Run("SELECT pid FROM k WHERE id = 1"), "pid\\n7");
+    EXPECT_EQ(Run("SELECT id FROM p WHERE id = 7"), "id\\n7")
+        << "the DELETE answered '" << deleted << "' and left k(1, pid = 7) without its parent";
+    EXPECT_NE(deleted.find("FK_VIOLATION"), std::string::npos)
+        << "the re-check did not answer by the child the rollback restored: " << deleted;
+}
+
+// **The mover's own second record, read as a version once the floor passes
+// it** (found beside KG-051's cure; no page is recycled here). The mover
+// moves `k(1)` off 7 and writes the row again; the check collects the row,
+// the mover rolls back and a reclamation pass raises the floor past its id
+// before the walk steps back. The head record's earlier writer is the mover
+// itself, which the check's unregistered view now answers visible (an id
+// below the floor), so the mover's first version - `pid = 8`, never
+// committed - is read as the row's state: "no children" of 7.
+//
+// **Mutation**: the reverse check trusting a walk whose row's writer its
+// view sees afterwards. The `DELETE` answers `DELETED 1`.
+TEST_F(FkParentHoldTest, AMovedRowsWriterPassedByTheFloorBeforeTheWalkIsNotReadAsCommitted) {
+    for (int id : {7, 8}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET n = 5 WHERE id = 1", &mover).response, "UPDATED 1");
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+    std::uint64_t head = txn::kNoUndoPtr;
+    std::uint64_t mover_id = 0;
+    {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        head = tuple.value().undo_ptr;
+        mover_id = tuple.value().trx_id;
+    }
+    ASSERT_NE(head, txn::kNoUndoPtr);
+    const auto recycled = undo_->PagesRecycled();
+
+    std::string rolled_back;
+    bool passed = false;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        rolled_back = other_->Dispatch("ROLLBACK", &mover).response;
+        // Any core's pass: a commit's, an undo growth's, an idle burn's.
+        (void)txns_->visibility().Reclaim();
+        passed = txns_->visibility().Floor() > mover_id;
+    });
+    const std::string deleted = Run("DELETE FROM p WHERE id = 7");
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_EQ(store_.watched_modes().front(), 'S') << "the seam stood on a write, not the walk";
+    ASSERT_EQ(rolled_back.rfind("ROLLBACK", 0), 0u) << rolled_back;
+    ASSERT_TRUE(passed) << "the floor did not pass the mover; the cell tested nothing";
+    ASSERT_EQ(undo_->PagesRecycled(), recycled) << "a page was recycled; this is the other cell";
+
+    EXPECT_EQ(Run("SELECT pid FROM k WHERE id = 1"), "pid\\n7");
+    EXPECT_EQ(Run("SELECT id FROM p WHERE id = 7"), "id\\n7")
+        << "the DELETE answered '" << deleted << "' and left k(1, pid = 7) without its parent";
+    EXPECT_NE(deleted.find("FK_VIOLATION"), std::string::npos)
+        << "the re-check did not answer by the child the rollback restored: " << deleted;
+}
+
+// **The same interleaving under a reader's registered snapshot: not cured,
+// and disabled for that reason**
+// (`docs/inflight/bugs/reader-walk-after-a-rollback-answers-a-version-never-committed.md`).
+// A point `SELECT` copies the row the mover wrote twice, releases its leaf
+// and walks; inside the walk's fetch the mover rolls back and a pass raises
+// the floor past it - a registered snapshot holds the floor below a commit
+// it cannot see, not below a writer that rolled back. The walk then reads
+// the mover's own first version as visible and answers `8,0`, a row never
+// committed. The seam stands in for another core: one core's reader does
+// not suspend between its leaf's release and its walk. Run it with
+// `--gtest_also_run_disabled_tests`.
+TEST_F(FkParentHoldTest,
+       DISABLED_AReadersWalkAfterItsRowsWriterRolledBackAnswersAVersionNeverCommitted) {
+    for (int id : {7, 8}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET n = 5 WHERE id = 1", &mover).response, "UPDATED 1");
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+    std::uint64_t head = txn::kNoUndoPtr;
+    std::uint64_t mover_id = 0;
+    {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        head = tuple.value().undo_ptr;
+        mover_id = tuple.value().trx_id;
+    }
+    std::string rolled_back;
+    bool passed = false;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        rolled_back = other_->Dispatch("ROLLBACK", &mover).response;
+        (void)txns_->visibility().Reclaim();
+        passed = txns_->visibility().Floor() > mover_id;
+    });
+    const std::string read = Run("SELECT pid, n FROM k WHERE id = 1");
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_EQ(store_.watched_modes().front(), 'S') << "the seam stood on a write, not the walk";
+    ASSERT_EQ(rolled_back.rfind("ROLLBACK", 0), 0u) << rolled_back;
+    ASSERT_TRUE(passed) << "the floor did not pass the mover; the cell tested nothing";
+    EXPECT_EQ(read, "pid,n\\n7,0") << "the reader answered a version no transaction committed";
 }
 
 }  // namespace
