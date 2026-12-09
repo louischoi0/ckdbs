@@ -1,0 +1,14 @@
+# started on Wed Dec  9 06:39:01 2026
+
+
+ Performance counter stats for process id '2152004':
+
+ 1,372,901,771,970      cpu_core/instructions/                                                
+ 1,142,917,897,696      cpu_core/cycles/                                                      
+     1,990,517,121      cpu_core/cache-misses/                                                
+       503,827,240      cpu_core/dTLB-load-misses/                                            
+     1,785,628,841      cpu_core/mem_load_retired.l2_miss/                                      
+       171,963,877      cpu_core/mem_load_retired.l3_miss/                                      
+
+      50.001234988 seconds time elapsed
+

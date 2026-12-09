@@ -1,0 +1,6 @@
+11:50:14 E3-C02m-A-r1: perf record pid 2166948 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_A start_unix 1796817014.524874551
+11:50:55 E3-C02m-A-r1: perf record exit 0 end_unix 1796817055.865307153
+11:51:45 E3-C02m-B-r1: perf record pid 2168532 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_B start_unix 1796817105.907468836
+11:52:27 E3-C02m-B-r1: perf record exit 0 end_unix 1796817147.187412321
+11:53:18 E3-C02m-C-r1: perf record pid 2169828 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_C start_unix 1796817198.232036472
+11:53:59 E3-C02m-C-r1: perf record exit 0 end_unix 1796817239.511872954

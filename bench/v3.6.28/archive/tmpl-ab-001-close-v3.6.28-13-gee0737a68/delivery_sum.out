@@ -1,0 +1,85 @@
+per-run: statement_stats delta over the collector's window; calls, mean elapsed us a call, mean cpu us a call
+== C02m-A-r1  collector window 60.0 s; driver: deliveries_run 14848 queued 14848 lost_race 29034 skipped 2051 workers 4; queue depth 1s: mean 1.0 max 17 last 0; driver mean 14.2 ms p50 8.5 ms
+   no first         calls   175258  elapsed     13.6 us  cpu    14.1 us  calls per district delivered 1.198  -> elapsed per district     16.2 us
+   no delete        calls   175260  elapsed    419.5 us  cpu    10.0 us  calls per district delivered 1.198  -> elapsed per district    502.7 us
+   orders read      calls   146257  elapsed      5.1 us  cpu     5.6 us  calls per district delivered 1.000  -> elapsed per district      5.1 us
+   orders upd       calls   146257  elapsed      7.8 us  cpu     8.3 us  calls per district delivered 1.000  -> elapsed per district      7.8 us
+   ol deliver upd   calls   146257  elapsed     33.8 us  cpu    34.4 us  calls per district delivered 1.000  -> elapsed per district     33.8 us
+   SUM(ol_amount)   no shape row in statement_stats
+   cust upd         calls   146257  elapsed     14.9 us  cpu    15.4 us  calls per district delivered 1.000  -> elapsed per district     14.9 us
+   one district delivered (summed over the shapes above): elapsed 580.5 us, cpu 92.5 us; districts a Delivery 9.86
+   BEGIN 1.1 us, COMMIT 13.5 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 5.74 ms  (cpu part 0.91 ms); driver's queued->completed mean 14.2 ms, p50 8.5 ms
+   arrival 247 Deliveries/s, workers 4; server-side service 5.74 ms -> worker busy share at least 0.36 of the pool (server time only; client round trips not counted); Little: mean in system 3.5
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 1.0 / arrival 247 a s = 4.1 ms queue wait of the mean 14.2 ms; the rest, 10.1 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.29
+   queue depth by 10 s block: 0.6 0.5 1.4 0.0 0.0 3.6
+== C02m-B-r1  collector window 60.0 s; driver: deliveries_run 20421 queued 20424 lost_race 50776 skipped 4924 workers 4; queue depth 1s: mean 47.5 max 174 last 0; driver mean 146.1 ms p50 130.2 ms
+   no first         calls   250250  elapsed     15.7 us  cpu    16.2 us  calls per district delivered 1.255  -> elapsed per district     19.7 us
+   no delete        calls   250253  elapsed    616.8 us  cpu    12.5 us  calls per district delivered 1.255  -> elapsed per district    773.9 us
+   orders read      calls   199440  elapsed      6.4 us  cpu     6.9 us  calls per district delivered 1.000  -> elapsed per district      6.4 us
+   orders upd       calls   199440  elapsed      9.9 us  cpu    10.4 us  calls per district delivered 1.000  -> elapsed per district      9.9 us
+   ol deliver upd   calls   199441  elapsed     47.8 us  cpu    47.9 us  calls per district delivered 1.000  -> elapsed per district     47.8 us
+   SUM(ol_amount)   calls   219543  elapsed     14.6 us  cpu    14.1 us  calls per district delivered 1.101  -> elapsed per district     16.1 us
+   cust upd         calls   199441  elapsed     18.6 us  cpu    18.6 us  calls per district delivered 1.000  -> elapsed per district     18.6 us
+   one district delivered (summed over the shapes above): elapsed 892.4 us, cpu 135.3 us; districts a Delivery 9.76
+   BEGIN 1.0 us, COMMIT 13.5 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 8.72 ms  (cpu part 1.32 ms); driver's queued->completed mean 146.1 ms, p50 130.2 ms
+   arrival 340 Deliveries/s, workers 4; server-side service 8.72 ms -> worker busy share at least 0.74 of the pool (server time only; client round trips not counted); Little: mean in system 49.7
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 47.5 / arrival 340 a s = 139.4 ms queue wait of the mean 146.1 ms; the rest, 6.7 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.95
+   queue depth by 10 s block: 48.7 25.6 42.7 61.9 87.4 18.4
+== C02m-A-r2  collector window 60.0 s; driver: deliveries_run 20344 queued 20346 lost_race 40240 skipped 2779 workers 4; queue depth 1s: mean 1.9 max 12 last 0; driver mean 13.1 ms p50 8.7 ms
+   no first         calls   240773  elapsed     13.9 us  cpu    14.4 us  calls per district delivered 1.201  -> elapsed per district     16.7 us
+   no delete        calls   240773  elapsed    428.3 us  cpu    10.3 us  calls per district delivered 1.201  -> elapsed per district    514.2 us
+   orders read      calls   200551  elapsed      5.1 us  cpu     5.6 us  calls per district delivered 1.000  -> elapsed per district      5.1 us
+   orders upd       calls   200551  elapsed      7.8 us  cpu     8.3 us  calls per district delivered 1.000  -> elapsed per district      7.8 us
+   ol deliver upd   calls   200551  elapsed     34.6 us  cpu    35.1 us  calls per district delivered 1.000  -> elapsed per district     34.6 us
+   SUM(ol_amount)   no shape row in statement_stats
+   cust upd         calls   200551  elapsed     15.5 us  cpu    16.0 us  calls per district delivered 1.000  -> elapsed per district     15.5 us
+   one district delivered (summed over the shapes above): elapsed 593.9 us, cpu 94.7 us; districts a Delivery 9.86
+   BEGIN 1.1 us, COMMIT 13.4 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 5.87 ms  (cpu part 0.93 ms); driver's queued->completed mean 13.1 ms, p50 8.7 ms
+   arrival 339 Deliveries/s, workers 4; server-side service 5.87 ms -> worker busy share at least 0.50 of the pool (server time only; client round trips not counted); Little: mean in system 4.5
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 1.9 / arrival 339 a s = 5.5 ms queue wait of the mean 13.1 ms; the rest, 7.6 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.42
+   queue depth by 10 s block: 1.4 1.3 3.3 3.1 0.1 2.0
+== C02m-B-r2  collector window 60.0 s; driver: deliveries_run 22063 queued 22098 lost_race 55011 skipped 5256 workers 4; queue depth 1s: mean 32.3 max 99 last 31; driver mean 103.5 ms p50 83.0 ms
+   no first         calls   270241  elapsed     15.9 us  cpu    16.4 us  calls per district delivered 1.255  -> elapsed per district     19.9 us
+   no delete        calls   270241  elapsed    618.4 us  cpu    12.6 us  calls per district delivered 1.255  -> elapsed per district    776.3 us
+   orders read      calls   215256  elapsed      6.3 us  cpu     6.8 us  calls per district delivered 1.000  -> elapsed per district      6.3 us
+   orders upd       calls   215256  elapsed      9.9 us  cpu    10.4 us  calls per district delivered 1.000  -> elapsed per district      9.9 us
+   ol deliver upd   calls   215256  elapsed     48.5 us  cpu    49.0 us  calls per district delivered 1.000  -> elapsed per district     48.5 us
+   SUM(ol_amount)   no shape row in statement_stats
+   cust upd         calls   215256  elapsed     18.5 us  cpu    19.0 us  calls per district delivered 1.000  -> elapsed per district     18.5 us
+   one district delivered (summed over the shapes above): elapsed 879.4 us, cpu 121.6 us; districts a Delivery 9.76
+   BEGIN 1.0 us, COMMIT 13.0 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 8.60 ms  (cpu part 1.19 ms); driver's queued->completed mean 103.5 ms, p50 83.0 ms
+   arrival 368 Deliveries/s, workers 4; server-side service 8.60 ms -> worker busy share at least 0.79 of the pool (server time only; client round trips not counted); Little: mean in system 38.1
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 32.3 / arrival 368 a s = 87.6 ms queue wait of the mean 103.5 ms; the rest, 15.9 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.85
+   queue depth by 10 s block: 12.3 29.0 18.5 59.1 56.2 18.5
+== C02m-A-r3  collector window 60.0 s; driver: deliveries_run 18412 queued 18416 lost_race 35288 skipped 2331 workers 4; queue depth 1s: mean 1.4 max 11 last 0; driver mean 13.3 ms p50 8.9 ms
+   no first         calls   216991  elapsed     14.8 us  cpu    15.3 us  calls per district delivered 1.194  -> elapsed per district     17.7 us
+   no delete        calls   216991  elapsed    454.5 us  cpu    11.9 us  calls per district delivered 1.194  -> elapsed per district    542.7 us
+   orders read      calls   181721  elapsed      6.2 us  cpu     6.7 us  calls per district delivered 1.000  -> elapsed per district      6.2 us
+   orders upd       calls   181721  elapsed      9.6 us  cpu    10.1 us  calls per district delivered 1.000  -> elapsed per district      9.6 us
+   ol deliver upd   calls   181721  elapsed     45.3 us  cpu    45.9 us  calls per district delivered 1.000  -> elapsed per district     45.3 us
+   SUM(ol_amount)   calls   199834  elapsed     12.5 us  cpu    13.0 us  calls per district delivered 1.100  -> elapsed per district     13.7 us
+   cust upd         calls   181721  elapsed     17.7 us  cpu    18.2 us  calls per district delivered 1.000  -> elapsed per district     17.7 us
+   one district delivered (summed over the shapes above): elapsed 652.9 us, cpu 127.6 us; districts a Delivery 9.87
+   BEGIN 1.1 us, COMMIT 14.2 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 6.46 ms  (cpu part 1.26 ms); driver's queued->completed mean 13.3 ms, p50 8.9 ms
+   arrival 307 Deliveries/s, workers 4; server-side service 6.46 ms -> worker busy share at least 0.50 of the pool (server time only; client round trips not counted); Little: mean in system 4.1
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 1.4 / arrival 307 a s = 4.6 ms queue wait of the mean 13.3 ms; the rest, 8.7 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.34
+   queue depth by 10 s block: 0.4 1.7 1.8 1.1 2.3 1.1
+== C02m-B-r3  collector window 60.0 s; driver: deliveries_run 18532 queued 18540 lost_race 45441 skipped 4520 workers 4; queue depth 1s: mean 26.3 max 86 last 4; driver mean 94.1 ms p50 74.6 ms
+   no first         calls   226196  elapsed     18.1 us  cpu    18.6 us  calls per district delivered 1.251  -> elapsed per district     22.6 us
+   no delete        calls   226197  elapsed    717.6 us  cpu    15.3 us  calls per district delivered 1.251  -> elapsed per district    898.0 us
+   orders read      calls   180756  elapsed      7.8 us  cpu     8.3 us  calls per district delivered 1.000  -> elapsed per district      7.8 us
+   orders upd       calls   180756  elapsed     12.8 us  cpu    13.4 us  calls per district delivered 1.000  -> elapsed per district     12.8 us
+   ol deliver upd   calls   180756  elapsed     65.1 us  cpu    65.6 us  calls per district delivered 1.000  -> elapsed per district     65.1 us
+   SUM(ol_amount)   calls   199027  elapsed     15.9 us  cpu    16.4 us  calls per district delivered 1.101  -> elapsed per district     17.5 us
+   cust upd         calls   180756  elapsed     21.9 us  cpu    22.4 us  calls per district delivered 1.000  -> elapsed per district     21.9 us
+   one district delivered (summed over the shapes above): elapsed 1045.8 us, cpu 170.2 us; districts a Delivery 9.76
+   BEGIN 1.1 us, COMMIT 14.8 us a call (every transaction type's mean)
+   ONE DELIVERY, server-side elapsed of its statements: 10.22 ms  (cpu part 1.66 ms); driver's queued->completed mean 94.1 ms, p50 74.6 ms
+   arrival 309 Deliveries/s, workers 4; server-side service 10.22 ms -> worker busy share at least 0.79 of the pool (server time only; client round trips not counted); Little: mean in system 29.1
+   Little on the driver's own queue (sampled once a second, queue length only, workers' in-service Deliveries not in it): mean queue 26.3 / arrival 309 a s = 85.0 ms queue wait of the mean 94.1 ms; the rest, 9.1 ms, is the worker's own run (statements, round trips); share of the mean that is queue: 0.90
+   queue depth by 10 s block: 32.6 24.9 40.2 24.1 13.3 22.5

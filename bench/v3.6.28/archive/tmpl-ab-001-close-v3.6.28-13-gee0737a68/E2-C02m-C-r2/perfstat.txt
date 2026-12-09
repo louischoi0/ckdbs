@@ -1,0 +1,14 @@
+# started on Wed Dec  9 06:43:38 2026
+
+
+ Performance counter stats for process id '2158225':
+
+ 1,221,457,629,820      cpu_core/instructions/                                                
+ 1,156,484,183,018      cpu_core/cycles/                                                      
+     1,665,077,300      cpu_core/cache-misses/                                                
+       320,200,743      cpu_core/dTLB-load-misses/                                            
+     1,649,594,943      cpu_core/mem_load_retired.l2_miss/                                      
+       132,335,111      cpu_core/mem_load_retired.l3_miss/                                      
+
+      50.000900691 seconds time elapsed
+

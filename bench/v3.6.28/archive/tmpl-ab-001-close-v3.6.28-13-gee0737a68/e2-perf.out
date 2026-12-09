@@ -1,0 +1,12 @@
+11:39:01 E2-C02m-A-r1: perf stat pid 2152004 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_A start_unix 1796816341.011186068
+11:39:51 E2-C02m-A-r1: perf stat exit 0 end_unix 1796816391.039137518
+11:40:33 E2-C02m-B-r1: perf stat pid 2154840 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_B start_unix 1796816433.072619892
+11:41:23 E2-C02m-B-r1: perf stat exit 0 end_unix 1796816483.097761194
+11:42:05 E2-C02m-C-r1: perf stat pid 2156276 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_C start_unix 1796816525.132503338
+11:42:55 E2-C02m-C-r1: perf stat exit 0 end_unix 1796816575.159192844
+11:43:38 E2-C02m-C-r2: perf stat pid 2158225 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_C start_unix 1796816618.195047915
+11:44:28 E2-C02m-C-r2: perf stat exit 0 end_unix 1796816668.225003159
+11:45:11 E2-C02m-B-r2: perf stat pid 2161634 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_B start_unix 1796816711.262397893
+11:46:01 E2-C02m-B-r2: perf stat exit 0 end_unix 1796816761.287129763
+11:46:43 E2-C02m-A-r2: perf stat pid 2163717 exe /home/ukjin/bench-runs/tmpl-ab-001-close/bin/kds_server_A start_unix 1796816803.321515805
+11:47:33 E2-C02m-A-r2: perf stat exit 0 end_unix 1796816853.349560923

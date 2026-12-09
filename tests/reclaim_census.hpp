@@ -81,10 +81,14 @@ inline std::set<PageId> PagesOf(storage::DevicePageStore& store, std::uint64_t o
 // A mount of the volume in `dir`, with no cadence checkpoint: the only
 // checkpoints are the mount's completion checkpoint and the ones a cell
 // asks for, so a cut lands where the cell put it.
+// `reclaim_skip_ids` is the instance's setting (TXN-AA-003): how far the undo
+// purge lets its floor lag before it runs a pass, which decides how many undo
+// pages a short run leaves behind.
 inline StatusOr<std::unique_ptr<server::Expeditor>> Mount(
     const std::filesystem::path& dir, std::uint32_t cores = 1,
     wal::DurabilityClass durability = server::Expeditor::Config{}.durability,
-    bool waystone_recording = server::Expeditor::Config{}.waystone_recording) {
+    bool waystone_recording = server::Expeditor::Config{}.waystone_recording,
+    std::uint64_t reclaim_skip_ids = server::Expeditor::Config{}.reclaim_skip_ids) {
     server::Expeditor::Config config;
     config.waystone_recording = waystone_recording;
     config.buffer_pool_frames = 4096;  // required (BE-R3)
@@ -95,6 +99,7 @@ inline StatusOr<std::unique_ptr<server::Expeditor>> Mount(
     config.debug_text_port = 0;
     config.checkpoint_interval_ns = 0;
     config.durability = durability;
+    config.reclaim_skip_ids = reclaim_skip_ids;
     return server::Expeditor::Open(config, /*now_unix_seconds=*/1000);
 }
 

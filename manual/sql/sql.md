@@ -1011,9 +1011,12 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   them and run from that form afterwards, with the call's values written
   in; every other statement - a `SELECT ... FOR UPDATE`, a `DELETE`, a
   join, a range or index read - is compiled at each call under its plan,
-  as is one of the three kinds whose shape keeps no form (a value compared
-  with a `date`, `timestamp`, `decimal`, `bool` or `char` column, an
-  `ON CONFLICT` clause, more than one row). No answer depends on which:
+  as is one of the three kinds whose shape keeps no form (among them a
+  value compared with a `date`, `timestamp`, `decimal`, `bool`, `char` or
+  narrower integer column, an `OR`/`NOT` group or a value list in the
+  `WHERE`, an `ON CONFLICT` clause, more than one row, and a `SELECT`
+  while an administrator's plan is enabled or any view exists;
+  `docs/spec/template.md` §6 lists every case). No answer depends on which:
   a statement run from its form answers what its compile would.
   `sys.templates`' `kept` column says whether the definition is held and
   `kept_parses` how many of its statements' parses are; no column says

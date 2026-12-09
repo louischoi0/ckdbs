@@ -1,0 +1,213 @@
+#### A/B, last rep (r3)
+== C02m-A-r3: window 60.0 s, driver commits in window 456788; ash_recorded delta over the window 9999 (end total 14993, start 4994); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 14993 rows
+   ash.json shares: app.lock_wait 10688 (71.3%); commit.wal_flush 2268 (15.1%); cpu.on_cpu 2007 (13.4%); sysio.checkpoint 20 (0.1%); io.page_read 10 (0.1%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 27.43 s; 0 | 3.47 s; 678,642 | 85.71 s; 37,507 | 1.92 s; 49,482 | 0.00 s; 350 | 0.26 s; 515
+   1 | 28.63 s; 0 | 2.65 s; 672,813 | 88.85 s; 39,246 | 1.33 s; 53,050 | 0.00 s; 732 | 0.00 s; 0
+   2 | 28.05 s; 0 | 2.73 s; 711,868 | 87.14 s; 38,325 | 1.41 s; 50,724 | 0.03 s; 1,863 | 0.36 s; 730
+   3 | 27.78 s; 0 | 2.56 s; 700,559 | 88.33 s; 38,702 | 1.29 s; 51,142 | 0.00 s; 1,148 | 0.34 s; 788
+   4 | 29.27 s; 0 | 2.95 s; 666,186 | 87.95 s; 38,618 | 1.32 s; 50,331 | 0.00 s; 1,268 | 0.34 s; 858
+   5 | 28.43 s; 0 | 2.89 s; 727,464 | 95.60 s; 42,172 | 1.38 s; 55,092 | 0.00 s; 1,086 | 0.09 s; 223
+   6 | 28.23 s; 0 | 2.90 s; 698,298 | 91.38 s; 40,636 | 1.35 s; 53,499 | 0.00 s; 607 | 0.00 s; 0
+   7 | 28.35 s; 0 | 2.19 s; 672,003 | 89.61 s; 40,287 | 1.30 s; 54,049 | 0.00 s; 922 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 315,493 waits; 714.56 s; 1564.3 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 226.18 s; 495.2 us a commit
+      sched.run_queue [Scheduler]: 5,527,833 waits; 22.34 s; 48.9 us a commit
+      commit.wal_flush [Commit]: 417,369 waits; 11.30 s; 24.7 us a commit
+      sysio.checkpoint [System I/O]: 3,114 waits; 1.39 s; 3.1 us a commit
+      io.page_read [User I/O]: 7,976 waits; 0.05 s; 0.1 us a commit
+      sysio.wal_write [System I/O]: 90 waits; 0.01 s; 0.0 us a commit
+      io.var_heap_read [User I/O]: 1,755 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 3 waits; 0.00 s; 0.0 us a commit
+      commit.ceiling_wait [Commit]: 2 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 315,481 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,825 waits; 491.37 s; 1075.7 us a commit
+== C02m-B-r3: window 60.0 s, driver commits in window 461254; ash_recorded delta over the window 10567 (end total 15789, start 5222); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 15789 rows
+   ash.json shares: app.lock_wait 11203 (71.0%); cpu.on_cpu 2333 (14.8%); commit.wal_flush 2227 (14.1%); sysio.checkpoint 20 (0.1%); io.page_read 6 (0.0%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 27.92 s; 0 | 2.53 s; 678,685 | 84.37 s; 37,319 | 2.00 s; 50,006 | 0.00 s; 534 | 0.23 s; 515
+   1 | 32.52 s; 0 | 3.26 s; 636,830 | 87.17 s; 37,866 | 1.39 s; 48,294 | 0.02 s; 2,078 | 0.28 s; 775
+   2 | 31.45 s; 0 | 2.97 s; 722,197 | 94.08 s; 41,457 | 1.46 s; 55,208 | 0.00 s; 718 | 0.33 s; 778
+   3 | 31.21 s; 0 | 3.32 s; 770,524 | 99.96 s; 42,814 | 1.42 s; 53,586 | 0.00 s; 615 | 0.34 s; 795
+   4 | 30.56 s; 0 | 2.95 s; 699,142 | 94.26 s; 41,173 | 1.33 s; 53,660 | 0.01 s; 1,121 | 0.09 s; 228
+   5 | 31.65 s; 0 | 5.57 s; 713,320 | 96.16 s; 43,161 | 1.63 s; 56,507 | 0.00 s; 399 | 0.00 s; 0
+   6 | 31.49 s; 0 | 4.23 s; 684,952 | 94.20 s; 41,440 | 1.55 s; 52,851 | 0.00 s; 591 | 0.00 s; 0
+   7 | 31.32 s; 0 | 3.86 s; 677,471 | 92.47 s; 40,614 | 1.36 s; 51,235 | 0.00 s; 965 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 325,844 waits; 742.67 s; 1610.1 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 248.12 s; 537.9 us a commit
+      sched.run_queue [Scheduler]: 5,583,121 waits; 28.68 s; 62.2 us a commit
+      commit.wal_flush [Commit]: 421,347 waits; 12.14 s; 26.3 us a commit
+      sysio.checkpoint [System I/O]: 3,091 waits; 1.27 s; 2.8 us a commit
+      io.page_read [User I/O]: 7,021 waits; 0.04 s; 0.1 us a commit
+      commit.ceiling_wait [Commit]: 13 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 95 waits; 0.01 s; 0.0 us a commit
+      io.var_heap_read [User I/O]: 1,688 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 4 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 325,833 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,737 waits; 493.32 s; 1069.5 us a commit
+== C04m-A-r3: window 60.0 s, driver commits in window 162762; ash_recorded delta over the window 604 (end total 882, start 278); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 883 rows
+   ash.json shares: commit.wal_flush 527 (59.7%); cpu.on_cpu 289 (32.7%); sysio.checkpoint 38 (4.3%); app.lock_wait 16 (1.8%); io.page_read 13 (1.5%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 0.06 s; 0 | 0.01 s; 344 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 24 | 1.13 s; 335
+   1 | 1.91 s; 0 | 0.03 s; 207,036 | 0.62 s; 643 | 0.13 s; 2,837 | 0.00 s; 69 | 0.53 s; 515
+   2 | 0.08 s; 0 | 0.00 s; 499 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.53 s; 482
+   3 | 0.08 s; 0 | 0.00 s; 510 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.55 s; 494
+   4 | 0.34 s; 0 | 0.00 s; 137 | 0.00 s; 0 | 0.00 s; 0 | 9.66 s; 173,119 | 0.12 s; 114
+   5 | 0.00 s; 0 | 0.00 s; 4 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0
+   6 | 3.15 s; 0 | 0.03 s; 266,369 | 0.61 s; 611 | 0.17 s; 3,662 | 0.00 s; 111 | 0.00 s; 0
+   7 | 36.29 s; 0 | 0.13 s; 1,456,037 | 0.00 s; 2 | 6.01 s; 142,557 | 0.58 s; 33,331 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      cpu.on_cpu [CPU]: 0 waits; 41.91 s; 257.5 us a commit
+      io.page_read [User I/O]: 206,654 waits; 10.24 s; 62.9 us a commit
+      commit.wal_flush [Commit]: 149,056 waits; 6.31 s; 38.8 us a commit
+      sysio.checkpoint [System I/O]: 1,940 waits; 2.87 s; 17.6 us a commit
+      app.lock_wait [Application]: 1,256 waits; 1.23 s; 7.6 us a commit
+      io.var_heap_read [User I/O]: 8,903 waits; 0.82 s; 5.0 us a commit
+      sched.run_queue [Scheduler]: 1,930,936 waits; 0.20 s; 1.2 us a commit
+      sysio.wal_write [System I/O]: 30 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 1 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 1,256 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 1,920 waits; 52.69 s; 323.7 us a commit
+== C04m-B-r3: window 60.0 s, driver commits in window 208588; ash_recorded delta over the window 652 (end total 935, start 283); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 936 rows
+   ash.json shares: commit.wal_flush 457 (48.8%); cpu.on_cpu 383 (40.9%); sysio.checkpoint 46 (4.9%); app.lock_wait 35 (3.7%); io.page_read 15 (1.6%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 0.06 s; 0 | 0.01 s; 383 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 24 | 1.71 s; 375
+   1 | 0.09 s; 0 | 0.00 s; 563 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.61 s; 548
+   2 | 3.37 s; 0 | 0.04 s; 299,330 | 1.25 s; 1,142 | 0.15 s; 4,093 | 0.00 s; 42 | 0.00 s; 0
+   3 | 0.09 s; 0 | 0.00 s; 565 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.60 s; 551
+   4 | 0.09 s; 0 | 0.00 s; 577 | 0.00 s; 0 | 0.00 s; 0 | 0.00 s; 0 | 0.62 s; 560
+   5 | 3.47 s; 0 | 0.04 s; 306,690 | 1.18 s; 1,076 | 0.16 s; 4,204 | 0.00 s; 44 | 0.12 s; 136
+   6 | 0.32 s; 0 | 0.00 s; 14 | 0.00 s; 0 | 0.00 s; 0 | 10.07 s; 170,860 | 0.00 s; 0
+   7 | 32.00 s; 0 | 0.15 s; 1,872,109 | 0.00 s; 12 | 5.62 s; 182,585 | 0.90 s; 40,467 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      cpu.on_cpu [CPU]: 0 waits; 39.49 s; 189.3 us a commit
+      io.page_read [User I/O]: 211,437 waits; 10.97 s; 52.6 us a commit
+      commit.wal_flush [Commit]: 190,882 waits; 5.93 s; 28.4 us a commit
+      sysio.checkpoint [System I/O]: 2,170 waits; 3.67 s; 17.6 us a commit
+      app.lock_wait [Application]: 2,230 waits; 2.43 s; 11.6 us a commit
+      io.var_heap_read [User I/O]: 10,125 waits; 1.01 s; 4.8 us a commit
+      sched.run_queue [Scheduler]: 2,480,231 waits; 0.24 s; 1.1 us a commit
+      sysio.wal_write [System I/O]: 32 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 2 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 2,230 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 2,017 waits; 11.02 s; 52.8 us a commit
+== C02x-A-r3: window 60.0 s, driver commits in window 381883; ash_recorded delta over the window 8624 (end total 12913, start 4289); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 12913 rows
+   ash.json shares: app.lock_wait 11380 (88.1%); cpu.on_cpu 1399 (10.8%); commit.wal_flush 93 (0.7%); sysio.checkpoint 21 (0.2%); io.page_read 19 (0.1%); sysio.wal_write 1 (0.0%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 10.87 s; 0 | 0.73 s; 1,368,617 | 93.80 s; 31,361 | 0.71 s; 42,929 | 0.05 s; 358 | 0.33 s; 503
+   1 | 11.66 s; 0 | 0.73 s; 1,488,824 | 101.53 s; 34,207 | 0.74 s; 46,918 | 0.00 s; 1,379 | 0.00 s; 0
+   2 | 11.32 s; 0 | 0.50 s; 1,360,326 | 90.78 s; 31,132 | 0.64 s; 42,014 | 0.00 s; 765 | 0.30 s; 651
+   3 | 11.22 s; 0 | 0.51 s; 1,417,533 | 98.57 s; 33,329 | 0.68 s; 45,231 | 0.00 s; 715 | 0.32 s; 702
+   4 | 11.32 s; 0 | 0.57 s; 1,400,195 | 95.60 s; 33,070 | 0.66 s; 44,208 | 0.03 s; 1,266 | 0.42 s; 758
+   5 | 11.33 s; 0 | 0.55 s; 1,380,179 | 96.69 s; 33,527 | 0.66 s; 44,013 | 0.12 s; 2,412 | 0.08 s; 196
+   6 | 11.42 s; 0 | 0.64 s; 1,382,707 | 95.80 s; 33,244 | 0.66 s; 43,452 | 0.00 s; 626 | 0.00 s; 0
+   7 | 11.16 s; 0 | 0.47 s; 1,305,262 | 85.98 s; 30,477 | 0.65 s; 39,900 | 0.00 s; 552 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 260,347 waits; 758.74 s; 1986.8 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 90.29 s; 236.4 us a commit
+      commit.wal_flush [Commit]: 348,665 waits; 5.39 s; 14.1 us a commit
+      sched.run_queue [Scheduler]: 11,103,643 waits; 4.69 s; 12.3 us a commit
+      sysio.checkpoint [System I/O]: 2,810 waits; 1.45 s; 3.8 us a commit
+      io.page_read [User I/O]: 8,073 waits; 0.21 s; 0.5 us a commit
+      io.var_heap_read [User I/O]: 1,238 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 64 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 4 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 260,333 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,093 waits; 493.35 s; 1291.9 us a commit
+== C02x-B-r3: window 60.0 s, driver commits in window 375043; ash_recorded delta over the window 8657 (end total 12947, start 4290); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 12947 rows
+   ash.json shares: app.lock_wait 11455 (88.5%); cpu.on_cpu 1360 (10.5%); commit.wal_flush 88 (0.7%); io.page_read 25 (0.2%); sysio.checkpoint 19 (0.1%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 10.90 s; 0 | 0.67 s; 1,288,865 | 89.39 s; 29,524 | 0.68 s; 40,433 | 0.00 s; 329 | 0.34 s; 478
+   1 | 10.97 s; 0 | 0.52 s; 1,340,344 | 91.53 s; 30,218 | 0.68 s; 41,823 | 0.00 s; 1,612 | 0.00 s; 0
+   2 | 11.41 s; 0 | 0.65 s; 1,409,966 | 98.35 s; 32,619 | 0.72 s; 44,550 | 0.00 s; 1,025 | 0.28 s; 679
+   3 | 11.68 s; 0 | 0.70 s; 1,439,619 | 101.96 s; 33,902 | 0.73 s; 45,664 | 0.00 s; 205 | 0.33 s; 702
+   4 | 11.39 s; 0 | 0.62 s; 1,380,171 | 96.87 s; 32,568 | 0.68 s; 43,605 | 0.11 s; 1,618 | 0.31 s; 737
+   5 | 11.05 s; 0 | 0.46 s; 1,297,220 | 85.63 s; 29,662 | 0.62 s; 39,182 | 0.00 s; 779 | 0.08 s; 187
+   6 | 11.77 s; 0 | 0.73 s; 1,427,314 | 100.59 s; 34,183 | 0.75 s; 45,255 | 0.00 s; 673 | 0.00 s; 0
+   7 | 11.14 s; 0 | 0.55 s; 1,318,241 | 94.92 s; 32,264 | 0.70 s; 41,940 | 0.00 s; 348 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 254,940 waits; 759.24 s; 2024.4 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 90.34 s; 240.9 us a commit
+      commit.wal_flush [Commit]: 342,452 waits; 5.55 s; 14.8 us a commit
+      sched.run_queue [Scheduler]: 10,901,740 waits; 4.90 s; 13.1 us a commit
+      sysio.checkpoint [System I/O]: 2,783 waits; 1.33 s; 3.6 us a commit
+      io.page_read [User I/O]: 6,589 waits; 0.13 s; 0.3 us a commit
+      io.var_heap_read [User I/O]: 1,330 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 4 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 63 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 254,927 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,062 waits; 493.34 s; 1315.4 us a commit
+#### E1, last rep (r2)
+== E1-C02m-A-r2: window 60.0 s, driver commits in window 455754; ash_recorded delta over the window 10106 (end total 15137, start 5031); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 15137 rows
+   ash.json shares: app.lock_wait 10826 (71.5%); commit.wal_flush 2225 (14.7%); cpu.on_cpu 2046 (13.5%); sysio.checkpoint 25 (0.2%); io.page_read 15 (0.1%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 26.10 s; 0 | 2.41 s; 678,796 | 83.10 s; 36,431 | 1.73 s; 47,880 | 0.00 s; 495 | 0.22 s; 508
+   1 | 28.91 s; 0 | 3.20 s; 734,727 | 94.77 s; 41,675 | 1.43 s; 55,475 | 0.00 s; 832 | 0.00 s; 0
+   2 | 29.10 s; 0 | 3.04 s; 704,641 | 89.66 s; 39,679 | 1.48 s; 53,080 | 0.00 s; 765 | 0.34 s; 765
+   3 | 28.63 s; 0 | 2.48 s; 709,384 | 88.61 s; 39,007 | 1.36 s; 51,966 | 0.02 s; 1,419 | 0.36 s; 769
+   4 | 28.76 s; 0 | 3.50 s; 700,327 | 92.27 s; 40,648 | 1.40 s; 52,020 | 0.00 s; 629 | 0.39 s; 781
+   5 | 29.86 s; 0 | 3.90 s; 707,072 | 93.17 s; 41,135 | 1.45 s; 54,585 | 0.00 s; 1,137 | 0.11 s; 237
+   6 | 28.30 s; 0 | 1.84 s; 626,900 | 84.21 s; 37,339 | 1.14 s; 49,807 | 0.00 s; 325 | 0.00 s; 0
+   7 | 29.20 s; 0 | 2.55 s; 641,684 | 87.25 s; 38,756 | 1.27 s; 51,416 | 0.01 s; 820 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 314,670 waits; 713.03 s; 1564.5 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 228.86 s; 502.2 us a commit
+      sched.run_queue [Scheduler]: 5,503,531 waits; 22.91 s; 50.3 us a commit
+      commit.wal_flush [Commit]: 416,229 waits; 11.25 s; 24.7 us a commit
+      sysio.checkpoint [System I/O]: 3,060 waits; 1.42 s; 3.1 us a commit
+      io.page_read [User I/O]: 6,422 waits; 0.04 s; 0.1 us a commit
+      io.var_heap_read [User I/O]: 1,891 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 60 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 5 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 314,659 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,818 waits; 492.46 s; 1080.5 us a commit
+== E1-C02m-B-r2: window 60.0 s, driver commits in window 459798; ash_recorded delta over the window 10495 (end total 15664, start 5169); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 15665 rows
+   ash.json shares: app.lock_wait 10992 (70.2%); cpu.on_cpu 2384 (15.2%); commit.wal_flush 2259 (14.4%); sysio.checkpoint 23 (0.1%); io.page_read 7 (0.0%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 29.48 s; 0 | 3.48 s; 684,354 | 89.22 s; 39,101 | 2.13 s; 51,412 | 0.02 s; 1,590 | 0.22 s; 517
+   1 | 30.07 s; 0 | 2.14 s; 713,883 | 88.87 s; 38,633 | 1.26 s; 50,617 | 0.00 s; 1,529 | 0.30 s; 756
+   2 | 31.87 s; 0 | 2.48 s; 619,428 | 82.32 s; 36,449 | 1.26 s; 48,450 | 0.00 s; 998 | 0.35 s; 770
+   3 | 31.90 s; 0 | 5.03 s; 733,458 | 99.54 s; 43,564 | 1.65 s; 55,747 | 0.00 s; 1,090 | 0.35 s; 797
+   4 | 31.57 s; 0 | 3.09 s; 727,462 | 95.61 s; 41,503 | 1.35 s; 53,833 | 0.00 s; 1,225 | 0.12 s; 224
+   5 | 32.29 s; 0 | 6.29 s; 717,935 | 101.01 s; 44,451 | 1.69 s; 56,881 | 0.01 s; 584 | 0.00 s; 0
+   6 | 31.83 s; 0 | 3.61 s; 701,139 | 94.16 s; 41,228 | 1.39 s; 52,642 | 0.00 s; 921 | 0.00 s; 0
+   7 | 31.03 s; 0 | 3.00 s; 660,435 | 89.59 s; 39,430 | 1.38 s; 50,066 | 0.00 s; 856 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 324,359 waits; 740.32 s; 1610.1 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 250.03 s; 543.8 us a commit
+      sched.run_queue [Scheduler]: 5,558,094 waits; 29.14 s; 63.4 us a commit
+      commit.wal_flush [Commit]: 419,648 waits; 12.11 s; 26.3 us a commit
+      sysio.checkpoint [System I/O]: 3,064 waits; 1.33 s; 2.9 us a commit
+      io.page_read [User I/O]: 8,793 waits; 0.04 s; 0.1 us a commit
+      io.var_heap_read [User I/O]: 1,838 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 92 waits; 0.00 s; 0.0 us a commit
+      commit.ceiling_wait [Commit]: 7 waits; 0.00 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 3 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 324,343 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,744 waits; 493.96 s; 1074.3 us a commit
+== E1-C02m-C-r2: window 60.0 s, driver commits in window 456363; ash_recorded delta over the window 10153 (end total 15084, start 4931); ash_dropped 0, ash_busy 0; ash.json (read at the cell's end, whole sampler buffer) 15084 rows
+   ash.json shares: app.lock_wait 10794 (71.6%); commit.wal_flush 2216 (14.7%); cpu.on_cpu 2034 (13.5%); sysio.checkpoint 33 (0.2%); io.page_read 7 (0.0%)
+   core | cpu.on_cpu (s; waits) | sched.run_queue (s; waits) | app.lock_wait (s; waits) | commit.wal_flush (s; waits) | io.page_read (s; waits) | sysio.checkpoint (s; waits)
+   0 | 27.16 s; 0 | 2.88 s; 660,701 | 86.21 s; 37,882 | 1.84 s; 51,185 | 0.00 s; 363 | 0.42 s; 499
+   1 | 29.18 s; 0 | 3.65 s; 737,093 | 93.11 s; 41,461 | 1.51 s; 55,805 | 0.00 s; 496 | 0.32 s; 747
+   2 | 28.45 s; 0 | 3.26 s; 730,587 | 90.99 s; 39,640 | 1.40 s; 51,270 | 0.22 s; 1,499 | 0.00 s; 0
+   3 | 28.43 s; 0 | 2.40 s; 685,905 | 86.67 s; 38,687 | 1.27 s; 52,099 | 0.00 s; 298 | 0.31 s; 758
+   4 | 28.70 s; 0 | 2.75 s; 675,613 | 86.76 s; 38,473 | 1.30 s; 51,096 | 0.00 s; 657 | 0.30 s; 779
+   5 | 29.09 s; 0 | 2.96 s; 670,218 | 90.20 s; 40,167 | 1.34 s; 52,914 | 0.01 s; 551 | 0.10 s; 234
+   6 | 28.44 s; 0 | 2.52 s; 659,431 | 85.23 s; 37,919 | 1.19 s; 49,758 | 0.00 s; 455 | 0.00 s; 0
+   7 | 29.78 s; 0 | 3.14 s; 689,601 | 92.11 s; 40,647 | 1.37 s; 52,486 | 0.00 s; 455 | 0.00 s; 0
+   every event, summed over cores 0-7: waits; total; us a commit (idle.* last)
+      app.lock_wait [Application]: 314,876 waits; 711.28 s; 1558.6 us a commit
+      cpu.on_cpu [CPU]: 0 waits; 229.23 s; 502.3 us a commit
+      sched.run_queue [Scheduler]: 5,509,149 waits; 23.57 s; 51.6 us a commit
+      commit.wal_flush [Commit]: 416,613 waits; 11.23 s; 24.6 us a commit
+      sysio.checkpoint [System I/O]: 3,017 waits; 1.45 s; 3.2 us a commit
+      io.page_read [User I/O]: 4,774 waits; 0.23 s; 0.5 us a commit
+      io.var_heap_read [User I/O]: 1,841 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_write [System I/O]: 49 waits; 0.01 s; 0.0 us a commit
+      commit.ceiling_wait [Commit]: 7 waits; 0.01 s; 0.0 us a commit
+      sysio.wal_roll [System I/O]: 6 waits; 0.00 s; 0.0 us a commit
+      app.lock_conflict [Application]: 314,862 waits; 0.00 s; 0.0 us a commit
+      idle.background [Idle]: 4,724 waits; 491.61 s; 1077.2 us a commit

@@ -1,0 +1,8 @@
+| cell | commits | frame_table_waits a transaction | frame_table_wait_us a transaction | frame_table_parks a transaction | page_latch_waits a transaction | page_latch_spin_turns a transaction | lock_partition_waits a transaction | lock_partition_wait_us a transaction | window_waits a transaction | window_wait_us a transaction | wal_stream_waits a transaction | wal_stream_wait_us a transaction | fence_walks a transaction | user CPU a transaction | system CPU a transaction | anon memory at window start | word moves in window (root, schema, resolve) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| C04m-A-r1 | 151463 commits | 6.581 | 2.487 us | 0.004 | 0.002 | 0.116 | 0.032 | 0.005 us | 0.143 | 0.303 us | 0.090 | 0.038 us | 0.628 | 281 us | 69 us | 732 MiB | 0->0, 101->101, 0->0 |
+| C04m-B-r1 | 199796 commits | 7.891 | 2.503 us | 0.006 | 0.002 | 0.127 | 0.042 | 0.007 us | 0.344 | 0.300 us | 0.118 | 0.046 us | 0.827 | 203 us | 60 us | 808 MiB | 0->0, 202->202, 0->0 |
+| C04m-A-r2 | 133586 commits | 5.947 | 1.974 us | 0.003 | 0.002 | 0.142 | 0.032 | 0.005 us | 0.077 | 0.232 us | 0.095 | 0.040 us | 0.639 | 281 us | 72 us | 761 MiB | 0->0, 101->101, 0->0 |
+| C04m-B-r2 | 207958 commits | 7.971 | 2.724 us | 0.004 | 0.002 | 0.193 | 0.044 | 0.008 us | 0.252 | 4.870 us | 0.131 | 0.051 us | 0.845 | 218 us | 61 us | 852 MiB | 0->0, 202->202, 0->0 |
+| C04m-A-r3 | 162762 commits | 8.901 | 3.419 us | 0.004 | 0.002 | 0.135 | 0.033 | 0.005 us | 0.156 | 3.910 us | 0.101 | 0.061 us | 0.659 | 285 us | 68 us | 766 MiB | 0->0, 101->101, 0->0 |
+| C04m-B-r3 | 208588 commits | 9.967 | 3.600 us | 0.004 | 0.002 | 0.172 | 0.045 | 0.007 us | 0.243 | 5.595 us | 0.122 | 0.057 us | 0.847 | 213 us | 61 us | 852 MiB | 0->0, 202->202, 0->0 |

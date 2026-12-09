@@ -1,0 +1,2 @@
+[ perf record: Woken up 73 times to write data ]
+[ perf record: Captured and wrote 18.825 MB /home/ukjin/bench-runs/tmpl-ab-001-close/runs/E3-C02m-B-r1/perf.data (410204 samples) ]

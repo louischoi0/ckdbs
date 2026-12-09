@@ -1,0 +1,37 @@
+05:44:54 C02m-A-r1: run 30+60s
+05:46:25 C02m-A-r1: NOPM 164,698 commits 366550 cpu/tx 481us aborts {'deadlock': 157, 'lock_timeout': 0, 'other': 0, 'serialization': 6} failed 15
+05:46:44 C02m-B-r1: run 30+60s
+05:48:15 C02m-B-r1: NOPM 226,032 commits 502516 cpu/tx 490us aborts {'deadlock': 41, 'lock_timeout': 0, 'other': 0, 'serialization': 5} failed 0
+05:48:24 C04m-A-r1: run 30+60s
+05:49:56 C04m-A-r1: NOPM 68,681 commits 151463 cpu/tx 350us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+05:49:59 C04m-B-r1: run 30+60s
+05:51:30 C04m-B-r1: NOPM 90,211 commits 199796 cpu/tx 263us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+05:51:36 C02x-A-r1: run 30+60s
+05:53:06 C02x-A-r1: NOPM 179,294 commits 399304 cpu/tx 351us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+05:53:10 C02x-B-r1: run 30+60s
+05:54:41 C02x-B-r1: NOPM 175,575 commits 391128 cpu/tx 359us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+05:54:44 C02m-B-r2: run 30+60s
+05:56:18 C02m-B-r2: NOPM 246,878 commits 549320 cpu/tx 491us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 6} failed 0
+05:56:19 C02m-A-r2: run 30+60s
+05:57:50 C02m-A-r2: NOPM 227,045 commits 505061 cpu/tx 491us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 9} failed 0
+05:57:52 C04m-B-r2: run 30+60s
+05:59:24 C04m-B-r2: NOPM 93,307 commits 207958 cpu/tx 279us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+05:59:26 C04m-A-r2: run 30+60s
+06:00:59 C04m-A-r2: NOPM 60,223 commits 133586 cpu/tx 353us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:01:01 C02x-B-r2: run 30+60s
+06:02:34 C02x-B-r2: NOPM 175,185 commits 389886 cpu/tx 357us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:02:36 C02x-A-r2: run 30+60s
+06:04:07 C02x-A-r2: NOPM 179,901 commits 400169 cpu/tx 349us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:04:08 C02m-A-r3: run 30+60s
+06:05:39 C02m-A-r3: NOPM 205,584 commits 456788 cpu/tx 557us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 3} failed 0
+06:05:40 C02m-B-r3: run 30+60s
+06:07:11 C02m-B-r3: NOPM 207,717 commits 461254 cpu/tx 596us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 8} failed 0
+06:07:14 C04m-A-r3: run 30+60s
+06:08:45 C04m-A-r3: NOPM 73,094 commits 162762 cpu/tx 353us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:08:49 C04m-B-r3: run 30+60s
+06:10:20 C04m-B-r3: NOPM 93,866 commits 208588 cpu/tx 274us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:10:22 C02x-A-r3: run 30+60s
+06:11:52 C02x-A-r3: NOPM 171,921 commits 381883 cpu/tx 375us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:11:55 C02x-B-r3: run 30+60s
+06:13:26 C02x-B-r3: NOPM 168,780 commits 375043 cpu/tx 380us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0
+06:13:26 ALL DONE

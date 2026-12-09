@@ -1,0 +1,216 @@
+## cells
+| cell | rep (order) | arm | NOPM | tps (all commits) | server CPU a transaction | server cores busy | aborts | failed | checks | load1 before |
+|---|---|---|---|---|---|---|---|---|---|---|
+| C02m | 1 (AB) | A | 164,698 NOPM | 6,109 tps | 481 us | 2.94 cores | 163 aborts | 15 failed | pass | 8.29 |
+| C02m | 1 (AB) | B | 226,032 NOPM | 8,375 tps | 490 us | 4.11 cores | 46 aborts | 0 failed | pass | 8.89 |
+| C02m | 2 (BA) | B | 246,878 NOPM | 9,155 tps | 491 us | 4.49 cores | 6 aborts | 0 failed | pass | 4.36 |
+| C02m | 2 (BA) | A | 227,045 NOPM | 8,418 tps | 491 us | 4.13 cores | 9 aborts | 0 failed | pass | 6.18 |
+| C02m | 3 (AB, ASH) | A | 205,584 NOPM | 7,613 tps | 557 us | 4.24 cores | 3 aborts | 0 failed | pass | 5.03 |
+| C02m | 3 (AB, ASH) | B | 207,717 NOPM | 7,688 tps | 596 us | 4.58 cores | 8 aborts | 0 failed | pass | 5.33 |
+| C04m | 1 (AB) | A | 68,681 NOPM | 2,524 tps | 350 us | 0.88 cores | 0 aborts | 0 failed | pass | 7.05 |
+| C04m | 1 (AB) | B | 90,211 NOPM | 3,330 tps | 263 us | 0.88 cores | 0 aborts | 0 failed | pass | 3.92 |
+| C04m | 2 (BA) | B | 93,307 NOPM | 3,466 tps | 279 us | 0.97 cores | 0 aborts | 0 failed | pass | 6.23 |
+| C04m | 2 (BA) | A | 60,223 NOPM | 2,226 tps | 353 us | 0.79 cores | 0 aborts | 0 failed | pass | 3.77 |
+| C04m | 3 (AB, ASH) | A | 73,094 NOPM | 2,713 tps | 353 us | 0.96 cores | 0 aborts | 0 failed | pass | 5.64 |
+| C04m | 3 (AB, ASH) | B | 93,866 NOPM | 3,476 tps | 274 us | 0.95 cores | 0 aborts | 0 failed | pass | 2.79 |
+| C02x | 1 (AB) | A | 179,294 NOPM | 6,655 tps | 351 us | 2.33 cores | 0 aborts | 0 failed | pass | 4.03 |
+| C02x | 1 (AB) | B | 175,575 NOPM | 6,519 tps | 359 us | 2.34 cores | 0 aborts | 0 failed | pass | 4.23 |
+| C02x | 2 (BA) | B | 175,185 NOPM | 6,498 tps | 357 us | 2.32 cores | 0 aborts | 0 failed | pass | 3.26 |
+| C02x | 2 (BA) | A | 179,901 NOPM | 6,669 tps | 349 us | 2.33 cores | 0 aborts | 0 failed | pass | 4.75 |
+| C02x | 3 (AB, ASH) | A | 171,921 NOPM | 6,365 tps | 375 us | 2.39 cores | 0 aborts | 0 failed | pass | 2.32 |
+| C02x | 3 (AB, ASH) | B | 168,780 NOPM | 6,251 tps | 380 us | 2.38 cores | 0 aborts | 0 failed | pass | 3.55 |
+
+## ratios
+| cell | metric | A reps | B reps | B/A per rep | B/A of medians | A spread (max/min-1) | B spread |
+|---|---|---|---|---|---|---|---|
+| C02m | NOPM | 164,698, 227,045, 205,584 | 226,032, 246,878, 207,717 | 1.372, 1.087, 1.010 | 1.099 | 37.9% | 18.9% |
+| C02m | tps | 6,109, 8,418, 7,613 | 8,375, 9,155, 7,688 | 1.371, 1.088, 1.010 | 1.100 | 37.8% | 19.1% |
+| C02m | server CPU a transaction | 481 us, 491 us, 557 us | 490 us, 491 us, 596 us | 1.019, 1.000, 1.070 | 1.000 | 15.7% | 21.6% |
+| C02m | server cores busy | 2.94, 4.13, 4.24 | 4.11, 4.49, 4.58 | 1.397, 1.088, 1.081 | 1.088 | 44.2% | 11.6% |
+| C04m | NOPM | 68,681, 60,223, 73,094 | 90,211, 93,307, 93,866 | 1.313, 1.549, 1.284 | 1.359 | 21.4% | 4.1% |
+| C04m | tps | 2,524, 2,226, 2,713 | 3,330, 3,466, 3,476 | 1.319, 1.557, 1.282 | 1.373 | 21.8% | 4.4% |
+| C04m | server CPU a transaction | 350 us, 353 us, 353 us | 263 us, 279 us, 274 us | 0.752, 0.789, 0.776 | 0.777 | 1.0% | 6.0% |
+| C04m | server cores busy | 0.88, 0.79, 0.96 | 0.88, 0.97, 0.95 | 0.992, 1.229, 0.995 | 1.081 | 21.9% | 10.4% |
+| C02x | NOPM | 179,294, 179,901, 171,921 | 175,575, 175,185, 168,780 | 0.979, 0.974, 0.982 | 0.977 | 4.6% | 4.0% |
+| C02x | tps | 6,655, 6,669, 6,365 | 6,519, 6,498, 6,251 | 0.980, 0.974, 0.982 | 0.976 | 4.8% | 4.3% |
+| C02x | server CPU a transaction | 351 us, 349 us, 375 us | 359 us, 357 us, 380 us | 1.022, 1.022, 1.015 | 1.022 | 7.3% | 6.6% |
+| C02x | server cores busy | 2.33, 2.33, 2.39 | 2.34, 2.32, 2.38 | 1.002, 0.995, 0.997 | 1.002 | 2.4% | 2.6% |
+
+## latency by type: per rep, ms
+| cell | type | pct | A reps | B reps | A median | B median | B/A of medians | B outside A's range |
+|---|---|---|---|---|---|---|---|---|
+| C02m | new_order | p50 | 1.072 ms / 1.089 ms / 1.211 ms | 1.069 ms / 1.074 ms / 1.291 ms | 1.089 ms | 1.074 ms | 0.986 | inside |
+| C02m | new_order | p90 | 2.427 ms / 2.480 ms / 2.744 ms | 2.587 ms / 2.583 ms / 3.093 ms | 2.480 ms | 2.587 ms | 1.043 | inside |
+| C02m | new_order | p95 | 3.124 ms / 3.189 ms / 3.492 ms | 3.300 ms / 3.297 ms / 3.963 ms | 3.189 ms | 3.300 ms | 1.035 | inside |
+| C02m | new_order | p99 | 4.842 ms / 4.933 ms / 5.317 ms | 5.192 ms / 5.007 ms / 6.116 ms | 4.933 ms | 5.192 ms | 1.053 | inside |
+| C02m | new_order | p999 | 8.350 ms / 8.848 ms / 8.717 ms | 10.314 ms / 8.091 ms / 10.007 ms | 8.717 ms | 10.007 ms | 1.148 | median above |
+| C02m | new_order | max | 16795.892 ms / 41.309 ms / 44.848 ms | 4719.750 ms / 71.236 ms / 84.361 ms | 44.848 ms | 84.361 ms | 1.881 | inside |
+| C02m | new_order | mean | 1.842 ms / 1.370 ms / 1.508 ms | 1.476 ms / 1.369 ms / 1.635 ms | 1.508 ms | 1.476 ms | 0.979 | inside |
+| C02m | payment | p50 | 2.800 ms / 2.854 ms / 3.181 ms | 2.416 ms / 2.426 ms / 2.903 ms | 2.854 ms | 2.426 ms | 0.850 | median below |
+| C02m | payment | p90 | 5.167 ms / 5.274 ms / 5.763 ms | 4.640 ms / 4.600 ms / 5.462 ms | 5.274 ms | 4.640 ms | 0.880 | median below |
+| C02m | payment | p95 | 6.129 ms / 6.224 ms / 6.765 ms | 5.504 ms / 5.441 ms / 6.422 ms | 6.224 ms | 5.504 ms | 0.884 | median below |
+| C02m | payment | p99 | 8.496 ms / 8.492 ms / 9.284 ms | 8.028 ms / 7.557 ms / 8.739 ms | 8.496 ms | 8.028 ms | 0.945 | median below |
+| C02m | payment | p999 | 20.346 ms / 15.786 ms / 15.476 ms | 19.381 ms / 14.770 ms / 15.818 ms | 15.786 ms | 15.818 ms | 1.002 | inside |
+| C02m | payment | max | 16677.126 ms / 46.631 ms / 71.874 ms | 4701.773 ms / 75.916 ms / 48.588 ms | 71.874 ms | 75.916 ms | 1.056 | inside |
+| C02m | payment | mean | 3.508 ms / 2.900 ms / 3.205 ms | 2.767 ms / 2.521 ms / 2.989 ms | 3.205 ms | 2.767 ms | 0.863 | median below |
+| C02m | order_status | p50 | 0.153 ms / 0.158 ms / 0.164 ms | 0.173 ms / 0.175 ms / 0.193 ms | 0.158 ms | 0.175 ms | 1.108 | above |
+| C02m | order_status | p90 | 0.569 ms / 0.591 ms / 0.599 ms | 0.599 ms / 0.606 ms / 0.721 ms | 0.591 ms | 0.606 ms | 1.025 | median above |
+| C02m | order_status | p95 | 0.863 ms / 0.867 ms / 0.933 ms | 0.921 ms / 0.938 ms / 1.123 ms | 0.867 ms | 0.938 ms | 1.082 | median above |
+| C02m | order_status | p99 | 1.619 ms / 1.543 ms / 1.713 ms | 1.865 ms / 1.776 ms / 2.121 ms | 1.619 ms | 1.865 ms | 1.152 | above |
+| C02m | order_status | p999 | 2.994 ms / 3.172 ms / 3.222 ms | 7.404 ms / 3.496 ms / 4.244 ms | 3.172 ms | 4.244 ms | 1.338 | above |
+| C02m | order_status | max | 4.643 ms / 6.863 ms / 7.250 ms | 4720.272 ms / 10.061 ms / 7.974 ms | 6.863 ms | 10.061 ms | 1.466 | above |
+| C02m | order_status | mean | 0.261 ms / 0.265 ms / 0.279 ms | 0.536 ms / 0.290 ms / 0.336 ms | 0.265 ms | 0.336 ms | 1.267 | above |
+| C02m | delivery | p50 | 8.481 ms / 8.708 ms / 8.858 ms | 130.201 ms / 83.011 ms / 74.610 ms | 8.708 ms | 83.011 ms | 9.533 | above |
+| C02m | delivery | p90 | 29.412 ms / 27.934 ms / 30.265 ms | 301.931 ms / 236.487 ms / 213.518 ms | 29.412 ms | 236.487 ms | 8.040 | above |
+| C02m | delivery | p95 | 38.664 ms / 36.321 ms / 39.292 ms | 371.149 ms / 271.119 ms / 246.303 ms | 38.664 ms | 271.119 ms | 7.012 | above |
+| C02m | delivery | p99 | 59.286 ms / 73.312 ms / 58.393 ms | 437.392 ms / 297.922 ms / 299.288 ms | 59.286 ms | 299.288 ms | 5.048 | above |
+| C02m | delivery | p999 | 102.438 ms / 111.394 ms / 74.158 ms | 459.153 ms / 316.905 ms / 335.598 ms | 102.438 ms | 335.598 ms | 3.276 | above |
+| C02m | delivery | max | 16807.806 ms / 140.222 ms / 87.661 ms | 4857.522 ms / 330.610 ms / 358.673 ms | 140.222 ms | 358.673 ms | 2.558 | inside |
+| C02m | delivery | mean | 14.190 ms / 13.127 ms / 13.264 ms | 146.098 ms / 103.489 ms / 94.124 ms | 13.264 ms | 103.489 ms | 7.802 | above |
+| C02m | stock_level | p50 | 0.543 ms / 0.548 ms / 0.688 ms | 0.762 ms / 0.762 ms / 1.010 ms | 0.548 ms | 0.762 ms | 1.391 | above |
+| C02m | stock_level | p90 | 1.192 ms / 1.201 ms / 1.489 ms | 1.551 ms / 1.564 ms / 2.016 ms | 1.201 ms | 1.564 ms | 1.302 | above |
+| C02m | stock_level | p95 | 1.466 ms / 1.500 ms / 1.806 ms | 1.860 ms / 1.887 ms / 2.411 ms | 1.500 ms | 1.887 ms | 1.258 | above |
+| C02m | stock_level | p99 | 2.213 ms / 2.227 ms / 2.717 ms | 2.785 ms / 2.821 ms / 3.604 ms | 2.227 ms | 2.821 ms | 1.267 | above |
+| C02m | stock_level | p999 | 3.499 ms / 3.842 ms / 4.692 ms | 4.581 ms / 4.469 ms / 5.346 ms | 3.842 ms | 4.581 ms | 1.192 | inside |
+| C02m | stock_level | max | 18.718 ms / 7.994 ms / 7.200 ms | 16.835 ms / 9.992 ms / 82.419 ms | 7.994 ms | 16.835 ms | 2.106 | inside |
+| C02m | stock_level | mean | 0.671 ms / 0.680 ms / 0.835 ms | 0.892 ms / 0.894 ms / 1.156 ms | 0.680 ms | 0.894 ms | 1.315 | above |
+| C04m | new_order | p50 | 0.622 ms / 0.623 ms / 0.618 ms | 0.434 ms / 0.448 ms / 0.434 ms | 0.622 ms | 0.434 ms | 0.698 | below |
+| C04m | new_order | p90 | 1.011 ms / 0.980 ms / 1.027 ms | 0.983 ms / 1.000 ms / 1.004 ms | 1.011 ms | 1.000 ms | 0.989 | inside |
+| C04m | new_order | p95 | 1.119 ms / 1.091 ms / 1.136 ms | 1.078 ms / 1.087 ms / 1.092 ms | 1.119 ms | 1.087 ms | 0.971 | median below |
+| C04m | new_order | p99 | 2.299 ms / 1.244 ms / 1.466 ms | 1.694 ms / 1.374 ms / 1.445 ms | 1.466 ms | 1.445 ms | 0.986 | inside |
+| C04m | new_order | p999 | 10.178 ms / 3.742 ms / 3.486 ms | 9.412 ms / 2.851 ms / 3.880 ms | 3.742 ms | 3.880 ms | 1.037 | inside |
+| C04m | new_order | max | 93.741 ms / 10730.243 ms / 29.455 ms | 1048.519 ms / 26.128 ms / 36.616 ms | 93.741 ms | 36.616 ms | 0.391 | inside |
+| C04m | new_order | mean | 0.700 ms / 0.832 ms / 0.663 ms | 0.538 ms / 0.516 ms / 0.511 ms | 0.700 ms | 0.516 ms | 0.737 | below |
+| C04m | payment | p50 | 0.111 ms / 0.111 ms / 0.111 ms | 0.083 ms / 0.085 ms / 0.084 ms | 0.111 ms | 0.084 ms | 0.757 | below |
+| C04m | payment | p90 | 0.229 ms / 0.239 ms / 0.233 ms | 0.184 ms / 0.193 ms / 0.192 ms | 0.233 ms | 0.192 ms | 0.824 | below |
+| C04m | payment | p95 | 0.267 ms / 0.280 ms / 0.275 ms | 0.229 ms / 0.241 ms / 0.242 ms | 0.275 ms | 0.241 ms | 0.876 | below |
+| C04m | payment | p99 | 0.406 ms / 0.471 ms / 0.478 ms | 0.330 ms / 0.433 ms / 0.455 ms | 0.471 ms | 0.433 ms | 0.919 | inside |
+| C04m | payment | p999 | 6.840 ms / 3.394 ms / 0.946 ms | 2.730 ms / 0.736 ms / 1.038 ms | 3.394 ms | 1.038 ms | 0.306 | inside |
+| C04m | payment | max | 31.472 ms / 9.618 ms / 4.890 ms | 49.501 ms / 12.076 ms / 15.585 ms | 9.618 ms | 15.585 ms | 1.620 | inside |
+| C04m | payment | mean | 0.151 ms / 0.143 ms / 0.136 ms | 0.105 ms / 0.104 ms / 0.105 ms | 0.143 ms | 0.105 ms | 0.732 | below |
+| C04m | order_status | p50 | 0.107 ms / 0.106 ms / 0.106 ms | 0.103 ms / 0.106 ms / 0.104 ms | 0.106 ms | 0.104 ms | 0.981 | median below |
+| C04m | order_status | p90 | 0.129 ms / 0.128 ms / 0.128 ms | 0.122 ms / 0.124 ms / 0.122 ms | 0.128 ms | 0.122 ms | 0.953 | below |
+| C04m | order_status | p95 | 0.146 ms / 0.143 ms / 0.142 ms | 0.135 ms / 0.134 ms / 0.134 ms | 0.143 ms | 0.134 ms | 0.937 | below |
+| C04m | order_status | p99 | 0.596 ms / 0.286 ms / 0.335 ms | 0.332 ms / 0.303 ms / 0.340 ms | 0.335 ms | 0.332 ms | 0.991 | inside |
+| C04m | order_status | p999 | 13.852 ms / 1.174 ms / 0.727 ms | 0.947 ms / 0.657 ms / 0.964 ms | 1.174 ms | 0.947 ms | 0.807 | inside |
+| C04m | order_status | max | 20.224 ms / 8.464 ms / 4.624 ms | 8.735 ms / 2.520 ms / 10.929 ms | 8.464 ms | 8.735 ms | 1.032 | inside |
+| C04m | order_status | mean | 0.158 ms / 0.113 ms / 0.110 ms | 0.110 ms / 0.108 ms / 0.111 ms | 0.113 ms | 0.110 ms | 0.966 | median below |
+| C04m | delivery | p50 | 1.827 ms / 1.794 ms / 1.924 ms | 1.845 ms / 1.919 ms / 1.922 ms | 1.827 ms | 1.919 ms | 1.050 | inside |
+| C04m | delivery | p90 | 3.699 ms / 3.607 ms / 3.878 ms | 3.795 ms / 4.136 ms / 4.144 ms | 3.699 ms | 4.136 ms | 1.118 | median above |
+| C04m | delivery | p95 | 4.345 ms / 4.268 ms / 4.708 ms | 4.495 ms / 5.001 ms / 5.177 ms | 4.345 ms | 5.001 ms | 1.151 | median above |
+| C04m | delivery | p99 | 5.936 ms / 5.892 ms / 6.555 ms | 6.142 ms / 7.387 ms / 7.958 ms | 5.936 ms | 7.387 ms | 1.244 | median above |
+| C04m | delivery | p999 | 8.852 ms / 7.731 ms / 9.255 ms | 9.663 ms / 11.760 ms / 16.067 ms | 8.852 ms | 11.760 ms | 1.329 | above |
+| C04m | delivery | max | 13382.128 ms / 9.247 ms / 9975.228 ms | 14.664 ms / 23.683 ms / 19.470 ms | 9975.228 ms | 19.470 ms | 0.002 | inside |
+| C04m | delivery | mean | 4.537 ms / 2.239 ms / 3.940 ms | 2.310 ms / 2.468 ms / 2.498 ms | 3.940 ms | 2.468 ms | 0.626 | inside |
+| C04m | stock_level | p50 | 0.177 ms / 0.178 ms / 0.178 ms | 0.171 ms / 0.178 ms / 0.175 ms | 0.178 ms | 0.175 ms | 0.983 | median below |
+| C04m | stock_level | p90 | 0.220 ms / 0.241 ms / 0.214 ms | 0.221 ms / 0.215 ms / 0.211 ms | 0.220 ms | 0.215 ms | 0.977 | inside |
+| C04m | stock_level | p95 | 0.272 ms / 0.277 ms / 0.230 ms | 0.267 ms / 0.248 ms / 0.230 ms | 0.272 ms | 0.248 ms | 0.912 | inside |
+| C04m | stock_level | p99 | 0.375 ms / 0.368 ms / 0.380 ms | 0.392 ms / 0.440 ms / 0.452 ms | 0.375 ms | 0.440 ms | 1.173 | above |
+| C04m | stock_level | p999 | 0.625 ms / 0.608 ms / 0.678 ms | 0.608 ms / 0.633 ms / 0.712 ms | 0.625 ms | 0.633 ms | 1.013 | inside |
+| C04m | stock_level | max | 0.773 ms / 1.623 ms / 3.437 ms | 2.749 ms / 6.334 ms / 6.067 ms | 1.623 ms | 6.067 ms | 3.738 | median above |
+| C04m | stock_level | mean | 0.188 ms / 0.191 ms / 0.187 ms | 0.184 ms / 0.189 ms / 0.187 ms | 0.188 ms | 0.187 ms | 0.995 | median below |
+| C02x | new_order | p50 | 0.957 ms / 0.954 ms / 0.997 ms | 0.971 ms / 0.966 ms / 1.008 ms | 0.957 ms | 0.971 ms | 1.015 | inside |
+| C02x | new_order | p90 | 1.641 ms / 1.630 ms / 1.729 ms | 1.671 ms / 1.662 ms / 1.751 ms | 1.641 ms | 1.671 ms | 1.018 | inside |
+| C02x | new_order | p95 | 1.963 ms / 1.956 ms / 2.066 ms | 2.008 ms / 1.989 ms / 2.097 ms | 1.963 ms | 2.008 ms | 1.023 | inside |
+| C02x | new_order | p99 | 2.747 ms / 2.739 ms / 2.876 ms | 2.855 ms / 2.797 ms / 2.923 ms | 2.747 ms | 2.855 ms | 1.039 | inside |
+| C02x | new_order | p999 | 4.171 ms / 4.146 ms / 4.316 ms | 4.343 ms / 4.320 ms / 4.501 ms | 4.171 ms | 4.343 ms | 1.041 | above |
+| C02x | new_order | max | 36.371 ms / 36.161 ms / 29.586 ms | 38.382 ms / 70.739 ms / 27.470 ms | 36.161 ms | 38.382 ms | 1.061 | median above |
+| C02x | new_order | mean | 1.050 ms / 1.046 ms / 1.098 ms | 1.068 ms / 1.065 ms / 1.112 ms | 1.050 ms | 1.068 ms | 1.018 | inside |
+| C02x | payment | p50 | 4.323 ms / 4.314 ms / 4.546 ms | 4.432 ms / 4.414 ms / 4.646 ms | 4.323 ms | 4.432 ms | 1.025 | inside |
+| C02x | payment | p90 | 6.246 ms / 6.242 ms / 6.521 ms | 6.440 ms / 6.383 ms / 6.669 ms | 6.246 ms | 6.440 ms | 1.031 | inside |
+| C02x | payment | p95 | 6.965 ms / 6.989 ms / 7.271 ms | 7.214 ms / 7.144 ms / 7.424 ms | 6.989 ms | 7.214 ms | 1.032 | inside |
+| C02x | payment | p99 | 8.948 ms / 9.347 ms / 9.549 ms | 9.396 ms / 9.665 ms / 9.673 ms | 9.347 ms | 9.665 ms | 1.034 | median above |
+| C02x | payment | p999 | 22.835 ms / 24.147 ms / 24.808 ms | 23.918 ms / 28.891 ms / 23.250 ms | 24.147 ms | 23.918 ms | 0.991 | inside |
+| C02x | payment | max | 270.719 ms / 47.309 ms / 169.640 ms | 52.988 ms / 78.612 ms / 133.297 ms | 169.640 ms | 78.612 ms | 0.463 | inside |
+| C02x | payment | mean | 4.460 ms / 4.444 ms / 4.655 ms | 4.555 ms / 4.564 ms / 4.743 ms | 4.460 ms | 4.564 ms | 1.023 | inside |
+| C02x | order_status | p50 | 0.111 ms / 0.111 ms / 0.112 ms | 0.113 ms / 0.112 ms / 0.114 ms | 0.111 ms | 0.113 ms | 1.018 | median above |
+| C02x | order_status | p90 | 0.155 ms / 0.152 ms / 0.162 ms | 0.157 ms / 0.164 ms / 0.165 ms | 0.155 ms | 0.164 ms | 1.058 | median above |
+| C02x | order_status | p95 | 0.185 ms / 0.182 ms / 0.197 ms | 0.188 ms / 0.216 ms / 0.200 ms | 0.185 ms | 0.200 ms | 1.081 | median above |
+| C02x | order_status | p99 | 0.287 ms / 0.280 ms / 0.304 ms | 0.293 ms / 0.442 ms / 0.313 ms | 0.287 ms | 0.313 ms | 1.091 | median above |
+| C02x | order_status | p999 | 0.795 ms / 0.737 ms / 0.720 ms | 0.819 ms / 23.620 ms / 0.834 ms | 0.737 ms | 0.834 ms | 1.132 | above |
+| C02x | order_status | max | 1.805 ms / 2.295 ms / 7.491 ms | 2.019 ms / 27.125 ms / 11.723 ms | 2.295 ms | 11.723 ms | 5.108 | median above |
+| C02x | order_status | mean | 0.120 ms / 0.119 ms / 0.123 ms | 0.122 ms / 0.180 ms / 0.126 ms | 0.120 ms | 0.126 ms | 1.050 | median above |
+| C02x | delivery | p50 | 1.802 ms / 1.784 ms / 1.926 ms | 1.847 ms / 1.834 ms / 1.951 ms | 1.802 ms | 1.847 ms | 1.025 | inside |
+| C02x | delivery | p90 | 3.684 ms / 3.776 ms / 4.006 ms | 3.899 ms / 3.771 ms / 4.085 ms | 3.776 ms | 3.899 ms | 1.033 | inside |
+| C02x | delivery | p95 | 4.626 ms / 4.737 ms / 5.053 ms | 4.877 ms / 4.682 ms / 5.145 ms | 4.737 ms | 4.877 ms | 1.030 | inside |
+| C02x | delivery | p99 | 7.051 ms / 7.489 ms / 8.317 ms | 7.763 ms / 7.152 ms / 7.863 ms | 7.489 ms | 7.763 ms | 1.037 | inside |
+| C02x | delivery | p999 | 10.501 ms / 12.230 ms / 17.661 ms | 12.461 ms / 11.082 ms / 12.485 ms | 12.230 ms | 12.461 ms | 1.019 | inside |
+| C02x | delivery | max | 18.810 ms / 20.801 ms / 22.975 ms | 23.495 ms / 50.414 ms / 21.687 ms | 20.801 ms | 23.495 ms | 1.130 | median above |
+| C02x | delivery | mean | 2.275 ms / 2.297 ms / 2.462 ms | 2.371 ms / 2.324 ms / 2.476 ms | 2.297 ms | 2.371 ms | 1.032 | inside |
+| C02x | stock_level | p50 | 0.256 ms / 0.255 ms / 0.290 ms | 0.267 ms / 0.258 ms / 0.294 ms | 0.256 ms | 0.267 ms | 1.043 | inside |
+| C02x | stock_level | p90 | 0.392 ms / 0.388 ms / 0.507 ms | 0.418 ms / 0.406 ms / 0.536 ms | 0.392 ms | 0.418 ms | 1.066 | inside |
+| C02x | stock_level | p95 | 0.480 ms / 0.475 ms / 0.641 ms | 0.501 ms / 0.505 ms / 0.682 ms | 0.480 ms | 0.505 ms | 1.052 | inside |
+| C02x | stock_level | p99 | 0.784 ms / 0.828 ms / 1.025 ms | 0.821 ms / 0.818 ms / 1.066 ms | 0.828 ms | 0.821 ms | 0.992 | inside |
+| C02x | stock_level | p999 | 1.270 ms / 1.471 ms / 1.495 ms | 1.471 ms / 1.599 ms / 1.644 ms | 1.471 ms | 1.599 ms | 1.087 | median above |
+| C02x | stock_level | max | 2.322 ms / 3.734 ms / 6.020 ms | 2.512 ms / 3.634 ms / 7.938 ms | 3.734 ms | 3.634 ms | 0.973 | inside |
+| C02x | stock_level | mean | 0.285 ms / 0.285 ms / 0.336 ms | 0.299 ms / 0.292 ms / 0.346 ms | 0.285 ms | 0.299 ms | 1.047 | inside |
+
+## commits by type, medians; templates counters; client CPU
+C02m A {'new_order': 205584, 'payment': 196354, 'order_status': 18122, 'delivery': 18412, 'stock_level': 18316} templates [{'calls': 307413, 'pre_reads': 1819820, 'explicit_fallback': 14785, 'delivery_lost_race': 0}, {'calls': 423375, 'pre_reads': 2503428, 'explicit_fallback': 20673, 'delivery_lost_race': 0}, {'calls': 383182, 'pre_reads': 2266972, 'explicit_fallback': 18772, 'delivery_lost_race': 0}] registered [101, 101, 101] client_cpu_us_per_tx [35.7, 35.8, 35.2]
+C02m B {'new_order': 226032, 'payment': 215843, 'order_status': 20108, 'delivery': 20421, 'stock_level': 20112} templates [{'calls': 421478, 'pre_reads': 2495911, 'explicit_fallback': 20413, 'delivery_lost_race': 0}, {'calls': 460662, 'pre_reads': 2722521, 'explicit_fallback': 22495, 'delivery_lost_race': 0}, {'calls': 386971, 'pre_reads': 2290110, 'explicit_fallback': 18977, 'delivery_lost_race': 0}] registered [101, 101, 101] client_cpu_us_per_tx [35.7, 35.6, 35.1]
+C04m A {'new_order': 68681, 'payment': 64749, 'order_status': 5914, 'delivery': 5922, 'stock_level': 6197} templates [{'calls': 127175, 'pre_reads': 755691, 'explicit_fallback': 6256, 'delivery_lost_race': 0}, {'calls': 112283, 'pre_reads': 665814, 'explicit_fallback': 5375, 'delivery_lost_race': 0}, {'calls': 136605, 'pre_reads': 804722, 'explicit_fallback': 6662, 'delivery_lost_race': 0}] registered [101, 101, 101] client_cpu_us_per_tx [35.4, 35.7, 36.4]
+C04m B {'new_order': 93307, 'payment': 89617, 'order_status': 8303, 'delivery': 8320, 'stock_level': 8303} templates [{'calls': 167649, 'pre_reads': 994059, 'explicit_fallback': 8221, 'delivery_lost_race': 0}, {'calls': 174617, 'pre_reads': 1030300, 'explicit_fallback': 8397, 'delivery_lost_race': 0}, {'calls': 174904, 'pre_reads': 1033773, 'explicit_fallback': 8580, 'delivery_lost_race': 0}] registered [101, 101, 101] client_cpu_us_per_tx [34.1, 35.0, 35.5]
+C02x A {'new_order': 179294, 'payment': 171516, 'order_status': 16059, 'delivery': 15957, 'stock_level': 16040} templates [{'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}, {'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}, {'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}] registered [0, 0, 0] client_cpu_us_per_tx [82.5, 82.5, 82.3]
+C02x B {'new_order': 175185, 'payment': 167782, 'order_status': 15719, 'delivery': 15560, 'stock_level': 15640} templates [{'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}, {'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}, {'calls': 0, 'pre_reads': 0, 'explicit_fallback': 0, 'delivery_lost_race': 0}] registered [0, 0, 0] client_cpu_us_per_tx [82.6, 80.8, 81.9]
+
+## waits, last rep (r3): wait_stats delta over the window, and ASH samples
+C02m A commits 456788 wait_stats (event, class): count, total us, us a transaction:
+    app.lock_wait [Application]: 630,986 waits, 1,429,129,014 us, 3,128.6 us/tx
+    idle.background [Idle]: 9,650 waits, 982,749,922 us, 2,151.4 us/tx
+    cpu.on_cpu [CPU]: 0 waits, 452,366,609 us, 990.3 us/tx
+    sched.run_queue [Scheduler]: 11,055,666 waits, 44,684,920 us, 97.8 us/tx
+    commit.wal_flush [Commit]: 834,738 waits, 22,602,319 us, 49.5 us/tx
+    sysio.checkpoint [System I/O]: 6,228 waits, 2,789,144 us, 6.1 us/tx
+    io.page_read [User I/O]: 15,952 waits, 92,384 us, 0.2 us/tx
+    sysio.wal_write [System I/O]: 180 waits, 11,056 us, 0.0 us/tx
+    ASH samples 14993 app.lock_wait [Application, WAITING] 10688 (71.3%); commit.wal_flush [Commit, WAITING] 2268 (15.1%); cpu.on_cpu [CPU, RUNNABLE] 2007 (13.4%); sysio.checkpoint [System I/O, WAITING] 20 (0.1%); io.page_read [User I/O, WAITING] 10 (0.1%)
+C02m B commits 461254 wait_stats (event, class): count, total us, us a transaction:
+    app.lock_wait [Application]: 651,688 waits, 1,485,330,686 us, 3,220.2 us/tx
+    idle.background [Idle]: 9,474 waits, 986,639,679 us, 2,139.0 us/tx
+    cpu.on_cpu [CPU]: 0 waits, 496,234,449 us, 1,075.8 us/tx
+    sched.run_queue [Scheduler]: 11,166,242 waits, 57,368,793 us, 124.4 us/tx
+    commit.wal_flush [Commit]: 842,694 waits, 24,274,524 us, 52.6 us/tx
+    sysio.checkpoint [System I/O]: 6,182 waits, 2,542,994 us, 5.5 us/tx
+    io.page_read [User I/O]: 14,042 waits, 84,276 us, 0.2 us/tx
+    commit.ceiling_wait [Commit]: 26 waits, 27,554 us, 0.1 us/tx
+    ASH samples 15789 app.lock_wait [Application, WAITING] 11203 (71.0%); cpu.on_cpu [CPU, RUNNABLE] 2333 (14.8%); commit.wal_flush [Commit, WAITING] 2227 (14.1%); sysio.checkpoint [System I/O, WAITING] 20 (0.1%); io.page_read [User I/O, WAITING] 6 (0.0%)
+C04m A commits 162762 wait_stats (event, class): count, total us, us a transaction:
+    idle.background [Idle]: 3,840 waits, 105,387,373 us, 647.5 us/tx
+    cpu.on_cpu [CPU]: 0 waits, 83,822,248 us, 515.0 us/tx
+    io.page_read [User I/O]: 413,308 waits, 20,482,932 us, 125.8 us/tx
+    commit.wal_flush [Commit]: 298,112 waits, 12,622,438 us, 77.6 us/tx
+    sysio.checkpoint [System I/O]: 3,880 waits, 5,736,049 us, 35.2 us/tx
+    app.lock_wait [Application]: 2,512 waits, 2,460,013 us, 15.1 us/tx
+    io.var_heap_read [User I/O]: 17,806 waits, 1,635,966 us, 10.1 us/tx
+    sched.run_queue [Scheduler]: 3,861,872 waits, 397,834 us, 2.4 us/tx
+    ASH samples 883 commit.wal_flush [Commit, WAITING] 527 (59.7%); cpu.on_cpu [CPU, RUNNABLE] 289 (32.7%); sysio.checkpoint [System I/O, WAITING] 38 (4.3%); app.lock_wait [Application, WAITING] 16 (1.8%); io.page_read [User I/O, WAITING] 13 (1.5%)
+C04m B commits 208588 wait_stats (event, class): count, total us, us a transaction:
+    cpu.on_cpu [CPU]: 0 waits, 78,984,716 us, 378.7 us/tx
+    idle.background [Idle]: 4,034 waits, 22,038,286 us, 105.7 us/tx
+    io.page_read [User I/O]: 422,874 waits, 21,947,768 us, 105.2 us/tx
+    commit.wal_flush [Commit]: 381,764 waits, 11,852,511 us, 56.8 us/tx
+    sysio.checkpoint [System I/O]: 4,340 waits, 7,342,023 us, 35.2 us/tx
+    app.lock_wait [Application]: 4,460 waits, 4,853,834 us, 23.3 us/tx
+    io.var_heap_read [User I/O]: 20,250 waits, 2,017,726 us, 9.7 us/tx
+    sched.run_queue [Scheduler]: 4,960,462 waits, 473,890 us, 2.3 us/tx
+    ASH samples 936 commit.wal_flush [Commit, WAITING] 457 (48.8%); cpu.on_cpu [CPU, RUNNABLE] 383 (40.9%); sysio.checkpoint [System I/O, WAITING] 46 (4.9%); app.lock_wait [Application, WAITING] 35 (3.7%); io.page_read [User I/O, WAITING] 15 (1.6%)
+C02x A commits 381883 wait_stats (event, class): count, total us, us a transaction:
+    app.lock_wait [Application]: 520,694 waits, 1,517,481,505 us, 3,973.7 us/tx
+    idle.background [Idle]: 8,186 waits, 986,704,755 us, 2,583.8 us/tx
+    cpu.on_cpu [CPU]: 0 waits, 180,570,159 us, 472.8 us/tx
+    commit.wal_flush [Commit]: 697,330 waits, 10,789,088 us, 28.3 us/tx
+    sched.run_queue [Scheduler]: 22,207,286 waits, 9,383,438 us, 24.6 us/tx
+    sysio.checkpoint [System I/O]: 5,620 waits, 2,898,995 us, 7.6 us/tx
+    io.page_read [User I/O]: 16,146 waits, 411,204 us, 1.1 us/tx
+    io.var_heap_read [User I/O]: 2,476 waits, 5,013 us, 0.0 us/tx
+    ASH samples 12913 app.lock_wait [Application, WAITING] 11380 (88.1%); cpu.on_cpu [CPU, RUNNABLE] 1399 (10.8%); commit.wal_flush [Commit, WAITING] 93 (0.7%); sysio.checkpoint [System I/O, WAITING] 21 (0.2%); io.page_read [User I/O, WAITING] 19 (0.1%); sysio.wal_write [System I/O, WAITING] 1 (0.0%)
+C02x B commits 375043 wait_stats (event, class): count, total us, us a transaction:
+    app.lock_wait [Application]: 509,880 waits, 1,518,475,352 us, 4,048.8 us/tx
+    idle.background [Idle]: 8,124 waits, 986,671,143 us, 2,630.8 us/tx
+    cpu.on_cpu [CPU]: 0 waits, 180,674,405 us, 481.7 us/tx
+    commit.wal_flush [Commit]: 684,904 waits, 11,097,886 us, 29.6 us/tx
+    sched.run_queue [Scheduler]: 21,803,480 waits, 9,806,660 us, 26.1 us/tx
+    sysio.checkpoint [System I/O]: 5,566 waits, 2,663,587 us, 7.1 us/tx
+    io.page_read [User I/O]: 13,178 waits, 261,308 us, 0.7 us/tx
+    io.var_heap_read [User I/O]: 2,660 waits, 5,792 us, 0.0 us/tx
+    ASH samples 12947 app.lock_wait [Application, WAITING] 11455 (88.5%); cpu.on_cpu [CPU, RUNNABLE] 1360 (10.5%); commit.wal_flush [Commit, WAITING] 88 (0.7%); io.page_read [User I/O, WAITING] 25 (0.2%); sysio.checkpoint [System I/O, WAITING] 19 (0.1%)

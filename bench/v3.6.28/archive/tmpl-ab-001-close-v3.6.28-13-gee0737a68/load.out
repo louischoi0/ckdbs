@@ -1,0 +1,4 @@
+05:42:24 load W1 W=1 with arm A
+05:42:50 load W1 done: 312M	/home/ukjin/bench-runs/tmpl-ab-001-close/base/W1
+05:42:50 load W10 W=10 with arm A
+05:44:27 load W10 done: 5.9G	/home/ukjin/bench-runs/tmpl-ab-001-close/base/W10

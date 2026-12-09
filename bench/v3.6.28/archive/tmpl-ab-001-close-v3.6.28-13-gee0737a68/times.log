@@ -1,0 +1,23 @@
+measure asked 1796809859
+measure got 1796812944
+load exit 0 1796813067
+run exit 0 1796814806
+measure done 1796814806
+e1 build asked 1796815169
+e1 build got 1796815169
+build-C exit 0 1796815171
+Files /home/ukjin/bench-runs/tmpl-ab-001-close/src-B/include/kds/server/command_dispatcher.hpp and /home/ukjin/bench-runs/tmpl-ab-001-close/src-C/include/kds/server/command_dispatcher.hpp differ
+e1 build asked again 1796815182
+e1 build got 1796815182
+build-C exit 0 1796815222
+e1 measure asked 1796815230
+e1 measure got 1796815230
+e1 run exit 0 1796815784
+e2 measure asked 1796816298
+e2 measure got 1796816303
+e2 run exit 0 1796816859
+e3 measure asked 1796816969
+e3 measure got 1796816972
+e3 run exit 0 1796817249
+e4 measure asked 1796817292
+e4 not run: the contention counters of the cells already measured name the latch kind (cut)

@@ -2214,6 +2214,50 @@ re-read sixteen**; the others are as true as the commit each names.
   harness that builds those without an `Expeditor` still gets the earlier
   behaviour, and their comments say "off by default" of the member.
 
+- **KG-541. At C02 on eight cores about two fifths of the server's cycles
+  are in a latch's take, retry and release, and where CPU is taken out of
+  a transaction the frame table's wait rises.** Measured at TMPL-AB-001's close on
+  `wf-tmpl-ab-001` (`bench/v3.6.28/results-tmpl-ab-001-close-v3.6.28-13-gee0737a68.md`;
+  `DEV-TMPFS`, the perf archive's C02 in `templates mixed`, one warehouse,
+  16 terminals, the server on eight CPUs, `latch_spin_us = 20`, the
+  default since 2026-12-06). By symbol, one cell an arm:
+  `pthread_mutex_trylock`, `Latch::LockReportingWait` and the mutex's
+  unlock are **40.6 % of the server's sampled cycles at `55f069866`** and
+  53.2 % at the engine source of `ee0737a68`, whose kept forms take about
+  26 % of a transaction's instructions out (0.74 of the instructions a
+  transaction, 1.04 to 1.07 of the cycles). By `sys.meta`'s counters over
+  seven rep groups, the **frame-table latch's wait a transaction is 105 to
+  186 us at the first commit and 170 to 264 us at the second, 65 to 94 us
+  more in every group**; with the forms switched off it is 113 to 192 us.
+  The low end of each range is the cells without the ASH sampler and the
+  high end the cells with it at 100 ms (the first commit: 104 to 114 us
+  against 162 to 186 us), in both arms alike; why the sampler raises the
+  wait is not known.
+  The symbols are every latch's, taken with and without a wait, so the
+  share is not all spin; the counters are what name the kind.
+  The lock-partition latch's wait is under 0.2 us a transaction and the
+  window latch's 10 to 14 us in every arm. At C04, one terminal, the
+  frame table's wait is 2.0 to 3.6 us a transaction and the forms'
+  throughput gain shows (KG-490). The frame table's parks are 0.002 to
+  0.019 a transaction in every arm, so nearly every such wait ends inside
+  the spin's 20 us; the page latch's spin turns, a separate word-spin, rise
+  with it (43 to 50 a transaction at the first commit, 63 to 76 at the
+  second). Read together, an inference no call graph checks: a change that
+  removes CPU from a transaction shortens the time between two page
+  fetches, and the cores spend what it saved waiting on the pool's one
+  latch; three transaction
+  types' p50 and p99 rose with it - Delivery's by 9 to 61 times, through
+  the driver's queue of deferred Deliveries, whose four workers go from
+  about 0.5 to about 0.8 busy on statements 2.7 to 3.8 ms longer a
+  Delivery (an estimate, the results file's §5.2). **Not known**: which call sites spin
+  (no call graph was taken); what `latch_spin_us = 0` reads at the cell -
+  whether the 40 % is the latch's contention or the spin's bound - which
+  is also KG-528's unread H1 to H4; where the rest of the added cycles
+  go, the latch's added wait being about half of them at best; the same
+  reading on the NVMe's commit path, where the commit's wait spaces the
+  fetches out; any other core count. One cell an arm for the profile, two
+  to three reps for the counters. Owner: `docs/spec/eviction.md`,
+  `docs/spec/page.md` §8, `docs/rules/rules.md` §3.
 - **KG-528. `latch_spin_us` and `lock_wake = first` are built and
   switched off, and neither is read at the cell that judges it.**
   Verified on `wf-txn-aa-001` at `3c0f2d8a8` (TXN-AA-001's close). The
@@ -2315,6 +2359,46 @@ pages and the cases it does not reach.
   refused catalog report's page, a dropped assertion's chain and an online
   build's root between H2 and H3 were produced by no run**, so their rates
   are unmeasured.
+- **KG-540. A run of fewer than `reclaim_skip_ids` transactions recycles
+  none of its undo pages, and leaves them all to the next run, which never
+  frees them.** Measured on `wf-tmpl-ab-001` over `ee0737a68` (the tree of
+  TMPL-AB-001's close, Debug, `tests/drop_table_reclaim_test.cpp`): a run
+  that creates a relation, fills it with 3,000 rows as 30 statements of 100
+  and drops it leaves **17 undo pages** behind at the default
+  `reclaim_skip_ids = 64`, round after round - 17, 34, 51, 68 and 85 undo
+  pages allocated after five such runs, every other page class level and
+  the dropped relation's 40 pages all free. The undo purge asks for the
+  floor at each tail growth and, under TXN-AA-003's setting, runs no
+  reclamation pass while the candidate stands fewer than 64 ids above the
+  floor (`txn.md` §4.1), so in a run of about 32 transactions no page
+  settles and the chain holds the whole run's undo; a clean stop leaves
+  those pages allocated, and a previous run's undo pages are reclaimed by
+  nothing (UP4, `drop-table.md`'s list of what the reclaim does not free).
+  With `reclaim_skip_ids = 0` the same five runs grew the volume by less
+  than one round's relation in a diagnostic run of the cell at that
+  setting, the bound
+  `DropTableReclaimTest.FiveRoundsGrowTheWholeVolumeByLessThanOneRoundWhereEveryPurgePassRuns`
+  keeps.
+  **Space, never an answer**: the pages are counted by the volume census
+  as `unprovable`. What it is for a long run is not this entry's: a run
+  past 64 transactions purges, lagging by up to 63 ids. Not measured: the
+  pages a round leaves at 0 (the cell bounds five rounds' growth under 40
+  and prints the counts only when it fails), any other fill, more than one
+  core. **This is what had
+  `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+  red** at every tree it was run on from `f1ccec2d3` (2026-12-07) to
+  TMPL-AB-001's close: its bound counted undo pages in, with an allowance
+  written when every growth ran a pass, and 64 became the default on
+  2026-12-06 in a tree pushed with the suite not executed (KG-532; the
+  cell was not run at that tree here, so the first red commit is inferred
+  from the mechanism, not bisected). The
+  cell now bounds the pages that are not undo's, and the second cell above
+  keeps the whole-volume bound at 0. The bug's file
+  (`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`,
+  last at `ee0737a68`) is removed with the fix. Whether 64 stays the
+  default with this cost, or a clean stop or a mount runs one last purge
+  pass, is the operator's: the default is the operator's word of
+  2026-12-06.
 - **KG-075. Every `WAYSTONE OFF`, and every committed `DROP TABLE` that ends an
   opt-in, leaves that row's Waystone pages allocated; a mount no longer
   does.** Since DV-S2 a mount takes its stale directories back before it
@@ -6015,6 +6099,17 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   at most and no setting moves that. A statement the kept parse's rules
   keep none for (a query grammar form), and a call's statement holding a
   `NULL`, `TRUE` or `FALSE` argument, parse their text at each call.
+  **Of a call's head, two parts are not built** (TMPL-AB-001-S1, named at
+  the order's close): every statement's bound text is still made at each
+  call whether or not anything reads it (0.1 to 1.0 % of a call's server
+  time on the measured bodies), and the `CALL` statement's own parse is
+  kept only where the client prepared it by name - a NewOrder of the perf
+  archive's driver is sent as text and parsed at each call (0.45 % of a
+  `mixed` call;
+  `bench/v3.6.28/results-tmpl-ab-001-s1-head-split-v3.6.28-5-g55f069866.md`).
+  A body that holds each parameter in one hole lexes its arguments at each
+  hole as before; one lex an argument is made only from two holes a
+  parameter.
 - **KG-490. The compiled forms FQ-S3's measurement put over its line are
   not built.** In the server, of a call's CPU
   (`bench/v3.5.3/results-fq-s3-premise-v3.5.3-194-g71f1088df.md`): the
@@ -6023,11 +6118,11 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
   has no separable entry. An `UPDATE`'s is kept and an `INSERT ...
   VALUES`' typed trees, for the shapes KG-483 does not list
-  (TMPL-AB-001-S2, S3); what either yields is unmeasured until the order's
-  close. **A body's point read over one relation keeps EU's chain** in
+  (TMPL-AB-001-S2, S3); what the kept kinds yield was read together at
+  the order's close, below. **A body's point read over one relation keeps EU's chain** in
   its core's forms since TMPL-AB-001-S4 (`template.md` §6; S0's counter
   put its compile at 9.5 % of a Payment call, and what the kept chain
-  yields is unmeasured until the order's close). **A join on a key, a
+  yields is read with the other forms, below). **A join on a key, a
   range read, an index read, an index update, a keyed delete and a
   `FOR UPDATE` read keep nothing**: the first two are shapes EU's chain
   declines and compile under a clause whose order can be the search's; the
@@ -6035,7 +6130,24 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   line alone on S0's counter (0.2 to 0.4 % and 0.6 to 0.9 % of a call) and
   were not measured with their statement's fill and bind in S4; an index
   read and an index update have no consumer body.
-- **KG-539. A body's write descends from the root to a key its own
+  **What the kept forms yield, read together and not a kind apart, at
+  TMPL-AB-001's close, which stopped on it** (`wf-tmpl-ab-001`, the engine
+  source of `ee0737a68` against `55f069866`, `DEV-TMPFS`;
+  `bench/v3.6.28/results-tmpl-ab-001-close-v3.6.28-13-gee0737a68.md`): at
+  the perf archive's C04 in `templates mixed`, one terminal, NOPM 1.28 to
+  1.55 of the opening commit's and server CPU a transaction 0.78 of it,
+  with StockLevel's p99 above the opening commit's range (0.375 to 0.440
+  ms), by the bar's letter a regression there too; at
+  its C02 in `mixed`, eight cores of which 4.1 to 4.6 busy, throughput level to 9 % up on the
+  two undisturbed reps and **Delivery's p50 8.7 to 83.0 ms, with
+  OrderStatus' and StockLevel's p50 and p99 above the opening commit's
+  range in every rep - a regression** by `bench/README.md`'s bar. A
+  forms-off arm reads level with the opening commit, so the regression is
+  the forms'; with it the frame-table latch's wait rises (KG-541). **The forms
+  are on `wf-tmpl-ab-001` only**: the close stopped, nothing of
+  TMPL-AB-001's S1 to S6 is on `dev`, and what becomes of them is the
+  operator's (the order's M25).
+- **KG-542. A body's write descends from the root to a key its own
   `FOR UPDATE` read just claimed.** Verified by reading the source on
   `wf-tmpl-ab-001` at `f2147c9fd` (TMPL-AB-001-S5, which built nothing). A
   `SELECT ... WHERE id = k FOR UPDATE` followed in the same body by an
@@ -6133,9 +6245,14 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   otherwise is not the one stored; the clause is not `STRICT`, so a value
   no arm of its class meets is declined, never refused. **A write's stored
   clause is resolved at every execution** (`StatementWritePlan`: a variant
-  built and its names checked per call) and its pin asked by the walk; the
-  cost is not measured - it is in the milestone's close measurement, and
-  the kept form of a keyed write is GB-S4's. **An agent's route is not
+  built and its names checked per call) and its pin asked by the walk.
+  **An `UPDATE` run from its form is the one exception, and for the
+  resolve only**: the form keeps the resolved variant; what the walk asks
+  of the pin was not changed by that stage (TMPL-AB-001-S2, `template.md` §6; S0's counter put
+  the resolve at 1.3 to 2.8 % of a call's server time,
+  `bench/v3.6.28/results-tmpl-ab-001-s0-premise-v3.6.28-5-g55f069866.md`);
+  a `DELETE`'s clause, and an `UPDATE`'s that keeps no form, are resolved
+  at each execution as before. **An agent's route is not
   built**: `ALTER TEMPLATE` is `admin`'s, is not a lever of the `plan`
   capability and writes no `sys.lever_log` row (GB-S6). **A crash between
   the new row's write and the old row's removal leaves two rows of a

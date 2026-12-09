@@ -215,9 +215,11 @@ struct Dropped {
 // One round: create, fill, drop, and a clean shutdown. Returns what the
 // drop left behind.
 Dropped CreateFillDrop(const fs::path& dir, const std::string& table, int rows,
-                       const std::string& storage = "") {
+                       const std::string& storage = "",
+                       std::uint64_t reclaim_skip_ids = Expeditor::Config{}.reclaim_skip_ids) {
     Dropped out;
-    auto opened = Mount(dir, /*cores=*/1);
+    auto opened = Mount(dir, /*cores=*/1, Expeditor::Config{}.durability,
+                        Expeditor::Config{}.waystone_recording, reclaim_skip_ids);
     EXPECT_TRUE(opened.ok()) << opened.status().message();
     if (!opened.ok()) return out;
     Expeditor& db = *opened.value();
@@ -276,29 +278,77 @@ TEST(DropTableReclaimTest, ADroppedRelationsStatementRowsGoWithItsPages) {
     EXPECT_EQ(naming(), 0u);
 }
 
-TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound) {
-    // Red at `df741e3c`: every round's pages stay allocated, so five rounds
-    // hold five relations' worth. The allowance is the undo pages a run
-    // leaves behind (UP4, `txn.md` §4.1), which BF does not reclaim; it is
-    // far below one round's relation pages at this fill.
-    TempDir dir;
-    constexpr int kRounds = 5;
+// What five create-fill-drop rounds of 3,000 rows leave allocated, read after
+// each round's mount has settled: every page, and the undo pages among them.
+struct FiveRounds {
+    std::size_t round_pages = 0;  // one round's relation
     std::vector<std::uint32_t> allocated;
-    std::size_t round_pages = 0;
+    std::vector<std::uint32_t> undo;
+    std::uint32_t Growth() const { return allocated.back() - allocated.front(); }
+    std::uint32_t UndoGrowth() const { return undo.back() - undo.front(); }
+    std::string Describe() const {
+        std::string out = "one round's relation holds " + std::to_string(round_pages) +
+                          " pages; allocated (undo's among them) after each round:";
+        for (std::size_t i = 0; i < allocated.size(); ++i) {
+            out += " " + std::to_string(allocated[i]) + " (" + std::to_string(undo[i]) + ")";
+        }
+        return out;
+    }
+};
+
+void RunFiveRounds(const fs::path& dir, std::uint64_t reclaim_skip_ids, FiveRounds* out) {
+    constexpr int kRounds = 5;
     for (int round = 0; round < kRounds; ++round) {
-        const Dropped dropped = CreateFillDrop(dir.path, "t", 3000);
-        if (round == 0) round_pages = dropped.pages.size();
-        auto opened = Mount(dir.path, /*cores=*/1);
+        const Dropped dropped = CreateFillDrop(dir, "t", 3000, "", reclaim_skip_ids);
+        if (round == 0) out->round_pages = dropped.pages.size();
+        auto opened = Mount(dir, /*cores=*/1, Expeditor::Config{}.durability,
+                            Expeditor::Config{}.waystone_recording, reclaim_skip_ids);
         ASSERT_TRUE(opened.ok()) << opened.status().message();
         CurrentCoreGuard as(0);
         Settle(*opened.value());
-        allocated.push_back(opened.value()->store().allocated_pages());
+        ASSERT_EQ(opened.value()->reclaim_counters().pending.load(), 0u);
+        storage::DevicePageStore& store = opened.value()->store();
+        std::uint32_t undo = 0;
+        for (const auto& [id, owner] : AllocatedPages(store)) {
+            ASSERT_NE(owner, dropped.oid) << "page " << id << " of the dropped relation";
+            if (store.IsHeaderless(id)) continue;
+            auto page = store.GetForRead(id);
+            ASSERT_TRUE(page.ok()) << id << ": " << page.status().message();
+            if (storage::RawPageType(page.value().bytes()) ==
+                static_cast<std::uint8_t>(PageType::kUndo)) {
+                ++undo;
+            }
+        }
+        out->allocated.push_back(store.allocated_pages());
+        out->undo.push_back(undo);
     }
-    ASSERT_GE(round_pages, 10u);
-    const std::uint32_t growth = allocated.back() - allocated.front();
-    EXPECT_LT(growth, round_pages)
-        << "after round 1: " << allocated.front() << " pages; after round " << kRounds << ": "
-        << allocated.back() << "; one round's relation holds " << round_pages;
+    ASSERT_GE(out->round_pages, 10u);
+}
+
+TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound) {
+    // Red at `df741e3c`: every round's pages stay allocated, so five rounds
+    // hold five relations' worth. **The bound is on the pages that are not
+    // undo's.** A run leaves its undo pages behind (UP4, `txn.md` §4.1), which
+    // BF does not reclaim, and how many it leaves is the undo purge's matter,
+    // not the reclaim's: at `reclaim_skip_ids`' default of 64 a round here -
+    // about 32 transactions - runs no purge pass and leaves its whole fill's
+    // undo, 17 pages against the relation's 40 (`known-gaps.md` KG-540). The
+    // next cell holds the whole volume to the bound where every pass runs.
+    TempDir dir;
+    FiveRounds rounds;
+    ASSERT_NO_FATAL_FAILURE(RunFiveRounds(dir.path, Expeditor::Config{}.reclaim_skip_ids, &rounds));
+    EXPECT_LT(rounds.Growth() - rounds.UndoGrowth(), rounds.round_pages) << rounds.Describe();
+}
+
+TEST(DropTableReclaimTest, FiveRoundsGrowTheWholeVolumeByLessThanOneRoundWhereEveryPurgePassRuns) {
+    // The cell above as BF-S1 wrote it, undo pages counted in: with
+    // `reclaim_skip_ids = 0` the undo purge runs a pass at every tail growth,
+    // a run's chain plateaus, and what it leaves behind is the allowance the
+    // bound was written with - far below one round's relation at this fill.
+    TempDir dir;
+    FiveRounds rounds;
+    ASSERT_NO_FATAL_FAILURE(RunFiveRounds(dir.path, /*reclaim_skip_ids=*/0, &rounds));
+    EXPECT_LT(rounds.Growth(), rounds.round_pages) << rounds.Describe();
 }
 
 TEST(DropTableReclaimTest, ANewRelationLandsOnIdsADroppedRelationHeld) {

@@ -1,0 +1,11 @@
+prep asked 1796808861
+prep got 1796809747
+build-B exit 0
+build-A exit 0
+release built 1796809795
+diag build exit 0
+diag built 1796809837
+diag test exit 1
+diag skip0 exit 0
+diag ran 1796809839
+prep done 1796809839

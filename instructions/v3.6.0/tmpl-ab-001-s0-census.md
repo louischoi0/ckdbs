@@ -865,7 +865,7 @@ or less on GB's transfer and 0.03 us or less on `oc_dl`, and at no cost on
 the whole Delivery's body. The source re-read at `f2147c9fd` finds §5.6 as
 written: three descents for the pair, no position carried between two
 statements of a call, no exclusive re-validation. The pair is
-`known-gaps.md` KG-539, and a later order that takes it opens on this
+`known-gaps.md` KG-542, and a later order that takes it opens on this
 spike.
 
 **S6.** The close's A/B under Q5 (a), C02 and C04 in `templates mixed`,
@@ -873,6 +873,27 @@ its method CLA's proposal at the stage's open. §4 reading 5 is what to
 expect: about 1 % of a call's elapsed time at C02. The close's documents
 say that H6's second half is refuted for compiled forms (§3.3), name the
 kinds not built, and re-state KG-483, KG-490, KG-491 and KG-497.
+
+*As S6 read it (2026-12-09; the close stopped, order §9, S6; M20 to M25;
+`bench/v3.6.28/results-tmpl-ab-001-close-v3.6.28-13-gee0737a68.md`).*
+§4 reading 5's expectation - a level reading at C02, about 1 % of a call's
+elapsed time - was for the NVMe's commit path; the close ran `DEV-TMPFS`
+(M21), where it expected CPU to bind, and at C02 it does not: row locks
+are 71 % of the ASH samples in both arms. What the forms do there is not
+level. They take about 26 % of a transaction's instructions out, as the
+counter of §4 put it for a `mixed` call's compile-like share (26.1 %),
+and the cycles do not fall: the frame-table latch's wait a transaction
+rises by 65 to 94 us, and Delivery's p50 goes from 8.7 to 83.0 ms with
+OrderStatus' and StockLevel's p50 and p99 above the opening commit's
+range - a regression, on which the close stopped. At C04, one terminal,
+the forms read NOPM 1.28 to 1.55 of the opening commit's. **§6's estimate
+of a core's forms held**: about 20 MiB a core for the archive's template
+set by estimate, and the server's anonymous memory at a window's start is
+136 to 178 MiB more with the forms on eight cores; that memory is not
+what costs - last-level cache misses a transaction are level (0.95 to
+0.97). H6's second half stays refuted for compiled forms (§3.3); the kinds
+not built are named in `known-gaps.md` KG-483, KG-490 and KG-542, and the
+latch in KG-541.
 
 **Beside the order**, for their owners (results file §6): the log
 append's stall on a statement's stack, which ASH does not sample; the

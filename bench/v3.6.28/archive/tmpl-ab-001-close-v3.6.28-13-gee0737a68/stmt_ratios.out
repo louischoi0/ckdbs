@@ -1,0 +1,24 @@
+B/A of server CPU a call over the explicit statements (every shape but CALL, BEGIN, COMMIT); n = shapes
+C02m r1: n 12, min 1.096 (ol insert), median 1.251, max 1.420 (stock-level join); CALL 0.659; BEGIN 0.912; COMMIT 1.017
+C02m r2: n 12, min 1.135 (no first), median 1.235, max 1.405 (stock-level join); CALL 0.889; BEGIN 0.907; COMMIT 1.011
+C02m r3: n 12, min 1.214 (no first), median 1.300, max 1.440 (stock-level join); CALL 0.971; BEGIN 0.911; COMMIT 1.018
+C04m r1: n 12, min 0.962 (cust by name), median 0.988, max 1.052 (no first); CALL 0.581; BEGIN 0.974; COMMIT 0.988
+C04m r2: n 12, min 0.985 (stock-level join), median 1.095, max 1.391 (ol deliv upd); CALL 0.647; BEGIN 0.946; COMMIT 1.077
+C04m r3: n 12, min 0.977 (cust by name), median 1.036, max 1.108 (wh read); CALL 0.610; BEGIN 0.937; COMMIT 0.969
+C02x r1: n 12, min 1.015 (ol insert), median 1.035, max 1.066 (wh read); CALL nan; BEGIN 0.969; COMMIT 1.016
+C02x r2: n 12, min 1.017 (stock read), median 1.032, max 1.043 (ol deliv upd); CALL nan; BEGIN 0.973; COMMIT 1.026
+C02x r3: n 12, min 1.007 (ol insert), median 1.016, max 1.034 (ol deliv upd); CALL nan; BEGIN 0.989; COMMIT 1.024
+
+per cell over its three reps: min / median / max of the shapes' ratios
+C02m: n 36, min 1.096, median 1.260, max 1.440, below 1.0: 0
+C04m: n 36, min 0.962, median 1.034, max 1.391, below 1.0: 12
+C02x: n 36, min 1.007, median 1.030, max 1.066, below 1.0: 0
+
+the stock-level join (a walk that touches no template): B/A CPU a call by rep
+C02m ['1.420 (493 -> 700 us)', '1.405 (498 -> 699 us)', '1.440 (641 -> 923 us)']
+C04m ['0.981 (131 -> 128 us)', '0.985 (134 -> 132 us)', '0.995 (131 -> 130 us)']
+C02x ['1.055 (222 -> 234 us)', '1.027 (221 -> 227 us)', '1.029 (271 -> 279 us)']
+
+CALL B/A CPU a call by rep
+C02m ['0.659 (509 -> 335 us)', '0.889 (350 -> 311 us)', '0.971 (394 -> 382 us)']
+C04m ['0.581 (210 -> 122 us)', '0.647 (208 -> 135 us)', '0.610 (213 -> 130 us)']

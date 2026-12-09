@@ -1,0 +1,1 @@
+[[["app.lock_wait", "Application", "WAITING"], 10915], [["commit.wal_flush", "Commit", "WAITING"], 2253], [["cpu.on_cpu", "CPU", "RUNNABLE"], 2105], [["sysio.checkpoint", "System I/O", "WAITING"], 20], [["io.page_read", "User I/O", "WAITING"], 9]]

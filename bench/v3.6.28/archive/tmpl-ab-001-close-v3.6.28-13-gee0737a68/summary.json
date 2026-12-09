@@ -1,0 +1,2000 @@
+{
+ "C02m-A-r1": {
+  "case": "C02m",
+  "arm": "A",
+  "rep": 1,
+  "nopm": 164698.0,
+  "tpm": 366550.0,
+  "commits": 366550,
+  "tps": 6109.166666666667,
+  "cpu_tx": 481.4108616951991,
+  "cpu_cores": 2.9410191892395874,
+  "failed": 15,
+  "aborts": {
+   "deadlock": 157,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 6
+  },
+  "tx": {
+   "delivery": {
+    "commits": 14848,
+    "p50_ms": 8.481,
+    "p90_ms": 29.412,
+    "p95_ms": 38.664,
+    "p99_ms": 59.286,
+    "p999_ms": 102.438,
+    "max_ms": 16807.806,
+    "mean_ms": 14.189776266163793,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 164698,
+    "p50_ms": 1.072,
+    "p90_ms": 2.427,
+    "p95_ms": 3.124,
+    "p99_ms": 4.842,
+    "p999_ms": 8.35,
+    "max_ms": 16795.892,
+    "mean_ms": 1.8420466672333604,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 14727,
+    "p50_ms": 0.153,
+    "p90_ms": 0.569,
+    "p95_ms": 0.863,
+    "p99_ms": 1.619,
+    "p999_ms": 2.994,
+    "max_ms": 4.643,
+    "mean_ms": 0.26126624567121615,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 157484,
+    "p50_ms": 2.8,
+    "p90_ms": 5.167,
+    "p95_ms": 6.129,
+    "p99_ms": 8.496,
+    "p999_ms": 20.346,
+    "max_ms": 16677.126,
+    "mean_ms": 3.508299471692362,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 14793,
+    "p50_ms": 0.543,
+    "p90_ms": 1.192,
+    "p95_ms": 1.466,
+    "p99_ms": 2.213,
+    "p999_ms": 3.499,
+    "max_ms": 18.718,
+    "mean_ms": 0.6710110863246129,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 307413,
+    "pre_reads": 1819820,
+    "explicit_fallback": 14785,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.720643841222206,
+  "host": {
+   "loadavg": [
+    8.29150390625,
+    4.708984375,
+    3.58349609375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813124550280470,
+   "end_unix_ns": 1796813184550280149
+  },
+  "seed": 2,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02m-A-r2": {
+  "case": "C02m",
+  "arm": "A",
+  "rep": 2,
+  "nopm": 227045.0,
+  "tpm": 505061.0,
+  "commits": 505061,
+  "tps": 8417.683333333332,
+  "cpu_tx": 490.6457791157131,
+  "cpu_cores": 4.130100797432686,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 9
+  },
+  "tx": {
+   "delivery": {
+    "commits": 20344,
+    "p50_ms": 8.708,
+    "p90_ms": 27.934,
+    "p95_ms": 36.321,
+    "p99_ms": 73.312,
+    "p999_ms": 111.394,
+    "max_ms": 140.222,
+    "mean_ms": 13.12667046795124,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 227045,
+    "p50_ms": 1.089,
+    "p90_ms": 2.48,
+    "p95_ms": 3.189,
+    "p99_ms": 4.933,
+    "p999_ms": 8.848,
+    "max_ms": 41.309,
+    "mean_ms": 1.3703558986104076,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 20291,
+    "p50_ms": 0.158,
+    "p90_ms": 0.591,
+    "p95_ms": 0.867,
+    "p99_ms": 1.543,
+    "p999_ms": 3.172,
+    "max_ms": 6.863,
+    "mean_ms": 0.2650139963530629,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 216987,
+    "p50_ms": 2.854,
+    "p90_ms": 5.274,
+    "p95_ms": 6.224,
+    "p99_ms": 8.492,
+    "p999_ms": 15.786,
+    "max_ms": 46.631,
+    "mean_ms": 2.9002046067275917,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 20394,
+    "p50_ms": 0.548,
+    "p90_ms": 1.201,
+    "p95_ms": 1.5,
+    "p99_ms": 2.227,
+    "p999_ms": 3.842,
+    "max_ms": 7.994,
+    "mean_ms": 0.6798336765715407,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 423375,
+    "pre_reads": 2503428,
+    "explicit_fallback": 20673,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.80925274372799,
+  "host": {
+   "loadavg": [
+    6.18115234375,
+    5.28076171875,
+    4.6689453125
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813809879467150,
+   "end_unix_ns": 1796813869879467792
+  },
+  "seed": 3,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02m-A-r3": {
+  "case": "C02m",
+  "arm": "A",
+  "rep": 3,
+  "nopm": 205584.0,
+  "tpm": 456788.0,
+  "commits": 456788,
+  "tps": 7613.133333333333,
+  "cpu_tx": 557.1431499779512,
+  "cpu_cores": 4.241605086535473,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 3
+  },
+  "tx": {
+   "delivery": {
+    "commits": 18412,
+    "p50_ms": 8.858,
+    "p90_ms": 30.265,
+    "p95_ms": 39.292,
+    "p99_ms": 58.393,
+    "p999_ms": 74.158,
+    "max_ms": 87.661,
+    "mean_ms": 13.264313219639366,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 205584,
+    "p50_ms": 1.211,
+    "p90_ms": 2.744,
+    "p95_ms": 3.492,
+    "p99_ms": 5.317,
+    "p999_ms": 8.717,
+    "max_ms": 44.848,
+    "mean_ms": 1.5077970172776092,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 18122,
+    "p50_ms": 0.164,
+    "p90_ms": 0.599,
+    "p95_ms": 0.933,
+    "p99_ms": 1.713,
+    "p999_ms": 3.222,
+    "max_ms": 7.25,
+    "mean_ms": 0.2785640657764044,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 196354,
+    "p50_ms": 3.181,
+    "p90_ms": 5.763,
+    "p95_ms": 6.765,
+    "p99_ms": 9.284,
+    "p999_ms": 15.476,
+    "max_ms": 71.874,
+    "mean_ms": 3.2053161483850596,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 18316,
+    "p50_ms": 0.688,
+    "p90_ms": 1.489,
+    "p95_ms": 1.806,
+    "p99_ms": 2.717,
+    "p999_ms": 4.692,
+    "max_ms": 7.2,
+    "mean_ms": 0.8345647521292859,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 383182,
+    "pre_reads": 2266972,
+    "explicit_fallback": 18772,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.163725842184995,
+  "host": {
+   "loadavg": [
+    5.02685546875,
+    4.70166015625,
+    4.599609375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814278660116828,
+   "end_unix_ns": 1796814338660116268
+  },
+  "seed": 4,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02m-B-r1": {
+  "case": "C02m",
+  "arm": "B",
+  "rep": 1,
+  "nopm": 226032.0,
+  "tpm": 502516.0,
+  "commits": 502516,
+  "tps": 8375.266666666666,
+  "cpu_tx": 490.414944424447,
+  "cpu_cores": 4.107355936873257,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 41,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 5
+  },
+  "tx": {
+   "delivery": {
+    "commits": 20421,
+    "p50_ms": 130.201,
+    "p90_ms": 301.931,
+    "p95_ms": 371.149,
+    "p99_ms": 437.392,
+    "p999_ms": 459.153,
+    "max_ms": 4857.522,
+    "mean_ms": 146.09831849566623,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 226032,
+    "p50_ms": 1.069,
+    "p90_ms": 2.587,
+    "p95_ms": 3.3,
+    "p99_ms": 5.192,
+    "p999_ms": 10.314,
+    "max_ms": 4719.75,
+    "mean_ms": 1.4764112072626885,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 20108,
+    "p50_ms": 0.173,
+    "p90_ms": 0.599,
+    "p95_ms": 0.921,
+    "p99_ms": 1.865,
+    "p999_ms": 7.404,
+    "max_ms": 4720.272,
+    "mean_ms": 0.5355466481002586,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 215843,
+    "p50_ms": 2.416,
+    "p90_ms": 4.64,
+    "p95_ms": 5.504,
+    "p99_ms": 8.028,
+    "p999_ms": 19.381,
+    "max_ms": 4701.773,
+    "mean_ms": 2.766902146467571,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 20112,
+    "p50_ms": 0.762,
+    "p90_ms": 1.551,
+    "p95_ms": 1.86,
+    "p99_ms": 2.785,
+    "p999_ms": 4.581,
+    "max_ms": 16.835,
+    "mean_ms": 0.8916276849642005,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 421478,
+    "pre_reads": 2495911,
+    "explicit_fallback": 20413,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.731097119295704,
+  "host": {
+   "loadavg": [
+    8.89111328125,
+    6.5947265625,
+    4.46044921875
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813234659841154,
+   "end_unix_ns": 1796813294659840761
+  },
+  "seed": 2,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02m-B-r2": {
+  "case": "C02m",
+  "arm": "B",
+  "rep": 2,
+  "nopm": 246878.0,
+  "tpm": 549320.0,
+  "commits": 549320,
+  "tps": 9155.333333333334,
+  "cpu_tx": 490.68875506801464,
+  "cpu_cores": 4.4924191155660305,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 6
+  },
+  "tx": {
+   "delivery": {
+    "commits": 22063,
+    "p50_ms": 83.011,
+    "p90_ms": 236.487,
+    "p95_ms": 271.119,
+    "p99_ms": 297.922,
+    "p999_ms": 316.905,
+    "max_ms": 330.61,
+    "mean_ms": 103.48906336400309,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 246878,
+    "p50_ms": 1.074,
+    "p90_ms": 2.583,
+    "p95_ms": 3.297,
+    "p99_ms": 5.007,
+    "p999_ms": 8.091,
+    "max_ms": 71.236,
+    "mean_ms": 1.3691491910984372,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 22037,
+    "p50_ms": 0.175,
+    "p90_ms": 0.606,
+    "p95_ms": 0.938,
+    "p99_ms": 1.776,
+    "p999_ms": 3.496,
+    "max_ms": 10.061,
+    "mean_ms": 0.29048291509733626,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 236263,
+    "p50_ms": 2.426,
+    "p90_ms": 4.6,
+    "p95_ms": 5.441,
+    "p99_ms": 7.557,
+    "p999_ms": 14.77,
+    "max_ms": 75.916,
+    "mean_ms": 2.520500247605423,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 22079,
+    "p50_ms": 0.762,
+    "p90_ms": 1.564,
+    "p95_ms": 1.887,
+    "p99_ms": 2.821,
+    "p999_ms": 4.469,
+    "max_ms": 9.992,
+    "mean_ms": 0.8942967525703157,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 460662,
+    "pre_reads": 2722521,
+    "explicit_fallback": 22495,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.567048350688125,
+  "host": {
+   "loadavg": [
+    4.36279296875,
+    4.86328125,
+    4.48583984375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813714440893567,
+   "end_unix_ns": 1796813774440893503
+  },
+  "seed": 3,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02m-B-r3": {
+  "case": "C02m",
+  "arm": "B",
+  "rep": 3,
+  "nopm": 207717.0,
+  "tpm": 461254.0,
+  "commits": 461254,
+  "tps": 7687.566666666667,
+  "cpu_tx": 596.3895153493262,
+  "cpu_cores": 4.584784158548969,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 8
+  },
+  "tx": {
+   "delivery": {
+    "commits": 18532,
+    "p50_ms": 74.61,
+    "p90_ms": 213.518,
+    "p95_ms": 246.303,
+    "p99_ms": 299.288,
+    "p999_ms": 335.598,
+    "max_ms": 358.673,
+    "mean_ms": 94.12428048780488,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 207717,
+    "p50_ms": 1.291,
+    "p90_ms": 3.093,
+    "p95_ms": 3.963,
+    "p99_ms": 6.116,
+    "p999_ms": 10.007,
+    "max_ms": 84.361,
+    "mean_ms": 1.6352993303388745,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 18283,
+    "p50_ms": 0.193,
+    "p90_ms": 0.721,
+    "p95_ms": 1.123,
+    "p99_ms": 2.121,
+    "p999_ms": 4.244,
+    "max_ms": 7.974,
+    "mean_ms": 0.3357453371984904,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 198215,
+    "p50_ms": 2.903,
+    "p90_ms": 5.462,
+    "p95_ms": 6.422,
+    "p99_ms": 8.739,
+    "p999_ms": 15.818,
+    "max_ms": 48.588,
+    "mean_ms": 2.9891773881895918,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 18507,
+    "p50_ms": 1.01,
+    "p90_ms": 2.016,
+    "p95_ms": 2.411,
+    "p99_ms": 3.604,
+    "p999_ms": 5.346,
+    "max_ms": 82.419,
+    "mean_ms": 1.155585400118874,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 386971,
+    "pre_reads": 2290110,
+    "explicit_fallback": 18977,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.13557822804788,
+  "host": {
+   "loadavg": [
+    5.3330078125,
+    4.923828125,
+    4.69189453125
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814370946627979,
+   "end_unix_ns": 1796814430946628120
+  },
+  "seed": 4,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-A-r1": {
+  "case": "C02x",
+  "arm": "A",
+  "rep": 1,
+  "nopm": 179294.0,
+  "tpm": 399304.0,
+  "commits": 399304,
+  "tps": 6655.066666666667,
+  "cpu_tx": 350.78241686801516,
+  "cpu_cores": 2.3344803697510987,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 16260,
+    "p50_ms": 1.802,
+    "p90_ms": 3.684,
+    "p95_ms": 4.626,
+    "p99_ms": 7.051,
+    "p999_ms": 10.501,
+    "max_ms": 18.81,
+    "mean_ms": 2.2747366543665435,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 179294,
+    "p50_ms": 0.957,
+    "p90_ms": 1.641,
+    "p95_ms": 1.963,
+    "p99_ms": 2.747,
+    "p999_ms": 4.171,
+    "max_ms": 36.371,
+    "mean_ms": 1.0499353966111526,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 16059,
+    "p50_ms": 0.111,
+    "p90_ms": 0.155,
+    "p95_ms": 0.185,
+    "p99_ms": 0.287,
+    "p999_ms": 0.795,
+    "max_ms": 1.805,
+    "mean_ms": 0.12012049318139362,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 171516,
+    "p50_ms": 4.323,
+    "p90_ms": 6.246,
+    "p95_ms": 6.965,
+    "p99_ms": 8.948,
+    "p999_ms": 22.835,
+    "max_ms": 270.719,
+    "mean_ms": 4.459705438559667,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 16175,
+    "p50_ms": 0.256,
+    "p90_ms": 0.392,
+    "p95_ms": 0.48,
+    "p99_ms": 0.784,
+    "p999_ms": 1.27,
+    "max_ms": 2.322,
+    "mean_ms": 0.28527616692426583,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 82.54839921463346,
+  "host": {
+   "loadavg": [
+    4.02734375,
+    5.185546875,
+    4.47802734375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813526139148242,
+   "end_unix_ns": 1796813586139147370
+  },
+  "seed": 2,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-A-r2": {
+  "case": "C02x",
+  "arm": "A",
+  "rep": 2,
+  "nopm": 179901.0,
+  "tpm": 400169.0,
+  "commits": 400169,
+  "tps": 6669.483333333334,
+  "cpu_tx": 349.24035950435183,
+  "cpu_cores": 2.3292527570416164,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 15957,
+    "p50_ms": 1.784,
+    "p90_ms": 3.776,
+    "p95_ms": 4.737,
+    "p99_ms": 7.489,
+    "p999_ms": 12.23,
+    "max_ms": 20.801,
+    "mean_ms": 2.2967212508616908,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 179901,
+    "p50_ms": 0.954,
+    "p90_ms": 1.63,
+    "p95_ms": 1.956,
+    "p99_ms": 2.739,
+    "p999_ms": 4.146,
+    "max_ms": 36.161,
+    "mean_ms": 1.0460655693965013,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 16142,
+    "p50_ms": 0.111,
+    "p90_ms": 0.152,
+    "p95_ms": 0.182,
+    "p99_ms": 0.28,
+    "p999_ms": 0.737,
+    "max_ms": 2.295,
+    "mean_ms": 0.11947521992318177,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 172129,
+    "p50_ms": 4.314,
+    "p90_ms": 6.242,
+    "p95_ms": 6.989,
+    "p99_ms": 9.347,
+    "p999_ms": 24.147,
+    "max_ms": 47.309,
+    "mean_ms": 4.444433750268694,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 16040,
+    "p50_ms": 0.255,
+    "p90_ms": 0.388,
+    "p95_ms": 0.475,
+    "p99_ms": 0.828,
+    "p999_ms": 1.471,
+    "max_ms": 3.734,
+    "mean_ms": 0.2851454488778055,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 82.52436345643966,
+  "host": {
+   "loadavg": [
+    4.74560546875,
+    4.6015625,
+    4.5625
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814186589957027,
+   "end_unix_ns": 1796814246589956967
+  },
+  "seed": 3,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-A-r3": {
+  "case": "C02x",
+  "arm": "A",
+  "rep": 3,
+  "nopm": 171921.0,
+  "tpm": 381883.0,
+  "commits": 381883,
+  "tps": 6364.716666666666,
+  "cpu_tx": 374.82172645542903,
+  "cpu_cores": 2.3856340893996433,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 15366,
+    "p50_ms": 1.926,
+    "p90_ms": 4.006,
+    "p95_ms": 5.053,
+    "p99_ms": 8.317,
+    "p999_ms": 17.661,
+    "max_ms": 22.975,
+    "mean_ms": 2.4621885982038267,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 171921,
+    "p50_ms": 0.997,
+    "p90_ms": 1.729,
+    "p95_ms": 2.066,
+    "p99_ms": 2.876,
+    "p999_ms": 4.316,
+    "max_ms": 29.586,
+    "mean_ms": 1.0978394553312278,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 15141,
+    "p50_ms": 0.112,
+    "p90_ms": 0.162,
+    "p95_ms": 0.197,
+    "p99_ms": 0.304,
+    "p999_ms": 0.72,
+    "max_ms": 7.491,
+    "mean_ms": 0.12328089293970015,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 164134,
+    "p50_ms": 4.546,
+    "p90_ms": 6.521,
+    "p95_ms": 7.271,
+    "p99_ms": 9.549,
+    "p999_ms": 24.808,
+    "max_ms": 169.64,
+    "mean_ms": 4.65454636455579,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 15321,
+    "p50_ms": 0.29,
+    "p90_ms": 0.507,
+    "p95_ms": 0.641,
+    "p99_ms": 1.025,
+    "p999_ms": 1.495,
+    "max_ms": 6.02,
+    "mean_ms": 0.33563246524378304,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 82.26624384955602,
+  "host": {
+   "loadavg": [
+    2.3212890625,
+    3.70703125,
+    4.29150390625
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814652133511233,
+   "end_unix_ns": 1796814712133510902
+  },
+  "seed": 4,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-B-r1": {
+  "case": "C02x",
+  "arm": "B",
+  "rep": 1,
+  "nopm": 175575.0,
+  "tpm": 391128.0,
+  "commits": 391128,
+  "tps": 6518.8,
+  "cpu_tx": 358.66390841900363,
+  "cpu_cores": 2.3380582862018007,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 15914,
+    "p50_ms": 1.847,
+    "p90_ms": 3.899,
+    "p95_ms": 4.877,
+    "p99_ms": 7.763,
+    "p999_ms": 12.461,
+    "max_ms": 23.495,
+    "mean_ms": 2.3709330149553853,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 175575,
+    "p50_ms": 0.971,
+    "p90_ms": 1.671,
+    "p95_ms": 2.008,
+    "p99_ms": 2.855,
+    "p999_ms": 4.343,
+    "max_ms": 38.382,
+    "mean_ms": 1.0683737320233517,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 15736,
+    "p50_ms": 0.113,
+    "p90_ms": 0.157,
+    "p95_ms": 0.188,
+    "p99_ms": 0.293,
+    "p999_ms": 0.819,
+    "max_ms": 2.019,
+    "mean_ms": 0.12236667513980681,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 168060,
+    "p50_ms": 4.432,
+    "p90_ms": 6.44,
+    "p95_ms": 7.214,
+    "p99_ms": 9.396,
+    "p999_ms": 23.918,
+    "max_ms": 52.988,
+    "mean_ms": 4.554664066404856,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 15843,
+    "p50_ms": 0.267,
+    "p90_ms": 0.418,
+    "p95_ms": 0.501,
+    "p99_ms": 0.821,
+    "p999_ms": 1.471,
+    "max_ms": 2.512,
+    "mean_ms": 0.2986435649813798,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 82.5538672761858,
+  "host": {
+   "loadavg": [
+    4.232421875,
+    5.00146484375,
+    4.48583984375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813620708298166,
+   "end_unix_ns": 1796813680708297477
+  },
+  "seed": 2,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-B-r2": {
+  "case": "C02x",
+  "arm": "B",
+  "rep": 2,
+  "nopm": 175185.0,
+  "tpm": 389886.0,
+  "commits": 389886,
+  "tps": 6498.1,
+  "cpu_tx": 356.78320827064715,
+  "cpu_cores": 2.318412965663492,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 15560,
+    "p50_ms": 1.834,
+    "p90_ms": 3.771,
+    "p95_ms": 4.682,
+    "p99_ms": 7.152,
+    "p999_ms": 11.082,
+    "max_ms": 50.414,
+    "mean_ms": 2.3236158740359896,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 175185,
+    "p50_ms": 0.966,
+    "p90_ms": 1.662,
+    "p95_ms": 1.989,
+    "p99_ms": 2.797,
+    "p999_ms": 4.32,
+    "max_ms": 70.739,
+    "mean_ms": 1.0652891514684477,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 15719,
+    "p50_ms": 0.112,
+    "p90_ms": 0.164,
+    "p95_ms": 0.216,
+    "p99_ms": 0.442,
+    "p999_ms": 23.62,
+    "max_ms": 27.125,
+    "mean_ms": 0.18038208537438769,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 167782,
+    "p50_ms": 4.414,
+    "p90_ms": 6.383,
+    "p95_ms": 7.144,
+    "p99_ms": 9.665,
+    "p999_ms": 28.891,
+    "max_ms": 78.612,
+    "mean_ms": 4.563654027249645,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 15640,
+    "p50_ms": 0.258,
+    "p90_ms": 0.406,
+    "p95_ms": 0.505,
+    "p99_ms": 0.818,
+    "p999_ms": 1.599,
+    "max_ms": 3.634,
+    "mean_ms": 0.2919104219948849,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 80.83588279650975,
+  "host": {
+   "loadavg": [
+    3.25830078125,
+    4.375,
+    4.490234375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814091262954792,
+   "end_unix_ns": 1796814151262955114
+  },
+  "seed": 3,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C02x-B-r3": {
+  "case": "C02x",
+  "arm": "B",
+  "rep": 3,
+  "nopm": 168780.0,
+  "tpm": 375043.0,
+  "commits": 375043,
+  "tps": 6250.716666666666,
+  "cpu_tx": 380.39957540174424,
+  "cpu_cores": 2.3777699659566056,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 15087,
+    "p50_ms": 1.951,
+    "p90_ms": 4.085,
+    "p95_ms": 5.145,
+    "p99_ms": 7.863,
+    "p999_ms": 12.485,
+    "max_ms": 21.687,
+    "mean_ms": 2.4760634320938557,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 168780,
+    "p50_ms": 1.008,
+    "p90_ms": 1.751,
+    "p95_ms": 2.097,
+    "p99_ms": 2.923,
+    "p999_ms": 4.501,
+    "max_ms": 27.47,
+    "mean_ms": 1.1123269285460362,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 14863,
+    "p50_ms": 0.114,
+    "p90_ms": 0.165,
+    "p95_ms": 0.2,
+    "p99_ms": 0.313,
+    "p999_ms": 0.834,
+    "max_ms": 11.723,
+    "mean_ms": 0.12610374756105766,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 161264,
+    "p50_ms": 4.646,
+    "p90_ms": 6.669,
+    "p95_ms": 7.424,
+    "p99_ms": 9.673,
+    "p999_ms": 23.25,
+    "max_ms": 133.297,
+    "mean_ms": 4.743173541521976,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 15049,
+    "p50_ms": 0.294,
+    "p90_ms": 0.536,
+    "p95_ms": 0.682,
+    "p99_ms": 1.066,
+    "p999_ms": 1.644,
+    "max_ms": 7.938,
+    "mean_ms": 0.3463016147252309,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "off",
+   "covered": [],
+   "registered": 0,
+   "counts": {
+    "calls": 0,
+    "pre_reads": 0,
+    "explicit_fallback": 0,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 81.92771495535179,
+  "host": {
+   "loadavg": [
+    3.55029296875,
+    3.77099609375,
+    4.25537109375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814745783813047,
+   "end_unix_ns": 1796814805783813140
+  },
+  "seed": 4,
+  "terminals": 16,
+  "warehouses": 1
+ },
+ "C04m-A-r1": {
+  "case": "C04m",
+  "arm": "A",
+  "rep": 1,
+  "nopm": 68681.0,
+  "tpm": 151463.0,
+  "commits": 151463,
+  "tps": 2524.383333333333,
+  "cpu_tx": 349.54639804604767,
+  "cpu_cores": 0.8823891014541421,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 5922,
+    "p50_ms": 1.827,
+    "p90_ms": 3.699,
+    "p95_ms": 4.345,
+    "p99_ms": 5.936,
+    "p999_ms": 8.852,
+    "max_ms": 13382.128,
+    "mean_ms": 4.537396994258696,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 68681,
+    "p50_ms": 0.622,
+    "p90_ms": 1.011,
+    "p95_ms": 1.119,
+    "p99_ms": 2.299,
+    "p999_ms": 10.178,
+    "max_ms": 93.741,
+    "mean_ms": 0.6998725120484559,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 5914,
+    "p50_ms": 0.107,
+    "p90_ms": 0.129,
+    "p95_ms": 0.146,
+    "p99_ms": 0.596,
+    "p999_ms": 13.852,
+    "max_ms": 20.224,
+    "mean_ms": 0.15779573892458573,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 64749,
+    "p50_ms": 0.111,
+    "p90_ms": 0.229,
+    "p95_ms": 0.267,
+    "p99_ms": 0.406,
+    "p999_ms": 6.84,
+    "max_ms": 31.472,
+    "mean_ms": 0.1505791131909373,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 6197,
+    "p50_ms": 0.177,
+    "p90_ms": 0.22,
+    "p95_ms": 0.272,
+    "p99_ms": 0.375,
+    "p999_ms": 0.625,
+    "max_ms": 0.773,
+    "mean_ms": 0.1875417137324512,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 127175,
+    "pre_reads": 755691,
+    "explicit_fallback": 6256,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.438892666855935,
+  "host": {
+   "loadavg": [
+    7.052734375,
+    6.63427734375,
+    4.70556640625
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813335023461173,
+   "end_unix_ns": 1796813395023461384
+  },
+  "seed": 2,
+  "terminals": 1,
+  "warehouses": 10
+ },
+ "C04m-A-r2": {
+  "case": "C04m",
+  "arm": "A",
+  "rep": 2,
+  "nopm": 60223.0,
+  "tpm": 133586.0,
+  "commits": 133586,
+  "tps": 2226.4333333333334,
+  "cpu_tx": 353.1759857258633,
+  "cpu_cores": 0.7863227871529196,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 5408,
+    "p50_ms": 1.794,
+    "p90_ms": 3.607,
+    "p95_ms": 4.268,
+    "p99_ms": 5.892,
+    "p999_ms": 7.731,
+    "max_ms": 9.247,
+    "mean_ms": 2.2388592825443787,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 60223,
+    "p50_ms": 0.623,
+    "p90_ms": 0.98,
+    "p95_ms": 1.091,
+    "p99_ms": 1.244,
+    "p999_ms": 3.742,
+    "max_ms": 10730.243,
+    "mean_ms": 0.8319771681915548,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 5251,
+    "p50_ms": 0.106,
+    "p90_ms": 0.128,
+    "p95_ms": 0.143,
+    "p99_ms": 0.286,
+    "p999_ms": 1.174,
+    "max_ms": 8.464,
+    "mean_ms": 0.11344810512283375,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 57434,
+    "p50_ms": 0.111,
+    "p90_ms": 0.239,
+    "p95_ms": 0.28,
+    "p99_ms": 0.471,
+    "p999_ms": 3.394,
+    "max_ms": 9.618,
+    "mean_ms": 0.14312384650207197,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 5270,
+    "p50_ms": 0.178,
+    "p90_ms": 0.241,
+    "p95_ms": 0.277,
+    "p99_ms": 0.368,
+    "p999_ms": 0.608,
+    "max_ms": 1.623,
+    "mean_ms": 0.19063434535104362,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 112283,
+    "pre_reads": 665814,
+    "explicit_fallback": 5375,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.658976240025154,
+  "host": {
+   "loadavg": [
+    3.76611328125,
+    4.8681640625,
+    4.64794921875
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813996601152522,
+   "end_unix_ns": 1796814056601150626
+  },
+  "seed": 3,
+  "terminals": 1,
+  "warehouses": 10
+ },
+ "C04m-A-r3": {
+  "case": "C04m",
+  "arm": "A",
+  "rep": 3,
+  "nopm": 73094.0,
+  "tpm": 162762.0,
+  "commits": 162762,
+  "tps": 2712.7,
+  "cpu_tx": 353.20506801597566,
+  "cpu_cores": 0.9581393880069372,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 6533,
+    "p50_ms": 1.924,
+    "p90_ms": 3.878,
+    "p95_ms": 4.708,
+    "p99_ms": 6.555,
+    "p999_ms": 9.255,
+    "max_ms": 9975.228,
+    "mean_ms": 3.940409765804378,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 73094,
+    "p50_ms": 0.618,
+    "p90_ms": 1.027,
+    "p95_ms": 1.136,
+    "p99_ms": 1.466,
+    "p999_ms": 3.486,
+    "max_ms": 29.455,
+    "mean_ms": 0.6627674501327058,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 6399,
+    "p50_ms": 0.106,
+    "p90_ms": 0.128,
+    "p95_ms": 0.142,
+    "p99_ms": 0.335,
+    "p999_ms": 0.727,
+    "max_ms": 4.624,
+    "mean_ms": 0.1104011564306923,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 70172,
+    "p50_ms": 0.111,
+    "p90_ms": 0.233,
+    "p95_ms": 0.275,
+    "p99_ms": 0.478,
+    "p999_ms": 0.946,
+    "max_ms": 4.89,
+    "mean_ms": 0.13579246708088696,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 6564,
+    "p50_ms": 0.178,
+    "p90_ms": 0.214,
+    "p95_ms": 0.23,
+    "p99_ms": 0.38,
+    "p999_ms": 0.678,
+    "max_ms": 3.437,
+    "mean_ms": 0.1873916819012797,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 136605,
+    "pre_reads": 804722,
+    "explicit_fallback": 6662,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 36.3726299750556,
+  "host": {
+   "loadavg": [
+    5.638671875,
+    5.1787109375,
+    4.80908203125
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814464495699554,
+   "end_unix_ns": 1796814524495761553
+  },
+  "seed": 4,
+  "terminals": 1,
+  "warehouses": 10
+ },
+ "C04m-B-r1": {
+  "case": "C04m",
+  "arm": "B",
+  "rep": 1,
+  "nopm": 90211.0,
+  "tpm": 199796.0,
+  "commits": 199796,
+  "tps": 3329.9333333333334,
+  "cpu_tx": 262.84420764028897,
+  "cpu_cores": 0.8752536884949862,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 7879,
+    "p50_ms": 1.845,
+    "p90_ms": 3.795,
+    "p95_ms": 4.495,
+    "p99_ms": 6.142,
+    "p999_ms": 9.663,
+    "max_ms": 14.664,
+    "mean_ms": 2.3097242035791345,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 90211,
+    "p50_ms": 0.434,
+    "p90_ms": 0.983,
+    "p95_ms": 1.078,
+    "p99_ms": 1.694,
+    "p999_ms": 9.412,
+    "max_ms": 1048.519,
+    "mean_ms": 0.5382898094467415,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 7943,
+    "p50_ms": 0.103,
+    "p90_ms": 0.122,
+    "p95_ms": 0.135,
+    "p99_ms": 0.332,
+    "p999_ms": 0.947,
+    "max_ms": 8.735,
+    "mean_ms": 0.10953418103990936,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 85658,
+    "p50_ms": 0.083,
+    "p90_ms": 0.184,
+    "p95_ms": 0.229,
+    "p99_ms": 0.33,
+    "p999_ms": 2.73,
+    "max_ms": 49.501,
+    "mean_ms": 0.10471802983959466,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 8105,
+    "p50_ms": 0.171,
+    "p90_ms": 0.221,
+    "p95_ms": 0.267,
+    "p99_ms": 0.392,
+    "p999_ms": 0.608,
+    "max_ms": 2.749,
+    "mean_ms": 0.18355669339913633,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 167649,
+    "pre_reads": 994059,
+    "explicit_fallback": 8221,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 34.106333460129335,
+  "host": {
+   "loadavg": [
+    3.9189453125,
+    5.6884765625,
+    4.54443359375
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813429795613594,
+   "end_unix_ns": 1796813489795613371
+  },
+  "seed": 2,
+  "terminals": 1,
+  "warehouses": 10
+ },
+ "C04m-B-r2": {
+  "case": "C04m",
+  "arm": "B",
+  "rep": 2,
+  "nopm": 93307.0,
+  "tpm": 207958.0,
+  "commits": 207958,
+  "tps": 3465.9666666666667,
+  "cpu_tx": 278.7194203703358,
+  "cpu_cores": 0.9660322203562383,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 8320,
+    "p50_ms": 1.919,
+    "p90_ms": 4.136,
+    "p95_ms": 5.001,
+    "p99_ms": 7.387,
+    "p999_ms": 11.76,
+    "max_ms": 23.683,
+    "mean_ms": 2.467500721153846,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 93307,
+    "p50_ms": 0.448,
+    "p90_ms": 1.0,
+    "p95_ms": 1.087,
+    "p99_ms": 1.374,
+    "p999_ms": 2.851,
+    "max_ms": 26.128,
+    "mean_ms": 0.5155448680163333,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 8322,
+    "p50_ms": 0.106,
+    "p90_ms": 0.124,
+    "p95_ms": 0.134,
+    "p99_ms": 0.303,
+    "p999_ms": 0.657,
+    "max_ms": 2.52,
+    "mean_ms": 0.10844063926940639,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 89706,
+    "p50_ms": 0.085,
+    "p90_ms": 0.193,
+    "p95_ms": 0.241,
+    "p99_ms": 0.433,
+    "p999_ms": 0.736,
+    "max_ms": 12.076,
+    "mean_ms": 0.10376917931910909,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 8303,
+    "p50_ms": 0.178,
+    "p90_ms": 0.215,
+    "p95_ms": 0.248,
+    "p99_ms": 0.44,
+    "p999_ms": 0.633,
+    "max_ms": 6.334,
+    "mean_ms": 0.18884415271588584,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 174617,
+    "pre_reads": 1030300,
+    "explicit_fallback": 8397,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.04023889439214,
+  "host": {
+   "loadavg": [
+    6.22607421875,
+    5.50341796875,
+    4.80712890625
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796813902902845051,
+   "end_unix_ns": 1796813962902855187
+  },
+  "seed": 3,
+  "terminals": 1,
+  "warehouses": 10
+ },
+ "C04m-B-r3": {
+  "case": "C04m",
+  "arm": "B",
+  "rep": 3,
+  "nopm": 93866.0,
+  "tpm": 208588.0,
+  "commits": 208588,
+  "tps": 3476.4666666666667,
+  "cpu_tx": 274.2559052061958,
+  "cpu_cores": 0.9534415125858329,
+  "failed": 0,
+  "aborts": {
+   "deadlock": 0,
+   "lock_timeout": 0,
+   "other": 0,
+   "serialization": 0
+  },
+  "tx": {
+   "delivery": {
+    "commits": 8353,
+    "p50_ms": 1.922,
+    "p90_ms": 4.144,
+    "p95_ms": 5.177,
+    "p99_ms": 7.958,
+    "p999_ms": 16.067,
+    "max_ms": 19.47,
+    "mean_ms": 2.497541362384772,
+    "rt90_limit_ms": 80000.0,
+    "rt90_ok": true
+   },
+   "new_order": {
+    "commits": 93866,
+    "p50_ms": 0.434,
+    "p90_ms": 1.004,
+    "p95_ms": 1.092,
+    "p99_ms": 1.445,
+    "p999_ms": 3.88,
+    "max_ms": 36.616,
+    "mean_ms": 0.5107707796220143,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "order_status": {
+    "commits": 8303,
+    "p50_ms": 0.104,
+    "p90_ms": 0.122,
+    "p95_ms": 0.134,
+    "p99_ms": 0.34,
+    "p999_ms": 0.964,
+    "max_ms": 10.929,
+    "mean_ms": 0.1114068409008792,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "payment": {
+    "commits": 89617,
+    "p50_ms": 0.084,
+    "p90_ms": 0.192,
+    "p95_ms": 0.242,
+    "p99_ms": 0.455,
+    "p999_ms": 1.038,
+    "max_ms": 15.585,
+    "mean_ms": 0.10532581987792494,
+    "rt90_limit_ms": 5000.0,
+    "rt90_ok": true
+   },
+   "stock_level": {
+    "commits": 8449,
+    "p50_ms": 0.175,
+    "p90_ms": 0.211,
+    "p95_ms": 0.23,
+    "p99_ms": 0.452,
+    "p999_ms": 0.712,
+    "max_ms": 6.067,
+    "mean_ms": 0.18651461711445141,
+    "rt90_limit_ms": 20000.0,
+    "rt90_ok": true
+   }
+  },
+  "checks": true,
+  "templates": {
+   "mode": "mixed",
+   "covered": [
+    "new_order",
+    "payment"
+   ],
+   "registered": 101,
+   "counts": {
+    "calls": 174904,
+    "pre_reads": 1033773,
+    "explicit_fallback": 8580,
+    "delivery_lost_race": 0
+   }
+  },
+  "client_cpu_us_per_tx": 35.51418106506606,
+  "host": {
+   "loadavg": [
+    2.787109375,
+    4.33349609375,
+    4.54150390625
+   ],
+   "other_kds_server": "3",
+   "cc1plus": "0"
+  },
+  "window": {
+   "start_unix_ns": 1796814559116451635,
+   "end_unix_ns": 1796814619116446226
+  },
+  "seed": 4,
+  "terminals": 1,
+  "warehouses": 10
+ }
+}

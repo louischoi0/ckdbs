@@ -790,7 +790,7 @@ whether the table holds a template's definition as the instance stands.
 - No position is carried from one statement of a call to the next: a
   write of a key the body's own `FOR UPDATE` read claimed descends to it
   from the root again, as the read's read-back did and, for a read by
-  key, its claim (`known-gaps.md` KG-539).
+  key, its claim (`known-gaps.md` KG-542).
 - No per-template privilege: registering is `admin`'s, and a call needs the
   rank its body's statements need.
 
