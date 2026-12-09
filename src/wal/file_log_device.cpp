@@ -1088,7 +1088,7 @@ Status FileLogDevice::ReclaimDetached() {
         detached_.insert(detached_.end(), held.begin(), held.end());
         // P3's bound, for this batch: only a reclaim adds to the pool and
         // this is the one reclaim, so a take beside it only makes room.
-        if (pool_on_ && pool_.size() < kMaxPooledBodies) room = kMaxPooledBodies - pool_.size();
+        if (pool_on_ && pool_.size() < max_pooled_) room = max_pooled_ - pool_.size();
         serial = pool_serial_;
     }
     if (pending.empty()) {
@@ -1170,6 +1170,16 @@ Status FileLogDevice::ReclaimDetached() {
 std::uint64_t FileLogDevice::segments_removed() const noexcept {
     std::lock_guard<std::mutex> guard(segments_mutex_);
     return removed_;
+}
+
+void FileLogDevice::SetMaxPooledBodies(std::size_t bodies) noexcept {
+    std::lock_guard<std::mutex> guard(segments_mutex_);
+    max_pooled_ = std::min(bodies, kMaxPooledBodiesLimit);
+}
+
+std::size_t FileLogDevice::max_pooled_bodies() const noexcept {
+    std::lock_guard<std::mutex> guard(segments_mutex_);
+    return max_pooled_;
 }
 
 BodyPoolCounts FileLogDevice::body_pool() const noexcept {

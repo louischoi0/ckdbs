@@ -257,6 +257,20 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheWalPoolBoundIsTheDevicesByDefaultAndBoundedAbove) {
+    // `wal_pool_bodies` (`wal/log_device.hpp`, P3): the device's own bound
+    // unless one is written; 0 pools nothing.
+    Expeditor::Config config;
+    EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodies);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 64\n")).ok());
+    EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodiesLimit);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 0\n")).ok());
+    EXPECT_EQ(config.wal_pool_bodies, 0u);
+    const Status bad = config.ApplyFile(WithPool("wal_pool_bodies = 65\n"));
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(bad.message().find("wal_pool_bodies"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
     // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): no gap unless
     // one is written.

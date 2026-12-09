@@ -332,6 +332,22 @@ wal_drain_interval_us = 1000
 # (cores >= 2, and one core beside a slow device); at most 10000.
 wal_sync_gap_us = 0
 
+# How many retired log segments' files the body pool keeps to be later
+# segments' bodies (docs/spec/wal.md section 4.1, "The body pool"; cores >= 2
+# in a build with KDS_WAL_SEGMENT_POOL). A reclaim retires in one batch the
+# segments a checkpoint period wrote. What the pool has no room for is
+# unlinked, and each roll that then finds the pool empty builds its body: a
+# segment-sized zero fill (64 MiB) and its sync, on the commits' device.
+# With a bound at or above the segments one checkpoint period writes (the
+# log's MiB a second x checkpoint_interval_ms / 1000 / 64 MiB) no body is
+# built while each reclaim's poolable batch stays within the bound; a
+# segment the mount found, one held for the archiver, and a file system that
+# does not answer for its extents are never pooled. The first reclaim comes
+# about cores x checkpoint_interval_ms after the start, and every roll
+# before it builds. The cost is disk: the pool can hold this many segments
+# (4 is 256 MiB, 16 is 1 GiB). 0 pools nothing; at most 64.
+wal_pool_bodies = 4
+
 # How long a `relaxed` commit may sit unsynced - D3's loss window
 # (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
 # sync that enforces it runs on the reactor thread, so the statement in

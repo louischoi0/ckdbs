@@ -99,7 +99,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "latch_spin_us",         "lock_wake",             "leaf_division_cut",
-            "wal_sync_gap_us",
+            "wal_sync_gap_us",       "wal_pool_bodies",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -705,6 +705,17 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         wal_sync_gap_us = static_cast<std::uint32_t>(v.value());
     }
+    if (file.Has("wal_pool_bodies")) {
+        auto v = file.GetUint("wal_pool_bodies");
+        if (!v.ok()) return v.status();
+        if (v.value() > wal::kMaxPooledBodiesLimit) {
+            return Status::InvalidArgument(
+                file.origin() + ": wal_pool_bodies " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(wal::kMaxPooledBodiesLimit) +
+                " (retired log segments kept as later segments' bodies)");
+        }
+        wal_pool_bodies = static_cast<std::uint32_t>(v.value());
+    }
     if (file.Has("leaf_division_cut")) {
         auto v = file.GetString("leaf_division_cut");
         if (!v.ok()) return v.status();
@@ -1121,6 +1132,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
         mounted.volume_id(), expeditor->config_.wal_dir, /*core_id=*/0, wal::kDefaultSegmentSize,
         mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0, body_pool);
     if (!log_device.ok()) return log_device.status();
+    log_device.value()->SetMaxPooledBodies(expeditor->config_.wal_pool_bodies);
     expeditor->log_device_ = std::move(log_device.value());
 
     wal::WalManagerConfig wal_config;

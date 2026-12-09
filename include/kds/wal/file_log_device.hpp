@@ -32,7 +32,8 @@
 // against ~2,100us per flush). Creation therefore costs one sequential
 // segment-sized write, and every commit-path Sync() is data-only fdatasync.
 // **Or it costs a rename**: a device opened to pool (`BodyPool`) keeps up to
-// `kMaxPooledBodies` retired segments' files and hands one to the next
+// its bound of retired segments' files (`kMaxPooledBodies` by default,
+// `SetMaxPooledBodies`) and hands one to the next
 // body's build, full size, every extent written and none shared - the same
 // two promises, with an earlier segment's bytes where the zeroes were
 // (`log_device.hpp`, P1 to P8).
@@ -279,6 +280,14 @@ public:
     std::uint64_t segments_removed() const noexcept override;
     BodyPoolCounts body_pool() const noexcept override;
 
+    // **P3's bound** (`log_device.hpp`; the setting `wal_pool_bodies`): how
+    // many retired bodies the pool holds at most, clamped to
+    // `kMaxPooledBodiesLimit`. It is read by the next reclaim: a pool
+    // already above a lowered bound is not emptied, it only takes no more
+    // until takes bring it below. 0 pools nothing.
+    void SetMaxPooledBodies(std::size_t bodies) noexcept;
+    std::size_t max_pooled_bodies() const noexcept;
+
 private:
     FileLogDevice(std::uint64_t volume_id, std::string dir, std::uint32_t core_id,
                   std::uint64_t segment_size, FileDescriptor dir_fd) noexcept;
@@ -439,6 +448,7 @@ private:
     // made its rename durable (P4) and leaves from the back when a build
     // pops it (P5, newest first). All three under `segments_mutex_`.
     bool pool_on_ = false;  // `Open`'s `BodyPool`; never changes
+    std::size_t max_pooled_ = kMaxPooledBodies;  // P3's bound; under segments_mutex_
     std::deque<std::string> pool_;
     std::uint64_t pool_serial_ = 0;
     BodyPoolCounts pool_counts_;  // `held` is `pool_.size()`, filled when read

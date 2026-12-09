@@ -447,6 +447,15 @@ public:
         // for. At most `kMaxWalSyncGapUs`.
         std::uint32_t wal_sync_gap_us = 0;
         static constexpr std::uint32_t kMaxWalSyncGapUs = 10'000;
+        // **`wal_pool_bodies`** (`wal/log_device.hpp`, P3; `wal.md` §4.1):
+        // how many retired log segments' files the body pool keeps for
+        // later segments. The default is `wal::kMaxPooledBodies`; a reclaim
+        // that retires more than the pool has room for unlinks the rest,
+        // and the rolls before the next reclaim then build that many bodies
+        // (a segment-sized zero fill and its sync). At most
+        // `wal::kMaxPooledBodiesLimit`. Read only where the pool is on
+        // (two cores and above, a build with `KDS_WAL_SEGMENT_POOL`).
+        std::uint32_t wal_pool_bodies = static_cast<std::uint32_t>(wal::kMaxPooledBodies);
         // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
         // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
         // `every` wakes every waiter on the unit; `first`, the default (the
