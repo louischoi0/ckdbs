@@ -8236,10 +8236,15 @@ std::optional<Status> ReturningWithoutTransaction(const parser::Returning& retur
 // registration's compile, whose placeholder values are not the call's - a
 // division by zero or an overflow is a value's refusal); the rows are then
 // as written.
-StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAccess& ta,
-                                                       const parser::InsertStmt& written,
-                                                       const exec::StatementContext& context,
-                                                       bool fold = true) {
+//
+// `typed_out`, where given, takes each expression's typed tree once it has
+// folded, in the statement's order (TMPL-AB-001-S3, `exec/insert_form.hpp`):
+// what a call's statement is made a form of. Typing and folding stay
+// interleaved, so the first refusal is the one it always was.
+StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
+    const catalog::TableAccess& ta, const parser::InsertStmt& written,
+    const exec::StatementContext& context, bool fold = true,
+    std::vector<exec::InsertForm::Expression>* typed_out = nullptr) {
     parser::InsertStmt out = written;
     out.value_exprs.clear();
     for (const parser::InsertStmt::ValueExpr& v : written.value_exprs) {
@@ -8262,6 +8267,9 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
         if (!value.ok()) return value.status();
         value.value().byte_offset = v.expr->byte_offset;
         out.rows[v.row][v.col] = std::move(value.value());
+        if (typed_out != nullptr) {
+            typed_out->push_back({v.col, v.expr->byte_offset, std::move(typed.value())});
+        }
     }
     return out;
 }
@@ -10435,6 +10443,17 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
 
 DispatchOutcome CommandDispatcher::InsertInner(std::string_view line, WriteScope& scope,
                                                const exec::StatementContext& context) {
+    // **A call's statement with a form on this core runs from it**
+    // (TMPL-AB-001-S3), as `UpdateInner`'s does: its kept parse is not
+    // filled, and its row is the form's, patched here and folded once the
+    // statement holds its relation (`InsertParsed`).
+    InsertFormUse forms;
+    FindForm(kept_forms_.inserts, scope.session, line, &forms);
+    if (forms.served != nullptr) {
+        PickUpKeptParse(*forms.bound, scope.session);
+        forms.served->form.Patch(forms.bound->values);
+        return InsertParsed(forms.served->form.head, scope, context, &forms);
+    }
     auto parsed = ParseKeepingShape(line, scope.session);
     if (!parsed.ok()) {
         return Refused(parsed.status());
@@ -10442,7 +10461,8 @@ DispatchOutcome CommandDispatcher::InsertInner(std::string_view line, WriteScope
     if (!std::holds_alternative<parser::InsertStmt>(parsed.value())) {
         return {"ERR expected an INSERT statement", false};
     }
-    return InsertParsed(std::get<parser::InsertStmt>(parsed.value()), scope, context);
+    return InsertParsed(std::get<parser::InsertStmt>(parsed.value()), scope, context,
+                        forms.bound != nullptr ? &forms : nullptr);
 }
 
 std::optional<DispatchOutcome> CommandDispatcher::ArchiveRefusal() const {
@@ -10599,9 +10619,10 @@ DispatchOutcome WroteRows(std::string reply, std::uint64_t rows, catalog::Oid oi
 
 }  // namespace
 
-DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& written,
+DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& given,
                                                 WriteScope& scope,
-                                                const exec::StatementContext& context) {
+                                                const exec::StatementContext& context,
+                                                InsertFormUse* forms) {
     // The two gates on a statement's row count, asked of the rows written
     // and again of the rows an `INSERT ... SELECT` produced.
     const auto too_many = [&](std::size_t rows) -> std::optional<DispatchOutcome> {
@@ -10628,7 +10649,7 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         }
         return std::nullopt;
     };
-    if (auto refused = too_many(written.rows.size())) return std::move(*refused);
+    if (auto refused = too_many(given.rows.size())) return std::move(*refused);
 
     // Resolved under the writing session's view (DT3c): a write to a
     // relation another transaction created and has not committed must not
@@ -10637,16 +10658,16 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         // An INSERT is never parked, so the session's namespace is the
         // statement's; `public` with no session (NS5).
         return catalog_.ResolveRelation(
-            written.schema, written.table_name,
+            given.schema, given.table_name,
             scope.session != nullptr ? scope.session->default_namespace()
                                      : catalog::kNamespacePublic,
-            written.table_byte_offset, v);
+            given.table_byte_offset, v);
     });
     if (!oid.ok()) {
         return Refused(oid.status());
     }
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_, oid.value(),
-                      written.schema.empty() ? context.default_namespace : 0);  // AT-R1
+                      given.schema.empty() ? context.default_namespace : 0);  // AT-R1
 
     // **A conflict arm's subqueries are bound here, once** (DI,
     // `stats/statement_binding.hpp`). The arm runs a `SET` value's subquery
@@ -10654,9 +10675,9 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
     // would hold the subquery's relations only where some row conflicted -
     // what a statement bound would follow its data. A compile, never a run;
     // a subquery that does not compile is the arm's to refuse.
-    if (written.on_conflict_do_update) {
+    if (given.on_conflict_do_update) {
         std::vector<const parser::Expr*> subqueries;
-        for (const parser::Assignment& a : written.conflict_assignments) {
+        for (const parser::Assignment& a : given.conflict_assignments) {
             CollectSubqueries(a.expr.get(), &subqueries);
         }
         for (const parser::Expr* node : subqueries) {
@@ -10719,20 +10740,61 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
     // unless that is still the same relation with the same column set - a
     // drop and an add of equal net width would otherwise land its values in
     // other columns. Asked behind the `IX`, where no column DDL can move it.
-    if (written.described.oid != 0 &&
-        (written.described.oid != ta.oid ||
-         written.described.column_set != catalog::ColumnSetDigest(ta.schema))) {
+    if (given.described.oid != 0 &&
+        (given.described.oid != ta.oid ||
+         given.described.column_set != catalog::ColumnSetDigest(ta.schema))) {
         const Status s = Status::InvalidArgument(
-            "relation '" + written.table_name +
+            "relation '" + given.table_name +
             "' is not the relation this load described at its BEGIN: it was dropped or its "
             "columns were changed by ALTER TABLE since; begin a new load");
         return Refused(s);
     }
+    // ---- Typed and folded here, or run from this core's form
+    // (TMPL-AB-001-S3) -------------------------------------------------------
+    //
+    // The row this statement places is its own parse's, each `VALUES`
+    // expression typed and folded below, or a form's
+    // (`exec/insert_form.hpp`): the row and the typed trees an earlier call's
+    // execution left, patched with this call's values (`InsertInner`) and
+    // folded here. **A form serves only under the catalog it was typed
+    // under**, asked here with the relation's borrow and `IX` held, for
+    // `UpdateParsed`'s reason: a DDL that changes what the trees read of this
+    // relation - its columns - moved the instance's schema word before its
+    // `X` was released, and none such runs while the borrow stands. A form
+    // declined here is not this execution's: its kept parse is filled now
+    // and typed as ever. What `given` was read for above - the relation as
+    // written, one row, no conflict clause - a form's head and its filled
+    // parse agree on.
+    KeptInsert* form = forms != nullptr ? forms->served.get() : nullptr;
+    std::optional<parser::Statement> late;
+    if (form != nullptr && (form->oid != ta.oid || form->stamp != FormStampNow())) {
+        form = nullptr;
+        ++template_form_compiles_;
+        late = forms->bound->Materialize();
+    }
+    const parser::InsertStmt& written =
+        late.has_value() ? std::get<parser::InsertStmt>(*late) : given;
+    // The form this execution runs from or made of its own typing, if any.
+    std::shared_ptr<const KeptInsert> formed = form != nullptr ? forms->served : nullptr;
     std::optional<parser::InsertStmt> evaluated;
-    if (!written.value_exprs.empty()) {
-        auto e = EvaluateInsertExpressions(ta, written, context);
-        if (!e.ok()) return Refused(e.status());
-        evaluated.emplace(std::move(e.value()));
+    if (form != nullptr) {
+        ++template_forms_served_;
+        if (Status s = form->form.Fold(context); !s.ok()) return Refused(s);
+    } else {
+        const bool keep = forms != nullptr && forms->keep;
+        const FormStamp compiled_under = keep ? FormStampNow() : FormStamp{};
+        if (keep) ++template_form_compiles_;
+        std::vector<exec::InsertForm::Expression> typed;
+        if (!written.value_exprs.empty()) {
+            auto e = EvaluateInsertExpressions(ta, written, context, /*fold=*/true,
+                                               keep ? &typed : nullptr);
+            if (!e.ok()) return Refused(e.status());
+            evaluated.emplace(std::move(e.value()));
+        }
+        if (keep) {
+            formed = MakeInsertForm(ta, written, std::move(typed), *forms, compiled_under,
+                                    *scope.session);
+        }
     }
     if (written.select != nullptr) {
         auto e = InsertSelectRows(ta, written, scope, context);
@@ -10828,10 +10890,30 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         }
     }
 
+    // ---- The carried row, handed on (TMPL-AB-001-S3, G2; `[quiet-wrong]`) --
+    //
+    // A carrying statement with a form evaluates its `RETURNING` items on
+    // **the bytes its row was placed as**, in place of a second parse, a
+    // second resolve and a second descent after the write (`WithReturning`).
+    // **The value is the read-back's**: those bytes are what the placement
+    // put in the slot - a fresh slot's or, over a tombstone, the slot's next
+    // version - and the read-back takes the slot's head version, with no
+    // visibility test, of a key this transaction holds `X` on from before
+    // the placement to its decide (R3). Taken only once `InsertOneRow` has
+    // answered for the row - placed, its trail entry and its record appended
+    // - so no refusal of the row's own comes behind an item's; an item's
+    // failure is held and raised where the read-back raises it
+    // (`HandedRow`). A form holds one row and no conflict clause, so the row
+    // is the statement's whole answer.
+    const bool hand_on =
+        formed != nullptr && formed->returning.has_value() && CarriesOneRow(*scope.session);
+    std::vector<std::byte> placed_as;
+
     InsertRowResult first{};
     InsertRowResult last{};
     for (std::size_t k = 0; k < stmt.rows.size(); ++k) {
         InsertRowResult row{};
+        if (hand_on) row.image = &placed_as;
         // The refusal travels as its `Status`, so the code it carries - an
         // `AlreadyExists` or an `OutOfRange` for a named key (BD-R5) - reaches
         // the wire rather than being re-read off the rendered line.
@@ -10863,6 +10945,14 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
                              " first_id=" + std::to_string(first.id) +
                              " last_id=" + std::to_string(last.id),
                          stmt.rows.size(), oid.value());
+    }
+    if (hand_on) {
+        HandedRow handed;
+        handed.form = formed;
+        handed.has_row = true;
+        handed.error =
+            EvaluateReturningOn(ta, placed_as, *formed->returning, context, &handed.row);
+        handed_returning_.emplace(std::move(handed));
     }
     // The single-row reply, byte-identical to what it always was.
     return WroteRows("INSERTED oid=" + std::to_string(oid.value()) + " id=" +
@@ -12321,6 +12411,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     out.id = row_id;
     out.page_id = placed.value().page_id;
     out.slot = placed.value().slot;
+    if (out.image != nullptr) *out.image = std::move(encoded);
     return std::nullopt;
 }
 
@@ -15818,10 +15909,12 @@ Status CommandDispatcher::TypeReturningItems(const catalog::TableAccess& ta,
 DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session& session,
                                                  WriteScope& scope, DispatchOutcome out,
                                                  const exec::StatementContext& context) {
-    // **A row handed on by the write that held it** (TMPL-AB-001-S2, G2): an
-    // `UPDATE` run from a form evaluated its `RETURNING` items on the one
-    // row's new image, under the leaf's hold and after the row's write, and
-    // left the row - or the failure the evaluation met - here. Nothing is
+    // **A row handed on by the write that held it** (TMPL-AB-001-S2 and S3,
+    // G2): an `UPDATE` run from a form evaluated its `RETURNING` items on
+    // the one row's new image, under the leaf's hold and after the row's
+    // write - an `INSERT` with a form on the bytes its one row was placed
+    // as, once placed and logged - and left the row, or the failure the
+    // evaluation met, here. Nothing is
     // parsed, resolved or typed again and the row is not descended to. The
     // order of what a client or a call sees is the read-back's: the
     // description, then the failure, else the row.
@@ -16499,7 +16592,7 @@ DispatchOutcome CommandDispatcher::UpdateInner(std::string_view line, WriteScope
     // statement's shape ids are the parse's, and a refusal names a byte of
     // the text that parse is of.
     UpdateFormUse forms;
-    FindUpdateForm(scope.session, line, &forms);
+    FindForm(kept_forms_.updates, scope.session, line, &forms);
     if (forms.served != nullptr) {
         PickUpKeptParse(*forms.bound, scope.session);
         forms.served->form.Patch(forms.bound->values);
@@ -16523,8 +16616,9 @@ CommandDispatcher::FormStamp CommandDispatcher::FormStampNow() const noexcept {
             catalog_.template_generation_now()};
 }
 
-void CommandDispatcher::FindUpdateForm(const Session* session, std::string_view line,
-                                       UpdateFormUse* use) {
+template <typename Kept>
+void CommandDispatcher::FindForm(KeptForms::Table<Kept>& table, const Session* session,
+                                 std::string_view line, FormUse<Kept>* use) {
     // No row is in hand between two statements; one a refused statement
     // left is not the next one's.
     handed_returning_.reset();
@@ -16543,16 +16637,16 @@ void CommandDispatcher::FindUpdateForm(const Session* session, std::string_view 
     }
     use->bound = bound;
     // Every form here was compiled under one reading of the catalog; under
-    // another, none serves (`UpdateForms`).
-    if (const FormStamp now = FormStampNow(); update_forms_.stamp != now) {
-        update_forms_ = UpdateForms{};
-        update_forms_.stamp = now;
+    // another, none serves (`KeptForms`).
+    if (const FormStamp now = FormStampNow(); kept_forms_.stamp != now) {
+        kept_forms_ = KeptForms{};
+        kept_forms_.stamp = now;
     }
-    const auto found = update_forms_.by_statement.find({call.kept.get(), call.next});
-    if (found == update_forms_.by_statement.end()) {
+    const auto found = table.find({call.kept.get(), call.next});
+    if (found == table.end()) {
         // Past the ceiling nothing more is kept, so nothing is built to be
         // kept: the statement compiles as it did before any form.
-        use->keep = !update_forms_.full;
+        use->keep = !kept_forms_.full;
         return;
     }
     if (found->second->declined) return;
@@ -16565,66 +16659,121 @@ void CommandDispatcher::FindUpdateForm(const Session* session, std::string_view 
     use->served = found->second;
 }
 
-std::shared_ptr<CommandDispatcher::KeptUpdate> CommandDispatcher::MakeUpdateForm(
-    const catalog::TableAccess& ta, parser::UpdateStmt& stmt, exec::UpdateForm::Parts& parts,
-    const UpdateFormUse& use, const FormStamp& compiled_under, const Session& session) {
-    // Kept only if nothing moved the catalog's reading across the compile
-    // (EU's rule, `exec/kept_chain.cpp`), which is then the form's own.
+template <typename Kept>
+void CommandDispatcher::KeepForm(KeptForms::Table<Kept>& table,
+                                 const Session::TemplateCallRun& call,
+                                 const std::shared_ptr<Kept>& kept) {
+    if (kept_forms_.bytes + kept->bytes > template_form_bytes_ceiling_) {
+        kept_forms_.full = true;
+        return;
+    }
+    if (!table.emplace(KeptForms::Key{call.kept.get(), call.next}, kept).second) return;
+    kept_forms_.bytes += kept->bytes;
+    kept_forms_.forms += kept->declined ? 0 : 1;
+}
+
+void CommandDispatcher::TypeFormReturning(const catalog::TableAccess& ta,
+                                          const parser::Returning& returning,
+                                          const std::string& table, KeptForm* kept) {
+    if (returning.items.empty()) return;
+    ReturningItems items;
+    if (!TypeReturningItems(ta, returning, table, &items).ok()) return;
+    for (const auto& item : items.items) kept->bytes += exec::TypedExpressionBytes(*item);
+    kept->bytes += items.fields.capacity() * sizeof(wire::FieldDescription) +
+                   items.wire_types.capacity() * sizeof(std::uint32_t);
+    kept->returning = std::move(items);
+}
+
+Status CommandDispatcher::EvaluateReturningOn(const catalog::TableAccess& ta,
+                                              std::span<const std::byte> image,
+                                              const ReturningItems& items,
+                                              const exec::StatementContext& context,
+                                              std::vector<parser::AstValue>* row) {
+    std::vector<parser::AstValue> values(ta.schema.columns.size());
+    std::vector<exec::PendingSpill> spills;
+    if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, image, values,
+                                          exec::kAllColumnsMask, spills);
+        !s.ok()) {
+        return s;
+    }
+    for (const auto& item : items.items) {
+        auto value = exec::EvaluateQueryExpression(*item, values, context, nullptr);
+        if (!value.ok()) return value.status();
+        row->push_back(std::move(value.value()));
+    }
+    return Status::OK();
+}
+
+template <typename Kept, typename Fill>
+std::shared_ptr<Kept> CommandDispatcher::KeepBuilt(KeptForms::Table<Kept>& table,
+                                                   const catalog::TableAccess& ta,
+                                                   const parser::Returning& returning,
+                                                   const std::string& relation,
+                                                   const FormStamp& compiled_under,
+                                                   const Session& session, Fill&& fill) {
     if (FormStampNow() != compiled_under) return nullptr;
     const Session::TemplateCallRun& call = *session.template_call();
-    const UpdateForms::Key key{call.kept.get(), call.next};
-    const auto keep = [&](const std::shared_ptr<KeptUpdate>& kept) {
-        if (update_forms_.bytes + kept->bytes > template_form_bytes_ceiling_) {
-            update_forms_.full = true;
-            return;
-        }
-        if (!update_forms_.by_statement.emplace(key, kept).second) return;
-        update_forms_.bytes += kept->bytes;
-        update_forms_.forms += kept->declined ? 0 : 1;
-    };
-    exec::UpdateFormDecline why = exec::UpdateFormDecline::kShape;
-    auto sites = exec::UpdateSitesOf(ta, stmt.assignments, stmt.where, parts, *use.bound, why);
-    auto kept = std::make_shared<KeptUpdate>();
+    auto kept = std::make_shared<Kept>();
     kept->definition = call.kept;
     kept->stamp = compiled_under;
-    if (!sites.has_value()) {
-        // A shape is the statement's for every call under this catalog; a
-        // value is this call's, and the next may build.
-        if (why == exec::UpdateFormDecline::kShape) {
+    exec::FormDecline why = exec::FormDecline::kShape;
+    if (!fill(*kept, why)) {
+        if (why == exec::FormDecline::kShape) {
             kept->declined = true;
-            kept->bytes = sizeof(KeptUpdate);
-            keep(kept);
+            kept->bytes = sizeof(Kept);
+            KeepForm(table, call, kept);
         }
         return nullptr;
     }
     kept->oid = ta.oid;
-    kept->form.parts = std::move(parts);
-    kept->form.where = std::move(stmt.where);
-    kept->form.sites = std::move(*sites);
-    kept->head.table_name = stmt.table_name;
-    kept->head.schema = stmt.schema;
-    kept->head.table_byte_offset = stmt.table_byte_offset;
-    kept->head.plan = stmt.plan;
-    kept->head.returning = stmt.returning;
-    kept->bytes = sizeof(KeptUpdate) - sizeof(exec::UpdateForm) + exec::UpdateFormBytes(kept->form);
-    // The `RETURNING` list typed, for the row's hand-on. A list that does
-    // not type keeps none, and `WithReturning` refuses it where it always
-    // did, after the write.
-    if (!stmt.returning.items.empty()) {
-        ReturningItems items;
-        if (TypeReturningItems(ta, stmt.returning, stmt.table_name, &items).ok()) {
-            for (const auto& item : items.items) {
-                kept->bytes += exec::TypedExpressionBytes(*item);
-            }
-            kept->bytes += items.fields.capacity() * sizeof(wire::FieldDescription) +
-                           items.wire_types.capacity() * sizeof(std::uint32_t);
-            kept->returning = std::move(items);
-        }
-    }
-    // Past the ceiling it is this execution's alone, and the last one built
-    // to be kept until the core's forms are emptied (`UpdateForms::full`).
-    keep(kept);
+    TypeFormReturning(ta, returning, relation, kept.get());
+    KeepForm(table, call, kept);
     return kept;
+}
+
+bool CommandDispatcher::CarriesOneRow(const Session& session) {
+    const Session::TemplateCallRun& call = *session.template_call();
+    const exec::TemplateStatement& carrying = call.def().statements[call.next];
+    return !carrying.into.empty() && !carrying.into_sum;
+}
+
+std::shared_ptr<CommandDispatcher::KeptUpdate> CommandDispatcher::MakeUpdateForm(
+    const catalog::TableAccess& ta, parser::UpdateStmt& stmt, exec::UpdateForm::Parts& parts,
+    const UpdateFormUse& use, const FormStamp& compiled_under, const Session& session) {
+    return KeepBuilt(
+        kept_forms_.updates, ta, stmt.returning, stmt.table_name, compiled_under, session,
+        [&](KeptUpdate& kept, exec::FormDecline& why) {
+            auto sites =
+                exec::UpdateSitesOf(ta, stmt.assignments, stmt.where, parts, *use.bound, why);
+            if (!sites.has_value()) return false;
+            kept.form.parts = std::move(parts);
+            kept.form.where = std::move(stmt.where);
+            kept.form.sites = std::move(*sites);
+            kept.head.table_name = stmt.table_name;
+            kept.head.schema = stmt.schema;
+            kept.head.table_byte_offset = stmt.table_byte_offset;
+            kept.head.plan = stmt.plan;
+            kept.head.returning = stmt.returning;
+            kept.bytes =
+                sizeof(KeptUpdate) - sizeof(exec::UpdateForm) + exec::UpdateFormBytes(kept.form);
+            return true;
+        });
+}
+
+std::shared_ptr<CommandDispatcher::KeptInsert> CommandDispatcher::MakeInsertForm(
+    const catalog::TableAccess& ta, const parser::InsertStmt& written,
+    std::vector<exec::InsertForm::Expression> typed, const InsertFormUse& use,
+    const FormStamp& compiled_under, const Session& session) {
+    return KeepBuilt(
+        kept_forms_.inserts, ta, written.returning, written.table_name, compiled_under, session,
+        [&](KeptInsert& kept, exec::FormDecline& why) {
+            auto form = exec::MakeInsertForm(written, std::move(typed), *use.bound, why);
+            if (!form.has_value()) return false;
+            kept.form = std::move(*form);
+            kept.bytes =
+                sizeof(KeptInsert) - sizeof(exec::InsertForm) + exec::InsertFormBytes(kept.form);
+            return true;
+        });
 }
 
 // ---- The row walk UPDATE and DELETE share -----------------------------------
@@ -18158,17 +18307,12 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& given, Write
     struct HandOn {
         bool active = false;
         std::uint32_t rows = 0;  // written by this run
-        std::vector<parser::AstValue> image;
-        std::vector<exec::PendingSpill> spills;
         std::vector<parser::AstValue> row;
         Status error;
     } hand_on;
     if (form != nullptr && form->returning.has_value() && resume_from.rows_done == 0) {
-        // The call's own statement (`FindUpdateForm`), carrying one row's
-        // values: a carried `SUM` reads every row its window wrote.
-        const Session::TemplateCallRun& call = *scope.session->template_call();
-        const exec::TemplateStatement& carrying = call.def().statements[call.next];
-        hand_on.active = !carrying.into.empty() && !carrying.into_sum;
+        // The call's own statement (`FindForm`), carrying one row's values.
+        hand_on.active = CarriesOneRow(*scope.session);
     }
     // **Every end of the statement that wrote and was not refused goes
     // through here** - the point arm's, the key arms', the walk's: the one
@@ -18546,20 +18690,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& given, Write
         // spilled value this row's encode appended resolves through the
         // var-heap under this leaf's hold, as the before-image's did.
         if (hand_on.active && ++hand_on.rows == 1) {
-            hand_on.image.resize(ta.schema.columns.size());
-            hand_on.spills.clear();
-            hand_on.error = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout,
-                                                   encoded.value(), hand_on.image,
-                                                   exec::kAllColumnsMask, hand_on.spills);
-            for (const auto& item : form->returning->items) {
-                if (!hand_on.error.ok()) break;
-                auto value = exec::EvaluateQueryExpression(*item, hand_on.image, context, nullptr);
-                if (!value.ok()) {
-                    hand_on.error = value.status();
-                } else {
-                    hand_on.row.push_back(std::move(value.value()));
-                }
-            }
+            hand_on.error =
+                EvaluateReturningOn(ta, encoded.value(), *form->returning, context, &hand_on.row);
         }
 
         // ---- The Cabin witness, UPDATE half (docs/spec/cabin.md §5) -----

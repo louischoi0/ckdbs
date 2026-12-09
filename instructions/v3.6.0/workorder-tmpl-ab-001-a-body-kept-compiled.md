@@ -306,6 +306,9 @@ adopted under auto gate** by the run named, in full in
 | M7 | S2 | R9's bound | a constant, 32 MiB a core (`exec::kFormBytesACore`), no setting; counted as a form is built, nothing evicted, and nothing more built once one is refused until the forms are emptied. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
 | M8 | S2 | what of census §5.2 and §5.3 is built | a hole's place: the tuple key, an `int64` or `varchar` column or operand, a bare SET value; no form for a foreign-key column's assignment, a `WHERE` with folded arithmetic, or any place the compile rewrites; no in-use flag (one execution runs from a form at a time by construction); the hand-on for an `UPDATE` run from its form alone; R8's column left to the close. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
 | M9 | S2 | the suite red on M4's cell again | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; the S1 and S2 group is not tagged. CLA's proposal, adopted under auto gate (runner run 1796795599973) |
+| M10 | S3 | the stage's premise and method (Q5 (a)) | S0's counters stand as the premise (an `INSERT ... VALUES`' typing and copy 1.9 to 8.9 % of a call on the consumers' bodies, census §7); nothing is measured in S3 - the forms' bytes are a count a cell prints, not a timing - and the built form and hand-on are read at the close by R4's A/B. CLA's proposal, adopted under auto gate (runner run 1796800228405) |
+| M11 | S3 | what of census §5.4 is built | a form is the statement's one row and each `VALUES` expression's typed tree, patched and folded again at each call; a hole's place is a bare value of the row or an `int64` or `varchar` operand of an expression; no form for more than one row, any `ON CONFLICT`, `INSERT ... SELECT`, a KWP load, or a hole the typer coerces or reads without keeping (a `date`, `timestamp`, `decimal` or narrower-integer operand, `ROUND`'s places); the column list's position map and the arbiter are not kept; one table and one ceiling for both kinds of form, under M6's stamp and M7's bound unchanged; the hand-on for an `INSERT` with a form, from the bytes the row was placed as. CLA's proposal, adopted under auto gate (runner run 1796800228405) |
+| M12 | S3 | the suite red on M4's cell a third time | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; no tag (the S3 and S4 group's is S4's to make, on gates that pass). CLA's proposal, adopted under auto gate (runner run 1796800228405) |
 
 ## 5. Stages
 
@@ -684,3 +687,151 @@ on the host's lock of about 15.8, 7.0 and 12.3 minutes counted at a tenth
 after 15.8 minutes in the queue and asked again). Cut to keep the stage
 inside it: the cell for the consumers' bodies as written, which would
 have cost a second build and a second suite.
+
+### S3 - `INSERT ... VALUES` kept, and its carried row handed on, 2026-12-09
+
+On `wf-tmpl-ab-001`, one commit over `cd50c79d3`, by the runner's run
+1796800228405: the commit that carries this entry. The marks the stage met
+are §4.1's M10 to M12.
+
+[implemented] The form (P3, H3; `exec/insert_form.{hpp,cpp}`,
+`CommandDispatcher::KeptForms`): a body's one-row `INSERT ... VALUES` run
+from its kept parse leaves, at its first execution on a core, its one row
+and each `VALUES` expression's typed tree with the places each hole's value
+stands in them; a later call on that core writes its values into those
+places, folds each tree again into its position in the statement's order
+and hands the row to the unchanged pipeline, with no parse filled, no
+statement copied and nothing typed. A bare value of the row takes any
+value (nothing types it before the row's encode); a hole inside a typed
+tree is admitted as an `int64` or a `varchar` operand only. More than one
+row, any `ON CONFLICT`, `INSERT ... SELECT`, a KWP load and a hole the
+typer coerces or reads without keeping keep no form and are marked so. The
+relation's name, borrow, intention and table access, the column list's
+resolution and the row's reshape, the named key's range, the foreign-key,
+unique, transition and assertion checks, the encode and the placement are
+asked at every execution as before. The form's stamp is asked again once
+the relation's borrow and `IX` are held, as an `UPDATE`'s is.
+
+[implemented] G2 for an `INSERT` (P2, H2): an `INSERT` with a form - run
+from it or having just made it - evaluates its typed `RETURNING` items on
+the bytes `InsertOneRow` placed the row as, once the row is placed and
+logged, and `WithReturning` emits that row in place of the read-back's
+parse, bind, typing and descent. A client's `RETURNING`, a statement with
+a conflict clause and one that kept no form read back as before.
+
+[improved] What S2's form and S3's share is in one copy
+(`exec/form_sites.{hpp,cpp}`: a site, its classes, the admit, the patch,
+the finder that traces a hole's marker byte through a statement and a
+typed tree, the bytes of a typed tree; the dispatcher's `KeptForm`,
+`KeptForms`, `FindForm`, `KeepForm`, `KeepBuilt`, `TypeFormReturning`,
+`EvaluateReturningOn`, `CarriesOneRow`). Both kinds stand in one table a
+core under M6's one stamp and count against M7's one ceiling; S2's cells
+pass unchanged but one, whose counts now include its body's insert.
+
+[verified] Six cells of `TemplateFormTest`, thirteen with S2's. R2 on the
+products: a form patched with six value sets, its own among them, and
+folded is the row and the trees a fresh typing and fold of those values
+gives, value for value and marker byte for marker byte, three of the six
+folds refused with the fresh fold's own status; five values out of their place's class are
+not admitted and a bare value of any kind is. Seven shapes keep no form (a
+decimal's, a narrower integer's and a date's operand, `ROUND`'s places,
+two rows, two conflict clauses) and four keep one, a cast
+of a string to a date among them. H3 and G2 both ways: one series of 48
+calls of nine bodies - the order line's trees, rows carried from a btree
+and from a heap with its key named and issued, a duplicate, keys out of
+range, casts that fail, a fold that divides by zero and one that
+overflows, a `NULL` key, a value over its column's inline width - run from
+forms with rows handed on and run typed and read back, every reply and
+four relations' rows equal byte for byte, the arms told apart by their
+counts. The carried row over a 200-byte spilled value and for a row placed
+after its key's delete; a duplicate hands nothing on; a client's
+`RETURNING` takes no form. A served `INSERT` that waited on its key's
+undecided insert while another call ran the same form with other values
+places and carries its own call's row (60, never 14). **The consumers'
+bodies as written** (the cell S2 left): a five-line NewOrder keeps 13
+forms, a Payment 4, a Delivery 3 - every `UPDATE` and every `INSERT` of
+the three - a second call runs each from its form, and six calls answer
+and leave what they do with no form kept. `Template*`: 100 of 100.
+
+[verified] Three mutations in one build - the served path's fold out, a
+typed tree's hole admitted whatever its type, the placed bytes not given
+to the hand-on - fail six of the thirteen cells, each by assertions no
+other reaches (a `NOT NULL` refusal where the unfolded position stood; the
+decline's reason in the two unit cells, S2's and S3's; "tuple payload is 0
+bytes" at the carried row). The files were restored byte for byte before
+the suite's build. Not mutated: the stamp's check under the borrow (no
+cell reaches the branch, below) and the patch.
+
+[measured] A five-line NewOrder's thirteen forms count 112,752 B against
+the core's ceiling, by the forms' own accounting, printed by the
+consumers' cell (census §6, "As S3 read it": about 20 MiB a core for the
+archive's template set by estimate, of M7's 32 MiB). No timing was taken
+(M10).
+
+[error] Errors of the stage's own, all in its cells, none in the engine's
+code by the review's reading or by a run: a carried `RETURNING` item
+written as an expression, which registration refuses (found by reading);
+the cell that expected no form for `CAST(? AS date)` (the review's finding
+1 - the form is kept and is right, the cast runs at the fold); a hole
+literal the lexer's helper does not take, an untyped `ROUND` operand, a
+reply's prefix and a count of refusals (the first run, 97 of 100).
+
+Not built, each named: the column list's position map and the arbiter of
+census §5.4 (M11); a form for a statement with a conflict clause or more
+than one row; a form where a hole is a `date`, `timestamp`, `decimal`,
+`bool`, `char` or narrower-integer operand of an expression; R8's column
+(left to the close as S2 left it); **a cell for the stamp's check under
+the borrow**, in `InsertParsed` as in `UpdateParsed` - it needs a DDL
+between two lines of one statement, and no hook was added; a counter that
+says the row of the tombstone step went over the tombstone (the insert's
+own retire is switched off for the call; the rebind is not read); the
+figure's split by kind. The served path's refusal order is argued by
+reading and pinned by the series' replies, not by a cell of its own.
+
+Review: `critics-developer`, one pass over the diff before its first
+build, read-only (the host's lock was held by another session's
+measurement). No `[quiet-wrong]` finding and no defect in the engine's
+code on its seven questions (R2, the refusal order, R1, the hand-on, one
+execution a form, S2's refactor, a statement outside a call). Applied: the
+`CAST` cell (finding 1) with a both-ways body whose cast fails for a
+call's string; the tombstone step with the insert's retire off (2); a
+carried row from a heap, its key named and issued (3); the waiting cell
+(4, its first half); `ROUND`'s places as a hole (5); a `NULL` key after a
+served call (6, its second half); the test helper's limit said (7); the
+two makers' scaffolding in one `KeepBuilt` (8); `CarriesOneRow` (9); one
+handle to the form in `InsertParsed` (10); the aliases gone and the sites
+with their two members in one base (11); the byte comments agreeing (14).
+Rejected: a cell for a `RETURNING` item that fails at evaluation (6, its
+first half) - a carried item is a column by name (GB-S2), so registration
+refuses the body; a hook for the check under the borrow (4, its second
+half; named above); `InsertRowResult::image` as a parameter (12, the
+reviewer's "optional": three callers, one default); the printed figure
+(13) - census §6's figure is read from the run's log, and no run here
+writes the XML a recorded property goes to. The fixes applied after the
+review and this stage's documents were not given to the reviewer again.
+
+[error] The suite is not green (Debug, `ctest -j4 -LE bs-nightly`, under
+`mlock build`, on the tree this commit carries less documents written
+after it): 6,197 of 6,198 passed, 5 not run (3 disabled, 2 skipped), and
+one cell red,
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(68 against 40: 41 pages after round 1, 109 after round 5) - S1's and
+S2's cell with their figures, the open bug of
+`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+It is named here and is not a pass, and it was not run again from a copy
+of this stage's base. No cell this stage added or touched failed.
+
+Gates: review, above. R2's test, above. The suite, above: red on one
+cell, so the stage lands narrow (M12, M4's rule) and **is not offered to
+`dev`** (`rule-dev-branch.md` rule 2b); the work branch is pushed as a
+backup with the hook skipped. **No tag**: S3 and S4 are one group, tagged
+at S4 on gates that pass. Overhead not measured; measured at the
+milestone's close. Nothing was timed in this stage (M10).
+
+Time against the stage's 25 minutes: about 14.9 minutes - four builds 5.0
+(3.3 the first, 0.5, 0.7 the mutations', 0.6 the suite's), the `Template*`
+suites twice 2.7, the full suite 5.4, and 1.7 for one wait on the host's
+lock of 17.1 minutes counted at a tenth (another session's measurement
+held it). **Against the milestone's 80 minutes: about 69.0 used** (54.1
+through S2), so about 11 are left for S4, S5 and the close's suite and
+A/B; only the operator lifts the budget.

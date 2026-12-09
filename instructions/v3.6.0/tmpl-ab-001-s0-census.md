@@ -676,13 +676,28 @@ structures: `Step` 744 B, `CompiledAssignment` 128 B an assignment,
 | point read (Payment's last statement), the chain | 1,736 | 1,672 |
 | join on a key (`oc_sl`), the chain | 2,456 | 2,376 |
 | range read (`oc_os`), the chain | 1,552 | 1,592 |
-| `INSERT ... VALUES`: NewOrder's `oc_order_line` line | **not read**: 1,300 is what `EvaluateInsertExpressions` leaves live (the folded row); the typed trees §5.4 keeps are freed inside it | 9,312 |
+| `INSERT ... VALUES`: NewOrder's `oc_order_line` line | **not read** by S0: 1,300 is what `EvaluateInsertExpressions` leaves live (the folded row); the typed trees §5.4 keeps are freed inside it. S3's figure for the body is below | 9,312 |
 
 A body, every statement's parts together: `gb_transfer` 5,256 compiled and
 6,120 of AST; `gb_trade` 8,776 and 9,616; `gb_order_entry` 7,040 and 8,232;
 `oc_pay` 11,058 and 13,184; **a ten-line NewOrder 108,378 and 206,963**;
 `oc_dl` 4,112 and 5,384; `oc_dlw1` 4,752 and 6,200; `oc_sl` 2,456 and 2,376;
 `oc_os` 1,552 and 1,592.
+
+**As S3 read it** `[measured]` (TMPL-AB-001-S3, on `wf-tmpl-ab-001` at the
+stage's commit, the child of `cd50c79d3`; a Debug build, the cell
+`TemplateFormTest.TheConsumersBodiesAsWrittenKeepAFormForEveryWrite`, which
+prints it): **a five-line NewOrder's thirteen forms - six updates and seven
+inserts - count 112,752 B against the core's ceiling**, by the forms' own
+accounting (`UpdateFormBytes`, `InsertFormBytes`, the typed `RETURNING`
+items), not by the allocator. The accounting is not split by kind in the
+figure. Estimate: about 21 KB a line, a stock update and an order-line
+insert together, so about 11 KB the insert's form (basis: this table's
+9,161 B for the stock line's compiled parts and the body's three other
+forms at about 2 KB each; confidence low - the form's accounting and the
+allocator's are two methods). At the archive's 100 NewOrder templates of
+9.5 lines on average that is about 20 MiB a core, inside reading 2's
+"under 22 MiB" and the 32 MiB ceiling, with a third to spare and not half.
 
 Readings:
 
@@ -791,6 +806,17 @@ whether it keeps a form - S2's cells hold the stock line's shape
 re-spelled, not the bodies. Then `INSERT ... VALUES`' form (§5.4): over
 the line (1.9 to 8.9 %).
 Its first figure is the typed trees' bytes, which S0 did not read (§6).
+**As S3 landed**: the cell exists
+(`TheConsumersBodiesAsWrittenKeepAFormForEveryWrite`) - every `UPDATE` and
+every `INSERT` of a five-line NewOrder (13), a Payment (4) and a Delivery
+(3) keeps a form and a second call runs each from it; the bytes are §6's
+"As S3 read it". Of §5.4, not kept: the column list's position map (the
+row's reshape asks it at each execution; the typing that asked it once a
+value expression is what the form removes) and the arbiter (no statement
+with a conflict clause keeps a form). §5.4's R2 cell for a hole the typer
+coerces into a `date`, `timestamp` or `decimal` is a decline: that
+coercion judges the literal's value at the typing, not in the fold, so
+such a hole keeps no form; a `CAST`'s runs in the fold and is kept.
 
 **S4.** In this order, one a commit, each on its own re-measured figure:
 

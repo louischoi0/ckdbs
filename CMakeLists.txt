@@ -190,7 +190,9 @@ add_library(kds
     src/exec/functions.cpp
     src/exec/step_compiler.cpp
     src/exec/kept_chain.cpp
+    src/exec/form_sites.cpp
     src/exec/update_form.cpp
+    src/exec/insert_form.cpp
     src/exec/join_order.cpp
     src/exec/plan_memo.cpp
     src/exec/admin_plans.cpp

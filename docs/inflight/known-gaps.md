@@ -5969,14 +5969,26 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transaction.md`,
 `docs/spec/template.md`).
 
-- **KG-483. A template's statements but its `UPDATE`s are compiled at
-  every call.** The
+- **KG-483. A template's statements but its `UPDATE`s and its `INSERT ...
+  VALUES` are compiled at every call.** The
   instance keeps a template's definition and each statement's parse
   (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
   `sys.templates` row and parses no statement whose parse is kept; it still
   compiles every statement but an `UPDATE` whose form its core keeps
   (TMPL-AB-001-S2, `template.md` §6: verified on `wf-tmpl-ab-001` at that
-  stage's commit, the child of `17135cf9f`). **An `UPDATE` keeps no form**
+  stage's commit, the child of `17135cf9f`) and an `INSERT ... VALUES`
+  whose typed form it keeps (TMPL-AB-001-S3: verified on `wf-tmpl-ab-001`
+  at that stage's commit, the child of `cd50c79d3`). **A body's `SELECT`,
+  its `SELECT ... FOR UPDATE` and its `DELETE` keep none.** **An `INSERT`
+  keeps no form** with more than one row, with an `ON CONFLICT` clause, as
+  `INSERT ... SELECT`, or where a hole inside a `VALUES` expression is an
+  operand of any type but `int64` and `varchar` (a string the typer parses
+  as a date or a decimal among them; a string under a `CAST` stays a
+  `varchar` and is kept) or is read by the typer and not kept (`ROUND`'s
+  and `TRUNC`'s places); what a form saves an `INSERT` is its parse's fill, its statement's
+  copy and its expressions' typing, and every check of the row - the key's
+  range, the foreign keys, the unique indexes, transitions, assertions -
+  runs at each call as before. **An `UPDATE` keeps no form**
   where a hole is compared with anything but the tuple key, an `int64` or
   a `varchar` column, where its WHERE holds a value list, an `OR`/`NOT`
   group, a function, a subquery or folded arithmetic, and where it assigns
@@ -6001,8 +6013,10 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   compile is 12.6 % to 21.9 % for a point read, an index read and a join on
   a key, and 7.7 % for a keyed update - over FQ-Q4's 5 % line - and 4.4 %
   and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
-  has no separable entry. Only an `UPDATE`'s is kept, for the shapes
-  KG-483 does not list (TMPL-AB-001-S2). **A body's point read pays a
+  has no separable entry. An `UPDATE`'s is kept and an `INSERT ...
+  VALUES`' typed trees, for the shapes KG-483 does not list
+  (TMPL-AB-001-S2, S3); what either yields is unmeasured until the order's
+  close. **A body's point read pays a
   compile a named statement does not**: EU's kept chain is one session's
   slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
   core's, and the dispatcher keeps no chain while a call runs.

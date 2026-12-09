@@ -378,6 +378,17 @@ byte:
   `TemplateFormTest.ACarriedRowIsHandedOnFromTheVersionItsWriteHeld`,
   `AServedWriteThatWaitedCarriesTheRowItWrote` and the both-ways series of
   §6). A client's `RETURNING` is unchanged.
+- **An `INSERT` with a form hands its row on from the row it placed**
+  (TMPL-AB-001-S3, §6; `[quiet-wrong]`, GB-R1). Once the row is placed - on
+  a fresh slot or over a deleted key's tombstone, its trail entry and its
+  record appended - the statement's `RETURNING` items, typed when the form
+  was made, are evaluated on the bytes the row was placed as, spilled
+  values resolved, and bound as the read-back's cells are. A row that was
+  not placed hands nothing on and the call is refused as its insert is. An
+  `INSERT` that keeps no form reads back as before (pinned by
+  `TemplateFormTest.AnInsertsCarriedRowIsHandedOnFromTheRowItPlaced` and
+  §6's both-ways series for an `INSERT`). A client's `RETURNING` is
+  unchanged.
 - **A compared value may be computed** from the call's integers
   (TMPL-AA-001-S3, `parser-v2.md` I10a): folded once at the call, a
   carried name's at its statement's bind. Registration's placeholders fold
@@ -659,18 +670,60 @@ whether the table holds a template's definition as the instance stands.
   - A form is memory, one core's: a mount starts with none, a session that
     moves cores finds the other core's. Dropping every form changes no
     answer.
+- **A body's `INSERT ... VALUES` keeps its typed form on the core that ran
+  it** (TMPL-AB-001-S3, `exec/insert_form.hpp`). An `INSERT` compiles to no
+  structure; what a call made of it before its row's pipeline was the
+  statement with its holes filled, each `VALUES` expression typed for its
+  column, and each folded into the row. The form is the statement's one row
+  and those typed trees with the places each hole's value stands in them; a
+  later call on that core writes its values into those places, folds each
+  tree again in the statement's order and hands the row to the same
+  pipeline, filling no parse, copying no statement and typing nothing.
+  **What a form answers is what a typing and fold of the call's values
+  answers, reply for reply and row for row** (`[quiet-wrong]`; pinned by
+  `TemplateFormTest.AnInsertRunFromItsFormAnswersWhatItsTypingDoes`, one
+  series of calls run both ways, by
+  `AnInsertsFormPatchedAndFoldedIsItsFreshTypingAndFold`, which compares a
+  patched form's row and trees with a fresh typing's, by
+  `AServedInsertThatWaitedPlacesAndCarriesItsOwnCallsRow`, where another
+  call's values pass through the form while the statement waits, and by
+  `TheConsumersBodiesAsWrittenKeepAFormForEveryWrite`, the perf archive's
+  NewOrder, Payment and Delivery bodies run both ways):
+  - **A hole is a place** as a bare value of the row - typed by nothing
+    before the row's encode, so it takes any value - or as an `int64` or
+    `varchar` operand of a `VALUES` expression. A value's refusal - a key
+    out of range, a duplicate, a division by zero, an overflow, a value its
+    column does not take - is the call's own at every execution, in the
+    order the unformed statement meets them.
+  - **A statement keeps no form** with more than one row, with an `ON
+    CONFLICT` clause, as `INSERT ... SELECT`, or where a hole inside a
+    `VALUES` expression is a `date`, `timestamp`, `decimal`, `bool`, `char`
+    or narrower integer operand or is read by the typer and not kept in the
+    tree (`ROUND`'s places). A string under a `CAST` is a `varchar` operand
+    and is kept, its cast run at every fold. A statement with no form is
+    filled and typed at every call, as before.
+  - The UPDATE's other rules are an `INSERT`'s too, the two kinds in one
+    table: a value not of its place's kind is typed for that call; a core's
+    forms stand under the one stamp and a form's own is asked again once
+    the statement holds its relation; the 32 MiB a core counts both kinds.
+  - **Asked at every execution, kept in no form**: the relation's name, its
+    borrow, its intention and its table access; the column list's
+    resolution and the row's reshape; the named key's range, an embedded or
+    hashed key, the foreign-key, unique, transition and assertion checks,
+    the encode and the placement.
 - **Not kept**: the relations a statement borrows, and any statement's
-  compiled form but an `UPDATE`'s. **No chain is kept for a body's `SELECT`
-  either**: the kept parse is every core's, and the kept chain's slot on a
+  compiled form but an `UPDATE`'s and an `INSERT ... VALUES`'. **No chain is
+  kept for a body's `SELECT` either**: the kept parse is every core's, and the kept chain's slot on a
   parse is one session's (`exec/kept_chain.hpp`), so a call's point read
   compiles where the same statement prepared by name on one session would
   not (`protocol.md` §5).
 
 ## 7. What is not built
 
-- No compiled body but its `UPDATE`s (§6): a call costs every other
-  statement's compile, a point read's included, and an `UPDATE`'s where §6
-  keeps no form for it. No view says which statements hold a form.
+- No compiled body but its `UPDATE`s and its `INSERT ... VALUES` (§6): a
+  call costs every other statement's compile, a point read's, a locking
+  read's and a `DELETE`'s included, and an `UPDATE`'s or an `INSERT`'s where
+  §6 keeps no form for it. No view says which statements hold a form.
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
@@ -692,9 +745,9 @@ whether the table holds a template's definition as the instance stands.
 - A write's `RETURNING ... INTO` reads its row back by key after the write
   (`WithReturning`), as a client's `RETURNING` does: the statement is
   parsed, bound and described again and the row descended to once more.
-  **An `UPDATE` run from its form is the exception** (§4a): an `INSERT`'s,
-  an `UPDATE`'s that keeps no form or compiled for its call, and
-  `RETURNING SUM(...) INTO` read back.
+  **An `UPDATE` run from its form and an `INSERT` with one are the
+  exceptions** (§4a): a write's that keeps no form or, for an `UPDATE`,
+  compiled for its call, and `RETURNING SUM(...) INTO` read back.
 - No per-template privilege: registering is `admin`'s, and a call needs the
   rank its body's statements need.
 
