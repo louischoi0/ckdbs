@@ -5,7 +5,7 @@ says what has landed). Written 2026-12-01 (`raft-marks-2026-12-01.md` §14),
 on the operator's words (§0). Written by CLA in a claude.ai session on
 `gb-template-read-modify-write`, a branch of the session's clone and no
 worktree, from `fe78d21ff` (`v3.5.3-236-gfe78d21ff`, `origin/dev`),
-documents only. **Nothing was built, run or measured.** **TMPL-AB-001** (`workorder-tmpl-ab-001-a-body-kept-compiled.md`, written 2026-12-09, not opened) covers what GB-S4 and GB-S5 would build; whether those two stages are carried out there is its Q1, unmarked, and until then no stage of GB is changed. **§4's marks are in its last column**: an item with `-` there is unmarked and carries CLA's proposal. GB follows FQ
+documents only. **Nothing was built, run or measured.** **GB-S4 and GB-S5 are carried out under TMPL-AB-001** (`workorder-tmpl-ab-001-a-body-kept-compiled.md`, open since 2026-12-09): its Q1 (a), CLA's proposal, adopted under auto gate (runner run 1796787009614). GB keeps GB-S6, GB-S7 and its close, and GB-S6 waits on nothing of that order. **§4's marks are in its last column**: an item with `-` there is unmarked and carries CLA's proposal. GB follows FQ
 (`workorder-fq-templated-transaction.md`, closed narrow 2026-12-01), takes
 up what FQ's close named and left (KG-483, KG-484, KG-485, KG-488, KG-489,
 the compiled forms, `CHECK`), takes FP-S5 (packages,
@@ -435,9 +435,11 @@ and the second claim's share of the body), and built by GB-R5's line.
   index RESTRICT, GB-Q8. A superblock move if the row's form needs one.
 - **GB-S4 - kept compiled, kind by kind.** §3.4 in its order, GB-R9's key,
   GB-R10's test before each kind. One kind a commit, each with its review
-  and suite; `sys.templates` says per statement what is kept.
+  and suite; `sys.templates` says per statement what is kept. **Carried
+  out as TMPL-AB-001-S1 to -S4** (2026-12-09, §9).
 - **GB-S5 - one key read, then written.** §3.5, on GB-S0's figure and
-  GB-Q13's mark.
+  GB-Q13's mark. **Carried out as TMPL-AB-001-S5** (2026-12-09, §9;
+  GB-Q13 is that order's Q3).
 - **GB-S6 - the package and the agent's route.** FP-S5 for templates,
   plans and views; ownership; the plan revision under GB-R7 as FR's lever,
   its record and bounds; `tools/fr_agent_proof.py` extended to revise a
@@ -1099,3 +1101,11 @@ delete 10) give the direction.
   (§5.1 item 4; the row's `rev` is the template's own version) and by
   GB-R10's test for the keyed update, at `CommandDispatcher::UpdateParsed`
   and `WithReturning`.
+- **GB-S4 and GB-S5 moved to TMPL-AB-001, 2026-12-09** (that order's Q1
+  (a), CLA's proposal, adopted under auto gate (runner run 1796787009614);
+  `raft-marks-2026-12-09.md` §4). TMPL-AB-001-S0 (landed 2026-12-09) re-read §5.1's
+  census at `55f069866` and re-stated GB-R9's key, GB-R10's cells and
+  §3.4's and §3.5's designs against the tree as it stands
+  (`tmpl-ab-001-s0-census.md`): GB-S4 is its S1 to S4, GB-S5 its S5, and
+  GB-Q13 its Q3. Nothing of GB-S0 to GB-S3 is changed. **The next stage
+  of GB is GB-S6**, which waits on nothing of that order.
