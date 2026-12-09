@@ -3100,15 +3100,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // **The row's records, apart** (GA): this core's appends of a row
         // record or an undo append as its row kind (HEAP_INSERT,
         // HEAP_OVERWRITE, BTREE_INSERT, UNDO_WRITE, and an update's one
-        // record UPDATE_ROW, WAL-AE-001) and packed (kinds 38 to 41 and 43),
-        // each five kinds summed.
+        // record UPDATE_ROW, WAL-AE-001) and packed (kinds 38 to 41 and 43,
+        // and with them an update's delta form, kind 45): five kinds summed
+        // in the first, six in the second.
         kinds({wal::RecordType::kHeapInsert, wal::RecordType::kHeapOverwrite,
                wal::RecordType::kBtreeInsert, wal::RecordType::kUndoWrite,
                wal::RecordType::kUpdateRow},
               "row");
         kinds({wal::RecordType::kPackedHeapInsert, wal::RecordType::kPackedHeapOverwrite,
                wal::RecordType::kPackedBtreeInsert, wal::RecordType::kPackedUndoWrite,
-               wal::RecordType::kPackedUpdateRow},
+               wal::RecordType::kPackedUpdateRow, wal::RecordType::kDeltaUpdateRow},
               "packed_row");
         os << " wal_group_commits=" << wal_stats.group_commits
            << " wal_group_batches=" << wal_stats.group_batches

@@ -387,6 +387,15 @@ public:
 
     // A roll holds the latch now (the concurrency section). Any thread.
     bool rolling() const noexcept { return rolling_.load(std::memory_order_acquire); }
+
+    // **Whether an update's record may be appended in its delta form**
+    // (`RecordType::kDeltaUpdateRow`; the setting `wal_update_delta`). The
+    // stream's, because the stream is the instance's and every core's
+    // manager appends through it; set once at the mount, before any append,
+    // and read by `WalManager::AppendRow`. Off, no manager writes the kind;
+    // every reader reads it either way.
+    void SetUpdateDelta(bool on) noexcept { update_delta_.store(on, std::memory_order_relaxed); }
+    bool update_delta() const noexcept { return update_delta_.load(std::memory_order_relaxed); }
     // Test seam: the flag set with no roll behind it, to prove a park does
     // not rest on it (CZ-S3 test 7).
     void SetRollingForTest(bool on) noexcept { rolling_.store(on, std::memory_order_release); }
@@ -533,6 +542,7 @@ private:
     std::atomic<bool> sealed_{false};
     std::atomic<bool> stopped_{false};
     std::atomic<bool> rolling_{false};  // `rolling()`
+    std::atomic<bool> update_delta_{false};  // `SetUpdateDelta`
     // Serializes `SyncDevice`, held across the device sync only. Taken
     // under the stream latch by a roll (`StartSegment`), and with no latch
     // by `Sync` and the writer thread; nothing holding it takes the latch,

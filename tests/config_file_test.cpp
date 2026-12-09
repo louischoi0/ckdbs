@@ -271,6 +271,20 @@ TEST(ExpeditorConfigTest, TheWalPoolBoundIsTheDevicesByDefaultAndBoundedAbove) {
     EXPECT_NE(bad.message().find("wal_pool_bodies"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheUpdateDeltaIsOffByDefaultAndTakesOnOrOff) {
+    // `wal_update_delta` (`wal/record.hpp`, `kDeltaUpdateRow`): a format
+    // event for the log, so off unless written.
+    Expeditor::Config config;
+    EXPECT_FALSE(config.wal_update_delta);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = on\n")).ok());
+    EXPECT_TRUE(config.wal_update_delta);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = off\n")).ok());
+    EXPECT_FALSE(config.wal_update_delta);
+    const Status bad = config.ApplyFile(WithPool("wal_update_delta = maybe\n"));
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(bad.message().find("wal_update_delta"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
     // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): no gap unless
     // one is written.

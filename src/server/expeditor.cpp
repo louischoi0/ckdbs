@@ -99,7 +99,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "latch_spin_us",         "lock_wake",             "leaf_division_cut",
-            "wal_sync_gap_us",       "wal_pool_bodies",
+            "wal_sync_gap_us",       "wal_pool_bodies",       "wal_update_delta",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -705,6 +705,7 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         wal_sync_gap_us = static_cast<std::uint32_t>(v.value());
     }
+    if (Status s = flag("wal_update_delta", wal_update_delta); !s.ok()) return s;
     if (file.Has("wal_pool_bodies")) {
         auto v = file.GetUint("wal_pool_bodies");
         if (!v.ok()) return v.status();
@@ -1152,6 +1153,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                      /*core_id=*/0, wal_config);
     if (!wal.ok()) return wal.status();
     expeditor->wal_ = std::move(wal.value());
+    expeditor->wal_->stream()->SetUpdateDelta(expeditor->config_.wal_update_delta);
     expeditor->wal_->SetLogger(&*expeditor->logger_);
 
     // The page latch (AM-S1) arms on the same fact, `core_count > 1`.

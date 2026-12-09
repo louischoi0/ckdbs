@@ -783,8 +783,7 @@ StatusOr<RedoStats> Redo(LogDevice& device, std::uint32_t core_id, storage::Page
                                             " on page " + std::to_string(page_id));
         }
         if (row.value().type() == RecordType::kUpdateRow) {
-            return redo_update_row(row.value(),
-                                   record.type() == RecordType::kPackedUpdateRow);
+            return redo_update_row(row.value(), record.type() != RecordType::kUpdateRow);
         }
         const Applier applier = ApplierFor(row.value().type());
         if (applier == nullptr) {

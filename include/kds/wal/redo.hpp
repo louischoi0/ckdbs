@@ -117,8 +117,8 @@ struct UpdateRowPair {
     std::uint64_t tuple_key = 0;     // what the slot's Keystone id must be (Q3)
     std::uint64_t prior_trx_id = 0;  // what the slot's trx_id must be (Q3)
 };
-// `rebuilt`: `record` is a PACKED_UPDATE_ROW as `AsRowRecord` handed it back,
-// its payload unpadded (`DecodeUpdateRow`).
+// `rebuilt`: `record` is a PACKED_UPDATE_ROW or a DELTA_UPDATE_ROW as
+// `AsRowRecord` handed it back, its payload unpadded (`DecodeUpdateRow`).
 StatusOr<UpdateRowPair> SplitUpdateRow(const DecodedRecord& record, std::vector<std::byte>& undo_buf,
                                        std::vector<std::byte>& row_buf, bool rebuilt = false);
 

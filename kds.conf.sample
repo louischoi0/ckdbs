@@ -332,6 +332,20 @@ wal_drain_interval_us = 1000
 # (cores >= 2, and one core beside a slow device); at most 10000.
 wal_sync_gap_us = 0
 
+# Whether an UPDATE's log record carries its new row as the bytes that differ
+# from the before-image the same record holds (docs/spec/wal.md section 5.2,
+# DELTA_UPDATE_ROW). off, the default, writes the packed record as before.
+# on shortens the record by every byte the UPDATE left alone - most of a wide
+# row of which a few cells change - at the cost of a copy of the record's
+# payload, an XOR over the row and a second packing when the record is
+# built. Nothing on a page, in an undo record or in
+# any answer differs, and recovery rebuilds the same record from the log
+# alone. It is a format event for the log written while it is on: a build
+# older than the kind refuses that log at recovery, restore and PITR. A
+# build with the kind reads it whatever this setting says, so it can be
+# turned off again at any restart.
+wal_update_delta = off
+
 # How many retired log segments' files the body pool keeps to be later
 # segments' bodies (docs/spec/wal.md section 4.1, "The body pool"; cores >= 2
 # in a build with KDS_WAL_SEGMENT_POOL). A reclaim retires in one batch the

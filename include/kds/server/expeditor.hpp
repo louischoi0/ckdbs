@@ -456,6 +456,14 @@ public:
         // `wal::kMaxPooledBodiesLimit`. Read only where the pool is on
         // (two cores and above, a build with `KDS_WAL_SEGMENT_POOL`).
         std::uint32_t wal_pool_bodies = static_cast<std::uint32_t>(wal::kMaxPooledBodies);
+        // **`wal_update_delta`** (`wal/record.hpp`, `kDeltaUpdateRow`;
+        // `wal.md` §5.2): whether an `UPDATE`'s one log record carries its
+        // new tuple as the bytes that differ from the before-image the same
+        // record holds. Off, the default, writes the packed record as
+        // before. On is a format event for the log written from then on: a
+        // build without the kind refuses such a log at recovery, restore
+        // and PITR. Every build with the kind reads it whatever the setting.
+        bool wal_update_delta = false;
         // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
         // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
         // `every` wakes every waiter on the unit; `first`, the default (the
