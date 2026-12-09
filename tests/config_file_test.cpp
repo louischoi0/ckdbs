@@ -257,6 +257,20 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheLeafDivisionCutIsTheMedianByDefaultAndTheRunOnlyByName) {
+    // Goal run G1796789916324: `leaf_division_cut` (`btree.hpp`,
+    // `LeafDivisionCut`).
+    Expeditor::Config config;
+    EXPECT_FALSE(config.leaf_division_cut_run);
+    ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = run\n")).ok());
+    EXPECT_TRUE(config.leaf_division_cut_run);
+    ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = median\n")).ok());
+    EXPECT_FALSE(config.leaf_division_cut_run);
+    const Status bad = config.ApplyFile(WithPool("leaf_division_cut = insertion\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("leaf_division_cut"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheCheckpointBacklogIsADataSyncByDefaultAndWritebackOnlyByName) {
     // WAL-AF-001-S2: `datasync` by the operator's word of 2026-12-07.
     Expeditor::Config config;

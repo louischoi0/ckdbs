@@ -58,7 +58,12 @@
 //     keys: the id opens the new leaf and the keys above it move there, so
 //     the left leaf stays full (BD-Q11 (a));
 //   - **median** - any other divide (`SplitLeafAndInsert`): the keys cut at
-//     their median, the upper half moved to a new leaf.
+//     their median, the upper half moved to a new leaf;
+//   - **run** - only under `leaf_division_cut = run` (`LeafDivisionCut`
+//     below), a leaf with a right sibling whose incoming id ends a run of
+//     keys: the cut falls just above the id, so the id stays as the old
+//     leaf's top key, every key above it moves, and the run's next id takes
+//     the append shape.
 //
 // A divide or a compaction moves the old leaf's `page_epoch` one past
 // its value, and a separator sorting
@@ -141,6 +146,27 @@ struct Location {
     std::uint16_t slot = 0;
     storage::PageRef leaf;
 };
+
+// **Where a leaf with a right sibling divides** (`leaf_division_cut`,
+// goal run G1796789916324; BTREE-AA-002's candidate C2 behind a setting).
+// `kMedian` is BD-Q11 (a)'s rule and the default. `kRun` cuts just above the
+// incoming id when that id ends a run: it has a key below it in the leaf, a
+// key above it, and the gap up to that next key is more than twice the span
+// from the leaf's lowest key to the id (`kRunGapFactor`). Keys issued in
+// ascending order inside key groups - an order's lines under each district -
+// meet it at each group's top; keys spread evenly do not, and take the
+// median. **Any cut is a division BD-R1 and invariants 2 to 4 admit**: the
+// cut is in `(0, merged.size())`, each half fits one leaf, the old leaf
+// keeps its `min_key` and the new one's is the smallest key moved. The cut
+// is not in the split's record, and redo lays the images whatever it was.
+//
+// Process-wide, set once at start before any core runs a statement
+// (`Expeditor::Open`) and read relaxed: every tree of the process divides
+// by one rule. A test sets it and puts it back.
+enum class LeafDivisionCut : std::uint8_t { kMedian = 0, kRun = 1 };
+inline constexpr std::uint64_t kRunGapFactor = 2;
+void SetLeafDivisionCut(LeafDivisionCut cut) noexcept;
+LeafDivisionCut GetLeafDivisionCut() noexcept;
 
 // **Where `id` sits among a leaf's keyed slots** (BD-R2,
 // `instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`).

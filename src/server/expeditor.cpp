@@ -26,6 +26,7 @@
 #include "kds/sched/core_load.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
 #include "kds/sched/wait_state.hpp"
+#include "kds/storage/btree/btree.hpp"
 #include "kds/storage/file_page_device.hpp"
 
 #if KDS_WITH_TLS
@@ -97,7 +98,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
-            "latch_spin_us",         "lock_wake",
+            "latch_spin_us",         "lock_wake",             "leaf_division_cut",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -690,6 +691,16 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                                            v.value() + "'");
         }
         lock_wake_first = v.value() == "first";
+    }
+    if (file.Has("leaf_division_cut")) {
+        auto v = file.GetString("leaf_division_cut");
+        if (!v.ok()) return v.status();
+        if (v.value() != "median" && v.value() != "run") {
+            return Status::InvalidArgument(file.origin() + ": leaf_division_cut must be "
+                                                           "'median' or 'run', not '" +
+                                           v.value() + "'");
+        }
+        leaf_division_cut_run = v.value() == "run";
     }
     if (Status s = flag("call_yields_to_durable_commit", call_yields_to_durable_commit);
         !s.ok()) {
@@ -1423,6 +1434,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
         std::min(expeditor->config_.latch_spin_us, Config::kMaxLatchSpinUs) * 1000u;
     expeditor->visibility_->SetLatchSpinNs(latch_spin_ns);
     expeditor->store_->SetStructureLatchSpinNs(latch_spin_ns);
+    // `leaf_division_cut`: before any core runs a statement (`btree.hpp`).
+    btree::SetLeafDivisionCut(expeditor->config_.leaf_division_cut_run
+                                  ? btree::LeafDivisionCut::kRun
+                                  : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched

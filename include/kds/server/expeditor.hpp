@@ -433,6 +433,13 @@ public:
         // parks at once. At most `kMaxLatchSpinUs`.
         std::uint32_t latch_spin_us = 20;
         static constexpr std::uint32_t kMaxLatchSpinUs = 1000;
+        // **`leaf_division_cut`** (goal run G1796789916324;
+        // `storage/btree/btree.hpp`'s `LeafDivisionCut`,
+        // `heap-and-tuple.md` §4.1): where a B+ tree leaf with a right
+        // sibling divides. `median`, the default, is BD-Q11 (a)'s rule;
+        // `run` cuts just above an incoming key that ends a run of keys, so
+        // the run goes on by appends. No record or page format differs.
+        bool leaf_division_cut_run = false;
         // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
         // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
         // `every` wakes every waiter on the unit; `first`, the default (the

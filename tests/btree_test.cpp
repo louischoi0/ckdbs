@@ -2391,5 +2391,200 @@ TEST(BtreeTest, AFullRightmostLeafSplitsAtTheInsertionPoint) {
     EXPECT_EQ(rows[on_left].id, id) << "the incoming id does not open the new leaf";
 }
 
+// ---- `leaf_division_cut = run` (btree.hpp, `LeafDivisionCut`) -------------
+//
+// The setting is the process's; each cell sets it and puts it back.
+struct CutGuard {
+    explicit CutGuard(LeafDivisionCut cut) : before(GetLeafDivisionCut()) {
+        SetLeafDivisionCut(cut);
+    }
+    ~CutGuard() { SetLeafDivisionCut(before); }
+    CutGuard(const CutGuard&) = delete;
+    CutGuard& operator=(const CutGuard&) = delete;
+    LeafDivisionCut before;
+};
+
+// Group A's keys from 101 and group B's from 1,000,001, as an order's keys
+// sit under two districts.
+inline constexpr std::uint64_t kGroupA = 100;
+inline constexpr std::uint64_t kGroupB = 1'000'000;
+
+// A full first leaf holding 40 of A then B's lowest keys, with a right
+// sibling (the B key that did not fit): the mid-chain leaf of two key groups.
+// Returns how many B keys were placed.
+std::uint64_t FillTwoGroupLeaf(Tree& tree) {
+    for (std::uint64_t i = 1; i <= 40; ++i) {
+        EXPECT_TRUE(tree.Insert(kGroupA + i, kSmallFiller).ok());
+    }
+    for (std::uint64_t i = 1; i <= 500; ++i) {
+        auto r = tree.Insert(kGroupB + i, kSmallFiller);
+        EXPECT_TRUE(r.ok()) << r.status().message();
+        if (!r.ok() || r.value().restructured()) return i;
+    }
+    ADD_FAILURE() << "the first leaf never filled";
+    return 0;
+}
+
+std::vector<std::uint64_t> IdsOnPage(const std::vector<ScannedRow>& rows, PageId page_id) {
+    std::vector<std::uint64_t> ids;
+    for (const ScannedRow& row : rows) {
+        if (row.page_id == page_id) ids.push_back(row.id);
+    }
+    return ids;
+}
+
+void ExpectEveryRowAtOrAboveItsPagesMinKey(storage::PageStore& store, PageId root) {
+    for (const ScannedRow& row : ScanAll(store, root)) {
+        EXPECT_GE(row.id, MinKeyOf(store, row.page_id))
+            << "id " << row.id << " is below page " << row.page_id << "'s min_key";
+    }
+}
+
+TEST(BtreeTest, UnderTheRunCutAKeyEndingItsGroupStaysOnTopOfTheOldLeaf) {
+    CutGuard cut(LeafDivisionCut::kRun);
+    storage::InMemoryPageStore store(128);
+    Tree tree(store);
+    const PageId first_leaf = tree.root;
+    const std::uint64_t b_placed = FillTwoGroupLeaf(tree);
+    ASSERT_GT(b_placed, 2u);
+    auto before = store.Get(first_leaf);
+    ASSERT_TRUE(before.ok());
+    const std::uint64_t epoch_before = heap::PageView(before.value().bytes()).PageEpoch();
+
+    // A's next key sorts inside the full leaf, below B's lowest: a division.
+    auto divided = tree.Insert(kGroupA + 41, kSmallFiller);
+    ASSERT_TRUE(divided.ok()) << divided.status().message();
+    EXPECT_TRUE(divided.value().restructured());
+    // The old leaf was rebuilt, as under any cut (section 3.1a).
+    auto after = store.Get(first_leaf);
+    ASSERT_TRUE(after.ok());
+    EXPECT_EQ(heap::PageView(after.value().bytes()).PageEpoch(), epoch_before + 1);
+
+    auto rows = ScanAll(store, tree.root);
+    ASSERT_EQ(rows.size(), 41u + b_placed);
+    ExpectPagesKeyOrdered(rows);
+    ExpectEveryRowAtOrAboveItsPagesMinKey(store, tree.root);
+    EXPECT_EQ(MinKeyOf(store, first_leaf), 0u) << "invariant 2: the divided leaf's min_key moved";
+
+    // The old leaf keeps A whole with the incoming key on top; every B key
+    // moved, and the new leaf's min_key is B's lowest.
+    const std::vector<std::uint64_t> stayed = IdsOnPage(rows, first_leaf);
+    ASSERT_EQ(stayed.size(), 41u);
+    EXPECT_EQ(stayed.front(), kGroupA + 1);
+    EXPECT_EQ(stayed.back(), kGroupA + 41);
+    auto b_low = BtreeLookup(store, tree.root, kGroupB + 1);
+    ASSERT_TRUE(b_low.ok()) << b_low.status().message();
+    EXPECT_NE(b_low.value().page_id, first_leaf);
+    EXPECT_EQ(MinKeyOf(store, b_low.value().page_id), kGroupB + 1);
+
+    // A then grows in place until the leaf is full, and its next key takes
+    // the append shape: a new leaf holding that key alone, nothing moved.
+    auto leaves_before = BtreeLeafCount(store, tree.root);
+    ASSERT_TRUE(leaves_before.ok());
+    std::uint64_t next = kGroupA + 42;
+    for (;; ++next) {
+        auto r = tree.Insert(next, kSmallFiller);
+        ASSERT_TRUE(r.ok()) << r.status().message();
+        if (r.value().restructured()) break;
+        ASSERT_LT(next, kGroupA + 500) << "the old leaf never filled";
+    }
+    rows = ScanAll(store, tree.root);
+    ExpectPagesKeyOrdered(rows);
+    ExpectEveryRowAtOrAboveItsPagesMinKey(store, tree.root);
+    const std::vector<std::uint64_t> full = IdsOnPage(rows, first_leaf);
+    EXPECT_EQ(full.size(), next - kGroupA - 1) << "the append moved a row off the old leaf";
+    EXPECT_EQ(full.back(), next - 1);
+    auto appended = BtreeLookup(store, tree.root, next);
+    ASSERT_TRUE(appended.ok()) << appended.status().message();
+    EXPECT_EQ(IdsOnPage(rows, appended.value().page_id), std::vector<std::uint64_t>{next});
+    auto leaves_after = BtreeLeafCount(store, tree.root);
+    ASSERT_TRUE(leaves_after.ok());
+    EXPECT_EQ(leaves_after.value(), leaves_before.value() + 1);
+    for (const ScannedRow& row : rows) {
+        EXPECT_TRUE(BtreeLookup(store, tree.root, row.id).ok()) << "lost id " << row.id;
+    }
+}
+
+TEST(BtreeTest, UnderTheMedianCutTheSameDivisionLeavesBothGroupsOnTheOldLeaf) {
+    // The default, unchanged (BD-Q11 (a)): the cut is the run's middle,
+    // wherever the incoming key sorts.
+    ASSERT_EQ(GetLeafDivisionCut(), LeafDivisionCut::kMedian);
+    storage::InMemoryPageStore store(128);
+    Tree tree(store);
+    const PageId first_leaf = tree.root;
+    const std::uint64_t b_placed = FillTwoGroupLeaf(tree);
+    ASSERT_GT(b_placed, 2u);
+    ASSERT_TRUE(tree.Insert(kGroupA + 41, kSmallFiller).ok());
+
+    const std::vector<std::uint64_t> stayed = IdsOnPage(ScanAll(store, tree.root), first_leaf);
+    EXPECT_EQ(stayed.size(), (40u + b_placed) / 2);
+    EXPECT_GT(stayed.back(), kGroupB) << "the median cut left no B key on the old leaf";
+}
+
+TEST(BtreeTest, UnderTheRunCutAnEvenlySpreadKeyStillDividesAtTheMedian) {
+    CutGuard cut(LeafDivisionCut::kRun);
+    storage::InMemoryPageStore store(128);
+    Tree tree(store);
+    const PageId first_leaf = tree.root;
+    std::vector<std::uint64_t> placed = FillFirstLeaf(tree);  // 100, 110, 120, ...
+    const std::size_t on_first = placed.size() - 1;           // the last opened a second leaf
+
+    // Between two neighbours, a third of the way up the leaf: the gap above
+    // it is no wider than the keys below it span, so it ends no run.
+    const std::uint64_t interior = placed[on_first / 3] + 5;
+    ASSERT_TRUE(tree.Insert(interior, kSmallFiller).ok());
+    auto rows = ScanAll(store, tree.root);
+    ExpectPagesKeyOrdered(rows);
+    EXPECT_EQ(IdsOnPage(rows, first_leaf).size(), (on_first + 1) / 2);
+}
+
+// Three key groups growing in turn, as orders do under three districts.
+std::uint32_t LeavesAfterThreeGroupsGrow(LeafDivisionCut rule, std::uint64_t per_group,
+                                         std::vector<std::uint64_t>* scanned) {
+    CutGuard cut(rule);
+    storage::InMemoryPageStore store(512);
+    Tree tree(store);
+    for (std::uint64_t i = 1; i <= per_group; ++i) {
+        for (std::uint64_t group = 1; group <= 3; ++group) {
+            auto r = tree.Insert(group * 10'000'000 + i, kSmallFiller);
+            EXPECT_TRUE(r.ok()) << r.status().message();
+        }
+    }
+    auto rows = ScanAll(store, tree.root);
+    ExpectPagesKeyOrdered(rows);
+    ExpectEveryRowAtOrAboveItsPagesMinKey(store, tree.root);
+    for (const ScannedRow& row : rows) scanned->push_back(row.id);
+    for (std::uint64_t i = 1; i <= per_group; ++i) {
+        for (std::uint64_t group = 1; group <= 3; ++group) {
+            EXPECT_TRUE(BtreeLookup(store, tree.root, group * 10'000'000 + i).ok())
+                << "lost " << group << "/" << i;
+        }
+    }
+    auto leaves = BtreeLeafCount(store, tree.root);
+    EXPECT_TRUE(leaves.ok());
+    return leaves.ok() ? leaves.value() : 0;
+}
+
+TEST(BtreeTest, UnderTheRunCutGroupsGrowingInTurnFillTheirLeavesAndHoldTheSameRows) {
+    const std::uint64_t per_group = 1200;
+    std::vector<std::uint64_t> under_median;
+    std::vector<std::uint64_t> under_run;
+    const std::uint32_t median =
+        LeavesAfterThreeGroupsGrow(LeafDivisionCut::kMedian, per_group, &under_median);
+    const std::uint32_t run = LeavesAfterThreeGroupsGrow(LeafDivisionCut::kRun, per_group, &under_run);
+
+    // The same rows in the same order, whichever way the leaves were cut.
+    ASSERT_EQ(under_run.size(), 3 * per_group);
+    EXPECT_EQ(under_run, under_median);
+
+    // A leaf holds 91 of these rows (8140 / (64 + 20 + 5)): 3,600 rows are
+    // 40 full leaves. The run cut stays within a few of that - the leaves
+    // cut before the groups parted, and each group's last - while the median
+    // leaves the two lower groups' leaves half full.
+    const std::uint32_t full = static_cast<std::uint32_t>((3 * per_group + 90) / 91);
+    EXPECT_LE(run, full + 6) << "median " << median;
+    EXPECT_GE(median, run + run / 5) << "the median cut filled its leaves as the run cut did";
+}
+
 }  // namespace
 }  // namespace kds::btree

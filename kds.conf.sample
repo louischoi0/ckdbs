@@ -637,6 +637,19 @@ scan_kernel = on
 # through the tail prune. On by default.
 pass_emptied_leaves = on
 
+# Where a B+ tree leaf with a right sibling divides when a key sorts inside
+# it (docs/spec/heap-and-tuple.md §4.1). median, the default, cuts the leaf's
+# keys in half. run cuts just above the incoming key when that key ends a run
+# of keys - a key below it in the leaf, and a gap above it more than twice
+# the span from the leaf's lowest key to it - so the key stays on top of the
+# old leaf and the run goes on by appends: keys issued in ascending order
+# inside key groups (an order's keys under each district) fill their leaves
+# whole instead of half. A key that ends no run takes the median under either
+# value. No page or log record differs in format, and no answer changes; the
+# setting changes how full leaves are and how large a division's log record
+# is. The rightmost leaf's rule is its own under either value.
+leaf_division_cut = median
+
 # Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
 # with no row out of its chain and out of its parent (BTREE-AB-001 F3,
 # docs/spec/heap-and-tuple.md §4.1e): a walk then no longer reads it, and a
