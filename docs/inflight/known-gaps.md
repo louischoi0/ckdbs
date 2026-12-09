@@ -2113,40 +2113,6 @@ re-read sixteen**; the others are as true as the commit each names.
   either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
 
-- **KG-072. A DDL that opens and closes inside one statement leaves that
-  statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
-  `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
-  EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
-  before it revalidates (`ViewFor`), which covers a DDL that closes across
-  the head. A DDL that opens after the head and closes before a later
-  resolution in the same statement leaves both readings zero, and a cache
-  entry is then served. **What a server statement answers** (two cores,
-  the name cached, then dropped and created again after the head): a
-  `SELECT` answers the dropped relation's row as of the drop, read under a
-  view minted after it (`SnapshotFor` runs after the head) - over one
-  relation, the answer of a statement that ran before the drop - and an
-  `INSERT` is refused `TXN_CONFLICT retryable=1 ... the catalog changed
-  between this statement's resolution and its first write`
-  (`ddl-transactional.md` §4; `CatalogNameRigTest`). **A join of the
-  dropped name with a relation written after the drop answers a row no
-  serial order gives** - `10,200`, old `t` beside new `u` - run red and
-  filed
-  (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
-  The write's check is `BorrowChain`'s, on the path every write's first
-  intention takes; only the `INSERT` was driven. **Not driven**: an
-  `UPDATE` or a `DELETE`, a `SELECT ... FOR UPDATE`, a statement inside an explicit
-  transaction whose earlier statements bound the new relation, a view or a
-  plan resolved in the window, and the rolled-back form with the head's
-  reading in place (it answered `ERR no sys.tables row for this oid` with
-  the reading removed: a refusal with a wrong reason). The full close is
-  `ViewFor` taking the fast path only while `Catalog::MemoIsCurrent()`
-  holds; it went red on
-  `InRunReclaimTest.ABindPastAGateDefectIsRefusedByTheRootCheck`, which
-  binds through a stale memo to reach BF-R10's root check, so taking it
-  needs that cell to reach the check another way. EM's namespace map (C4)
-  is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
-  adds no qualified name to this window (`CatalogNamespaceCacheTest`,
-  EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
 - **KG-532. Six settings default on by the operator's word, and the tree
   that carries the new defaults was never built or run.** Written on
   `defaults-on` from `801dae785` (`v3.6.17-29-g801dae785`), by reading

@@ -508,25 +508,18 @@ TEST(CatalogNameRigTest, AStatementHeadThatRevalidatedBeforeARollbackDoesNotBind
 // holds `t` in its cache from an earlier statement. Its next statement
 // passes its head - the schema word read, no DDL open - and core 0 then
 // drops `t` and creates `t` again, both autocommit, so both of the head's
-// readings and the later one say no DDL is open and the fast path serves
-// the cached oid of the relation that is gone.
+// readings and the later one say no DDL is open. The DDL moved the schema
+// word, so the memo is no longer the instance's (`Catalog::MemoIsCurrent`),
+// and `ViewFor` resolves the name under a view minted then (KG-072's close).
 //
-// **A read binds the relation as it stood at its head and reads it under a
-// view minted after the drop**: the dropped relation through its own memo,
-// its rows as of the drop (nothing writes a dropped oid), on pages the
-// reclaim leaves alone while a statement that could have bound them runs
-// (the statement epoch; read in `drop-table.md`, not driven here - no
-// reclaim runs inside the seam). Over one relation that equals the answer
-// of a statement that ran before the drop. **Over two it is the answer of
-// no serial order**, and that cell is disabled with its bug file. **A write
-// is refused**: its first intention asks
-// whether the memo is still the instance's, and it is not, so nothing is
-// written to the relation that is gone and the client's retry binds the
-// one that has the name.
+// **A read binds the relation that has the name** and reads it under a view
+// minted after the drop: the answer of a statement that ran after the drop,
+// over one relation and over two. **A write is refused**: its first
+// intention asks whether the memo is still the instance's, and it is not,
+// so nothing is written and the client's retry binds under a current memo.
 //
-// The read cell pins what is; a `ViewFor` that asked
-// `Catalog::MemoIsCurrent` would answer the new relation or a refusal
-// instead, and it would move.
+// **Mutation**: `ViewFor`'s `MemoIsCurrent` term removed - the one-relation
+// read answers `v\n10` and the join `10,200` (KG-072 as it was).
 struct RecreatedUnderAStatement {
     std::string reply;       // the statement driven through the window
     std::string next_read;   // `SELECT v FROM t` by the same core afterwards
@@ -565,34 +558,28 @@ RecreatedUnderAStatement DriveThroughADropAndACreate(const std::string& statemen
     return out;
 }
 
-TEST(CatalogNameRigTest, AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop) {
+TEST(CatalogNameRigTest, AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop) {
     const auto ran = DriveThroughADropAndACreate("SELECT v FROM t WHERE id = 1");
-    EXPECT_EQ(ran.reply, "v\\n10") << "the relation as it stood at the statement's head";
+    EXPECT_EQ(ran.reply, "v\\n20") << "the relation that has the name when the statement resolves it";
     EXPECT_EQ(ran.next_read, "v\\n20") << "the next statement binds the relation that has the name";
 }
 
 // **Two relations**: the dropped name joined with a relation written after
 // the drop. The statement's view is minted after its head (`SnapshotFor`),
-// so after everything the seam committed: it reads `u` as of after the drop
-// and `t` through the memo from before it. `10|200` is the answer of no
-// serial order - `10,100` is before the drop, `20,200` after it.
-//
-// **Disabled: it is red.** On `wf-ex` over `ce82d7090` the statement answers
-// `t.v,u.w\\n10,200` (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
-// Run it with `--gtest_also_run_disabled_tests`; the cure enables it.
+// so after everything the seam committed: it reads `u` as of after the drop,
+// and `t` must be the relation that has the name then. `10,200` - the old
+// `t` beside the new `u` - is the answer of no serial order (`10,100` is
+// before the drop, `20,200` after it); it was KG-072's answer before the
+// close, on `wf-ex` over `ce82d7090` and on `g1796-kg072` over `2582d73b4`.
 TEST(CatalogNameRigTest,
-     DISABLED_AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow) {
+     AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow) {
     const auto ran =
         DriveThroughADropAndACreate("SELECT t.v, u.w FROM t JOIN u ON u.id = t.id WHERE t.id = 1");
-    RecordProperty("answer", ran.reply);
-    const bool before = ran.reply.find("10,100") != std::string::npos;
-    const bool after = ran.reply.find("20,200") != std::string::npos;
-    EXPECT_TRUE(before || after || StartsWith(ran.reply, "ERR "))
-        << "old t beside new u, the answer of no serial order: " << ran.reply;
+    EXPECT_EQ(ran.reply, "t.v,u.w\\n20,200") << "old t beside new u is the answer of no serial order";
 }
 
 // **Mutation**: the first intention's `MemoIsCurrent` check removed - the
-// row is acknowledged into the dropped relation. The reply is what catches
+// row is acknowledged into a relation the stale memo describes. The reply is what catches
 // it: `row_two` reads the relation that now has the name, which holds no
 // such row either way.
 TEST(CatalogNameRigTest, AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing) {

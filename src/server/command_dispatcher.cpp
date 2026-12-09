@@ -12948,8 +12948,14 @@ std::optional<txn::ReadView> CommandDispatcher::ViewFor(Session& session) {
     // instance's count, not this core's `ddl_txns_`**: a DDL open on
     // another core writes rows this core's unfiltered read would bind. And the
     // count the statement head read before it revalidated: a DDL open then
-    // may have closed since, leaving a cache this head did not drop.
-    if (txn_ == nullptr || (!ddl_open_at_head_ && !txn_->visibility().AnyDdlOpen())) {
+    // may have closed since, leaving a cache this head did not drop. **And
+    // the memo still the instance's** (KG-072): a DDL that opened and closed
+    // after the head leaves both counts zero but has moved the word, and the
+    // memo then names what that DDL dropped or misses what it created; the
+    // name resolves under a view instead.
+    if (txn_ == nullptr ||
+        (!ddl_open_at_head_ && !txn_->visibility().AnyDdlOpen() &&
+         (catalog_.MemoIsCurrent() || stale_memo_fast_path_for_test_))) {
         return std::nullopt;
     }
     return MintResolveView(session);
