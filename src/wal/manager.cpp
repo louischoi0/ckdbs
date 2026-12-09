@@ -610,11 +610,40 @@ StatusOr<Lsn> WalManager::AppendRow(const RecordSpec& spec, std::span<const std:
     // which is always a correct record.
     std::array<std::byte, kPageSize> packed;
     if (packed_kind != RecordType::kInvalid) {
+        if (spec.type == RecordType::kUpdateRow && stream_->update_delta()) {
+            return AppendUpdateRowDelta(spec, payload);
+        }
         const std::size_t packed_size = EncodePackedRowPayload(payload, packed);
         if (packed_size != 0) {
             return Append(RecordSpec{packed_kind, spec.txn_id, spec.page_id, spec.flags},
                           std::span<const std::byte>(packed).first(packed_size));
         }
+    }
+    return Append(spec, payload);
+}
+
+// **An update's record where the stream allows its delta form**
+// (`kDeltaUpdateRow`): the shortest of the three is appended - the delta
+// where its record is shorter than the packed one's, which it is unless the
+// update zeroed bytes the before-image held; else the packed record; else
+// the payload as given. A function of its own so that `AppendRow`'s frame
+// stays one page buffer for every other kind.
+StatusOr<Lsn> WalManager::AppendUpdateRowDelta(const RecordSpec& spec,
+                                               std::span<const std::byte> payload) {
+    std::array<std::byte, kPageSize> delta;
+    std::array<std::byte, kPageSize> plain;  // the XOR's scratch first, then the packed form
+    const std::size_t delta_size = EncodeDeltaUpdateRowPayload(payload, plain, delta);
+    const std::size_t packed_size = EncodePackedRowPayload(payload, plain);
+    if (delta_size != 0 &&
+        (packed_size == 0 || AlignToRecord(delta_size) < AlignToRecord(packed_size))) {
+        return Append(
+            RecordSpec{RecordType::kDeltaUpdateRow, spec.txn_id, spec.page_id, spec.flags},
+            std::span<const std::byte>(delta).first(delta_size));
+    }
+    if (packed_size != 0) {
+        return Append(
+            RecordSpec{RecordType::kPackedUpdateRow, spec.txn_id, spec.page_id, spec.flags},
+            std::span<const std::byte>(plain).first(packed_size));
     }
     return Append(spec, payload);
 }

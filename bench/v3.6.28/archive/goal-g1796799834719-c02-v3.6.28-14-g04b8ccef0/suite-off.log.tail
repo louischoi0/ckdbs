@@ -1,0 +1,18 @@
+
+6195/6195 Test #6114: EveryLinkedFunction/ExtensionContractTest.ANullArgumentMakesTheCallNull/16-byte object <80-CD 08-1E 00-00 00-00 D0-CE 08-1E 00-00 00-00> ..........................................................   Passed    0.01 sec
+
+99% tests passed, 1 tests failed out of 6192
+
+Total Test time (real) = 312.53 sec
+
+The following tests did not run:
+	1088 - CatalogNameRigTest.AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow (Disabled)
+	1119 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1120 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4415 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4423 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+
+The following tests FAILED:
+	4404 - DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound (Failed)
+Errors while running CTest
+SUITE rc=8 09:12:51

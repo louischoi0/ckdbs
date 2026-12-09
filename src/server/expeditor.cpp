@@ -26,6 +26,7 @@
 #include "kds/sched/core_load.hpp"
 #include "kds/sched/epoll_io_backend.hpp"
 #include "kds/sched/wait_state.hpp"
+#include "kds/storage/btree/btree.hpp"
 #include "kds/storage/file_page_device.hpp"
 
 #if KDS_WITH_TLS
@@ -97,7 +98,8 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
-            "latch_spin_us",         "lock_wake",
+            "latch_spin_us",         "lock_wake",             "leaf_division_cut",
+            "wal_sync_gap_us",       "wal_pool_bodies",       "wal_update_delta",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -691,6 +693,40 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         lock_wake_first = v.value() == "first";
     }
+    if (file.Has("wal_sync_gap_us")) {
+        auto v = file.GetUint("wal_sync_gap_us");
+        if (!v.ok()) return v.status();
+        if (v.value() > kMaxWalSyncGapUs) {
+            return Status::InvalidArgument(
+                file.origin() + ": wal_sync_gap_us " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(kMaxWalSyncGapUs) +
+                " (microseconds the WAL writer leaves between one sync's end and the "
+                "next one's start)");
+        }
+        wal_sync_gap_us = static_cast<std::uint32_t>(v.value());
+    }
+    if (Status s = flag("wal_update_delta", wal_update_delta); !s.ok()) return s;
+    if (file.Has("wal_pool_bodies")) {
+        auto v = file.GetUint("wal_pool_bodies");
+        if (!v.ok()) return v.status();
+        if (v.value() > wal::kMaxPooledBodiesLimit) {
+            return Status::InvalidArgument(
+                file.origin() + ": wal_pool_bodies " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(wal::kMaxPooledBodiesLimit) +
+                " (retired log segments kept as later segments' bodies)");
+        }
+        wal_pool_bodies = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("leaf_division_cut")) {
+        auto v = file.GetString("leaf_division_cut");
+        if (!v.ok()) return v.status();
+        if (v.value() != "median" && v.value() != "run") {
+            return Status::InvalidArgument(file.origin() + ": leaf_division_cut must be "
+                                                           "'median' or 'run', not '" +
+                                           v.value() + "'");
+        }
+        leaf_division_cut_run = v.value() == "run";
+    }
     if (Status s = flag("call_yields_to_durable_commit", call_yields_to_durable_commit);
         !s.ok()) {
         return s;
@@ -1097,6 +1133,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
         mounted.volume_id(), expeditor->config_.wal_dir, /*core_id=*/0, wal::kDefaultSegmentSize,
         mount_anchor.redo_start_lsn != 0 ? mount_anchor.segment_no : 0, body_pool);
     if (!log_device.ok()) return log_device.status();
+    log_device.value()->SetMaxPooledBodies(expeditor->config_.wal_pool_bodies);
     expeditor->log_device_ = std::move(log_device.value());
 
     wal::WalManagerConfig wal_config;
@@ -1116,6 +1153,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                      /*core_id=*/0, wal_config);
     if (!wal.ok()) return wal.status();
     expeditor->wal_ = std::move(wal.value());
+    expeditor->wal_->stream()->SetUpdateDelta(expeditor->config_.wal_update_delta);
     expeditor->wal_->SetLogger(&*expeditor->logger_);
 
     // The page latch (AM-S1) arms on the same fact, `core_count > 1`.
@@ -1147,6 +1185,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // WalManager on one thread wants its syncs to have happened by the time
     // the call returns.
     expeditor->wal_->StartWriter();
+    expeditor->wal_->writer()->SetSyncGapNs(std::uint64_t{expeditor->config_.wal_sync_gap_us} *
+                                            1000u);
 
     // WAL-before-data, enforced by the store rather than asked of its
     // callers (device_page_store.hpp): from here on no dirty page reaches
@@ -1423,6 +1463,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
         std::min(expeditor->config_.latch_spin_us, Config::kMaxLatchSpinUs) * 1000u;
     expeditor->visibility_->SetLatchSpinNs(latch_spin_ns);
     expeditor->store_->SetStructureLatchSpinNs(latch_spin_ns);
+    // `leaf_division_cut`: before any core runs a statement (`btree.hpp`).
+    btree::SetLeafDivisionCut(expeditor->config_.leaf_division_cut_run
+                                  ? btree::LeafDivisionCut::kRun
+                                  : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched

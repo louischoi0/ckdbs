@@ -1,0 +1,16 @@
+Test project /home/ukjin/workspaces/ckdbs/.claude/worktrees/goal-1796789189035-r2/build
+    Start 259: WalWriter.RequestsArrivingInsideTheSyncGapAreCoveredByOneSync
+1/5 Test #259: WalWriter.RequestsArrivingInsideTheSyncGapAreCoveredByOneSync ...   Passed    0.31 sec
+    Start 260: WalWriter.ARequestArrivingAfterTheSyncGapIsSyncedAtOnce
+2/5 Test #260: WalWriter.ARequestArrivingAfterTheSyncGapIsSyncedAtOnce .........   Passed    0.27 sec
+    Start 261: WalWriter.AManualWriterTakesNoSyncGap
+3/5 Test #261: WalWriter.AManualWriterTakesNoSyncGap ...........................   Passed    0.01 sec
+    Start 262: WalWriter.AStopEndsTheSyncGap
+4/5 Test #262: WalWriter.AStopEndsTheSyncGap ...................................   Passed    0.03 sec
+    Start 263: WalWriter.AReclaimEndsTheSyncGap
+5/5 Test #263: WalWriter.AReclaimEndsTheSyncGap ................................   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   0.75 sec
+GAPTEST rc=0 09:18:46

@@ -334,6 +334,10 @@ public:
     // of either page reaches the device and the next mount recovers the
     // durable prefix. The ring's refusal already stops it (`AppendThrough`).
     StatusOr<Lsn> AppendRowOrStop(const RecordSpec& spec, std::span<const std::byte> payload);
+    // `AppendRow`'s arm for an UPDATE_ROW on a stream whose `update_delta`
+    // is set: the delta form (`RecordType::kDeltaUpdateRow`) where its
+    // record is the shortest, else what `AppendRow` appends.
+    StatusOr<Lsn> AppendUpdateRowDelta(const RecordSpec& spec, std::span<const std::byte> payload);
 
     // The write fetch's image (`durability.hpp`), at `kNoTxnId`: a
     // PACKED_PAGE_IMAGE when the page packs smaller than itself, else a

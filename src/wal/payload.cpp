@@ -788,7 +788,43 @@ Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::by
     return Status::OK();
 }
 
+Status XorUpdateRowTuple(std::span<std::byte> payload) {
+    if (payload.size() < kUpdateRowFixedSize) {
+        return Status::Corruption("wal payload: an UPDATE_ROW delta of " +
+                                  std::to_string(payload.size()) + " bytes is under its fixed part");
+    }
+    const std::size_t tuple_len = Load<std::uint16_t>(payload, kUpdateRowTupleLenOffset);
+    if (payload.size() != UpdateRowSize(tuple_len)) {
+        return Status::Corruption("wal payload: an UPDATE_ROW delta of tuple_len " +
+                                  std::to_string(tuple_len) + " is " +
+                                  std::to_string(payload.size()) + " bytes, not " +
+                                  std::to_string(UpdateRowSize(tuple_len)));
+    }
+    std::byte* const before = payload.data() + kUpdateRowFixedSize;
+    std::byte* const tuple = before + tuple_len;
+    for (std::size_t i = 0; i < tuple_len; ++i) tuple[i] ^= before[i];
+    return Status::OK();
+}
+
+std::size_t EncodeDeltaUpdateRowPayload(std::span<const std::byte> raw,
+                                        std::span<std::byte> scratch,
+                                        std::span<std::byte> out) noexcept {
+    if (raw.size() > scratch.size()) return 0;
+    const std::span<std::byte> delta = scratch.first(raw.size());
+    std::memcpy(delta.data(), raw.data(), raw.size());
+    if (!XorUpdateRowTuple(delta).ok()) return 0;
+    return EncodePackedRowPayload(delta, out);
+}
+
 StatusOr<DecodedRecord> AsRowRecord(const DecodedRecord& record, std::vector<std::byte>& buf) {
+    if (record.type() == RecordType::kDeltaUpdateRow) {
+        if (Status s = DecodePackedRowPayload(record.payload, buf); !s.ok()) return s;
+        if (Status s = XorUpdateRowTuple(buf); !s.ok()) return s;
+        DecodedRecord row = record;
+        row.header.type = static_cast<std::uint8_t>(RecordType::kUpdateRow);
+        row.payload = buf;
+        return row;
+    }
     const RecordType row_kind = RowKindOfPacked(record.type());
     if (row_kind == RecordType::kInvalid) return record;
     if (Status s = DecodePackedRowPayload(record.payload, buf); !s.ok()) return s;

@@ -1,0 +1,9 @@
+== 04:55:41 probe2, rested 60 s first; loadavg 3.00 3.91 4.16
+sz=4096 mode=seq pause=0us: ops/s=6556 MB/s=25.6 mean=152us p50=110 p99=279 max=13812us stalls=147 (0.28% of ops, 18.4/s, 0.72 per MiB, 0% of sync time) gap_ms: p10=17.7 p50=18.2 p90=18.9 cv=3.23 gap_MiB: p10=0.25 p50=0.25 p90=0.25 cv=5.60
+sz=16384 mode=seq pause=0us: ops/s=6534 MB/s=102.1 mean=153us p50=113 p99=1112 max=19618us stalls=35 (0.07% of ops, 4.4/s, 0.04 per MiB, 0% of sync time) gap_ms: p10=4.34 p50=41.4 p90=609 cv=2.03 gap_MiB: p10=0.0156 p50=0.562 p90=78.3 cv=2.51
+sz=65536 mode=seq pause=0us: ops/s=4433 MB/s=277.1 mean=226us p50=129 p99=2096 max=67017us stalls=169 (0.48% of ops, 21.1/s, 0.08 per MiB, 0% of sync time) gap_ms: p10=13.4 p50=15.9 p90=24.1 cv=3.71 gap_MiB: p10=1.06 p50=2 p90=2 cv=6.16
+sz=4096 mode=same pause=0us: ops/s=8386 MB/s=32.8 mean=119us p50=110 p99=215 max=12736us stalls=12 (0.02% of ops, 1.5/s, 0.05 per MiB, 0% of sync time) gap_ms: p10=9.93 p50=12.7 p90=1.02e+03 cv=1.14 gap_MiB: p10=0.00391 p50=0.00781 p90=34 cv=1.19
+sz=4096 mode=seq pause=300us: ops/s=2066 MB/s=8.1 mean=133us p50=116 p99=358 max=3573us stalls=0 (0.00% of ops, 0.0/s, 0.00 per MiB, 0% of sync time) gap_ms: n=0 gap_MiB: n=0
+sz=16384 mode=seq pause=300us: ops/s=2064 MB/s=32.3 mean=133us p50=119 p99=337 max=8911us stalls=1 (0.01% of ops, 0.1/s, 0.00 per MiB, 0% of sync time) gap_ms: n=0 gap_MiB: n=0
+sz=4096 mode=seq pause=0us: ops/s=5101 MB/s=19.9 mean=196us p50=109 p99=2065 max=20187us stalls=173 (0.42% of ops, 21.6/s, 1.09 per MiB, 0% of sync time) gap_ms: p10=17.8 p50=18.3 p90=20.4 cv=2.73 gap_MiB: p10=0.25 p50=0.25 p90=0.25 cv=2.96
+EXIT 0

@@ -1,6 +1,7 @@
 #include "kds/storage/btree/btree.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <cstring>
 #include <string>
@@ -789,12 +790,32 @@ StatusOr<std::vector<KeyedVersion>> CollectKeyed(heap::PageView& leaf, PageId le
 // Whether the versions from `from` on fit one empty leaf. Always so for
 // SQL's rows, which are one size per relation (invariant 13); a guard for
 // the storage contract, whose callers may mix sizes.
-bool FitOneLeaf(const std::vector<KeyedVersion>& versions, std::size_t from) {
+// `[from, to)` is the run asked about.
+bool FitOneLeaf(const std::vector<KeyedVersion>& versions, std::size_t from, std::size_t to) {
     std::size_t need = 0;
-    for (std::size_t k = from; k < versions.size(); ++k) {
+    for (std::size_t k = from; k < to; ++k) {
         need += versions[k].bytes.size() + heap::kTupleHeaderOnDiskSize + heap::kSlotOnDiskSize;
     }
     return need <= heap::kNextPageIdOffset - (heap::kHeapHeaderOffset + heap::kHeaderSize);
+}
+bool FitOneLeaf(const std::vector<KeyedVersion>& versions, std::size_t from) {
+    return FitOneLeaf(versions, from, versions.size());
+}
+
+// `leaf_division_cut` (`btree.hpp`, `LeafDivisionCut`): set once at start,
+// read relaxed by every division.
+std::atomic<LeafDivisionCut> g_leaf_division_cut{LeafDivisionCut::kMedian};
+
+// Whether the incoming key at `merged[incoming_at]` ends a run (`kRun`): a
+// key below it, a key above it, and the gap up to that key more than
+// `kRunGapFactor` times the span from the leaf's lowest key to it. Keys
+// ascend strictly (`CollectKeyed`), so neither subtraction wraps, and a
+// key is 48 bits (invariant 7), so the product does not either.
+bool EndsRun(const std::vector<KeyedVersion>& merged, std::size_t incoming_at) {
+    if (incoming_at == 0 || incoming_at + 1 >= merged.size()) return false;
+    const std::uint64_t below = merged[incoming_at].key - merged.front().key;
+    const std::uint64_t above = merged[incoming_at + 1].key - merged[incoming_at].key;
+    return above > kRunGapFactor * below;
 }
 
 // **A full leaf with retired slots is compacted before it is split** (BH-S5,
@@ -901,7 +922,9 @@ StatusOr<std::optional<storage::InsertPlacement>> CompactLeafAndInsert(
 // `PlaceUnderHold`, which moves nothing.
 //
 // **Where it cuts** (BD-Q11 (a)). A leaf with a right sibling divides at the
-// median key. The **rightmost** leaf divides at the insertion point instead:
+// median key - or, only under `leaf_division_cut = run`, right above an
+// incoming id that ends a run of near keys (`EndsRun`), the keys of the run
+// staying on the old leaf. The **rightmost** leaf divides at the insertion point instead:
 // the incoming id opens the new leaf, the keys above it move there with it,
 // and every key below it stays - so ids that arrive slightly out of issue
 // order at `cores > 1` leave the left leaf full rather than half-empty for
@@ -972,6 +995,15 @@ StatusOr<storage::InsertPlacement> SplitLeafAndInsert(storage::PageClaims& claim
     std::size_t cut = 0;
     if (old_next == kInvalidPageId && incoming_at > 0 && FitOneLeaf(merged, incoming_at)) {
         cut = incoming_at;  // the rightmost leaf, at the insertion point
+    } else if (old_next != kInvalidPageId &&
+               g_leaf_division_cut.load(std::memory_order_relaxed) == LeafDivisionCut::kRun &&
+               EndsRun(merged, incoming_at) && FitOneLeaf(merged, 0, incoming_at + 1) &&
+               FitOneLeaf(merged, incoming_at + 1)) {
+        // `leaf_division_cut = run`: the incoming key stays as the old
+        // leaf's top and every key above it moves, so the run's next key
+        // sorts above everything the old leaf holds and takes the append
+        // shape. Both halves are non-empty (`EndsRun`) and each fits.
+        cut = incoming_at + 1;
     } else {
         if (keyed < 2) {
             // Nothing to divide: a single keyed tuple filling a whole page
@@ -1747,6 +1779,14 @@ StatusOr<std::optional<UnlinkedLeaf>> BtreeUnlinkLeaf(storage::PageStore& store,
     left.set_next_page_id(out.right);
     leaf.MarkRemoved();
     return std::optional<UnlinkedLeaf>{std::move(out)};
+}
+
+void SetLeafDivisionCut(LeafDivisionCut cut) noexcept {
+    g_leaf_division_cut.store(cut, std::memory_order_relaxed);
+}
+
+LeafDivisionCut GetLeafDivisionCut() noexcept {
+    return g_leaf_division_cut.load(std::memory_order_relaxed);
 }
 
 }  // namespace kds::btree

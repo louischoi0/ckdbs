@@ -241,6 +241,40 @@ TEST_F(BodyPoolFileTest, ARetiredSegmentsFileIsTheNextSegmentsBody) {
     EXPECT_EQ(Read(*device, 3, kSegmentHeaderSize, 4096), Bytes(4096, Fill(0)));
 }
 
+// P3's bound is the device's (`SetMaxPooledBodies`, the setting
+// `wal_pool_bodies`): a raised bound pools a batch the default would have
+// unlinked part of, a bound of 0 pools nothing, and a bound above the limit
+// is the limit. Fails if the reclaim reads the constant.
+TEST_F(BodyPoolFileTest, TheBoundIsTheDevicesAndARaisedOnePoolsTheWholeBatch) {
+    auto device = Open();
+    ASSERT_NE(device, nullptr);
+    EXPECT_EQ(device->max_pooled_bodies(), kMaxPooledBodies);
+    device->SetMaxPooledBodies(kMaxPooledBodiesLimit + 1);
+    EXPECT_EQ(device->max_pooled_bodies(), kMaxPooledBodiesLimit);
+    const std::size_t bound = kMaxPooledBodies + 2;
+    device->SetMaxPooledBodies(bound);
+    const std::uint64_t built = bound + 2;
+    Build(*device, 0, built);
+
+    Retire(*device, built - 1);
+    BodyPoolCounts counts = device->body_pool();
+    EXPECT_EQ(counts.pooled, bound);
+    EXPECT_EQ(counts.held, bound);
+    EXPECT_EQ(counts.overflow, 1u);
+    EXPECT_EQ(PoolFiles().size(), bound);
+
+    // Lowered to nothing: the pool keeps what it holds and takes no more.
+    device->SetMaxPooledBodies(0);
+    Build(*device, built, built + 2);
+    Retire(*device, built + 1);
+    counts = device->body_pool();
+    EXPECT_EQ(counts.pooled, bound);
+    EXPECT_EQ(counts.taken, 2u);
+    EXPECT_EQ(counts.held, bound - 2);
+    EXPECT_EQ(counts.overflow, 3u);
+    EXPECT_EQ(PoolFiles().size(), bound - 2);
+}
+
 // P3's bound and P5's order (WAL-AB-002-S1 §5, P5'): a batch over the bound
 // pools its lowest numbers, and the take hands out the file pooled last, then
 // the one pooled before it. Fails if the take is the front.

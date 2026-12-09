@@ -1,0 +1,18 @@
+
+6192/6192 Test #6144: BtreeAndHeap/PackedRowCrashTest.ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere/true .........................................................................................................   Passed   34.35 sec
+
+99% tests passed, 1 tests failed out of 6189
+
+Total Test time (real) = 321.01 sec
+
+The following tests did not run:
+	1088 - CatalogNameRigTest.AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow (Disabled)
+	1119 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1120 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4414 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4422 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+
+The following tests FAILED:
+	4403 - DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound (Failed)
+Errors while running CTest
+SUITE rc=8 07:50:23

@@ -1,0 +1,87 @@
+23:27:58 load W=1 with arm aa
+23:28:40 load done: 568M	/home/ukjin/bench-runs/g1796789916324/base
+23:29:26 aa-r1: run 30+120s load 7.55
+23:31:56 aa-r1: TPS 1,307 score 1,307 NOPM 35,106 cpu/tx 805us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 3} failed 0 rt90fail 0 checks_ok check failed rc=0 | p50/p90/p99 de:4515.4/9689.9/12305 ne:7.1/18.0/78 or:0.9/12.0/43 pa:4.2/17.4/67 st:1.7/11.3/38
+23:32:43 ab-r1: run 30+120s load 2.77
+23:35:13 ab-r1: TPS 1,588 score 1,588 NOPM 42,668 cpu/tx 757us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1} failed 0 rt90fail 0 checks_ok check failed rc=0 | p50/p90/p99 de:4.1/17.1/42 ne:2.9/16.0/40 or:0.4/3.6/27 pa:3.4/16.8/40 st:1.3/3.3/24
+23:35:15 BATCH DONE
+23:36:55 abn-r1: run 30+120s load 1.23
+23:39:28 abn-r1: TPS 1,087 score 1,086 NOPM 29,192 cpu/tx 785us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 2} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.8/16.2/63 ne:2.9/19.0/193 or:0.4/8.8/52 pa:3.4/17.1/231 st:1.3/4.4/35
+23:39:49 BATCH DONE
+04:39:54 DISCARDED aa-r1 ab-r1 abn-r1: run without mlock while another session (TMPL-AB-001) built and measured; operator instruction
+23:45:45 aa-r1: run 30+120s load 1.74
+23:48:15 aa-r1: TPS 2,390 score 2,390 NOPM 64,295 cpu/tx 1171us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:26.3/99.4/1099 ne:3.0/15.9/34 or:0.5/2.7/17 pa:3.2/16.7/32 st:1.3/3.0/16
+23:49:03 ab-r1: run 30+120s load 1.71
+23:51:33 ab-r1: TPS 3,109 score 3,109 NOPM 83,634 cpu/tx 976us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.1/13.1/21 ne:2.5/12.5/22 or:0.4/2.4/13 pa:3.2/13.9/22 st:1.1/2.9/12
+23:52:22 d1-r1: run 30+120s load 1.97
+23:54:53 d1-r1: TPS 3,350 score 3,347 NOPM 90,218 cpu/tx 1133us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 16} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.6/15.6/23 ne:3.6/15.0/25 or:0.4/2.9/15 pa:1.0/11.4/19 st:1.6/3.3/13
+23:55:40 d3-r1: run 30+120s load 3.08
+23:55:40 d3-r1: DRIVER FAILED: UBSTRING($v,139,6)::int64,$d14); | UPDATE oc_stock SET s_quantity=s_quantity-SUBSTRING($v,146,2)::int64+CASE WHEN s_quantity>=SUBSTRING($v,146,2)::int64+10 THEN 0 ELSE 91 END,s_ytd=s_ytd+SUBSTRING($v,146,2)::int64,s_order_cnt=s_order_cnt+1,s_remote_cnt=s_remote_cnt+SUBSTRING($v,154,1)::int64 WHERE s_key=$s15 RETURNING s_dist_01 INTO $d15; | INSERT INTO oc_order_line VALUES($o*100+15,$o,$oi,15,MOD($s15,1000000),$s15/1000000,$s15,0,SUBSTRING($v,146,2)::int64,SUBSTRING($v,146,2)::int64*SUBSTRING($v,148,6)::int64,$d15); | END | note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace | 
+23:55:40 BATCH DONE
+00:06:02 d2-r2: run 30+120s load 5.13
+00:08:32 d2-r2: TPS 2,869 score 2,865 NOPM 77,365 cpu/tx 947us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 24} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:6.7/19.1/26 ne:4.0/16.7/23 or:0.5/3.9/17 pa:1.2/13.9/19 st:2.0/4.1/17
+00:09:20 ab-r2: run 30+120s load 2.87
+00:11:51 ab-r2: TPS 3,266 score 3,265 NOPM 88,012 cpu/tx 677us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 3} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.3/13.3/23 ne:2.4/12.1/21 or:0.3/2.2/13 pa:3.0/13.6/22 st:1.2/2.7/13
+00:12:38 e1-r2: run 30+120s load 1.86
+00:15:09 e1-r2: TPS 4,039 score 4,036 NOPM 108,913 cpu/tx 664us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 21} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.6/14.3/21 ne:2.7/13.2/19 or:0.4/2.2/13 pa:0.9/10.7/16 st:1.2/2.5/13
+00:15:57 d3-r2: run 30+120s load 1.77
+00:18:27 d3-r2: TPS 3,220 score 3,215 NOPM 86,846 cpu/tx 994us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 26} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:7.2/17.7/26 ne:3.9/14.5/22 or:0.6/4.6/16 pa:1.4/11.6/18 st:2.2/4.5/14
+00:19:15 e0-r2: run 30+120s load 2.53
+00:21:47 e0-r2: TPS 3,405 score 3,402 NOPM 91,802 cpu/tx 690us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 22} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.0/15.6/24 ne:3.1/14.4/23 or:0.4/2.9/16 pa:1.0/11.5/19 st:1.3/2.8/14
+00:21:48 BATCH DONE
+00:27:07 e1-r3: run 30+120s load 0.73
+00:29:37 e1-r3: TPS 3,910 score 3,908 NOPM 105,576 cpu/tx 653us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 16} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.6/14.3/23 ne:2.8/13.2/22 or:0.4/2.4/13 pa:0.9/10.9/17 st:1.2/2.5/13
+00:30:25 e0-r3: run 30+120s load 1.99
+00:32:57 e0-r3: TPS 3,676 score 3,673 NOPM 99,335 cpu/tx 655us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 21} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.6/14.2/23 ne:2.9/13.5/23 or:0.4/2.7/14 pa:1.0/11.2/19 st:1.1/2.5/14
+00:32:59 BATCH DONE
+00:33:45 e0-r4: run 30+120s load 2.27
+00:36:17 e0-r4: TPS 3,644 score 3,640 NOPM 98,155 cpu/tx 651us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 24} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.6/14.5/25 ne:2.9/13.5/23 or:0.4/2.6/15 pa:0.9/11.2/21 st:1.2/2.6/14
+00:37:04 e1-r4: run 30+120s load 2.42
+00:39:36 e1-r4: TPS 3,840 score 3,835 NOPM 103,429 cpu/tx 655us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 27} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.6/14.3/24 ne:2.8/13.4/22 or:0.4/2.5/14 pa:1.0/11.1/17 st:1.2/2.6/13
+00:40:24 ab-r4: run 30+120s load 2.23
+00:42:57 ab-r4: TPS 3,457 score 3,457 NOPM 93,146 cpu/tx 681us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 4} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.2/12.6/19 ne:2.4/11.7/17 or:0.3/2.1/13 pa:3.0/13.4/18 st:1.2/2.7/12
+00:42:59 BATCH DONE
+00:44:58 crash-e1: killed pid comm=kds_server_cut2 after 40s, mounted in 6s, checks_ok True (4 checks) order_line rows [628440]
+00:55:32 g4-r5: run 30+120s load 6.45
+00:58:03 g4-r5: TPS 3,519 score 3,515 NOPM 94,803 cpu/tx 765us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 22} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.1/16.9/26 ne:3.0/15.3/22 or:0.6/2.8/17 pa:1.2/5.8/19 st:1.4/2.9/16
+00:58:51 g0-r5: run 30+120s load 2.09
+01:01:22 g0-r5: TPS 3,141 score 3,136 NOPM 84,580 cpu/tx 793us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 31} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:5.2/15.3/32 ne:3.5/14.1/25 or:0.4/3.1/15 pa:1.2/11.5/22 st:1.5/3.2/14
+01:02:11 g2-r5: run 30+120s load 2.08
+01:04:42 g2-r5: TPS 3,623 score 3,620 NOPM 97,652 cpu/tx 813us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 16} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.6/16.6/26 ne:3.2/14.5/22 or:0.5/2.6/15 pa:1.1/6.7/19 st:1.6/3.1/15
+01:05:30 g8-r5: run 30+120s load 1.96
+01:08:00 g8-r5: TPS 3,882 score 3,879 NOPM 104,688 cpu/tx 712us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 21} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.9/13.7/28 ne:3.0/12.5/26 or:1.0/3.0/15 pa:1.0/4.9/22 st:1.4/3.0/14
+01:08:02 BATCH DONE
+01:09:45 g0-r6: run 30+120s load 1.57
+01:12:16 g0-r6: TPS 3,501 score 3,497 NOPM 94,491 cpu/tx 793us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 26} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.8/15.3/24 ne:3.4/13.8/23 or:0.4/2.9/14 pa:1.1/11.3/18 st:1.6/3.1/13
+01:13:03 g8-r6: run 30+120s load 1.90
+01:15:33 g8-r6: TPS 3,656 score 3,651 NOPM 98,736 cpu/tx 752us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 35} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.0/15.4/28 ne:3.0/13.6/25 or:1.0/3.0/17 pa:1.0/5.0/20 st:1.5/3.1/16
+01:16:21 g16-r6: run 30+120s load 2.39
+01:18:52 g16-r6: TPS 3,288 score 3,284 NOPM 88,713 cpu/tx 779us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 28} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.9/16.7/28 ne:3.6/14.5/24 or:1.8/3.9/18 pa:1.8/5.6/19 st:1.8/3.7/17
+01:18:53 BATCH DONE
+01:19:40 g16-r7: run 30+120s load 1.92
+01:22:10 g16-r7: TPS 3,221 score 3,217 NOPM 86,668 cpu/tx 740us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 24} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:3.7/16.9/27 ne:3.5/15.5/23 or:1.8/4.0/18 pa:1.8/6.3/19 st:1.8/3.8/18
+01:22:58 g8-r7: run 30+120s load 1.74
+01:25:29 g8-r7: TPS 3,883 score 3,880 NOPM 104,706 cpu/tx 781us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 15} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.2/15.2/27 ne:3.0/12.7/24 or:1.0/3.0/16 pa:1.0/4.9/18 st:1.6/3.2/15
+01:26:17 g0-r7: run 30+120s load 1.95
+01:28:48 g0-r7: TPS 3,106 score 3,101 NOPM 83,502 cpu/tx 829us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 29} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:5.6/15.7/28 ne:3.7/14.3/24 or:0.5/3.3/15 pa:1.2/11.6/22 st:1.6/3.4/14
+01:28:49 BATCH DONE
+01:40:27 t1-g0-r8: run 20+60s load 2.33
+01:41:48 t1-g0-r8: TPS 1,199 score 1,199 NOPM 32,468 cpu/tx 347us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:1.2/2.9/17 ne:0.7/1.2/14 or:0.1/0.1/1 pa:0.2/0.4/13 st:0.2/0.2/1
+01:42:19 t1-g8-r8: run 20+60s load 1.34
+01:43:39 t1-g8-r8: TPS 874 score 874 NOPM 23,610 cpu/tx 377us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:1.3/2.4/13 ne:1.0/1.2/12 or:0.1/0.2/1 pa:1.0/1.1/12 st:0.2/0.2/1
+01:43:40 BATCH DONE
+01:44:11 t1-g8-r9: run 20+60s load 0.91
+01:45:31 t1-g8-r9: TPS 883 score 883 NOPM 23,747 cpu/tx 376us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:1.4/2.3/13 ne:1.0/1.2/12 or:0.1/0.2/1 pa:1.0/1.1/12 st:0.2/0.2/1
+01:46:02 t1-g0-r9: run 20+60s load 0.86
+01:47:23 t1-g0-r9: TPS 1,465 score 1,465 NOPM 39,633 cpu/tx 333us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:1.2/2.0/13 ne:0.7/1.1/11 or:0.1/0.1/1 pa:0.2/0.3/11 st:0.2/0.2/1
+01:47:23 BATCH DONE
+01:48:39 aa-r10: run 30+120s load 0.77
+01:51:09 aa-r10: TPS 2,965 score 2,964 NOPM 80,234 cpu/tx 765us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:20.1/56.5/398 ne:2.7/13.9/22 or:0.4/1.9/15 pa:3.1/14.7/22 st:1.4/2.8/14
+01:51:57 g8-r10: run 30+120s load 2.06
+01:54:28 g8-r10: TPS 3,948 score 3,944 NOPM 106,901 cpu/tx 810us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 25} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.4/14.1/25 ne:3.0/12.1/23 or:1.0/3.0/14 pa:1.0/4.9/17 st:1.7/3.4/14
+01:54:32 BATCH DONE
+01:55:18 g8-r11: run 30+120s load 2.19
+01:57:48 g8-r11: TPS 3,674 score 3,670 NOPM 99,347 cpu/tx 795us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 20} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.2/15.7/27 ne:3.0/13.7/22 or:1.0/3.0/17 pa:1.0/5.1/18 st:1.6/3.4/16
+01:58:36 aa-r11: run 30+120s load 2.56
+02:01:07 aa-r11: TPS 2,853 score 2,852 NOPM 76,989 cpu/tx 788us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:21.8/62.6/600 ne:2.9/13.9/22 or:0.4/2.2/14 pa:3.2/15.0/22 st:1.5/3.0/14
+02:01:08 BATCH DONE

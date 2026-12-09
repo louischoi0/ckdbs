@@ -1,0 +1,28 @@
+
+6195/6195 Test #6161: Targets/ShowSugarSpellingTest.TheShowAnswersWhatItsSelectAnswers/16-byte object <4F-FF 9C-00 00-00 00-00 60-FF 9C-00 00-00 00-00> .................................................................   Passed    0.01 sec
+
+99% tests passed, 11 tests failed out of 6192
+
+Total Test time (real) = 300.39 sec
+
+The following tests did not run:
+	1088 - CatalogNameRigTest.AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow (Disabled)
+	1119 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1120 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4415 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4423 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+
+The following tests FAILED:
+	4404 - DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound (Failed)
+	5135 - WalPackedRowTest.ABtreeRowOfEveryValueShapeRoundTrips (Failed)
+	5136 - WalPackedRowTest.ARollbacksCompensationAndADeletesUndoAppendRoundTrip (Failed)
+	5137 - WalPackedRowTest.AHeapRowRoundTrips (Failed)
+	5995 - WalGoldenLog.TheSingleCoreScriptWritesThePinnedBytes (Failed)
+	6144 - BtreeAndHeap/PackedRowCrashTest.AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew/false (Failed)
+	6145 - BtreeAndHeap/PackedRowCrashTest.AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew/true (Failed)
+	6146 - BtreeAndHeap/PackedRowCrashTest.ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere/false (Failed)
+	6147 - BtreeAndHeap/PackedRowCrashTest.ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere/true (Failed)
+	6162 - BtreeAndHeap/WalPackedRowShapeTest.ARowOfSpareSlotsAndADroppedColumnsBytesRoundTrip/"BTREE" (Failed)
+	6163 - BtreeAndHeap/WalPackedRowShapeTest.ARowOfSpareSlotsAndADroppedColumnsBytesRoundTrip/"HEAP" (Failed)
+Errors while running CTest
+SUITE rc=8 07:58:49

@@ -1,0 +1,12 @@
+02:16:51 p4-r1: run 170+150s load 0.46
+02:22:15 p4-r1: TPS 2,978 score 2,975 NOPM 80,420 cpu/tx 878us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 21} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.3/18.2/40 ne:3.2/17.2/44 or:1.0/6.1/25 pa:1.1/14.3/29 st:1.5/4.0/25
+02:23:06 p16-r1: run 170+150s load 1.68
+02:28:30 p16-r1: TPS 3,431 score 3,427 NOPM 92,651 cpu/tx 760us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 36} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.7/17.7/39 ne:3.1/16.0/39 or:1.0/4.0/21 pa:1.1/8.8/24 st:1.6/3.6/21
+02:28:33 BATCH DONE
+02:29:31 p16-r2: run 170+150s load 2.45
+02:34:54 p16-r2: TPS 2,845 score 2,841 NOPM 76,714 cpu/tx 730us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 28} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.9/18.4/54 ne:3.3/16.8/51 or:1.0/9.9/31 pa:1.2/14.0/35 st:1.5/4.5/31
+02:35:53 p4-r2: run 170+150s load 1.94
+02:41:15 p4-r2: TPS 2,840 score 2,836 NOPM 76,601 cpu/tx 729us aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 31} failed 0 rt90fail 0 checks_ok True | p50/p90/p99 de:4.8/17.9/57 ne:3.2/16.3/45 or:1.0/6.7/26 pa:1.1/13.8/32 st:1.5/4.0/24
+02:41:18 BATCH DONE
+04:26:19 crash-g800: killed pid comm=kds_server_fix after 40s, mounted in 5s, checks_ok True (4 checks) order_line rows [991616]
+CHAIN DONE 09:49:07

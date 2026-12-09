@@ -257,6 +257,62 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
+TEST(ExpeditorConfigTest, TheWalPoolBoundIsTheDevicesByDefaultAndBoundedAbove) {
+    // `wal_pool_bodies` (`wal/log_device.hpp`, P3): the device's own bound
+    // unless one is written; 0 pools nothing.
+    Expeditor::Config config;
+    EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodies);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 64\n")).ok());
+    EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodiesLimit);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 0\n")).ok());
+    EXPECT_EQ(config.wal_pool_bodies, 0u);
+    const Status bad = config.ApplyFile(WithPool("wal_pool_bodies = 65\n"));
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(bad.message().find("wal_pool_bodies"), std::string::npos) << bad.message();
+}
+
+TEST(ExpeditorConfigTest, TheUpdateDeltaIsOffByDefaultAndTakesOnOrOff) {
+    // `wal_update_delta` (`wal/record.hpp`, `kDeltaUpdateRow`): a format
+    // event for the log, so off unless written.
+    Expeditor::Config config;
+    EXPECT_FALSE(config.wal_update_delta);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = on\n")).ok());
+    EXPECT_TRUE(config.wal_update_delta);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = off\n")).ok());
+    EXPECT_FALSE(config.wal_update_delta);
+    const Status bad = config.ApplyFile(WithPool("wal_update_delta = maybe\n"));
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(bad.message().find("wal_update_delta"), std::string::npos) << bad.message();
+}
+
+TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
+    // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): no gap unless
+    // one is written.
+    Expeditor::Config config;
+    EXPECT_EQ(config.wal_sync_gap_us, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 250\n")).ok());
+    EXPECT_EQ(config.wal_sync_gap_us, 250u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 0\n")).ok());
+    EXPECT_EQ(config.wal_sync_gap_us, 0u);
+    const Status bad = config.ApplyFile(WithPool("wal_sync_gap_us = 10001\n"));
+    EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument);
+    EXPECT_NE(bad.message().find("wal_sync_gap_us"), std::string::npos) << bad.message();
+}
+
+TEST(ExpeditorConfigTest, TheLeafDivisionCutIsTheMedianByDefaultAndTheRunOnlyByName) {
+    // Goal run G1796789916324: `leaf_division_cut` (`btree.hpp`,
+    // `LeafDivisionCut`).
+    Expeditor::Config config;
+    EXPECT_FALSE(config.leaf_division_cut_run);
+    ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = run\n")).ok());
+    EXPECT_TRUE(config.leaf_division_cut_run);
+    ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = median\n")).ok());
+    EXPECT_FALSE(config.leaf_division_cut_run);
+    const Status bad = config.ApplyFile(WithPool("leaf_division_cut = insertion\n"));
+    ASSERT_FALSE(bad.ok());
+    EXPECT_NE(bad.message().find("leaf_division_cut"), std::string::npos) << bad.message();
+}
+
 TEST(ExpeditorConfigTest, TheCheckpointBacklogIsADataSyncByDefaultAndWritebackOnlyByName) {
     // WAL-AF-001-S2: `datasync` by the operator's word of 2026-12-07.
     Expeditor::Config config;
