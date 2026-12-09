@@ -1,0 +1,14 @@
+13:44:18 lone syncer: 76190 syncs in 6.0 s, 8.2 ms and over 34; device: 76213 flushes, 73 us a flush, 176 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796478252.759, "t1": 1796478258.76}
+13:44:18 gate try 1: 76190 syncs (need 73332)
+13:54:34 lone syncer: 77511 syncs in 6.0 s, 8.2 ms and over 3; device: 77542 flushes, 72 us a flush, 174 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796478868.529, "t1": 1796478874.529}
+13:54:34 gate try 1: 77511 syncs (need 73332)
+14:05:06 lone syncer: 75505 syncs in 6.0 s, 8.2 ms and over 4; device: 75558 flushes, 73 us a flush, 187 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796479500.183, "t1": 1796479506.183}
+14:05:06 gate try 1: 75505 syncs (need 73332)
+14:15:00 lone syncer: 79911 syncs in 6.0 s, 8.2 ms and over 0; device: 79940 flushes, 69 us a flush, 221 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796480094.487, "t1": 1796480100.487}
+14:15:00 gate try 1: 79911 syncs (need 73332)
+14:25:46 lone syncer: 51985 syncs in 6.0 s, 8.2 ms and over 184; device: 52008 flushes, 108 us a flush, 342 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796480740.843, "t1": 1796480746.843}
+14:25:46 gate try 1: 51985 syncs (need 73332)
+14:26:52 lone syncer: 75156 syncs in 6.0 s, 8.2 ms and over 14; device: 75182 flushes, 73 us a flush, 185 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796480806.936, "t1": 1796480812.936}
+14:26:52 gate try 2: 75156 syncs (need 73332)
+14:36:44 lone syncer: 77931 syncs in 6.0 s, 8.2 ms and over 0; device: 77955 flushes, 71 us a flush, 161 us a write {"phase": "one-hist", "write_bytes": 4096, "gap_us": 200, "t0": 1796481398.038, "t1": 1796481404.038}
+14:36:44 gate try 1: 77931 syncs (need 73332)

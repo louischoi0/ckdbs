@@ -1,0 +1,86 @@
+[
+ {
+  "name": "data_file",
+  "setting": "/home/ukjin/bench-runs/dpa/KDS-0018/kds.db",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "log_dir",
+  "setting": "/home/ukjin/bench-runs/dpa/KDS-0018",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "log_file",
+  "setting": "kds.log",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "listen_address",
+  "setting": "127.0.0.1",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "port",
+  "setting": "15628",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "buffer_pool_frames",
+  "setting": "131072",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "durability",
+  "setting": "group",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "cores",
+  "setting": "8",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "reactor_cpus",
+  "setting": "0,1,2,3,4,5,6,7",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_interval_ms",
+  "setting": "5000",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "inline_cell_width",
+  "setting": "64",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "disk_queue",
+  "setting": "ring",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ }
+]

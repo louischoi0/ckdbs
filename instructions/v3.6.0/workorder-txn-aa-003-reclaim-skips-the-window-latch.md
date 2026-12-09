@@ -1,7 +1,9 @@
 # Work order TXN-AA-003 - `Reclaim` returns before the window latch when the floor cannot move: the window's hold that TXN-AA-001's spin cannot cover
 
 Status: **OPEN 2026-12-05 (Q0 (b), CLA's proposal, adopted under auto
-gate, runner run 1796476290351); S0 and S1 landed, S2 not built.**
+gate, runner run 1796476290351); S0 and S1 landed; S2, the close,
+stopped 2026-12-05 on a measured regression in the overhead A/B
+(§7c, KG-526).**
 Written by CLA in a Claude
 Code session on worktree `c02-milestone-orders` from `5a2715905`
 (`origin/dev`, `v3.6.11-75-g5a2715905`), documents only, on the operator's
@@ -91,7 +93,7 @@ unchanged.
 | Q0 | Whether the order is opened, and how far | (a) S0 only; (b) through the close | (b) | (b): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 | Q1 | G's form | (a) a setting, default 0 (today); (b) a constant | (a), until the close reads a value; a default moves only on the operator's word | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 | Q2 | Which callers may skip | (a) the horizon source only; (b) every caller but the burn and an attach | (a): it is the 1,450-a-second caller the record measured; the others are rare and carry the termination and attach arguments | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
-| Q3 | The close's measurement | (a) C02 A/B, method the operator's; (b) the suite and the counters only | (a) | open; asked at the close |
+| Q3 | The close's measurement | (a) C02 A/B, method the operator's; (b) the suite and the counters only | (a) | (a), method `DEV-GATED`, one rep an arm of 240 s ramp-up + 240 s window (the scenario's 120 s + 600 s cut to the close's 80 minutes, as WAL-AD-002-S1's), three arms: the opening commit, the closing commit at G = 64, the closing commit at G = 0 (the overhead arm); the G = 16 arm cut: CLA's proposal, adopted under auto gate (runner run 1796478002484), 2026-12-05 |
 | Q4 | S0's H1 reading (added at S0): a spike run at C02 at S0, or the record's counters | (a) a spike at S0; (b) no run at S0: the record's counters, which cannot read H1 (§7a.4), and H1 read by S1's counter in S2's run | (b): the spike needs a release build and a C02 cell of 600 s a rep with uncommitted instrumentation, past S0's 25 minutes, and S2's run reads the same quantity from a landed counter | (b): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 | Q5 | The skip's predicate (added at S0) | (a) the order's: the candidate below the **floor** + G; (b) the candidate below the **last pass's candidate** + G | (a) for S1, with a counter of the passes that leave the floor pinned below the candidate (§7a.5); (b) only if S2 reads H1 refuted by pinned passes | (a): CLA's proposal, adopted under auto gate (runner run 1796476290351), 2026-12-05 |
 
@@ -320,6 +322,26 @@ Built on `wf-txn-aa-003` from `6a0ea8972`; `[source-read]` at S1's commit.
   across the stop reads 18 burns in 10 ticks on 2 idle cores
   `[measured]`, and at most 2 once it ends.
 
+## 7c. S2 - the close's measurement
+
+Run on `wf-txn-aa-003` at `694c0c395` (`v3.6.16-6-g694c0c395`, no build
+input differing from `0dc3059d0`), `DEV-GATED`, C02 240 s + 240 s a rep;
+results `bench/v3.6.16/results-txn-aa-003-close-v3.6.16-6-g694c0c395.md`.
+
+- **H1 holds**: 96.6 % of the horizon source's passes skipped at G = 64.
+- **H1a refuted**: 87.1 % of the passes run at G = 64 ended pinned more
+  than 64 ids below the candidate (41.7 to 44.2 % at G = 0). H1 held
+  regardless, so Q5 (b) is not needed for H1; it would reach at most the
+  3.4 % of passes left.
+- **H2 holds**: against the same binary at G = 0, window waits a
+  transaction -77.7 % (1.425 -> 0.318), window wait -89.7 % (119.0 ->
+  12.2 µs); NOPM +0.4 %. C02's bound is commit flush and row locks.
+- **The overhead A/B reads a regression**: the closing commit at G = 0
+  against the opening commit, NOPM -6.4 % and -4.7 %, server CPU a
+  transaction +4.9 % and +4.1 % in two pairs (the second ordered closing
+  arm first); cause unread, the source gives it no mechanism (KG-526).
+  The close stops on it: no merge to `dev`, no row moved to closed.
+
 ## 8. Stage log (CLA, appended as stages land)
 
 ### Written 2026-12-05, not opened
@@ -374,3 +396,22 @@ Built on `wf-txn-aa-003` from `6a0ea8972`; `[source-read]` at S1's commit.
 - Full suite (Debug, `ctest -LE bs-nightly -j4` under `mlock build`): 0
   failed of 6,011, 304 s; 3 cells disabled and 2 skipped in their own source, none of them this change's. Overhead
   not measured; measured at the milestone's close (S2).
+
+### TXN-AA-003-S2 - stopped 2026-12-05
+
+- [opened] Q3 marked (a), `DEV-GATED`, three arms, G = 16 cut: CLA's
+  proposal, adopted under auto gate (runner run 1796478002484). The work
+  branch fast-forwarded to `origin/dev` `694c0c395` (no build input moved).
+- [verified] H1: 0.966 of the horizon passes skipped at G = 64.
+- [refuted] H1a: 0.871 of the passes run ended pinned at G = 64.
+- [verified] H2: window waits a transaction -77.7 %, wait -89.7 %, against
+  G = 0 on the same binary; NOPM +0.4 %.
+- [error] Overhead A/B: the closing commit at G = 0 reads NOPM -6.4 % and
+  -4.7 %, server CPU a transaction +4.9 % and +4.1 %, against the opening
+  commit in two pairs; cause unread (KG-526). Arm B's first attempt was
+  discarded by the harness's guard (foreign CPU 0.27 cores) and re-run.
+- [stopped] The close stopped on the measured regression with the 80-minute
+  budget spent (13:40 to 14:55 UTC; the lock never waited). Not run: the
+  `critics-developer` review of S2's documents, the close's suite (S1's
+  0 failed of 6,011 stands on identical build inputs), the merge into
+  `dev`. Results file and archive committed on `wf-txn-aa-003` only.
