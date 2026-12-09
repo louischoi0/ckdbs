@@ -1,0 +1,31 @@
+START1 08:00:33
+[03:00:34] run 20261209-030034: 3 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[03:00:34] DBC02-PGS-17.12-AD rep 1: idle 60 s before the measurement
+[03:01:42] DBC02-PGS-17.12-AD rep 1: device probe 27,172 syncs in 2 s, 356 us a write, 68 us a flush
+[03:01:45] DBC02-PGS-17.12-AD rep 1: run 120 s ramp-up + 600 s
+[03:13:48] DBC02-PGS-17.12-AD rep 1: NOPM 59,473, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[03:13:52] DBC02-KDS-v3.6.28-ZA rep 1: idle 60 s before the measurement
+[03:15:00] DBC02-KDS-v3.6.28-ZA rep 1: device probe 25,769 syncs in 2 s, 71 us a write, 72 us a flush
+[03:15:01] DBC02-KDS-v3.6.28-ZA rep 1: run 120 s ramp-up + 600 s
+[03:27:16] DBC02-KDS-v3.6.28-ZA rep 1: NOPM 67,577, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 82}, failed 0
+[03:27:17] DBC02-KDS-v3.6.28-ZD rep 1: idle 60 s before the measurement
+[03:28:26] DBC02-KDS-v3.6.28-ZD rep 1: device probe 15,352 syncs in 2 s, 20389 us a write, 125 us a flush
+[03:28:27] DBC02-KDS-v3.6.28-ZD rep 1: run 120 s ramp-up + 600 s
+[03:40:44] DBC02-KDS-v3.6.28-ZD rep 1: NOPM 79,378, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 106}, failed 0
+[03:40:44] DBC02-PGS-17.12-AD: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-030034/DBC02-PGS-17.12-AD/case.json
+[03:40:44] DBC02-KDS-v3.6.28-ZA: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-030034/DBC02-KDS-v3.6.28-ZA/case.json
+[03:40:45] DBC02-KDS-v3.6.28-ZD: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-030034/DBC02-KDS-v3.6.28-ZD/case.json
+RUN1 rc=0 08:40:45
+[03:40:45] run 20261209-034045: 2 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[03:40:45] DBC02-KDS-v3.6.28-ZD rep 1: idle 60 s before the measurement
+[03:41:55] DBC02-KDS-v3.6.28-ZD rep 1: device probe 12,000 syncs in 2 s, 34574 us a write, 161 us a flush
+[03:41:56] DBC02-KDS-v3.6.28-ZD rep 1: run 120 s ramp-up + 600 s
+[03:54:11] DBC02-KDS-v3.6.28-ZD rep 1: NOPM 80,305, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 101}, failed 0
+[03:54:12] DBC02-KDS-v3.6.28-ZA rep 1: idle 60 s before the measurement
+[03:55:22] DBC02-KDS-v3.6.28-ZA rep 1: device probe 10,589 syncs in 2 s, 31036 us a write, 195 us a flush
+[03:55:23] DBC02-KDS-v3.6.28-ZA rep 1: run 120 s ramp-up + 600 s
+[04:07:37] DBC02-KDS-v3.6.28-ZA rep 1: NOPM 68,957, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 86}, failed 0
+[04:07:38] DBC02-KDS-v3.6.28-ZD: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-034045/DBC02-KDS-v3.6.28-ZD/case.json
+[04:07:39] DBC02-KDS-v3.6.28-ZA: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-034045/DBC02-KDS-v3.6.28-ZA/case.json
+RUN2 rc=0 09:07:39
+DPA done rc=0 09:07:39

@@ -1,0 +1,14 @@
+START 09:26:19
+[04:26:19] run 20261209-042619-smoke: 2 cases × 1 reps, 120 s + 480 s, harness uncommitted
+[04:26:19] DBC02-KDS-v3.6.28-SA rep 1: idle 60 s before the measurement
+[04:27:27] DBC02-KDS-v3.6.28-SA rep 1: device probe 27,121 syncs in 2 s, 204 us a write, 68 us a flush
+[04:27:28] DBC02-KDS-v3.6.28-SA rep 1: run 120 s ramp-up + 480 s
+[04:37:43] DBC02-KDS-v3.6.28-SA rep 1: NOPM 65,442, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 6}, failed 0
+[04:37:43] DBC02-KDS-v3.6.28-SD rep 1: idle 60 s before the measurement
+[04:38:53] DBC02-KDS-v3.6.28-SD rep 1: device probe 8,981 syncs in 2 s, 27950 us a write, 213 us a flush
+[04:38:54] DBC02-KDS-v3.6.28-SD rep 1: run 120 s ramp-up + 480 s
+[04:49:06] DBC02-KDS-v3.6.28-SD rep 1: NOPM 79,497, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 13}, failed 0
+[04:49:07] DBC02-KDS-v3.6.28-SA: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-042619-smoke/DBC02-KDS-v3.6.28-SA/case.json
+[04:49:07] DBC02-KDS-v3.6.28-SD: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-042619-smoke/DBC02-KDS-v3.6.28-SD/case.json
+RUN rc=0 09:49:07
+SH not run: no approved claim 09:49:07

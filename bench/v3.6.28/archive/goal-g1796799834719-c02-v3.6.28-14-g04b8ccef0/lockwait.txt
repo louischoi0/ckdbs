@@ -1,0 +1,17 @@
+07:12:46 build rel-base requested=1796800329 started=1796800329 waited_s=0 ran_s=37 rc=0
+07:14:57 build rel-pool requested=1796800464 started=1796800464 waited_s=0 ran_s=33 rc=0
+07:41:18 measure batch1 requested=1796800565 started=1796800565 waited_s=0 ran_s=1513 rc=0
+07:41:29 build rel-pool2 requested=1796801360 started=1796802078 waited_s=718 ran_s=11 rc=0
+07:45:02 build debug1 requested=1796802090 started=1796802090 waited_s=0 ran_s=212 rc=0
+07:50:23 build suite1 requested=1796802302 started=1796802302 waited_s=0 ran_s=321 rc=8
+07:51:40 build rel-delta requested=1796802667 started=1796802667 waited_s=0 ran_s=33 rc=0
+07:53:49 build debug-on requested=1796802713 started=1796802713 waited_s=0 ran_s=116 rc=0
+07:58:49 build suite-on requested=1796802829 started=1796802829 waited_s=0 ran_s=300 rc=8
+08:00:33 build debug-off requested=1796803129 started=1796803129 waited_s=0 ran_s=104 rc=0
+09:07:39 measure dpa requested=1796803218 started=1796803233 waited_s=15 ran_s=4026 rc=0
+09:12:51 build suite-off requested=1796805729 started=1796807259 waited_s=1530 ran_s=312 rc=8
+09:18:45 build debug-fix requested=1796807822 started=1796807822 waited_s=0 ran_s=103 rc=0
+09:23:53 build suite-fix requested=1796807926 started=1796807926 waited_s=0 ran_s=307 rc=8
+09:24:25 build rel-fix requested=1796808233 started=1796808233 waited_s=0 ran_s=32 rc=0
+09:26:19 build crash-g800 requested=1796808265 started=1796808265 waited_s=0 ran_s=114 rc=0
+09:49:07 measure dpa-stock requested=1796808379 started=1796808379 waited_s=0 ran_s=1368 rc=0

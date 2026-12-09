@@ -3118,6 +3118,21 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   that answers it; the uncached price is that host's allocator's and is not
   a server host's (`bench/v3.6.4/results-gd-close-v3.6.4-19-g85d92ba8e.md`).
   Verified on `wf-gd` at `85d92ba8e`. Owner: `docs/spec/sched.md` §3.
+- **KG-539. With `wal_update_delta = on`, three test files' counts and the
+  golden log pin do not guard the delta record.** Verified on
+  `goal-1796789189035-r2` at `a79aa0f60` (goal run G1796799834719,
+  `docs/goal-runs/G1796799834719.md`, Improvements 2). The suite run once
+  with kind 45 forced on for every stream read 6,181 of 6,192: ten cells
+  failed, each at an assertion on a record-kind count
+  (`tests/wal_packed_row_test.cpp`, whose scanner does not name
+  `kDeltaUpdateRow`; `tests/packed_row_crash_test.cpp:167` and `:216`,
+  which count kind 43) or on the pinned bytes
+  (`tests/wal_golden_log_test.cpp:276`). None is a wrong row, a failed
+  mount or a refused redo, and the crash cell's mounts at every cut did
+  not fail. The setting is off by default, where the suite reads as
+  before. What is missing: kind 45 in those counts, and a golden pin of a
+  delta log. Kind 45's round trip, its refusals and its redo equivalence
+  are `tests/wal_update_row_test.cpp`'s.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,
