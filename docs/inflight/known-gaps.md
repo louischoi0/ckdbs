@@ -782,7 +782,15 @@ re-read sixteen**; the others are as true as the commit each names.
   the device's own housekeeping, the filesystem's, or the write pattern's
   is not known, and no candidate of GE addresses it. A second device model
   was not measured. Cost only; a property of this host until another
-  device is read.
+  device is read. **What brings the mode on, as far as a lone syncer shows**
+  (goal run G1796789916324, on `goal-1796789189035-r1` at `c0625ccb8`,
+  `bench/v3.6.28/results-goal-g1796789916324-c02-v3.6.28-7-gc0625ccb8.md`
+  §5): it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
+  write and once per 0.25 MiB at 4 KiB - whatever the pause between
+  syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
+  writes as with `fdatasync`. So it is by the count of flushes, not by the
+  byte, the clock or the call; which layer counts is still not traced.
+  `wal_sync_gap_us` (`wal.md` §6 step 3, 0 by default) lowers the count.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not

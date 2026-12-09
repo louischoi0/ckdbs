@@ -9,6 +9,7 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
 
 #include "kds/wal/memory_log_device.hpp"
 
@@ -286,6 +287,99 @@ TEST(WalWriter, ClearingTheRegistryWaitsOutAKickInFlight) {
     EXPECT_FALSE(writer.kicks_durable_waiters());
     EXPECT_EQ(wakers.kicks(), 1u);
     writer.LeaveDurableWait(1);
+}
+
+// ---- The sync gap (`wal_sync_gap_us`, writer.hpp) --------------------------
+
+// A sync function that counts its calls and notes each call's target.
+struct CountingSync {
+    std::mutex mutex;
+    std::vector<Lsn> targets;
+    std::function<Status(Lsn)> Fn() {
+        return [this](Lsn target) {
+            std::lock_guard<std::mutex> guard(mutex);
+            targets.push_back(target);
+            return Status::OK();
+        };
+    }
+    std::vector<Lsn> Targets() {
+        std::lock_guard<std::mutex> guard(mutex);
+        return targets;
+    }
+};
+
+TEST(WalWriter, RequestsArrivingInsideTheSyncGapAreCoveredByOneSync) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn());
+    writer.SetSyncGapNs(300'000'000);  // 300 ms: far above a loaded host's jitter
+
+    // The first sync has no sync before it: no gap.
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+    const auto first_done = std::chrono::steady_clock::now();
+
+    // Two requests inside the gap: one sync, started no sooner than the gap
+    // after the first ended, publishing the later request's point.
+    writer.RequestSync(128);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    const bool synced_early = writer.IsDurable(128);
+    writer.RequestSync(192);
+    if (std::chrono::steady_clock::now() - first_done > std::chrono::milliseconds(250)) {
+        GTEST_SKIP() << "the host held this thread past the gap; the cell proves nothing";
+    }
+    EXPECT_FALSE(synced_early) << "the sync did not wait the gap out";
+    ASSERT_TRUE(writer.EnsureDurable(192).ok());
+    EXPECT_GE(std::chrono::steady_clock::now() - first_done, std::chrono::milliseconds(250));
+    EXPECT_EQ(counting.Targets(), (std::vector<Lsn>{64, 192}));
+    EXPECT_EQ(writer.durable_lsn(), 192u) << "the snapshot rule: what was asked for, no further";
+}
+
+TEST(WalWriter, ARequestArrivingAfterTheSyncGapIsSyncedAtOnce) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn());
+    writer.SetSyncGapNs(200'000'000);
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(260));
+    const auto asked = std::chrono::steady_clock::now();
+    writer.RequestSync(128);
+    ASSERT_TRUE(writer.EnsureDurable(128).ok());
+    EXPECT_LT(std::chrono::steady_clock::now() - asked, std::chrono::milliseconds(150))
+        << "a lone request waited a gap that had already passed";
+}
+
+TEST(WalWriter, AManualWriterTakesNoSyncGap) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn(), WalWriter::Threading::kManual);
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    const auto start = std::chrono::steady_clock::now();
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+    writer.RequestSync(128);
+    ASSERT_TRUE(writer.EnsureDurable(128).ok());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    EXPECT_EQ(counting.Targets(), (std::vector<Lsn>{64, 128}));
+}
+
+TEST(WalWriter, AStopEndsTheSyncGap) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    const auto start = std::chrono::steady_clock::now();
+    {
+        WalWriter writer(device.get(), counting.Fn());
+        writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+        writer.RequestSync(64);
+        ASSERT_TRUE(writer.EnsureDurable(64).ok());
+        writer.RequestSync(128);  // parked in the gap when the writer is destroyed
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    EXPECT_EQ(counting.Targets(), (std::vector<Lsn>{64}))
+        << "a stopped writer made a sync nobody could be answered by";
 }
 
 }  // namespace

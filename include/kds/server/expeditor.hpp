@@ -433,6 +433,20 @@ public:
         // parks at once. At most `kMaxLatchSpinUs`.
         std::uint32_t latch_spin_us = 20;
         static constexpr std::uint32_t kMaxLatchSpinUs = 1000;
+        // **`leaf_division_cut`** (`storage/btree/btree.hpp`'s `LeafDivisionCut`,
+        // `heap-and-tuple.md` §4.1): where a B+ tree leaf with a right
+        // sibling divides. `median`, the default, is BD-Q11 (a)'s rule;
+        // `run` cuts just above an incoming key that ends a run of keys, so
+        // the run goes on by appends. No record or page format differs.
+        bool leaf_division_cut_run = false;
+        // **`wal_sync_gap_us`** (`wal/writer.hpp`,
+        // "The sync gap"; `wal.md` §6 step 3): the least time the WAL
+        // writer thread leaves between the end of one sync and the start of
+        // its next, commits arriving meanwhile joining that next sync. 0,
+        // the default, is no gap: a sync starts as soon as one is asked
+        // for. At most `kMaxWalSyncGapUs`.
+        std::uint32_t wal_sync_gap_us = 0;
+        static constexpr std::uint32_t kMaxWalSyncGapUs = 10'000;
         // **`lock_wake`** (TXN-AA-001-S2, Q2 (a); `txn/lock_table.hpp`'s
         // `LockWakePolicy`, `txn.md` §5): whom a lock release wakes.
         // `every` wakes every waiter on the unit; `first`, the default (the

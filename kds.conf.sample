@@ -318,6 +318,20 @@ durability = group
 # on one.
 wal_drain_interval_us = 1000
 
+# The least time, in microseconds, the WAL writer thread leaves between the
+# end of one log sync and the start of its next (docs/spec/wal.md section 6,
+# step 3). 0, the default, is no gap: a sync starts as soon as a commit asks
+# for one. With a gap, the commits that arrive inside it are made durable by
+# one sync instead of several, which pays on a device whose cost is by the
+# flush rather than by the byte. A commit arriving later than the gap after
+# the last sync ended waits nothing for it; one arriving sooner waits the
+# rest of the gap, so a single session committing in a loop is slowed by
+# about the gap at every commit. A relaxed commit's loss window is longer by
+# up to the gap. Durability is unchanged: a commit is answered only once its
+# record is synced. It applies to the syncs the writer thread makes
+# (cores >= 2, and one core beside a slow device); at most 10000.
+wal_sync_gap_us = 0
+
 # How long a `relaxed` commit may sit unsynced - D3's loss window
 # (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
 # sync that enforces it runs on the reactor thread, so the statement in
@@ -636,6 +650,19 @@ scan_kernel = on
 # does and never an answer. The page is still fetched, counted and passed
 # through the tail prune. On by default.
 pass_emptied_leaves = on
+
+# Where a B+ tree leaf with a right sibling divides when a key sorts inside
+# it (docs/spec/heap-and-tuple.md §4.1). median, the default, cuts the leaf's
+# keys in half. run cuts just above the incoming key when that key ends a run
+# of keys - a key below it in the leaf, and a gap above it more than twice
+# the span from the leaf's lowest key to it - so the key stays on top of the
+# old leaf and the run goes on by appends: keys issued in ascending order
+# inside key groups (an order's keys under each district) fill their leaves
+# whole instead of half. A key that ends no run takes the median under either
+# value. No page or log record differs in format, and no answer changes; the
+# setting changes how full leaves are and how large a division's log record
+# is. The rightmost leaf's rule is its own under either value.
+leaf_division_cut = median
 
 # Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
 # with no row out of its chain and out of its parent (BTREE-AB-001 F3,
