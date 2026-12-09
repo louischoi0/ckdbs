@@ -494,8 +494,12 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     The refusal says when a cleaning would free a slot.
 - **`DROP COLUMN`** flags the column. Its name is free for an `ADD` or a
   `RENAME` once the drop commits (at once for an `ADD` in the dropping
-  transaction), and it leaves `SELECT *`, `DESCRIBE`, `sys.columns`
-  and positional `VALUES`, which count the remaining columns. Its bytes stay
+  transaction), and it leaves `SELECT *`, `DESCRIBE` and `sys.columns`.
+  **Once a column is dropped, an `INSERT` must name its columns**
+  (`INSERT INTO t (a, b) VALUES ...`): a positional row is refused
+  `INVALID_ARGUMENT` at its first value's byte, because its length cannot
+  tell a row written for the old columns from one for the current ones and
+  would land every value one column over. Its bytes stay
   in every row until `PURGE DROPPED COLUMNS` cleans them (§3), and its slot
   is free for an `ADD` only after that. The row size never shrinks.
   - Refused for the tuple key, and for a column an index keys or covers,

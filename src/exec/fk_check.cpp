@@ -148,7 +148,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
     }
 
     if (key.has_value()) {
-        if (const stats::CabinSet set = options.cabins->Find(*key); set.valid()) {
+        if (const stats::CabinSet set = options.cabins->Find(*key, check_view.snapshot_lsn); set.valid()) {
             options.cabins->NoteHit(options.cabin_id);
 
             // An observed value's set is a **superset** of the tuple keys that

@@ -325,13 +325,24 @@ relation whose column set has changed (`RowLayout::column_set_changed`), a
 positional row carries every live column, its key `NULL` to have one
 issued; the short form is refused, since after an `ADD` its length is that
 of a row written for the old columns with its key named, and admitting it
-would put every value one column over. **What the count does not catch**
-(`known-gaps.md`): after a `DROP`, a row written for the old columns with
-its key left out has the full form's length and is admitted, its first
-value read as the key; and after a `DROP` and an `ADD` of one column each,
-an old full row has the new full form's length. Positional SQL text carries no
-shape to check, so a positional statement written before a change is the
-writer's to re-read. **A column list closes it** (BW-S6, BW-R13 of
+would put every value one column over. **What the count cannot catch, and
+so is refused whole** (KG-158's cure): after a `DROP`, a row written for
+the old columns with its key left out has the full form's length, and
+after a `DROP` and an `ADD` of one column each an old full row has the new
+full form's length (on a hidden-Keystone heap, an old row of equal width).
+Positional SQL text carries no shape to check, so **on a relation any
+column of which is dropped (`RowLayout::has_dropped`) every positional
+row is refused**, `InvalidArgument` at the first value's byte (an
+`INSERT ... SELECT`'s at the table name's), naming the column-list form -
+asked before anything is evaluated, so an `INSERT ... SELECT` whose
+`SELECT` finds nothing is refused too, and a template at its registration.
+FW-Q5 (a) of `instructions/v3.6.0/workorder-fw-admitted-by-decision.md`,
+CLA's proposal adopted under goal run G1796779690596's auto gate, **not the
+operator's mark**. A
+relation only `ADD` has changed keeps the count rule above. The refusal
+lasts while a dropped column stands in the schema, `PURGE DROPPED
+COLUMNS` included. A KWP load is checked by its described shape instead
+(below). **A column list closes it** (BW-S6, BW-R13 of
 `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): `INSERT
 INTO t (c1, c2, ...) VALUES (...)` names its columns, so no column change
 can shift its values. Names match ignoring case, as every column name does

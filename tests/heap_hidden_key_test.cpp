@@ -139,8 +139,8 @@ TEST_F(HeapHiddenKeyTest, ASecondaryIndexOnAHeapServesItsLookup) {
 }
 
 // BW's ADD and DROP meet BZ-R3 here: a heap's positional row stays the
-// declared columns' width after either, a dropped position reads nothing and
-// an added one is written where it sits (`[quiet-wrong]` if the count were
+// declared columns' width after an ADD, and after a DROP is refused (KG-158);
+// a dropped position reads nothing and an added one is written where it sits (`[quiet-wrong]` if the count were
 // off by one, which two int64s would absorb).
 TEST_F(HeapHiddenKeyTest, AddAndDropColumnKeepThePositionalRowTheDeclaredWidth) {
     ASSERT_EQ(Run("CREATE TABLE g (a int64, b int64) SPARE 1 HEAP").substr(0, 7), "CREATED");
@@ -153,7 +153,9 @@ TEST_F(HeapHiddenKeyTest, AddAndDropColumnKeepThePositionalRowTheDeclaredWidth) 
               (std::vector<std::vector<std::string>>{{"1", "2", "NULL"}, {"3", "4", "5"}}));
 
     ASSERT_EQ(Run("ALTER TABLE g DROP COLUMN a").substr(0, 7), "DROPPED");
-    ASSERT_EQ(Run("INSERT INTO g VALUES (8, 9)").substr(0, 8), "INSERTED");
+    // KG-158: after a drop no positional row is admitted; the list names it.
+    EXPECT_EQ(Run("INSERT INTO g VALUES (8, 9)").rfind("ERR a positional INSERT is refused", 0), 0u);
+    ASSERT_EQ(Run("INSERT INTO g (b, c) VALUES (8, 9)").substr(0, 8), "INSERTED");
     const auto shown = Rows("SELECT * FROM g");
     EXPECT_EQ(shown.columns, (std::vector<std::string>{"b", "c"}));
     EXPECT_EQ(shown.rows,

@@ -914,7 +914,7 @@ private:
         for (const AskedValue& asked : values) {
             auto key = stats::MakeCabinKey(step.cabin->cabin_id, asked.value);
             if (!key.has_value()) co_return co_await RunWalkStep(steps, index, step, access);
-            stats::CabinSet set = cabins_->Find(*key);
+            stats::CabinSet set = cabins_->Find(*key, snapshot_.view.snapshot_lsn);
             if (!set.valid()) {
                 cabins_->NoteMiss(step.cabin->cabin_id);
                 ++stats_.For(step.step_id).cabin_misses;
@@ -1045,7 +1045,7 @@ private:
         }
         if (!key.has_value()) co_return co_await MissWalk(steps, index, step, access);
 
-        if (const stats::CabinSet set = cabins_->Find(*key); set.valid()) {
+        if (const stats::CabinSet set = cabins_->Find(*key, snapshot_.view.snapshot_lsn); set.valid()) {
             cabins_->NoteHit(step.cabin->cabin_id);
             ++stats_.For(step.step_id).cabin_hits;
             const ServedSet one[] = {{&*key, &set}};
@@ -1257,7 +1257,8 @@ private:
                   [](const stats::CabinEntry& a, const stats::CabinEntry& b) {
                       return a.page_id < b.page_id || (a.page_id == b.page_id && a.slot < b.slot);
                   });
-        if (cabins_->Commit(key, std::move(recording.entries))) {
+        if (cabins_->Commit(key, std::move(recording.entries),
+                            stats::BankedLsnOf(snapshot_.view))) {
             ++stats_.For(step.step_id).cabin_recordings;
         }
         co_return Status::OK();

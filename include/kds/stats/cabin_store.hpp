@@ -208,7 +208,26 @@ struct CabinLimits {
 // `vector` because an append must not move the entries a reader is walking
 // (`NoteWrite` appends while a serve runs on another core), and a `deque`
 // never relocates an element it already holds.
-using CabinEntrySet = std::deque<CabinEntry>;
+//
+// **`banked_lsn`: the snapshot the set is complete for** (KG-521, `cabin.md`
+// §6a). A set is a superset of what is visible at that snapshot and every
+// later one - the write hook appends from the announce on - but not of what
+// an older snapshot sees: a row a commit below it deleted, or moved off the
+// value, is in no entry. A reader that holds a view and no transaction id
+// (`BEGIN READ ONLY`, an autocommit `SELECT`) is invisible to the bank's
+// gate, so `Find` serves a set only to a reader at or above this mark.
+//
+// A walk under the all-visible view (`ReadView::Everything`, an instance with
+// no transaction manager, where no commit ever lands) banks at 0: its set is
+// complete for every reader. `BankedLsnOf` is the one spelling of that.
+template <typename View>
+constexpr std::uint64_t BankedLsnOf(const View& view) noexcept {
+    return view.sees_everything ? 0 : view.snapshot_lsn;
+}
+struct CabinEntrySet : std::deque<CabinEntry> {
+    using std::deque<CabinEntry>::deque;
+    std::uint64_t banked_lsn = 0;
+};
 
 class CabinStore;
 
@@ -346,7 +365,13 @@ public:
     // guarantees and why. An invalid handle is the nullptr this used to
     // answer with - `valid()` is the test - and the two answers stay as
     // different as they were.
-    CabinSet Find(const CabinKey& key);
+    //
+    // **Only to a reader the set is complete for** (KG-521): a set banked
+    // above `reader_snapshot_lsn` answers "not observed", and the reader
+    // walks. `kAnySnapshot` is for a caller that answers no query from the
+    // set (the controller's heal, which rewrites hints).
+    static constexpr std::uint64_t kAnySnapshot = ~std::uint64_t{0};
+    CabinSet Find(const CabinKey& key, std::uint64_t reader_snapshot_lsn);
 
     // Counts a probe that was served / that fell through. Split from Find()
     // so a caller may look without being counted (tests, inspection), and so
@@ -463,7 +488,10 @@ public:
     // recorded from one would be missing exactly the rows the walk did not
     // reach. Not checkable from inside this class, which is why it is
     // stated at both ends (see step_vm.cpp's recording branch).
-    bool Commit(const CabinKey& key, std::vector<CabinEntry> entries);
+    //
+    // `banked_lsn` is the snapshot the walk read at; `Find` serves the set
+    // to no reader below it (KG-521).
+    bool Commit(const CabinKey& key, std::vector<CabinEntry> entries, std::uint64_t banked_lsn);
 
     // **The batch heal's write-back** (workplan PHY04's HEAL). Replaces the
     // first `viewed` entries of `key`'s set with `entries` and **keeps
