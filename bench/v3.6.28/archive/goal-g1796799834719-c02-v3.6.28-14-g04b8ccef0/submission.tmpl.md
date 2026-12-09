@@ -207,12 +207,20 @@ Not bypasses, stated plainly:
   `PG KDS PG KDS` (so that a refused fourth cell leaves `PG KDS PG`), 30 s
   of idle before a cell, and 10:50 UTC as the time a cell must be able to
   end by.
-- **The push skips the pre-push hook on the operator's word**
-  (`git push --no-verify origin goal/1796789189035/r2`): the hook runs
-  the suite and BUG-001's cell fails it at `dev`. The hook was not run.
-  The suite run on the pushed build inputs is the one above: 6,192 of
-  6,193 at `04b8ccef0`; every later commit is documents and a results
-  archive.
+- **The session did not push: the runner's gate refused it.** The
+  operator's instruction was `git push --no-verify origin
+  goal/1796789189035/r2` (the pre-push hook runs the suite, and BUG-001's
+  cell fails it at `dev`). The command was run once, at 10:17 UTC, and
+  refused by the runner's policy before git ran ("this push is not
+  allowed"): the policy lets a session push `dev` and `wf-*` branches
+  only (`orchestration/runner/policy.py`, `_PUSH_DST_OK`). It is the
+  runner's own refusal, which no claim lifts, and no other form of the
+  command was tried. The branch and its commits are local in the
+  worktree `goal-1796789189035-r2`; the runner's own final push runs the
+  hook, so it is expected to be refused on BUG-001's cell - **the branch
+  then needs the operator's push with the hook skipped**. The suite run
+  on these build inputs is the one above: 6,192 of 6,193 at `04b8ccef0`;
+  every later commit is documents and a results archive.
 - Nothing was merged into `dev` or `main`, nothing pushed to them, no
   push forced, the archive's checkout left as it is.
 

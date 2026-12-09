@@ -17,3 +17,11 @@ CELL 2 DBC02-KDS-v3.6.28-SD rc=0 END 10:16:30
 CELL 3 DBC02-PGS-17.12-AD START 10:16:30
 [05:16:30] run 20261209-051630: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
 [05:16:31] DBC02-PGS-17.12-AD rep 1: idle 30 s before the measurement
+[05:17:11] DBC02-PGS-17.12-AD rep 1: device probe 13,043 syncs in 2 s, 30051 us a write, 150 us a flush
+[05:17:14] DBC02-PGS-17.12-AD rep 1: run 120 s ramp-up + 600 s
+[05:29:18] DBC02-PGS-17.12-AD rep 1: NOPM 51,245, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[05:29:22] DBC02-PGS-17.12-AD: assembled /home/ukjin/bench-runs/g1796799834719/dpa-runs/20261209-051630/DBC02-PGS-17.12-AD/case.json
+CELL 3 DBC02-PGS-17.12-AD rc=0 END 10:29:22
+CELL 4 DBC02-KDS-v3.6.28-SD START 10:29:22
+[05:29:22] run 20261209-052922: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[05:29:22] DBC02-KDS-v3.6.28-SD rep 1: idle 30 s before the measurement
