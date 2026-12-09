@@ -407,7 +407,7 @@ TEST(CabinContractTest, CorruptedLocationHintsChangeNoReply) {
             value.str_val = sym;
             auto key = stats::MakeCabinKey(cabin_id, value);
             ASSERT_TRUE(key.has_value());
-            const stats::CabinSet entries = db.cabins().Find(*key);
+            const stats::CabinSet entries = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
             if (!entries.valid()) continue;
             for (std::size_t i = 0; i < entries.size(); ++i) {
                 const stats::CabinEntry entry = entries.At(i);
@@ -467,7 +467,7 @@ TEST(CabinContractTest, ABumpedPageEpochMissesHealsAndChangesNoReply) {
             value.str_val = sym;
             auto key = stats::MakeCabinKey(cabin_id, value);
             ASSERT_TRUE(key.has_value());
-            const stats::CabinSet entries = db.cabins().Find(*key);
+            const stats::CabinSet entries = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
             if (!entries.valid()) continue;
             for (std::size_t i = 0; i < entries.size(); ++i) {
                 const stats::CabinEntry entry = entries.At(i);
@@ -503,7 +503,7 @@ TEST(CabinContractTest, DanglingTupleKeysChangeNoReply) {
         value.str_val = sym;
         auto key = stats::MakeCabinKey(cabin_id, value);
         ASSERT_TRUE(key.has_value());
-        const stats::CabinSet entries = db.cabins().Find(*key);
+        const stats::CabinSet entries = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
         if (!entries.valid()) continue;
 
         stats::CabinEntry dangling;
@@ -600,8 +600,8 @@ TEST(CabinContractTest, AnUpdateThatDoesNotTouchTheKeyColumnAppendsNothing) {
     aaa.str_val = "aaa";
     auto key = stats::MakeCabinKey(cabin_id, aaa);
     ASSERT_TRUE(key.has_value());
-    ASSERT_TRUE(db.cabins().Find(*key).valid());
-    const std::size_t before = db.cabins().Find(*key).size();
+    ASSERT_TRUE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid());
+    const std::size_t before = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size();
 
     // Twenty writes to a row carrying the observed value, none of them
     // touching the key column.
@@ -609,7 +609,7 @@ TEST(CabinContractTest, AnUpdateThatDoesNotTouchTheKeyColumnAppendsNothing) {
         ASSERT_EQ(db.Run("UPDATE b SET qty = " + std::to_string(100 + i) + " WHERE id = 1"),
                   "UPDATED 1");
     }
-    EXPECT_EQ(db.cabins().Find(*key).size(), before) << "an unchanged key column appended";
+    EXPECT_EQ(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size(), before) << "an unchanged key column appended";
 
     // And the row is still served, with its new value.
     const std::string served = db.Run("SELECT * FROM b WHERE sym = 'aaa'");
@@ -618,7 +618,7 @@ TEST(CabinContractTest, AnUpdateThatDoesNotTouchTheKeyColumnAppendsNothing) {
     // A write that *does* move the key column still appends - the rule is
     // "unchanged does nothing", not "UPDATE does nothing".
     ASSERT_EQ(db.Run("UPDATE b SET sym = 'aaa' WHERE id = 4"), "UPDATED 1");
-    EXPECT_EQ(db.cabins().Find(*key).size(), before + 1);
+    EXPECT_EQ(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size(), before + 1);
 }
 
 TEST(CabinContractTest, AQuotaStoppedWalkCommitsNoObservation) {
@@ -648,14 +648,14 @@ TEST(CabinContractTest, AQuotaStoppedWalkCommitsNoObservation) {
     aaa.str_val = "aaa";
     auto key = stats::MakeCabinKey(SymCabinId(*access.value()), aaa);
     ASSERT_TRUE(key.has_value());
-    EXPECT_FALSE(db.cabins().Find(*key).valid()) << "a stopped walk was committed";
+    EXPECT_FALSE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid()) << "a stopped walk was committed";
 
     // The completed walk answers with every row and is the one that
     // observes; a served execution afterwards - sliced or not - answers
     // the same bytes the walk did.
     const std::string all = db.Run("SELECT id FROM h WHERE sym = 'aaa'");
     EXPECT_EQ(all, "id\\n1\\n3\\n6");
-    EXPECT_TRUE(db.cabins().Find(*key).valid());
+    EXPECT_TRUE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid());
     EXPECT_EQ(db.Run("SELECT id FROM h WHERE sym = 'aaa'"), all);
     EXPECT_EQ(db.Run("SELECT id FROM h WHERE sym = 'aaa' LIMIT 2"), "id\\n1\\n3");
     EXPECT_EQ(db.Run("SELECT id FROM h WHERE sym = 'aaa' LIMIT 1 OFFSET 2"), "id\\n6");
@@ -922,8 +922,8 @@ TEST(CabinContractTest, ANamedKeyBelowTheMarkIsWitnessedAndADuplicateIsNot) {
     aaa.str_val = "aaa";
     auto key = stats::MakeCabinKey(SymCabinId(*access.value()), aaa);
     ASSERT_TRUE(key.has_value());
-    ASSERT_TRUE(db.cabins().Find(*key).valid());
-    const std::size_t before = db.cabins().Find(*key).size();
+    ASSERT_TRUE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid());
+    const std::size_t before = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size();
 
     // Present: `AlreadyExists`, refused before placement, so not witnessed.
     const std::string present = "INSERT INTO e VALUES (30, 'aaa', 99)";
@@ -932,13 +932,13 @@ TEST(CabinContractTest, ANamedKeyBelowTheMarkIsWitnessedAndADuplicateIsNot) {
     EXPECT_NE(refused_present.find("duplicate tuple key"), std::string::npos)
         << refused_present;
     EXPECT_EQ(db.Run(present), refused_present);
-    EXPECT_EQ(db.cabins().Find(*key).size(), before) << "a refused key reached the entry set";
+    EXPECT_EQ(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size(), before) << "a refused key reached the entry set";
 
     // Absent and below the mark: placed where it sorts, and witnessed.
     const std::string absent = "INSERT INTO e VALUES (25, 'aaa', 25)";
     EXPECT_EQ(base.Run(absent).rfind("INSERTED", 0), 0u);
     EXPECT_EQ(db.Run(absent).rfind("INSERTED", 0), 0u);
-    EXPECT_EQ(db.cabins().Find(*key).size(), before + 1) << "a placed key was not witnessed";
+    EXPECT_EQ(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).size(), before + 1) << "a placed key was not witnessed";
     EXPECT_EQ(db.Run(sql), base.Run(sql)) << "the served reply after a key below the mark";
     const std::string ordered = sql + " ORDER BY id";
     EXPECT_EQ(db.Run(ordered), base.Run(ordered));
@@ -990,7 +990,7 @@ TEST(CabinContractTest, ACorrelatedExistsConvergesToObservedSets) {
         v.str_val = sym;
         auto key = stats::MakeCabinKey(cabin_id, v);
         ASSERT_TRUE(key.has_value());
-        EXPECT_TRUE(db.cabins().Find(*key).valid()) << sym;
+        EXPECT_TRUE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid()) << sym;
     }
 
     // And the served executions answer exactly what the first did.
@@ -1127,7 +1127,7 @@ TEST(CabinContractTest, ANeverRepeatingKeyObservesNothing) {
     v.str_val = "ccc";
     auto key = stats::MakeCabinKey(cabin_id, v);
     ASSERT_TRUE(key.has_value());
-    EXPECT_FALSE(db.cabins().Find(*key).valid()) << "a once-touched key must not record";
+    EXPECT_FALSE(db.cabins().Find(*key, stats::CabinStore::kAnySnapshot).valid()) << "a once-touched key must not record";
 
     // And the literal form is untouched: the operator named this value,
     // and the declaration's n = 1 still records it on the first miss.
@@ -1143,10 +1143,10 @@ TEST(CabinContractTest, ANeverRepeatingKeyObservesNothing) {
     lit.str_val = "ddd";
     auto lit_key = stats::MakeCabinKey(cabin_id, lit);
     ASSERT_TRUE(lit_key.has_value());
-    ASSERT_FALSE(db.cabins().Find(*lit_key).valid());
+    ASSERT_FALSE(db.cabins().Find(*lit_key, stats::CabinStore::kAnySnapshot).valid());
     EXPECT_EQ(db.Run("SELECT * FROM h WHERE sym = 'ddd'"),
               ref.Run("SELECT * FROM h WHERE sym = 'ddd'"));
-    EXPECT_TRUE(db.cabins().Find(*lit_key).valid())
+    EXPECT_TRUE(db.cabins().Find(*lit_key, stats::CabinStore::kAnySnapshot).valid())
         << "the declared literal probe records first-touch";
 }
 
@@ -1268,7 +1268,7 @@ TEST(CabinContractTest, AHeapCoversFailedHintsChangeNoReply) {
     value.int_val = 20727;  // 2026-10-01
     auto key = stats::MakeCabinKey(access.value()->expr_cabins[0].id, value);
     ASSERT_TRUE(key.has_value());
-    const stats::CabinSet entries = db.cabins().Find(*key);
+    const stats::CabinSet entries = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(entries.valid());
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const stats::CabinEntry entry = entries.At(i);

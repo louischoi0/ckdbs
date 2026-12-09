@@ -221,6 +221,7 @@ add_executable(kds_tests
     key_update_test.cpp
     fu_premise_cells_test.cpp
     fu_admitted_answers_test.cpp
+    cabin_older_snapshot_test.cpp
     purge_key_crash_test.cpp
     key_rebind_crash_test.cpp
     varheap_carry_crash_test.cpp

@@ -303,9 +303,13 @@ TEST(InRunReclaimTest, ABindPastAGateDefectIsRefusedByTheRootCheck) {
     // epoch gate is wrong. Core 1 is left out of the epochs - a binder the
     // gate cannot see - so the reclaim frees t, and u takes its pages,
     // under core 1's memo. Core 1's bind must be refused naming the
-    // reclaim rather than read u's rows or a freed page.
+    // reclaim rather than read u's rows or a freed page. `ViewFor` would
+    // resolve the name under a view once the word moved (KG-072), so the
+    // cell keeps the stale-memo fast path: a second defect, in front of the
+    // check this cell drives.
     InRunReclaimRig rig;
     rig.d(1).SetStatementEpochs(nullptr);
+    rig.d(1).SetStaleMemoFastPathForTest(true);
     {
         CurrentCoreGuard as(0);
         Ok(rig.d(0), "CREATE TABLE t (id int64, v varchar)");

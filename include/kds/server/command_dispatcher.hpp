@@ -2742,6 +2742,12 @@ public:
     void SetAfterViewForTest(std::function<void()> hook) {
         after_view_for_test_ = std::move(hook);
     }
+    // **`ViewFor`'s fast path kept over a stale memo** (KG-072's close
+    // removed): a cell reaching a check behind the name cache - BF-R10's
+    // root check, an `ALTER`'s re-resolution under its `X` - binds through
+    // the memo it holds, from before a DDL that closed after its head.
+    // False in production.
+    void SetStaleMemoFastPathForTest(bool on) { stale_memo_fast_path_for_test_ = on; }
     // **Two seams at a write scope's open** (EN-S2), where another core's
     // commit lands in the window between a `READ COMMITTED` statement's view
     // and its claim: after the scope is open, any claim-first claim taken
@@ -3883,6 +3889,7 @@ private:
     std::function<void()> before_drop_column_write_for_test_;
     std::function<void(std::uint64_t)> after_update_row_applied_for_test_;
     std::function<void()> after_view_for_test_;
+    bool stale_memo_fast_path_for_test_ = false;
     std::function<void()> after_write_scope_for_test_;
     std::function<void()> after_begin_for_test_;
     // **What an open transaction's drops owe** (BF-R9): recorded when the

@@ -237,7 +237,7 @@ order, whose own text says what it does with it.
 | KG-069 | Locks | A hot row's client-visible refusal is not a lock's | CR | - | - | *`docs/spec/txn.md`* | `7d21468ac` (a) | no code cited |
 | KG-070 | Locks | The relation `IS` is declared at the bind for every relation a statement names | EW | EW-S3 | state | *`docs/spec/drop-table.md`* | `0733ec9f4` (a) | **retired** by EW-S3: deleted: `docs/spec/txn.md` §5 ("What the bind-time ask therefore gives is one-directional") already states it whole |
 | KG-071 | Locks | A resolution `ResolveNames` discards keeps its `IS` | EZ | EZ-S1 | fix | `docs/spec/ddl-transactional.md` | `01d04fa88` (n) | no code cited; **retired** by EZ-S1: fixed, its contract in `docs/spec/ddl-transactional.md` §4 |
-| KG-072 | Locks | A DDL that opens and closes inside one statement leaves that statement's cache window open | EX | EX-S2 | prove | `docs/spec/ddl-transactional.md` | `b46ac5140` (n) | no code cited |
+| KG-072 | Locks | A DDL that opens and closes inside one statement leaves that statement's cache window open | EX | EX-S2 | prove | `docs/spec/ddl-transactional.md` | `b46ac5140` (n) | no code cited; **retired** on `g1796-kg072` over `2582d73b4`: fixed, `ViewFor` takes the fast path only while `Catalog::MemoIsCurrent()` holds; its contract in `docs/spec/ddl-transactional.md` §4 |
 | KG-073 | Locks | A KWP load chunk refused by a relation `X` rolls back the whole load | EW | EW-S3 | state | `docs/spec/txn.md` | `7f0fa91d3` (a) | **retired** by EW-S3: moved to `docs/spec/bulkinsert.md` BI11 |
 | KG-074 | Page reclamation | Pages no root reaches stay leaked | FC | FC-S1 | measure | *`docs/spec/drop-table.md`* | `8204fbec2` (n) | no code cited |
 | KG-075 | Page reclamation | Every `WAYSTONE OFF`, and every committed `DROP TABLE` that ends an opt-in, leaves that row's Waystone pages allocated; a mount no longer does | FC | FC-S1 | fix | *`docs/spec/waystone-concpets.md`* | `82235ad2c` (n) | no code cited |
@@ -323,7 +323,7 @@ order, whose own text says what it does with it.
 | KG-155 | Transitions (BV) | The sim harness has no Transition op | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | moved (1 of 1) |
 | KG-156 | Transitions (BV) | The sim harness generates one hidden-Keystone relation, with the shapes only, in autocommit | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `866860b85` (a) | moved (2 of 3) |
 | KG-157 | Transitions (BV) | `CREATE`/`DROP TRANSITION` inside an explicit transaction commit at the statement | FI | FI-S4 | fix | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | no code cited |
-| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | no code cited |
+| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | **open, interim behaviour** since goal run G1796779690596: once a column is dropped every positional row is refused (FW-Q5 (a)), adopted by the operator as interim on 2026-12-09 with the entry kept; its contract in `docs/spec/alter.md` AL11 |
 | KG-159 | Column slots and `ADD`/`DROP COLUMN` (BW) | An `UPDATE`'s bare literal is refused by the encoder with no byte | FI | FI-S1 | fix | *`docs/spec/alter.md`* | `e8597253c` (n) | no code cited |
 | KG-160 | Column slots and `ADD`/`DROP COLUMN` (BW) | Rows are never resized after a `DROP COLUMN` | FC | FC-S5 | mark | *`docs/spec/alter.md`* | `0badb7d61` (n) | no code cited |
 | KG-161 | Column slots and `ADD`/`DROP COLUMN` (BW) | `PURGE DROPPED COLUMNS` does not yield its core | FA | FA-S3 | fix | - | - | **retired**: rewritten by FA at `4cb5287d3`, replaced by KG-465 |
@@ -665,7 +665,7 @@ order, whose own text says what it does with it.
 | KG-518 | WAL | Scenario 5's split bytes are median divisions of mid-chain leaves, not append splits | - | - | - | `docs/spec/heap-and-tuple.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-519 | WAL | A leaf split's record images the parent whole | - | - | - | `docs/spec/wal.md` | `7005d128a` | added at BTREE-AA-001's close |
 | KG-520 | Keystone ids | A leaf a `PURGE` emptied stays in the leaf chain, and a range walk pays for it, about 2 µs a leaf | - | - | - | `docs/spec/heap-and-tuple.md` | `52d6f4f6f` | added at TXN-AA-002's close |
-| KG-521 | Multi-core state | A Cabin set banked after a commit can be served to a reader that holds an older snapshot and no transaction id (a `READ ONLY` transaction, an autocommit `SELECT`); read, not executed (`[quiet-wrong]` if it reproduces) | - | - | cell | `docs/spec/cabin.md` | `863b0c2a5` (read) | added at KEY-AA-001-S0, outside that order's scope |
+| KG-521 | Multi-core state | A Cabin set banked after a commit can be served to a reader that holds an older snapshot and no transaction id (a `READ ONLY` transaction, an autocommit `SELECT`); read, not executed (`[quiet-wrong]` if it reproduces) | - | - | cell | `docs/spec/cabin.md` | `863b0c2a5` (read) | added at KEY-AA-001-S0, outside that order's scope; **retired** by goal run G1796779690596: reproduced red (`tests/cabin_older_snapshot_test.cpp`) and fixed - a set is served only to a reader at or above its `banked_lsn`, `docs/spec/cabin.md` §6a |
 | KG-522 | Keystone ids | A tombstone whose retire note is lost waits for a write to its leaf: the btree retire's driver visits only the leaves a `DELETE` noted, and no pass walks a relation whole | - | - | - | `docs/spec/heap-and-tuple.md` | `d58250b73` | added at KEY-AA-001-S3; its row here at S6 |
 | KG-523 | Keystone ids | A key `UPDATE` moves one row of a btree, and nothing else: a heap's, a multi-row one and `ON CONFLICT DO UPDATE` assigning the key are refused `NotImplemented`; a refusal after the old key's delete-mark is not re-run | - | - | - | `docs/spec/heap-and-tuple.md` | `3aec3fa73` | added at KEY-AA-001-S5; its row here at S6 |
 | KG-524 | Keystone ids | With the engine's retire, C02's short types' p99 means read 0.5 to 4.2 % above the opening commit's over six reps an arm, the median rep inside its spread, none separated (p >= 0.120); 1.1 % more device bytes a commit; Payment's in two of the closing commit's reps is not explained | - | - | measurement | `docs/spec/heap-and-tuple.md` | `5cd96b9d0` | added at KEY-AA-001-S6; restated at set 4 |
@@ -697,7 +697,7 @@ in section 4.
 
 | KG | where the tag sits | group | order | stage |
 |---|---|---|---|---|
-| KG-072 | a join over a dropped name answers a row no serial order gives; red, filed, not fixed | a wrong answer a statement reaches today | FT | FT-S1, FT-S2 |
+| KG-072 | a join over a dropped name answers a row no serial order gives; **retired** by goal run G1796779690596: `ViewFor`'s fast path only while the memo is current (`ddl-transactional.md` §4) | a wrong answer a statement reaches today | FT | FT-S1, FT-S2 |
 | KG-051 | another relation's undo record with the same Keystone id passes the walk's comparison | a wrong answer a statement reaches today | FT | FT-S3, FT-S4 |
 | KG-359 | CI-R7's mutant survives 455 index cells | a premise no cell holds | FU | FU-S1 |
 | KG-404 | a leased autocommit view across a heap release is held by no cell | a premise no cell holds | FU | FU-S2 |
@@ -707,7 +707,7 @@ in section 4.
 | KG-378 | a departure raises a `SUM` past its bound, unrefused | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S1 |
 | KG-460 | write skew outside the named units commits at both levels | admitted by decision, the operator's mark owed | FW | FW-S1, FW-S2 |
 | KG-347 | `FOR UPDATE` as `U` admits a foreign key child's `INSERT` under the claim | admitted by decision, the operator's mark owed | FW | FW-S2 |
-| KG-158 | a positional `INSERT` shifted by a column change is admitted | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S3 |
+| KG-158 | a positional `INSERT` shifted by a column change is admitted | **open**: FW-Q5 (a) built by goal run G1796779690596, adopted by the operator as interim (2026-12-09), entry kept | FW (pin: FU-S3) | FW-S3 |
 | KG-056 | the cure, a descent re-reading its root from the anchor | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S1 |
 | KG-465 | the cure, the purge's `IX` a slice under a column-set gate | a cure that is itself `[quiet-wrong]` | FX | FX-S2 |
 | KG-040 | the cure, rung 4: the roll's I/O off the append latch | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S3 |

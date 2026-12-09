@@ -998,7 +998,7 @@ TEST(FkCrossCoreRigTest, AChildMovedOntoASeedBehindTheControllersBuildIsInTheSet
     seven.int_val = 7;
     auto key = stats::MakeCabinKey(cabin.value(), seven);
     ASSERT_TRUE(key.has_value());
-    const stats::CabinSet set = cabins.Find(*key);
+    const stats::CabinSet set = cabins.Find(*key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(set.valid()) << "the build banked nothing";
     EXPECT_EQ(set.size(), 1u) << "the child moved behind the walk is not in the set";
 
@@ -1071,7 +1071,7 @@ TEST(FkCrossCoreRigTest, AChildCommittedDuringTheControllersBuildIsInTheSetItBan
     seven.int_val = 7;
     auto key = stats::MakeCabinKey(cabin.value(), seven);
     ASSERT_TRUE(key.has_value());
-    const stats::CabinSet set = cabins.Find(*key);
+    const stats::CabinSet set = cabins.Find(*key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(set.valid()) << "the build banked nothing";
     EXPECT_EQ(set.size(), 1u) << "the child written behind the walk is not in the set";
 

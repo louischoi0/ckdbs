@@ -566,6 +566,23 @@ session holding a pre-record view stops being visible to this guard, the
 break returns, and **no test fails**. Anyone touching that allocation owes
 this rule a second look.
 
+**A set is served only to a reader at or above the snapshot it was banked
+at** (KG-521's cure). The gate sees transactions that hold ids; a reader
+that holds a view and none - a `BEGIN READ ONLY` transaction (`txn.md` §1),
+an autocommit `SELECT` - is invisible to it, and a set banked after a
+commit the reader cannot see lacks the row that commit deleted or moved
+off the value, which the reader's snapshot still sees. So each set carries
+`banked_lsn`, the `snapshot_lsn` of the view its walk read at (the seeded
+build's check view for the controller's sets), and `CabinStore::Find`
+answers "not observed" to a reader whose `snapshot_lsn` is below it: that
+reader walks. A reader at or above it is served, the hook's appends from
+the announce on covering every commit between the two. The heal keeps its
+set's mark (the same rows, re-hinted); the heal's own read
+(`kAnySnapshot`) answers no query. Pinned by
+`tests/cabin_older_snapshot_test.cpp` (three sessions, a `READ ONLY`
+`REPEATABLE READ` reader, a `DELETE` and an `UPDATE` off the value), red
+before the mark existed.
+
 **What it costs, stated rather than discovered**, which is wider than it
 sounds:
 

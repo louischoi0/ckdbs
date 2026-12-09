@@ -109,7 +109,7 @@ void CabinSet::Heal(std::size_t i, PageId page_id, std::uint16_t slot,
 
 // ---- The store ----------------------------------------------------------
 
-CabinSet CabinStore::Find(const CabinKey& key) {
+CabinSet CabinStore::Find(const CabinKey& key, std::uint64_t reader_snapshot_lsn) {
     const std::size_t index = PartitionOf(key.cabin_id);
     Partition& part = partitions_[index];
     LatchGuard hold(Armed(part.latch));
@@ -123,6 +123,10 @@ CabinSet CabinStore::Find(const CabinKey& key) {
     // this probe, which is what the probe that announced the build is
     // already doing.
     if (part.building.find(key) != part.building.end()) return CabinSet{};
+    // **A set banked above the reader's snapshot is not complete for it**
+    // (KG-521): a row a commit between the two deleted, or moved off the
+    // value, is in no entry and still visible to this reader. It walks.
+    if (reader_snapshot_lsn < it->second->banked_lsn) return CabinSet{};
     // The count is fixed here; `CabinSet`'s declaration says why an entry
     // appended after it is not a row this reader missed.
     return CabinSet{this, index, it->second, it->second->size()};
@@ -266,7 +270,8 @@ void CabinStore::CancelRecording(const CabinKey& key) {
     }
 }
 
-bool CabinStore::Commit(const CabinKey& key, std::vector<CabinEntry> entries) {
+bool CabinStore::Commit(const CabinKey& key, std::vector<CabinEntry> entries,
+                        std::uint64_t banked_lsn) {
     enum class Counted { kNone, kCapRefusal, kRecording };
     Counted counted = Counted::kNone;
     bool accepted = false;
@@ -301,6 +306,7 @@ bool CabinStore::Commit(const CabinKey& key, std::vector<CabinEntry> entries) {
             } else {
                 const std::size_t added = entries.size();
                 it->second->insert(it->second->end(), entries.begin(), entries.end());
+                it->second->banked_lsn = banked_lsn;
                 part.info[key.cabin_id].entries += added;
                 ++part.info[key.cabin_id].recordings;
                 part.sightings.erase(key);
@@ -333,6 +339,7 @@ bool CabinStore::Commit(const CabinKey& key, std::vector<CabinEntry> entries) {
             } else {
                 const std::size_t n = entries.size();
                 auto set = std::make_shared<CabinEntrySet>(entries.begin(), entries.end());
+                set->banked_lsn = banked_lsn;
                 part.observed.emplace(key, std::move(set));
                 AddSetLocked(part, key.cabin_id, n);
                 ++part.info[key.cabin_id].recordings;
@@ -379,6 +386,7 @@ void CabinStore::Rebuild(const CabinKey& key, const CabinSet& viewed,
     // property a reader depends on - and is the same discipline `Commit`'s
     // heal arm follows.
     auto fresh = std::make_shared<CabinEntrySet>(entries.begin(), entries.end());
+    fresh->banked_lsn = held.banked_lsn;  // the same rows, re-hinted
     fresh->insert(fresh->end(), held.begin() + static_cast<std::ptrdiff_t>(viewed.size()),
                   held.end());
     // At the cap the set is left as it is rather than truncated or

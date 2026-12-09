@@ -1491,47 +1491,6 @@ re-read sixteen**; the others are as true as the commit each names.
     builds a map.
   Owner: `docs/spec/join-inner-build.md` §5a.
 
-- **KG-521. A Cabin set banked after a commit can be served to a reader
-  that holds an older snapshot and no transaction id; read, not
-  executed.** Read at `863b0c2a5` (KEY-AA-001-S0,
-  `instructions/v3.6.0/key-aa-001-s0-census.md` §12) and again by that
-  stage's review, which tried to refute it and did not; `[quiet-wrong]`
-  if it reproduces.
-  - **The gate.** A bank is declined on the view's `in_flight_at_mint`,
-    on the view's own id, on `AnyUnresolved()` or on a moved commit
-    ceiling (`src/exec/step_vm.cpp:1126-1130`, `:1185-1192`).
-    `AnyUnresolved` counts cores holding an unresolved transaction id
-    (`include/kds/txn/instance_visibility.hpp:375-377`). `cabin.md` §6a
-    names what that rests on: every transaction, a read-only one
-    included, holds an id, and where that stops "no test fails".
-  - **The readers the gate does not see** hold a reader lease and no id:
-    a `BEGIN ... READ ONLY` transaction (`txn.md` §1), and an autocommit
-    `SELECT` (`include/kds/txn/manager.hpp:951-962`), whether suspended
-    on a slice or a parked page or simply running on another core.
-  - **The serve.** `CabinStore::Find` tests only for a build in progress
-    (`src/stats/cabin_store.cpp:112-129`), and the serve judges each
-    entry it holds and never compares the set with the reader's snapshot
-    (`step_vm.cpp:1047-1052`, `:2323-2462`), so a member the set lacks is
-    never reached. The store's contract is "observed, complete, per
-    snapshot" (`include/kds/stats/cabin_store.hpp:35-48`).
-  - **As read.** Session A opens `BEGIN READ ONLY` at `REPEATABLE READ`.
-    Session B deletes a row holding value `v`, or updates it off `v`,
-    and commits. Session C's `SELECT` on `v` banks the set without the
-    row. Session A's probe of `v` is served the set and misses a row its
-    snapshot is entitled to.
-  - **Not CS's doing alone.** The autocommit snapshot has minted with no
-    id since `0a547b305` (2026-08-19), so that arm predates `READ ONLY`
-    transactions; CS added the long-lived one. `txn.md` §1's sentence on
-    the bank covers a read-only view's own banks, not a bank made beside
-    it, and `tests/read_only_txn_test.cpp` names a Cabin only in its
-    refused writes.
-  - **Not run: no cell exists.** The check is that three-session cell.
-    If it fails, the candidate fix is the gate asking the horizon
-    (`HorizonLsn() >= snapshot_lsn` at the announce), at the cost of more
-    declined banks while any older reader lives.
-
-  Owner: `docs/spec/cabin.md` §6a.
-
 ## Foreign keys
 
 - **KG-049. An `UPDATE` that fails for any reason but a foreign-key violation
@@ -2154,40 +2113,6 @@ re-read sixteen**; the others are as true as the commit each names.
   either; removing it is a re-read loop, an
   isolation-level change no order has taken (the CP order's §8.5).
 
-- **KG-072. A DDL that opens and closes inside one statement leaves that
-  statement's cache window open** `[quiet-wrong]` over two relations. Read 2026-10-16 on
-  `worktree-fix-names-resolved-with-no-view` off `01d04fa8`; **driven by
-  EX-S2** on `wf-ex` over `5817847f0`. The head records the open-DDL count
-  before it revalidates (`ViewFor`), which covers a DDL that closes across
-  the head. A DDL that opens after the head and closes before a later
-  resolution in the same statement leaves both readings zero, and a cache
-  entry is then served. **What a server statement answers** (two cores,
-  the name cached, then dropped and created again after the head): a
-  `SELECT` answers the dropped relation's row as of the drop, read under a
-  view minted after it (`SnapshotFor` runs after the head) - over one
-  relation, the answer of a statement that ran before the drop - and an
-  `INSERT` is refused `TXN_CONFLICT retryable=1 ... the catalog changed
-  between this statement's resolution and its first write`
-  (`ddl-transactional.md` §4; `CatalogNameRigTest`). **A join of the
-  dropped name with a relation written after the drop answers a row no
-  serial order gives** - `10,200`, old `t` beside new `u` - run red and
-  filed
-  (`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
-  The write's check is `BorrowChain`'s, on the path every write's first
-  intention takes; only the `INSERT` was driven. **Not driven**: an
-  `UPDATE` or a `DELETE`, a `SELECT ... FOR UPDATE`, a statement inside an explicit
-  transaction whose earlier statements bound the new relation, a view or a
-  plan resolved in the window, and the rolled-back form with the head's
-  reading in place (it answered `ERR no sys.tables row for this oid` with
-  the reading removed: a refusal with a wrong reason). The full close is
-  `ViewFor` taking the fast path only while `Catalog::MemoIsCurrent()`
-  holds; it went red on
-  `InRunReclaimTest.ABindPastAGateDefectIsRefusedByTheRootCheck`, which
-  binds through a stale memo to reach BF-R10's root check, so taking it
-  needs that cell to reach the check another way. EM's namespace map (C4)
-  is read and filled only while `Catalog::MemoIsCurrent()` holds, so it
-  adds no qualified name to this window (`CatalogNamespaceCacheTest`,
-  EM-Q12). Owner: `docs/spec/ddl-transactional.md` §4.
 - **KG-532. Six settings default on by the operator's word, and the tree
   that carries the new defaults was never built or run.** Written on
   `defaults-on` from `801dae785` (`v3.6.17-29-g801dae785`), by reading
@@ -3743,6 +3668,19 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   the cures left are a refusal of every positional row on a relation a
   `DROP` has changed, or a described shape for prepared positional text,
   each a change to the SQL surface.
+  **Interim behaviour since goal run G1796779690596** (`212e2194a`, branch
+  `goal/1796779684267/r1`): the first of those cures, FW-Q5 (a) - on a
+  relation any column of which is dropped (`RowLayout::has_dropped`) every
+  positional row is refused `InvalidArgument` at its first value's byte,
+  naming the column-list form, asked before anything is evaluated. The
+  operator adopted it **as interim and kept this entry** (2026-12-09, "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps")).
+  What keeps it open: the refusal lasts for the table, not for the change -
+  a `PURGE DROPPED COLUMNS` does not lift it; only an `ADD` that reuses every
+  dropped slot after the purge, or the table dropped and created again, does
+  (`alter.md` AL11, CD-S4; no cell holds the lifting) - so a client's
+  positional SQL written after the `DROP` is refused too. FU-S3's
+  `Kg158Pins*` cells now assert the refusal. The narrower cure, FW-Q5 (b)
+  (a described shape for prepared positional text), is not built.
 - **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer

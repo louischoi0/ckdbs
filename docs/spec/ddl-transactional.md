@@ -114,11 +114,12 @@ no transaction, resolves under a committed-now view, so its own row never
 names a relation that has not committed - the creating session's own
 included. **A statement head reads the count before it revalidates the
 cache**, and `ViewFor` takes the unfiltered path only if neither that
-reading nor its own sees a DDL open: a closing DDL moves the schema word
-before it uncounts, so a head that read the count as zero read the word
-after every move a closed DDL made. A DDL that opens and closes wholly
-inside one statement, after its head, is not covered (`known-gaps.md`).
-With none in flight every catalog row is
+reading nor its own sees a DDL open **and the memo is still the
+instance's** (`Catalog::MemoIsCurrent`, one acquire load of the schema
+word): a closing DDL moves the schema word before it uncounts, so a head
+that read the count as zero read the word after every move a closed DDL
+made, and a DDL that opens and closes wholly after the head has moved the
+word the memo was built at. With none in flight every catalog row is
 either a bootstrap row or a committed one, so an unfiltered, cached read
 is correct for every reader. While one is open, a statement resolves
 names under a view — its own transaction's, or a fresh committed-now view
@@ -131,26 +132,23 @@ disagree.
 `Catalog::catalog_version()` is not a sound freshness guard (`catalog.md`
 CT1 says why), and nothing here leans on it.
 
-**A DDL that opens and closes after a statement's head** (EX-S2). The
-head's reading covers a DDL open across it; a DDL that opens after the head
-and has closed before the statement resolves a name leaves both readings
-zero, and the fast path serves the cache as the head left it. Driven on two
-cores with a name cached, dropped and created again inside that span
-(`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsBeforeTheDrop`,
+**A DDL that opens and closes after a statement's head** (EX-S2, KG-072).
+Both of `ViewFor`'s count readings are zero, but the word has moved, so
+the name resolves under a view minted then and binds the relation that has
+the name. Driven on two cores with a name cached, dropped and created
+again inside that span (`CatalogNameRigTest.AReadWhoseNameWasDroppedAndCreatedAgainAfterItsHeadAnswersAsAfterTheDrop`,
+`...AJoinOverADroppedNameAndARelationWrittenAfterTheDropAnswersNoMixedRow`,
 `...AWriteWhoseNameWasDroppedAndCreatedAgainAfterItsHeadIsRefusedAndWritesNothing`):
-**a read binds the relation as it stood at its head and reads it under a
-view minted after the drop** - the dropped relation's rows as of the drop,
-through the statement's own memo and pages the reclaim leaves alone while
-a statement that could have bound them runs (`drop-table.md`) - and **a
+**a read answers as a statement that ran after the drop**, over one
+relation and over a join with a relation written after the drop; **a
 write is refused** `TxnConflict`, retryable, at its first intention, which
-asks whether the memo is still the instance's (`BorrowChain`). Over one
-relation the read's answer is that of a statement that ran before the drop
-(§5a). **Over two it is not**: the dropped name joined with a relation
-written after the drop answers the old rows of one beside the new rows of
-the other, which no serial order gives - an open defect
-(`docs/inflight/bugs/a-join-over-a-name-dropped-after-its-head-reads-two-catalogs.md`).
-`ViewFor` does not ask `Catalog::MemoIsCurrent`, and a read's borrow does
-not ask what a write's first intention asks.
+asks whether the memo is still the instance's (`BorrowChain`). The same
+term sends any other move of the word between a head and a resolution (a
+root a level grows over, `word_moves_root`) to the filtered path for that
+statement: a catalog page scan, never a refusal. Not driven: an `UPDATE`
+or `DELETE`, `SELECT ... FOR UPDATE`, a statement inside an explicit
+transaction, and a view or plan resolved in the window - each resolves
+through `ResolveNames`, which the term sits under.
 
 ## 5. What is in scope
 
