@@ -1576,14 +1576,19 @@ re-read sixteen**; the others are as true as the commit each names.
     walked loses its rounds and is refused `TxnConflict` where it answered
     before. Not measured. Narrower: the one row re-read by its key under a
     new pair of loads, not the collection.
-  - **The same span exists on the read path** `[quiet-wrong]`, not cured
-    here: a step VM reader copies a row an undecided writer wrote, releases
-    its leaf and then walks (`src/exec/step_vm.cpp`). A registered snapshot
-    holds the floor below a commit it cannot see, not below a writer that
-    rolled back. The third shape was run on one thread and a `SELECT`
-    answered a version never committed; the second is by reading
-    (`bugs/reader-walk-after-a-rollback-answers-a-version-never-committed.md`,
-    with its disabled cell). The named key's undecided-insert test
+  - **The read path's walk is covered by its leaf, by reading, not run on
+    two cores**: a step VM reader walks with its span released and its
+    caller's hold on the page standing (`src/exec/step_vm.cpp`,
+    `AcceptTupleAt`'s phase 2; every caller hands in a held `Location::leaf`,
+    `VerifiedTuple::ref` or walk leaf), which is the frame's shared latch
+    where latches are armed (`cores > 1`). The row's writer cannot roll the
+    row back under it, so it stays unresolved and below no floor. A
+    registered snapshot alone would not cover it: it holds the floor below
+    a commit it cannot see, not below a rollback. The unlatched in-memory
+    store lets a seam roll back under a held leaf, and there the third
+    shape answers a `SELECT` a version never committed (run at `3cdfe880f`,
+    `8,0` for a committed `7,0`); that is the rig's, not a defect shown.
+    The named key's undecided-insert test
     (`UndecidedInsert`) reads after its leaf's release too; a misread there
     ends in `AlreadyExists` or in the placement's own descent, which judges
     the key again under its leaf. The index backfill's walk is KG-086.

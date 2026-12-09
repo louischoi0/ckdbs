@@ -3163,6 +3163,18 @@ private:
         }
 
         // ---- MVCC, phase 2: the walk, with no span live -----------------
+        //
+        // **The span is released; the caller's hold on the page is not.**
+        // Every caller hands in a page it holds for the whole call
+        // (`Location::leaf`, `VerifiedTuple::ref`, a walk's leaf), which on
+        // the pool at two cores and above is the frame's shared latch. So
+        // the row's writer cannot roll this row back while the walk runs:
+        // it stays unresolved, the floor stays at or below its id, and no
+        // record of it is recycled or read as visible. That, and not the
+        // registered snapshot - which holds the floor below a commit it
+        // cannot see, not below a rollback - is what lets this walk trust
+        // the `undo_ptr` copied above. A walk made after its leaf's release
+        // has no such cover and brackets itself (`fk_check.cpp`, KG-051).
         if (needs_walk) {
             if (snapshot_.undo == nullptr) {
                 // A view that needs the chain with no log to walk. Reported

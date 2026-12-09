@@ -672,7 +672,11 @@ another row is `Corruption`, never a version. The index backfill's
 `UndoLog::Walk` makes the same comparison in its visitor (`index.md`
 §10.1); a named key's undecided-insert test follows links without it, over
 records of writers still in flight, which no purge recycles. A view
-registered with the horizon cannot meet such a record. The view found that
+registered with the horizon cannot meet such a record of a writer that
+committed; one of a writer that rolled back it cannot meet because its
+walk runs under the hold on the row's leaf (`AcceptTupleAt`, the write
+walk), which that rollback needs - the registration holds the floor below
+a commit the view cannot see, not below a rollback. The view found that
 can is the foreign key reverse check's (`foreign-keys.md` §4), which
 registers nothing and reads a moved row's head after its leaf visit - the
 other views minted by `MintCheckView` were not traced into a walk made
