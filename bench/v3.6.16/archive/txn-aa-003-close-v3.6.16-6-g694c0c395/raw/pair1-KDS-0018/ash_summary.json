@@ -1,0 +1,18 @@
+{
+ "mark": "/home/ukjin/bench-runs/dpa/runs/20261205-084418-smoke/DBC-C02-ICR-KDS-0018/rep1/marks/measure_end",
+ "read_after_mark_s": 0.02,
+ "rc": 0,
+ "stderr": "",
+ "rows_total": 9482,
+ "window_rule": "samples with sample_ts_us >= max - 240 s",
+ "samples": 4873,
+ "by_state_event_class_kind": {
+  "WAITING|commit.wal_flush|Commit|session": 2612,
+  "WAITING|app.lock_wait|Application|session": 1435,
+  "RUNNABLE|cpu.on_cpu|CPU|session": 441,
+  "RUNNABLE|cpu.on_cpu|CPU|background": 358,
+  "WAITING|sysio.wal_write|System I/O|background": 20,
+  "WAITING|sysio.checkpoint|System I/O|background": 6,
+  "WAITING|sysio.wal_roll|System I/O|background": 1
+ }
+}

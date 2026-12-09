@@ -1,0 +1,276 @@
+{
+ "label": "C0",
+ "rep": "/home/ukjin/bench-runs/dpa/runs/20261205-091500-smoke/DBC-C02-ICR-KDS-0019/rep1",
+ "window_s": 240.0,
+ "nopm": 77806.75,
+ "tpm": 172658.0,
+ "failed": 0,
+ "aborts": {
+  "deadlock": 0,
+  "lock_timeout": 0,
+  "other": 0,
+  "serialization": 19
+ },
+ "intended_rollback": 3170,
+ "tx": {
+  "delivery": {
+   "commits": 26252,
+   "p50_ms": 2181.933,
+   "p90_ms": 8092.183,
+   "p95_ms": 8652.269,
+   "p99_ms": 10404.769,
+   "p999_ms": 11062.946,
+   "max_ms": 11093.598,
+   "mean_ms": 3030.502467126314,
+   "rt90_limit_ms": 80000.0,
+   "rt90_ok": true
+  },
+  "new_order": {
+   "commits": 311227,
+   "p50_ms": 2.917,
+   "p90_ms": 11.842,
+   "p95_ms": 14.117,
+   "p99_ms": 31.973,
+   "p999_ms": 360.366,
+   "max_ms": 7091.166,
+   "mean_ms": 5.545787283879612,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "order_status": {
+   "commits": 27623,
+   "p50_ms": 0.681,
+   "p90_ms": 3.664,
+   "p95_ms": 11.109,
+   "p99_ms": 22.82,
+   "p999_ms": 103.762,
+   "max_ms": 563.003,
+   "mean_ms": 2.3387241429243746,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "payment": {
+   "commits": 298053,
+   "p50_ms": 3.551,
+   "p90_ms": 13.665,
+   "p95_ms": 16.884,
+   "p99_ms": 33.195,
+   "p999_ms": 367.573,
+   "max_ms": 674.886,
+   "mean_ms": 6.646482441042365,
+   "rt90_limit_ms": 5000.0,
+   "rt90_ok": true
+  },
+  "stock_level": {
+   "commits": 27477,
+   "p50_ms": 1.581,
+   "p90_ms": 3.092,
+   "p95_ms": 4.981,
+   "p99_ms": 17.254,
+   "p999_ms": 76.73,
+   "max_ms": 471.452,
+   "mean_ms": 2.4581550387596898,
+   "rt90_limit_ms": 20000.0,
+   "rt90_ok": true
+  }
+ },
+ "delivery": {
+  "deliveries_run": 26252,
+  "deliveries_queued": 27597,
+  "delivery_lost_race": 57759,
+  "delivery_race_exhausted": 2901,
+  "districts_skipped": 2901,
+  "run_over_queued": 0.9513
+ },
+ "series_by_60s": [
+  {
+   "sec": "0-60",
+   "tps": 2799,
+   "delivery_run": 6624,
+   "queue_max": 373,
+   "oldest_calls": 79293,
+   "oldest_us_per_call": 429.9
+  },
+  {
+   "sec": "60-120",
+   "tps": 2910,
+   "delivery_run": 6953,
+   "queue_max": 449,
+   "oldest_calls": 84255,
+   "oldest_us_per_call": 487.4
+  },
+  {
+   "sec": "120-180",
+   "tps": 2991,
+   "delivery_run": 6485,
+   "queue_max": 656,
+   "oldest_calls": 78615,
+   "oldest_us_per_call": 570.2
+  },
+  {
+   "sec": "180-240",
+   "tps": 2810,
+   "delivery_run": 6190,
+   "queue_max": 1418,
+   "oldest_calls": 75260,
+   "oldest_us_per_call": 626.8
+  }
+ ],
+ "checks": [
+  [
+   "1 W_YTD = sum(D_YTD)",
+   true,
+   "0 of 1 warehouses off"
+  ],
+  [
+   "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+   true,
+   "0 of 10 districts off"
+  ],
+  [
+   "4 sum(O_OL_CNT) = ORDER-LINE rows",
+   true,
+   "0 of 10 districts off"
+  ]
+ ],
+ "meta_retire": {
+  "pages_allocated": [
+   "166004",
+   "290378"
+  ],
+  "pages_freed": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_freed": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_oldest_pending_ms": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_pending": [
+   "0",
+   "0"
+  ],
+  "retire_leaves_unlinked": [
+   "0",
+   "0"
+  ],
+  "retire_notes": [
+   "289382",
+   "549036"
+  ],
+  "retire_notes_dropped": [
+   "0",
+   "0"
+  ],
+  "retire_notes_pending": [
+   "10",
+   "21"
+  ]
+ },
+ "oc_new_order": {
+  "start": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 289417,
+   "purged": 289377,
+   "lock_waits": 50684,
+   "lock_wait_us": 241097461,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 1985,
+   "leaf_divisions": 9
+  },
+  "end": {
+   "oid": 4052,
+   "name": "oc_new_order",
+   "deletes": 549036,
+   "purged": 549036,
+   "lock_waits": 107847,
+   "lock_wait_us": 645150082,
+   "lock_deadlocks": 0,
+   "est_delete_marked": null,
+   "leaves": 3838,
+   "leaf_divisions": 9
+  }
+ },
+ "relation_leaves_end": {
+  "oc_warehouse": 1,
+  "oc_district": 1,
+  "oc_customer": 3000,
+  "oc_history": 11657,
+  "oc_new_order": 3838,
+  "oc_orders": 13290,
+  "oc_order_line": 191623,
+  "oc_item": 1516,
+  "oc_stock": 4762
+ },
+ "server_cpu": {
+  "core_s": 610.6,
+  "cores": 2.54,
+  "us_per_tx": 884.1,
+  "runq_s": 6.2
+ },
+ "device": {
+  "write_GB": 25.05,
+  "util_pct": 83.7
+ },
+ "txs_total": 690632,
+ "meta_window": {
+  "contention_horizon_reclaims": 323440.0,
+  "contention_horizon_reclaims_pinned": 143095.0,
+  "contention_horizon_reclaims_skipped": 0.0,
+  "contention_visibility_window_lookups": 30262756.0,
+  "contention_window_wait_us": 82164143.0,
+  "contention_window_waits": 984266.0,
+  "load_c0_visibility_window_lookups": 4332591.0,
+  "load_c0_waited_window_us": 10204691.0,
+  "load_c1_visibility_window_lookups": 3958496.0,
+  "load_c1_waited_window_us": 10280521.0,
+  "load_c2_visibility_window_lookups": 3987786.0,
+  "load_c2_waited_window_us": 10328706.0,
+  "load_c3_visibility_window_lookups": 3515310.0,
+  "load_c3_waited_window_us": 10431805.0,
+  "load_c4_visibility_window_lookups": 3435998.0,
+  "load_c4_waited_window_us": 9300822.0,
+  "load_c5_visibility_window_lookups": 3588427.0,
+  "load_c5_waited_window_us": 10653880.0,
+  "load_c6_visibility_window_lookups": 3646316.0,
+  "load_c6_waited_window_us": 10627113.0,
+  "load_c7_visibility_window_lookups": 3797833.0,
+  "load_c7_waited_window_us": 10336608.0,
+  "read_horizon_age_us": -2705.0,
+  "read_horizon_core": 2.0,
+  "read_horizon_lsn": 7552177096.0,
+  "txn_window_burned_ids": 170017.0,
+  "txn_window_burns": 61.0,
+  "txn_window_remaining": -190.0,
+  "txn_windows": 61.0,
+  "undo_pages_recycled": 38927.0
+ },
+ "H1_skipped_share": 0.0,
+ "H1a_pinned_share": 0.4424,
+ "contention_window_waits_per_tx": 1.4252,
+ "contention_window_wait_us_per_tx": 118.9695,
+ "ash": {
+  "samples": 4831,
+  "rows_total": 9356,
+  "read_after_mark_s": 0.01,
+  "by": {
+   "WAITING|commit.wal_flush|Commit|session": 2622,
+   "WAITING|app.lock_wait|Application|session": 1345,
+   "RUNNABLE|cpu.on_cpu|CPU|session": 473,
+   "RUNNABLE|cpu.on_cpu|CPU|background": 361,
+   "WAITING|sysio.wal_write|System I/O|background": 20,
+   "WAITING|sysio.checkpoint|System I/O|background": 10
+  }
+ }
+}

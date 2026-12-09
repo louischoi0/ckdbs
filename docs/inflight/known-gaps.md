@@ -1930,6 +1930,21 @@ re-read sixteen**; the others are as true as the commit each names.
 
 ## Transactions
 
+- **KG-526. TXN-AA-003's closing commit reads 4 to 5 % more server CPU a
+  transaction than its opening commit on C02, cause unread** (measured at
+  the close on `wf-txn-aa-003`, `v3.6.16-6-g694c0c395`; closing commit
+  `0dc3059d0` at `reclaim_skip_ids = 0` against `88c62d407`, release,
+  `DEV-GATED`, two pairs of one 240 s rep an arm:
+  `bench/v3.6.16/results-txn-aa-003-close-v3.6.16-6-g694c0c395.md`).
+  Server CPU a transaction +4.9 % and +4.1 %, NOPM -6.4 % and -4.7 %, the
+  window's waits equal. The S1 diff adds no per-transaction work (the
+  G = 0 path is one relaxed load and up to two relaxed tally increments a
+  horizon pass, about 1,350 a second instance-wide), so the source gives
+  no mechanism; release code layout is a candidate, unverified. Method:
+  a binary of `88c62d407` with the three S1 tallies alone, and `perf stat`
+  instructions and IPC a transaction per arm. The TXN-AA-003 close stopped
+  on it; nothing of S1 was withdrawn from `dev`.
+
 - **KG-525. An old snapshot can keep the idle burn running while the
   commits are stopped** (read from the source at `88c62d407`, on
   `wf-txn-aa-003`, TXN-AA-003-S0's review; unrun, confidence medium).
