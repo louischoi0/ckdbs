@@ -250,7 +250,29 @@ public:
     // caller is a catalog write of this class's own.
     void NoteDeclarationsChanged(std::string_view what) { BumpVersion(what); }
 
-    // **The instance's four words** (`catalog.md` CT6; `instance_words.hpp`
+    // **A writer of a `sys.templates` row has returned** (TMPL-AB-001-S1,
+    // FQ-R4): the template generation moves, so no definition read before
+    // the write is served again on any core, and the schema word moves as
+    // it does for every declaration's write. Called whatever the writer
+    // answered and before the DDL is answered or waits for its log
+    // (`CommandDispatcher::TemplateRowWritten`).
+    void NoteTemplateRowWritten(std::string_view what) {
+        BumpVersion(what);
+        if (words_ != nullptr) {
+            words_->template_generation.fetch_add(1, std::memory_order_acq_rel);
+        }
+    }
+    // The template generation as it stands; 0 for a catalog with no
+    // instance words, whose template DDL empties its dispatcher's table
+    // instead (`TemplateTable::Clear`). **Read before the row** a definition
+    // is made from (`instance_words.hpp`).
+    std::uint64_t template_generation_now() const noexcept {
+        return words_ == nullptr
+                   ? 0
+                   : words_->template_generation.load(std::memory_order_acquire);
+    }
+
+    // **The instance's words** (`catalog.md` CT6; `instance_words.hpp`
     // carries each word's atomic protocol): one struct, owned by `Expeditor`
     // and handed to every core's catalog by this one setter since CF-S1c.
     // Null is a catalog with no instance around it (a fixture, bootstrap,
@@ -281,6 +303,8 @@ public:
     //     gate has to be the instance's is at `PurgeSettledDeleteMarks`
     //     below, where it is read.
     //   - **The opted count** (CF-S1c), at `opted_patterns` below.
+    //   - **The template generation** (TMPL-AB-001-S1), at
+    //     `NoteTemplateRowWritten` above.
     void SetInstanceWords(InstanceWords* words) noexcept { words_ = words; }
 
     // **Asked at a task boundary and nowhere inside one**: a drop frees
@@ -1745,7 +1769,7 @@ private:
     void BumpWord(Tally cause);
     std::uint64_t cache_built_at_ = 0;
 
-    // The instance's four words (`SetInstanceWords`, CT6), or null for a
+    // The instance's words (`SetInstanceWords`, CT6), or null for a
     // bare catalog, which then runs on the local copies above.
     InstanceWords* words_ = nullptr;
 };

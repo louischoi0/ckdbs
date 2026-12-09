@@ -25,24 +25,38 @@
 // result; a mount starts with it empty and fills nothing eagerly.
 //
 // **A stale definition is never served** (FQ-R4, `[quiet-wrong]`). An entry
-// carries the instance's schema word as it stood **before** its row was
-// read, and is served only to a call that reads the same word. `CREATE
-// TEMPLATE` and `DROP TEMPLATE` move the word after their row's write
-// (`Catalog::NoteDeclarationsChanged`), so:
+// carries the instance's **template generation** as it stood **before** its
+// row was read, and is served only to a call that reads the same generation
+// (TMPL-AB-001-S1; `catalog/instance_words.hpp`). `CREATE TEMPLATE`, `DROP
+// TEMPLATE` and `ALTER TEMPLATE ... REPLAN` move it once their row's writer
+// has returned, whatever it answered and before their own answer or wait for
+// the log (`CommandDispatcher::TemplateRowWritten`), so:
 //
-//   - an entry read before a drop's delete is stamped with a word the drop
-//     then moves, and is not served again;
-//   - a call that read the word before the move and was served is a call
-//     that ran before the drop was answered;
-//   - a fill that raced a create is stamped with the older word and is read
-//     again once the create has published.
+//   - an entry read before a drop's delete is stamped with a generation the
+//     drop then moves, and is not served again;
+//   - a call that read the generation before the move and was served is a
+//     call that ran before the drop was answered;
+//   - a fill that raced a create is stamped with the older generation and is
+//     read again once the create has published.
 //
-// Any DDL moves the word, so any DDL empties the table one entry at a time:
-// coarser than a template's own row version, and never wrong.
+// **Nothing but a `sys.templates` row's write moves the generation**: a
+// definition is made from its row alone - source, stored plans, namespace -
+// so a DDL on a relation, a tree's root growth or a catalog-writing
+// transaction's ending, each of which moves the schema word, leaves every
+// definition and its parses kept. The three template DDLs are the row's only
+// writers: each refuses inside a transaction and runs under the plan DDL
+// claim, and the row is placed and retired outside any transaction. The one
+// catalog fact a definition's making reads - that no bound relation is gone
+// (`CommandDispatcher::TemplateBodyOf`) - cannot change while the row
+// stands: every DDL that would drop or rename a bound relation is refused
+// while a template names it. **A DDL that removes a bound relation without
+// that refusal must move the generation too.** Any template's DDL empties
+// the table one entry at a time: coarser than a template's own row revision,
+// and never wrong.
 //
-// **What is not kept**: a statement's parse, its borrows, its compiled form.
-// A call still binds its arguments into each statement's text and runs it as
-// the statement it is.
+// **What is not kept**: a statement's borrows and its compiled form. A call
+// still binds its arguments into each statement and runs it as the statement
+// it is.
 //
 // **Latch protocol** (`docs/rules/rules.md` §3): a partition's latch guards
 // its map and is held for one lookup, install or erase, across no I/O;
@@ -61,7 +75,7 @@ struct KeptTemplate {
     // runs its bound text, as every statement did before. **It holds no
     // catalog state**: names are resolved at every compile, so no DDL on a
     // relation makes it stale (`kept_parse.hpp`), and the definition's own
-    // word guards the text it is a parse of.
+    // generation guards the text it is a parse of.
     //
     // Shared by every core, so immutable: **the parse's `kept_chain` slot is
     // never touched for a template's statement** - it is one session's by
@@ -84,8 +98,8 @@ struct KeptTemplate {
     // name where one does. A function of the definition's text alone, so it
     // holds no catalog state.
     std::vector<SetType> parameter_types;
-    // The instance's schema word, read before the row was.
-    std::uint64_t schema_word = 0;
+    // The instance's template generation, read before the row was.
+    std::uint64_t generation = 0;
 
     std::size_t kept_parses() const noexcept {
         std::size_t n = 0;
@@ -132,14 +146,14 @@ public:
     static constexpr std::size_t kMaxKeptPerPartition = 64;
 
     // The definition named `name` (case-insensitively) kept under
-    // `schema_word`, or null. An entry kept under another word is dropped.
-    std::shared_ptr<const KeptTemplate> Find(std::string_view name, std::uint64_t schema_word) {
+    // `generation`, or null. An entry kept under another is dropped.
+    std::shared_ptr<const KeptTemplate> Find(std::string_view name, std::uint64_t generation) {
         const std::string key = Folded(name);
         Partition& partition = PartitionOf(key);
         const LatchGuard hold(&partition.latch);
         const auto it = partition.by_name.find(key);
         if (it == partition.by_name.end()) return nullptr;
-        if (it->second->schema_word != schema_word) {
+        if (it->second->generation != generation) {
             partition.by_name.erase(it);
             return nullptr;
         }
@@ -147,24 +161,24 @@ public:
         return it->second;
     }
 
-    // What `Find` would serve for `name` under `schema_word`, or null: the
+    // What `Find` would serve for `name` under `generation`, or null: the
     // view's question, which counts no hit and drops nothing.
-    std::shared_ptr<const KeptTemplate> Held(std::string_view name, std::uint64_t schema_word) {
+    std::shared_ptr<const KeptTemplate> Held(std::string_view name, std::uint64_t generation) {
         const std::string key = Folded(name);
         Partition& partition = PartitionOf(key);
         const LatchGuard hold(&partition.latch);
         const auto it = partition.by_name.find(key);
-        if (it == partition.by_name.end() || it->second->schema_word != schema_word) return nullptr;
+        if (it == partition.by_name.end() || it->second->generation != generation) return nullptr;
         return it->second;
     }
-    bool Holds(std::string_view name, std::uint64_t schema_word) {
-        return Held(name, schema_word) != nullptr;
+    bool Holds(std::string_view name, std::uint64_t generation) {
+        return Held(name, generation) != nullptr;
     }
 
     // Keeps `kept`, over any entry of its name. A full partition first
-    // drops what it holds under another word - entries no call can be served
-    // again, which would otherwise hold their places until their own names
-    // were asked for - and `kept` is not kept where it is still full.
+    // drops what it holds under another generation - entries no call can be
+    // served again, which would otherwise hold their places until their own
+    // names were asked for - and `kept` is not kept where it is still full.
     void Keep(std::shared_ptr<const KeptTemplate> kept) {
         const std::string key = Folded(kept->name);
         Partition& partition = PartitionOf(key);
@@ -172,7 +186,7 @@ public:
         if (partition.by_name.size() >= kMaxKeptPerPartition &&
             partition.by_name.find(key) == partition.by_name.end()) {
             std::erase_if(partition.by_name, [&](const auto& entry) {
-                return entry.second->schema_word != kept->schema_word;
+                return entry.second->generation != kept->generation;
             });
             if (partition.by_name.size() >= kMaxKeptPerPartition) return;
         }
@@ -181,7 +195,7 @@ public:
     }
 
     // Drops every definition: the template DDL's own, for a catalog with no
-    // instance word to move (a fixture). It reaches this table only: two
+    // instance generation to move (a fixture). It reaches this table only: two
     // dispatchers over one word-less catalog, each with a table of its own,
     // are not told of each other's template DDL - a configuration no
     // instance has, since an instance's cores share its words and this

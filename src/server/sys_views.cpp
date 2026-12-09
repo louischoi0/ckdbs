@@ -1223,16 +1223,17 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     // and the clause, `; ` between two; empty where every statement's arm is
     // chosen at the call.
     // `kept` (FQ-S2): 1 while the instance's table holds the definition
-    // under the schema word as it stands, so the next call reads no row.
+    // under the template generation as it stands, so the next call reads no
+    // row; a DDL on anything but a template leaves it 1 (TMPL-AB-001-S1).
     // `kept_parses` (FQ-S3): of its statements, how many that definition
     // holds a parse for - the rest parse their text at each call - and NULL
     // while no definition is kept.
-    const std::uint64_t word = catalog_.schema_word_now();
+    const std::uint64_t generation = catalog_.template_generation_now();
     auto rows = exec::ListTemplates(catalog_, page_store_);
     if (!rows.ok()) return rows.status();
     for (const exec::TemplateRow& row : rows.value()) {
         auto def = exec::ParseTemplate(row.source);
-        const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, word);
+        const std::shared_ptr<const exec::KeptTemplate> held = templates_->Held(row.name, generation);
         std::string problem = !row.head_problem.empty() ? row.head_problem
                               : !def.ok()               ? def.status().message()
                                                         : std::string();

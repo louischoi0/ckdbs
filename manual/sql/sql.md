@@ -1008,7 +1008,10 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   first and parses no statement whose parse is kept, and compiles each of
   its statements under its plan.
   `sys.templates`' `kept` column says whether the definition is held and
-  `kept_parses` how many of its statements' parses are. A
+  `kept_parses` how many of its statements' parses are. A template DDL -
+  `CREATE TEMPLATE`, `DROP TEMPLATE`, `ALTER TEMPLATE ... REPLAN`, of any
+  template - makes the server read every definition again at its next
+  call; a DDL on a table, an index or a view does not. A
   `TxnConflict` is retried by calling again; the server retries no call.
 
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)

@@ -1036,7 +1036,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // along, but re-setting it keeps that fact local instead of depending
     // on a copy elsewhere staying a copy.
     expeditor->database_->catalog.SetLogger(&*expeditor->logger_);
-    // The instance's four words (CT6; AT-S2, AT-S5b, CF-S1c).
+    // The instance's words (CT6; AT-S2, AT-S5b, CF-S1c).
     expeditor->database_->catalog.SetInstanceWords(&expeditor->instance_words_);
 
     // The WAL stack, before the dispatcher: INSERT logs through it, so the
@@ -2460,7 +2460,7 @@ Status Expeditor::Start() {
             // table is what lets this peer's decide wake a waiter on core 0
             // and core 0's wake one here.
             core_config.locks = locks_.get();
-            // The instance's four words (CT6), on the same terms.
+            // The instance's words (CT6), on the same terms.
             core_config.instance_words = &instance_words_;
             // **The instance's Cabin store** (AT-S7): every peer observes
             // into core 0's and serves from it, which is what makes a set

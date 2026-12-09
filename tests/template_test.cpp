@@ -874,18 +874,19 @@ TEST_F(TemplateTest, ATemplateIsCalledFromTheNamespaceItWasCreatedIn) {
 
 // ---- FQ-S2: the instance's table ----------------------------------------------
 
-TEST(TemplateTableTest, ADefinitionKeptUnderAnotherWordIsDroppedNotServed) {
+TEST(TemplateTableTest, ADefinitionKeptUnderAnotherGenerationIsDroppedNotServed) {
     exec::TemplateTable table;
     auto kept = std::make_shared<exec::KeptTemplate>();
     kept->name = "Transfer";
-    kept->schema_word = 7;
+    kept->generation = 7;
     table.Keep(kept);
     EXPECT_EQ(table.fills(), 1u);
     EXPECT_TRUE(table.Holds("transfer", 7));
     EXPECT_FALSE(table.Holds("transfer", 8));
     EXPECT_EQ(table.Find("TRANSFER", 7), kept);
     EXPECT_EQ(table.hits(), 1u);
-    // A call under a moved word is not served, and the entry goes with it.
+    // A call under a moved generation is not served, and the entry goes with
+    // it.
     EXPECT_EQ(table.Find("transfer", 8), nullptr);
     EXPECT_EQ(table.Find("transfer", 7), nullptr);
     EXPECT_EQ(table.hits(), 1u);
@@ -908,17 +909,17 @@ TEST(TemplateTableTest, ADefinitionKeptUnderAnotherWordIsDroppedNotServed) {
     }
     EXPECT_GT(held, 0u);
     EXPECT_LE(held, exec::TemplateTable::kPartitions * exec::TemplateTable::kMaxKeptPerPartition);
-    // A full partition gives up what it holds under another word: after the
-    // word moves, new names are kept again without a template DDL.
-    std::size_t kept_under_new_word = 0;
+    // A full partition gives up what it holds under another generation:
+    // after it moves, new names are kept again.
+    std::size_t kept_under_the_new = 0;
     for (std::size_t i = 0; i < names; ++i) {
         auto one = std::make_shared<exec::KeptTemplate>();
         one->name = "n" + std::to_string(i);
-        one->schema_word = 1;
+        one->generation = 1;
         table.Keep(one);
-        if (table.Holds(one->name, 1)) ++kept_under_new_word;
+        if (table.Holds(one->name, 1)) ++kept_under_the_new;
     }
-    EXPECT_EQ(kept_under_new_word, held);
+    EXPECT_EQ(kept_under_the_new, held);
     table.Clear();
     EXPECT_FALSE(table.Holds("n0", 1));
 }
@@ -982,9 +983,10 @@ TEST_F(TemplateTest, ADdlOnARelationABodyNamesLeavesTheCallRight) {
     const std::uint64_t hits = table.hits();
     Ok("CREATE INDEX accounts_balance ON accounts (balance)");
     EXPECT_EQ(Do("CALL richest()").response, walked);
-    // This fixture's catalog has no instance word to move, so the call
-    // after the index was served the definition the table held: the kept
-    // definition, bound against the relation as it now stands.
+    // No DDL but a template's drops a definition (TMPL-AB-001-S1;
+    // `template_generation_rig_test.cpp` reads it where the schema word
+    // moves): the call after the index was served the definition the table
+    // held, bound against the relation as it now stands.
     EXPECT_EQ(table.hits(), hits + 1);
     Ok("UPDATE accounts SET balance = 500 WHERE id = 2");
     EXPECT_EQ(Do("CALL richest()").response,

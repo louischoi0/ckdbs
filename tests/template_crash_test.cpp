@@ -242,8 +242,8 @@ TEST(TemplateCrashTest, AReplanCutAnywhereMountsWithThePlansBeforeOrAfter) {
 }
 
 // GB-S3 across cores: a plan set on one core is the plan the other's next
-// call runs under - the word moved, so the definition it had kept is not
-// served.
+// call runs under - the template generation moved, so the definition it had
+// kept is not served.
 TEST(TemplateTwoCoreTest, APlanSetOnOneCoreIsWhatTheOthersNextCallRunsUnder) {
     auto rig = OpenFileRig();
     ASSERT_NE(rig, nullptr);
@@ -325,8 +325,8 @@ TEST(TemplateTwoCoreTest, ATemplateRegisteredOnOneCoreIsCalledAndDroppedOnTheOth
 
 // FQ-R4 across cores, `[quiet-wrong]`: a definition one core's calls were
 // served is not served once another core has dropped the template or
-// registered the name again - the schema word the entry was read under has
-// moved for the instance.
+// registered the name again - the template generation the entry was read
+// under has moved for the instance.
 TEST(TemplateTwoCoreTest, ATemplateReplacedOnOneCoreIsNotServedFromTheTableOnTheOther) {
     auto rig = OpenFileRig();
     ASSERT_NE(rig, nullptr);
@@ -339,10 +339,10 @@ TEST(TemplateTwoCoreTest, ATemplateReplacedOnOneCoreIsNotServedFromTheTableOnThe
                "UPDATE accounts SET balance = balance + 1 WHERE id = $k; END");
     }
     // This rig hands its cores no instance table, so each dispatcher keeps
-    // its own and core 0's DDL clears nothing of core 1's: the word is all
-    // that tells core 1.
+    // its own and core 0's DDL clears nothing of core 1's: the generation is
+    // all that tells core 1.
     ASSERT_NE(&d0.template_table(), &d1.template_table());
-    const std::uint64_t word_before = rig->core(1).catalog().schema_word_now();
+    const std::uint64_t before = rig->core(1).catalog().template_generation_now();
     std::shared_ptr<const exec::KeptTemplate> old_body;
     {
         CurrentCoreGuard as(1);
@@ -350,7 +350,7 @@ TEST(TemplateTwoCoreTest, ATemplateReplacedOnOneCoreIsNotServedFromTheTableOnThe
         Ok(d1, "CALL pay(1)");
         EXPECT_EQ(Balance(d1, 1), 102);
         EXPECT_GE(d1.template_table().hits(), 1u) << "the second call read the row again";
-        old_body = d1.template_table().Find("pay", word_before);
+        old_body = d1.template_table().Find("pay", before);
         ASSERT_NE(old_body, nullptr);
     }
     {
@@ -368,10 +368,10 @@ TEST(TemplateTwoCoreTest, ATemplateReplacedOnOneCoreIsNotServedFromTheTableOnThe
     }
     CurrentCoreGuard as(1);
     // **A fill that lost the race**: the old definition installed after the
-    // DDL, under the word it was read under. Only the word keeps it from
-    // being served - a table that compared no word would run the dropped
-    // body here.
-    EXPECT_NE(rig->core(1).catalog().schema_word_now(), word_before);
+    // DDL, under the generation it was read under. Only the generation keeps
+    // it from being served - a table that compared none would run the
+    // dropped body here.
+    EXPECT_EQ(rig->core(1).catalog().template_generation_now(), before + 2);
     d1.template_table().Keep(old_body);
     Ok(d1, "CALL pay(1)");
     EXPECT_EQ(Balance(d1, 1), 202);

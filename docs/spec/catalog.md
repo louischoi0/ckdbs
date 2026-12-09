@@ -203,9 +203,9 @@ and not of the asking core (`page.md` §5). Pinned by
 `APeerPlacesAPageAtAChosenIdInTheSystemRange` (the system range,
 single-threaded).
 
-## CT6 — The four words the instance keeps
+## CT6 — The words the instance keeps
 
-`Expeditor` owns four atomics in one struct, `catalog::InstanceWords`
+`Expeditor` owns six atomics in one struct, `catalog::InstanceWords`
 (`include/kds/catalog/instance_words.hpp`), and hands it to every core's
 catalog by one setter, `Catalog::SetInstanceWords`: core 0's in
 `Expeditor::Open`, a peer's through the one `CoreRuntime::Config` field
@@ -216,7 +216,9 @@ carrier only: no word orders another. What they share is the shape
 read view - `Expeditor` builds it, every core borrows a pointer, and a null
 pointer leaves a bare catalog on its own local copy of each word (its own
 oid counter, mark count and opted count, and no schema word, so it
-revalidates nothing), which is what a fixture and the sim hold. A core's
+revalidates nothing, and no template generation, so its template DDL
+empties its dispatcher's table instead), which is what a fixture and the
+sim hold. A core's
 transaction manager borrows the schema word alone, for a catalog-writing
 decide (AT-S5e).
 
@@ -224,7 +226,9 @@ decide (AT-S5e).
 "three at three words, one at four"). At three words AT-S5b kept three
 pointers, since a struct would have saved two setters and two `Config`
 fields but re-opened AT-S2's schema-word wiring; the opted count made the
-fourth and tipped it (the CF work order's CF-O-Q15, settled (a)).
+fourth and tipped it (the CF work order's CF-O-Q15, settled (a)). The
+views-seen word (DP-Q18) and the template generation (TMPL-AB-001-S1) are
+the fifth and sixth.
 
 | word | what it is | rule |
 |---|---|---|
@@ -232,6 +236,8 @@ fourth and tipped it (the CF work order's CF-O-Q15, settled (a)).
 | **object-oid sequence** (`oid_sequence`) | the next oid `CREATE TABLE` and `CREATE NAMESPACE` issue | `catalog.hpp`'s contract at `GenerateUserOid`: every oid lands in `sys.objects` or `sys.columns`, which is what makes the seed recoverable (AT-S5b) |
 | **delete-mark count** (`mark_count`) | the purge's gate | §5d of `ddl-transactional.md` (AT-S5b) |
 | **opted count** (`opted_count`) | how many current-version `sys.patterns` rows carry `kPatternWaystone`; the `SELECT` path's gate, so an instance with nothing opted pays one load | moved only after a successful write under page 9's hold, on a 0->1 or 1->0 change of the bit on a current-version row, the decrement saturating at 0; set from the chain at every boot (the mount's renewal, else `RecountOptedPatterns`); acquire reads, acq_rel moves, a release store at the boot; it publishes nothing beside itself, the opted map being the schema word's to order. A stale count costs performance only (invariant 8) (CF-S1c; `waystone-concpets.md`) |
+| **views seen** (`views_seen`) | whether a view exists or has existed on the volume: 0 unprobed, 1 none, 2 one seen | moved only up - a probe's compare-exchange from 0, a `CREATE VIEW`'s release store of 2 - and read with acquire, so a core that reads 1 read it before any view row was written (DP-Q18; `Catalog::AnyView`, stated at the field) |
+| **template generation** (`template_generation`) | what a kept definition of a templated transaction is served under | `template.md` §6 carries the rule and why the schema word does not stand for it. Moved by `fetch_add(acq_rel)` once a writer of a `sys.templates` row has returned, whatever it answered, and by nothing else (`Catalog::NoteTemplateRowWritten`, which moves the schema word too); read with acquire **before** the row a definition is made from (`Catalog::template_generation_now`). **A DDL that could remove a relation a template is bound to without RESTRICT's refusal would have to move it too** (TMPL-AB-001-S1) |
 
 **The oid sequence is seeded once, by whichever catalog asks first**, with a
 CAS from zero to `HighestIssuedUserOid() + 1`; zero is the unseeded value

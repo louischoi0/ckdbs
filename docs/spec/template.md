@@ -487,8 +487,8 @@ comes up with the plans before or the plans after. A replace whose row is
 no longer the name's newest - a `DROP`, or a `DROP` and a `CREATE`, came
 between its read and its write - writes nothing and is refused
 `TxnConflict`; the claim above is what keeps that from happening between
-two statements of one instance. The schema word moves,
-so no definition kept under the older plans is served on any core (§6); a
+two statements of one instance. The template generation moves (§6),
+so no definition kept under the older plans is served on any core; a
 call in flight ends under the plans it began with.
 
 ## 5. `sys.templates`
@@ -525,13 +525,29 @@ whether the table holds a template's definition as the instance stands.
   definitions (64 in each of 16 partitions; a template past its partition's
   share is read from its row at each call). Emptying it changes no result.
 - **A stale definition is never served** (FQ-R4, `[quiet-wrong]`). An entry
-  carries the instance's schema word as it stood before its row was read
-  and is served only to a call that reads the same word; `CREATE TEMPLATE`
-  and `DROP TEMPLATE` move the word after their row's write. So a name
-  dropped, or dropped and registered again with another body, is answered
-  from its row on every core once the DDL is answered. Any DDL moves the
-  word, so any DDL empties the table, an entry at a time: coarser than a
-  template's own row, never wrong.
+  carries the instance's **template generation** as it stood before its row
+  was read and is served only to a call that reads the same generation
+  (`catalog.md` CT6). `CREATE TEMPLATE`, `DROP TEMPLATE` and `ALTER TEMPLATE
+  ... REPLAN` move it once their row's writer has returned - **whatever it
+  answered**, since a replace or a drop that fails part-way has written -
+  and before their answer or their wait for the log. So a name dropped,
+  replanned, or dropped and registered again with another body is answered
+  from its row on every core from the write on, a template DDL refused at
+  its durability wait included, whose row's write stands. Each such move
+  empties the table for every template, an entry at a time: coarser than a
+  template's own row, never wrong. A template DDL refused before it reaches
+  its row's writer moves nothing.
+- **No DDL but a template's drops a definition or its parses**
+  (TMPL-AB-001-S1; a full partition and a mount still do, above). A
+  definition is made from its row alone - the source,
+  the stored plans, the namespace - so a DDL on any relation, a bound one
+  included, a view's or a namespace's DDL, `WAYSTONE ON/OFF`, a tree's root
+  growth and a catalog-writing transaction's commit or rollback, each of
+  which moves the instance's schema word, leave `kept` at 1 and the next
+  call reading no row. The one catalog fact a definition's making reads is
+  that no bound relation is gone (§5's `invalid`); it cannot change while
+  the row stands, since RESTRICT (§3) refuses every drop and rename of a
+  bound relation, and a mount starts with the table empty.
 - **A call holds its definition for its length**: a template dropped while
   a call of it runs does not disturb that call, which began before the drop
   was answered.

@@ -1936,8 +1936,18 @@ private:
     // (GB-S3, GB-R7): sets one statement's plan or derives plans again, the
     // body's source untouched; admin, autocommit only, from the template's
     // namespace. The row is replaced under a revision one higher and the
-    // schema word moved, so no kept definition of the name is served again.
+    // template generation moved, so no kept definition is served again.
     DispatchOutcome HandleAlterTemplate(std::string_view line, Session& session);
+    // **A writer of a `sys.templates` row has returned** (FQ-R4,
+    // TMPL-AB-001-S1): the generation every kept definition was read under
+    // moves, on every core, and this dispatcher's table is emptied for a
+    // catalog with no instance words (`exec/template_table.hpp`). Called
+    // **whatever the writer answered** - a replace or a drop that failed
+    // part-way has written (the new row placed and an older one left, a
+    // slot retired and its record refused), and a move for a writer that
+    // wrote nothing costs each template one read of its row - and before
+    // the DDL's durability wait: a definition is stale from the write.
+    void TemplateRowWritten(std::string_view what);
     // The first of `oids` that is neither a relation nor a view of the
     // catalog as it stands, or nullopt.
     std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);

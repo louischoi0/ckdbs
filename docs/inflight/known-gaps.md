@@ -5975,9 +5975,12 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   `sys.templates` row and parses no statement whose parse is kept; it still
   compiles every statement. Neither a statement's borrows nor a compiled
   form is kept - a statement's plan is fixed and stored since GB-S3
-  (KG-497), as a clause its compile reads at each call - and **any DDL on
-  the instance empties the table**, kept parses with it: its key is the
-  schema word, not a template's own row. The table holds 1,024 definitions
+  (KG-497), as a clause its compile reads at each call. **Any template's
+  DDL empties the table**, kept parses with it: its key is one generation
+  for the instance, moved at each write of a `sys.templates` row
+  (TMPL-AB-001-S1; verified on `wf-tmpl-ab-001` at that stage's first
+  commit, the child of `17270e760`), not a template's own row; a DDL on a
+  relation does not empty it. The table holds 1,024 definitions
   at most and no setting moves that. A statement the kept parse's rules
   keep none for (a query grammar form), and a call's statement holding a
   `NULL`, `TRUE` or `FALSE` argument, parse their text at each call.

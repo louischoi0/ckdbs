@@ -257,7 +257,7 @@ public:
         // core-0 runtimes), and none above it.
         txn::LockTable* locks = nullptr;
 
-        // **The instance's four words** (`catalog.md` CT6, one struct since
+        // **The instance's words** (`catalog.md` CT6, one struct since
         // CF-S1c), borrowed the same way: `Expeditor` owns them, and this
         // core's catalog takes the struct (`Catalog::SetInstanceWords`) and
         // its transaction manager the schema word. Null leaves the catalog

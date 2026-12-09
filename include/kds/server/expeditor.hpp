@@ -998,10 +998,11 @@ private:
     // deadlock detector's graph spans every core.
     std::unique_ptr<txn::LockTable> locks_;
 
-    // **The instance's four words** (`catalog.md` CT6; one struct since
+    // **The instance's words** (`catalog.md` CT6; one struct since
     // CF-S1c, `catalog/instance_words.hpp`): the schema version word
     // (AT-S2; AR0-5 §2.1, D21), the object-oid sequence and the delete-mark
-    // count (AT-S5b), and the Waystone opted count (CF-S1c). Memory-resident
+    // count (AT-S5b), the Waystone opted count (CF-S1c), the views-seen word
+    // (DP-Q18) and the template generation (TMPL-AB-001-S1). Memory-resident
     // and never persisted: the schema word and the mark count start at zero
     // with every cache empty, the oid sequence is seeded from the pages by
     // the first catalog that needs an oid, and the opted count is set from

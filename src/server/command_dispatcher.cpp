@@ -4151,6 +4151,11 @@ StatusOr<std::optional<std::string>> CommandDispatcher::TemplateDependant(catalo
                                 catalog_.NamespaceSpelling(namespace_oid));
 }
 
+void CommandDispatcher::TemplateRowWritten(std::string_view what) {
+    catalog_.NoteTemplateRowWritten(what);
+    templates_->Clear();
+}
+
 DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session& session,
                                                   bool create) {
     // Admin (`RequiredRole`). Autocommit only, for `DROP PLAN`'s reason: a
@@ -4182,17 +4187,14 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
             return Refused(Status::InvalidArgument(
                 "DROP TEMPLATE takes one name and nothing after it" + at(Trim(extra))));
         }
-        if (Status s = exec::DropTemplateRow(catalog_, page_store_, wal_, name); !s.ok()) {
-            return Refused(s.code() == StatusCode::kNotFound
+        const Status dropped = exec::DropTemplateRow(catalog_, page_store_, wal_, name);
+        TemplateRowWritten("DROP TEMPLATE");
+        if (!dropped.ok()) {
+            return Refused(dropped.code() == StatusCode::kNotFound
                                ? Status::NotFound("no template named '" + std::string(name) +
                                                   "'" + at(name))
-                               : s);
+                               : dropped);
         }
-        // FQ-R4: after the row's write, the word every kept definition was
-        // read under moves, on every core; the table's own drop is for a
-        // catalog with no instance word (`template_table.hpp`).
-        catalog_.NoteDeclarationsChanged("DROP TEMPLATE");
-        templates_->Clear();
         if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
         if (logging(LogLevel::kInfo)) log_->Info("ddl", "dropped template '" + std::string(name) + "'");
         return {"DROPPED TEMPLATE name=" + std::string(name), false};
@@ -4226,17 +4228,14 @@ DispatchOutcome CommandDispatcher::HandleTemplate(std::string_view line, Session
     exec::TemplateBinding& binding = planned.value();
     binding.revision = 1;
 
-    if (Status s = exec::CreateTemplateRow(catalog_, page_store_, wal_, def.name,
-                                           session.default_namespace(), line, &binding);
-        !s.ok()) {
-        return Refused(
-            s.WithMessage(s.message() + " (byte " + std::to_string(def.name_byte) + ")"));
+    const Status created = exec::CreateTemplateRow(catalog_, page_store_, wal_, def.name,
+                                                   session.default_namespace(), line, &binding);
+    TemplateRowWritten("CREATE TEMPLATE");
+    if (!created.ok()) {
+        return Refused(created.WithMessage(created.message() + " (byte " +
+                                           std::to_string(def.name_byte) + ")"));
     }
     hold.reset();  // to the row's install, not across the durability wait
-    // FQ-R4, as the drop's: a definition read while this name had no row,
-    // or another's, is not served past here.
-    catalog_.NoteDeclarationsChanged("CREATE TEMPLATE");
-    templates_->Clear();
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     if (logging(LogLevel::kInfo)) {
         log_->Info("ddl", "created template '" + def.name + "' of " +
@@ -4574,16 +4573,12 @@ DispatchOutcome CommandDispatcher::HandleAlterTemplate(std::string_view line, Se
     exec::TemplateBinding& binding = planned.value();
     binding.revision = std::max<std::uint32_t>(row.binding->revision, 1) + 1;
 
-    if (Status s = exec::ReplaceTemplateRow(catalog_, page_store_, wal_, row.name,
-                                            row.namespace_oid, row.source, binding, row.id);
-        !s.ok()) {
-        return Refused(s.WithMessage(s.message() + at_name));
-    }
+    const Status replaced = exec::ReplaceTemplateRow(
+        catalog_, page_store_, wal_, row.name, row.namespace_oid, row.source, binding, row.id);
+    // GB-R9: no definition read under the older plans is served past here.
+    TemplateRowWritten("ALTER TEMPLATE");
+    if (!replaced.ok()) return Refused(replaced.WithMessage(replaced.message() + at_name));
     hold.reset();  // to the row's install, not across the durability wait
-    // FQ-R4, GB-R9: no definition read under the older plans is served past
-    // here, on any core.
-    catalog_.NoteDeclarationsChanged("ALTER TEMPLATE");
-    templates_->Clear();
     if (Status s = AwaitDdlDurability(); !s.ok()) return Refused(s);
     if (logging(LogLevel::kInfo)) {
         log_->Info("ddl", "replanned template '" + row.name + "' at revision " +
@@ -4872,13 +4867,14 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         if (!call.ok()) return Refused(call.status());
         const std::string at_name = " (byte " + std::to_string(call.value().name_byte) + ")";
         // **The instance's table first** (FQ-S2): a definition kept under
-        // the schema word as it stands is the row's, and the call reads no
-        // page and parses no source. The word is read before the row
-        // (FQ-R4), so a definition filled across a template DDL carries the
-        // older word and is never served.
-        const std::uint64_t word = catalog_.schema_word_now();
+        // the template generation as it stands is the row's, and the call
+        // reads no page and parses no source. The generation is read before
+        // the row (FQ-R4), so a definition filled across a template DDL
+        // carries the older one and is never served; no other DDL moves it
+        // (TMPL-AB-001-S1, `template_table.hpp`).
+        const std::uint64_t generation = catalog_.template_generation_now();
         std::shared_ptr<const exec::KeptTemplate> kept =
-            templates_->Find(call.value().name, word);
+            templates_->Find(call.value().name, generation);
         if (kept == nullptr) {
             auto row = exec::FindTemplate(catalog_, page_store_, call.value().name);
             if (!row.ok()) return Refused(row.status());
@@ -4886,7 +4882,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
                 return Refused(
                     Status::NotFound("no template named '" + call.value().name + "'" + at_name));
             }
-            // Asked once a schema word, with the row.
+            // Asked once a template generation, with the row.
             auto parsed = TemplateBodyOf(*row.value(), at_name);
             if (!parsed.ok()) return Refused(parsed.status());
             auto read = std::make_shared<exec::KeptTemplate>();
@@ -4898,7 +4894,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             for (const exec::TemplateParameter& parameter : read->def.parameters) {
                 read->parameter_types.push_back(ParameterSetType(parameter));
             }
-            read->schema_word = word;
+            read->generation = generation;
             templates_->Keep(read);
             kept = std::move(read);
         }

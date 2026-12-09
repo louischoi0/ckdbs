@@ -1,6 +1,6 @@
 #pragma once
 
-// The four words the instance keeps for every core's catalog
+// The words the instance keeps for every core's catalog
 // (`docs/spec/catalog.md` CT6): one struct since CF-S1c, when the opted
 // count made the fourth and tipped CT6's threshold (AT-0 item 11).
 //
@@ -68,6 +68,16 @@ struct InstanceWords {
     // is `acquire`. Instance-wide because a view one core creates is read on
     // every core (`Catalog::AnyView`).
     std::atomic<std::uint8_t> views_seen{0};
+
+    // **The template generation** (TMPL-AB-001-S1): what a kept definition
+    // of a templated transaction is served under; `exec/template_table.hpp`
+    // carries the rule and why the schema word does not stand for it. Moved
+    // by `fetch_add(acq_rel)` **after** a writer of a `sys.templates` row
+    // returns and by nothing else (`Catalog::NoteTemplateRowWritten`); read
+    // with `acquire` **before** the row is
+    // (`Catalog::template_generation_now`). Memory-resident: the table it
+    // guards is empty at a mount.
+    std::atomic<std::uint64_t> template_generation{0};
 };
 
 static_assert(std::is_trivially_destructible_v<InstanceWords>,
