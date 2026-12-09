@@ -86,21 +86,191 @@ TEST_F(FuAdmittedAnswerTest, Kg158PinsTheEqualWidthOldRowOnAHiddenKeystoneHeapAd
     EXPECT_EQ(Rows("SELECT s, a, d FROM h").rows, (Table{{"x", "1", "2"}}));
 }
 
-// ---- KG-378: a departure that raises a SUM -------------------------------
+// ---- A departure that raises a SUM (was KG-378) ---------------------------
 //
-// `assertion.md` AS11, §5's table: a `DELETE`'s departure is reserved with no
-// admission check. The wrong answer pinned: the `DELETE` is accepted and the
-// group then sums to 140 under `CHECK SUM(x) <= 100`.
-TEST_F(FuAdmittedAnswerTest, Kg378PinsADeleteOfANegativeContributionAdmittedAboveTheBound) {
-    Ok("CREATE TABLE t (id int64, grp int64, x int64) BTREE", "CREATED");
-    Ok("CREATE ASSERTION cap ON t GROUP BY (grp) CHECK SUM(x) <= 100", "CREATED");
+// `assertion.md` §4.2: a departure that moves its group toward the ceiling -
+// a negative summed value leaving - is admitted as the arrival of the
+// opposite contribution, and refused `ASSERTION_VIOLATION` where the group
+// would then break its bound. Until goal run G1796830201026 the first cell
+// pinned the wrong answer (the `DELETE` accepted, the group at 140 under
+// `CHECK SUM(x) <= 100`); each cell below holds the refusal, or the
+// admission the cure must not take away.
+class AssertionDepartureTest : public FuAdmittedAnswerTest {
+protected:
+    void SetUp() override {
+        FuAdmittedAnswerTest::SetUp();
+        Ok("CREATE TABLE t (id int64, grp int64, x int64) BTREE", "CREATED");
+        Ok("CREATE ASSERTION cap ON t GROUP BY (grp) CHECK SUM(x) <= 100", "CREATED");
+    }
+    void Violates(const std::string& sql, Session* s = nullptr) {
+        const std::string reply = Run(sql, s);
+        EXPECT_EQ(reply.rfind("ERR ASSERTION_VIOLATION", 0), 0u) << sql << " -> " << reply;
+        EXPECT_NE(reply.find("\"cap\""), std::string::npos) << reply;
+    }
+    std::string SumOf(int grp) {
+        const auto rows = Rows("SELECT SUM(x) FROM t WHERE grp = " + std::to_string(grp)).rows;
+        return rows.size() == 1 && rows[0].size() == 1 ? rows[0][0] : "?";
+    }
+    // The group's aggregate as the registry holds it, read by what it admits:
+    // exactly `room` more fits group 1, and one more than that does not.
+    void ExpectRoom(int room) {
+        Session probe;
+        Ok("BEGIN", "BEGIN", &probe);
+        Violates("INSERT INTO t VALUES (900, 1, " + std::to_string(room + 1) + ")", &probe);
+        Ok("ROLLBACK", "ROLLBACK", &probe);
+        Ok("BEGIN", "BEGIN", &probe);
+        Ok("INSERT INTO t VALUES (901, 1, " + std::to_string(room) + ")", "INSERTED", &probe);
+        Ok("ROLLBACK", "ROLLBACK", &probe);
+    }
+};
+
+TEST_F(AssertionDepartureTest, Kg378ADeleteOfANegativeContributionAboveTheBoundIsRefused) {
     Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
     Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");  // the group sums to 90
-    Ok("DELETE FROM t WHERE id = 1", "DELETED 1");      // KG-378: admitted
-    EXPECT_EQ(Rows("SELECT SUM(x) FROM t WHERE grp = 1").rows, (Table{{"140"}}));
-    // The bound is still enforced on an arrival.
-    EXPECT_NE(Run("INSERT INTO t VALUES (3, 1, 0)").find("ERR ASSERTION_VIOLATION"),
-              std::string::npos);
+    Violates("DELETE FROM t WHERE id = 1");               // 140 would break the bound
+    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows, (Table{{"1"}, {"2"}}));
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+}
+
+TEST_F(AssertionDepartureTest, ADeleteOfANegativeContributionThatFitsIsAdmitted) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 50)", "INSERTED");  // 0
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1");      // 50: within the bound
+    EXPECT_EQ(SumOf(1), "50");
+    ExpectRoom(50);
+}
+
+TEST_F(AssertionDepartureTest, ADepartureAwayFromTheBoundIsStillAdmitted) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");
+    Ok("INSERT INTO t VALUES (3, 1, 0)", "INSERTED");
+    Ok("DELETE FROM t WHERE id = 2", "DELETED 1");  // a positive value leaving
+    Ok("DELETE FROM t WHERE id = 3", "DELETED 1");  // a zero leaving
+    EXPECT_EQ(SumOf(1), "-50");
+    ExpectRoom(150);
+}
+
+TEST_F(AssertionDepartureTest, ALowerBoundCannotBeDeclaredSoNoMirrorExists) {
+    // AS11: `>` and `>=` are refused at CREATE, so no group has a floor a
+    // departing positive value could break.
+    for (const char* op : {">=", ">"}) {
+        const std::string reply = Run(std::string("CREATE ASSERTION floor ON t GROUP BY (grp) "
+                                                  "CHECK SUM(x) ") + op + " 0");
+        EXPECT_EQ(reply.rfind("ERR ", 0), 0u) << op << " -> " << reply;
+    }
+    EXPECT_EQ(Rows("SELECT name FROM sys.assertions").rows, (Table{{"cap"}}));
+}
+
+TEST_F(AssertionDepartureTest, AGroupMovingUpdateOfANegativeContributionIsRefused) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");
+    Ok("INSERT INTO t VALUES (3, 1, -5)", "INSERTED");  // 85
+    Violates("UPDATE t SET grp = 2 WHERE id = 1");       // group 1 would hold 135
+    EXPECT_EQ(Rows("SELECT grp FROM t WHERE id = 1").rows, (Table{{"1"}}));
+    EXPECT_EQ(SumOf(1), "85");
+    ExpectRoom(15);
+    // A move that leaves its group within the bound goes, and group 2 holds
+    // what arrived.
+    Ok("UPDATE t SET grp = 2 WHERE id = 3", "UPDATED 1");  // group 1 at 90
+    EXPECT_EQ(SumOf(1), "90");
+    EXPECT_EQ(SumOf(2), "-5");
+    ExpectRoom(10);
+}
+
+TEST_F(AssertionDepartureTest, AMixedSignDeleteIsJudgedRowByRowInItsWalkOrder) {
+    // The negative value is met first: refused, although the statement's
+    // net effect (an empty group) fits. Conservative, and nothing is left
+    // half done.
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");
+    Violates("DELETE FROM t WHERE grp = 1");
+    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows, (Table{{"1"}, {"2"}}));
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+    // The positive value met first (the lower key, placed second so its
+    // arrival fits): every prefix of the walk is within the bound, and both
+    // rows go.
+    Ok("INSERT INTO t VALUES (12, 2, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (11, 2, 140)", "INSERTED");
+    Ok("DELETE FROM t WHERE grp = 2", "DELETED 2");
+    EXPECT_TRUE(Rows("SELECT id FROM t WHERE grp = 2").rows.empty());
+}
+
+TEST_F(AssertionDepartureTest, ARolledBackRefusedDeleteLeavesTheGroupAsItWas) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");
+    Ok("INSERT INTO t VALUES (3, 1, 5)", "INSERTED");  // 95
+    Session s;
+    Ok("BEGIN", "BEGIN", &s);
+    Ok("DELETE FROM t WHERE id = 3", "DELETED 1", &s);  // 90, reserved
+    Violates("DELETE FROM t WHERE id = 1", &s);          // 140 would break the bound
+    Ok("ROLLBACK", "ROLLBACK", &s);
+    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows,
+              (Table{{"1"}, {"2"}, {"3"}}));
+    EXPECT_EQ(SumOf(1), "95");
+    ExpectRoom(5);
+}
+
+TEST_F(AssertionDepartureTest, AnAdmittedDeleteCountsWhileUndecidedAndItsRollbackGivesItBack) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 100)", "INSERTED");  // 50
+    Session s;
+    Session other;
+    Ok("BEGIN", "BEGIN", &s);
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &s);  // 100, undecided
+    // The raise is counted from its admission: nothing more fits.
+    Violates("INSERT INTO t VALUES (3, 1, 1)", &other);
+    Ok("ROLLBACK", "ROLLBACK", &s);
+    EXPECT_EQ(SumOf(1), "50");
+    ExpectRoom(50);
+}
+
+TEST_F(AssertionDepartureTest, ADeleteAndReinsertInOneTransactionIsJudgedAtEachStatement) {
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 100)", "INSERTED");  // 50
+    Session s;
+    Ok("BEGIN", "BEGIN", &s);
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &s);             // 100: fits
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED", &s);        // 50 again
+    Ok("COMMIT", "COMMIT", &s);
+    EXPECT_EQ(SumOf(1), "50");
+    ExpectRoom(50);
+}
+
+TEST_F(AssertionDepartureTest, ATupleKeyUpdateOfANegativeContributionAtTheBoundIsNotAsked) {
+    // The row leaves its key and arrives at the new one in the same group at
+    // the same value: the aggregate is invariant, and nothing is checked.
+    Ok("INSERT INTO t VALUES (1, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 140)", "INSERTED");  // 90
+    Ok("UPDATE t SET id = 9 WHERE id = 1", "UPDATED 1");
+    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows, (Table{{"2"}, {"9"}}));
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+    // With the group changed in the same statement, the departure is asked.
+    Violates("UPDATE t SET id = 10, grp = 2 WHERE id = 9");
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+}
+
+// ---- An undecided reservation that lowers a group, read as room -----------
+//
+// `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md`.
+// A reservation counts in its group's header from its record, whichever way
+// it moves the aggregate, and an admission reads the header: an undecided
+// `DELETE` reads as room, and its `ROLLBACK` takes the room back unasked.
+// The wrong answer pinned: two rows in a group under `CHECK COUNT(*) <= 1`.
+TEST_F(FuAdmittedAnswerTest, PinsAnUndecidedDeleteReadAsRoomAndItsRollbackPastTheBound) {
+    Ok("CREATE TABLE t (id int64, grp int64) BTREE", "CREATED");
+    Ok("CREATE ASSERTION one ON t GROUP BY (grp) CHECK COUNT(*) <= 1", "CREATED");
+    Ok("INSERT INTO t VALUES (1, 1)", "INSERTED");
+    Session deleter;
+    Session other;
+    Ok("BEGIN", "BEGIN", &deleter);
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &deleter);  // undecided
+    Ok("INSERT INTO t VALUES (2, 1)", "INSERTED", &other);    // admitted into its room
+    Ok("ROLLBACK", "ROLLBACK", &deleter);
+    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows, (Table{{"1"}, {"2"}}));
 }
 
 // ---- KG-459: a relay resuming above the highest key it has seen ----------

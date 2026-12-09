@@ -37,7 +37,14 @@
 //   UPDATE, aggregate invariant  nothing (no entry, no delta)
 //   UPDATE, same group, SUM moved  departure + arrival; checked iff delta > 0
 //   UPDATE, group moved        departure + arrival; the arrival is checked
-//   DELETE                     departure, check-free (AS11)
+//   DELETE                     departure; checked iff it raises its group
+//
+// **A departure is admitted where it moves its group toward the ceiling**: a
+// negative summed value leaving raises the sum, so it is checked and held as
+// the arrival of the opposite contribution, through `AdmitLocked` - a
+// `DELETE`'s and a group-moving `UPDATE`'s both. Every other departure (every
+// `COUNT`, a non-negative summed value) is check-free and takes no latch for
+// the question.
 //
 // A departure entry carries kEntryDeparture and contributes (-1, -value);
 // DELETE's is required by §5's coverage contract - "100% of live rows" - not
@@ -315,10 +322,16 @@ public:
                                  PageId row_page, std::uint16_t row_slot,
                                  std::uint64_t* reserver = nullptr);
 
-    // DELETE's per-row departure: check-free (AS11), maintenance only.
+    // DELETE's per-row departure: maintenance, and an admission only where
+    // the row's summed value is negative (the header's paragraph), refused
+    // `AssertionViolation` with nothing of this row reserved. `rearriving`
+    // is a tuple key UPDATE's new row (schema-indexed, tuple key at 0), whose
+    // insert follows in the same statement: a row arriving again in the same
+    // group at the same value is not asked. Empty for a DELETE.
     Status ReserveDelete(storage::PageStore& store, wal::WalManager* wal, std::uint64_t txn_id,
                          catalog::Oid oid, std::span<const parser::AstValue> old_row,
-                         std::uint64_t tuple_key, PageId row_page, std::uint16_t row_slot);
+                         std::uint64_t tuple_key, PageId row_page, std::uint16_t row_slot,
+                         std::span<const parser::AstValue> rearriving = {});
 
     // Transaction end. Commit forgets the transaction's pending set and
     // touches no page and no log: the aggregates were correct from admission,
@@ -385,6 +398,13 @@ private:
                                         std::uint64_t txn_id,
                                         std::span<const parser::AstValue> row,
                                         std::size_t first_col_pos, std::uint64_t* reserver);
+    // A departure's admission: `leaving` is the contribution going. A
+    // negative one is the arrival of `-leaving` to `AdmitLocked`, checked and
+    // held, answering its serial; any other answers 0, nothing asked or held.
+    StatusOr<std::uint64_t> AdmitDepartureLocked(LiveAssertion& a, const std::string& key,
+                                                 std::int64_t leaving, std::uint64_t txn_id,
+                                                 std::span<const parser::AstValue> old_row,
+                                                 std::uint64_t* reserver);
     void ReleaseHoldLocked(std::uint64_t serial);
     std::vector<wal::AssertionCabinSnapshot> SnapshotLocked() const;
     void PublishDeclaredLocked() noexcept;

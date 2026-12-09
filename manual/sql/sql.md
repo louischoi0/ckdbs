@@ -712,7 +712,14 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   is stale — since AST07 (2026-08-09) INSERT is admission-checked before the
   row id is allocated, UPDATE per its delta, and a violation answers
   `ERR ASSERTION_VIOLATION retryable=0 ...` naming the group and the
-  *enforced* ceiling. CREATE scans the relation synchronously and fails on
+  *enforced* ceiling. A `DELETE`, or an `UPDATE` that moves a row to
+  another group, is checked too where it removes a **negative** `SUM`
+  value from a group: removing it raises the sum, and the statement is
+  refused when the group would then pass its ceiling. Rows are judged one
+  at a time in the order the statement meets them, so a multi-row `DELETE`
+  removing values of both signs can be refused although the group would
+  fit once all were gone; delete the positive values first. Every other
+  `DELETE` is unchecked. CREATE scans the relation synchronously and fails on
   already-violating data; an unsettled (in-flight-written) relation is
   refused retryably. ~~The one caveat: after a restart the surviving catalog
   row honestly reports `enforcing=0` until recovery (which does not exist)

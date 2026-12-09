@@ -2261,14 +2261,18 @@ private:
     // `DELETE`'s row, and the old key of a key `UPDATE`): the assertion
     // departure, the undo record, the header and the flag, the log record,
     // and the retire's note. Called with the row's page held exclusive and
-    // every check that can refuse or wait already made; `old_row` is the
-    // departing row, schema-indexed, `trx_id` and `undo_ptr` the version the
-    // claim judged. `noted_leaf` is the leaf the statement last noted for
-    // the retire (one note a leaf).
+    // every check that can wait already made; the one refusal left is the
+    // departure's own admission (a negative summed value leaving a group at
+    // its bound, `assertion.md` §4.2), answered before anything of the row
+    // is written. `old_row` is the departing row, schema-indexed, `trx_id`
+    // and `undo_ptr` the version the claim judged. `noted_leaf` is the leaf
+    // the statement last noted for the retire (one note a leaf). `rearriving`
+    // is a key `UPDATE`'s new row, schema-indexed; empty for a `DELETE`.
     Status DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta, PageId page_id,
                              std::uint16_t slot, std::uint64_t id, std::uint64_t trx_id,
                              std::uint64_t undo_ptr, std::span<const parser::AstValue> old_row,
-                             PageId& noted_leaf);
+                             PageId& noted_leaf,
+                             std::span<const parser::AstValue> rearriving = {});
 
     // The already-parsed half of InsertInner: everything after the parse -
     // cap, manager guard, resolution, affinity, the row loop.

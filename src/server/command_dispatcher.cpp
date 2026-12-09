@@ -17817,7 +17817,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             }
             PageId noted_leaf = kInvalidPageId;
             if (Status s = DeleteMarkClaimed(scope, ta, found.at.page_id, found.at.slot,
-                                             *old_key, trx_id, undo_ptr, row, noted_leaf);
+                                             *old_key, trx_id, undo_ptr, row, noted_leaf,
+                                             /*rearriving=*/moved);
                 !s.ok()) {
                 return Refused(s);
             }
@@ -22442,19 +22443,22 @@ Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::Ta
                                             PageId page_id, std::uint16_t slot, std::uint64_t id,
                                             std::uint64_t trx_id, std::uint64_t undo_ptr,
                                             std::span<const parser::AstValue> old_row,
-                                            PageId& noted_leaf) {
+                                            PageId& noted_leaf,
+                                            std::span<const parser::AstValue> rearriving) {
     // ---- The assertion departure (§4.2's DELETE row) ----------------
     //
-    // Check-free (AS11: strictly decreasing cannot violate an upper
-    // bound) but **not** maintenance-free: §5's coverage contract is
-    // "100% of live rows", and a header that kept counting deleted rows
-    // would overstate forever - nothing prunes - refusing valid writes
-    // without bound. The departure entry is what keeps
-    // header == Σ(entries) true while the aggregate goes down. Before
-    // the undo record, so a failure here leaves none behind.
+    // Check-free where the aggregate goes down or stays (every `COUNT`, a
+    // non-negative summed value), and admitted as an arrival is where a
+    // negative summed value leaves and raises its group - refused
+    // `AssertionViolation` then. Never maintenance-free: §5's coverage
+    // contract is "100% of live rows", and a header that kept counting
+    // deleted rows would overstate forever - nothing prunes - refusing
+    // valid writes without bound. The departure entry is what keeps
+    // header == Σ(entries) true. Before the undo record, so a refusal or a
+    // failure here leaves none behind.
     if (enforcer_->AnyOn(ta.oid)) {
         if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                               old_row, id, page_id, slot);
+                                               old_row, id, page_id, slot, rearriving);
             !s.ok()) {
             return s;
         }
