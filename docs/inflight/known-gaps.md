@@ -1588,6 +1588,11 @@ re-read sixteen**; the others are as true as the commit each names.
     store lets a seam roll back under a held leaf, and there the third
     shape answers a `SELECT` a version never committed (run at `3cdfe880f`,
     `8,0` for a committed `7,0`); that is the rig's, not a defect shown.
+    **Not traced, at `cores = 1`**: no latch is armed there, and the cover
+    is that nothing else runs between the copy and the walk - which holds
+    unless the walk's own fetch of an undo page parks its statement
+    (`eviction.md`, the disk queue) and a writer of that core rolls back
+    before it resumes.
     The named key's undecided-insert test
     (`UndecidedInsert`) reads after its leaf's release too; a misread there
     ends in `AlreadyExists` or in the placement's own descent, which judges
