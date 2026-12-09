@@ -15,3 +15,4 @@
 09:24:25 build rel-fix requested=1796808233 started=1796808233 waited_s=0 ran_s=32 rc=0
 09:26:19 build crash-g800 requested=1796808265 started=1796808265 waited_s=0 ran_s=114 rc=0
 09:49:07 measure dpa-stock requested=1796808379 started=1796808379 waited_s=0 ran_s=1368 rc=0
+10:42:24 measure decisive requested=1796809748 started=1796809840 waited_s=92 ran_s=3104 rc=0

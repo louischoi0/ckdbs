@@ -2,16 +2,16 @@
 
 [measured] **Engine-only, stock driver, archive windows (120 s + 600 s):
 KDS with `leaf_division_cut = run`, `wal_sync_gap_us = 800`,
-`wal_pool_bodies = 16` and `wal_update_delta = on` reads **1.65** (KDS 3,199 against PostgreSQL 1,984 / 1,899, rep scores; means 3,199 and 1,941; the lowest KDS rep over the highest PostgreSQL rep is 1.61, the highest over the lowest 1.68) of
+`wal_pool_bodies = 16` and `wal_update_delta = on` reads **1.58** (KDS 3,199 / 2,942 against PostgreSQL 1,984 / 1,899, rep scores; means 3,071 and 1,941; the lowest KDS rep over the highest PostgreSQL rep is 1.48, the highest over the lowest 1.68) times
 PostgreSQL 17.12 in `PGS-0004`'s configuration (`DBC02-PGS-17.12-AD`), on
 `goal-1796789189035-r2` with the binary of `04b8ccef0`
-(`v3.6.28-14-g04b8ccef0`). The ratio of the means is 1.65.**
+(`v3.6.28-14-g04b8ccef0`). The ratio of the means is 1.58.**
 The goal's 2.0 is not reached.
 
-**Preliminary.** 1 KDS and 2 PostgreSQL reps (**3 of 4 cells** - the batch is still running as this is written), so the archive's CV factor is
+**Preliminary.** 2 KDS and 2 PostgreSQL reps (complete as ordered (PG KDS PG KDS)), so the archive's CV factor is
 not applied: it needs three reps a side. The rep score is the TPS times the
 archive's failure, deadlock, abort and rt90 factors
-(`registry/score.json`). KDS has one rep and 4.4 % (PostgreSQL).
+(`registry/score.json`). The two reps of a side differ by 8.4 % (KDS) and 4.4 % (PostgreSQL).
 
 [measured] **The four settings against their defaults, same binary, same
 stock driver (screening: 120 s + 480 s, one rep each, order `sa sd`):
@@ -27,8 +27,8 @@ figure of that file is multiplied with a figure of this one.
 
 | | |
 |---|---|
-| Date and time executed | screening pair 2026-12-09 09:26 to 09:49 UTC (18:26 to 18:49 (KST)); decisive cells from 09:50 UTC (18:50 (KST)); this file written 2026-12-09 10:29 UTC |
-| Branch | `goal/1796789189035/r2` (worktree `goal-1796789189035-r2`), head `79adc0411` when written |
+| Date and time executed | screening pair 2026-12-09 09:26 to 09:49 UTC (18:26 to 18:49 (KST)); decisive cells from 09:50 UTC (18:50 (KST)); this file written 2026-12-09 10:42 UTC |
+| Branch | `goal/1796789189035/r2` (worktree `goal-1796789189035-r2`), head `b0bccedb4` when written |
 | Binary | `kds_server_fix`: Release (`build-release`, target `kds_server`), built 09:24 UTC from the tree that became `04b8ccef0` (`git describe --tags` = `v3.6.28-14-g04b8ccef0`; the commit followed the build with no source change), sha256 `143700b3e05a2e15...`. The harness's `version.txt` repeats its config's string (`v3.6.28 (1ac95b5ce ...)`) and is not the binary's |
 | Method | **`DEV-ASIS`**: the host's NVMe whatever its state; the harness's 2 s probe recorded and not gated on. Screening pair: 60 s idle before each cell (CLA's choice). Decisive cells: 30 s idle before each, the operator's instruction of 2026-12-09 (archive windows, two reps a side, interleaved, under the measurement lock) |
 | Device | `nvme0n1` (Sandisk Optimus 5100 500GB), XFS on LVM |
@@ -37,7 +37,7 @@ figure of that file is multiplied with a figure of this one.
 | Driver | **the archive's stock `oltpc`, unmodified, in every cell of this file**; KDS cells with the archive case's options (`--templates only-dlw`, `KDS-v3.6.28-AB`'s) |
 | Scenario | the archive's C02: 1 warehouse, 16 terminals, seed 1. Decisive cells 120 s ramp-up + 600 s measured (the archive's); screening pair 120 s + 480 s (cut to fit one stage's 25-minute budget) |
 | Cases | `d-pg-N` = `DBC02-PGS-17.12-AD` (PostgreSQL 17.12, `shared_buffers` 1 GB, P cores 0-7). `d-kds-N` and `sd-1` = `SD`: the archive's `KDS-v3.6.28-AB` settings + `leaf_division_cut = run`, `wal_sync_gap_us = 800`, `wal_pool_bodies = 16`, `wal_update_delta = on`. `sa-1` = `SA`: the same with the four at their defaults (`median`, 0, 4, `off`) |
-| Order | decisive: `PG KDS PG KDS`, one harness run a cell, a cell started only if it could end by 10:50 UTC (the batch is still running as this is written). The lock was another session's from 09:49:07 to 09:50:40 UTC |
+| Order | decisive: `PG KDS PG KDS`, one harness run a cell, a cell started only if it could end by 10:50 UTC (every cell that was ordered ran). The lock was another session's from 09:49:07 to 09:50:40 UTC |
 | Score | per rep: TPS times the archive's failure, deadlock, abort and rt90 factors. **The CV factor is not applied** |
 | Percentiles | the driver reports p50, p90, p95, p99, p99.9 and max per transaction type; no p0 and no p25, so none is here |
 | Waits | the harness samples no ASH; the wait table is the engine's wait statistics (`sys.wait_stats`), end less start of the window, microseconds a commit (KDS cells only) |
@@ -51,9 +51,10 @@ figure of that file is multiplied with a figure of this one.
 | `d-pg-1` | PostgreSQL 17.12, `PGS-17.12-AD` | 1,984 | 1,984 | 19.6 | 38.1 | 0 | 0 | 0 | true |
 | `d-kds-1` | KDS, `SD` | 3,199 | 3,199 | 12.8 | 40.0 | 15 | 0 | 0 | true |
 | `d-pg-2` | PostgreSQL 17.12, `PGS-17.12-AD` | 1,899 | 1,899 | 19.3 | 35.8 | 0 | 0 | 0 | true |
+| `d-kds-2` | KDS, `SD` | 2,943 | 2,942 | 13.3 | 38.1 | 10 | 0 | 0 | true |
 
-**Ratio (KDS over PostgreSQL, in-session cells only): 1.65** on the
-means of the rep scores (3,199 over 1,941). PostgreSQL's in-session
+**Ratio (KDS over PostgreSQL, in-session cells only): 1.58** on the
+means of the rep scores (3,071 over 1,941). PostgreSQL's in-session
 cells are the denominator by the operator's instruction: the first
 session's one cell read 2,203 TPS where the archive's three reps of the
 same case read 2,484 to 2,664 (`db-perf-archive` at `c52b168`,
@@ -65,11 +66,11 @@ they ran):
 
 | transaction | KDS p50 | PG p50 | KDS p99 | PG p99 | KDS p99.9 | PG p99.9 |
 |---|---|---|---|---|---|---|
-| NewOrder | 2.2 | 1.2 / 1.2 | 40 | 17 / 18 | 149 | 32 / 34 |
-| Payment | 2.0 | 9.7 / 10.6 | 35 | 77 / 79 | 117 | 205 / 195 |
-| OrderStatus | 1.0 | 0.2 / 0.2 | 25 | 34 / 35 | 94 | 72 / 72 |
-| Delivery | 2.9 | 2.8 / 2.8 | 40 | 25 / 27 | 159 | 53 / 53 |
-| StockLevel | 1.0 | 0.5 / 0.5 | 22 | 1 / 1 | 75 | 2 / 2 |
+| NewOrder | 2.2 / 2.8 | 1.2 / 1.2 | 40 / 41 | 17 / 18 | 149 / 184 | 32 / 34 |
+| Payment | 2.0 / 2.0 | 9.7 / 10.6 | 35 / 36 | 77 / 79 | 117 / 135 | 205 / 195 |
+| OrderStatus | 1.0 / 1.0 | 0.2 / 0.2 | 25 / 25 | 34 / 35 | 94 / 126 | 72 / 72 |
+| Delivery | 2.9 / 3.0 | 2.8 / 2.8 | 40 / 43 | 25 / 27 | 159 / 190 | 53 / 53 |
+| StockLevel | 1.0 / 1.0 | 0.5 / 0.5 | 22 / 24 | 1 / 1 | 75 / 95 | 2 / 2 |
 
 Every figure of every cell (the PostgreSQL cells have no log or wait
 rows):
@@ -79,10 +80,12 @@ rows):
 | `d-pg-1` | 1,984 | 1,984 | 53,546 | 0 | 0 | 0 | true | 38.1 | 19.6 | 2.3 | 441 | 6255 | 3.6 |
 | `d-kds-1` | 3,199 | 3,199 | 86,484 | 15 | 0 | 0 | true | 40.0 | 12.8 | 16.4 | 637 | 6755 | 1.2 |
 | `d-pg-2` | 1,899 | 1,899 | 51,245 | 0 | 0 | 0 | true | 35.8 | 19.3 | 1.8 | 440 | 6522 | 2.4 |
+| `d-kds-2` | 2,943 | 2,942 | 79,509 | 10 | 0 | 0 | true | 38.1 | 13.3 | 14.0 | 596 | 5602 | 1.3 |
 
 | cell | log MiB/s | log KB/commit | row record B (collector core) | rolls | bodies built | taken from pool | pooled | overflowed (unlinked) | log syncs/s | syncs 8-16 ms | 16-131 ms | >= 131 ms | checkpoint pages/s (collector core) |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `d-kds-1` | 21.1 | 6.75 | 121 | 198 | 14 | 184 | 193 | 4 | 382 | 17,012 | 3,933 | 80 | 1960 |
+| `d-kds-2` | 19.8 | 6.90 | 123 | 186 | 11 | 174 | 178 | 1 | 355 | 16,430 | 4,426 | 112 | 1933 |
 
 | cell | transaction | commits | p50 | p90 | p95 | p99 | p99.9 | max (ms) |
 |---|---|---|---|---|---|---|---|---|
@@ -101,10 +104,16 @@ rows):
 | `d-pg-2` | OrderStatus | 45,573 | 0.182 | 0.430 | 0.773 | 35.422 | 71.662 | 125 |
 | `d-pg-2` | Delivery | 45,920 | 2.830 | 17.061 | 18.931 | 26.929 | 52.972 | 416 |
 | `d-pg-2` | StockLevel | 45,486 | 0.462 | 0.596 | 0.739 | 1.177 | 1.570 | 2 |
+| `d-kds-2` | NewOrder | 795,089 | 2.788 | 15.392 | 18.486 | 40.916 | 183.959 | 1571 |
+| `d-kds-2` | Payment | 758,612 | 2.024 | 15.170 | 17.555 | 35.652 | 135.463 | 1570 |
+| `d-kds-2` | OrderStatus | 70,496 | 1.001 | 11.191 | 14.359 | 25.460 | 125.941 | 1497 |
+| `d-kds-2` | Delivery | 70,825 | 3.033 | 16.305 | 19.995 | 42.783 | 190.231 | 1570 |
+| `d-kds-2` | StockLevel | 70,635 | 1.047 | 3.927 | 14.126 | 24.197 | 94.589 | 1390 |
 
 | cell | `commit.wal_flush` | `app.lock_wait` | `cpu.on_cpu` | `sched.run_queue` | `sysio.wal_write` | `sysio.checkpoint` | `io.page_read` | `sysio.wal_roll` |
 |---|---|---|---|---|---|---|---|---|
 | `d-kds-1` | 7669 | 1080 | 911 | 111 | 44 | 17 | 3 | 0 |
+| `d-kds-2` | 8643 | 1028 | 979 | 97 | 54 | 18 | 3 | 0 |
 
 ## The four settings against their defaults (screening, 120 s + 480 s)
 

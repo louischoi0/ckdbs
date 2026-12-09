@@ -2,7 +2,7 @@
 
 [measured] **Engine-only, stock driver, archive windows (120 s + 600 s):
 KDS with `leaf_division_cut = run`, `wal_sync_gap_us = 800`,
-`wal_pool_bodies = 16` and `wal_update_delta = on` reads @@head@@ of
+`wal_pool_bodies = 16` and `wal_update_delta = on` reads @@head@@ times
 PostgreSQL 17.12 in `PGS-0004`'s configuration (`DBC02-PGS-17.12-AD`), on
 `goal-1796789189035-r2` with the binary of `04b8ccef0`
 (`v3.6.28-14-g04b8ccef0`). The ratio of the means is @@ratio@@.**
