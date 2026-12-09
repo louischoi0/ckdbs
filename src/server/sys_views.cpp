@@ -1202,8 +1202,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::TemplatesView() {
     // relations it bound are all there), `registered` (a row from before
     // GB-S1: nothing of it was bound), or `invalid` - a row this build
     // cannot read, or one a bound relation of is gone (`problem` says which,
-    // NULL otherwise). Every body statement is compiled at each call; `kept` and `kept_parses` say what is not read or parsed
-    // again. An engine-state view: it reads no session view.
+    // NULL otherwise). `kept` and `kept_parses` say what a call does not
+    // read or parse again; the compiled forms a core keeps for a body's
+    // statements (`template.md` §6) are one core's and no column shows them.
+    // An engine-state view: it reads no session view.
     exec::CatalogView view;
     Define(view, {{"name", kStr},
                   {"namespace", kStr},

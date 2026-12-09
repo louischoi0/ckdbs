@@ -19,11 +19,16 @@ statistics, its own Waystone and Cabin use - **under the plan the template
 stores for it** (§4b), which stands in the statement as its own `PLAN`
 clause would.
 
-**The instance keeps each template's definition and each statement's parse,
-and nothing compiled** (§6). A call binds its arguments' values into each
-statement's kept parse - or, where a statement keeps none, into its text,
-which it then parses - and compiles each statement, as an unregistered
-statement is compiled. The stored source is the authority (FQ-R3).
+**The instance keeps each template's definition and each statement's
+parse, and each core keeps the compiled form of three kinds of body
+statement it has run** - an `UPDATE`, a one-row `INSERT ... VALUES` and a
+point read over one relation (§6). A call binds its arguments' values into
+each statement's kept parse - or, where a statement keeps none, into its
+text, which it then parses - and compiles each statement as an
+unregistered statement is compiled, but one its core holds a form for,
+which runs from that form with the call's values written in. The stored
+source is the authority (FQ-R3), and every kept thing is a cache: dropping
+it changes no answer.
 
 ## 2. Registration
 

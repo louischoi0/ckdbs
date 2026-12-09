@@ -1004,15 +1004,26 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   statement's one row is found by, cannot be dropped** until the pin is
   replanned away or the template dropped; `DROP INDEX` names the template.
 - **The server keeps a template's definition and its statements' parses,
-  and nothing compiled**: a call reads no catalog row after the template's
-  first and parses no statement whose parse is kept, and compiles each of
-  its statements under its plan.
+  and the compiled form of some of its statements**: a call reads no
+  catalog row after the template's first and parses no statement whose
+  parse is kept. An `UPDATE`, a one-row `INSERT ... VALUES` and a `SELECT`
+  of one table by its key are compiled the first time a server core runs
+  them and run from that form afterwards, with the call's values written
+  in; every other statement - a `SELECT ... FOR UPDATE`, a `DELETE`, a
+  join, a range or index read - is compiled at each call under its plan,
+  as is one of the three kinds whose shape keeps no form (a value compared
+  with a `date`, `timestamp`, `decimal`, `bool` or `char` column, an
+  `ON CONFLICT` clause, more than one row). No answer depends on which:
+  a statement run from its form answers what its compile would.
   `sys.templates`' `kept` column says whether the definition is held and
-  `kept_parses` how many of its statements' parses are. A template DDL -
+  `kept_parses` how many of its statements' parses are; no column says
+  which statements hold a compiled form. A template DDL -
   `CREATE TEMPLATE`, `DROP TEMPLATE`, `ALTER TEMPLATE ... REPLAN`, of any
   template - makes the server read every definition again at its next
-  call; a DDL on a table, an index or a view does not. A
-  `TxnConflict` is retried by calling again; the server retries no call.
+  call; a DDL on a table, an index or a view does not, but **any DDL
+  drops the compiled forms**, which are made again at each statement's
+  next run on a core. A core holds at most 32 MiB of forms.
+  A `TxnConflict` is retried by calling again; the server retries no call.
 
 ### CREATE CABIN / DROP CABIN (built, CB01-CB11; expressions and predicates since AQ)
 
