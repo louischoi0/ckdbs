@@ -143,7 +143,10 @@ public:
     // once; one arriving sooner waits the rest of the gap, a lone committer
     // in a loop included, and so does a thread blocked in `EnsureDurable`.
     // **What a sync publishes is unchanged** - the snapshot rule, with the
-    // target read when the sync starts, after the gap. A stop ends the gap.
+    // target read when the sync starts, after the gap. A stop ends the gap,
+    // and so does a reclaim (`RequestReclaim`), pending or arriving in it:
+    // the sync starts at once and the removal follows it, so the gap never
+    // delays a removal.
     // A manual writer takes none: its passes are its driver's. Read by the
     // thread once a pass.
     void SetSyncGapNs(std::uint64_t ns) noexcept {

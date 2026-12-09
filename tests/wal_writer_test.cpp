@@ -382,5 +382,93 @@ TEST(WalWriter, AStopEndsTheSyncGap) {
         << "a stopped writer made a sync nobody could be answered by";
 }
 
+// A device that counts its reclaims; everything else succeeds and does nothing.
+class ReclaimCountingDevice final : public LogDevice {
+public:
+    std::uint64_t segment_size() const noexcept override { return kSegment; }
+    std::uint64_t first_segment() const noexcept override { return 0; }
+    std::uint64_t end_segment() const noexcept override { return 1; }
+    Status CreateSegment(std::uint64_t, std::span<const std::byte>) override {
+        return Status::OK();
+    }
+    Status WriteAt(std::uint64_t, std::uint64_t, std::span<const std::byte>) override {
+        return Status::OK();
+    }
+    Status ReadAt(std::uint64_t, std::uint64_t, std::span<std::byte>) override {
+        return Status::OK();
+    }
+    Status Sync() override { return Status::OK(); }
+    Status DetachBelow(std::uint64_t) override { return Status::OK(); }
+    Status ReclaimDetached() override {
+        reclaims.fetch_add(1, std::memory_order_relaxed);
+        return Status::OK();
+    }
+    std::uint64_t segments_removed() const noexcept override { return 0; }
+    std::atomic<int> reclaims{0};
+};
+
+// A reclaim ends the gap: the sync starts at once and the removal follows
+// it. The second phase is the reclaim already pending when the pass that
+// would wait begins, for certain; the first is the reclaim arriving while
+// the thread waits the gap out, unless the host held the thread past the
+// 20 ms, when it is the pending order again. Under a gap of 30 s either
+// order waiting the gap out fails the cell's 10 s bound.
+TEST(WalWriter, AReclaimEndsTheSyncGap) {
+    ReclaimCountingDevice device;
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<Lsn> targets;
+    bool in_second_sync = false;
+    bool release_second_sync = false;
+    WalWriter writer(&device, [&](Lsn target) {
+        std::unique_lock<std::mutex> guard(mutex);
+        targets.push_back(target);
+        if (target == 128) {
+            in_second_sync = true;
+            cv.notify_all();
+            cv.wait(guard, [&] { return release_second_sync; });
+        }
+        return Status::OK();
+    });
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    const auto start = std::chrono::steady_clock::now();
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+
+    // Arriving in the gap: the request parks the thread in it, the reclaim
+    // ends it.
+    writer.RequestSync(128);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    writer.RequestReclaim();
+    {
+        std::unique_lock<std::mutex> guard(mutex);
+        ASSERT_TRUE(cv.wait_for(guard, std::chrono::seconds(10), [&] { return in_second_sync; }))
+            << "the sync waited the gap out with a reclaim asked for";
+    }
+
+    // Pending when the pass begins: both are asked for while the thread is
+    // inside the second sync, whose pass took the first reclaim before it.
+    writer.RequestSync(192);
+    writer.RequestReclaim();
+    {
+        std::lock_guard<std::mutex> guard(mutex);
+        release_second_sync = true;
+    }
+    cv.notify_all();
+    ASSERT_TRUE(writer.EnsureDurable(192).ok());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+
+    // The removal runs after its pass's sync is published, so it may still
+    // be ahead of this thread.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (device.reclaims.load() < 2 && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_EQ(device.reclaims.load(), 2);
+    writer.Stop();
+    std::lock_guard<std::mutex> guard(mutex);
+    EXPECT_EQ(targets, (std::vector<Lsn>{64, 128, 192}));
+}
+
 }  // namespace
 }  // namespace kds::wal
