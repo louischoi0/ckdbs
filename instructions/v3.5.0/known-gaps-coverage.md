@@ -543,7 +543,7 @@ order, whose own text says what it does with it.
 | KG-375 | Connections and sessions (DJ) | The three keys are boot keys | FB | FB-S4 | fix | *`docs/spec/protocol.md`* | `69d754ae1` (s) | no code cited |
 | KG-376 | Connections and sessions (DJ) | No per-role, per-user or per-address limit | FB | FB-S4 | fix | *`docs/spec/protocol.md`* | `69d754ae1` (s) | no code cited |
 | KG-377 | Connections and sessions (DJ) | What `connection_limits_test.cpp` and the two `expeditor_test.cpp` cells do not cover | FL | FL-S4 | cell | *`docs/spec/protocol.md`* | `69d754ae1` (s) | moved (1 of 2) |
-| KG-378 | Assertion admission | A departure that raises a SUM is never admitted | EX | EX-S5 | mark | *`docs/spec/assertion.md`* | `0304a8228` (n) | no code cited; **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark (`assertion.md` §4.2) |
+| KG-378 | Assertion admission | A departure that raises a SUM is never admitted | EX | EX-S5 | mark | *`docs/spec/assertion.md`* | `0304a8228` (n) | no code cited; **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark (`assertion.md` §4.2); what still breaks the bound is `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md` |
 | KG-379 | Assertion reservations (CK, CL) | An abort's unwind refused part-way stops the instance's log | EY | EY-S2 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
 | KG-380 | Assertion reservations (CK, CL) | The sim checks a loser only after a restart | FL | FL-S3 | cell | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
 | KG-381 | Assertion reservations (CK, CL) | A reservation under `kBootstrapXid` | EY | EY-S4 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
@@ -704,7 +704,7 @@ in section 4.
 | KG-063 | an autocommit `SELECT` answers a commit not yet durable | an answer a client acts on | FV (pin: FU-S3) | FV-S0, FV-S1 |
 | KG-458 | a unique key's refusal answers a commit not yet durable | an answer a client acts on | FV | FV-S0, FV-S2 |
 | KG-459 | a key mark is not commit order; a relay skips a committed row | an answer a client acts on | FV (pin: FU-S3) | FV-S3 |
-| KG-378 | a departure raises a `SUM` past its bound, unrefused | **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark | FW (pin: FU-S3) | FW-S1 |
+| KG-378 | a departure raises a `SUM` past its bound, unrefused | **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark | FW (pin: FU-S3) | FW-S1; what still breaks the bound is `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md` |
 | KG-460 | write skew outside the named units commits at both levels | admitted by decision, the operator's mark owed | FW | FW-S1, FW-S2 |
 | KG-347 | `FOR UPDATE` as `U` admits a foreign key child's `INSERT` under the claim | admitted by decision, the operator's mark owed | FW | FW-S2 |
 | KG-158 | a positional `INSERT` shifted by a column change is admitted | **retired**: accepted in the operator's words (2026-12-09); the refusal goal run G1796779690596 built (`212e2194a`) is reverted and the entry deleted by goal run G1796830201026 | FW (pin: FU-S3) | FW-S3 |

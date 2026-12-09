@@ -44,6 +44,13 @@ ROLLBACK;                        -- the header reads 2
 SELECT id FROM t WHERE grp = 1;  -- 1 and 2, under COUNT(*) <= 1
 ```
 
+**It bounds KG-378's cure** (`assertion.md` AS11; found by the cure's
+review at `51ab2e3ec`, by reading, not run): under `SUM(x) <= 100` with a
+group at 90, T1's undecided `DELETE` of a `+60` row lowers the header to
+30, T2's `DELETE` of a `-50` row is then asked as an arrival of 50, reads
+80 and commits, and T1's `ROLLBACK` leaves the group at 140. The departure
+admission is right for decided reservations only, as every arrival's is.
+
 **What it costs.** A quiet wrong answer: a declared invariant broken with
 no refusal, on any relation under an assertion where a transaction that
 lowered a group rolls back after another's arrival took the room.
