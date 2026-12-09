@@ -872,6 +872,57 @@ TEST_F(TemplateTest, ATemplateIsCalledFromTheNamespaceItWasCreatedIn) {
               "CALLED transfer statements=3 rows=1,1,1");
 }
 
+// TMPL-AB-001-S1 (H9, R6): **each refusal of a call's head, whole** - its
+// code, its words and its byte, by `template.md` §4's five items; a change
+// to the head that moves one of these moves an answer. Item 2's other two
+// answers, a template whose bound relation is gone and a row that does not
+// read, are `ARowsHeadSaysWhatWasBoundAndAGoneOidIsInvalid`'s, and item 5
+// is pinned for a body that writes. (Read from the build that first kept a
+// `CHECK`'s predicate and lexed an argument once, neither of which is on a
+// path that refuses here.)
+TEST_F(TemplateTest, EachRefusalOfACallsHeadKeepsItsCodeItsWordsAndItsByte) {
+    Ok(kTransfer);
+    // 1. Inside an explicit transaction: refused, the transaction standing.
+    {
+        Session s;
+        Ok("BEGIN", &s);
+        EXPECT_EQ(Do("CALL transfer(1, 2, 30)", &s).response, "ERR UNSUPPORTED retryable=0 CALL inside a transaction is not admitted: a call is "
+                  "one transaction, begun and committed by the call - COMMIT or ROLLBACK first "
+                  "(byte 0)");
+        EXPECT_TRUE(s.in_explicit_txn());
+        Ok("ROLLBACK", &s);
+    }
+    // 2. A template that does not exist.
+    EXPECT_EQ(Do("CALL  nosuch(1)").response, "ERR no template named 'nosuch' (byte 6)");
+    // 3. From a namespace that is not the template's.
+    {
+        Ok("CREATE NAMESPACE elsewhere");
+        Session s;
+        Ok("USE elsewhere", &s);
+        EXPECT_EQ(Do("CALL transfer(1, 2, 30)", &s).response,
+                  "ERR NOT_IMPLEMENTED retryable=0 template 'transfer' was created in namespace "
+                  "'public' and is called from it only - USE public (byte 5)");
+    }
+    // 4. An argument count that is not the parameter count, and an argument
+    // that is no literal of its parameter's class, at the argument's byte.
+    EXPECT_EQ(Do("CALL transfer(1, 2)").response,
+              "ERR template 'transfer' takes 3 arguments and the call gives 2 (byte 13)");
+    EXPECT_EQ(Do("CALL transfer(1,  'two', 30)").response,
+              "ERR parameter 'dst' is int64 and takes an integer literal (byte 18)");
+    EXPECT_EQ(Do("CALL transfer(1, 2, 3.5)").response,
+              "ERR parameter 'amt' is int64 and takes an integer literal (byte 20)");
+    // 5. A role below what the body needs.
+    {
+        Session reader;
+        reader.set_role(Role::kReadOnly);
+        EXPECT_EQ(Do("CALL transfer(1, 2, 30)", &reader).response,
+                  "ERR permission: CALL of template 'transfer' needs readwrite; this connection is "
+                  "readonly");
+    }
+    EXPECT_EQ(Balance(1), 100);
+    EXPECT_EQ(Balance(2), 50);
+}
+
 // ---- FQ-S2: the instance's table ----------------------------------------------
 
 TEST(TemplateTableTest, ADefinitionKeptUnderAnotherGenerationIsDroppedNotServed) {
@@ -1922,6 +1973,261 @@ TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
        "UPDATE r SET v = v + 1 WHERE id = $id RETURNING v INTO $v; "
        "UPDATE r SET v = v + 1 WHERE code = 7 RETURNING code INTO $seven; "
        "CHECK (($note) = $s AND (( $v )) > $seven AND NOT ($v IS NULL)); END");
+}
+
+// TMPL-AB-001-S1, R6 (`[quiet-wrong]`): **a `CHECK` run from the predicate
+// its definition holds answers what one parsed at the call does**. The same
+// bodies and the same calls, once with the kept parses served and once with
+// every statement parsed at its call, each reply compared byte for byte -
+// the guards that hold, the ones that do not, the unknown, and each refusal
+// with the byte it names: an argument its parameter's type does not take, an
+// overflow inside the predicate, a carried value read by it.
+TEST_F(TemplateCarriageTest, ACheckRunFromItsKeptPredicateAnswersWhatItsParseAtTheCallDoes) {
+    const auto bodies = [](const std::string& x) {
+        return std::vector<std::string>{
+            // Over parameters alone, an integer's arithmetic in it.
+            "CREATE TEMPLATE lim_" + x + " (a int64, b int64) AS "
+            "CHECK ($a + $b > 0 AND $a < 100); "
+            "UPDATE k_" + x + " SET v = v + $a WHERE id = 1; END",
+            // Over a decimal and a string parameter.
+            "CREATE TEMPLATE typed_" + x + " (d decimal(18,2), s varchar(8)) AS "
+            "CHECK ($d >= 1.50 AND $s = 'go'); "
+            "UPDATE k_" + x + " SET v = v + 1 WHERE id = 1; END",
+            // Over carried names: a locking read's and a write's.
+            "CREATE TEMPLATE spend_" + x + " (k int64, amt decimal(18,2)) AS "
+            "SELECT bal INTO $bal FROM k_" + x + " WHERE id = $k FOR UPDATE; "
+            "CHECK ($bal >= $amt); "
+            "UPDATE k_" + x + " SET bal = bal - $amt WHERE id = $k RETURNING bal, v INTO $left, $v; "
+            "CHECK ($left >= 0 AND NOT ($v IS NULL)); END",
+            // Two guards of one body, the second after a statement.
+            "CREATE TEMPLATE two_" + x + " (k int64, n int64) AS "
+            "CHECK ($k > 0); "
+            "UPDATE k_" + x + " SET v = v + $n WHERE id = $k RETURNING v INTO $v; "
+            "CHECK ($v <= 1000 AND $v * $n >= 0); END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CALL lim_" + x + "(1, 2)",
+            "CALL lim_" + x + "(-5, 2)",
+            "CALL lim_" + x + "(100, 1)",
+            "CALL lim_" + x + "(NULL, 1)",
+            "CALL lim_" + x + "(9223372036854775807, 1)",
+            "CALL lim_" + x + "(1)",
+            "CALL lim_" + x + "('x', 1)",
+            "CALL typed_" + x + "(1.50, 'go')",
+            "CALL typed_" + x + "(2, 'go')",
+            "CALL typed_" + x + "(1.49, 'go')",
+            "CALL typed_" + x + "(1.50, 'stop')",
+            "CALL typed_" + x + "(1.505, 'go')",
+            "CALL typed_" + x + "(12345678901234567890.00, 'go')",
+            "CALL typed_" + x + "(1.50, NULL)",
+            "CALL spend_" + x + "(1, 30.00)",
+            "CALL spend_" + x + "(1, 30.00)",
+            "CALL spend_" + x + "(1, 50.00)",
+            "CALL spend_" + x + "(1, -1.00)",
+            "CALL spend_" + x + "(9, 1.00)",
+            "CALL two_" + x + "(1, 5)",
+            "CALL two_" + x + "(0, 5)",
+            "CALL two_" + x + "(1, 5000)",
+            "CALL two_" + x + "(1, -900)",
+            "CALL two_" + x + "(1, 4611686018427387904)",
+        };
+    };
+    std::uint64_t served_kept = 0;
+    std::uint64_t served_parsed = 0;
+    const auto run = [&](const std::string& x, bool kept) {
+        dispatcher_->set_template_parses_kept(kept);
+        Ok("CREATE TABLE k_" + x + " (id int64 PRIMARY KEY, v int64, bal decimal(18,2)) BTREE");
+        Ok("INSERT INTO k_" + x + " VALUES (1, 0, 100.00)");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        const std::uint64_t before = dispatcher_->template_parses_served();
+        for (const std::string& call : calls(x)) {
+            std::string reply = Do(call, &s).response;
+            // The two runs name their own relations and templates.
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 1 + x.size(), "_#");
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        (kept ? served_kept : served_parsed) = dispatcher_->template_parses_served() - before;
+        replies.push_back(Local("SELECT id, v, bal FROM k_" + x));
+        return replies;
+    };
+    const std::vector<std::string> kept = run("kk", true);
+    const std::vector<std::string> parsed = run("pp", false);
+    dispatcher_->set_template_parses_kept(true);
+    ASSERT_EQ(kept.size(), parsed.size());
+    std::size_t refused = 0;
+    std::size_t violated = 0;
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        EXPECT_EQ(kept[i], parsed[i]) << "reply " << i;
+        refused += kept[i].rfind("ERR", 0) == 0 ? 1 : 0;
+        violated += kept[i].find("CHECK_VIOLATION") != std::string::npos ? 1 : 0;
+    }
+    // The series is not all of one answer, and the kept run did serve.
+    EXPECT_GE(violated, 5u);
+    EXPECT_GT(refused, violated);
+    EXPECT_LT(refused, kept.size() - 5);
+    EXPECT_EQ(served_parsed, 0u);
+    EXPECT_GT(served_kept, 20u);
+}
+
+// The definition holds a `CHECK`'s predicate parsed and no other statement's:
+// a function of the definition's text, so a DDL on a relation the body reads
+// leaves it (and a carried name's type is read at each call, so the typed
+// tree is not held: a column of another type under the carried name's column
+// is typed as it stands).
+TEST_F(TemplateCarriageTest, ADefinitionHoldsItsChecksPredicateParsed) {
+    Ok(kGbTransfer);
+    EXPECT_EQ(Do("CALL gb_transfer(1, 2, 30.00)").response,
+              "CALLED gb_transfer statements=6 rows=1,0,1,1,1,1");
+    const auto held = dispatcher_->template_table().Find(
+        "gb_transfer", boot_->catalog.template_generation_now());
+    ASSERT_NE(held, nullptr);
+    ASSERT_EQ(held->statements.size(), 6u);
+    for (std::size_t i = 0; i < 6; ++i) {
+        EXPECT_EQ(held->statements[i].check.has_value(), i == 1) << i;
+    }
+    ASSERT_TRUE(held->statements[1].check.has_value());
+    EXPECT_NE(held->statements[1].check->predicate, nullptr);
+    EXPECT_EQ(held->statements[1].check->names.size(), 2u);
+    // `sys.templates` counts the statements of the native grammar, as before.
+    EXPECT_EQ(RowsOf("SELECT kept, kept_parses FROM sys.templates"), "1,5");
+    // The guard's call counts as served from a kept parse.
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    const DispatchOutcome refused = Do("CALL gb_transfer(1, 2, 500.00)");
+    EXPECT_EQ(refused.status.code(), StatusCode::kCheckViolation) << refused.response;
+    EXPECT_EQ(dispatcher_->template_parses_served(), before + 2);  // the read, the guard
+}
+
+// TMPL-AB-001-S1, R6 (`[quiet-wrong]`): **a call that lexes each argument
+// once answers what one lexing it at every hole does**. The same bodies and
+// the same calls, once each way, each reply compared byte for byte and the
+// rows they left: parameters repeated across statements and inside one, a
+// statement that reads a carried name beside a repeated parameter, an
+// argument that is no hole's value (`NULL`), arguments the call's line or
+// a parameter does not take, and two bodies under
+// `kHolesAParameterToLexOnce`, which lex as they did either way.
+TEST_F(TemplateCarriageTest, ACallLexingEachArgumentOnceAnswersWhatOneLexingItAtEachHoleDoes) {
+    const auto bodies = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CREATE TEMPLATE mv_" + x + " (a int64, b int64, amt decimal(18,2)) AS "
+            "UPDATE k_" + x + " SET bal = bal - $amt WHERE id = $a; "
+            "UPDATE k_" + x + " SET bal = bal + $amt WHERE id = $b; "
+            "INSERT INTO l_" + x + " (id, a, b, amt) VALUES ($a, $a, $b, $amt); END",
+            "CREATE TEMPLATE cr_" + x + " (k int64, amt decimal(18,2), s varchar(16)) AS "
+            "SELECT bal INTO $bal FROM k_" + x + " WHERE id = $k FOR UPDATE; "
+            "CHECK ($bal >= $amt); "
+            "UPDATE k_" + x + " SET bal = bal - $amt, note = $s WHERE id = $k "
+            "RETURNING bal INTO $rest; "
+            "INSERT INTO m_" + x + " (k, rest, note) VALUES ($k, $rest, $s); END",
+            "CREATE TEMPLATE one_" + x + " (k int64, n int64) AS "
+            "UPDATE k_" + x + " SET v = v + $n WHERE id = $k; END",
+            // A parameter repeated, and four holes of three parameters.
+            "CREATE TEMPLATE few_" + x + " (k int64, n int64, m int64) AS "
+            "UPDATE k_" + x + " SET v = v + $n WHERE id = $k; "
+            "UPDATE k_" + x + " SET v = v - $m WHERE id = $k; END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CALL mv_" + x + "(1, 2, 30.00)",
+            "CALL mv_" + x + "(2, 1, 5.5)",
+            "CALL mv_" + x + "(1, 2, 1.00)",  // its last statement's key is taken
+            "CALL mv_" + x + "(-3, 2, 1.00)",
+            "CALL mv_" + x + "(1, 2, NULL)",
+            "CALL mv_" + x + "(NULL, 2, 1.00)",
+            "CALL mv_" + x + "(1, 2, 'x')",
+            "CALL mv_" + x + "(1, 2)",
+            "CALL mv_" + x + "(9223372036854775807, 2, 0.01)",
+            "CALL cr_" + x + "(1, 10.00, 'go')",
+            "CALL cr_" + x + "(1, 1000.00, 'go')",
+            "CALL cr_" + x + "(2, 0.50, 'it''s')",
+            "CALL cr_" + x + "(2, 0.50, NULL)",
+            "CALL cr_" + x + "(9, 1.00, 'go')",
+            "CALL cr_" + x + "(2, 1, '')",
+            "CALL cr_" + x + "(1, 0.01, 'x')",
+            "CALL cr_" + x + "(2, -4, 'y')",
+            "CALL mv_" + x + "(2, 2, 0)",
+            "CALL one_" + x + "(1, 5)",
+            "CALL one_" + x + "(1, NULL)",
+            "CALL one_" + x + "(2, -7)",
+            "CALL few_" + x + "(1, 9, 4)",
+            "CALL few_" + x + "(2, NULL, 4)",
+        };
+    };
+    std::uint64_t served_once = 0;
+    std::uint64_t served_each = 0;
+    std::uint64_t lexed_once = 0;
+    std::uint64_t lexed_each = 0;
+    const auto run = [&](const std::string& x, bool once) {
+        dispatcher_->set_template_arguments_lexed_once(once);
+        const std::uint64_t lexed_before = dispatcher_->template_calls_lexed_once();
+        Ok("CREATE TABLE k_" + x + " (id int64 PRIMARY KEY, v int64, bal decimal(18,2), "
+           "note varchar(16)) BTREE");
+        Ok("CREATE TABLE l_" + x + " (id int64 PRIMARY KEY, a int64, b int64, "
+           "amt decimal(18,2)) BTREE");
+        Ok("CREATE TABLE m_" + x + " (id int64 PRIMARY KEY, k int64, rest decimal(18,2), "
+           "note varchar(16)) HEAP");
+        Ok("INSERT INTO k_" + x + " VALUES (1, 0, 100.00, 'a'), (2, 0, 50.00, 'b')");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        const std::uint64_t before = dispatcher_->template_parses_served();
+        for (const std::string& call : calls(x)) {
+            std::string reply = Do(call, &s).response;
+            // The two runs name their own relations and templates.
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 1 + x.size(), "_#");
+            }
+            // Nor is a taken key's page the call's answer.
+            if (const std::size_t at = reply.find(" already present at page ");
+                at != std::string::npos) {
+                reply.erase(at, reply.find(" (byte", at) - at);
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        (once ? served_once : served_each) = dispatcher_->template_parses_served() - before;
+        (once ? lexed_once : lexed_each) =
+            dispatcher_->template_calls_lexed_once() - lexed_before;
+        // Which bodies a call lexes once for is the definition's.
+        const std::uint64_t generation = boot_->catalog.template_generation_now();
+        for (const auto& [name, lexes_once] : std::vector<std::pair<std::string, bool>>{
+                 {"mv_", true}, {"cr_", true}, {"one_", false}, {"few_", false}}) {
+            const auto held = dispatcher_->template_table().Find(name + x, generation);
+            EXPECT_TRUE(held != nullptr && held->lexes_arguments_once == lexes_once) << name;
+        }
+        replies.push_back(Local("SELECT id, v, bal, note FROM k_" + x));
+        replies.push_back(Local("SELECT id, a, b, amt FROM l_" + x));
+        replies.push_back(Local("SELECT k, rest, note FROM m_" + x));
+        return replies;
+    };
+    const std::vector<std::string> once = run("oo", true);
+    const std::vector<std::string> each = run("ee", false);
+    dispatcher_->set_template_arguments_lexed_once(true);
+    ASSERT_EQ(once.size(), each.size());
+    std::size_t refused = 0;
+    for (std::size_t i = 0; i < once.size(); ++i) {
+        EXPECT_EQ(once[i], each[i]) << "reply " << i;
+        refused += once[i].rfind("ERR", 0) == 0 ? 1 : 0;
+    }
+    // The series is not all of one answer, and each way served as many
+    // statements from their kept parses as the other.
+    EXPECT_GE(refused, 6u);
+    EXPECT_LE(refused, once.size() - 9);
+    EXPECT_GT(served_once, 20u);
+    EXPECT_EQ(served_once, served_each);
+    // Each arm took its own path: the calls of `mv_` and `cr_` that reached
+    // their body lexed at the head in the one, and no call did in the other.
+    EXPECT_EQ(lexed_once, 15u);  // 18 calls of `mv_` and `cr_`, three refused at the head
+    EXPECT_EQ(lexed_each, 0u);
 }
 
 TEST_F(TemplateCarriageTest, AUniqueKeyACarryingStatementIsProvedByIsHeldInPlace) {

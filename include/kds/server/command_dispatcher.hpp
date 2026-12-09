@@ -2824,11 +2824,24 @@ public:
     std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
     // **A call's body statements run from their kept parses** (FQ-S3,
     // `exec/template_table.hpp`): how many times a body statement took its
-    // AST from one (`NoteKeptParseServed`), and the switch the cells that compare the two
+    // AST from one (`NoteKeptParseServed`; a `CHECK` its predicate's, since
+    // TMPL-AB-001-S1), and the switch the cells that compare the two
     // paths turn - off, every statement parses its bound text, as before
     // FQ-S3. On in every server.
     std::uint64_t template_parses_served() const noexcept { return template_parses_served_; }
     void set_template_parses_kept(bool kept) noexcept { template_parses_kept_ = kept; }
+    // **A call lexes each argument once where its body holds holes enough**
+    // (TMPL-AB-001-S1, `KeptTemplate::lexes_arguments_once`): the switch of
+    // the cell that compares the two paths - off, every hole lexes its
+    // argument where it is bound, as before. On in every server. The count
+    // is of the calls whose head lexed their arguments, which is how that
+    // cell knows each of its arms took its own path.
+    void set_template_arguments_lexed_once(bool once) noexcept {
+        template_arguments_lexed_once_ = once;
+    }
+    std::uint64_t template_calls_lexed_once() const noexcept {
+        return template_calls_lexed_once_;
+    }
     // **`call_yields_to_durable_commit`** (SCHED-AA-001-S4, `template.md`
     // §4): a `CALL` body gives its core one turn at a statement boundary
     // where a commit of this core is parked on a durability point the
@@ -4061,6 +4074,8 @@ private:
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
+    bool template_arguments_lexed_once_ = true;  // see `set_template_arguments_lexed_once`
+    std::uint64_t template_calls_lexed_once_ = 0;  // see `template_calls_lexed_once`
 
     // **The refusal the borrow cap raised on this statement, and the wire
     // detail that goes with it.** Carried as a member for

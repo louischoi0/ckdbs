@@ -762,6 +762,20 @@ kept. Second commit, the head, by §4 and the results file's §3:
   unnamed and keeps no parse - 0.9 % of a call weighted by `mixed`. Taken
   last and only if (b) and (c) leave the head over the line, as §5.1 says.
 
+*As S1 read it (2026-12-09,
+`bench/v3.6.28/results-tmpl-ab-001-s1-head-split-v3.6.28-5-g55f069866.md`).*
+(b) is built for a body whose kept parses hold at least two holes a
+parameter: the arguments' lexes are 2.9 % of a NewOrder and one lex an
+argument leaves about 1.9 % of it, while a body that holds each parameter
+once would pay for it (`oc_dl` -0.2 %). **(c)'s premise was wrong in one
+part**: a `CHECK`'s typing is not a function of the definition - a
+carried name's type is its column's, read at the call - so §5.1's "kept
+typed tree" is not built; the predicate's text and parse are kept (2.1 to
+3.8 % of the four bodies) and a call types the kept parse (0.7 to 1.1 %).
+(a) and (d) are not built: (d)'s `call_parse` is 0.45 % of a `mixed` call
+weighted by D. The forms of S2 and S3 find each argument's lexed value in
+the run only for a body over the two-hole rule; elsewhere they lex.
+
 **S2.** The keyed update's form and G2 (§5.2, §5.3): over the line on
 every consumer (§4). Before the form: R2's cells, the cell for a hole
 inside a typed `SET` tree (the stock line needs it; without it the form

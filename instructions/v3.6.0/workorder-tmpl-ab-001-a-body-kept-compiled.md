@@ -289,6 +289,19 @@ or p99 rising. Server CPU is reported beside each and builds nothing.
 | Q5 | The cells and the method | (a) the archive's C02 and C04 in `templates mixed` (weights 0.3 each) for the line, GB's three bodies for the counters, method named by the operator at each measuring stage's open; (b) GB's bodies alone | (a) | **(a)**; each measuring stage's method is CLA's proposal at its open under the same word, S0's named in its results file. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
 | Q6 | A kind that meets the line on the counter and that the A/B cannot tell from level | (a) kept and said so (GB-Q7 (a)); (b) taken out | (a) | **(a)**. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
 
+### 4.1 Marks made at a stage
+
+Decisions a stage met that no item above names. Each is **CLA's proposal,
+adopted under auto gate** by the run named, in full in
+`raft-marks-2026-12-09.md` §5.
+
+| | stage | decision | mark |
+|---|---|---|---|
+| M1 | S1 | the method of the stage's measurement (Q5 (a)) | S0's in-server counters on a spike at `55f069866`, `DEV-ASIS` read for counters only. CLA's proposal, adopted under auto gate (runner run 1796790089372) |
+| M2 | S1 | `[quiet-wrong]` what a definition is keyed by (R1, H6) | a generation of the template table's own, moved after every write of a `sys.templates` row whatever the writer answered; a relation or index a body names is held by RESTRICT, not by the key. CLA's proposal, adopted under auto gate (runner run 1796790089372) |
+| M3 | S1 | what of the head is built (census §5.1) | (b) for a body with at least two holes a parameter; (c) as the predicate's text and parse, the typed tree not kept; (a) and (d) not built. CLA's proposal, adopted under auto gate (runner run 1796790089372) |
+| M4 | S1 | a suite red on one cell that an open bug file already records | the stage lands narrow, the cell named and not read as a pass, and is not offered to `dev` (`rule-dev-branch.md` rule 2b). CLA's proposal, adopted under auto gate (runner run 1796790089372) |
+
 ## 5. Stages
 
 Seven stages: a large milestone. Tag groups, fixed here: **S1 and S2**,
@@ -429,3 +442,98 @@ close. Time against the stage's 25 minutes: about 7 minutes (the spike's
 build 45 s, the probes, three runs and bytes arms 4 min 45 s, the lock's
 14-minute wait counted at a tenth). Not measured: an unpatched base binary and an
 A/A floor, any throughput, the re-validation H5 needs.
+
+### S1 - the definition's key, then the call's head, 2026-12-09
+
+On `wf-tmpl-ab-001`, two commits over `17270e760`, by the runner's run
+1796790089372: `e27bfb0f1` (the key) and the commit that carries this
+entry (the head). The marks the stage met are §4.1's M1 to M4.
+
+[implemented] The key (`e27bfb0f1`; R1, H6 for a definition): the
+instance's template table is keyed by a generation of its own, a sixth
+instance word (`InstanceWords::template_generation`), moved after every
+write of a `sys.templates` row whatever the writer answered and before the
+DDL's durability wait, and read by a call before the row. 15 kinds of
+step that move the schema word and write no template row - DDL on a
+relation, a view and a namespace, `WAYSTONE ON/OFF`, a root growth - leave
+the definition and its parses served with no row read
+(`tests/template_generation_rig_test.cpp`, two cores). Nothing compiled is
+kept yet.
+
+[verified] A cell per key member, each failing with its member out: the
+key made the schema word again fails the first cell at every step; the
+generation never moved fails six cells (three new, three of
+`TemplateTwoCoreTest`); the move made after the durability wait fails the
+refused-DDL cell. Run before the review's edits; the assertion the review
+added (a `DROP TEMPLATE` of a missing name moves the generation) was not
+run against a mutation.
+
+[measured] The head, split
+(`bench/v3.6.28/results-tmpl-ab-001-s1-head-split-v3.6.28-5-g55f069866.md`;
+a spike at `55f069866`, two runs of four arms of 2,000 calls a cell): a
+`CHECK`'s text and parse 2.1 to 3.8 % of a call on the four bodies that
+hold one and its typing 0.7 to 1.1 %; the arguments' lexes 8.16 us, 2.9 %,
+of a ten-line NewOrder, of which one lex an argument leaves about 1.9 %
+saved; a hole's lex 0.046 us, an argument lexed once 0.055 us and a hole's
+copy 0.014 us on `oc_dl`, so one lex is ahead from 1.7 holes a parameter;
+the `CALL`'s own parse 0.45 % of a `mixed` call weighted by D.
+
+[refuted] Census §5.1 (c)'s premise that a `CHECK`'s typed tree is a
+function of the definition: a carried name's type is its column's, read
+at the call (`CarriedSetType`). The census carries the correction at §7.
+
+[implemented] The head (this commit; P1, H9): a `CHECK`'s predicate - its
+blanked text, where each name stands and its parse - is made where the
+definition is read (`exec::KeptCheck`, `FillKeptTemplate`) and a call
+types and evaluates it; and a call lexes each argument once at its head
+where its body's kept parses hold at least two holes a parameter
+(`exec::kHolesAParameterToLexOnce`, `TemplateCallRun::values`), every hole
+taking a copy. Of the nine measured bodies that is `gb_transfer`,
+`gb_trade`, the Payment and the NewOrder; the other five lex as before.
+
+[verified] R6 on the head: each of `template.md` §4's five refusals pinned
+whole - code, words, byte
+(`TemplateTest.EachRefusalOfACallsHeadKeepsItsCodeItsWordsAndItsByte`;
+item 2's invalid and unreadable rows stay
+`ARowsHeadSaysWhatWasBoundAndAGoneOidIsInvalid`'s); a `CHECK` run from its
+kept predicate against one parsed at the call, 24 calls of four bodies,
+and a call lexing once against one lexing at each hole, 23 calls of four
+bodies, each series' replies and rows equal byte for byte, the second's
+arms told apart by a count of the calls that lexed at the head (15 and 0).
+The replies of the refusal cell were read from this stage's build, whose
+head refuses on no path the stage changed.
+
+[discarded] Three things, on the figures: the typed `CHECK` tree (not a
+function of the definition, and 0.7 to 1.1 %); one lex an argument for
+every body (a body holding each parameter once pays for it: `oc_dl`
+-0.2 %, `oc_os` -0.4 %); and, not built, the bound text made only where
+read (census §5.1 (a), 0.1 to 1.0 %) and the `CALL`'s own parse kept ((d),
+0.45 % of a `mixed` call, a NewOrder being sent unnamed). (a) and (d) are
+named in `known-gaps.md` at the close.
+
+[error] The suite is not green, on either commit's tree (Debug, `ctest -j4 -LE bs-nightly`, under `mlock build`): 6,180 of 6,181 passed on the key's tree and 6,184 of 6,185 on the head's, 5 not run each (3 disabled, 2 skipped), and one cell red both times, `DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound` (68 against 40: 41 pages after round 1, 109 after round 5). It is the open bug of `docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`, whose record holds the same figures at every base since `f1ccec2d3`; it is named here and is not a pass, and it was not run again from a copy of this stage's base. No cell this stage added or touched failed.
+
+Review: `critics-developer`, one pass a commit. On the key: one
+correctness finding, applied - a row write that failed part-way was
+refused before the move, and with the schema word out of the key nothing
+else healed it, so the move is made whatever the writer answered; with it
+stale comments, three overclaims in the documents, four flake points of
+the racing cell and one helper for the move and the table's clear.
+Rejected: checking every bound relation at every call (a scan a view on
+every call's head for a case RESTRICT already refuses), and dropping the
+racing cell. On the head: no input found that moves a call's answer;
+applied - a count that tells the lex-once cell's arms apart (it could
+pass with both arms on one path), the definition filled in one function,
+parse-then-run in one place, one lex helper, a guard that could not fail
+removed, and two sentences that said more than the code (the refusal
+cell's comment, the spec's on an argument that is no hole's value).
+Rejected: counting a `CHECK`'s serves apart in its both-ways cell
+(`ADefinitionHoldsItsChecksPredicateParsed` pins the guard's serve), and
+inlining two alias locals. The results file and this stage's documents were
+not given to the reviewer.
+
+Gates: review, above. The suite, above: red on one cell, so the stage
+lands narrow (M4) and **is not offered to `dev`** (`rule-dev-branch.md`
+rule 2b); the work branch is pushed as a backup with the hook skipped. No
+tag: S1 and S2 are one group, tagged after S2. Overhead not measured;
+measured at the milestone's close. Time against the stage's 25 minutes: about 29.5 minutes, **over by about 4.5**: the Debug build 1.9, the cells and three mutation builds about 4.4, the spike's two builds and two runs 1.5, the key's suite 7.1, the head's three builds for its cells 3.5, a first run of the head's suite stopped after 0.7 to take a compiler warning out of a new cell, the head's suite 5.7, and 4.7 for three waits on the host's lock of about 11.5, 17 and 18.5 minutes counted at a tenth. Nothing was cut to meet it: the second commit's full suite is the stage's gate, and the overrun is stated for the operator, whose budget it is. Not measured: the built head under the counters, any A/B, any throughput.

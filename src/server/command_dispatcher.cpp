@@ -4041,41 +4041,61 @@ std::vector<exec::TemplateArgument> CheckHoleNames(std::size_t names) {
     return out;
 }
 
-// **A `CHECK`, typed and - where `image` is given - evaluated** (GB-S2,
-// GB-R3, GB-Q5). `types` is one per name of `def`, a type that is not
-// concrete for a name no `CHECK` reads; `image` the names' cells. The
-// predicate is typed with no implicit conversion, as a `SET` value is, over
-// the names alone: a column reference that is not a name is refused, since a
-// guard reads no row. It holds where it answers true; false and unknown are
-// `CheckViolation` (CN-11 O4). Every byte named is a byte of
+// **A `CHECK`'s predicate, parsed** (`exec::KeptCheck`): a function of the
+// definition's text alone, made where the definition is read and, for a
+// statement that keeps none, at the call. Every byte a `CHECK`'s refusal
+// names is a byte of its `text`,
 // `BindTemplateStatement(statement, CheckHoleNames(...))`.
-Status RunTemplateCheck(const exec::TemplateDef& def, const exec::TemplateStatement& statement,
-                        std::span<const exec::SetType> types,
-                        const std::vector<parser::AstValue>* image,
-                        const exec::StatementContext& context) {
+StatusOr<exec::KeptCheck> ParseTemplateCheck(const exec::TemplateDef& def,
+                                             const exec::TemplateStatement& statement) {
     const std::vector<exec::TemplateArgument> names = CheckHoleNames(def.names());
-    std::string text = exec::BindTemplateStatement(statement, names);
+    exec::KeptCheck check;
+    check.text = exec::BindTemplateStatement(statement, names);
     // The predicate alone, at its own bytes: the word `CHECK` blanked.
     constexpr std::size_t kWord = 5;
-    std::fill(text.begin(), text.begin() + static_cast<std::ptrdiff_t>(kWord), ' ');
-    // Where each hole's identifier stands in `text`.
-    std::vector<std::pair<std::uint32_t, std::uint16_t>> holes;
-    holes.reserve(statement.holes.size());
+    std::fill(check.text.begin(), check.text.begin() + static_cast<std::ptrdiff_t>(kWord), ' ');
+    check.names.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
         // A name stands one space past where its hole begins
         // (`BindTemplateStatement`).
-        holes.emplace_back(
+        check.names.emplace_back(
             exec::TemplateBoundByte(statement, names, statement.byte_offset + hole.at) + 1,
             hole.parameter);
     }
-
-    parser::Parser parser(text);
+    parser::Parser parser(check.text);
     auto expr = parser.ParseExpression();
     if (!expr.ok()) {
         // The grammar is a `SET` value's, and so are its refusals' words.
         return expr.status().WithMessage("a CHECK's predicate is written as a SET value is: " +
                                          expr.status().message());
     }
+    check.predicate = std::move(expr.value());
+    return check;
+}
+
+// **A `CHECK`, typed and - where `image` is given - evaluated** (GB-S2,
+// GB-R3, GB-Q5). `kept` is the statement's parsed predicate as its
+// definition holds it, or null: it is then parsed here, to the same tree and
+// the same refusals. `types` is one per name of `def`, a type that is not
+// concrete for a name no `CHECK` reads; `image` the names' cells. The predicate is typed with no implicit
+// conversion, as a `SET` value is, over the names alone: a column reference
+// that is not a name is refused, since a guard reads no row. It holds where
+// it answers true; false and unknown are `CheckViolation` (CN-11 O4).
+// **Typed at every call**: a carried name's type is read at the call
+// (`CheckOfCall`), so a typed tree is not a function of the definition.
+Status RunTemplateCheck(const exec::TemplateDef& def, const exec::TemplateStatement& statement,
+                        const exec::KeptCheck* kept, std::span<const exec::SetType> types,
+                        const std::vector<parser::AstValue>* image,
+                        const exec::StatementContext& context) {
+    std::optional<exec::KeptCheck> parsed;
+    if (kept == nullptr) {
+        auto here = ParseTemplateCheck(def, statement);
+        if (!here.ok()) return here.status();
+        kept = &parsed.emplace(std::move(here.value()));
+    }
+    const exec::KeptCheck& check = *kept;
+    const std::string& text = check.text;
+    const auto& holes = check.names;
     exec::ExprScope scope;
     scope.clause = "in a CHECK";
     scope.resolve =
@@ -4102,7 +4122,7 @@ Status RunTemplateCheck(const exec::TemplateDef& def, const exec::TemplateStatem
             (e.qualifier.empty() ? std::string() : e.qualifier + ".") + e.column +
             "' is neither" + at);
     };
-    auto typed = exec::TypeQueryExpression(*expr.value(), scope);
+    auto typed = exec::TypeQueryExpression(*check.predicate, scope);
     if (!typed.ok()) return typed.status();
     if (!typed.value()->type.concrete() || typed.value()->type.type_val != catalog::kTypeValBool) {
         return Status::InvalidArgument("a CHECK's predicate is a comparison or a boolean "
@@ -4593,15 +4613,32 @@ DispatchOutcome CommandDispatcher::HandleAlterTemplate(std::string_view line, Se
 
 namespace {
 
+// **An argument as the value a hole takes**, or nullopt for one that is no
+// hole's value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole
+// takes a value (`parser/kept_parse.hpp`). The argument's literal as the
+// lexer reads it, which is what its place in the statement's text lexes to.
+std::optional<parser::HoleValue> LexArgument(std::string_view text) {
+    auto value = parser::HoleValueOfLiteral(text);
+    if (!value.ok()) return std::nullopt;
+    return std::move(value.value());
+}
+
+// `LexArgument` of a call's parameter: a copy of the call's once-lexed value
+// where the call holds them (`TemplateCallRun::values`, TMPL-AB-001-S1), else
+// lexed here.
+std::optional<parser::HoleValue> HoleValueOfArgument(const Session::TemplateCallRun& run,
+                                                     std::size_t parameter) {
+    if (!run.values.empty()) return run.values[parameter];
+    return LexArgument(run.arguments[parameter].text);
+}
+
 // A body statement's kept parse bound with a call's arguments (FQ-S3,
 // `exec/template_table.hpp`), or null where the statement's bound text
 // answers instead: no parse is kept for it, or an argument is no hole's
-// value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole takes a
-// value (`parser/kept_parse.hpp`). Each value is the argument's literal as
-// the lexer reads it, which is what its place in `text` lexes to.
+// value (`HoleValueOfArgument`).
 std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
-    const exec::KeptTemplate& kept, std::size_t index,
-    std::span<const exec::TemplateArgument> arguments, const std::string& text) {
+    const Session::TemplateCallRun& run, std::size_t index) {
+    const exec::KeptTemplate& kept = *run.kept;
     if (index >= kept.statements.size() || kept.statements[index].parse == nullptr) {
         return nullptr;
     }
@@ -4609,11 +4646,11 @@ std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
     std::vector<parser::HoleValue> values;
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
-        auto value = parser::HoleValueOfLiteral(arguments[hole.parameter].text);
-        if (!value.ok()) return nullptr;
-        values.push_back(std::move(value.value()));
+        auto value = HoleValueOfArgument(run, hole.parameter);
+        if (!value.has_value()) return nullptr;
+        values.push_back(std::move(*value));
     }
-    auto bound = parser::Bind(kept.statements[index].parse, std::move(values), text);
+    auto bound = parser::Bind(kept.statements[index].parse, std::move(values), run.bound[index]);
     return bound.ok() ? bound.value() : nullptr;
 }
 
@@ -4637,8 +4674,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
         if (hole.parameter < parameters) {
-            auto value = parser::HoleValueOfLiteral(run.arguments[hole.parameter].text);
-            if (!value.ok()) {
+            auto value = HoleValueOfArgument(run, hole.parameter);
+            if (!value.has_value()) {
                 return Status::NotImplemented(
                     "a statement that reads a carried value takes no NULL, TRUE or FALSE "
                     "argument: parameter '" + kept.def.parameters[hole.parameter].name +
@@ -4647,7 +4684,7 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
                                                            statement.byte_offset + hole.at)) +
                     ")");
             }
-            values.push_back(std::move(value.value()));
+            values.push_back(std::move(*value));
             continue;
         }
         const Session::TemplateCallRun::Carried& carried = run.carried[hole.parameter - parameters];
@@ -4789,9 +4826,10 @@ bool ReadsUnboundName(const Session::TemplateCallRun& run,
 
 // A `CHECK` of a call in flight: the names it reads as cells - a
 // parameter's argument coerced to its declared type, a carried name's cell
-// as its statement read it - and `RunTemplateCheck`'s verdict.
+// as its statement read it - and `RunTemplateCheck`'s verdict. `kept` is the
+// definition's parse of the predicate, or null.
 Status CheckOfCall(const Session::TemplateCallRun& run, const exec::TemplateStatement& statement,
-                   const exec::StatementContext& context) {
+                   const exec::KeptCheck* kept, const exec::StatementContext& context) {
     const exec::TemplateDef& def = run.def();
     const std::size_t parameters = def.parameters.size();
     std::vector<exec::SetType> types(def.names());
@@ -4816,7 +4854,26 @@ Status CheckOfCall(const Session::TemplateCallRun& run, const exec::TemplateStat
         types[i] = CarriedSetType(carried.type_val, carried.type_mod);
         image[i] = carried.cell;
     }
-    return RunTemplateCheck(def, statement, types, &image, context);
+    return RunTemplateCheck(def, statement, kept, types, &image, context);
+}
+
+// **Everything a kept definition holds beside its `def`, from the `def`**
+// (`exec/template_table.hpp`): each statement's kept parse, each `CHECK`'s
+// parsed predicate and each parameter's type. A predicate that does not
+// parse keeps none: its call parses it again and answers the refusal.
+void FillKeptTemplate(exec::KeptTemplate* kept) {
+    exec::KeepStatementParses(kept);
+    for (std::size_t i = 0; i < kept->def.statements.size(); ++i) {
+        const exec::TemplateStatement& statement = kept->def.statements[i];
+        if (statement.kind != exec::TemplateStatementKind::kCheck) continue;
+        if (auto check = ParseTemplateCheck(kept->def, statement); check.ok()) {
+            kept->statements[i].check = std::move(check.value());
+        }
+    }
+    kept->parameter_types.reserve(kept->def.parameters.size());
+    for (const exec::TemplateParameter& parameter : kept->def.parameters) {
+        kept->parameter_types.push_back(ParameterSetType(parameter));
+    }
 }
 
 }  // namespace
@@ -4889,11 +4946,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             read->name = std::move(row.value()->name);
             read->namespace_oid = row.value()->namespace_oid;
             read->def = std::move(parsed.value());
-            exec::KeepStatementParses(read.get());
-            read->parameter_types.reserve(read->def.parameters.size());
-            for (const exec::TemplateParameter& parameter : read->def.parameters) {
-                read->parameter_types.push_back(ParameterSetType(parameter));
-            }
+            FillKeptTemplate(read.get());
             read->generation = generation;
             templates_->Keep(read);
             kept = std::move(read);
@@ -4959,12 +5012,22 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         const std::size_t statements = fresh->def().statements.size();
         fresh->bound.reserve(statements);
         fresh->kept_bound.resize(statements);
+        // **Each argument lexed once** (TMPL-AB-001-S1), where the body's
+        // holes are enough for it to be the cheaper: every hole then takes
+        // a copy.
+        if (template_parses_kept_ && template_arguments_lexed_once_ &&
+            fresh->kept->lexes_arguments_once) {
+            fresh->values.reserve(fresh->arguments.size());
+            for (const exec::TemplateArgument& argument : fresh->arguments) {
+                fresh->values.push_back(LexArgument(argument.text));
+            }
+            ++template_calls_lexed_once_;
+        }
         for (std::size_t i = 0; i < statements; ++i) {
             const exec::TemplateStatement& statement = fresh->def().statements[i];
             fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
             if (template_parses_kept_ && !statement.reads_carried) {
-                fresh->kept_bound[i] =
-                    BindKeptStatement(*fresh->kept, i, fresh->arguments, fresh->bound[i]);
+                fresh->kept_bound[i] = BindKeptStatement(*fresh, i);
             }
         }
         session.set_template_call(std::move(fresh));
@@ -5011,7 +5074,15 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         // values. It reads no row, takes no lock and cannot wait, so it
         // either holds and the call goes on, or refuses the call here.
         if (statement.kind == exec::TemplateStatementKind::kCheck) {
-            if (Status s = CheckOfCall(*run, statement, StatementContextFor(session)); !s.ok()) {
+            // Its predicate's parse is the definition's (TMPL-AB-001-S1),
+            // under the switch a kept parse is served under.
+            const exec::KeptCheck* kept = nullptr;
+            if (template_parses_kept_ && run->kept->statements[run->next].check.has_value()) {
+                kept = &*run->kept->statements[run->next].check;
+                ++template_parses_served_;
+            }
+            if (Status s = CheckOfCall(*run, statement, kept, StatementContextFor(session));
+                !s.ok()) {
                 return Refused(s);
             }
             run->rows.push_back(0);
@@ -20700,7 +20771,8 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         }
         std::copy(carried_types.begin(), carried_types.end(),
                   types.begin() + static_cast<std::ptrdiff_t>(def.parameters.size()));
-        if (Status s = RunTemplateCheck(def, statement, types, nullptr, context); !s.ok()) {
+        if (Status s = RunTemplateCheck(def, statement, nullptr, types, nullptr, context);
+            !s.ok()) {
             return s;
         }
         return true;

@@ -566,6 +566,27 @@ whether the table holds a template's definition as the instance stands.
   statement to its text where an argument is no value a hole takes (`NULL`,
   `TRUE`, `FALSE`). `sys.templates`' `kept_parses` counts the statements a
   kept definition holds a parse for.
+- **A `CHECK`'s predicate is parsed with the definition** (TMPL-AB-001-S1):
+  the text it is parsed from, where each name stands in it and the parse
+  are a function of the definition's text alone, made once where the
+  definition is read, and a call's guard types and evaluates that parse.
+  **The typed tree is not kept**: a carried name's type is its column's as
+  the statement that bound it described it at this call, which the
+  definition's key does not cover. What a guard answers from the kept
+  predicate is what one parsed at the call answers, refusal for refusal
+  and byte for byte (pinned by
+  `TemplateCarriageTest.ACheckRunFromItsKeptPredicateAnswersWhatItsParseAtTheCallDoes`,
+  one series of calls run both ways). `kept_parses` does not count it.
+- **A call lexes each argument once where its body's kept parses hold at
+  least two holes a parameter** (TMPL-AB-001-S1,
+  `exec::kHolesAParameterToLexOnce`): the argument's value is read at the
+  call's head and every hole of it takes a copy; any other body reads an
+  argument's value at each hole it stands in. Either way a hole's value is
+  the argument's literal as the lexer reads it, and an argument that is no
+  hole's value sends its statements to their text, or refuses the one that
+  reads a carried name (§4a), as before (pinned by
+  `TemplateCarriageTest.ACallLexingEachArgumentOnceAnswersWhatOneLexingItAtEachHoleDoes`,
+  one series of calls run both ways).
 - **A kept parse holds no catalog state**: a statement's names are resolved
   at every compile, so a DDL on a relation a body names changes what the
   next call binds, never what the table serves.

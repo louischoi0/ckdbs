@@ -6,9 +6,12 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 #include "kds/base/latch.hpp"
 #include "kds/exec/set_expr.hpp"
@@ -65,6 +68,21 @@
 
 namespace kds::exec {
 
+// **A `CHECK`'s predicate, parsed** (TMPL-AB-001-S1, `template.md` §6): the
+// text the predicate is parsed from - the statement with the word `CHECK`
+// blanked and each `$name` an identifier of its own - where each name stands
+// in it, and the parse. A function of the definition's text alone, so it
+// holds no catalog state and is every core's, immutable. **The typed tree is
+// not kept**: a carried name's type is its column's as the statement that
+// bound it described it at this call, which the definition's key does not
+// cover, so the predicate is typed at each call from this parse.
+struct KeptCheck {
+    std::string text;
+    // {the byte a name's identifier stands at in `text`, the name's index}.
+    std::vector<std::pair<std::uint32_t, std::uint16_t>> names;
+    std::shared_ptr<const parser::Expr> predicate;
+};
+
 struct KeptTemplate {
     // **A body statement's parse, kept** (FQ-S3; `parser/kept_parse.hpp`,
     // EA's): the statement's text with each `$name` a `?` hole
@@ -84,6 +102,9 @@ struct KeptTemplate {
     struct Statement {
         std::string hole_text;  // what `parse` is a parse of; outlives it
         std::shared_ptr<const parser::KeptParse> parse;
+        // A `CHECK`'s predicate (above), where the statement is one and its
+        // predicate parses; a `CHECK` with none is parsed at each call.
+        std::optional<KeptCheck> check;
     };
 
     std::string name;
@@ -98,6 +119,13 @@ struct KeptTemplate {
     // name where one does. A function of the definition's text alone, so it
     // holds no catalog state.
     std::vector<SetType> parameter_types;
+    // **Whether a call of this body lexes each argument once**, at its head,
+    // every hole then taking a copy (`Session::TemplateCallRun::values`,
+    // TMPL-AB-001-S1): where the body's kept parses hold at least
+    // `kHolesAParameterToLexOnce` holes a parameter. Any other body lexes an
+    // argument where each hole of it is bound, as before. A function of the
+    // definition's text.
+    bool lexes_arguments_once = false;
     // The instance's template generation, read before the row was.
     std::uint64_t generation = 0;
 
@@ -120,22 +148,40 @@ inline std::optional<parser::KeptParse> KeptParseOf(const TemplateStatement& sta
     return parse;
 }
 
-// Fills `kept->statements` from `kept->def`.
+// **Holes a parameter from which one lex an argument is the cheaper**
+// (TMPL-AB-001-S1). Measured on a spike at `55f069866`
+// (`bench/v3.6.28/results-tmpl-ab-001-s1-head-split-v3.6.28-5-g55f069866.md`
+// §3): a hole's lex of its argument about 0.046 us, an argument lexed once
+// about 0.055 us and a hole's copy of it about 0.014 us, so one lex is ahead
+// from 1.7 holes a parameter - a ten-line NewOrder holds 9.7 and a Payment
+// 2.2, and one district's Delivery, at 1.3, is left as it was.
+inline constexpr std::size_t kHolesAParameterToLexOnce = 2;
+
+// Fills `kept->statements` and `kept->lexes_arguments_once` from `kept->def`.
 inline void KeepStatementParses(KeptTemplate* kept) {
     const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.names());
     kept->statements.clear();
     kept->statements.resize(kept->def.statements.size());
+    const std::size_t parameters = kept->def.parameters.size();
+    std::size_t holes = 0;  // of a parameter, in a statement that keeps a parse
     for (std::size_t i = 0; i < kept->def.statements.size(); ++i) {
         const TemplateStatement& statement = kept->def.statements[i];
         KeptTemplate::Statement& out = kept->statements[i];
-        // A `CHECK` is no statement of the native grammar: it is typed and
-        // evaluated at the call (`RunTemplateCheck`).
+        // A `CHECK` is no statement of the native grammar: its predicate is
+        // parsed by the dispatcher where it reads the definition
+        // (`KeptCheck`, `FillKeptTemplate`) and typed and evaluated at the
+        // call (`RunTemplateCheck`).
         if (statement.kind == TemplateStatementKind::kCheck) continue;
         out.hole_text = BindTemplateStatement(statement, marks);
         auto parse = KeptParseOf(statement, out.hole_text);
         if (!parse.has_value()) continue;
         out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
+        for (const TemplateStatement::Hole& hole : statement.holes) {
+            holes += hole.parameter < parameters ? 1 : 0;
+        }
     }
+    kept->lexes_arguments_once =
+        parameters != 0 && holes >= kHolesAParameterToLexOnce * parameters;
 }
 
 class TemplateTable {
