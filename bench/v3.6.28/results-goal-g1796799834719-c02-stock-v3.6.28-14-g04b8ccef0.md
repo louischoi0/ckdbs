@@ -28,7 +28,7 @@ figure of that file is multiplied with a figure of this one.
 | | |
 |---|---|
 | Date and time executed | screening pair 2026-12-09 09:26 to 09:49 UTC (18:26 to 18:49 (KST)); decisive cells from 09:50 UTC (18:50 (KST)); this file written 2026-12-09 10:29 UTC |
-| Branch | `goal/1796789189035/r2` (worktree `goal-1796789189035-r2`), head `6e70e7546` when written |
+| Branch | `goal/1796789189035/r2` (worktree `goal-1796789189035-r2`), head `79adc0411` when written |
 | Binary | `kds_server_fix`: Release (`build-release`, target `kds_server`), built 09:24 UTC from the tree that became `04b8ccef0` (`git describe --tags` = `v3.6.28-14-g04b8ccef0`; the commit followed the build with no source change), sha256 `143700b3e05a2e15...`. The harness's `version.txt` repeats its config's string (`v3.6.28 (1ac95b5ce ...)`) and is not the binary's |
 | Method | **`DEV-ASIS`**: the host's NVMe whatever its state; the harness's 2 s probe recorded and not gated on. Screening pair: 60 s idle before each cell (CLA's choice). Decisive cells: 30 s idle before each, the operator's instruction of 2026-12-09 (archive windows, two reps a side, interleaved, under the measurement lock) |
 | Device | `nvme0n1` (Sandisk Optimus 5100 500GB), XFS on LVM |
