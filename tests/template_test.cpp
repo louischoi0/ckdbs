@@ -3902,6 +3902,285 @@ TEST_F(TemplateFormTest, AServedInsertThatWaitedPlacesAndCarriesItsOwnCallsRow) 
 // `INSERT` of a NewOrder, a Payment and a Delivery keeps a form, a second
 // call runs each from it, and the calls answer and leave what the same calls
 // do with no form kept.
+// ---- TMPL-AB-001-S4: a call's point read kept as its chain --------------------
+
+// H8's one kind `mixed` holds, both ways: one series of calls whose bodies
+// read a row by its key, run from kept chains and run compiled, every reply
+// equal. The chain is EU's (`exec/kept_chain.hpp`) in a slot of the core's
+// forms; what it is rebound with is R2's - an integer of the key's range, or
+// of an `int64` column - and every other value and shape compiles.
+TEST_F(TemplateFormTest, ACallsPointReadRunFromItsKeptChainAnswersWhatItsCompileDoes) {
+    const auto bodies = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CREATE TEMPLATE pt_" + x + " (k int64) AS SELECT n, s FROM p_" + x +
+                " WHERE id = $k; END",
+            "CREATE TEMPLATE res_" + x + " (k int64, n int64) AS SELECT s FROM p_" + x +
+                " WHERE id = $k AND n = $n; END",
+            "CREATE TEMPLATE str_" + x + " (k int64, s varchar(16)) AS SELECT n FROM p_" + x +
+                " WHERE id = $k AND s = $s; END",
+            "CREATE TEMPLATE ari_" + x + " (k int64) AS SELECT n FROM p_" + x +
+                " WHERE id = $k + 1; END",
+            "CREATE TEMPLATE heap_" + x + " (k int64) AS SELECT n FROM h_" + x +
+                " WHERE id = $k; END",
+            "CREATE TEMPLATE upd_" + x + " (k int64, d int64) AS UPDATE p_" + x +
+                " SET n = n + $d WHERE id = $k; SELECT n, s FROM p_" + x + " WHERE id = $k; END",
+            "CREATE TEMPLATE jn_" + x + " (k int64) AS SELECT p_" + x + ".n, h_" + x +
+                ".n FROM p_" + x + " JOIN h_" + x + " ON h_" + x + ".id = p_" + x +
+                ".id WHERE p_" + x + ".id = $k; END",
+            // The key is a carried name's value, bound where the read is
+            // dispatched.
+            "CREATE TEMPLATE car_" + x + " (k int64) AS UPDATE p_" + x +
+                " SET n = n + 0 WHERE id = $k RETURNING id INTO $m; SELECT n FROM h_" + x +
+                " WHERE id = $m; END",
+            // The statement's own clause, strict: a key no lookup takes is
+            // refused, a kept chain or none.
+            "CREATE TEMPLATE strict_" + x + " (k int64) AS SELECT n FROM p_" + x +
+                " WHERE id = $k PLAN STRICT (ACCESS p_" + x + " TUPLE_KEY); END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        return std::vector<std::string>{
+            "CALL pt_" + x + "(1)",
+            "CALL pt_" + x + "(2)",
+            "CALL pt_" + x + "(9)",                    // no row
+            "CALL pt_" + x + "(0)",                    // out of the key's class: compiled
+            "CALL pt_" + x + "(-1)",
+            "CALL pt_" + x + "(281474976710656)",      // 2^48
+            "CALL pt_" + x + "(9223372036854775808)",  // wrapped in the lexer
+            "CALL pt_" + x + "(NULL)",
+            "CALL pt_" + x + "(3)",
+            "CALL res_" + x + "(1, 10)",
+            "CALL res_" + x + "(1, 11)",
+            "CALL res_" + x + "(2, 20)",
+            "CALL res_" + x + "(2, -20)",
+            "CALL res_" + x + "(3, 9223372036854775808)",
+            "CALL res_" + x + "(3, 30)",
+            "CALL str_" + x + "(1, 'a')",
+            "CALL str_" + x + "(1, 'b')",
+            "CALL str_" + x + "(2, 'b')",
+            "CALL ari_" + x + "(0)",
+            "CALL ari_" + x + "(1)",
+            "CALL ari_" + x + "(2)",
+            "CALL ari_" + x + "(-1)",
+            "CALL heap_" + x + "(1)",
+            "CALL heap_" + x + "(2)",
+            "CALL heap_" + x + "(7)",
+            "CALL upd_" + x + "(1, 5)",  // the read answers the call's own write
+            "CALL upd_" + x + "(1, 2)",
+            "CALL upd_" + x + "(3, 1)",
+            "CALL upd_" + x + "(9, 1)",
+            "CALL jn_" + x + "(1)",
+            "CALL jn_" + x + "(2)",
+            "CALL jn_" + x + "(3)",
+            "CALL car_" + x + "(1)",
+            "CALL car_" + x + "(2)",
+            "CALL car_" + x + "(3)",  // the carried key finds no row
+            "CALL strict_" + x + "(1)",
+            "CALL strict_" + x + "(2)",
+            "CALL strict_" + x + "(-1)",  // `PlanUnmet`, with the chain kept
+            "CALL strict_" + x + "(3)",
+            "CALL pt_" + x + "(1)",
+        };
+    };
+    struct Counts {
+        std::uint64_t served = 0;
+        std::uint64_t compiles = 0;
+        std::uint64_t parses = 0;
+        std::uint64_t named = 0;  // EU's own count, a named statement's
+        std::size_t held = 0;
+    };
+    const auto counts = [&] {
+        return Counts{dispatcher_->template_forms_served(), dispatcher_->template_form_compiles(),
+                      dispatcher_->template_parses_served(), dispatcher_->kept_chains_served(),
+                      dispatcher_->template_forms_held()};
+    };
+    Counts by_chain;
+    Counts by_compile;
+    const auto run = [&](const std::string& x, bool forms) {
+        dispatcher_->set_template_forms_kept(forms);
+        Ok("CREATE TABLE p_" + x + " (id int64 PRIMARY KEY, n int64, s varchar(16)) BTREE");
+        Ok("CREATE TABLE h_" + x + " (id int64 PRIMARY KEY, n int64) HEAP");
+        Ok("INSERT INTO p_" + x + " VALUES (1, 10, 'a'), (2, 20, 'b'), (3, 30, 'c')");
+        Ok("INSERT INTO h_" + x + " VALUES (1, 100), (2, 200)");
+        for (const std::string& body : bodies(x)) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        const Counts before = counts();
+        for (const std::string& call : calls(x)) {
+            std::string reply = Do(call, &s).response;
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 1 + x.size(), "_#");
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        const Counts after = counts();
+        (forms ? by_chain : by_compile) =
+            Counts{after.served - before.served, after.compiles - before.compiles,
+                   after.parses - before.parses, after.named - before.named,
+                   after.held - before.held};
+        replies.push_back(Local("SELECT id, n, s FROM p_" + x));
+        return replies;
+    };
+    const std::vector<std::string> chained = run("rf", true);
+    const std::vector<std::string> compiled = run("rc", false);
+    dispatcher_->set_template_forms_kept(true);
+    ASSERT_EQ(chained.size(), compiled.size());
+    std::size_t refused = 0;
+    std::size_t unmet = 0;
+    std::size_t with_a_row = 0;
+    for (std::size_t i = 0; i < chained.size(); ++i) {
+        EXPECT_EQ(chained[i], compiled[i]) << "reply " << i;
+        refused += chained[i].rfind("ERR", 0) == 0 ? 1 : 0;
+        unmet += chained[i].find("PLAN STRICT") != std::string::npos ? 1 : 0;
+        with_a_row += chained[i].find("rows=1") != std::string::npos ? 1 : 0;
+    }
+    // The series is not all of one answer, and the strict clause refused its
+    // one call.
+    EXPECT_GE(refused, 2u) << "of " << chained.size();
+    EXPECT_EQ(unmet, 1u);
+    EXPECT_GE(with_a_row, 16u) << "of " << chained.size();
+    // Each arm took its own path. Kept: `pt`, `res`, `heap` and `strict`'s
+    // reads and `upd`'s and `car`'s two statements each - not `str`'s (a
+    // `varchar` compared with a hole), `ari`'s (a key the bind folded: no
+    // hole's byte stands in the chain) or `jn`'s (two relations).
+    EXPECT_EQ(by_chain.held, 8u);
+    // Served: `pt` 2, 9, 3 and 1 - the chain kept through the four keys out
+    // of its class between them; `res` (1, 11), (2, 20), (2, -20), (3, 30);
+    // `heap` 2 and 7; `upd`'s and `car`'s later calls, two statements each;
+    // `strict` 2 and 3.
+    EXPECT_EQ(by_chain.served, 22u);
+    EXPECT_GE(by_chain.compiles, 12u);  // each first, and the values out of class
+    EXPECT_EQ(by_compile.served, 0u);
+    EXPECT_EQ(by_compile.compiles, 0u);
+    EXPECT_EQ(by_chain.parses, by_compile.parses);
+    // A call's chain is its core's forms', never a named statement's count.
+    EXPECT_EQ(by_chain.named, 0u);
+    EXPECT_EQ(by_compile.named, 0u);
+}
+
+// R2 and R1 for a point read's chain, count by count: a key out of its class
+// compiles and leaves the chain for the next call; the chain is served under
+// the catalog it was compiled under alone and for its own definition alone;
+// past the core's ceiling none is kept; and none is kept or served while an
+// administrator's plan is enabled or a view exists in the instance (EU's
+// rules, unchanged).
+TEST_F(TemplateFormTest, ACallsKeptChainServesOnlyItsClassItsCatalogAndItsDefinition) {
+    Ok("CREATE TABLE rp (id int64 PRIMARY KEY, n int64, m int64) BTREE SPARE 2");
+    // No value is another's prefix: a reply is searched for its row.
+    Ok("INSERT INTO rp VALUES (1, 10, 41), (2, 20, 42), (3, 30, 43)");
+    Ok("CREATE TEMPLATE rd (k int64) AS SELECT n FROM rp WHERE id = $k; END");
+    const auto served = [&] { return dispatcher_->template_forms_served(); };
+    const auto compiles = [&] { return dispatcher_->template_form_compiles(); };
+    const auto held = [&] { return dispatcher_->template_forms_held(); };
+    // The reply's rows and its `CALLED` line, the row first.
+    const auto call = [&](const std::string& k) { return Do("CALL rd(" + k + ")").response; };
+    const auto answers = [&](const std::string& k, const std::string& value) {
+        const std::string reply = call(k);
+        const bool row = reply.find("\\n" + value) != std::string::npos;
+        const bool counted = reply.find("CALLED rd statements=1 rows=1") != std::string::npos;
+        return row && counted;
+    };
+    const auto no_row = [&](const std::string& k) {
+        return call(k).find("CALLED rd statements=1 rows=0") != std::string::npos;
+    };
+    std::uint64_t s0 = served();
+    std::uint64_t c0 = compiles();
+    EXPECT_TRUE(answers("1", "10"));  // builds
+    EXPECT_EQ(served(), s0);
+    EXPECT_EQ(compiles(), c0 + 1);
+    EXPECT_EQ(held(), 1u);
+    const std::size_t one = dispatcher_->template_form_bytes();
+    EXPECT_GT(one, sizeof(exec::Step));
+    EXPECT_LT(one, std::size_t{8} << 10);
+    EXPECT_TRUE(answers("2", "20"));  // served
+    EXPECT_EQ(served(), s0 + 1);
+    EXPECT_EQ(compiles(), c0 + 1);
+
+    // **R2**: a key outside `[1, 2^48 - 1]` is no lookup's - the compile's
+    // to answer - and the chain stays for the next call's.
+    for (const char* k : {"0", "-7", "281474976710656"}) {
+        EXPECT_TRUE(no_row(k)) << k;
+        EXPECT_EQ(served(), s0 + 1) << k;
+        EXPECT_EQ(held(), 1u) << k;
+    }
+    EXPECT_EQ(compiles(), c0 + 4);
+    EXPECT_TRUE(answers("3", "30"));
+    EXPECT_EQ(served(), s0 + 2);
+    EXPECT_EQ(dispatcher_->template_form_bytes(), one);
+
+    // **R1**: a DDL on another relation moves the schema word, and the chain
+    // is compiled again by its next call.
+    for (const char* ddl : {"CREATE TABLE rp_else (id int64)", "CREATE INDEX rp_m ON rp (m)",
+                            "ALTER TABLE rp ADD COLUMN z int64 NULL", "DROP TABLE rp_else"}) {
+        s0 = served();
+        c0 = compiles();
+        Ok(ddl);
+        EXPECT_TRUE(answers("1", "10")) << ddl;
+        EXPECT_EQ(served(), s0) << ddl;
+        EXPECT_EQ(compiles(), c0 + 1) << ddl;
+        EXPECT_TRUE(answers("2", "20")) << ddl;
+        EXPECT_EQ(served(), s0 + 1) << ddl;
+        EXPECT_EQ(held(), 1u) << ddl;
+    }
+    // **A `REPLAN` makes another definition, which has no chain of the
+    // first's**: under the clause given the read is a walk, which keeps none.
+    EXPECT_EQ(Do("ALTER TEMPLATE rd REPLAN STATEMENT 1 PLAN (ACCESS rp SCAN)").response,
+              "ALTERED TEMPLATE name=rd revision=2 plans=1");
+    s0 = served();
+    EXPECT_TRUE(answers("1", "10"));
+    EXPECT_TRUE(answers("2", "20"));
+    EXPECT_EQ(served(), s0);
+    EXPECT_EQ(held(), 0u);
+
+    // **Another definition under the name has no chain of the first's.**
+    Ok("DROP TEMPLATE rd");
+    Ok("CREATE TEMPLATE rd (k int64) AS SELECT m FROM rp WHERE id = $k; END");
+    s0 = served();
+    EXPECT_TRUE(answers("1", "41"));
+    EXPECT_EQ(served(), s0);
+    EXPECT_TRUE(answers("2", "42"));
+    EXPECT_EQ(served(), s0 + 1);
+
+    // **While an administrator's plan is enabled no chain is kept or
+    // served**, whatever shape the plan is for.
+    Ok("CREATE PLAN rp_scan FOR SELECT n FROM rp WHERE m = 7 VARIANT a ELSE ORDER (rp) "
+       "ACCESS rp SCAN");
+    s0 = served();
+    EXPECT_TRUE(answers("1", "41"));
+    EXPECT_TRUE(answers("2", "42"));
+    EXPECT_EQ(served(), s0);
+    Ok("DROP PLAN rp_scan");
+    EXPECT_TRUE(answers("1", "41"));
+    EXPECT_TRUE(answers("2", "42"));
+    EXPECT_GE(served(), s0 + 1);
+
+    // **R9**: past the core's ceiling no chain is kept, and the statement
+    // compiles at every call.
+    Ok("CREATE TABLE rp_stamp (id int64)");  // empties the core's forms
+    dispatcher_->set_template_form_bytes_ceiling(sizeof(exec::Step));
+    s0 = served();
+    for (const char* k : {"1", "2", "3"}) EXPECT_TRUE(answers(k, std::string("4") + k)) << k;
+    EXPECT_EQ(served(), s0);
+    EXPECT_EQ(held(), 0u);
+    EXPECT_LT(dispatcher_->template_form_bytes(), sizeof(exec::Step));
+    dispatcher_->set_template_form_bytes_ceiling(exec::kFormBytesACore);
+    Ok("DROP TABLE rp_stamp");
+    EXPECT_TRUE(answers("1", "41"));
+    EXPECT_TRUE(answers("2", "42"));
+    EXPECT_EQ(served(), s0 + 1);
+
+    // **While a view exists in the instance no chain is kept or served**, as
+    // a named statement's is not: the last step, since a view once seen
+    // keeps the gate closed for the volume's life.
+    Ok("CREATE VIEW rp_v AS SELECT id, n FROM rp WHERE n >= 20");
+    s0 = served();
+    EXPECT_TRUE(answers("1", "41"));
+    EXPECT_TRUE(answers("2", "42"));
+    EXPECT_EQ(served(), s0);
+}
+
 TEST_F(TemplateFormTest, TheConsumersBodiesAsWrittenKeepAFormForEveryWrite) {
     const auto addr = [](const std::string& p) {
         return p + "_street_1 varchar(20), " + p + "_street_2 varchar(20), " + p +
@@ -4062,10 +4341,10 @@ TEST_F(TemplateFormTest, TheConsumersBodiesAsWrittenKeepAFormForEveryWrite) {
     const Arm typed = run(false);
     dispatcher_->set_template_forms_kept(true);
     // A NewOrder of five lines: six updates and seven inserts. A Payment:
-    // three updates and one insert (its point read keeps none). A Delivery:
-    // three updates (its locking read and its delete keep none).
-    EXPECT_EQ(formed.held, (std::vector<std::size_t>{13, 4, 3}));
-    EXPECT_EQ(formed.served, (std::vector<std::uint64_t>{13, 4, 3}));
+    // three updates, one insert and its point read's chain (TMPL-AB-001-S4).
+    // A Delivery: three updates (its locking read and its delete keep none).
+    EXPECT_EQ(formed.held, (std::vector<std::size_t>{13, 5, 3}));
+    EXPECT_EQ(formed.served, (std::vector<std::uint64_t>{13, 5, 3}));
     EXPECT_EQ(typed.held, (std::vector<std::size_t>{0, 0, 0}));
     EXPECT_EQ(typed.served, (std::vector<std::uint64_t>{0, 0, 0}));
     ASSERT_EQ(formed.replies.size(), typed.replies.size());

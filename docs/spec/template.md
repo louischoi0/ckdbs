@@ -711,25 +711,59 @@ whether the table holds a template's definition as the instance stands.
     resolution and the row's reshape; the named key's range, an embedded or
     hashed key, the foreign-key, unique, transition and assertion checks,
     the encode and the placement.
+- **A body's point read keeps its chain on the core that ran it**
+  (TMPL-AB-001-S4, `exec/kept_chain.hpp`). A `SELECT` of the body over one
+  relation whose chain is one tuple key descent keeps that chain as a named
+  statement prepared on a session does (`protocol.md` §5), in a slot of its
+  core's forms and not on its parse, which is every core's; a later call on
+  that core takes a copy with its values in place and compiles nothing. Its
+  parse is still filled at each call: the select list is read from it.
+  **What a kept chain answers is what a compile of the call's values
+  answers, reply for reply** (`[quiet-wrong]`; pinned by
+  `TemplateFormTest.ACallsPointReadRunFromItsKeptChainAnswersWhatItsCompileDoes`,
+  one series of calls run both ways, and by
+  `ACallsKeptChainServesOnlyItsClassItsCatalogAndItsDefinition`):
+  - **The rules are the named statement's**: every hole is an integer
+    compared with the tuple key or with an `int64` column, and nothing else
+    of the statement is a hole; a key outside `[1, 2^48 - 1]` or an integer
+    the lexer wrapped compiles for that call and the chain stays for the
+    next. A hole compared with any other column, a key the bind folded from
+    arithmetic, a value list, a range, an index's or a Cabin's read, a
+    function or an `OR`/`NOT` group keeps none, and the statement compiles
+    at every call.
+  - **One relation only.** A join keeps none in a body, where a named
+    statement's join of tuple key descents does: a body's `SELECT` compiles
+    under its stored clause (§4b), and a join's order under a clause can be
+    the search's, which reads the statistics. For one relation the clause's
+    compile reads the clause, the catalog and `sort_max_rows`, each the
+    definition's or the chain's key's.
+  - **Never while an administrator's plan is enabled or a view exists in
+    the instance**, kept or served, as for a named statement.
+  - **A stale chain is never run**: the core's forms stand under the one
+    stamp, a chain carries its own key - the schema word, the core's
+    catalog version, the namespace, `join_order` and both budgets - compared
+    once the statement's relation is declared, and a chain is found by its
+    definition, so a `REPLAN` and a `DROP` and re-`CREATE` have none.
+  - It counts against the core's 32 MiB with the other two kinds.
 - **Not kept**: the relations a statement borrows, and any statement's
-  compiled form but an `UPDATE`'s and an `INSERT ... VALUES`'. **No chain is
-  kept for a body's `SELECT` either**: the kept parse is every core's, and the kept chain's slot on a
-  parse is one session's (`exec/kept_chain.hpp`), so a call's point read
-  compiles where the same statement prepared by name on one session would
-  not (`protocol.md` §5).
+  compiled form but an `UPDATE`'s, an `INSERT ... VALUES`' and a point
+  read's chain: a locking read, a `DELETE`, a join and a range or index
+  read compile at every call.
 
 ## 7. What is not built
 
-- No compiled body but its `UPDATE`s and its `INSERT ... VALUES` (§6): a
-  call costs every other statement's compile, a point read's, a locking
-  read's and a `DELETE`'s included, and an `UPDATE`'s or an `INSERT`'s where
-  §6 keeps no form for it. No view says which statements hold a form.
+- No compiled body but its `UPDATE`s, its `INSERT ... VALUES` and its
+  point reads over one relation (§6): a call costs every other statement's
+  compile, a locking read's, a `DELETE`'s, a join's and a range or index
+  read's included, and an `UPDATE`'s, an `INSERT`'s or a point read's where
+  §6 keeps none for it. No view says which statements hold a form.
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
 - A stored plan is a clause, not a compiled form: a call still compiles
-  each statement, under its clause, and a write's clause is resolved at
-  each execution but an `UPDATE`'s run from its form (§6). What stores no
+  each statement but §6's three kinds, under its clause, and a write's
+  clause is resolved at each execution but an `UPDATE`'s run from its form
+  (§6). What stores no
   plan is §4b's list - an `INSERT`, a
   locking or carrying read, a write found by a window, an index's run or
   the walk, a `SELECT` the query layer answers - and those are planned at

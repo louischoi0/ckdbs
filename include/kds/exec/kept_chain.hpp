@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <memory>
 
 #include "kds/base/function_ref.hpp"
 #include "kds/catalog/catalog.hpp"
@@ -49,9 +51,23 @@
 //   `IS` and record the statement's binding, then compares the word. A
 //   mismatch drops the chain and the statement compiles.
 //
-// **Protocol**: no lock and no atomic of its own. The slot belongs to one
+// **A call's point read keeps its chain too** (TMPL-AB-001-S4,
+// `docs/spec/template.md` §6): a templated transaction's `SELECT` over one
+// relation, in a slot its core's dispatcher owns per definition and statement
+// (`CommandDispatcher::KeptForms`) - a template's kept parse is every core's.
+// The rules above are that chain's, with one input more `[quiet-wrong]`: it
+// compiles under **its stored `PLAN` clause** (`template.md` §4b), where a
+// named statement with a clause keeps no chain. For one relation the clause's
+// compile (`step_compiler.cpp` `CompileBlock`, 1a0) reads the clause, which
+// is the definition's as the slot is; the catalog and `sort_max_rows`, which
+// are in `Key`; and an administrator's plan only while one is enabled, when
+// nothing is kept or served. A join keeps none there: under a clause its
+// order can be the search's, which reads the statistics.
+//
+// **Protocol**: no lock and no atomic of its own. A slot belongs to one
 // named statement of one session, which runs one statement at a time on one
-// core (`kept_parse.hpp`); the schema word is read with the catalog's own
+// core (`kept_parse.hpp`), or to one core's dispatcher, which runs one
+// statement at a time; the schema word is read with the catalog's own
 // acquire load.
 
 namespace kds::exec::kept_chain {
@@ -80,11 +96,21 @@ struct Key {
 // Otherwise it serves a kept chain (counting it in `served`), or - on any
 // decline, which may follow declarations - calls `discard_binding`, compiles
 // through a recorder, and keeps what it compiled if the catalog's state did
-// not move under the compile.
+// not move under the compile. The chain is kept in `owned`, or with none
+// given in `bound`'s parse's own slot (a named statement's).
 StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::BoundStatement* bound,
                                    bool keepable, Key key, PositionSink& declare,
                                    FunctionRef<void()> discard_binding,
                                    FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
-                                   std::uint64_t& served);
+                                   std::uint64_t& served,
+                                   std::shared_ptr<parser::KeptExtension>* owned = nullptr);
+
+// What a slot `CompileOrServe` filled holds, for an owner that bounds its
+// slots' memory: whether a chain (and not nothing, or a shape's declines),
+// and its bytes - the chain's steps, their names, columns and residuals, its
+// projection, its places and its declarations. Not counted: a plan note's
+// strings.
+bool HoldsChain(const parser::KeptExtension* slot) noexcept;
+std::size_t KeptBytes(const parser::KeptExtension* slot) noexcept;
 
 }  // namespace kds::exec::kept_chain

@@ -837,6 +837,18 @@ A window update's compile is 0.9 % of `oc_dl` and is not a kind of its
 own: it is S2's form where S2 admits a window, or today's path. **An index
 read and an index update have no consumer: named gaps at the close (R5).**
 
+*As S4 landed (2026-12-09).* Item 1 is built: the point read keeps EU's
+chain in a slot of the core's forms (order §9, S4), for one relation,
+compiled under its stored clause - §5.5's "the chain hung from the
+definition per core", with one thing §5.5 did not say: a body's `SELECT`
+carries a stored clause, under which a named statement keeps no chain, so
+the form is held to one relation, where the clause's compile reads nothing
+outside the definition and EU's key. Its premise was S0's counter, not
+re-measured (M13). **Items 2 and 3 are not built and were not
+re-measured** (M16): the milestone's budget had about 11 minutes left at
+the stage's open, and none of the four kinds is in `mixed`. H4 is not
+tested. They are the close's to name.
+
 **S5.** Opens on a spike of the re-validation alone (the leaf fetched by
 id under an exclusive hold, epoch and slot compared) timed against the
 0.31 to 0.35 us descent it replaces. S0's estimate puts it under the line

@@ -1,11 +1,13 @@
 #include "kds/exec/kept_chain.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <utility>
 #include <vector>
 
 #include "kds/catalog/well_known.hpp"
+#include "kds/exec/form_sites.hpp"
 
 namespace kds::exec::kept_chain {
 
@@ -13,6 +15,9 @@ namespace {
 
 // The largest tuple key (invariant 11: 48 bits).
 constexpr std::int64_t kMaxTupleKey = (std::int64_t{1} << 48) - 1;
+
+// Where a chain is kept: a named statement's parse, or its caller's own.
+using ChainSlot = std::shared_ptr<parser::KeptExtension>;
 
 // Records each declaration a compile makes and forwards it.
 class Recorder final : public PositionSink {
@@ -167,21 +172,22 @@ void ReadCatalogState(const catalog::Catalog& catalog, Key& key) noexcept {
     key.catalog_version = catalog.catalog_version();
 }
 
-// Keeps `chain`, compiled from `bound` under `key` with `recorder`'s
-// declarations, where its shape admits it. A value out of class leaves the
-// slot as it was (a kept chain stays kept); a shape counts a decline.
+// Keeps `chain` in `slot`, compiled from `bound` under `key` with
+// `recorder`'s declarations, where its shape admits it. A value out of class
+// leaves the slot as it was (a kept chain stays kept); a shape counts a
+// decline.
 void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const Key& key,
-          const StepChain& chain, const Recorder& recorder) {
+          const StepChain& chain, const Recorder& recorder, ChainSlot& slot) {
     Decline why = Decline::kShape;
     auto slots = SlotsOf(catalog, chain, bound, why);
     if (!slots.has_value()) {
         if (why == Decline::kValue) return;
-        const auto* prior = static_cast<const Kept*>(bound.kept->kept_chain.get());
+        const auto* prior = static_cast<const Kept*>(slot.get());
         auto declined = std::make_shared<Kept>();
         declined->key = key;
         declined->declines =
             prior != nullptr && prior->declines != 0 && prior->key == key ? prior->declines + 1 : 1;
-        bound.kept->kept_chain = std::move(declined);
+        slot = std::move(declined);
         return;
     }
     auto kept = std::make_shared<Kept>();
@@ -189,28 +195,25 @@ void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const 
     kept->chain = chain;
     kept->slots = std::move(*slots);
     kept->declarations = recorder.declarations();
-    bound.kept->kept_chain = std::move(kept);
+    slot = std::move(kept);
 }
 
-// This execution's chain from the kept one, its declarations made into
-// `declare` first; nullopt where none is kept, a value does not fit its
-// slot, or `key` (its catalog state read after the declarations) differs -
-// the last clears the slot. A nullopt may follow the declarations, whose
-// binding the caller then discards.
+// This execution's chain from the one `slot` keeps, its declarations made
+// into `declare` first; nullopt where none is kept or `key` (its catalog
+// state read after the declarations) differs - the last clears the slot. A
+// nullopt may follow the declarations, whose binding the caller then
+// discards. Every value fits its place (`CompileOrServe`).
 std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Catalog& catalog,
-                               Key key, PositionSink& declare) {
+                               Key key, PositionSink& declare, ChainSlot& slot) {
     // The slot holds nothing but a `Kept` (`Keep`).
-    const auto* kept = static_cast<const Kept*>(bound.kept->kept_chain.get());
+    const auto* kept = static_cast<const Kept*>(slot.get());
     if (kept == nullptr || kept->declines != 0) return std::nullopt;
-    for (const Slot& slot : kept->slots) {
-        if (!Fits(bound.values[slot.hole].value, slot.tuple_key)) return std::nullopt;
-    }
     for (const Recorder::Declaration& d : kept->declarations) {
         declare.Position(d.rel, d.unqualified_in);
     }
     ReadCatalogState(catalog, key);
     if (!(key == kept->key)) {
-        bound.kept->kept_chain.reset();
+        slot.reset();
         return std::nullopt;
     }
     StepChain chain = kept->chain;
@@ -232,21 +235,35 @@ StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::Boun
                                    bool keepable, Key key, PositionSink& declare,
                                    FunctionRef<void()> discard_binding,
                                    FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
-                                   std::uint64_t& served) {
+                                   std::uint64_t& served,
+                                   std::shared_ptr<parser::KeptExtension>* owned) {
     if (!keepable || bound == nullptr) return compile(&declare);
+    ChainSlot& slot = owned != nullptr ? *owned : bound->kept->kept_chain;
     // A shape declined `kDeclinesBeforeSkip` times in a row under this
     // catalog state compiles as any statement does, but for one execution
     // in `kSkipLapse` (EU-Q11 (b)), which checks the shape again - a run of
     // sentinel values or the statistics may have been what declined it. A
     // moved catalog lifts the skip at once (`Keep` counts afresh).
-    if (const auto* slot = static_cast<const Kept*>(bound->kept->kept_chain.get());
-        slot != nullptr && slot->declines >= kDeclinesBeforeSkip &&
-        ++slot->skipped % kSkipLapse != 0) {
+    if (const auto* declined = static_cast<const Kept*>(slot.get());
+        declined != nullptr && declined->declines >= kDeclinesBeforeSkip &&
+        ++declined->skipped % kSkipLapse != 0) {
         Key now = key;
         ReadCatalogState(catalog, now);
-        if (now == slot->key) return compile(&declare);
+        if (now == declined->key) return compile(&declare);
     }
-    if (auto kept = Serve(*bound, catalog, key, declare); kept.has_value()) {
+    // **A value out of a held chain's class is the compile's alone, and the
+    // chain stays for the next execution** (the header; TMPL-AB-001-S4, where
+    // the review read that it did not): compiled through the recorder, a
+    // negative tuple key's walk is a shape `Keep` would count as the
+    // statement's and put in the chain's place.
+    if (const auto* held = static_cast<const Kept*>(slot.get());
+        held != nullptr && held->declines == 0 &&
+        std::any_of(held->slots.begin(), held->slots.end(), [&](const Slot& place) {
+            return !Fits(bound->values[place.hole].value, place.tuple_key);
+        })) {
+        return compile(&declare);
+    }
+    if (auto kept = Serve(*bound, catalog, key, declare, slot); kept.has_value()) {
         ++served;
         return std::move(*kept);
     }
@@ -261,9 +278,38 @@ StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::Boun
     if (compiled.ok()) {
         Key after = key;
         ReadCatalogState(catalog, after);
-        if (after == key) Keep(*bound, catalog, key, compiled.value(), recorder);
+        if (after == key) Keep(*bound, catalog, key, compiled.value(), recorder, slot);
     }
     return compiled;
+}
+
+bool HoldsChain(const parser::KeptExtension* slot) noexcept {
+    const auto* kept = static_cast<const Kept*>(slot);
+    return kept != nullptr && kept->declines == 0;
+}
+
+std::size_t KeptBytes(const parser::KeptExtension* slot) noexcept {
+    const auto* kept = static_cast<const Kept*>(slot);
+    if (kept == nullptr) return 0;
+    std::size_t bytes = sizeof(Kept);
+    if (kept->declines != 0) return bytes;
+    const StepChain& chain = kept->chain;
+    bytes += chain.steps.capacity() * sizeof(Step);
+    for (const Step& step : chain.steps) {
+        bytes += step.rel_name.capacity() + step.access_columns.capacity() * sizeof(std::uint16_t) +
+                 step.residual.capacity() * sizeof(StepPredicate);
+        if (step.key.has_value()) bytes += FormValueBytes(step.key->literal);
+        for (const StepPredicate& p : step.residual) bytes += FormValueBytes(p.rhs.literal);
+    }
+    bytes += chain.projection.capacity() * sizeof(ColumnRef) +
+             chain.column_names.capacity() * sizeof(std::string) +
+             chain.projection_types.capacity() * sizeof(std::uint32_t) +
+             chain.projection_type_mods.capacity() * sizeof(std::uint32_t) +
+             chain.sort_keys.capacity() * sizeof(SortKey);
+    for (const std::string& name : chain.column_names) bytes += name.capacity();
+    bytes += kept->slots.capacity() * sizeof(Slot) +
+             kept->declarations.capacity() * sizeof(Recorder::Declaration);
+    return bytes;
 }
 
 }  // namespace kds::exec::kept_chain

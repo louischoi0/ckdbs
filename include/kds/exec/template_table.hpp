@@ -97,8 +97,9 @@ struct KeptTemplate {
     //
     // Shared by every core, so immutable: **the parse's `kept_chain` slot is
     // never touched for a template's statement** - it is one session's by
-    // its contract (`exec/kept_chain.hpp`) and the dispatcher keeps no chain
-    // while a call runs (`HandleSelect`'s `keepable`).
+    // its contract (`exec/kept_chain.hpp`), and a call's point read keeps
+    // its chain in a slot of its core's own (`CommandDispatcher::ReadFormFor`,
+    // TMPL-AB-001-S4).
     struct Statement {
         std::string hole_text;  // what `parse` is a parse of; outlives it
         std::shared_ptr<const parser::KeptParse> parse;

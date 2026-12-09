@@ -5969,8 +5969,9 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transaction.md`,
 `docs/spec/template.md`).
 
-- **KG-483. A template's statements but its `UPDATE`s and its `INSERT ...
-  VALUES` are compiled at every call.** The
+- **KG-483. A template's statements but its `UPDATE`s, its `INSERT ...
+  VALUES` and its point reads over one relation are compiled at every
+  call.** The
   instance keeps a template's definition and each statement's parse
   (`template.md` §6, FQ-S2, FQ-S3), so a call after the first reads no
   `sys.templates` row and parses no statement whose parse is kept; it still
@@ -5978,8 +5979,15 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   (TMPL-AB-001-S2, `template.md` §6: verified on `wf-tmpl-ab-001` at that
   stage's commit, the child of `17135cf9f`) and an `INSERT ... VALUES`
   whose typed form it keeps (TMPL-AB-001-S3: verified on `wf-tmpl-ab-001`
-  at that stage's commit, the child of `cd50c79d3`). **A body's `SELECT`,
-  its `SELECT ... FOR UPDATE` and its `DELETE` keep none.** **An `INSERT`
+  at that stage's commit, the child of `cd50c79d3`) and a `SELECT` over
+  one relation whose chain is one tuple key descent, which keeps that chain
+  (TMPL-AB-001-S4: verified on `wf-tmpl-ab-001` at that stage's commit, the
+  child of `768971e29`). **A body's `SELECT ... FOR UPDATE`, its `DELETE`,
+  a join and a range or index read keep none**, and neither does a point
+  read with a hole compared with anything but the tuple key or an `int64`
+  column, with a key folded from arithmetic, or run while an
+  administrator's plan is enabled or a view exists in the instance; a kept
+  chain's statement still fills its parse at each call. **An `INSERT`
   keeps no form** with more than one row, with an `ON CONFLICT` clause, as
   `INSERT ... SELECT`, or where a hole inside a `VALUES` expression is an
   operand of any type but `int64` and `varchar` (a string the typer parses
@@ -6016,10 +6024,17 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   has no separable entry. An `UPDATE`'s is kept and an `INSERT ...
   VALUES`' typed trees, for the shapes KG-483 does not list
   (TMPL-AB-001-S2, S3); what either yields is unmeasured until the order's
-  close. **A body's point read pays a
-  compile a named statement does not**: EU's kept chain is one session's
-  slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
-  core's, and the dispatcher keeps no chain while a call runs.
+  close. **A body's point read over one relation keeps EU's chain** in
+  its core's forms since TMPL-AB-001-S4 (`template.md` §6; S0's counter
+  put its compile at 9.5 % of a Payment call, and what the kept chain
+  yields is unmeasured until the order's close). **A join on a key, a
+  range read, an index read, an index update, a keyed delete and a
+  `FOR UPDATE` read keep nothing**: the first two are shapes EU's chain
+  declines and compile under a clause whose order can be the search's; the
+  delete's and the locking read's compiles were each under the order's
+  line alone on S0's counter (0.2 to 0.4 % and 0.6 to 0.9 % of a call) and
+  were not measured with their statement's fill and bind in S4; an index
+  read and an index update have no consumer body.
 - **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
   verified at the stage's commit; `template.md` §4a; TMPL-AA-001 on
   `tmpl-aa-001-delivery-as-one-call`). **Since TMPL-AA-001** a body carries

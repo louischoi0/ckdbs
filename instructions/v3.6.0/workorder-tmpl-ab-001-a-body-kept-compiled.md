@@ -293,7 +293,7 @@ or p99 rising. Server CPU is reported beside each and builds nothing.
 
 Decisions a stage met that no item above names. Each is **CLA's proposal,
 adopted under auto gate** by the run named, in full in
-`raft-marks-2026-12-09.md` §5 (S1) and §6 (S2).
+`raft-marks-2026-12-09.md` §5 to §8 (S1 to S4).
 
 | | stage | decision | mark |
 |---|---|---|---|
@@ -309,6 +309,11 @@ adopted under auto gate** by the run named, in full in
 | M10 | S3 | the stage's premise and method (Q5 (a)) | S0's counters stand as the premise (an `INSERT ... VALUES`' typing and copy 1.9 to 8.9 % of a call on the consumers' bodies, census §7); nothing is measured in S3 - the forms' bytes are a count a cell prints, not a timing - and the built form and hand-on are read at the close by R4's A/B. CLA's proposal, adopted under auto gate (runner run 1796800228405) |
 | M11 | S3 | what of census §5.4 is built | a form is the statement's one row and each `VALUES` expression's typed tree, patched and folded again at each call; a hole's place is a bare value of the row or an `int64` or `varchar` operand of an expression; no form for more than one row, any `ON CONFLICT`, `INSERT ... SELECT`, a KWP load, or a hole the typer coerces or reads without keeping (a `date`, `timestamp`, `decimal` or narrower-integer operand, `ROUND`'s places); the column list's position map and the arbiter are not kept; one table and one ceiling for both kinds of form, under M6's stamp and M7's bound unchanged; the hand-on for an `INSERT` with a form, from the bytes the row was placed as. CLA's proposal, adopted under auto gate (runner run 1796800228405) |
 | M12 | S3 | the suite red on M4's cell a third time | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; no tag (the S3 and S4 group's is S4's to make, on gates that pass). CLA's proposal, adopted under auto gate (runner run 1796800228405) |
+| M13 | S4 | the stage's premise and method (Q5 (a)) | S0's counter stands as the premise for the point read (a read's compile 9.5 % of a Payment call, census §4); nothing is timed in S4, and the kept chain is read at the close by R4's A/B. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
+| M14 | S4 | what of census §5.5 is built for the point read | EU's kept chain, its rules unchanged, in a slot of the core's forms found by the definition and the statement, for a body's `SELECT` over **one relation**, compiled under its stored clause; no chain for a join in a body (under a clause its order can be the search's, which reads the statistics); nothing kept or served while an administrator's plan is enabled or a view exists in the instance, as for a named statement; the slot counted against M7's ceiling under M6's stamp. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
+| M15 | S4 | a change to a named statement's kept chain the work needed (§6's second item says the order changes nothing of it) | an execution whose value is out of a held chain's class compiles with no recorder and no `Keep`, on both paths: before, a negative tuple key's walk put its decline record in the chain's place, against EU's own rule that such a value evicts no kept chain. No answer changes; a named statement's chain now stays through such a value. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
+| M16 | S4 | what of census §7's S4 list is not built, cut to the time budget | the `FOR UPDATE` read (H4) and the keyed delete: their compile, fill and bind were not re-measured together - a spike's build and run and each kind's own commit and suite do not fit in what the milestone's budget had left (about 11 minutes at the stage's open) - and neither has a consumer in `mixed`; H4 is **not tested**. The join on a key and the range read: census §7's own condition (a re-measure, then the shape's key reviewed) was not met for the same reason. Each is a named gap at the close. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
+| M17 | S4 | the suite red on M4's cell a fourth time, and the milestone's budget passed | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; no tag for the S3 and S4 group, neither stage's suite having passed. The stage's gates were run whole and took the milestone past its 80 minutes (about 84.4 used); the budget is not lifted here - only the operator lifts it - and the overrun is stated in the stage log. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
 
 ## 5. Stages
 
@@ -835,3 +840,135 @@ lock of 17.1 minutes counted at a tenth (another session's measurement
 held it). **Against the milestone's 80 minutes: about 69.0 used** (54.1
 through S2), so about 11 are left for S4, S5 and the close's suite and
 A/B; only the operator lifts the budget.
+
+### S4 - a point read's chain kept, 2026-12-09
+
+On `wf-tmpl-ab-001`, one commit over `768971e29`, by the runner's run
+1796803135779: the commit that carries this entry. The marks the stage met
+are §4.1's M13 to M17. **Of S4's row, one kind is built**: the point read
+that does not lock. The `FOR UPDATE` read (H4), the keyed delete, the join
+on a key and the range read are not built and were not re-measured (M16).
+
+[implemented] The chain (H8's point read; `exec/kept_chain.{hpp,cpp}`,
+`CommandDispatcher::ReadFormFor`, `SettleReadForm`): a body's `SELECT` over
+one relation whose chain is one tuple key descent keeps that chain on the
+core that ran it - EU's kept chain, its rules unchanged, in a slot of the
+core's forms found by the definition and the statement's index, where a
+named statement's slot is on its parse. A later call on that core takes a
+copy with its values in place and compiles nothing; its parse is still
+filled, the select list being read from it. A body's `SELECT` compiles
+under its stored clause, which a named statement's kept chain never does:
+for one relation that compile reads the clause (the definition's), the
+catalog and `sort_max_rows` (the chain's key's) and an administrator's plan
+only while one is enabled, when nothing is kept or served. A join keeps
+none in a body. The slot's bytes count against the core's 32 MiB, and the
+served and compiled counts are the forms'.
+
+[error] EU's own rule did not hold, on the named statement's path too,
+found by the review before the first build: a value out of a held chain's
+class - a negative tuple key, which compiles a walk - was compiled through
+the recorder, and `Keep` put the walk's decline record in the chain's
+place, where the header and `tests/kwp_session_test.cpp:1268` say such a
+value evicts no kept chain. No answer was wrong: the statement compiled
+again at its next execution. `CompileOrServe` now compiles such an
+execution with no recorder and no `Keep`, for both paths (M15). A call's
+cell pins it; **no cell pins it on the named path**, whose cells run their
+walks against an empty slot.
+
+[verified] Two cells of `TemplateFormTest`, fifteen with S2's and S3's,
+15 of 15 at their first run. Both ways: one series of 40 calls of nine
+bodies - a key, a key and an `int64` column, a `varchar` column, a key
+folded from arithmetic, a heap, a read of the call's own write, a join, a
+key that is a carried name's value, a `PLAN STRICT` clause - run from kept
+chains and run compiled, every reply and the relation's rows equal byte
+for byte, the arms told apart by their counts (8 held and 22 served
+against none; no named statement's chain counted in either). Count by
+count: a key out of `[1, 2^48 - 1]` compiles and the chain stays (three
+keys, `held` 1 throughout); the chain is compiled again after each of four
+DDLs, after a `REPLAN` (whose `SCAN` clause keeps none) and for another
+definition under the name; none is kept past the ceiling; none is kept or
+served while an administrator's plan is enabled or once a view exists. The
+consumers' cell reads a Payment at 5 forms held and 5 served, its point
+read among them (4 at S3). `Template*`: 102 of 102 in the suite.
+
+[verified] R2's cell fails with the rule out, on answers and not on counts
+alone. One build of three mutations - the class guard out; a chain's own
+key not compared and the forms not emptied under another stamp; the join's
+guard out - fails both cells: three replies of the series differ (a
+wrapped integer answered `rows=0` twice where the compile refuses it, and
+the strict clause's `-1` answered `rows=0` where the compile refuses
+`PLAN_UNMET`), a chain is served where a compile was due after each of the
+four DDLs, and `held` reads 1 after the `REPLAN`. A second build of the
+join's guard alone fails the series by its counts only (9 held against 8,
+24 served against 22), every reply equal: that guard is for what a
+compile's order reads, which no reply of the cell tells. The files were
+restored byte for byte before the suite's build. Not mutated: the key's
+compare and the stamp's emptying apart; the ceiling's drop; the early-out
+for a folded key, which is no correctness guard (the fold's value stands at
+no hole's byte, so its chain is declined either way).
+
+Not built, each named: the `FOR UPDATE` read and the keyed delete, H4
+**not tested** (M16; S0's counter: 0.6 to 0.9 % and 0.2 to 0.4 % of a call
+for each compile alone, 1.1 to 2.1 % for the read with its fill and bind);
+the join on a key and the range read (5.9 % of `oc_sl` and 24.0 % of
+`oc_os` on S0's counter, shapes EU's chain declines); an index read and an
+index update (no consumer, R5); R8's column, left to the close as S2 and
+S3 left it; a cell for M15 on the named path; a cell that moves
+`sort_max_rows` between two calls of an `ORDER BY ... LIMIT` read and one
+that moves a session to another core (EU's key, unchanged code); the
+manual's sentence that the server keeps "nothing compiled"
+(`manual/sql/sql.md`, stale since S2 and the close's by §5's S6 row). A
+kept chain's bytes were not printed as a figure (the cell bounds one
+between a `Step`'s 744 B and 8 KiB). A statement whose names are resolved
+twice counts a compile, or a serve, at each resolve.
+
+Review: `critics-developer`, one pass over the diff before its first
+build, read-only (the host's lock was held by another session's
+measurement). No `[quiet-wrong]` finding on its two questions of that kind
+- every input of a one-relation compile under a clause is the
+definition's, the key's, the stamp's, excluded, or a value held to its
+class; the slot cannot be emptied or met again between its lookup and its
+settling. Applied: the class guard (finding 1, the [error] above, with the
+reviewer's trace of both cells' counts, which the first run matched); the
+count-by-count cell's values no longer one another's prefix (2); a block
+that tested nothing its comment said deleted (3); a `REPLAN` step, an
+administrator's plan step, a carried key's body and a `PLAN STRICT` body
+added and an assertion that could not fail removed (4); a shape's first
+compile counted as a write's is (5); the read's entry a struct of its own,
+four fields it did not use gone (6); the early-out for a folded key (7,
+its optional part); the header's paragraph cut (8). Rejected: removing two
+guards of `ReadFormFor` as redundant (7) - `FindForm` holds the same two,
+a statement that reads a carried name is bound with the parses' switch off
+as well, and the identity check is what ties the entry's key to the
+statement in hand; the cell for `sort_max_rows` (4, named above). The
+fixes applied after the review and this stage's documents were not given
+to the reviewer again.
+
+[error] The suite is not green (Debug, `ctest -j4 -LE bs-nightly`, under
+`mlock build`, on the tree this commit carries less its documents): 6,199
+of 6,200 passed, 5 not run (3 disabled, 2 skipped), and one cell red,
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+(68 against 40: 41 pages after round 1, 109 after round 5) - S1's, S2's
+and S3's cell with their figures, the open bug of
+`docs/inflight/bugs/drop-table-reclaim-five-rounds-cell-grows-past-its-bound.md`.
+It is named here and is not a pass, and it was not run again from a copy
+of this stage's base. No cell this stage added or touched failed.
+
+Gates: review, above. R2's test, above. The suite, above: red on one
+cell, so the stage lands narrow (M17, M4's rule) and **is not offered to
+`dev`** (`rule-dev-branch.md` rule 2b); the work branch is pushed as a
+backup with the hook skipped. **No tag**: the S3 and S4 group's tag waits
+on gates that pass, and neither stage's suite did. Overhead not measured;
+measured at the milestone's close. Nothing was timed in this stage (M13).
+
+Time against the stage's 25 minutes: about 15.4 minutes - four builds 4.2
+(2.1 the first, 0.7 and 0.7 the mutations', 0.75 the suite's), the form
+cells three times under 0.1, the full suite 5.3, and 5.9 for two waits on
+the host's lock of 10.9 and 48.4 minutes counted at a tenth (another
+session's perf-archive measurement held it; the first ask was stopped by
+the session's background limit before it got the lock and was asked
+again). **Against the milestone's 80 minutes: about 84.4 used** (69.0
+through S3), **over by about 4.4**, 5.9 of it the two waits: the stage's
+gates were run whole, what was cut to the budget is M16's four kinds and
+their re-measures, and S5 and the close's suite and A/B have no budget
+left. Only the operator lifts it.

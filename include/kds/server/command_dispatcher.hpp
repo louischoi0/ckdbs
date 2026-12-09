@@ -2862,9 +2862,10 @@ public:
     std::uint64_t template_calls_lexed_once() const noexcept {
         return template_calls_lexed_once_;
     }
-    // **A call's keyed `UPDATE` and its `INSERT ... VALUES` run from this
-    // core's forms** (TMPL-AB-001-S2 and S3, `exec/update_form.hpp`,
-    // `exec/insert_form.hpp`): the switch of the cells that compare the two
+    // **A call's keyed `UPDATE`, its `INSERT ... VALUES` and its point read
+    // run from this core's forms** (TMPL-AB-001-S2 to S4,
+    // `exec/update_form.hpp`, `exec/insert_form.hpp`, `exec/kept_chain.hpp`):
+    // the switch of the cells that compare the two
     // paths - off, no form is looked for, kept or served and no row is
     // handed on, as before. On in every server. The counts are how those
     // cells know each arm took its own path: executions run from a form,
@@ -3277,13 +3278,14 @@ private:
                                  std::string_view statement = {},
                                  UpdateFormUse* forms = nullptr);
 
-    // ---- A call's keyed `UPDATE` and its `INSERT ... VALUES`, kept compiled
-    // (TMPL-AB-001-S2, S3) ---------------------------------------------------
+    // ---- A call's keyed `UPDATE`, its `INSERT ... VALUES` and its point
+    // read, kept compiled (TMPL-AB-001-S2, S3, S4) ---------------------------
     //
     // `exec/update_form.hpp`, `exec/insert_form.hpp` and `exec/form_sites.hpp`
-    // argue what a form is and why a patched one answers what a compile
-    // would. Here: what the dispatcher keeps beside it, where the forms live
-    // and what they are keyed by.
+    // argue what a write's form is and why a patched one answers what a
+    // compile would; `exec/kept_chain.hpp` argues a point read's, which is
+    // EU's kept chain in a slot of this table. Here: what the dispatcher
+    // keeps beside it, where the forms live and what they are keyed by.
     //
     // **A core's forms, keyed by the definition and the catalog** (R1,
     // `[quiet-wrong]`). A form is found by the address of the definition its
@@ -3299,7 +3301,8 @@ private:
     // each rebuilt by its statement's next call (the order's H6, second
     // half, refuted for a compiled form). The reading is compared where a
     // form is found and again once the statement holds its relation's
-    // borrow (`UpdateParsed`, `InsertParsed`).
+    // borrow (`UpdateParsed`, `InsertParsed`; a read's chain compares its
+    // own key after its declarations, `exec::kept_chain`'s `Serve`).
     //
     // **Protocol**: no lock and no atomic; the table is this dispatcher's
     // and is touched only by the statement its core is running.
@@ -3358,6 +3361,17 @@ private:
     struct KeptInsert : KeptForm {
         exec::InsertForm form;
     };
+    // A point read's: the slot `exec::kept_chain::CompileOrServe` keeps the
+    // statement's chain in - or its shape's declines - made at the
+    // statement's first execution under a stamp.
+    struct KeptRead {
+        // Held, as a `KeptForm`'s is: the entry's key is its address.
+        std::shared_ptr<const exec::KeptTemplate> definition;
+        std::shared_ptr<parser::KeptExtension> chain;
+        std::size_t bytes = 0;  // as `KeptForms::bytes` counted it
+        bool holds = false;     // a chain, as `KeptForms::forms` counted it
+        bool tried = false;     // a compile has been asked to fill the slot
+    };
     struct KeptForms {
         struct Key {
             const exec::KeptTemplate* definition = nullptr;
@@ -3376,11 +3390,12 @@ private:
         // An entry was refused for the ceiling: no later compile is made a
         // form until the table is emptied.
         bool full = false;
-        // A statement is of one kind, so its key stands in one of the two.
+        // A statement is of one kind, so its key stands in one of the three.
         template <typename Kept>
         using Table = std::unordered_map<Key, std::shared_ptr<Kept>, KeyHash>;
         Table<KeptUpdate> updates;
         Table<KeptInsert> inserts;
+        Table<KeptRead> reads;
     };
     // One execution's use of the forms: the statement's bound parse, the
     // form it runs from (patched with its values), or leave to keep its
@@ -3392,6 +3407,24 @@ private:
         bool keep = false;
     };
     FormStamp FormStampNow() const noexcept;
+    // Every form of the core was compiled under one reading of the catalog;
+    // under another, none serves: the table emptied where it reads otherwise.
+    void EmptyFormsOfAnotherStamp();
+    // **A call's point read's slot** (TMPL-AB-001-S4): for the call's own
+    // statement in hand, bound by value, over one relation, the entry its
+    // chain is kept in - made here at its first execution under a stamp - or
+    // null: no call, a statement that is not the call's own or joins, the
+    // forms switched off, or the core's ceiling met.
+    std::shared_ptr<KeptRead> ReadFormFor(const Session& session,
+                                          const parser::BoundStatement& bound,
+                                          const parser::SelectStmt& stmt);
+    // What one `CompileOrServe` left in `form`'s slot, counted: its bytes
+    // against the core's ceiling (a chain past it is dropped, R9), and the
+    // execution as a compile where it was not served - but not a later one
+    // of a shape that keeps none, as a write's declined form's is not.
+    // `served_before` is `template_forms_served_` before it. A statement
+    // whose names are resolved twice is counted at each resolve.
+    void SettleReadForm(KeptRead& form, std::uint64_t served_before);
     // What `UpdateInner` and `InsertInner` ask first, of their kind's table:
     // `use` filled for a call's body statement whose parse is kept and bound,
     // and nothing for any other.
@@ -4309,7 +4342,7 @@ private:
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
     bool template_arguments_lexed_once_ = true;  // see `set_template_arguments_lexed_once`
     std::uint64_t template_calls_lexed_once_ = 0;  // see `template_calls_lexed_once`
-    // TMPL-AB-001-S2, S3; see `set_template_forms_kept` and `KeptForms`.
+    // TMPL-AB-001-S2 to S4; see `set_template_forms_kept` and `KeptForms`.
     bool template_forms_kept_ = true;
     std::uint64_t template_forms_served_ = 0;
     std::uint64_t template_form_compiles_ = 0;

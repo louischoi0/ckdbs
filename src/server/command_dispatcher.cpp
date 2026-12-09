@@ -14474,12 +14474,18 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // P3-K, `exec/kept_chain.hpp`, which says why it answers as a
         // compile): kept and served only with no minted view, no view in the
         // instance, no administrator's plan enabled, and not for `ANALYZE`.
-        // Nor while a templated transaction's call runs (FQ-S3): its
-        // statement's kept parse is every core's (`exec/template_table.hpp`)
-        // and the chain's slot on it is one session's.
-        const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any() &&
-                              !clause.has_value() && session.template_call() == nullptr;
+        // **A call's point read keeps its chain in its core's forms**
+        // (TMPL-AB-001-S4): its statement's kept parse is every core's
+        // (`exec/template_table.hpp`) and the slot on it is one session's,
+        // so the slot is `ReadFormFor`'s; it compiles under its stored
+        // clause, which a named statement's kept chain never does.
+        const bool chain_admitted = kept != nullptr && v == nullptr && !analyze &&
+                                    !catalog_.AnyView() && !admin_plans_->any();
+        const bool in_call = session.template_call() != nullptr;
+        const std::shared_ptr<KeptRead> read_form =
+            chain_admitted && in_call ? ReadFormFor(session, *kept, stmt) : nullptr;
+        const bool keepable =
+            chain_admitted && (in_call ? read_form != nullptr : !clause.has_value());
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -14489,12 +14495,16 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // enabled, so an instance with none compiles as it always did.
         const exec::PlanOptions* const options =
             plan.search || admin_plans_->any() || clause.has_value() ? &plan : nullptr;
-        return exec::kept_chain::CompileOrServe(
+        const std::uint64_t served_before = template_forms_served_;
+        auto compiled = exec::kept_chain::CompileOrServe(
             catalog_, kept, keepable, key, borrow, [&] { run->binding = {}; },
             [&](exec::PositionSink* declare) {
                 return exec::Compile(catalog_, stmt, v, declare, context, options);
             },
-            kept_chains_served_);
+            read_form != nullptr ? template_forms_served_ : kept_chains_served_,
+            read_form != nullptr ? &read_form->chain : nullptr);
+        if (read_form != nullptr) SettleReadForm(*read_form, served_before);
+        return compiled;
     });
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,
@@ -16636,12 +16646,7 @@ void CommandDispatcher::FindForm(KeptForms::Table<Kept>& table, const Session* s
         return;
     }
     use->bound = bound;
-    // Every form here was compiled under one reading of the catalog; under
-    // another, none serves (`KeptForms`).
-    if (const FormStamp now = FormStampNow(); kept_forms_.stamp != now) {
-        kept_forms_ = KeptForms{};
-        kept_forms_.stamp = now;
-    }
+    EmptyFormsOfAnotherStamp();
     const auto found = table.find({call.kept.get(), call.next});
     if (found == table.end()) {
         // Past the ceiling nothing more is kept, so nothing is built to be
@@ -16657,6 +16662,68 @@ void CommandDispatcher::FindForm(KeptForms::Table<Kept>& table, const Session* s
         return;
     }
     use->served = found->second;
+}
+
+void CommandDispatcher::EmptyFormsOfAnotherStamp() {
+    if (const FormStamp now = FormStampNow(); kept_forms_.stamp != now) {
+        kept_forms_ = KeptForms{};
+        kept_forms_.stamp = now;
+    }
+}
+
+std::shared_ptr<CommandDispatcher::KeptRead> CommandDispatcher::ReadFormFor(
+    const Session& session, const parser::BoundStatement& bound, const parser::SelectStmt& stmt) {
+    const Session::TemplateCallRun* call = session.template_call();
+    if (call == nullptr || !template_forms_kept_ || !template_parses_kept_) return nullptr;
+    // The call's own statement - not a `SELECT` another statement of the body
+    // runs inside itself - and a block of one relation
+    // (`exec/kept_chain.hpp`: a join's order under a clause may be the
+    // search's).
+    // A key the bind folded stands at no hole's byte, so its chain would be
+    // declined: not asked for.
+    if (call->next >= call->kept_bound.size() || &bound != call->kept_bound[call->next].get() ||
+        bound.folded.has_value() || !stmt.joins.empty()) {
+        return nullptr;
+    }
+    EmptyFormsOfAnotherStamp();
+    const KeptForms::Key key{call->kept.get(), call->next};
+    if (const auto found = kept_forms_.reads.find(key); found != kept_forms_.reads.end()) {
+        // Past the ceiling nothing more is kept, so nothing is compiled to
+        // be kept: the statement compiles as it did before any form.
+        return kept_forms_.full && !found->second->holds ? nullptr : found->second;
+    }
+    if (kept_forms_.full) return nullptr;
+    auto made = std::make_shared<KeptRead>();
+    made->definition = call->kept;
+    made->bytes = sizeof(KeptRead);
+    if (kept_forms_.bytes + made->bytes > template_form_bytes_ceiling_) {
+        kept_forms_.full = true;
+        return nullptr;
+    }
+    kept_forms_.bytes += made->bytes;
+    kept_forms_.reads.emplace(key, made);
+    return made;
+}
+
+void CommandDispatcher::SettleReadForm(KeptRead& form, std::uint64_t served_before) {
+    // `form` is still its table's: nothing between its lookup and here runs
+    // a statement, and only a statement's lookup empties the table.
+    bool holds = exec::kept_chain::HoldsChain(form.chain.get());
+    std::size_t bytes = sizeof(KeptRead) + exec::kept_chain::KeptBytes(form.chain.get());
+    if (kept_forms_.bytes - form.bytes + bytes > template_form_bytes_ceiling_) {
+        form.chain.reset();
+        holds = false;
+        bytes = sizeof(KeptRead);
+        kept_forms_.full = true;
+    }
+    if (template_forms_served_ == served_before && (!form.tried || form.holds || holds)) {
+        ++template_form_compiles_;
+    }
+    form.tried = true;
+    kept_forms_.bytes = kept_forms_.bytes - form.bytes + bytes;
+    kept_forms_.forms = kept_forms_.forms - (form.holds ? 1 : 0) + (holds ? 1 : 0);
+    form.bytes = bytes;
+    form.holds = holds;
 }
 
 template <typename Kept>
