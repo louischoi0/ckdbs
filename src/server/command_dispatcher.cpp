@@ -1659,6 +1659,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
 
     pending_commit_lsn_ = wal::kNoLsn;
     pending_wrote_nothing_ = false;
+    conflict_skipped_ = false;
     ClearBlocker();
     lock_wait_.reset();
     last_refusal_ = Status::OK();
@@ -1707,6 +1708,29 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     outcome.plan_source = std::exchange(statement_plan_source_, {});
     outcome.plan_label = std::exchange(statement_plan_label_, {});
     outcome.compile_ns = std::exchange(statement_compile_ns_, std::nullopt);
+    // ---- E2 (KG-458): an answer off a held key waits for its holder -----
+    //
+    // **`AlreadyExists`, and a row `ON CONFLICT DO NOTHING` skipped, tell
+    // the client that another commit holds the key** - and a `group` or
+    // `relaxed` commit is published before its sync, so the next crash can
+    // take that commit back after the client acted on it. The reply is
+    // held until the log is durable up to the commit ceiling
+    // (`AwaitObservedCommitDurable`). Here, after the body: an autocommit
+    // statement has rolled back what it wrote and released what it held,
+    // and an explicit transaction keeps only what it keeps across any
+    // reply. A skip is waited for only where the statement has no commit
+    // record of its own: an autocommit statement that placed a row
+    // appended its commit after the holder's, and its own wait (or its
+    // record being durable) covers the holder.
+    {
+        const Status& answered = outcome.status.ok() ? last_refusal_ : outcome.status;
+        const bool skipped = std::exchange(conflict_skipped_, false) && answered.ok() &&
+                             !outcome.walk_pause &&
+                             (active.in_explicit_txn() || outcome.rows_affected == 0);
+        if (answered.code() == StatusCode::kAlreadyExists || skipped) {
+            AwaitObservedCommitDurable();
+        }
+    }
     // Read back out of the member the write paths set: threading it through
     // InsertInner/UpdateInner/EndWrite and every handler between would be a
     // parameter on a dozen signatures for one number, and one statement runs
@@ -5069,6 +5093,8 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         } else {
             out = DispatchInner(text, session);
         }
+        // E2: a skip is the call's, whichever dispatch of it commits.
+        run->conflict_skipped |= std::exchange(conflict_skipped_, false);
         // **Not finished, or refused**: answered as the statement answered
         // it, the call still in flight. A wait, a pause or a re-run
         // dispatches the `CALL` again and the loop goes on from this
@@ -5091,6 +5117,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
 
     // ---- The body's end commits it (FQ-R1) ----------------------------------
     const std::unique_ptr<Session::TemplateCallRun> done = session.take_template_call();
+    conflict_skipped_ = done->conflict_skipped;
     DispatchOutcome committed = HandleCommit(session);
     if (!succeeded(committed)) {
         if (session.in_explicit_txn()) (void)HandleRollback(session);
@@ -10716,7 +10743,10 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
                 if (!placed.ok()) {
                     return Refused(placed.status());
                 }
-                if (placed.value()) continue;
+                if (placed.value()) {
+                    conflict_skipped_ = true;  // E2: the reply rests on the holder
+                    continue;
+                }
                 named.insert(*id);
             }
             kept->rows.push_back(r);
@@ -11368,7 +11398,10 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
             auto verdict = CheckUniqueKeyLatest(scope, ta, *arbiter, *p.unique, 0, holds);
             if (!verdict.ok()) return refuse(verdict.status(), k);
             if (verdict.value().kind == exec::UniqueVerdict::Kind::kHeld) {
-                if (!update) continue;  // DO NOTHING: the key is held
+                if (!update) {  // DO NOTHING: the key is held
+                    conflict_skipped_ = true;  // E2: the reply rests on the holder
+                    continue;
+                }
                 const std::uint64_t h = verdict.value().tuple_key;
                 // `U` (CP-S2b): the arm is `UPDATE`'s per-row path on `h`,
                 // a version claim a child's share on `h` admits.
@@ -18843,6 +18876,24 @@ void CommandDispatcher::AwaitSeenDurable(wal::Lsn seen) {
     (void)wal_->RequestSyncNow();
     pending_commit_lsn_ = seen;
     pending_wrote_nothing_ = true;
+}
+
+void CommandDispatcher::AwaitObservedCommitDurable() {
+    // **The target is the published commit ceiling, not the holder's own
+    // LSN** (E2, KG-458): the sites that refuse know the holder as a
+    // transaction id that is no longer in flight, or as a row their view
+    // sees. Either way its commit was published before the verdict -
+    // `FinishCommitBody` raises the ceiling (`PublishCommit`) before it
+    // retires the id - so the ceiling read after the statement's body is at
+    // or above it. The cost of not knowing the LSN: the wait can cover a
+    // later commit of another session, one sync at most. A statement whose
+    // own commit record is staged waits on that record, appended after the
+    // holder's. `AwaitSeenDurable` is the wait: nothing at `relaxed`,
+    // nothing where the ceiling is durable already (every commit `strict`,
+    // or no commit since the last sync), and no record appended.
+    if (txn_ == nullptr) return;
+    if (pending_commit_lsn_ != wal::kNoLsn && !pending_wrote_nothing_) return;
+    AwaitSeenDurable(txn_->visibility().CommitCeiling());
 }
 
 DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {

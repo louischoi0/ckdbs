@@ -399,14 +399,17 @@ INSERT INTO tok VALUES ('req-0000000042', 2, 0);          -- autocommit
 - **The burn** answers once: refused means the original committed;
   placed means it never will, because the original's own token insert is
   then the duplicate. Undecided, it waits.
-- **Neither answer is durable at `group` or `relaxed` until you make it
-  so.** A commit is visible there before its sync (`txn.md` §4.1), so a
-  resend or a burn can be refused off a commit a crash then withdraws. After
-  a refusal, before acting on "committed", run `BEGIN READ ONLY; SELECT
-  ... FROM tok WHERE token = ...; COMMIT`: the `COMMIT` waits until the
-  log is durable up to what the read saw (`txn.md` §1, EQ). At `strict`
-  above one core a commit publishes once durable and the resend waits on
-  its own. Run the burn itself at `group` or `strict`, never `relaxed`.
+- **The refusal is durable at `group` and `strict`, and not at
+  `relaxed`.** A commit is visible at `group` and `relaxed` before its
+  sync (`txn.md` §4.1), so the token can be found held by a commit a crash
+  would still withdraw. A session at `group` or `strict` is answered
+  `already present`, `already held` or `rows=0` only once the log is
+  durable up to that commit (`txn.md` §1, E2): the answer may take one
+  log sync, and a log that fails in that wait answers its own error, on
+  which nothing is known and the resend is sent again after the restart.
+  A session at `relaxed` is answered at once and may be told of a commit
+  the next crash takes back: run the resend and the burn at `group` or
+  `strict`, never `relaxed`.
 - **A resend meeting the lock wait's fault net** (1 s) is refused
   `TXN_CONFLICT retryable=1`: send it again.
 - **Retention is yours.** A deleted token under a `char(16)` primary key

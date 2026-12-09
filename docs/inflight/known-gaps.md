@@ -2028,11 +2028,24 @@ re-read sixteen**; the others are as true as the commit each names.
   holder's sync mounts with no token row. So a client that reads "the
   first attempt committed" off the refusal can be told a commit that a
   power cut then takes back. At `strict` above one core the refusal waits
-  for the holder's sync. The client's remedy is a `READ ONLY` transaction
-  after the refusal, whose `COMMIT` waits for the durable point (EQ;
-  `client-manual.md` §3). E2 - a refusal that waits for the holder's
-  durability - is not built: EL-Q7 (a) puts it to the operator with
-  EL-S0's numbers.
+  for the holder's sync. **E2 written, not built and not run** (over
+  `0d181e12e`; EL-Q7 (a) and FV-Q2 adopted under the auto gate, **not the
+  operator's mark**): an `AlreadyExists` refusal, and a statement whose
+  `ON CONFLICT DO NOTHING` skipped a row, is answered only once the log is
+  durable up to the commit ceiling read at the statement's end
+  (`CommandDispatcher::AwaitObservedCommitDurable`, `txn.md` §1), at a
+  session rung of `group` or `strict`. The cell is EL-S0's, turned:
+  `TokenRecipeRigTest.AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync`
+  and `CommitOutcomeRigTest.AResendParkedOnAnOriginalWhoseSyncFailsIsNotToldItCommitted`.
+  The code was written by reading, with no build tree: **the suite has not
+  been run on it and the entry stays open until it reads green**; its
+  overhead on a duplicate-heavy cell is not measured. What E2 leaves:
+  (1) a session at `relaxed` waits for nothing, as EQ's `COMMIT` does;
+  (2) every other answer that rests on a published commit is still sent
+  at once - `FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's
+  refusal, an `UPDATE` or `DELETE` answering `0` rows, and KG-063's
+  autocommit read; (3) the wait's target is the ceiling, not the holder's
+  own LSN, so it can cover one later commit of another session.
 - **KG-459. A relay that reads a table in tuple key order from the highest key it
   has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
   that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from

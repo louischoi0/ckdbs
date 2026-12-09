@@ -1,7 +1,8 @@
 // EL-S0 (`instructions/v3.5.0/workorder-el-commit-outcome-and-at-most-once.md`
 // §2.1, §5): **a retry that cannot run twice, as a row the client writes**.
-// No engine code: each cell runs the recipe's three statements against the
-// tree as it stands and pins what the tree answers.
+// Each cell runs the recipe's three statements against the tree as it stands
+// and pins what the tree answers. One cell is the engine's own contract: E2
+// (KG-458), an answer off a held token waiting for the holder's sync.
 //
 // The recipe. `tok(token <unique>, state, result)` is the client's relation;
 // `acct` is the work's, one row whose `bal` each run of the work adds 10 to,
@@ -20,7 +21,7 @@
 // row count, read after every cell. EL-R2 (an answer is final and durable)
 // is the crash cells': the log cut at every record of the original's
 // transaction, and the cell that cuts it before a `group` commit's sync
-// while the resend has already been answered.
+// while the resend is still unanswered (E2).
 //
 // Both token forms of EL-Q4 (a) run every cell: a `char(16)` primary key
 // (a unique index beside a hidden Keystone, the row at its hashed home) and
@@ -399,74 +400,114 @@ TEST_P(TokenRecipeRigTest, ACrashAtEveryRecordOfTheOriginalLeavesTheResendOneRun
     });
 }
 
-// **§2.2 item 1, the hole** `[quiet-wrong]`: at `group` the original's commit
-// is published before it is durable, so the resend reads it committed while
-// its sync is still held - and a power cut before the sync takes it back.
-// The cell pins both halves: the resend's answer while the sync is held, and
-// what a mount of the log cut at the original's commit record keeps.
-TEST_P(TokenRecipeRigTest, AtGroupAResendIsAnsweredOffACommitThatIsNotDurableYet) {
+// **§2.2 item 1, closed by E2** (KG-458, `[quiet-wrong]` before it): at
+// `group` the original's commit is published before it is durable, so the
+// resend and the burn find the token held while its sync is still out - and
+// a power cut before the sync takes the original back. The answer that says
+// "the first attempt committed" is therefore held until the log is durable
+// up to the commit ceiling (`CommandDispatcher::AwaitObservedCommitDurable`).
+// The cell pins both halves for each spelling: under the held sync nothing
+// is answered, and a mount of the log cut at the original's commit record
+// keeps no token - so no client was told of a commit the cut withdrew - and
+// once the sync lands the answer is the refusal.
+struct HeldTokenAnswer {
+    const char* name;
+    bool burn;        // an autocommit insert, else the resend inside BEGIN
+    bool do_nothing;  // the resend spelled ON CONFLICT (token) DO NOTHING
+};
+
+TEST_P(TokenRecipeRigTest, AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync) {
     const TokenForm f = GetParam();
+    for (const HeldTokenAnswer& shape :
+         {HeldTokenAnswer{"the resend, plain INSERT", false, false},
+          HeldTokenAnswer{"the resend, ON CONFLICT DO NOTHING", false, true},
+          HeldTokenAnswer{"the burn", true, false}}) {
+        SCOPED_TRACE(shape.name);
+        TwoCoreRig::Options options;
+        options.gated_log_sync = true;
+        options.file_backed = true;
+        Recipe r(options, wal::DurabilityClass::kGroup);
+        ASSERT_TRUE(r.Seed(f));
+        crash_rig::TempDir before;
+        ASSERT_TRUE(r.rig->Snapshot(before.path).ok());
+        std::vector<std::string> second;
+        if (shape.burn) {
+            second = {TokenInsert(f, 2, 0, false)};
+        } else {
+            second = {"BEGIN", TokenInsert(f, 1, 10, shape.do_nothing), "ROLLBACK"};
+        }
+        // The statement that finds the token held.
+        const std::size_t at = shape.burn ? 0 : 1;
+        r.Start({"BEGIN", TokenInsert(f, 1, 10, false), kWork, "COMMIT"}, second);
+        for (std::size_t i = 0; i < 3; ++i) ASSERT_TRUE(r.Step(r.a, i)) << Reply(r.a, i);
+        r.HoldSyncs();
+        ASSERT_TRUE(r.Parks(r.a, 3)) << "the original's group COMMIT did not wait for its sync";
+
+        // While the original's sync is held, the token's answer is too.
+        if (!shape.burn) ASSERT_TRUE(r.Step(r.b, 0));
+        ASSERT_TRUE(r.Parks(r.b, at))
+            << "answered off a commit that is not durable yet: " << Reply(r.b, at);
+
+        // The power cut before the sync: the log cut at the original's
+        // commit record, mounted. The original is gone, and nothing told a
+        // client it had committed.
+        crash_rig::TempDir after;
+        ASSERT_TRUE(r.rig->Snapshot(after.path).ok());
+        {
+            const auto seg = crash_rig::ReadSegment(after.path / "wal");
+            ASSERT_TRUE(seg.has_value());
+            std::uint64_t commit_at = 0;
+            for (std::size_t k = 0; k < seg->types.size(); ++k) {
+                if (seg->types[k] == wal::RecordType::kTxnCommit) commit_at = seg->starts[k];
+            }
+            ASSERT_NE(commit_at, 0u) << "the original's commit record was not flushed";
+            crash_rig::TempDir cut;
+            crash_rig::CopyCut(before.path, after.path, cut.path, commit_at);
+            auto mounted = crash_rig::Mount(cut.path);
+            ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+            CommandDispatcher& d = mounted.value()->dispatcher();
+            EXPECT_EQ(d.Dispatch("SELECT bal FROM acct WHERE id = 1").response, "bal\\n0")
+                << "the cut kept the original";
+            EXPECT_EQ(d.Dispatch(TokenRead(f)).response, "state,result")
+                << "the token survived a cut before its sync";
+        }
+        EXPECT_EQ(Reply(r.b, at), "(not answered)")
+            << "the token's answer left before the original's sync";
+
+        // The sync lands: the original is durable, and the answer says so.
+        r.rig->log_gate().Release();
+        ASSERT_TRUE(r.Ended(r.a, 3));
+        EXPECT_TRUE(StartsWith(Reply(r.a, 3), "COMMIT")) << Reply(r.a, 3);
+        ASSERT_TRUE(r.Ended(r.b, at));
+        EXPECT_TRUE(RefusedAsSeen(Reply(r.b, at), shape.do_nothing)) << Reply(r.b, at);
+        if (!shape.burn) ASSERT_TRUE(r.Step(r.b, 2));
+        r.ExpectOneRun(f, 10);
+    }
+}
+
+// E2's other end: the original's sync fails, so its commit is not known to
+// stand, and the resend is never told that it does - its answer is the
+// log's refusal, not the duplicate.
+TEST(CommitOutcomeRigTest, AResendParkedOnAnOriginalWhoseSyncFailsIsNotToldItCommitted) {
     TwoCoreRig::Options options;
     options.gated_log_sync = true;
-    options.file_backed = true;
     Recipe r(options, wal::DurabilityClass::kGroup);
+    const TokenForm f = kInt64Key;
     ASSERT_TRUE(r.Seed(f));
-    crash_rig::TempDir before;
-    ASSERT_TRUE(r.rig->Snapshot(before.path).ok());
     r.Start({"BEGIN", TokenInsert(f, 1, 10, false), kWork, "COMMIT"},
-            {"BEGIN", TokenInsert(f, 1, 10, false), "ROLLBACK", TokenInsert(f, 2, 0, false),
-             "BEGIN READ ONLY", TokenRead(f), "COMMIT"});
+            {"BEGIN", TokenInsert(f, 1, 10, false)});
     for (std::size_t i = 0; i < 3; ++i) ASSERT_TRUE(r.Step(r.a, i)) << Reply(r.a, i);
     r.HoldSyncs();
-    ASSERT_TRUE(r.Parks(r.a, 3)) << "the original's group COMMIT did not wait for its sync";
-
-    // The resend, while the original's sync is held.
+    ASSERT_TRUE(r.Parks(r.a, 3)) << Reply(r.a, 3);
     ASSERT_TRUE(r.Step(r.b, 0));
-    ASSERT_TRUE(r.Step(r.b, 1)) << "the resend waited for the original's sync";
-    EXPECT_TRUE(RefusedAsSeen(Reply(r.b, 1), false))
-        << "the resend was not answered COMMITTED off the published commit: " << Reply(r.b, 1);
-    ASSERT_TRUE(r.Step(r.b, 2));
-    // The burn too: an autocommit refusal that wrote nothing.
-    ASSERT_TRUE(r.Step(r.b, 3)) << "the burn waited for the original's sync";
-    EXPECT_TRUE(RefusedAsSeen(Reply(r.b, 3), false))
-        << "the burn was not answered COMMITTED off the published commit: " << Reply(r.b, 3);
-
-    // The power cut before the sync: the log cut at the original's commit
-    // record, mounted. The answer the resend was given is withdrawn.
-    crash_rig::TempDir after;
-    ASSERT_TRUE(r.rig->Snapshot(after.path).ok());
-    {
-        const auto seg = crash_rig::ReadSegment(after.path / "wal");
-        ASSERT_TRUE(seg.has_value());
-        std::uint64_t commit_at = 0;
-        for (std::size_t k = 0; k < seg->types.size(); ++k) {
-            if (seg->types[k] == wal::RecordType::kTxnCommit) commit_at = seg->starts[k];
-        }
-        ASSERT_NE(commit_at, 0u) << "the original's commit record was not flushed";
-        crash_rig::TempDir cut;
-        crash_rig::CopyCut(before.path, after.path, cut.path, commit_at);
-        auto mounted = crash_rig::Mount(cut.path);
-        ASSERT_TRUE(mounted.ok()) << mounted.status().message();
-        CommandDispatcher& d = mounted.value()->dispatcher();
-        EXPECT_EQ(d.Dispatch("SELECT bal FROM acct WHERE id = 1").response, "bal\\n0")
-            << "the cut kept the original";
-        EXPECT_EQ(d.Dispatch(TokenRead(f)).response, "state,result")
-            << "the token the resend was refused on survived a cut before its sync";
-    }
-
-    // The client's remedy: a READ ONLY transaction's COMMIT waits until the
-    // log is durable up to its view (EQ), which covers the original's
-    // commit - so it parks under the held sync, and answers once it lands.
-    ASSERT_TRUE(r.Step(r.b, 4));
-    ASSERT_TRUE(r.Step(r.b, 5));
-    EXPECT_EQ(Reply(r.b, 5), "state,result\\n1,10");
-    ASSERT_TRUE(r.Parks(r.b, 6)) << "the READ ONLY COMMIT did not wait for the original's sync: "
-                                 << Reply(r.b, 6);
+    ASSERT_TRUE(r.Parks(r.b, 1)) << "the resend did not wait: " << Reply(r.b, 1);
+    r.rig->log_gate().FailSyncs();
     r.rig->log_gate().Release();
-    ASSERT_TRUE(r.Ended(r.b, 6));
-    EXPECT_TRUE(StartsWith(Reply(r.b, 6), "COMMIT")) << Reply(r.b, 6);
     ASSERT_TRUE(r.Ended(r.a, 3));
-    r.ExpectOneRun(f, 10);
+    ASSERT_TRUE(r.Ended(r.b, 1));
+    EXPECT_TRUE(StartsWith(Reply(r.b, 1), "ERR")) << Reply(r.b, 1);
+    EXPECT_FALSE(RefusedAsSeen(Reply(r.b, 1), false))
+        << "told the original committed off a sync that failed: " << Reply(r.b, 1);
 }
 
 // At `strict` above one core a commit publishes only once durable, so the

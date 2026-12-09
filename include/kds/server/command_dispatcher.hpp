@@ -3593,6 +3593,11 @@ private:
     // highest commit LSN a no-write transaction's views covered, at a rung
     // that promises durability.
     void AwaitSeenDurable(wal::Lsn seen);
+    // E2 (KG-458): parks a statement answered off a key another commit
+    // holds - an `AlreadyExists` refusal, a row `ON CONFLICT DO NOTHING`
+    // skipped - until the log is durable up to the commit ceiling read
+    // here, which is at or above every commit the answer rests on.
+    void AwaitObservedCommitDurable();
 
     // Runs the second half of every deferred commit whose record is
     // durable, in order. Once the log is stopped, every one whose record is
@@ -3948,6 +3953,10 @@ private:
     wal::Lsn pending_commit_lsn_ = wal::kNoLsn;
     // `DispatchOutcome::pending_wrote_nothing`, on the same terms.
     bool pending_wrote_nothing_ = false;
+    // An `ON CONFLICT DO NOTHING` of this statement skipped a row for a key
+    // that is held (E2, KG-458): cleared at the statement's head, read at
+    // its end, and carried across a `CALL`'s dispatches by its run.
+    bool conflict_skipped_ = false;
 
     // Per-statement members, on `pending_commit_lsn_`'s terms (one statement
     // at a time on a core), zeroed at the top of `DispatchAndStage` and read

@@ -257,6 +257,30 @@ because what it will do is not known there.
 - **An autocommit `SELECT` is not covered**: it answers rows from a view
   that may hold an unsynced `group` or `relaxed` commit and waits for no
   sync (`docs/inflight/known-gaps.md`, Transactions).
+- **An answer off a held key waits the same way** (E2; KG-458, adopted
+  under the auto gate, not the operator's mark). A statement refused
+  `AlreadyExists` - a tuple key, a primary key, a unique index's key - and
+  a statement whose `ON CONFLICT DO NOTHING` skipped a row tell the client
+  that another commit holds the key. At a session rung of `group` or
+  `strict` that reply is held, on the commit's own durability wait, until
+  the log is durable up to the instance's published commit ceiling as read
+  when the statement's body ended
+  (`CommandDispatcher::AwaitObservedCommitDurable`). The ceiling is at or
+  above the holder's commit: a holder is found decided only after its
+  commit is published. It is not the holder's own LSN, which the refusing
+  sites do not carry, so the wait can cover one later commit of another
+  session. The wait is taken after the statement's body: an autocommit
+  statement has rolled back and released everything, an explicit
+  transaction is left failed as any refused write leaves it, and a `CALL`
+  is rolled back first. An autocommit statement that placed a row and
+  skipped another waits on its own commit record, appended after the
+  holder's. Where the ceiling is durable already - every commit `strict`,
+  or none since the last sync - nothing is waited for and nothing is
+  asked of the log; at `relaxed` nothing is waited for. A log that stops
+  during the wait answers its own refusal in place of the duplicate.
+  **Not covered**: any other refusal or count that rests on a published
+  commit (`FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's refusal,
+  `0` rows from an `UPDATE` or `DELETE`).
 - **The tests**: `tests/no_write_commit_test.cpp` (no commit record, sync
   or registered commit; a write and a `FOR UPDATE` keep theirs; the wait
   per rung and per kind; a crash after a no-write `COMMIT` of the log as
