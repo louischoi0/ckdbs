@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <cstdint>
@@ -133,6 +134,25 @@ public:
     // (`workorder-bc-wal-recycling.md` §1.7, BC-Q5).
     void RequestReclaim();
 
+    // **The sync gap** (`wal_sync_gap_us`; 0, the default, is none). With a
+    // gap the thread starts a sync no sooner than the gap after its last
+    // sync ended, and every request arriving meanwhile is covered by that
+    // one sync: fewer and larger syncs under a stream of commits, on a
+    // device whose cost is by the flush rather than by the byte. A request
+    // arriving more than the gap after the last sync ended is synced at
+    // once; one arriving sooner waits the rest of the gap, a lone committer
+    // in a loop included, and so does a thread blocked in `EnsureDurable`.
+    // **What a sync publishes is unchanged** - the snapshot rule, with the
+    // target read when the sync starts, after the gap. A stop ends the gap.
+    // A manual writer takes none: its passes are its driver's. Read by the
+    // thread once a pass.
+    void SetSyncGapNs(std::uint64_t ns) noexcept {
+        sync_gap_ns_.store(ns, std::memory_order_relaxed);
+    }
+    std::uint64_t sync_gap_ns() const noexcept {
+        return sync_gap_ns_.load(std::memory_order_relaxed);
+    }
+
     // **Parked committers are kicked, not polled** (BA-R4 part 1,
     // `instructions/v3.0.0/workorder-ba-parallelism.md`). A statement parked
     // on a durability point counts itself into its core here for the life of
@@ -243,12 +263,16 @@ private:
     std::atomic<std::uint64_t> syncs_{0};
     std::atomic<std::uint64_t> failures_{0};
     std::atomic<std::uint64_t> reclaim_failures_{0};
+    std::atomic<std::uint64_t> sync_gap_ns_{0};  // SetSyncGapNs
 
     mutable std::mutex mutex_;
     std::condition_variable work_;   // reactor -> writer: something to do
     std::condition_variable done_;   // writer -> reactor: watermark moved
     bool stopping_ = false;
     bool reclaim_requested_ = false;  // under mutex_
+    // When the last sync ended, for the sync gap; under mutex_.
+    bool synced_once_ = false;
+    std::chrono::steady_clock::time_point last_sync_end_{};
     std::function<Status(Lsn)> sync_;
     const bool manual_;  // no thread: `StepManual` and `EnsureDurable` make the passes
     Status last_failure_;

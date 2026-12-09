@@ -116,6 +116,18 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
             return PassResult::kIdle;
         }
         if (stopping_) return PassResult::kStopped;
+        // The sync gap (writer.hpp): the thread's alone, ahead of a sync
+        // only - never ahead of a reclaim or a failed writer's pass - and
+        // ended by a stop. The target is read after it, so a request that
+        // arrived in the gap is in this sync.
+        const std::uint64_t gap_ns = sync_gap_ns_.load(std::memory_order_relaxed);
+        if (wait && gap_ns != 0 && synced_once_ && last_failure_.ok() &&
+            requested_.load(std::memory_order_acquire) >
+                durable_.load(std::memory_order_relaxed)) {
+            work_.wait_until(guard, last_sync_end_ + std::chrono::nanoseconds(gap_ns),
+                             [&] { return stopping_; });
+            if (stopping_) return PassResult::kStopped;
+        }
         target = requested_.load(std::memory_order_acquire);
         reclaim = std::exchange(reclaim_requested_, false);
         failed = !last_failure_.ok();
@@ -147,6 +159,8 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
 
     {
         std::lock_guard<std::mutex> guard(mutex_);
+        synced_once_ = true;
+        last_sync_end_ = std::chrono::steady_clock::now();
         if (synced.ok()) {
             // Only ever forwards - two syncs can complete out of order
             // only if a future version runs more than one, and the max

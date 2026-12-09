@@ -99,6 +99,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
             "latch_spin_us",         "lock_wake",             "leaf_division_cut",
+            "wal_sync_gap_us",
             "call_yields_to_durable_commit",
             "cabin_optimizer",       "cabin_optimizer_page_budget",
             "cabin_optimizer_theta_create_pct", "cabin_optimizer_theta_drop_pct",
@@ -692,6 +693,18 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         }
         lock_wake_first = v.value() == "first";
     }
+    if (file.Has("wal_sync_gap_us")) {
+        auto v = file.GetUint("wal_sync_gap_us");
+        if (!v.ok()) return v.status();
+        if (v.value() > kMaxWalSyncGapUs) {
+            return Status::InvalidArgument(
+                file.origin() + ": wal_sync_gap_us " + std::to_string(v.value()) +
+                " is outside 0.." + std::to_string(kMaxWalSyncGapUs) +
+                " (microseconds the WAL writer leaves between one sync's end and the "
+                "next one's start)");
+        }
+        wal_sync_gap_us = static_cast<std::uint32_t>(v.value());
+    }
     if (file.Has("leaf_division_cut")) {
         auto v = file.GetString("leaf_division_cut");
         if (!v.ok()) return v.status();
@@ -1158,6 +1171,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // WalManager on one thread wants its syncs to have happened by the time
     // the call returns.
     expeditor->wal_->StartWriter();
+    expeditor->wal_->writer()->SetSyncGapNs(std::uint64_t{expeditor->config_.wal_sync_gap_us} *
+                                            1000u);
 
     // WAL-before-data, enforced by the store rather than asked of its
     // callers (device_page_store.hpp): from here on no dirty page reaches
