@@ -856,6 +856,18 @@ net (0.6 to 0.8 % of D, confidence low) with no consumer in `mixed`; if
 the spike agrees, S5 builds nothing and says so, and H5's pair stays a
 named gap.
 
+*As S5 landed (2026-12-09).* **The spike was not run and nothing is
+built** (order §9, S5; M18): the milestone's budget was passed at S4, and
+the stage adopted the estimate above in the counter's place, so H5 is
+**not tested**, neither met nor refuted. Computed from §4's figures, not
+measured: a re-validation saves 1 % of a call only where it costs 0.09 us
+or less on GB's transfer and 0.03 us or less on `oc_dl`, and at no cost on
+the whole Delivery's body. The source re-read at `f2147c9fd` finds §5.6 as
+written: three descents for the pair, no position carried between two
+statements of a call, no exclusive re-validation. The pair is
+`known-gaps.md` KG-539, and a later order that takes it opens on this
+spike.
+
 **S6.** The close's A/B under Q5 (a), C02 and C04 in `templates mixed`,
 its method CLA's proposal at the stage's open. §4 reading 5 is what to
 expect: about 1 % of a call's elapsed time at C02. The close's documents

@@ -293,7 +293,7 @@ or p99 rising. Server CPU is reported beside each and builds nothing.
 
 Decisions a stage met that no item above names. Each is **CLA's proposal,
 adopted under auto gate** by the run named, in full in
-`raft-marks-2026-12-09.md` §5 to §8 (S1 to S4).
+`raft-marks-2026-12-09.md` §5 to §9 (S1 to S5).
 
 | | stage | decision | mark |
 |---|---|---|---|
@@ -314,6 +314,8 @@ adopted under auto gate** by the run named, in full in
 | M15 | S4 | a change to a named statement's kept chain the work needed (§6's second item says the order changes nothing of it) | an execution whose value is out of a held chain's class compiles with no recorder and no `Keep`, on both paths: before, a negative tuple key's walk put its decline record in the chain's place, against EU's own rule that such a value evicts no kept chain. No answer changes; a named statement's chain now stays through such a value. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
 | M16 | S4 | what of census §7's S4 list is not built, cut to the time budget | the `FOR UPDATE` read (H4) and the keyed delete: their compile, fill and bind were not re-measured together - a spike's build and run and each kind's own commit and suite do not fit in what the milestone's budget had left (about 11 minutes at the stage's open) - and neither has a consumer in `mixed`; H4 is **not tested**. The join on a key and the range read: census §7's own condition (a re-measure, then the shape's key reviewed) was not met for the same reason. Each is a named gap at the close. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
 | M17 | S4 | the suite red on M4's cell a fourth time, and the milestone's budget passed | M4's rule: the stage lands narrow, the cell named and not read as a pass, not offered to `dev`; no tag for the S3 and S4 group, neither stage's suite having passed. The stage's gates were run whole and took the milestone past its 80 minutes (about 84.4 used); the budget is not lifted here - only the operator lifts it - and the overrun is stated in the stage log. CLA's proposal, adopted under auto gate (runner run 1796803135779) |
+| M18 | S5 | the stage's premise, and whether H5 is built (§5's S5 row asks a counter net of the re-validation; census §7 opens the stage on a spike that times it) | **the spike is not run and nothing is built**: S0's estimate (0.15 to 0.2 us saved, 0.6 to 0.8 % of a call, confidence low) stands in the counter's place, so the decision rests on an estimate and **H5 is not tested** - neither met nor refuted. The pair's three descents stay and are a named gap (KG-539). Basis: by S0's figures the re-validation would have to cost 0.09 us or less on GB's transfer and 0.03 us or less on `oc_dl` to save 1 % of a call on the counter, where it is itself one of the descent's two page fetches; no body of `mixed` holds the pair, so no cell of the close's A/B would read it; the change is a new exclusive primitive on a `[quiet-wrong]` path; and the spike's copy, build and run, then a rig cell, a change and a suite, do not fit a milestone budget already passed. CLA's proposal, adopted under auto gate (runner run 1796808037692) |
+| M19 | S5 | the stage's gates where no build input changed, and the budget | the documents are reviewed; **the suite is not executed** - the build inputs are `f2147c9fd`'s, whose suite was red on M4's cell, and that reading is not a pass of this stage; **H5's rig cell is not written** (Q3 (a) asks it before the change, and there is no change); the stage lands narrow, is not offered to `dev` (the branch carries S1 to S4, none confirmed) and makes no tag. No test or measurement time is spent; the milestone stays at about 84.4 of its 80 minutes and the budget is not lifted. CLA's proposal, adopted under auto gate (runner run 1796808037692) |
 
 ## 5. Stages
 
@@ -972,3 +974,118 @@ through S3), **over by about 4.4**, 5.9 of it the two waits: the stage's
 gates were run whole, what was cut to the budget is M16's four kinds and
 their re-measures, and S5 and the close's suite and A/B have no budget
 left. Only the operator lifts it.
+
+### S5 - one key read, then written: not built, 2026-12-09
+
+On `wf-tmpl-ab-001`, one commit over `f2147c9fd`, by the runner's run
+1796808037692: the commit that carries this entry, **documents only**. The
+marks the stage met are §4.1's M18 and M19. **Nothing is built, nothing
+was measured, and H5 is not tested.**
+
+[discarded] H5's change - a write starting from the leaf a `FOR UPDATE`
+read of the same key stood on, re-validated under the leaf's exclusive
+hold - is not built, and the spike census §7 opens this stage on was not
+run (M18). §5's row for the stage says "not built where the counter is
+under the line net of the re-validation"; **that counter was never
+taken**. What stands in its place is S0's estimate: the write's descent is
+0.31 to 0.35 us (1.1 to 1.4 % of a call on GB's transfer and `oc_dl`, 0.7 %
+on the whole Delivery's body), a fetch of the leaf by its id with the
+epoch and slot checks is put at about half of it, and what is left is 0.15
+to 0.2 us, 0.6 to 0.8 % of a call, confidence low
+(`bench/v3.6.28/results-tmpl-ab-001-s0-premise-v3.6.28-5-g55f069866.md` §2
+reading 7). The decision is CLA's proposal on that estimate and on three
+facts beside it: no body of `mixed` holds the pair, so neither cell of the
+close's A/B (C02, C04 in `templates mixed`) would read the change; the
+re-validation is a primitive that does not exist, on a `[quiet-wrong]`
+path (a write placed on a leaf the key no longer lives on); and the
+milestone's budget was passed at S4.
+
+[hypothesis] H5 stands as written and untested: it is neither met nor
+refuted, and a later order that takes the pair opens on the spike this
+stage did not run. What the spike would have to read, computed from S0's
+figures and not measured: for the saving to be 1 % of a call, the
+re-validation must cost **0.09 us or less on GB's transfer** (0.348 us of a
+25.35 us call; 27 % of the descent) and **0.03 us or less on `oc_dl`**
+(0.305 us of 27.68 us; 9 %), and **on the whole Delivery's body no cost
+meets it** (0.344 us of 48.20 us is 0.7 % gross); the descents are the raw
+medians
+(`bench/v3.6.28/archive/tmpl-ab-001-s0-premise-v3.6.28-5-g55f069866/raw/summary.json`,
+the write's `locate`), not the results file's
+two-digit roundings. The re-validation is one
+of the two page fetches the descent makes on those two-level trees, with
+an exclusive hold and two compares, so at S0's call length it saves 1 %
+only if the root's fetch and the two searches are more than 73 % of a
+descent on the transfer and 91 % on `oc_dl`; no counter splits the descent,
+so neither is known. Two things move the
+figure and are unverified: a call is shorter at `f2147c9fd` than S0 read it
+(S1 to S4 took compiles and a read-back out of it, and no call was timed
+since), which raises the descent's share - S0's 0.15 to 0.2 us would be
+1 % of a call of 15 to 20 us, and how short a call now is was not read;
+and the archive's trees are deeper than the rig's two
+levels, which lengthens the descent a re-validation replaces.
+
+[experiment] What of census B §13's four descents stands at `f2147c9fd`,
+read in source and not run: the claim's
+(`src/server/command_dispatcher.cpp:19109`, `LocateByTupleKey` shared), the
+read-back's (`:19177`, `ReadRowByKey`) and the write's (`:18834` for an
+`UPDATE`, `:23231` for a `DELETE`, `LocateByTupleKey` exclusive) are as S0
+read them; the fourth, a carrying
+write's read-back, has left only where S2's and S3's hand-on serves (an
+`UPDATE` run from its form, an `INSERT` with one). No page id, slot or
+epoch is carried from one statement of a call to the next;
+`exec::VerifyTupleAt` still fetches its page shared
+(`src/exec/tuple_verify.cpp:15`) and `btree::Location`'s rule still
+forbids reaching a slot by fetching its page again
+(`include/kds/storage/btree/btree.hpp:127-138`). S0's raw counters hold no
+fetch of a page by its id, so nothing already measured bounds the
+re-validation.
+
+Not done, each named: the spike of the re-validation; H5's rig cell (a
+leaf divided between the read and the write) - Q3 (a) asks it before the
+change, and with no change it would pin only today's fresh descent; any
+A/B; a call's length at `f2147c9fd`. The pair's gap is
+`known-gaps.md` KG-539; `template.md` §7 says what a call does today.
+
+Review: `critics-developer`, one pass over this stage's documents (the
+order's M18, M19 and this entry, `raft-marks-2026-12-09.md` §9, census §7,
+KG-539, `template.md` §7, the status rows) against S0's results file and
+the source at `f2147c9fd`. No finding
+against the record's honesty: nothing unrun reads as run, the suite reads
+"not executed" throughout, and H5 reads "not tested" in every file; every
+source cite held at `f2147c9fd`, and KG-539 is a new id on this branch,
+`origin/dev` and `origin/main`. Fixed by the reviewer: the thresholds were
+computed from the results file's rounded descents, where a threshold is
+the difference of two close figures - from the raw medians they are 0.094
+and 0.029 us (written 0.10 and 0.03), in four places (1); a sentence that
+put the line "out of reach on `oc_dl`" said more than figures with no
+split of a descent support, and now states the share the rest of a descent
+would have to be (2); KG-539 cited KG-483 for a carrying write's read-back
+where KG-491 owns it (3); M18 said "for the line to be met" of a 1 % of a
+call on the counter, which is not R4's line (4). Applied after it: KG-491's
+sentence that a `RETURNING ... INTO` still reads its row back, stale since
+S2 and S3, now names the two exceptions; `template.md` §7's new sentence
+made true of a key window's read, whose claim is a walk and no key
+descent; the sentence on a shorter call says its length was not read.
+Rejected: keeping the thresholds in this entry alone and cutting the
+`[discarded]` note to a pointer at M18 - a mark, the marks file's section
+and a stage's entry each stand without the others in this order, as S1 to
+S4's do; a floor for a call's length at `f2147c9fd` from the sum of S0's
+parts (about 18 us on the transfer, the reviewer's arithmetic) - not
+recomputed here and no decision rests on it. The fixes made after the
+review were not given to the reviewer again.
+
+Gates: review, above. **The suite: not executed** - a stage of documents
+changes no build input, and the tree's build inputs are `f2147c9fd`'s,
+whose suite read 6,199 of 6,200 with
+`DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound`
+red (S4's entry); that is S4's reading and no pass of this stage. H5's rig
+cell: not written. The stage lands narrow (M19) and **is not offered to
+`dev`** (`rule-dev-branch.md` rule 2b): the work branch carries S1 to S4,
+none of them confirmed. The work branch is pushed as a backup with the
+hook skipped. **No tag**: S5 and the close are tagged by the close.
+Overhead not measured; measured at the milestone's close.
+
+Time against the stage's 25 minutes: none - no build, no test run and no
+measurement, and no wait on the host's lock. **Against the milestone's 80
+minutes: about 84.4 used, as after S4**, over by about 4.4; the close's
+suite and its A/B have no budget left, and only the operator lifts it.

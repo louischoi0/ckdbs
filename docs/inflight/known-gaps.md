@@ -6035,6 +6035,33 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   line alone on S0's counter (0.2 to 0.4 % and 0.6 to 0.9 % of a call) and
   were not measured with their statement's fill and bind in S4; an index
   read and an index update have no consumer body.
+- **KG-539. A body's write descends from the root to a key its own
+  `FOR UPDATE` read just claimed.** Verified by reading the source on
+  `wf-tmpl-ab-001` at `f2147c9fd` (TMPL-AB-001-S5, which built nothing). A
+  `SELECT ... WHERE id = k FOR UPDATE` followed in the same body by an
+  `UPDATE` or a `DELETE` of `k` descends three times for the one key: the
+  claim's, the locking read's read-back, and the write's
+  (`src/server/command_dispatcher.cpp:19109` and `:19177` in
+  `RunLockingRead`, `:18834` in `UpdateParsed`, `:23231` in `DeleteInner`); a
+  carrying write that keeps no form adds its own read-back (KG-491). No
+  page, slot or epoch is carried from one statement of a call to the next,
+  and no re-validation of a remembered leaf under an exclusive hold exists
+  (`exec::VerifyTupleAt` fetches shared). **What it costs is measured
+  gross only**: the write's descent is 0.31 to 0.35 us, 1.1 to 1.4 % of a
+  call's server time on GB's transfer and on one district's Delivery, 0.7 %
+  on the whole Delivery's body, on two-level trees at one core
+  (`bench/v3.6.28/results-tmpl-ab-001-s0-premise-v3.6.28-5-g55f069866.md`
+  §2, at `55f069866`). **Net of a re-validation it is an estimate**, 0.6 to
+  0.8 % of a call at low confidence, and the order's hypothesis for it
+  (TMPL-AB-001's H5, `[quiet-wrong]`) is **not tested**: the spike that
+  would time the re-validation was not run. Bodies that hold the pair:
+  GB's transfer, the archive's one-district Delivery (`oc_dl`, a keyed
+  delete after the read) and, with a key window's first row in the read's
+  place, its whole Delivery (`oc_dlw`); none of the archive's `mixed`,
+  which sends NewOrder and Payment alone as calls. Not built, and not decided against: an order that
+  takes it opens on the spike, with a rig cell that divides the leaf
+  between the read and the write before any change
+  (`workorder-tmpl-ab-001-a-body-kept-compiled.md` Q3 (a), M18).
 - **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
   verified at the stage's commit; `template.md` §4a; TMPL-AA-001 on
   `tmpl-aa-001-delivery-as-one-call`). **Since TMPL-AA-001** a body carries
@@ -6069,8 +6096,11 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   A call that still meets two rows - a row a crash or an older build left -
   is refused there (`Unsupported`, rolled back). **`RETURNING ... INTO` still pays `RETURNING`'s
   repeat**: the write's statement is parsed, bound and described again and
-  its row read back by key (`WithReturning`); the kept form of a keyed
-  update is GB-S4's. **A decimal parameter given an integer argument**
+  its row read back by key (`WithReturning`), **but for an `UPDATE` run
+  from its form and an `INSERT` with one**, which hand the carried row on
+  from the version they wrote (TMPL-AB-001-S2 and S3, `template.md` §4a and
+  §7; verified on `wf-tmpl-ab-001` at those stages' commits `cd50c79d3`
+  and `768971e29`). **A decimal parameter given an integer argument**
   (`CALL t(5)` for `decimal(18,2)`) is admitted by the call and by a
   `CHECK`, and refused by a `VALUES` value's encode of a bare `5` into a
   decimal column (KG-484's first item), so the same call can pass its guard
