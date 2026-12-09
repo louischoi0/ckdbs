@@ -323,7 +323,7 @@ order, whose own text says what it does with it.
 | KG-155 | Transitions (BV) | The sim harness has no Transition op | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | moved (1 of 1) |
 | KG-156 | Transitions (BV) | The sim harness generates one hidden-Keystone relation, with the shapes only, in autocommit | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `866860b85` (a) | moved (2 of 3) |
 | KG-157 | Transitions (BV) | `CREATE`/`DROP TRANSITION` inside an explicit transaction commit at the statement | FI | FI-S4 | fix | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | no code cited |
-| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | **retired** by goal run G1796779690596: fixed - once a column is dropped every positional row is refused (FW-Q5 (a), CLA's under the auto gate), its contract in `docs/spec/alter.md` AL11 |
+| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | **open, interim behaviour** since goal run G1796779690596: once a column is dropped every positional row is refused (FW-Q5 (a)), adopted by the operator as interim on 2026-12-09 with the entry kept; its contract in `docs/spec/alter.md` AL11 |
 | KG-159 | Column slots and `ADD`/`DROP COLUMN` (BW) | An `UPDATE`'s bare literal is refused by the encoder with no byte | FI | FI-S1 | fix | *`docs/spec/alter.md`* | `e8597253c` (n) | no code cited |
 | KG-160 | Column slots and `ADD`/`DROP COLUMN` (BW) | Rows are never resized after a `DROP COLUMN` | FC | FC-S5 | mark | *`docs/spec/alter.md`* | `0badb7d61` (n) | no code cited |
 | KG-161 | Column slots and `ADD`/`DROP COLUMN` (BW) | `PURGE DROPPED COLUMNS` does not yield its core | FA | FA-S3 | fix | - | - | **retired**: rewritten by FA at `4cb5287d3`, replaced by KG-465 |
@@ -707,7 +707,7 @@ in section 4.
 | KG-378 | a departure raises a `SUM` past its bound, unrefused | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S1 |
 | KG-460 | write skew outside the named units commits at both levels | admitted by decision, the operator's mark owed | FW | FW-S1, FW-S2 |
 | KG-347 | `FOR UPDATE` as `U` admits a foreign key child's `INSERT` under the claim | admitted by decision, the operator's mark owed | FW | FW-S2 |
-| KG-158 | a positional `INSERT` shifted by a column change is admitted | **retired** by goal run G1796779690596 (FW-Q5 (a) under the auto gate, not the operator's mark) | FW (pin: FU-S3) | FW-S3 |
+| KG-158 | a positional `INSERT` shifted by a column change is admitted | **open**: FW-Q5 (a) built by goal run G1796779690596, adopted by the operator as interim (2026-12-09), entry kept | FW (pin: FU-S3) | FW-S3 |
 | KG-056 | the cure, a descent re-reading its root from the anchor | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S1 |
 | KG-465 | the cure, the purge's `IX` a slice under a column-set gate | a cure that is itself `[quiet-wrong]` | FX | FX-S2 |
 | KG-040 | the cure, rung 4: the roll's I/O off the append latch | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S3 |

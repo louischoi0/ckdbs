@@ -91,11 +91,19 @@ a change to the engine, on the mark.
 | FW-Q2 | A lower bound on an assertion's group (KG-460 shape 1, EK's K1). | built with FW-Q1 (a) if that is marked: the same admission, the bound turned around, closing shape 1 for every writer | (b) not built: the complement's upper bound stays the recipe, its one-literal limit stated | - |
 | FW-Q3 | `FOR UPDATE`'s strength (KG-347). `[quiet-wrong]` | accepted as it is, in the operator's words: `U` is the mode a row `UPDATE` needs, and a client that needs the parent held against a child's `INSERT` is given a spelling by FW-Q4, not a silent change of this one | (b) `FOR UPDATE` takes `X` (DC-Q1 (b)), which blocks every foreign key check on the row for the claim's length | - |
 | FW-Q4 | A share-strength locking read (KG-460 shapes 2 and 4, EK's K2) and a key-share-excluding one (KG-347). | not opened unless S0 measures a workload that pays `FOR UPDATE`'s exclusion among its readers (EK-Q4 (a)'s condition); S0 lays out the sixth mode's compatibility row and every lock table it touches | (b) `FOR SHARE` built; (c) `FOR SHARE` and a strength that excludes a key share | - |
-| FW-Q5 | A positional `INSERT` after a column change (KG-158). `[quiet-wrong]` | a positional row is refused on a relation any `DROP COLUMN` has changed, its code named by `status.hpp`'s test and its text naming the column list as the form to use; a relation never dropped from is untouched. S0 counts the positional `INSERT`s in the suite, the scenarios and the manual that this refuses | (b) a described shape for prepared positional text, refused when the relation's column set differs; (c) accepted as it is, in the operator's words | - |
+| FW-Q5 | A positional `INSERT` after a column change (KG-158). `[quiet-wrong]` | a positional row is refused on a relation any `DROP COLUMN` has changed, its code named by `status.hpp`'s test and its text naming the column list as the form to use; a relation never dropped from is untouched. S0 counts the positional `INSERT`s in the suite, the scenarios and the manual that this refuses | (b) a described shape for prepared positional text, refused when the relation's column set differs; (c) accepted as it is, in the operator's words || (a), interim (2026-12-09, §3a) |
 
 ## 3a. Marks
 
-None. No item carries the operator's word.
+- **FW-Q5: (a), as an interim behaviour; KG-158 kept in `known-gaps.md`** -
+  the operator, 2026-12-09: "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps"). Built by goal run
+  G1796779690596 (`212e2194a`, branch `goal/1796779684267/r1`) before the
+  mark, under its auto gate; this mark adopts what it built. FW-R1's deletion
+  of the entry does not follow: the operator kept it open. S0's count of the
+  positional `INSERT`s refused was not made; the run's suite moved seven
+  cells to column lists (its report, `docs/goal-runs/G1796779690596.md`).
+
+No other item carries the operator's word.
 
 ## 4. Stages
 

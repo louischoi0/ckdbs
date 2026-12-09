@@ -337,8 +337,9 @@ row is refused**, `InvalidArgument` at the first value's byte (an
 asked before anything is evaluated, so an `INSERT ... SELECT` whose
 `SELECT` finds nothing is refused too, and a template at its registration.
 FW-Q5 (a) of `instructions/v3.6.0/workorder-fw-admitted-by-decision.md`,
-CLA's proposal adopted under goal run G1796779690596's auto gate, **not the
-operator's mark**. A
+CLA's proposal, built by goal run G1796779690596 and **adopted by the operator
+as an interim behaviour** (2026-12-09, "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps")): KG-158 stays open in
+`known-gaps.md`. A
 relation only `ADD` has changed keeps the count rule above. The refusal
 lasts while a dropped column stands in the schema, `PURGE DROPPED
 COLUMNS` included. A KWP load is checked by its described shape instead
