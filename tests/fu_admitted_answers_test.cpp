@@ -48,41 +48,63 @@ protected:
 
 // ---- KG-158: a positional INSERT written before a column change ----------
 //
-// `alter.md` AL11, BW-Q9; `NormalizeInsertRows`. A count cannot tell a stale
-// positional row from a current one, so each row below is admitted with its
-// values one column over. The wrong answer pinned is the admission and the
-// shifted row.
+// `alter.md` AL11, BW-Q9; `NormalizeInsertRows`. FU-S3 pinned the three
+// admissions below, each row landing one column over; a count cannot tell a
+// stale positional row from a current one. Cured (goal run G1796779690596):
+// once a column is dropped every positional row is refused by name, and the
+// column-listed form is admitted. These cells were red against that build's
+// base, each asserting the refusal where the row was admitted.
 
-TEST_F(FuAdmittedAnswerTest, Kg158PinsAKeyOmittedOldRowAfterADropAdmittedWithItsFirstValueAsTheKey) {
+namespace {
+constexpr const char* kKg158Refusal = "a positional INSERT is refused on relation";
+}
+
+TEST_F(FuAdmittedAnswerTest, Kg158AKeyOmittedOldRowAfterADropIsRefused) {
     Ok("CREATE TABLE t (id int64, a int64, b int64, c int64) BTREE", "CREATED");
     // Before the change, three values are `a`, `b`, `c` with an issued key.
     Ok("INSERT INTO t VALUES (7, 8, 9)", "INSERTED");
     EXPECT_EQ(Rows("SELECT a, b, c FROM t").rows, (Table{{"7", "8", "9"}}));
     Ok("ALTER TABLE t DROP COLUMN c", "DROPPED COLUMN");
-    // The same text after the drop: the new full form's length, admitted as
-    // `id = 7, a = 8, b = 9` - KG-158's wrong answer.
-    Ok("INSERT INTO t VALUES (7, 8, 9)", "INSERTED");
+    // The same text after the drop has the new full form's length: refused,
+    // with the byte of its first value, never read as `id = 7, a = 8, b = 9`.
+    const std::string reply = Run("INSERT INTO t VALUES (7, 8, 9)");
+    EXPECT_NE(reply.find(kKg158Refusal), std::string::npos) << reply;
+    EXPECT_NE(reply.find("(byte 22)"), std::string::npos) << reply;
+    EXPECT_TRUE(Rows("SELECT a, b FROM t WHERE id = 7").rows.empty());
+    // The column list is admitted.
+    Ok("INSERT INTO t (id, a, b) VALUES (7, 8, 9)", "INSERTED");
     EXPECT_EQ(Rows("SELECT a, b FROM t WHERE id = 7").rows, (Table{{"8", "9"}}));
 }
 
-TEST_F(FuAdmittedAnswerTest, Kg158PinsAnOldFullRowAfterADropAndAnAddAdmittedWithTheDroppedValueInTheNewColumn) {
+TEST_F(FuAdmittedAnswerTest, Kg158AnOldFullRowAfterADropAndAnAddIsRefused) {
     Ok("CREATE TABLE t (id int64, a int64, b int64, c int64) BTREE SPARE 1", "CREATED");
     Ok("ALTER TABLE t DROP COLUMN c", "DROPPED COLUMN");
     Ok("ALTER TABLE t ADD COLUMN d int64 NULL", "ADDED COLUMN");
-    // Written for `(id, a, b, c)`: admitted, `c`'s 3 landing in `d`.
-    Ok("INSERT INTO t VALUES (5, 1, 2, 3)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT a, b, d FROM t WHERE id = 5").rows, (Table{{"1", "2", "3"}}));
+    // Written for `(id, a, b, c)`: refused, `c`'s 3 never landing in `d`.
+    const std::string reply = Run("INSERT INTO t VALUES (5, 1, 2, 3)");
+    EXPECT_NE(reply.find(kKg158Refusal), std::string::npos) << reply;
+    EXPECT_TRUE(Rows("SELECT a FROM t").rows.empty());
+    Ok("INSERT INTO t (id, a, b, d) VALUES (5, 1, 2, 3)", "INSERTED");
 }
 
-TEST_F(FuAdmittedAnswerTest, Kg158PinsTheEqualWidthOldRowOnAHiddenKeystoneHeapAdmittedAfterADropAndAnAdd) {
-    // EX-S0 read this one and did not run it: on a hidden-Keystone heap only
-    // a row of `live - 1` values passes, which an old row of equal width is.
+TEST_F(FuAdmittedAnswerTest, Kg158TheEqualWidthOldRowOnAHiddenKeystoneHeapIsRefused) {
     Ok("CREATE TABLE h (s varchar, a int64, b int64) HEAP SPARE 1", "CREATED");
     Ok("ALTER TABLE h DROP COLUMN b", "DROPPED COLUMN");
     Ok("ALTER TABLE h ADD COLUMN d int64 NULL", "ADDED COLUMN");
-    // Written for `(s, a, b)`: admitted, `b`'s 2 landing in `d`.
-    Ok("INSERT INTO h VALUES ('x', 1, 2)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT s, a, d FROM h").rows, (Table{{"x", "1", "2"}}));
+    // Written for `(s, a, b)`: refused, `b`'s 2 never landing in `d`.
+    const std::string reply = Run("INSERT INTO h VALUES ('x', 1, 2)");
+    EXPECT_NE(reply.find(kKg158Refusal), std::string::npos) << reply;
+    EXPECT_TRUE(Rows("SELECT s FROM h").rows.empty());
+    Ok("INSERT INTO h (s, a, d) VALUES ('x', 1, 2)", "INSERTED");
+}
+
+// An `ADD` alone leaves every stale positional row a count can catch, so
+// a current positional row stays admitted there.
+TEST_F(FuAdmittedAnswerTest, Kg158APositionalRowAfterAnAddAloneIsStillAdmitted) {
+    Ok("CREATE TABLE t (id int64, a int64) BTREE SPARE 1", "CREATED");
+    Ok("ALTER TABLE t ADD COLUMN d int64 NULL", "ADDED COLUMN");
+    Ok("INSERT INTO t VALUES (5, 1, 2)", "INSERTED");
+    EXPECT_EQ(Rows("SELECT a, d FROM t WHERE id = 5").rows, (Table{{"1", "2"}}));
 }
 
 // ---- KG-378: a departure that raises a SUM -------------------------------

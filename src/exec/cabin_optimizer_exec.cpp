@@ -288,7 +288,9 @@ StatusOr<std::size_t> CabinOptimizerExecutor::BuildSeededSets(
     for (const stats::CabinKey& seed : seeds) {
         auto bucket = collected.find(seed);
         const std::size_t entries = bucket->second.size();
-        if (cabins_.Commit(seed, std::move(bucket->second))) committed += entries;
+        if (cabins_.Commit(seed, std::move(bucket->second), stats::BankedLsnOf(check_view))) {
+            committed += entries;
+        }
         // A cap refusal is a complete answer, never an error (§1).
     }
     return committed;
@@ -385,7 +387,7 @@ Status CabinOptimizerExecutor::ApplyHeal(const stats::ActionItem& action) {
     if (!access.ok()) return Status::OK();
 
     for (const stats::CabinKey& key : cabins_.ObservedValuesOf(action.cabin_id)) {
-        const stats::CabinSet set = cabins_.Find(key);
+        const stats::CabinSet set = cabins_.Find(key, stats::CabinStore::kAnySnapshot);
         if (!set.valid()) continue;
 
         // **Rebuilt and written back, not edited in place** (AT-S7). This

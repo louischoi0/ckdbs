@@ -73,11 +73,11 @@ TEST(CabinStoreTest, DistinctValuesNeverShareASet) {
     const CabinKey same_text_other_cabin = KeyFor(2, Str("aaa"));
     const CabinKey int_one = KeyFor(1, Int(1));
 
-    EXPECT_TRUE(store.Commit(a, {EntryFor(1)}));
-    EXPECT_TRUE(store.Find(a).valid());
-    EXPECT_FALSE(store.Find(b).valid());
-    EXPECT_FALSE(store.Find(same_text_other_cabin).valid());
-    EXPECT_FALSE(store.Find(int_one).valid());
+    EXPECT_TRUE(store.Commit(a, {EntryFor(1)}, /*banked_lsn=*/0));
+    EXPECT_TRUE(store.Find(a, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_FALSE(store.Find(b, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_FALSE(store.Find(same_text_other_cabin, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_FALSE(store.Find(int_one, stats::CabinStore::kAnySnapshot).valid());
 }
 
 TEST(CabinStoreTest, AnObservedEmptySetIsNotTheSameAsUnobserved) {
@@ -86,10 +86,10 @@ TEST(CabinStoreTest, AnObservedEmptySetIsNotTheSameAsUnobserved) {
     // authoritatively".
     CabinStore store;
     const CabinKey key = KeyFor(1, Str("zzz"));
-    EXPECT_FALSE(store.Find(key).valid());
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
 
-    EXPECT_TRUE(store.Commit(key, {}));
-    const stats::CabinSet entries = store.Find(key);
+    EXPECT_TRUE(store.Commit(key, {}, /*banked_lsn=*/0));
+    const stats::CabinSet entries = store.Find(key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(entries.valid());
     EXPECT_TRUE(entries.empty());
 }
@@ -114,7 +114,7 @@ TEST(CabinStoreTest, CommittingClearsTheSighting) {
     const CabinKey key = KeyFor(1, Str("aaa"));
     store.Observe(key);
     store.Observe(key);
-    ASSERT_TRUE(store.Commit(key, {EntryFor(1)}));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(1)}, /*banked_lsn=*/0));
 
     // The value is observed, so its sighting count has no further use - and
     // the table it sat in is bounded by burst width.
@@ -137,16 +137,16 @@ TEST(CabinStoreTest, TheWriteHookAppendsOnlyToObservedValues) {
     CabinStore store;
     const CabinKey observed = KeyFor(1, Str("aaa"));
     const CabinKey unobserved = KeyFor(1, Str("bbb"));
-    ASSERT_TRUE(store.Commit(observed, {EntryFor(1)}));
+    ASSERT_TRUE(store.Commit(observed, {EntryFor(1)}, /*banked_lsn=*/0));
 
     store.NoteWrite(observed, EntryFor(2));
     store.NoteWrite(unobserved, EntryFor(3));
 
-    ASSERT_TRUE(store.Find(observed).valid());
-    EXPECT_EQ(store.Find(observed).size(), 2u);
+    ASSERT_TRUE(store.Find(observed, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_EQ(store.Find(observed, stats::CabinStore::kAnySnapshot).size(), 2u);
     // The common case, and the whole reason the hook is affordable: nothing
     // to invalidate, so nothing recorded.
-    EXPECT_FALSE(store.Find(unobserved).valid());
+    EXPECT_FALSE(store.Find(unobserved, stats::CabinStore::kAnySnapshot).valid());
     EXPECT_EQ(store.stats().appends, 1u);
 }
 
@@ -156,12 +156,12 @@ TEST(CabinStoreTest, AValueRoundTripDuplicatesATupleKeyAndThatIsExpected) {
     // snapshot may still match through it. The *read* dedupes.
     CabinStore store;
     const CabinKey v = KeyFor(1, Str("aaa"));
-    ASSERT_TRUE(store.Commit(v, {EntryFor(1)}));
+    ASSERT_TRUE(store.Commit(v, {EntryFor(1)}, /*banked_lsn=*/0));
 
     store.NoteWrite(v, EntryFor(1));  // updated away and back
-    ASSERT_TRUE(store.Find(v).valid());
-    EXPECT_EQ(store.Find(v).size(), 2u);
-    EXPECT_EQ(store.Find(v).At(0).tuple_key, store.Find(v).At(1).tuple_key);
+    ASSERT_TRUE(store.Find(v, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_EQ(store.Find(v, stats::CabinStore::kAnySnapshot).size(), 2u);
+    EXPECT_EQ(store.Find(v, stats::CabinStore::kAnySnapshot).At(0).tuple_key, store.Find(v, stats::CabinStore::kAnySnapshot).At(1).tuple_key);
 }
 
 TEST(CabinStoreTest, APerValueCapRefusesToObserveRatherThanTruncating) {
@@ -174,8 +174,8 @@ TEST(CabinStoreTest, APerValueCapRefusesToObserveRatherThanTruncating) {
 
     const CabinKey key = KeyFor(1, Str("aaa"));
     std::vector<CabinEntry> four = {EntryFor(1), EntryFor(2), EntryFor(3), EntryFor(4)};
-    EXPECT_FALSE(store.Commit(key, four));
-    EXPECT_FALSE(store.Find(key).valid()) << "the value must be unobserved, not partly observed";
+    EXPECT_FALSE(store.Commit(key, four, /*banked_lsn=*/0));
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid()) << "the value must be unobserved, not partly observed";
     EXPECT_EQ(store.stats().cap_refusals, 1u);
 }
 
@@ -188,10 +188,10 @@ TEST(CabinStoreTest, AnAppendPastTheCapUnobservesRatherThanDroppingTheAppend) {
     CabinStore store(limits);
 
     const CabinKey key = KeyFor(1, Str("aaa"));
-    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
     store.NoteWrite(key, EntryFor(3));
 
-    EXPECT_FALSE(store.Find(key).valid());
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
     EXPECT_EQ(store.stats().unobserved, 1u);
 }
 
@@ -203,23 +203,23 @@ TEST(CabinStoreTest, APerCabinValueCapRefusesNewValuesAndKeepsTheOldOnes) {
     const CabinKey a = KeyFor(1, Str("aaa"));
     const CabinKey b = KeyFor(1, Str("bbb"));
     const CabinKey c = KeyFor(1, Str("ccc"));
-    ASSERT_TRUE(store.Commit(a, {EntryFor(1)}));
-    ASSERT_TRUE(store.Commit(b, {EntryFor(2)}));
-    EXPECT_FALSE(store.Commit(c, {EntryFor(3)}));
+    ASSERT_TRUE(store.Commit(a, {EntryFor(1)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(b, {EntryFor(2)}, /*banked_lsn=*/0));
+    EXPECT_FALSE(store.Commit(c, {EntryFor(3)}, /*banked_lsn=*/0));
 
     // Refusing a new value never evicts an existing one: eviction is a
     // policy decision §8 has not made, and this refusal is undone by the
     // next execution.
-    EXPECT_TRUE(store.Find(a).valid());
-    EXPECT_TRUE(store.Find(b).valid());
-    EXPECT_FALSE(store.Find(c).valid());
+    EXPECT_TRUE(store.Find(a, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_TRUE(store.Find(b, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_FALSE(store.Find(c, stats::CabinStore::kAnySnapshot).valid());
 
     // A cap of zero observes nothing, which is the documented way to keep
     // the catalog objects and switch the behaviour off.
     CabinLimits none;
     none.max_values = 0;
     CabinStore off(none);
-    EXPECT_FALSE(off.Commit(a, {EntryFor(1)}));
+    EXPECT_FALSE(off.Commit(a, {EntryFor(1)}, /*banked_lsn=*/0));
 }
 
 TEST(CabinStoreTest, RecommittingAnObservedValueReplacesItsSet) {
@@ -227,12 +227,12 @@ TEST(CabinStoreTest, RecommittingAnObservedValueReplacesItsSet) {
     // set. Sound for the same reason the first recording is.
     CabinStore store;
     const CabinKey key = KeyFor(1, Str("aaa"));
-    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}));
-    ASSERT_TRUE(store.Commit(key, {EntryFor(3)}));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(3)}, /*banked_lsn=*/0));
 
-    ASSERT_TRUE(store.Find(key).valid());
-    ASSERT_EQ(store.Find(key).size(), 1u);
-    EXPECT_EQ(store.Find(key).At(0).tuple_key, 3u);
+    ASSERT_TRUE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
+    ASSERT_EQ(store.Find(key, stats::CabinStore::kAnySnapshot).size(), 1u);
+    EXPECT_EQ(store.Find(key, stats::CabinStore::kAnySnapshot).At(0).tuple_key, 3u);
     EXPECT_EQ(store.InfoFor(1).values, 1u) << "replacing a set must not double-count it";
 }
 
@@ -240,12 +240,12 @@ TEST(CabinStoreTest, ForgetDropsOneCabinAndLeavesTheOthers) {
     CabinStore store;
     const CabinKey mine = KeyFor(1, Str("aaa"));
     const CabinKey theirs = KeyFor(2, Str("aaa"));
-    ASSERT_TRUE(store.Commit(mine, {EntryFor(1)}));
-    ASSERT_TRUE(store.Commit(theirs, {EntryFor(1)}));
+    ASSERT_TRUE(store.Commit(mine, {EntryFor(1)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(theirs, {EntryFor(1)}, /*banked_lsn=*/0));
 
     store.Forget(1);
-    EXPECT_FALSE(store.Find(mine).valid());
-    EXPECT_TRUE(store.Find(theirs).valid());
+    EXPECT_FALSE(store.Find(mine, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_TRUE(store.Find(theirs, stats::CabinStore::kAnySnapshot).valid());
 }
 
 TEST(CabinStoreTest, DiscardDropsTheSetsAndKeepsTheAccounting) {
@@ -257,16 +257,16 @@ TEST(CabinStoreTest, DiscardDropsTheSetsAndKeepsTheAccounting) {
     const CabinKey aaa = KeyFor(1, Str("aaa"));
     const CabinKey bbb = KeyFor(1, Str("bbb"));
     const CabinKey theirs = KeyFor(2, Str("aaa"));
-    ASSERT_TRUE(store.Commit(aaa, {EntryFor(1), EntryFor(2)}));
-    ASSERT_TRUE(store.Commit(bbb, {EntryFor(3)}));
-    ASSERT_TRUE(store.Commit(theirs, {EntryFor(4)}));
+    ASSERT_TRUE(store.Commit(aaa, {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(bbb, {EntryFor(3)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(theirs, {EntryFor(4)}, /*banked_lsn=*/0));
     store.NoteHit(1);
     store.NoteMiss(1);
 
     EXPECT_EQ(store.Discard(1), 2u) << "the count is value sets, which is what re-observation rebuilds";
-    EXPECT_FALSE(store.Find(aaa).valid());
-    EXPECT_FALSE(store.Find(bbb).valid());
-    EXPECT_TRUE(store.Find(theirs).valid()) << "another Cabin's sets are not this split's business";
+    EXPECT_FALSE(store.Find(aaa, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_FALSE(store.Find(bbb, stats::CabinStore::kAnySnapshot).valid());
+    EXPECT_TRUE(store.Find(theirs, stats::CabinStore::kAnySnapshot).valid()) << "another Cabin's sets are not this split's business";
 
     const CabinStore::CabinInfo info = store.InfoFor(1);
     EXPECT_EQ(info.values, 0u);
@@ -306,8 +306,8 @@ TEST(CabinStoreTest, DiscardClearsTheEntryCapSoReObservationIsPossible) {
 
 TEST(CabinStoreTest, InfoTracksValuesAndEntriesPerCabin) {
     CabinStore store;
-    ASSERT_TRUE(store.Commit(KeyFor(1, Str("aaa")), {EntryFor(1), EntryFor(2)}));
-    ASSERT_TRUE(store.Commit(KeyFor(1, Str("bbb")), {EntryFor(3)}));
+    ASSERT_TRUE(store.Commit(KeyFor(1, Str("aaa")), {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
+    ASSERT_TRUE(store.Commit(KeyFor(1, Str("bbb")), {EntryFor(3)}, /*banked_lsn=*/0));
     store.NoteWrite(KeyFor(1, Str("bbb")), EntryFor(4));
     store.NoteHit(1);
     store.NoteMiss(1);
@@ -386,9 +386,9 @@ TEST(CabinStoreTest, AnAnnouncedSetIsNotServedWhileItBuilds) {
     // Present in the table and still "scan, this Cabin knows nothing" -
     // serving it would serve a set holding none of the walk's matches,
     // which is the C1 break in its purest form.
-    EXPECT_FALSE(store.Find(key).valid());
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
     store.CancelRecording(key);
-    EXPECT_FALSE(store.Find(key).valid());
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid());
 }
 
 TEST(CabinStoreTest, AWriteDuringAnAnnouncedBuildIsInTheCommittedSet) {
@@ -399,9 +399,9 @@ TEST(CabinStoreTest, AWriteDuringAnAnnouncedBuildIsInTheCommittedSet) {
     // append, and an announced one does - which is the whole point.
     store.NoteWrite(key, EntryFor(/*tuple_key=*/77, /*page=*/9, /*slot=*/3));
     // The walk's own matches, merged in rather than replacing.
-    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
 
-    const CabinSet set = store.Find(key);
+    const CabinSet set = store.Find(key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(set.valid());
     ASSERT_EQ(set.size(), 3u) << "the concurrent write was dropped, which is the C1 break";
     std::vector<std::uint64_t> tuple_keys;
@@ -432,8 +432,8 @@ TEST(CabinStoreTest, AnUnobserveDuringABuildRefusesTheCommit) {
     // it drops holds appends this walk cannot reproduce, so the commit
     // must not bank the walk's matches alone.
     store.Unobserve(key);
-    EXPECT_FALSE(store.Commit(key, {EntryFor(1)}));
-    EXPECT_FALSE(store.Find(key).valid())
+    EXPECT_FALSE(store.Commit(key, {EntryFor(1)}, /*banked_lsn=*/0));
+    EXPECT_FALSE(store.Find(key, stats::CabinStore::kAnySnapshot).valid())
         << "a refused commit leaves the value unobserved, which is where it started";
 }
 
@@ -442,12 +442,12 @@ TEST(CabinStoreTest, AnUnobserveDuringABuildRefusesTheCommit) {
 TEST(CabinStoreTest, AHealKeepsWhatTheWriteHookAppendedWhileItWalked) {
     CabinStore store;
     const CabinKey key = KeyFor(1, Str("aaa"));
-    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}));
+    ASSERT_TRUE(store.Commit(key, {EntryFor(1), EntryFor(2)}, /*banked_lsn=*/0));
 
     // What HEAL does: take a handle, whose count is fixed here, walk it
     // and rebuild the entries it names. The handle itself is what goes
     // back, so the write-back knows which storage it is replacing.
-    const CabinSet held = store.Find(key);
+    const CabinSet held = store.Find(key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(held.valid());
 
     // And what another core does meanwhile, which the handle cannot see.
@@ -458,7 +458,7 @@ TEST(CabinStoreTest, AHealKeepsWhatTheWriteHookAppendedWhileItWalked) {
     // missing a live row, which is the C1 break.
     store.Rebuild(key, held, {EntryFor(/*tuple_key=*/1, /*page=*/42, /*slot=*/7)});
 
-    const CabinSet healed = store.Find(key);
+    const CabinSet healed = store.Find(key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(healed.valid());
     ASSERT_EQ(healed.size(), 2u);
     EXPECT_EQ(healed.At(0).tuple_key, 1u);
@@ -476,10 +476,10 @@ TEST(CabinStoreTest, AHealDoesNotTouchAnAnnouncedBuild) {
     // An announce owns its set until its own commit merges into it, and it
     // is unservable meanwhile - so `Find` hands out no handle to heal by
     // and an invalid one heals nothing.
-    store.Rebuild(key, store.Find(key), {EntryFor(1)});
-    ASSERT_TRUE(store.Commit(key, {EntryFor(2)}));
+    store.Rebuild(key, store.Find(key, stats::CabinStore::kAnySnapshot), {EntryFor(1)});
+    ASSERT_TRUE(store.Commit(key, {EntryFor(2)}, /*banked_lsn=*/0));
 
-    const CabinSet set = store.Find(key);
+    const CabinSet set = store.Find(key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(set.valid());
     ASSERT_EQ(set.size(), 2u);
     EXPECT_EQ(set.At(0).tuple_key, 77u);

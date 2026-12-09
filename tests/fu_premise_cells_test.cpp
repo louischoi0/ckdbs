@@ -222,5 +222,74 @@ TEST_F(FuPremiseTest, AnAutocommitWalkParkedBetweenPagesKeepsTheTombstonesAheadO
               (Table{{std::to_string(kDeletedFrom)}}));
 }
 
+
+// **KG-404, the `READ ONLY` halves** (goal run G1796779690596): a
+// `BEGIN READ ONLY` transaction holds no id and one session-held lease
+// (`RegisterReader`), re-pointed at each `READ COMMITTED` statement's view
+// (`RefreshReader`). The release must not retire a tombstone that view can
+// still see. **Mutation**: the lease not registered - the release retires
+// the 100 tombstones and the reader counts 500.
+class FuReadOnlyLeaseTest : public FuPremiseTest {
+protected:
+    static constexpr int kRows = 600;
+    static constexpr int kDeletedFrom = 500;
+
+    void Fill() {
+        Ok("CREATE TABLE h (a int64, b int64) HEAP", "CREATED");
+        for (int i = 0; i < kRows; ++i) {
+            Ok("INSERT INTO h VALUES (" + std::to_string(i) + ", " + std::to_string(i) + ")",
+               "INSERTED");
+        }
+    }
+    void DeleteAndRelease() {
+        ASSERT_EQ(Other("DELETE FROM h WHERE a >= " + std::to_string(kDeletedFrom)),
+                  "DELETED " + std::to_string(kRows - kDeletedFrom));
+        for (int i = 0; i < 50; ++i) {
+            auto owed = other_->StepHeapRelease(16);
+            ASSERT_TRUE(owed.ok()) << owed.status().message();
+        }
+    }
+    Table Count(Session* s = nullptr) {
+        return testing_view::ReadViewText(Run("SELECT COUNT(*) FROM h", s)).rows;
+    }
+};
+
+TEST_F(FuReadOnlyLeaseTest, ARepeatableReadReadOnlyTransactionKeepsTheTombstonesItSeesFromTheRelease) {
+    Fill();
+    Session reader;
+    Ok("BEGIN READ ONLY ISOLATION LEVEL REPEATABLE READ", "BEGIN", &reader);
+    ASSERT_EQ(Count(&reader), (Table{{std::to_string(kRows)}}));  // the view is minted
+    DeleteAndRelease();
+    EXPECT_EQ(Count(&reader), (Table{{std::to_string(kRows)}}))
+        << "the release retired rows a READ ONLY view still sees (KG-404)";
+    Ok("COMMIT", "COMMIT", &reader);
+    EXPECT_EQ(Count(), (Table{{std::to_string(kDeletedFrom)}}));
+}
+
+// A `READ COMMITTED` statement's view, re-pointed at its head, held across
+// a park between two pages while the delete commits and the release runs.
+TEST_F(FuReadOnlyLeaseTest, AReadCommittedReadOnlyStatementParkedBetweenPagesKeepsTheTombstonesAheadOfIt) {
+    Fill();
+    const auto access = Access("h");
+    PageId second = kInvalidPageId;
+    {
+        auto first = store_.GetForRead(access->desc_page_id);
+        ASSERT_TRUE(first.ok()) << first.status().message();
+        heap::PageView page(first.value().bytes());
+        ASSERT_LT(page.slot_count(), kDeletedFrom);
+        second = page.next_page_id();
+    }
+    ASSERT_NE(second, kInvalidPageId) << "the heap fits one page; the cell needs two";
+    Session reader;
+    Ok("BEGIN READ ONLY ISOLATION LEVEL READ COMMITTED", "BEGIN", &reader);
+    ASSERT_EQ(Count(&reader), (Table{{std::to_string(kRows)}}));  // a first statement
+    store_.OnFetch(second, 1, [&] { DeleteAndRelease(); });
+    const Table counted = Count(&reader);  // the second statement re-points the lease
+    ASSERT_TRUE(store_.fired()) << "the seam never ran; the cell tested nothing";
+    EXPECT_EQ(counted, (Table{{std::to_string(kRows)}}))
+        << "the release retired rows a re-pointed READ ONLY view still sees (KG-404)";
+    EXPECT_EQ(Count(&reader), (Table{{std::to_string(kDeletedFrom)}}));
+    Ok("COMMIT", "COMMIT", &reader);
+}
 }  // namespace
 }  // namespace kds::server

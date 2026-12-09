@@ -864,12 +864,20 @@ TEST(DdlFenceRigTest, ADropColumnOfANameThatNowMeansAnotherRelationIsRefused) {
     // and its grant. Core 0 holds the `X` of the relation that is gone, so
     // it refuses - retryable - rather than changing a relation it does not
     // hold.
+    //
+    // The seam is after the head, before the resolution; since KG-072's
+    // close `ViewFor` resolves a name under a view once the word moved, which
+    // would answer the new relation and never reach the check under the `X`.
+    // The cell keeps the stale-memo fast path so its first resolution
+    // answers the relation that is gone, as one made before a contended
+    // grant's wait would.
     auto opened = TwoCoreRig::Open(TwoCoreRig::Options{});
     ASSERT_TRUE(opened.ok()) << opened.status().message();
     std::unique_ptr<TwoCoreRig> rig = std::move(opened.value());
     PeerRelation(*rig, "made_twice");
     CommandDispatcher& d0 = rig->core(0).dispatcher();
     CommandDispatcher& d1 = rig->core(1).dispatcher();
+    d0.SetStaleMemoFastPathForTest(true);
     ASSERT_EQ(d0.Dispatch("SELECT v FROM made_twice").response.rfind("ERR", 0), std::string::npos);
 
     bool ran = false;

@@ -189,10 +189,10 @@ TEST(CabinOptimizerExecTest, ExtendBuildsEverySeededSetInOneCompleteWalk) {
     }());
     ASSERT_TRUE(aaa.has_value() && zzz.has_value());
 
-    const stats::CabinSet aaa_set = db.cabins().Find(*aaa);
+    const stats::CabinSet aaa_set = db.cabins().Find(*aaa, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(aaa_set.valid()) << "the seeded value was not observed";
     EXPECT_EQ(aaa_set.size(), 2u) << "'aaa' has exactly two rows";
-    const stats::CabinSet zzz_set = db.cabins().Find(*zzz);
+    const stats::CabinSet zzz_set = db.cabins().Find(*zzz, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(zzz_set.valid()) << "the empty value was not observed";
     EXPECT_TRUE(zzz_set.empty()) << "an observed no-rows value is an *empty* set";
 
@@ -249,7 +249,7 @@ TEST(CabinOptimizerExecTest, ABusyRowDefersTheBuildUntilItSettles) {
         v.str_val = "aaa";
         return v;
     }());
-    const stats::CabinSet set = db.cabins().Find(*key);
+    const stats::CabinSet set = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(set.valid());
     EXPECT_EQ(set.size(), 3u) << "the settled build must see the committed third row";
 }
@@ -270,7 +270,7 @@ TEST(CabinOptimizerExecTest, HealRepairsBrokenHintsAndErasesDanglingTupleKeys) {
         return v;
     }());
     {
-        const stats::CabinSet set = db.cabins().Find(*key);
+        const stats::CabinSet set = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
         ASSERT_TRUE(set.valid());
         ASSERT_EQ(set.size(), 2u);
 
@@ -292,7 +292,7 @@ TEST(CabinOptimizerExecTest, HealRepairsBrokenHintsAndErasesDanglingTupleKeys) {
     heal.reason = stats::ActionReason::kQualityHeal;
     ASSERT_TRUE(executor.Apply({heal}, kAlwaysOn).ok());
 
-    const stats::CabinSet healed = db.cabins().Find(*key);
+    const stats::CabinSet healed = db.cabins().Find(*key, stats::CabinStore::kAnySnapshot);
     ASSERT_TRUE(healed.valid());
     EXPECT_EQ(healed.size(), 2u) << "the dangling tuple key was not erased";
     for (std::size_t i = 0; i < healed.size(); ++i) {
