@@ -1,13 +1,17 @@
 # Work order TMPL-AB-001 - a body kept compiled, and a carrying write's row read once: the two things `template.md` §7 says a call still pays
 
-Status: **WRITTEN 2026-12-09, not opened.** Written by CLA in a claude.ai
+Status: **OPEN since 2026-12-09** (the milestone runner's run
+1796787009614 in workflow mode with auto gate on,
+`raft-marks-2026-12-09.md` §4; §9's Stage log says what has landed).
+Written 2026-12-09 by CLA in a claude.ai
 session on `tmpl-ab-001-a-body-kept-compiled`, a branch of the session's
 clone and no worktree, from `2582d73b4` (`v3.6.28-4-g2582d73b4`,
 `origin/dev`), documents only, on the operator's words of 2026-12-09 (§0,
-`raft-marks-2026-12-09.md` §3). **Nothing was built, run or measured, the
-suite was not executed, and no review was made.** Q4 is the operator's
-own mark (W3); every other item of §4 is unmarked and carries CLA's
-proposal. Inside this file `S0`, `R1`, `Q1` are
+`raft-marks-2026-12-09.md` §3); **as written, nothing was built, run or
+measured, the suite was not executed, and no review was made.** Q4 is the
+operator's own mark (W3); Q0 is the run's own instruction, and Q1 to Q3,
+Q5 and Q6 are CLA's proposals adopted under auto gate (§4's last column).
+Inside this file `S0`, `R1`, `Q1` are
 `TMPL-AB-001-S0`, `-R1`, `-Q1`.
 
 **Follows GB** (`workorder-gb-template-read-modify-write.md`, open, GB-S0
@@ -16,10 +20,9 @@ by kind") and GB-S5 ("one key read, then written") are the two stages that
 would remove what this order names, and neither has begun. A follow-up to
 a two-letter order is a new id at `001` in its category
 (`docs/rules/rule-document-ids.md` §3), so this is `TMPL-AB-001`, the
-category's second milestone, and not a number under GB. **Whether GB-S4
-and GB-S5 are carried out here or stay GB's is Q1**; until it is marked
-this order changes none of GB's stages and GB's header carries one
-sentence pointing here.
+category's second milestone, and not a number under GB. **GB-S4 and GB-S5
+are carried out here** (Q1 (a), adopted 2026-12-09): GB keeps GB-S6, GB-S7
+and its close, and its header and stage log say where the two went.
 
 **Sources**: `docs/spec/template.md` §6 and §7, `docs/inflight/known-gaps.md`
 KG-483, KG-490, KG-491 and KG-497, and the engine's source, each read at
@@ -29,7 +32,8 @@ and **not re-read against `2582d73b4` here** - S0 re-reads them.
 **The perf archive was not read**: `louischoi0/df-perf-archive` refused
 the session's clone (no credentials), so what its templates hold is
 `[design]` here and S0's to read (`CLAUDE.md`, "The perf archive is read
-before anything is measured again").
+before anything is measured again"); **S0 read it** at its `c52b168`
+(`tmpl-ab-001-s0-census-c-archive.md`).
 
 Tags: `[operator]` the operator's word; `[source-read]` read by CLA at the
 commit named, with `path:line`; `[measured]` another file's figure, cited
@@ -277,13 +281,13 @@ or p99 rising. Server CPU is reported beside each and builds nothing.
 
 | | item | options | CLA's proposal | mark |
 |---|---|---|---|---|
-| Q0 | Whether the order is opened, and how far | (a) S0 only: it reads and measures and builds nothing; (b) through the close | (a): Q1 to Q3 turn on what S0 reads | - |
-| Q1 | GB-S4 and GB-S5 against this order | (a) **they are carried out here**: GB keeps GB-S6 (the package and the agent's route), GB-S7 and its close, its stage log says where S4 and S5 went, and GB-S6 waits on nothing of this order; (b) they stay GB's and this order is withdrawn to a pointer; (c) both run, this order taking only what GB-R12 set aside | (a): W2 asks for a milestone that covers G1 and G2, GB-S0's findings and marks are carried as §1 and §3, and one owner a stage keeps two sessions out of `CommandDispatcher`'s call path | - |
-| Q2 | The consumer set of R5 | (a) GB's three bodies (`tools/gb_bodies.py`) and the perf archive's registered templates - NewOrder, Payment, the whole Delivery of `tmpl-aa-001-archive-handover.md`; (b) GB's three alone, as GB-R12 reads today | (a): the ceiling target is read in `templates mixed`, so a kind its bodies hold has a confirmed consumer; S0 lists each kind by body before S1 | - |
-| Q3 | `[quiet-wrong]` A stale leaf position in H5 (GB-Q13, unmarked there) | (a) used only under the claim the read took and only after the page epoch and the key's slot are re-checked under the leaf's hold; any doubt is a fresh descent; (b) S5 is not built whatever it measures | (a), with H5's rig cell landed before the change | - |
+| Q0 | Whether the order is opened, and how far | (a) S0 only: it reads and measures and builds nothing; (b) through the close | (a): Q1 to Q3 turn on what S0 reads | **(b), on the run's own instruction**: the runner's task statement names the whole milestone (`raft-marks-2026-12-09.md` §4), where CLA's proposal was (a); S0 lands first, and Q1 to Q3 are marked with S0, before S1 (§5's S0 gate) |
+| Q1 | GB-S4 and GB-S5 against this order | (a) **they are carried out here**: GB keeps GB-S6 (the package and the agent's route), GB-S7 and its close, its stage log says where S4 and S5 went, and GB-S6 waits on nothing of this order; (b) they stay GB's and this order is withdrawn to a pointer; (c) both run, this order taking only what GB-R12 set aside | (a): W2 asks for a milestone that covers G1 and G2, GB-S0's findings and marks are carried as §1 and §3, and one owner a stage keeps two sessions out of `CommandDispatcher`'s call path | **(a)**. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
+| Q2 | The consumer set of R5 | (a) GB's three bodies (`tools/gb_bodies.py`) and the perf archive's registered templates - NewOrder, Payment, the whole Delivery of `tmpl-aa-001-archive-handover.md`; (b) GB's three alone, as GB-R12 reads today | (a): the ceiling target is read in `templates mixed`, so a kind its bodies hold has a confirmed consumer; S0 lists each kind by body before S1 | **(a)**, the archive read at its `c52b168` (`tmpl-ab-001-s0-census.md` §1). CLA's proposal, adopted under auto gate (runner run 1796787009614) |
+| Q3 | `[quiet-wrong]` A stale leaf position in H5 (GB-Q13, unmarked there) | (a) used only under the claim the read took and only after the page epoch and the key's slot are re-checked under the leaf's hold; any doubt is a fresh descent; (b) S5 is not built whatever it measures | (a), with H5's rig cell landed before the change | **(a)**, H5's rig cell before the change; S5 is still built only over R4's line. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
 | Q4 | The call's head (7.6 % to 9.4 % of D), which is no kind of GB §3.4 and neither G1 nor G2 | (a) in this order: S0 nets it at the opening commit and it is built by R4's line; (b) a named gap, its own order | (a): it is the largest single share GB-S0 read and every call pays it; S0 says what of it a kept definition can hold | **(a), the operator's own mark** (W3, 2026-12-09, `raft-marks-2026-12-09.md` §3) |
-| Q5 | The cells and the method | (a) the archive's C02 and C04 in `templates mixed` (weights 0.3 each) for the line, GB's three bodies for the counters, method named by the operator at each measuring stage's open; (b) GB's bodies alone | (a) | - |
-| Q6 | A kind that meets the line on the counter and that the A/B cannot tell from level | (a) kept and said so (GB-Q7 (a)); (b) taken out | (a) | - |
+| Q5 | The cells and the method | (a) the archive's C02 and C04 in `templates mixed` (weights 0.3 each) for the line, GB's three bodies for the counters, method named by the operator at each measuring stage's open; (b) GB's bodies alone | (a) | **(a)**; each measuring stage's method is CLA's proposal at its open under the same word, S0's named in its results file. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
+| Q6 | A kind that meets the line on the counter and that the A/B cannot tell from level | (a) kept and said so (GB-Q7 (a)); (b) taken out | (a) | **(a)**. CLA's proposal, adopted under auto gate (runner run 1796787009614) |
 
 ## 5. Stages
 
@@ -351,3 +355,77 @@ and from GB's own sections as cited. Not built, the suite not executed,
 nothing measured, no review. The perf archive was not read (no
 credentials in the writing session). New letters `AB` in category `TMPL`.
 Q4 (a) is the operator's own mark, given while the order was written (W3).
+
+### Opened 2026-12-09
+
+[opened] Opened by the milestone runner's run 1796787009614 under auto
+gate (`raft-marks-2026-12-09.md` §4) on worktree `wf-tmpl-ab-001` at
+`55f069866` (`v3.6.28-5-g55f069866`). Q0 (b) is the run's own instruction;
+Q1 to Q3, Q5 and Q6 are CLA's proposals, adopted under auto gate (runner
+run 1796787009614); Q4 (a) is the operator's own (W3).
+
+### S0 - the census, the premise and the designs, 2026-12-09
+
+On `wf-tmpl-ab-001`, from `55f069866`, documents, one tool and a results
+file; no engine file is changed and the spike's counters are not
+committed. The stage's commit is the one that carries this entry.
+
+[measured] The premise, by in-server counters of a spike at `55f069866`
+(`cores = 1`, `relaxed`, one client, ten arms of 3,000 calls a cell;
+`bench/v3.6.28/results-tmpl-ab-001-s0-premise-v3.6.28-5-g55f069866.md`):
+a ten-line NewOrder call is 272.4 us in the server, its updates' compiles
+8.9 %, its inserts' typing and fold 8.9 %, the `RETURNING` front end
+repeated 6.1 % and its read-back 1.1 %, the kept parses' materialize
+9.3 %, the `CALL`'s parse and binds 9.3 %; a Payment 37.7 us with 6.9 %,
+2.8 %, 2.3 % and 0.7 %, and 9.5 % for its point read's compile. Weighted
+by `mixed`'s calls 26.1 % of a call is compile-like. Every part of §0.1
+but P5 is over R4's line on a body of `mixed`; P5 is 1.1 to 1.4 % gross
+on GB's transfer and `oc_dl` and is not timed net.
+
+[hypothesis] Against the perf archive's call at C02 in `templates mixed`
+(5.84 ms elapsed, 451 us of CPU, 72 to 74 % commit wait; archive
+`c52b168`) the 40 to 67 us a call these parts are is 0.7 to 1.1 % of its
+elapsed time: R4's A/B is expected to read each kept form as level at
+C02, which Q6 (a) keeps and says (census §4 reading 5). Not tested here.
+
+[refuted] H6's second half for compiled forms: no per-relation version
+exists at `55f069866` and the schema word also moves on a tree's root
+growth, a catalog-writing transaction's endings and `WAYSTONE ON/OFF`, so
+by R1's last sentence the word stays in a form's key and an unrelated DDL
+drops every form (census §3.1, §3.3). It holds for a definition and its
+parses, keyed by a generation of the template table's own.
+
+[discarded] Two shapes of a form, on the figures: served by copy (a copy
+of the compiled assignments costs 1.00 us of the 2.08 us compile it saves
+on NewOrder's stock line) - a form is patched in place under an in-use
+flag; and the statement's whole AST kept in the form (207 of the 315 KB a
+ten-line NewOrder's forms would hold) - a form keeps its `WHERE` (census
+§5.2, §6). R9's bound is proposed at 32 MiB a core, set in S2.
+
+[error] This session's two extractions of the source tree for the spike's
+copy (about 420 MiB each, outside `mlock`) discarded attempts 2 and 3 of
+the perf archive's rep 1 of `DBC02-KDS-v3.6.22-AA` under its 256 MiB
+foreign-write guard, at 12:32 and 12:39 (KST) on 2026-12-09 (results file
+§8). Every later copy and build ran under `mlock build`. The archive's
+queue was found ended at 12:54 (KST); what ended it is unverified, and
+this session signalled no process.
+
+The designs (census §5): the call's head by item, the keyed update's
+form, G2's hand-on from the after-image once the write has succeeded,
+`INSERT ... VALUES`' form, the `FOR UPDATE` read's and H8's kinds, the
+re-validated leaf of H5, and `kept_forms`, `form_serves` and
+`form_compiles` for R8. What each stage opens on is census §7; an index
+read and an index update have no consumer and are named at the close.
+
+Review: `critics-developer`, two passes. The first read the census, the
+status files and the driver before the measurement: nine defects, all
+applied, two of them `[quiet-wrong]` in the designs (where the hand-on
+reads its row; `ON CONFLICT ... RETURNING`), listed with the three
+proposals rejected in census §8. The second read the results file and census §0, §4, §6 and §7 against the raw arms after they were written: 22 defects, 20 fixed by it and the two left (units in the tables' cells; the waits not collected per cell) fixed or stated after it - a denominator mixed (the archive's 72 to 74 % commit wait is of a transaction's DB time, not of a call's 5.84 ms), the 26.1 % named as holding the read-back descent (25.0 % without it), ranges that left out a cell, and the stamp's method, load and copy rows. Every weighted figure recomputed from `raw/summary.json`; no stage decision of census §7 moved.
+
+Gates: the suite not executed for a stage of documents and one tool (no
+build input changed). Overhead not measured; measured at the milestone's
+close. Time against the stage's 25 minutes: about 7 minutes (the spike's
+build 45 s, the probes, three runs and bytes arms 4 min 45 s, the lock's
+14-minute wait counted at a tenth). Not measured: an unpatched base binary and an
+A/A floor, any throughput, the re-validation H5 needs.
