@@ -697,7 +697,7 @@ in section 4.
 
 | KG | where the tag sits | group | order | stage |
 |---|---|---|---|---|
-| KG-072 | a join over a dropped name answers a row no serial order gives; red, filed, not fixed | a wrong answer a statement reaches today | FT | FT-S1, FT-S2 |
+| KG-072 | a join over a dropped name answers a row no serial order gives; **retired** by goal run G1796779690596: `ViewFor`'s fast path only while the memo is current (`ddl-transactional.md` §4) | a wrong answer a statement reaches today | FT | FT-S1, FT-S2 |
 | KG-051 | another relation's undo record with the same Keystone id passes the walk's comparison | a wrong answer a statement reaches today | FT | FT-S3, FT-S4 |
 | KG-359 | CI-R7's mutant survives 455 index cells | a premise no cell holds | FU | FU-S1 |
 | KG-404 | a leased autocommit view across a heap release is held by no cell | a premise no cell holds | FU | FU-S2 |
