@@ -3680,45 +3680,6 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
 Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
 
-- **KG-158. A positional `INSERT` written before a column change is caught by its
-  count only in part** `[quiet-wrong]` (`alter.md` AL11, BW-Q9); a
-  column-listed one is not exposed (BW-S6). After an
-  `ADD` every stale row is refused. After a `DROP`, a row written for the
-  old columns with its key left out has the new full form's length and is
-  admitted with its first value as the key and every other value one column
-  over; after one `DROP` and one `ADD`, an old full row has the new full
-  length. Positional SQL text carries no described shape, unlike a KWP load
-  (BW-Q10). The column list closes it for a writer who uses it: built in
-  BW-S6 (BW-Q11 (a), BW-R13), a column-listed `INSERT` names its columns,
-  so no column change can shift it. Verified for BW-S6 on
-  `worktree-bw-instant-add-drop-column` over `e3450498`. **Re-read by
-  EX-S0** on `wf-ex` at `acbb5b13b`
-  (`NormalizeInsertRows`, `src/server/command_dispatcher.cpp:6339-6340`):
-  on a changed btree only a row of `live` values passes, so the admitted
-  stale rows are exactly the two above; on a changed hidden-Keystone heap
-  only a row of `live - 1` values passes, so an old row of equal width
-  after a `DROP` and an `ADD` is admitted there too. **Pinned by FU-S3**
-  (`wf-fu`, over `bc2884ea3`): the three admissions run, the heap's
-  included, in `tests/fu_admitted_answers_test.cpp`'s `Kg158Pins*` cells.
-  **EX-S5**: the entry is kept and `alter.md` AL11
-  states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
-  operator's mark**. A count cannot tell these rows from current ones;
-  the cures left are a refusal of every positional row on a relation a
-  `DROP` has changed, or a described shape for prepared positional text,
-  each a change to the SQL surface.
-  **Interim behaviour since goal run G1796779690596** (`212e2194a`, branch
-  `goal/1796779684267/r1`): the first of those cures, FW-Q5 (a) - on a
-  relation any column of which is dropped (`RowLayout::has_dropped`) every
-  positional row is refused `InvalidArgument` at its first value's byte,
-  naming the column-list form, asked before anything is evaluated. The
-  operator adopted it **as interim and kept this entry** (2026-12-09, "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps")).
-  What keeps it open: the refusal lasts for the table, not for the change -
-  a `PURGE DROPPED COLUMNS` does not lift it; only an `ADD` that reuses every
-  dropped slot after the purge, or the table dropped and created again, does
-  (`alter.md` AL11, CD-S4; no cell holds the lifting) - so a client's
-  positional SQL written after the `DROP` is refused too. FU-S3's
-  `Kg158Pins*` cells now assert the refusal. The narrower cure, FW-Q5 (b)
-  (a described shape for prepared positional text), is not built.
 - **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer

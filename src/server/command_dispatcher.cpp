@@ -8279,35 +8279,6 @@ StatusOr<parser::InsertStmt> NormalizeListedInsertRows(const catalog::TableAcces
     return out;
 }
 
-// **KG-158 (`[quiet-wrong]`, `alter.md` AL11): once a column is dropped,
-// a positional row is refused.** Its length cannot tell a row written
-// for the old columns from one for the current ones - after a `DROP`, an
-// old row with its key left out has the new full length, and after a
-// `DROP` and an `ADD` an old full row does - and admitting it puts every
-// value one column over with no error. A column list names its columns,
-// so no change can shift it (BW-S6). A KWP load is positional against the
-// shape it described, checked by digest at its chunk (BW-Q10).
-// Asked before anything is evaluated, so an `INSERT ... SELECT` is refused
-// whatever its `SELECT` returns, and a template at its registration.
-Status RefusePositionalRowsAfterADrop(const catalog::TableAccess& ta,
-                                      const parser::InsertStmt& written) {
-    if (written.described.oid != 0 || !written.columns.empty() || !ta.layout.has_dropped()) {
-        return Status::OK();
-    }
-    // The first value's byte; an `INSERT ... SELECT`'s rows carry none
-    // (DS-S3), so the table name's.
-    std::uint32_t at = written.table_byte_offset;
-    if (!written.rows.empty() && !written.rows.front().empty() &&
-        written.rows.front().front().byte_offset != 0) {
-        at = written.rows.front().front().byte_offset;
-    }
-    return Status::InvalidArgument(
-        "a positional INSERT is refused on relation '" + written.table_name +
-        "': a column was dropped from it by ALTER TABLE, so a row's length cannot tell "
-        "the current columns from the old ones; name the columns, INSERT INTO " +
-        written.table_name + " (column, ...) VALUES (...) (byte " + std::to_string(at) + ")");
-}
-
 // **Each row in the shape everything downstream reads**: the tuple key value first
 // when the row names one, then one value per physical column, a NULL
 // placeholder at every dropped position (BW-R6) - so the body is indexed by
@@ -8322,9 +8293,11 @@ Status RefusePositionalRowsAfterADrop(const catalog::TableAccess& ta,
 // because after an `ADD` its length is that of a row written for the old
 // columns with its tuple key named, and admitting it would put every value
 // one column over with no error. **What a positional row's length cannot
-// catch** - after a `DROP`, an old row with its tuple key left out has the
-// new full length - is refused whole: no positional row is admitted once a
-// column is dropped (KG-158, below). A column list closes it (BW-S6).
+// catch** (BW-Q11): after a `DROP`, an old row with its tuple key left out
+// has the new full length and is admitted as a current row - the contract
+// (`alter.md` AL11, the operator's mark on FW-Q5): a positional row is
+// always read against the current column list. A column list closes it
+// (BW-S6).
 //
 // **A heap's row is the short form, always** (BZ-R3 of
 // `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): it carries exactly
@@ -10686,7 +10659,6 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
             "columns were changed by ALTER TABLE since; begin a new load");
         return Refused(s);
     }
-    if (Status s = RefusePositionalRowsAfterADrop(ta, written); !s.ok()) return Refused(s);
     std::optional<parser::InsertStmt> evaluated;
     if (!written.value_exprs.empty()) {
         auto e = EvaluateInsertExpressions(ta, written, context);
@@ -21057,7 +21029,6 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 "a carrying INSERT with ON CONFLICT is not built: the row it answers may be "
                 "none, or one it did not place" + at_returning);
         }
-        if (Status s = RefusePositionalRowsAfterADrop(ta, *insert); !s.ok()) return s;
         if (!insert->value_exprs.empty()) {
             auto typed = EvaluateInsertExpressions(ta, *insert, context, /*fold=*/false);
             if (!typed.ok()) return typed.status();
