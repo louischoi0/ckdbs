@@ -3497,9 +3497,14 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
   the walking thread of the one-core simulator, so the fold - the cover
   across runs - is not exercised by any cell, and DZ-R1's two-core cell
   waits for a simulator with cores (EC; DZ-Q7 (a)).
-- **KG-133. The per-fetch holds are still the instance's one latch**: two a read
-  hit, three a write hit, each a cache line moving between cores above one
-  core. CW-S0 priced them against DO's tree at `6ddcae43`
+- **KG-133. The per-fetch holds are a stripe's, one of 16, and still a latch**
+  (goal run G1796882317000 put the hit, the unpin, the grant's dirty mark and
+  the stamp under their page's stripe; before it each was the instance's one
+  latch): two a read hit, three a write hit and a fourth at its stamp, each
+  a cache line moving between the cores that share a hot page - a relation's
+  root - and the pin gauge (`live_pins_`) and the hit counter are atomics
+  every core writes. A hit that takes no latch is not built. The pricing
+  below is of the one latch. CW-S0 priced them against DO's tree at `6ddcae43`
   (`bench/v3.5.0/results-cw-s0-premise-v3.5.0-91-g6ddcae43.md`):
   - a point read's whole fetch protocol, both holds and both page-latch
     compare-and-swaps of each of its 4 fetches with the lookup and the pin,
@@ -3510,7 +3515,8 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 
   CW closed at V0 with nothing built, so C1 is not built either.
 - **KG-134. The scan ring's and the writeback's unpins, and `PageRef::MarkDirty`,
-  still look the frame up by page id**, two holds an unpin (outside E4d).
+  still look the frame up by page id**, two holds an unpin (outside E4d),
+  each of the page's stripe since goal run G1796882317000.
 - **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create

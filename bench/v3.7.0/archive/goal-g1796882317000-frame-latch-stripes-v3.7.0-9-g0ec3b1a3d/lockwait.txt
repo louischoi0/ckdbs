@@ -1,0 +1,9 @@
+06:02:59 build baseline-A requested=1796882542 started=1796882542 waited_s=0 ran_s=37 rc=0
+06:05:47 build B-release requested=1796882712 started=1796882712 waited_s=0 ran_s=35 rc=0
+06:07:58 build debug requested=1796882755 started=1796882755 waited_s=0 ran_s=123 rc=0
+06:08:24 build focus requested=1796882886 started=1796882886 waited_s=0 ran_s=18 rc=0
+06:16:43 build rebuild-suite requested=1796882947 started=1796882947 waited_s=0 ran_s=456 rc=0
+06:42:07 measure c02 requested=1796882954 started=1796883403 waited_s=449 ran_s=1524 rc=0
+06:47:33 build suite2 requested=1796884709 started=1796884928 waited_s=219 ran_s=325 rc=0
+07:02:36 measure c01 requested=1796885253 started=1796885253 waited_s=0 ran_s=903 rc=241
+07:25:56 measure c01-idle requested=1796886161 started=1796886161 waited_s=0 ran_s=1395 rc=0

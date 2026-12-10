@@ -1,0 +1,4 @@
+DBC01-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-020241-smoke
+DBC01-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-020827-smoke
+DBC01-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-021421-smoke
+DBC01-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-022008-smoke

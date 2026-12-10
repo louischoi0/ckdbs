@@ -1,0 +1,29 @@
+GATE 06:47:39 mean=146us over8.2ms=0 waited=6s
+GATE PASS
+CELL DBC01-KDS-v3.7.0-JA A START 06:47:39
+[01:47:39] run 20261210-014739-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[01:47:49] DBC01-KDS-v3.7.0-JA rep 1: device probe 14,804 syncs in 2 s, 10845 us a write, 127 us a flush
+[01:47:50] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s
+[01:51:56] DBC01-KDS-v3.7.0-JA rep 1: NOPM 44,187, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[01:51:57] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-014739-smoke/DBC01-KDS-v3.7.0-JA/case.json
+CELL DBC01-KDS-v3.7.0-JA A rc=0 END 06:51:57 dir=/home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-014739-smoke
+GATE 06:52:03 mean=1103us over8.2ms=38 waited=6s
+GATE 06:52:29 mean=398us over8.2ms=47 waited=32s
+GATE 06:52:55 mean=399us over8.2ms=46 waited=58s
+GATE 06:53:21 mean=353us over8.2ms=46 waited=84s
+GATE 06:53:47 mean=331us over8.2ms=39 waited=110s
+GATE 06:54:13 mean=146us over8.2ms=0 waited=136s
+GATE PASS
+CELL DBC01-KDS-v3.7.0-JA B START 06:54:13
+[01:54:13] DBC01-KDS-v3.7.0-JA: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1796882317000/kds_server-B'} (differ from config: binary)
+[01:54:13] run 20261210-015413-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[01:54:13] KDS-v3.7.0-JA: loading 10 warehouses into /home/ukjin/bench-runs/dpa/base/KDS-v3.7.0-AA-f59ee43a-W10
+[01:57:08] KDS-v3.7.0-JA: loaded {'kinds': {'oc_customer': 'BTREE', 'oc_district': 'BTREE', 'oc_history': 'HEAP', 'oc_item': 'BTREE', 'oc_new_order': 'BTREE', 'oc_order_line': 'BTREE', 'oc_orders': 'BTREE', 'oc_stock': 'BTREE', 'oc_warehouse': 'BTREE'}, 'warehouses': 10, 'threads': 4, 'rows': 5091147, 'seconds': 157.073661987, 'c_last_load': 157}
+[01:57:18] DBC01-KDS-v3.7.0-JA rep 1: device probe 13,281 syncs in 2 s, 17308 us a write, 145 us a flush
+[01:57:19] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s
+[02:01:24] DBC01-KDS-v3.7.0-JA rep 1: NOPM 32,872, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[02:01:25] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-015413-smoke/DBC01-KDS-v3.7.0-JA/case.json
+CELL DBC01-KDS-v3.7.0-JA B rc=0 END 07:01:25 dir=/home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-015413-smoke
+GATE 07:01:31 mean=1067us over8.2ms=43 waited=6s
+GATE 07:01:57 mean=360us over8.2ms=48 waited=32s
+GATE 07:02:23 mean=417us over8.2ms=46 waited=58s
