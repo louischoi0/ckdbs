@@ -320,8 +320,8 @@ wal_drain_interval_us = 1000
 
 # The least time, in microseconds, the WAL writer thread leaves between the
 # end of one log sync and the start of its next (docs/spec/wal.md section 6,
-# step 3). 0, the default, is no gap: a sync starts as soon as a commit asks
-# for one. With a gap, the commits that arrive inside it are made durable by
+# step 3). 800 by default; 0 is no gap: a sync starts as soon as a commit
+# asks for one. With a gap, the commits that arrive inside it are made durable by
 # one sync instead of several, which pays on a device whose cost is by the
 # flush rather than by the byte. A commit arriving later than the gap after
 # the last sync ended waits nothing for it; one arriving sooner waits the
@@ -330,7 +330,7 @@ wal_drain_interval_us = 1000
 # up to the gap. Durability is unchanged: a commit is answered only once its
 # record is synced. It applies to the syncs the writer thread makes
 # (cores >= 2, and one core beside a slow device); at most 10000.
-wal_sync_gap_us = 0
+wal_sync_gap_us = 800
 
 # Whether an UPDATE's log record carries its new row as the bytes that differ
 # from the before-image the same record holds (docs/spec/wal.md section 5.2,

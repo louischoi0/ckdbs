@@ -285,11 +285,11 @@ TEST(ExpeditorConfigTest, TheUpdateDeltaIsOffByDefaultAndTakesOnOrOff) {
     EXPECT_NE(bad.message().find("wal_update_delta"), std::string::npos) << bad.message();
 }
 
-TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
-    // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): no gap unless
-    // one is written.
+TEST(ExpeditorConfigTest, TheWalSyncGapIs800ByDefaultAndBoundedAbove) {
+    // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): 800 µs unless
+    // another is written (the operator's word of 2026-12-10).
     Expeditor::Config config;
-    EXPECT_EQ(config.wal_sync_gap_us, 0u);
+    EXPECT_EQ(config.wal_sync_gap_us, 800u);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 250\n")).ok());
     EXPECT_EQ(config.wal_sync_gap_us, 250u);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 0\n")).ok());

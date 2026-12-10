@@ -134,7 +134,8 @@ public:
     // (`workorder-bc-wal-recycling.md` §1.7, BC-Q5).
     void RequestReclaim();
 
-    // **The sync gap** (`wal_sync_gap_us`; 0, the default, is none). With a
+    // **The sync gap** (`wal_sync_gap_us`; the setting's default is 800 µs, the writer's own
+    // until `SetSyncGapNs` is 0, none). With a
     // gap the thread starts a sync no sooner than the gap after its last
     // sync ended, and every request arriving meanwhile is covered by that
     // one sync: fewer and larger syncs under a stream of commits, on a

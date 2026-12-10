@@ -442,10 +442,12 @@ public:
         // **`wal_sync_gap_us`** (`wal/writer.hpp`,
         // "The sync gap"; `wal.md` §6 step 3): the least time the WAL
         // writer thread leaves between the end of one sync and the start of
-        // its next, commits arriving meanwhile joining that next sync. 0,
-        // the default, is no gap: a sync starts as soon as one is asked
-        // for. At most `kMaxWalSyncGapUs`.
-        std::uint32_t wal_sync_gap_us = 0;
+        // its next, commits arriving meanwhile joining that next sync. 800
+        // by default (the operator's word of 2026-12-10, from goal runs
+        // G1796789916324 and G1796799834719's C02 cells); 0 is no gap: a
+        // sync starts as soon as one is asked for. At most
+        // `kMaxWalSyncGapUs`.
+        std::uint32_t wal_sync_gap_us = 800;
         static constexpr std::uint32_t kMaxWalSyncGapUs = 10'000;
         // **`wal_pool_bodies`** (`wal/log_device.hpp`, P3; `wal.md` §4.1):
         // how many retired log segments' files the body pool keeps for

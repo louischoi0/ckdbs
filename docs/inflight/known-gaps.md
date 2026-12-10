@@ -790,7 +790,7 @@ re-read sixteen**; the others are as true as the commit each names.
   syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
   writes as with `fdatasync`. So it is by the count of flushes, not by the
   byte, the clock or the call; which layer counts is still not traced.
-  `wal_sync_gap_us` (`wal.md` §6 step 3, 0 by default) lowers the count.
+  `wal_sync_gap_us` (`wal.md` §6 step 3, 800 by default) lowers the count.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
