@@ -267,6 +267,16 @@ struct FrameCapacity {
     std::size_t frames = 0;
 };
 
+// **The frame table's structure latch, in stripes by page id** (goal run
+// G1796882317000; `base/latch.hpp`'s `StripedLatch`, and "AM-S2's structure
+// latch" at its member below for which site takes which form). 16 stripes:
+// a whole acquisition - a miss, a sweep, a create, a writeback's claim and
+// clean, a dirty-table chunk - is 16 uncontended mutex operations, and two
+// hits on unrelated pages meet on a stripe one time in 16.
+using FrameTableLatch = StripedLatch<LatchKind::kFrameTable, 16>;
+// The whole form's guard: `FramesGuard structure(structure_latch())`.
+using FramesGuard = BasicLatchGuard<FrameTableLatch>;
+
 class DevicePageStore final : public PageStore {
 public:
     // `device` must outlive the store. A device with no pages, or one whose
@@ -916,7 +926,7 @@ public:
     // frame: NotFound. The word is read back by `latch_word_for_test`.
     // The structure and free-map latches, null unarmed: what BA-S2's cells
     // hold to make a fetch wait under each kind (`base/contention.hpp`).
-    Latch* StructureLatchForTest() const noexcept { return structure_latch(); }
+    FrameTableLatch* StructureLatchForTest() const noexcept { return structure_latch(); }
     Latch* MapLatchForTest() const noexcept { return map_latch(); }
     Status LatchFrameForTest(PageId page_id, PinMode mode, std::uint32_t core);
     Status UnlatchFrameForTest(PageId page_id, std::uint32_t core);
@@ -963,11 +973,15 @@ public:
     // Pin accounting (MG04). Live pins across all frames, and the highest
     // that count has ever been - the number the per-operation ceiling
     // decision needs measured rather than assumed.
-    std::size_t live_pins() const noexcept override { return live_pins_; }
-    std::size_t pin_high_water() const noexcept { return pin_high_water_; }
+    std::size_t live_pins() const noexcept override {
+        return live_pins_.load(std::memory_order_relaxed);
+    }
+    std::size_t pin_high_water() const noexcept {
+        return pin_high_water_.load(std::memory_order_relaxed);
+    }
 
     // Open `PinAllowance`s' grants, added to the ceiling; under the
-    // structure latch, as `live_pins_` is.
+    // structure latch.
     void AllowPins(std::size_t pins) noexcept override;
     void RevokePins(std::size_t pins) noexcept override;
     std::size_t pin_allowance() const noexcept { return pin_allowance_; }
@@ -1013,7 +1027,7 @@ public:
     // Under the hold (AM-S2 step 3f): another core may be growing the
     // table. Not `noexcept`: `LatchGuard` locks a `std::mutex`.
     std::size_t resident_pages() const {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         return frames_.size();
     }
 
@@ -1129,9 +1143,12 @@ private:
         //
         // How many live `PageRef`s hold this frame. **Plain, not atomic**:
         // every read and write of it is under the structure latch (AM-S2
-        // step 1), which is what the exclusion rests on. A frame with
-        // pins > 0 is never a victim at any pressure, and all three erasers
-        // read this field under that latch.
+        // step 1) - whole, or its page's stripe for the pin and the unpin -
+        // which is what the exclusion rests on. A frame with pins > 0 is
+        // never a victim at any pressure, and all three erasers read this
+        // field under the whole latch. "Under the structure latch" on the
+        // fields below reads the same way: whole, or the page's stripe at
+        // the five sites the latch's member names.
         std::uint32_t pins = 0;
 
         // The CLOCK usage counter (`docs/spec/eviction.md` EV1 / §3.1-2):
@@ -1586,10 +1603,12 @@ private:
     // caller found under it - the armed hit's and the fault's: count the
     // pin, take the span, release the structure latch, wait for the page
     // latch.
+    // `Lock` is a `std::unique_lock` over the whole latch (the fault's) or
+    // over the page's stripe (the hit's).
+    template <typename Lock>
     std::span<std::byte, kPageSize> PinFrameAndRelease(PageId page_id, Frame& frame,
-                                                       PinMode mode,
-                                                       std::unique_lock<Latch>& hold,
-                                                       bool* owed, Frame** pinned) noexcept;
+                                                       PinMode mode, Lock& hold, bool* owed,
+                                                       Frame** pinned) noexcept;
     static PageLatchMode LatchModeFor(PinMode mode) noexcept {
         return mode == PinMode::kShared ? PageLatchMode::kShared : PageLatchMode::kExclusive;
     }
@@ -1709,7 +1728,7 @@ private:
             : store_(store), slot_(slot) {}
         ~ReservedFrame() {
             if (slot_ == kNoSlot) return;
-            LatchGuard structure(store_.structure_latch());
+            FramesGuard structure(store_.structure_latch());
             store_.ReturnSlotLocked(slot_);
         }
         ReservedFrame(const ReservedFrame&) = delete;
@@ -1851,8 +1870,39 @@ private:
     //
     // `mutable` so the const readers (`DirtyPageIds`,
     // `DirtyPagesWithRecLsn`, `resident_pages()`) can take it.
-    mutable Latch frames_latch_{LatchKind::kFrameTable};
-    Latch* structure_latch() const noexcept { return latch_armed_ ? &frames_latch_ : nullptr; }
+    //
+    // **In stripes by page id** (goal run G1796882317000; `FrameTableLatch`).
+    // Everything above is the **whole form** - every stripe - and holds as
+    // written. **Five acts on one resident page take that page's stripe
+    // alone** (`page_stripe`), and so run beside the same acts on pages of
+    // other stripes:
+    //   - the armed hit (`FetchAndPin`): the lookup, the `loading_` test, the
+    //     hit's dirty mark and usage bump, the pin;
+    //   - the unpin (`UnpinFrame`, `UnpinFrameAt`, `UnpinUnlatchedFrame`);
+    //   - an exclusive grant's dirty mark and image debt (`AcquirePageLatch`);
+    //   - the stamp (`Stamp`);
+    //   - `MarkFrameDirty`.
+    // What makes that sound, and what a new stripe site must keep:
+    //   1. **It reads `frames_` and `loading_` and never changes either.**
+    //      Every insert, erase and rehash, and every change of `loading_`, is
+    //      under the whole form, which a stripe holder excludes.
+    //   2. **It writes one frame's fields, the frame of its own page.** Two
+    //      holders of one frame hold one stripe; every whole-form reader of a
+    //      frame (the sweep's `pins`, a writeback's `dirty_gen` at its clean,
+    //      the dirty walk's `rec_lsn`) excludes them all. AT-S8 step 1b's
+    //      post-grant mark is therefore still ordered against the clean.
+    //   3. **Past its frame it touches atomics only**: `live_pins_`,
+    //      `pin_high_water_`, `dirty_gens_` and the counters.
+    //   4. **It takes no other stripe and not the whole form while it holds
+    //      its stripe** (the free map's latch, inner to both, it may).
+    mutable FrameTableLatch frames_latch_;
+    FrameTableLatch* structure_latch() const noexcept {
+        return latch_armed_ ? &frames_latch_ : nullptr;
+    }
+    // `page_id`'s stripe; null where the store is not shared.
+    Latch* page_stripe(PageId page_id) const noexcept {
+        return latch_armed_ ? &frames_latch_.StripeOf(page_id) : nullptr;
+    }
 
     // ---- The free map's latch, and the order (AM-S3) ---------------------
     //
@@ -1960,10 +2010,12 @@ private:
     // Frames promised to open no-refuse windows and not yet spent, under
     // the structure latch.
     std::size_t window_promised_ = 0;
-    std::size_t live_pins_ = 0;
-    // The source of every `Frame::dirty_gen` (AT-S8 step 1b), under the
-    // structure latch.
-    std::uint32_t dirty_gens_ = 0;
+    // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
+    // moves them beside the holders of other stripes.
+    std::atomic<std::size_t> live_pins_{0};
+    // The source of every `Frame::dirty_gen` (AT-S8 step 1b): each mark
+    // takes the next value, whichever stripe its holder has.
+    std::atomic<std::uint32_t> dirty_gens_{0};
     // `kPinCeiling` scaled by how many threads may pin this store at once
     // (`SetLatchArmed`). One operation's bound times the operations in
     // flight; unscaled it is the per-operation number and the assert below
@@ -1971,7 +2023,7 @@ private:
     std::size_t pin_ceiling_ = kPinCeiling;
     // What open `PinAllowance`s add to it, under the structure latch.
     std::size_t pin_allowance_ = 0;
-    std::size_t pin_high_water_ = 0;
+    std::atomic<std::size_t> pin_high_water_{0};
 
     // ---- The slot array (BE-R1) -----------------------------------------
     //
@@ -2016,7 +2068,7 @@ public:
         std::size_t free = 0;
     };
     FrameSlots frame_slots() const {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         return FrameSlots{SlotCountLocked(), free_slots_.size()};
     }
 

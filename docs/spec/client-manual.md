@@ -486,7 +486,10 @@ waited; for `frame_table`, `window` and `lock_partition`, the three kinds
 `latch_spin_us` lets spin before they park (TXN-AA-001-S1),
 `contention_<kind>_parks` counts those waits that parked on the latch's
 mutex - every one at `latch_spin_us = 0` - a wait the spin outlasted being
-a wait and not a park. Beside them: `contention_page_latch_waits` and
+a wait and not a park. For `frame_table`, a latch of 16 stripes, `_waits`
+and `_parks` count the stripes waited for - a hit waits for one, an
+acquisition of the whole latch for each stripe it found held - and
+`_wait_us` is the time waited either way. Beside them: `contention_page_latch_waits` and
 `contention_page_latch_spin_turns`; `contention_syncs_inline` (a sync run
 inline on a reactor) and `contention_syncs_writer` (the writer
 thread's); `contention_drain_passes_pending`; `contention_ceiling_waits` and
