@@ -326,7 +326,7 @@ enum class RecordType : std::uint8_t {
     // UPDATE_ROW payload byte for byte; **nothing is read from a page to
     // rebuild it**, unlike a record of changed ranges laid over the page's
     // tuple. Written by `WalManager::AppendRow` only where the stream's
-    // `update_delta` is set (the setting `wal_update_delta`, off by default)
+    // `update_delta` is set (the setting `wal_update_delta`, on by default)
     // and only where it is shorter than the packed record. **A format
     // event, no superblock moved** (as kinds 38 to 41 and 43): a log that
     // holds none replays on an older build exactly as before, and an older
