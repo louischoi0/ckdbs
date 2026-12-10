@@ -58,7 +58,7 @@ bool PageIsAllZero(std::span<const std::byte, kPageSize> page) noexcept {
 // reachable, and the build enables exceptions.
 class LoadingGuard {
 public:
-    LoadingGuard(std::unique_lock<Latch>& hold, std::unordered_set<PageId>& loading,
+    LoadingGuard(std::unique_lock<FrameTableLatch>& hold, std::unordered_set<PageId>& loading,
                  std::condition_variable_any& done, PageId page_id) noexcept
         : hold_(hold), loading_(loading), done_(done), page_id_(page_id) {}
     LoadingGuard(const LoadingGuard&) = delete;
@@ -74,7 +74,7 @@ public:
     }
 
 private:
-    std::unique_lock<Latch>& hold_;
+    std::unique_lock<FrameTableLatch>& hold_;
     std::unordered_set<PageId>& loading_;
     std::condition_variable_any& done_;
     PageId page_id_;
@@ -103,10 +103,11 @@ private:
 
 class WalkHold {
 public:
-    explicit WalkHold(Latch* latch) noexcept : guard_(latch), timer_(latch != nullptr) {}
+    explicit WalkHold(FrameTableLatch* latch) noexcept
+        : guard_(latch), timer_(latch != nullptr) {}
 
 private:
-    LatchGuard guard_;  // declared first: destroyed after the timer records
+    FramesGuard guard_;  // declared first: destroyed after the timer records
     WalkTimer timer_;
 };
 
@@ -837,7 +838,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
     // would hand the creator another relation's bytes; the create is refused
     // `Corruption` instead, which is defence and not the authority.
     AssertOrderBeforeFrames("InsertFrame");
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     if (auto resident = frames_.find(page_id); resident != frames_.end()) {
         if (why == Inserting::kCreate) {
             ReturnSlotLocked(std::exchange(reserved.slot_, kNoSlot));
@@ -960,7 +961,7 @@ StatusOr<std::uint32_t> DevicePageStore::ReserveFrame() {
     for (std::size_t attempt = 0;;) {
         ReclaimWalk walk;
         for (;;) {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             const bool spend_share = in_window && t_fill.window_left > 0;
             const std::size_t used = SlotsInUseLocked();
             const std::size_t limit =
@@ -1084,7 +1085,7 @@ Status DevicePageStore::BeginNoRefuseWindow(std::size_t frames) {
     for (std::size_t attempt = 0;;) {
         ReclaimWalk walk;
         for (;;) {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             const std::size_t used = SlotsInUseLocked();
             if (used + window_promised_ + frames <= capacity_) {
                 window_promised_ += frames;
@@ -1109,7 +1110,7 @@ void DevicePageStore::EndNoRefuseWindow() noexcept {
     if (t_fill.store != this || t_fill.window_depth == 0) return;
     if (--t_fill.window_depth > 0) return;
     {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         window_promised_ -= t_fill.window_left;
     }
     t_fill.window_left = 0;
@@ -1317,7 +1318,7 @@ void DevicePageStore::ReleaseScanSlot(PageId page_id) noexcept {
     // pin taken between them is missed and the frame freed under whoever
     // took it. Both callers - the ring's rotation and its destructor -
     // reach this with the latch not held.
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     auto it = frames_.find(page_id);
     if (it == frames_.end()) return;  // reclaimed by a sweep meanwhile: fine
     // **This function does not touch the pin** (AM-R8b, AM-S2-P S-P1): the
@@ -1595,7 +1596,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::CreateNamedIdUnpinned
         // `emplace`, and a missed node hands a live page to a second
         // caller. Neither hold spans device work: the device reads above
         // are re-validated under them.
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         LatchGuard alloc(map_latch());
         auto claimed = ClaimNamedIdLocked(page_id, device_read, device_spare);
         if (!claimed.ok()) return claimed.status();
@@ -1703,7 +1704,7 @@ StatusOr<DevicePageStore::FreshId> DevicePageStore::ClaimFreshId(bool headerless
     // headerless create.
     if (!headerless && free_listed_.load(std::memory_order_relaxed) != 0) {
         AssertOrderBeforeFrames("CreateNew");
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         LatchGuard alloc(map_latch());
         page_id = PopFreeListLocked();
     }
@@ -1824,7 +1825,7 @@ StatusOr<PageStore::FreeOutcome> DevicePageStore::FreePage(PageId page_id) {
     // bit with a resident frame - which is what lets the armed hit serve a
     // frame it found without asking the bit (DO's E4b).
     AssertOrderBeforeFrames("FreePage");
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     LatchGuard map(map_latch());
     if (!IsAllocatedLocked(page_id)) {
         return Status::NotFound("DevicePageStore: page " + std::to_string(page_id) +
@@ -1943,8 +1944,9 @@ Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page
     // byte writes are memory, made safe by the caller's page hold - or, for
     // a whole-page stamp taken after a later stamp of the page, never made
     // (`page_lsn` is already higher). No caller reaches this with the
-    // structure latch held.
-    LatchGuard structure(structure_latch());
+    // structure latch held. **The page's stripe** (the header's "In stripes
+    // by page id"): a lookup, and this frame's fields.
+    LatchGuard stripe(page_stripe(page_id));
     auto it = frames_.find(page_id);
     if (it == frames_.end()) {
         // A whole-page record's page gone from the table was written back
@@ -2029,7 +2031,7 @@ wal::Lsn DevicePageStore::HighestDirtyPageLsn(std::span<const PageId> page_ids,
     // the batch subsumes every other.
     wal::Lsn highest = wal::kNoLsn;
     {
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     for (const PageId page_id : page_ids) {
         auto it = frames_.find(page_id);
         if (it == frames_.end() || !it->second.dirty) continue;
@@ -2102,7 +2104,7 @@ void DevicePageStore::AwaitWritebackClaim(PageId page_id) {
     // (`base/latch.hpp` says what a yield loop costs against an fsync).
     for (std::uint32_t turn = 0;; ++turn) {
         {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             auto it = frames_.find(page_id);
             if (it == frames_.end() || !it->second.writing) return;
         }
@@ -2193,7 +2195,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
         std::vector<CopiedPage>& copied;
         ~ClaimRelease() {
             if (copied.empty()) return;
-            LatchGuard structure(store.structure_latch());
+            FramesGuard structure(store.structure_latch());
             for (CopiedPage& page : copied) page.frame->writing = false;
             copied.clear();
         }
@@ -2206,7 +2208,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
         const ClaimRelease claims{*this, copied};
         bool claimed_elsewhere = false;
         {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             auto it = frames_.find(ordered[i]);
             if (it == frames_.end() || !it->second.dirty || LeftPinned(held, it->second.pins)) {
                 ++i;  // evicted, written by someone else, or pinned under kSkipPinned: not ours
@@ -2277,7 +2279,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
             if (held == HeldFrames::kWait) {
                 AcquirePageLatch(page_id, *page.frame, PinMode::kShared);
             } else if (!TryAcquirePageLatchShared(page_id, *page.frame)) {
-                LatchGuard structure(structure_latch());
+                FramesGuard structure(structure_latch());
                 for (std::size_t rest = k; rest < run; ++rest) {
                     UncountPin(*copied[rest].frame);
                     copied[rest].frame->writing = false;
@@ -2291,7 +2293,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
                 break;
             }
             {
-                LatchGuard structure(structure_latch());
+                FramesGuard structure(structure_latch());
                 // Our share excludes every other core's exclusive hold, so the
                 // bytes are whole, and the generation covers every write
                 // after it. **A flush by a task holding this page exclusive
@@ -2430,7 +2432,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
         // The claim goes back here too, clean or not, under the same hold: a
         // waiter that sees it gone sees the clean with it.
         {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             CleanCopiedLocked(copied);
             copied.clear();  // given back here, so `claims` has nothing to do
         }
@@ -2534,7 +2536,7 @@ void DevicePageStore::WriteStagedRuns(StagedWrite& staged) {
 void DevicePageStore::CleanStaged(StagedWrite& staged) {
     std::size_t cleaned = 0;
     {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         for (std::size_t r = 0; r < staged.runs_.size(); ++r) {
             std::vector<CopiedPage>& copied = staged.runs_[r].copied;
             if (r < staged.written_runs_) {
@@ -2603,7 +2605,7 @@ std::size_t DevicePageStore::MaintainFreeReserve() {
         return used < capacity_ ? capacity_ - used : 0;
     };
     {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         if (free_count() >= low) return 0;
     }
     std::size_t reclaimed_total = 0;
@@ -2614,7 +2616,7 @@ std::size_t DevicePageStore::MaintainFreeReserve() {
         SweepResult batch;
         std::size_t slots = 0;
         {
-            LatchGuard structure(structure_latch());
+            FramesGuard structure(structure_latch());
             const std::size_t free = free_count();
             if (free >= high) break;
             const std::size_t want = std::min(ReclaimBatch(), high - free);
@@ -2710,7 +2712,7 @@ void DevicePageStore::AfterDirtyChunk(std::size_t chunk, bool last) const {
     // frames, with no hold over 224 us). One waiter, not all - a steady
     // stream of fetches is never empty - and bounded; a spin holds
     // nothing and is no suspension (§5a).
-    Latch* const latch = structure_latch();
+    FrameTableLatch* const latch = structure_latch();
     if (latch != nullptr && latch->has_waiters()) {
         const std::uint32_t seen = latch->handed();
         const auto until = std::chrono::steady_clock::now() + kChunkHandover;
@@ -2926,7 +2928,7 @@ Status DevicePageStore::LogOwedImage(PageId page_id, std::span<const std::byte, 
         // The pin keeps the frame resident. The latch orders the bit
         // against a copy on another core, which this exclusive hold already
         // excludes, so the bit read here reflects every copy before it.
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         auto it = frames_.find(page_id);
         if (it == frames_.end() || !it->second.owes_image) return Status::OK();
         it->second.owes_image = false;
@@ -2945,7 +2947,7 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
     if (!logged.ok()) {
         // Still owed: the fetch fails, and a later one - after a restart,
         // since a refused append fail-stops the log - pays it.
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         if (auto it = frames_.find(page_id); it != frames_.end()) it->second.owes_image = true;
         return logged.status().WithContext("logging page " + std::to_string(page_id) +
                                            "'s image at its write fetch");
@@ -3013,7 +3015,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
     // be evicted and its slot reused - by another page, or by the same page
     // re-faulted into another slot, so the pin lands on a different frame
     // than the bytes - and slot reuse (BE-R1) makes that ordinary.
-    Latch* latch = structure_latch();
+    FrameTableLatch* latch = structure_latch();
     if (latch == nullptr) {
         // **Unarmed:** one thread reaches this store, so nothing can evict
         // between the two calls (G2's zero overhead). The find is the ring's
@@ -3044,7 +3046,42 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
     // clears the bit), so a frame found is a page allocated (DO's E4b). The
     // miss path asks `IsAllocated` before it faults.
     AssertOrderBeforeFrames("FetchPinned");
-    std::unique_lock<Latch> hold(*latch);
+    // The hit's acts, on a frame found resident and not in flight under
+    // `held` - the page's stripe, or the whole latch in the loop below.
+    //
+    // On a hit nothing touches the device: the dirty mark and the usage
+    // bump, on the frame just found. **No `IsAllocated`, so no nested
+    // free-map hold** (DO's E4b): a resident frame's bit is set - `FreePage`
+    // erases the frame in the hold that clears the bit (BF-R5), and no other
+    // path clears a bit under a resident frame (DO-S0's census) - for a
+    // caller that fetches no id it does not hold: a stale fetch of a claimed
+    // id given back unpublished could fault the dead page in, which
+    // `ReleaseClaim` then clears under, and a release build would serve it
+    // where it used to answer `NotFound` (InsertFrame's create refusal is
+    // the defence that class has). Asserted (DO-R6).
+    //
+    // **One lookup a hit** (DO's E4c): the latch is held continuously from
+    // the `find`, so the frame found is the one the pin lands on.
+    const auto serve_hit = [&](Frame& frame, auto& held) {
+        assert(IsAllocated(page_id) && "a resident frame whose free-map bit is clear");
+        HitLocked(frame, /*mark_dirty=*/!for_read, heat);
+        return PinFrameAndRelease(page_id, frame, mode, held, owed, pinned);
+    };
+    {
+        // **The hit, under the page's stripe alone** (the header's "In
+        // stripes by page id"): the test and the acts of the loop's hit arm
+        // below, beside the hits of other stripes' pages.
+        // Anything else - absent, or in flight - gives the stripe back and
+        // starts over under the whole latch, where a miss belongs; the page
+        // may have become resident by then, which the loop's own hit arm
+        // serves.
+        std::unique_lock<Latch> part(*page_stripe(page_id));
+        const auto found = frames_.find(page_id);
+        if (found != frames_.end() && loading_.count(page_id) == 0) {
+            return serve_hit(found->second, part);
+        }
+    }
+    std::unique_lock<FrameTableLatch> hold(*latch);
     for (;;) {
         // The `loading_` half of the test below keeps the two halves of a
         // fault from disagreeing: between `InsertFrame` and the erase below
@@ -3054,25 +3091,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
         const auto found = frames_.find(page_id);
         const bool resident = found != frames_.end();
         const bool in_flight = loading_.count(page_id) != 0;
-        if (resident && !in_flight) {
-            // On a hit nothing touches the device: the dirty mark and the
-            // usage bump, on the frame just found. **No `IsAllocated`, so
-            // no nested free-map hold** (DO's E4b): a resident frame's bit
-            // is set - `FreePage` erases the frame in the hold that clears
-            // the bit (BF-R5), and no other path clears a bit under a
-            // resident frame (DO-S0's census) - for a caller that fetches no
-            // id it does not hold: a stale fetch of a claimed id given back
-            // unpublished could fault the dead page in, which `ReleaseClaim`
-            // then clears under, and a release build would serve it where it
-            // used to answer `NotFound` (InsertFrame's create refusal is the
-            // defence that class has). Asserted (DO-R6).
-            assert(IsAllocated(page_id) && "a resident frame whose free-map bit is clear");
-            HitLocked(found->second, /*mark_dirty=*/!for_read, heat);
-            // **One lookup a hit** (DO's E4c): the latch is held
-            // continuously from the `find`, so the frame found is the one
-            // the pin lands on.
-            return PinFrameAndRelease(page_id, found->second, mode, hold, owed, pinned);
-        }
+        if (resident && !in_flight) return serve_hit(found->second, hold);
         if (in_flight) {
             // **A fetch that may be refused does not wait here either**
             // (DE-Q9): the other core's read may be a blocking one, and
@@ -3137,8 +3156,9 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
     }
 }
 
+template <typename Lock>
 std::span<std::byte, kPageSize> DevicePageStore::PinFrameAndRelease(
-    PageId page_id, Frame& frame, PinMode mode, std::unique_lock<Latch>& hold, bool* owed,
+    PageId page_id, Frame& frame, PinMode mode, Lock& hold, bool* owed,
     Frame** pinned) noexcept {
     if (pinned != nullptr) *pinned = &frame;
     // The same accounting `PinFrame` does, **including its two debug
@@ -3162,7 +3182,7 @@ StatusOr<std::pair<PageId, std::span<std::byte, kPageSize>>> DevicePageStore::Cr
     // so a sweep only queues it, and `FreePage` never reaches an id a create
     // just claimed; losing it between the create and the pin takes a
     // concurrent writeback first - narrow, and still closed here.
-    Latch* latch = structure_latch();
+    FrameTableLatch* latch = structure_latch();
     if (latch == nullptr) {
         // Unarmed: one thread, nothing can evict between the two calls.
         return PageStore::CreatePinned(which, page_id, handle_frame);
@@ -3186,7 +3206,7 @@ StatusOr<std::pair<PageId, std::span<std::byte, kPageSize>>> DevicePageStore::Cr
 
     Frame* frame = nullptr;
     {
-        LatchGuard structure(latch);
+        FramesGuard structure(latch);
         auto found = frames_.find(id);
         // **Does the resident frame for this id own the bytes we are about
         // to hand out?** The address compare decides only that, which is
@@ -3245,7 +3265,7 @@ void DevicePageStore::PinFrame(PageId page_id, PinMode mode) noexcept {
     // the frame alive while this core waits for the page latch.
     Frame* frame = nullptr;
     {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         auto found = frames_.find(page_id);
         if (found == frames_.end()) return;
         frame = &found->second;
@@ -3258,12 +3278,12 @@ void DevicePageStore::PinFrame(PageId page_id, PinMode mode) noexcept {
 }
 
 void DevicePageStore::AllowPins(std::size_t pins) noexcept {
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     pin_allowance_ += pins;
 }
 
 void DevicePageStore::RevokePins(std::size_t pins) noexcept {
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     assert(pin_allowance_ >= pins && "a pin allowance revoked twice");
     pin_allowance_ -= pins;
 }
@@ -3275,19 +3295,25 @@ void DevicePageStore::RevokePins(std::size_t pins) noexcept {
 void DevicePageStore::CountPin(Frame& frame) noexcept {
     ++frame.pins;
     ++t_pins_here;
-    ++live_pins_;
-    if (live_pins_ > pin_high_water_) pin_high_water_ = live_pins_;
+    // Atomics: the caller may hold one stripe only, beside other stripes'
+    // pins. The mark is a maximum kept by compare-and-swap, written only
+    // when it moves.
+    const std::size_t live = live_pins_.fetch_add(1, std::memory_order_relaxed) + 1;
+    for (std::size_t high = pin_high_water_.load(std::memory_order_relaxed);
+         live > high &&
+         !pin_high_water_.compare_exchange_weak(high, live, std::memory_order_relaxed);) {
+    }
 #ifndef NDEBUG
     // MG04's ceiling, asserted rather than logged: a workload that holds
     // more pins than the audit derived is either a new Shape-B site
     // missing its bound or a leak, and both should fail the test that
     // reaches them.
-    if (live_pins_ > pin_ceiling_ + pin_allowance_) {
+    if (live > pin_ceiling_ + pin_allowance_) {
         std::fprintf(stderr,
                      "DevicePageStore: %zu live pins exceeds the ceiling %zu "
                      "(kPinCeiling %zu x the concurrent pinners SetLatchArmed was told "
                      "about, plus %zu allowed; docs/spec/page.md §3)\n",
-                     live_pins_, pin_ceiling_ + pin_allowance_, kPinCeiling, pin_allowance_);
+                     live, pin_ceiling_ + pin_allowance_, kPinCeiling, pin_allowance_);
         // Raw frames, for `addr2line -e <binary>`, as the upgrade check
         // below prints them: the ceiling's value is naming the site.
         void* frames_out[48];
@@ -3391,8 +3417,12 @@ void DevicePageStore::AcquirePageLatch(PageId page_id, Frame& frame, PinMode mod
         // it, as `LogOwedImage`'s hold does unarmed. Taken only while images are
         // on, or the bit is left for a later write fetch, as before; a
         // create drops it whatever the switch says (`drop_always`).
+        //
+        // **Under the page's stripe** (the header's "In stripes by page
+        // id"): this frame's mark and debt, ordered against a writeback's
+        // copy and clean of it, which hold every stripe.
         if (mode == PinMode::kExclusive) {
-            LatchGuard structure(structure_latch());
+            LatchGuard stripe(page_stripe(page_id));
             frame.MarkDirty(++dirty_gens_);
             if (owed != nullptr && frame.owes_image &&
                 (drop_always || fetch_images_.load(std::memory_order_acquire))) {
@@ -3411,7 +3441,7 @@ void DevicePageStore::UnpinFrame(PageId page_id) noexcept {
     // exclude - and it is excluded by ordering rather than by holding both.
     Frame* frame = nullptr;
     {
-        LatchGuard structure(structure_latch());
+        LatchGuard stripe(page_stripe(page_id));  // a lookup and one frame's read
         auto found = frames_.find(page_id);
         if (found == frames_.end()) return;
         // Saturating rather than wrapping. An unpin with no pin is a defect
@@ -3427,7 +3457,7 @@ void DevicePageStore::UnpinFrame(PageId page_id) noexcept {
         return;
     }
     // Unarmed: no page latch, and the null latch below costs a null test.
-    LatchGuard structure(structure_latch());
+    LatchGuard stripe(page_stripe(page_id));
     UncountPin(*frame);
 }
 
@@ -3453,21 +3483,20 @@ void DevicePageStore::UnpinFrameAt(PageId page_id, void* handle_frame) noexcept 
     // identity that took it (release under `X` checks the owner field).
     PageLatch::Release(frame.latch, CurrentCore());
     // **The two decrements stay coupled**: the gauge must move with the pin
-    // or `kPinCeiling` stops meaning anything.
-    LatchGuard structure(structure_latch());
+    // or `kPinCeiling` stops meaning anything. Under the page's stripe: this
+    // frame's count, and the gauge is atomic.
+    LatchGuard stripe(page_stripe(page_id));
 #ifndef NDEBUG
     const auto found = frames_.find(page_id);
     assert(found != frames_.end() && &found->second == &frame && frame.pins != 0 &&
            "a handle's frame is not the pinned frame of its page");
-#else
-    (void)page_id;
 #endif
     UncountPin(frame);
 }
 
 void DevicePageStore::UnpinUnlatchedFrame(PageId page_id) noexcept {
     // `UnpinFrame` without the page latch, which a `kUnlatched` pin never took.
-    LatchGuard structure(structure_latch());
+    LatchGuard stripe(page_stripe(page_id));
     if (auto found = frames_.find(page_id); found != frames_.end()) UncountPin(found->second);
 }
 
@@ -3478,7 +3507,9 @@ void DevicePageStore::UncountPin(Frame& frame) noexcept {
         // suspend audit and `RequireNoPinsHeld` pass a thread that holds one.
         assert(t_pins_here != 0 && "a pin released on a thread that did not take it");
         if (t_pins_here != 0) --t_pins_here;
-        if (live_pins_ != 0) --live_pins_;
+        // Never below zero: every counted pin raised it first, and
+        // `frame.pins != 0` above is that pin.
+        live_pins_.fetch_sub(1, std::memory_order_relaxed);
     }
 }
 
@@ -3500,8 +3531,8 @@ bool DevicePageStore::TryAcquirePageLatchShared(PageId page_id, Frame& frame) no
 void DevicePageStore::MarkFrameDirty(PageId page_id) noexcept {
     // The same table walk and the same hold as `StampPageLsn` (AM-S2 step
     // 3e): a dirty mark lost to a rehash is a page that never reaches the
-    // device.
-    LatchGuard structure(structure_latch());
+    // device. The page's stripe: a lookup and this frame's mark.
+    LatchGuard stripe(page_stripe(page_id));
     auto it = frames_.find(page_id);
     if (it != frames_.end()) it->second.MarkDirty(++dirty_gens_);
 }
@@ -3589,7 +3620,7 @@ std::vector<PageId> DevicePageStore::TakeDirtyEvictionQueue() {
     // vector reallocating under a reader. Held across the swap only - the
     // caller's writeback is device I/O and happens on the returned copy,
     // which is exactly why this hands one back rather than a reference.
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     std::vector<PageId> out;
     out.swap(dirty_eviction_queue_);
     // Off the queue, so the sweep's next visit may queue one still dirty.
@@ -3626,7 +3657,7 @@ std::size_t DevicePageStore::EvictColdFrames(std::size_t budget) {
     // Full laps: enough for the highest usage counter to be walked down to
     // zero and then collected. Nothing bumps a counter while the sweep
     // holds the latch, so one more lap than the cap is exactly sufficient.
-    LatchGuard structure(structure_latch());
+    FramesGuard structure(structure_latch());
     return SweepLocked(budget, SlotCountLocked() * (kClockUsageCap + 1)).reclaimed;
 }
 
@@ -3698,7 +3729,7 @@ DevicePageStore::SweepResult DevicePageStore::SweepLocked(std::size_t want,
 DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
     PoolCounters out;
     {
-        LatchGuard structure(structure_latch());
+        FramesGuard structure(structure_latch());
         out.resident = frames_.size();
         out.slots = SlotCountLocked();
     }

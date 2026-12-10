@@ -49,7 +49,8 @@ std::uint64_t Of(Tally t) { return Contention::Read().of(t); }
 // Holds `latch` on this thread while `contender` runs on another, for `hold`
 // (200 ms by default) after the contender is waiting on it - ample for it to
 // reach the futex - then releases it and joins.
-void HoldWhile(Latch& latch, const std::function<void()>& contender,
+template <typename AnyLatch>
+void HoldWhile(AnyLatch& latch, const std::function<void()>& contender,
                std::chrono::milliseconds hold = 200ms) {
     latch.lock();
     std::atomic<bool> started{false};

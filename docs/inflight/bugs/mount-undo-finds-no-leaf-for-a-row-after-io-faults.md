@@ -1,4 +1,4 @@
-# After injected page-write and log-sync failures, a reboot's undo finds no leaf for a row and refuses the mount
+# After a log fail-stop, a reboot's undo does not find a rolled-back row where its record says, and refuses the mount
 
 **What is wrong.** `ckdbs-sim` seed `1000000001324` with `--faults io`
 injects failed page writes and then a failed log sync. The log fail-stops,
@@ -31,8 +31,9 @@ is not read yet.
 aarch64) host running `scripts/bs/sim-forever.sh`, with the same local
 portability patch `mc-crash-run-reads-an-aborted-append.md` describes.
 Nothing in that patch touches recovery, the WAL, the buffer pool or the
-fault devices. Not yet run on `v3.6.11`, on `v3.6.12` (`90716c791`) or on
-`dev` at `2ad2b8c19`, nor on an x86-64 Linux host.
+fault devices. Seen again on `v3.7.0` (`a0892a26e`), below. Not yet run
+on `v3.7.1` (`97bcd6975`), which sim-forever runs from 2026-12-10, nor on
+an x86-64 Linux host.
 
 It was found in sim-forever's round for one-core seeds `1000000001320..`.
 All 9 of that seed's `--faults io` cells failed with the same line: modes
@@ -70,11 +71,90 @@ The case file is
 `~/sim-forever/failures/20261204T151034Z-seed-1000000001324_mode-clean_faults-io_profile-uniform/case.sim`
 on that host. It is not committed, and the seed reproduces it.
 
+**On `v3.7.0`, two more seeds and a heap form, each reduced to a dozen
+ops.** sim-forever on `v3.7.0` (`a0892a26e`, 878 rounds, 7,024 one-core
+seeds) failed this way at two more seeds, again in their `--faults io`
+cells only:
+
+- `1000000014256`, 6 cells (`clean`, `sync-crash`, `crash` under
+  `uniform` and `zipfian`): `undo: row id 549755813892 is in no leaf from
+  page 156 rightward, where its key sorts`, with `log fail-stopped after op
+  44`. It is the btree form above.
+- `1000000012506`, 3 cells (the three modes under `colliding`): `undo: row
+  id 549755813889 is no longer at page 134 slot 3 (found nothing); a heap
+  or catalog page never moves a row, so the page is not the one the record
+  was written against`, with `log fail-stopped after op 22`. It is the same
+  refusal on a heap.
+
+Neither needs a failed page write. The only fault is `log-fail-sync`. The
+minimizer took `1000000012506` from 1,500 ops to 9 and `1000000014256` to
+13, and `--replay` of each fails the same way:
+
+`1000000012506` (heap):
+
+```
+CREATE TABLE t0 (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP
+BEGIN ISOLATION LEVEL REPEATABLE READ
+INSERT INTO t0 (v, name) VALUES (2, 'ujmi')
+INSERT INTO t0 (id, v, name) VALUES (549755813888, 4, '<long>')
+  -- fault: log-fail-sync armed
+INSERT INTO t0 (id, v, name) VALUES (549755813887, 3, '<long>')
+INSERT INTO t0 (v, name) VALUES (4, 'ovmvwwoavrhllmg')
+UPDATE t0 SET v = 2 WHERE v = 4
+ROLLBACK
+UPDATE t0 SET name = '...' WHERE id = 3
+```
+
+`1000000014256` (btree `t2`):
+
+```
+CREATE TABLE t1 (...) SPARE 1 HEAP;  CREATE TABLE p0 (...);  CREATE TABLE t2 (...)
+INSERT INTO t2 (id, v, name) VALUES (549755813888, 264, 'fkhq')
+INSERT INTO t2 (v, name) VALUES (987, 'ckkvwjwgys')
+BEGIN ISOLATION LEVEL REPEATABLE READ
+INSERT INTO t2 (v, name) VALUES (703, '<long>')
+  -- fault: log-fail-sync armed
+INSERT INTO t2 (v, name) VALUES (192, 'bolof')
+INSERT INTO t1 (id, v, name) VALUES (549755813888, 633, '...')
+INSERT INTO t2 (v, name) VALUES (973, '<long>')
+UPDATE t2 SET v = 636 WHERE id IN (549755813892, 0, 549755813892)
+ROLLBACK
+INSERT INTO p0 (v, name) VALUES (119, 'iiii')
+```
+
+The two have one shape. An explicit `REPEATABLE READ` transaction inserts
+a row whose id is issued above a named key of `549755813888`, then
+updates that row, with a log sync failure armed between. It sends
+`ROLLBACK`, one more write follows, and the log has fail-stopped by the
+reboot. Which statement's sync failed is not read. The mount's undo then
+looks for the updated row and does not find it where its record says. In
+`1000000014256` the row is `549755813892`, which the `UPDATE` names. In
+`1000000012506` the `UPDATE` moves the row with `v = 4`, inserted after
+the named key, and by the issue order that row is the refused
+`549755813889`. Whether the rollback's own compensation reached the page
+before the stop (`wal.md` §6 item 5 says it must not) is the first thing
+to read.
+
+The case files are under
+`~/sim-forever/failures/20261209T185603Z-seed-1000000012506_mode-clean_faults-io_profile-colliding/`
+and
+`~/sim-forever/failures/20261209T223418Z-seed-1000000014256_mode-clean_faults-io_profile-uniform/`
+(`case.sim`) on that host. They are not committed; the seeds reproduce
+them:
+
+```
+ckdbs-sim --seed 1000000012506 --ops 1500 --iterations 2 --mode clean \
+          --profile colliding --faults io --fault-rate 40
+ckdbs-sim --seed 1000000014256 --ops 1500 --iterations 2 --mode clean \
+          --profile uniform --faults io --fault-rate 40
+```
+
 **What it costs.** A refusal: the volume does not mount after a log
 fail-stop, so the instance cannot restart without help. No wrong answer
 is shown. It ranks below a quiet wrong answer and above a slow one,
 because the data stays out of reach until it is repaired by hand.
 
-**Fix.** Not known. The first step is to read the reduced case's log at
-the reboot: undo's loser records for row id 4, the relation they name,
-and leaf 153 and its right siblings as the failed page writes left them.
+**Fix.** Not known. The first step is to read the 9-op case's log at the
+reboot (`1000000012506`, above): the loser's undo records for the row,
+the page and slot they name, and what the `ROLLBACK` wrote to that page
+before the stop.

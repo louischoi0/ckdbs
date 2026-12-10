@@ -27,6 +27,7 @@ add_executable(kds_tests
     alloc_race_test.cpp
     free_map_race_test.cpp
     frame_table_race_test.cpp
+    striped_latch_test.cpp
     status_test.cpp
     cycle_guard_test.cpp
     leaf_cursor_test.cpp

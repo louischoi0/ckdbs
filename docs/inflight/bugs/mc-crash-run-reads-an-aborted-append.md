@@ -37,9 +37,9 @@ level target, `libandroid-execinfo`, a `const_cast` `atomic_ref` load in
 `page_latch.hpp`, `sched_setaffinity` for `pthread_setaffinity_np`, an
 `RWF_NOWAIT` define, and `errno N` for `strerrorname_np`. None of it touches
 the transaction, lock, WAL or sim code. Not yet run on `v3.6.11`, on
-`v3.6.12` (`90716c791`) or on `dev` at `2ad2b8c19`, whose `src/`,
-`include/`, `sim/` and `tests/` differ from `v3.6.10` in 259 files. Not
-yet run on an x86-64 Linux host.
+`v3.6.12` (`90716c791`); run on `v3.7.0` (`a0892a26e`), below. Not yet
+run on `v3.7.1` (`97bcd6975`), which sim-forever runs from 2026-12-10, nor
+on an x86-64 Linux host.
 
 It was found in sim-forever's round for mc seeds `1000000008680..` (the
 `--cores 4 --sessions 8 --twice` job, 40 seeds), 1 of 40 there. Across the
@@ -64,8 +64,60 @@ below:
 So the defect is not tied to 4 cores: `1000000019555` fails at 2 cores
 and 4 sessions. About 1 multi-core seed in 7,000 fails.
 
-**Smallest reproduction known.** It is deterministic: three runs gave the
-same trace `8e8e91d5104e0891`.
+**On `v3.7.0` too, and the whole count.** sim-forever ran `v3.6.10` to
+2026-12-06 09:09 UTC and `v3.7.0` (`a0892a26e`) from 2026-12-09 14:04 to
+2026-12-10 04:40 UTC, with the same portability patch:
+
+| binary | rounds | multi-core seeds | G1a seeds |
+|---|---|---|---|
+| `v3.6.10` | 1,240 | 99,200 | 22 |
+| `v3.7.0` | 878 | 70,240 | 13 |
+
+That is about 1 seed in 4,500 on `v3.6.10` and 1 in 5,400 on `v3.7.0`,
+a rate no different within a count this small. Every failing seed failed
+with G1a and nothing else, every one in a run with a crash, 7 of the 35
+at 2 cores and 4 sessions. The seeds beyond the table above (seed, shape,
+anomaly, committed / aborted / in flight, checkpoints):
+
+- `v3.6.10`: `1000000045034` 4x8, T7 read 2 of aborted T8 on key 1, 0/5/4, 0;
+  `1000000046924` 4x8, 15/18/2, 2; `1000000047752` 4x8, 21/19/2, 4;
+  `1000000051667` 4x8, 23/16/2, 3; `1000000052603` 4x8, 14/13/5, 2;
+  `1000000053549` 2x4, 6/2/3, 1; `1000000054692` 4x8, 25/19/2, 6;
+  `1000000056042` 4x8, 17/18/3, 4; `1000000068697` 4x8, 9/10/5, 2;
+  `1000000073729` 4x8, 23/14/2, 2; `1000000083892` 4x8, 33/11/3, 5;
+  `1000000087151` 2x4, 7/5/2, 2; `1000000091954` 2x4, T4 read 1 of
+  aborted T1 on key 4, 0/1/3, 0; `1000000091976` 4x8, 14/13/5, 4;
+  `1000000094522` 4x8, 19/13/3, 6; `1000000096542` 4x8, 6/9/3, 1;
+  `1000000098525` 4x8, T4 read 1 of aborted T6 on key 4, 0/6/2, 0.
+- `v3.7.0`: `1000000103601` 2x4, T2 read 1 of aborted T3 on key 5, 1/1/2, 0;
+  `1000000109226` 2x4, 10/4/2, 3; `1000000113836` 4x8, 13/16/2, 5;
+  `1000000116229` 4x8, 15/12/3, 4; `1000000124254` 2x4, 10/7/2, 3;
+  `1000000132872` 4x8, 8/8/3, 1; `1000000135338` 4x8, 17/9/3, 3;
+  `1000000143890` 4x8, 7/8/3, 4; `1000000149909` 4x8, 23/17/2, 6;
+  `1000000154395` 4x8, 18/12/3, 5; `1000000154860` 4x8, 7/6/3, 1;
+  `1000000155587` 4x8, 16/16/2, 6; `1000000162313` 4x8, 19/11/4, 4.
+
+**The smallest seeds take the checkpoint and every commit out.** Four
+seeds fail with no checkpoint run before the crash, and three of them
+with no transaction committed at all. `1000000091954` (2 cores, 4
+sessions) is 82 steps: T1 is the one aborted transaction, the other three
+are in flight with `COMMIT` sent, and T4, one of those, read T1's element
+1 on key 4. Run on the `v3.7.0` binary, `1000000091954` and
+`1000000045034` fail with the traces they had on `v3.6.10`
+(`dab765c401374601`, `b007b77047ae2b8e`). So neither a checkpoint nor a
+committed writer is needed, and the change from `v3.6.10` to `v3.7.0`
+did not touch the cause. The reader is not always committed either, so the
+checker's G1a here is every reader, committed or not, reading an element
+whose writer the harness recorded aborted.
+
+**Smallest reproduction known.** `1000000091954` (82 steps, above):
+
+```
+ckdbs-sim-mc --seed 1000000091954 --seeds 1 --cores 2 --sessions 4
+```
+
+The first seed is deterministic too: three runs gave the same trace
+`8e8e91d5104e0891`.
 
 ```
 ckdbs-sim-mc --seed 1000000008717 --seeds 1 --cores 4 --sessions 8

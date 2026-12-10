@@ -83,8 +83,8 @@ page bytes never move, a page table from page id to slot, and a free list.
 The array grows a chunk at a time, cut at `buffer_pool_frames`, and a slot
 is never returned to the allocator.
 
-1. Page table lookup, under the structure latch where the store is shared
-   (`page.md` §6).
+1. Page table lookup, under the page's stripe of the structure latch where
+   the store is shared (`page.md` §6).
 2. Hit ⇒ saturating increment of the frame's usage counter (cap 5), return
    PageRef.
 3. Miss or creation ⇒ **reserve a slot before filling it**, before the
