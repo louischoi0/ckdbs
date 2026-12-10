@@ -5,3 +5,4 @@
 01:57:35 measure stage3a requested=1796867509 started=1796867509 waited_s=0 ran_s=346 rc=0
 02:01:46 measure probe3 requested=1796867897 started=1796867897 waited_s=0 ran_s=209 rc=0
 02:12:56 measure stage3b requested=1796868116 started=1796868117 waited_s=1 ran_s=659 rc=0
+02:26:51 measure stage4 requested=1796868923 started=1796868923 waited_s=0 ran_s=688 rc=0

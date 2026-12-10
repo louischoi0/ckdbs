@@ -1283,9 +1283,9 @@ re-read sixteen**; the others are as true as the commit each names.
   **`checkpoint_backlog` is read at C01, and reads neutral** (goal run
   G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
   `bench/v3.7.0/results-goal-g1796863950772-c01-v3.7.0-3-g0d181e12e.md`):
-  `writeback` 1,891 TPS against `datasync` 1,966, one rep a side at 60 s +
-  180 s on a gated device, the A/A 4.0 %; the commits' wait for the log's
-  sync 6,982 us against 6,680. `checkpoint_backlog_pages` has no valid C01
+  `writeback` 1,891 TPS (one rep) against `datasync` 1,966 and 2,023 (and
+  1,890 in an ungated rested cell), 60 s + 180 s on a gated device; the
+  commits' wait for the log's sync 6,982 us against 6,680 and 6,522. `checkpoint_backlog_pages` has no valid C01
   cell. Owner: `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
   one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`

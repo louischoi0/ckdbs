@@ -1,0 +1,191 @@
+[
+ {
+  "name": "data_file",
+  "setting": "/home/ukjin/bench-runs/g1796863950772/data/KDS-v3.7.0-GF/kds.db",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "log_dir",
+  "setting": "/home/ukjin/bench-runs/g1796863950772/data/KDS-v3.7.0-GF",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "log_file",
+  "setting": "kds.log",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "listen_address",
+  "setting": "127.0.0.1",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "port",
+  "setting": "15743",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "buffer_pool_frames",
+  "setting": "131072",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "durability",
+  "setting": "group",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "cores",
+  "setting": "8",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "reactor_cpus",
+  "setting": "0,1,2,3,4,5,6,7",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_interval_ms",
+  "setting": "60000",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_spread_percent",
+  "setting": "90",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_backlog",
+  "setting": "writeback",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_backlog_pages",
+  "setting": "128",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_publish",
+  "setting": "needed",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "inline_cell_width",
+  "setting": "64",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "disk_queue",
+  "setting": "ring",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "pass_emptied_leaves",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "unlink_emptied_leaves",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "reclaim_skip_ids",
+  "setting": "64",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "call_yields_to_durable_commit",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "latch_spin_us",
+  "setting": "20",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "lock_wake",
+  "setting": "first",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "checkpoint_skip_log_percent",
+  "setting": "20",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "leaf_division_cut",
+  "setting": "run",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "wal_sync_gap_us",
+  "setting": "800",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "wal_pool_bodies",
+  "setting": "16",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ },
+ {
+  "name": "wal_update_delta",
+  "setting": "on",
+  "unit": "",
+  "boot_val": "",
+  "source": "configuration file"
+ }
+]
