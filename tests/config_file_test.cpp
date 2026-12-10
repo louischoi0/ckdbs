@@ -257,11 +257,11 @@ TEST(ExpeditorConfigTest, TheLockWakeIsFirstByDefaultAndEveryOnlyByName) {
     EXPECT_NE(bad.message().find("lock_wake"), std::string::npos) << bad.message();
 }
 
-TEST(ExpeditorConfigTest, TheWalPoolBoundIsTheDevicesByDefaultAndBoundedAbove) {
-    // `wal_pool_bodies` (`wal/log_device.hpp`, P3): the device's own bound
-    // unless one is written; 0 pools nothing.
+TEST(ExpeditorConfigTest, TheWalPoolBoundIs16ByDefaultAndBoundedAbove) {
+    // `wal_pool_bodies` (`wal/log_device.hpp`, P3): 16 unless one is
+    // written (the operator's word of 2026-12-10); 0 pools nothing.
     Expeditor::Config config;
-    EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodies);
+    EXPECT_EQ(config.wal_pool_bodies, 16u);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 64\n")).ok());
     EXPECT_EQ(config.wal_pool_bodies, kds::wal::kMaxPooledBodiesLimit);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_pool_bodies = 0\n")).ok());
@@ -271,11 +271,11 @@ TEST(ExpeditorConfigTest, TheWalPoolBoundIsTheDevicesByDefaultAndBoundedAbove) {
     EXPECT_NE(bad.message().find("wal_pool_bodies"), std::string::npos) << bad.message();
 }
 
-TEST(ExpeditorConfigTest, TheUpdateDeltaIsOffByDefaultAndTakesOnOrOff) {
+TEST(ExpeditorConfigTest, TheUpdateDeltaIsOnByDefaultAndTakesOnOrOff) {
     // `wal_update_delta` (`wal/record.hpp`, `kDeltaUpdateRow`): a format
-    // event for the log, so off unless written.
+    // event for the log, on by default (the operator's word of 2026-12-10).
     Expeditor::Config config;
-    EXPECT_FALSE(config.wal_update_delta);
+    EXPECT_TRUE(config.wal_update_delta);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = on\n")).ok());
     EXPECT_TRUE(config.wal_update_delta);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_update_delta = off\n")).ok());
@@ -285,11 +285,11 @@ TEST(ExpeditorConfigTest, TheUpdateDeltaIsOffByDefaultAndTakesOnOrOff) {
     EXPECT_NE(bad.message().find("wal_update_delta"), std::string::npos) << bad.message();
 }
 
-TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
-    // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): no gap unless
-    // one is written.
+TEST(ExpeditorConfigTest, TheWalSyncGapIs800ByDefaultAndBoundedAbove) {
+    // `wal_sync_gap_us` (`wal/writer.hpp`, "The sync gap"): 800 µs unless
+    // another is written (the operator's word of 2026-12-10).
     Expeditor::Config config;
-    EXPECT_EQ(config.wal_sync_gap_us, 0u);
+    EXPECT_EQ(config.wal_sync_gap_us, 800u);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 250\n")).ok());
     EXPECT_EQ(config.wal_sync_gap_us, 250u);
     ASSERT_TRUE(config.ApplyFile(WithPool("wal_sync_gap_us = 0\n")).ok());
@@ -299,11 +299,12 @@ TEST(ExpeditorConfigTest, TheWalSyncGapIsZeroByDefaultAndBoundedAbove) {
     EXPECT_NE(bad.message().find("wal_sync_gap_us"), std::string::npos) << bad.message();
 }
 
-TEST(ExpeditorConfigTest, TheLeafDivisionCutIsTheMedianByDefaultAndTheRunOnlyByName) {
+TEST(ExpeditorConfigTest, TheLeafDivisionCutIsTheRunByDefaultAndTheMedianByName) {
     // Goal run G1796789916324: `leaf_division_cut` (`btree.hpp`,
-    // `LeafDivisionCut`).
+    // `LeafDivisionCut`); `run` by default (the operator's word of
+    // 2026-12-10).
     Expeditor::Config config;
-    EXPECT_FALSE(config.leaf_division_cut_run);
+    EXPECT_TRUE(config.leaf_division_cut_run);
     ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = run\n")).ok());
     EXPECT_TRUE(config.leaf_division_cut_run);
     ASSERT_TRUE(config.ApplyFile(WithPool("leaf_division_cut = median\n")).ok());

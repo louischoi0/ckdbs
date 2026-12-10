@@ -320,8 +320,8 @@ wal_drain_interval_us = 1000
 
 # The least time, in microseconds, the WAL writer thread leaves between the
 # end of one log sync and the start of its next (docs/spec/wal.md section 6,
-# step 3). 0, the default, is no gap: a sync starts as soon as a commit asks
-# for one. With a gap, the commits that arrive inside it are made durable by
+# step 3). 800 by default; 0 is no gap: a sync starts as soon as a commit
+# asks for one. With a gap, the commits that arrive inside it are made durable by
 # one sync instead of several, which pays on a device whose cost is by the
 # flush rather than by the byte. A commit arriving later than the gap after
 # the last sync ended waits nothing for it; one arriving sooner waits the
@@ -330,12 +330,11 @@ wal_drain_interval_us = 1000
 # up to the gap. Durability is unchanged: a commit is answered only once its
 # record is synced. It applies to the syncs the writer thread makes
 # (cores >= 2, and one core beside a slow device); at most 10000.
-wal_sync_gap_us = 0
+wal_sync_gap_us = 800
 
 # Whether an UPDATE's log record carries its new row as the bytes that differ
 # from the before-image the same record holds (docs/spec/wal.md section 5.2,
-# DELTA_UPDATE_ROW). off, the default, writes the packed record as before.
-# on shortens the record by every byte the UPDATE left alone - most of a wide
+# DELTA_UPDATE_ROW). on, the default, shortens the record by every byte the UPDATE left alone - most of a wide
 # row of which a few cells change - at the cost of a copy of the record's
 # payload, an XOR over the row and a second packing when the record is
 # built. Nothing on a page, in an undo record or in
@@ -344,7 +343,7 @@ wal_sync_gap_us = 0
 # older than the kind refuses that log at recovery, restore and PITR. A
 # build with the kind reads it whatever this setting says, so it can be
 # turned off again at any restart.
-wal_update_delta = off
+wal_update_delta = on
 
 # How many retired log segments' files the body pool keeps to be later
 # segments' bodies (docs/spec/wal.md section 4.1, "The body pool"; cores >= 2
@@ -359,8 +358,8 @@ wal_update_delta = off
 # does not answer for its extents are never pooled. The first reclaim comes
 # about cores x checkpoint_interval_ms after the start, and every roll
 # before it builds. The cost is disk: the pool can hold this many segments
-# (4 is 256 MiB, 16 is 1 GiB). 0 pools nothing; at most 64.
-wal_pool_bodies = 4
+# (4 is 256 MiB, 16 is 1 GiB). 16 by default; 0 pools nothing; at most 64.
+wal_pool_bodies = 16
 
 # How long a `relaxed` commit may sit unsynced - D3's loss window
 # (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
@@ -682,7 +681,7 @@ scan_kernel = on
 pass_emptied_leaves = on
 
 # Where a B+ tree leaf with a right sibling divides when a key sorts inside
-# it (docs/spec/heap-and-tuple.md §4.1). median, the default, cuts the leaf's
+# it (docs/spec/heap-and-tuple.md §4.1). median cuts the leaf's
 # keys in half. run cuts just above the incoming key when that key ends a run
 # of keys - a key below it in the leaf, and a gap above it more than twice
 # the span from the leaf's lowest key to it - so the key stays on top of the
@@ -691,8 +690,9 @@ pass_emptied_leaves = on
 # whole instead of half. A key that ends no run takes the median under either
 # value. No page or log record differs in format, and no answer changes; the
 # setting changes how full leaves are and how large a division's log record
-# is. The rightmost leaf's rule is its own under either value.
-leaf_division_cut = median
+# is. run is the default. The rightmost leaf's rule is its own under either
+# value.
+leaf_division_cut = run
 
 # Whether the engine's retire, on core 0's tick, takes a B+ tree leaf it left
 # with no row out of its chain and out of its parent (BTREE-AB-001 F3,

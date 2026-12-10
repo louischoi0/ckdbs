@@ -790,7 +790,7 @@ re-read sixteen**; the others are as true as the commit each names.
   syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
   writes as with `fdatasync`. So it is by the count of flushes, not by the
   byte, the clock or the call; which layer counts is still not traced.
-  `wal_sync_gap_us` (`wal.md` §6 step 3, 0 by default) lowers the count.
+  `wal_sync_gap_us` (`wal.md` §6 step 3, 800 by default) lowers the count.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -3069,8 +3069,9 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   which count kind 43) or on the pinned bytes
   (`tests/wal_golden_log_test.cpp:276`). None is a wrong row, a failed
   mount or a refused redo, and the crash cell's mounts at every cut did
-  not fail. The setting is off by default, where the suite reads as
-  before. What is missing: kind 45 in those counts, and a golden pin of a
+  not fail. The setting was off by default when this was read; it is on by
+  default since the operator's word of 2026-12-10, so these cells meet it
+  wherever a test runs through the server's configuration. What is missing: kind 45 in those counts, and a golden pin of a
   delta log. Kind 45's round trip, its refusals and its redo equivalence
   are `tests/wal_update_row_test.cpp`'s.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
