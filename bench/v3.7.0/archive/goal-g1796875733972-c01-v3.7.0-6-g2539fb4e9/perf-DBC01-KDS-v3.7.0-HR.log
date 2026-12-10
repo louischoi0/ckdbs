@@ -1,0 +1,2 @@
+[ perf record: Woken up 11 times to write data ]
+[ perf record: Captured and wrote 3.859 MB /home/ukjin/bench-runs/g1796875733972/perf-DBC01-KDS-v3.7.0-HR.data (83124 samples) ]

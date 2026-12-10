@@ -1,3 +1,4 @@
 04:38:15 measure stage1 requested=1796876291 started=1796876291 waited_s=0 ran_s=1204 rc=0
 04:51:51 measure stage2 requested=1796877607 started=1796877607 waited_s=0 ran_s=704 rc=0
 04:58:31 measure stage3 requested=1796877942 started=1796878311 waited_s=369 ran_s=400 rc=0
+05:07:08 measure stage4 requested=1796878959 started=1796878959 waited_s=0 ran_s=269 rc=0

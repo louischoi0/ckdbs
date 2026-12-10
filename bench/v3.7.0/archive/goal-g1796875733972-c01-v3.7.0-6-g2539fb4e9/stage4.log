@@ -1,0 +1,12 @@
+GATE 05:02:45 mean=142us over8.2ms=0 waited=6s
+GATE PASS
+CELL DBC01-KDS-v3.7.0-HR START 05:02:45
+[00:02:45] run 20261210-000245-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[00:02:53] DBC01-KDS-v3.7.0-HR rep 1: device probe 23,686 syncs in 2 s, 460 us a write, 79 us a flush
+[00:02:54] DBC01-KDS-v3.7.0-HR rep 1: run 60 s ramp-up + 180 s
+PERF pids=3129763 05:05:15
+PERF rc=0 05:05:42
+[00:07:06] DBC01-KDS-v3.7.0-HR rep 1: NOPM 71,736, aborts {'deadlock': 41, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[00:07:08] DBC01-KDS-v3.7.0-HR: assembled /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261210-000245-smoke/DBC01-KDS-v3.7.0-HR/case.json
+CELL DBC01-KDS-v3.7.0-HR rc=0 END 05:07:08
+CELLS DONE 05:07:08
