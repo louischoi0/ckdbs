@@ -1,0 +1,23 @@
+STAGE1 START 00:57:51
+[19:57:51] run 20261209-195751-smoke: 4 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[19:57:51] DBC01-KDS-v3.7.0-GA rep 1: idle 20 s before the measurement
+[19:58:19] DBC01-KDS-v3.7.0-GA rep 1: device probe 27,132 syncs in 2 s, 204 us a write, 68 us a flush
+[19:58:20] DBC01-KDS-v3.7.0-GA rep 1: run 60 s ramp-up + 180 s
+[20:02:33] DBC01-KDS-v3.7.0-GA rep 1: NOPM 51,206, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:02:33] DBC01-KDS-v3.7.0-GB rep 1: idle 20 s before the measurement
+[20:03:07] DBC01-KDS-v3.7.0-GB rep 1: device probe 2,563 syncs in 2 s, 221180 us a write, 899 us a flush
+[20:03:09] DBC01-KDS-v3.7.0-GB rep 1: run 60 s ramp-up + 180 s
+[20:07:14] DBC01-KDS-v3.7.0-GB rep 1: NOPM 31,325, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:07:14] DBC01-KDS-v3.7.0-GC rep 1: idle 20 s before the measurement
+[20:07:45] DBC01-KDS-v3.7.0-GC rep 1: device probe 14,551 syncs in 2 s, 23312 us a write, 129 us a flush
+[20:07:46] DBC01-KDS-v3.7.0-GC rep 1: run 60 s ramp-up + 180 s
+[20:11:48] DBC01-KDS-v3.7.0-GC rep 1: NOPM 33,614, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:11:55] DBC01-KDS-v3.7.0-GD rep 1: idle 20 s before the measurement
+[20:12:28] DBC01-KDS-v3.7.0-GD rep 1: device probe 1,786 syncs in 2 s, 381927 us a write, 1107 us a flush
+[20:12:30] DBC01-KDS-v3.7.0-GD rep 1: run 60 s ramp-up + 180 s
+[20:16:33] DBC01-KDS-v3.7.0-GD rep 1: NOPM 30,830, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:16:42] DBC01-KDS-v3.7.0-GA: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-195751-smoke/DBC01-KDS-v3.7.0-GA/case.json
+[20:16:42] DBC01-KDS-v3.7.0-GB: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-195751-smoke/DBC01-KDS-v3.7.0-GB/case.json
+[20:16:42] DBC01-KDS-v3.7.0-GC: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-195751-smoke/DBC01-KDS-v3.7.0-GC/case.json
+[20:16:42] DBC01-KDS-v3.7.0-GD: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-195751-smoke/DBC01-KDS-v3.7.0-GD/case.json
+STAGE1 rc=0 END 01:16:42

@@ -791,6 +791,15 @@ re-read sixteen**; the others are as true as the commit each names.
   writes as with `fdatasync`. So it is by the count of flushes, not by the
   byte, the clock or the call; which layer counts is still not traced.
   `wal_sync_gap_us` (`wal.md` §6 step 3, 0 by default) lowers the count.
+  **A lone FUA writer did not take the class where a lone flusher did**
+  (goal run G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
+  `bench/v3.7.0/results-goal-g1796863950772-c01-v3.7.0-3-g0d181e12e.md`,
+  "The probe"): 16 KiB `O_DIRECT | O_DSYNC` writes into written extents,
+  800 us apart, read 0 of 3,150 at 8.2 ms and over between two `fdatasync`
+  runs of 39 of 2,495 and 39 of 2,504 (one in 64), which points the count
+  at the flush command and is against the sentence above on `O_DSYNC`
+  writes. Not uniform: a lone FUA run 60 s after a C01 cell read 169 of
+  10,673. A probe only; no engine path writes the log that way.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -1270,8 +1279,14 @@ re-read sixteen**; the others are as true as the commit each names.
   default with no reading that shows it a gain, and its cost at a 600 s
   window and three reps is unread.
   `checkpoint_spread_percent` and `checkpoint_publish` at C02 remain unread
-  by any arm of their own, and so does an overhead A/B at 600 s. Owner:
-  `docs/spec/wal.md` §8.
+  by any arm of their own, and so does an overhead A/B at 600 s.
+  **`checkpoint_backlog` is read at C01, and reads neutral** (goal run
+  G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
+  `bench/v3.7.0/results-goal-g1796863950772-c01-v3.7.0-3-g0d181e12e.md`):
+  `writeback` 1,891 TPS against `datasync` 1,966, one rep a side at 60 s +
+  180 s on a gated device, the A/A 4.0 %; the commits' wait for the log's
+  sync 6,982 us against 6,680. `checkpoint_backlog_pages` has no valid C01
+  cell. Owner: `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
   one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`
   (WAL-AF-002 S1 and S2). Under `checkpoint_publish = needed` a cadence

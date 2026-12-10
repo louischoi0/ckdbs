@@ -1,0 +1,28 @@
+GATE 01:58:23 mean=182us over8.2ms=0 waited=6s
+GATE 01:58:49 mean=368us over8.2ms=33 waited=32s
+GATE 01:59:15 mean=317us over8.2ms=40 waited=58s
+GATE 01:59:41 mean=141us over8.2ms=0 waited=84s
+GATE PASS
+PROBE3 START 01:59:41
+  build of 64 MiB took 412 ms
+  build of 64 MiB took 354 ms
+  build of 64 MiB took 354 ms
+  build of 64 MiB took 358 ms
+batch=128 period=0 log=f data=z rate=30MiB/s wbytes=16384 gap=800us: syncs=8976 in 12.0s (748/s) mean=480us p50=144 p90=169 p99=10715 p99.9=13132 max=351185us over8.2ms=147 | data pages=0 (0.0 MiB/s) data syncs=4
+  build of 64 MiB took 19 ms
+  build of 64 MiB took 15 ms
+  build of 64 MiB took 17 ms
+  build of 64 MiB took 59 ms
+batch=128 period=0 log=d data=z rate=30MiB/s wbytes=16384 gap=800us: syncs=12472 in 12.0s (1039/s) mean=107us p50=94 p90=118 p99=214 p99.9=319 max=55218us over8.2ms=4 | data pages=0 (0.0 MiB/s) data syncs=4
+  read of 64 MiB took 71 ms
+  read of 64 MiB took 72 ms
+  read of 64 MiB took 67 ms
+  read of 64 MiB took 248 ms
+batch=128 period=0 log=f data=r rate=30MiB/s wbytes=16384 gap=800us: syncs=10816 in 12.0s (901/s) mean=252us p50=144 p90=168 p99=489 p99.9=50208 max=128710us over8.2ms=18 | data pages=0 (0.0 MiB/s) data syncs=4
+  read of 64 MiB took 70 ms
+  read of 64 MiB took 72 ms
+  read of 64 MiB took 67 ms
+  read of 64 MiB took 73 ms
+batch=128 period=0 log=d data=r rate=30MiB/s wbytes=16384 gap=800us: syncs=12432 in 12.0s (1036/s) mean=109us p50=94 p90=121 p99=371 p99.9=1780 max=9954us over8.2ms=1 | data pages=0 (0.0 MiB/s) data syncs=4
+batch=128 period=0 log=f data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=10948 in 12.0s (912/s) mean=241us p50=144 p90=162 p99=296 p99.9=41316 max=127437us over8.2ms=16 | data pages=0 (0.0 MiB/s) data syncs=0
+PROBE3 END 02:01:46

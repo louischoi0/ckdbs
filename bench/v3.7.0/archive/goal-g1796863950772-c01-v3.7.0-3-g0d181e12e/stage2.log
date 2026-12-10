@@ -1,0 +1,53 @@
+DEGRADED PROBE START 01:30:43
+batch=8192 period=0 log=f data=s rate=400MiB/s wbytes=16384 gap=800us: syncs=1252 in 20.1s (62/s) mean=15162us p50=171 p90=24578 p99=364012 p99.9=767381 max=817933us over8.2ms=155 | data pages=475136 (185.0 MiB/s) data syncs=58
+batch=128 period=0 log=f data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=2495 in 3.0s (830/s) mean=348us p50=143 p90=152 p99=12718 p99.9=13582 max=25605us over8.2ms=39 | data pages=0 (0.0 MiB/s) data syncs=0
+batch=128 period=0 log=f data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=4491 in 6.0s (748/s) mean=480us p50=143 p90=278 p99=2617 p99.9=32442 max=564198us over8.2ms=11 | data pages=23168 (30.2 MiB/s) data syncs=181
+batch=128 period=0 log=d data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=6157 in 6.0s (1026/s) mean=119us p50=94 p90=122 p99=329 p99.9=3333 max=15179us over8.2ms=1 | data pages=23040 (30.0 MiB/s) data syncs=180
+batch=128 period=0 log=f data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=5980 in 6.0s (997/s) mean=144us p50=144 p90=164 p99=271 p99.9=473 max=2591us over8.2ms=0 | data pages=23168 (30.2 MiB/s) data syncs=181
+batch=128 period=0 log=d data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=6259 in 6.0s (1043/s) mean=103us p50=95 p90=121 p99=220 p99.9=266 max=404us over8.2ms=0 | data pages=23168 (30.2 MiB/s) data syncs=181
+batch=128 period=0 log=f data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=5412 in 6.0s (902/s) mean=251us p50=144 p90=169 p99=343 p99.9=28490 max=129981us over8.2ms=9 | data pages=23168 (30.2 MiB/s) data syncs=181
+batch=128 period=0 log=d data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=6241 in 6.0s (1040/s) mean=103us p50=96 p90=121 p99=216 p99.9=251 max=488us over8.2ms=0 | data pages=23168 (30.2 MiB/s) data syncs=181
+batch=128 period=0 log=f data=s rate=30MiB/s wbytes=16384 gap=800us: syncs=5350 in 6.0s (892/s) mean=263us p50=144 p90=169 p99=333 p99.9=41518 max=163027us over8.2ms=9 | data pages=23040 (30.0 MiB/s) data syncs=180
+batch=128 period=0 log=d data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=3150 in 3.0s (1050/s) mean=99us p50=94 p90=119 p99=139 p99.9=269 max=404us over8.2ms=0 | data pages=0 (0.0 MiB/s) data syncs=0
+batch=128 period=0 log=f data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=2504 in 3.0s (835/s) mean=340us p50=145 p90=165 p99=12354 p99.9=12973 max=27996us over8.2ms=39 | data pages=0 (0.0 MiB/s) data syncs=0
+DEGRADED PROBE END 01:32:28
+GATE 01:32:34 mean=235us over8.2ms=9 waited=6s
+GATE 01:33:00 mean=395us over8.2ms=38 waited=32s
+GATE 01:33:26 mean=142us over8.2ms=0 waited=58s
+GATE PASS
+CELL GA START 01:33:26
+[20:33:26] run 20261209-203326-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:33:34] DBC01-KDS-v3.7.0-GA rep 1: device probe 27,011 syncs in 2 s, 79 us a write, 68 us a flush
+[20:33:35] DBC01-KDS-v3.7.0-GA rep 1: run 60 s ramp-up + 180 s
+[20:37:41] DBC01-KDS-v3.7.0-GA rep 1: NOPM 53,175, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:37:41] DBC01-KDS-v3.7.0-GA: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-203326-smoke/DBC01-KDS-v3.7.0-GA/case.json
+CELL GA rc=0 END 01:37:42
+GATE 01:37:48 mean=827us over8.2ms=112 waited=6s
+GATE 01:38:14 mean=397us over8.2ms=48 waited=32s
+GATE 01:38:40 mean=195us over8.2ms=0 waited=58s
+GATE 01:39:06 mean=410us over8.2ms=47 waited=84s
+GATE 01:39:32 mean=317us over8.2ms=41 waited=110s
+GATE 01:39:58 mean=142us over8.2ms=0 waited=136s
+GATE PASS
+CELL GF START 01:39:58
+[20:39:58] run 20261209-203958-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:40:06] DBC01-KDS-v3.7.0-GF rep 1: device probe 20,450 syncs in 2 s, 129 us a write, 90 us a flush
+[20:40:07] DBC01-KDS-v3.7.0-GF rep 1: run 60 s ramp-up + 180 s
+[20:44:14] DBC01-KDS-v3.7.0-GF rep 1: NOPM 57,242, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:44:16] DBC01-KDS-v3.7.0-GF: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-203958-smoke/DBC01-KDS-v3.7.0-GF/case.json
+CELL GF rc=0 END 01:44:16
+GATE 01:44:22 mean=306us over8.2ms=0 waited=6s
+GATE 01:44:48 mean=461us over8.2ms=26 waited=32s
+GATE 01:45:15 mean=418us over8.2ms=47 waited=59s
+GATE 01:45:41 mean=315us over8.2ms=40 waited=85s
+GATE 01:46:07 mean=338us over8.2ms=39 waited=111s
+GATE 01:46:33 mean=143us over8.2ms=0 waited=137s
+GATE PASS
+CELL GB START 01:46:33
+[20:46:33] run 20261209-204633-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:46:41] DBC01-KDS-v3.7.0-GB rep 1: device probe 19,682 syncs in 2 s, 183 us a write, 93 us a flush
+[20:46:42] DBC01-KDS-v3.7.0-GB rep 1: run 60 s ramp-up + 180 s
+[20:50:51] DBC01-KDS-v3.7.0-GB rep 1: NOPM 51,193, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:50:51] DBC01-KDS-v3.7.0-GB: assembled /home/ukjin/bench-runs/g1796863950772/dpa-runs/20261209-204633-smoke/DBC01-KDS-v3.7.0-GB/case.json
+CELL GB rc=0 END 01:50:51
+STAGE2 DONE 01:50:51

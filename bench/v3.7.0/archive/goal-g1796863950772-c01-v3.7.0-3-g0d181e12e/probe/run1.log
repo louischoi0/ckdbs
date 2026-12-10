@@ -1,0 +1,11 @@
+PROBE START 01:16:43
+log=f data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=9253 in 12.0s (771/s) mean=437us p50=145 p90=971 p99=3625 p99.9=16670 max=31581us over8.2ms=80 | data pages=0 (0.0 MiB/s) data syncs=0
+log=d data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=10673 in 12.0s (889/s) mean=269us p50=94 p90=120 p99=10381 p99.9=12039 max=13099us over8.2ms=169 | data pages=0 (0.0 MiB/s) data syncs=0
+log=f data=s rate=30MiB/s wbytes=16384 gap=800us: syncs=8584 in 12.0s (715/s) mean=543us p50=145 p90=171 p99=11008 p99.9=12835 max=22964us over8.2ms=315 | data pages=46208 (30.1 MiB/s) data syncs=361
+log=d data=s rate=30MiB/s wbytes=16384 gap=800us: syncs=9119 in 12.0s (760/s) mean=461us p50=95 p90=126 p99=10254 p99.9=12100 max=23030us over8.2ms=322 | data pages=46208 (30.1 MiB/s) data syncs=361
+log=f data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=8566 in 12.0s (714/s) mean=545us p50=145 p90=173 p99=11000 p99.9=12667 max=23394us over8.2ms=315 | data pages=46208 (30.1 MiB/s) data syncs=361
+log=d data=w rate=30MiB/s wbytes=16384 gap=800us: syncs=12528 in 12.0s (1044/s) mean=103us p50=94 p90=120 p99=215 p99.9=282 max=4043us over8.2ms=0 | data pages=46208 (30.1 MiB/s) data syncs=361
+log=f data=b rate=30MiB/s wbytes=16384 gap=800us: syncs=11816 in 12.0s (985/s) mean=159us p50=144 p90=165 p99=359 p99.9=4691 max=8872us over8.2ms=1 | data pages=46208 (30.1 MiB/s) data syncs=0
+log=d data=b rate=30MiB/s wbytes=16384 gap=800us: syncs=12578 in 12.0s (1048/s) mean=100us p50=94 p90=118 p99=207 p99.9=273 max=4481us over8.2ms=0 | data pages=46080 (30.0 MiB/s) data syncs=0
+log=f data=n rate=30MiB/s wbytes=16384 gap=800us: syncs=11979 in 12.0s (998/s) mean=145us p50=144 p90=168 p99=314 p99.9=416 max=523us over8.2ms=0 | data pages=0 (0.0 MiB/s) data syncs=0
+PROBE END 01:23:09
