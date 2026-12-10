@@ -1,0 +1,26 @@
+GATE 04:40:13 mean=145us over8.2ms=0 waited=6s
+GATE PASS
+CELL DBC01-KDS-v3.7.0-HD START 04:40:13
+[23:40:13] run 20261209-234013-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[23:40:21] DBC01-KDS-v3.7.0-HD rep 1: device probe 25,869 syncs in 2 s, 415 us a write, 71 us a flush
+[23:40:22] DBC01-KDS-v3.7.0-HD rep 1: run 60 s ramp-up + 180 s
+[23:44:27] DBC01-KDS-v3.7.0-HD rep 1: NOPM 50,511, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[23:44:27] DBC01-KDS-v3.7.0-HD: assembled /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261209-234013-smoke/DBC01-KDS-v3.7.0-HD/case.json
+CELL DBC01-KDS-v3.7.0-HD rc=0 END 04:44:27
+GATE 04:44:33 mean=355us over8.2ms=49 waited=6s
+GATE 04:44:59 mean=410us over8.2ms=47 waited=32s
+GATE 04:45:25 mean=357us over8.2ms=49 waited=58s
+GATE 04:45:51 mean=434us over8.2ms=47 waited=84s
+GATE 04:46:17 mean=410us over8.2ms=46 waited=110s
+GATE 04:46:43 mean=316us over8.2ms=40 waited=136s
+GATE 04:47:09 mean=316us over8.2ms=40 waited=162s
+GATE 04:47:35 mean=145us over8.2ms=0 waited=188s
+GATE PASS
+CELL DBC01-KDS-v3.7.0-HA START 04:47:35
+[23:47:35] run 20261209-234735-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[23:47:44] DBC01-KDS-v3.7.0-HA rep 1: device probe 27,326 syncs in 2 s, 65 us a write, 68 us a flush
+[23:47:45] DBC01-KDS-v3.7.0-HA rep 1: run 60 s ramp-up + 180 s
+[23:51:51] DBC01-KDS-v3.7.0-HA rep 1: NOPM 59,770, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[23:51:51] DBC01-KDS-v3.7.0-HA: assembled /home/ukjin/bench-runs/g1796875733972/dpa-runs/20261209-234735-smoke/DBC01-KDS-v3.7.0-HA/case.json
+CELL DBC01-KDS-v3.7.0-HA rc=0 END 04:51:51
+CELLS DONE 04:51:51
