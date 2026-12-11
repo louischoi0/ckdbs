@@ -209,6 +209,21 @@ std::uint64_t PacedShare(std::uint64_t span, std::size_t done, std::size_t total
     return static_cast<std::uint64_t>(static_cast<unsigned __int128>(span) * done / total);
 }
 
+// **The steps' part of a paced run's spread** (goal run G1796950862829, the
+// question WAL-AF-004 asks): the whole spread less the publish's tail, a
+// `kPublishTailDivisor`th of it. WAL-AF-001-S3 gave the steps half when the
+// publish wrote every dirty page; since S4 the publish writes what its anchor
+// needs, which that run's cells read at `publish_pages` under a tenth of a
+// run's pages, so half the spread was held for a part that had little to
+// write and the snapshot's pages reached the device at twice the rate the
+// spread asked for. The tail is a share and not a time because what the
+// publish writes grows with the run's length: the pages logged below the
+// begin record and dirtied since, and the pages created since.
+constexpr std::uint64_t kPublishTailDivisor = 10;
+constexpr std::uint64_t StepsSpan(std::uint64_t spread_ns) {
+    return spread_ns - spread_ns / kPublishTailDivisor;
+}
+
 // `CheckpointTarget::CollectDirty`'s default: the whole table at once.
 class WholeCollection final : public DirtyCollection {
 public:
@@ -658,8 +673,8 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     }
     if (generation != task_generation_) co_return Status::OK();
     // **The page writes against the clock** (WAL-AF-001-S3). With a spread
-    // set, the steps are held to a line from here to half the spread and the
-    // publish's batches to the rest: after each, a park until the clock
+    // set, the steps are held to a line from here to `StepsSpan` of it - nine
+    // tenths - and the publish's batches to the rest: after each, a park until the clock
     // reads the share of the span its progress stands for. The line is of
     // progress, never a gap between two writes, so a step or a log park that
     // ran long is caught up by the parks after it being shorter or none. A
@@ -742,7 +757,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         parks = 0;
         if (config_.spread_ns != 0 && next_page_ < pending_pages_.size()) {
             const sched::MonoTimeNs due =
-                paced_from + PacedShare(config_.spread_ns / 2, next_page_ - paced_first,
+                paced_from + PacedShare(StepsSpan(config_.spread_ns), next_page_ - paced_first,
                                         pending_pages_.size() - paced_first);
             if (Status s = co_await ParkPaced(due, generation); !s.ok()) {
                 co_return FinishTask(core_id, generation, s);
@@ -838,6 +853,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             }
         }
         task_report_.publish_left += collected.size() - dirty.size();
+        task_report_.publish_pages += dirty.size();
     }
     std::vector<PageId> batch;
     batch.reserve(config_.pages_per_step);
@@ -1321,6 +1337,7 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " pace_parks=" + std::to_string(r.pace_parks) +
                        " pace_park_us=" + std::to_string(r.pace_park_ns / 1000) +
                        " publish_left=" + std::to_string(r.publish_left) +
+                       " publish_pages=" + std::to_string(r.publish_pages) +
                        " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
                        " log_sync_beside_data_us=" +
                        std::to_string(r.log.sync_beside_data_ns / 1000) +

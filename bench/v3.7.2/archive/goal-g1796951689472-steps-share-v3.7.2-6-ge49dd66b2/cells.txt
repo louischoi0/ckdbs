@@ -1,0 +1,8 @@
+DBC01-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-203747-smoke
+DBC01-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-204335-smoke
+DBC02-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-204926-smoke
+DBC02-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-205513-smoke
+DBC01-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-210059-smoke
+DBC01-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-210645-smoke
+DBC02-KDS-v3.7.0-JA A /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-211233-smoke
+DBC02-KDS-v3.7.0-JA B /home/ukjin/bench-runs/g1796951689472/dpa-runs/20261210-211821-smoke

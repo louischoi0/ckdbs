@@ -218,7 +218,7 @@ public:
         // share of `checkpoint_interval_ms` a cadence run spreads its page
         // writes over, 0 to `kMaxCheckpointSpreadPercent`; 0 writes them as
         // fast as the log admits, as before the setting. The run's steps
-        // take the first half of the spread and its publish the rest
+        // take the first nine tenths of the spread and its publish the rest
         // (`wal::CheckpointerConfig::spread_ns`). What it costs: an anchor
         // published that much later, so that much more log kept and replayed.
         std::uint32_t checkpoint_spread_percent = 50;
