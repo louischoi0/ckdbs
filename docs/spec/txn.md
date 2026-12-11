@@ -257,6 +257,32 @@ because what it will do is not known there.
 - **An autocommit `SELECT` is not covered**: it answers rows from a view
   that may hold an unsynced `group` or `relaxed` commit and waits for no
   sync (`docs/inflight/known-gaps.md`, Transactions).
+- **An answer off a held key waits the same way** (E2; KG-458, adopted
+  under the auto gate, not the operator's mark). A statement refused
+  `AlreadyExists` - a tuple key, a primary key, a unique index's key - and
+  a statement whose `ON CONFLICT DO NOTHING` skipped a row tell the client
+  that another commit holds the key. At a session rung of `group` or
+  `strict` that reply is held, on the commit's own durability wait, until
+  the log is durable up to the instance's published commit ceiling as read
+  when the statement's body ended
+  (`CommandDispatcher::AwaitObservedCommitDurable`). The ceiling is at or
+  above the holder's commit: a holder is found decided only after its
+  commit is published. It is not the holder's own LSN, which the refusing
+  sites do not carry, so the wait can cover one later commit of another
+  session. The wait is taken after the statement's body: an autocommit
+  statement has rolled back and released everything, an explicit
+  transaction is left failed as any refused write leaves it, and a `CALL`
+  is rolled back first. An autocommit statement that placed a row and
+  skipped another waits on its own commit record, appended after the
+  holder's. Where the ceiling is durable already - every commit `strict`,
+  or none since the last sync - nothing is waited for and nothing is
+  asked of the log; at `relaxed` nothing is waited for. A log that stops
+  during the wait answers its own refusal in place of the duplicate.
+  **Not covered**: a KWP load chunk's `AlreadyExists`, which enters past
+  the statement's stage (`CommandDispatcher::ExecuteInsert`) and is
+  answered at once; and any other refusal or count that rests on a
+  published commit (`FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's
+  refusal, `0` rows from an `UPDATE` or `DELETE`).
 - **The tests**: `tests/no_write_commit_test.cpp` (no commit record, sync
   or registered commit; a write and a `FOR UPDATE` keep theirs; the wait
   per rung and per kind; a crash after a no-write `COMMIT` of the log as
@@ -646,16 +672,26 @@ another row is `Corruption`, never a version. The index backfill's
 `UndoLog::Walk` makes the same comparison in its visitor (`index.md`
 §10.1); a named key's undecided-insert test follows links without it, over
 records of writers still in flight, which no purge recycles. A view
-registered with the horizon cannot meet such a record. The view found that
+registered with the horizon cannot meet such a record of a writer that
+committed; one of a writer that rolled back it cannot meet because its
+walk runs under the hold on the row's leaf (`AcceptTupleAt`, the write
+walk), which that rollback needs - the registration holds the floor below
+a commit the view cannot see, not below a rollback. The view found that
 can is the foreign key reverse check's (`foreign-keys.md` §4), which
 registers nothing and reads a moved row's head after its leaf visit - the
 other views minted by `MintCheckView` were not traced into a walk made
 after a leaf's release: the row's writer can end
-and a growth recycle the head's page in between, and the comparison refuses
-that read where it used to answer another row's image as the row's earlier
-version. A record names no relation, so a record of another relation's row
-with the same Keystone id is not told apart, and the refusal names
-corruption on a sound volume; both are in `known-gaps.md` (Foreign keys).
+and a growth recycle the head's page in between. A record names no
+relation, so the comparison does not tell a record of another relation's
+row with the same Keystone id apart, and its refusal names corruption on a
+sound volume. **That walk is therefore read as a seqlock reads**
+(KG-051, `foreign-keys.md` §4): the undo recycle epoch
+(`UndoLog::RecycleEpoch`, raised before a reused page's bytes change) is
+loaded before the row's writer is judged undecided and after the walk, and
+the view is asked about the writer again; a moved epoch or a writer now
+seen discards whatever the walk answered, the comparison's `Corruption`
+included, and the check runs again. What that leaves is in
+`known-gaps.md` (Foreign keys).
 `kMaxUndoChainLength` survives
 only as how far a named key's undecided-insert test asks down a chain of
 in-flight versions before answering "not an insert".
@@ -836,8 +872,10 @@ adopted from another transaction; every view is minted.
 instance's oldest live snapshot**, not this core's. A version superseded by
 a transaction below the floor, or committed at or below every live and
 future snapshot, is invisible to every view, so a purge may retire it. Views
-exempt by proof: latest-state check views (`MintCheckView`: they never read
-a superseded version, and they touch no slot) and views that never outlive
+exempt by proof: latest-state check views (`MintCheckView`: they touch no
+slot and read no superseded version, but for the foreign key reverse
+check's moved row, whose walk is bracketed by the undo recycle epoch and a
+second ask about the row's writer, §3.7) and views that never outlive
 one synchronous span on the core's single thread — an exemption to re-check
 whenever the executor gains a suspension point. **The horizon is
 instance-wide since AN-S2**: a reader on core 3 holding a snapshot from
@@ -873,7 +911,12 @@ it answers the floor as it stands, without the window latch (TXN-AA-003;
 entries), an attach's (which raises the floor from 0 at mount) and the
 idle burn's (which is what ends a burn, `TransactionManager::MaybeBurnIdleBlock`)
 always run. A skipped pass leaves the floor up to G - 1 ids lower, so the
-pages whose newest writer lies in that range wait for a later pass. While a
+pages whose newest writer lies in that range wait for a later pass. **A run
+that ends before its G-th transaction id therefore recycles no undo page**:
+every ask of it skips, and the mount after it leaks the run's whole undo
+(the last sentence of this section) - 17 pages for 3,000 inserted rows in
+31 transactions against 2 at G = 0
+(`DropTableReclaimTest.FiveCreateFillDropRounds*`). While a
 live snapshot pins the floor G or more ids below the candidate, no ask
 skips, so every ask takes the window latch as it does at 0.
 `sys.meta`'s `contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`

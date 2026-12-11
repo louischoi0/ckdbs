@@ -21,6 +21,21 @@
 //
 // Every record kind that names a page is noted, `PAGE_INIT` included since
 // WAL-AF-002-S2. Release builds note nothing and answer false.
+//
+// **The appender's thread, checked** (`known-gaps.md` KG-534's third
+// premise): the check above is asked where a coroutine suspends, so it
+// covers a record only if the thread that appended it is one that runs
+// tasks - a core's reactor - or the thread that mounts and shuts down, where
+// no cadence checkpoint runs. The engine's other threads - the WAL writer,
+// the segment preparer, the data syncer's two, the disk queue's, the
+// archiver, a backup's worker - suspend nothing and exclude no core's
+// checkpoint task, so a record naming a page appended by one of them would
+// sit unstamped where nothing looks. Each declares itself at its entry
+// (`DeclareOffReactorThread`); an append naming a page on a declared thread
+// is counted for the process (`OffReactorPageAppends`) and makes every
+// reactor's suspend audit report it from then on. A thread nobody declared
+// is not told from a reactor: a new `std::thread` in the engine declares
+// itself or is a reactor. Debug builds only, as above.
 
 namespace kds::wal {
 
@@ -29,5 +44,13 @@ void NoteStamp(PageId page, Lsn lsn) noexcept;
 bool AppendAwaitsStampOnThisThread() noexcept;
 // Drops this thread's notes: a test's, after it provoked one.
 void ResetStampAuditForTest() noexcept;
+
+// This thread is one of the engine's that is no reactor: called once, first
+// thing, by the thread's own entry function.
+void DeclareOffReactorThread() noexcept;
+// How many records naming a page a declared thread appended, process-wide.
+std::uint64_t OffReactorPageAppends() noexcept;
+// Zeroes the count: a test's, after it provoked one.
+void ResetAppendThreadAuditForTest() noexcept;
 
 }  // namespace kds::wal

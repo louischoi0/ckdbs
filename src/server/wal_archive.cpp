@@ -20,6 +20,7 @@
 extern char** environ;
 
 #include "kds/server/backup_manifest.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 namespace kds::server {
 namespace {
@@ -131,6 +132,7 @@ void WalArchiver::Kick() {
 }
 
 void WalArchiver::Run() {
+    wal::DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     auto backoff = std::chrono::seconds(1);
     for (;;) {
         bool failing = false;

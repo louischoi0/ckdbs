@@ -534,6 +534,36 @@ writer, which `Classify` answers `kNoVersion` and the check must answer
 special case — a fresh view carries `own_trx_id`, so it is visible to
 its own check by the ordinary rule (§5).
 
+**The moved row's step back is read as a seqlock reads** (KG-051). The
+check's view holds back no floor, and the walk runs after the visit that
+read the row's `undo_ptr`: the row's writer can end in between, the floor
+pass it, and a growth reuse the page its head record lies on. So the check
+trusts a walk only when two things held across it:
+
+1. **No undo page was reused**: the undo recycle epoch
+   (`UndoLog::RecycleEpoch`, `include/kds/txn/undo_log.hpp`), a process-wide
+   counter raised before a reused page's bytes change, is loaded before the
+   visit - before any row's writer is judged undecided - and after the
+   row's walk, and the two loads are equal. Every record the walk followed
+   is then the one its link named; without this a record of another
+   relation's row with the same Keystone id passes the walk's identity
+   check (`txn.md` §3.7).
+2. **The row's writer is still one the view cannot see**, asked again
+   after the walk. A view's answer for a writer moves one way only
+   (`txn.md` §4.1), so it could not see the writer at any step. Without
+   this a writer that wrote the row twice and rolled back, once the floor
+   is past its id, has its own first version answered visible.
+
+Either failing, nothing the walk read or concluded is used - a `Corruption`
+from its identity check included - and the check collects and walks again;
+by then a writer that ended is read as decided, off the page. After 4
+rounds it answers `TxnConflict`, a refusal. The cost is one atomic load a
+round on every reverse check that walks, one more and one window lookup
+for each moved row walked, and one atomic increment for each undo page
+reuse on any core. A round's span is the child's visit and its walks, and
+the epoch is the process's, so a reuse of any page loses the round
+(`known-gaps.md` KG-051 carries what that leaves).
+
 Implementation rule: this mode lives beside the snapshot visibility
 routine in the same translation unit. A second, FK-private visibility
 implementation is the failure mode to refuse in review.

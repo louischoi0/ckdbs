@@ -69,6 +69,22 @@ inline std::vector<std::pair<PageId, std::uint64_t>> AllocatedPages(
     return out;
 }
 
+// The allocated pages of class `kUndo`: every run's undo chain and recycle
+// list, and what earlier runs left (UP4, `txn.md` section 4.1).
+inline std::size_t UndoPages(storage::DevicePageStore& store) {
+    std::size_t n = 0;
+    for (const auto& [id, owner] : AllocatedPages(store)) {
+        if (store.IsHeaderless(id)) continue;
+        auto page = store.GetForRead(id);
+        EXPECT_TRUE(page.ok()) << id << ": " << page.status().message();
+        if (page.ok() && storage::RawPageType(page.value().bytes()) ==
+                             static_cast<std::uint8_t>(PageType::kUndo)) {
+            ++n;
+        }
+    }
+    return n;
+}
+
 // The ids of the pages stamped with `oid`.
 inline std::set<PageId> PagesOf(storage::DevicePageStore& store, std::uint64_t oid) {
     std::set<PageId> out;
@@ -84,9 +100,11 @@ inline std::set<PageId> PagesOf(storage::DevicePageStore& store, std::uint64_t o
 inline StatusOr<std::unique_ptr<server::Expeditor>> Mount(
     const std::filesystem::path& dir, std::uint32_t cores = 1,
     wal::DurabilityClass durability = server::Expeditor::Config{}.durability,
-    bool waystone_recording = server::Expeditor::Config{}.waystone_recording) {
+    bool waystone_recording = server::Expeditor::Config{}.waystone_recording,
+    std::uint64_t reclaim_skip_ids = server::Expeditor::Config{}.reclaim_skip_ids) {
     server::Expeditor::Config config;
     config.waystone_recording = waystone_recording;
+    config.reclaim_skip_ids = reclaim_skip_ids;
     config.buffer_pool_frames = 4096;  // required (BE-R3)
     config.data_file = (dir / "kds.db").string();
     config.wal_dir = (dir / "wal").string();

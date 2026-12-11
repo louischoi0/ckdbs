@@ -484,6 +484,27 @@ Status AssertionEnforcer::AdmitGroupLocked(const LiveAssertion& a, const std::st
     return Status::OK();
 }
 
+StatusOr<std::uint64_t> AssertionEnforcer::AdmitDepartureLocked(
+    LiveAssertion& a, const std::string& key, std::int64_t leaving, std::uint64_t txn_id,
+    std::span<const parser::AstValue> old_row, std::uint64_t* reserver) {
+    // Away from the ceiling, or no move at all: every `COUNT` (a row
+    // contributes 1) and a non-negative summed value.
+    if (leaving >= 0) return std::uint64_t{0};
+    // A missing group is lost coverage, which `ReserveOne` refuses by name
+    // before it places anything; no bound is asked about it here.
+    if (a.cabin.Find(key) == nullptr) return std::uint64_t{0};
+    std::int64_t raise = 0;
+    if (__builtin_sub_overflow(std::int64_t{0}, leaving, &raise)) {
+        return Status::OutOfRange("assertion \"" + a.name + "\": the departure of " +
+                                  std::to_string(leaving) +
+                                  " raises its group by more than int64 holds");
+    }
+    // The arrival of the opposite contribution, through the one admission:
+    // checked with every held contribution counted, and held at the raise
+    // until the departure's record is appended.
+    return AdmitLocked(a, key, raise, raise, txn_id, old_row, /*first_col_pos=*/0, reserver);
+}
+
 void AssertionEnforcer::ReleaseHoldLocked(std::uint64_t serial) {
     holds_.erase(serial);  // a converted or never-taken serial is not there
 }
@@ -783,7 +804,9 @@ Status AssertionEnforcer::AdmitAndReserveUpdate(storage::PageStore& store, wal::
         // What is checked. Row 3, same group and only the SUM moved: the
         // delta, and only if it is positive, because a decrease cannot
         // violate an upper bound. Row 4, the group moved: the arrival at its
-        // full contribution - leaving one group buys nothing in another.
+        // full contribution - leaving one group buys nothing in another -
+        // and the departure too where it raises the group it leaves, a
+        // negative summed value going (`AdmitDepartureLocked`).
         std::optional<std::int64_t> check;
         if (old_key == new_key) {
             std::int64_t delta = 0;
@@ -803,26 +826,42 @@ Status AssertionEnforcer::AdmitAndReserveUpdate(storage::PageStore& store, wal::
         // room this row takes back a moment later. Held in full, the group
         // reads high by the departing value until the departure lands:
         // conservative, and never a false admission.
+        //
+        // A group move's departure is admitted first, in the same hold of
+        // the latch, and held at its raise until its own record: `hold`
+        // gives it back when the arrival is refused, with nothing reserved.
         Hold hold;
+        std::uint64_t leaving_serial = 0;
+        std::uint64_t arriving_serial = 0;
         {
             const LatchGuard guard(latch_.get());
+            hold.owner_ = this;
+            if (old_key != new_key) {
+                auto left = AdmitDepartureLocked(a, old_key, old_contrib, txn_id, old_row,
+                                                 reserved_any ? nullptr : reserver);
+                if (!left.ok()) return left.status();
+                leaving_serial = left.value();
+                if (leaving_serial != 0) {
+                    hold.items_.push_back(Hold::Item{leaving_serial, a.assertion_id});
+                }
+            }
             auto serial = AdmitLocked(a, new_key, check, new_contrib, txn_id, new_row, 0,
                                       reserved_any ? nullptr : reserver);
             if (!serial.ok()) return serial.status();
-            hold.owner_ = this;
-            hold.items_.push_back(Hold::Item{serial.value(), a.assertion_id});
+            arriving_serial = serial.value();
+            hold.items_.push_back(Hold::Item{arriving_serial, a.assertion_id});
         }
 
         // The mutation is uniform whatever the case above decided: the old
         // contribution leaves, the new one arrives - and both halves are
         // entries, so header == Σ(entries) survives.
         if (Status s = ReserveOne(store, wal, txn_id, *live, old_key, /*departure=*/true,
-                                  old_contrib, tuple_key, row_page, row_slot, /*serial=*/0);
+                                  old_contrib, tuple_key, row_page, row_slot, leaving_serial);
             !s.ok()) {
             return s;
         }
         if (Status s = ReserveOne(store, wal, txn_id, *live, new_key, /*departure=*/false,
-                                  new_contrib, tuple_key, row_page, row_slot, hold.items_.front().serial);
+                                  new_contrib, tuple_key, row_page, row_slot, arriving_serial);
             !s.ok()) {
             return s;
         }
@@ -836,22 +875,61 @@ Status AssertionEnforcer::ReserveDelete(storage::PageStore& store, wal::WalManag
                                         std::uint64_t txn_id, catalog::Oid oid,
                                         std::span<const parser::AstValue> old_row,
                                         std::uint64_t tuple_key, PageId row_page,
-                                        std::uint16_t row_slot) {
+                                        std::uint16_t row_slot,
+                                        std::span<const parser::AstValue> rearriving) {
     const std::vector<std::shared_ptr<Live>> lives = [&] {
         const LatchGuard guard(latch_.get());
         return OnLocked(oid);
     }();
     for (const std::shared_ptr<Live>& live : lives) {
-        const StatusOr<std::string> key = KeyFor(live->a, old_row, 0);
+        LiveAssertion& a = live->a;
+        const StatusOr<std::string> key = KeyFor(a, old_row, 0);
         if (!key.ok()) return key.status();
-        const StatusOr<std::int64_t> contribution = ContributionOf(live->a, old_row, 0);
+        const StatusOr<std::int64_t> contribution = ContributionOf(a, old_row, 0);
         if (!contribution.ok()) return contribution.status();
-        if (Status s = ReserveOne(store, wal, txn_id, *live, key.value(),
-                                  /*departure=*/true, contribution.value(), tuple_key,
-                                  row_page, row_slot, /*serial=*/0);
-            !s.ok()) {
-            return s;
+        const std::int64_t leaving = contribution.value();
+
+        // **A departure toward the ceiling is admitted as the arrival of the
+        // opposite contribution** (§4.2): a negative summed value leaving
+        // raises its group. Asked only then - the comparison is the whole
+        // cost of every other departure, which takes no latch for it. Not
+        // waitable: a refusal behind an undecided reservation is delivered
+        // at once, and a later row's refusal leaves this statement's earlier
+        // departures to its abort.
+        Hold hold;
+        std::uint64_t serial = 0;
+        if (leaving < 0) {
+            // A tuple key UPDATE's row that arrives again in the same group
+            // at the same value leaves its aggregate where it was (§4.2 row
+            // 2): the raise is taken back by the statement's own arrival or
+            // by its abort, and a group read high in between refuses, never
+            // admits.
+            bool invariant = false;
+            if (!rearriving.empty()) {
+                const StatusOr<std::string> again_key = KeyFor(a, rearriving, 0);
+                if (!again_key.ok()) return again_key.status();
+                const StatusOr<std::int64_t> again = ContributionOf(a, rearriving, 0);
+                if (!again.ok()) return again.status();
+                invariant = again_key.value() == key.value() && again.value() == leaving;
+            }
+            if (!invariant) {
+                const LatchGuard guard(latch_.get());
+                auto admitted = AdmitDepartureLocked(a, key.value(), leaving, txn_id, old_row,
+                                                     /*reserver=*/nullptr);
+                if (!admitted.ok()) return admitted.status();
+                serial = admitted.value();
+                if (serial != 0) {
+                    hold.owner_ = this;
+                    hold.items_.push_back(Hold::Item{serial, a.assertion_id});
+                }
+            }
         }
+        if (Status s = ReserveOne(store, wal, txn_id, *live, key.value(), /*departure=*/true,
+                                  leaving, tuple_key, row_page, row_slot, serial);
+            !s.ok()) {
+            return s;  // `hold` gives back what was not converted
+        }
+        hold.items_.clear();  // converted
     }
     return Status::OK();
 }

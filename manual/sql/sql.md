@@ -494,12 +494,8 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     The refusal says when a cleaning would free a slot.
 - **`DROP COLUMN`** flags the column. Its name is free for an `ADD` or a
   `RENAME` once the drop commits (at once for an `ADD` in the dropping
-  transaction), and it leaves `SELECT *`, `DESCRIBE` and `sys.columns`.
-  **Once a column is dropped, an `INSERT` must name its columns**
-  (`INSERT INTO t (a, b) VALUES ...`): a positional row is refused
-  `INVALID_ARGUMENT` at its first value's byte, because its length cannot
-  tell a row written for the old columns from one for the current ones and
-  would land every value one column over. Its bytes stay
+  transaction), and it leaves `SELECT *`, `DESCRIBE`, `sys.columns`
+  and positional `VALUES`, which count the remaining columns. Its bytes stay
   in every row until `PURGE DROPPED COLUMNS` cleans them (§3), and its slot
   is free for an `ADD` only after that. The row size never shrinks.
   - Refused for the tuple key, and for a column an index keys or covers,
@@ -716,7 +712,14 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   is stale — since AST07 (2026-08-09) INSERT is admission-checked before the
   row id is allocated, UPDATE per its delta, and a violation answers
   `ERR ASSERTION_VIOLATION retryable=0 ...` naming the group and the
-  *enforced* ceiling. CREATE scans the relation synchronously and fails on
+  *enforced* ceiling. A `DELETE`, or an `UPDATE` that moves a row to
+  another group, is checked too where it removes a **negative** `SUM`
+  value from a group: removing it raises the sum, and the statement is
+  refused when the group would then pass its ceiling. Rows are judged one
+  at a time in the order the statement meets them, so a multi-row `DELETE`
+  removing values of both signs can be refused although the group would
+  fit once all were gone; delete the positive values first. Every other
+  `DELETE` is unchecked. CREATE scans the relation synchronously and fails on
   already-violating data; an unsettled (in-flight-written) relation is
   refused retryably. ~~The one caveat: after a restart the surviving catalog
   row honestly reports `enforcing=0` until recovery (which does not exist)

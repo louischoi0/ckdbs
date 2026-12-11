@@ -60,7 +60,7 @@ correct.
 | AS8 | v1 assertions target exactly one relation. Multi-relation assertions: `Unsupported`. |
 | AS9 | A violation is a **statement error** that poisons like every other write failure (§4.4). New Status code `AssertionViolation`; the error carries the assertion name and the violating group key. |
 | AS10 | Catalog: `sys.assertions` storing the full declaration `source_text`, in user tuple format (§8.2). `DROP ASSERTION` supported. Dropping a relation referenced by an assertion is `RESTRICT`. ANALYZE reports per-statement assertion check counts and reservation failures. |
-| AS11 | v1 supports **upper-bound constraints only**: comparison operators `<` and `<=`. Lower bounds (`>`, `>=`) are refused — they would require checking on DELETE and on decreasing UPDATE paths. **`=` is refused with them** (§3.1a): enforcing real equality needs the lower-bound half, so `=` costs exactly what `>=` costs. Consequently DELETE never requires an assertion check. |
+| AS11 | v1 supports **upper-bound constraints only**: comparison operators `<` and `<=`. Lower bounds (`>`, `>=`) are refused — they would require checking on DELETE and on decreasing UPDATE paths. **`=` is refused with them** (§3.1a): enforcing real equality needs the lower-bound half, so `=` costs exactly what `>=` costs. A departure is checked only where it raises its group's aggregate toward the ceiling - a negative summed value leaving, by a `DELETE` or a group-moving `UPDATE` (§4.2); every other departure is check-free. |
 
 **Which refusal code** (`include/kds/base/status.hpp`): **`NotImplemented`**
 for AS11's lower bounds and `=` ("v1 excludes", not "cannot"), `MIN`/`MAX`/`AVG`
@@ -162,20 +162,57 @@ in-flight statements that have passed admission (§6).
 | INSERT | Yes | Increases COUNT by 1 / SUM by the inserted value. |
 | UPDATE, group columns unchanged, SUM column unchanged | No | Aggregate is invariant. |
 | UPDATE, SUM column changed (group unchanged) | Only if the delta is positive | Negative delta cannot violate an upper bound. |
-| UPDATE, group columns changed | Yes, on the **destination** group only | Modeled as departure (no check) + arrival (checked). The arrival is held from its check until its record, so no other core's admission sees the group between the two mutations with room it does not have (§6.2). |
-| DELETE | No | Strictly decreasing; cannot violate an upper bound (AS11). |
+| UPDATE, group columns changed | Yes: the **destination** group, and the group left where the departing summed value is negative | Modeled as departure + arrival (checked). The departure is checked only where it raises the group it leaves (below). The arrival is held from its check until its record, so no other core's admission sees the group between the two mutations with room it does not have (§6.2). |
+| DELETE | Only where the row's summed value is negative | Every `COUNT` departure and a non-negative summed value lower the aggregate or leave it where it was, and are not checked. A negative summed value leaving raises the sum and is admitted (below). |
+| UPDATE of the tuple key (the row moves, `heap-and-tuple.md` §4.1f) | As a `DELETE` and an `INSERT` | The old key's departure and the new key's arrival. A row that arrives again in the same group at the same value leaves the aggregate invariant, and its departure is not asked. |
 
-**The departure's premise holds for `COUNT` and for `SUM` over non-negative
-values only** `[quiet-wrong]` (EX-S5; KG-378). A departure is reserved with
-no check of the bound (`AssertionEnforcer::ReserveDelete`; a group-moving
-`UPDATE`'s departure the same): `CheckDeparture` asks for a missing group
-and an underflow, nothing else. Where the summed column holds a negative
-value, removing that row raises its group's sum: under `CHECK SUM(x) <= 100
-GROUP BY grp`, `(1, 1, -50)` then `(2, 1, 140)` is admitted at 90, and the
-`DELETE` of row 1 is accepted with the group at 140. The declared bound is
-then broken with no refusal. Checking a departure narrows AS11 and is not
-built; a relation whose summed column can be negative is not held to its
-bound across a `DELETE` or a group move.
+**A departure that moves its group toward the ceiling is admitted as the
+arrival of the opposite contribution** (goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark; it was
+KG-378, `[quiet-wrong]`). A summed value `v < 0` leaving its group raises
+the sum by `-v`: a `DELETE`'s departure, a group-moving `UPDATE`'s, and a
+tuple key `UPDATE`'s whose row does not arrive again in the same group at
+the same value. It goes through the one admission an arrival takes
+(`AssertionEnforcer::AdmitDepartureLocked` into `AdmitLocked`): `-v` is
+checked against the group's header with every held contribution counted,
+and held at `-v` from the check until the departure's `ASSERT_RESERVE`
+record is appended (§6.2). Where the group would then break its bound the
+statement is refused `AssertionViolation` (§4.4's message, the departing
+row's group), with nothing of that row reserved or written. Under `CHECK
+SUM(x) <= 100 GROUP BY grp` with `(1, 1, -50)` and `(2, 1, 140)`, the
+`DELETE` of row 1 is refused: the group would hold 140.
+
+- **Every other departure is check-free at the cost it had**: every
+  `COUNT` (a row contributes 1) and a summed value of zero or above. The
+  question costs them one integer comparison, and no latch is taken for it.
+- **A statement is judged row by row, in the order its walk meets the
+  rows**, each departure against the group as the rows before it left it:
+  a multi-row `DELETE` or `UPDATE` is admitted only if the bound holds
+  after every row. This is conservative, never wrong: the statement's end
+  state is the state after its last row, so no admitted statement ends
+  above the bound. It can refuse a statement whose net effect fits -
+  `DELETE FROM t WHERE grp = 1` over the two rows above is refused when
+  `-50` is met first and admitted when `140` is - and the walk's order is
+  no contract (`parser-v2.md`). Removing the positive values first, in a
+  statement of their own, always fits.
+- **An admitted raise counts from its admission**, as an arrival does: an
+  undecided `DELETE` of a negative value refuses what no longer fits, and
+  its `ROLLBACK` gives the raise back (`ASSERT_ROLLBACK`). A `DELETE` and
+  an `INSERT` of the same row in one transaction are each judged at their
+  own statement.
+- **A `DELETE`'s refusal is delivered at once.** It does not wait for an
+  undecided reservation in the aggregate that refused it (§6.2's wait is
+  an `INSERT`'s and an `UPDATE`'s); a group-moving `UPDATE`'s departure
+  waits under the conditions its arrival does.
+- **Nothing on disk changed**: the departure's entry and record are what
+  they were, the hold is memory only, and a crash loser's departure is
+  given back at the mount as any reservation is (§7).
+- **No lower bound can be declared** (AS11), so the mirror - a positive
+  value leaving a group at its floor - does not exist.
+
+What this admission inherits from the arrival's: it reads the group's
+header, and an undecided reservation that *lowers* the group is in the
+header from its record
+(`docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md`).
 
 The check runs inside the writing statement, the same way FK checks do —
 no trigger machinery. Statement classes are unaffected; pattern
@@ -394,7 +431,8 @@ On a checked write (per §4.2), executed inline in the writing statement:
    Proceed with the heap/index writes of the statement. **The apply is
    checked before the record since the audit's G26**: a departure's sum can
    underflow and its group can be missing, and no admission asks either
-   (step 2 checks arrivals), so a refused apply after its record left a
+   (step 2 checks arrivals, and of a departure only whether it raises its
+   group past the bound, §4.2), so a refused apply after its record left a
    record the mount's fold refused the same way, bringing every assertion
    of the instance up unenforcing. A refused check is AG3's statement error;
    it takes the entry back off the tail, still held and named by no record,

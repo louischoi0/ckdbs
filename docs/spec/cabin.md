@@ -904,8 +904,9 @@ with the group key in place of the value.
 
 `DELETE` never calls the observational class's write hook, because removal
 is forbidden (§5 — an older snapshot may still match through the undo
-chain). It **does** write the bound class's departure (`ReserveDelete`, AS11:
-check-free, maintenance only), so a deleted row's net contribution is 0 - and
+chain). It **does** write the bound class's departure (`ReserveDelete`:
+maintenance, and an admission only where the departure raises its group,
+`assertion.md` §4.2), so a deleted row's net contribution is 0 - and
 the row's retire, which runs after it, writes none (`heap-and-tuple.md` §4.1c), or the
 group would be understated. The two classes' rules are unrelated and neither
 may be cited for the other.

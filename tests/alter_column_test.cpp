@@ -176,22 +176,19 @@ TEST_F(AlterColumnTest, ADroppedColumnLeavesEverySurfaceAndTheOthersReadAsBefore
     EXPECT_EQ(described.find(",a,"), std::string::npos) << described;
     EXPECT_EQ(Run("SELECT name FROM sys.columns WHERE rel_name = 't'"), "name\\nid\\nb");
 
-    // KG-158: once a column is dropped a positional row is refused, whatever
-    // its length; a column list names what it writes.
-    Refused("INSERT INTO t VALUES (NULL, 'three')", "a positional INSERT is refused");
-    Refused("INSERT INTO t VALUES (9, 'nine')", "a positional INSERT is refused");
-    Refused("INSERT INTO t VALUES (1, 'x', 'y')", "a positional INSERT is refused");
-    Ok("INSERT INTO t (b) VALUES ('three')");
-    Ok("INSERT INTO t (id, b) VALUES (9, 'nine')");
+    // Positional VALUES count live columns: the body, or the key and the body.
+    Ok("INSERT INTO t VALUES (NULL, 'three')");
+    Ok("INSERT INTO t VALUES (9, 'nine')");
+    Refused("INSERT INTO t VALUES (1, 'x', 'y')", "expected 2 value(s)");
     Ok("UPDATE t SET b = 'TWO' WHERE id = 2");
     EXPECT_EQ(Run("SELECT * FROM t"), "id,b\\n1,one\\n2,TWO\\n3,three\\n9,nine");
 }
 
 // BW-Q9 [quiet-wrong]: after an ADD, a row written for the old columns -
-// key named - has the length the short, key-issued form had, so a relation
-// an ADD changed takes every live column, the key NULL to have it issued.
-// After a DROP a key-issued old row has the full form's length, which no
-// count catches: every positional row is refused there (KG-158).
+// key named - has the length the short, key-issued form had; after a DROP,
+// a key-issued row has the full form's. Either would put every value one
+// column over with no error, so a changed relation takes every live column,
+// the key NULL to have it issued.
 TEST_F(AlterColumnTest, AChangedColumnSetRefusesTheShortFormThatWouldShiftValues) {
     Ok("CREATE TABLE t (id int64, v int64) SPARE 2");
     Ok("INSERT INTO t VALUES (8)");      // short form, key issued: allowed before the change
@@ -204,9 +201,8 @@ TEST_F(AlterColumnTest, AChangedColumnSetRefusesTheShortFormThatWouldShiftValues
 
     Ok("CREATE TABLE u (id int64, a int64, b int64)");
     Ok("ALTER TABLE u DROP COLUMN a");
-    Refused("INSERT INTO u VALUES (5)", "a positional INSERT is refused");
-    Refused("INSERT INTO u VALUES (NULL, 5)", "a positional INSERT is refused");
-    Ok("INSERT INTO u (b) VALUES (5)");
+    Refused("INSERT INTO u VALUES (5)", "changed by ALTER TABLE");
+    Ok("INSERT INTO u VALUES (NULL, 5)");
     EXPECT_EQ(Run("SELECT * FROM u"), "id,b\\n1,5");
 }
 
@@ -248,7 +244,7 @@ TEST_F(AlterColumnTest, ADroppedNotNullVarcharIsNeverDecoded) {
     Ok("CREATE TABLE t (id int64, s varchar, n int32)");
     Ok("INSERT INTO t VALUES ('before', 1)");
     Ok("ALTER TABLE t DROP s");
-    Ok("INSERT INTO t (n) VALUES (2)");
+    Ok("INSERT INTO t VALUES (NULL, 2)");
     EXPECT_EQ(Run("SELECT * FROM t"), "id,n\\n1,1\\n2,2");
     EXPECT_EQ(Run("SELECT COUNT(*) FROM t WHERE n > 0"), "count(*)\\n2");
 }
@@ -269,17 +265,11 @@ TEST_F(AlterColumnTest, ARowWrittenAfterADropIsBornClean) {
     const catalog::TableAccess* t = Access("t");
     ASSERT_NE(t, nullptr);
 
-    Ok("INSERT INTO t (n) VALUES (2)");
-    Ok("INSERT INTO t (id, n) VALUES (NULL, 3), (NULL, 4)");
+    Ok("INSERT INTO t VALUES (NULL, 2)");
+    Ok("INSERT INTO t VALUES (NULL, 3), (NULL, 4)");
     Ok("INSERT INTO t (n) VALUES (5)");
-    Ok("INSERT INTO t (id, n) VALUES (6, 6) ON CONFLICT DO NOTHING");
-    Ok("INSERT INTO t (id, n) SELECT id + 10, n FROM t WHERE n = 2");
-    // KG-158: the positional forms of each are refused, an `INSERT ... SELECT`
-    // whose `SELECT` finds nothing included, at the table name's byte.
-    Refused("INSERT INTO t VALUES (NULL, 8)", "a positional INSERT is refused");
-    Refused("INSERT INTO t VALUES (8, 8) ON CONFLICT DO NOTHING", "a positional INSERT is refused");
-    Refused("INSERT INTO t SELECT id + 10, n FROM t WHERE n = 2", "(byte 12)");
-    Refused("INSERT INTO t SELECT id + 10, n FROM t WHERE n = 999", "a positional INSERT is refused");
+    Ok("INSERT INTO t VALUES (6, 6) ON CONFLICT DO NOTHING");
+    Ok("INSERT INTO t SELECT id + 10, n FROM t WHERE n = 2");
     std::vector<parser::AstValue> row(2);  // the KWP load's chunk, its key named
     row[0].type = parser::ValueType::kInt;
     row[0].int_val = 7;
@@ -304,7 +294,7 @@ TEST_F(AlterColumnTest, ADroppedNameIsFreeAndUnreachable) {
     Refused("CREATE INDEX ix ON t (a)", "no column 'a'");
     Refused("CREATE CABIN ON t(a)", "'a'");
     EXPECT_EQ(Run("ALTER TABLE t RENAME COLUMN b TO a"), "RENAMED COLUMN t.b TO a");
-    Ok("INSERT INTO t (a) VALUES (5)");
+    Ok("INSERT INTO t VALUES (NULL, 5)");
     EXPECT_EQ(Run("SELECT a FROM t"), "a\\n5");
 }
 
@@ -347,12 +337,7 @@ TEST_F(AlterColumnTest, ARolledBackDropRestoresTheColumnWithItsValues) {
     ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
     EXPECT_EQ(Run(session, "ALTER TABLE t DROP COLUMN a"), "DROPPED COLUMN t.a");
     EXPECT_EQ(Run(session, "SELECT * FROM t"), "id,b\\n1,one");
-    // KG-158: the undecided drop already refuses a positional row here.
-    EXPECT_TRUE(IsErr(Run(session, "INSERT INTO t VALUES (NULL, 'two')")));
-    ASSERT_FALSE(IsErr(Run(session, "ROLLBACK")));
-    ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
-    EXPECT_EQ(Run(session, "ALTER TABLE t DROP COLUMN a"), "DROPPED COLUMN t.a");
-    ASSERT_FALSE(IsErr(Run(session, "INSERT INTO t (b) VALUES ('two')")));
+    ASSERT_FALSE(IsErr(Run(session, "INSERT INTO t VALUES (NULL, 'two')")));
     ASSERT_FALSE(IsErr(Run(session, "ROLLBACK")));
 
     EXPECT_EQ(Run("SELECT * FROM t"), "id,a,b\\n1,10,one");
