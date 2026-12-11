@@ -26,6 +26,7 @@
 
 #include "kds/base/contention.hpp"
 #include "kds/base/kernel_random.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 namespace kds::wal {
 namespace {
@@ -467,6 +468,7 @@ FileLogDevice::~FileLogDevice() {
 }
 
 void FileLogDevice::RunPreparer() {
+    DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     for (;;) {
         std::uint64_t want = 0;
         std::vector<std::byte> header;

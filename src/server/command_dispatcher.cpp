@@ -1659,6 +1659,7 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
 
     pending_commit_lsn_ = wal::kNoLsn;
     pending_wrote_nothing_ = false;
+    conflict_skipped_ = false;
     ClearBlocker();
     lock_wait_.reset();
     last_refusal_ = Status::OK();
@@ -1707,6 +1708,29 @@ DispatchOutcome CommandDispatcher::StageStatement(Session* session, Body&& body)
     outcome.plan_source = std::exchange(statement_plan_source_, {});
     outcome.plan_label = std::exchange(statement_plan_label_, {});
     outcome.compile_ns = std::exchange(statement_compile_ns_, std::nullopt);
+    // ---- E2 (KG-458): an answer off a held key waits for its holder -----
+    //
+    // **`AlreadyExists`, and a row `ON CONFLICT DO NOTHING` skipped, tell
+    // the client that another commit holds the key** - and a `group` or
+    // `relaxed` commit is published before its sync, so the next crash can
+    // take that commit back after the client acted on it. The reply is
+    // held until the log is durable up to the commit ceiling
+    // (`AwaitObservedCommitDurable`). Here, after the body: an autocommit
+    // statement has rolled back what it wrote and released what it held,
+    // and an explicit transaction keeps only what it keeps across any
+    // reply. A skip is waited for only where the statement has no commit
+    // record of its own: an autocommit statement that placed a row
+    // appended its commit after the holder's, and its own wait (or its
+    // record being durable) covers the holder.
+    {
+        const Status& answered = outcome.status.ok() ? last_refusal_ : outcome.status;
+        const bool skipped = std::exchange(conflict_skipped_, false) && answered.ok() &&
+                             !outcome.walk_pause &&
+                             (active.in_explicit_txn() || outcome.rows_affected == 0);
+        if (answered.code() == StatusCode::kAlreadyExists || skipped) {
+            AwaitObservedCommitDurable();
+        }
+    }
     // Read back out of the member the write paths set: threading it through
     // InsertInner/UpdateInner/EndWrite and every handler between would be a
     // parameter on a dozen signatures for one number, and one statement runs
@@ -5069,6 +5093,8 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         } else {
             out = DispatchInner(text, session);
         }
+        // E2: a skip is the call's, whichever dispatch of it commits.
+        run->conflict_skipped |= std::exchange(conflict_skipped_, false);
         // **Not finished, or refused**: answered as the statement answered
         // it, the call still in flight. A wait, a pause or a re-run
         // dispatches the `CALL` again and the loop goes on from this
@@ -5091,6 +5117,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
 
     // ---- The body's end commits it (FQ-R1) ----------------------------------
     const std::unique_ptr<Session::TemplateCallRun> done = session.take_template_call();
+    conflict_skipped_ = done->conflict_skipped;
     DispatchOutcome committed = HandleCommit(session);
     if (!succeeded(committed)) {
         if (session.in_explicit_txn()) (void)HandleRollback(session);
@@ -8279,35 +8306,6 @@ StatusOr<parser::InsertStmt> NormalizeListedInsertRows(const catalog::TableAcces
     return out;
 }
 
-// **KG-158 (`[quiet-wrong]`, `alter.md` AL11): once a column is dropped,
-// a positional row is refused.** Its length cannot tell a row written
-// for the old columns from one for the current ones - after a `DROP`, an
-// old row with its key left out has the new full length, and after a
-// `DROP` and an `ADD` an old full row does - and admitting it puts every
-// value one column over with no error. A column list names its columns,
-// so no change can shift it (BW-S6). A KWP load is positional against the
-// shape it described, checked by digest at its chunk (BW-Q10).
-// Asked before anything is evaluated, so an `INSERT ... SELECT` is refused
-// whatever its `SELECT` returns, and a template at its registration.
-Status RefusePositionalRowsAfterADrop(const catalog::TableAccess& ta,
-                                      const parser::InsertStmt& written) {
-    if (written.described.oid != 0 || !written.columns.empty() || !ta.layout.has_dropped()) {
-        return Status::OK();
-    }
-    // The first value's byte; an `INSERT ... SELECT`'s rows carry none
-    // (DS-S3), so the table name's.
-    std::uint32_t at = written.table_byte_offset;
-    if (!written.rows.empty() && !written.rows.front().empty() &&
-        written.rows.front().front().byte_offset != 0) {
-        at = written.rows.front().front().byte_offset;
-    }
-    return Status::InvalidArgument(
-        "a positional INSERT is refused on relation '" + written.table_name +
-        "': a column was dropped from it by ALTER TABLE, so a row's length cannot tell "
-        "the current columns from the old ones; name the columns, INSERT INTO " +
-        written.table_name + " (column, ...) VALUES (...) (byte " + std::to_string(at) + ")");
-}
-
 // **Each row in the shape everything downstream reads**: the tuple key value first
 // when the row names one, then one value per physical column, a NULL
 // placeholder at every dropped position (BW-R6) - so the body is indexed by
@@ -8322,9 +8320,11 @@ Status RefusePositionalRowsAfterADrop(const catalog::TableAccess& ta,
 // because after an `ADD` its length is that of a row written for the old
 // columns with its tuple key named, and admitting it would put every value
 // one column over with no error. **What a positional row's length cannot
-// catch** - after a `DROP`, an old row with its tuple key left out has the
-// new full length - is refused whole: no positional row is admitted once a
-// column is dropped (KG-158, below). A column list closes it (BW-S6).
+// catch** (BW-Q11): after a `DROP`, an old row with its tuple key left out
+// has the new full length and is admitted as a current row - the contract
+// (`alter.md` AL11, the operator's mark on FW-Q5): a positional row is
+// always read against the current column list. A column list closes it
+// (BW-S6).
 //
 // **A heap's row is the short form, always** (BZ-R3 of
 // `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`): it carries exactly
@@ -10686,7 +10686,6 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
             "columns were changed by ALTER TABLE since; begin a new load");
         return Refused(s);
     }
-    if (Status s = RefusePositionalRowsAfterADrop(ta, written); !s.ok()) return Refused(s);
     std::optional<parser::InsertStmt> evaluated;
     if (!written.value_exprs.empty()) {
         auto e = EvaluateInsertExpressions(ta, written, context);
@@ -10744,7 +10743,10 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
                 if (!placed.ok()) {
                     return Refused(placed.status());
                 }
-                if (placed.value()) continue;
+                if (placed.value()) {
+                    conflict_skipped_ = true;  // E2: the reply rests on the holder
+                    continue;
+                }
                 named.insert(*id);
             }
             kept->rows.push_back(r);
@@ -11396,7 +11398,10 @@ DispatchOutcome CommandDispatcher::InsertOnConflict(catalog::Oid oid,
             auto verdict = CheckUniqueKeyLatest(scope, ta, *arbiter, *p.unique, 0, holds);
             if (!verdict.ok()) return refuse(verdict.status(), k);
             if (verdict.value().kind == exec::UniqueVerdict::Kind::kHeld) {
-                if (!update) continue;  // DO NOTHING: the key is held
+                if (!update) {  // DO NOTHING: the key is held
+                    conflict_skipped_ = true;  // E2: the reply rests on the holder
+                    continue;
+                }
                 const std::uint64_t h = verdict.value().tuple_key;
                 // `U` (CP-S2b): the arm is `UPDATE`'s per-row path on `h`,
                 // a version claim a child's share on `h` admits.
@@ -17812,7 +17817,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             }
             PageId noted_leaf = kInvalidPageId;
             if (Status s = DeleteMarkClaimed(scope, ta, found.at.page_id, found.at.slot,
-                                             *old_key, trx_id, undo_ptr, row, noted_leaf);
+                                             *old_key, trx_id, undo_ptr, row, noted_leaf,
+                                             /*rearriving=*/moved);
                 !s.ok()) {
                 return Refused(s);
             }
@@ -18871,6 +18877,24 @@ void CommandDispatcher::AwaitSeenDurable(wal::Lsn seen) {
     (void)wal_->RequestSyncNow();
     pending_commit_lsn_ = seen;
     pending_wrote_nothing_ = true;
+}
+
+void CommandDispatcher::AwaitObservedCommitDurable() {
+    // **The target is the published commit ceiling, not the holder's own
+    // LSN** (E2, KG-458): the sites that refuse know the holder as a
+    // transaction id that is no longer in flight, or as a row their view
+    // sees. Either way its commit was published before the verdict -
+    // `FinishCommitBody` raises the ceiling (`PublishCommit`) before it
+    // retires the id - so the ceiling read after the statement's body is at
+    // or above it. The cost of not knowing the LSN: the wait can cover a
+    // later commit of another session, one sync at most. A statement whose
+    // own commit record is staged waits on that record, appended after the
+    // holder's. `AwaitSeenDurable` is the wait: nothing at `relaxed`,
+    // nothing where the ceiling is durable already (every commit `strict`,
+    // or no commit since the last sync), and no record appended.
+    if (txn_ == nullptr) return;
+    if (pending_commit_lsn_ != wal::kNoLsn && !pending_wrote_nothing_) return;
+    AwaitSeenDurable(txn_->visibility().CommitCeiling());
 }
 
 DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {
@@ -21057,7 +21081,6 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 "a carrying INSERT with ON CONFLICT is not built: the row it answers may be "
                 "none, or one it did not place" + at_returning);
         }
-        if (Status s = RefusePositionalRowsAfterADrop(ta, *insert); !s.ok()) return s;
         if (!insert->value_exprs.empty()) {
             auto typed = EvaluateInsertExpressions(ta, *insert, context, /*fold=*/false);
             if (!typed.ok()) return typed.status();
@@ -22420,19 +22443,22 @@ Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::Ta
                                             PageId page_id, std::uint16_t slot, std::uint64_t id,
                                             std::uint64_t trx_id, std::uint64_t undo_ptr,
                                             std::span<const parser::AstValue> old_row,
-                                            PageId& noted_leaf) {
+                                            PageId& noted_leaf,
+                                            std::span<const parser::AstValue> rearriving) {
     // ---- The assertion departure (§4.2's DELETE row) ----------------
     //
-    // Check-free (AS11: strictly decreasing cannot violate an upper
-    // bound) but **not** maintenance-free: §5's coverage contract is
-    // "100% of live rows", and a header that kept counting deleted rows
-    // would overstate forever - nothing prunes - refusing valid writes
-    // without bound. The departure entry is what keeps
-    // header == Σ(entries) true while the aggregate goes down. Before
-    // the undo record, so a failure here leaves none behind.
+    // Check-free where the aggregate goes down or stays (every `COUNT`, a
+    // non-negative summed value), and admitted as an arrival is where a
+    // negative summed value leaves and raises its group - refused
+    // `AssertionViolation` then. Never maintenance-free: §5's coverage
+    // contract is "100% of live rows", and a header that kept counting
+    // deleted rows would overstate forever - nothing prunes - refusing
+    // valid writes without bound. The departure entry is what keeps
+    // header == Σ(entries) true. Before the undo record, so a refusal or a
+    // failure here leaves none behind.
     if (enforcer_->AnyOn(ta.oid)) {
         if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                               old_row, id, page_id, slot);
+                                               old_row, id, page_id, slot, rearriving);
             !s.ok()) {
             return s;
         }

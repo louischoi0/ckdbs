@@ -2261,14 +2261,18 @@ private:
     // `DELETE`'s row, and the old key of a key `UPDATE`): the assertion
     // departure, the undo record, the header and the flag, the log record,
     // and the retire's note. Called with the row's page held exclusive and
-    // every check that can refuse or wait already made; `old_row` is the
-    // departing row, schema-indexed, `trx_id` and `undo_ptr` the version the
-    // claim judged. `noted_leaf` is the leaf the statement last noted for
-    // the retire (one note a leaf).
+    // every check that can wait already made; the one refusal left is the
+    // departure's own admission (a negative summed value leaving a group at
+    // its bound, `assertion.md` §4.2), answered before anything of the row
+    // is written. `old_row` is the departing row, schema-indexed, `trx_id`
+    // and `undo_ptr` the version the claim judged. `noted_leaf` is the leaf
+    // the statement last noted for the retire (one note a leaf). `rearriving`
+    // is a key `UPDATE`'s new row, schema-indexed; empty for a `DELETE`.
     Status DeleteMarkClaimed(WriteScope& scope, const catalog::TableAccess& ta, PageId page_id,
                              std::uint16_t slot, std::uint64_t id, std::uint64_t trx_id,
                              std::uint64_t undo_ptr, std::span<const parser::AstValue> old_row,
-                             PageId& noted_leaf);
+                             PageId& noted_leaf,
+                             std::span<const parser::AstValue> rearriving = {});
 
     // The already-parsed half of InsertInner: everything after the parse -
     // cap, manager guard, resolution, affinity, the row loop.
@@ -3593,6 +3597,11 @@ private:
     // highest commit LSN a no-write transaction's views covered, at a rung
     // that promises durability.
     void AwaitSeenDurable(wal::Lsn seen);
+    // E2 (KG-458): parks a statement answered off a key another commit
+    // holds - an `AlreadyExists` refusal, a row `ON CONFLICT DO NOTHING`
+    // skipped - until the log is durable up to the commit ceiling read
+    // here, which is at or above every commit the answer rests on.
+    void AwaitObservedCommitDurable();
 
     // Runs the second half of every deferred commit whose record is
     // durable, in order. Once the log is stopped, every one whose record is
@@ -3948,6 +3957,10 @@ private:
     wal::Lsn pending_commit_lsn_ = wal::kNoLsn;
     // `DispatchOutcome::pending_wrote_nothing`, on the same terms.
     bool pending_wrote_nothing_ = false;
+    // An `ON CONFLICT DO NOTHING` of this statement skipped a row for a key
+    // that is held (E2, KG-458): cleared at the statement's head, read at
+    // its end, and carried across a `CALL`'s dispatches by its run.
+    bool conflict_skipped_ = false;
 
     // Per-statement members, on `pending_commit_lsn_`'s terms (one statement
     // at a time on a core), zeroed at the top of `DispatchAndStage` and read

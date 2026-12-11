@@ -1288,8 +1288,9 @@ re-read sixteen**; the others are as true as the commit each names.
   commits' wait for the log's sync 6,982 us against 6,680 and 6,522. `checkpoint_backlog_pages` has no valid C01
   cell. Owner: `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
-  one audited, one run by cells and one assumed.** Verified on `wf-wal-af-002` at `a0beb0592`
-  (WAL-AF-002 S1 and S2). Under `checkpoint_publish = needed` a cadence
+  two audited in debug builds and one run by cells.** Verified on `wf-wal-af-002` at `a0beb0592`
+  (WAL-AF-002 S1 and S2), the third premise on `goal/1796779684267/r2` at
+  `0d181e12e`. Under `checkpoint_publish = needed` a cadence
   run's publish leaves dirty every page whose recLSN is at or above its
   begin record; a wrong leave is a committed change on no device and below
   the redo start - a refused mount or, on a reused page id, a row laid over
@@ -1306,8 +1307,23 @@ re-read sixteen**; the others are as true as the commit each names.
   every creator formats its page before it logs the creation and stamps
   it after, so a landed copy carrying a `page_lsn` holds a formatted page -
   read in the source and run by the crash cells, checked by no audit; (3)
-  `[assumed]` every append that names a page runs on a core's reactor
-  thread, never on the disk queue's or the data sync's. `ckdbs-sim`'s
+  every append that names a page runs on a core's reactor thread or on the
+  thread that mounts and shuts down, never on one of the engine's other
+  threads - `[source-read]`: every append goes through
+  `WalManager::AppendThrough` (`src/wal/manager.cpp`), and the entry
+  functions of the WAL writer, the segment preparer, the data syncer's two
+  threads, the disk queue's, the archiver and a backup's worker reach no
+  append (a backup's two marks are appended by the statement's thread and
+  name no page) - and checked in debug builds by the same audit: each of
+  those threads declares itself at its entry (`DeclareOffReactorThread`),
+  an append naming a page on a declared thread is counted
+  (`OffReactorPageAppends`) and reported by every reactor's suspend audit,
+  and `ExecSuspendAuditTest.ARecordNamingAPageAppendedOffAReactorThreadIsReported`
+  (`tests/exec_chain_test.cpp`) runs it. The audit covers the threads that
+  declare: a thread added to the engine that neither declares itself nor
+  is a reactor is not told from one, and release builds check nothing. The
+  suspend audit's findings are recorded and read by the cells that ask,
+  not by the server or the crash rigs. `ckdbs-sim`'s
   checkpoints are synchronous and never reach the filter; `ckdbs-sim-mc`'s
   cadence tasks run it, unspread. `checkpoint_publish = all` is the publish
   as it was. Owner: `docs/spec/wal.md` §8 item 3.
@@ -1536,36 +1552,67 @@ re-read sixteen**; the others are as true as the commit each names.
   file is not in the working tree. Source structure re-read at `7dd9b789`.
 
 - **KG-051. A moved row's undo head is read after the leaf visit, under a view
-  that holds back no floor** `[quiet-wrong]` in what is left. **Shown and
-  narrowed by EX-S1** (`wf-ex`, over `4aabb0d39`). The reverse check
-  collects a row an undecided writer moved (`src/exec/fk_check.cpp:323`),
-  then walks its undo only after `BtreeVisit` returns (`:360`), under
-  `MintCheckView`. The writer can end in that span, the floor pass it, and
-  a growth of its log recycle the page that holds the head record. **Run,
-  on one thread**: with the writer rolled back and another row's record at
-  the head's address, the parent `DELETE` answered `DELETED 1` and left the
-  child referencing no parent
-  (`FkParentHoldTest.AMovedRowsUndoHeadRecycledBeforeTheWalkIsNotReadAsItsEarlierVersion`,
-  red at `4aabb0d39`). `ResolveThroughUndo` now compares each record's
-  `tuple_key` with the row's (`txn.md` §3.7), so that read is refused and
-  the parent stays. **What is left**:
-  - **A record of another relation's row with the same Keystone id passes
-    the comparison** `[quiet-wrong]`: an undo record names no relation
-    (`txn.md` §3.3), and adding one moves a persisted format. Its
-    `target_page_id` and `target_slot` would tell a heap's rows apart and
-    not a btree's. No cell reaches it.
-  - **The refusal names corruption on a sound volume**: the `DELETE` is
-    answered `ERR undo chain of the row with tuple key ... reached a record
-    of tuple key ...` where its retry would answer correctly. Answering busy
-    and re-checking at the writer's decide, which it has already reached,
-    would be the correct answer with no refusal; not built.
-  - **Two cores have not driven it**: the rig puts the interleaving in
+  that holds back no floor.** Verified at `da3df5af8` and the cure's commit. The wrong answers shown are closed on one
+  thread, with no persisted format moved; what is left is below. The reverse
+  check collects a row an undecided writer moved (`src/exec/fk_check.cpp`),
+  then walks its undo only after `BtreeVisit` returns, under
+  `MintCheckView`. The writer can end in that span and the floor pass it.
+  Three shapes were run on one thread, each answering `DELETED 1` and
+  leaving a child referencing no parent before its cure
+  (`tests/fk_parent_hold_test.cpp`):
+  - a growth reuses the head's page and **another row's record** sits at
+    the head's address (red at `4aabb0d39`, EX-S1);
+  - the same with **another relation's row of the same Keystone id**, which
+    `ResolveThroughUndo`'s tuple key comparison passes (red at `da3df5af8`);
+  - no page reused: the mover wrote the row twice and rolled back, the
+    floor passed its id, and the view answered **the mover's own first
+    version** visible (red at `da3df5af8`).
+
+  **The cure** (`foreign-keys.md` §4): the walk's reads are a seqlock's. The
+  check loads the undo recycle epoch (`txn/undo_log.hpp`, raised before a
+  reused page's bytes change) before its visit and after each row's walk,
+  and asks its view about the row's writer again after the walk. A moved
+  epoch or a writer the view now sees discards what the walk read - a
+  `Corruption` included - and the collection runs again; after 4 rounds the
+  check answers `TxnConflict`. The other-row case is therefore answered by
+  the re-check (`FK_VIOLATION` in its cell) where it was refused as
+  corruption. **What is left**:
+  - **Two cores have not driven it**: the rig puts each interleaving in
     place through the walk's own fetch of the undo page
-    (`testing_race::ActOnFetchStore`), on one manager and one log.
-  - A lease on the check view would not close it: the undo purge is bounded
-    by the floor alone (`include/kds/txn/undo_log.hpp`). What would is the
-    walk done under the leaf's hold, or the checker's id held below the
-    mover's.
+    (`testing_race::ActOnFetchStore`), on one manager and one log. The
+    ordering argument for two cores is in `undo_log.hpp`'s header and is by
+    reading: it rests on the window latch, the floor's release/acquire pair
+    and the undo page's latch.
+  - **A round can be lost to a reuse that touched no record of the row**:
+    the epoch is the process's, and a round's span is the child's whole
+    visit and its walks. A check that collected any row (an undecided
+    writer's `UPDATE` of any child row that does not reference the parent
+    is one) on an instance reusing undo pages faster than the child is
+    walked loses its rounds and is refused `TxnConflict` where it answered
+    before. Not measured. Narrower: the one row re-read by its key under a
+    new pair of loads, not the collection.
+  - **The read path's walk is covered by its leaf, by reading, not run on
+    two cores**: a step VM reader walks with its span released and its
+    caller's hold on the page standing (`src/exec/step_vm.cpp`,
+    `AcceptTupleAt`'s phase 2; every caller hands in a held `Location::leaf`,
+    `VerifiedTuple::ref` or walk leaf), which is the frame's shared latch
+    where latches are armed (`cores > 1`). The row's writer cannot roll the
+    row back under it, so it stays unresolved and below no floor. A
+    registered snapshot alone would not cover it: it holds the floor below
+    a commit it cannot see, not below a rollback. The unlatched in-memory
+    store lets a seam roll back under a held leaf, and there the third
+    shape answers a `SELECT` a version never committed (run at `3cdfe880f`,
+    `8,0` for a committed `7,0`); that is the rig's, not a defect shown.
+    **At `cores = 1`** no latch is armed, and the cover is that nothing
+    else runs between the copy and the walk: `UndoLog::Read` fetches its
+    page with a plain `GetForRead` (`src/txn/undo_log.cpp`), which waits
+    for the device on the core's thread, and only a `kScanNoWait` fetch is
+    refused and parked (`storage/page_store.hpp`). By reading at
+    `51ab2e3ec`; no cell drives a walk whose undo page is not resident.
+    The named key's undecided-insert test
+    (`UndecidedInsert`) reads after its leaf's release too; a misread there
+    ends in `AlreadyExists` or in the placement's own descent, which judges
+    the key again under its leaf. The index backfill's walk is KG-086.
   **Owner**: `docs/spec/foreign-keys.md` §4; EX's order, §7.
 
 **The check-to-write window closed at AY-S5** (D9(a), `foreign-keys.md`
@@ -2027,11 +2074,30 @@ re-read sixteen**; the others are as true as the commit each names.
   holder's sync mounts with no token row. So a client that reads "the
   first attempt committed" off the refusal can be told a commit that a
   power cut then takes back. At `strict` above one core the refusal waits
-  for the holder's sync. The client's remedy is a `READ ONLY` transaction
-  after the refusal, whose `COMMIT` waits for the durable point (EQ;
-  `client-manual.md` §3). E2 - a refusal that waits for the holder's
-  durability - is not built: EL-Q7 (a) puts it to the operator with
-  EL-S0's numbers.
+  for the holder's sync. **E2 built** (goal run G1796830201026, `25a50e4cc`;
+  EL-Q7 (a) and FV-Q2 adopted under the auto gate, **not the operator's
+  mark**): an `AlreadyExists` refusal, and a statement whose
+  `ON CONFLICT DO NOTHING` skipped a row, is answered only once the log is
+  durable up to the commit ceiling read at the statement's end
+  (`CommandDispatcher::AwaitObservedCommitDurable`, `txn.md` §1), at a
+  session rung of `group` or `strict`. The cell is EL-S0's, turned:
+  `TokenRecipeRigTest.AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync`
+  and `CommitOutcomeRigTest.AResendParkedOnAnOriginalWhoseSyncFailsIsNotToldItCommitted`.
+  Both are red with the wait's call removed (the refusal is answered under
+  the held sync) and green with it; the suite at `25a50e4cc` read 6,199
+  passed, 2 skipped, 0 failed. Its overhead on a duplicate-heavy cell is
+  not measured (the scenario A/B of `docs/goal-runs/G1796830201026.md`
+  meets no duplicate). **The entry stays open for what E2 leaves**:
+  (0) a KWP load chunk refused `AlreadyExists` is answered at once: it
+  enters through `CommandDispatcher::ExecuteInsert`, past `StageStatement`
+  where the wait sits (`src/server/kwp_load_server.cpp`), and a loader
+  switches on that code;
+  (1) a session at `relaxed` waits for nothing, as EQ's `COMMIT` does;
+  (2) every other answer that rests on a published commit is still sent
+  at once - `FK_VIOLATION`, `TRANSITION_VIOLATION`, an assertion's
+  refusal, an `UPDATE` or `DELETE` answering `0` rows, and KG-063's
+  autocommit read; (3) the wait's target is the ceiling, not the holder's
+  own LSN, so it can cover one later commit of another session.
 - **KG-459. A relay that reads a table in tuple key order from the highest key it
   has seen can skip a committed row** (`[quiet-wrong]` for an outbox built
   that way; reasoned by EI-S0 on `ei-atomic-commit-across-services` from
@@ -3702,45 +3768,6 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
 Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
 
-- **KG-158. A positional `INSERT` written before a column change is caught by its
-  count only in part** `[quiet-wrong]` (`alter.md` AL11, BW-Q9); a
-  column-listed one is not exposed (BW-S6). After an
-  `ADD` every stale row is refused. After a `DROP`, a row written for the
-  old columns with its key left out has the new full form's length and is
-  admitted with its first value as the key and every other value one column
-  over; after one `DROP` and one `ADD`, an old full row has the new full
-  length. Positional SQL text carries no described shape, unlike a KWP load
-  (BW-Q10). The column list closes it for a writer who uses it: built in
-  BW-S6 (BW-Q11 (a), BW-R13), a column-listed `INSERT` names its columns,
-  so no column change can shift it. Verified for BW-S6 on
-  `worktree-bw-instant-add-drop-column` over `e3450498`. **Re-read by
-  EX-S0** on `wf-ex` at `acbb5b13b`
-  (`NormalizeInsertRows`, `src/server/command_dispatcher.cpp:6339-6340`):
-  on a changed btree only a row of `live` values passes, so the admitted
-  stale rows are exactly the two above; on a changed hidden-Keystone heap
-  only a row of `live - 1` values passes, so an old row of equal width
-  after a `DROP` and an `ADD` is admitted there too. **Pinned by FU-S3**
-  (`wf-fu`, over `bc2884ea3`): the three admissions run, the heap's
-  included, in `tests/fu_admitted_answers_test.cpp`'s `Kg158Pins*` cells.
-  **EX-S5**: the entry is kept and `alter.md` AL11
-  states it - EX-Q5, CLA's proposal adopted under auto gate, **not the
-  operator's mark**. A count cannot tell these rows from current ones;
-  the cures left are a refusal of every positional row on a relation a
-  `DROP` has changed, or a described shape for prepared positional text,
-  each a change to the SQL surface.
-  **Interim behaviour since goal run G1796779690596** (`212e2194a`, branch
-  `goal/1796779684267/r1`): the first of those cures, FW-Q5 (a) - on a
-  relation any column of which is dropped (`RowLayout::has_dropped`) every
-  positional row is refused `InvalidArgument` at its first value's byte,
-  naming the column-list form, asked before anything is evaluated. The
-  operator adopted it **as interim and kept this entry** (2026-12-09, "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps")).
-  What keeps it open: the refusal lasts for the table, not for the change -
-  a `PURGE DROPPED COLUMNS` does not lift it; only an `ADD` that reuses every
-  dropped slot after the purge, or the table dropped and created again, does
-  (`alter.md` AL11, CD-S4; no cell holds the lifting) - so a client's
-  positional SQL written after the `DROP` is refused too. FU-S3's
-  `Kg158Pins*` cells now assert the refusal. The narrower cure, FW-Q5 (b)
-  (a described shape for prepared positional text), is not built.
 - **KG-159. An `UPDATE`'s bare literal is refused by the encoder with no byte**
   (BJ-Q3 (c); verified by running on `ds-known-gaps-contained` over
   `e8597253`, DS-S3's review): `UPDATE t SET v = 'seven'` on an integer
@@ -5411,27 +5438,6 @@ Verified on `dj-connections-sessions-cursors` at `69d754ae` (DJ-S1). Owned by
   rest on one tick running between two jumps, 100 ms against a 10 ms idle
   block - a loaded host can fail one, not hang it. No mutation named in a
   cell's comment was run.
-
-## Assertion admission
-
-- **KG-378. A departure that raises a SUM is never admitted** `[quiet-wrong]` (a
-  review finding next to the audit's G26, verified by reading at
-  `0304a822`; the pending entry's G26-R). A `DELETE`'s departure, and a
-  group-moving `UPDATE`'s, is reserved with no admission check, on AS11's
-  premise that a departure cannot violate an upper bound (`assertion.md`).
-  For `SUM` over a column holding negative values, removing a negative
-  contribution raises the group's sum: under `CHECK SUM(x) <= 100 GROUP BY
-  grp`, `(1, 1, -50)` then `(2, 1, 140)` is admitted (sum 90), and deleting
-  row 1 is accepted with the group then summing to 140. The declared
-  invariant is broken with no refusal. Admitting such a departure narrows
-  AS11, a contract change that waits for the operator. `COUNT` and `SUM`
-  over non-negative values are unaffected. **EX-S5**: restated, no change
-  (EX-Q3 (a), adopted under auto gate, not the operator's mark);
-  `assertion.md` §5's table now says where the departure's premise fails.
-  **Pinned by FU-S3** (`wf-fu`, over `bc2884ea3`): the example runs as
-  read, in
-  `FuAdmittedAnswerTest.Kg378PinsADeleteOfANegativeContributionAdmittedAboveTheBound`
-  (`tests/fu_admitted_answers_test.cpp`).
 
 ## Assertion reservations (CK, CL)
 

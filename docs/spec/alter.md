@@ -320,30 +320,25 @@ heap's last declared column is not
 dropped, `InvalidArgument` at its byte: without it no statement could write
 or read the relation (BZ-Q3).
 
-**Positional rows after a change** (BW-Q9 (a)) `[quiet-wrong]`. On a
-relation whose column set has changed (`RowLayout::column_set_changed`), a
-positional row carries every live column, its key `NULL` to have one
-issued; the short form is refused, since after an `ADD` its length is that
-of a row written for the old columns with its key named, and admitting it
-would put every value one column over. **What the count cannot catch, and
-so is refused whole** (KG-158's cure): after a `DROP`, a row written for
-the old columns with its key left out has the full form's length, and
-after a `DROP` and an `ADD` of one column each an old full row has the new
-full form's length (on a hidden-Keystone heap, an old row of equal width).
-Positional SQL text carries no shape to check, so **on a relation any
-column of which is dropped (`RowLayout::has_dropped`) every positional
-row is refused**, `InvalidArgument` at the first value's byte (an
-`INSERT ... SELECT`'s at the table name's), naming the column-list form -
-asked before anything is evaluated, so an `INSERT ... SELECT` whose
-`SELECT` finds nothing is refused too, and a template at its registration.
-FW-Q5 (a) of `instructions/v3.6.0/workorder-fw-admitted-by-decision.md`,
-CLA's proposal, built by goal run G1796779690596 and **adopted by the operator
-as an interim behaviour** (2026-12-09, "일단 이 동작을 임시적 동작으로 채택하고 known-gaps에 남겨" ("adopt this behaviour as an interim one for now, and keep it in known-gaps")): KG-158 stays open in
-`known-gaps.md`. A
-relation only `ADD` has changed keeps the count rule above. The refusal
-lasts while a dropped column stands in the schema, `PURGE DROPPED
-COLUMNS` included. A KWP load is checked by its described shape instead
-(below). **A column list closes it** (BW-S6, BW-R13 of
+**Positional rows after a change** (BW-Q9 (a)). **A positional row is
+always read against the relation's current column list, whether or not a
+column was dropped**: on a relation whose column set has changed
+(`RowLayout::column_set_changed`), a positional row carries every live
+column, its key `NULL` to have one issued; the short form is refused,
+since after an `ADD` its length is that of a row written for the old
+columns with its key named, and admitting it would put every value one
+column over. **A row written for an older column list is not told from a
+current one beyond its count, and is the writer's to re-read**: after a
+`DROP`, a row written for the old columns with its key left out has the
+full form's length and is admitted as a current row, its first value read
+as the key; after a `DROP` and an `ADD` of one column each, an old full
+row has the new full form's length (on a hidden-Keystone heap, an old row
+of equal width). Positional SQL text carries no shape to check. This is
+the contract, not a gap: the operator's mark on FW-Q5
+(`instructions/v3.6.0/workorder-fw-admitted-by-decision.md` §3a,
+2026-12-09), "rows always read against the current column list, DROP or
+not". No positional row is refused for a `DROP` having happened. A KWP
+load is checked by its described shape instead (below). **A column list closes it** (BW-S6, BW-R13 of
 `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`): `INSERT
 INTO t (c1, c2, ...) VALUES (...)` names its columns, so no column change
 can shift its values. Names match ignoring case, as every column name does

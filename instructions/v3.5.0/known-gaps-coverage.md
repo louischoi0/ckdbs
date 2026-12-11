@@ -323,7 +323,7 @@ order, whose own text says what it does with it.
 | KG-155 | Transitions (BV) | The sim harness has no Transition op | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | moved (1 of 1) |
 | KG-156 | Transitions (BV) | The sim harness generates one hidden-Keystone relation, with the shapes only, in autocommit | FL | FL-S3 | cell | *`docs/spec/transition.md`* | `866860b85` (a) | moved (2 of 3) |
 | KG-157 | Transitions (BV) | `CREATE`/`DROP TRANSITION` inside an explicit transaction commit at the statement | FI | FI-S4 | fix | *`docs/spec/transition.md`* | `3eb5a1eb2` (a) | no code cited |
-| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | **open, interim behaviour** since goal run G1796779690596: once a column is dropped every positional row is refused (FW-Q5 (a)), adopted by the operator as interim on 2026-12-09 with the entry kept; its contract in `docs/spec/alter.md` AL11 |
+| KG-158 | Column slots and `ADD`/`DROP COLUMN` (BW) | A positional `INSERT` written before a column change is caught by its count only in part | EX | EX-S5 | fix | *`docs/spec/alter.md`* | `e34504988` (n) | **retired**: accepted in the operator's words (FW-Q5, 2026-12-09, `workorder-fw-admitted-by-decision.md` §3a): a positional row is always read against the current column list; the contract is `docs/spec/alter.md` AL11; entry deleted by goal run G1796830201026 |
 | KG-159 | Column slots and `ADD`/`DROP COLUMN` (BW) | An `UPDATE`'s bare literal is refused by the encoder with no byte | FI | FI-S1 | fix | *`docs/spec/alter.md`* | `e8597253c` (n) | no code cited |
 | KG-160 | Column slots and `ADD`/`DROP COLUMN` (BW) | Rows are never resized after a `DROP COLUMN` | FC | FC-S5 | mark | *`docs/spec/alter.md`* | `0badb7d61` (n) | no code cited |
 | KG-161 | Column slots and `ADD`/`DROP COLUMN` (BW) | `PURGE DROPPED COLUMNS` does not yield its core | FA | FA-S3 | fix | - | - | **retired**: rewritten by FA at `4cb5287d3`, replaced by KG-465 |
@@ -543,7 +543,7 @@ order, whose own text says what it does with it.
 | KG-375 | Connections and sessions (DJ) | The three keys are boot keys | FB | FB-S4 | fix | *`docs/spec/protocol.md`* | `69d754ae1` (s) | no code cited |
 | KG-376 | Connections and sessions (DJ) | No per-role, per-user or per-address limit | FB | FB-S4 | fix | *`docs/spec/protocol.md`* | `69d754ae1` (s) | no code cited |
 | KG-377 | Connections and sessions (DJ) | What `connection_limits_test.cpp` and the two `expeditor_test.cpp` cells do not cover | FL | FL-S4 | cell | *`docs/spec/protocol.md`* | `69d754ae1` (s) | moved (1 of 2) |
-| KG-378 | Assertion admission | A departure that raises a SUM is never admitted | EX | EX-S5 | mark | *`docs/spec/assertion.md`* | `0304a8228` (n) | no code cited |
+| KG-378 | Assertion admission | A departure that raises a SUM is never admitted | EX | EX-S5 | mark | *`docs/spec/assertion.md`* | `0304a8228` (n) | no code cited; **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark (`assertion.md` §4.2); what still breaks the bound is `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md` |
 | KG-379 | Assertion reservations (CK, CL) | An abort's unwind refused part-way stops the instance's log | EY | EY-S2 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
 | KG-380 | Assertion reservations (CK, CL) | The sim checks a loser only after a restart | FL | FL-S3 | cell | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
 | KG-381 | Assertion reservations (CK, CL) | A reservation under `kBootstrapXid` | EY | EY-S4 | fix | *`docs/spec/assertion.md`* | `291cc251e` (s) | no code cited |
@@ -704,10 +704,10 @@ in section 4.
 | KG-063 | an autocommit `SELECT` answers a commit not yet durable | an answer a client acts on | FV (pin: FU-S3) | FV-S0, FV-S1 |
 | KG-458 | a unique key's refusal answers a commit not yet durable | an answer a client acts on | FV | FV-S0, FV-S2 |
 | KG-459 | a key mark is not commit order; a relay skips a committed row | an answer a client acts on | FV (pin: FU-S3) | FV-S3 |
-| KG-378 | a departure raises a `SUM` past its bound, unrefused | admitted by decision, the operator's mark owed | FW (pin: FU-S3) | FW-S1 |
+| KG-378 | a departure raises a `SUM` past its bound, unrefused | **retired**: cured by goal run G1796830201026, EX-Q3 adopted under the auto gate, not the operator's mark | FW (pin: FU-S3) | FW-S1; what still breaks the bound is `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md` |
 | KG-460 | write skew outside the named units commits at both levels | admitted by decision, the operator's mark owed | FW | FW-S1, FW-S2 |
 | KG-347 | `FOR UPDATE` as `U` admits a foreign key child's `INSERT` under the claim | admitted by decision, the operator's mark owed | FW | FW-S2 |
-| KG-158 | a positional `INSERT` shifted by a column change is admitted | **open**: FW-Q5 (a) built by goal run G1796779690596, adopted by the operator as interim (2026-12-09), entry kept | FW (pin: FU-S3) | FW-S3 |
+| KG-158 | a positional `INSERT` shifted by a column change is admitted | **retired**: accepted in the operator's words (2026-12-09); the refusal goal run G1796779690596 built (`212e2194a`) is reverted and the entry deleted by goal run G1796830201026 | FW (pin: FU-S3) | FW-S3 |
 | KG-056 | the cure, a descent re-reading its root from the anchor | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S1 |
 | KG-465 | the cure, the purge's `IX` a slice under a column-set gate | a cure that is itself `[quiet-wrong]` | FX | FX-S2 |
 | KG-040 | the cure, rung 4: the roll's I/O off the append latch | a cure that is itself `[quiet-wrong]` | FX | FX-S0, FX-S3 |

@@ -98,6 +98,14 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
 
     if (!recycle_.empty()) {
         const PageId page_id = recycle_.back();
+        // **The recycle epoch, raised before anything touches the page**
+        // (KG-051; `undo_log.hpp`'s header carries the ordering): the write
+        // fetch below can log the page's image and stamp it, and the format
+        // wipes it. A walker that holds back no floor reads this word on
+        // both sides of its span, so the raise precedes every byte it could
+        // misread. Raised on a failure below too: a reuse that did not
+        // happen costs such a walker one re-run.
+        recycle_epoch_.fetch_add(1, std::memory_order_seq_cst);
         auto bytes = store_.Get(page_id);
         if (!bytes.ok()) return bytes.status();
         // The same PAGE_INIT record type as the fresh path below: redo

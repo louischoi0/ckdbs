@@ -501,6 +501,10 @@ public:
         // Statements skipped for reading a name an `OPTIONAL` statement left
         // unbound (TMPL-AA-001-S2): each counts 0 rows in `rows`.
         std::uint32_t skipped = 0;
+        // A body statement's `ON CONFLICT DO NOTHING` skipped a row for a
+        // held key (`CommandDispatcher::conflict_skipped_`), kept here
+        // because the call can be dispatched more than once.
+        bool conflict_skipped = false;
         // One past the boundary the call last gave its core at for a parked
         // commit (`call_yields_to_durable_commit`, `template.md` §4), 0
         // before any: the statement at that boundary runs before the call

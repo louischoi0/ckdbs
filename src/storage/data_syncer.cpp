@@ -1,6 +1,7 @@
 #include "kds/storage/data_syncer.hpp"
 #include "kds/base/contention.hpp"
 #include "kds/wal/commit_span_log.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 namespace kds::storage {
 
@@ -144,6 +145,7 @@ void DataSyncer::Post(std::function<void()> job) {
 }
 
 void DataSyncer::RunWriter() {
+    wal::DeclareOffReactorThread();  // KG-534: a posted job appends no record naming a page
     std::unique_lock lock(mu_);
     while (true) {
         jobs_cv_.wait(lock, [this] { return stopping_ || !jobs_.empty(); });
@@ -157,6 +159,7 @@ void DataSyncer::RunWriter() {
 }
 
 void DataSyncer::Run() {
+    wal::DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     std::unique_lock lock(mu_);
     while (true) {
         cv_.wait(lock, [this] {

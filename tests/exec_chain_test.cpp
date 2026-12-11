@@ -491,6 +491,68 @@ TEST(ExecSuspendAuditTest, ARecordAppendedAndNotYetStampedIsUnsafeToSuspendUnder
     wal::ResetStampAuditForTest();
 }
 
+// **KG-534's third premise, checked** (`wal/stamp_audit.hpp`): a record
+// naming a page is appended by a thread that runs tasks, never by one of the
+// engine's threads that is no reactor. A thread that declared itself one and
+// appends such a record is counted, and every reactor's suspend audit says
+// so from then on.
+//
+// **Mutation**: `NoteAppendAwaitingStamp` not reading the thread's
+// declaration leaves the count at 0 after the declared thread's append; the
+// declaration read before the page test counts the record that names none.
+TEST(ExecSuspendAuditTest, ARecordNamingAPageAppendedOffAReactorThreadIsReported) {
+#ifdef NDEBUG
+    GTEST_SKIP() << "the premise check notes nothing in a release build";
+#endif
+    auto log = wal::MemoryLogDevice::Create();
+    ASSERT_TRUE(log.ok());
+    sched::ManualClock clock{1'000};
+    auto wal = wal::WalManager::Open(log.value().get(), clock, 0);
+    ASSERT_TRUE(wal.ok());
+    const PageId page = 16;
+    const std::byte payload[8] = {};
+
+    wal::ResetStampAuditForTest();
+    wal::ResetAppendThreadAuditForTest();
+    exec::InstallSuspendAudit();
+
+    // The ordinary path: this thread declared nothing, as a reactor and the
+    // mount's thread declare nothing. Its note is the stamp check's, dropped
+    // here because this cell stamps no page.
+    auto here = wal.value()->Append({wal::RecordType::kHeapOverwrite, 7, page}, payload);
+    ASSERT_TRUE(here.ok()) << here.status().message();
+    wal::ResetStampAuditForTest();
+    EXPECT_EQ(wal::OffReactorPageAppends(), 0u);
+    EXPECT_TRUE(sched::suspend_audit()().empty());
+
+    // A declared thread's record that names no page is not the premise's.
+    bool appended = false;
+    std::thread([&] {
+        wal::DeclareOffReactorThread();
+        appended =
+            wal.value()->Append({wal::RecordType::kHeapOverwrite, 7, kInvalidPageId}, payload).ok();
+    }).join();
+    ASSERT_TRUE(appended);
+    EXPECT_EQ(wal::OffReactorPageAppends(), 0u);
+    EXPECT_TRUE(sched::suspend_audit()().empty());
+
+    // One that names a page is the finding, read here on another thread.
+    appended = false;
+    std::thread([&] {
+        wal::DeclareOffReactorThread();
+        appended = wal.value()->Append({wal::RecordType::kHeapOverwrite, 7, page}, payload).ok();
+    }).join();
+    ASSERT_TRUE(appended);
+    EXPECT_EQ(wal::OffReactorPageAppends(), 1u)
+        << "an append naming a page on a declared off-reactor thread went uncounted";
+    EXPECT_NE(sched::suspend_audit()().find("off a reactor thread"), std::string_view::npos)
+        << "the reactor's suspend audit must report the off-reactor append";
+
+    wal::ResetAppendThreadAuditForTest();
+    EXPECT_TRUE(sched::suspend_audit()().empty()) << "the reset did not clear the finding";
+    exec::UninstallSuspendAudit();
+}
+
 // Another thread's pin on the same store is not this thread's: a peer core
 // pinning the shared pool while this core parks between pages is the
 // ordinary shape, not a park-with-pin.

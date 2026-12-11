@@ -3,6 +3,7 @@
 #include <pthread.h>
 
 #include "kds/base/contention.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 #include <utility>
 
@@ -88,6 +89,7 @@ void WalWriter::Run() {
     // Named, so a profile and `/proc/<pid>/task/*/comm` tell this thread from
     // the reactors (GC-S1: its run delay is H7's figure; KG-480 for the rest).
     pthread_setname_np(pthread_self(), "kds-wal-writer");
+    DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     while (Pass(/*wait=*/true) != PassResult::kStopped) {
     }
 }

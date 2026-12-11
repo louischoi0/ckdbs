@@ -1,6 +1,7 @@
 #include "kds/wal/stamp_audit.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstddef>
 
 namespace kds::wal {
@@ -26,6 +27,12 @@ struct Notes {
 };
 thread_local Notes t_notes;
 
+// KG-534's third premise: set by an engine thread that is no reactor, and
+// the records naming a page such a thread appended. The count is the
+// process's, since the thread that reads it is never the one that moved it.
+thread_local bool t_off_reactor = false;
+std::atomic<std::uint64_t> g_off_reactor_page_appends{0};
+
 }  // namespace
 
 // Every record kind that names a page is stamped before its appender
@@ -33,6 +40,9 @@ thread_local Notes t_notes;
 // whole, `PageStore::StampWholePage`).
 void NoteAppendAwaitingStamp(RecordType, PageId page, Lsn lsn) noexcept {
     if (page == kInvalidPageId) return;
+    // The finding is the append itself, stamped after or not: no suspend
+    // audit runs on this thread to ask for the stamp.
+    if (t_off_reactor) g_off_reactor_page_appends.fetch_add(1, std::memory_order_relaxed);
     Notes& n = t_notes;
     for (std::size_t i = 0; i < n.used; ++i) {
         if (n.at[i].page == page) {
@@ -62,12 +72,25 @@ bool AppendAwaitsStampOnThisThread() noexcept { return t_notes.used != 0 || t_no
 
 void ResetStampAuditForTest() noexcept { t_notes = Notes{}; }
 
+void DeclareOffReactorThread() noexcept { t_off_reactor = true; }
+
+std::uint64_t OffReactorPageAppends() noexcept {
+    return g_off_reactor_page_appends.load(std::memory_order_relaxed);
+}
+
+void ResetAppendThreadAuditForTest() noexcept {
+    g_off_reactor_page_appends.store(0, std::memory_order_relaxed);
+}
+
 #else
 
 void NoteAppendAwaitingStamp(RecordType, PageId, Lsn) noexcept {}
 void NoteStamp(PageId, Lsn) noexcept {}
 bool AppendAwaitsStampOnThisThread() noexcept { return false; }
 void ResetStampAuditForTest() noexcept {}
+void DeclareOffReactorThread() noexcept {}
+std::uint64_t OffReactorPageAppends() noexcept { return 0; }
+void ResetAppendThreadAuditForTest() noexcept {}
 
 #endif
 

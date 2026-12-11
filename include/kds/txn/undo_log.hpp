@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -107,6 +108,50 @@
 //
 // Core-local: one log per core (rules.md section 3). Holds a reference to a store and a manager and no lock of its own; the caller
 // holds whatever pin the pages need.
+//
+// ---- The recycle epoch: the one shared word (KG-051) ----------------------
+//
+// `RecycleEpoch()` is a **process-wide** atomic counter, raised by one in
+// `TailFor`'s recycle arm **before** the reused page is fetched for writing,
+// logged or wiped - before any byte of its old records can change - every
+// time any log reuses a page. It is a seqlock's sequence for a walker whose
+// view holds back no floor (the foreign key reverse check,
+// `exec/fk_check.cpp`): the walker loads it before it judges any row's
+// writer undecided, walks, and loads it again; an equal pair says no page
+// was reused in the span, so every record the walk read is the one its link
+// named. An unequal pair says nothing the walk read or concluded is to be
+// trusted, a `Corruption` included.
+//
+// The ordering, for a walker on core A and a growth on core B:
+//
+//   1. A's first load precedes A's test that the writer is undecided, which
+//      reads the floor at or below the writer's id under the window's hold
+//      (`ReadView::Visible`). B reuses a page only after its horizon source
+//      read a floor above every writer on it, so that floor was raised
+//      after A's test: the first load happens-before the increment.
+//   2. The increment is sequenced before B's write fetch, PAGE_INIT and
+//      `FormatUndoPage`, all on B's thread; the wipe is under the page's
+//      exclusive hold, and A reads the page under a shared one: a read of
+//      wiped (or later) bytes follows the increment.
+//   3. A's second load is sequenced after its last read.
+//
+// So a walk that read any byte a reuse changed sees the pair differ. Both
+// edges are made by the window latch, the floor's release/acquire pair and
+// the page latch, not by this word's memory order; it is `seq_cst` all the
+// same, which costs a load nothing on x86 and the increment what any atomic
+// add costs.
+//
+// **Process-wide, not per instance**: a log knows its store and its WAL and
+// no instance, and a walker reads other cores' pages through its own core's
+// log. Two instances in one process (the simulation harness, the suite)
+// share the word, which is conservative: another instance's reuse can only
+// make a walker re-run, never trust a read it should not. The word counts
+// from 0 in every process; no walker's span crosses a mount.
+//
+// **What the epoch does not cover**: nothing else rewrites an undo record in
+// a running instance. A page is never freed to the store (a run's pages
+// stay in `pages_` or `recycle_`, a previous run's leak), an append writes
+// only free space, and `UndoPageWriteAt` is redo's, before service.
 
 namespace kds::txn {
 
@@ -230,6 +275,13 @@ public:
     }
     std::uint64_t PagesRecycled() const noexcept { return pages_recycled_; }
 
+    // The process's count of undo page reuses, any log's (the header's
+    // "recycle epoch" note). A walker that holds back no floor compares two
+    // loads around its span.
+    static std::uint64_t RecycleEpoch() noexcept {
+        return recycle_epoch_.load(std::memory_order_seq_cst);
+    }
+
     // This run's pages - the live chain and the recycle list - appended to
     // `out`, for the volume census (`server/volume_census.hpp`). The caller
     // holds the log quiescent, as every other reader of `pages_` is the
@@ -281,6 +333,10 @@ private:
     std::vector<PageId> recycle_;
     std::function<std::uint64_t()> horizon_;
     std::uint64_t pages_recycled_ = 0;
+
+    // Raised before a reused page's bytes change (`TailFor`); the header
+    // says why it is the process's and what orders it.
+    static inline std::atomic<std::uint64_t> recycle_epoch_{0};
 };
 
 }  // namespace kds::txn
