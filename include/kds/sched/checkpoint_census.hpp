@@ -99,6 +99,10 @@ struct CheckpointRunReport {
     // WAL-AF-001-S4: the dirty pages the publish's collection held and its
     // anchor did not need - left dirty for the next run.
     std::uint64_t publish_left = 0;
+    // WAL-AF-004-Q5 (a): the pages of that collection its anchor did need -
+    // what the publish's batches were handed to write, which is what its
+    // share of the spread has to carry.
+    std::uint64_t publish_pages = 0;
     // DZ-S2: wall time parked while another thread wrote a batch, and the
     // map halves' busy answers at the map write barrier (DZ-Q6 (a)).
     std::uint64_t write_park_ns = 0;

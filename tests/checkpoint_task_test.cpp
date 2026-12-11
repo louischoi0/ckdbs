@@ -243,8 +243,9 @@ TEST_F(CheckpointTaskTest, APublishOfEveryPageWritesThoseItsAnchorDoesNotNeed) {
     EXPECT_EQ(target.written(), (std::vector<PageId>{200, 201, 202, 203}));
 }
 
-// WAL-AF-001-S3: a spread run holds its steps to a line over the first half
-// of the spread - here five steps over 500 us, one each 100 us.
+// WAL-AF-001-S3, and goal run G1796950862829 for the share: a spread run
+// holds its steps to a line over the spread less the publish's tenth - here
+// five steps over 900 us, one each 180 us.
 TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
     ScriptedTarget target;
     target.SetDirty(Pages(10, 1));  // five steps of two
@@ -258,7 +259,7 @@ TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
         ASSERT_EQ(target.batches(), step) << "a step ran ahead of its line, or not at all";
         if (step == 5) break;
         ASSERT_TRUE(c->run_in_flight());
-        clock_.Advance(99'999);
+        clock_.Advance(179'999);
         Settle(*c);
         ASSERT_EQ(target.batches(), step) << "the park ended short of its line";
         clock_.Advance(1);
@@ -269,7 +270,7 @@ TEST_F(CheckpointTaskTest, APacedRunHoldsItsStepsToTheLine) {
     EXPECT_EQ(anchor.publishes(), 1u);
     const std::vector<stats::CheckpointRecord> rows = stats::CheckpointLog::Snapshot();
     ASSERT_EQ(rows.size(), 1u);
-    EXPECT_EQ(rows[0].pace_wait_us, 400u);
+    EXPECT_EQ(rows[0].pace_wait_us, 720u);
 }
 
 // The line is of progress against the clock, never a gap between two steps:
@@ -307,8 +308,8 @@ TEST_F(CheckpointTaskTest, ASynchronousRunTakesNoPace) {
 }
 
 // The publish's batches take the rest of the line: from its collection to
-// the spread's end. Five steps leave the clock at 400 us of a 1,000 us
-// spread, so five batches have 600 us: one each 120 us. A paced batch asks
+// the spread's end. Five steps leave the clock at 720 us of a 1,000 us
+// spread, so five batches have 280 us: one each 56 us. A paced batch asks
 // for a backlog sync, the last for none - the publish's own sync follows it.
 TEST_F(CheckpointTaskTest, APacedPublishHoldsItsBatchesToTheRestOfTheLine) {
     StickyTarget target;
@@ -320,7 +321,7 @@ TEST_F(CheckpointTaskTest, APacedPublishHoldsItsBatchesToTheRestOfTheLine) {
     for (std::uint64_t step = 1; step <= 4; ++step) {
         Settle(*c);
         ASSERT_EQ(target.flushes(), step);
-        clock_.Advance(100'000);
+        clock_.Advance(180'000);
     }
     const std::uint64_t asked_by_steps = 5;
     for (std::uint64_t batch = 1; batch <= 5; ++batch) {
@@ -329,7 +330,7 @@ TEST_F(CheckpointTaskTest, APacedPublishHoldsItsBatchesToTheRestOfTheLine) {
         if (batch == 5) break;
         ASSERT_TRUE(c->run_in_flight());
         EXPECT_EQ(target.backlogs(), asked_by_steps + batch);
-        clock_.Advance(119'999);
+        clock_.Advance(55'999);
         Settle(*c);
         ASSERT_EQ(target.flushes(), 5 + batch) << "the park ended short of its line";
         clock_.Advance(1);

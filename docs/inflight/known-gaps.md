@@ -791,6 +791,15 @@ re-read sixteen**; the others are as true as the commit each names.
   writes as with `fdatasync`. So it is by the count of flushes, not by the
   byte, the clock or the call; which layer counts is still not traced.
   `wal_sync_gap_us` (`wal.md` §6 step 3, 800 by default) lowers the count.
+  **A lone FUA writer did not take the class where a lone flusher did**
+  (goal run G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
+  `bench/v3.7.0/results-goal-g1796863950772-c01-v3.7.0-3-g0d181e12e.md`,
+  "The probe"): 16 KiB `O_DIRECT | O_DSYNC` writes into written extents,
+  800 us apart, read 0 of 3,150 at 8.2 ms and over between two `fdatasync`
+  runs of 39 of 2,495 and 39 of 2,504 (one in 64), which points the count
+  at the flush command and is against the sentence above on `O_DSYNC`
+  writes. Not uniform: a lone FUA run 60 s after a C01 cell read 169 of
+  10,673. A probe only; no engine path writes the log that way.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -1249,10 +1258,15 @@ re-read sixteen**; the others are as true as the commit each names.
   writes 0.0 to 0.1 % of a run's pages where it wrote 8.8 to 10.4 %
   (`bench/v3.6.22/results-wal-af-002-s3-close-v3.6.22-16-ga0beb0592.md`,
   `DEV-GATED`, S4's cell, four reps an arm, no rate, p50 or p99
-  regression). The second is unbuilt: the steps taking the whole spread.
-  With the publish near empty a run ends at half its spread (about 1.3 s
-  of 2.5), and a commit inside a run waits 1.97 times one outside, against
-  1.68 before. WAL-AF-003 added a fourth setting,
+  regression). The second is built on `goal-1796863935153-r5` at
+  `e49dd66b2`, unmerged when written: the steps take nine tenths of the
+  spread, the publish the last tenth (goal run G1796951689472,
+  `bench/v3.7.2/results-goal-g1796951689472-steps-share-v3.7.2-6-ge49dd66b2.md`:
+  at C01 commits inside a run 1,689 to 1,717 a second against 707 to 751,
+  two pairs of 60 s + 180 s cells; the share is CLA's, where WAL-AF-004
+  names four fifths). With the half and the publish near empty a run ended
+  at half its spread (about 1.3 s of 2.5), and a commit inside a run waited
+  1.97 times one outside, against 1.68 before. WAL-AF-003 added a fourth setting,
   `checkpoint_backlog_pages` (default 64 at its close, a request after
   every full step; 128 since), and read it at C02. This was verified on `wf-wal-af-003` at
   `288e3b364`:
@@ -1270,8 +1284,14 @@ re-read sixteen**; the others are as true as the commit each names.
   default with no reading that shows it a gain, and its cost at a 600 s
   window and three reps is unread.
   `checkpoint_spread_percent` and `checkpoint_publish` at C02 remain unread
-  by any arm of their own, and so does an overhead A/B at 600 s. Owner:
-  `docs/spec/wal.md` §8.
+  by any arm of their own, and so does an overhead A/B at 600 s.
+  **`checkpoint_backlog` is read at C01, and reads neutral** (goal run
+  G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
+  `bench/v3.7.0/results-goal-g1796863950772-c01-v3.7.0-3-g0d181e12e.md`):
+  `writeback` 1,891 TPS (one rep) against `datasync` 1,966 and 2,023 (and
+  1,890 in an ungated rested cell), 60 s + 180 s on a gated device; the
+  commits' wait for the log's sync 6,982 us against 6,680 and 6,522. `checkpoint_backlog_pages` has no valid C01
+  cell. Owner: `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
   two audited in debug builds and one run by cells.** Verified on `wf-wal-af-002` at `a0beb0592`
   (WAL-AF-002 S1 and S2), the third premise on `goal/1796779684267/r2` at
