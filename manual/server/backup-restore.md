@@ -295,8 +295,8 @@ recorded per commit: every checkpoint writes a wall-clock mark, and the
 restore cuts at the start of the last checkpoint whose mark is at or before
 the time. It never restores past the time asked, and it may stop short of
 it by up to one checkpoint interval (`checkpoint_interval_ms`) and the time
-a checkpoint takes to write its pages (`checkpoint_spread_percent`
-of the interval): that is the resolution. The restore prints the LSN it cut at and the mark's time. A time
+a checkpoint takes to write its pages (nine tenths of
+`checkpoint_spread_percent` of the interval): that is the resolution. The restore prints the LSN it cut at and the mark's time. A time
 whose mark is below the backup's stop, or earlier than every mark, is
 refused before anything is laid out; a backup taken by a build before this
 one has no marks in its own log, so its time targets resolve only to marks

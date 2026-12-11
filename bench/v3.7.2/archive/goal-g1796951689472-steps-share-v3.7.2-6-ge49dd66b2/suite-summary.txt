@@ -1,0 +1,8 @@
+99% tests passed, 1 tests failed out of 6203
+Total Test time (real) = 323.54 sec
+	4425 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4433 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
+	4414 - DropTableReclaimTest.FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRound (Failed)
+HEAD e49dd66b2 dirty=0 01:30:11
+DEBUG BUILD rc=0 01:32:09
+SUITE rc=8 01:37:33

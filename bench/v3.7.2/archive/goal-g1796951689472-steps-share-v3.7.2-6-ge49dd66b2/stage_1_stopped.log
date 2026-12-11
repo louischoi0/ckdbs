@@ -1,0 +1,18 @@
+CELL DBC01-KDS-v3.7.0-JA A START 01:19:27 idle=90 binary=/home/ukjin/bench-runs/g1796951689472/kds_server-A
+[20:19:27] run 20261210-201927-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:19:27] DBC01-KDS-v3.7.0-JA rep 1: idle 90 s before the measurement
+[20:20:59] waiting for a quiet host: kds_tests (101 %)
+[20:21:11] waiting for a quiet host: kds_tests (100 %)
+[20:21:23] waiting for a quiet host: kds_tests (101 %)
+[20:21:35] waiting for a quiet host: kds_tests (100 %)
+[20:21:59] host did not go quiet in 60 s; measuring anyway, recorded
+[20:22:01] DBC01-KDS-v3.7.0-JA rep 1: device probe 26,977 syncs in 2 s, 234 us a write, 68 us a flush
+[20:22:02] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s
+[20:26:14] DBC01-KDS-v3.7.0-JA rep 1: NOPM 54,461, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:26:14] DBC01-KDS-v3.7.0-JA rep 1: discarded (foreign CPU 0.54 cores (limit 0.5); kds_tests (125 core·s), kds_server (2 core·s), python (2 core·s), sqlservr (1 core·s), claude (1 core·s), kds_server (2 MiB), ctest (1 MiB))
+[20:26:15] DBC01-KDS-v3.7.0-JA rep 1: idle 90 s before the measurement
+[20:27:45] DBC01-KDS-v3.7.0-JA rep 1: 1 discarded so far; waiting for 2 min of calm
+[20:28:43] waiting for a quiet host: kds_tests (100 %)
+[20:28:55] host did not go quiet in 60 s; measuring anyway, recorded
+[20:28:57] DBC01-KDS-v3.7.0-JA rep 1: device probe 27,201 syncs in 2 s, 66 us a write, 68 us a flush
+[20:28:58] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s

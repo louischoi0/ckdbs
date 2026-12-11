@@ -1258,10 +1258,15 @@ re-read sixteen**; the others are as true as the commit each names.
   writes 0.0 to 0.1 % of a run's pages where it wrote 8.8 to 10.4 %
   (`bench/v3.6.22/results-wal-af-002-s3-close-v3.6.22-16-ga0beb0592.md`,
   `DEV-GATED`, S4's cell, four reps an arm, no rate, p50 or p99
-  regression). The second is unbuilt: the steps taking the whole spread.
-  With the publish near empty a run ends at half its spread (about 1.3 s
-  of 2.5), and a commit inside a run waits 1.97 times one outside, against
-  1.68 before. WAL-AF-003 added a fourth setting,
+  regression). The second is built on `goal-1796863935153-r5` at
+  `e49dd66b2`, unmerged when written: the steps take nine tenths of the
+  spread, the publish the last tenth (goal run G1796951689472,
+  `bench/v3.7.2/results-goal-g1796951689472-steps-share-v3.7.2-6-ge49dd66b2.md`:
+  at C01 commits inside a run 1,689 to 1,717 a second against 707 to 751,
+  two pairs of 60 s + 180 s cells; the share is CLA's, where WAL-AF-004
+  names four fifths). With the half and the publish near empty a run ended
+  at half its spread (about 1.3 s of 2.5), and a commit inside a run waited
+  1.97 times one outside, against 1.68 before. WAL-AF-003 added a fourth setting,
   `checkpoint_backlog_pages` (default 64 at its close, a request after
   every full step; 128 since), and read it at C02. This was verified on `wf-wal-af-003` at
   `288e3b364`:
