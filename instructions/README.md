@@ -15,6 +15,7 @@ order's status.
 | `v3.4.0/` | v3.4 | `v3.4.0` - `v3.4.17` | 2026-10-20 to 2026-11-20 |
 | `v3.5.0/` | v3.5 | `v3.5.1` - `v3.5.3` | 2026-11-21 to 2026-11-30 |
 | `v3.6.0/` | v3.6 | `v3.6.1` - `v3.6.4`, and what no tag carries yet | from 2026-12-01 |
+| `v3.7.0/` | v3.7 | `v3.7.0`, and what no tag carries yet | from 2026-12-11 |
 
 Which order is where: `milestones.md`'s `order` column, or a directory's
 `index.md`.
