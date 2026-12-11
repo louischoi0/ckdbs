@@ -838,6 +838,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
             }
         }
         task_report_.publish_left += collected.size() - dirty.size();
+        task_report_.publish_pages += dirty.size();
     }
     std::vector<PageId> batch;
     batch.reserve(config_.pages_per_step);
@@ -1321,6 +1322,7 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " pace_parks=" + std::to_string(r.pace_parks) +
                        " pace_park_us=" + std::to_string(r.pace_park_ns / 1000) +
                        " publish_left=" + std::to_string(r.publish_left) +
+                       " publish_pages=" + std::to_string(r.publish_pages) +
                        " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
                        " log_sync_beside_data_us=" +
                        std::to_string(r.log.sync_beside_data_ns / 1000) +
