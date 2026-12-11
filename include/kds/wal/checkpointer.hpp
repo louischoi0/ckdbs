@@ -646,8 +646,8 @@ struct CheckpointerConfig {
     std::size_t backlog_pages = 64;
     // **The time a cadence run's page writes are spread over**
     // (WAL-AF-001-S3); 0, the default, parks for no pace. The run task holds
-    // its steps to a line from its durable begin record to half of this and
-    // its publish's batches to the rest, so the data file's writes arrive
+    // its steps to a line from its durable begin record to nine tenths of
+    // this and its publish's batches to the rest, so the data file's writes arrive
     // beside the log's syncs a batch at a time rather than as one burst.
     // The server sets `checkpoint_interval_ms x checkpoint_spread_percent /
     // 100`. No synchronous run reads it: mount's, shutdown's and a test's

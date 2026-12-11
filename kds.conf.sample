@@ -249,8 +249,8 @@ auth = off
 checkpoint_interval_ms = 15000
 
 # How much of the interval a checkpoint spreads its page writes over, in
-# percent, 0 to 90. The run's own writes take the first half of the spread and
-# its publish the rest, each batch held until the clock reaches its share, so
+# percent, 0 to 90. The run's own writes take the first nine tenths of the
+# spread and its publish the rest, each batch held until the clock reaches its share, so
 # the data file's writes arrive beside the log's syncs a batch at a time and
 # not as one burst. 0 writes them as fast as the log admits. A larger spread
 # publishes its anchor that much later: that much more log is kept, and
