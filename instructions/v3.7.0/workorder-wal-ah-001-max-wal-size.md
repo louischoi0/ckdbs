@@ -373,8 +373,8 @@ run's limit, C02's second pair and the server's idle cell cut).
   1 GiB). NOPM is not separable by this method: C01 49,070 (A) against
   38,326 (B); C01 pair 2 (B then A) 49,687 against **44,784** (-9.9 %; probes 15,355 and 27,321 syncs in 2 s, within-cell ratios 0.822 and 0.705); C02 80,731 (A) against 70,896 (B), while the same
   binary read 38,326 to 53,811 at C01 and 70,896 to 99,934 at C02 across
-  its cells. The within-cell ratios and CPU a transaction do not separate
-  the arms. The patch is below the base in three pairs
+  its cells. The within-cell ratios are split between the arms and CPU a
+  transaction does not separate them. The patch is below the base in three pairs
   of three; no gain is claimed and no-loss is not shown: **H2 is open**.
 - **At a threshold that asks** (`max_wal_size_mb = 1024`,
   `checkpoint_wal_percent = 1`, 10.24 MiB): 12 of 13 runs at C01 and 14

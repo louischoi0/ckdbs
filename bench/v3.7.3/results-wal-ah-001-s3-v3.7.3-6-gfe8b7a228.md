@@ -47,7 +47,7 @@ runs closer than a run's length.**
   What does not move with the device does not separate the arms either:
   the window's commits over the rate outside a run read 0.567 (A) and
   0.706 (B) at C01 pair 1 and 0.712 (A) and 0.736 (B) at C02; server CPU
-  a transaction 533 and 541 us at C01, 444 and 442 at C02. **The sign is the same in three pairs of three (-9.9 to -21.9 %)
+  a transaction 533 and 541 us at C01, 444 and 442 at C02. In C01's second pair the ratio favours the base (0.822 against 0.705), in the first the patch (0.567 against 0.706): it does not settle the sign either. **The sign is the same in three pairs of three (-9.9 to -21.9 %)
   and no mechanism for it was found: no run differs, and arm C, the same
   binary, read above the base in its two cells. No gain is claimed, and
   no-loss is not shown: H2 stays open until the archive's method reads
