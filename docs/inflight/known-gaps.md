@@ -1389,6 +1389,31 @@ re-read sixteen**; the others are as true as the commit each names.
   inside a run's own begin or end append reads as a write the same way: one
   such round, at most once a segment. A core past `CheckpointGate::kCores`
   (64) has no mark and takes every period. Owner: `docs/spec/wal.md` §11.
+- **KG-540. `max_wal_size_mb` bounds neither the log on disk nor, under
+  the clock's spread, the gap between two runs; and its items but one are
+  unmarked.** Verified on `goal-1796863935153-r6` at `fe8b7a228`
+  (WAL-AH-001 S1 to S3). (1) The threshold is read from the newest cadence
+  mark of any core; the redo start is the fold of every core's
+  contribution, so at eight cores the log kept reads 2.1 to 3.0 GiB at the
+  archive's C01 whatever the threshold (`wal-ah-001-s0-census.md` §3), and
+  a run entered with up to 2.3 GiB since the oldest mark in S3's cells.
+  (2) A run asked for by volume is paced over the clock's spread, and an
+  ask that finds a run in flight waits for it, so no threshold brings two
+  runs closer than a run's length: at a 90 % spread, 12.2 s of the 15 s
+  period (S3: a 10.24 MiB threshold moved the runs' starts from 15.0 s
+  apart to 13.1 s). (3) A clock's tick after a volume-asked run is refused
+  by the half-period spacing only, not by the idle test, which reads the
+  asking core's own mark: past half a period the clock's run is taken
+  whatever was appended since the last run. (4) A synchronous run sets no
+  mark, so a volume run can follow a `SYNC` at once. (5) The tick is new
+  work at `cores = 1` (two relaxed loads a sixteenth of the period). (6)
+  The simulator keeps its own idle base, its device's 512 KiB segment, and
+  asks for no run by volume. (7) No cell pins the data floor raised on a
+  volume entry, or the ask left unset at `checkpoint_interval_ms = 0`.
+  (8) Q0 to Q3 and Q5 to Q10, and the tick's divisor of 16, were adopted
+  under a goal run's auto gate, not marked by the operator
+  (`instructions/v3.7.0/workorder-wal-ah-001-max-wal-size.md` §8). Owner:
+  `docs/spec/wal.md` §11.
 
 ## Multi-core state
 

@@ -1,0 +1,18 @@
+CELL DBC01-KDS-v3.7.0-JA B START 01:18:12 idle=90 binary=/home/ukjin/bench-runs/g1797033636885/kds_server-B
+[20:18:12] DBC01-KDS-v3.7.0-JA: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1797033636885/kds_server-B'} (differ from config: binary)
+[20:18:12] run 20261211-201812-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:18:12] DBC01-KDS-v3.7.0-JA rep 1: idle 90 s before the measurement
+[20:19:50] DBC01-KDS-v3.7.0-JA rep 1: device probe 27,321 syncs in 2 s, 134 us a write, 68 us a flush
+[20:19:51] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s
+[20:24:01] DBC01-KDS-v3.7.0-JA rep 1: NOPM 44,784, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:24:01] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797033636885/dpa-runs/20261211-201812-smoke/DBC01-KDS-v3.7.0-JA/case.json
+CELL DBC01-KDS-v3.7.0-JA B rc=0 END 01:24:01 dir=/home/ukjin/bench-runs/g1797033636885/dpa-runs/20261211-201812-smoke
+CELL DBC01-KDS-v3.7.0-JA A START 01:24:01 idle=90 binary=/home/ukjin/bench-runs/g1797033636885/kds_server-A
+[20:24:01] run 20261211-202401-smoke: 1 cases × 1 reps, 60 s + 180 s, harness uncommitted
+[20:24:02] DBC01-KDS-v3.7.0-JA rep 1: idle 90 s before the measurement
+[20:25:41] DBC01-KDS-v3.7.0-JA rep 1: device probe 15,355 syncs in 2 s, 18624 us a write, 123 us a flush
+[20:25:42] DBC01-KDS-v3.7.0-JA rep 1: run 60 s ramp-up + 180 s
+[20:29:48] DBC01-KDS-v3.7.0-JA rep 1: NOPM 49,687, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[20:29:49] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797033636885/dpa-runs/20261211-202401-smoke/DBC01-KDS-v3.7.0-JA/case.json
+CELL DBC01-KDS-v3.7.0-JA A rc=0 END 01:29:49 dir=/home/ukjin/bench-runs/g1797033636885/dpa-runs/20261211-202401-smoke
+CELLS DONE 01:29:49

@@ -1,6 +1,6 @@
 # Work order WAL-AH-001 - `max_wal_size`: a checkpoint asked for by the log accumulated, and the idle threshold read against the same size, not a segment's
 
-Status: **WRITTEN 2026-12-12, not opened.** **Follows WAL-AG-001**
+Status: **OPEN 2026-12-12: S0, S1, S2 and S3 landed on `goal/1796863935153/r6` by goal run G1797033636885 (§8), opened under that run's auto gate with no operator answering; not on `dev` or `main`. S4 and the close are the operator's.** Written 2026-12-12. **Follows WAL-AG-001**
 (`instructions/v3.6.0/workorder-wal-ag-001-an-idle-instance-writes-nothing.md`,
 the idle test, whose threshold is a share of one
 log segment) and **WAL-AD-002** (the cadence read on C02). It is a new
@@ -287,3 +287,118 @@ push on the operator's second word of the day: the default size 4 GB
 and the percent 25, Q4 marked, §1.3 and Q5 restated for them.
 PostgreSQL's behaviour named in Q2 and Q6 is CLA's statement of its documented design, not
 read from its source in the session.
+
+### Opened, and S0 to S3 landed, 2026-12-12 (goal run G1797033636885)
+
+On `goal-1796863935153-r6`, branch `goal/1796863935153/r6`, cut from `dev`
+at `f76f3c381`. **No operator answered during the run**: the order was
+opened on the goal run's instruction, Q0 (a) adopted under its auto gate,
+not marked. Nothing of this branch is on `dev` or `main`; the operator
+merges it.
+
+**Adopted under the auto gate, CLA's proposals, not the operator's marks**:
+Q0 (a); Q1 (a) `max_wal_size_mb`, an integer of MiB; Q2 (a) the newest
+mark; Q3 (a) whichever comes first; Q5 (c) the idle percent read against
+the threshold's bytes, default 1 (10.24 MiB); Q6 (b) the clock's spread;
+Q7 (a); Q8 (a) a tick of its own, a sixteenth of the period - the divisor
+is provisional (R8), no cell read another; Q9 (a) text only; Q10 one rep
+of 60 s + 180 s a cell, the goal runs' method, in place of the archive's
+three reps of 600 s. The size's default and the percent's are the
+operator's (Q4).
+
+**S0** (`wal-ah-001-s0-census.md`; script
+`bench/v3.7.3/archive/wal-ah-001-s0/derive.py`; the archive at `1edfe08`).
+§1.1 stands with three places added (`docs/spec/client-manual.md`,
+`CLAUDE.md`'s WAL row, the simulator's `SetIdleSkip` caller) and no test
+cell holding 12.8 MiB. §1.2's "GiB" row is MiB / 1000 (C01 11.83 GiB);
+KDS C01 took 39 runs, 311 MiB a run; KDS C02 291 MiB a run and
+19.4 MiB a second. The log above the fold's redo start reads 2.11 to
+3.02 GiB at C01 and 1.93 to 2.84 GiB at C02, computed from the engine
+log's anchor lines; the log directory itself is unread. Q8: (a) reads two
+relaxed words on the asking core's thread; (b) is a message from the
+writer thread under its kick's mutex.
+
+**S1, S2** (`880f82131`, `fe8b7a228`). `max_wal_size_mb` (4096),
+`checkpoint_wal_percent` (25), the threshold
+`Expeditor::Config::CheckpointWalBytes` (1 GiB to the byte);
+`CheckpointGate::SetIdleSkip` takes that base, `checkpoint_skip_log_percent`
+1 by default; `CheckpointGate::SetVolumeAsk`, `VolumeDue`,
+`LogSinceNewestMark`; `Checkpointer::SubmitRunIfLogDue` on a tick of
+`CheckpointVolumeCheckNs` on every core; the gate admits a volume ask past
+the spacing and past the idle test, by the rotation, and reads the
+threshold again under its hold. The run line and report carry `by_volume`,
+`log_since_newest_mark`, `log_since_oldest_mark`; `SHOW META`
+`checkpoint_log_since_newest_mark`, `checkpoint_wal_bytes`,
+`checkpoints_by_volume`. R6's texts: `docs/spec/wal.md` §11,
+`kds.conf.sample`, `manual/server/server.md`, `docs/spec/client-manual.md`,
+`docs/spec/sys-views.md`, `docs/spec/backup.md`, KG-538, `CLAUDE.md`.
+Review (`critics-developer`, on `880f82131`): no correctness defect; its
+cuts and text findings applied in `fe8b7a228`. Suite at `fe8b7a228`
+(Debug, `ctest -j4 -LE bs-nightly`): 6,225 passed, 2 skipped, 0 failed of
+6,227.
+
+**Where the build differs from §6, or leaves a rule short** (KG-540):
+
+- **§6 "The clock" does not hold at `cores` above 1.** It says a tick
+  shortly after a volume-asked run meets the idle test. The idle test reads
+  the asking core's own mark, which at eight cores is eight runs old, so
+  the tick is not idle; what refuses it is the half-period spacing, and
+  only inside half a period. S3 shows the other case: a clock's run entered
+  0.01 s after a volume run ended, with 0.2 MiB of log since the newest
+  mark.
+- **Under Q6 (b) no threshold brings two runs closer than a run's length.**
+  A run is paced over the clock's spread whatever asked for it, and an ask
+  that finds it in flight waits; at a 90 % spread a run is about 12.2 s of
+  a 15 s period, so a volume ask can only move the next start into the
+  2.8 s before the clock's tick. This is what Q6 (a) is for.
+- **R5**: `cores = 1` gets the tick too - two relaxed loads every sixteenth
+  of the period, on the reactor where the cadence runs. It is new work at
+  one core, small, and not nothing.
+- **R2 at the simulator**: `sim/mc_instance.cpp` keeps its own base for the
+  idle test, its device's 512 KiB segment, and says so; it states no
+  `max_wal_size_mb` and asks for no run by volume.
+- **A synchronous run sets no mark**, so a volume run can follow a `SYNC`
+  at once; its report carries the two log figures.
+- **No cell pins** the data floor raised on a volume entry, or
+  `SetVolumeAsk` left unset at `checkpoint_interval_ms = 0` (the server's
+  start has no unit seam; R3 is pinned at the tick, which is 0).
+
+**S3** (`bench/v3.7.3/results-wal-ah-001-s3-v3.7.3-6-gfe8b7a228.md`;
+`DEV-ASIS` with a 90 s idle, 60 s + 180 s, one rep a cell, the method
+adopted under the auto gate; the stage's 25 minutes passed on the goal
+run's limit, C02's second pair and the server's idle cell cut).
+
+- **H2 at the defaults**: no run was asked for by volume at C01 or C02
+  (0 of 33 runs; the log since the newest mark at most 193 MiB against
+  1 GiB). NOPM is not separable by this method: C01 49,070 (A) against
+  38,326 (B); C01 pair 2 (B then A) 49,687 against **44,784** (-9.9 %; probes 15,355 and 27,321 syncs in 2 s, within-cell ratios 0.822 and 0.705); C02 80,731 (A) against 70,896 (B), while the same
+  binary read 38,326 to 53,811 at C01 and 70,896 to 99,934 at C02 across
+  its cells. The within-cell ratios and CPU a transaction do not separate
+  the arms. The patch is below the base in three pairs
+  of three; no gain is claimed and no-loss is not shown: **H2 is open**.
+- **At a threshold that asks** (`max_wal_size_mb = 1024`,
+  `checkpoint_wal_percent = 1`, 10.24 MiB): 12 of 13 runs at C01 and 14
+  of 14 at C02 by volume, the cores in turn; starts 13.13 s apart for
+  15.00; 53,811 NOPM at C01 and 99,934 at C02 (A 49,070 and 80,731), one
+  cell each, not claimed.
+- **H1** holds as §6 states it, and its run-length term is the whole of
+  it: 79 to 515 MiB between two runs' begin records under a 10.24 MiB
+  threshold.
+- **H3** not read on the server; the unit cells and the simulator's crash
+  cell stand for it.
+- **H4**: no latch `[source-read]`; CPU a transaction within 2 % at the
+  defaults, +6 % at C02 under the asking threshold beside 24 % more
+  throughput and 9 deadlock aborts.
+- **Runs over 15 s, boundary runs counted**: one of 24.1 s at C01 under
+  the asking threshold, one of 16.2 s at C01 at the defaults, none in the
+  base's cells of this run, none at C02; unattributed (the base's class:
+  18.4 s runs in goal run 5's cells).
+- **S4's condition**: a run asked for by volume held its line (wall
+  12.2 to 12.4 s at the median, as the clock's) - and that line is why
+  the threshold moves so little. Q6 (a) is the open design question, not
+  a defect of the line.
+
+**S4 and the close are not this run's.** S4's condition - a run asked for
+by volume not holding its line - is read in the results file; Q6 (a) was
+not built. No tag is made and no version moves: the close, its `z` tag
+and every mark above are the operator's.
