@@ -80,8 +80,14 @@ runs closer than a run's length.**
   counted**: C01 C one run of 24.1 s that straddles the window's start
   (-6.3 s to 17.9 s; parked on the log 7.7 s, on its pace 2.7 s, the rest
   unaccounted by the run line) and one start gap of 25.3 s; C01 B (pair
-  1) one run of 16.2 s straddling the start and one gap of 23.3 s; C01 A
-  none over 15 s, one of 13.8 s; C02 none in any arm. The 24.1 s run is
+  1) one run of 16.2 s straddling the start and one gap of 23.3 s; C01 B (pair 2) **two runs over 15 s (15.3 s at most) and two
+  start gaps of 30.0 s inside the window**; C01 A none over 15 s in
+  either cell (13.8 s and 13.5 s at most), no lost tick; C02 none in any arm. **Every overrun and lost tick of this run is in a cell of the
+  patched binary (4 runs, 4 gaps in three C01 cells) and none in the
+  base's two**: with the NOPM sign above, a signal against the patch at
+  C01 that this method cannot confirm or clear, and for which no
+  mechanism was found (no run is asked for by volume at the defaults).
+  The 24.1 s run is
   the patch's at a threshold that asks, one occurrence; the base's own
   class of it is recorded (an 18.4 s run in each arm of goal run 5's
   cells), and this method does not attribute it.

@@ -389,9 +389,11 @@ run's limit, C02's second pair and the server's idle cell cut).
 - **H4**: no latch `[source-read]`; CPU a transaction within 2 % at the
   defaults, +6 % at C02 under the asking threshold beside 24 % more
   throughput and 9 deadlock aborts.
-- **Runs over 15 s, boundary runs counted**: one of 24.1 s at C01 under
-  the asking threshold, one of 16.2 s at C01 at the defaults, none in the
-  base's cells of this run, none at C02; unattributed (the base's class:
+- **Runs over 15 s, boundary runs counted**: at C01 four in the
+  patched binary's three cells (24.1 s under the asking threshold; 16.2 s
+  and two of up to 15.3 s at the defaults) with four lost ticks, none in
+  the base's two cells, none at C02; a signal against the patch,
+  unattributed (the base's class:
   18.4 s runs in goal run 5's cells).
 - **S4's condition**: a run asked for by volume held its line (wall
   12.2 to 12.4 s at the median, as the clock's) - and that line is why
