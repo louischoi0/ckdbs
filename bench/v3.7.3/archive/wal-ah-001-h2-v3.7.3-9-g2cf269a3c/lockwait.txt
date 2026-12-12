@@ -1,0 +1,7 @@
+01:48:28 build tickoff requested=1797040071 started=1797040071 waited_s=0 ran_s=37 rc=0
+02:25:44 measure c01-r1 requested=1797040114 started=1797040114 waited_s=0 ran_s=2230 rc=0
+03:03:05 measure c01-r2 requested=1797042344 started=1797042344 waited_s=0 ran_s=2241 rc=0
+03:40:21 measure c01-r3 requested=1797044585 started=1797044585 waited_s=0 ran_s=2236 rc=0
+04:05:20 measure c02-r1 requested=1797046821 started=1797046821 waited_s=0 ran_s=1499 rc=0
+04:30:21 measure c02-r2 requested=1797048320 started=1797048320 waited_s=0 ran_s=1501 rc=0
+04:55:16 measure c02-r3 requested=1797049821 started=1797049821 waited_s=0 ran_s=1495 rc=0

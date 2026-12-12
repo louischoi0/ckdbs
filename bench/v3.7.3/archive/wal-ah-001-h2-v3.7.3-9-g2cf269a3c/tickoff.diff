@@ -1,0 +1,29 @@
+diff --git a/include/kds/server/expeditor.hpp b/include/kds/server/expeditor.hpp
+index 6fa9da604..76c43a953 100644
+--- a/include/kds/server/expeditor.hpp
++++ b/include/kds/server/expeditor.hpp
+@@ -276,7 +276,7 @@ public:
+         static constexpr std::uint64_t kCheckpointVolumeChecksAPeriod = 16;
+         static constexpr sched::MonoTimeNs kCheckpointVolumeCheckFloorNs = 1'000'000;
+         sched::MonoTimeNs CheckpointVolumeCheckNs() const noexcept {
+-            if (checkpoint_interval_ns == 0) return 0;
++            return 0;  // TICK-OFF PROBE BUILD, never committed
+             return std::max<sched::MonoTimeNs>(
+                 checkpoint_interval_ns / kCheckpointVolumeChecksAPeriod,
+                 kCheckpointVolumeCheckFloorNs);
+diff --git a/src/server/expeditor.cpp b/src/server/expeditor.cpp
+index feed5b465..c0c345c08 100644
+--- a/src/server/expeditor.cpp
++++ b/src/server/expeditor.cpp
+@@ -2692,9 +2692,11 @@ Status Expeditor::Start() {
+         // **The volume check** (WAL-AH-001-Q8 (a)): a tick that reads the
+         // append point against the gate's threshold and submits the same
+         // task when it is reached; nothing otherwise.
++        if (config_.CheckpointVolumeCheckNs() > 0) {
+         scheduler.SubmitEvery(config_.CheckpointVolumeCheckNs(), [this, &scheduler] {
+             checkpointer_->SubmitRunIfLogDue(scheduler, &checkpoint_gate_, /*core_id=*/0);
+         });
++        }
+         logger_->Info("expeditor",
+                       "checkpoint cadence " +
+                           std::to_string(config_.checkpoint_interval_ns / 1'000'000) +

@@ -376,6 +376,18 @@ run's limit, C02's second pair and the server's idle cell cut).
   its cells. The within-cell ratios are split between the arms and CPU a
   transaction does not separate them. The patch is below the base in three pairs
   of three; no gain is claimed and no-loss is not shown: **H2 is open**.
+- **H2 re-read under the archive's method** (goal run G1797039999921,
+  `bench/v3.7.3/results-wal-ah-001-h2-v3.7.3-9-g2cf269a3c.md`;
+  `DEV-ASIS`, 120 s + 600 s, three reps an arm, no idle, arms crossed,
+  2026-12-12): **not refuted at either cell.** C01 NOPM median 36,148
+  (A) against 39,780 (B), A's rep spread 12,298; C02 63,057 against
+  65,492, spread 4,942; no type's p99 median above A's by more than A's
+  rep spread, every C02 p99 at or below A's; 0 of 600 runs by volume.
+  C01's spread is the device's (probe 25,637 falling to 2,915 syncs in
+  2 s by the third cell), so no gain is claimed. **Runs over 15 s are
+  not the patch's**: C01 A 3 of 117, B 1 of 120, a build with the tick
+  off 2 of 118, none at C02; this replaces the signal against the patch
+  recorded below. The order's close stays the operator's.
 - **At a threshold that asks** (`max_wal_size_mb = 1024`,
   `checkpoint_wal_percent = 1`, 10.24 MiB): 12 of 13 runs at C01 and 14
   of 14 at C02 by volume, the cores in turn; starts 13.13 s apart for
