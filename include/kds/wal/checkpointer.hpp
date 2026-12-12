@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -415,10 +416,13 @@ public:
         // A cadence attempt by `core` at `now`, rotated when the gate is;
         // `appended` is the log's append point for the idle test, which an
         // attempt naming none is never refused by.
+        // `by_volume`: the attempt is asked for by the log accumulated
+        // (`SetVolumeAsk`), not by the clock.
         Hold(CheckpointGate* gate, std::uint32_t core, std::uint64_t now,
-             std::uint64_t appended = kNoAppended) noexcept
+             std::uint64_t appended = kNoAppended, bool by_volume = false) noexcept
             : gate_(gate),
-              answer_(gate == nullptr ? Answer::kEntered : gate->TryEnter(core, now, appended)) {}
+              answer_(gate == nullptr ? Answer::kEntered
+                                      : gate->TryEnter(core, now, appended, by_volume)) {}
         ~Hold() {
             if (entered() && gate_ != nullptr) {
                 gate_->running_.store(false, std::memory_order_release);
@@ -443,16 +447,48 @@ public:
     void SetRotation(std::uint64_t period_ns) noexcept { period_ns_ = period_ns; }
 
     // **The idle test** (WAL-AG-001 R1, R6): a cadence attempt whose core's
-    // log since its mark is at most `percent` of `segment_bytes` is not
-    // taken; `period_ns` is the cadence's, for the time bound. `percent` 0
-    // leaves the test off and every period taken, as before the setting.
-    // Set once, before any reactor runs.
-    void SetIdleSkip(std::uint32_t percent, std::uint64_t segment_bytes,
+    // log since its mark is at most `percent` of `base_bytes` is not taken;
+    // `period_ns` is the cadence's, for the time bound. `percent` 0 leaves
+    // the test off and every period taken, as before the setting. The base
+    // is the server's checkpoint threshold in bytes (WAL-AH-001: a share of
+    // `max_wal_size`, never of a segment). Set once, before any reactor runs.
+    void SetIdleSkip(std::uint32_t percent, std::uint64_t base_bytes,
                      std::uint64_t period_ns) noexcept {
         if (percent == 0) return;
-        idle_skip_bytes_ = segment_bytes / 100 * percent;
+        idle_skip_bytes_ = base_bytes / 100 * percent;
         idle_period_ns_ = period_ns;
         idle_skip_on_ = true;
+    }
+
+    // **The volume ask** (WAL-AH-001): a run is due once the log appended
+    // since the newest cadence publish - or since `appended`, the append
+    // point when this is set, while no run has published - reaches
+    // `threshold_bytes`. 0, the default, leaves the ask off. The clock's
+    // attempts are untouched: a run comes by whichever asks first. Set once,
+    // before any reactor runs.
+    void SetVolumeAsk(std::uint64_t threshold_bytes, std::uint64_t appended) noexcept {
+        volume_bytes_ = threshold_bytes;
+        volume_from_ = appended + 1;
+    }
+    std::uint64_t volume_bytes() const noexcept { return volume_bytes_; }
+
+    // **The log since the instance's last cadence publish**: the append
+    // point less the newest mark, or less `SetVolumeAsk`'s append point
+    // before any mark; 0 where neither is set. What one more run reduces,
+    // and what the volume ask reads.
+    std::uint64_t LogSinceNewestMark(std::uint64_t appended) const noexcept {
+        const std::uint64_t from =
+            std::max(newest_mark_.load(std::memory_order_relaxed), volume_from_);
+        return from == 0 || appended + 1 < from ? 0 : appended + 1 - from;
+    }
+
+    // Whether a tick should ask for a run by volume: the threshold is
+    // reached and no run holds the gate. A few relaxed words and no latch;
+    // a stale answer costs one ask refused at the gate or made a tick late.
+    // An ask that finds a run in flight is not queued: the next tick asks.
+    bool VolumeDue(std::uint64_t appended) const noexcept {
+        return volume_bytes_ != 0 && !running_.load(std::memory_order_relaxed) &&
+               LogSinceNewestMark(appended) >= volume_bytes_;
     }
     // **The periods a moved log is left without a run** (Q3 (b')): four, a
     // minute at the default cadence - the restore-to-a-time resolution a
@@ -509,6 +545,10 @@ public:
     std::uint64_t idle_skipped() const noexcept {
         return idle_skipped_.load(std::memory_order_relaxed);
     }
+    // Runs entered on a volume ask, over the process.
+    std::uint64_t volume_entered() const noexcept {
+        return volume_entered_.load(std::memory_order_relaxed);
+    }
 
 private:
     // Whether `core`'s log since its mark is within the threshold, and no
@@ -533,7 +573,8 @@ private:
         return !(owed && now >= at && now - at >= kIdleSkipMaxPeriods * idle_period_ns_);
     }
 
-    Answer TryEnter(std::uint32_t core, std::uint64_t now, std::uint64_t appended) noexcept {
+    Answer TryEnter(std::uint32_t core, std::uint64_t now, std::uint64_t appended,
+                    bool by_volume) noexcept {
         const bool rotated = core < kCores && period_ns_ != 0;
         // `now + 1`: an injected clock may read 0, and 0 is "never".
         if (rotated) last_ask_[core].store(now + 1, std::memory_order_relaxed);
@@ -543,7 +584,9 @@ private:
         }
         // **After the turn and before the hold** (Q5 (a)): the ask is
         // stamped and the entry is not, so the core in turn stays in turn.
-        if (Idle(core, now, appended)) {
+        // A volume ask is past the idle test by what it asks on: the log
+        // since the newest mark, which no core's own mark is above.
+        if (!by_volume && Idle(core, now, appended)) {
             idle_skipped_.fetch_add(1, std::memory_order_relaxed);
             return Answer::kIdle;
         }
@@ -551,7 +594,21 @@ private:
             skipped_.fetch_add(1, std::memory_order_relaxed);
             return Answer::kRefused;
         }
-        if (rotated) {
+        if (by_volume) {
+            // **Read again under `running_`** (WAL-AH-001): the tick's
+            // reading may predate a publish that moved the newest mark - two
+            // cores asking in one tick, the first run short - and the spacing
+            // below, which would refuse exactly the entry a volume ask is,
+            // does not apply to it. So the threshold itself is what keeps
+            // two volume runs apart.
+            if (volume_bytes_ == 0 || appended == kNoAppended ||
+                LogSinceNewestMark(appended) < volume_bytes_) {
+                running_.store(false, std::memory_order_release);
+                skipped_.fetch_add(1, std::memory_order_relaxed);
+                return Answer::kRefused;
+            }
+            volume_entered_.fetch_add(1, std::memory_order_relaxed);
+        } else if (rotated) {
             // Read under `running_`, which every cadence entry stamps under:
             // the last admitted entry cannot move while this compares it.
             const std::uint64_t last = last_cadence_entry_.load(std::memory_order_relaxed);
@@ -562,6 +619,10 @@ private:
                 skipped_.fetch_add(1, std::memory_order_relaxed);
                 return Answer::kRefused;
             }
+        }
+        if (rotated) {
+            // A volume entry is stamped as the clock's: the rotation moves on
+            // and the clock's next ask inside half a period is spaced off it.
             last_entry_[core].store(now + 1, std::memory_order_relaxed);
             last_cadence_entry_.store(now + 1, std::memory_order_relaxed);
         }
@@ -608,6 +669,11 @@ private:
     bool idle_skip_on_ = false;
     std::uint64_t idle_skip_bytes_ = 0;
     std::uint64_t idle_period_ns_ = 0;
+    // The volume ask's threshold, 0 off, and the append point it measures
+    // from before any mark, `+ 1` (WAL-AH-001).
+    std::uint64_t volume_bytes_ = 0;
+    std::uint64_t volume_from_ = 0;
+    std::atomic<std::uint64_t> volume_entered_{0};
     // Each core's mark, `appended + 1`; 0, none yet. The newest of any core,
     // and the clock when it was set.
     std::array<std::atomic<std::uint64_t>, kCores> marks_{};
@@ -776,6 +842,13 @@ public:
     // it. Across a yield the task holds nothing else (BI-R3): every page,
     // latch and claim is taken and given back inside one synchronous call.
     void SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate, std::uint32_t core_id);
+    // **The volume check** (WAL-AH-001): submits the same task, asked for by
+    // the log accumulated, when `gate->VolumeDue` at the append point - the
+    // append point and the gate's words read relaxed, no latch, no message
+    // to another core - and nothing otherwise. The run is paced as the
+    // clock's (the spread unchanged).
+    void SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate* gate,
+                           std::uint32_t core_id);
 
     // A run task is queued or parked on this checkpointer.
     bool run_in_flight() const noexcept { return task_in_flight_; }
@@ -844,7 +917,8 @@ private:
     CheckpointRunReport* run_report_ = nullptr;
 
     // The run task's body, and what it keeps outside its frame (BI-R4).
-    sched::Coro RunTask(CheckpointGate* gate, std::uint32_t core_id, std::uint64_t generation);
+    sched::Coro RunTask(CheckpointGate* gate, std::uint32_t core_id, std::uint64_t generation,
+                        bool by_volume);
     // Ends the task's run with `ran` - or, for a frame whose `generation` is
     // no longer the checkpointer's (abandoned), nothing.
     Status FinishTask(std::uint32_t core_id, std::uint64_t generation, const Status& ran);

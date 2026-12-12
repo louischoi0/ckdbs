@@ -3517,10 +3517,19 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         // **The periods the idle test did not take** (WAL-AG-001 R7), and
         // the log since the oldest core's mark - what the next run's core
         // measures, about. Both 0 with `checkpoint_skip_log_percent = 0`.
+        // **The log held, two ways, beside the threshold** (WAL-AH-001-Q7):
+        // since the newest cadence publish - what the volume ask reads and
+        // one more run reduces - against `checkpoint_wal_bytes`, the share
+        // of `max_wal_size_mb` a run is asked for at (0, no cadence); the
+        // oldest mark's figure above is what the log keeps.
         if (checkpoint_gate_ != nullptr && wal_ != nullptr) {
             os << " checkpoints_idle_skipped=" << checkpoint_gate_->idle_skipped()
                << " checkpoint_log_since_mark="
-               << checkpoint_gate_->LogSinceOldestMark(wal_->appended_lsn());
+               << checkpoint_gate_->LogSinceOldestMark(wal_->appended_lsn())
+               << " checkpoint_log_since_newest_mark="
+               << checkpoint_gate_->LogSinceNewestMark(wal_->appended_lsn())
+               << " checkpoint_wal_bytes=" << checkpoint_gate_->volume_bytes()
+               << " checkpoints_by_volume=" << checkpoint_gate_->volume_entered();
         }
     }
     // **`sys.ash`' rings**, every core's summed: samples written, samples no

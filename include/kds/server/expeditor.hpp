@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -241,15 +242,50 @@ public:
         // publish's sync, or a synchronous sync landing mid-run, to push.
         std::uint32_t checkpoint_backlog_pages = 128;
         static constexpr std::uint32_t kMaxCheckpointBacklogPages = 65'536;
-        // **`checkpoint_skip_log_percent`** (WAL-AG-001, Q6 (a)): a cadence
-        // period is not taken while the log appended since the asking core's
-        // last cadence run is at or under this share of a log segment - 20,
-        // the default, is 12.8 MiB of a 64 MiB segment, and an idle instance
-        // takes no run once every core has published one. 0 takes every
-        // period, as before the setting; 0 to 100
-        // (`wal::CheckpointGate::SetIdleSkip`). What it costs: up to that
-        // much more log replayed after a crash and kept from recycling.
-        std::uint32_t checkpoint_skip_log_percent = 20;
+        // **`max_wal_size_mb`** (WAL-AH-001, Q1 (a)): the size the instance
+        // states for its log, in MiB - 4096, the default, is 4 GiB. A target
+        // the checkpoint threshold is computed from, never a refusal: no
+        // append, commit or roll is refused or parked for the log being
+        // above it (R4). 1 to `kMaxMaxWalSizeMb`, the free map's 16 TiB.
+        std::uint64_t max_wal_size_mb = 4096;
+        static constexpr std::uint64_t kMaxMaxWalSizeMb = 16ULL * 1024 * 1024;
+        // **`checkpoint_wal_percent`** (WAL-AH-001, Q4): a checkpoint is
+        // asked for, without waiting for the clock, once the log appended
+        // since the instance's last cadence checkpoint reaches this share of
+        // `max_wal_size_mb` - 25, the default, is 1 GiB of 4 GiB. 1 to 100.
+        // The clock's period stays the other condition, whichever is first
+        // (Q3 (a)); `checkpoint_interval_ms = 0` leaves neither (R3).
+        std::uint32_t checkpoint_wal_percent = 25;
+        static constexpr std::uint32_t kMaxCheckpointWalPercent = 100;
+        // The threshold in bytes: the base of the volume ask and of the idle
+        // test. Multiplied before the division, so a quarter of 4 GiB is
+        // 1 GiB to the byte; the largest size at 100 is 2^44, no overflow.
+        std::uint64_t CheckpointWalBytes() const noexcept {
+            return max_wal_size_mb * checkpoint_wal_percent * (1ULL << 20) / 100;
+        }
+        // **The volume check's tick** (WAL-AH-001, Q8 (a)): a sixteenth of
+        // the period on every core, in phase as the cadence's ticks, reading
+        // the append point and the gate's words with no latch - 937.5 ms at
+        // the default period, so the log between two runs is the threshold
+        // and at most that much of appending more (H1). Provisional (R8):
+        // no cell has read another divisor. Not below a millisecond.
+        static constexpr std::uint64_t kCheckpointVolumeChecksAPeriod = 16;
+        sched::MonoTimeNs CheckpointVolumeCheckNs() const noexcept {
+            if (checkpoint_interval_ns == 0) return 0;
+            return std::max<sched::MonoTimeNs>(
+                checkpoint_interval_ns / kCheckpointVolumeChecksAPeriod, 1'000'000);
+        }
+        // **`checkpoint_skip_log_percent`** (WAL-AG-001, Q6 (a); restated by
+        // WAL-AH-001, Q5 (c)): a cadence period is not taken while the log
+        // appended since the asking core's last cadence run is at or under
+        // this share of the checkpoint threshold's bytes
+        // (`CheckpointWalBytes`) - 1, the default, is 10.24 MiB of the
+        // default 1 GiB, and an idle instance takes no run once every core
+        // has published one. 0 takes every period, as before the setting;
+        // 0 to 100 (`wal::CheckpointGate::SetIdleSkip`). What it costs: up
+        // to that much more log replayed after a crash and kept from
+        // recycling.
+        std::uint32_t checkpoint_skip_log_percent = 1;
         static constexpr std::uint32_t kMaxCheckpointSkipLogPercent = 100;
         wal::CheckpointerConfig CadenceCheckpointer() const noexcept {
             return wal::CheckpointerConfig{.backlog_pages = checkpoint_backlog_pages,

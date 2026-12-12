@@ -960,6 +960,160 @@ TEST(CheckpointGateIdleTest, TheLogSinceTheOldestMark) {
     EXPECT_EQ(gate.LogSinceOldestMark(5000), 4000u);
 }
 
+// ---- WAL-AH-001: a run asked for by the log accumulated --------------------
+
+// Off by default: no threshold, nothing due at any amount of log.
+TEST(CheckpointGateVolumeTest, WithNoThresholdNothingIsDue) {
+    CheckpointGate gate;
+    EXPECT_FALSE(gate.VolumeDue(1u << 30));
+    EXPECT_EQ(gate.LogSinceNewestMark(1u << 30), 0u) << "no mark and no base";
+    const CheckpointGate::Hold asked(&gate, 0, 0, 1u << 30, /*by_volume=*/true);
+    EXPECT_FALSE(asked.entered()) << "a volume ask entered a gate with no threshold";
+}
+
+// Before any publish the log is measured from where the ask was set; after
+// one, from the newest mark of any core (Q2 (a)). Due at the threshold.
+TEST(CheckpointGateVolumeTest, DueAtTheThresholdSinceTheNewestMark) {
+    CheckpointGate gate;
+    gate.SetVolumeAsk(1000, /*appended=*/500);
+    EXPECT_EQ(gate.LogSinceNewestMark(500), 0u);
+    EXPECT_FALSE(gate.VolumeDue(1499));
+    EXPECT_TRUE(gate.VolumeDue(1500));
+    gate.Mark(1, 1200, 0);
+    gate.Mark(0, 2000, 0);
+    EXPECT_EQ(gate.LogSinceNewestMark(2600), 600u);
+    EXPECT_EQ(gate.LogSinceOldestMark(2600), 1400u) << "the oldest mark's is the other figure (Q7)";
+    EXPECT_FALSE(gate.VolumeDue(2999));
+    EXPECT_TRUE(gate.VolumeDue(3000));
+}
+
+// A volume ask is admitted inside half a period of the last entry, where the
+// clock's ask is refused (the spacing), and the clock's next ask is spaced
+// off the volume entry.
+TEST(CheckpointGateVolumeTest, AVolumeAskIsAdmittedPastTheSpacingAndStampsTheEntry) {
+    constexpr std::uint64_t kPeriod = 1000;
+    CheckpointGate gate;
+    gate.SetRotation(kPeriod);
+    gate.SetVolumeAsk(100, 0);
+    { const CheckpointGate::Hold first(&gate, 0, 0, 10); ASSERT_TRUE(first.entered()); }
+    gate.Mark(0, 10, 0);
+    { const CheckpointGate::Hold clock(&gate, 0, 100, 200); EXPECT_FALSE(clock.entered()); }
+    {
+        const CheckpointGate::Hold volume(&gate, 0, 100, 200, /*by_volume=*/true);
+        EXPECT_TRUE(volume.entered());
+    }
+    EXPECT_EQ(gate.volume_entered(), 1u);
+    gate.Mark(0, 200, 100);
+    // 400 past the volume entry: inside half a period of it.
+    { const CheckpointGate::Hold clock(&gate, 0, 500, 900); EXPECT_FALSE(clock.entered()); }
+    { const CheckpointGate::Hold clock(&gate, 0, 600, 900); EXPECT_TRUE(clock.entered()); }
+}
+
+// An ask that finds a run in flight is not due, is refused if made anyway,
+// and is not queued; and the threshold is read again under the hold, so two
+// cores asking on one tick's reading get one run.
+TEST(CheckpointGateVolumeTest, OneRunForOneThreshold) {
+    CheckpointGate gate;
+    gate.SetVolumeAsk(100, 0);
+    {
+        const CheckpointGate::Hold running(&gate, 0, 0, 150, /*by_volume=*/true);
+        ASSERT_TRUE(running.entered());
+        EXPECT_FALSE(gate.VolumeDue(150)) << "due while a run holds the gate";
+        const CheckpointGate::Hold second(&gate, 1, 0, 150, /*by_volume=*/true);
+        EXPECT_FALSE(second.entered());
+    }
+    gate.Mark(0, 160, 0);
+    // Core 1 read 150 before core 0's publish moved the mark to 160.
+    const CheckpointGate::Hold stale(&gate, 1, 0, 150, /*by_volume=*/true);
+    EXPECT_FALSE(stale.entered()) << "a second run for the threshold the first answered";
+    EXPECT_EQ(gate.volume_entered(), 1u);
+}
+
+// The rotation holds for a volume ask: the core in turn takes it.
+TEST(CheckpointGateVolumeTest, TheCoreInTurnTakesTheVolumeRun) {
+    constexpr std::uint64_t kPeriod = 1000;
+    CheckpointGate gate;
+    gate.SetRotation(kPeriod);
+    gate.SetVolumeAsk(100, 0);
+    { const CheckpointGate::Hold a(&gate, 0, 0, 10); ASSERT_TRUE(a.entered()); }  // core 0 runs
+    gate.Mark(0, 10, 0);
+    // Core 1 asks by the clock inside the spacing: refused, and now in turn.
+    { const CheckpointGate::Hold a(&gate, 1, 0, 10); EXPECT_FALSE(a.entered()); }
+    {
+        const CheckpointGate::Hold zero(&gate, 0, 100, 200, /*by_volume=*/true);
+        EXPECT_FALSE(zero.entered()) << "core 0 took a second turn";
+    }
+    const CheckpointGate::Hold one(&gate, 1, 100, 200, /*by_volume=*/true);
+    EXPECT_TRUE(one.entered());
+}
+
+// A volume ask is past the idle test: at an idle percent of 100 the core's
+// log equals the idle bytes at the threshold, and the clock's ask reads idle.
+TEST(CheckpointGateVolumeTest, AVolumeAskIsNotReadAsIdle) {
+    CheckpointGate gate;
+    gate.SetIdleSkip(100, 100, kIdlePeriod);
+    gate.SetVolumeAsk(100, 0);
+    gate.Mark(0, 1000, 0);
+    { const CheckpointGate::Hold clock(&gate, 0, 0, 1100); EXPECT_TRUE(clock.idle()); }
+    const CheckpointGate::Hold volume(&gate, 0, 0, 1100, /*by_volume=*/true);
+    EXPECT_TRUE(volume.entered());
+}
+
+// The task (H1): a check below the threshold submits nothing and appends
+// nothing; at the threshold it runs, publishes and marks, so the next check
+// finds nothing due until the threshold's bytes are appended again.
+TEST_F(CheckpointTaskTest, ACheckAsksForARunOnlyAtTheThreshold) {
+    constexpr std::uint64_t kThreshold = 4096;
+    ScriptedTarget target;
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+    gate_.SetVolumeAsk(kThreshold, wal_->appended_lsn());
+    const Lsn from = wal_->appended_lsn();
+
+    c->SubmitRunIfLogDue(scheduler_, &gate_, 0);
+    EXPECT_FALSE(c->run_in_flight()) << "a check below the threshold submitted a task";
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 0u);
+    EXPECT_EQ(wal_->appended_lsn(), from) << "a check appended a record";
+
+    while (wal_->appended_lsn() - from < kThreshold) {
+        ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    }
+    c->SubmitRunIfLogDue(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u) << "the threshold was reached and no run was taken";
+    EXPECT_EQ(gate_.volume_entered(), 1u);
+    EXPECT_TRUE(c->task_report().by_volume);
+    EXPECT_GE(c->task_report().log_since_newest_mark, kThreshold);
+
+    const Lsn marked = wal_->appended_lsn();
+    c->SubmitRunIfLogDue(scheduler_, &gate_, 0);
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 1u) << "a second run with nothing appended since the mark";
+    EXPECT_EQ(wal_->appended_lsn(), marked);
+
+    // The clock's run is the other condition (Q3 (a)): taken as before, and
+    // reported as the clock's.
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 2u);
+    EXPECT_FALSE(c->task_report().by_volume);
+    EXPECT_EQ(gate_.volume_entered(), 1u);
+}
+
+// A check with no gate, or while this checkpointer's task is in flight,
+// submits nothing.
+TEST_F(CheckpointTaskTest, ACheckWithNoGateSubmitsNothing) {
+    ScriptedTarget target;
+    InMemoryCheckpointAnchor anchor;
+    auto c = Make(target, anchor);
+    c->SubmitRunIfLogDue(scheduler_, nullptr, 0);
+    EXPECT_FALSE(c->run_in_flight());
+    Drain(*c);
+    EXPECT_EQ(anchor.publishes(), 0u);
+}
+
 // The task: one cadence run publishes and marks; a period with nothing
 // appended since is not taken - no record, no anchor (R2); once the log
 // passes the threshold a run is taken.

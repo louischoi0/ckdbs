@@ -369,11 +369,14 @@ TEST(ExpeditorConfigTest, TheCheckpointBacklogIsAskedEveryOtherStepByDefaultAndB
     EXPECT_EQ(config.checkpoint_backlog_pages, 65'536u) << "a refused value was kept";
 }
 
-TEST(ExpeditorConfigTest, TheCheckpointSkipIsTwentyPercentOfASegmentByDefaultAndBounded) {
-    // WAL-AG-001 (Q1, the operator's; Q6 (a)): a share of a log segment, 0
-    // to 100; 20 by default; 0 takes every period.
+TEST(ExpeditorConfigTest, TheCheckpointSkipIsOnePercentOfTheThresholdByDefaultAndBounded) {
+    // WAL-AG-001 (Q1, the operator's; Q6 (a)) as WAL-AH-001-Q5 (c) restates
+    // it: a share of the checkpoint threshold's bytes, 0 to 100; 1 by
+    // default - 10.24 MiB of the default 1 GiB; 0 takes every period.
     Expeditor::Config config;
-    EXPECT_EQ(config.checkpoint_skip_log_percent, 20u);
+    EXPECT_EQ(config.checkpoint_skip_log_percent, 1u);
+    EXPECT_EQ(config.CheckpointWalBytes() / 100 * config.checkpoint_skip_log_percent,
+              10'737'418u);
     ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_skip_log_percent = 0\n")).ok());
     EXPECT_EQ(config.checkpoint_skip_log_percent, 0u);
     ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_skip_log_percent = 100\n")).ok());
@@ -383,6 +386,43 @@ TEST(ExpeditorConfigTest, TheCheckpointSkipIsTwentyPercentOfASegmentByDefaultAnd
     EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument) << bad.message();
     EXPECT_NE(bad.message().find("checkpoint_skip_log_percent"), std::string::npos) << bad.message();
     EXPECT_EQ(config.checkpoint_skip_log_percent, 100u) << "a refused value was kept";
+}
+
+TEST(ExpeditorConfigTest, TheLogsSizeIsFourGibibytesAndItsThresholdAQuarterByDefault) {
+    // WAL-AH-001 (the defaults are the operator's; Q1 (a), Q4): the size in
+    // MiB, the threshold a percent of it in 1 to 100 - 1 GiB by default.
+    Expeditor::Config config;
+    EXPECT_EQ(config.max_wal_size_mb, 4096u);
+    EXPECT_EQ(config.checkpoint_wal_percent, 25u);
+    EXPECT_EQ(config.CheckpointWalBytes(), 1ULL << 30);
+    ASSERT_TRUE(config.ApplyFile(WithPool("max_wal_size_mb = 1024\ncheckpoint_wal_percent = 7\n")).ok());
+    EXPECT_EQ(config.max_wal_size_mb, 1024u);
+    EXPECT_EQ(config.checkpoint_wal_percent, 7u);
+    EXPECT_EQ(config.CheckpointWalBytes(), 1024ULL * 7 * (1ULL << 20) / 100);
+    ASSERT_TRUE(config.ApplyFile(WithPool("checkpoint_wal_percent = 100\n")).ok());
+    EXPECT_EQ(config.CheckpointWalBytes(), 1ULL << 30);
+    for (const char* line : {"checkpoint_wal_percent = 0\n", "checkpoint_wal_percent = 101\n",
+                             "max_wal_size_mb = 0\n", "max_wal_size_mb = 16777217\n"}) {
+        const Status bad = config.ApplyFile(WithPool(line));
+        ASSERT_FALSE(bad.ok()) << line;
+        EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument) << bad.message();
+    }
+    EXPECT_EQ(config.max_wal_size_mb, 1024u) << "a refused value was kept";
+    EXPECT_EQ(config.checkpoint_wal_percent, 100u) << "a refused value was kept";
+    // The largest size at the largest percent does not overflow.
+    ASSERT_TRUE(config.ApplyFile(WithPool("max_wal_size_mb = 16777216\n")).ok());
+    EXPECT_EQ(config.CheckpointWalBytes(), 16ULL << 40);
+}
+
+TEST(ExpeditorConfigTest, TheVolumeCheckTicksASixteenthOfThePeriodAndNotAtAllWithNoCadence) {
+    // WAL-AH-001-Q8 (a), R3.
+    Expeditor::Config config;
+    config.checkpoint_interval_ns = 15'000'000'000ULL;
+    EXPECT_EQ(config.CheckpointVolumeCheckNs(), 937'500'000u);
+    config.checkpoint_interval_ns = 2'000'000;
+    EXPECT_EQ(config.CheckpointVolumeCheckNs(), 1'000'000u) << "not below a millisecond";
+    config.checkpoint_interval_ns = 0;
+    EXPECT_EQ(config.CheckpointVolumeCheckNs(), 0u) << "no cadence, no check (R3)";
 }
 
 TEST(ExpeditorConfigTest, TheCheckpointPublishWritesWhatIsNeededByDefaultAndAllOnlyByName) {

@@ -467,6 +467,15 @@ void CoreRuntime::BeginTurns() {
         scheduler_->SubmitEvery(config_.checkpoint_interval_ns, [this] {
             checkpointer_->SubmitRun(*scheduler_, config_.checkpoint_gate, config_.core_id);
         });
+        // The volume check (WAL-AH-001-Q8 (a)), in phase on every core as
+        // the cadence's tick: the gate's rotation gives the run to the core
+        // in turn.
+        if (config_.checkpoint_volume_check_ns > 0) {
+            scheduler_->SubmitEvery(config_.checkpoint_volume_check_ns, [this] {
+                checkpointer_->SubmitRunIfLogDue(*scheduler_, config_.checkpoint_gate,
+                                                 config_.core_id);
+            });
+        }
     }
 
     // Per core, on the thread that will run the statements - the audit's
