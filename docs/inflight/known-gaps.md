@@ -1368,15 +1368,17 @@ re-read sixteen**; the others are as true as the commit each names.
 - **KG-538. A period not taken trades a restore-to-a-time's resolution and
   the redo's length, at a bound the operator has not marked.** Verified on
   `wal-ag-001-idle-checkpoint-skip` (WAL-AG-001-S1). With
-  `checkpoint_skip_log_percent = 20` a moved log is left without a cadence
+  `checkpoint_skip_log_percent` on (1 by default) a moved log is left without a cadence
   run for up to four periods (`CheckpointGate::kIdleSkipMaxPeriods`, a
   constant), so a restore to a time under a trickle resolves to four
   periods where it resolved to one; and a core's contribution to the fold
-  is up to 12.8 MiB and a period's appends behind the log, so a crash
+  is up to the idle test's bytes (10.24 MiB at the defaults since
+  WAL-AH-001: 1 % of the 1 GiB checkpoint threshold; 12.8 MiB of a segment
+  when this was verified) and a period's appends behind the log, so a crash
   replays and the log keeps that much more. After a write and idleness the
   fold passes the write only once every core has run past it, four periods
   apart: up to `4 x cores` periods (8 minutes at eight cores) for a
-  dropped relation's pages to be reclaimed. The four and the 12.8 MiB were
+  dropped relation's pages to be reclaimed. The four and the bytes were
   adopted on the operator's standing go-ahead, not marked by the operator
   (`raft-marks-2026-12-08.md` §7). A write by another thread inside the
   one call that appends a run's begin record and reads the append point

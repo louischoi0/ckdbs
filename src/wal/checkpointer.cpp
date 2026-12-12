@@ -569,6 +569,13 @@ Status Checkpointer::RunGated(CheckpointGate* gate, std::uint32_t core_id) {
         return Status::OK();
     }
     CheckpointRunReport report;
+    // The two amounts as this run finds them (WAL-AH-001-Q7). A synchronous
+    // run sets no mark, so it moves neither.
+    if (gate != nullptr) {
+        const Lsn appended = wal_.appended_lsn();
+        report.log_since_newest_mark = gate->LogSinceNewestMark(appended);
+        report.log_since_oldest_mark = gate->LogSinceOldestMark(appended);
+    }
     BeginRun(core_id, report);
     const Status ran = RunToCompletion();
     EndRun(core_id, ran);
@@ -580,10 +587,14 @@ void Checkpointer::SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate,
     // A tick during a run submits nothing; `SubmitEvery` already coalesces
     // the periods a run outlasts.
     if (task_in_flight_) return;
+    SubmitTask(scheduler, gate, core_id, /*by_volume=*/false);
+}
+
+void Checkpointer::SubmitTask(sched::Scheduler& scheduler, CheckpointGate* gate,
+                              std::uint32_t core_id, bool by_volume) {
     task_in_flight_ = true;
     scheduler.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
-                                         RunTask(gate, core_id, task_generation_,
-                                                 /*by_volume=*/false)));
+                                         RunTask(gate, core_id, task_generation_, by_volume)));
 }
 
 void Checkpointer::SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate* gate,
@@ -592,10 +603,7 @@ void Checkpointer::SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate
     // flight at a time; the gate answers the turn and the threshold again
     // under its hold.
     if (task_in_flight_ || gate == nullptr || !gate->VolumeDue(wal_.appended_lsn())) return;
-    task_in_flight_ = true;
-    scheduler.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
-                                         RunTask(gate, core_id, task_generation_,
-                                                 /*by_volume=*/true)));
+    SubmitTask(scheduler, gate, core_id, /*by_volume=*/true);
 }
 
 sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,

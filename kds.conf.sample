@@ -246,7 +246,29 @@ auth = off
 # A longer interval writes fewer page images to the log (a page owes one after
 # every checkpoint copy, docs/spec/wal.md §10) and leaves more log to replay
 # after a crash.
+#
+# A checkpoint is also asked for before the interval ends once the log
+# written since the last one reaches checkpoint_wal_percent of
+# max_wal_size_mb (below): whichever comes first.
 checkpoint_interval_ms = 15000
+
+# The size stated for the log, in MiB: 4096, the default, is 4 GiB. The
+# checkpoint threshold below is a share of it. It is a target and never a
+# refusal: no write waits or fails because the log is larger, and with
+# cores above 1 the log kept on disk can be several thresholds, since each
+# core's checkpoint comes every `cores` checkpoints (SHOW META,
+# checkpoint_log_since_mark). 1 to 16777216.
+max_wal_size_mb = 4096
+
+# A checkpoint is asked for, without waiting for checkpoint_interval_ms,
+# once the log written since the instance's last checkpoint reaches this
+# percent of max_wal_size_mb: 25, the default, is 1 GiB. Read every sixteenth
+# of the interval. A checkpoint asked for this way is spread as any other
+# (checkpoint_spread_percent), and one asked for while another runs waits
+# for it, so checkpoints never overlap. A smaller threshold replays less log
+# after a crash and writes more page images. 1 to 100;
+# checkpoint_interval_ms = 0 turns this off with the cadence.
+checkpoint_wal_percent = 25
 
 # How much of the interval a checkpoint spreads its page writes over, in
 # percent, 0 to 90. The run's own writes take the first nine tenths of the
@@ -270,12 +292,13 @@ checkpoint_backlog = datasync
 checkpoint_backlog_pages = 128
 
 # A checkpoint period is not taken while the log written since this core's
-# last checkpoint is at or under this percent of a log segment (64 MiB): 20,
-# the default, is 12.8 MiB, so an instance nobody writes to takes no
+# last checkpoint is at or under this percent of the checkpoint threshold
+# (checkpoint_wal_percent of max_wal_size_mb, 1 GiB by default): 1, the
+# default, is 10.24 MiB, so an instance nobody writes to takes no
 # checkpoint and writes and syncs nothing. Once anything was written, a
 # checkpoint is still taken within four periods. 0 takes every period;
 # 0 to 100. What it costs: up to that much more log replayed after a crash.
-checkpoint_skip_log_percent = 20
+checkpoint_skip_log_percent = 1
 
 # What a checkpoint's publish writes: `needed` the dirty pages its anchor
 # needs - those changed before the checkpoint began, and pages no log record
@@ -351,8 +374,9 @@ wal_update_delta = on
 # segments a checkpoint period wrote. What the pool has no room for is
 # unlinked, and each roll that then finds the pool empty builds its body: a
 # segment-sized zero fill (64 MiB) and its sync, on the commits' device.
-# With a bound at or above the segments one checkpoint period writes (the
-# log's MiB a second x checkpoint_interval_ms / 1000 / 64 MiB) no body is
+# With a bound at or above the segments written between two checkpoints (the
+# log's MiB a second x checkpoint_interval_ms / 1000 / 64 MiB, or the
+# checkpoint threshold's bytes / 64 MiB where the log reaches it sooner) no body is
 # built while each reclaim's poolable batch stays within the bound; a
 # segment the mount found, one held for the archiver, and a file system that
 # does not answer for its extents are never pooled. The first reclaim comes

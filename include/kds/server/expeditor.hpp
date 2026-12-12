@@ -266,14 +266,20 @@ public:
         // **The volume check's tick** (WAL-AH-001, Q8 (a)): a sixteenth of
         // the period on every core, in phase as the cadence's ticks, reading
         // the append point and the gate's words with no latch - 937.5 ms at
-        // the default period, so the log between two runs is the threshold
-        // and at most that much of appending more (H1). Provisional (R8):
-        // no cell has read another divisor. Not below a millisecond.
+        // the default period. The mark is the append point at a run's
+        // publish and nothing is due while a run holds the gate, so the log
+        // between two runs' begin records is at most the threshold, a run's
+        // length of appends and one tick's (H1). The divisor is provisional
+        // (R8): no cell has read another. The tick is not below
+        // `kCheckpointVolumeCheckFloorNs`, a millisecond, the least period
+        // the cadence itself takes.
         static constexpr std::uint64_t kCheckpointVolumeChecksAPeriod = 16;
+        static constexpr sched::MonoTimeNs kCheckpointVolumeCheckFloorNs = 1'000'000;
         sched::MonoTimeNs CheckpointVolumeCheckNs() const noexcept {
             if (checkpoint_interval_ns == 0) return 0;
             return std::max<sched::MonoTimeNs>(
-                checkpoint_interval_ns / kCheckpointVolumeChecksAPeriod, 1'000'000);
+                checkpoint_interval_ns / kCheckpointVolumeChecksAPeriod,
+                kCheckpointVolumeCheckFloorNs);
         }
         // **`checkpoint_skip_log_percent`** (WAL-AG-001, Q6 (a); restated by
         // WAL-AH-001, Q5 (c)): a cadence period is not taken while the log

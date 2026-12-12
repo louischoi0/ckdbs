@@ -125,7 +125,7 @@ TEST(SimMcTest, ACrashInsideSkippedPeriodsMountsToTheOraclesState) {
     // periods are not taken while a core's log since its last run is within
     // the threshold; a crash after such periods recovers from the last
     // published anchor, and the oracle reconciles the mount. The threshold
-    // is the server's default share of the harness's segment.
+    // is a fifth of the harness's base, its 512 KiB segment.
     std::uint32_t crashed_after_skips = 0;
     for (const std::uint32_t cores : {1u, 2u, 3u}) {
         for (std::uint64_t seed = 1; seed <= 16; ++seed) {

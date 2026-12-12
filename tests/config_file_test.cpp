@@ -406,6 +406,8 @@ TEST(ExpeditorConfigTest, TheLogsSizeIsFourGibibytesAndItsThresholdAQuarterByDef
         const Status bad = config.ApplyFile(WithPool(line));
         ASSERT_FALSE(bad.ok()) << line;
         EXPECT_EQ(bad.code(), StatusCode::kInvalidArgument) << bad.message();
+        const std::string setting = std::string(line).substr(0, std::string(line).find(' '));
+        EXPECT_NE(bad.message().find(setting), std::string::npos) << bad.message();
     }
     EXPECT_EQ(config.max_wal_size_mb, 1024u) << "a refused value was kept";
     EXPECT_EQ(config.checkpoint_wal_percent, 100u) << "a refused value was kept";

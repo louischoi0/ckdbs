@@ -661,6 +661,11 @@ A ring of 1024 per core; `checkpoints_recorded`, `_overwritten`,
 over the process, beside `checkpoint_log_since_mark`, the log appended since
 the oldest core's last cadence publish; both are printed only where the
 instance's gate is wired, and read 0 with `checkpoint_skip_log_percent = 0`.
+Beside them (`wal.md` §11, WAL-AH-001): `checkpoint_log_since_newest_mark`,
+the log appended since the newest cadence publish of any core, which the
+volume ask reads; `checkpoint_wal_bytes`, the threshold a run is asked for
+at (`checkpoint_wal_percent` of `max_wal_size_mb`; 0 with no cadence); and
+`checkpoints_by_volume`, the runs entered on a volume ask over the process.
 
 ### 6.4a `sys.volume_census` (`server/volume_census.hpp`)
 

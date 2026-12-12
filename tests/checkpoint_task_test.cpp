@@ -1024,9 +1024,15 @@ TEST(CheckpointGateVolumeTest, OneRunForOneThreshold) {
     }
     gate.Mark(0, 160, 0);
     // Core 1 read 150 before core 0's publish moved the mark to 160.
-    const CheckpointGate::Hold stale(&gate, 1, 0, 150, /*by_volume=*/true);
-    EXPECT_FALSE(stale.entered()) << "a second run for the threshold the first answered";
+    {
+        const CheckpointGate::Hold stale(&gate, 1, 0, 150, /*by_volume=*/true);
+        EXPECT_FALSE(stale.entered()) << "a second run for the threshold the first answered";
+    }
     EXPECT_EQ(gate.volume_entered(), 1u);
+    EXPECT_EQ(gate.skipped(), 2u) << "a refused volume ask is counted as any refused attempt";
+    // The refusal left the gate free: the next threshold's ask enters.
+    const CheckpointGate::Hold next(&gate, 1, 0, 300, /*by_volume=*/true);
+    EXPECT_TRUE(next.entered());
 }
 
 // The rotation holds for a volume ask: the core in turn takes it.

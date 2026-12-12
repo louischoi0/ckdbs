@@ -477,9 +477,8 @@ public:
     // before any mark; 0 where neither is set. What one more run reduces,
     // and what the volume ask reads.
     std::uint64_t LogSinceNewestMark(std::uint64_t appended) const noexcept {
-        const std::uint64_t from =
-            std::max(newest_mark_.load(std::memory_order_relaxed), volume_from_);
-        return from == 0 || appended + 1 < from ? 0 : appended + 1 - from;
+        return Since(appended,
+                     std::max(newest_mark_.load(std::memory_order_relaxed), volume_from_));
     }
 
     // Whether a tick should ask for a run by volume: the threshold is
@@ -524,7 +523,7 @@ public:
             const std::uint64_t v = m.load(std::memory_order_relaxed);
             if (v != 0 && (oldest == 0 || v < oldest)) oldest = v;
         }
-        return oldest == 0 || appended + 1 < oldest ? 0 : appended + 1 - oldest;
+        return Since(appended, oldest);
     }
 
     // A cadence attempt is refused within `period / kSpacingDivisor` of the
@@ -551,6 +550,12 @@ public:
     }
 
 private:
+    // The log from a mark (`appended + 1` as stored; 0, none) to `appended`.
+    // `kNoAppended` reads 0, as a point below the mark does.
+    static std::uint64_t Since(std::uint64_t appended, std::uint64_t mark) noexcept {
+        return mark == 0 || appended + 1 < mark ? 0 : appended + 1 - mark;
+    }
+
     // Whether `core`'s log since its mark is within the threshold, and no
     // time bound forces the run. A core with no mark, or past `kCores`, is
     // never idle. **Forced** four periods after the newest publish where the
@@ -601,8 +606,7 @@ private:
             // below, which would refuse exactly the entry a volume ask is,
             // does not apply to it. So the threshold itself is what keeps
             // two volume runs apart.
-            if (volume_bytes_ == 0 || appended == kNoAppended ||
-                LogSinceNewestMark(appended) < volume_bytes_) {
+            if (volume_bytes_ == 0 || LogSinceNewestMark(appended) < volume_bytes_) {
                 running_.store(false, std::memory_order_release);
                 skipped_.fetch_add(1, std::memory_order_relaxed);
                 return Answer::kRefused;
@@ -919,6 +923,9 @@ private:
     // The run task's body, and what it keeps outside its frame (BI-R4).
     sched::Coro RunTask(CheckpointGate* gate, std::uint32_t core_id, std::uint64_t generation,
                         bool by_volume);
+    // Queues the run task; the one body of `SubmitRun` and `SubmitRunIfLogDue`.
+    void SubmitTask(sched::Scheduler& scheduler, CheckpointGate* gate, std::uint32_t core_id,
+                    bool by_volume);
     // Ends the task's run with `ran` - or, for a frame whose `generation` is
     // no longer the checkpointer's (abandoned), nothing.
     Status FinishTask(std::uint32_t core_id, std::uint64_t generation, const Status& ran);
