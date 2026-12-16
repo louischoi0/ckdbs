@@ -799,7 +799,17 @@ re-read sixteen**; the others are as true as the commit each names.
   runs of 39 of 2,495 and 39 of 2,504 (one in 64), which points the count
   at the flush command and is against the sentence above on `O_DSYNC`
   writes. Not uniform: a lone FUA run 60 s after a C01 cell read 169 of
-  10,673. A probe only; no engine path writes the log that way.
+  10,673. A probe only; no engine path writes the log that way. **At C01
+  the syncs of 16 ms and over are beside the data file's syncs, and taking
+  those away does not take the wait away** (goal run G1797383496312, on
+  `goal-1796863935153-r8` at `f76f3c381`,
+  `bench/v3.7.3/results-goal-g1797383496312-commit-flush-v3.7.3-5-ga0822dae4.md`):
+  in two minutes of a traced cell, 96 and 98 % of the time in log syncs of
+  16 to 50 ms and of 50 ms and over is beside a data-file `fdatasync`; with
+  the checkpoint's backlog written by `writeback` and the log by
+  `O_DIRECT | O_DSYNC` the overlap falls from 960 to 7 and 19 us a
+  transaction and `w4_sync` reads 1,738 and 1,930 us against 1,639. The
+  block layer is still not traced.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -3160,6 +3170,22 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   wherever a test runs through the server's configuration. What is missing: kind 45 in those counts, and a golden pin of a
   delta log. Kind 45's round trip, its refusals and its redo equivalence
   are `tests/wal_update_row_test.cpp`'s.
+- **KG-541. A read of `sys.relation_stats` walks every relation's leaf level
+  on its session's core in one piece.** Verified on
+  `goal-1796863935153-r8` at `a0822dae4`: the view calls `BtreeLeafCount`
+  for each relation (`src/server/sys_views.cpp:940`), which reads every
+  leaf and does not yield. On the TPC-C shaped volume of 10 warehouses one
+  read took 10.93 s in a one-terminal cell, one core's page reads standing
+  at 107,626 to 112,880 in each of the four such cells against at most
+  38,411 on any other, and the longest delivery of that cell was 10.93 s
+  too
+  (`bench/v3.7.3/results-goal-g1797383496312-commit-flush-v3.7.3-5-ga0822dae4.md`,
+  "The longest transactions"). **The perf archive's harness reads the view
+  at the window's two ends**, so a cell's longest transactions, and the
+  1,000 ms lock-wait refusals seen in some C01 cells, carry it in every
+  arm; that it is the cause of those refusals is inferred, not traced.
+  What is missing: a leaf count that is kept, sampled, or read in slices.
+  Cost only; no answer is wrong.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,

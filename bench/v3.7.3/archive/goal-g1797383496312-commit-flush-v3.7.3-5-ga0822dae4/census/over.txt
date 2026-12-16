@@ -1,0 +1,6 @@
+bodies 8 mean build s 0.3752130672500016 | wall share body 0.025 data sync 0.478
+0-2 ms:   8.0% of wall; of that time beside a body build    0%, beside a data sync    6% (data sync alone 6%)
+2-8 ms:   3.3% of wall; of that time beside a body build    0%, beside a data sync   30% (data sync alone 30%)
+8-16 ms:  12.8% of wall; of that time beside a body build    0%, beside a data sync   33% (data sync alone 32%)
+16-50 ms:  13.7% of wall; of that time beside a body build    0%, beside a data sync   96% (data sync alone 96%)
+50-99000 ms:  29.3% of wall; of that time beside a body build    8%, beside a data sync   98% (data sync alone 92%)
