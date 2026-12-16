@@ -569,6 +569,13 @@ Status Checkpointer::RunGated(CheckpointGate* gate, std::uint32_t core_id) {
         return Status::OK();
     }
     CheckpointRunReport report;
+    // The two amounts as this run finds them (WAL-AH-001-Q7). A synchronous
+    // run sets no mark, so it moves neither.
+    if (gate != nullptr) {
+        const Lsn appended = wal_.appended_lsn();
+        report.log_since_newest_mark = gate->LogSinceNewestMark(appended);
+        report.log_since_oldest_mark = gate->LogSinceOldestMark(appended);
+    }
     BeginRun(core_id, report);
     const Status ran = RunToCompletion();
     EndRun(core_id, ran);
@@ -580,13 +587,27 @@ void Checkpointer::SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate,
     // A tick during a run submits nothing; `SubmitEvery` already coalesces
     // the periods a run outlasts.
     if (task_in_flight_) return;
+    SubmitTask(scheduler, gate, core_id, /*by_volume=*/false);
+}
+
+void Checkpointer::SubmitTask(sched::Scheduler& scheduler, CheckpointGate* gate,
+                              std::uint32_t core_id, bool by_volume) {
     task_in_flight_ = true;
     scheduler.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kSystem,
-                                         RunTask(gate, core_id, task_generation_)));
+                                         RunTask(gate, core_id, task_generation_, by_volume)));
+}
+
+void Checkpointer::SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate* gate,
+                                     std::uint32_t core_id) {
+    // The same task as the clock's, so one run of this checkpointer is in
+    // flight at a time; the gate answers the turn and the threshold again
+    // under its hold.
+    if (task_in_flight_ || gate == nullptr || !gate->VolumeDue(wal_.appended_lsn())) return;
+    SubmitTask(scheduler, gate, core_id, /*by_volume=*/true);
 }
 
 sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
-                                  std::uint64_t generation) {
+                                  std::uint64_t generation, bool by_volume) {
     // Abandoned before its first poll (BI-R4): nothing of this checkpointer
     // is its own any more.
     if (generation != task_generation_) co_return Status::OK();
@@ -598,7 +619,13 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     const Lsn entry_appended = wal_.appended_lsn();
     Lsn after_begin = entry_appended;
     bool wrote_inside = false;
-    task_hold_.emplace(gate, core_id, wal_.clock().Now(), entry_appended);
+    // Read before the entry: the two amounts the run was asked on
+    // (WAL-AH-001-Q7), which its own mark moves at the publish.
+    const std::uint64_t since_newest =
+        gate != nullptr ? gate->LogSinceNewestMark(entry_appended) : 0;
+    const std::uint64_t since_oldest =
+        gate != nullptr ? gate->LogSinceOldestMark(entry_appended) : 0;
+    task_hold_.emplace(gate, core_id, wal_.clock().Now(), entry_appended, by_volume);
     if (!task_hold_->entered()) {
         const bool idle = task_hold_->idle();
         task_hold_.reset();
@@ -607,6 +634,9 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         co_return Status::OK();
     }
     task_report_ = CheckpointRunReport{};
+    task_report_.by_volume = by_volume;
+    task_report_.log_since_newest_mark = since_newest;
+    task_report_.log_since_oldest_mark = since_oldest;
     BeginRun(core_id, task_report_);
 
     // **One synchronous call per poll** (BI-R1): `Start`, each `Step`, and
@@ -1338,6 +1368,9 @@ void Checkpointer::LogRun(std::uint32_t core_id, const CheckpointRunReport& r) c
                        " pace_park_us=" + std::to_string(r.pace_park_ns / 1000) +
                        " publish_left=" + std::to_string(r.publish_left) +
                        " publish_pages=" + std::to_string(r.publish_pages) +
+                       " by_volume=" + (r.by_volume ? "1" : "0") +
+                       " log_since_newest_mark=" + std::to_string(r.log_since_newest_mark) +
+                       " log_since_oldest_mark=" + std::to_string(r.log_since_oldest_mark) +
                        " log_syncs_beside_data=" + std::to_string(r.log.syncs_beside_data) +
                        " log_sync_beside_data_us=" +
                        std::to_string(r.log.sync_beside_data_ns / 1000) +

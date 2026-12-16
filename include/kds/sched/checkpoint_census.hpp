@@ -103,6 +103,13 @@ struct CheckpointRunReport {
     // what the publish's batches were handed to write, which is what its
     // share of the spread has to carry.
     std::uint64_t publish_pages = 0;
+    // WAL-AH-001-Q7: whether the run was asked for by the log accumulated
+    // rather than the clock, and the log at its entry since the newest
+    // cadence publish of any core and since the oldest core's - what one
+    // more run reduces, and what the log keeps and recovery replays.
+    bool by_volume = false;
+    std::uint64_t log_since_newest_mark = 0;
+    std::uint64_t log_since_oldest_mark = 0;
     // DZ-S2: wall time parked while another thread wrote a batch, and the
     // map halves' busy answers at the map write barrier (DZ-Q6 (a)).
     std::uint64_t write_park_ns = 0;

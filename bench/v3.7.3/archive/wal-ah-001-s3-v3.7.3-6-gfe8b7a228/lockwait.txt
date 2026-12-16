@@ -1,0 +1,9 @@
+00:04:33 build base-builds requested=1797033728 started=1797033728 waited_s=0 ran_s=145 rc=0
+00:09:26 build dbg1 requested=1797034070 started=1797034070 waited_s=0 ran_s=96 rc=0
+00:10:36 build dbg2 requested=1797034190 started=1797034190 waited_s=0 ran_s=46 rc=0
+00:12:58 build release-B requested=1797034345 started=1797034345 waited_s=0 ran_s=33 rc=0
+00:18:36 build dbg3 requested=1797034609 started=1797034609 waited_s=0 ran_s=107 rc=0
+00:25:20 build suite-2 requested=1797034740 started=1797034740 waited_s=0 ran_s=380 rc=0
+00:42:55 measure s3-c01 requested=1797035133 started=1797035133 waited_s=0 ran_s=1042 rc=0
+01:00:31 measure s3-c02 requested=1797036189 started=1797036189 waited_s=0 ran_s=1042 rc=0
+01:29:49 measure s3-c01-pair2 requested=1797038292 started=1797038292 waited_s=0 ran_s=697 rc=0

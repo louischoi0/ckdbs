@@ -75,8 +75,11 @@ struct McOptions {
     sched::MonoTimeNs wal_drain_interval_ns = 1'000'000;
     // **The idle test** (WAL-AG-001): a cadence period is not taken while
     // the asking core's log since its last cadence run is at or under this
-    // share of a segment, as `checkpoint_skip_log_percent`; 0 takes every
-    // period.
+    // percent of the harness's base; 0 takes every period. The harness
+    // states no `max_wal_size_mb`: its base is its log device's 512 KiB
+    // segment, standing where the server's checkpoint threshold bytes do
+    // (`Expeditor::Config::CheckpointWalBytes`), and it asks for no run by
+    // volume.
     std::uint32_t checkpoint_skip_log_percent = 0;
     // **The log's body pool** (WAL-AB-001; `MemoryLogDevice::BeginRun`): a
     // retired segment's bytes lie under a later segment, as the server's

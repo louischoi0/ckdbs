@@ -73,7 +73,8 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
             "archive_command_timeout_s",
             "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish",
-            "checkpoint_backlog_pages", "checkpoint_skip_log_percent", "durability",
+            "checkpoint_backlog_pages", "checkpoint_skip_log_percent", "max_wal_size_mb",
+            "checkpoint_wal_percent", "durability",
             "tls",        "tls_cert_file",        "tls_key_file",
             "auth",       "users_file",
             "isolation",             "default_key_mode",
@@ -678,10 +679,35 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
             return Status::InvalidArgument(
                 file.origin() + ": checkpoint_skip_log_percent " + std::to_string(v.value()) +
                 " is outside 0.." + std::to_string(kMaxCheckpointSkipLogPercent) +
-                " (the share of a log segment below which a cadence checkpoint is not taken; "
+                " (the share of the checkpoint threshold - checkpoint_wal_percent of "
+                "max_wal_size_mb - below which a cadence checkpoint is not taken; "
                 "0 takes every period)");
         }
         checkpoint_skip_log_percent = static_cast<std::uint32_t>(v.value());
+    }
+    if (file.Has("max_wal_size_mb")) {
+        auto v = file.GetUint("max_wal_size_mb");
+        if (!v.ok()) return v.status();
+        if (v.value() < 1 || v.value() > kMaxMaxWalSizeMb) {
+            return Status::InvalidArgument(
+                file.origin() + ": max_wal_size_mb " + std::to_string(v.value()) +
+                " is outside 1.." + std::to_string(kMaxMaxWalSizeMb) +
+                " (the size stated for the log, in MiB, which the checkpoint threshold is a "
+                "share of; no write is refused above it)");
+        }
+        max_wal_size_mb = v.value();
+    }
+    if (file.Has("checkpoint_wal_percent")) {
+        auto v = file.GetUint("checkpoint_wal_percent");
+        if (!v.ok()) return v.status();
+        if (v.value() < 1 || v.value() > kMaxCheckpointWalPercent) {
+            return Status::InvalidArgument(
+                file.origin() + ": checkpoint_wal_percent " + std::to_string(v.value()) +
+                " is outside 1.." + std::to_string(kMaxCheckpointWalPercent) +
+                " (the share of max_wal_size_mb of log since the last checkpoint at which one "
+                "is asked for without waiting for checkpoint_interval_ms)");
+        }
+        checkpoint_wal_percent = static_cast<std::uint32_t>(v.value());
     }
     if (file.Has("lock_wake")) {
         auto v = file.GetString("lock_wake");
@@ -2375,10 +2401,17 @@ Status Expeditor::Start() {
     // none at one core, where nothing writes a load word (BL-R9).
     sched::CoreLoad::SetCores(config_.cores > 1 ? config_.cores : 0);
     // **A period with little log is not taken** (WAL-AG-001): the threshold
-    // is `checkpoint_skip_log_percent` of a log segment, set before any
-    // reactor can ask the gate; 0 takes every period.
-    checkpoint_gate_.SetIdleSkip(config_.checkpoint_skip_log_percent, wal_->segment_size(),
-                                 config_.checkpoint_interval_ns);
+    // is `checkpoint_skip_log_percent` of the checkpoint threshold's bytes
+    // (WAL-AH-001-Q5 (c)), set before any reactor can ask the gate; 0 takes
+    // every period. **A run is asked for by the log accumulated**
+    // (WAL-AH-001): at `checkpoint_wal_percent` of `max_wal_size_mb` since
+    // the newest cadence publish, measured from here until the first one.
+    // With no cadence there is no tick to ask, by clock or by volume (R3).
+    checkpoint_gate_.SetIdleSkip(config_.checkpoint_skip_log_percent,
+                                 config_.CheckpointWalBytes(), config_.checkpoint_interval_ns);
+    if (config_.checkpoint_interval_ns > 0) {
+        checkpoint_gate_.SetVolumeAsk(config_.CheckpointWalBytes(), wal_->appended_lsn());
+    }
     if (config_.cores > 1) {
         // AU-S3: the waker table, registered into by every core including
         // this one - since AT-S10d the only cross-core path the instance
@@ -2457,6 +2490,7 @@ Status Expeditor::Start() {
             CoreRuntime::Config core_config;
             core_config.core_id = core_id;
             core_config.checkpoint_interval_ns = config_.checkpoint_interval_ns;
+            core_config.checkpoint_volume_check_ns = config_.CheckpointVolumeCheckNs();
             core_config.checkpointer = config_.CadenceCheckpointer();
             core_config.wal_drain_interval_ns = config_.wal_drain_interval_ns;
             core_config.inline_cell_width = database_->superblock.inline_cell_width();
@@ -2655,9 +2689,19 @@ Status Expeditor::Start() {
         scheduler.SubmitEvery(config_.checkpoint_interval_ns, [this, &scheduler] {
             checkpointer_->SubmitRun(scheduler, &checkpoint_gate_, /*core_id=*/0);
         });
-        logger_->Info("expeditor", "checkpoint cadence " +
-                                       std::to_string(config_.checkpoint_interval_ns / 1'000'000) +
-                                       "ms");
+        // **The volume check** (WAL-AH-001-Q8 (a)): a tick that reads the
+        // append point against the gate's threshold and submits the same
+        // task when it is reached; nothing otherwise.
+        scheduler.SubmitEvery(config_.CheckpointVolumeCheckNs(), [this, &scheduler] {
+            checkpointer_->SubmitRunIfLogDue(scheduler, &checkpoint_gate_, /*core_id=*/0);
+        });
+        logger_->Info("expeditor",
+                      "checkpoint cadence " +
+                          std::to_string(config_.checkpoint_interval_ns / 1'000'000) +
+                          "ms, or at " + std::to_string(config_.CheckpointWalBytes()) +
+                          " bytes of log since the last (checkpoint_wal_percent " +
+                          std::to_string(config_.checkpoint_wal_percent) +
+                          " of max_wal_size_mb " + std::to_string(config_.max_wal_size_mb) + ")");
     } else {
         logger_->Warn("expeditor",
                       "checkpoint cadence disabled; durability is SYNC and shutdown only");
