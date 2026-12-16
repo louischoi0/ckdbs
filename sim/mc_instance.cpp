@@ -113,6 +113,7 @@ Status McInstance::Boot(std::uint32_t cores) {
     });
     counted_.emplace(*anchor_);
     gate_.emplace();
+    // The harness's base (`McOptions::checkpoint_skip_log_percent`).
     gate_->SetIdleSkip(options_.checkpoint_skip_log_percent, wal_->segment_size(),
                        static_cast<std::uint64_t>(options_.checkpoint_interval_ns));
     if (cores > 1 && options_.checkpoint_interval_ns > 0) {

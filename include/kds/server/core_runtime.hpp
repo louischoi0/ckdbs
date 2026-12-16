@@ -86,6 +86,9 @@ public:
         // No `wal_dir`: the cross-stream prepared resolver that needed one
         // retired (AM-S4(d)); its history is at cf889b63.
         sched::MonoTimeNs checkpoint_interval_ns = 0;
+        // The volume check's tick (WAL-AH-001-Q8 (a); `Expeditor::Config::
+        // CheckpointVolumeCheckNs`); 0, a fixture's default, none.
+        sched::MonoTimeNs checkpoint_volume_check_ns = 0;
         // This core's checkpointer's configuration (WAL-AF-001-S3, S4): the
         // server's spread and publish (`Expeditor::Config::
         // CadenceCheckpointer`); a fixture's and the simulator's are the

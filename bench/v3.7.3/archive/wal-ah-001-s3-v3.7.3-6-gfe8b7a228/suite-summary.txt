@@ -1,0 +1,8 @@
+DEBUG BUILD rc=0 00:19:52
+SUITE rc=0 00:25:20
+6203/6229 Test #6206: ArmedAndNot/StagedWriteTest.AFailedStagedWriteLeavesItsPagesDirtyForTheNextWriteback/false ........................................................................................................   Passed    0.01 sec
+          Start 6207: ArmedAndNot/StagedWriteTest.AFailedStagedWriteLeavesItsPagesDirtyForTheNextWriteback/true
+6204/6229 Test #6207: ArmedAndNot/StagedWriteTest.AFailedStagedWriteLeavesItsPagesDirtyForTheNextWriteback/true .........................................................................................................   Passed    0.01 sec
+100% tests passed, 0 tests failed out of 6227
+Total Test time (real) = 328.08 sec
+skipped lines: 2
