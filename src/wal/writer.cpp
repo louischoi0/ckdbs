@@ -120,17 +120,22 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
         if (stopping_) return PassResult::kStopped;
         // The sync gap (writer.hpp): the thread's alone, ahead of a sync
         // only - never ahead of a failed writer's pass - and ended by a
-        // stop or by a reclaim, one already asked for or one that arrives
-        // in it: this pass's sync then starts at once and the removal
-        // follows it, so a removal waits a sync and never a gap. The target
-        // is read after it, so a request that arrived in the gap is in
-        // this sync.
+        // stop, by the last sync's commits being back (`rejoined`), or by a
+        // reclaim, one already asked for or one that arrives in it: this
+        // pass's sync then starts at once and the removal follows it, so a
+        // removal waits a sync and never a gap. The target is read after
+        // it, so a request that arrived in the gap is in this sync.
+        const auto rejoined = [&] {
+            const std::uint64_t joined =
+                commits_parked_.load(std::memory_order_relaxed) - parked_at_target_;
+            return joined != 0 && joined >= commits_to_rejoin_;
+        };
         const std::uint64_t gap_ns = sync_gap_ns_.load(std::memory_order_relaxed);
         if (wait && gap_ns != 0 && synced_once_ && !reclaim_requested_ && last_failure_.ok() &&
             requested_.load(std::memory_order_acquire) >
                 durable_.load(std::memory_order_relaxed)) {
             work_.wait_until(guard, last_sync_end_ + std::chrono::nanoseconds(gap_ns),
-                             [&] { return stopping_ || reclaim_requested_; });
+                             [&] { return stopping_ || reclaim_requested_ || rejoined(); });
             if (stopping_) return PassResult::kStopped;
         }
         target = requested_.load(std::memory_order_acquire);
@@ -147,6 +152,10 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
         if (reclaim) Reclaim();
         return PassResult::kWorked;
     }
+
+    // The commits this sync answers, for the next gap's early end; one that
+    // parks from here on waits behind it.
+    const std::uint64_t parked_now = commits_parked_.load(std::memory_order_relaxed);
 
     // **The snapshot rule.** `target` is where the reactor's writes had
     // reached when it asked. The fsync below may cover bytes written
@@ -165,6 +174,9 @@ WalWriter::PassResult WalWriter::Pass(bool wait) {
     {
         std::lock_guard<std::mutex> guard(mutex_);
         synced_once_ = true;
+        commits_to_rejoin_ =
+            commits_parked_.load(std::memory_order_relaxed) - parked_at_target_;
+        parked_at_target_ = parked_now;
         last_sync_end_ = std::chrono::steady_clock::now();
         if (synced.ok()) {
             // Only ever forwards - two syncs can complete out of order

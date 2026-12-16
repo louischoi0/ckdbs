@@ -312,6 +312,7 @@ WalManager::CommitWaitStamp WalManager::BeginCommitWait(Lsn lsn) noexcept {
     stamp.sync_head = log.syncs();
     stamp.written = stream_->flushed_lsn() > lsn;
     stamp.durable = IsDurable(lsn);
+    if (writer_ != nullptr && !stamp.durable) writer_->NoteCommitParked();
     stamp.rolls = stream_->roll_stat(RollStat::kRolls);
     stamp.drain_epoch = drain_epoch_;
     commit_parked_since_drain_ = true;
