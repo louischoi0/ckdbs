@@ -110,11 +110,15 @@ TEST_F(ConstantNullWriteTest, TheArmIsTheStatementWrittenWithoutIt) {
           {"(20 IS NULL OR v = 20)", "v = 20"},
           {"NULL IS NULL AND id BETWEEN 2 AND 4", "id BETWEEN 2 AND 4"},
           {"(NULL IS NULL OR id IN (SELECT id FROM u)) AND id IN (2, 4)", "id IN (2, 4)"}}) {
-        EXPECT_EQ(Local("ANALYZE UPDATE t SET n = 1 WHERE " + std::string(folded)),
+        const std::string analyzed = Local("ANALYZE UPDATE t SET n = 1 WHERE " + std::string(folded));
+        const std::string line = "\\nfolded null_tests=";
+        EXPECT_NE(analyzed.find(line), std::string::npos) << analyzed;
+        EXPECT_EQ(LessToLineEnd(analyzed, line),
                   Local("ANALYZE UPDATE t SET n = 1 WHERE " + std::string(reduced)));
     }
     EXPECT_EQ(Local("ANALYZE DELETE FROM t WHERE 7 IS NULL AND id IN (SELECT id FROM u)"),
-              "analyze rows=0 class=Delete\\nwrite Range t range=empty\\nexamined rows=0 pages=0");
+              "analyze rows=0 class=Delete\\nfolded null_tests=20:false\\n"
+              "write Range t range=empty\\nexamined rows=0 pages=0");
 }
 
 TEST_F(ConstantNullWriteTest, AnUpdateOfTheTupleKeyIsHeldToTheFoldedWhere) {

@@ -2509,7 +2509,7 @@ private:
                                const exec::TrailReplay* replay,
                                const std::optional<StatementIdentity>& identity,
                                const txn::Snapshot& snapshot, exec::OutputSort& sorter,
-                               const std::string& plan_clause);
+                               const std::string& plan_clause, const std::string& folded);
 
 public:
     // AG11's caps, from `aggregate_max_groups` / `aggregate_max_distinct`.
@@ -4022,12 +4022,14 @@ private:
     // is answered with how it found its rows instead of its count's
     // sentence (`AnalyzedWrite`). `arm` is the arm that answered, as
     // `WriteWalk` named it; `declined` the collections it read and did not
-    // write from; `plan` its plan's line. Empty for every other statement,
-    // which then builds none of it.
+    // write from; `plan` its plan's line; `folded` the line naming its
+    // constant null tests. Empty for every other statement, which then builds
+    // none of it.
     struct WriteAnalysis {
         std::string arm;
         std::string declined;
         std::string plan;
+        std::string folded;
     };
     std::optional<WriteAnalysis> write_analysis_;
     DispatchOutcome AnalyzedWrite(DispatchOutcome out, bool is_delete);
