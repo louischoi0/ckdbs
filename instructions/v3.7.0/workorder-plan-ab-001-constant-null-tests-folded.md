@@ -240,3 +240,8 @@ changed.
   Q0 and Q8 named as reserved to the operator. Rejected: that `[verified]` and
   `[refuted]` are no tags - `rule-workflow-mode.md` lists both. The probe's
   repeated `replace` is left, so S4 runs the same file.
+- [paused] The offer to `dev` (`rule-dev-branch.md` rule 2b) at `28c4ea949`
+  was skipped for this stage: `origin/dev` at `8d02f30cf` (PLAN-AC-001
+  written) conflicts in `milestones.md` and this version's `index.md`, rows
+  only. S1 opens with `git merge origin/dev` on the work branch (rule 1), and
+  its offer carries S0.
