@@ -14,3 +14,14 @@ carry earlier marks of the same day.
 | **Does not settle** | whether the order is opened (Q0); the amendment of `parser-v2.md` §5's rule that no written conjunct is dropped (Q1); Q2 to Q8; a commit's push, a tag or a version |
 | **Not done** | nothing built; the suite not executed; no review |
 | **Recorded at** | this file; the order; `index.md`; `milestones.md` |
+
+## 2. PLAN-AC-001 written
+
+| | |
+|---|---|
+| **Words** | In a Claude Code session, given in Korean and rendered here. The operator asked whether further features like PLAN-AB-001's would be worth adding; CLA listed six with a probe's figures, of which 2 an answer known empty, 3 `NOT` and `OR` put in order, 4 an `OR`'s common condition drawn out. Then: *"Write 2, 3 and 4 together as a milestone order."* |
+| **Mark** | `[operator]` **The three are written as one milestone.** The order is `PLAN-AC-001` (`workorder-plan-ac-001-a-where-normalised.md`): the id, its hypotheses, rules, items and stages are CLA's, and every item is unmarked |
+| **CLA's reading** | `[design]` (i) new letters, not `PLAN-AB-002`: it continues no work PLAN-AB-001 left open, though its S2 stands on that order's S1; (ii) the stages run negation, emptiness, common conjunct, by the risk each carries and not by the list's order. Both are the operator's to change |
+| **Does not settle** | whether and when it is opened (Q0); the amendment of `parser-v2.md` §5's rule (Q1, beside `PLAN-AB-001-Q1`); Q2 to Q8; the other three features of the list; a push, a tag or a version |
+| **Not done** | nothing built; the suite not executed; no review |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
