@@ -510,6 +510,7 @@ public:
                     case parser::PredicateKind::kCompareFunction:
                     // A boolean conjunct lowers to `bool_residual` (BU-S1).
                     case parser::PredicateKind::kBoolTree:
+                    case parser::PredicateKind::kFalse:
                         return Status::Corruption("a plain comparison is not a sub-chain");
                 }
                 return storage::VisitControl::kContinue;
@@ -603,6 +604,7 @@ public:
             case parser::PredicateKind::kBetween:
             case parser::PredicateKind::kCompareFunction:
             case parser::PredicateKind::kBoolTree:
+            case parser::PredicateKind::kFalse:
                 break;
         }
         return Status::Corruption("unhandled sub-chain kind");
@@ -4001,6 +4003,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     // construction rather than by reviewing every call site.
     counters.For(MaxStepId(chain));
     counters.stopped = false;  // a reused scratch carries the last run's
+    if (chain.reads_nothing) co_return Status::OK();
 
     // One mutable budget for this statement: the caller's limits and
     // knobs, the spend counter at zero. `Fresh()` owns what survives the

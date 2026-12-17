@@ -1094,6 +1094,12 @@ struct StepChain {
     // without opening the outer relation at all.
     std::vector<SubChain> hoisted;
 
+    // The statement's WHERE is FALSE whatever the data (PLAN-AB-001-R5): the
+    // executor opens nothing - no step, no hoisted sub-chain - and the run is
+    // an observation of no relation, so nothing is recorded of it. The steps
+    // stand for what describes them: the projection, the fold, `ANALYZE`.
+    bool reads_nothing = false;
+
     // In execution order: the join planner's (CB-S2), or the written order
     // - steps[0] the FROM relation, steps[i] the i-th JOIN - where it kept
     // it. A step's `step_id` is its relation's written position either way.

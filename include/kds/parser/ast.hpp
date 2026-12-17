@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <charconv>
 #include <cstdint>
 #include <memory>
@@ -235,6 +236,14 @@ enum class PredicateKind : std::uint8_t {
     // it by, as it passes a `kCompareFunction`. It lowers to
     // `Step::bool_residual` (step_chain.hpp).
     kBoolTree,
+
+    // A WHERE its constant null tests make FALSE (PLAN-AB-001-Q3): no
+    // column, no value, true for no row. **A conjunct, never an empty list**
+    // `[quiet-wrong]`: an empty `where` is every row. A reader asks whether
+    // *any* conjunct is this kind, and one that does not handle it refuses.
+    // Inside the parser alone it is also the leaf of a constant null test,
+    // a true one standing as `NOT` of it (`Parser::FoldConstants`).
+    kFalse,
 };
 
 // What sits on the right of a comparison.
@@ -314,6 +323,14 @@ struct Condition {
 
     bool has_subquery() const noexcept { return subquery != nullptr; }
 };
+
+// Whether a WHERE is FALSE whatever the data (PLAN-AB-001). Any conjunct, not
+// the only one: a view's splice appends its body's to the reader's.
+inline bool IsFalse(const std::vector<Condition>& where) {
+    return std::any_of(where.begin(), where.end(), [](const Condition& cond) {
+        return cond.kind == PredicateKind::kFalse;
+    });
+}
 
 // A WHERE's boolean structure as written (BU-S1). A leaf is one ordinary
 // condition; `kAnd`/`kOr` have two or more children, `kNot` exactly one.
@@ -815,6 +832,11 @@ struct SelectStmt {
     bool shares_parent_names = false;
 
     std::vector<Condition> where;  // empty = no WHERE clause; AND-combined
+    // The conditions a constant null test made irrelevant (PLAN-AB-001-Q3):
+    // resolved and type-checked by the compile, so an error in one is refused
+    // at its byte (R2), and **evaluated by nothing** - none may reach a
+    // residual, a sub-chain or a key.
+    std::vector<Condition> where_dropped;
 
     // ---- Aggregation (docs/spec/aggregate.md) ---------------------------
     //

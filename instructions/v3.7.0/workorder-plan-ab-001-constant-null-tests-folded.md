@@ -1,6 +1,6 @@
 # Work order PLAN-AB-001 - a `WHERE`'s constant null test folded: `:a IS NULL` decided before the compile, so it costs no walk and no filter
 
-Status: **WRITTEN 2026-12-17, not opened.** New letters in `PLAN`
+Status: **OPEN 2026-12-17**, under the runner's auto gate (§4a). New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3): it continues no order. It
 amends what CX-Q9 (a) left standing in `docs/spec/parser-v2.md` §5 (Q1).
 
@@ -143,7 +143,7 @@ in a FALSE that reads anyway, and in the writes' refusal.
 
 ## 4. Items (PLAN-AB-001-Q), CLA's proposals
 
-All unmarked.
+All unmarked by the operator; what CLA adopted under the auto gate is §4a.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -156,6 +156,35 @@ All unmarked.
 | Q6 | What `ANALYZE` shows | (a) a line naming each folded null test by its byte and truth; (b) nothing | (a): a filter the client wrote and cannot find in the output must be accounted for |
 | Q7 | Reusing the parse for a value bound into C0 | (a) not in this order; (b) two kept parses, one a truth | (a): the cost is one parse an execution, as today; S4 reads it |
 | Q8 | A template's body (`$name` in C0's place) | (a) S0 reads what registration proves of such a body, then the operator decides; (b) in scope | (a) |
+
+## 4a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1797473322246)**, 2026-12-17, and is the
+operator's to reverse. **Q0 and Q8 were reserved to the operator in §4
+itself**; the gate's word covers both, and they are the two to read first.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | (a): opened | - |
+| Q1 `[quiet-wrong]` | (a): `parser-v2.md` §5 amended, class (a), for a conjunct a constant null test alone decides | amended with S1's code, not before |
+| Q2 | (a): in the parser | `Flatten` has three callers; the leaf is opted into by the parse's caller, in S1 by the `SELECT` dispatch alone (census §1.3) |
+| Q3 | (a): a dropped list beside `where`; **and FALSE is a conjunct of its own kind, never an empty list** `[quiet-wrong]` | an empty `where` is every row (census §1.2) |
+| Q4 | (a): not raised | confirmed: a leaf after a true one is not evaluated today, one before it is (census §3) |
+| Q5 | (a), in S3 | until then a FALSE term is not `Walkable` and stays the layer's |
+| Q6 | (a), in S3 | - |
+| Q7 | (a): not in this order | a cheaper form is recorded, not adopted (census §5) |
+| Q8 `[quiet-wrong]` | in scope: a body folds as any statement; a carrying statement with a null test of a `$name` is refused at registration, and a statement with one stores no derived plan. Built in S2 | H4 is refuted for a template's stored plan and one-row proof (census §2) |
+
+S1 met two choices the items do not name. Each is **CLA's proposal, adopted
+under auto gate (runner run 1797474437993)**, 2026-12-17:
+
+- **A folded `SELECT` the native compile refuses goes to the query layer
+  whatever the code**, not on `NotImplemented` alone: the layer answered every
+  such statement before S1, so one it answered still is.
+- **A catalog view read one key at a time takes its key from the dropped list
+  where the `WHERE` is FALSE**, so the text answers under either truth. A key
+  the view's reader refuses (a page id that does not exist) is still refused.
 
 ## 5. Stages
 
@@ -191,3 +220,79 @@ Documents only, from `5783d6c4e`. Nothing built; the suite not executed; no
 review. §1.1 was read from source in the writing session and its list of
 `where` readers is a `grep`'s, not a census. §1.2 is one probe without the
 lock.
+
+### S0 - the census, 2026-12-17
+
+[verified] On `wf-plan-ab-001` from `828f4688e`: `plan-ab-001-s0-census.md`
+and the kept probe (`bench/v3.7.5/archive/plan-ab-001-s0/`). No engine code
+changed.
+
+- [refuted] H4 as worded, for one store: a template's stored plan and
+  one-row proof are keyed by the statement's ordinal and made under a
+  non-NULL placeholder. Q8's two rules answer it, in S2. Every store keyed by
+  the fingerprint holds.
+- [verified] Q4's `[assumed]`: a leaf after a true one is not evaluated. The
+  same condition written the other way round is refused today, so H1 is read
+  with that exception (census §3).
+- [measured] §1.2 again, under `mlock measure`: `(? IS NULL OR v = ?)` with a
+  value 119.784 ms against 0.024 ms without C0; a join with `AND NULL IS
+  NULL` 64.937 ms against 0.030 ms; `7 IS NULL` 110.523 ms for no row. Past
+  `sort_max_rows` the same statements are refused.
+- §1.1's list was short by ten readers, and S1 has a hazard the order did
+  not name: an empty `where` is every row.
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite at `828f4688e`'s build inputs: 6,231 of 6,231
+  passed, 2 skipped, 2 disabled, 108.86 s (Debug; `scripts/test.sh`).
+- Review (`critics-developer`): four findings on the design. Applied: an
+  unhandled `kFalse` refuses `NotImplemented`, so the layer still answers; the
+  leaf is opted into by the parse's caller, the leading `SELECT` being no
+  gate; readers test for any `kFalse`, and nothing dropped reaches a residual;
+  Q0 and Q8 named as reserved to the operator. Rejected: that `[verified]` and
+  `[refuted]` are no tags - `rule-workflow-mode.md` lists both. The probe's
+  repeated `replace` is left, so S4 runs the same file.
+- [paused] The offer to `dev` (`rule-dev-branch.md` rule 2b) at `28c4ea949`
+  was skipped for this stage: `origin/dev` at `8d02f30cf` (PLAN-AC-001
+  written) conflicts in `milestones.md` and this version's `index.md`, rows
+  only. S1 opens with `git merge origin/dev` on the work branch (rule 1), and
+  its offer carries S0.
+
+### S1 - the leaf, the fold and the FALSE statement, for `SELECT`, 2026-12-17
+
+[implemented] On `wf-plan-ab-001` from `e4ef9cf50` (`origin/dev` at
+`8d02f30cf` merged in): `<literal> IS [NOT] NULL` folded by the parser,
+opted into by the `SELECT` dispatch's own parse (and by the check of a stored
+plan's names, which reads no `where`).
+
+- `PredicateKind::kFalse` and `SelectStmt::where_dropped` (Q3) as census §1.3
+  states them; `StepChain::reads_nothing`, at which the executor opens nothing
+  and the dispatcher records nothing. The shared lowering refuses a `kFalse`;
+  `CompileBound` alone takes it out.
+- A catalog view's reader handles both. The census had the layer answering a
+  null test there; it never did - every such statement was refused.
+- [verified] H1 for a `SELECT`: 1,500 random trees against the same tree with
+  each constant written as a test of `id`, which nothing folds. S2's
+  differential adds the writes and the sub-blocks.
+- [verified] H2 in five shapes, a join, an `ORDER BY ... LIMIT` and a dropped
+  subquery among them: `ANALYZE` less its fingerprints is the C0-free text's.
+- A template's body with the test keeps no parse and no plan, so each call is
+  folded by its own argument; a cell calls it with NULL and with a value.
+- Texts: `parser-v2.md` I10 and §5's inventory and class (b) (Q1),
+  `manual/sql/sql.md`.
+- Review (`critics-developer`): no engine bug. Applied: a cell that read
+  `sys.access_stats` and compared nothing now compares it; three claims of the
+  texts corrected; the shared lowering's silent skip of `kFalse` removed, so
+  S2's writes cannot read FALSE as every row; one `parser::IsFalse` for two
+  copies; a byte on one refusal. Rejected: `CompileWhere`'s loop merged into
+  the shared one, which would reorder a write's sub-chains - S2's to judge,
+  since it changes that function; a lambda in the catalog view's check, for
+  its size.
+- [verified] The full suite: 6,248 of 6,248 passed, 2 skipped, 2 disabled,
+  58.43 s (Debug, `scripts/test.sh`, run in parallel). A first run, serial,
+  was stopped at test 3,844 to correct a cell of this stage, and is no reading.
+- Overhead not measured; measured at the milestone's close.
+
+**Left for S2, beside what §5 gives it**: `CREATE PLAN`, `ADVISE PLAN` and
+`WAYSTONE ON` parse for themselves and still refuse the form, so a folded
+shape takes no administrator's plan and no trail yet. **For S3**: `ANALYZE` of
+a FALSE statement prints `reads_nothing=1` and still a `plan_clause` naming a
+walk it did not make.

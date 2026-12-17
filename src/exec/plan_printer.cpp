@@ -65,6 +65,7 @@ const char* PredicateKindName(parser::PredicateKind kind) noexcept {
         case parser::PredicateKind::kBetween: return "BETWEEN";
         case parser::PredicateKind::kCompareFunction: return "function";
         case parser::PredicateKind::kBoolTree: return "bool";
+        case parser::PredicateKind::kFalse: return "false";
     }
     return "?";
 }
@@ -312,6 +313,8 @@ std::string FormatPlan(const StepChain& chain) {
                                                   return a.step_id > b.step_id;
                                               }) != chain.steps.end();
     if (reordered) os << " reordered=1";
+    // The steps below are described and none is opened (PLAN-AB-001-R5).
+    if (chain.reads_nothing) os << " reads_nothing=1";
     os << '\n';
     // A searched block's choice (CC-S3): each executed slot's estimated
     // rows, the statistics generation they read and the chosen cost over
