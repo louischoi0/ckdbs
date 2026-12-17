@@ -1,0 +1,191 @@
+# Work order PLAN-AC-001 - a `WHERE` normalised before its arm is chosen: negation pushed to the leaves, an `OR`'s common conjunct drawn out, and an answer known empty not walked for
+
+Status: **WRITTEN 2026-12-17, not opened.** New letters in `PLAN`
+(`docs/rules/rule-document-ids.md` rule 2.3). **It stands on PLAN-AB-001**
+(`workorder-plan-ab-001-constant-null-tests-folded.md`, written, not
+opened): S2 uses that order's constant leaf and its FALSE statement, and is
+not started before `PLAN-AB-001-S1` lands.
+
+Written by CLA on `plan-ac-001-where-normalised` from `828f4688e`
+(`origin/dev`, `v3.7.5-5-g828f4688e`), documents only, on the operator's
+word of 2026-12-17 (KST), given in Korean and rendered in
+`raft-marks-2026-12-17.md` §2. **Nothing was built for this order, no suite was run
+and no `critics-developer` review was made of it.** Inside this file `S0`,
+`R1`, `Q1` are `PLAN-AC-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[source-read]` at `828f4688e` with `path:line`; `[measured]` a figure
+of §1.2's probe; `[design]` CLA's proposal, unbuilt; `[assumed]` unverified;
+`[operator]` the operator's word.
+
+## 0. What PLAN-AC-001 is
+
+Three rewrites of a `WHERE`, put in one order by the operator `[operator]`.
+None adds an access arm; each lets a `WHERE` reach an arm that stands.
+
+| | part | written | becomes |
+|---|---|---|---|
+| A | negation pushed to the leaves | `NOT (v < 5000 OR v > 5010)` | `v >= 5000 AND v <= 5010`: two flat conjuncts, a range |
+| B | an `OR`'s common conjunct drawn out | `(v = 5 AND k = 0) OR (v = 5 AND k = 1)` | the same tree, and `v = 5` beside it |
+| C | an answer known empty | `v = NULL`; `id >= 9 AND id <= 1`; `k = 1 AND k = 2` | no relation read |
+
+## 1. Survey
+
+### 1.1 What the code does `[source-read]`
+
+- **A group holding `OR` or `NOT` is never a key.** The parser flattens the
+  top-level `AND`s only (`Flatten`, `src/parser/parser.cpp:1667`); the rest
+  is one `kBoolTree` conjunct, lowered to `Step::bool_residual`, off which
+  no key, range, join key, build key or write window is read (BU-R5,
+  `parser-v2.md` I10). One shape is excepted, the value list (CU).
+- **The evaluator is Kleene's** (`EvaluateTri`,
+  `src/exec/chain_frame.cpp:260` on): `NOT` of unknown is unknown, and an
+  unknown at the root keeps no row (`Collapse`). A comparison is unknown
+  only for a NULL operand (`CompareTri`).
+- **Every declarable type is totally ordered**: `float` is refused at
+  `CREATE TABLE` (`docs/spec/types.md` TY1), so no value makes both `a < b`
+  and `a >= b` false but a NULL, for which both are unknown.
+- **`col = NULL` is compiled and walked**: it matches nothing, ever
+  (`docs/spec/null.md:153`), and each row is read to say so.
+- **An inverted tuple key range is left a plain scan on purpose**: "the
+  residual returns the correct empty answer" (`TupleKeyRangeOf`,
+  `src/exec/step_compiler.cpp:1107`), pinned by
+  `AnInvertedRangeStaysAPlainScan` (`tests/step_compile_test.cpp:218`).
+- **An exit for an empty statement exists**: a false hoisted `EXISTS`
+  answers the statement without opening the outer relation
+  (`HoistedAllTrue`, `src/exec/step_vm.cpp:351`, `:4025`).
+- **A conjunct nobody wrote has a form**: `StepPredicate::derived`, which
+  equality propagation appends and `ANALYZE` marks
+  (`PropagateEqualities`, `src/exec/step_compiler.cpp`).
+- **The standing rule**: "no conjunct a statement wrote is dropped, no
+  contradiction skips a relation (a negative tuple key literal, an inverted
+  range and a key set with no valid key each keep their walk)"
+  (`parser-v2.md:248`; CX-Q9 (a)). Part C is against its words, part B is
+  not, and part A replaces a conjunct by its equal. Q1.
+- **A `pattern_id` fixes some of these shapes and not others.** `NOT`,
+  `OR` and a NULL literal are shape; a value is not
+  (`src/parser/fingerprint.cpp:157` to `:162`). So part A and `v = NULL`
+  are the pattern's; whether a range is inverted, two equalities disagree,
+  or two branches name one value is the bind's.
+
+### 1.2 What it costs `[measured]`
+
+One probe, 2026-12-17 (KST): release binary of `f76f3c381` (its parser and
+executor sources are those of `5783d6c4e`), `cores = 2`, `t` of 200,000 rows
+with an index on `v` and none on `k`, the client's time, median of 7, warm,
+**no measurement lock and other servers on the host**: orders of magnitude
+only. The script is outside the repository
+(`~/bench-runs/where-const-probe/probe4.py`); S0 brings it in.
+
+| part | `WHERE` | now | its hand-written equal |
+|---|---|---|---|
+| A | `NOT (v < 5000 OR v > 5010)` | 6.35 ms | 0.03 ms |
+| B | `(v = 5000 AND k = 0) OR (v = 5000 AND k = 1)` | 7.56 ms | 0.03 ms for `v = 5000` |
+| C | `k = NULL`, `v = NULL` | 5.6 ms | nothing to read |
+| C | `id IS NULL`, `id` a tuple key | 5.1 ms | nothing to read |
+| C | `id >= 9 AND id <= 1` | 2.97 ms | nothing to read |
+| C | `k = 1 AND k = 2` | 2.92 ms | nothing to read |
+| C | `v = 1 AND v = 2`, `v` indexed | 0.14 ms | nothing to read |
+
+Each walk grows with the relation. The last row shows that a contradiction
+on an indexed equality already costs little. **No application's statement
+was read for how often these forms occur**; `col = :a` bound to NULL is the
+one expected to be common `[assumed]`.
+
+## 2. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 `[quiet-wrong]` | A normalised statement answers what its text answered: rows and affected count, for every mix of NULL and value in column and bind | one cell of the differential differs |
+| H2 | A part A statement compiles to its hand-written equal's chain | `ANALYZE`'s step lines differ in a cell, beyond Q7's |
+| H3 | A part B statement is entered by the arm its common conjunct alone takes, and the `OR` still decides each row | the arm differs, or a row of the arm's superset is returned that the tree refuses |
+| H4 | A part C statement reads no page of any relation | `ANALYZE`'s `pages` or `examined` is not 0 |
+| H5 `[quiet-wrong]` | Nothing recorded for a `pattern_id` under one bind is wrong under another: plan, trail, memo, kept chain | a store serves a chain or an emptiness that another bind decided |
+| H6 | A statement with no `NOT`, no `OR` and no empty conjunct pays nothing read | its compile CPU rises beyond the rep spread |
+
+## 3. Rules
+
+- **R1** `[quiet-wrong]` Part A uses only: `NOT (A AND B)` is
+  `NOT A OR NOT B`; `NOT (A OR B)` is `NOT A AND NOT B`; `NOT NOT A` is `A`;
+  `NOT` of `=`, `!=`, `<`, `<=`, `>`, `>=`, `IS NULL`, `IS NOT NULL` is its
+  opposite. All hold in three values over §1.1's types. A type without a
+  total order, when one is added, is out of the last until proved.
+- **R2** A `LIKE` and a subquery leaf keep their `NOT` above them. No
+  subquery changes its kind, its place or whether it is hoisted.
+- **R3** Part B adds and never removes: the tree stays in the residual
+  whole, and the drawn conjunct is `derived`. It is drawn only where every
+  branch of the `OR` holds it as a conjunct: same column, same operator,
+  same operand after coercion to the column's type.
+- **R4** `[quiet-wrong]` Part C calls a conjunct empty only where the
+  evaluator could not make it true: a comparison with a NULL; `IS NULL` on
+  a `NOT NULL` column of a relation no outer join pads; conjuncts of one
+  column against literals no value satisfies together, judged by the
+  evaluator's own comparison (`CompareValues`) on coerced literals. In
+  doubt it is walked.
+- **R5** An unknown is FALSE only where no `NOT` stands above it. Part C
+  reads the tree after part A, and not under a `NOT` R2 kept.
+- **R6** `[quiet-wrong]` An emptiness the bind decides changes no chain:
+  the steps and arms are compiled as before and the statement is not
+  opened, as under a false hoisted `EXISTS`. It is judged again at every
+  bind, a kept chain's rebinding included.
+- **R7** An empty statement answers as `PLAN-AB-001-R5` states. An empty
+  sub-block answers its predicate: `EXISTS` false, `NOT EXISTS` and
+  `NOT IN` true, a scalar NULL.
+- **R8** No `WHERE` accepted today is refused: the depth and size caps
+  (64, 4,096) are asked of the text as written, and a refusal names the
+  byte it names today. Names and types are checked as before.
+- **R9** No fingerprint moves. A write's lock window is read off the
+  normalised list, and is never smaller than the rows it writes.
+
+## 4. Items (PLAN-AC-001-Q), CLA's proposals
+
+All unmarked. That the three are one order is the operator's.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether the order is opened, and when | (a) after PLAN-AB-001 closes; (b) S0 and S1 now, which need nothing of it; (c) leave written | the operator's |
+| Q1 | `parser-v2.md` §5's rule, for part C | (a) amend it: a block whose own conjuncts admit no row reads no relation; (b) only for what the `pattern_id` fixes (`= NULL`, `IS NULL` on `NOT NULL`), the binds' contradictions walked as now | (a), in one mark with `PLAN-AB-001-Q1`: R6 keeps the chain the pattern's either way |
+| Q2 | Where part A is | (a) in the parser, before `Flatten`; (b) in the compile | (a): the readers outside the compile see the flat conjuncts, as `PLAN-AB-001-Q2` (a) argues |
+| Q3 | Where part B is | (a) in the compile, after coercion, beside equality propagation; (b) in the parser | (a): "same value" is asked of coerced literals, and `derived` is the compile's |
+| Q4 | What part B draws | (a) comparisons with a literal, and column equalities, which can give a join its key; (b) literals only | (a) |
+| Q5 | Two binds of one pattern, one with a common value and one without, compile to different arms | (a) accept, as a literal already moves an arm (`include/kds/exec/plan_memo.hpp`), after S0 reads what a stored plan and a `STRICT` pin answer then; (b) draw only what the pattern fixes: column equalities and NULL tests | (a), falling to (b) if S0 finds a store that cannot tell them apart |
+| Q6 | Which contradictions part C reads | (a) an equality with an equality, an equality with a bound, a low bound with a high, on one column of one step, propagated conjuncts included; (b) inverted ranges only; (c) value lists against bounds too | (a) |
+| Q7 | What `ANALYZE` shows | (a) `derived` on part B's conjunct, and one line naming the bytes that make a statement empty; (b) nothing new | (a) |
+| Q8 | `AnInvertedRangeStaysAPlainScan` | (a) kept: under R6 the chain is still a scan, and a cell beside it asserts 0 pages; (b) rewritten | (a) |
+
+## 5. Stages
+
+| | stage | lands |
+|---|---|---|
+| S0 | The census, no build: what each store keyed by the statement does when a bind moves an arm (Q5, H5), stored plans, pins and templates among them; every reader of a tree or a range; §1.2 as a kept script under `mlock measure`; how often the forms occur in the statements at hand, or "unread" | `plan-ac-001-s0-census.md`, the script |
+| S1 | Part A, for `SELECT`, `UPDATE`, `DELETE`, `FOR UPDATE`, views and sub-blocks; the differential generator, shared with `PLAN-AB-001-S2` if that has landed: random trees over nullable and `NOT NULL` columns of each type, each answer against an evaluation outside the engine | code, cells, `parser-v2.md` I10 and §5, `manual/sql/sql.md` |
+| S2 | Part C (after `PLAN-AB-001-S1`) | code, cells, the same texts |
+| S3 | Part B | code, cells, the same texts |
+| S4 | §1.2's table again, H6, C01 and C02 for no loss. The close | `bench/<version>/results-plan-ac-001-s4-<describe>.md` |
+
+Five stages: one `z` tag at the close. The full suite and a
+`critics-developer` review stand at each stage that lands code. Part B is
+last: it alone adds an arm's choice that a bind can move.
+
+## 6. What PLAN-AC-001 does not do
+
+- It merges no two indexes for `v = 5 OR id = 7`, and turns no `OR` into a
+  union.
+- It turns no `LEFT JOIN` into an inner join. That is the larger cost read
+  beside these (84 ms against 0.04 in the same probe) and an order of its
+  own.
+- It draws no bound from branches that differ (`v = 1 OR v = 9` gives no
+  `v >= 1 AND v <= 9`), removes no redundant conjunct, and orders none by
+  cost.
+- It folds no `<value> <op> <value>` (`PLAN-AB-001` §6), and reads no
+  contradiction through an expression, a function, a `LIKE`, a `CHECK` or
+  between two columns.
+- It does not add `<>`, which the grammar refuses today (`!=` is the
+  spelling, `docs/inflight/known-gaps.md`).
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-17
+
+Documents only, from `828f4688e`. Nothing built; the suite not executed; no
+review. §1.1 was read from source in the writing session; §1.2 is one probe
+without the lock.
