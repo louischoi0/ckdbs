@@ -296,3 +296,6 @@ plan's names, which reads no `where`).
 shape takes no administrator's plan and no trail yet. **For S3**: `ANALYZE` of
 a FALSE statement prints `reads_nothing=1` and still a `plan_clause` naming a
 walk it did not make.
+- The offer to `dev` (rule 2b) at `4310f200b` applied and was pushed as
+  `8ea3fe2a2`, carrying S0 and S1, with the pre-push hook skipped; the suite
+  ran at `4310f200b`'s build inputs, which are the merge's.
