@@ -99,14 +99,16 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
     if (!recycle_.empty()) {
         const PageId page_id = recycle_.back();
         // **The recycle epoch, raised before anything touches the page**
-        // (KG-051; `undo_log.hpp`'s header carries the ordering): the write
-        // fetch below can log the page's image and stamp it, and the format
-        // wipes it. A walker that holds back no floor reads this word on
+        // (KG-051; `undo_log.hpp`'s header carries the ordering): the format
+        // below wipes it. A walker that holds back no floor reads this word on
         // both sides of its span, so the raise precedes every byte it could
         // misread. Raised on a failure below too: a reuse that did not
         // happen costs such a walker one re-run.
         recycle_epoch_.fetch_add(1, std::memory_order_seq_cst);
-        auto bytes = store_.Get(page_id);
+        // **The image the frame may owe is not logged**: the PAGE_INIT below
+        // is the whole-page record that pays it (`wal.md` §10), and an image
+        // here would be wiped by it at redo.
+        auto bytes = store_.GetForReformat(page_id);
         if (!bytes.ok()) return bytes.status();
         // The same PAGE_INIT record type as the fresh path below: redo
         // replays the page's old records, then this init wipes them, then
@@ -127,7 +129,9 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
         auto init = LogPageInit(trx_id, page_id);
         if (!init.ok()) return init.status();
         if (Status s = FormatUndoPage(bytes.value().bytes(), trx_id, tail_); !s.ok()) return s;
-        if (Status s = StampInit(page_id, init.value()); !s.ok()) return s;
+        if (init.value() != wal::kNoLsn) {
+            if (Status s = store_.StampReformat(page_id, init.value()); !s.ok()) return s;
+        }
         recycle_.pop_back();  // popped only on success, like tail_ below
         ++pages_recycled_;
         pages_.push_back(TrackedPage{page_id, 0});

@@ -197,6 +197,48 @@ TEST_P(FetchImageTest, ARefusedImageFailsTheFetchAndStaysOwed) {
     EXPECT_EQ(gate_.images.size(), 1u);
 }
 
+// The undo recycle's fetch: the holder logs a PAGE_INIT in the image's place,
+// and that record's stamp, not the fetch, pays the debt.
+TEST_P(FetchImageTest, AReformatFetchLogsNoImageAndItsStampPaysTheDebt) {
+    const PageId id = MakePage(PageType::kUndo, /*owner=*/0);
+    Reopen();
+    {
+        auto page = store_->GetForReformat(id);
+        ASSERT_TRUE(page.ok()) << page.status().message();
+        EXPECT_TRUE(gate_.images.empty());
+        ASSERT_TRUE(store_->StampReformat(id, 5000).ok());
+    }
+    EXPECT_EQ(PageLsnOf(id), 5000u);
+    { ASSERT_TRUE(store_->Get(id).ok()); }
+    EXPECT_TRUE(gate_.images.empty()) << "the PAGE_INIT's stamp did not pay the debt";
+    ASSERT_TRUE(store_->Sync().ok());
+    { ASSERT_TRUE(store_->Get(id).ok()); }
+    EXPECT_EQ(gate_.images.size(), 1u) << "the copy after the reformat owes no image";
+}
+
+TEST_P(FetchImageTest, AReformatFetchGivenBackUnstampedLeavesTheDebt) {
+    const PageId id = MakePage(PageType::kUndo, /*owner=*/0);
+    Reopen();
+    { ASSERT_TRUE(store_->GetForReformat(id).ok()); }
+    EXPECT_TRUE(gate_.images.empty());
+    { ASSERT_TRUE(store_->Get(id).ok()); }
+    EXPECT_EQ(gate_.images.size(), 1u);
+}
+
+// A whole-page stamp that is not a reformat's pays nothing: its caller may
+// have logged its record before the copy that set the debt.
+TEST_P(FetchImageTest, APlainWholePageStampLeavesTheDebt) {
+    const PageId id = MakePage(PageType::kUndo, /*owner=*/0);
+    Reopen();
+    {
+        auto page = store_->GetForReformat(id);
+        ASSERT_TRUE(page.ok());
+        ASSERT_TRUE(store_->StampWholePage(id, 5000).ok());
+    }
+    { ASSERT_TRUE(store_->Get(id).ok()); }
+    EXPECT_EQ(gate_.images.size(), 1u);
+}
+
 TEST_P(FetchImageTest, TheRegistryRefusesWhenFull) {
     for (std::uint64_t oid = 1000; oid < 1000 + 32; ++oid) {
         ASSERT_TRUE(store_->AddUnloggedOwner(oid).ok());
