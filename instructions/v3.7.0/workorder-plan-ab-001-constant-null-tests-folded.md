@@ -361,3 +361,6 @@ statements, `CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE ON`.
 
 **For S3**: `ANALYZE` of a FALSE `SELECT` still prints a `plan_clause`; a FALSE
 write prints `range=empty` and no more.
+- The offer to `dev` (rule 2b) at `494978d8e` applied and was pushed as
+  `d4172415b`, with the pre-push hook skipped; the suite ran on
+  `494978d8e`'s build inputs, which are the merge's.
