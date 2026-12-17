@@ -1,0 +1,12 @@
+point text               A      59151 instructions    21682 cycles  16.82 branch misses  2815.9 icache misses
+point text               B      59095 instructions    22294 cycles  15.73 branch misses  2970.9 icache misses
+point named              A      38881 instructions    15454 cycles  14.90 branch misses  2142.4 icache misses
+point named              B      38974 instructions    15444 cycles  14.04 branch misses  2179.9 icache misses
+index + residual text    A     183167 instructions    56240 cycles  51.61 branch misses  3915.1 icache misses
+index + residual text    B     180784 instructions    56164 cycles  50.17 branch misses  3857.2 icache misses
+join text                A     129934 instructions    42372 cycles  45.23 branch misses  3902.4 icache misses
+join text                B     130088 instructions    43880 cycles  46.70 branch misses  3939.3 icache misses
+update text              A      67032 instructions    23892 cycles  20.86 branch misses  2997.3 icache misses
+update text              B      66963 instructions    24606 cycles  18.34 branch misses  2998.2 icache misses
+delete of no row text    A      50647 instructions    17823 cycles  12.52 branch misses  2243.0 icache misses
+delete of no row text    B      50459 instructions    17575 cycles   9.79 branch misses  2227.5 icache misses

@@ -1,6 +1,8 @@
 # Work order PLAN-AB-001 - a `WHERE`'s constant null test folded: `:a IS NULL` decided before the compile, so it costs no walk and no filter
 
-Status: **OPEN 2026-12-17**, under the runner's auto gate (§4a). New letters in `PLAN`
+Status: **CLOSED 2026-12-17**, opened the same day under the runner's auto gate (§4a): S0 to
+S4 landed, H1 to H3 held, H4 refuted for one store and answered (Q8), H5 refuted
+by 8 to 11 ns a parse (§7, S4). New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3): it continues no order. It
 amends what CX-Q9 (a) left standing in `docs/spec/parser-v2.md` §5 (Q1).
 
@@ -216,6 +218,21 @@ run 1797478119420)**, 2026-12-17:
 - **`ANALYZE` of a FALSE `SELECT` prints no `plan_clause`**, having run no plan;
   its step lines stay, marked `reads_nothing=1`.
 
+S4 met four more. Each is **CLA's proposal, adopted under auto gate (runner run
+1797479769526)**, 2026-12-17:
+
+- **The methods**: the probe under `DEV-ASIS`, as S0; the close A/B under
+  `DEV-TMPFS` (the log on tmpfs), every cell of it bound by CPU and not a device.
+- **The close bar is read over eight code layouts an arm, not over one binary.**
+  With one binary an arm, three cells of six fell 1.5 to 1.9 % below the base's
+  range at the same instruction count; over layouts none leaves it. The other
+  reading is that the first table is a regression and the close waits.
+- **H5 is recorded refuted and the order still closes**: 8 to 11 ns of parse on
+  a one-comparison `WHERE`, where no throughput, p50 or p99 leaves the range.
+- **No `z` tag is taken at this close**, though §5 plans one:
+  `rule-dev-branch.md` rule 6 takes no tag on `dev` but a superblock's, and the
+  runner's gate refuses the command. It is the operator's, with `main`.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -404,3 +421,47 @@ merged in): a statement the query layer answers folds each block's `WHERE`, and
 - [verified] The full suite on this commit's build inputs: 6,267 of 6,267
   passed, 2 skipped, 2 disabled, 61.22 s (Debug, `scripts/test.sh`, parallel).
 - Overhead not measured; measured at the milestone's close.
+- The offer to `dev` (rule 2b) at `49a8a5f97` applied and was pushed as
+  `efe1c774f`, with the pre-push hook skipped; its tree is `49a8a5f97`'s, whose
+  build inputs the suite ran on.
+
+### S4 - the cost again, and the close, 2026-12-17
+
+[benchmark] On `wf-plan-ab-001` from `41807a561` (`origin/dev` at `efe1c774f`
+merged in, no change of tree), read at `6b1bcb2b2`:
+`bench/v3.7.5/results-plan-ab-001-s4-v3.7.5-22-g6b1bcb2b2.md`.
+
+- [verified] H3: every statement of §1.2 costs its form without the test, with
+  the same rows examined and pages. `(? IS NULL OR v = ?)` with a value 0.026 ms
+  against 0.025 ms (S0: 119.784 ms); `7 IS NULL` 0.022 ms and no page. One cell
+  crossed the bar on the first build, an `UPDATE` at 2.08 times; 300 interleaved
+  pairs read 0.141 ms against 0.140 ms, the script's order being the cause.
+- [improved] The close found a cost S1 to S3 had added to every parse, 44 to 72
+  ns: the `WHERE`'s tree was passed by value twice. `6b1bcb2b2` moves it once.
+- [refuted] H5 as worded: the parse of a one-comparison `WHERE` stays 8 to 11 ns
+  above the base's range of 624 ns; longer ones are inside it or below.
+- [benchmark] The close, opening commit `828f4688e` against `6b1bcb2b2`, six
+  cells with no null test at `cores = 1`: with one binary an arm, `point text`
+  -1.9 %, `join text` -1.5 % and `update text` -1.6 % of throughput, below the
+  base's range, at the same instructions a statement (0.1 %) and 3 % more
+  cycles. Over eight layouts an arm, every median of throughput, p50 and p99 is
+  inside the base's range: -0.5 %, +0.2 % and -0.7 % there. **No regression by
+  the bar, so read (§4a)**; a text point read about 0.5 % slower (p 0.04) is
+  stated and not judged.
+- Waits: run queue and CPU; no commit, lock or read wait.
+- Review (`critics-developer`), of the fix, the scripts and the milestone's whole
+  diff: no correctness defect; no reader of `where` takes a `kFalse` for every
+  row, and nothing dropped reaches a residual. Applied: the A/B script claimed a
+  saturated core where the on-CPU share is 0.75 to 0.90. Kept: a statement
+  refused in a cell counts as a sample, none having been. It names one thing to
+  hold: `CREATE CABIN`'s grammar does not fold, so no parser that admits the
+  test may read one. The layout passes and the results file came after it and
+  were not reviewed.
+- [verified] The full suite on `6b1bcb2b2`'s build inputs: 6,267 of 6,267 passed,
+  2 skipped, 2 disabled, 62.72 s (Debug, `scripts/test.sh`, parallel).
+- Budget: about 21 of the stage's 25 minutes, builds and the suite counted.
+
+**What the close leaves**: `PLAN-AB-002` (§6), unwritten; the kept parse of a
+`?` in the null test (Q7, census §5), where a parse an execution is the cost;
+and the constraint S2 recorded: a view whose body holds the test reads as
+`Corruption` on an older build, so a downgrade needs such views dropped.

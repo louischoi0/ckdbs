@@ -1,0 +1,2449 @@
+{
+ "args": {
+  "arm": [
+   "A=/home/ukjin/bench-runs/plan-ab-001/s4/bin/kds_server_a",
+   "A2=/home/ukjin/bench-runs/plan-ab-001/s4/bin/kds_server_a2",
+   "B=/home/ukjin/bench-runs/plan-ab-001/s4/bin/kds_server_b"
+  ],
+  "work": "/home/ukjin/bench-runs/plan-ab-001/s4/ab",
+  "wal": "/tmp/plan-ab-s4-wal",
+  "out": "/home/ukjin/bench-runs/plan-ab-001/s4/close_ab.json",
+  "rounds": 6,
+  "seconds": 2.5,
+  "clients": 8
+ },
+ "runs": [
+  {
+   "round": 0,
+   "arm": "A",
+   "loadavg": "2.63 3.16 3.54 1/5409 2584966",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153927,
+     "p0": 18.8,
+     "p25": 32.6,
+     "p50": 63.4,
+     "p95": 68.1,
+     "p99": 72.7,
+     "cpu_us": 5.187,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187889,
+     "p0": 15.8,
+     "p25": 30.8,
+     "p50": 47.0,
+     "p95": 53.8,
+     "p99": 55.9,
+     "cpu_us": 4.022,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77206,
+     "p0": 35.6,
+     "p25": 76.9,
+     "p50": 78.8,
+     "p95": 158.7,
+     "p99": 174.8,
+     "cpu_us": 11.598,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 96005,
+     "p0": 29.0,
+     "p25": 61.8,
+     "p50": 63.2,
+     "p95": 127.1,
+     "p99": 130.8,
+     "cpu_us": 9.051,
+     "busy": 0.869,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 145084,
+     "p0": 20.4,
+     "p25": 35.8,
+     "p50": 55.2,
+     "p95": 78.6,
+     "p99": 84.5,
+     "cpu_us": 5.591,
+     "busy": 0.811,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172776,
+     "p0": 16.4,
+     "p25": 28.9,
+     "p50": 50.2,
+     "p95": 62.2,
+     "p99": 77.7,
+     "cpu_us": 4.498,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A2",
+   "loadavg": "2.71 3.15 3.53 1/5407 2585310",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 154484,
+     "p0": 20.1,
+     "p25": 32.5,
+     "p50": 63.4,
+     "p95": 66.3,
+     "p99": 70.8,
+     "cpu_us": 5.156,
+     "busy": 0.796,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187488,
+     "p0": 16.0,
+     "p25": 27.0,
+     "p50": 47.5,
+     "p95": 54.0,
+     "p99": 55.3,
+     "cpu_us": 4.031,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77109,
+     "p0": 36.9,
+     "p25": 77.2,
+     "p50": 79.3,
+     "p95": 166.0,
+     "p99": 227.8,
+     "cpu_us": 11.603,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95268,
+     "p0": 28.6,
+     "p25": 62.1,
+     "p50": 63.5,
+     "p95": 127.5,
+     "p99": 136.0,
+     "cpu_us": 9.101,
+     "busy": 0.867,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 144235,
+     "p0": 17.8,
+     "p25": 36.3,
+     "p50": 48.0,
+     "p95": 81.5,
+     "p99": 84.9,
+     "cpu_us": 5.643,
+     "busy": 0.814,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171074,
+     "p0": 16.4,
+     "p25": 29.2,
+     "p50": 52.7,
+     "p95": 63.8,
+     "p99": 74.2,
+     "cpu_us": 4.556,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B",
+   "loadavg": "2.63 3.11 3.51 3/5406 2585615",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 152911,
+     "p0": 18.0,
+     "p25": 32.8,
+     "p50": 64.0,
+     "p95": 67.2,
+     "p99": 72.6,
+     "cpu_us": 5.251,
+     "busy": 0.803,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188906,
+     "p0": 16.1,
+     "p25": 40.8,
+     "p50": 43.8,
+     "p95": 53.3,
+     "p99": 55.3,
+     "cpu_us": 4.006,
+     "busy": 0.757,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76996,
+     "p0": 30.4,
+     "p25": 77.1,
+     "p50": 79.0,
+     "p95": 159.2,
+     "p99": 214.2,
+     "cpu_us": 11.665,
+     "busy": 0.898,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94451,
+     "p0": 30.8,
+     "p25": 62.8,
+     "p50": 64.3,
+     "p95": 129.2,
+     "p99": 133.1,
+     "cpu_us": 9.243,
+     "busy": 0.873,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 141170,
+     "p0": 21.9,
+     "p25": 41.3,
+     "p50": 42.9,
+     "p95": 85.5,
+     "p99": 88.0,
+     "cpu_us": 5.776,
+     "busy": 0.815,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171379,
+     "p0": 16.8,
+     "p25": 29.1,
+     "p50": 50.5,
+     "p95": 63.1,
+     "p99": 78.5,
+     "cpu_us": 4.544,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A2",
+   "loadavg": "2.84 3.14 3.52 2/5410 2586018",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153917,
+     "p0": 19.4,
+     "p25": 32.5,
+     "p50": 63.2,
+     "p95": 69.5,
+     "p99": 72.5,
+     "cpu_us": 5.166,
+     "busy": 0.795,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187817,
+     "p0": 16.6,
+     "p25": 41.0,
+     "p50": 46.8,
+     "p95": 53.6,
+     "p99": 55.1,
+     "cpu_us": 4.025,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77830,
+     "p0": 37.2,
+     "p25": 76.6,
+     "p50": 78.6,
+     "p95": 161.3,
+     "p99": 171.1,
+     "cpu_us": 11.503,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95781,
+     "p0": 30.4,
+     "p25": 61.9,
+     "p50": 63.4,
+     "p95": 127.5,
+     "p99": 131.8,
+     "cpu_us": 9.088,
+     "busy": 0.87,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 145264,
+     "p0": 20.8,
+     "p25": 35.3,
+     "p50": 66.3,
+     "p95": 76.8,
+     "p99": 83.5,
+     "cpu_us": 5.599,
+     "busy": 0.813,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 173696,
+     "p0": 16.5,
+     "p25": 28.7,
+     "p50": 47.9,
+     "p95": 62.2,
+     "p99": 79.6,
+     "cpu_us": 4.483,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B",
+   "loadavg": "2.87 3.13 3.51 2/5410 2586322",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153172,
+     "p0": 20.1,
+     "p25": 32.9,
+     "p50": 63.9,
+     "p95": 71.4,
+     "p99": 73.3,
+     "cpu_us": 5.247,
+     "busy": 0.804,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187174,
+     "p0": 16.2,
+     "p25": 41.6,
+     "p50": 46.3,
+     "p95": 53.7,
+     "p99": 55.2,
+     "cpu_us": 4.056,
+     "busy": 0.759,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76136,
+     "p0": 31.5,
+     "p25": 78.4,
+     "p50": 80.8,
+     "p95": 170.1,
+     "p99": 187.7,
+     "cpu_us": 11.804,
+     "busy": 0.899,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94185,
+     "p0": 31.5,
+     "p25": 62.9,
+     "p50": 64.4,
+     "p95": 129.6,
+     "p99": 134.9,
+     "cpu_us": 9.283,
+     "busy": 0.874,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 140803,
+     "p0": 20.7,
+     "p25": 41.7,
+     "p50": 43.0,
+     "p95": 85.9,
+     "p99": 88.5,
+     "cpu_us": 5.798,
+     "busy": 0.816,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171680,
+     "p0": 16.4,
+     "p25": 29.1,
+     "p50": 50.8,
+     "p95": 63.5,
+     "p99": 78.4,
+     "cpu_us": 4.55,
+     "busy": 0.781,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A",
+   "loadavg": "2.78 3.09 3.49 2/5413 2586651",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153880,
+     "p0": 20.2,
+     "p25": 32.6,
+     "p50": 63.7,
+     "p95": 70.8,
+     "p99": 72.9,
+     "cpu_us": 5.197,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 186895,
+     "p0": 16.1,
+     "p25": 37.2,
+     "p50": 46.9,
+     "p95": 54.0,
+     "p99": 55.4,
+     "cpu_us": 4.044,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77716,
+     "p0": 32.0,
+     "p25": 76.8,
+     "p50": 79.1,
+     "p95": 165.9,
+     "p99": 171.6,
+     "cpu_us": 11.512,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 96176,
+     "p0": 32.7,
+     "p25": 61.7,
+     "p50": 63.1,
+     "p95": 126.8,
+     "p99": 130.5,
+     "cpu_us": 9.031,
+     "busy": 0.869,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 145082,
+     "p0": 20.8,
+     "p25": 37.7,
+     "p50": 42.5,
+     "p95": 82.1,
+     "p99": 84.9,
+     "cpu_us": 5.594,
+     "busy": 0.812,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172698,
+     "p0": 15.8,
+     "p25": 28.9,
+     "p50": 50.8,
+     "p95": 62.4,
+     "p99": 78.6,
+     "cpu_us": 4.498,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 2,
+   "arm": "B",
+   "loadavg": "2.97 3.12 3.49 2/5411 2587104",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153254,
+     "p0": 19.6,
+     "p25": 32.8,
+     "p50": 63.7,
+     "p95": 71.7,
+     "p99": 73.6,
+     "cpu_us": 5.237,
+     "busy": 0.803,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188980,
+     "p0": 14.9,
+     "p25": 41.7,
+     "p50": 46.2,
+     "p95": 52.0,
+     "p99": 54.0,
+     "cpu_us": 4.003,
+     "busy": 0.757,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76772,
+     "p0": 31.7,
+     "p25": 77.6,
+     "p50": 79.4,
+     "p95": 160.6,
+     "p99": 173.6,
+     "cpu_us": 11.704,
+     "busy": 0.899,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94361,
+     "p0": 32.2,
+     "p25": 62.9,
+     "p50": 64.3,
+     "p95": 129.3,
+     "p99": 137.6,
+     "cpu_us": 9.27,
+     "busy": 0.875,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 141055,
+     "p0": 21.6,
+     "p25": 41.7,
+     "p50": 42.9,
+     "p95": 85.7,
+     "p99": 88.4,
+     "cpu_us": 5.796,
+     "busy": 0.818,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171742,
+     "p0": 16.6,
+     "p25": 29.2,
+     "p50": 50.2,
+     "p95": 63.7,
+     "p99": 76.7,
+     "cpu_us": 4.54,
+     "busy": 0.78,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 2,
+   "arm": "A",
+   "loadavg": "2.81 3.08 3.47 2/5424 2587503",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 154363,
+     "p0": 19.3,
+     "p25": 32.6,
+     "p50": 63.3,
+     "p95": 67.1,
+     "p99": 72.6,
+     "cpu_us": 5.159,
+     "busy": 0.796,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 186860,
+     "p0": 16.8,
+     "p25": 42.2,
+     "p50": 43.2,
+     "p95": 53.4,
+     "p99": 55.0,
+     "cpu_us": 4.045,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77698,
+     "p0": 30.1,
+     "p25": 76.2,
+     "p50": 78.2,
+     "p95": 158.6,
+     "p99": 171.4,
+     "cpu_us": 11.474,
+     "busy": 0.892,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 96673,
+     "p0": 29.6,
+     "p25": 61.4,
+     "p50": 62.8,
+     "p95": 126.1,
+     "p99": 129.6,
+     "cpu_us": 8.992,
+     "busy": 0.869,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 145646,
+     "p0": 19.9,
+     "p25": 35.6,
+     "p50": 56.0,
+     "p95": 80.2,
+     "p99": 84.3,
+     "cpu_us": 5.572,
+     "busy": 0.812,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 173300,
+     "p0": 15.6,
+     "p25": 29.0,
+     "p50": 50.6,
+     "p95": 63.5,
+     "p99": 77.5,
+     "cpu_us": 4.486,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 2,
+   "arm": "A2",
+   "loadavg": "3.04 3.12 3.48 2/5409 2587859",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 154188,
+     "p0": 19.3,
+     "p25": 32.5,
+     "p50": 63.3,
+     "p95": 66.7,
+     "p99": 72.2,
+     "cpu_us": 5.182,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188622,
+     "p0": 15.2,
+     "p25": 27.1,
+     "p50": 47.1,
+     "p95": 53.7,
+     "p99": 55.3,
+     "cpu_us": 4.004,
+     "busy": 0.755,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76996,
+     "p0": 37.0,
+     "p25": 77.2,
+     "p50": 78.9,
+     "p95": 158.8,
+     "p99": 171.4,
+     "cpu_us": 11.64,
+     "busy": 0.896,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95398,
+     "p0": 29.9,
+     "p25": 62.3,
+     "p50": 63.6,
+     "p95": 127.8,
+     "p99": 131.1,
+     "cpu_us": 9.135,
+     "busy": 0.871,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 143935,
+     "p0": 20.3,
+     "p25": 39.9,
+     "p50": 42.2,
+     "p95": 83.1,
+     "p99": 85.8,
+     "cpu_us": 5.663,
+     "busy": 0.815,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171556,
+     "p0": 17.1,
+     "p25": 29.0,
+     "p50": 50.4,
+     "p95": 62.1,
+     "p99": 79.2,
+     "cpu_us": 4.514,
+     "busy": 0.774,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 3,
+   "arm": "B",
+   "loadavg": "2.94 3.10 3.46 2/5409 2588157",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 154060,
+     "p0": 18.6,
+     "p25": 32.6,
+     "p50": 63.4,
+     "p95": 66.9,
+     "p99": 72.5,
+     "cpu_us": 5.195,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 190358,
+     "p0": 15.4,
+     "p25": 41.2,
+     "p50": 46.3,
+     "p95": 52.7,
+     "p99": 54.0,
+     "cpu_us": 3.972,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76232,
+     "p0": 36.6,
+     "p25": 78.0,
+     "p50": 80.3,
+     "p95": 168.3,
+     "p99": 251.1,
+     "cpu_us": 11.785,
+     "busy": 0.898,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 93861,
+     "p0": 30.4,
+     "p25": 63.2,
+     "p50": 64.7,
+     "p95": 130.1,
+     "p99": 134.6,
+     "cpu_us": 9.326,
+     "busy": 0.875,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 141283,
+     "p0": 21.6,
+     "p25": 40.9,
+     "p50": 43.2,
+     "p95": 85.2,
+     "p99": 87.9,
+     "cpu_us": 5.773,
+     "busy": 0.816,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172460,
+     "p0": 16.7,
+     "p25": 28.8,
+     "p50": 51.1,
+     "p95": 59.7,
+     "p99": 79.9,
+     "cpu_us": 4.516,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 3,
+   "arm": "A2",
+   "loadavg": "2.88 3.08 3.45 2/2196 2588491",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 152612,
+     "p0": 19.1,
+     "p25": 33.0,
+     "p50": 63.9,
+     "p95": 72.0,
+     "p99": 74.7,
+     "cpu_us": 5.243,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 186774,
+     "p0": 14.9,
+     "p25": 27.3,
+     "p50": 47.5,
+     "p95": 54.2,
+     "p99": 55.8,
+     "cpu_us": 4.05,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77500,
+     "p0": 27.2,
+     "p25": 76.8,
+     "p50": 78.9,
+     "p95": 162.3,
+     "p99": 172.7,
+     "cpu_us": 11.549,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95266,
+     "p0": 30.2,
+     "p25": 62.3,
+     "p50": 63.7,
+     "p95": 128.1,
+     "p99": 132.2,
+     "cpu_us": 9.129,
+     "busy": 0.87,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 144229,
+     "p0": 19.0,
+     "p25": 36.9,
+     "p50": 43.1,
+     "p95": 82.2,
+     "p99": 85.4,
+     "cpu_us": 5.639,
+     "busy": 0.813,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172312,
+     "p0": 17.0,
+     "p25": 28.9,
+     "p50": 48.1,
+     "p95": 60.4,
+     "p99": 83.5,
+     "cpu_us": 4.509,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 3,
+   "arm": "A",
+   "loadavg": "2.94 3.07 3.44 3/2198 2588872",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 154226,
+     "p0": 19.1,
+     "p25": 32.5,
+     "p50": 63.2,
+     "p95": 66.9,
+     "p99": 77.7,
+     "cpu_us": 5.172,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187534,
+     "p0": 15.1,
+     "p25": 42.1,
+     "p50": 43.5,
+     "p95": 50.3,
+     "p99": 54.4,
+     "cpu_us": 4.03,
+     "busy": 0.756,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77517,
+     "p0": 35.5,
+     "p25": 76.9,
+     "p50": 78.9,
+     "p95": 164.7,
+     "p99": 175.0,
+     "cpu_us": 11.554,
+     "busy": 0.896,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 96375,
+     "p0": 31.7,
+     "p25": 61.5,
+     "p50": 63.0,
+     "p95": 126.6,
+     "p99": 130.7,
+     "cpu_us": 9.012,
+     "busy": 0.869,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 145173,
+     "p0": 20.8,
+     "p25": 36.0,
+     "p50": 52.9,
+     "p95": 80.4,
+     "p99": 84.2,
+     "cpu_us": 5.566,
+     "busy": 0.808,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 174056,
+     "p0": 15.4,
+     "p25": 28.8,
+     "p50": 51.6,
+     "p95": 63.0,
+     "p99": 73.1,
+     "cpu_us": 4.463,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 4,
+   "arm": "A",
+   "loadavg": "2.94 3.07 3.43 3/1300 2589224",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153906,
+     "p0": 16.7,
+     "p25": 32.6,
+     "p50": 63.5,
+     "p95": 70.3,
+     "p99": 74.9,
+     "cpu_us": 5.189,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187600,
+     "p0": 16.0,
+     "p25": 42.0,
+     "p50": 42.8,
+     "p95": 50.6,
+     "p99": 54.4,
+     "cpu_us": 4.026,
+     "busy": 0.755,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77256,
+     "p0": 35.6,
+     "p25": 77.2,
+     "p50": 79.1,
+     "p95": 160.8,
+     "p99": 172.3,
+     "cpu_us": 11.598,
+     "busy": 0.896,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95842,
+     "p0": 30.4,
+     "p25": 61.9,
+     "p50": 63.4,
+     "p95": 127.4,
+     "p99": 131.8,
+     "cpu_us": 9.071,
+     "busy": 0.869,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 144599,
+     "p0": 20.9,
+     "p25": 36.7,
+     "p50": 43.2,
+     "p95": 82.1,
+     "p99": 85.0,
+     "cpu_us": 5.624,
+     "busy": 0.813,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172928,
+     "p0": 16.2,
+     "p25": 28.8,
+     "p50": 51.4,
+     "p95": 61.5,
+     "p99": 78.1,
+     "cpu_us": 4.5,
+     "busy": 0.778,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 4,
+   "arm": "B",
+   "loadavg": "3.17 3.11 3.44 2/1300 2589530",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153102,
+     "p0": 18.9,
+     "p25": 32.9,
+     "p50": 63.8,
+     "p95": 71.6,
+     "p99": 78.7,
+     "cpu_us": 5.234,
+     "busy": 0.801,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188066,
+     "p0": 15.5,
+     "p25": 41.3,
+     "p50": 46.6,
+     "p95": 53.2,
+     "p99": 55.0,
+     "cpu_us": 4.017,
+     "busy": 0.755,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76952,
+     "p0": 35.7,
+     "p25": 77.4,
+     "p50": 79.4,
+     "p95": 161.6,
+     "p99": 173.7,
+     "cpu_us": 11.66,
+     "busy": 0.897,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94506,
+     "p0": 27.3,
+     "p25": 62.8,
+     "p50": 64.2,
+     "p95": 129.1,
+     "p99": 133.1,
+     "cpu_us": 9.237,
+     "busy": 0.873,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 141117,
+     "p0": 21.7,
+     "p25": 41.0,
+     "p50": 43.1,
+     "p95": 85.4,
+     "p99": 88.0,
+     "cpu_us": 5.782,
+     "busy": 0.816,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 171794,
+     "p0": 16.6,
+     "p25": 29.0,
+     "p50": 51.7,
+     "p95": 62.8,
+     "p99": 76.1,
+     "cpu_us": 4.542,
+     "busy": 0.78,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 4,
+   "arm": "A2",
+   "loadavg": "3.06 3.09 3.43 2/1290 2589871",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153769,
+     "p0": 19.9,
+     "p25": 32.8,
+     "p50": 63.4,
+     "p95": 71.4,
+     "p99": 73.3,
+     "cpu_us": 5.189,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188389,
+     "p0": 15.5,
+     "p25": 28.1,
+     "p50": 46.9,
+     "p95": 53.7,
+     "p99": 55.4,
+     "cpu_us": 4.017,
+     "busy": 0.757,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77741,
+     "p0": 31.3,
+     "p25": 76.6,
+     "p50": 78.1,
+     "p95": 157.0,
+     "p99": 168.8,
+     "cpu_us": 11.505,
+     "busy": 0.894,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 95558,
+     "p0": 30.8,
+     "p25": 61.8,
+     "p50": 63.3,
+     "p95": 127.3,
+     "p99": 131.8,
+     "cpu_us": 9.074,
+     "busy": 0.867,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 143464,
+     "p0": 21.1,
+     "p25": 37.2,
+     "p50": 43.1,
+     "p95": 82.7,
+     "p99": 85.7,
+     "cpu_us": 5.679,
+     "busy": 0.815,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172259,
+     "p0": 17.0,
+     "p25": 29.1,
+     "p50": 47.6,
+     "p95": 63.8,
+     "p99": 77.5,
+     "cpu_us": 4.509,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 5,
+   "arm": "A2",
+   "loadavg": "2.96 3.07 3.42 2/1290 2590178",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 155345,
+     "p0": 18.9,
+     "p25": 32.3,
+     "p50": 63.1,
+     "p95": 66.1,
+     "p99": 71.0,
+     "cpu_us": 5.123,
+     "busy": 0.796,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 187998,
+     "p0": 15.1,
+     "p25": 41.9,
+     "p50": 43.2,
+     "p95": 53.0,
+     "p99": 54.8,
+     "cpu_us": 4.012,
+     "busy": 0.754,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76962,
+     "p0": 36.1,
+     "p25": 77.3,
+     "p50": 79.5,
+     "p95": 165.8,
+     "p99": 177.9,
+     "cpu_us": 11.635,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94946,
+     "p0": 23.8,
+     "p25": 62.6,
+     "p50": 63.9,
+     "p95": 128.5,
+     "p99": 132.0,
+     "cpu_us": 9.171,
+     "busy": 0.871,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 144445,
+     "p0": 19.6,
+     "p25": 36.3,
+     "p50": 51.3,
+     "p95": 82.1,
+     "p99": 85.2,
+     "cpu_us": 5.626,
+     "busy": 0.813,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172274,
+     "p0": 16.6,
+     "p25": 28.9,
+     "p50": 48.4,
+     "p95": 62.1,
+     "p99": 81.7,
+     "cpu_us": 4.524,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": {
+    "ash": {
+     "RUNNABLE / cpu.on_cpu / CPU": 795,
+     "WAITING / sysio.checkpoint / System I/O": 1
+    },
+    "wait_stats": [
+     [
+      "0",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7602119",
+      "0"
+     ],
+     [
+      "0",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6216",
+      "1932"
+     ],
+     [
+      "0",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "711",
+      "711"
+     ],
+     [
+      "0",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sched.run_queue",
+      "Scheduler",
+      "2082735",
+      "31293176",
+      "2186"
+     ],
+     [
+      "0",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.background",
+      "Idle",
+      "3",
+      "703674",
+      "235230"
+     ],
+     [
+      "NULL",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7602119",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6216",
+      "1932"
+     ],
+     [
+      "NULL",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "711",
+      "711"
+     ],
+     [
+      "NULL",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sched.run_queue",
+      "Scheduler",
+      "2082735",
+      "31293176",
+      "2186"
+     ],
+     [
+      "NULL",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.background",
+      "Idle",
+      "3",
+      "703674",
+      "235230"
+     ]
+    ]
+   }
+  },
+  {
+   "round": 5,
+   "arm": "A",
+   "loadavg": "2.96 3.06 3.41 2/1292 2590530",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153515,
+     "p0": 19.4,
+     "p25": 32.5,
+     "p50": 63.6,
+     "p95": 66.5,
+     "p99": 69.4,
+     "cpu_us": 5.164,
+     "busy": 0.793,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188158,
+     "p0": 15.0,
+     "p25": 41.6,
+     "p50": 43.1,
+     "p95": 53.5,
+     "p99": 55.2,
+     "cpu_us": 4.01,
+     "busy": 0.754,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 77187,
+     "p0": 37.0,
+     "p25": 77.1,
+     "p50": 78.8,
+     "p95": 158.4,
+     "p99": 170.5,
+     "cpu_us": 11.595,
+     "busy": 0.895,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 96385,
+     "p0": 30.9,
+     "p25": 61.5,
+     "p50": 63.0,
+     "p95": 126.6,
+     "p99": 132.5,
+     "cpu_us": 9.004,
+     "busy": 0.868,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 144584,
+     "p0": 20.4,
+     "p25": 35.9,
+     "p50": 56.2,
+     "p95": 79.2,
+     "p99": 84.7,
+     "cpu_us": 5.611,
+     "busy": 0.811,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172433,
+     "p0": 15.9,
+     "p25": 28.8,
+     "p50": 51.1,
+     "p95": 59.8,
+     "p99": 80.2,
+     "cpu_us": 4.509,
+     "busy": 0.777,
+     "refused": 0
+    }
+   },
+   "waits": {
+    "ash": {
+     "RUNNABLE / cpu.on_cpu / CPU": 780,
+     "WAITING / sysio.wal_write / System I/O": 1
+    },
+    "wait_stats": [
+     [
+      "0",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7579221",
+      "0"
+     ],
+     [
+      "0",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6455",
+      "1922"
+     ],
+     [
+      "0",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "1463",
+      "1463"
+     ],
+     [
+      "0",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sched.run_queue",
+      "Scheduler",
+      "2083462",
+      "31219722",
+      "2990"
+     ],
+     [
+      "0",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.background",
+      "Idle",
+      "3",
+      "703008",
+      "234560"
+     ],
+     [
+      "NULL",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7579221",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6455",
+      "1922"
+     ],
+     [
+      "NULL",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "1463",
+      "1463"
+     ],
+     [
+      "NULL",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sched.run_queue",
+      "Scheduler",
+      "2083462",
+      "31219722",
+      "2990"
+     ],
+     [
+      "NULL",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.background",
+      "Idle",
+      "3",
+      "703008",
+      "234560"
+     ]
+    ]
+   }
+  },
+  {
+   "round": 5,
+   "arm": "B",
+   "loadavg": "3.04 3.08 3.41 2/1291 2590786",
+   "builds": "1",
+   "cells": {
+    "point text": {
+     "tps": 153366,
+     "p0": 17.9,
+     "p25": 32.7,
+     "p50": 63.7,
+     "p95": 68.0,
+     "p99": 73.2,
+     "cpu_us": 5.235,
+     "busy": 0.803,
+     "refused": 0
+    },
+    "point named": {
+     "tps": 188169,
+     "p0": 15.8,
+     "p25": 26.8,
+     "p50": 47.5,
+     "p95": 54.1,
+     "p99": 56.8,
+     "cpu_us": 4.03,
+     "busy": 0.758,
+     "refused": 0
+    },
+    "index + residual text": {
+     "tps": 76755,
+     "p0": 31.3,
+     "p25": 77.4,
+     "p50": 79.3,
+     "p95": 160.3,
+     "p99": 220.6,
+     "cpu_us": 11.705,
+     "busy": 0.898,
+     "refused": 0
+    },
+    "join text": {
+     "tps": 94486,
+     "p0": 32.6,
+     "p25": 62.8,
+     "p50": 64.2,
+     "p95": 129.1,
+     "p99": 132.9,
+     "cpu_us": 9.253,
+     "busy": 0.874,
+     "refused": 0
+    },
+    "update text": {
+     "tps": 141439,
+     "p0": 21.5,
+     "p25": 40.8,
+     "p50": 43.0,
+     "p95": 85.1,
+     "p99": 87.8,
+     "cpu_us": 5.766,
+     "busy": 0.816,
+     "refused": 0
+    },
+    "delete of no row text": {
+     "tps": 172228,
+     "p0": 16.2,
+     "p25": 29.0,
+     "p50": 51.5,
+     "p95": 62.7,
+     "p99": 75.3,
+     "cpu_us": 4.524,
+     "busy": 0.779,
+     "refused": 0
+    }
+   },
+   "waits": {
+    "ash": {
+     "RUNNABLE / cpu.on_cpu / CPU": 797,
+     "WAITING / sysio.wal_write / System I/O": 1
+    },
+    "wait_stats": [
+     [
+      "0",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7717675",
+      "0"
+     ],
+     [
+      "0",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6448",
+      "1913"
+     ],
+     [
+      "0",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "1364",
+      "1364"
+     ],
+     [
+      "0",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "sched.run_queue",
+      "Scheduler",
+      "2068917",
+      "32033310",
+      "2030"
+     ],
+     [
+      "0",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "0",
+      "idle.background",
+      "Idle",
+      "3",
+      "702990",
+      "234549"
+     ],
+     [
+      "NULL",
+      "cpu.on_cpu",
+      "CPU",
+      "0",
+      "7717675",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.wal_flush",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "commit.ceiling_wait",
+      "Commit",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.page_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.var_heap_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "io.scan_ring_read",
+      "User I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.writeback",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sysio.checkpoint",
+      "System I/O",
+      "4",
+      "6448",
+      "1913"
+     ],
+     [
+      "NULL",
+      "sysio.wal_write",
+      "System I/O",
+      "1",
+      "1364",
+      "1364"
+     ],
+     [
+      "NULL",
+      "sysio.wal_roll",
+      "System I/O",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.step_response",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "xcore.credit",
+      "CrossCore",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "sched.run_queue",
+      "Scheduler",
+      "2068917",
+      "32033310",
+      "2030"
+     ],
+     [
+      "NULL",
+      "res.eviction_retry",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "res.txn_slot",
+      "Resource",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "net.send_backpressure",
+      "Network",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.horizon_wait",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.lock_conflict",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "app.assertion_reservation",
+      "Application",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.client",
+      "Idle",
+      "0",
+      "0",
+      "0"
+     ],
+     [
+      "NULL",
+      "idle.background",
+      "Idle",
+      "3",
+      "702990",
+      "234549"
+     ]
+    ]
+   }
+  }
+ ],
+ "sha256": {
+  "A": "0204efafa03e9ce22fa7120815a377257f6cf9bc2b40bd2fdf987ae9c7bd338a",
+  "A2": "0204efafa03e9ce22fa7120815a377257f6cf9bc2b40bd2fdf987ae9c7bd338a",
+  "B": "d46911000648028bd860af445f612704387cdef89247dc9041485c29fb74e4a1"
+ }
+}
