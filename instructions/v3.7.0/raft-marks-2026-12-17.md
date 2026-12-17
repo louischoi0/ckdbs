@@ -25,3 +25,14 @@ carry earlier marks of the same day.
 | **Does not settle** | whether and when it is opened (Q0); the amendment of `parser-v2.md` §5's rule (Q1, beside `PLAN-AB-001-Q1`); Q2 to Q8; the other three features of the list; a push, a tag or a version |
 | **Not done** | nothing built; the suite not executed; no review |
 | **Recorded at** | this file; the order; `index.md`; `milestones.md` |
+
+## 3. PLAN-AD-001 written
+
+| | |
+|---|---|
+| **Words** | In the same session, given in Korean and rendered here. Of the six features CLA had listed (§2), the operator asked how Oracle and PostgreSQL do the fifth, an `OR` across columns by several indexes. CLA described `BitmapOr` and the `OR` expansion from what it knows, unchecked, and recommended PostgreSQL's way with tuple keys collected, made distinct and sorted in place of a bitmap. Then: *"Write number 5 as a milestone order too, according to the recommendation."* |
+| **Mark** | `[operator]` **The milestone is written, and its method is the tuple key union**, not the expansion into a `UNION ALL`. The order is `PLAN-AD-001` (`workorder-plan-ad-001-an-or-served-by-several-indexes.md`): the id, its hypotheses, rules, items and stages are CLA's, and every item is unmarked |
+| **CLA's reading** | `[design]` (i) "the recommendation" is read as the method, and not as its place in the queue, which Q0 asks; (ii) the bound CLA named as the method's price is read as a cap at the run, since IX9 admits no estimate at the compile. Both are the operator's to change |
+| **Does not settle** | whether and when it is opened (Q0); Q1 to Q8, the cap's value among them; a push, a tag or a version |
+| **Not done** | nothing built; the suite not executed; no review |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
