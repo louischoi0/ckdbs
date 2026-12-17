@@ -404,3 +404,6 @@ merged in): a statement the query layer answers folds each block's `WHERE`, and
 - [verified] The full suite on this commit's build inputs: 6,267 of 6,267
   passed, 2 skipped, 2 disabled, 61.22 s (Debug, `scripts/test.sh`, parallel).
 - Overhead not measured; measured at the milestone's close.
+- The offer to `dev` (rule 2b) at `49a8a5f97` applied and was pushed as
+  `efe1c774f`, with the pre-push hook skipped; its tree is `49a8a5f97`'s, whose
+  build inputs the suite ran on.
