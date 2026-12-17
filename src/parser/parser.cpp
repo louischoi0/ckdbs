@@ -1691,7 +1691,7 @@ Status CheckGroupSizes(const BoolExpr& node) {
 // conjunct and an `AND` - parenthesized or not - is flattened, so a WHERE
 // written without `OR` or `NOT` lowers exactly as it did before BU and keeps
 // every access path (BU-R5). Anything else is one `kBoolTree` conjunct.
-void Flatten(BoolExpr node, std::vector<Condition>& out) {
+void Flatten(BoolExpr&& node, std::vector<Condition>& out) {
     if (node.op == BoolExpr::Op::kLeaf) {
         // `LIKE` is never a flat conjunct: every reader of a flat comparison
         // - keys, ranges, the scan kernel - would have to learn an operator
@@ -1712,7 +1712,7 @@ void Flatten(BoolExpr node, std::vector<Condition>& out) {
 }
 
 // A WHERE as its conjunct list, for a grammar that admits no constant.
-Status Conjuncts(BoolExpr tree, std::vector<Condition>& out) {
+Status Conjuncts(BoolExpr&& tree, std::vector<Condition>& out) {
     if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
     Flatten(std::move(tree), out);
     return Status::OK();
@@ -1781,7 +1781,7 @@ StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
     return FoldedConjuncts(std::move(tree.value()), tests_before, dropped);
 }
 
-StatusOr<std::vector<Condition>> Parser::FoldedConjuncts(BoolExpr tree, std::size_t tests_before,
+StatusOr<std::vector<Condition>> Parser::FoldedConjuncts(BoolExpr&& tree, std::size_t tests_before,
                                                          std::vector<Condition>& dropped) const {
     std::vector<Condition> conds;
     if (null_tests_.size() == tests_before) {
