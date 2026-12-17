@@ -286,6 +286,39 @@ void ForEachColumn(const TypedSetExpr& e, F&& f) {
     for (const auto& a : e.args) ForEachColumn(*a, f);
 }
 
+// **A WHERE term's constant null tests folded out of it** (PLAN-AB-001-Q5)
+// `[quiet-wrong]`: the parser's `FoldConstants`, by its rules, over a typed
+// term. The answer is the term's truth where the tests decide it; nullopt
+// where they do not, and then none that could decide is left in it.
+std::optional<bool> FoldNullTests(std::unique_ptr<TypedSetExpr>& node) {
+    if (node->kind == Expr::Kind::kUnary) {
+        if (node->op == ExprOp::kNot) {
+            const std::optional<bool> operand = FoldNullTests(node->lhs);
+            if (!operand.has_value()) return std::nullopt;
+            return !*operand;
+        }
+        if ((node->op == ExprOp::kIsNull || node->op == ExprOp::kIsNotNull) &&
+            node->lhs->kind == Expr::Kind::kLiteral) {
+            return IsNull(node->lhs->literal) == (node->op == ExprOp::kIsNull);
+        }
+        return std::nullopt;
+    }
+    if (node->kind != Expr::Kind::kBinary ||
+        (node->op != ExprOp::kAnd && node->op != ExprOp::kOr)) {
+        return std::nullopt;
+    }
+    const bool deciding = node->op == ExprOp::kOr;
+    const std::optional<bool> lhs = FoldNullTests(node->lhs);
+    const std::optional<bool> rhs = FoldNullTests(node->rhs);
+    if (lhs == deciding || rhs == deciding) return deciding;
+    if (lhs.has_value() && rhs.has_value()) return !deciding;
+    if (lhs.has_value() || rhs.has_value()) {
+        std::unique_ptr<TypedSetExpr> open = std::move(lhs.has_value() ? node->rhs : node->lhs);
+        node = std::move(open);
+    }
+    return std::nullopt;
+}
+
 bool HasSubquery(const TypedSetExpr& e) {
     if (e.kind == Expr::Kind::kSubquery) return true;
     if (e.lhs != nullptr && HasSubquery(*e.lhs)) return true;
@@ -376,6 +409,9 @@ struct CompiledBlock {
     // left one under RIGHT; a qualified name still reaches it.
     std::set<std::size_t> hidden;
     std::vector<std::unique_ptr<TypedSetExpr>> where;
+    // The WHERE is FALSE by a constant null test: no source is read and the
+    // block answers as one that met no row (PLAN-AB-001-R5).
+    bool reads_nothing = false;
     bool grouped = false;
     std::vector<std::unique_ptr<TypedSetExpr>> keys;  // GROUP BY's; empty for one global group
     std::vector<Agg> aggs;
@@ -933,6 +969,11 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                                            SetTypeName(typed.value()->type) +
                                            At(terms[t]->byte_offset));
         }
+        // Typed whole first, so a branch the fold drops is checked still.
+        if (const std::optional<bool> truth = FoldNullTests(typed.value()); truth.has_value()) {
+            cb.reads_nothing |= !*truth;
+            continue;
+        }
         // Which relation the term reads, if one: then its walk may carry it.
         std::optional<std::size_t> only;
         bool several = false;
@@ -955,6 +996,7 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 std::string text(begin, ' ');
                 text.append(sql_.substr(begin, end - begin));
                 parser::Parser native(text);
+                native.AdmitConstantNullTests();
                 auto conds = native.ParseConditions();
                 if (conds.ok() &&
                     std::all_of(conds.value().begin(), conds.value().end(), Walkable)) {
@@ -1597,7 +1639,9 @@ StatusOr<std::vector<Row>> Runner::GroupRows(CompiledBlock& b, const std::vector
 
 StatusOr<std::vector<Row>> Runner::ExecuteBlock(CompiledBlock& b, const Row& outer) {
     std::vector<Row> rows;
-    if (b.sources.empty()) {
+    if (b.reads_nothing) {
+        // No row, whatever the FROM; an ungrouped aggregate still has its one.
+    } else if (b.sources.empty()) {
         rows.emplace_back();  // SELECT without FROM: one row of no columns
     } else {
         auto first = SourceRows(b.sources[0]);

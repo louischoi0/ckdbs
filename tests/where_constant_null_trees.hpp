@@ -11,6 +11,13 @@
 
 namespace kds::server {
 
+// An `ANALYZE` reply less the first run of text from `from` to its line's end.
+inline std::string LessToLineEnd(std::string reply, const std::string& from) {
+    const std::size_t at = reply.find(from);
+    if (at != std::string::npos) reply.erase(at, reply.find("\\n", at + 2) - at);
+    return reply;
+}
+
 struct TwinWhere {
     std::string folded;
     std::string twin;

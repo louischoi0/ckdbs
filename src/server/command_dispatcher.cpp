@@ -10374,6 +10374,23 @@ void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
     }
 }
 
+namespace {
+
+// `ANALYZE`'s account of the constant null tests the parse folded out of the
+// statement (PLAN-AB-001-Q6): each by its byte in the text and its truth, so
+// a condition the client wrote and no step shows is found here. Empty where
+// there is none.
+std::string FoldedLine(const std::vector<parser::Parser::NullTest>& tests) {
+    std::string out;
+    for (const parser::Parser::NullTest& test : tests) {
+        out += (out.empty() ? "folded null_tests=" : ",") + std::to_string(test.byte) +
+               (test.truth ? ":true" : ":false");
+    }
+    return out;
+}
+
+}  // namespace
+
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
@@ -10398,6 +10415,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
         statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
+    if (write_analysis_.has_value()) write_analysis_->folded = FoldedLine(parser.null_tests());
     return parsed;
 }
 
@@ -13844,7 +13862,8 @@ DispatchOutcome CommandDispatcher::RunAggregated(
 // make ANALYZE describe a run that never happened.
 std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
                                             const parser::SelectStmt& stmt) {
-    if (chain.steps.empty()) return {};
+    // A FALSE WHERE opened no step, so no plan ran for a clause to ask again.
+    if (chain.steps.empty() || chain.reads_nothing) return {};
     std::vector<std::string> bindings{stmt.from.display()};
     for (const parser::JoinClause& join : stmt.joins) bindings.push_back(join.relation.display());
     if (chain.steps.size() != bindings.size()) return {};  // a shape no clause states
@@ -13900,7 +13919,8 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                                               const std::optional<StatementIdentity>& identity,
                                               const txn::Snapshot& snapshot,
                                               exec::OutputSort& sorter,
-                                              const std::string& plan_clause) {
+                                              const std::string& plan_clause,
+                                              const std::string& folded) {
     exec::ExecStats stats;
     std::uint64_t rows = 0;
 
@@ -14018,6 +14038,7 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
            << " fetch_id=0x" << identity->trail.fetch_id << std::dec;
     }
 
+    if (!folded.empty()) os << "\\n" << folded;
     os << "\\n";
     AppendEscaped(os, exec::FormatPlan(chain));
     // FO-S1 (§4.2): the plan that ran, as the clause that asks for it.
@@ -14596,7 +14617,9 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // is the one thing it must not do.
     if (analyze) {
         return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter,
-                          PlanClauseOf(compiled, stmt));
+                          PlanClauseOf(compiled, stmt),
+                          run->parser.has_value() ? FoldedLine(run->parser->null_tests())
+                                                  : std::string());
     }
 
     // ---- AG1: the fold wraps the sink, and nothing else moves -----------
@@ -15212,8 +15235,9 @@ DispatchOutcome CommandDispatcher::AnalyzedWrite(DispatchOutcome out, bool is_de
     // The run was real: the rows are written, and the count is the write's.
     const WriteAnalysis& how = *write_analysis_;
     std::string reply = "analyze rows=" + std::to_string(out.rows_affected) +
-                        " class=" + (is_delete ? "Delete" : "Update") + "\\nwrite " + how.arm +
-                        how.declined;
+                        " class=" + (is_delete ? "Delete" : "Update");
+    if (!how.folded.empty()) reply += "\\n" + how.folded;
+    reply += "\\nwrite " + how.arm + how.declined;
     if (!how.plan.empty()) reply += "\\n" + how.plan;
     // FE-S1 (KG-336): what its row walk judged, every arm it took - a
     // declined descent's rows and the walk's after it - and the pages they
@@ -20835,14 +20859,14 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     // value's, and at a call by its argument's. So nothing that must hold of
     // every call is taken from this compile: no proof that the statement
     // names one row, and no plan to store.
-    const std::vector<std::uint32_t>& tests = parser.null_tests();
+    const std::vector<parser::Parser::NullTest>& tests = parser.null_tests();
     const auto tested =
-        std::find_if(tests.begin(), tests.end(), [&](std::uint32_t test) {
+        std::find_if(tests.begin(), tests.end(), [&](const parser::Parser::NullTest& test) {
             return std::any_of(statement.holes.begin(), statement.holes.end(),
                                [&](const exec::TemplateStatement::Hole& hole) {
                                    // A name stands one space past its hole.
                                    return exec::TemplateBoundByteOfText(statement, placeholders,
-                                                                        hole.at) + 1 == test;
+                                                                        hole.at) + 1 == test.byte;
                                });
         });
     const bool tests_a_name = tested != tests.end();
@@ -20852,7 +20876,7 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         return Status::NotImplemented(
             std::string(what) + " with a null test of a name is not built: it names one row "
             "whatever the call's arguments, and such a test is true or false by them (byte " +
-            std::to_string(*tested) + ")");
+            std::to_string(tested->byte) + ")");
     };
     if (carries && parsed.ok() && tests_a_name) {
         return names_one_row_under_a_test("a carrying statement");

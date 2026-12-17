@@ -1897,7 +1897,7 @@ is one of (verified — the `PredicateKind` enum):
 | `col NOT IN (v, ...)` | kCompareValue `!=`, one per item | since BU-S2: `col != v1 AND col != v2 ...`, flattened into the AND-list where it stands at the top; a NULL item is unknown, so `NOT IN (1, NULL)` keeps no row |
 | `col NOT BETWEEN low AND high` | kBoolTree | since BU-S2: `NOT (col BETWEEN low AND high)` |
 | `col [NOT] LIKE 'pattern'` | kBoolTree | since BU-S2: `char`/`varchar` only; `%` any run, `_` one byte, case-sensitive bytes; no `ESCAPE` |
-| `value IS NULL` / `value IS NOT NULL` | none (folded) | a literal, or a bound value: decided before the plan is chosen, in the `WHERE` of a `SELECT` (`FOR UPDATE` included), a subquery, a view's body, an `UPDATE` or a `DELETE`. `(? IS NULL OR col = ?) AND ...`, both `?` bound to one value, is the statement without the first condition when the value is NULL and `col = ? AND ...`, with `col`'s index usable, when it is a value; a `WHERE` this makes false reads no relation, and writes and locks no row; one it makes true is no `WHERE`, so `DELETE FROM t WHERE ? IS NULL` deletes every row when the value is NULL. The conditions decided away are still checked - an unknown column in one is refused - and never evaluated. Refused: `CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE ON` for a `WHERE` it makes false, and a template's carrying statement (`INTO`) or `UPDATE` of the tuple key that tests a `$name` |
+| `value IS NULL` / `value IS NOT NULL` | none (folded) | a literal, or a bound value: decided before the plan is chosen, in the `WHERE` of a `SELECT` (`FOR UPDATE` included), a subquery, a view's body, an `UPDATE` or a `DELETE`, and of a statement the query layer answers (an outer join, an expression in the select list). `(? IS NULL OR col = ?) AND ...`, both `?` bound to one value, is the statement without the first condition when the value is NULL and `col = ? AND ...`, with `col`'s index usable, when it is a value; a `WHERE` this makes false reads no relation, and writes and locks no row; one it makes true is no `WHERE`, so `DELETE FROM t WHERE ? IS NULL` deletes every row when the value is NULL. The conditions decided away are still checked - an unknown column in one is refused - and never evaluated. Refused: `CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE ON` for a `WHERE` it makes false, and a template's carrying statement (`INTO`) or `UPDATE` of the tuple key that tests a `$name` |
 | `value op col` | kCompareValue | since BU-S2: a literal on the left is the mirrored comparison, `100 < amount` is `amount > 100` |
 
 - **A statement can state its own plan** with a `PLAN` clause, the last
@@ -2352,11 +2352,20 @@ parse, same compile, same fingerprint — and reports the run that actually
 happened (per-step access kinds, rows touched, pages fetched,
 `index_filtered`, etc.).
 
+A `WHERE` condition that was decided before the plan was chosen - `5 IS NULL`,
+or `? IS NULL` with its value bound - is on no step. The second line accounts
+for it, for a `SELECT`, an `UPDATE` and a `DELETE`: `folded
+null_tests=31:false` is the test whose literal stands at byte 31, and its
+truth; several are separated by commas. Where they make the whole `WHERE`
+false, a `SELECT` shows `reads_nothing=1` with no `plan_clause`, and a write
+`range=empty`.
+
 **`ANALYZE UPDATE ...` and `ANALYZE DELETE ...` run the write and report how
 it found its rows** (DU). The statement is the write it is - it needs the
 role a write needs, is refused in a `READ ONLY` transaction, waits for a row
 another transaction holds, and **its rows are written**; inside `BEGIN` a
-`ROLLBACK` takes them back. The reply is three or four lines:
+`ROLLBACK` takes them back. The reply is three or four lines, and the
+`folded` line above where there is one:
 
 ```
 analyze rows=12 class=Update

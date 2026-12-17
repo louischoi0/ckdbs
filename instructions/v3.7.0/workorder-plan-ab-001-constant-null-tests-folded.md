@@ -203,6 +203,19 @@ run 1797476399110)**, 2026-12-17:
 - **A SET value's subquery runs under a FALSE `WHERE` too**: it is no part of
   the `WHERE`, and its type is the compile's.
 
+S3 met three more. Each is **CLA's proposal, adopted under auto gate (runner
+run 1797478119420)**, 2026-12-17:
+
+- **In the query layer a `WHERE` that is an `OR` at its top is carried by its
+  relation's walk as a parenthesized one already was.** It reaches statements
+  with no null test too (`v = 1 OR v = 2`); without it `? IS NULL OR v = ?`
+  unparenthesized would keep its full walk.
+- **`ANALYZE`'s line is the second, `folded null_tests=<byte>:<true|false>,...`**,
+  a subquery's tests among them and a view body's not, its bytes being another
+  text's. No line where nothing was folded.
+- **`ANALYZE` of a FALSE `SELECT` prints no `plan_clause`**, having run no plan;
+  its step lines stay, marked `reads_nothing=1`.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -364,3 +377,30 @@ write prints `range=empty` and no more.
 - The offer to `dev` (rule 2b) at `494978d8e` applied and was pushed as
   `d4172415b`, with the pre-push hook skipped; the suite ran on
   `494978d8e`'s build inputs, which are the merge's.
+
+### S3 - the query layer's terms and `ANALYZE`'s line, 2026-12-17
+
+[implemented] On `wf-plan-ab-001` from `b0091c2c7` (`origin/dev` at `d4172415b`
+merged in): a statement the query layer answers folds each block's `WHERE`, and
+`ANALYZE` names each folded test.
+
+- The layer folds the typed term, so all it drops was checked (R2), then asks
+  the native grammar, folding too, whether the walk may carry what is left. A
+  block whose `WHERE` is FALSE reads no source (`CompiledBlock::reads_nothing`).
+- [verified] H1 for the layer: 400 pairs of random trees in four statements each
+  - one relation twice, a `LEFT JOIN` of a derived table, a derived table under
+  an `IN` - 1,600 in all, answer as their unfolded twins.
+- [verified] `(20 IS NULL OR v = 20)`, with and without parentheses, is an
+  `IndexProbe` examining one row in `sys.access_stats`, as `v = 20` is; four
+  FALSE statements over a relation add no access.
+- Limits, stated in I19: an `AND` over two relations left inside a group is one
+  term and carried by neither; a term whose dropped part the native grammar does
+  not read is not carried. Both answer, by a walk.
+- Texts: `parser-v2.md` I10 and I19, `manual/sql/sql.md`.
+- Review (`critics-developer`): no engine bug, about 60 statements tried, a
+  parked and resumed `ANALYZE` of a write among them. Applied: one test helper
+  for two copies, a cell for the top-level `OR` with no null test, a comment's
+  wrap. Kept: the layer's fold beside the parser's, two tree types apart.
+- [verified] The full suite on this commit's build inputs: 6,267 of 6,267
+  passed, 2 skipped, 2 disabled, 61.22 s (Debug, `scripts/test.sh`, parallel).
+- Overhead not measured; measured at the milestone's close.

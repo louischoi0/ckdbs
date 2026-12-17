@@ -1106,7 +1106,7 @@ struct QueryBlock {
     std::shared_ptr<const Expr> where;
     // A conjunct's text span `[begin, end)` per top-level `AND` term of the
     // WHERE, in written order, so a term the native grammar reads can be
-    // walked natively (BU-Q8).
+    // walked natively (BU-Q8). A WHERE that is an `OR` is one term.
     std::vector<std::pair<std::uint32_t, std::uint32_t>> where_spans;
     std::vector<std::shared_ptr<const Expr>> group_by;
     std::shared_ptr<const Expr> having;

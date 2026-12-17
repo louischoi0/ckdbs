@@ -13,7 +13,9 @@
 // or index term keeps its access path. Everything else - joins, the rest of
 // the `WHERE`, grouping, the select list, ordering, set operations - is
 // evaluated here over the rows the walks returned. A term is never moved
-// below an outer join onto its nullable side (BU-Q7).
+// below an outer join onto its nullable side (BU-Q7). A constant null test is
+// folded out of a term first, as the native parse folds one (PLAN-AB-001), and
+// a `WHERE` it makes FALSE walks nothing.
 //
 // **Bounded** (BU-Q10): every row set held - a walk's rows, a join's output,
 // a set operation, a sort - is capped at `LayerLimits::max_rows`
