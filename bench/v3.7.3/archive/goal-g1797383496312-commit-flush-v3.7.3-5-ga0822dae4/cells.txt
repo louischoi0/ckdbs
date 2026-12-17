@@ -1,0 +1,56 @@
+v1-never DBC01-KDS-v3.7.0-JA kds_server-A reflink=never 60+150 idle=45 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-204439-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 39 extents found
+v1-auto DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 60+150 idle=45 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-204913-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126119 extents found
+v2-cow64m DBC01-KDS-v3.7.0-JA kds_server-A reflink=cow64m 60+150 idle=45 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-205641-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125237 extents found
+long-A DBC01 traced 120+600 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-210112-smoke
+v3-1-JB DBC01-KDS-v3.7.0-JB kds_server-A reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-211343-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125980 extents found
+v3-2-JA DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-211749-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125738 extents found
+v4-1-JF DBC01-KDS-v3.7.0-JF kds_server-F reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-212244-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125798 extents found
+v4-2-JA DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-212646-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125880 extents found
+v4-3-JC DBC01-KDS-v3.7.0-JC kds_server-A reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-213058-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126140 extents found
+v4-4-JF DBC01-KDS-v3.7.0-JF kds_server-F reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-213505-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126059 extents found
+L1-C1-JA DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-214303-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126960 extents found
+L2-C1-JC DBC01-KDS-v3.7.0-JC kds_server-A reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-215602-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126905 extents found
+L3-C1-JC DBC01-KDS-v3.7.0-JC kds_server-A reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-220856-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 127022 extents found
+v6-1-JH DBC01-KDS-v3.7.0-JH kds_server-F reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-222153-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125785 extents found
+v6-2-JA DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-222556-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125490 extents found
+v6-3-JH DBC01-KDS-v3.7.0-JH kds_server-F reflink=auto 60+150 idle=20 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-223004-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 125177 extents found
+L4-C1-JA DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-223442-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126644 extents found
+M1-C4-A DBC04-KDS-v3.7.0-JA kds_server-A reflink=auto 30+60 idle=15 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-225039-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 29145 extents found
+M2-C4-G DBC04-KDS-v3.7.0-JI kds_server-G reflink=auto 30+60 idle=15 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-225239-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 37424 extents found
+M3-C4-G DBC04-KDS-v3.7.0-JI kds_server-G reflink=auto 30+60 idle=15 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-225435-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 37784 extents found
+M4-C4-A DBC04-KDS-v3.7.0-JA kds_server-A reflink=auto 30+60 idle=15 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-225632-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 31841 extents found
+N1-C1-G DBC01-KDS-v3.7.0-JI kds_server-G reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-230024-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126651 extents found
+N2-C1-G DBC01-KDS-v3.7.0-JI kds_server-G reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-231316-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 127153 extents found
+N3-C1-A DBC01-KDS-v3.7.0-JA kds_server-A reflink=auto 120+600 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-232612-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 126886 extents found
+P1-C2-A DBC02-KDS-v3.7.0-JA kds_server-A reflink=auto 120+300 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-233926-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 14513 extents found
+P2-C2-G DBC02-KDS-v3.7.0-JI kds_server-G reflink=auto 120+300 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-234720-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 14504 extents found
+P3-C2-G DBC02-KDS-v3.7.0-JI kds_server-G reflink=auto 120+300 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-235514-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 14524 extents found
+P4-C2-A DBC02-KDS-v3.7.0-JA kds_server-A reflink=auto 120+300 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261216-000310-smoke
+/home/ukjin/bench-runs/g1797383496312/data/KDS-v3.7.0-JA/kds.db: 14509 extents found
+L5-C1-PG PG 120+300 idle=30 /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261216-001609-smoke

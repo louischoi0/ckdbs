@@ -1,0 +1,25 @@
+6209/6223 Test #6223: Kg534/ZeroedCopyCrashTest.ACopyOfTheZeroedFrameDoesNotLeaveTheCreationToNoOne/(true, 4-byte object <01-00 00-00>) .................................................................................   Passed    0.12 sec
+6210/6223 Test #5892: SimLoop.CrashAnywhereFabricatesNothingOnEveryCommittedSeed ........................................................................................................................................   Passed   18.47 sec
+6211/6223 Test #5896: SimLoop.ARunWithTheShapesReconcilesTheKeyedRelation ...............................................................................................................................................   Passed   20.97 sec
+6212/6223 Test #6136: BothTokenForms/TokenRecipeRigTest.AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync/24-byte object <F8-68 61-00 00-00 00-00 08-69 61-00 00-00 00-00 4E-69 61-00 00-00 00-00> ...................   Passed   11.64 sec
+6213/6223 Test #6135: BothTokenForms/TokenRecipeRigTest.AtGroupAnAnswerOffAHeldTokenWaitsForTheOriginalsSync/24-byte object <76-68 61-00 00-00 00-00 80-68 61-00 00-00 00-00 C9-68 61-00 00-00 00-00> ...................   Passed   12.55 sec
+6214/6223 Test #5890: SimLoop.ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommittedSeed ...................................................................................................................   Passed   24.39 sec
+6215/6223 Test #6133: BothTokenForms/TokenRecipeRigTest.ACrashAtEveryRecordOfTheOriginalLeavesTheResendOneRunToMake/24-byte object <76-68 61-00 00-00 00-00 80-68 61-00 00-00 00-00 C9-68 61-00 00-00 00-00> ............   Passed   14.78 sec
+6216/6223 Test #6134: BothTokenForms/TokenRecipeRigTest.ACrashAtEveryRecordOfTheOriginalLeavesTheResendOneRunToMake/24-byte object <F8-68 61-00 00-00 00-00 08-69 61-00 00-00 00-00 4E-69 61-00 00-00 00-00> ............   Passed   15.17 sec
+6217/6223 Test #5887: SimLoop.TenThousandOpCleanRunAgreesWithTheOracleOnEveryRead .......................................................................................................................................   Passed   25.27 sec
+6218/6223 Test #6174: BtreeAndHeap/PackedRowCrashTest.ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere/false ........................................................................................................   Passed   34.18 sec
+6219/6223 Test #6175: BtreeAndHeap/PackedRowCrashTest.ARollbackCutAtEveryRecordMountsWithTheRowsAsTheyWere/true .........................................................................................................   Passed   36.75 sec
+6220/6223 Test #6170: BtreeAndHeap/PackedRowCrashTest.AnInsertCutAtEveryRecordMountsWithTheRowWholeOrWithoutIt/false ....................................................................................................   Passed   47.34 sec
+6221/6223 Test #6173: BtreeAndHeap/PackedRowCrashTest.AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew/true ..........................................................................................................   Passed   54.77 sec
+6222/6223 Test #6172: BtreeAndHeap/PackedRowCrashTest.AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew/false .........................................................................................................   Passed   55.34 sec
+6223/6223 Test #6171: BtreeAndHeap/PackedRowCrashTest.AnInsertCutAtEveryRecordMountsWithTheRowWholeOrWithoutIt/true .....................................................................................................   Passed   58.56 sec
+
+100% tests passed, 0 tests failed out of 6221
+
+Total Test time (real) = 114.94 sec
+
+The following tests did not run:
+	1130 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1131 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4442 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4450 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)
