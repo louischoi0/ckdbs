@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -427,6 +428,13 @@ StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
 // the same rows, which is the property that makes the kind safe to add.
 Status LowerComparison(const Scope& scope, const parser::Condition& cond,
                        std::vector<StepPredicate>& out) {
+    // A FALSE WHERE where it is not handled: refused by name, and
+    // `NotImplemented`, so a statement the query layer answers still is.
+    if (cond.kind == parser::PredicateKind::kFalse) {
+        return Status::NotImplemented("a WHERE a constant null test makes false is not "
+                                      "supported here" +
+                                      Position(cond.col.byte_offset));
+    }
     auto lhs = ResolveColumn(scope, cond.col);
     if (!lhs.ok()) return lhs.status();
 
@@ -556,6 +564,36 @@ StatusOr<BoolConjunct> LowerBoolConjunct(const Scope& scope, const parser::BoolE
     if (!pred.ok()) return pred.status();
     out.pred = std::move(pred.value());
     return out;
+}
+
+// A conjunct list lowered and not yet placed on a step.
+struct LoweredConjuncts {
+    std::vector<StepPredicate> predicates;
+    std::vector<SubChain> sub_chains;
+    std::vector<FunctionPredicate> fn_predicates;  // AP-S4
+    std::vector<BoolConjunct> bool_conjuncts;      // BU-S1, each with its sub-chains
+};
+
+Status LowerConjuncts(const Scope& scope, const std::vector<parser::Condition>& conds,
+                      SubqueryLowering lower, LoweredConjuncts& out) {
+    for (const parser::Condition& cond : conds) {
+        if (cond.has_subquery()) {
+            auto sub = lower(cond);
+            if (!sub.ok()) return sub.status();
+            out.sub_chains.push_back(std::move(sub.value()));
+        } else if (cond.kind == parser::PredicateKind::kCompareFunction) {
+            auto fn = LowerFunctionConjunct(scope, cond);
+            if (!fn.ok()) return fn.status();
+            out.fn_predicates.push_back(std::move(fn.value()));
+        } else if (cond.kind == parser::PredicateKind::kBoolTree) {
+            auto conjunct = LowerBoolConjunct(scope, *cond.tree, lower);
+            if (!conjunct.ok()) return conjunct.status();
+            out.bool_conjuncts.push_back(std::move(conjunct.value()));
+        } else if (Status s = LowerComparison(scope, cond, out.predicates); !s.ok()) {
+            return s;
+        }
+    }
+    return Status::OK();
 }
 
 void RebaseSubChains(BoolPredicate& pred, std::uint32_t base) {
@@ -3153,6 +3191,24 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         scope.relations.push_back(std::move(bound));
     }
 
+    // ---- 1'. The conditions a fold dropped (PLAN-AB-001-R2) ---------------
+    //
+    // Lowered for their refusals, once a block, and **discarded**
+    // `[quiet-wrong]`: a residual holding one could match a predicate Cabin
+    // the statement does not imply. Their step ids are no chain's.
+    if (!stmt.where_dropped.empty()) {
+        std::uint32_t ids = next_step_id;
+        const auto lower_subquery = [&](const parser::Condition& cond) {
+            return LowerSubquery(catalog, scope, cond, ids, depth + 1, view, inner_build,
+                                 declare);
+        };
+        LoweredConjuncts discarded;
+        if (Status s = LowerConjuncts(scope, stmt.where_dropped, lower_subquery, discarded);
+            !s.ok()) {
+            return s;
+        }
+    }
+
     // ---- 1a. The join order (CB-S2, workorder-cb-join-planner.md §3.2) ---
     //
     // A top-level block of two or more relations with no subquery predicate
@@ -3190,8 +3246,12 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
                                  (plan->admin != nullptr && plan->admin->any_single() &&
                                   plan->fetch_id != 0)) &&
                                 !HasSubqueryPredicate(stmt);
+    // Nor has a block that reads nothing an order or an arm to choose: it runs
+    // as written, no plan source asked, its own clause apart, which is still
+    // held to what it names.
     if (plan == nullptr ||
-        (single ? !single_planned : clause == nullptr && WhyUnplanned(stmt) != nullptr)) {
+        (single ? !single_planned : clause == nullptr && WhyUnplanned(stmt) != nullptr) ||
+        (clause == nullptr && parser::IsFalse(stmt.where))) {
         return CompileBound(catalog, stmt, scope, refs, next_step_id, depth, view, inner_build,
                             declare);
     }
@@ -3776,6 +3836,14 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                                  const txn::ReadView* view, bool inner_build,
                                  PositionSink* declare) {
     StepChain chain;
+    chain.reads_nothing = parser::IsFalse(stmt.where);
+    // A sub-chain carries its block's steps and not this flag, so a nested
+    // FALSE block would read every row `[quiet-wrong]`: refused until S2.
+    if (chain.reads_nothing && depth > 0) {
+        return Status::NotImplemented("a subquery whose WHERE a constant null test makes false "
+                                      "is not supported here" +
+                                      Position(stmt.from.byte_offset));
+    }
     chain.steps.resize(scope.relations.size());
     for (std::size_t i = 0; i < scope.relations.size(); ++i) {
         chain.steps[i].step_id = next_step_id++;
@@ -3799,7 +3867,8 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // disagree. An inner join's ON is not semantically distinct from a
     // WHERE conjunct; only an outer join would make it so, and outer
     // joins are Unsupported (spec I9).
-    std::vector<StepPredicate> predicates;
+    LoweredConjuncts lowered;
+    std::vector<StepPredicate>& predicates = lowered.predicates;
 
     for (const parser::JoinClause& join : stmt.joins) {
         auto lhs = ResolveColumn(scope, join.left);
@@ -3821,40 +3890,23 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         predicates.push_back(pred);
     }
 
-    // Sub-chains, kept beside the flat predicates until placement.
-    std::vector<SubChain> sub_chains;
-    // Function conjuncts likewise (AP-S4), placed by the same rule.
-    std::vector<FunctionPredicate> fn_predicates;
-    // And boolean conjuncts (BU-S1), each with the sub-chains it reads.
-    std::vector<BoolConjunct> bool_conjuncts;
     const auto lower_subquery = [&](const parser::Condition& cond) {
         return LowerSubquery(catalog, scope, cond, next_step_id, depth + 1, view, inner_build,
                              declare);
     };
-
-    for (const parser::Condition& cond : stmt.where) {
-        if (cond.has_subquery()) {
-            auto sub = lower_subquery(cond);
-            if (!sub.ok()) return sub.status();
-            sub_chains.push_back(std::move(sub.value()));
-            continue;
-        }
-
-        if (cond.kind == parser::PredicateKind::kCompareFunction) {
-            auto fn = LowerFunctionConjunct(scope, cond);
-            if (!fn.ok()) return fn.status();
-            fn_predicates.push_back(std::move(fn.value()));
-            continue;
-        }
-
-        if (cond.kind == parser::PredicateKind::kBoolTree) {
-            auto conjunct = LowerBoolConjunct(scope, *cond.tree, lower_subquery);
-            if (!conjunct.ok()) return conjunct.status();
-            bool_conjuncts.push_back(std::move(conjunct.value()));
-            continue;
-        }
-
-        if (Status s = LowerComparison(scope, cond, predicates); !s.ok()) return s;
+    // A `kFalse` is carried by `reads_nothing` and taken out here alone: the
+    // shared lowering refuses one, so no other caller can read it as nothing.
+    std::vector<parser::Condition> beside_false;
+    if (chain.reads_nothing) {
+        std::copy_if(stmt.where.begin(), stmt.where.end(), std::back_inserter(beside_false),
+                     [](const parser::Condition& cond) {
+                         return cond.kind != parser::PredicateKind::kFalse;
+                     });
+    }
+    if (Status s = LowerConjuncts(scope, chain.reads_nothing ? beside_false : stmt.where,
+                                  lower_subquery, lowered);
+        !s.ok()) {
+        return s;
     }
 
     // ---- 2a. Close the conjunct list under join-key equality -------------
@@ -3871,7 +3923,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // A function conjunct goes to the latest step any of its columns
     // reaches - the first step every argument exists at. One with no
     // columns at all (`NOW() > '...'`) goes to the first step.
-    for (FunctionPredicate& pred : fn_predicates) {
+    for (FunctionPredicate& pred : lowered.fn_predicates) {
         std::uint16_t ready_at = 0;
         ForEachColumn(pred, [&](const ColumnRef& ref) {
             ready_at = std::max(ready_at, AvailableAt(ref));
@@ -3883,7 +3935,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // `NOT` was ever a source for it (BU-R5). One reading a sub-chain
     // (BU-S3) waits for it too, by the rule the sub-chains below are placed
     // by - and never hoists it.
-    for (BoolConjunct& conjunct : bool_conjuncts) {
+    for (BoolConjunct& conjunct : lowered.bool_conjuncts) {
         std::uint16_t ready_at = 0;
         ForEachColumn(conjunct.pred, [&](const ColumnRef& ref) {
             ready_at = std::max(ready_at, AvailableAt(ref));
@@ -3900,7 +3952,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // on no outer row at all, so it is hoisted out of the loop entirely;
     // a correlated one attaches to the latest step it reaches into, which
     // is the earliest point its correlation values exist.
-    for (SubChain& sub : sub_chains) {
+    for (SubChain& sub : lowered.sub_chains) {
         // Only a sub-chain with **no outer column** can be lifted out of
         // the row loop entirely - which is EXISTS and NOT EXISTS, the two
         // that ask whether a row appeared and nothing else.

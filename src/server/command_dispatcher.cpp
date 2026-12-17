@@ -13450,9 +13450,14 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // read, and the builder resolved it - `ns.t` names the rows whose
     // `rel_name` is `t` - so it is not compared against those rows again.
     std::optional<std::size_t> key_at;
+    // A WHERE its constants make FALSE (PLAN-AB-001-R5): no row is returned,
+    // and a key is taken from what the fold dropped, so a view read one key
+    // at a time answers under either truth.
+    const bool never = parser::IsFalse(stmt.where);
+    const std::vector<parser::Condition>& keyed = never ? stmt.where_dropped : stmt.where;
     if (spec->key_mode != ViewKeyMode::kNone) {
-        for (std::size_t i = 0; i < stmt.where.size(); ++i) {
-            const parser::Condition& cond = stmt.where[i];
+        for (std::size_t i = 0; i < keyed.size(); ++i) {
+            const parser::Condition& cond = keyed[i];
             if (cond.kind != parser::PredicateKind::kCompareValue ||
                 cond.op != parser::CompareOp::kEq || cond.rhs_kind != parser::RhsKind::kLiteral ||
                 !IEquals(cond.col.name, spec->key_column)) {
@@ -13478,7 +13483,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         // all carry the namespace the key resolved in.
         if (key.has_value() && spec->key_type == catalog::kTypeValVarchar &&
             key->str_val.find('.') == std::string::npos) {
-            for (const parser::Condition& cond : stmt.where) {
+            for (const parser::Condition& cond : keyed) {
                 if (cond.kind == parser::PredicateKind::kCompareValue &&
                     cond.op == parser::CompareOp::kEq && cond.rhs_kind == parser::RhsKind::kLiteral &&
                     IEquals(cond.col.name, "namespace") &&
@@ -13551,7 +13556,14 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // view's declared type: the rows compare what the check admitted.
     std::vector<std::pair<parser::AstValue, parser::AstValue>> bounds;
     bounds.reserve(stmt.where.size());
-    for (const parser::Condition& cond : stmt.where) {
+    // What a fold dropped is asked the same questions after it
+    // (PLAN-AB-001-R2): the rows below index `where_at` and `bounds` by
+    // `where`'s own positions and never reach what it appends.
+    for (std::size_t i = 0; i < stmt.where.size() + stmt.where_dropped.size(); ++i) {
+        const parser::Condition& cond = i < stmt.where.size()
+                                            ? stmt.where[i]
+                                            : stmt.where_dropped[i - stmt.where.size()];
+        if (cond.kind == parser::PredicateKind::kFalse) continue;  // `never`: no row asks it
         if (cond.has_subquery()) {
             return {"ERR a subquery predicate over a catalog view is not supported: the "
                     "view is materialized, so there is no relation for a sub-chain to "
@@ -13621,6 +13633,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
 
     std::vector<const std::vector<parser::AstValue>*> qualifying;
     for (const std::vector<parser::AstValue>& row : rows.rows) {
+        if (never) break;
         bool matched = true;
         for (std::size_t i = 0; i < stmt.where.size(); ++i) {
             if (i == key_at) continue;
@@ -14070,6 +14083,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (kept == nullptr) {
         run->parser.emplace(line);
         if (admin_plans_->any()) run->parser->CollectArguments();
+        run->parser->AdmitConstantNullTests();
     } else {
         NoteKeptParseServed(&session);
     }
@@ -14213,6 +14227,10 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                                               std::string_view line) {
     const txn::Snapshot& snap = run->snapshot->snap;
     auto& stmt = std::get<parser::SelectStmt>(*run->statement);
+    // Whether the parse folded a constant null test out of the WHERE
+    // (PLAN-AB-001). Until this order the query layer answered every such
+    // statement, so what this path refuses goes to it whatever the code.
+    const bool folded = run->parser.has_value() && run->parser->folded_null_test();
 
     // A catalog view (`SELECT * FROM sys.tables`) is answered before the
     // compiler is asked for a chain, because it is not a relation: its
@@ -14387,7 +14405,8 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,
         // whose refusal stands only if its grammar reads the text.
-        if (!analyze && !line.empty() && chain.status().code() == StatusCode::kNotImplemented) {
+        if (!analyze && !line.empty() &&
+            (folded || chain.status().code() == StatusCode::kNotImplemented)) {
             if (auto layered = TryQueryLayer(line, session, snap, context); layered.has_value()) {
                 return std::move(*layered);
             }
@@ -14701,6 +14720,9 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         exec::TrailCollector* trail,
                                         const exec::StepChain& chain,
                                         const exec::ExecStats& stats) {
+    // A run that opened nothing observed nothing: zero rows a step would be
+    // folded as the shape's cardinalities (PLAN-AB-001-R5).
+    if (chain.reads_nothing) return;
     RecordTrail(identity, trail);
     RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);

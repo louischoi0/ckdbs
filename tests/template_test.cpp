@@ -1206,6 +1206,18 @@ TEST_F(TemplateTest, ACallGoesOnFromABodyStatementThatPaused) {
 // The review's finding, `[quiet-wrong]`: a dispatcher that may park hands a
 // walk on for its caller to drive, and a call that took the handed-on run
 // for a finished statement committed and answered a description with no rows.
+// PLAN-AB-001-S1: such a statement keeps no parse, so each call's text is
+// parsed and folded by its own argument's truth, and none serves another's.
+TEST_F(TemplateTest, AnOptionalFilterOfABodyFollowsEachCallsArgument) {
+    Ok("CREATE TEMPLATE opt (a int64) AS "
+       "SELECT id FROM accounts WHERE ($a IS NULL OR id = $a) AND balance > 0; END");
+    for (int round = 0; round < 2; ++round) {
+        EXPECT_EQ(Do("CALL opt(NULL)").response, "id\\n1\\n2\\nCALLED opt statements=1 rows=2");
+        EXPECT_EQ(Do("CALL opt(2)").response, "id\\n2\\nCALLED opt statements=1 rows=1");
+        EXPECT_EQ(Do("CALL opt(9)").response, "id\\nCALLED opt statements=1 rows=0");
+    }
+}
+
 TEST_F(TemplateTest, ACallsLastSelectThatWalksAnswersItsRowsOnTheServedPath) {
     Ok("CREATE TEMPLATE over (floor int64) AS "
        "UPDATE accounts SET balance = balance + 1 WHERE id = 1; "

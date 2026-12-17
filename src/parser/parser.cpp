@@ -1237,6 +1237,20 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         lead.type == TokenType::kNumLit || lead.type == TokenType::kNullLit) {
         auto val = ParseValue();
         if (!val.ok()) return val.status();
+        // `<literal> IS [NOT] NULL` (PLAN-AB-001): decided here, whatever the
+        // row. `ParseOptionalWhere` folds it away.
+        if (admit_null_tests_ && depth == 0) {
+            auto null_test = ParseIsNull(cond.op);
+            if (!null_test.ok()) return null_test.status();
+            if (null_test.value()) {
+                if (!null_test_at_.has_value()) null_test_at_ = at;
+                const bool is_null = val.value().type == ValueType::kNull;
+                const bool truth = is_null == (cond.op == CompareOp::kIsNull);
+                cond.kind = PredicateKind::kFalse;
+                BoolExpr leaf = Leaf(std::move(cond), at);
+                return truth ? Not(std::move(leaf), at) : leaf;
+            }
+        }
         auto op = ParseCompareOp();
         if (!op.ok()) return op.status();
         auto rhs = ParseColumnName();
@@ -1660,11 +1674,24 @@ std::uint32_t ConditionsIn(const BoolExpr& node) {
     return n;
 }
 
+// The size cap, asked of every top-level group of a WHERE as written: a fold
+// below it admits no tree the cap refuses.
+Status CheckGroupSizes(const BoolExpr& node) {
+    if (node.op == BoolExpr::Op::kLeaf) return Status::OK();
+    if (node.op == BoolExpr::Op::kAnd) {
+        for (const BoolExpr& child : node.children) {
+            if (Status s = CheckGroupSizes(child); !s.ok()) return s;
+        }
+        return Status::OK();
+    }
+    return ConditionsIn(node) > kMaxBoolConditions ? BoolTooBig(node.byte_offset) : Status::OK();
+}
+
 // The top-level AND-list of a WHERE tree, into `out`: a leaf is an ordinary
 // conjunct and an `AND` - parenthesized or not - is flattened, so a WHERE
 // written without `OR` or `NOT` lowers exactly as it did before BU and keeps
 // every access path (BU-R5). Anything else is one `kBoolTree` conjunct.
-Status Flatten(BoolExpr node, std::vector<Condition>& out) {
+void Flatten(BoolExpr node, std::vector<Condition>& out) {
     if (node.op == BoolExpr::Op::kLeaf) {
         // `LIKE` is never a flat conjunct: every reader of a flat comparison
         // - keys, ranges, the scan kernel - would have to learn an operator
@@ -1672,25 +1699,74 @@ Status Flatten(BoolExpr node, std::vector<Condition>& out) {
         // (BU-S2).
         if (node.leaf.kind == PredicateKind::kCompareValue && node.leaf.op == CompareOp::kLike) {
             out.push_back(TreeCondition(std::move(node)));
-            return Status::OK();
+            return;
         }
         out.push_back(std::move(node.leaf));
-        return Status::OK();
+        return;
     }
     if (node.op == BoolExpr::Op::kAnd) {
-        for (BoolExpr& child : node.children) {
-            if (Status s = Flatten(std::move(child), out); !s.ok()) return s;
-        }
-        return Status::OK();
+        for (BoolExpr& child : node.children) Flatten(std::move(child), out);
+        return;
     }
-    if (ConditionsIn(node) > kMaxBoolConditions) return BoolTooBig(node.byte_offset);
     out.push_back(TreeCondition(std::move(node)));
+}
+
+// A WHERE as its conjunct list, for a grammar that admits no constant.
+Status Conjuncts(BoolExpr tree, std::vector<Condition>& out) {
+    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
+    Flatten(std::move(tree), out);
     return Status::OK();
+}
+
+// **The constants of a WHERE folded out of it** (PLAN-AB-001-R1)
+// `[quiet-wrong]`: `TRUE AND X` and `FALSE OR X` are X, `FALSE AND X` is
+// FALSE, `TRUE OR X` is TRUE, and `NOT` of a constant its inverse - each true
+// in three-valued logic whatever X is. A constant null test is never UNKNOWN,
+// so the two truths are all a fold meets.
+//
+// The answer is `node`'s truth where the constants decide it, and then every
+// condition it held is in `dropped`; nullopt where they do not, and then no
+// constant is left in it and a group left with one child is that child (R4).
+std::optional<bool> FoldConstants(BoolExpr& node, std::vector<Condition>& dropped) {
+    if (node.op == BoolExpr::Op::kLeaf) {
+        if (node.leaf.kind == PredicateKind::kFalse) return false;
+        return std::nullopt;
+    }
+    if (node.op == BoolExpr::Op::kNot) {
+        const std::optional<bool> operand = FoldConstants(node.children.front(), dropped);
+        if (!operand.has_value()) return std::nullopt;
+        return !*operand;
+    }
+    // The truth that decides the group alone: FALSE an `AND`, TRUE an `OR`.
+    const bool deciding = node.op == BoolExpr::Op::kOr;
+    bool decided = false;
+    std::vector<BoolExpr> open;
+    for (BoolExpr& child : node.children) {
+        const std::optional<bool> truth = FoldConstants(child, dropped);
+        if (!truth.has_value()) {
+            open.push_back(std::move(child));
+        } else if (*truth == deciding) {
+            decided = true;
+        }
+    }
+    if (decided) {
+        for (BoolExpr& child : open) Flatten(std::move(child), dropped);
+        return deciding;
+    }
+    if (open.empty()) return !deciding;
+    if (open.size() == 1) {
+        BoolExpr only = std::move(open.front());
+        node = std::move(only);
+    } else {
+        node.children = std::move(open);
+    }
+    return std::nullopt;
 }
 
 }  // namespace
 
-StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth) {
+StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
+                                                            std::vector<Condition>* dropped) {
     std::vector<Condition> conds;
 
     const Token& peek = lexer_.Peek();
@@ -1701,15 +1777,32 @@ StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth)
 
     auto tree = ParseBoolChain(depth, /*is_or=*/true);
     if (!tree.ok()) return tree.status();
-    if (Status s = Flatten(std::move(tree.value()), conds); !s.ok()) return s;
-    return conds;
+    if (depth != 0 || !null_test_at_.has_value()) {
+        if (Status s = Conjuncts(std::move(tree.value()), conds); !s.ok()) return s;
+        return conds;
+    }
+    if (dropped == nullptr) {
+        return Status::NotImplemented("a null test of a constant is not supported here (byte " +
+                                      std::to_string(*null_test_at_) + ")");
+    }
+    if (Status s = CheckGroupSizes(tree.value()); !s.ok()) return s;
+    const std::optional<bool> truth = FoldConstants(tree.value(), *dropped);
+    if (!truth.has_value()) {
+        Flatten(std::move(tree.value()), conds);
+    } else if (!*truth) {
+        Condition never;
+        never.kind = PredicateKind::kFalse;
+        never.col.byte_offset = *null_test_at_;  // where a refusal of it points
+        conds.push_back(std::move(never));
+    }
+    return conds;  // empty where the constants make it TRUE: every row
 }
 
 StatusOr<std::vector<Condition>> Parser::ParseConditions() {
     std::vector<Condition> conds;
     auto tree = ParseBoolChain(0, /*is_or=*/true);
     if (!tree.ok()) return tree.status();
-    if (Status s = Flatten(std::move(tree.value()), conds); !s.ok()) return s;
+    if (Status s = Conjuncts(std::move(tree.value()), conds); !s.ok()) return s;
     if (const Token& tail = lexer_.Peek(); tail.type != TokenType::kEof) {
         return Status::InvalidArgument("unexpected token '" + std::string(Describe(tail)) +
                                        "' after a condition (byte " +
@@ -2187,7 +2280,7 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         lexer_ = start;
         auto tree = ParseBoolChain(/*depth=*/0, /*is_or=*/true);
         if (!tree.ok()) return tree.status();
-        if (Status s = Flatten(std::move(tree.value()), stmt.predicate); !s.ok()) return s;
+        if (Status s = Conjuncts(std::move(tree.value()), stmt.predicate); !s.ok()) return s;
         stmt.shape = catalog::kCabinShapePredicate;
         stmt.column_name.clear();
     }
@@ -3617,7 +3710,7 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
             "); name the columns you want, qualified (`a.x, b.y`)");
     }
 
-    auto where = ParseOptionalWhere(depth);
+    auto where = ParseOptionalWhere(depth, &stmt.where_dropped);
     if (!where.ok()) return where.status();
     stmt.where = std::move(where.value());
 
@@ -3714,6 +3807,13 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
         return Status::NotImplemented(
             "a PLAN clause on SELECT ... FOR UPDATE is not implemented" +
             At(stmt.plan.has_value() ? stmt.plan->byte_offset : lexer_.Peek().byte_offset));
+    }
+    // PLAN-AB-001-S2: a locking read compiles its WHERE as a write does, and
+    // that lowering takes neither a `kFalse` nor a dropped condition yet.
+    if (stmt.lock.has_value() && null_test_at_.has_value()) {
+        return Status::NotImplemented(
+            "a null test of a constant in a SELECT ... FOR UPDATE is not supported yet" +
+            At(*null_test_at_));
     }
 
     // AG8 / J2: a fold inside a sub-chain puts an aggregation boundary

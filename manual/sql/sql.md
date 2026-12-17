@@ -1897,6 +1897,7 @@ is one of (verified — the `PredicateKind` enum):
 | `col NOT IN (v, ...)` | kCompareValue `!=`, one per item | since BU-S2: `col != v1 AND col != v2 ...`, flattened into the AND-list where it stands at the top; a NULL item is unknown, so `NOT IN (1, NULL)` keeps no row |
 | `col NOT BETWEEN low AND high` | kBoolTree | since BU-S2: `NOT (col BETWEEN low AND high)` |
 | `col [NOT] LIKE 'pattern'` | kBoolTree | since BU-S2: `char`/`varchar` only; `%` any run, `_` one byte, case-sensitive bytes; no `ESCAPE` |
+| `value IS NULL` / `value IS NOT NULL` | none (folded) | a literal, or a bound value: decided before the plan is chosen, in the outermost `WHERE` of a `SELECT`. `(? IS NULL OR col = ?) AND ...`, both `?` bound to one value, is the statement without the first condition when the value is NULL and `col = ? AND ...`, with `col`'s index usable, when it is a value; a `WHERE` this makes false reads no relation. The conditions decided away are still checked - an unknown column in one is refused - and never evaluated. Refused in an `UPDATE`, a `DELETE` and under `FOR UPDATE` |
 | `value op col` | kCompareValue | since BU-S2: a literal on the left is the mirrored comparison, `100 < amount` is `amount > 100` |
 
 - **A statement can state its own plan** with a `PLAN` clause, the last

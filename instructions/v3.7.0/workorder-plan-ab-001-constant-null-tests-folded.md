@@ -176,6 +176,16 @@ itself**; the gate's word covers both, and they are the two to read first.
 | Q7 | (a): not in this order | a cheaper form is recorded, not adopted (census §5) |
 | Q8 `[quiet-wrong]` | in scope: a body folds as any statement; a carrying statement with a null test of a `$name` is refused at registration, and a statement with one stores no derived plan. Built in S2 | H4 is refuted for a template's stored plan and one-row proof (census §2) |
 
+S1 met two choices the items do not name. Each is **CLA's proposal, adopted
+under auto gate (runner run 1797474437993)**, 2026-12-17:
+
+- **A folded `SELECT` the native compile refuses goes to the query layer
+  whatever the code**, not on `NotImplemented` alone: the layer answered every
+  such statement before S1, so one it answered still is.
+- **A catalog view read one key at a time takes its key from the dropped list
+  where the `WHERE` is FALSE**, so the text answers under either truth. A key
+  the view's reader refuses (a page id that does not exist) is still refused.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -245,3 +255,44 @@ changed.
   written) conflicts in `milestones.md` and this version's `index.md`, rows
   only. S1 opens with `git merge origin/dev` on the work branch (rule 1), and
   its offer carries S0.
+
+### S1 - the leaf, the fold and the FALSE statement, for `SELECT`, 2026-12-17
+
+[implemented] On `wf-plan-ab-001` from `e4ef9cf50` (`origin/dev` at
+`8d02f30cf` merged in): `<literal> IS [NOT] NULL` folded by the parser,
+opted into by the `SELECT` dispatch's own parse (and by the check of a stored
+plan's names, which reads no `where`).
+
+- `PredicateKind::kFalse` and `SelectStmt::where_dropped` (Q3) as census §1.3
+  states them; `StepChain::reads_nothing`, at which the executor opens nothing
+  and the dispatcher records nothing. The shared lowering refuses a `kFalse`;
+  `CompileBound` alone takes it out.
+- A catalog view's reader handles both. The census had the layer answering a
+  null test there; it never did - every such statement was refused.
+- [verified] H1 for a `SELECT`: 1,500 random trees against the same tree with
+  each constant written as a test of `id`, which nothing folds. S2's
+  differential adds the writes and the sub-blocks.
+- [verified] H2 in five shapes, a join, an `ORDER BY ... LIMIT` and a dropped
+  subquery among them: `ANALYZE` less its fingerprints is the C0-free text's.
+- A template's body with the test keeps no parse and no plan, so each call is
+  folded by its own argument; a cell calls it with NULL and with a value.
+- Texts: `parser-v2.md` I10 and §5's inventory and class (b) (Q1),
+  `manual/sql/sql.md`.
+- Review (`critics-developer`): no engine bug. Applied: a cell that read
+  `sys.access_stats` and compared nothing now compares it; three claims of the
+  texts corrected; the shared lowering's silent skip of `kFalse` removed, so
+  S2's writes cannot read FALSE as every row; one `parser::IsFalse` for two
+  copies; a byte on one refusal. Rejected: `CompileWhere`'s loop merged into
+  the shared one, which would reorder a write's sub-chains - S2's to judge,
+  since it changes that function; a lambda in the catalog view's check, for
+  its size.
+- [verified] The full suite: 6,248 of 6,248 passed, 2 skipped, 2 disabled,
+  58.43 s (Debug, `scripts/test.sh`, run in parallel). A first run, serial,
+  was stopped at test 3,844 to correct a cell of this stage, and is no reading.
+- Overhead not measured; measured at the milestone's close.
+
+**Left for S2, beside what §5 gives it**: `CREATE PLAN`, `ADVISE PLAN` and
+`WAYSTONE ON` parse for themselves and still refuse the form, so a folded
+shape takes no administrator's plan and no trail yet. **For S3**: `ANALYZE` of
+a FALSE statement prints `reads_nothing=1` and still a `plan_clause` naming a
+walk it did not make.
