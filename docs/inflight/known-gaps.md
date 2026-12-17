@@ -1301,7 +1301,17 @@ re-read sixteen**; the others are as true as the commit each names.
   `writeback` 1,891 TPS (one rep) against `datasync` 1,966 and 2,023 (and
   1,890 in an ungated rested cell), 60 s + 180 s on a gated device; the
   commits' wait for the log's sync 6,982 us against 6,680 and 6,522. `checkpoint_backlog_pages` has no valid C01
-  cell. Owner: `docs/spec/wal.md` §8.
+  cell. **Over 120 s + 600 s it reads neutral in rate too** (goal run
+  G1797481023701, on `goal-1796863935153-r9` at `a6769bcdb`,
+  `bench/v3.7.5/results-goal-g1797481023701-bytes-a-transaction-v3.7.5-27-ga6769bcdb.md`,
+  one cell): 91,183 NOPM between neighbours of 89,546 and 87,506, the log's
+  syncs beside a data sync 8 us a transaction against 1,782. **The device's
+  flushes stall with the checkpoint run whichever way it asks**: 25 to 48 %
+  of the seconds of a run, 1 to 14 % of those between two runs, from three
+  to five minutes into a C01 cell on; a volume copied whole in place of a
+  reflink stalls as often. What in the run's page writes does it is not
+  established; PostgreSQL on the same device writes three times the bytes a
+  second and stalls 1 to 3 % of its seconds. Owner: `docs/spec/wal.md` §8.
 - **KG-534 `[quiet-wrong]`. The publish's filter rests on three premises,
   two audited in debug builds and one run by cells.** Verified on `wf-wal-af-002` at `a0beb0592`
   (WAL-AF-002 S1 and S2), the third premise on `goal/1796779684267/r2` at

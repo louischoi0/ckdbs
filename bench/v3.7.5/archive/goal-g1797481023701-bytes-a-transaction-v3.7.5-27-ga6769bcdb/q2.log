@@ -1,0 +1,6 @@
+[23:52:49] run 20261216-235249-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[23:52:49] DBC01-PGS-17.12-AD rep 1: idle 30 s before the measurement
+[23:53:27] DBC01-PGS-17.12-AD rep 1: device probe 27,159 syncs in 2 s, 223 us a write, 68 us a flush
+[23:53:31] DBC01-PGS-17.12-AD rep 1: run 120 s ramp-up + 600 s
+[00:05:40] DBC01-PGS-17.12-AD rep 1: NOPM 141,978, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[00:05:48] DBC01-PGS-17.12-AD: assembled /home/ukjin/bench-runs/g1797481023701/dpa-runs/20261216-235249-smoke/DBC01-PGS-17.12-AD/case.json

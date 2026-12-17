@@ -1,0 +1,175 @@
+diff --git a/include/kds/base/census_spike.hpp b/include/kds/base/census_spike.hpp
+new file mode 100644
+index 000000000..6e0d4b419
+--- /dev/null
++++ b/include/kds/base/census_spike.hpp
+@@ -0,0 +1,59 @@
++#pragma once
++// SPIKE (goal run G1797481023701), never landed: page images by type, owner, cause, and by what stood in range.
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <map>
++#include <mutex>
++#include <tuple>
++#include <array>
++namespace kds::census {
++inline constexpr std::size_t kPages = 1u << 23;
++struct Cell { std::uint64_t n = 0, bytes = 0, in2 = 0, in2_bytes = 0, in1 = 0, idle = 0, wiped = 0, wiped_bytes = 0; };
++struct State {
++    std::atomic<std::uint64_t>* whole = new std::atomic<std::uint64_t>[kPages]();
++    std::atomic<std::uint8_t>* cause = new std::atomic<std::uint8_t>[kPages]();
++    std::atomic<std::uint64_t> floor1{~0ull}, floor2{~0ull};
++    std::array<std::atomic<std::uint64_t>, 256> kind_n{}, kind_b{};
++    std::atomic<std::uint64_t> copies[4]{}, idle_copies[4]{};
++    std::mutex m;
++    std::map<std::tuple<int, std::uint64_t, int>, Cell> cells;
++};
++inline State& S() { static State* s = new State; return *s; }
++struct Last { std::uint64_t page = ~0ull, bytes = 0, owner = 0; int type = 0, cause = 0; };
++inline thread_local Last last;
++inline void Cause(std::uint64_t p, int c) { if (p < kPages) S().cause[p].store(c, std::memory_order_relaxed); }
++inline void Image(std::uint64_t p, int type, std::uint64_t owner, std::uint64_t bytes) {
++    if (p >= kPages) return;
++    State& s = S(); const int c = s.cause[p].load(); const std::uint64_t w = s.whole[p].load();
++    const bool i2 = w != 0 && w >= s.floor2.load(), i1 = w != 0 && w >= s.floor1.load();
++    last = Last{p, bytes, owner, type, c};
++    std::lock_guard g(s.m); Cell& x = s.cells[{type, owner, c}];
++    ++x.n; x.bytes += bytes; if (i2) { ++x.in2; x.in2_bytes += bytes; } x.in1 += i1;
++}
++inline void Whole(std::uint64_t p, std::uint64_t lsn) { if (p < kPages) S().whole[p].store(lsn); }
++inline void Copy(std::uint64_t p, std::uint64_t page_lsn, int c) {
++    if (p >= kPages) return; State& s = S(); s.copies[c]++;
++    if (page_lsn != 0 && s.whole[p].load() == page_lsn) s.idle_copies[c]++;
++    Cause(p, c);
++}
++inline void Wiped(std::uint64_t p) {
++    if (last.page != p) return; State& s = S(); std::lock_guard g(s.m);
++    Cell& x = s.cells[{last.type, last.owner, last.cause}]; ++x.wiped; x.wiped_bytes += last.bytes; last.page = ~0ull;
++}
++inline void Kind(int k, std::uint64_t b) { S().kind_n[k].fetch_add(1, std::memory_order_relaxed); S().kind_b[k].fetch_add(b, std::memory_order_relaxed); }
++inline void Dump(std::uint64_t lsn) {
++    const char* path = std::getenv("KDS_CENSUS_OUT"); if (!path) path = "/home/ukjin/bench-runs/g1797481023701/census.txt";
++    State& s = S(); std::FILE* f = std::fopen(path, "a"); if (!f) return;
++    const double t = std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
++    std::fprintf(f, "T %.3f %llu\n", t, (unsigned long long)lsn);
++    for (int k = 0; k < 256; ++k) if (s.kind_n[k]) std::fprintf(f, "K %d %llu %llu\n", k, (unsigned long long)s.kind_n[k].load(), (unsigned long long)s.kind_b[k].load());
++    for (int c = 0; c < 4; ++c) std::fprintf(f, "C %d %llu %llu\n", c, (unsigned long long)s.copies[c].load(), (unsigned long long)s.idle_copies[c].load());
++    std::lock_guard g(s.m);
++    for (auto& [k, x] : s.cells) std::fprintf(f, "I %d %llu %d %llu %llu %llu %llu %llu %llu %llu\n", std::get<0>(k), (unsigned long long)std::get<1>(k), std::get<2>(k),
++        (unsigned long long)x.n, (unsigned long long)x.bytes, (unsigned long long)x.in2, (unsigned long long)x.in2_bytes, (unsigned long long)x.in1, (unsigned long long)x.wiped, (unsigned long long)x.wiped_bytes);
++    std::fclose(f);
++}
++}  // namespace kds::census
+diff --git a/src/server/superblock_checkpoint_anchor.cpp b/src/server/superblock_checkpoint_anchor.cpp
+index f8b4cd605..00fff7c9a 100644
+--- a/src/server/superblock_checkpoint_anchor.cpp
++++ b/src/server/superblock_checkpoint_anchor.cpp
+@@ -1,4 +1,7 @@
+ #include "kds/server/superblock_checkpoint_anchor.hpp"
++#include "kds/base/census_spike.hpp"
++#include <vector>
++#include <algorithm>
+ 
+ namespace kds::server {
+ 
+@@ -176,6 +179,18 @@ Status SuperBlockCheckpointAnchor::SyncForAnchor(const char* what) {
+ wal::RecycleOutcome SuperBlockCheckpointAnchor::Landed(const wal::CheckpointAnchorRecord& landing,
+                                                       bool tried) {
+     ++publishes_;
++    {
++        LatchGuard hold(latch_);
++        std::vector<std::uint64_t> v;
++        for (std::uint32_t c = 0; c < superblock_.core_count(); ++c)
++            if (published_ & (std::uint64_t{1} << c)) v.push_back(per_core_[c].redo_start_lsn);
++        std::sort(v.begin(), v.end());
++        if (v.size() == superblock_.core_count()) {
++            kds::census::S().floor1.store(v[0]);
++            kds::census::S().floor2.store(v.size() > 1 ? v[1] : ~0ull);
++        }
++    }
++    kds::census::Dump(landing.durable_lsn);
+ 
+     // `D` moves only on a sync that returned OK, and only forward: two
+     // publishes can finish in either order, and the image this one encoded
+diff --git a/src/storage/device_page_store.cpp b/src/storage/device_page_store.cpp
+index bf44041a9..42a66d9ae 100644
+--- a/src/storage/device_page_store.cpp
++++ b/src/storage/device_page_store.cpp
+@@ -1,3 +1,4 @@
++#include "kds/base/census_spike.hpp"
+ #include "kds/storage/device_page_store.hpp"
+ 
+ #include "kds/storage/miss_refusal.hpp"
+@@ -885,6 +886,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::InsertFrame(
+     // bytes, so a write that tears them later is healed from the image the
+     // next write fetch logs. A created one owes none until its first copy.
+     slot->owes_image = why == Inserting::kFault;
++    if (why == Inserting::kFault) kds::census::Cause(page_id, 1);
+     // A created page is on no device until a copy of it lands
+     // (`Frame::never_landed`); a faulted one was read from there.
+     slot->never_landed = why == Inserting::kCreate;
+@@ -1967,7 +1969,7 @@ Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page
+     frame.MarkDirty(++dirty_gens_);
+     // A whole-page record clears the creation's mark (`Frame::never_landed`
+     // says why); a row record's does not.
+-    if (whole_page) frame.never_landed = false;
++    if (whole_page) { frame.never_landed = false; kds::census::Whole(page_id, lsn); }
+     // recLSN is the *oldest* LSN redo must replay to make the page whole,
+     // so it is the minimum, not the first: a record logged after its page
+     // is released can be stamped after a higher one (wal.md section 11-2).
+@@ -2309,6 +2311,7 @@ StatusOr<std::size_t> DevicePageStore::WriteBack(std::span<const PageId> page_id
+                 // write fetched before this copy and latched after it - the
+                 // generation's case above - pays it too.
+                 page.frame->owes_image = true;
++                kds::census::Copy(page_id, GetPageLsn(std::span<const std::byte, kPageSize>(*page.frame->bytes)), held == HeldFrames::kWait ? 2 : 3);
+ 
+                 // **Copied under the hold, always, and that is what makes the
+                 // gate below mean anything** (AM-S3): a stamper on another
+@@ -2956,6 +2959,7 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
+     if (lsn == wal::kNoLsn) return Status::OK();  // a gate that logs no image
+     fetch_images_logged_.Add();
+     fetch_image_bytes_logged_.Add(logged.value().record_bytes);
++    { const PageHeaderFields h = ReadPageHeader(bytes); kds::census::Image(page_id, (int)h.page_type, h.owner_oid, logged.value().record_bytes); }
+     // The stamp is the image's recLSN too (the stamp keeps the minimum): a
+     // checkpoint that collects this page carries a redo start at or below
+     // the image, or redo would start past it. A whole-page stamp: the image
+diff --git a/src/txn/undo_log.cpp b/src/txn/undo_log.cpp
+index 5ea2f7814..2428929df 100644
+--- a/src/txn/undo_log.cpp
++++ b/src/txn/undo_log.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include "kds/base/cycle_guard.hpp"
+ #include "kds/wal/log_page_init.hpp"
++#include "kds/base/census_spike.hpp"
+ #include "kds/wal/payload.hpp"
+ #include "kds/wal/record.hpp"
+ 
+@@ -124,6 +125,7 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
+         // `page_lsn` of 0 the WAL gate waves through - the wipe reaching
+         // the device with no record describing it. Redo is unaffected: the
+         // LSN order is the same either way.
++        kds::census::Wiped(page_id);
+         auto init = LogPageInit(trx_id, page_id);
+         if (!init.ok()) return init.status();
+         if (Status s = FormatUndoPage(bytes.value().bytes(), trx_id, tail_); !s.ok()) return s;
+diff --git a/src/wal/manager.cpp b/src/wal/manager.cpp
+index ef0f3637c..71a9334bc 100644
+--- a/src/wal/manager.cpp
++++ b/src/wal/manager.cpp
+@@ -1,3 +1,4 @@
++#include "kds/base/census_spike.hpp"
+ #include "kds/wal/manager.hpp"
+ #include "kds/wal/stamp_audit.hpp"
+ 
+@@ -584,6 +585,7 @@ StatusOr<Lsn> WalManager::AppendThrough(const RecordSpec& spec,
+     stats_.bytes_appended += record_bytes;
+     static_assert(sizeof(spec.type) == 1 && WalStats::kKindSlots == 256);
+     ++stats_.kind_records[static_cast<std::size_t>(spec.type)];
++    kds::census::Kind((int)spec.type, record_bytes);
+     stats_.kind_bytes[static_cast<std::size_t>(spec.type)] += record_bytes;
+     // The appending statement's own count (DF-Q12 (a)): this runs on the
+     // appender's thread, where the task being polled is the statement's.

@@ -1,0 +1,29 @@
+1a185534ece5dbfcd5321df65ad519117158a7d42cbb6dea544fc897ecca6091  -
+b1a9b6ad080d6d41daa09b4bf6bf4861c013515b0426c36493ff4ae15cb52b04  /home/ukjin/bench-runs/g1797481023701/kds_server-B
+a4deae3507066859a490c66393dbd31f506c675ee5354894d395c7a2002e5104  -
+9e40ffdf1309055226efbc732f3a9fddd283d14e347dca7210fb0c4ea9a7e41c  build-release/kds_server
+seed=1 mode=clean workload power-loss-at-page-write: 8 point(s) fired
+seed=1 mode=clean mount power-loss-at-page-write: 3 point(s) fired
+seed=1 mode=crash workload power-loss-at-page-write: 8 point(s) fired
+seed=1 mode=crash mount power-loss-at-page-write: 9 point(s) fired
+seed=2 mode=clean workload power-loss-at-page-write: 9 point(s) fired
+seed=2 mode=clean mount power-loss-at-page-write: 3 point(s) fired
+seed=2 mode=crash workload power-loss-at-page-write: 9 point(s) fired
+seed=2 mode=crash mount power-loss-at-page-write: 11 point(s) fired
+seed=3 mode=clean workload power-loss-at-page-write: 10 point(s) fired
+seed=3 mode=clean mount power-loss-at-page-write: 5 point(s) fired
+seed=3 mode=crash workload power-loss-at-page-write: 11 point(s) fired
+seed=3 mode=crash mount power-loss-at-page-write: 14 point(s) fired
+seed=4 mode=clean workload power-loss-at-page-write: 9 point(s) fired
+seed=4 mode=clean mount power-loss-at-page-write: 3 point(s) fired
+seed=4 mode=crash workload power-loss-at-page-write: 9 point(s) fired
+seed=4 mode=crash mount power-loss-at-page-write: 11 point(s) fired
+seed=5 mode=clean workload power-loss-at-page-write: 12 point(s) fired
+seed=5 mode=clean mount power-loss-at-page-write: 3 point(s) fired
+seed=5 mode=crash workload power-loss-at-page-write: 1 point(s) fired
+seed=5 mode=crash mount power-loss-at-page-write: 9 point(s) fired
+seed=20260826003 mode=clean workload power-loss-at-page-write: 9 point(s) fired
+seed=20260826003 mode=clean mount power-loss-at-page-write: 3 point(s) fired
+seed=20260826003 mode=crash workload power-loss-at-page-write: 9 point(s) fired
+seed=20260826003 mode=crash mount power-loss-at-page-write: 9 point(s) fired
+io-sweep: 300 run(s), 176 point(s) fired, 0 failure(s), 0.1 min
