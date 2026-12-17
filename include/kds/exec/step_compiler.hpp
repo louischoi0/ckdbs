@@ -145,13 +145,23 @@ Status PlannableBlock(const parser::SelectStmt& stmt);
 // (DP-Q10, `view_absorb.hpp`): `access` is its relation, and `where` and the
 // select list below are its names - the reader's through the view, the
 // body's under its own text.
+//
+// `dropped` is the statement's `where_dropped`: checked as `where` is and
+// evaluated by nothing (PLAN-AB-001-R2). **A `where` that is FALSE gives a
+// step holding that one conjunct** - a `bool_residual` no row passes, the rest
+// checked as the dropped list is - so a caller that asks nothing of it writes
+// no row `[quiet-wrong]`, never every row. `NamesNoRow` is the question.
 StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAccess& access,
                             std::string_view binding,
                             const std::vector<parser::Condition>& where,
+                            const std::vector<parser::Condition>& dropped,
                             const txn::ReadView* view = nullptr,
                             PositionSink* declare = nullptr,
                             const StatementContext* context = nullptr,
                             const parser::SelectStmt* absorbed = nullptr);
+
+// Whether `where`, a step of `CompileWhere`'s, is FALSE whatever the row.
+bool NamesNoRow(const Step& where);
 
 // **Where a write descends instead of walking** (CU-S3, CU-S3b), read off
 // `CompileWhere`'s step by the rules a read's step is keyed by: a conjunct

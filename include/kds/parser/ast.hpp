@@ -242,7 +242,7 @@ enum class PredicateKind : std::uint8_t {
     // `[quiet-wrong]`: an empty `where` is every row. A reader asks whether
     // *any* conjunct is this kind, and one that does not handle it refuses.
     // Inside the parser alone it is also the leaf of a constant null test,
-    // a true one standing as `NOT` of it (`Parser::FoldConstants`).
+    // a true one standing as `NOT` of it (`FoldConstants`).
     kFalse,
 };
 
@@ -1139,6 +1139,7 @@ struct UpdateStmt {
     std::uint32_t table_byte_offset = 0;
     std::vector<Assignment> assignments;  // SET list, at least one
     std::vector<Condition> where;         // empty = no WHERE clause; AND-combined
+    std::vector<Condition> where_dropped; // `SelectStmt::where_dropped`
     std::optional<PlanClause> plan;       // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
 };
@@ -1160,6 +1161,7 @@ struct DeleteStmt {
     std::string schema;  // see the namespace-qualifier rule above
     std::uint32_t table_byte_offset = 0;
     std::vector<Condition> where;  // empty = every row
+    std::vector<Condition> where_dropped;  // `SelectStmt::where_dropped`
     std::optional<PlanClause> plan;  // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
 };

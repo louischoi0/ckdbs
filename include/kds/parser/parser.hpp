@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "kds/base/status.hpp"
 #include "kds/parser/ast.hpp"
@@ -82,14 +83,15 @@ public:
     std::uint32_t holes_read() const noexcept { return holes_read_; }
 
     // **A constant null test read and folded** (PLAN-AB-001): asked before
-    // `Parse()`, the outermost block's `WHERE` admits `<literal> IS [NOT]
-    // NULL` as a condition and is handed on without it, what it decided in
-    // `where_dropped`. Unasked the form is refused at its `IS`: a caller asks
-    // only where every reader of its statement takes a `kFalse` conjunct and
-    // the dropped list.
+    // `Parse()`, each block's `WHERE` - a SELECT's, a subquery's, an
+    // UPDATE's, a DELETE's - admits `<literal> IS [NOT] NULL` as a condition
+    // and is handed on without it, what it decided in `where_dropped`.
+    // Unasked the form is refused at its `IS`: a caller asks only where every
+    // reader of its statement takes a `kFalse` conjunct and the dropped list.
     void AdmitConstantNullTests() noexcept { admit_null_tests_ = true; }
-    // Whether the parse read one, so its statement is not the text's whole.
-    bool folded_null_test() const noexcept { return null_test_at_.has_value(); }
+    // The byte of each test's literal, in text order. Where there is one, the
+    // statement is not the text's whole.
+    const std::vector<std::uint32_t>& null_tests() const noexcept { return null_tests_; }
 
     // **The query grammar** (BU-S4, `workorder-bu-basic-query-surface.md`
     // BU-Q8, BU-Q9): one SELECT, or set operations over several, with value
@@ -298,10 +300,9 @@ private:
     StatusOr<std::shared_ptr<const Expr>> ParseArithSum(std::shared_ptr<const Expr> first);
     StatusOr<std::shared_ptr<const Expr>> ParseArithProduct(std::shared_ptr<const Expr> first);
     StatusOr<std::shared_ptr<const Expr>> ParseArithOperand();
-    // `dropped` takes the conditions a constant null test decided; it is given
-    // by a SELECT's block, the one statement that admits the test.
+    // `dropped` takes the conditions a constant null test decided.
     StatusOr<std::vector<Condition>> ParseOptionalWhere(std::uint32_t depth,
-                                                        std::vector<Condition>* dropped = nullptr);
+                                                        std::vector<Condition>& dropped);
 
     // A WHERE's boolean structure (BU-S1): `OR` binds loosest, then `AND`
     // (one chain production, `is_or` saying which), then `NOT`; a
@@ -420,8 +421,7 @@ private:
     bool met_lock_clause_ = false;
     bool admit_holes_ = false;
     bool admit_null_tests_ = false;
-    // The first constant null test admitted, by its byte.
-    std::optional<std::uint32_t> null_test_at_;
+    std::vector<std::uint32_t> null_tests_;
     std::uint32_t holes_read_ = 0;
     // Parentheses and unary minuses open in a compared value's arithmetic
     // (`ParseArithOperand`).

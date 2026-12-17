@@ -186,6 +186,23 @@ under auto gate (runner run 1797474437993)**, 2026-12-17:
   where the `WHERE` is FALSE**, so the text answers under either truth. A key
   the view's reader refuses (a page id that does not exist) is still refused.
 
+S2 met four more. Each is **CLA's proposal, adopted under auto gate (runner
+run 1797476399110)**, 2026-12-17:
+
+- **`CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE ON` refuse a statement whose
+  `WHERE` the fold makes FALSE, `Unsupported`**: it asks for no plan and
+  records no trail, so what they made would serve nothing. A folded statement
+  that reads is taken as the one written without the test.
+- **An `UPDATE` of the tuple key under a FALSE `WHERE` answers `UPDATED 0`**,
+  the rule that it names one row by its key being met by naming none: the
+  value's truth of `:a IS NULL AND id = :k`.
+- **In a template, an `UPDATE` of the tuple key that tests a `$name` is refused
+  at registration**, as Q8's carrying statement is, although `$a IS NULL AND id
+  = $k` would stand under both truths: such a form never registered, and the
+  shape is checked under one truth. Checking both is the alternative.
+- **A SET value's subquery runs under a FALSE `WHERE` too**: it is no part of
+  the `WHERE`, and its type is the compile's.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -296,3 +313,51 @@ plan's names, which reads no `where`).
 shape takes no administrator's plan and no trail yet. **For S3**: `ANALYZE` of
 a FALSE statement prints `reads_nothing=1` and still a `plan_clause` naming a
 walk it did not make.
+- The offer to `dev` (rule 2b) at `4310f200b` applied and was pushed as
+  `8ea3fe2a2`, carrying S0 and S1, with the pre-push hook skipped; the suite
+  ran at `4310f200b`'s build inputs, which are the merge's.
+
+### S2 - the writes, the locking read, views and sub-blocks, 2026-12-17
+
+[implemented] On `wf-plan-ab-001` from `0496bf64f` (`origin/dev` at `8ea3fe2a2`
+merged in): every block folds its own `WHERE`, an `UPDATE`'s, a `DELETE`'s, a
+`FOR UPDATE`'s, a subquery's and a view's body among them; so do a template's
+statements, `CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE ON`.
+
+- **A FALSE write has two guards** `[quiet-wrong]`: the compiled step holds one
+  conjunct no row passes (`exec::NamesNoRow`), so a path that walked would
+  still write nothing; and the statement's tuple key window folds empty, which
+  the write path already reads as no page, no declared window and no arm.
+- A nested FALSE block travels as `SubChain::reads_nothing`. `UPDATE ... FROM`
+  and `DELETE ... USING` carry the dropped list into their EXISTS.
+- Q8's two rules: a carrying statement with a null test of a `$name` is
+  refused at registration; a statement with one stores no derived plan.
+- [verified] H1 for the writes: 400 random trees, each as an `UPDATE`, an
+  `UPDATE ... RETURNING`, a `DELETE` and a `FOR UPDATE`, on a btree and on a
+  heap, leave the reply and the relation their unfolded twins leave. The
+  trees now hold constants inside five forms of subquery, for a `SELECT` too
+  (1,500 trees). The twin is the same tree with each constant written as a
+  test of `id`, not a hand-reduced text as §5 words it; four reduced texts are
+  compared by `ANALYZE` (H2).
+- [verified] H4 as census §2 left it: the template's stored plan and one-row
+  proof are the one store refuted, and both rules are pinned by a cell that
+  calls the body with NULL and with a value.
+- **Constraint: a view whose body holds the test is absorbable from here on,
+  and an older build reads it as `Corruption`** (census §5). Effect: a
+  downgrade needs such views dropped.
+- Texts: `parser-v2.md` I10 and I20, `view.md` VW3, `template.md` §4a and §4b,
+  `manual/sql/sql.md`.
+- Review (`critics-developer`): one defect, fixed - a template's `UPDATE` of
+  the tuple key testing `$a IS NULL` registered under the placeholder's truth
+  and was refused at every NULL call. Added: `PLAN STRICT` on an index under a
+  FALSE `WHERE` is `PLAN_UNMET`, now said in I10. Rejected: the FALSE conjunct
+  naming its own block's test and not a nested one's, since nothing reads that
+  byte. `CompileWhere`'s loop is still not merged into the shared lowering:
+  it attaches each conjunct where it was written, and a merge reorders a
+  write's sub-chains.
+- [verified] The full suite on this commit's build inputs: 6,263 of 6,263
+  passed, 2 skipped, 2 disabled, 62.59 s (Debug, `scripts/test.sh`, parallel).
+- Overhead not measured; measured at the milestone's close.
+
+**For S3**: `ANALYZE` of a FALSE `SELECT` still prints a `plan_clause`; a FALSE
+write prints `range=empty` and no more.

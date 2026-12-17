@@ -83,6 +83,7 @@ void StampBlock(parser::SelectStmt& block, const Stamp& stamp) {
         StampName(join.right, stamp);
     }
     for (parser::Condition& cond : block.where) StampCondition(cond, stamp);
+    for (parser::Condition& cond : block.where_dropped) StampCondition(cond, stamp);
     for (parser::SelectItem& item : block.agg_items) StampName(item.column, stamp);
     for (parser::ColumnName& key : block.group_by) StampName(key, stamp);
     for (parser::HavingCondition& having : block.having) StampName(having.agg.column, stamp);
@@ -118,6 +119,7 @@ StatusOr<Expanded> Expand(catalog::Catalog& catalog, const catalog::ViewDef& def
                                    " at view '" + def.name + "'" + at);
     }
     parser::Parser parser(def.text);
+    parser.AdmitConstantNullTests();  // as the parse that marked it absorbable
     auto parsed = parser.Parse();
     if (!parsed.ok() || !std::holds_alternative<parser::SelectStmt>(parsed.value())) {
         return Status::Corruption("view '" + def.name + "' is marked absorbable and its text "
@@ -219,7 +221,11 @@ StatusOr<std::optional<parser::SelectStmt>> AbsorbAt(catalog::Catalog& catalog,
         // carries a conjunct changes no answer.
         place(std::move(body.from), attached);
         for (parser::JoinClause& join : body.joins) joins.push_back(std::move(join));
+        // A FALSE body makes the block FALSE, as its conjunct does (`IsFalse`).
         for (parser::Condition& cond : body.where) out.where.push_back(std::move(cond));
+        for (parser::Condition& cond : body.where_dropped) {
+            out.where_dropped.push_back(std::move(cond));
+        }
         // The view, then the views its body absorbed: the order the binds
         // above open them (DP-Q17's declaration order).
         out.views.push_back(std::move(expanded.value().view));

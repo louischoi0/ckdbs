@@ -530,7 +530,9 @@ void ForEachColumn(const FunctionPredicate& pred, Fn&& fn) {
 struct BoolPredicate {
     enum class Op : std::uint8_t { kAnd, kOr, kNot, kCompare, kFunction, kSubChain };
     Op op = Op::kCompare;
-    std::vector<BoolPredicate> children;   // kAnd, kOr (two or more), kNot (one)
+    // kAnd, kOr (two or more), kNot (one). A kOr of none is FALSE: a write's
+    // WHERE a constant null test decided (PLAN-AB-001; `NamesNoRow`).
+    std::vector<BoolPredicate> children;
     StepPredicate compare;                 // kCompare
     std::optional<FunctionPredicate> fn;   // kFunction
     std::uint32_t sub_chain = 0;           // kSubChain: an index into `Step::sub_chains`
@@ -647,6 +649,10 @@ struct SubChain {
     // before `steps` opens, and one that is not true leaves this sub-chain
     // with no rows.
     std::vector<SubChain> hoisted;
+
+    // `StepChain::reads_nothing` of the nested block: neither list above
+    // runs, and the sub-chain answers as one whose steps met no row.
+    bool reads_nothing = false;
 
     // False when every reference inside resolves within the sub-chain.
     bool correlated = false;

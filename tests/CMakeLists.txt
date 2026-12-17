@@ -186,6 +186,7 @@ add_executable(kds_tests
     function_conjunct_test.cpp
     where_bool_test.cpp
     where_constant_null_test.cpp
+    where_constant_null_write_test.cpp
     where_value_list_test.cpp
     key_set_test.cpp
     keyed_write_test.cpp
