@@ -382,6 +382,118 @@ TEST(WalWriter, AStopEndsTheSyncGap) {
         << "a stopped writer made a sync nobody could be answered by";
 }
 
+// The gap ends once the commits the last sync answered, and any that waited
+// behind it, are back (`SetSyncGapNs`). Each cell's gap is 30 s, so a wait
+// that ran to the clock fails its 10 s bound.
+TEST(WalWriter, ALoneCommitterWaitsNoSyncGap) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn());
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<Lsn> asked;
+    for (Lsn lsn = 64; lsn <= 640; lsn += 64) {
+        writer.NoteCommitParked();
+        writer.RequestSync(lsn);
+        ASSERT_TRUE(writer.EnsureDurable(lsn).ok());
+        asked.push_back(lsn);
+        ASSERT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    }
+    EXPECT_EQ(counting.Targets(), asked);
+}
+
+TEST(WalWriter, TheSyncGapHoldsUntilEveryCommitTheLastSyncEndedOverIsBack) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn());
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    const auto start = std::chrono::steady_clock::now();
+
+    // Three commits under the first sync.
+    writer.NoteCommitParked();
+    writer.NoteCommitParked();
+    writer.NoteCommitParked();
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+
+    // Two back: the gap holds.
+    writer.NoteCommitParked();
+    writer.RequestSync(128);
+    writer.NoteCommitParked();
+    writer.RequestSync(192);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(writer.IsDurable(128));
+
+    // The third: one sync over all of them, at once.
+    writer.NoteCommitParked();
+    writer.RequestSync(256);
+    ASSERT_TRUE(writer.EnsureDurable(256).ok());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    EXPECT_EQ(counting.Targets(), (std::vector<Lsn>{64, 256}));
+}
+
+// A commit that arrives while a sync runs waits behind it, and the next gap
+// waits for it and for the commits that sync answered.
+TEST(WalWriter, ACommitBehindTheRunningSyncIsCountedIntoTheNextGap) {
+    auto device = MakeDevice();
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::vector<Lsn> targets;
+    bool release_first = false;
+    WalWriter writer(device.get(), [&](Lsn target) {
+        std::unique_lock<std::mutex> guard(mutex);
+        targets.push_back(target);
+        cv.notify_all();
+        if (target == 64) cv.wait(guard, [&] { return release_first; });
+        return Status::OK();
+    });
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    const auto start = std::chrono::steady_clock::now();
+    writer.NoteCommitParked();
+    writer.RequestSync(64);
+    {
+        std::unique_lock<std::mutex> guard(mutex);
+        cv.wait(guard, [&] { return !targets.empty(); });
+    }
+    writer.NoteCommitParked();
+    writer.RequestSync(128);
+    {
+        std::lock_guard<std::mutex> guard(mutex);
+        release_first = true;
+    }
+    cv.notify_all();
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(writer.IsDurable(128)) << "two commits stood unanswered; one is back";
+    writer.NoteCommitParked();
+    writer.RequestSync(192);
+    ASSERT_TRUE(writer.EnsureDurable(192).ok());
+    EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::seconds(10));
+    writer.Stop();
+    EXPECT_EQ(targets, (std::vector<Lsn>{64, 192}));
+}
+
+// A request no commit is parked on - a relaxed flush, a checkpoint's - does
+// not end the gap, whatever the last sync answered.
+TEST(WalWriter, ARequestNoCommitIsParkedOnDoesNotEndTheSyncGap) {
+    auto device = MakeDevice();
+    CountingSync counting;
+    WalWriter writer(device.get(), counting.Fn());
+    writer.SetSyncGapNs(std::uint64_t{30} * 1'000'000'000);  // 30 s
+    writer.RequestSync(64);
+    ASSERT_TRUE(writer.EnsureDurable(64).ok());
+    writer.EnterDurableWait(0);  // a checkpoint's park: no commit
+    writer.RequestSync(128);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_FALSE(writer.IsDurable(128));
+    writer.LeaveDurableWait(0);
+    writer.NoteCommitParked();
+    writer.RequestSync(192);
+    ASSERT_TRUE(writer.EnsureDurable(192).ok());
+    writer.Stop();
+    EXPECT_EQ(counting.Targets(), (std::vector<Lsn>{64, 192}));
+}
+
 // A device that counts its reclaims; everything else succeeds and does nothing.
 class ReclaimCountingDevice final : public LogDevice {
 public:

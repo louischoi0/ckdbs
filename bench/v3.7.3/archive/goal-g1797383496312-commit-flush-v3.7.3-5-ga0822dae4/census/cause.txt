@@ -1,0 +1,11 @@
+data syncs/s 12.0
+  data sync 0-1 ms:   3.1/s   0.1% of wall
+  data sync 1-4 ms:   2.6/s   0.5% of wall
+  data sync 4-16 ms:   2.8/s   2.8% of wall
+  data sync 16-64 ms:   2.2/s   7.9% of wall
+  data sync 64-256 ms:   1.0/s  12.3% of wall
+  data sync 256-1000000 ms:   0.3/s  23.2% of wall
+started beside a data sync: 3.8% of syncs, 65.7% of sync time; mean 28.93 ms against 0.60
+fast seconds 42 s: beside 15.54 ms, alone 0.38 ms (means of seconds)
+middle 25 s: beside 40.91 ms, alone 2.31 ms (means of seconds)
+slow seconds 7 s: beside 54.60 ms, alone 8.66 ms (means of seconds)

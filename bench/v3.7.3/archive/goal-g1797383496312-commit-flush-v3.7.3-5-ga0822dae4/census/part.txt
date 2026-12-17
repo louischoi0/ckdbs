@@ -1,0 +1,7 @@
+syncs/s 395.725 gap share 0.330
+  0.0-    0.5 ms:   349.2/s   6.0% of wall
+  0.5-    2.0 ms:    19.1/s   1.9% of wall
+  2.0-    8.0 ms:    10.3/s   3.3% of wall
+  8.0-   16.5 ms:     9.9/s  12.8% of wall
+ 16.5-   50.0 ms:     4.7/s  13.7% of wall
+ 50.0-99000.0 ms:     2.5/s  29.3% of wall

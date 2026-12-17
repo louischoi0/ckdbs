@@ -1,0 +1,7 @@
+['CREATED oid=4000']
+round 0: 1 sessions, 5841 acknowledged, 0 missing after the mount, errors [] 
+round 1: 8 sessions, 36067 acknowledged, 0 missing after the mount, errors [] 
+round 2: 16 sessions, 38619 acknowledged, 0 missing after the mount, errors [] 
+round 3: 3 sessions, 10630 acknowledged, 0 missing after the mount, errors [] 
+round 4: 12 sessions, 19178 acknowledged, 0 missing after the mount, errors [] 
+clean stop 0 acknowledged in all 110335

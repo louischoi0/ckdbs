@@ -1,0 +1,27 @@
+KDS-v3.7.0-JA (cpuset 0-7, driver 8-11, templates only-dlw):
+  buffer_pool_frames = 131072
+  durability = group
+  cores = 8
+  reactor_cpus = 0,1,2,3,4,5,6,7
+  checkpoint_interval_ms = 15000
+  checkpoint_spread_percent = 90
+  checkpoint_backlog = datasync
+  checkpoint_backlog_pages = 128
+  checkpoint_publish = needed
+  inline_cell_width = 64
+  disk_queue = ring
+  pass_emptied_leaves = on
+  unlink_emptied_leaves = on
+  reclaim_skip_ids = 64
+  call_yields_to_durable_commit = on
+  latch_spin_us = 20
+  lock_wake = first
+  leaf_division_cut = run
+  wal_sync_gap_us = 800
+  wal_pool_bodies = 16
+  wal_update_delta = on
+KDS-v3.7.0-JI: JA with no difference but its id
+KDS-v3.7.0-JB: JA with {'checkpoint_backlog': 'writeback'}
+KDS-v3.7.0-JC: JA with {'wal_sync_gap_us': '400'}
+KDS-v3.7.0-JF: JA with {'wal_log_write': 'direct'}
+KDS-v3.7.0-JH: JA with {'wal_log_write': 'direct', 'checkpoint_backlog': 'writeback'}

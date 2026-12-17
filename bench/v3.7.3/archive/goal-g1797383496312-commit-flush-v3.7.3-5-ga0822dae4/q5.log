@@ -1,0 +1,18 @@
+[21:43:03] run 20261215-214303-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[21:43:03] DBC01-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[21:43:41] DBC01-KDS-v3.7.0-JA rep 1: device probe 27,231 syncs in 2 s, 384 us a write, 68 us a flush
+[21:43:42] DBC01-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 600 s
+[21:56:01] DBC01-KDS-v3.7.0-JA rep 1: NOPM 116,638, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[21:56:02] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-214303-smoke/DBC01-KDS-v3.7.0-JA/case.json
+[21:56:02] run 20261215-215602-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[21:56:02] DBC01-KDS-v3.7.0-JC rep 1: idle 30 s before the measurement
+[21:56:40] DBC01-KDS-v3.7.0-JC rep 1: device probe 26,003 syncs in 2 s, 422 us a write, 71 us a flush
+[21:56:41] DBC01-KDS-v3.7.0-JC rep 1: run 120 s ramp-up + 600 s
+[22:08:56] DBC01-KDS-v3.7.0-JC rep 1: NOPM 117,589, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[22:08:56] DBC01-KDS-v3.7.0-JC: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-215602-smoke/DBC01-KDS-v3.7.0-JC/case.json
+[22:08:56] run 20261215-220856-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[22:08:56] DBC01-KDS-v3.7.0-JC rep 1: idle 30 s before the measurement
+[22:09:35] DBC01-KDS-v3.7.0-JC rep 1: device probe 27,139 syncs in 2 s, 206 us a write, 68 us a flush
+[22:09:36] DBC01-KDS-v3.7.0-JC rep 1: run 120 s ramp-up + 600 s
+[22:21:51] DBC01-KDS-v3.7.0-JC rep 1: NOPM 125,267, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[22:21:52] DBC01-KDS-v3.7.0-JC: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-220856-smoke/DBC01-KDS-v3.7.0-JC/case.json

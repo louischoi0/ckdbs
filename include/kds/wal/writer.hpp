@@ -141,8 +141,17 @@ public:
     // one sync: fewer and larger syncs under a stream of commits, on a
     // device whose cost is by the flush rather than by the byte. A request
     // arriving more than the gap after the last sync ended is synced at
-    // once; one arriving sooner waits the rest of the gap, a lone committer
-    // in a loop included, and so does a thread blocked in `EnsureDurable`.
+    // once; one arriving sooner waits the rest of the gap, and so does a
+    // thread blocked in `EnsureDurable`.
+    // **The gap ends early once the commits it waits for are back**: when as
+    // many commits have parked (`NoteCommitParked`) since the last sync took
+    // its target as stood unanswered when that sync ended - the ones it
+    // answered and the ones that arrived behind it. A lone committer so
+    // waits no gap. The clock is the bound, for a commit that does not come
+    // back, and a request no commit is parked on never ends the gap. The
+    // count is of parks, not matched to a target: a commit another core's
+    // request carried into the running sync before it parked counts among
+    // both, so a gap can end that many commits short.
     // **What a sync publishes is unchanged** - the snapshot rule, with the
     // target read when the sync starts, after the gap. A stop ends the gap,
     // and so does a reclaim (`RequestReclaim`), pending or arriving in it:
@@ -200,6 +209,13 @@ public:
     void EnterDurableWait(std::uint32_t core) noexcept {
         durable_waiters_[core].fetch_add(1, std::memory_order_relaxed);
         std::atomic_thread_fence(std::memory_order_seq_cst);
+    }
+    // A commit is about to park on a record not yet durable: counted for the
+    // sync gap's early end (`SetSyncGapNs`). **Called before its core asks
+    // for the sync**, whose `RequestSync` is what wakes the thread to read
+    // the count (`WalManager::BeginCommitWait`).
+    void NoteCommitParked() noexcept {
+        commits_parked_.fetch_add(1, std::memory_order_relaxed);
     }
     void LeaveDurableWait(std::uint32_t core) noexcept {
         durable_waiters_[core].fetch_sub(1, std::memory_order_relaxed);
@@ -268,6 +284,7 @@ private:
     std::atomic<std::uint64_t> failures_{0};
     std::atomic<std::uint64_t> reclaim_failures_{0};
     std::atomic<std::uint64_t> sync_gap_ns_{0};  // SetSyncGapNs
+    std::atomic<std::uint64_t> commits_parked_{0};  // NoteCommitParked; never falls
 
     mutable std::mutex mutex_;
     std::condition_variable work_;   // reactor -> writer: something to do
@@ -277,6 +294,11 @@ private:
     // When the last sync ended, for the sync gap; under mutex_.
     bool synced_once_ = false;
     std::chrono::steady_clock::time_point last_sync_end_{};
+    // The gap's early end (`SetSyncGapNs`): the commits parked when the last
+    // sync took its target, and how many stood unanswered when it ended.
+    // Under mutex_.
+    std::uint64_t parked_at_target_ = 0;
+    std::uint64_t commits_to_rejoin_ = 0;
     std::function<Status(Lsn)> sync_;
     const bool manual_;  // no thread: `StepManual` and `EnsureDurable` make the passes
     Status last_failure_;

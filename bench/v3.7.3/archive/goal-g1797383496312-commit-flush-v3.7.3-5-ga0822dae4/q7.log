@@ -1,0 +1,6 @@
+[22:34:42] run 20261215-223442-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[22:34:43] DBC01-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[22:35:21] DBC01-KDS-v3.7.0-JA rep 1: device probe 27,691 syncs in 2 s, 380 us a write, 66 us a flush
+[22:35:22] DBC01-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 600 s
+[22:47:41] DBC01-KDS-v3.7.0-JA rep 1: NOPM 101,970, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[22:47:41] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-223442-smoke/DBC01-KDS-v3.7.0-JA/case.json

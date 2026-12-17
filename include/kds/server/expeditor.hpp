@@ -485,7 +485,8 @@ public:
         // **`wal_sync_gap_us`** (`wal/writer.hpp`,
         // "The sync gap"; `wal.md` §6 step 3): the least time the WAL
         // writer thread leaves between the end of one sync and the start of
-        // its next, commits arriving meanwhile joining that next sync. 800
+        // its next, commits arriving meanwhile joining that next sync, unless
+        // the commits the last one ended over are all back sooner. 800
         // by default (the operator's word of 2026-12-10, from goal runs
         // G1796789916324 and G1796799834719's C02 cells); 0 is no gap: a
         // sync starts as soon as one is asked for. At most

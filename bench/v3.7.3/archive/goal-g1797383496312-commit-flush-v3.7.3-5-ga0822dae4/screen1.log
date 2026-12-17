@@ -1,0 +1,14 @@
+20:22:37 fds  ds   rate=3300 k=128 syncs=53839 mean=501 p50=159 p90=245 p99=11217 p999=17760 max=639939 share>=8.2ms=0.61 n>=8.2ms=0.018 commit_wait~37001 datapages/s=3299 stall_s=0/69 logMB/s=30.0 body=5000
+      dev MB/s 93 w/s 4295 ms/w 3.4 flush/s 797 ms/f 0.39
+20:23:52 fds  none rate=0 k=128 syncs=57588 mean=416 p50=159 p90=229 p99=12901 p999=15621 max=79375 share>=8.2ms=0.58 n>=8.2ms=0.019 commit_wait~4824 datapages/s=0 stall_s=0/70 logMB/s=31.7 body=0
+      dev MB/s 55 w/s 1710 ms/w 7.8 flush/s 825 ms/f 0.36
+20:25:09 fds  ds   rate=3300 k=128 syncs=64030 mean=294 p50=159 p90=221 p99=3265 p999=12824 max=159278 share>=8.2ms=0.36 n>=8.2ms=0.009 commit_wait~3624 datapages/s=3300 stall_s=0/70 logMB/s=31.8 body=0
+      dev MB/s 82 w/s 4559 ms/w 0.5 flush/s 943 ms/f 0.24
+20:26:25 fds  wb   rate=3300 k=128 syncs=63452 mean=304 p50=159 p90=218 p99=2760 p999=15649 max=391128 share>=8.2ms=0.37 n>=8.2ms=0.008 commit_wait~11258 datapages/s=3299 stall_s=0/69 logMB/s=31.4 body=5000
+      dev MB/s 95 w/s 4554 ms/w 2.2 flush/s 910 ms/f 0.21
+20:27:41 fds  ds   rate=3300 k=128 syncs=51805 mean=552 p50=159 p90=245 p99=10786 p999=32418 max=674680 share>=8.2ms=0.63 n>=8.2ms=0.017 commit_wait~59042 datapages/s=3299 stall_s=2/69 logMB/s=28.6 body=5000
+      dev MB/s 92 w/s 4236 ms/w 7.0 flush/s 766 ms/f 0.43
+20:28:58 fua  ds   rate=3300 k=128 syncs=61737 mean=332 p50=98 p90=165 p99=2969 p999=15830 max=1608985 share>=8.2ms=0.60 n>=8.2ms=0.008 commit_wait~84348 datapages/s=3300 stall_s=3/70 logMB/s=29.1 body=5000
+      dev MB/s 90 w/s 3638 ms/w 9.0 flush/s 26 ms/f 1.61
+20:30:13 fds  rw   rate=3300 k=8 syncs=55420 mean=464 p50=178 p90=250 p99=10653 p999=16143 max=861187 share>=8.2ms=0.53 n>=8.2ms=0.015 commit_wait~35296 datapages/s=3299 stall_s=0/69 logMB/s=30.3 body=5000
+      dev MB/s 94 w/s 4319 ms/w 4.1 flush/s 795 ms/f 0.33

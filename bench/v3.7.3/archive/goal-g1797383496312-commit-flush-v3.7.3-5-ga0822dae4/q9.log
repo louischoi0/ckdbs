@@ -1,0 +1,39 @@
+[23:26:12] run 20261215-232612-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[23:26:12] DBC01-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[23:26:50] DBC01-KDS-v3.7.0-JA rep 1: device probe 23,432 syncs in 2 s, 86 us a write, 79 us a flush
+[23:26:51] DBC01-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 600 s
+[23:39:06] DBC01-KDS-v3.7.0-JA rep 1: NOPM 97,226, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[23:39:06] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-232612-smoke/DBC01-KDS-v3.7.0-JA/case.json
+[23:39:26] run 20261215-233926-smoke: 1 cases × 1 reps, 120 s + 300 s, harness uncommitted
+[23:39:27] DBC02-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[23:40:05] DBC02-KDS-v3.7.0-JA rep 1: device probe 26,779 syncs in 2 s, 207 us a write, 69 us a flush
+[23:40:06] DBC02-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 300 s
+[23:47:20] DBC02-KDS-v3.7.0-JA rep 1: NOPM 140,179, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 12}, failed 0
+[23:47:20] DBC02-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-233926-smoke/DBC02-KDS-v3.7.0-JA/case.json
+[23:47:20] DBC02-KDS-v3.7.0-JI: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1797383496312/kds_server-G'} (differ from config: binary)
+[23:47:20] run 20261215-234720-smoke: 1 cases × 1 reps, 120 s + 300 s, harness uncommitted
+[23:47:20] DBC02-KDS-v3.7.0-JI rep 1: idle 30 s before the measurement
+[23:47:58] DBC02-KDS-v3.7.0-JI rep 1: device probe 27,074 syncs in 2 s, 278 us a write, 68 us a flush
+[23:47:59] DBC02-KDS-v3.7.0-JI rep 1: run 120 s ramp-up + 300 s
+[23:55:13] DBC02-KDS-v3.7.0-JI rep 1: NOPM 134,294, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 10}, failed 0
+[23:55:14] DBC02-KDS-v3.7.0-JI: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-234720-smoke/DBC02-KDS-v3.7.0-JI/case.json
+[23:55:14] DBC02-KDS-v3.7.0-JI: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1797383496312/kds_server-G'} (differ from config: binary)
+[23:55:14] run 20261215-235514-smoke: 1 cases × 1 reps, 120 s + 300 s, harness uncommitted
+[23:55:14] DBC02-KDS-v3.7.0-JI rep 1: idle 30 s before the measurement
+[23:55:52] DBC02-KDS-v3.7.0-JI rep 1: device probe 25,369 syncs in 2 s, 217 us a write, 73 us a flush
+[23:55:53] DBC02-KDS-v3.7.0-JI rep 1: run 120 s ramp-up + 300 s
+[00:03:08] DBC02-KDS-v3.7.0-JI rep 1: NOPM 139,672, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 16}, failed 0
+[00:03:10] DBC02-KDS-v3.7.0-JI: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261215-235514-smoke/DBC02-KDS-v3.7.0-JI/case.json
+[00:03:10] run 20261216-000310-smoke: 1 cases × 1 reps, 120 s + 300 s, harness uncommitted
+[00:03:10] DBC02-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[00:03:49] DBC02-KDS-v3.7.0-JA rep 1: device probe 23,526 syncs in 2 s, 87 us a write, 80 us a flush
+[00:03:50] DBC02-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 300 s
+[00:07:16] DBC02-KDS-v3.7.0-JA rep 1: stopped at 206 s, the guard's discard is certain (foreign writes 270 MiB (limit 256))
+[00:07:18] DBC02-KDS-v3.7.0-JA rep 1: discarded (stopped at 206 s, foreign writes 270 MiB (limit 256); kds_server (2 core·s), python (2 core·s), sqlservr (1 core·s), kds_server (261 MiB), devsamp (8 MiB))
+[00:07:18] DBC02-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[00:07:48] DBC02-KDS-v3.7.0-JA rep 1: 1 discarded so far; waiting for 2 min of calm
+[00:08:51] host did not go quiet in 60 s; measuring anyway, recorded
+[00:08:53] DBC02-KDS-v3.7.0-JA rep 1: device probe 27,199 syncs in 2 s, 66 us a write, 68 us a flush
+[00:08:54] DBC02-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 300 s
+[00:16:07] DBC02-KDS-v3.7.0-JA rep 1: NOPM 125,074, aborts {'deadlock': 1, 'lock_timeout': 0, 'other': 0, 'serialization': 7}, failed 0
+[00:16:08] DBC02-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797383496312/dpa-runs/20261216-000310-smoke/DBC02-KDS-v3.7.0-JA/case.json
