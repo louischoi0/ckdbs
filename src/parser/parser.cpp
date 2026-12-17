@@ -1239,11 +1239,11 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         if (!val.ok()) return val.status();
         // `<literal> IS [NOT] NULL` (PLAN-AB-001): decided here, whatever the
         // row. `ParseOptionalWhere` folds it away.
-        if (admit_null_tests_ && depth == 0) {
+        if (admit_null_tests_) {
             auto null_test = ParseIsNull(cond.op);
             if (!null_test.ok()) return null_test.status();
             if (null_test.value()) {
-                if (!null_test_at_.has_value()) null_test_at_ = at;
+                null_tests_.push_back(at);
                 const bool is_null = val.value().type == ValueType::kNull;
                 const bool truth = is_null == (cond.op == CompareOp::kIsNull);
                 cond.kind = PredicateKind::kFalse;
@@ -1766,7 +1766,7 @@ std::optional<bool> FoldConstants(BoolExpr& node, std::vector<Condition>& droppe
 }  // namespace
 
 StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
-                                                            std::vector<Condition>* dropped) {
+                                                            std::vector<Condition>& dropped) {
     std::vector<Condition> conds;
 
     const Token& peek = lexer_.Peek();
@@ -1775,24 +1775,23 @@ StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
     }
     lexer_.Next();  // consume WHERE
 
+    const std::size_t tests_before = null_tests_.size();
     auto tree = ParseBoolChain(depth, /*is_or=*/true);
     if (!tree.ok()) return tree.status();
-    if (depth != 0 || !null_test_at_.has_value()) {
+    if (null_tests_.size() == tests_before) {
         if (Status s = Conjuncts(std::move(tree.value()), conds); !s.ok()) return s;
         return conds;
     }
-    if (dropped == nullptr) {
-        return Status::NotImplemented("a null test of a constant is not supported here (byte " +
-                                      std::to_string(*null_test_at_) + ")");
-    }
+    // A test read since is this block's or a nested one's, already folded
+    // there: the fold finds no constant then and leaves the tree as it is.
     if (Status s = CheckGroupSizes(tree.value()); !s.ok()) return s;
-    const std::optional<bool> truth = FoldConstants(tree.value(), *dropped);
+    const std::optional<bool> truth = FoldConstants(tree.value(), dropped);
     if (!truth.has_value()) {
         Flatten(std::move(tree.value()), conds);
     } else if (!*truth) {
         Condition never;
         never.kind = PredicateKind::kFalse;
-        never.col.byte_offset = *null_test_at_;  // where a refusal of it points
+        never.col.byte_offset = null_tests_[tests_before];  // where a refusal of it points
         conds.push_back(std::move(never));
     }
     return conds;  // empty where the constants make it TRUE: every row
@@ -3710,7 +3709,7 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
             "); name the columns you want, qualified (`a.x, b.y`)");
     }
 
-    auto where = ParseOptionalWhere(depth, &stmt.where_dropped);
+    auto where = ParseOptionalWhere(depth, stmt.where_dropped);
     if (!where.ok()) return where.status();
     stmt.where = std::move(where.value());
 
@@ -3808,13 +3807,6 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
             "a PLAN clause on SELECT ... FOR UPDATE is not implemented" +
             At(stmt.plan.has_value() ? stmt.plan->byte_offset : lexer_.Peek().byte_offset));
     }
-    // PLAN-AB-001-S2: a locking read compiles its WHERE as a write does, and
-    // that lowering takes neither a `kFalse` nor a dropped condition yet.
-    if (stmt.lock.has_value() && null_test_at_.has_value()) {
-        return Status::NotImplemented(
-            "a null test of a constant in a SELECT ... FOR UPDATE is not supported yet" +
-            At(*null_test_at_));
-    }
 
     // AG8 / J2: a fold inside a sub-chain puts an aggregation boundary
     // where the execution model has none. Refused with the position of
@@ -3847,7 +3839,8 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     return stmt;
 }
 
-std::vector<Condition> ExistsOver(RelationRef rel, std::vector<Condition> where, bool at_most_one);
+void MoveUnderExists(RelationRef rel, std::vector<Condition>& where,
+                     std::vector<Condition>& dropped, bool at_most_one);
 
 StatusOr<DeleteStmt> Parser::ParseDelete() {
     DeleteStmt stmt;
@@ -3873,11 +3866,12 @@ StatusOr<DeleteStmt> Parser::ParseDelete() {
     // outermost query block, and a predicate-position subquery in it nests
     // exactly as a SELECT's does.
     if (IsWord(lexer_.Peek(), "WHERE")) dml_where_byte_ = lexer_.Peek().byte_offset;
-    auto where = ParseOptionalWhere(/*depth=*/0);
+    auto where = ParseOptionalWhere(/*depth=*/0, stmt.where_dropped);
     if (!where.ok()) return where.status();
     stmt.where = std::move(where.value());
     if (using_rel.has_value()) {
-        stmt.where = ExistsOver(std::move(*using_rel), std::move(stmt.where), /*at_most_one=*/false);
+        MoveUnderExists(std::move(*using_rel), stmt.where, stmt.where_dropped,
+                        /*at_most_one=*/false);
     }
     if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;
@@ -3910,18 +3904,23 @@ StatusOr<RelationRef> Parser::ParseOtherRelation(const std::string& target) {
 // reads `rel` under `where`, in one name space with the statement, so a row
 // is written when some `rel` row meets the conditions - and for `UPDATE`
 // (`at_most_one`) when exactly one does.
-std::vector<Condition> ExistsOver(RelationRef rel, std::vector<Condition> where, bool at_most_one) {
+//
+// What a constant null test `dropped` goes with the WHERE, since it names
+// `rel` too. A FALSE WHERE stays the statement's own and the EXISTS is what
+// it dropped: no row of either relation is read for it (PLAN-AB-001-R5).
+void MoveUnderExists(RelationRef rel, std::vector<Condition>& where,
+                     std::vector<Condition>& dropped, bool at_most_one) {
+    const bool never = IsFalse(where);
     auto sub = std::make_shared<SelectStmt>();
     sub->from = std::move(rel);
-    sub->where = std::move(where);
+    sub->where = never ? std::vector<Condition>() : std::exchange(where, {});
+    sub->where_dropped = std::exchange(dropped, {});
     sub->shares_parent_names = true;
     Condition exists;
     exists.kind = PredicateKind::kExists;
     exists.at_most_one = at_most_one;
     exists.subquery = std::move(sub);
-    std::vector<Condition> out;
-    out.push_back(std::move(exists));
-    return out;
+    (never ? dropped : where).push_back(std::move(exists));
 }
 
 StatusOr<PurgeStmt> Parser::ParsePurge(std::uint32_t head_byte) {
@@ -4109,11 +4108,12 @@ StatusOr<UpdateStmt> Parser::ParseUpdate() {
     // uncorrelated scalar subquery. A predicate-position subquery here nests exactly as a
     // SELECT's does.
     if (IsWord(lexer_.Peek(), "WHERE")) dml_where_byte_ = lexer_.Peek().byte_offset;
-    auto where = ParseOptionalWhere(/*depth=*/0);
+    auto where = ParseOptionalWhere(/*depth=*/0, stmt.where_dropped);
     if (!where.ok()) return where.status();
     stmt.where = std::move(where.value());
     if (from_rel.has_value()) {
-        stmt.where = ExistsOver(std::move(*from_rel), std::move(stmt.where), /*at_most_one=*/true);
+        MoveUnderExists(std::move(*from_rel), stmt.where, stmt.where_dropped,
+                        /*at_most_one=*/true);
     }
     if (Status s = ParseOptionalPlanClause(stmt.plan); !s.ok()) return s;
     if (Status s = ParseReturning(stmt.returning); !s.ok()) return s;

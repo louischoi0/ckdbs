@@ -1195,7 +1195,8 @@ TEST_F(StepCompileTest, ADmlSubChainDeclinesAndIsOtherwiseByteIdentical) {
         ASSERT_TRUE(oid.ok());
         auto access = boot_->catalog.InitTableAccess(oid.value());
         ASSERT_TRUE(access.ok());
-        auto where_step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where);
+        auto where_step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where,
+                             update.where_dropped);
         ASSERT_TRUE(where_step.ok()) << where_step.status().message();
         ASSERT_EQ(where_step.value().sub_chains.size(), 1u);
         ASSERT_EQ(where_step.value().sub_chains[0].steps.size(), 1u);
@@ -1281,7 +1282,8 @@ TEST_F(StepCompileTest, CompileWhereMasksTheColumnsItsPredicateReads) {
     auto access = boot_->catalog.InitTableAccess(oid.value());
     ASSERT_TRUE(access.ok());
 
-    auto step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where);
+    auto step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where,
+                             update.where_dropped);
     ASSERT_TRUE(step.ok()) << step.status().message();
     ASSERT_EQ(step.value().residual.size(), 1u);
     const std::uint64_t expected = std::uint64_t{1} << step.value().residual[0].lhs.col_pos;
@@ -1305,7 +1307,8 @@ TEST_F(StepCompileTest, CompileWhereGivesUpItsMaskToASubquery) {
     auto access = boot_->catalog.InitTableAccess(oid.value());
     ASSERT_TRUE(access.ok());
 
-    auto step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where);
+    auto step = CompileWhere(boot_->catalog, *access.value(), "acct", update.where,
+                             update.where_dropped);
     ASSERT_TRUE(step.ok()) << step.status().message();
     ASSERT_FALSE(step.value().sub_chains.empty());
     EXPECT_EQ(step.value().filter_columns, Step::kAllColumns)
@@ -1329,7 +1332,8 @@ TEST_F(StepCompileTest, CompileWhereGivesUpItsMaskOnAWideRelation) {
     auto access = boot_->catalog.InitTableAccess(oid.value());
     ASSERT_TRUE(access.ok());
 
-    auto step = CompileWhere(boot_->catalog, *access.value(), "wide_upd", update.where);
+    auto step = CompileWhere(boot_->catalog, *access.value(), "wide_upd", update.where,
+                             update.where_dropped);
     ASSERT_TRUE(step.ok()) << step.status().message();
     EXPECT_EQ(step.value().filter_columns, Step::kAllColumns);
 }

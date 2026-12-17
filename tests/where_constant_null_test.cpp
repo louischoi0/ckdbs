@@ -1,7 +1,6 @@
 #include <gtest/gtest.h>
 
 #include <optional>
-#include <random>
 #include <string>
 #include <variant>
 #include <vector>
@@ -11,8 +10,10 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "where_constant_null_trees.hpp"
 
-// PLAN-AB-001-S1: `<literal> IS [NOT] NULL` folded out of a SELECT's WHERE
+// PLAN-AB-001: `<literal> IS [NOT] NULL` folded out of a SELECT's WHERE - the
+// writes' are `where_constant_null_write_test.cpp`'s -
 // (instructions/v3.7.0/workorder-plan-ab-001-constant-null-tests-folded.md;
 // docs/spec/parser-v2.md I10, §5).
 //
@@ -92,7 +93,7 @@ parser::SelectStmt Folded(const std::string& where) {
     auto parsed = parser.Parse();
     EXPECT_TRUE(parsed.ok()) << where << ": " << parsed.status().message();
     if (!parsed.ok()) return {};
-    EXPECT_TRUE(parser.folded_null_test());
+    EXPECT_FALSE(parser.null_tests().empty());
     return std::get<parser::SelectStmt>(parsed.value());
 }
 
@@ -102,14 +103,42 @@ TEST(ConstantNullTestParse, OnlyACallerThatAsksGetsTheForm) {
                             "UPDATE t SET v = 1 WHERE 5 IS NOT NULL"}) {
         EXPECT_FALSE(parser::Parse(sql).ok()) << sql;
     }
-    // A write that asks is refused too, never handed on with an empty list.
-    parser::Parser del("DELETE FROM t WHERE NULL IS NULL");
-    del.AdmitConstantNullTests();
-    EXPECT_EQ(del.Parse().status().code(), StatusCode::kNotImplemented);
-    // Nor a nested block: its readers come with S2.
-    parser::Parser nested("SELECT id FROM t WHERE EXISTS (SELECT id FROM u WHERE 5 IS NULL)");
-    nested.AdmitConstantNullTests();
-    EXPECT_FALSE(nested.Parse().ok());
+}
+
+TEST(ConstantNullTestParse, AWriteFoldsAndMovesWhatItDroppedUnderItsExists) {
+    const auto remove = [](const std::string& sql) {
+        parser::Parser parser(sql);
+        parser.AdmitConstantNullTests();
+        auto parsed = parser.Parse();
+        EXPECT_TRUE(parsed.ok()) << sql << ": " << parsed.status().message();
+        return parsed.ok() ? std::get<parser::DeleteStmt>(parsed.value()) : parser::DeleteStmt{};
+    };
+    const parser::DeleteStmt never = remove("DELETE FROM t WHERE 7 IS NULL AND v = 1");
+    EXPECT_TRUE(parser::IsFalse(never.where));
+    EXPECT_EQ(never.where_dropped.size(), 1u);
+
+    const parser::DeleteStmt joined =
+        remove("DELETE FROM t USING u WHERE (NULL IS NULL OR u.w = 1) AND u.id = t.id");
+    ASSERT_EQ(joined.where.size(), 1u);
+    EXPECT_TRUE(joined.where_dropped.empty());
+    EXPECT_EQ(joined.where[0].subquery->where.size(), 1u);
+    EXPECT_EQ(joined.where[0].subquery->where_dropped.size(), 1u);
+
+    // A FALSE one is the statement's own, and the EXISTS is what it dropped.
+    const parser::DeleteStmt none = remove("DELETE FROM t USING u WHERE 7 IS NULL AND u.w = 1");
+    ASSERT_EQ(none.where.size(), 1u);
+    EXPECT_TRUE(parser::IsFalse(none.where));
+    ASSERT_EQ(none.where_dropped.size(), 1u);
+    EXPECT_EQ(none.where_dropped[0].subquery->where_dropped.size(), 1u);
+}
+
+TEST(ConstantNullTestParse, ANestedBlockFoldsItsOwnWhere) {
+    const parser::SelectStmt stmt =
+        Folded("EXISTS (SELECT id FROM u WHERE 5 IS NULL AND w = 1) AND v = 2");
+    ASSERT_EQ(stmt.where.size(), 2u);
+    EXPECT_TRUE(stmt.where_dropped.empty());
+    EXPECT_TRUE(parser::IsFalse(stmt.where[0].subquery->where));
+    EXPECT_EQ(stmt.where[0].subquery->where_dropped.size(), 1u);
 }
 
 TEST(ConstantNullTestParse, FalseIsAConjunctAndTrueIsNone) {
@@ -157,49 +186,13 @@ TEST_F(WhereConstantNullTest, AnOptionalFilterUnderEachTruth) {
     EXPECT_EQ(Ids("NULL IS NULL"), Run("SELECT id FROM t"));
 }
 
-// H1 for a SELECT: random trees, each constant against a test of `id`, which
-// is never NULL and which nothing folds.
+// H1 for a SELECT and its sub-blocks.
 TEST_F(WhereConstantNullTest, ARandomTreeAnswersAsItsUnfoldedTwin) {
-    std::mt19937 rng(20261217);
-    const auto pick = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
-    const char* const kOpen[] = {"v = 20",        "n = 1",          "n IS NULL",
-                                 "sym = 'a'",     "id IN (1, 5)",   "v BETWEEN 20 AND 40",
-                                 "sym LIKE 'b%'", "n NOT IN (1, 3)", "NOT n = 3",
-                                 "EXISTS (SELECT id FROM u WHERE u.id = t.id)"};
-    struct Pair {
-        std::string folded;
-        std::string twin;
-    };
-    const auto tree = [&](auto&& self, int depth) -> Pair {
-        const int shape = depth == 0 ? pick(2) : pick(6);
-        if (shape == 0) {
-            const bool truth = pick(2) == 0;
-            const char* const t[] = {"NULL IS NULL", "7 IS NOT NULL"};
-            const char* const f[] = {"NULL IS NOT NULL", "'s' IS NULL"};
-            return {truth ? t[pick(2)] : f[pick(2)], truth ? "id IS NOT NULL" : "id IS NULL"};
-        }
-        if (shape == 1) {
-            const std::string leaf = kOpen[pick(10)];
-            return {leaf, leaf};
-        }
-        if (shape == 2) {
-            Pair x = self(self, depth - 1);
-            return {"NOT (" + x.folded + ")", "NOT (" + x.twin + ")"};
-        }
-        const std::string word = shape == 3 ? " AND " : shape == 4 ? " OR " : pick(2) ? " AND " : " OR ";
-        Pair out = self(self, depth - 1);
-        out = {"(" + out.folded + ")", "(" + out.twin + ")"};
-        for (int i = 1 + pick(2); i > 0; --i) {
-            Pair x = self(self, depth - 1);
-            out.folded += word + "(" + x.folded + ")";
-            out.twin += word + "(" + x.twin + ")";
-        }
-        return out;
-    };
+    TwinWhereTrees trees(20261217);
     int rows = 0;
     int none = 0;
     for (int i = 0; i < 1500; ++i) {
-        const Pair p = tree(tree, 3);
+        const TwinWhere p = trees.Tree();
         const std::string answer = Ids(p.folded + " ORDER BY id");
         ASSERT_EQ(answer, Ids(p.twin + " ORDER BY id")) << p.folded;
         ASSERT_NE(answer.rfind("ERR", 0), 0u) << p.folded << " -> " << answer;
@@ -219,6 +212,9 @@ TEST_F(WhereConstantNullTest, TheChainIsTheStatementWrittenWithoutIt) {
               "SELECT t.id FROM t JOIN u ON t.id = u.id WHERE t.v = 20");
     SameChain("SELECT id FROM t WHERE v = 20 AND NULL IS NULL ORDER BY id LIMIT 1",
               "SELECT id FROM t WHERE v = 20 ORDER BY id LIMIT 1");
+    SameChain("SELECT id FROM t WHERE EXISTS "
+              "(SELECT id FROM u WHERE (NULL IS NULL OR w = 3) AND u.id = t.id)",
+              "SELECT id FROM t WHERE EXISTS (SELECT id FROM u WHERE u.id = t.id)");
     // A dropped subquery takes no step id and orders no join.
     SameChain("SELECT t.id FROM t JOIN u ON t.id = u.id "
               "WHERE (NULL IS NULL OR t.id IN (SELECT id FROM u)) AND t.v > 10",
@@ -279,20 +275,32 @@ TEST_F(WhereConstantNullTest, ADroppedBranchIsNotEvaluated) {
     EXPECT_EQ(Ids("id = (SELECT id FROM u) OR NULL IS NULL"), Run("SELECT id FROM t"));
 }
 
-// ---- The statements that take it elsewhere, or not yet --------------------
-
-TEST_F(WhereConstantNullTest, AWriteAndALockingReadAreRefusedAndWriteNothing) {
-    EXPECT_EQ(Run("DELETE FROM t WHERE 7 IS NULL").rfind("ERR", 0), 0u);
-    EXPECT_EQ(Run("DELETE FROM t WHERE NULL IS NULL").rfind("ERR", 0), 0u);
-    EXPECT_EQ(Run("UPDATE t SET v = 0 WHERE 7 IS NULL").rfind("ERR", 0), 0u);
-    RefusedAt("SELECT id FROM t WHERE 7 IS NULL FOR UPDATE", "7");
-    EXPECT_EQ(Run("SELECT COUNT(*) FROM t WHERE v > 0"), "count(*)\\n6");
+// A sub-block that is FALSE answers as one that met no row, under each form,
+// and its relation is not opened.
+TEST_F(WhereConstantNullTest, AFalseSubBlockReadsNothing) {
+    EXPECT_EQ(Ids("EXISTS (SELECT id FROM u WHERE 5 IS NULL)"), "id");
+    EXPECT_EQ(Ids("NOT EXISTS (SELECT id FROM u WHERE 5 IS NULL)"), Run("SELECT id FROM t"));
+    EXPECT_EQ(Ids("n IN (SELECT id FROM u WHERE 5 IS NULL)"), "id");
+    EXPECT_EQ(Ids("n NOT IN (SELECT id FROM u WHERE 5 IS NULL)"), Run("SELECT id FROM t"));
+    EXPECT_EQ(Ids("id = (SELECT id FROM u WHERE 5 IS NULL)"), "id");
+    const std::string plan =
+        Analyzed("SELECT id FROM t WHERE NOT EXISTS (SELECT id FROM u WHERE 5 IS NULL)");
+    EXPECT_NE(plan.find("NOT EXISTS [uncorrelated] reads_nothing=1"), std::string::npos) << plan;
+    // `t`'s six rows alone were examined.
+    EXPECT_NE(plan.find("rows=6"), std::string::npos) << plan;
+    EXPECT_NE(plan.find("step 1 Scan u opens=0 examined=0"), std::string::npos) << plan;
+    // A name in a dropped condition of it is still resolved, outward too.
+    RefusedAt("SELECT id FROM t WHERE EXISTS (SELECT id FROM u WHERE 5 IS NULL AND nosuch = 1)",
+              "nosuch");
+    RefusedAt("SELECT id FROM t WHERE EXISTS (SELECT id FROM u WHERE 5 IS NULL AND t.nope = 1)",
+              "t.nope");
 }
+
+// ---- The statements that take it elsewhere --------------------------------
 
 TEST_F(WhereConstantNullTest, WhatTheNativeCompileDeclinesTheLayerStillAnswers) {
     EXPECT_EQ(Run("SELECT sym FROM t WHERE NULL IS NULL GROUP BY sym HAVING COUNT(*) > 2"),
               "sym\\na");
-    EXPECT_EQ(Ids("EXISTS (SELECT id FROM u WHERE 5 IS NULL)"), "id");
 }
 
 // A view of the catalog reads its own conjuncts, by kind: refused whole
@@ -321,9 +329,59 @@ TEST_F(WhereConstantNullTest, ThroughAView) {
     EXPECT_EQ(Run("SELECT id FROM big WHERE 7 IS NULL"), "id");
     // A name only the base relation has is not the view's, dropped or not.
     EXPECT_EQ(Run("SELECT id FROM big WHERE NULL IS NULL OR sym = 'a'").rfind("ERR", 0), 0u);
-    // A body is read by a parse that does not fold: the layer's, as before.
-    Ok("CREATE VIEW none AS SELECT id FROM t WHERE 7 IS NULL");
+}
+
+TEST_F(WhereConstantNullTest, AViewsBodyFoldsAndIsAbsorbed) {
+    const auto absorbable = [&](const std::string& name) {
+        return Run("SELECT absorbable FROM sys.views WHERE name = '" + name + "'");
+    };
+    Ok("CREATE VIEW none AS SELECT id, v FROM t WHERE 7 IS NULL AND n = 1");
+    Ok("CREATE VIEW some AS SELECT id, v FROM t WHERE (NULL IS NULL OR sym = 'a') AND v > 20");
+    Ok("CREATE VIEW over AS SELECT id FROM some WHERE (40 IS NULL OR v = 40)");
+    for (const char* name : {"none", "some", "over"}) {
+        EXPECT_EQ(absorbable(name), "absorbable\\n1") << name;
+    }
     EXPECT_EQ(Run("SELECT id FROM none"), "id");
+    EXPECT_EQ(Run("SELECT id FROM none WHERE v = 10"), "id");
+    EXPECT_EQ(Run("SELECT COUNT(*) FROM none"), "count(*)\\n0");
+    EXPECT_EQ(Run("SELECT t.id FROM t JOIN none ON none.id = t.id"), "t.id");
+    EXPECT_NE(Analyzed("SELECT id FROM none WHERE v = 10").find("reads_nothing=1"),
+              std::string::npos);
+    EXPECT_EQ(Run("SELECT id FROM some WHERE id < 5"), "id\\n3\\n4");
+    EXPECT_EQ(Run("SELECT id FROM over"), "id\\n4");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE id IN (SELECT id FROM none)"), "id");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE id NOT IN (SELECT id FROM none)"),
+              Run("SELECT id FROM t"));
+    // What the body dropped is still what the view reads.
+    EXPECT_EQ(Run("ALTER TABLE t DROP COLUMN n").rfind("ERR", 0), 0u);
+    EXPECT_EQ(Run("CREATE VIEW bad AS SELECT id FROM t WHERE NULL IS NULL OR nosuch = 1")
+                  .rfind("ERR", 0),
+              0u);
+}
+
+// ---- Plans and trails -----------------------------------------------------
+
+TEST_F(WhereConstantNullTest, APlanAndATrailAreForAWhereThatReads) {
+    const std::string folded = "SELECT id FROM t WHERE NULL IS NULL AND v = 20";
+    const std::string never = "SELECT id FROM t WHERE 7 IS NULL AND v = 20";
+    Ok("CREATE PLAN p FOR " + folded + " VARIANT only ELSE ORDER (t) ACCESS t SCAN");
+    EXPECT_EQ(Run(folded), "id\\n2");
+    EXPECT_NE(Analyzed(folded).find("plan=p/only"), std::string::npos) << Analyzed(folded);
+    // The shape of a value is another, and no plan is made for it.
+    EXPECT_EQ(Analyzed(never).find("plan=p/only"), std::string::npos);
+    const std::string tail = " VARIANT only ELSE ORDER (t) ACCESS t SCAN";
+    RefusedAt("CREATE PLAN q FOR " + never + tail, "SELECT");
+    RefusedAt("CREATE PLAN q FOR DELETE FROM t WHERE 7 IS NULL" + tail, "DELETE");
+    Ok("CREATE PLAN w FOR DELETE FROM t WHERE NULL IS NULL AND v = 999" + tail);
+    EXPECT_EQ(Run("DELETE FROM t WHERE NULL IS NULL AND v = 999"), "DELETED 0");
+    RefusedAt("ADVISE PLAN FOR SELECT t.id FROM t JOIN u ON t.id = u.id WHERE 7 IS NULL",
+              "SELECT");
+    const std::string keyed = "SELECT v FROM t WHERE (NULL IS NULL OR n = 1) AND id = 2";
+    Ok("WAYSTONE ON " + keyed);
+    EXPECT_EQ(Run(keyed), "v\\n20");
+    EXPECT_EQ(Run(keyed), "v\\n20");
+    Ok("WAYSTONE OFF " + keyed);
+    RefusedAt("WAYSTONE ON SELECT v FROM t WHERE 7 IS NULL AND id = 2", "SELECT");
 }
 
 }  // namespace

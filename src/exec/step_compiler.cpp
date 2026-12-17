@@ -430,6 +430,7 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
                        std::vector<StepPredicate>& out) {
     // A FALSE WHERE where it is not handled: refused by name, and
     // `NotImplemented`, so a statement the query layer answers still is.
+    // `CompileBound` and `CompileWhere` take theirs out before they lower.
     if (cond.kind == parser::PredicateKind::kFalse) {
         return Status::NotImplemented("a WHERE a constant null test makes false is not "
                                       "supported here" +
@@ -594,6 +595,26 @@ Status LowerConjuncts(const Scope& scope, const std::vector<parser::Condition>& 
         }
     }
     return Status::OK();
+}
+
+// Conditions nothing evaluates, lowered for their refusals and **discarded**
+// `[quiet-wrong]` (PLAN-AB-001-R2): a residual holding one could match a
+// predicate Cabin the statement does not imply.
+Status CheckUnevaluated(const Scope& scope, const std::vector<parser::Condition>& conds,
+                        SubqueryLowering lower) {
+    LoweredConjuncts discarded;
+    return LowerConjuncts(scope, conds, lower, discarded);
+}
+
+// What a FALSE WHERE holds beside its `kFalse`: the conjuncts a view's splice
+// put there.
+std::vector<parser::Condition> BesideFalse(const std::vector<parser::Condition>& where) {
+    std::vector<parser::Condition> out;
+    std::copy_if(where.begin(), where.end(), std::back_inserter(out),
+                 [](const parser::Condition& cond) {
+                     return cond.kind != parser::PredicateKind::kFalse;
+                 });
+    return out;
 }
 
 void RebaseSubChains(BoolPredicate& pred, std::uint32_t base) {
@@ -1069,6 +1090,7 @@ std::optional<std::uint32_t> ListConjunctOn(const Step& step, std::uint16_t slot
         const BoolPredicate& pred = step.bool_residual[c];
         if (pred.op == BoolPredicate::Op::kOr &&
             pred.children.size() <= (std::size_t{1} << kKeySetLeafBits) &&
+            !pred.children.empty() &&  // FALSE is no list (`NamesNoRow`)
             std::all_of(pred.children.begin(), pred.children.end(), names_the_column)) {
             return static_cast<std::uint32_t>(c);
         }
@@ -2661,6 +2683,7 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
     // chain's list is run by the executor itself, so a block lowered to a
     // SubChain keeps the sub-chains it hoisted, or they never run.
     sub.hoisted = std::move(inner.value().hoisted);
+    sub.reads_nothing = inner.value().reads_nothing;
 
     if (tests_a_column) {
         // IN and the scalar form read a value out of the sub-chain, so it
@@ -2881,6 +2904,7 @@ Scope OneRelationScope(const catalog::TableAccess& access, std::string_view bind
 StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAccess& access,
                             std::string_view binding,
                             const std::vector<parser::Condition>& where,
+                            const std::vector<parser::Condition>& dropped,
                             const txn::ReadView* view, PositionSink* declare,
                             const StatementContext* context,
                             const parser::SelectStmt* absorbed) {
@@ -2905,6 +2929,17 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
         return LowerSubquery(catalog, scope, cond, next_step_id, /*depth=*/1, view,
                              /*inner_build=*/false, declare);
     };
+    if (Status s = CheckUnevaluated(scope, dropped, lower_subquery); !s.ok()) return s;
+    if (parser::IsFalse(where)) {
+        if (Status s = CheckUnevaluated(scope, BesideFalse(where), lower_subquery); !s.ok()) {
+            return s;
+        }
+        BoolPredicate never;
+        never.op = BoolPredicate::Op::kOr;
+        out.bool_residual.push_back(std::move(never));
+        out.filter_columns = FilterColumnsOf(out, /*index=*/0);
+        return out;
+    }
     for (const parser::Condition& cond : where) {
         if (cond.has_subquery()) {
             // Every sub-chain is attached to the step here; `correlated`
@@ -2948,6 +2983,13 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
     return out;
 }
 
+bool NamesNoRow(const Step& where) {
+    return std::any_of(where.bool_residual.begin(), where.bool_residual.end(),
+                       [](const BoolPredicate& pred) {
+                           return pred.op == BoolPredicate::Op::kOr && pred.children.empty();
+                       });
+}
+
 std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, const Step& where) {
     if (!where.sub_chains.empty()) return std::nullopt;
     for (const StepPredicate& pred : where.residual) {
@@ -2966,6 +3008,8 @@ std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, cons
 Status KeyUpdateNamesOneRow(const catalog::TableAccess& access, const Step& where,
                             std::uint32_t byte) {
     if (WriteKeyOf(access, where).has_value()) return Status::OK();
+    // No row is none to meet twice: `:a IS NULL AND <key> = :k` under a value.
+    if (NamesNoRow(where)) return Status::OK();
     const std::string key =
         access.schema.embedded_key.empty()
             ? "tuple key column '" +
@@ -3193,18 +3237,14 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
 
     // ---- 1'. The conditions a fold dropped (PLAN-AB-001-R2) ---------------
     //
-    // Lowered for their refusals, once a block, and **discarded**
-    // `[quiet-wrong]`: a residual holding one could match a predicate Cabin
-    // the statement does not imply. Their step ids are no chain's.
+    // Once a block. Their step ids are no chain's.
     if (!stmt.where_dropped.empty()) {
         std::uint32_t ids = next_step_id;
         const auto lower_subquery = [&](const parser::Condition& cond) {
             return LowerSubquery(catalog, scope, cond, ids, depth + 1, view, inner_build,
                                  declare);
         };
-        LoweredConjuncts discarded;
-        if (Status s = LowerConjuncts(scope, stmt.where_dropped, lower_subquery, discarded);
-            !s.ok()) {
+        if (Status s = CheckUnevaluated(scope, stmt.where_dropped, lower_subquery); !s.ok()) {
             return s;
         }
     }
@@ -3837,13 +3877,6 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                                  PositionSink* declare) {
     StepChain chain;
     chain.reads_nothing = parser::IsFalse(stmt.where);
-    // A sub-chain carries its block's steps and not this flag, so a nested
-    // FALSE block would read every row `[quiet-wrong]`: refused until S2.
-    if (chain.reads_nothing && depth > 0) {
-        return Status::NotImplemented("a subquery whose WHERE a constant null test makes false "
-                                      "is not supported here" +
-                                      Position(stmt.from.byte_offset));
-    }
     chain.steps.resize(scope.relations.size());
     for (std::size_t i = 0; i < scope.relations.size(); ++i) {
         chain.steps[i].step_id = next_step_id++;
@@ -3896,15 +3929,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     };
     // A `kFalse` is carried by `reads_nothing` and taken out here alone: the
     // shared lowering refuses one, so no other caller can read it as nothing.
-    std::vector<parser::Condition> beside_false;
-    if (chain.reads_nothing) {
-        std::copy_if(stmt.where.begin(), stmt.where.end(), std::back_inserter(beside_false),
-                     [](const parser::Condition& cond) {
-                         return cond.kind != parser::PredicateKind::kFalse;
-                     });
-    }
-    if (Status s = LowerConjuncts(scope, chain.reads_nothing ? beside_false : stmt.where,
-                                  lower_subquery, lowered);
+    if (Status s = chain.reads_nothing
+                       ? LowerConjuncts(scope, BesideFalse(stmt.where), lower_subquery, lowered)
+                       : LowerConjuncts(scope, stmt.where, lower_subquery, lowered);
         !s.ok()) {
         return s;
     }

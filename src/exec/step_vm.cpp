@@ -537,8 +537,8 @@ public:
         // The empty case is tested here and not left to the helper: this
         // runs once per outer row of a correlated subquery, and building a
         // `StatusOr` to say "nothing hoisted" measured +35 ns a row.
-        bool opens = true;
-        if (!sub.hoisted.empty()) {
+        bool opens = !sub.reads_nothing;
+        if (opens && !sub.hoisted.empty()) {
             auto all = HoistedAllTrue(sub.hoisted);
             if (!all.ok()) return all.status();
             opens = all.value();
