@@ -1,0 +1,16 @@
+# Raft marks - 2026-12-17
+
+The operator's words of 2026-12-16 and 2026-12-17 (KST), recorded in
+English. Sections are appended as words arrive; an order's own stage log may
+carry earlier marks of the same day.
+
+## 1. PLAN-AB-001 written
+
+| | |
+|---|---|
+| **Words** | In a Claude Code session, given in Korean and rendered here. First: *"I want to add constant pruning in the where condition. For example, `where :a is null and C1, C2 ...`: calling `a is null` C0, if `:a` is a constant it is always True, so it becomes `where True and C1, C2 ...` and is pruned."* Then: *"The purpose is that C0 causes no full scan and no needless filter."* CLA answered with a reading of the source and a probe, and asked whether to build or to write the order first: *"Write it as a milestone order first."* |
+| **Mark** | `[operator]` **A milestone for pruning a constant condition from a `WHERE` is written, and its purpose is that the condition causes no full scan and no needless filter.** The order is `PLAN-AB-001` (`workorder-plan-ab-001-constant-null-tests-folded.md`): the id, its hypotheses, rules, items and stages are CLA's, and every item is unmarked |
+| **CLA's reading** | `[design]` (i) `:a IS NULL` is TRUE only where `:a` is NULL; a bound value makes it FALSE, and both are folded; (ii) the `OR` form, `(:a IS NULL OR col = :a)`, is included, since it is where the full scan was measured; (iii) the order covers null tests of a constant only, and `<value> <op> <value>` is left to a follow-up. All three are the operator's to change |
+| **Does not settle** | whether the order is opened (Q0); the amendment of `parser-v2.md` §5's rule that no written conjunct is dropped (Q1); Q2 to Q8; a commit's push, a tag or a version |
+| **Not done** | nothing built; the suite not executed; no review |
+| **Recorded at** | this file; the order; `index.md`; `milestones.md` |
