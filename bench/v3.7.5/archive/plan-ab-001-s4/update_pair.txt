@@ -1,0 +1,8 @@
+UPDATE        with    p50 0.141 ms  p25 0.138  p99 0.535  first 7 0.190
+UPDATE        without p50 0.140 ms  p25 0.137  p99 0.403  first 7 0.257
+UPDATE, same  with    p50 0.140 ms  p25 0.139  p99 0.165  first 7 0.134
+UPDATE, same  without p50 0.139 ms  p25 0.139  p99 0.169  first 7 0.136
+DELETE        with    p50 0.138 ms  p25 0.138  p99 0.163  first 7 0.139
+DELETE        without p50 0.137 ms  p25 0.136  p99 0.162  first 7 0.137
+DELETE, same  with    p50 0.137 ms  p25 0.135  p99 0.399  first 7 0.139
+DELETE, same  without p50 0.137 ms  p25 0.135  p99 0.249  first 7 0.161
