@@ -1,0 +1,221 @@
+# Work order WAL-AI-001 - the log kept is what recovery needs: the anchor's redo start bounded by the newest run's pages and each core's oldest live transaction, not by the oldest core's checkpoint
+
+Status: **WRITTEN 2026-12-18, not opened.** New letters in `WAL`
+(`docs/rules/rule-document-ids.md` rule 2.3). It reopens what
+`known-gaps.md` KG-136 records as not taken (BP-Q5 (b); the shape AT-S8
+left), on the figures of goal run G1797554006981 (run 10 of goal
+1796863935153). It needs no other order; WAL-AH-001 (`max_wal_size`) and
+WAL-AG-001 (a period not taken) stand beside it (§1.3).
+
+Written by CLA on `wal-ai-001-log-kept-for-recovery` from `30c1845b4`
+(`origin/dev`, `v3.7.5-26-g30c1845b4`), documents only, on the operator's
+word of 2026-12-18 (KST), given in Korean and rendered in
+`raft-marks-2026-12-18.md` §1. **Nothing was built for this order, no suite
+was run and no `critics-developer` review was made of it.** Inside this file
+`S0`, `R1`, `Q1` are `WAL-AI-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[source-read]` at `30c1845b4` with `path:line`; `[measured]` a figure
+of run 10's results file, which is **on the local branch
+`goal/1796863935153/r10` (`ea0ad8ec3`) and not on `dev`**:
+`bench/v3.7.5/results-goal-g1797554006981-flush-stalls-v3.7.5-26-g30c1845b4.md`;
+`[design]` CLA's proposal, unbuilt; `[assumed]` unverified; `[operator]` the
+operator's word.
+
+## 0. What WAL-AI-001 is
+
+At 8 cores the engine keeps about 3.3 GB more log than replaying its pages
+needs. The log's files in rotation are then 70 to 80 where about 30 would
+do, and the device's flushes stall in a third of C01's seconds. The log is
+kept because the anchor on page 0 is the lowest redo start over every
+core's latest checkpoint, so that every core's `CHECKPOINT_BEGIN`, which
+alone carries that core's live transactions and their undo heads, stays in
+the replay range.
+
+This order bounds the anchor by what recovery reads instead: the newest
+run's page redo start, and for each core the higher of its latest
+`CHECKPOINT_BEGIN` and the first record of its oldest live transaction. A
+transaction whose every record is in the replay range needs no checkpoint
+entry. No record, page or superblock format changes, and no timer is added.
+
+## 1. Survey
+
+### 1.1 What the code does `[source-read]`
+
+- **The fold.** `SuperBlockCheckpointAnchor::FoldedAnchor`
+  (`src/server/superblock_checkpoint_anchor.cpp:23`) returns the anchor
+  with the lowest `redo_start_lsn` over every core's latest run, held at
+  the mount's anchor until every core has published once. Never below what
+  was encoded before (BC-R1). `D`, the highest redo start whose sync
+  returned OK, is what recycling is handed.
+- **Why the fold is kept with one pool**
+  (`include/kds/server/superblock_checkpoint_anchor.hpp:86`): each core's
+  `TransactionManager` holds its live set, unlatched, and recovery needs
+  every live transaction's undo head in some `CHECKPOINT_BEGIN` inside the
+  replay range. The alternative, one gathered checkpoint over an instance
+  table, was declined at AT-S8.
+- **The cadence is the instance's** (`include/kds/wal/checkpointer.hpp:370`):
+  one run a period, the cores in turn, so a core's contribution to the fold
+  is up to `cores` periods old; "that is what a crash replays and what the
+  log keeps" (`:384`).
+- **A run's own redo start is of the instance's pages**: the dirty table is
+  one since AM-S2 step 3; the active table is not.
+- **What analysis takes from a `CHECKPOINT_BEGIN`**
+  (`src/wal/analysis.cpp:206`): the active transactions as losers with
+  their undo heads, the dirty pages, the pending leaves.
+- **What analysis takes from the records** (`src/wal/analysis.cpp:111`,
+  `:76`, `:163`, `:184`): every record that names a transaction makes it a
+  loser until a terminal record; an `UNDO_WRITE`, a packed one or an
+  `UPDATE_ROW` sets the transaction's undo head, the newest overwriting.
+  `ASSERT_PENDING`, which a checkpoint writes
+  (`src/wal/checkpointer.cpp:179`), is the one kind that does not make a
+  loser (CL-R1).
+- **The scan starts at the anchor's `redo_start_lsn`**, not its
+  `checkpoint_lsn` (`src/server/expeditor.cpp:1557`); the pool is seeded
+  with the anchor's `segment_no` (`:1160`); a restore reads
+  `redo_start_lsn` (`:1297`).
+- **The fold carries one core's four numbers together**
+  (`superblock_checkpoint_anchor.cpp:35`), `segment_no` being that core's
+  `redo_start_lsn / segment_size`.
+
+### 1.2 What it costs `[measured]`
+
+Run 10, `DEV-ASIS`, 120 + 600 s, `30c1845b4`, 2026-12-18 (KST). D is a
+diagnostic binary whose fold returns the newest run's anchor: **unsafe, not
+committed, a measurement of the factor only**.
+
+| | base | D | |
+|---|---|---|---|
+| C01 NOPM | 86,384 (n=3, spread 7,556) | 116,126 (n=2) | +34.4 %, 3.9x the spread |
+| C01 stalled seconds (device flush mean 4 ms or more) | 30.5 to 34.2 % | 12.9, 16.6 % | |
+| C01 log files at once (p50) | 72 to 81 | 31 | 4.8 to 5.4 GB against 2.08 GB |
+| C01 new_order p99 / p99.9 | 69 to 82 / 226 to 242 ms | 40 to 45 / 184 to 194 ms | |
+| C02 NOPM, one pair | 114,820 | 164,625 | +43.4 %, no spread to read it against |
+
+- Outside the engine, with the traced operations and bytes held, the
+  stalled seconds follow the log files in rotation: 3.8 % on 16 (1 GB),
+  28.2 % on 24, 36.6 % on 32, 46.2 % on 48, 60.5 % on 109.
+- The fold's age at 8 cores and a 15 s period is 120 s: 3.0 to 3.8 GB of
+  log, about 50 segments past what page redo needs.
+- Not the lever, one cell each: `checkpoint_interval_ms = 7500` (73,479
+  NOPM; a paced run takes about 12 s), `wal_pool_bodies = 4` with D
+  (102,217 NOPM, new_order p99.9 381 ms).
+- **Why D is unsafe**: a transaction that wrote before the redo start,
+  wrote nothing after it and was live at the crash has no undo head in the
+  range and is not undone.
+- **Not known**: why more files in rotation stall the device's flushes. The
+  probe shows the dependence, not the mechanism.
+
+### 1.3 What the readings say `[design]`
+
+- **A core's `CHECKPOINT_BEGIN` is needed only for a transaction with a
+  record below the replay range.** If every live transaction of core `c`
+  wrote its first record at or after `F_c`, a scan from at or below `F_c`
+  sees every record of each. So core `c` asks only that the redo start be
+  at or below `max(B_c, F_c)`, `B_c` its latest `CHECKPOINT_BEGIN`.
+- **The bound is never below today's**: `max(B_c, F_c) >= B_c`. A
+  transaction open and idle for long holds its core's term at `B_c`, as
+  today.
+- **At C01 the transactions last milliseconds**, so `F_c` is near the log's
+  end and the redo start is the newest run's page term: D's retention,
+  kept safe `[assumed]`; S3 reads it.
+- **`F_c` must be read across cores**: the publishing core computes the
+  fold, and a core's live set is unlatched. One published word a core,
+  written on that core alone, is the smallest thing that serves (R3).
+- **WAL-AH-001** asks a run when the log accumulated reaches a share of
+  `max_wal_size`; a shorter retained log changes how often that fires, not
+  its rule. **WAL-AG-001**'s core that takes no period keeps an old `B_c`
+  and, with no live transaction, an `F_c` that is not a bound at all.
+- **IO-AC-001 Q1** and the undo recycle of run 9 (`a6769bcdb`, local, not on
+  `dev`) change the bytes logged, not the range kept; neither is needed.
+
+## 2. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 `[quiet-wrong]` | With the redo start at `min(P, min over cores of max(B_c, F_c))`, recovery leaves what it leaves today: every loser undone, every winner whole, at any crash point | one power-loss or `kill -9` cell differs from the base's state, or a loser's row survives |
+| H2 `[quiet-wrong]` | Nothing else recovery or a mount needs is carried by one core's checkpoint alone: pending leaves, `ASSERT_PENDING` reservations, the id high-water, any other per-core state | S0 names one that the new range can leave out |
+| H3 `[quiet-wrong]` | A record that names a transaction and sets no undo head cannot be the only record of a loser in the range while an older undo record of it lies below | S0 or a cell shows such a transaction |
+| H4 | At C01 the retained log falls to D's (about 31 files) and NOPM rises past the base's rep spread | the files stay above 40, or NOPM is inside the spread over 3 pairs |
+| H5 | C02 does not regress, and no p99 or p99.9 rises past the base's spread | either does |
+| H6 | The published word costs nothing read on the write path | C01's CPU a transaction or a single-core point write's rate moves past the rep spread |
+| H7 | A long idle transaction costs what it costs today and no more | with one held open on a core, the retained log exceeds the base's |
+
+## 3. Rules
+
+- **R1** `[quiet-wrong]` The redo start that lands is at or below `P`, the
+  page redo start of the run that publishes, and at or below
+  `max(B_c, F_c)` for every core. It is never above a bound a core has not
+  yet stated: the warm-up stands, a core that has neither published a run
+  nor a word holds the mount's anchor.
+- **R2** `[quiet-wrong]` `F_c` is a lower bound on the first record of every
+  transaction of core `c` that is live or in rollback: stored before the
+  first record's append, from a value at or below the LSN the append will
+  get, and raised only after the transaction's terminal record is appended.
+  A transaction with no record is no bound. A stale low value is safe; a
+  high one is not.
+- **R3** One word a core, written on that core's thread, read by any; no
+  latch on a core's live set, none on `AppendUndo`, and no cross-core
+  message on the write path. What AT-S8 declined is not built.
+- **R4** `[quiet-wrong]` BC-R1 stands: the encoded redo start never goes
+  down, and `D` is of a synced image only.
+- **R5** No format changes: `CHECKPOINT_BEGIN`, the superblock's anchor
+  slot and every record stay as they are, and a volume written by this
+  build mounts on `30c1845b4` and back. If the anchor's `checkpoint_lsn`,
+  `durable_lsn` or `segment_no` cannot keep one meaning under the new
+  bound, the build stops at S0 and the design is reported.
+- **R6** No timer, no new background activity, no setting. The operator's
+  defaults stay (`checkpoint_interval_ms`, `max_wal_size` and its percent,
+  `wal_pool_bodies`, `wal_sync_gap_us`).
+- **R7** Restore, backup and the archive read the same anchor and keep
+  their floors; a backup taken under the new bound restores.
+- **R8** The retained range and each core's term are readable: the run's
+  log line names which term bound it.
+
+## 4. Items (WAL-AI-001-Q), CLA's proposals
+
+That the order is written is the operator's; every item below is unmarked.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether KG-136 is reopened and the order opened | (a) open now, S0 first; (b) leave written | the operator's; CLA recommended (a) on §1.2 |
+| Q1 | The form | (a) §0's bound, one published word a core; (b) one gathered `CHECKPOINT_BEGIN` over every core's table (declined at AT-S8); (c) each core appends its own active table when any run begins, a new record kind | (a). (b) reads unlatched sets across cores; (c) is a format change and a cross-core request, and is what removes H7's case |
+| Q2 | Which transactions hold `F_c` | (a) every one with a record and no terminal record, a rollback in progress included; (b) those with an undo record only | (a): R2's bound is on the first record of any kind, which is what H3 needs |
+| Q3 | A long idle transaction | (a) as today, its core's term stays at `B_c`; (b) its core is asked for a run out of turn; (c) Q1 (c) | (a). (b) is an implicit activity the goal's terms forbid without a mark |
+| Q4 | The anchor's other fields | (a) `segment_no` from the landing redo start, `checkpoint_lsn` and `durable_lsn` from the publishing run; (b) all from the core that bounds | (a), after S0 reads every reader of each (R5) |
+| Q5 | The diagnostic's place | (a) never in the tree; D's figures are quoted from run 10; (b) a test-only switch | (a) |
+| Q6 | The measure of the close | (a) C01 3 pairs and C02 2 pairs at 120 + 600 s, PostgreSQL C01 the same day; (b) more | (a); the stalls start 3 to 5 minutes in, so no shorter cell |
+| Q7 | KG-136 and the header's fold section at the close | (a) rewritten to the new bound, KG-136 closed; (b) kept beside | (a) |
+
+## 5. Stages
+
+| | stage | lands |
+|---|---|---|
+| S0 | The census and the proof, no build: everything analysis, redo, undo and a mount take from a `CHECKPOINT_BEGIN` or a checkpoint-written record, and whether it is one core's or the instance's (H2); every record kind that names a transaction and sets no undo head (H3); every reader of the anchor's four fields (Q4, R5, R7); where a transaction's first record is appended and its last (R2); the argument for H1 written out, with the rollback, the commit whose records straddle the start, and the warm-up. **If H2 or H3 is refuted, stop and report** | `wal-ai-001-s0-census.md` |
+| S1 | The word and the bound: `F_c` published (R2, R3), the fold replaced (R1, R4), the run line (R8); unit cells for each term bounding, the never-down rule, the warm-up; power-loss points and `kill -9` under load with long, short and rolling-back transactions on several cores (H1) | code, cells, `docs/spec/wal.md` §11 and §12, the header |
+| S2 | Restore, backup and archive under the new bound (R7); a volume moved between builds both ways (R5); H7's cell | cells, `docs/spec/backup.md` where it names the floor |
+| S3 | The reading under `mlock measure` (Q6): H4, H5, H6, H7; the files in rotation and the stalled seconds a cell. The close: KG-136 (Q7) | `bench/<version>/results-wal-ai-001-s3-<describe>.md` |
+
+Four stages: one `z` tag at the close. The full suite and a
+`critics-developer` review stand at each stage that lands code, and again
+after its fixes.
+
+## 6. What WAL-AI-001 does not do
+
+- It does not say why files in rotation stall the device, and does not
+  narrow the log below what page redo needs: D still stalls in 13 to 17 %
+  of seconds at 2 GB in rotation, 1 GB of it the pool.
+- It gathers no instance-wide active table and latches no core's live set.
+- It changes no cadence, pace, pool size or `max_wal_size`.
+- It leaves out no page image (IO-AC-001 Q1) and opens no file with
+  `O_DIRECT` (IO-AB-001; the probe read no effect on these stalls).
+- It does not reach the goal's C01 figure by itself: D reads 0.84x run 9's
+  PostgreSQL of the day before, and the goal is 1.4x.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-18
+
+Documents only, from `30c1845b4`. Nothing built; the suite not executed; no
+review. §1.1 was read from source in the writing session; §1.2 is run 10's
+results file, read on its local branch; §1.3's bound is CLA's reasoning,
+unproven until S0.
