@@ -249,3 +249,10 @@ run.
 - **S1, S2, S3 did not run**, by the S0 row's rule. No measurement was
   made. The order stays open; items A1 to A4 of the census are the
   operator's.
+- **A second read of the census** by a sub-agent at `89262c596`, source
+  only, corrected its §4 and settled A1's test and A4; the census carries
+  the corrections.
+- **Census items A1 (b), A2 (a), A3 (a), A4 (a): adopted under the auto
+  gate as the design a later run builds, not the operator's marks.** The
+  adoption does not lift the S0 row's stop: H2 was refuted, and three
+  readings the amended design rests on are unverified (census §7).

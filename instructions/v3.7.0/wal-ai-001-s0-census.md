@@ -59,8 +59,8 @@ record, core 0's among them (`expeditor.cpp:1562`).
   H3's case cannot arise for a transaction the bound counts.
 - A second appender of `TXN_BEGIN` exists for a write with no
   `TransactionManager` transaction (`src/server/command_dispatcher.cpp:9563`,
-  `own_txn`, called at `:12260`). Whether a served instance reaches it is
-  **unverified**; a build must cover it or prove it dead.
+  `own_txn`, called at `:12260`). A served instance does not reach it
+  (item A4).
 - Kinds appended with a transaction id (grep of `RecordSpec` in `src/`):
   `TXN_BEGIN`, `TXN_ABORT`, the commit, heap and btree row kinds,
   `UNDO_WRITE`, `UPDATE_ROW` and its packed and delta forms, var-heap
@@ -105,15 +105,24 @@ commit (`manager.cpp:760`).
 `checkpointer.cpp:351` to `:359` names two covers for a page another core
 logs below the begin record and outside the snapshot: the fold, and the
 publish's writes. The publish writes a page whose recLSN is below the begin
-record (`:881`). It cannot see a page whose record is appended and whose
-stamp has not happened: that page reads clean.
+record (`:881`), and a dirty page with no recLSN (`:875`). A write fetch
+marks its frame dirty before the append
+(`src/storage/device_page_store.cpp:1198`), and the record's change is in
+the frame at the append or under a page hold kept to the stamp
+(`:2424` to `:2431`), so a frame with no stamp at all is written. **What the
+publish cannot see is a frame whose recLSN reads at or above the begin
+record, from another record's stamp, while an older record of it is
+appended and not yet stamped**: the stamp lowers the recLSN only when it
+comes (`:2424`).
 
 - The rule "no core yields between an append and its stamp"
   (`include/kds/wal/stamp_audit.hpp`) is about coroutine suspension. It does
   not bound a thread the operating system holds off its CPU.
 - An idle instance's run is a begin record, an end record and one log sync.
-  A reactor thread held off for that long between an append and a stamp is
-  enough.
+  A reactor thread held off for that long between an append and a stamp,
+  on such a frame, is enough. Which paths put two records on one frame
+  with the older one's stamp last was not audited: **the exposure is
+  narrow and unverified, not shown**.
 - Today the fold covers it: the stalled core's own last redo start is below
   the record, and that core cannot run again before it stamps.
 - Under the order's bound the transaction term covers it only for a record
@@ -144,8 +153,11 @@ The redo start a **run task** lands is the lowest of:
 
 1. `P`, the publishing run's page redo start;
 2. for each core `c`, `max(B_c, W_c)`, with `W_c` read as §3 says;
-3. **`B_a`, the latest begin record that carried an assertion snapshot run**
-   (the term H2's refutation adds; its form is item A1 below).
+3. **core 0's latest begin record, while an assertion is declared** (the
+   term H2's refutation adds; item A1 below). Not "the latest begin that
+   carried a run": `CREATE ASSERTION` writes its own base outside any
+   checkpoint (`src/exec/assertion_catalog.cpp:371`), and a begin record
+   older than that base does not cover it.
 
 and never below what was encoded before (BC-R1). A synchronous publish
 keeps today's fold. The warm-up stands.
@@ -185,14 +197,27 @@ transaction `T` of core `c`:
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
-| A1 | The assertion term | (a) the start is always at or below core 0's latest begin record; (b) only while the registry holds an assertion or an assertion's DDL is undecided; (c) every core's run writes the snapshot run, ordered by the gate | (b), with (a) as the fallback. (a) alone keeps the log at core 0's age, up to `cores` periods: about half of today's on average, not the diagnostic's. (c) reverses AT-S5d in a subsystem with no contract suite |
+| A1 | The assertion term | (a) the start is always at or below core 0's latest begin record; (b) only while an assertion is declared, read after the run's begin record is appended; (c) every core's run writes the snapshot run, ordered by the gate | (b). With none declared the mount scans nothing (`src/server/mount_recovery.cpp:225`), and assertion DDL is not transactional, so no rollback brings one back (`src/exec/assertion_catalog.cpp:152`). (a) alone keeps the log at core 0's age, up to `cores` periods: not the diagnostic's. (c) reverses AT-S5d in a subsystem with no contract suite. **Under (b) an instance with an assertion gains little** |
 | A2 | `W_c` in place of `F_c` (§4) | (a) as §6; (b) the order's `F_c`, the unstamped record accepted | (a) |
 | A3 | The synchronous publish | (a) keeps today's fold; (b) gains the publish's writes | (a) |
-| A4 | The `own_txn` appender (§2) | (a) prove it unreachable in a served instance, or arm through the `WalManager` as §6 does for every append; (b) leave | (a); §6's arming covers it if the path ends through a point that raises correctly, which is unverified |
+| A4 | The `own_txn` appender (§2) | (a) leave: it is reached only by a dispatcher with no manager (`command_dispatcher.cpp:19338`), and both served constructions pass one (`expeditor.cpp:1529`, `core_runtime.cpp:284`); (b) remove it | (a) |
+
+A second read of this census was made by a sub-agent at `89262c596`, source
+only. It confirmed §0, §3 and the synchronous publish of §4, corrected §4's
+first form ("that page reads clean") and settled A1 (b)'s test and A4; its
+citations for A1 and §4 were re-read here.
 
 Unverified, each by the method named:
 
-- whether the registry is empty while a `DROP ASSERTION` is undecided (read
-  `exec/assertion_*`; decides A1 (b)'s test);
-- the post-terminal record class of §2 (read each kind's appender);
+- the post-terminal record class of §2: none found in the commit, abort,
+  purge and release paths; `RetireLogged` with a transaction id
+  (`src/catalog/catalog.cpp:2602`, `:4833`) and
+  `src/exec/assertion_build.cpp:137` were not traced;
+- which paths leave an older record's stamp behind a newer one on a frame
+  (§4; read every `StampPageLsn` caller against its append);
+- whether a `BTREE_UNLINK` append and its retire-queue note can straddle
+  another core's pending-leaf read (`expeditor.cpp:1914`): the same class
+  as §4, for leaves, and today's fold would cover it;
+- that the durable point is a prefix of the one stream (taken from
+  `docs/spec/wal.md`, not traced);
 - the whole of §6 by build: unit cells, power-loss and `kill -9` cells (S1).
