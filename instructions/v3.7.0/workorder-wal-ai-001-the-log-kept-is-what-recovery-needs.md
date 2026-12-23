@@ -256,3 +256,17 @@ run.
   gate as the design a later run builds, not the operator's marks.** The
   adoption does not lift the S0 row's stop: H2 was refuted, and three
   readings the amended design rests on are unverified (census §7).
+
+### S0 read again, 2026-12-23 (goal run G1798040935977, run 13)
+
+On `goal-1796863935153-r13` from `3b0b5bafe`, documents only; nothing
+compiled, the suite not executed, no review (no code).
+
+- **H2 is still refuted at `3b0b5bafe`** and no mark on A1 to A4 is in the
+  tree, so the S0 row's stop applies again. S1, S2 and S3 did not run.
+- The census gained §8: a `W_c` that costs nothing on the append path, two
+  open readings closed and one made irrelevant, and a crash cell S1 owes (a
+  dropped relation and removed leaves, whose page frees are gated on `D`).
+- **Run 12 (G1798039101191) wrote an S1 past this stop and was stopped by
+  the operator.** Its code is uncommitted in the worktree
+  `goal-1796863935153-r12`. It was not taken here, reviewed or run.

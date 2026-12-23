@@ -221,3 +221,72 @@ Unverified, each by the method named:
 - that the durable point is a prefix of the one stream (taken from
   `docs/spec/wal.md`, not traced);
 - the whole of §6 by build: unit cells, power-loss and `kill -9` cells (S1).
+
+## 8. Third read, goal run G1798040935977 (run 13), 2026-12-23
+
+Written by CLA on `goal-1796863935153-r13` from `3b0b5bafe`
+(`v3.7.5-31-g3b0b5bafe`, `dev`, run 9 merged), source read only. **No build,
+no suite, no cell.** The bound is still unbuilt on this branch.
+
+### 8.1 H2 stays refuted at this commit
+
+Run 9's merge touched the page store and the undo log, none of it here.
+Core 0 is still the one core whose checkpointer is handed a snapshot source
+(`src/server/core_runtime.cpp:373` to `:376`, `src/server/expeditor.cpp:1815`),
+and the mount names the fold as what puts that run in range
+(`expeditor.cpp:1557` to `:1563`). The S0 row's stop applies.
+
+### 8.2 A simpler `W_c` `[design]`
+
+§6 armed the word before an append that found it "none". The form below
+needs no work on the append path and has no "none". It is run 12's
+(G1798039101191), read in its uncommitted census addendum and re-derived
+here from source:
+
+- `W_c` is stored only where a transaction ends, after its terminal
+  record's append returned OK (`src/txn/manager.cpp:321`, `:603`): the
+  lowest `TXN_BEGIN` LSN of the core's transactions still active, a deferred
+  commit included, or with none the stream's append point read after that
+  append.
+- It starts at 0, so a core that has ended no transaction has `B_c` as its
+  term, as today. An idle core's word stays where it was, below every record
+  the core appends later, inside a transaction or not.
+- **It covers §4's unstamped record.** The store and the core's begin record
+  both run on the core's thread, where no append-to-stamp region is open
+  (`include/kds/wal/stamp_audit.hpp`). A record of `c` appended and not yet
+  stamped is therefore above both `W_c` and `B_c`.
+- A transaction whose `TXN_ABORT` append failed is inactive and no longer
+  counted. Today's active table leaves it out too (`manager.cpp:765`): the
+  same exposure, not a new one.
+- `B_c` must be read in the same step as the words, between the run's begin
+  and end records, or a core that publishes in between lifts its term past
+  what was read.
+
+### 8.3 §7's unverified readings
+
+| Reading | State |
+|---|---|
+| An older record's stamp behind a newer one on a frame | made irrelevant by 8.2: the term is below the unstamped record whatever the order on the frame |
+| `BTREE_UNLINK` and its queue note straddling a run's pending-leaf read | not a wrong answer: a missed leaf is a page left allocated, which the census counts and no answer reads (`src/wal/checkpointer.cpp:30` to `:32`, stated there for a cut entry). The straddle itself was not traced |
+| `RetireLogged` with a transaction id (`src/catalog/catalog.cpp:2602`, `:4833`) | closed: both calls sit behind `trx_id == kBootstrapXid` (`:2587`, `:4800`), which is no transaction's id and is left out of the undecided set (`src/server/mount_recovery.cpp:62`) |
+| `src/exec/assertion_build.cpp:137` | closed: a build logs under `kNoTxnId` (`:269`); a reservation logs under its writer (`src/exec/assertion_check.cpp:664`) |
+| The durable point is a prefix of the one stream | still taken from `docs/spec/wal.md` |
+
+### 8.4 Readers of the redo start that §5 did not name
+
+- **Analysis recomputes a redo start that can fall below the scan start**,
+  from an older `CHECKPOINT_BEGIN` in range; recovery floors it at the scan
+  start (`src/wal/recovery.cpp:66` to `:77`). The floor's premise is that
+  the anchor is valid, so H1 carries it and no change is needed.
+- **Two page frees are gated on `D`**: a removed leaf
+  (`src/exec/tombstone_retire.cpp:384`) and a dropped relation's pages
+  (`src/server/page_reclaim.cpp:156`, `:185`). A higher `D` frees earlier.
+  Sound for a valid start, and a wrong bound would reach a reused page
+  here. **S1 owes a crash cell that drops a relation and removes leaves
+  under the new bound**; no stage of the order names one.
+
+### 8.5 What is left for the operator
+
+A1 to A4 stand as §7 has them, A2 with 8.2's form. Left open by
+reading: the last row of 8.3 and the leaf row's trace.
+H1 is proven only by the crash cells, which need the build this stop holds.
