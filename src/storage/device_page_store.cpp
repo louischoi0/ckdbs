@@ -1925,14 +1925,19 @@ Status DevicePageStore::NotAllocated(PageId page_id) const {
 }
 
 Status DevicePageStore::StampPageLsn(PageId page_id, std::uint64_t lsn) {
-    return Stamp(page_id, lsn, /*whole_page=*/false);
+    return Stamp(page_id, lsn, StampKind::kRecord);
 }
 
 Status DevicePageStore::StampWholePage(PageId page_id, std::uint64_t lsn) {
-    return Stamp(page_id, lsn, /*whole_page=*/true);
+    return Stamp(page_id, lsn, StampKind::kWholePage);
 }
 
-Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page) {
+Status DevicePageStore::StampReformat(PageId page_id, std::uint64_t lsn) {
+    return Stamp(page_id, lsn, StampKind::kReformat);
+}
+
+Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, StampKind kind) {
+    const bool whole_page = kind != StampKind::kRecord;
     if (lsn == wal::kNoLsn) {
         return Status::InvalidArgument(
             "DevicePageStore: page_lsn 0 means 'never logged' and cannot be stamped");
@@ -1968,6 +1973,7 @@ Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page
     // A whole-page record clears the creation's mark (`Frame::never_landed`
     // says why); a row record's does not.
     if (whole_page) frame.never_landed = false;
+    if (kind == StampKind::kReformat) frame.owes_image = false;  // paid by its PAGE_INIT
     // recLSN is the *oldest* LSN redo must replay to make the page whole,
     // so it is the minimum, not the first: a record logged after its page
     // is released can be stamped after a higher one (wal.md section 11-2).
@@ -2919,6 +2925,17 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchPinned(PageId pa
         return s;
     }
     *frame = pinned;
+    return bytes;
+}
+
+StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchPinnedForReformat(PageId page_id,
+                                                                                 void** frame) {
+    // No `owed` passed, so the grant leaves the debt on the frame for
+    // `StampReformat` to clear.
+    Frame* pinned = nullptr;
+    auto bytes = FetchAndPin(page_id, PinMode::kExclusive, /*for_read=*/false, FetchHeat::kWarm,
+                             /*faulted=*/nullptr, /*owed=*/nullptr, &pinned);
+    if (bytes.ok()) *frame = pinned;
     return bytes;
 }
 

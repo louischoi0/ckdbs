@@ -1,0 +1,7 @@
+[02:08:00] DBC01-KDS-v3.7.0-JI: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1797481023701/kds_server-B'} (differ from config: binary)
+[02:08:00] run 20261217-020800-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[02:08:00] DBC01-KDS-v3.7.0-JI rep 1: idle 30 s before the measurement
+[02:08:38] DBC01-KDS-v3.7.0-JI rep 1: device probe 27,222 syncs in 2 s, 124 us a write, 68 us a flush
+[02:08:39] DBC01-KDS-v3.7.0-JI rep 1: run 120 s ramp-up + 600 s
+[02:20:54] DBC01-KDS-v3.7.0-JI rep 1: NOPM 89,546, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[02:20:54] DBC01-KDS-v3.7.0-JI: assembled /home/ukjin/bench-runs/g1797481023701/dpa-runs/20261217-020800-smoke/DBC01-KDS-v3.7.0-JI/case.json

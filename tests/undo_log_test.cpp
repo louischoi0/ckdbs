@@ -17,6 +17,7 @@
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "kds/wal/redo.hpp"
 #include "row_records.hpp"
 #include "segment_key.hpp"
 
@@ -530,6 +531,88 @@ TEST_F(UndoLogTest, GrowthRecyclesASettledPageInsteadOfAllocatingANewOne) {
 
     // And the reused page serves reads of its new records.
     EXPECT_EQ(log_->Read(reused.value()).value().image.size(), image.size());
+}
+
+// **A recycled page that owes an image logs its PAGE_INIT and no image**, and
+// a tear of its next write heals from that PAGE_INIT alone: redo started at
+// the record, with nothing of the page below it in range, rebuilds its records
+// byte for byte. (`first_trx_id` and `prev_page_id` are diagnostics no
+// PAGE_INIT carries, for any undo page.)
+TEST_F(UndoLogTest, ARecycledPagesPageInitStandsForTheImageItOwes) {
+    std::uint64_t horizon = 0;
+    log_->SetHorizonSource([&horizon] { return horizon; });
+    store_->EnableFetchImages(true);
+    const std::vector<std::byte> image(kUndoPageCapacity / 4 - kUndoRecordHeaderSize,
+                                       std::byte{0x5A});
+    PageId page_a = kInvalidPageId;
+    for (int i = 0; i < 8; ++i) {  // A with writer 50, then B with writer 61
+        auto ptr = log_->Append(i < 4 ? 50 : 61, Overwrite(41, kNoUndoPtr, 300, 2), image);
+        ASSERT_TRUE(ptr.ok()) << ptr.status().message();
+        if (i == 0) page_a = UndoPtrPageId(ptr.value());
+    }
+    ASSERT_TRUE(store_->Sync().ok());  // the copy: A owes an image
+    horizon = 60;
+    const wal::Lsn before = wal_->appended_lsn();
+    const std::vector<std::byte> fresh(kUndoPageCapacity / 4 - kUndoRecordHeaderSize,
+                                       std::byte{0x33});
+    auto reused = log_->Append(62, Overwrite(41, kNoUndoPtr, 300, 2), fresh);
+    ASSERT_TRUE(reused.ok()) << reused.status().message();
+    ASSERT_EQ(UndoPtrPageId(reused.value()), page_a);
+    EXPECT_EQ(log_->PagesRecycled(), 1u);
+
+    std::vector<std::vector<std::byte>> storage;
+    wal::Lsn init_lsn = 0;
+    for (const wal::DecodedRecord& record : DeviceRecords(storage)) {
+        if (record.header.lsn < before || record.header.page_id != page_a) continue;
+        if (init_lsn == 0) {
+            ASSERT_EQ(record.type(), wal::RecordType::kPageInit)
+                << "the recycled page's first record is " << wal::RecordTypeName(record.type());
+            init_lsn = record.header.lsn;
+        }
+    }
+    ASSERT_NE(init_lsn, 0u);
+    // The PAGE_INIT is in the range of every anchor taken while the page is
+    // dirty: the page's recLSN is that record.
+    bool listed = false;
+    for (const auto& [page_id, rec_lsn] : store_->DirtyPagesWithRecLsn()) {
+        if (page_id != page_a) continue;
+        listed = true;
+        EXPECT_EQ(rec_lsn, init_lsn);
+    }
+    EXPECT_TRUE(listed);
+
+    // The write after the recycle, torn on the device.
+    ASSERT_TRUE(store_->Sync().ok());
+    std::array<std::byte, kPageSize> live{};
+    ASSERT_TRUE(device_->ReadPage(page_a, std::span<std::byte, kPageSize>(live)).ok());
+    std::array<std::byte, kPageSize> torn = live;
+    std::memset(torn.data() + kPageSize / 2, 0x77, kPageSize / 2);
+    ASSERT_TRUE(device_->WritePage(page_a, std::span<const std::byte, kPageSize>(torn)).ok());
+    log_.reset();
+    store_.reset();
+
+    auto store = storage::DevicePageStore::Open(*device_, storage::FrameCapacity{4096},
+                                                kFirstUserPageId);
+    ASSERT_TRUE(store.ok()) << store.status().message();
+    ASSERT_EQ(store.value()->Get(page_a).status().code(), StatusCode::kCorruption)
+        << "the page is not torn";
+    wal::AnalysisResult analysis;
+    analysis.redo_start_lsn = init_lsn;
+    analysis.end_lsn = wal_->appended_lsn();
+    auto redone = wal::Redo(*log_device_, 0, *store.value(), analysis);
+    ASSERT_TRUE(redone.ok()) << redone.status().message();
+    EXPECT_EQ(redone.value().pages_healed, 1u);
+    ASSERT_TRUE(store.value()->Sync().ok());
+    std::array<std::byte, kPageSize> healed{};
+    ASSERT_TRUE(device_->ReadPage(page_a, std::span<std::byte, kPageSize>(healed)).ok());
+    EXPECT_EQ(std::memcmp(healed.data() + kUndoRecordsOffset, live.data() + kUndoRecordsOffset,
+                          kPageSize - kUndoRecordsOffset),
+              0);
+    const auto header = [](const std::array<std::byte, kPageSize>& page) {
+        return ReadUndoPageHeader(std::span<const std::byte, kPageSize>(page));
+    };
+    EXPECT_EQ(header(healed).lower, header(live).lower);
+    EXPECT_EQ(header(healed).nr_records, header(live).nr_records);
 }
 
 // The tail is never taken, however settled: its free space is what the

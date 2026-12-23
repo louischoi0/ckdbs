@@ -1,0 +1,14 @@
+[23:27:47] DBC01-KDS-v3.7.0-JA: exploration options {'layout': 'mixed', 'templates': 'only-dlw', 'binary': '/home/ukjin/bench-runs/g1797481023701/kds_server-census'} (differ from config: binary)
+[23:27:47] run 20261216-232747-smoke: 1 cases × 1 reps, 120 s + 600 s, harness uncommitted
+[23:27:47] DBC01-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[23:28:25] DBC01-KDS-v3.7.0-JA rep 1: device probe 16,987 syncs in 2 s, 119 us a write, 111 us a flush
+[23:28:26] DBC01-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 600 s
+[23:35:48] DBC01-KDS-v3.7.0-JA rep 1: stopped at 442 s, the guard's discard is certain (foreign writes 418 MiB (limit 256))
+[23:35:55] DBC01-KDS-v3.7.0-JA rep 1: discarded (stopped at 442 s, foreign writes 418 MiB (limit 256); kds_server (4 core·s), python (4 core·s), devsamp (2 core·s), sqlservr (2 core·s), claude (2 core·s), cloudflared (2 core·s), bash (376 MiB), devsamp (18 MiB), claude (16 MiB), kds_server (7 MiB))
+[23:35:56] DBC01-KDS-v3.7.0-JA rep 1: idle 30 s before the measurement
+[23:36:26] DBC01-KDS-v3.7.0-JA rep 1: 1 discarded so far; waiting for 2 min of calm
+[23:37:28] host did not go quiet in 60 s; measuring anyway, recorded
+[23:37:30] DBC01-KDS-v3.7.0-JA rep 1: device probe 27,030 syncs in 2 s, 75 us a write, 68 us a flush
+[23:37:31] DBC01-KDS-v3.7.0-JA rep 1: run 120 s ramp-up + 600 s
+[23:49:43] DBC01-KDS-v3.7.0-JA rep 1: NOPM 93,279, aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}, failed 0
+[23:49:44] DBC01-KDS-v3.7.0-JA: assembled /home/ukjin/bench-runs/g1797481023701/dpa-runs/20261216-232747-smoke/DBC01-KDS-v3.7.0-JA/case.json
