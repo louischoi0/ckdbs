@@ -193,7 +193,11 @@ transaction `T` of core `c`:
 - The new start is never below today's: each term is at or above the
   fold's. H7 follows.
 
-## 7. Items for the operator (CLA's proposals, unmarked)
+## 7. Items for the operator (CLA's proposals; marked 2026-12-24)
+
+**Marked by the operator on 2026-12-24 (KST): A1 (b), A2 (a), A3 (a), A4 (a)**,
+A2 in §8.2's form (`raft-marks-2026-12-24.md` §1). The marks lift the S0
+stop for the amended design; nothing is built by them.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|

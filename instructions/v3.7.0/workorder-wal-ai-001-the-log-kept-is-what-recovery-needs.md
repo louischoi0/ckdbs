@@ -270,3 +270,15 @@ compiled, the suite not executed, no review (no code).
 - **Run 12 (G1798039101191) wrote an S1 past this stop and was stopped by
   the operator.** Its code is uncommitted in the worktree
   `goal-1796863935153-r12`. It was not taken here, reviewed or run.
+
+### 2026-12-24 - the operator's marks on census items A1 to A4
+
+Recorded by CLA in the worktree `marks-wal-ai-001-a1-a4` over `9b79945ab`.
+Nothing built, the suite not executed.
+
+- **`[operator]` A1 (b), A2 (a), A3 (a), A4 (a)** (`raft-marks-2026-12-24.md`
+  §1), A2 in census §8.2's form. The S0 stop is lifted for the amended
+  design; the order as written stays unbuilt.
+- Run 12's code is now a commit, `a88028607` on the local branch
+  `goal/1796863935153/r12`: unreviewed and unverified, and whether it is a
+  starting point is not marked.
