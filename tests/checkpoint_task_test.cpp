@@ -226,8 +226,10 @@ TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
 }
 
 // An anchor that states the cores' bound of a one-core instance, as
-// `SuperBlockCheckpointAnchor::CoresBound` does there: no other core, so no
-// term, and the bound lowers nothing.
+// `SuperBlockCheckpointAnchor::CoresBound` does there once the warm-up has
+// passed: no other core, so no term, and the bound lowers nothing. (Before
+// its first publish the server's anchor answers `kNoLsn` and the run keeps
+// the fold.)
 class OneCoreAnchor final : public CheckpointAnchor {
 public:
     Status Publish(const CheckpointAnchorRecord& anchor) override {
@@ -256,8 +258,8 @@ public:
 // WAL-AI-001 `[quiet-wrong]`: at one core the run's own page term `P` is the
 // landing's only term. A landing that took the cores' bound alone would put
 // the redo start at the largest LSN, past every record, and recycling would
-// then take the whole log. The cells at two cores and above cannot see `P`
-// dropped, because there another core's term is at or below it.
+// then take the whole log. The cells at two cores and above did not see `P`
+// dropped: in their runs another core's term happened to be at or below it.
 TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingIsTheRunsPageTerm) {
     ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
     const Lsn page_term = wal_->appended_lsn();  // a dirty page's recLSN, below the begin record
