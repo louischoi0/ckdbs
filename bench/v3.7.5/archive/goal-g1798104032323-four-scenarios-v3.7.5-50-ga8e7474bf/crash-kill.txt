@@ -1,0 +1,1 @@
+RESULT ok wrong 0 clean stop 0
