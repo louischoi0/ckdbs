@@ -1,6 +1,6 @@
 # Work order WAL-AI-001 - the log kept is what recovery needs: the anchor's redo start bounded by the newest run's pages and each core's oldest live transaction, not by the oldest core's checkpoint
 
-Status: **WRITTEN 2026-12-18, not opened.** New letters in `WAL`
+Status: **OPENED 2026-12-18 under the auto gate of goal run G1797592469616; STOPPED AT S0: H2 is refuted** (`wal-ai-001-s0-census.md`; §7). Nothing is built. Not closed. New letters in `WAL`
 (`docs/rules/rule-document-ids.md` rule 2.3). It reopens what
 `known-gaps.md` KG-136 records as not taken (BP-Q5 (b); the shape AT-S8
 left), on the figures of goal run G1797554006981 (run 10 of goal
@@ -219,3 +219,54 @@ Documents only, from `30c1845b4`. Nothing built; the suite not executed; no
 review. §1.1 was read from source in the writing session; §1.2 is run 10's
 results file, read on its local branch; §1.3's bound is CLA's reasoning,
 unproven until S0.
+
+### Opened under the auto gate, and S0, 2026-12-18
+
+Goal run G1797592469616 (run 11 of goal 1796863935153), on
+`goal-1796863935153-r11` at `5fbd413b0`. No operator answered during the
+run.
+
+- **Adopted under the auto gate, not the operator's marks**: Q0 (a), Q1 (a),
+  Q2 (a), Q3 (a), Q4 (a), Q5 (a), Q6 (a), Q7 (a), each as CLA proposed it
+  in §4.
+- **S0 landed**: `wal-ai-001-s0-census.md`. Documents only; nothing
+  compiled, the suite not executed, no `critics-developer` review (no code
+  to review).
+- **H2 is refuted.** The `ASSERT_SNAPSHOT` run and its `ASSERT_PENDING`
+  list are written by core 0's checkpoints alone
+  (`src/server/core_runtime.cpp:363`), and the mount's assertion pass needs
+  one whole in the replay range. The order's bound can pass core 0's
+  latest begin record. The outcome would be a refusal (every assertion
+  unenforceable for the mount), not a wrong answer.
+- **H3 is not refuted**: every transaction's first record is `TXN_BEGIN`
+  (`src/txn/manager.cpp:154`). **R5 holds**: no format or field meaning
+  changes.
+- **Two findings amend the design** (census §3, §4): the cores' words are
+  read between the run's begin and end records, not at the encode; and the
+  fold also covers a record appended and not yet stamped, which `F_c`
+  covers only inside a transaction. The census proposes `W_c` and keeps
+  today's fold for a synchronous publish.
+- **S1, S2, S3 did not run**, by the S0 row's rule. No measurement was
+  made. The order stays open; items A1 to A4 of the census are the
+  operator's.
+- **A second read of the census** by a sub-agent at `89262c596`, source
+  only, corrected its §4 and settled A1's test and A4; the census carries
+  the corrections.
+- **Census items A1 (b), A2 (a), A3 (a), A4 (a): adopted under the auto
+  gate as the design a later run builds, not the operator's marks.** The
+  adoption does not lift the S0 row's stop: H2 was refuted, and three
+  readings the amended design rests on are unverified (census §7).
+
+### S0 read again, 2026-12-23 (goal run G1798040935977, run 13)
+
+On `goal-1796863935153-r13` from `3b0b5bafe`, documents only; nothing
+compiled, the suite not executed, no review (no code).
+
+- **H2 is still refuted at `3b0b5bafe`** and no mark on A1 to A4 is in the
+  tree, so the S0 row's stop applies again. S1, S2 and S3 did not run.
+- The census gained §8: a `W_c` that costs nothing on the append path, two
+  open readings closed and one made irrelevant, and a crash cell S1 owes (a
+  dropped relation and removed leaves, whose page frees are gated on `D`).
+- **Run 12 (G1798039101191) wrote an S1 past this stop and was stopped by
+  the operator.** Its code is uncommitted in the worktree
+  `goal-1796863935153-r12`. It was not taken here, reviewed or run.
