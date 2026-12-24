@@ -1558,8 +1558,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // `checkpoint_lsn`** (AR0 M0, AM-S4(d)): slot 0 holds the *fold*, whose
     // `checkpoint_lsn` is whichever core's `CHECKPOINT_BEGIN` had the lowest
     // redo start and can sit past core 0's own snapshot. Starting there finds
-    // no base, which is `NoteUnenforceable` for every assertion. The fold
-    // bounds `redo_start_lsn` at or below every core's `CHECKPOINT_BEGIN`.
+    // no base, which is `NoteUnenforceable` for every assertion. While
+    // an assertion is declared the anchor is the fold, whose `redo_start_lsn`
+    // is at or below every core's `CHECKPOINT_BEGIN` (WAL-AI-001).
     // The anchor is the one recovery already used.
     expeditor->recovery_ = ResumeAssertionsAfterRecovery(
         expeditor->database_->catalog, *expeditor->store_, *expeditor->log_device_,
@@ -1813,6 +1814,10 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // each live cabin's group headers, which is what the *next* mount folds onto.
     // The registry is the source because it owns the directories.
     expeditor->checkpointer_->SetAssertionSource(&expeditor->dispatcher_->assertions());
+    // WAL-AI-001: the cores' bound, asked only while no assertion is declared,
+    // and core 0's log word, stored at each of its transactions' ends.
+    expeditor->checkpointer_->SetAssertionPresence(&expeditor->dispatcher_->assertions());
+    expeditor->txn_manager_->SetLogFloor(expeditor->checkpoint_anchor_->TxnFloorSlot(0));
     expeditor->checkpointer_->SetLogger(&*expeditor->logger_);
     // BTREE-AB-001 Q6 (a): every core's begin records list the unlinked
     // leaves not yet freed, which the next mount frees (the peers' through

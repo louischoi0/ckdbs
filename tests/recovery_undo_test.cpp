@@ -678,6 +678,48 @@ TEST_F(RecoveryUndoLeafTest, AReFindOverACyclicLeafChainIsCorruptionNotAHang) {
     EXPECT_NE(s.message().find("revisits"), std::string::npos) << s.message();
 }
 
+TEST_F(RecoveryUndoLeafTest, AnInsertWhoseLeafIsAStaleImageWithABrokenChainIsWorkAlreadyDone) {
+    // H1's cause on a reused page (`ckdbs-sim-mc --churn` seed 22, 6 cores):
+    // the page was an unlinked leaf, was freed, and was taken again for a
+    // division whose BTREE_SPLIT the log's end cut off, after the undo record
+    // that names it. The device holds the old leaf, whose right link names an
+    // id since freed - or since taken by a page that is no leaf. The row was
+    // never placed, so nothing is owed and the mount goes on.
+    heap::PageView(Heap()).set_next_page_id(kRightLeaf);  // free: never created
+    const std::uint64_t head =
+        Record(UndoRecordType::kInsert, /*slot=*/0, /*tuple_key=*/500, kNoUndoPtr);
+    {
+        RecoveryUndo undo(undo_);
+        const Status s = undo.RollBack(store_, Losing(head));
+        ASSERT_TRUE(s.ok()) << s.message();
+        EXPECT_EQ(undo.transactions(), 1u);
+    }
+    // A row the loser overwrote is a committed one, which must be there.
+    const std::uint64_t over =
+        Record(UndoRecordType::kOverwrite, /*slot=*/0, /*tuple_key=*/500, kNoUndoPtr);
+    {
+        RecoveryUndo undo(undo_);
+        EXPECT_FALSE(undo.RollBack(store_, Losing(over)).ok());
+    }
+    // The undo pages came after the failed look-ups: any free id will do.
+    auto other = store_.CreateAt(kHeapPage + 40);
+    ASSERT_TRUE(other.ok()) << other.status().message();
+    heap::PageView(Heap()).set_next_page_id(kHeapPage + 40);
+    ASSERT_TRUE(heap::PageView::CreateEmptyAs(other.value().bytes(), /*min_key=*/1,
+                                              PageType::kHeapData)
+                    .ok());
+    other.value().Release();
+    {
+        RecoveryUndo undo(undo_);
+        const Status s = undo.RollBack(store_, Losing(head));
+        EXPECT_TRUE(s.ok()) << s.message();
+    }
+    {
+        RecoveryUndo undo(undo_);
+        EXPECT_FALSE(undo.RollBack(store_, Losing(over)).ok());
+    }
+}
+
 // ---- KEY-AA-001: an insert placed over a tombstone, undone ----------------
 //
 // `instructions/v3.6.0/key-aa-001-s1-proof.md` §3.4 (IO-6, IO-7, N-2, N-3).

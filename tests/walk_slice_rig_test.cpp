@@ -422,7 +422,7 @@ protected:
         p.walk_running = p.walk->done.load() == 0;
         CommandDispatcher& d = p.cell->d();
         auto freed = exec::FreePendingLeaves(p.cell->rig_->store(), d.retire_queue(),
-                                             p.cell->rig_->unit_stamps(), kGate3Open);
+                                             p.cell->rig_->unit_stamps(), kGate3Open, /*wal=*/nullptr);
         p.free_status = freed.status();
         p.freed = freed.ok() ? freed.value().freed : 0;
         // Pages offered to another relation while the walk is parked.
@@ -475,7 +475,7 @@ TEST_F(WalkSliceUnlinkFreeTest, AParkedWalkHoldsTheFreeAndTheIdsReuseUntilItEnds
         << "a core's word stayed below the unlinks after the walk ended";
     rig_->Stop();
     CurrentCoreGuard as(0);
-    auto freed = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open);
+    auto freed = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open, /*wal=*/nullptr);
     ASSERT_TRUE(freed.ok()) << freed.status().message();
     EXPECT_EQ(freed.value().freed, probe.pages.size());
     EXPECT_EQ(d().retire_queue().counters().pending_leaves, 0u);
