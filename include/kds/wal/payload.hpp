@@ -884,10 +884,10 @@ StatusOr<DecodedCheckpointBegin> DecodeCheckpointBegin(std::span<const std::byte
 
 // ---- CHECKPOINT_END ------------------------------------------------------
 //
-// The redo start this checkpoint established - min(rec_lsn) over the dirty
-// table, or the checkpoint's own LSN when nothing was dirty. Recovery reads
-// it from the superblock anchor; it is logged too so a stream is
-// self-describing without one (wal.md section 11-3).
+// The snapshot's redo start - min(rec_lsn) over the dirty table, or the
+// checkpoint's own LSN when nothing was dirty. Recovery reads the redo start
+// from the superblock anchor, where a bounded landing's differs from this
+// one (`Checkpointer::BoundedAnchorRecord`); no reader consumes this field.
 
 //
 // **A wall-clock mark rides after it** (ED-S1, `docs/spec/backup.md` B14a):

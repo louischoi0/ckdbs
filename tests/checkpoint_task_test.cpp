@@ -233,10 +233,12 @@ TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
 class OneCoreAnchor final : public CheckpointAnchor {
 public:
     Status Publish(const CheckpointAnchorRecord& anchor) override {
+        if (on_publish) on_publish();
         anchor_ = anchor;
         ++publishes_;
         return Status::OK();
     }
+    std::function<void()> on_publish;
     Lsn CoresBound(std::uint32_t /*publishing_core*/) const override {
         return std::numeric_limits<Lsn>::max();
     }
@@ -255,20 +257,26 @@ public:
     bool AnyDeclared() const override { return false; }
 };
 
-// WAL-AI-001 `[quiet-wrong]`: at one core the run's own page term `P` is the
-// landing's only term. A landing that took the cores' bound alone would put
-// the redo start at the largest LSN, past every record, and recycling would
-// then take the whole log. The cells at two cores and above did not see `P`
-// dropped: in their runs another core's term happened to be at or below it.
-TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingIsTheRunsPageTerm) {
+// WAL-AI-001 `[quiet-wrong]`: a bounded landing starts redo at the run's
+// begin record, not at the oldest recLSN of its snapshot, because every page
+// logged below that record was written before the anchor: the snapshot's by
+// the steps, and one still below it at the publish by the publish. At one
+// core the begin record is the landing's only term; the cores' bound alone
+// would put the redo start at the largest LSN, past every record.
+TEST_F(CheckpointTaskTest, ABoundedLandingStartsAtTheBeginRecordBehindItsPublish) {
     ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
-    const Lsn page_term = wal_->appended_lsn();  // a dirty page's recLSN, below the begin record
+    const Lsn oldest = wal_->appended_lsn();  // a dirty page's recLSN, below the begin record
     ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
     const Lsn begin = wal_->appended_lsn();
-    ASSERT_LT(page_term, begin);
-    ScriptedTarget target;
-    target.SetDirty({{100, page_term}});
+    ASSERT_LT(oldest, begin);
+    PublishTarget target;
+    target.SetDirty({{100, oldest}});
+    target.at_publish = [oldest, begin] {
+        return std::vector<CheckpointDirtyPage>{{200, oldest}, {201, begin}};
+    };
     OneCoreAnchor anchor;
+    std::vector<PageId> written_at_landing;
+    anchor.on_publish = [&] { written_at_landing = target.written(); };
     NoAssertionDeclared none_declared;
     auto c = std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
                                             CheckpointerConfig{.pages_per_step = 2});
@@ -279,11 +287,42 @@ TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingIsTheRunsPageTerm) {
     ASSERT_EQ(anchor.publishes(), 1u);
     ASSERT_TRUE(anchor.anchor().cores_bounded) << "the run did not take the bounded landing";
     ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
-    EXPECT_EQ(anchor.anchor().redo_start_lsn, page_term);
-    EXPECT_EQ(anchor.anchor().segment_no, page_term / kSegmentSize);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, begin);
+    EXPECT_EQ(anchor.anchor().segment_no, begin / kSegmentSize);
+    EXPECT_EQ(c->redo_start_lsn(), begin);
+    EXPECT_EQ(written_at_landing, (std::vector<PageId>{100, 200}))
+        << "the anchor landed ahead of a page logged below it";
 }
 
-// The same with nothing dirty: the page term is the run's begin record.
+// The landings that are not bounded keep the snapshot's oldest recLSN: a run
+// whose anchor states no cores' bound (the warm-up), and a synchronous run,
+// which does not pass through the task's publish.
+TEST_F(CheckpointTaskTest, AnUnboundedLandingKeepsTheSnapshotsOldestRecLsn) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn oldest = wal_->appended_lsn();
+    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
+    NoAssertionDeclared none_declared;
+    ScriptedTarget target;
+    target.SetDirty({{100, oldest}});
+
+    InMemoryCheckpointAnchor warming;
+    auto task = Make(target, warming);
+    task->SetAssertionPresence(&none_declared);
+    task->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*task);
+    ASSERT_EQ(warming.publishes(), 1u);
+    EXPECT_EQ(warming.anchor().redo_start_lsn, oldest);
+
+    target.SetDirty({{100, oldest}});
+    OneCoreAnchor anchor;
+    Checkpointer synchronous(*wal_, target, txns_, anchor, CheckpointerConfig{.pages_per_step = 2});
+    synchronous.SetAssertionPresence(&none_declared);
+    ASSERT_TRUE(synchronous.RunToCompletion().ok());
+    ASSERT_FALSE(anchor.anchor().cores_bounded);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, oldest);
+}
+
+// The same with nothing dirty: the landing is the run's begin record.
 TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingOfACleanPoolIsTheBeginRecord) {
     ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
     const Lsn begin = wal_->appended_lsn();

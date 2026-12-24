@@ -67,6 +67,9 @@ struct McConfig {
     // frees and later statements take again. The verdict then reads `fill`
     // and every such table against what was acknowledged.
     bool churn = false;
+    // Every cut keeps a subset of the unsynced page writes, and tears about
+    // half of the logged pages among them (`McInstance::CrashCut`).
+    bool tear = false;
 };
 
 struct McResult {
@@ -95,6 +98,7 @@ struct McResult {
     // `McConfig::churn`'s reach before the cut: leaves and relations freed.
     std::uint64_t leaves_freed = 0;
     std::uint64_t relations_reclaimed = 0;
+    std::uint64_t torn_pages = 0;  // `McConfig::tear`'s, at the cut
 };
 
 McResult RunMc(const McConfig& config);

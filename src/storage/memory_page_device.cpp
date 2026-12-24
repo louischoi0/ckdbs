@@ -326,7 +326,8 @@ std::uint64_t Mix(std::uint64_t x) noexcept {
 
 }  // namespace
 
-MemoryPageDevice::PowerCut MemoryPageDevice::CrashPersisting(std::uint64_t seed, bool tear) {
+MemoryPageDevice::PowerCut MemoryPageDevice::CrashPersisting(std::uint64_t seed, bool tear,
+                                                             const TearKept& tear_kept) {
     std::lock_guard<std::mutex> guard(mu_);
     const std::uint32_t durable_capacity = durable_page_capacity_.load(std::memory_order_relaxed);
     // In id order, so the choice is the seed's and not the map's.
@@ -372,7 +373,17 @@ MemoryPageDevice::PowerCut MemoryPageDevice::CrashPersisting(std::uint64_t seed,
     for (const PageId id : ids) {
         if (id == torn) continue;
         if ((Mix(seed ^ id) & 1) != 0) {
-            durable_[id] = pending_.at(id);
+            Page image = pending_.at(id);
+            if (tear_kept && (Mix(seed ^ id ^ 0x7EA3) & 1) != 0 && tear_kept(image)) {
+                constexpr std::size_t kSector = 512;
+                const std::size_t prefix =
+                    kSector * (1 + Mix(seed ^ id ^ 0x5EC8) % (kPageSize / kSector - 1));
+                const auto old = durable_.find(id);
+                const Page old_image = old != durable_.end() ? old->second : Page{};
+                std::copy(old_image.begin() + prefix, old_image.end(), image.begin() + prefix);
+                if (image != pending_.at(id) && image != old_image) ++cut.kept_torn;
+            }
+            durable_[id] = image;
             ++cut.kept;
         }
     }

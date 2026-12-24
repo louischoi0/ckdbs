@@ -6,6 +6,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/server/restore.hpp"
 #include "kds/server/superblock.hpp"
+#include "kds/storage/page_header.hpp"
 
 namespace kds::sim {
 
@@ -311,15 +312,26 @@ void McInstance::Crash() {
     log_device_->Crash();
 }
 
-void McInstance::CrashCut(std::uint64_t keep_log_bytes, bool persist_pages,
-                          std::uint64_t page_seed) {
+std::size_t McInstance::CrashCut(std::uint64_t keep_log_bytes, bool persist_pages,
+                                 std::uint64_t page_seed, bool tear) {
     TearDownWithoutPower();
+    std::size_t torn = 0;
     if (persist_pages) {
-        (void)page_device_->CrashPersisting(page_seed, /*tear=*/false);
+        // A page of an unlogged class refuses the mount torn, by contract.
+        // Read off the page's type alone: the harness makes no headerless page
+        // and no relation of an unlogged owner.
+        storage::MemoryPageDevice::TearKept logged;
+        if (tear) {
+            logged = [](std::span<const std::byte, kPageSize> image) {
+                return storage::IsLoggedPageType(storage::ReadPageHeader(image).page_type);
+            };
+        }
+        torn = page_device_->CrashPersisting(page_seed, /*tear=*/false, logged).kept_torn;
     } else {
         page_device_->Crash();
     }
     log_device_->Crash(keep_log_bytes);
+    return torn;
 }
 
 Status McInstance::Mount(std::uint32_t cores) {

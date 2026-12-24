@@ -516,9 +516,18 @@ CheckpointAnchorRecord Checkpointer::AnchorRecord() const {
 CheckpointAnchorRecord Checkpointer::BoundedAnchorRecord() const {
     CheckpointAnchorRecord anchor = AnchorRecord();
     if (pending_cores_bound_ == kNoLsn) return anchor;
-    // The run's page term `P` and every other core's `max(B_c, W_c)`; this
-    // core's own term is its begin record, which `P` is at or below.
-    anchor.redo_start_lsn = std::min(pending_redo_start_, pending_cores_bound_);
+    // **The begin record is the page term** (`[quiet-wrong]`), not the
+    // snapshot's oldest recLSN: the publish before this wrote every dirty
+    // page whose recLSN is below it, or that has none, and synced them, so
+    // the device lacks no stamped change logged below it. A change another
+    // core logged below it and had not stamped is above that core's
+    // `max(B_c, W_c)`, the other term. A torn page heals: the first change
+    // after a page's last copy logs its image, and one logged below the begin
+    // record left a recLSN below it, so the publish copied the page again;
+    // the image a later write can need is therefore at or above it. A
+    // synchronous publish does not run this class's publish and keeps
+    // `AnchorRecord`.
+    anchor.redo_start_lsn = std::min(begin_lsn_, pending_cores_bound_);
     anchor.segment_no = anchor.redo_start_lsn / wal_.segment_size();
     anchor.cores_bounded = true;
     return anchor;
@@ -548,15 +557,15 @@ void Checkpointer::Published(const CheckpointAnchorRecord& anchor) {
                                      " redo_start=" + std::to_string(anchor.redo_start_lsn) +
                                      " durable_lsn=" + std::to_string(anchor.durable_lsn) +
                                      " segment=" + std::to_string(anchor.segment_no) +
-                                     // R8: which term bound the start - the run's pages,
-                                     // or a core's transaction term (WAL-AI-001).
+                                     // R8: which term bound the start - the run's begin
+                                     // record, or a core's transaction term (WAL-AI-001).
                                      (anchor.cores_bounded
-                                          ? (anchor.redo_start_lsn < pending_redo_start_
+                                          ? (anchor.redo_start_lsn < begin_lsn_
                                                  ? " bound=cores"
-                                                 : " bound=pages")
+                                                 : " bound=begin")
                                           : " bound=fold"));
     }
-    redo_start_lsn_ = pending_redo_start_;
+    redo_start_lsn_ = anchor.redo_start_lsn;
     last_checkpoint_lsn_ = begin_lsn_;
     in_progress_ = false;
     pending_pages_.clear();

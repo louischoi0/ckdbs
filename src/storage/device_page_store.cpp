@@ -2974,8 +2974,9 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
     fetch_images_logged_.Add();
     fetch_image_bytes_logged_.Add(logged.value().record_bytes);
     // The stamp is the image's recLSN too (the stamp keeps the minimum): a
-    // checkpoint that collects this page carries a redo start at or below
-    // the image, or redo would start past it. A whole-page stamp: the image
+    // checkpoint that collects this page either carries a redo start at or
+    // below the image or writes the page before its anchor lands, or redo
+    // would start past an image it needs. A whole-page stamp: the image
     // rebuilds the page at redo.
     return StampWholePage(page_id, lsn);
 }

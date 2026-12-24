@@ -542,14 +542,15 @@ struct Run {
             r.cores_open_at_crash = static_cast<std::uint32_t>(open_cores.size());
             // The cut: whole, the log's unsynced run cut inside, or that and
             // a subset of the unsynced page writes kept.
-            const std::uint64_t kind = rng.Below(3);
+            const std::uint64_t kind = config.tear ? 2 : rng.Below(3);
             world.trace.Mix(kind);
             if (kind == 0) {
                 in.Crash();
             } else {
                 const std::uint64_t keep = rng.Below(in.UnsyncedLogBytes() + 1);
                 world.trace.Mix(keep);
-                in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next());
+                r.torn_pages +=
+                    in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next(), config.tear);
             }
         }
         for (auto& s : sessions) {

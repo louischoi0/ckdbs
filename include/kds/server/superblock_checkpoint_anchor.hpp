@@ -99,9 +99,10 @@
 // record below the replay range.** So a run task's landing need not keep
 // every core's latest begin record in range: for each other core `c` it
 // keeps `max(B_c, W_c)` there - `B_c` the begin record of `c`'s latest
-// published run, `W_c` the core's word (`TxnFloorSlot`) - and its own page
-// term `P` (`CoresBound`, `Checkpointer::BoundedAnchorRecord`). Each term is
-// at or above `B_c`, so the landing is never below the fold's. The argument
+// published run, `W_c` the core's word (`TxnFloorSlot`) - and its own begin
+// record (`CoresBound`, `Checkpointer::BoundedAnchorRecord`, which says why
+// no page needs an older one). Each term is at or above `B_c`, so the
+// landing is never below the fold's. The argument
 // for it, term by term, is `instructions/v3.7.0/wal-ai-001-s0-census.md`
 // §6 and §8. What it rests on:
 //
