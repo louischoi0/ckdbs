@@ -355,3 +355,20 @@ multi-second single calls at C01, 12.6 s the longest, are in both arms and are
 the harness's own read of `sys.relation_stats` holding its core
 (`known-gaps.md` KG-541), not the commit path. The order is not closed, and
 nothing here is on `dev`.
+
+### 2026-12-24 - a further review, B1 accepted, the branch merged into `dev`
+
+Recorded by CLA in the worktree `marks-b1-accepted` over `85bab4049`. No
+code changed; the suite not executed on the merge.
+
+- **A third `critics-developer` review**, of `4cf42311c..eca104f2e`, source
+  read: no blocking defect. It read the bound, the assertion term, the
+  leaf's gates on every free path and R5.
+- **`[operator]` B1 accepted** (`raft-marks-2026-12-24.md` §2): the case of a
+  volume that crashed under an earlier build stands.
+- **Open from the review**: B2, a one-core cell asserting that a bounded
+  landing's redo start is the run's page term `P`. At one core `CoresBound`
+  lowers nothing and `P` is the only term; the cells at 2 to 6 cores cannot
+  see it, which is why the mutant that drops `P` was not caught. B3, the
+  gate-5 cell checks the gate and not its order.
+- The order stays open. No tag.
