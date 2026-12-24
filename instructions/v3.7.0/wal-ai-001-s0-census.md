@@ -294,3 +294,28 @@ here from source:
 A1 to A4 stand as §7 has them, A2 with 8.2's form. Left open by
 reading: the last row of 8.3 and the leaf row's trace.
 H1 is proven only by the crash cells, which need the build this stop holds.
+
+## 9. As built, goal run G1798075849017 (run 14), 2026-12-24
+
+On `goal-1796863935153-r14` at `eca104f2e`. Three points differ from §6 and
+§8.2, each toward a lower start or a readable one:
+
+- **`W_c` with no unended transaction is the terminal record's own LSN, not
+  the append point.** The append point can be a segment's first byte, or lie
+  past a roll's `PAD`; no record starts there, the scan refuses it, and the
+  next mount is refused. Reproduced by a program on the segment's boundary,
+  and pinned by `InsertWalTest.AScanStartsAtTheLogWordWhereTheTerminalRecordFilledItsSegment`.
+- **The words and `B_c` are read before the run's begin record**, in the call
+  that appends it and before the pending leaves are listed. Every term only
+  rises, so the earlier read is the lower one, and a leaf a peer unlinks
+  after the list is read has its record in range. This closes 8.3's second
+  row for a bounded landing.
+- **A1 (b) keeps the fold whole** while an assertion is declared, asked
+  after the begin record's append and under the directory's latch, since a
+  create appends its base and adopts under it. The fold is at or below core
+  0's begin, so it satisfies the mark's inequality.
+
+8.4's crash cell is built (`ckdbs-sim-mc --churn`). It found that undo
+refused a mount over a page reused behind the crash, at the base commit too:
+a leaf's free asked whether the transactions it waited for had ended, not
+whether their ends were durable.

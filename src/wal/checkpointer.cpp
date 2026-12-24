@@ -307,6 +307,14 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // The transactions may not be, so they are taken last: one this core
     // began during a yield of the walk is listed if it is still undecided
     // now.
+    //
+    // **The cores' bound first, before the pending leaves are listed**
+    // (`superblock_checkpoint_anchor.hpp`'s bound section `[quiet-wrong]`).
+    // Every term only rises, so an earlier read is a lower one; and a peer
+    // that unlinks a leaf after the list is read has its record at or above
+    // the term read here, so in range.
+    const Lsn cores_bound =
+        assertion_presence_ != nullptr ? anchor_.CoresBound(wal_.core_id()) : kNoLsn;
     const std::vector<CheckpointActiveTxn> active_txns = txns_.Snapshot();
     const std::vector<CheckpointPendingLeaf> pending =
         pending_leaves_ ? pending_leaves_() : std::vector<CheckpointPendingLeaf>{};
@@ -321,6 +329,14 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     }
     // Busy is not a refusal: not counted in `start_refused`.
     if (busy != nullptr && *busy) return Status::OK();
+
+    // **Asked after the begin record's append**: a create this answer misses
+    // logs its base above that record. While one is declared the landing
+    // keeps the fold (census A1 (b)).
+    pending_cores_bound_ = kNoLsn;
+    if (assertion_presence_ != nullptr && !assertion_presence_->AnyDeclared()) {
+        pending_cores_bound_ = cores_bound;
+    }
 
     // AS6a's base, immediately after BEGIN: ahead of every ASSERT_* record that
     // will be folded onto it, and inside the checkpoint the anchor names, which
@@ -351,9 +367,9 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // bound on what this computes. **Not so between the snapshot and the
     // append at `cores > 1`** (CZ-S0's census): another core can dirty and
     // log a page there, below begin_lsn_ and absent from the snapshot. Two
-    // things cover it - the fold, whose minimum keeps that core's own last
-    // redo start, below this record, until its next run snapshots the page;
-    // and the publish, which writes every page dirty with a recLSN below
+    // things cover it - that core's own term in the landing, at or below a
+    // record it has appended and not stamped (`CoresBound`; the fold, where
+    // the landing is the fold); and the publish, which writes every page dirty with a recLSN below
     // this record before the anchor's page (WAL-AF-001-S4; every dirty page
     // under `publish_all`). Both rest on no core yielding between an append
     // and its stamp.
@@ -497,6 +513,17 @@ CheckpointAnchorRecord Checkpointer::AnchorRecord() const {
                                   wal_.durable_lsn(), pending_redo_start_ / wal_.segment_size()};
 }
 
+CheckpointAnchorRecord Checkpointer::BoundedAnchorRecord() const {
+    CheckpointAnchorRecord anchor = AnchorRecord();
+    if (pending_cores_bound_ == kNoLsn) return anchor;
+    // The run's page term `P` and every other core's `max(B_c, W_c)`; this
+    // core's own term is its begin record, which `P` is at or below.
+    anchor.redo_start_lsn = std::min(pending_redo_start_, pending_cores_bound_);
+    anchor.segment_no = anchor.redo_start_lsn / wal_.segment_size();
+    anchor.cores_bounded = true;
+    return anchor;
+}
+
 Status Checkpointer::PublishAnchor() {
     const CheckpointPhaseScope scope(&wal_.clock(), run_report_);
     const CheckpointAnchorRecord anchor = AnchorRecord();
@@ -520,7 +547,14 @@ void Checkpointer::Published(const CheckpointAnchorRecord& anchor) {
                                      " checkpoint_lsn=" + std::to_string(anchor.checkpoint_lsn) +
                                      " redo_start=" + std::to_string(anchor.redo_start_lsn) +
                                      " durable_lsn=" + std::to_string(anchor.durable_lsn) +
-                                     " segment=" + std::to_string(anchor.segment_no));
+                                     " segment=" + std::to_string(anchor.segment_no) +
+                                     // R8: which term bound the start - the run's pages,
+                                     // or a core's transaction term (WAL-AI-001).
+                                     (anchor.cores_bounded
+                                          ? (anchor.redo_start_lsn < pending_redo_start_
+                                                 ? " bound=cores"
+                                                 : " bound=pages")
+                                          : " bound=fold"));
     }
     redo_start_lsn_ = pending_redo_start_;
     last_checkpoint_lsn_ = begin_lsn_;
@@ -946,7 +980,9 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     }
     if (generation != task_generation_) co_return Status::OK();
 
-    const CheckpointAnchorRecord anchor = AnchorRecord();
+    // The one landing the cores' bound reaches (WAL-AI-001, census A3 (a)):
+    // a synchronous publish keeps the fold.
+    const CheckpointAnchorRecord anchor = BoundedAnchorRecord();
     auto anchor_page = anchor_.Encode(anchor);
     if (!anchor_page.ok()) co_return FinishTask(core_id, generation, anchor_page.status());
     if (anchor_page.value() != kInvalidPageId) {

@@ -250,6 +250,11 @@ public:
     // keeps such a cabin from forming (`SetRecordBudget`); a volume written
     // before it did not.
     Status VisitSnapshots(std::size_t record_budget, const wal::SnapshotVisitor& visit) override;
+    // Any assertion live or known unenforceable, under the directory latch
+    // (WAL-AI-001, census A1 (b)): a create's base is logged and adopted
+    // under that one hold, so a run that reads false here has every later
+    // base above its begin record.
+    bool AnyDeclared() const override;
 
     // **The payload one log record may hold**, for admission (AZ-S3): a write
     // that would add a group whose key no record can carry, or take its

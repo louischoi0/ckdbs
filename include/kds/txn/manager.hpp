@@ -201,6 +201,9 @@ private:
     // not survive one. Advanced, with the trail, only by
     // `TransactionManager::AppendUndo`.
     std::uint64_t last_undo_ptr_ = kNoUndoPtr;
+    // Its `TXN_BEGIN`'s LSN, its first record (WAL-AI-001-R2): what holds
+    // this core's log word while it is unended. `kNoLsn` with no log.
+    wal::Lsn begin_lsn_ = wal::kNoLsn;
     bool active_ = false;
     // A deferred commit's first half (`TransactionManager::CommitDeferred`):
     // its marker, held until `FinishDeferredCommit`, and its record's LSN.
@@ -393,6 +396,13 @@ public:
         unit_stamps_ = stamps;
         if (unit_stamps_ != nullptr) unit_stamps_->PublishTxns(core_, live_stamps_.Min());
     }
+
+    // **This core's log word** (WAL-AI-001, `wal::CheckpointAnchor::
+    // TxnFloorSlot`): stored at each transaction end whose terminal record
+    // was appended, to the lower of that record's LSN and the oldest unended
+    // transaction's `TXN_BEGIN`. Null stores nothing. `slot` must outlive
+    // this.
+    void SetLogFloor(std::atomic<wal::Lsn>* slot) noexcept { log_floor_ = slot; }
 
     // **A rolled-back heap insert, reported** (DN-R2): called with the
     // relation's oid each time a compensation retires a slot on a heap data
@@ -884,6 +894,9 @@ private:
     // first also on a READ COMMITTED statement boundary and on a reader
     // registering or releasing.
     void PublishCoreBounds() noexcept;
+    // The log word's store (`SetLogFloor`), at a transaction's end:
+    // `terminal` is its commit or abort record's LSN.
+    void PublishLogFloor(wal::Lsn terminal) noexcept;
 
     // The lowest id among transactions running **on this core**, or
     // `UINT64_MAX` with none: this core's floor term, which
@@ -937,6 +950,7 @@ private:
     // unended transactions, and the instance's words they are published to.
     sched::UnitStamps* unit_stamps_ = nullptr;
     sched::LiveStamps live_stamps_;
+    std::atomic<wal::Lsn>* log_floor_ = nullptr;  // WAL-AI-001
     void EndStamp(Transaction& txn) noexcept;
 
     // Leased readers: slot value is the view's `snapshot_lsn`, and the

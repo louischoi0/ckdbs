@@ -374,6 +374,10 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
             config.assertions == nullptr ? &runtime->dispatcher_->assertions()
                                          : config.assertion_snapshot_source;
         runtime->checkpointer_->SetAssertionSource(snapshot_source);
+        // WAL-AI-001: whether an assertion is declared is the instance
+        // registry's to say, on every core; and this core's log word.
+        runtime->checkpointer_->SetAssertionPresence(&runtime->dispatcher_->assertions());
+        runtime->txn_manager_->SetLogFloor(config.checkpoint_anchor->TxnFloorSlot(config.core_id));
         if (config.pending_leaves) runtime->checkpointer_->SetPendingLeavesSource(config.pending_leaves);
 
         // **The completion checkpoint** (RC08): an anchor past everything

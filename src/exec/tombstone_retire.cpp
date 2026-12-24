@@ -203,14 +203,8 @@ std::vector<PageId> RetireQueue::ClaimPagesOf(std::uint64_t oid) {
     return pages;
 }
 
-std::vector<RetireQueue::PendingLeaf> RetireQueue::TakePending() {
+void RetireQueue::ReplacePending(std::vector<PendingLeaf> owed, std::uint64_t freed) {
     std::lock_guard<std::mutex> lock(mu_);
-    return std::exchange(pending_leaves_, {});
-}
-
-void RetireQueue::ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed) {
-    std::lock_guard<std::mutex> lock(mu_);
-    assert(pending_leaves_.empty());
     pending_leaves_ = std::move(owed);
     leaves_freed_ += freed;
 }
@@ -333,9 +327,10 @@ StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal
 
 StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& queue,
                                       const sched::UnitStamps* stamps,
-                                      std::uint64_t durable_redo_start) {
+                                      std::uint64_t durable_redo_start,
+                                      const wal::WalManager* wal) {
     LeafFrees out;
-    std::vector<RetireQueue::PendingLeaf> pending = queue.TakePending();
+    std::vector<RetireQueue::PendingLeaf> pending = queue.PendingLeaves();
     std::vector<RetireQueue::PendingLeaf> owed;
     Status failed = Status::OK();
     for (std::size_t i = 0; i < pending.size(); ++i) {
@@ -352,6 +347,14 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
              !stamps->AllPast(leaf.stamp))) {
             keep();
             continue;
+        }
+        // Gate 5, its append point read after gates 1 and 2 answered.
+        if (!leaf.claimed && leaf.stamp != 0 && wal != nullptr) {
+            if (leaf.ended_lsn == 0) leaf.ended_lsn = wal->appended_lsn();
+            if (wal->durable_lsn() < leaf.ended_lsn) {
+                keep();
+                continue;
+            }
         }
         // Gate 4, then gate 3 on the `page_lsn` read after gates 1 and 2.
         std::uint64_t page_lsn = 0;
@@ -403,7 +406,7 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
         }
         ++out.freed;
     }
-    queue.ReturnPending(std::move(owed), out.freed);
+    queue.ReplacePending(std::move(owed), out.freed);
     if (!failed.ok()) return failed;
     return out;
 }

@@ -135,6 +135,9 @@ public:
         // Taken by a dropped relation's reclaim, which frees the page: the
         // list's free never frees it, and drops it once it is gone.
         bool claimed = false;
+        // The append point read once gates 1 and 2 had passed (gate 5): every
+        // transaction they waited for ended below it. 0: not passed yet.
+        std::uint64_t ended_lsn = 0;
     };
 
     // Any core: `key`'s row on relation `oid` was delete-marked.
@@ -169,11 +172,12 @@ public:
     // listed (a checkpoint still names them) until the free finds each page
     // gone or another owner's.
     std::vector<PageId> ClaimPagesOf(std::uint64_t oid);
-    // `FreePendingLeaves`' two halves, core 0 alone: the list taken whole,
-    // and what is still owed put back. Both run on core 0's tick with no
-    // suspension between them, so nothing is pended in between.
-    std::vector<PendingLeaf> TakePending();
-    void ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed);
+    // `FreePendingLeaves`' end, core 0 alone: the list `PendingLeaves` gave
+    // it, replaced by what is still owed. It stays listed while it is worked,
+    // for a peer's checkpoint reads it for its begin record. Every pend and
+    // claim is core 0's tick's too, with no suspension between the read and
+    // this, so none is lost.
+    void ReplacePending(std::vector<PendingLeaf> owed, std::uint64_t freed);
 
 private:
     struct Due {
@@ -247,7 +251,7 @@ StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal
                                  RetireQueue& queue, sched::UnitStamps* stamps);
 
 // **The grace and the free** (BTREE-AB-001 Q5 (a'), the S2 proof's §5 gates
-// 1 to 4), core 0's: each pending leaf is handed to `PageStore::FreePage`
+// 1 to 4, and gate 5), core 0's: each pending leaf is handed to `PageStore::FreePage`
 // once (1, 2) `stamps` shows every task and transaction begun before its
 // unlink ended, (4) its page still reads as a removed btree leaf of its
 // relation - asked by a read that a clear id refuses `NotFound`, which is a
@@ -255,13 +259,19 @@ StatusOr<bool> UnlinkEmptiedLeaf(storage::PageStore& store, wal::WalManager* wal
 // `page_lsn` read then. An entry whose page is free or is no longer its
 // removed leaf is dropped; one a gate holds, or a deferred free, stays.
 // `durable_redo_start` is the reclaim's bound (an open backup's start
-// included). Answers the pages freed.
+// included). **(5) the log is durable to the append point read after gates 1
+// and 2 passed**: they ask whether a transaction ended, and one whose
+// terminal record a crash loses is a loser again, whose undo re-finds its row
+// from this very page (`txn/recovery_undo.cpp`). A free writes no record, so
+// it could outlive that terminal record. `wal` null asks no gate 5. Answers
+// the pages freed.
 struct LeafFrees {
     std::uint64_t freed = 0;
     std::uint64_t dropped = 0;  // already free, or no longer this leaf
 };
 StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& queue,
                                       const sched::UnitStamps* stamps,
-                                      std::uint64_t durable_redo_start);
+                                      std::uint64_t durable_redo_start,
+                                      const wal::WalManager* wal);
 
 }  // namespace kds::exec

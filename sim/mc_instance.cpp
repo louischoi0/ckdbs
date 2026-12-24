@@ -131,6 +131,19 @@ Status McInstance::Boot(std::uint32_t cores) {
     index_stats_.emplace();
     access_stats_.emplace();
     words_.emplace();
+    if (options_.reclaim) {
+        unit_stamps_.emplace(cores);
+        quiet_stamps_.assign(cores, 0);
+        epochs_.emplace(cores);
+        retire_queue_.emplace();
+        // The leaves the mount found pending: listed before the completion
+        // checkpoints, whose begin records name them, and freed by a tick.
+        for (const wal::CheckpointPendingLeaf& leaf : recovery_.pending_leaves) {
+            retire_queue_->Pend(
+                exec::RetireQueue::PendingLeaf{0, leaf.page_id, leaf.unlink_lsn, 0, 0},
+                /*unlinked=*/false);
+        }
+    }
 
     // ---- The cores: `Expeditor::Start`'s fan-out, minus the listeners -----
     for (std::uint32_t id = 0; id < cores; ++id) {
@@ -154,6 +167,16 @@ Status McInstance::Boot(std::uint32_t cores) {
         config.optimizer.access_stats = &*access_stats_;
         config.checkpoint_anchor = &*counted_;
         config.checkpoint_gate = &*gate_;
+        if (options_.reclaim) {
+            config.unit_stamps = &*unit_stamps_;
+            config.pending_leaves = [queue = &*retire_queue_] {
+                std::vector<wal::CheckpointPendingLeaf> out;
+                for (const exec::RetireQueue::PendingLeaf& leaf : queue->PendingLeaves()) {
+                    out.push_back(wal::CheckpointPendingLeaf{leaf.page, leaf.unlink_lsn});
+                }
+                return out;
+            };
+        }
         config.checkpoint_interval_ns = options_.checkpoint_interval_ns;
         config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
         config.trx_id_ceiling = {&boot_->superblock, &superblock_latch_,
@@ -172,10 +195,54 @@ Status McInstance::Boot(std::uint32_t cores) {
     if (Status s = catalog::RegisterUnloggedClasses(*store_); !s.ok()) return s;
     store_->EnableFetchImages(true);
 
+    if (options_.reclaim) {
+        // `Expeditor::Open`'s reclaimer, over core 0's catalog.
+        reclaim_counters_.Reset();
+        reclaimer_.emplace(cores_[0]->catalog(), *store_, reclaim_counters_, /*log=*/nullptr);
+        reclaimer_->SetPendingLeaves(
+            [queue = &*retire_queue_](catalog::Oid oid) { return queue->ClaimPagesOf(oid); });
+        if (Status s = reclaimer_->CollectAtMount(recovery_.scan_end, recovery_.undone_creates,
+                                                  recovery_.undo_end);
+            !s.ok()) {
+            return s;
+        }
+        for (auto& core : cores_) {
+            core->dispatcher().SetStatementEpochs(&*epochs_);
+            core->dispatcher().SetReclaimQueue(&*reclaimer_);
+            core->dispatcher().SetRetireQueue(&*retire_queue_);
+        }
+        cores_[0]->dispatcher().SetUnlinkEmptiedLeaves(true);
+        cores_[0]->dispatcher().SetUnitStamps(&*unit_stamps_);
+    }
+
     for (std::uint32_t id = 0; id < cores; ++id) {
         const CurrentCoreGuard as(id);
         cores_[id]->BeginTurns();
     }
+    return Status::OK();
+}
+
+void McInstance::NoteQuiet(std::uint32_t core) {
+    if (options_.reclaim) quiet_stamps_[core] = unit_stamps_->Now();
+}
+
+Status McInstance::ReclaimTick() {
+    if (!options_.reclaim) return Status::OK();
+    const CurrentCoreGuard as(0);
+    auto stepped = cores_[0]->dispatcher().StepTombstoneRetire(16);
+    if (!stepped.ok()) return stepped.status();
+    const wal::Lsn durable = anchor_->durable_redo_start();
+    for (std::uint32_t id = 0; id < cores(); ++id) {
+        unit_stamps_->PublishUnits(id, quiet_stamps_[id]);
+    }
+    auto freed = exec::FreePendingLeaves(*store_, *retire_queue_, &*unit_stamps_, durable, wal_.get());
+    if (!freed.ok()) return freed.status();
+    leaves_freed_ += freed.value().freed;
+    const std::uint64_t owed = reclaim_counters_.pending.load();
+    if (owed == 0) return Status::OK();
+    if (Status s = reclaimer_->Step(durable, &*epochs_, wal_->appended_lsn()); !s.ok()) return s;
+    const std::uint64_t left = reclaim_counters_.pending.load();
+    if (left < owed) relations_reclaimed_ += owed - left;
     return Status::OK();
 }
 
@@ -204,9 +271,14 @@ void McInstance::TearDown() {
     if (wal_ != nullptr) wal_->StopKicking();
     // Peers before core 0, `Expeditor`'s order.
     while (!cores_.empty()) cores_.pop_back();
+    reclaimer_.reset();
+    retire_queue_.reset();
+    epochs_.reset();
+    unit_stamps_.reset();
     locks_.reset();
     wakers_.reset();
     gate_.reset();
+    if (counted_) bounded_before_ += counted_->bounded();
     counted_.reset();
     anchor_.reset();
     assertions_.reset();

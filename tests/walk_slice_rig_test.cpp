@@ -37,6 +37,8 @@
 #include "kds/server/session.hpp"
 #include "kds/server/statement_epoch.hpp"
 #include "kds/wal/durability.hpp"
+#include "kds/wal/manager.hpp"
+#include "kds/wal/memory_log_device.hpp"
 
 namespace kds::server {
 namespace {
@@ -422,7 +424,7 @@ protected:
         p.walk_running = p.walk->done.load() == 0;
         CommandDispatcher& d = p.cell->d();
         auto freed = exec::FreePendingLeaves(p.cell->rig_->store(), d.retire_queue(),
-                                             p.cell->rig_->unit_stamps(), kGate3Open);
+                                             p.cell->rig_->unit_stamps(), kGate3Open, /*wal=*/nullptr);
         p.free_status = freed.status();
         p.freed = freed.ok() ? freed.value().freed : 0;
         // Pages offered to another relation while the walk is parked.
@@ -475,7 +477,24 @@ TEST_F(WalkSliceUnlinkFreeTest, AParkedWalkHoldsTheFreeAndTheIdsReuseUntilItEnds
         << "a core's word stayed below the unlinks after the walk ended";
     rig_->Stop();
     CurrentCoreGuard as(0);
-    auto freed = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open);
+    // Gate 5: every unit ended, and the log holds a record not yet durable -
+    // the terminal record of one of them, for all the free can know.
+    auto device = wal::MemoryLogDevice::Create(1u << 20);
+    ASSERT_TRUE(device.ok()) << device.status().message();
+    sched::ManualClock clock;
+    auto wal = wal::WalManager::Open(device.value().get(), clock);
+    ASSERT_TRUE(wal.ok()) << wal.status().message();
+    auto terminal = wal.value()->Append(
+        wal::RecordSpec{wal::RecordType::kTxnCommit, 1, kInvalidPageId, 0}, {});
+    ASSERT_TRUE(terminal.ok()) << terminal.status().message();
+    auto held = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open,
+                                        wal.value().get());
+    ASSERT_TRUE(held.ok()) << held.status().message();
+    EXPECT_EQ(held.value().freed, 0u) << "a leaf was freed ahead of a terminal record";
+    EXPECT_EQ(d().retire_queue().counters().pending_leaves, probe.pages.size());
+    ASSERT_TRUE(wal.value()->SyncAll().ok());
+    auto freed = exec::FreePendingLeaves(rig_->store(), d().retire_queue(), &stamps, kGate3Open,
+                                         wal.value().get());
     ASSERT_TRUE(freed.ok()) << freed.status().message();
     EXPECT_EQ(freed.value().freed, probe.pages.size());
     EXPECT_EQ(d().retire_queue().counters().pending_leaves, 0u);

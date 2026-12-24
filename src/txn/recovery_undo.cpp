@@ -190,15 +190,30 @@ Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t t
     // A leaf walk like every other (`storage::PageChainGuard`, the audit's
     // G19): bounded by a cycle check, not a budget - the row may have been
     // pushed past any number of leaves by splits while its loser was live,
-    // and a recovered tree frees and relinks nothing under the walk.
+    // and the mount frees and relinks nothing under the walk.
     PageId page_id = rec.target_page_id;
     storage::PageChainGuard guard("undo's re-find");
     for (;;) {
         if (Status s = guard.Visit(page_id); !s.ok()) return s;
         auto bytes = store.Get(page_id);
-        if (!bytes.ok()) return bytes.status().WithContext("undo: leaf " + std::to_string(page_id));
+        // **An insert whose chain breaks was never redone** (H1's reading).
+        // The record can name a page that was freed, then taken again for a
+        // division whose BTREE_SPLIT the log's end cut off: the device still
+        // holds the leaf that was unlinked, and its right link names whatever
+        // that id is now. A redone insert's chain cannot break: no leaf it
+        // could reach is freed before its transaction's end is durable
+        // (`exec::FreePendingLeaves`, gates 1, 2 and 5), and a mount frees
+        // none before undo; a dropped relation's leaf waits for the reclaim's own
+        // gate. So a free page, or one that is no leaf, says the
+        // row is nowhere.
+        const bool insert = rec.type == UndoRecordType::kInsert;
+        if (!bytes.ok()) {
+            if (insert && bytes.status().code() == StatusCode::kNotFound) break;
+            return bytes.status().WithContext("undo: leaf " + std::to_string(page_id));
+        }
         if (storage::RawPageType(bytes.value().bytes()) !=
             static_cast<std::uint8_t>(PageType::kBtreeLeaf)) {
+            if (insert) break;
             return Status::Corruption("undo: page " + std::to_string(page_id) +
                                       " on the leaf chain from " +
                                       std::to_string(rec.target_page_id) + " is not a leaf");

@@ -7,6 +7,8 @@
 #include <set>
 #include <vector>
 
+#include <atomic>
+
 #include <gtest/gtest.h>
 
 #include "kds/bootstrap/bootstrap.hpp"
@@ -23,10 +25,12 @@
 #include "kds/storage/memory_page_device.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/varheap.hpp"
+#include "kds/wal/log_scanner.hpp"
 #include "kds/wal/manager.hpp"
 #include "kds/wal/memory_log_device.hpp"
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "kds/wal/stamp_audit.hpp"
 #include "catalog_chain_pages.hpp"
 #include "row_records.hpp"
 #include "view_text.hpp"
@@ -168,6 +172,87 @@ protected:
     std::optional<txn::UndoLog> undo_log_;
     std::optional<txn::TransactionManager> txn_manager_;
 };
+
+// ---- WAL-AI-001: the core's log word (R2) -----------------------------------
+
+// Stored only at an end whose terminal record was appended: to the oldest
+// unended transaction's begin record, or with none to that terminal record -
+// never moved by a begin.
+TEST_F(InsertWalTest, TheLogWordHoldsTheOldestUnendedBeginAndPassesItOnlyAtAnEnd) {
+    wal::ResetStampAuditForTest();  // a cell before this one may leave notes on the thread
+    trx_ids_.emplace(boot_->superblock);
+    undo_log_.emplace(*store_, wal_.get());
+    txn_manager_.emplace(*trx_ids_, *undo_log_, *store_, wal_.get());
+    std::atomic<wal::Lsn> word{0};
+    txn_manager_->SetLogFloor(&word);
+
+    const wal::Lsn a_begin = wal_->appended_lsn();  // `a`'s TXN_BEGIN goes here
+    auto a = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(a.ok());
+    auto b = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(b.ok());
+    EXPECT_EQ(word.load(), 0u) << "a begin stores nothing";
+
+    ASSERT_TRUE(txn_manager_->Commit(*b.value(), wal::DurabilityClass::kRelaxed).ok());
+    EXPECT_EQ(word.load(), a_begin) << "a's begin record still holds the word";
+
+    auto c = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(c.ok());
+    ASSERT_TRUE(txn_manager_->Abort(*c.value()).ok());
+    EXPECT_EQ(word.load(), a_begin) << "an abort beside an older live transaction";
+
+    const wal::Lsn a_commit = wal_->appended_lsn();
+    ASSERT_TRUE(txn_manager_->Commit(*a.value(), wal::DurabilityClass::kRelaxed).ok());
+    EXPECT_EQ(word.load(), a_commit) << "none unended: its own commit record";
+
+    auto d = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(d.ok());
+    EXPECT_EQ(word.load(), a_commit);
+    const wal::Lsn d_abort = wal_->appended_lsn();
+    ASSERT_TRUE(txn_manager_->Abort(*d.value()).ok());
+    EXPECT_EQ(word.load(), d_abort) << "its TXN_ABORT appended, the word passes its begin";
+}
+
+TEST_F(InsertWalTest, AScanStartsAtTheLogWordWhereTheTerminalRecordFilledItsSegment) {
+    // The append point after a record that ends exactly at its segment's end
+    // is the next segment's first byte, where no scan can start; the word
+    // must not be it, or an anchor that lands on it refuses the next mount.
+    wal::ResetStampAuditForTest();
+    trx_ids_.emplace(boot_->superblock);
+    undo_log_.emplace(*store_, wal_.get());
+    txn_manager_.emplace(*trx_ids_, *undo_log_, *store_, wal_.get());
+    std::atomic<wal::Lsn> word{0};
+    txn_manager_->SetLogFloor(&word);
+
+    auto t = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(t.ok());
+    const std::uint64_t commit_size = wal::EncodedRecordSize(0);
+    // Filler records up to exactly one commit record short of the end.
+    for (;;) {
+        const std::uint64_t left =
+            kSegmentSize - wal_->appended_lsn() % kSegmentSize - commit_size;
+        if (left == 0) break;
+        const std::uint64_t take = left > 8192 ? 4096 : left;
+        std::vector<std::byte> payload(take - wal::EncodedRecordSize(0));
+        ASSERT_EQ(wal::EncodedRecordSize(payload.size()), take);
+        ASSERT_TRUE(wal_->Append(
+            wal::RecordSpec{wal::RecordType::kTxnBegin, wal::kNoTxnId, kInvalidPageId, 0}, payload).ok());
+        ASSERT_TRUE(wal_->Flush().ok());
+    }
+    ASSERT_TRUE(txn_manager_->Commit(*t.value(), wal::DurabilityClass::kStrict).ok());
+    ASSERT_EQ(wal_->appended_lsn() % kSegmentSize, 0u) << "the segment is not exactly full";
+
+    std::uint64_t records = 0;
+    auto scan = wal::ScanLog(*log_device_, /*core_id=*/0, word.load(),
+                             [&](const wal::DecodedRecord& record) {
+                                 if (records++ == 0) {
+                                     EXPECT_EQ(record.type(), wal::RecordType::kTxnCommit);
+                                 }
+                                 return Status::OK();
+                             });
+    ASSERT_TRUE(scan.ok()) << scan.status().message();
+    EXPECT_EQ(records, 1u);
+}
 
 // ---- 1. The records describe the tuple that was written -----------------
 

@@ -1,6 +1,10 @@
 # Work order WAL-AI-001 - the log kept is what recovery needs: the anchor's redo start bounded by the newest run's pages and each core's oldest live transaction, not by the oldest core's checkpoint
 
-Status: **OPENED 2026-12-18 under the auto gate of goal run G1797592469616; STOPPED AT S0: H2 is refuted** (`wal-ai-001-s0-census.md`; §7). Nothing is built. Not closed. New letters in `WAL`
+Status: **OPEN. S1 and S2 built by goal run G1798075849017 (run 14) on the
+branch `goal/1796863935153/r14`, not on `dev`** (§7, 2026-12-24; S3's state is
+there). S0's stop was lifted by the operator's marks on A1 to A4
+(`raft-marks-2026-12-24.md`); what is built is the census's amended design,
+not §0's `F_c`. Not closed. New letters in `WAL`
 (`docs/rules/rule-document-ids.md` rule 2.3). It reopens what
 `known-gaps.md` KG-136 records as not taken (BP-Q5 (b); the shape AT-S8
 left), on the figures of goal run G1797554006981 (run 10 of goal
@@ -282,3 +286,72 @@ Nothing built, the suite not executed.
 - Run 12's code is now a commit, `a88028607` on the local branch
   `goal/1796863935153/r12`: unreviewed and unverified, and whether it is a
   starting point is not marked.
+
+### S1 and S2, 2026-12-24 (goal run G1798075849017, run 14)
+
+On `goal-1796863935153-r14` from `4cf42311c`, code at `71e98cf89`,
+`4d5db9c7e` and `eca104f2e`. No operator answered during the run; what is
+decided here is the auto gate's.
+
+- **Started from run 12's `a88028607`**, taken as unreviewed new code. Its
+  session's pass counts are not quoted.
+- **S1 built**: `W_c` (`TransactionManager::PublishLogFloor`), the bound
+  (`SuperBlockCheckpointAnchor::CoresBound`) and the landing
+  (`Checkpointer::BoundedAnchorRecord`), the run line's `bound=` (R8). The
+  spec is `docs/spec/wal.md` §3 and §11.
+- **Three departures from the census, each to the lower side** (census §9):
+  the word is a record's LSN, not the append point; the bound is read
+  before the run's begin record, not after it; A1 (b) keeps the whole fold
+  while an assertion is declared, not core 0's begin alone.
+- **A defect of the base found by the new cells and fixed** (`71e98cf89`):
+  a mount refused with `undo: leaf 237: page id 237 not found` at
+  `4cf42311c`. The fix leans on a new gate of the unlinked leaf's free
+  (the log durable past its units' ends). What it leaves is
+  `docs/inflight/bugs/mount-undo-refuses-a-stale-page-of-another-class.md`.
+- **Two `critics-developer` reviews.** The first found four defects, two of
+  them `[quiet-wrong]` or mount-refusing (a word at a segment's first byte;
+  a leaf freed ahead of a terminal record), all fixed; the second, after
+  the fixes, found no ordinary interleaving that puts the start too high,
+  and one missing cell, added in `eca104f2e`. The commit after the second
+  review is that cell, a rename and comments; it had no third review.
+- **Suite**: 6,284 run, 0 failed, 2 disabled and 2 skipped, Debug, on the
+  sources of `eca104f2e`.
+- **Crash cells** `[measured]`, rig `~/bench-runs/g1798075849017/`:
+  - simulator, 2 to 6 cores, long, short and rolling-back transactions,
+    with and without an assertion, with leaf frees and relation reclaims:
+    3,200 seeds, 1,446 crashed, 44,695 bounded landings, 41,088 leaves
+    freed, 18,814 relations reclaimed, 0 failed (`4d5db9c7e`); 1,200 seeds,
+    0 failed (`eca104f2e`);
+  - served `kill -9` over KWP, sessions on every core (`4d5db9c7e`'s
+    binary): 72 rounds on three volumes (6 cores; 4 cores with an assertion; 8 cores mounted in turn by
+    this build and the base, R5 both ways), 0 lost, 0 ghost, 0 wrong. The
+    rounds run before it used the text port, which seats every session on
+    one core, and are not counted;
+  - mutants: a word that ignores unended transactions, a landing with no
+    cores' bound, an assertion never seen, and the leaf's free without its
+    new gate are each caught. **A landing that ignores the run's own page
+    term `P` is not caught** in any configuration tried. Reading: the
+    publish writes every page dirty below the begin record before the
+    anchor (`wal.md` §8), so `P` rarely decides. `P` stays; no cell
+    proves it.
+- **S2** (`4d5db9c7e`'s binary; H7 `eca104f2e`'s): four base backups taken under the bound with load on five of six
+  cores, each restored alone and with the archive to `latest`: 8 restores,
+  0 lost, 0 ghost, 0 torn (R7). H7: with one transaction held idle the
+  redo start trails the log's end by 3.3 and 4.8 s of log (median), the
+  base by 7.8 and 7.8 s: not more than the base.
+- **What holds the bound back**: a core that ends no transaction keeps its
+  term at its last run's begin, as the fold did. The gain needs every core
+  to be committing.
+
+### S3 read, 2026-12-24 (goal run G1798075849017)
+
+`bench/v3.7.5/results-wal-ai-001-s3-v3.7.5-39-geca104f2e.md`, B `eca104f2e` against A `4cf42311c`, governor
+`powersave`: C01 +17.4 % over three crossed pairs (the gain 19,691 NOPM, the
+base's spread 17,069), C02 +33.0 % over two; no p99 or p99.9 past the base's
+highest rep; files kept 22 to 24 against 76 to 86 at C01. H4 in part, H5
+holds. PostgreSQL 17.12's C01, one cell after the crossed window: 141,364 NOPM, so B
+is 0.94 of it, A 0.80, and the goal's 1.4x (197,910) is not reached. The
+multi-second single calls at C01, 12.6 s the longest, are in both arms and are
+the harness's own read of `sys.relation_stats` holding its core
+(`known-gaps.md` KG-541), not the commit path. The order is not closed, and
+nothing here is on `dev`.
