@@ -172,12 +172,12 @@ public:
     // listed (a checkpoint still names them) until the free finds each page
     // gone or another owner's.
     std::vector<PageId> ClaimPagesOf(std::uint64_t oid);
-    // `FreePendingLeaves`' two halves, core 0 alone: the list copied whole,
-    // and replaced by what is still owed. It stays listed between them, for
-    // a peer's checkpoint reads it for its begin record. Both run on core 0's tick with no
-    // suspension between them, so nothing is pended in between.
-    std::vector<PendingLeaf> TakePending();
-    void ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed);
+    // `FreePendingLeaves`' end, core 0 alone: the list `PendingLeaves` gave
+    // it, replaced by what is still owed. It stays listed while it is worked,
+    // for a peer's checkpoint reads it for its begin record. Every pend and
+    // claim is core 0's tick's too, with no suspension between the read and
+    // this, so none is lost.
+    void ReplacePending(std::vector<PendingLeaf> owed, std::uint64_t freed);
 
 private:
     struct Due {

@@ -87,8 +87,9 @@
 // table did not. Each core's `TransactionManager` holds its own live set,
 // unlatched, and recovery needs every live transaction's undo head in some
 // `CHECKPOINT_BEGIN` inside the replay range - so each core checkpoints its
-// own set, one run at a time under `wal::CheckpointGate`, and this fold is
-// what keeps every core's latest `CHECKPOINT_BEGIN` in range. One gathered
+// own set, one run at a time under `wal::CheckpointGate`, and this fold
+// keeps every core's latest `CHECKPOINT_BEGIN` in range, where a landing is
+// the fold (the next section's is not). One gathered
 // checkpoint would need an instance-wide active table, which was the
 // alternative the operator declined at AT-S8.
 //

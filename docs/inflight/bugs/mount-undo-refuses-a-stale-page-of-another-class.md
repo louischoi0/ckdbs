@@ -17,6 +17,22 @@ with the harness of goal run G1798075849017 over the unchanged engine):
 at a free page or a page that is no leaf now reads as "never redone"
 (`CompensateOnLeaf`).
 
+**What the btree arm still does not check.** The owner of the leaf it
+reaches: a stale right link can lead into another relation's leaf. If the
+same loser inserted the same key there and then updated it, the first
+relation's record retires the second's row, and the second's own record then
+finds none and answers `Corruption`: the same refusal.
+
+**A volume a build before this gate wrote.** Such a build freed an unlinked
+leaf without asking whether the transactions it waited for had ended durably
+(`heap-and-tuple.md`, the leaf's grace, gate 5). A crash there that kept the
+cleared map bit and lost a terminal record can leave that loser's row in a
+leaf its record no longer leads to, and undo counts it as never redone: a
+rolled-back row reads as committed. Where the record names the freed page
+itself, the build before did the same; where the chain breaks further on, it
+refused the mount. Not reproduced; a volume first stopped cleanly is outside
+it.
+
 **What a fix needs.** An argument, for each arm, that a redone placement
 cannot read as another class, as `CompensateOnLeaf` states for the leaves:
 no page a placement could be on is freed before its transaction's end is

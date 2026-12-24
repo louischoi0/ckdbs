@@ -87,8 +87,8 @@ Status SuperBlockCheckpointAnchor::Contribute(const wal::CheckpointAnchorRecord&
 
 StatusOr<wal::CheckpointAnchorRecord> SuperBlockCheckpointAnchor::EncodeLanding(
     const wal::CheckpointAnchorRecord& anchor) {
-    // **Always the fold into slot 0** (the header's fold section;
-    // AM-S4(d)).
+    // **Always into slot 0**: the fold, or a bounded run's own landing (the
+    // header's fold and bound sections).
     if (Status s = Contribute(anchor); !s.ok()) return s;
     // The fold, the field and the image under one hold (`SetLatch`) - and
     // page 0's pin with them. The sync below is outside both: a pin kept

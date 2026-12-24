@@ -35,7 +35,7 @@ std::atomic<std::uint64_t> g_off_reactor_page_appends{0};
 
 }  // namespace
 
-// Every record kind that names a page is stamped before its appender
+// Every record kind that writes a page is stamped before its appender
 // suspends, `PAGE_INIT` included since WAL-AF-002-S2 (its page is stamped
 // whole, `PageStore::StampWholePage`).
 void NoteAppendAwaitingStamp(RecordType type, PageId page, Lsn lsn) noexcept {

@@ -203,12 +203,7 @@ std::vector<PageId> RetireQueue::ClaimPagesOf(std::uint64_t oid) {
     return pages;
 }
 
-std::vector<RetireQueue::PendingLeaf> RetireQueue::TakePending() {
-    std::lock_guard<std::mutex> lock(mu_);
-    return pending_leaves_;
-}
-
-void RetireQueue::ReturnPending(std::vector<PendingLeaf> owed, std::uint64_t freed) {
+void RetireQueue::ReplacePending(std::vector<PendingLeaf> owed, std::uint64_t freed) {
     std::lock_guard<std::mutex> lock(mu_);
     pending_leaves_ = std::move(owed);
     leaves_freed_ += freed;
@@ -335,7 +330,7 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
                                       std::uint64_t durable_redo_start,
                                       const wal::WalManager* wal) {
     LeafFrees out;
-    std::vector<RetireQueue::PendingLeaf> pending = queue.TakePending();
+    std::vector<RetireQueue::PendingLeaf> pending = queue.PendingLeaves();
     std::vector<RetireQueue::PendingLeaf> owed;
     Status failed = Status::OK();
     for (std::size_t i = 0; i < pending.size(); ++i) {
@@ -411,7 +406,7 @@ StatusOr<LeafFrees> FreePendingLeaves(storage::PageStore& store, RetireQueue& qu
         }
         ++out.freed;
     }
-    queue.ReturnPending(std::move(owed), out.freed);
+    queue.ReplacePending(std::move(owed), out.freed);
     if (!failed.ok()) return failed;
     return out;
 }

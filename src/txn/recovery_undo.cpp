@@ -203,7 +203,8 @@ Status RecoveryUndo::CompensateOnLeaf(storage::PageStore& store, std::uint64_t t
         // that id is now. A redone insert's chain cannot break: no leaf it
         // could reach is freed before its transaction's end is durable
         // (`exec::FreePendingLeaves`, gates 1, 2 and 5), and a mount frees
-        // none before undo. So a free page, or one that is no leaf, says the
+        // none before undo; a dropped relation's leaf waits for the reclaim's own
+        // gate. So a free page, or one that is no leaf, says the
         // row is nowhere.
         const bool insert = rec.type == UndoRecordType::kInsert;
         if (!bytes.ok()) {
