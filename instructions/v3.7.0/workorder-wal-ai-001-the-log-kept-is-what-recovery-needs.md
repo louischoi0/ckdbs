@@ -372,3 +372,23 @@ code changed; the suite not executed on the merge.
   see it, which is why the mutant that drops `P` was not caught. B3, the
   gate-5 cell checks the gate and not its order.
 - The order stays open. No tag.
+
+### 2026-12-24 - B2 closed: a one-core cell for the landing's page term
+
+By CLA on the branch `wal-ai-001-b2-one-core-page-term` (in the worktree
+`goal-1796863935153-r14`, whose build tree it reuses), `3ea1ac6d1` and
+`a04379fec`. Test only; no engine source changed.
+
+- **Two cells in `tests/checkpoint_task_test.cpp`**: a run task's bounded
+  landing at one core is the run's page term `P`, with a dirty page below
+  the begin record and with a clean pool. Both fail under the mutant that
+  drops `P` (run by hand, the source restored).
+- **`critics-developer`**: no blocking finding. Applied: two comment
+  wordings. Not applied: folding the test anchor into
+  `InMemoryCheckpointAnchor` (it needs `final` taken off an engine header)
+  and widening the fixture's `Make` (optional).
+- **Suite**: 6,286 run, 0 failed, 2 disabled, Debug, at `3ea1ac6d1`.
+  `a04379fec` changes comments only; on it the file's 27 cells were run,
+  not the suite.
+- Overhead not measured: no engine source changed.
+- B3 (the gate-5 cell checks the gate, not its order) stays open.
