@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -222,6 +223,83 @@ TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
     ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
     ASSERT_LE(anchor.anchor().redo_start_lsn, begin);
     EXPECT_EQ(target.written(), (std::vector<PageId>{200, 201}));
+}
+
+// An anchor that states the cores' bound of a one-core instance, as
+// `SuperBlockCheckpointAnchor::CoresBound` does there once the warm-up has
+// passed: no other core, so no term, and the bound lowers nothing. (Before
+// its first publish the server's anchor answers `kNoLsn` and the run keeps
+// the fold.)
+class OneCoreAnchor final : public CheckpointAnchor {
+public:
+    Status Publish(const CheckpointAnchorRecord& anchor) override {
+        anchor_ = anchor;
+        ++publishes_;
+        return Status::OK();
+    }
+    Lsn CoresBound(std::uint32_t /*publishing_core*/) const override {
+        return std::numeric_limits<Lsn>::max();
+    }
+    const CheckpointAnchorRecord& anchor() const noexcept { return anchor_; }
+    std::uint64_t publishes() const noexcept { return publishes_; }
+
+private:
+    CheckpointAnchorRecord anchor_{};
+    std::uint64_t publishes_ = 0;
+};
+
+// No assertion declared: the run takes the cores' bound (census A1 (b)).
+class NoAssertionDeclared final : public AssertionSnapshotSource {
+public:
+    Status VisitSnapshots(std::size_t, const SnapshotVisitor&) override { return Status::OK(); }
+    bool AnyDeclared() const override { return false; }
+};
+
+// WAL-AI-001 `[quiet-wrong]`: at one core the run's own page term `P` is the
+// landing's only term. A landing that took the cores' bound alone would put
+// the redo start at the largest LSN, past every record, and recycling would
+// then take the whole log. The cells at two cores and above did not see `P`
+// dropped: in their runs another core's term happened to be at or below it.
+TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingIsTheRunsPageTerm) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn page_term = wal_->appended_lsn();  // a dirty page's recLSN, below the begin record
+    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
+    const Lsn begin = wal_->appended_lsn();
+    ASSERT_LT(page_term, begin);
+    ScriptedTarget target;
+    target.SetDirty({{100, page_term}});
+    OneCoreAnchor anchor;
+    NoAssertionDeclared none_declared;
+    auto c = std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
+                                            CheckpointerConfig{.pages_per_step = 2});
+    c->SetAssertionPresence(&none_declared);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_TRUE(anchor.anchor().cores_bounded) << "the run did not take the bounded landing";
+    ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, page_term);
+    EXPECT_EQ(anchor.anchor().segment_no, page_term / kSegmentSize);
+}
+
+// The same with nothing dirty: the page term is the run's begin record.
+TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingOfACleanPoolIsTheBeginRecord) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn begin = wal_->appended_lsn();
+    ScriptedTarget target;
+    OneCoreAnchor anchor;
+    NoAssertionDeclared none_declared;
+    auto c = std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
+                                            CheckpointerConfig{.pages_per_step = 2});
+    c->SetAssertionPresence(&none_declared);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_TRUE(anchor.anchor().cores_bounded);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, begin);
+    EXPECT_EQ(anchor.anchor().segment_no, begin / kSegmentSize);
 }
 
 // `publish_all`: every dirty page, as before S4.
