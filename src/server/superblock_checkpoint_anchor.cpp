@@ -1,5 +1,8 @@
 #include "kds/server/superblock_checkpoint_anchor.hpp"
 
+#include <algorithm>
+#include <limits>
+
 namespace kds::server {
 
 wal::CheckpointAnchorRecord SuperBlockCheckpointAnchor::MountAnchorOf(
@@ -48,6 +51,22 @@ wal::CheckpointAnchorRecord SuperBlockCheckpointAnchor::FoldedAnchor() const noe
     return lowest == nullptr ? mount_anchor_ : *lowest;
 }
 
+wal::Lsn SuperBlockCheckpointAnchor::CoresBound(std::uint32_t publishing_core) const {
+    // `B_c` under the latch the fold is written under; the words beside it,
+    // acquire, each pairing with its core's release store.
+    LatchGuard hold(latch_);
+    if (folded_cores() < superblock_.core_count()) return wal::kNoLsn;  // the warm-up
+    // No other core (one core): no term but the run's own pages.
+    wal::Lsn bound = std::numeric_limits<wal::Lsn>::max();
+    for (std::uint32_t core = 0; core < superblock_.core_count(); ++core) {
+        if (core == publishing_core) continue;  // its term is its own begin record
+        const wal::Lsn begin = per_core_[core].checkpoint_lsn;
+        const wal::Lsn word = txn_floor_[core].load(std::memory_order_acquire);
+        bound = std::min(bound, std::max(begin, word));
+    }
+    return bound;
+}
+
 Status SuperBlockCheckpointAnchor::Contribute(const wal::CheckpointAnchorRecord& anchor) {
     if (anchor.core_id >= superblock_.core_count()) {
         // Refused rather than recorded: an out-of-range id would set a
@@ -80,7 +99,10 @@ StatusOr<wal::CheckpointAnchorRecord> SuperBlockCheckpointAnchor::EncodeLanding(
     std::size_t folded = 0;
     {
         LatchGuard hold(latch_);
-        landing = FoldedAnchor();
+        // **A run bounded by the cores' terms lands as it is** (WAL-AI-001):
+        // its redo start is already the lowest of its pages' term and every
+        // other core's (`CoresBound`); anything else is the fold.
+        landing = anchor.cores_bounded ? anchor : FoldedAnchor();
         folded = folded_cores();  // read here: another core's publish writes the mask
         // Never below what an earlier publish encoded (BC-R1): the fold can
         // step back, and an anchor recycling has already read past must not.

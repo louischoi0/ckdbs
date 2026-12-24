@@ -92,6 +92,32 @@
 // checkpoint would need an instance-wide active table, which was the
 // alternative the operator declined at AT-S8.
 //
+// ---- The cores' bound (WAL-AI-001) ---------------------------------------
+//
+// **A core's `CHECKPOINT_BEGIN` is needed only for a transaction with a
+// record below the replay range.** So a run task's landing need not keep
+// every core's latest begin record in range: for each other core `c` it
+// keeps `max(B_c, W_c)` there - `B_c` the begin record of `c`'s latest
+// published run, `W_c` the core's word (`TxnFloorSlot`) - and its own page
+// term `P` (`CoresBound`, `Checkpointer::BoundedAnchorRecord`). Each term is
+// at or above `B_c`, so the landing is never below the fold's. The argument
+// for it, term by term, is `instructions/v3.7.0/wal-ai-001-s0-census.md`
+// §6 and §8. What it rests on:
+//
+// - `B_c` and the words are read in one step, before the run's begin record
+//   is appended (`Checkpointer::BeginWith`). Each only rises, so what is read
+//   is a lower bound; and a terminal record a word was raised to is below the
+//   run's end record, which is durable before the anchor is encoded;
+// - a word is stored only at a transaction's end, where its thread has no
+//   record appended and not yet stamped (`wal/stamp_audit.hpp`; asserted in
+//   debug builds), and `B_c` likewise from a task's own poll. So a record of
+//   core `c` whose page does not show it yet is above `c`'s term;
+// - every term is a record's LSN, so a scan can start at it.
+//
+// **Kept as the fold**: the warm-up (a core that has not published states
+// no `B_c`), a synchronous publish (census A3 (a)), and every run while an
+// assertion is declared (A1 (b)): the snapshot run is core 0's alone.
+//
 // ---- What recycling reads here (BC-R1) -----------------------------------
 //
 // **The fold never goes down.** A page dirty at recLSN 0 in one core's
@@ -164,6 +190,13 @@ public:
     StatusOr<PageId> Encode(const wal::CheckpointAnchorRecord& anchor) override;
     wal::RecycleOutcome Commit() override;
 
+    // WAL-AI-001's words, one a core (`wal::CheckpointAnchor`; the header's
+    // bound section above). 0 until the core's first transaction ends.
+    std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
+        return core < kMaxCores ? &txn_floor_[core] : nullptr;
+    }
+    wal::Lsn CoresBound(std::uint32_t publishing_core) const override;
+
     // Anchors published through this object since it was constructed. The
     // checkpoint-duration/cadence counterpart of WalStats; also what the
     // tests assert against.
@@ -232,6 +265,9 @@ private:
     // key were in range, which nothing upstream guarantees.
     std::array<wal::CheckpointAnchorRecord, kMaxCores> per_core_{};
     std::uint64_t published_ = 0;
+    // `W_c`, stored by core `c`'s `TransactionManager` alone (release), read
+    // by any core's run (acquire) in `CoresBound`.
+    std::array<std::atomic<wal::Lsn>, kMaxCores> txn_floor_{};
     static_assert(kMaxCores == 64, "the published mask is one bit per core");
 };
 

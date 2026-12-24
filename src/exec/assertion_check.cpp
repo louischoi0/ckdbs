@@ -299,6 +299,11 @@ void AssertionEnforcer::Adopt(LiveAssertion assertion) {
     AdoptLocked(std::move(live));
 }
 
+bool AssertionEnforcer::AnyDeclared() const {
+    const LatchGuard guard(latch_.get());
+    return !live_.empty() || !unenforceable_.empty();
+}
+
 Status AssertionEnforcer::AdoptLogged(LiveAssertion assertion, const wal::SnapshotVisitor& log) {
     auto live = MakeLive(std::move(assertion));
     const std::vector<wal::AssertionCabinSnapshot> run = {

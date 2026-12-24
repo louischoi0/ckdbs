@@ -18,6 +18,7 @@
 #include "kds/txn/varheap_release.hpp"  // a rolled-back spill is released, not retired
 #include "kds/wal/payload.hpp"
 #include "kds/wal/record.hpp"
+#include "kds/wal/stamp_audit.hpp"
 
 namespace kds::txn {
 
@@ -151,14 +152,15 @@ StatusOr<Transaction*> TransactionManager::Begin(IsolationLevel isolation,
     txn->view_minted_ns_ = now_ns;
 
     if (wal_ != nullptr) {
-        if (auto begun = wal_->Append(wal::RecordSpec{wal::RecordType::kTxnBegin, id.value()});
-            !begun.ok()) {
+        auto begun = wal_->Append(wal::RecordSpec{wal::RecordType::kTxnBegin, id.value()});
+        if (!begun.ok()) {
             // The mint lowered this core's slot for a view nothing will
             // hold; recomputed here rather than left stale-low until the
             // next publication, which on an idle core could be a while.
             PublishCoreBounds();
             return begun.status();
         }
+        txn->begin_lsn_ = begun.value();
     }
 
     live_.push_back(std::move(txn));
@@ -339,6 +341,7 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // after the entry and the ceiling are both in.
     visibility_->PublishCommit(txn.id_, lsn);
     txn.active_ = false;
+    PublishLogFloor(lsn);
     EndStamp(txn);  // the trail is cleared above
     stats::TxnStats::Count(core_, stats::TxnEnd::kCommit);  // DF-Q13 (a)
     PublishCoreBounds();
@@ -595,18 +598,23 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
         }
     }
 
+    wal::Lsn abort_lsn = wal::kNoLsn;
     if (wal_ != nullptr) {
         // No durability wait: a transaction whose abort record did not
         // survive is a transaction with no commit record, which recovery
         // rolls back anyway. The record exists to save recovery the work,
         // not to make the abort true.
-        if (auto aborted = wal_->Abort(txn.id_); !aborted.ok() && first_failure.ok()) {
-            first_failure = aborted.status();
-        }
+        auto aborted = wal_->Abort(txn.id_);
+        if (aborted.ok()) abort_lsn = aborted.value();
+        if (!aborted.ok() && first_failure.ok()) first_failure = aborted.status();
     }
 
     txn.trail_.clear();
     txn.active_ = false;
+    // Only past an appended `TXN_ABORT`: with none, recovery must still find
+    // this loser's records. A failed append fail-stops the log (`wal.md`
+    // §5.2), so no later end's record, and no anchor, comes after it.
+    if (abort_lsn != wal::kNoLsn) PublishLogFloor(abort_lsn);
     EndStamp(txn);
     // After the compensations, which is what lets "not in flight" mean "no
     // rollback is coming" on every core (`manager.hpp`'s `IsInFlight`); before
@@ -696,6 +704,22 @@ TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     visibility_->Reclaim();
     last_burn_cursor_ = ids_.peek();
     return BurnOutcome::kBurned;
+}
+
+void TransactionManager::PublishLogFloor(wal::Lsn terminal) noexcept {
+    if (log_floor_ == nullptr || wal_ == nullptr) return;
+    // A record of this thread still unstamped here would lie under the word
+    // with nothing to say its page needs it.
+    assert(!wal::AppendAwaitsStampOnThisThread());
+    // **A record's LSN, never the append point**: a scan may start at the
+    // word, and the append point can be a segment's first byte or lie past a
+    // roll's PAD, where no record starts. A deferred commit still parked is
+    // active, so its begin record holds the word.
+    wal::Lsn floor = terminal;
+    for (const std::unique_ptr<Transaction>& t : live_) {
+        if (t->active_ && t->begin_lsn_ != wal::kNoLsn) floor = std::min(floor, t->begin_lsn_);
+    }
+    log_floor_->store(floor, std::memory_order_release);
 }
 
 void TransactionManager::PublishCoreBounds() noexcept {

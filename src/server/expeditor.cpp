@@ -1659,7 +1659,8 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     if (!expeditor->recovery_.pending_leaves.empty()) {
         auto freed = exec::FreePendingLeaves(
             *expeditor->store_, expeditor->retire_queue_, /*stamps=*/nullptr,
-            expeditor->backup_->ReclaimBound(expeditor->checkpoint_anchor_->durable_redo_start()));
+            expeditor->backup_->ReclaimBound(expeditor->checkpoint_anchor_->durable_redo_start()),
+            /*wal=*/nullptr);
         if (!freed.ok()) return freed.status().WithContext("the mount's free of unlinked leaves");
         expeditor->logger_->Info(
             "recovery", std::to_string(expeditor->recovery_.pending_leaves.size()) +
@@ -1929,7 +1930,8 @@ std::function<std::vector<wal::CheckpointPendingLeaf>()> Expeditor::PendingLeave
 
 StatusOr<exec::LeafFrees> Expeditor::FreeUnlinkedLeavesStep() {
     return exec::FreePendingLeaves(*store_, retire_queue_, &*unit_stamps_,
-                                   backup_->ReclaimBound(checkpoint_anchor_->durable_redo_start()));
+                                   backup_->ReclaimBound(checkpoint_anchor_->durable_redo_start()),
+                                   wal_.get());
 }
 
 Status Expeditor::Checkpoint() {
