@@ -343,13 +343,15 @@ decided here is the auto gate's.
   term at its last run's begin, as the fold did. The gain needs every core
   to be committing.
 
-### S3 read, 2026-12-24 (goal run G1798075849017), PostgreSQL's cell missing
+### S3 read, 2026-12-24 (goal run G1798075849017)
 
 `bench/v3.7.5/results-wal-ai-001-s3-v3.7.5-39-geca104f2e.md`, B `eca104f2e` against A `4cf42311c`, governor
 `powersave`: C01 +17.4 % over three crossed pairs (the gain 19,691 NOPM, the
 base's spread 17,069), C02 +33.0 % over two; no p99 or p99.9 past the base's
 highest rep; files kept 22 to 24 against 76 to 86 at C01. H4 in part, H5
-holds. **PostgreSQL's C01 did not run** (a rig error), so the goal's
-1.4x is not judged. Open: single calls of 12.6 and 8.6 s in B at C01, 7.3 and
-6.2 s in A, waiting on the log's flush, cause not found. The order is not
-closed, and nothing here is on `dev`.
+holds. PostgreSQL 17.12's C01, one cell after the crossed window: 141,364 NOPM, so B
+is 0.94 of it, A 0.80, and the goal's 1.4x (197,910) is not reached. The
+multi-second single calls at C01, 12.6 s the longest, are in both arms and are
+the harness's own read of `sys.relation_stats` holding its core
+(`known-gaps.md` KG-541), not the commit path. The order is not closed, and
+nothing here is on `dev`.

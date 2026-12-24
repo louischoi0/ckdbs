@@ -11,11 +11,15 @@ lower.** On `goal-1796863935153-r14`, B is `eca104f2e` (`v3.7.5-39-geca104f2e`),
   (123,035). So the sign is read in every pair and the size is loose.
 - **C02**: the gain, 44,882 NOPM, is 24 times the base's spread (1,877).
 - **Tails**: no p99 or p99.9 of B is above the base's highest rep, in either
-  case. **B's largest single call at C01 is longer**: 12.6 and 8.6 s in two
-  of its reps, the base's 7.3 and 6.2 s in two of its own; `commit.wal_flush`
-  holds the whole of each. In B2, whose device and per-second series were
-  read, the device went on completing flushes and no span of three seconds
-  or more but two had under 200 tps. The cause is not found.
+  case. **The multi-second single calls at C01 are the harness's own
+  snapshot at the window's edge, in both arms, not the commit path**: its
+  read of `sys.relation_stats` walks every relation's leaves in
+  one poll and holds its core (`known-gaps.md` KG-541). Its length and the
+  cell's worst transaction, ms: A1 7,245 and 7,252; A2 6,376 and 6,248; B1
+  3,613 and 3,486; B2 12,555 and 12,578; B3 8,609 and 8,613; A3 6,933 and
+  1,113 (the driver's window did not count the calls it held). The commits that
+  share that core wait behind it, booked to `commit.wal_flush`. So a cell's
+  max reads the length of that walk, and is no comparison of the arms.
 - **H4 holds in part**: the files kept fall from 76 to 86 to 22 to 24 at C01 and
   from 58 to 60 to 21 at C02. The stalled seconds fall from 119 to 140 to 96
   to 114 of 601 at C01, and from 95 to 103 to 2 to 3 at C02. The files were
@@ -23,10 +27,13 @@ lower.** On `goal-1796863935153-r14`, B is `eca104f2e` (`v3.7.5-39-geca104f2e`),
   H6 (the word's cost): server CPU a transaction reads 485 to 487 us in B
   and 492 to 496 in A at C01, no added cost; no single-core write rate was
   measured.
-- **PostgreSQL's C01 did not run**: the rig passed its cell a binary option
-  the harness refuses for PostgreSQL. The goal's 1.4x is therefore **not
-  judged on this day**. Run 9's PostgreSQL figure was read under another
-  governor and is not set beside these.
+- **PostgreSQL 17.12, the same day, one cell: 141,364 NOPM**
+  (`PGS-17.12-AD`, 1 GiB of shared buffers, the same eight cores, governor,
+  drive and driver). B's mean is 0.94 of it and A's 0.80; the goal, 1.4 times, is
+  197,910 and is **not reached**. The cell ran at 04:47 to 05:00 UTC, after the
+  crossed window (its first start failed on a rig error), and once, so the
+  ratios carry no spread. B's p99 is below PostgreSQL's for new_order,
+  payment and delivery, its p99.9 above it in all but the order status's.
 
 ## Stamp
 
@@ -34,7 +41,7 @@ lower.** On `goal-1796863935153-r14`, B is `eca104f2e` (`v3.7.5-39-geca104f2e`),
 |---|---|
 | Date and time | 2026-12-24 02:31 to 04:45 UTC (11:31 to 13:45 (KST)) |
 | Method | **`DEV-ASIS`** by its letter: a probe a rep (24,506 to 26,212 syncs in 2 s over the ten cells), 60 s rest between cells, no gate. Only the crossed delta inside this window is a finding, as the goal's text sets |
-| Order | A B B A A B at C01, B A A B at C02; one rep a cell, 120 s ramp-up + 600 s |
+| Order | A B B A A B at C01, B A A B at C02, then PostgreSQL's C01 (P1b); one rep a cell, 120 s ramp-up + 600 s |
 | Binaries | A sha256 `f69a94f2...`, B `c59cf64b...`, `build-release`, `KDS_WAL_SEGMENT_POOL` on |
 | Host | Intel Core Ultra 7 270K Plus, Linux 7.3.9-300.fc45; **CPU governor `powersave`**, which this run could not set; earlier runs' cells were under `performance` |
 | Scenario | the archive's C01 (10 warehouses, 16 terminals) and C02 (1 warehouse), config `KDS-v3.7.0-JI` with its governor field set to the host's, seeds 0 to 2 at C01 and 0 to 1 at C02 |
@@ -58,6 +65,8 @@ lower.** On `goal-1796863935153-r14`, B is `eca104f2e` (`v3.7.5-39-geca104f2e`),
 | A4-C2 | A | 136,803 | 95 | 60 / 66 | 627 | 0.91 | 6,493 | 1,373 |
 | A5-C2 | A | 134,926 | 103 | 58 / 66 | 612 | 0.94 | 6,579 | 3,909 |
 | B5-C2 | B | 178,904 | 2 | 21 / 26 | 806 | 0.53 | 5,603 | 551 |
+
+PostgreSQL's cell: 141,364 NOPM, seed 0, failed 0; its probe read 26,055.
 
 The body pool, 7 to 11 files more, is not in the count.
 
@@ -115,3 +124,8 @@ The body pool, 7 to 11 files more, is not in the count.
 | B5-C2 | delivery | 1.91 | 15.5 | 25.6 | 358 |
 | B5-C2 | order_status | 0.95 | 12.6 | 17.9 | 357 |
 | B5-C2 | stock_level | 0.95 | 12.2 | 18.1 | 357 |
+| P1b-C1 | new_order | 1.81 | 43.8 | 85.1 | 1418 |
+| P1b-C1 | payment | 0.64 | 34.7 | 87.4 | 1568 |
+| P1b-C1 | delivery | 6.46 | 68.7 | 125.2 | 1083 |
+| P1b-C1 | order_status | 0.22 | 1.5 | 164.3 | 400 |
+| P1b-C1 | stock_level | 0.59 | 1.7 | 3.7 | 11 |
