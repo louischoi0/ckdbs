@@ -1374,6 +1374,40 @@ public:
     }
 
 private:
+    // **A literal's or a decoded column's value where it stands**, or null
+    // for any other node, whose value `Eval` computes: most operands are one
+    // of the two, and a copy of one costs its strings. A slot the decode left
+    // out is `Eval`'s to refuse. The value lives as long as the tree and the
+    // row, both of which outlive the evaluation.
+    const parser::AstValue* InPlace(const TypedSetExpr& e) const {
+        if (e.kind == Expr::Kind::kLiteral) return &e.literal;
+        if (e.kind == Expr::Kind::kColumn && e.column_no < row_.size() &&
+            row_[e.column_no].type != ValueType::kParam) {
+            return &row_[e.column_no];
+        }
+        return nullptr;
+    }
+
+    // One operand, read in place or computed. Neither copied nor moved: it
+    // may point into itself.
+    class Operand {
+    public:
+        Operand(const Evaluator& eval, const TypedSetExpr& e) : at_(eval.InPlace(e)) {
+            if (at_ != nullptr) return;
+            computed_.emplace(eval.Eval(e));
+            if (computed_->ok()) at_ = &computed_->value();
+        }
+        Operand(const Operand&) = delete;
+        Operand& operator=(const Operand&) = delete;
+        bool ok() const { return at_ != nullptr; }
+        Status status() const { return computed_->status(); }  // where not `ok()`
+        const parser::AstValue& value() const { return *at_; }
+
+    private:
+        const parser::AstValue* at_;
+        std::optional<StatusOr<parser::AstValue>> computed_;
+    };
+
     StatusOr<parser::AstValue> LayerSubquery(const TypedSetExpr& e) const {
         if (subqueries_ == nullptr || !*subqueries_) {
             return Status::Corruption("a subquery reached evaluation untyped");
@@ -1421,19 +1455,18 @@ private:
             (IsDecimal(e.type.type_val) || IsInteger(e.type.type_val))) {
             return FusedQuotient(*e.lhs, ScaleOf(e.type), Rounding::kHalfAwayFromZero, e);
         }
-        auto operand = Eval(*e.lhs);
-        if (!operand.ok()) return operand;
+        const Operand operand(*this, *e.lhs);
+        if (!operand.ok()) return operand.status();
         switch (e.op) {
             case ExprOp::kIsNull: return Bool(IsNull(operand.value()));
             case ExprOp::kIsNotNull: return Bool(!IsNull(operand.value()));
             case ExprOp::kNot:
-                if (IsNull(operand.value())) return operand;
+                if (IsNull(operand.value())) return operand.value();
                 return Bool(!IsTrue(operand.value()));
             case ExprOp::kCast: return Cast(e, operand.value());
             default: break;
         }
-        if (IsNull(operand.value())) return operand;
-        if (e.op == ExprOp::kPos) return operand;
+        if (IsNull(operand.value()) || e.op == ExprOp::kPos) return operand.value();
         auto n = NumberOf(operand.value(), e.lhs->type);
         if (!n.ok()) return n.status();
         return Checked(-n.value(), e);
@@ -1742,27 +1775,40 @@ private:
             return FusedQuotient(*e.args[0], ScaleOf(e.type), ModeOf(e.function), e);
         }
 
-        std::vector<parser::AstValue> v;
-        v.reserve(e.args.size());
+        // The arguments, in order, each in place or in `computed`, which never
+        // grows past its reservation: `at` points into it.
+        struct Arguments {
+            std::vector<parser::AstValue> computed;
+            std::vector<const parser::AstValue*> at;
+            std::size_t size() const { return at.size(); }
+            const parser::AstValue& operator[](std::size_t i) const { return *at[i]; }
+        } v;
+        v.at.reserve(e.args.size());
         for (const auto& a : e.args) {
+            if (const parser::AstValue* in_place = InPlace(*a); in_place != nullptr) {
+                v.at.push_back(in_place);
+                continue;
+            }
             auto value = Eval(*a);
             if (!value.ok()) return value;
-            v.push_back(std::move(value.value()));
+            v.computed.reserve(e.args.size());
+            v.computed.push_back(std::move(value.value()));
+            v.at.push_back(&v.computed.back());
         }
         if (e.function == SetFunction::kConcat) {
             std::size_t total = 0;
-            for (const auto& a : v) total += IsNull(a) ? 0 : a.str_val.size();
+            for (const auto* a : v.at) total += IsNull(*a) ? 0 : a->str_val.size();
             if (total > kMaxStringBytes) return BuildsTooMuch("concat", e.op_byte_offset);
             std::string joined;
             joined.reserve(total);
-            for (const auto& a : v) {
-                if (!IsNull(a)) joined += a.str_val;
+            for (const auto* a : v.at) {
+                if (!IsNull(*a)) joined += a->str_val;
             }
             return Text(std::move(joined));
         }
         // Every other function is NULL for a NULL argument.
-        for (const auto& a : v) {
-            if (IsNull(a)) return parser::AstValue{};
+        for (const auto* a : v.at) {
+            if (IsNull(*a)) return parser::AstValue{};
         }
         const auto Whole = [&](std::size_t i) { return NumberOf(v[i], e.args[i]->type); };
 
@@ -1931,10 +1977,10 @@ private:
 
     StatusOr<parser::AstValue> Binary(const TypedSetExpr& e) const {
         if (e.op == ExprOp::kAnd || e.op == ExprOp::kOr) return Logic(e);
-        auto l = Eval(*e.lhs);
-        if (!l.ok()) return l;
-        auto r = Eval(*e.rhs);
-        if (!r.ok()) return r;
+        const Operand l(*this, *e.lhs);
+        if (!l.ok()) return l.status();
+        const Operand r(*this, *e.rhs);
+        if (!r.ok()) return r.status();
         // A NULL operand yields NULL, before a division by zero is judged
         // (BJ-R4): `NULL / 0` is NULL.
         if (l.value().type == ValueType::kNull || r.value().type == ValueType::kNull) {
