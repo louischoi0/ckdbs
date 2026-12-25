@@ -1784,6 +1784,9 @@ private:
     std::size_t SlotsInUseLocked() const noexcept {
         return SlotCountLocked() - free_slots_.size();
     }
+    // Adds `frames` to `window_promised_` if the pool has that room, under the
+    // whole latch or any one stripe.
+    bool PromiseWindowLocked(std::size_t frames) noexcept;
     // **What bounds a reclaim loop that drops the latch between batches**
     // (BE-R2), shared by the reservation and `MaintainFreeReserve`. It stops
     // after one lap in which no batch freed, cleaned or lowered anything -
@@ -1891,13 +1894,18 @@ private:
     // Everything above is the **whole form** - every stripe - and holds as
     // written. **Five acts on one resident page take that page's stripe
     // alone** (`page_stripe`), and so run beside the same acts on pages of
-    // other stripes:
+    // other stripes; a sixth, on no page, takes any one:
     //   - the armed hit (`FetchAndPin`): the lookup, the `loading_` test, the
     //     hit's dirty mark and usage bump, the pin;
     //   - the unpin (`UnpinFrame`, `UnpinFrameAt`, `UnpinUnlatchedFrame`);
     //   - an exclusive grant's dirty mark and image debt (`AcquirePageLatch`);
     //   - the stamp (`Stamp`);
-    //   - `MarkFrameDirty`.
+    //   - `MarkFrameDirty`;
+    //   - a no-refuse window's promise where the pool has the room
+    //     (`BeginNoRefuseWindow`): the slots in use, which only the whole form
+    //     moves, are read, and `window_promised_` is raised by
+    //     compare-and-swap against other stripes' promises. Every fill takes
+    //     the whole form, so it sees the promise or was counted by it.
     // What makes that sound, and what a new stripe site must keep:
     //   1. **It reads `frames_` and `loading_` and never changes either.**
     //      Every insert, erase and rehash, and every change of `loading_`, is
@@ -1908,7 +1916,8 @@ private:
     //      the dirty walk's `rec_lsn`) excludes them all. AT-S8 step 1b's
     //      post-grant mark is therefore still ordered against the clean.
     //   3. **Past its frame it touches atomics only**: `live_pins_`,
-    //      `pin_high_water_`, `dirty_gens_` and the counters.
+    //      `pin_high_water_`, `dirty_gens_`, `window_promised_` and the
+    //      counters.
     //   4. **It takes no other stripe and not the whole form while it holds
     //      its stripe** (the free map's latch, inner to both, it may).
     mutable FrameTableLatch frames_latch_;
@@ -2023,9 +2032,10 @@ private:
     std::size_t capacity_ = 0;  // set at Open; lowered by MG05, raised by ApplyMountFloor
     // What `Open` was asked for, before the debug override lowered it.
     std::size_t configured_capacity_ = 0;
-    // Frames promised to open no-refuse windows and not yet spent, under
-    // the structure latch.
-    std::size_t window_promised_ = 0;
+    // Frames promised to open no-refuse windows and not yet spent. Raised
+    // under a stripe or the whole latch, spent under the whole latch, and
+    // given back at a window's end under none (`EndNoRefuseWindow`).
+    std::atomic<std::size_t> window_promised_{0};
     // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
     // moves them beside the holders of other stripes.
     std::atomic<std::size_t> live_pins_{0};
