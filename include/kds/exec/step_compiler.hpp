@@ -296,6 +296,9 @@ struct CompiledAssignment {
     std::size_t column_no = 0;
     // Null for a bare literal, whose value is `Assignment::val`.
     std::unique_ptr<TypedSetExpr> expr;
+    // `expr`'s `SetExpressionColumns`; 0 for a bare literal. A later run's
+    // values move no column of it (`kept_write.hpp`), so it is walked once.
+    std::uint64_t reads = 0;
     // The value a foreign-key column's hoist resolves: the bare literal's, or
     // the folded constant. Unset for every other assignment, and for a
     // constant whose fold failed - the row that meets that failure raises it

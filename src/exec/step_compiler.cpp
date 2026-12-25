@@ -2868,6 +2868,7 @@ Status CompileAssignments(const catalog::TableAccess& access,
             auto typed = TypeSetExpression(access, *a.expr, *column, subqueries, holes);
             if (!typed.ok()) return typed.status();
             entry.expr = std::move(typed.value());
+            entry.reads = SetExpressionColumns(*entry.expr);
             // BJ-Q10: the parent is a per-row value, and resolving it per
             // row under the walk's exclusive leaf would be the page-latch
             // cycle `rules.md` §3's page latch row forbids. Refused rather

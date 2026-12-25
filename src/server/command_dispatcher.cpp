@@ -17660,9 +17660,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     const bool witnessed = CabinsWitness(ta);
     const bool hooked = witnessed || !ta.indexes.empty();
     std::uint64_t set_read_mask = 0;
-    for (const exec::CompiledAssignment& c : compiled) {
-        if (c.expr != nullptr) set_read_mask |= exec::SetExpressionColumns(*c.expr);
-    }
+    for (const exec::CompiledAssignment& c : compiled) set_read_mask |= c.reads;
 
     // ---- Which Transitions this SET list touches (BV-R3) ----------------
     //
