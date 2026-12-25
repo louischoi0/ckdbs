@@ -328,7 +328,8 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // Nothing is said to the undo log. Its pages are shared by every
     // transaction (undo_log.hpp), so a transaction ending releases nothing
     // and reserves nothing to release - what it does do is stop bounding
-    // the floor, which is what lets a later growth recycle its pages.
+    // the floor and publish its commit LSN, either of which lets a later
+    // growth recycle its pages.
     txn.trail_.clear();
 
     // **The window entry goes in before the in-flight set lets go**

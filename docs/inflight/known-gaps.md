@@ -2506,7 +2506,12 @@ pages and the cases it does not reach.
   A build's open DDL keeps its undo to the floor's rule (`txn.md` §4.1);
   `PURGE INDEX`, its driver and the heap slot release walk the same way and
   open none, so for them the window opens once the writer's commit is settled
-  (read at `b5540f41e` and the change that added that rule).
+  (read at `b5540f41e` and the change that added that rule). **Their append
+  that fails so** is judged as a failed read is, by whether every reader is
+  past the superseding writer. Two refusals stay possible there, retryable
+  and never a wrong answer: a stranger's image naming a var-heap value
+  already released, and one read past a stranger's delete-mark, which leaves
+  the stranger's writer as the one asked about. So does a surplus entry.
   Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
   EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
   key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation

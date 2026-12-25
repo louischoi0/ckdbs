@@ -421,7 +421,10 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                     return trusted(superseder) ? storage::VisitControl::kStop
                                                : storage::VisitControl::kContinue;
                 });
-            if (!appended.ok()) return appended;
+            // A purge holds no undo back, so its append can fail over a record
+            // another relation's writer put where this row's stood (KG-086):
+            // judged below as a failed read is, `walked` being that refusal.
+            if (!appended.ok() && cx.owed == nullptr) return appended;
             if (!walked.ok()) {
                 if (row.head_in_flight && superseder == row.trx_id &&
                     !cx.txns->IsInFlight(row.trx_id)) {

@@ -670,8 +670,12 @@ it is given the row's Keystone id and compares it with each record's
 `tuple_key` (§3.3) before it takes the record's image, and a record about
 another row is `Corruption`, never a version. The index backfill's
 `UndoLog::Walk` makes the same comparison in its visitor (`index.md`
-§10.1); a named key's undecided-insert test follows links without it, over
-records of writers still in flight, which no purge recycles. A view
+§10.1); a named key's undecided-insert test follows links without it: it
+asks each writer first and holds no page back, so a writer that commits
+between can leave it a stranger's record. Read as an insert that is a wait,
+and the placement's descent then answers for the key; read as none it is the
+`AlreadyExists` itself, right where the writer committed and possibly
+spurious where it rolled back in between. A view
 registered with the horizon cannot meet such a record of a writer that
 committed; one of a writer that rolled back it cannot meet because its
 walk runs under the hold on the row's leaf (`AcceptTupleAt`, the write
@@ -898,8 +902,8 @@ writer `ResolvedForEveryReader` answers for, or its row's delete is. The catalog
 (`TransactionManager::ResolvedForEveryReader`). The **undo purge** settles a
 page by its newest writer's id against the **floor**, and, where that leaves
 a growth nothing to reuse, by asking the second branch of every writer of
-its oldest page (`TransactionManager::UndoWritersSettled`; the log keeps
-each page's writers in memory). The floor alone is late: it stands at the
+its oldest pages, up to 64 a growth (`TransactionManager::UndoWritersSettled`;
+the log keeps each page's writers in memory). The floor alone is late: it stands at the
 lowest id any core may still issue, so an idle or slower core holds it
 under commits every snapshot sees. Two cases keep the floor's rule: a page
 a rolled-back writer wrote, set aside so that it holds no page behind it,

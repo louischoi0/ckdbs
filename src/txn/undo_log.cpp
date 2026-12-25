@@ -82,7 +82,8 @@ void UndoLog::ReclaimSettledPages() {
             recycle_.push_back(page.page_id);
             return true;
         });
-        for (; settled + 1 < pages_.size(); ++settled) {
+        const std::size_t end = std::min(pages_.size(), settled + kSettleBatch + 1);
+        for (; settled + 1 < end; ++settled) {
             const UndoWriters writers = settled_(pages_[settled].writers);
             if (writers == UndoWriters::kOpen) break;
             if (writers == UndoWriters::kSettled) {

@@ -10961,8 +10961,12 @@ namespace {
 // unreadable step is answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
 // KG-064): a link is followed only while its writer is in flight, and a
 // record misread because its writer decided mid-walk ends in a failed read,
-// a decided writer or a cycle - "not an insert" each, a refusal never a
-// wait. The walk is as long as the undecided writers' own chain, as a
+// a decided writer or a cycle - "not an insert" each - or, over a page
+// reused meanwhile, can read as an insert. Read as an insert it is a wait,
+// and the placement's descent then answers for the key; read as none it is
+// the refusal itself, right where the writer committed and possibly
+// spurious (`AlreadyExists` for a key just freed) where it rolled back. The
+// walk is as long as the undecided writers' own chain, as a
 // visibility walk's is (`ResolveThroughUndo`), with no yield.
 bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
     CycleGuard<std::uint64_t> guard(undo_ptr);

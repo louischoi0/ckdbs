@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <span>
 #include <vector>
@@ -300,6 +301,12 @@ public:
     }
     std::uint64_t PagesRecycled() const noexcept { return pages_recycled_; }
 
+    // The most pages one growth asks about their writers. It needs one page,
+    // runs under the caller's leaf hold, and pays a look-up a writer of each
+    // page: a long reader's end can leave the whole chain settled at once.
+    // The rest waits for the next growth that finds nothing to reuse.
+    static constexpr std::size_t kSettleBatch = 64;
+
     // The process's count of undo page reuses, any log's (the header's
     // "recycle epoch" note). A walker that holds back no floor compares two
     // loads around its span.
@@ -336,8 +343,9 @@ private:
     // nothing to reuse then, every writer settled - from the old end of the
     // chain to the recycle list. Stops at the first page that fails (append
     // order is not id order, so later pages may be settled too; skipping
-    // them is conservative and bounds the pass), and never takes the tail,
-    // whose free space is in use.
+    // them is conservative and bounds the pass), asks about at
+    // most `kSettleBatch` pages' writers, and never takes the tail, whose
+    // free space is in use.
     void ReclaimSettledPages();
 
     storage::PageStore& store_;
@@ -357,7 +365,7 @@ private:
         std::uint64_t max_trx_id = 0;
         std::vector<std::uint64_t> writers;  // each once; max_trx_id among them
     };
-    std::vector<TrackedPage> pages_;
+    std::deque<TrackedPage> pages_;  // taken from the front a batch at a time
     // Pages out of the chain that wait for the floor alone (the purge note).
     std::vector<TrackedPage> floor_held_;
     std::vector<PageId> recycle_;

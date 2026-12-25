@@ -1614,6 +1614,27 @@ TEST_F(UndoPurgeWiringTest, CommittedPagesAreReusedWhileAnIdleCoreHoldsTheFloor)
     EXPECT_GE(undo1_->PagesRecycled(), 47u);
 }
 
+// A long reader's end settles the whole chain at once; the growth after it
+// takes a batch of it and leaves the rest to later ones.
+TEST_F(UndoPurgeWiringTest, OneGrowthSettlesABatchOfThePagesALongReaderHeld) {
+    CommitPage();
+    auto lease = core0_->RegisterReader(core0_->MintReadView(kNoTrxId));
+    ASSERT_TRUE(lease.ok()) << lease.status().message();
+    const int held = 3 * static_cast<int>(UndoLog::kSettleBatch);
+    for (int i = 0; i < held; ++i) CommitPage();
+    const std::uint32_t before = undo1_->LivePages();
+    ASSERT_GE(before, static_cast<std::uint32_t>(held));
+
+    lease.value().Release();
+    CommitPage();
+    // One page of the batch is written again and so is live again.
+    EXPECT_EQ(undo1_->LivePages(), before - UndoLog::kSettleBatch + 1);
+    const std::uint64_t recycled = undo1_->PagesRecycled();
+    for (int i = 0; i < held; ++i) CommitPage();
+    EXPECT_EQ(undo1_->PagesRecycled(), recycled + static_cast<std::uint64_t>(held))
+        << "the pages past the batch were not reached: a growth made a new one";
+}
+
 // `[quiet-wrong]`: a snapshot of another core, older than the commits, may
 // follow a link to each of these records. **Mutation**: take the bound as
 // unbounded in `UndoWritersSettled` and the pages are reused under it.
