@@ -8225,13 +8225,24 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
                                                        const parser::InsertStmt& written,
                                                        const exec::StatementContext& context,
                                                        bool fold = true) {
-    parser::InsertStmt out = written;
-    out.value_exprs.clear();
+    // What the normalization after this reads: the header, the column list
+    // and the rows. The conflict and RETURNING clauses are read off `written`.
+    parser::InsertStmt out = InsertShellOf(written);
+    out.columns = written.columns;
+    out.columns_byte_offset = written.columns_byte_offset;
+    out.rows = written.rows;
+    // One row's targets serve every row of its length.
+    std::optional<std::size_t> width;
+    std::vector<const catalog::SysColumnRow*> targets;
     for (const parser::InsertStmt::ValueExpr& v : written.value_exprs) {
-        auto targets = InsertTargetColumns(ta, written, written.rows[v.row].size());
-        if (!targets.ok()) return targets.status();
-        if (targets.value().empty()) continue;
-        const catalog::SysColumnRow* target = targets.value()[v.col];
+        if (const std::size_t row_width = written.rows[v.row].size(); width != row_width) {
+            auto resolved = InsertTargetColumns(ta, written, row_width);
+            if (!resolved.ok()) return resolved.status();
+            targets = std::move(resolved.value());
+            width = row_width;
+        }
+        if (targets.empty()) continue;
+        const catalog::SysColumnRow* target = targets[v.col];
         auto typed = exec::TypeSetExpression(ta, *v.expr, *target);
         if (!typed.ok()) return typed.status();
         // The column test, not `IsConstantSetExpression`: that one also says
