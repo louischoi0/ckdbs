@@ -211,6 +211,14 @@ StatusOr<HoleValue> HoleValueOfLiteral(std::string_view literal) {
     return out;
 }
 
+HoleValue HoleValueOfInteger(std::int64_t value, std::string digits) {
+    HoleValue out;
+    out.value.type = ValueType::kInt;
+    out.value.int_val = value;
+    out.value.raw_int_text = std::move(digits);
+    return out;
+}
+
 HoleValue HoleValueOfString(std::string value) {
     HoleValue out;
     out.value.type = ValueType::kStr;

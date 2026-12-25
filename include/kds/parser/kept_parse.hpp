@@ -83,6 +83,10 @@ struct HoleValue {
 // it is `HoleValueOfString`'s.
 StatusOr<HoleValue> HoleValueOfLiteral(std::string_view literal);
 
+// `HoleValueOfLiteral(digits)` where `digits` is `std::to_string(value)`, not
+// lexed. Not for INT64_MIN, whose value is the lexer's wrap to give.
+HoleValue HoleValueOfInteger(std::int64_t value, std::string digits);
+
 // The value of a string literal holding `value`, quotes and all.
 HoleValue HoleValueOfString(std::string value);
 

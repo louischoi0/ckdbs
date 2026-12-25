@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <limits>
 #include <utility>
 
@@ -135,6 +136,10 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
     }
 }
 
+Status EndsInString() {
+    return Status::InvalidArgument("C_BIND: the statement ends inside a string literal");
+}
+
 // **One scan over the statement text, and only one.**
 //
 // A placeholder is a `?` that is neither inside a string literal nor inside
@@ -168,10 +173,7 @@ Status ScanPlaceholders(std::string_view sql, std::string* out,
         }
         if (Status s = on_placeholder(out); !s.ok()) return s;
     }
-    if (in_string) {
-        return Status::InvalidArgument("C_BIND: the statement ends inside a string literal");
-    }
-    return Status::OK();
+    return in_string ? EndsInString() : Status::OK();
 }
 
 // One literal pasted where its `?` stood. A negative value pasted after a
@@ -218,48 +220,58 @@ StatusOr<std::string> Substitute(std::string_view sql,
 // NULL among the values (a NULL literal is shape, the header's last rule),
 // or a count the kept parse disagrees with, whose refusal is the text
 // path's.
+//
+// The `?`s stand at `hole_offsets()`, in marker order, so the text is spans
+// appended and no scan. `Paste`'s space is never owed: a `?` against a `-`
+// keeps no parse. What the lexer reads and `ScanPlaceholders` refuses - a
+// text ending inside a string literal - is refused here as there.
 StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
     const std::shared_ptr<const parser::KeptParse>& kept, std::string_view sql,
-    const std::vector<wire::BoundParam>& params) {
+    bool ends_in_string, const std::vector<wire::BoundParam>& params) {
     if (params.size() != kept->holes()) return std::shared_ptr<const parser::BoundStatement>();
     std::vector<parser::HoleValue> values;
-    std::vector<std::optional<std::string>> literals;
     values.reserve(params.size());
-    literals.reserve(params.size());
-    for (const wire::BoundParam& param : params) {
-        if (!param.bytes.has_value()) return std::shared_ptr<const parser::BoundStatement>();
-        if (param.type_oid == catalog::kTypeValVarchar || param.type_oid == catalog::kTypeValChar) {
-            std::string text(reinterpret_cast<const char*>(param.bytes->data()),
-                             param.bytes->size());
-            literals.push_back(text.find('\'') == std::string::npos
-                                   ? std::optional<std::string>("'" + text + "'")
-                                   : std::nullopt);
-            values.push_back(parser::HoleValueOfString(std::move(text)));
-            continue;
-        }
-        // Every other value through its own spelling, read as the lexer reads it.
-        auto literal = LiteralOf(param);
-        if (!literal.ok()) return literal.status();
-        auto value = parser::HoleValueOfLiteral(literal.value());
-        if (!value.ok()) return value.status();
-        values.push_back(std::move(value.value()));
-        literals.push_back(std::move(literal.value()));
-    }
     std::string text;
     text.reserve(sql.size() + params.size() * 8);
-    std::size_t next = 0;
-    Status scanned = ScanPlaceholders(sql, &text, [&](std::string* dst) -> Status {
-        if (next >= literals.size()) {
-            return Status::InvalidArgument("C_BIND: the kept parse and the text disagree on '?'");
+    std::size_t copied = 0;
+    for (std::size_t i = 0; i < params.size(); ++i) {
+        const wire::BoundParam& param = params[i];
+        if (!param.bytes.has_value()) return std::shared_ptr<const parser::BoundStatement>();
+        const std::size_t at = kept->hole_offsets()[i];
+        text.append(sql.substr(copied, at - copied));
+        copied = at + 1;
+        if (param.type_oid == catalog::kTypeValVarchar || param.type_oid == catalog::kTypeValChar) {
+            std::string value(reinterpret_cast<const char*>(param.bytes->data()),
+                              param.bytes->size());
+            if (value.find('\'') == std::string::npos) {
+                text.append(1, '\'').append(value).append(1, '\'');
+            } else {
+                text += '?';
+            }
+            values.push_back(parser::HoleValueOfString(std::move(value)));
+            continue;
         }
-        const std::optional<std::string>& literal = literals[next++];
-        Paste(*dst, literal.has_value() ? std::string_view(*literal) : std::string_view("?"));
-        return Status::OK();
-    });
-    if (!scanned.ok()) return scanned;
-    if (next != literals.size()) {
-        return Status::InvalidArgument("C_BIND: the kept parse and the text disagree on '?'");
+        // Every other value through its own spelling.
+        auto literal = LiteralOf(param);
+        if (!literal.ok()) return literal.status();
+        std::string& digits = literal.value();
+        text += digits;
+        if (param.type_oid == catalog::kTypeValInt8 || param.type_oid == catalog::kTypeValInt16 ||
+            param.type_oid == catalog::kTypeValInt32 || param.type_oid == catalog::kTypeValInt64) {
+            std::int64_t number = 0;
+            std::from_chars(digits.data(), digits.data() + digits.size(), number);
+            if (number != std::numeric_limits<std::int64_t>::min()) {
+                values.push_back(parser::HoleValueOfInteger(number, std::move(digits)));
+                continue;
+            }
+        }
+        // Read as the lexer reads it.
+        auto value = parser::HoleValueOfLiteral(digits);
+        if (!value.ok()) return value.status();
+        values.push_back(std::move(value.value()));
     }
+    text.append(sql.substr(copied));
+    if (ends_in_string) return EndsInString();
     // The count agrees (above), so a refusal here is a compared value's fold
     // (TMPL-AA-001-S3): answered by the text path, as the substituted text's
     // dispatch answers it - at execution, and for a `SELECT` by the query
@@ -270,13 +282,15 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
 }
 
 // The `?` count, by the same scan. Reported at `C_PARSE` so a client knows
-// how many parameters `C_BIND` owes.
-std::uint32_t PlaceholderCount(std::string_view sql) {
+// how many parameters `C_BIND` owes. `ends_in_string` answers whether every
+// `C_BIND` of the text is refused for it (`EndsInString`).
+std::uint32_t PlaceholderCount(std::string_view sql, bool* ends_in_string) {
     std::uint32_t n = 0;
-    (void)ScanPlaceholders(sql, nullptr, [&](std::string*) {
+    const Status scanned = ScanPlaceholders(sql, nullptr, [&](std::string*) {
         ++n;
         return Status::OK();
     });
+    *ends_in_string = !scanned.ok();
     return n;
 }
 
@@ -670,7 +684,7 @@ FrameAction KwpSession::OnParse(std::span<const std::byte> payload, std::vector<
 
     Statement stmt;
     stmt.sql = std::move(**sql);
-    stmt.param_count = PlaceholderCount(stmt.sql);
+    stmt.param_count = PlaceholderCount(stmt.sql, &stmt.ends_in_string);
     // **The Waystone tie-in** (§5): the fingerprint is computed at PARSE,
     // and `pattern_id` goes back informational. `FingerprintOf` answers
     // nullopt for every statement that has no shape worth remembering - DDL,
@@ -717,13 +731,16 @@ FrameAction KwpSession::OnBind(std::span<const std::byte> payload, std::vector<s
     }
     std::shared_ptr<const parser::BoundStatement> kept;
     if (stmt->kept != nullptr) {
-        auto bound_kept = BindKept(stmt->kept, stmt->sql, params.value());
+        auto bound_kept = BindKept(stmt->kept, stmt->sql, stmt->ends_in_string, params.value());
         if (!bound_kept.ok()) return Refuse(out, wire::ErrorFromStatus(bound_kept.status()));
         kept = std::move(bound_kept.value());
     }
-    StatusOr<std::string> bound = kept != nullptr ? StatusOr<std::string>(kept->text)
-                                                  : Substitute(stmt->sql, params.value());
-    if (!bound.ok()) return Refuse(out, wire::ErrorFromStatus(bound.status()));
+    std::string substituted;
+    if (kept == nullptr) {
+        auto bound = Substitute(stmt->sql, params.value());
+        if (!bound.ok()) return Refuse(out, wire::ErrorFromStatus(bound.status()));
+        substituted = std::move(bound.value());
+    }
 
     if (portals_.size() >= kMaxSessionPortals && portals_.find(*portal_name) == portals_.end()) {
         wire::WireError e = wire::ErrorFromStatus(
@@ -736,7 +753,7 @@ FrameAction KwpSession::OnBind(std::span<const std::byte> payload, std::vector<s
 
     Portal portal;
     portal.statement = *stmt_name;
-    portal.sql = std::move(bound.value());
+    portal.sql = std::move(substituted);
     portal.bound = std::move(kept);
     portal.idle_since = Now();
     portals_[*portal_name] = std::move(portal);
@@ -832,7 +849,7 @@ FrameAction KwpSession::OnExecute(std::span<const std::byte> payload,
 
     FrameAction action;
     action.dispatch = true;
-    action.sql = portal->sql;
+    action.sql = portal->bound != nullptr ? portal->bound->text : portal->sql;
     action.sink = &portal->sink;
     return action;
 }

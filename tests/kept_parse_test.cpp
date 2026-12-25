@@ -2,6 +2,7 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -417,6 +418,21 @@ TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
     ASSERT_TRUE(kept.has_value());
     auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)), {}, "");
     EXPECT_FALSE(bound.ok());
+}
+
+TEST(KeptParseTest, AnIntegerNotLexedIsTheValueTheLexerReads) {
+    for (const std::int64_t n : {std::int64_t{0}, std::int64_t{7}, std::int64_t{-7},
+                                 std::numeric_limits<std::int64_t>::max(),
+                                 std::numeric_limits<std::int64_t>::min() + 1}) {
+        const std::string digits = std::to_string(n);
+        auto lexed = HoleValueOfLiteral(digits);
+        ASSERT_TRUE(lexed.ok()) << digits;
+        const HoleValue direct = HoleValueOfInteger(n, digits);
+        EXPECT_EQ(direct.value.type, lexed.value().value.type) << digits;
+        EXPECT_EQ(direct.value.int_val, lexed.value().value.int_val) << digits;
+        EXPECT_EQ(direct.value.raw_int_text, lexed.value().value.raw_int_text) << digits;
+        EXPECT_EQ(direct.bare_numeric, lexed.value().bare_numeric) << digits;
+    }
 }
 
 TEST(KeptParseTest, ALiteralIsReadAsTheLexerReadsIt) {
