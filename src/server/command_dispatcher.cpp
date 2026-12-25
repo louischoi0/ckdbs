@@ -4637,10 +4637,11 @@ namespace {
 // answers instead: no parse is kept for it, or an argument is no hole's
 // value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole takes a
 // value (`parser/kept_parse.hpp`). Each value is the argument's literal as
-// the lexer reads it, which is what its place in `text` lexes to.
+// the lexer reads it (`TemplateCallRun::hole_values`), which is what its
+// place in `text` lexes to.
 std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
     const exec::KeptTemplate& kept, std::size_t index,
-    std::span<const exec::TemplateArgument> arguments, const std::string& text) {
+    std::span<const std::optional<parser::HoleValue>> hole_values, const std::string& text) {
     if (index >= kept.statements.size() || kept.statements[index].parse == nullptr) {
         return nullptr;
     }
@@ -4648,9 +4649,9 @@ std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
     std::vector<parser::HoleValue> values;
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
-        auto value = parser::HoleValueOfLiteral(arguments[hole.parameter].text);
-        if (!value.ok()) return nullptr;
-        values.push_back(std::move(value.value()));
+        const std::optional<parser::HoleValue>& value = hole_values[hole.parameter];
+        if (!value.has_value()) return nullptr;
+        values.push_back(*value);
     }
     auto bound = parser::Bind(kept.statements[index].parse, std::move(values), text);
     return bound.ok() ? bound.value() : nullptr;
@@ -4676,8 +4677,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
         if (hole.parameter < parameters) {
-            auto value = parser::HoleValueOfLiteral(run.arguments[hole.parameter].text);
-            if (!value.ok()) {
+            const std::optional<parser::HoleValue>& value = run.hole_values[hole.parameter];
+            if (!value.has_value()) {
                 return Status::NotImplemented(
                     "a statement that reads a carried value takes no NULL, TRUE or FALSE "
                     "argument: parameter '" + kept.def.parameters[hole.parameter].name +
@@ -4686,7 +4687,7 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
                                                            statement.byte_offset + hole.at)) +
                     ")");
             }
-            values.push_back(std::move(value.value()));
+            values.push_back(*value);
             continue;
         }
         const Session::TemplateCallRun::Carried& carried = run.carried[hole.parameter - parameters];
@@ -4983,6 +4984,12 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         fresh->line = std::string(line);
         fresh->kept = std::move(kept);
         fresh->arguments = std::move(call.value().arguments);
+        fresh->hole_values.reserve(fresh->arguments.size());
+        for (const exec::TemplateArgument& argument : fresh->arguments) {
+            auto value = parser::HoleValueOfLiteral(argument.text);
+            fresh->hole_values.push_back(value.ok() ? std::optional(std::move(value.value()))
+                                                    : std::nullopt);
+        }
         // **A carried name stands as a `?` in every text** (GB-R4): its
         // value does not exist yet, and when it does it fills the
         // statement's kept parse and is never written into a text - a form
@@ -5002,7 +5009,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
             if (template_parses_kept_ && !statement.reads_carried) {
                 fresh->kept_bound[i] =
-                    BindKeptStatement(*fresh->kept, i, fresh->arguments, fresh->bound[i]);
+                    BindKeptStatement(*fresh->kept, i, fresh->hole_values, fresh->bound[i]);
             }
         }
         session.set_template_call(std::move(fresh));
