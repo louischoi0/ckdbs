@@ -454,13 +454,14 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
         exec::SlicePolicy policy;
         policy.pages_per_slice = pages_per_slice;
         const exec::StepChain& c = chain.value();
+        const exec::Budget budget;  // the walk refers to it and to the sink until it ends
+        const exec::RowSink row_sink = [&](const exec::ChainFrame& frame) -> StatusOr<storage::VisitControl> {
+            out.ids.push_back(static_cast<std::uint64_t>(frame.Get(c.projection.front()).int_val));
+            return storage::VisitControl::kContinue;
+        };
         sched::Coro walk = exec::ExecuteAsync(
             boot_->catalog, store_, c,
-            [&](const exec::ChainFrame& frame) -> StatusOr<storage::VisitControl> {
-                out.ids.push_back(static_cast<std::uint64_t>(frame.Get(c.projection.front()).int_val));
-                return storage::VisitControl::kContinue;
-            },
-            &stats, exec::Budget(), /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr,
+            row_sink, &stats, budget, /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr,
             /*snapshot=*/nullptr, /*indexes=*/true, policy);
         for (int resumes = 0; !walk.done(); ++resumes) {
             if (resumes > 100000) {

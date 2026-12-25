@@ -780,7 +780,8 @@ wire::BoundParam Fixed(std::uint32_t type, std::vector<std::byte>& store, std::u
     return p;
 }
 
-wire::BoundParam Text(std::uint32_t type, const std::string& s) {
+// Borrows `s`: a literal or a string that outlives the bind.
+wire::BoundParam Text(std::uint32_t type, std::string_view s) {
     wire::BoundParam p;
     p.type_oid = type;
     p.bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(s.data()), s.size());
