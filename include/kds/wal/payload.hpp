@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -814,8 +815,13 @@ std::size_t EncodeDeltaUpdateRowPayload(std::span<const std::byte> raw,
 // row kind. The fit is asked a word at a time, for a whole word's nine
 // bytes, so a payload that would pack to within eight bytes of the limit
 // may be answered 0 as well; either answer is a correct record.
-std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
-                                   std::span<std::byte> out) noexcept;
+//
+// `max_size` is the longest packed payload the caller has a use for: a
+// longer one is answered 0 too, and the packing stops once it is certain.
+// Every other answer, and every byte of it, is what it is without one.
+std::size_t EncodePackedRowPayload(
+    std::span<const std::byte> raw, std::span<std::byte> out,
+    std::size_t max_size = std::numeric_limits<std::size_t>::max()) noexcept;
 // Rebuilds the row kind's payload into `raw` (resized to `raw_len`), every
 // byte of it. On a refusal `raw` holds nothing to keep, so a caller that
 // applies only on OK changes no page (GA-R5).
