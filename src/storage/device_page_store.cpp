@@ -1102,7 +1102,8 @@ Status DevicePageStore::BeginNoRefuseWindow(std::size_t frames) {
     //
     // **A pool with the room answers under one stripe** (the header's "In
     // stripes by page id"): any one holds every fill off, and this core's
-    // own keeps two cores' windows from meeting on it. Reclaiming needs the
+    // own keeps two cores' windows from meeting on it (up to the stripes'
+    // count; past it two cores share one, which costs a wait). Reclaiming needs the
     // whole latch, and only a pool without the room comes to it.
     {
         LatchGuard stripe(page_stripe(CurrentCore()));

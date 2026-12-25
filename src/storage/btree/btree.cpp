@@ -127,9 +127,9 @@ struct Descent {
 // there. A last slot with no key to read proves nothing and asks the sibling.
 //
 // **Free on the commonest shape.** An issued id lands on the rightmost leaf,
-// which has no right sibling and no fetch to make. What pays is a descent
-// that lands mid-chain - a named key below the relation's highest, placed
-// where it sorts (BD-R2) - one resident-page read.
+// which has no right sibling and no fetch to make. What pays is a key
+// above its mid-chain leaf's last one, or a last slot with no key - one
+// page read.
 //
 // The caller holds this leaf; the sibling is taken shared and released
 // here. The order is always leaf-then-right-neighbour, which is the order a

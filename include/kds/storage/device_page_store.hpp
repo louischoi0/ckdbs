@@ -1866,7 +1866,8 @@ private:
     //
     // Guards the frame **table** and its bookkeeping: `frames_`, the slot
     // array and free list, `clock_hand_`, `live_pins_`, `pin_high_water_`,
-    // `dirty_eviction_queue_`, `window_promised_`, `dirty_gens_` and each
+    // `dirty_eviction_queue_`, `window_promised_` (its raise; a window's
+    // end lowers it with no latch), `dirty_gens_` and each
     // frame's `pins`, `dirty`, `rec_lsn`, `writing` and `dirty_gen`. Under
     // it: the pin accounting, the insert, all three erasers
     // (`ReleaseScanSlot`, `FreePage`, the sweep), the stamp and dirty mark
