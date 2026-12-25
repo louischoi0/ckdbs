@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/exec/admin_plans.hpp"
 #include "kds/exec/kept_write.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/server/command_dispatcher.hpp"
@@ -1549,14 +1550,30 @@ TEST(KeptWriteTest, ASlotIsOneCoresAndOneRunsAtATime) {
     ASSERT_TRUE(exec::CompileAssignments(access, assignments, &compiled, nullptr, &key_at,
                                          &bound.value()->values)
                     .ok());
+    // The plan its clause resolved to goes with the trees: kept beside them,
+    // answered where they are, and never kept without them.
+    const auto plan = std::make_shared<const exec::AdminPlan>();
+    const auto plan_at = [&](std::uint32_t core) {
+        exec::KeptWrite kept(*bound.value(), core);
+        EXPECT_EQ(kept.Plan(), nullptr) << "asked before the trees";
+        (void)kept.Assignments(access, assignments, &key_at);
+        return kept.Plan();
+    };
     {
         exec::KeptWrite first(*bound.value(), 0);
         EXPECT_EQ(first.Assignments(access, assignments, &key_at), nullptr);
+        first.KeepPlan(std::make_shared<const exec::AdminPlan>());
+        EXPECT_EQ(first.Plan(), nullptr);
         EXPECT_NE(first.Keep(access, assignments, compiled, key_at), &compiled);
+        first.KeepPlan(plan);
         exec::KeptWrite nested(*bound.value(), 0);
         EXPECT_EQ(nested.Assignments(access, assignments, &key_at), nullptr);
         EXPECT_EQ(nested.Keep(access, assignments, compiled, key_at), &compiled);
+        nested.KeepPlan(plan);
+        EXPECT_EQ(nested.Plan(), nullptr);
     }
+    EXPECT_EQ(plan_at(0), plan);
+    EXPECT_EQ(plan_at(1), nullptr);
     EXPECT_NE(exec::KeptWrite(*bound.value(), 0).Assignments(access, assignments, &key_at),
               nullptr);
     EXPECT_EQ(exec::KeptWrite(*bound.value(), 1).Assignments(access, assignments, &key_at),
@@ -1567,6 +1584,16 @@ TEST(KeptWriteTest, ASlotIsOneCoresAndOneRunsAtATime) {
     access.fill = 8;
     EXPECT_EQ(exec::KeptWrite(*bound.value(), 0).Assignments(access, assignments, &key_at),
               nullptr);
+    EXPECT_EQ(plan_at(0), nullptr);
+    // Trees kept for another fill leave no earlier fill's plan beside them.
+    {
+        exec::KeptWrite again(*bound.value(), 0);
+        ASSERT_TRUE(exec::CompileAssignments(access, assignments, &compiled, nullptr, &key_at,
+                                             &bound.value()->values)
+                        .ok());
+        EXPECT_NE(again.Keep(access, assignments, compiled, key_at), &compiled);
+    }
+    EXPECT_EQ(plan_at(0), nullptr);
 }
 
 TEST_F(TemplateTest, AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo) {

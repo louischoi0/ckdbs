@@ -18,7 +18,8 @@
 // A body's `UPDATE` keeps its compiled SET list and an `INSERT` its value
 // expressions' typed trees. A later call gives the literals its values and
 // runs the typer's coercion of each again, instead of typing every node. An
-// `UPDATE` keeps its filled copy of the statement too, and fills it again.
+// `UPDATE` keeps its filled copy of the statement too, and fills it again,
+// and the plan its own `PLAN (...)` clause resolved to.
 //
 // **Why the kept tree answers what typing would** `[quiet-wrong]`:
 //
@@ -42,6 +43,9 @@
 // - The statement copy (`Update`) is the parser's alone: it reads no schema,
 //   and each run writes every hole of it outside the SET expressions, which
 //   are read through `expr_holes` (`BoundStatement::FillUpdate`).
+// - The plan is the clause's, whose items hold no value, resolved against the
+//   same fill: what it names - an index, a column - is that fill's. A clause
+//   that is refused keeps nothing, so the refusal is met again.
 // - A foreign key's constant is folded from the rebound tree at every run,
 //   and `NOW()` is the evaluation's, from its statement's context.
 //
@@ -54,6 +58,8 @@
 // read.
 
 namespace kds::exec {
+
+struct AdminPlan;
 
 class KeptWrite {
 public:
@@ -79,6 +85,12 @@ public:
                                                 const std::vector<parser::Assignment>& assignments,
                                                 std::vector<CompiledAssignment>& compiled,
                                                 std::optional<std::uint32_t> key_at);
+
+    // What the statement's own `PLAN (...)` resolved to on an earlier run over
+    // these trees' columns, or null: resolve it. Asked after `Assignments`.
+    std::shared_ptr<const AdminPlan> Plan() const;
+    // Keeps it beside the trees this run was served or kept, if any.
+    void KeepPlan(std::shared_ptr<const AdminPlan> plan);
 
     // The same for an `INSERT`: one tree for each of its value expressions.
     using Trees = std::vector<std::unique_ptr<TypedSetExpr>>;

@@ -15366,8 +15366,19 @@ CommandDispatcher::WritePlan CommandDispatcher::WritePlanFor(catalog::Oid oid,
 
 StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
     const std::optional<parser::PlanClause>& clause, const catalog::TableAccess& ta,
-    const std::string& table, std::string_view statement, const Session* session) {
+    const std::string& table, std::string_view statement, const Session* session,
+    exec::KeptWrite* kept) {
     if (!clause.has_value()) return WritePlanFor(ta.oid, statement, session);
+    const auto stated = [&](std::shared_ptr<const exec::AdminPlan> plan) {
+        WritePlan found;
+        found.variant = &plan->variants.front();
+        found.plan = std::move(plan);
+        found.clause = &*clause;
+        return found;
+    };
+    if (kept != nullptr) {
+        if (auto plan = kept->Plan(); plan != nullptr) return stated(std::move(plan));
+    }
     // A write reads and records no trail: TRAIL is a SELECT's item (FO-S2),
     // and a spelling accepted and ignored would enforce nothing of what it said.
     if (clause->items.trail != parser::PlanTrail::kDefault) {
@@ -15387,11 +15398,8 @@ StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
     }
     auto plan = std::make_shared<exec::AdminPlan>();
     plan->variants.push_back(std::move(variant.value()));
-    WritePlan found;
-    found.variant = &plan->variants.front();
-    found.plan = std::move(plan);
-    found.clause = &*clause;
-    return found;
+    if (kept != nullptr) kept->KeepPlan(plan);
+    return stated(std::move(plan));
 }
 
 void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
@@ -17762,7 +17770,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // that is.
     WritePlan plan;
     if (!arm_target.has_value()) {
-        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session);
+        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session,
+                                         typed);
         if (!stated.ok()) return Refused(stated.status());
         plan = std::move(stated.value());
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
