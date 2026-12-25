@@ -964,13 +964,14 @@ StatusOr<std::uint32_t> DevicePageStore::ReserveFrame() {
             FramesGuard structure(structure_latch());
             const bool spend_share = in_window && t_fill.window_left > 0;
             const std::size_t used = SlotsInUseLocked();
+            // Read once: a window's end lowers it beside this hold.
+            const std::size_t promised = window_promised_.load(std::memory_order_relaxed);
             const std::size_t limit =
-                spend_share ? capacity_
-                            : (capacity_ > window_promised_ ? capacity_ - window_promised_ : 0);
+                spend_share ? capacity_ : (capacity_ > promised ? capacity_ - promised : 0);
             if (used < limit) {
                 if (spend_share) {
                     --t_fill.window_left;
-                    --window_promised_;
+                    window_promised_.fetch_sub(1, std::memory_order_relaxed);
                 }
                 return TakeSlotLocked();
             }
@@ -1070,6 +1071,18 @@ void DevicePageStore::FailStop() const {
     std::abort();
 }
 
+bool DevicePageStore::PromiseWindowLocked(std::size_t frames) noexcept {
+    // The slots in use do not move under the caller's hold; the promises may,
+    // by a window another stripe's holder opens and by one that ends.
+    const std::size_t used = SlotsInUseLocked();
+    std::size_t promised = window_promised_.load(std::memory_order_relaxed);
+    do {
+        if (used + promised + frames > capacity_) return false;
+    } while (!window_promised_.compare_exchange_weak(promised, promised + frames,
+                                                     std::memory_order_relaxed));
+    return true;
+}
+
 Status DevicePageStore::BeginNoRefuseWindow(std::size_t frames) {
     if (t_fill.store == this && t_fill.window_depth > 0) {
         ++t_fill.window_depth;  // nested: the outermost holds the share
@@ -1079,19 +1092,28 @@ Status DevicePageStore::BeginNoRefuseWindow(std::size_t frames) {
     // one's state and strand its promise. One store serves an instance, so
     // only a defect reaches it.
     assert(t_fill.window_depth == 0 && "a no-refuse window is open on another store");
+    const auto open = [&] {
+        t_fill = FillMode{this, 1, frames, t_fill.drain_store, t_fill.drain_depth};
+        return Status::OK();
+    };
     // Promised under the same limit an ordinary fill meets, so the share is
     // capacity no window and no fill already holds - reclaimed for if need
     // be, and refused, with nothing written, if the pool cannot give it.
+    //
+    // **A pool with the room answers under one stripe** (the header's "In
+    // stripes by page id"): any one holds every fill off, and this core's
+    // own keeps two cores' windows from meeting on it (up to the stripes'
+    // count; past it two cores share one, which costs a wait). Reclaiming needs the
+    // whole latch, and only a pool without the room comes to it.
+    {
+        LatchGuard stripe(page_stripe(CurrentCore()));
+        if (PromiseWindowLocked(frames)) return open();
+    }
     for (std::size_t attempt = 0;;) {
         ReclaimWalk walk;
         for (;;) {
             FramesGuard structure(structure_latch());
-            const std::size_t used = SlotsInUseLocked();
-            if (used + window_promised_ + frames <= capacity_) {
-                window_promised_ += frames;
-                t_fill = FillMode{this, 1, frames, t_fill.drain_store, t_fill.drain_depth};
-                return Status::OK();
-            }
+            if (PromiseWindowLocked(frames)) return open();
             const SweepResult batch = InlineBatchLocked();
             if (batch.reclaimed != 0) continue;
             if (walk.Done(batch, batch.progressed, SlotCountLocked())) break;
@@ -1109,10 +1131,9 @@ Status DevicePageStore::BeginNoRefuseWindow(std::size_t frames) {
 void DevicePageStore::EndNoRefuseWindow() noexcept {
     if (t_fill.store != this || t_fill.window_depth == 0) return;
     if (--t_fill.window_depth > 0) return;
-    {
-        FramesGuard structure(structure_latch());
-        window_promised_ -= t_fill.window_left;
-    }
+    // No latch: what goes back is a promise no frame was taken for, and a
+    // reader that misses the drop refuses or reclaims for room it had.
+    window_promised_.fetch_sub(t_fill.window_left, std::memory_order_relaxed);
     t_fill.window_left = 0;
     t_fill.store = nullptr;
 }
@@ -2610,7 +2631,8 @@ std::size_t DevicePageStore::MaintainFreeReserve() {
     const std::size_t high = std::max<std::size_t>(capacity_ / 8, low);
     // Slots in use include every fill in flight: what the next reservation sees.
     auto free_count = [this] {
-        const std::size_t used = SlotsInUseLocked() + window_promised_;
+        const std::size_t used =
+            SlotsInUseLocked() + window_promised_.load(std::memory_order_relaxed);
         return used < capacity_ ? capacity_ - used : 0;
     };
     {

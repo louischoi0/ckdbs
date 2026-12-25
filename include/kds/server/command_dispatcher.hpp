@@ -3272,11 +3272,13 @@ private:
     // **The write's own `PLAN (...)`** (FO-S1): the clause as a one-variant
     // plan over the statement's one relation, `table` its binding, refused
     // where it is wrong on its face (FO-R3) as `CREATE PLAN ... FOR <write>`
-    // refuses a variant; else, `WritePlanFor`'s answer.
+    // refuses a variant; else, `WritePlanFor`'s answer. `kept`, a template's
+    // `UPDATE`'s, answers the clause it resolved over these columns before.
     StatusOr<WritePlan> StatementWritePlan(const std::optional<parser::PlanClause>& clause,
                                            const catalog::TableAccess& ta,
                                            const std::string& table, std::string_view statement,
-                                           const Session* session);
+                                           const Session* session,
+                                           exec::KeptWrite* kept = nullptr);
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);

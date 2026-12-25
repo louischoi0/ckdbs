@@ -119,10 +119,17 @@ struct Descent {
 // `BtreeInsert` reports that in its own words. Answering it here would turn
 // a deterministic `OutOfRange` into a retryable conflict.
 //
+// **The leaf's own last key answers for every key up to it**, with no fetch.
+// A leaf is sorted by placement and every key it holds is below its right
+// sibling's `min_key`: a key is placed only in a leaf that covers it, and a
+// split writes both leaves under one hold. So a key at or below one the leaf
+// holds is below that bound. It is the shape of every write to a row that is
+// there. A last slot with no key to read proves nothing and asks the sibling.
+//
 // **Free on the commonest shape.** An issued id lands on the rightmost leaf,
-// which has no right sibling and no fetch to make. What pays is a descent
-// that lands mid-chain - a named key below the relation's highest, placed
-// where it sorts (BD-R2) - one resident-page read.
+// which has no right sibling and no fetch to make. What pays is a key
+// above its mid-chain leaf's last one, or a last slot with no key - one
+// page read.
 //
 // The caller holds this leaf; the sibling is taken shared and released
 // here. The order is always leaf-then-right-neighbour, which is the order a
@@ -134,6 +141,13 @@ StatusOr<bool> LeafStillCoversKey(storage::PageStore& store, heap::PageView& lea
                                    std::uint64_t key) {
     const PageId right = leaf.next_page_id();
     if (right == kInvalidPageId) return true;  // the rightmost leaf holds every key above it
+    if (const std::uint16_t n = leaf.slot_count(); n != 0) {
+        std::uint64_t last = 0;
+        if (ProbeSlot(leaf, static_cast<std::uint16_t>(n - 1), n, last) == SlotKey::kKey &&
+            key <= last) {
+            return true;
+        }
+    }
     auto bytes = store.GetForRead(right);
     if (!bytes.ok()) return bytes.status();
     // `min_key` lives in the heap page *body*, not the common header, so on

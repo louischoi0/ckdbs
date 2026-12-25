@@ -991,6 +991,41 @@ TEST(WalPayloadTest, ARowPayloadThatDoesNotShrinkIsNotPacked) {
     EXPECT_TRUE(PackedRow(nearly).empty());
 }
 
+// A caller's bound on the packed size changes no answer it could use: at or
+// under the bound the payload is the unbounded one, byte for byte, and past
+// it there is none. Every bound around the size, over sparse and dense
+// payloads - the dense ones end near the whole-word fit check.
+TEST(WalPayloadTest, ABoundedPackingIsTheUnboundedOneOrNothing) {
+    std::uint64_t state = 0x2545F4914F6CDD1DULL;
+    const auto next = [&state] {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    };
+    std::size_t packed = 0;
+    for (int round = 0; round < 400; ++round) {
+        std::vector<std::byte> raw(16 + next() % 500);
+        const std::uint64_t nonzero_of_16 = next() % 16;
+        for (std::byte& b : raw) {
+            if (next() % 16 < nonzero_of_16) b = static_cast<std::byte>(1 + next() % 255);
+        }
+        const std::vector<std::byte> whole = PackedRow(raw);
+        packed += !whole.empty();
+        std::vector<std::byte> out(AlignToRecord(raw.size()));
+        for (std::size_t bound = 0; bound <= whole.size() + 24; ++bound) {
+            const std::size_t n = EncodePackedRowPayload(raw, out, bound);
+            if (whole.empty() || bound < whole.size()) {
+                ASSERT_EQ(n, 0u) << raw.size() << " bytes, bound " << bound;
+                continue;
+            }
+            ASSERT_EQ(n, whole.size()) << raw.size() << " bytes, bound " << bound;
+            ASSERT_TRUE(std::equal(whole.begin(), whole.end(), out.begin()));
+        }
+    }
+    EXPECT_GT(packed, 200u);
+}
+
 TEST(WalPayloadTest, PackedRowPayloadRoundTripsEveryLengthAndDensity) {
     // A fixed seed: payloads of every length to 600 bytes and some to a
     // page, from all zeros to nearly full. Every payload that packs must be

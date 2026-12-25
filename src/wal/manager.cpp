@@ -634,9 +634,13 @@ StatusOr<Lsn> WalManager::AppendUpdateRowDelta(const RecordSpec& spec,
     std::array<std::byte, kPageSize> delta;
     std::array<std::byte, kPageSize> plain;  // the XOR's scratch first, then the packed form
     const std::size_t delta_size = EncodeDeltaUpdateRowPayload(payload, plain, delta);
-    const std::size_t packed_size = EncodePackedRowPayload(payload, plain);
-    if (delta_size != 0 &&
-        (packed_size == 0 || AlignToRecord(delta_size) < AlignToRecord(packed_size))) {
+    // The packed form is taken only where its record is no longer than the
+    // delta's, so it is packed no further than that: most updates leave the
+    // before-image packed twice over long before its end.
+    const std::size_t packed_size =
+        delta_size == 0 ? EncodePackedRowPayload(payload, plain)
+                        : EncodePackedRowPayload(payload, plain, AlignToRecord(delta_size));
+    if (delta_size != 0 && packed_size == 0) {
         return Append(
             RecordSpec{RecordType::kDeltaUpdateRow, spec.txn_id, spec.page_id, spec.flags},
             std::span<const std::byte>(delta).first(delta_size));

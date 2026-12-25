@@ -15,6 +15,7 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     parser::FilledUpdate update;
     std::vector<CompiledAssignment> assignments;
     std::optional<std::uint32_t> key_at;
+    std::shared_ptr<const AdminPlan> plan;  // resolved over `fill`; null for none
     // An `INSERT`'s.
     Trees values;
 };
@@ -59,6 +60,7 @@ const std::vector<CompiledAssignment>* KeptWrite::Keep(
     std::vector<CompiledAssignment>& compiled, std::optional<std::uint32_t> key_at) {
     if (slot_ == nullptr) return &compiled;
     slot_->fill = 0;
+    slot_->plan.reset();
     slot_->leaves.clear();
     for (std::size_t i = 0; i < assignments.size(); ++i) {
         if (assignments[i].expr != nullptr &&
@@ -71,6 +73,14 @@ const std::vector<CompiledAssignment>* KeptWrite::Keep(
     slot_->key_at = key_at;
     slot_->fill = access.fill;
     return &slot_->assignments;
+}
+
+std::shared_ptr<const AdminPlan> KeptWrite::Plan() const {
+    return served_ ? slot_->plan : nullptr;
+}
+
+void KeptWrite::KeepPlan(std::shared_ptr<const AdminPlan> plan) {
+    if (slot_ != nullptr && slot_->fill != 0) slot_->plan = std::move(plan);
 }
 
 const KeptWrite::Trees* KeptWrite::Values(const catalog::TableAccess& access) {

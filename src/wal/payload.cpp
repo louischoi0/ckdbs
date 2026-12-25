@@ -761,8 +761,8 @@ Status DecodePackedPageImage(std::span<const std::byte> in, std::span<std::byte,
 
 // ---- The packed row records ----------------------------------------------
 
-std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
-                                   std::span<std::byte> out) noexcept {
+std::size_t EncodePackedRowPayload(std::span<const std::byte> raw, std::span<std::byte> out,
+                                   std::size_t max_size) noexcept {
     const std::size_t raw_len = raw.size();
     // The largest packed payload whose record is shorter than the verbatim
     // one: an alignment unit under the verbatim payload's aligned size.
@@ -781,15 +781,20 @@ std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
     std::memset(bitmap, 0, bitmap_size);
     unsigned char* at = bitmap + bitmap_size;
     // A word adds at most a mask byte and its eight bytes, so one check a
-    // word keeps every store below inside the first `max_packed` bytes.
-    const unsigned char* const end = base + max_packed;
+    // word keeps every store below inside the first `max_packed` bytes. The
+    // check asks for a whole word's room, so the caller's bound stands one
+    // word further on: stopped there, the payload is past `max_size` already.
+    constexpr std::size_t kWordRoom = 1 + kPackedRowWordSize;
+    const unsigned char* const end =
+        base + (max_size < max_packed && max_packed - max_size > kWordRoom ? max_size + kWordRoom
+                                                                          : max_packed);
     for (std::size_t w = 0; w < words; ++w) {
         const std::size_t begin = w * kPackedRowWordSize;
         const std::size_t len = std::min(kPackedRowWordSize, raw_len - begin);
         std::uint64_t any = 0;
         std::memcpy(&any, in + begin, len);  // read as "is any byte set", never as a value
         if (any == 0) continue;
-        if (static_cast<std::size_t>(end - at) < 1 + kPackedRowWordSize) return 0;
+        if (end - at < static_cast<std::ptrdiff_t>(kWordRoom)) return 0;
         bitmap[w / 8] = static_cast<unsigned char>(bitmap[w / 8] | (1u << (w % 8)));
         unsigned char* const mask_at = at++;
         unsigned mask = 0;
@@ -804,10 +809,12 @@ std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
         }
         *mask_at = static_cast<unsigned char>(mask);
     }
+    const auto size = static_cast<std::size_t>(at - base);
+    if (size > max_size) return 0;
     Store<std::uint16_t>(out, kPackedRowRawLenOffset, static_cast<std::uint16_t>(raw_len));
     Store<std::uint8_t>(out, kPackedRowFormatOffset, kPackedRowZeroWords);
     Store<std::uint8_t>(out, kPackedRowReservedOffset, 0);
-    return static_cast<std::size_t>(at - base);
+    return size;
 }
 
 Status DecodePackedRowPayload(std::span<const std::byte> in, std::vector<std::byte>& raw) {
