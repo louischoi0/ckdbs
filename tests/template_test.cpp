@@ -474,6 +474,38 @@ protected:
         return n;
     }
 
+    // Every reply of `calls` once `bodies` are registered, statements run from
+    // their kept parses or from their bound text, with what names the run's
+    // own relation - `_<x>`, a page number - blanked, so two runs compare.
+    std::vector<std::string> RepliesOf(const std::string& x, bool kept,
+                                       const std::vector<std::string>& bodies,
+                                       const std::vector<std::string>& calls) {
+        dispatcher_->set_template_parses_kept(kept);
+        for (const std::string& body : bodies) Ok(body);
+        std::vector<std::string> replies;
+        Session s;
+        for (const std::string& call : calls) {
+            const DispatchOutcome out = Do(call, &s);
+            std::string reply = std::to_string(static_cast<int>(out.status.code())) + "|" +
+                                out.response + "|" + out.status.message() + "|" +
+                                std::to_string(out.rows_affected) + "|" +
+                                std::to_string(out.rows_returned);
+            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
+                 at = reply.find("_" + x, at)) {
+                reply.replace(at, 3, "_**");
+            }
+            for (std::size_t at = reply.find(" at page "); at != std::string::npos;
+                 at = reply.find(" at page ", at + 1)) {
+                std::size_t end = at + 9;
+                while (end < reply.size() && reply[end] >= '0' && reply[end] <= '9') ++end;
+                reply.replace(at + 9, end - (at + 9), "#");
+            }
+            replies.push_back(std::move(reply));
+            EXPECT_FALSE(s.in_explicit_txn()) << call;
+        }
+        return replies;
+    }
+
     // The transfer's id is its source account, so a second transfer from one
     // account is refused at the body's last statement.
     static constexpr const char* kTransfer =
@@ -1104,33 +1136,8 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
         };
     };
     const auto run = [&](const std::string& x, bool kept) {
-        dispatcher_->set_template_parses_kept(kept);
         Ok("CREATE TABLE m_" + x + " (id int64, n int64, d decimal(18,2), s varchar(32))");
-        for (const std::string& body : bodies(x)) Ok(body);
-        std::vector<std::string> replies;
-        Session s;
-        for (const std::string& call : calls(x)) {
-            const DispatchOutcome out = Do(call, &s);
-            std::string reply = std::to_string(static_cast<int>(out.status.code())) + "|" +
-                                out.response + "|" + out.status.message() + "|" +
-                                std::to_string(out.rows_affected) + "|" +
-                                std::to_string(out.rows_returned);
-            // The two runs differ in their names' last two bytes and in the
-            // page a duplicate key's refusal names (two relations).
-            for (std::size_t at = reply.find("_" + x); at != std::string::npos;
-                 at = reply.find("_" + x, at)) {
-                reply.replace(at, 3, "_**");
-            }
-            for (std::size_t at = reply.find(" at page "); at != std::string::npos;
-                 at = reply.find(" at page ", at + 1)) {
-                std::size_t end = at + 9;
-                while (end < reply.size() && reply[end] >= '0' && reply[end] <= '9') ++end;
-                reply.replace(at + 9, end - (at + 9), "#");
-            }
-            replies.push_back(std::move(reply));
-            EXPECT_FALSE(s.in_explicit_txn()) << call;
-        }
-        return replies;
+        return RepliesOf(x, kept, bodies(x), calls(x));
     };
     const std::uint64_t before = dispatcher_->template_parses_served();
     const std::vector<std::string> text = run("tx", false);
@@ -1146,6 +1153,161 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
     EXPECT_NE(text[9].find("abc"), std::string::npos) << text[9];
     EXPECT_NE(text[3].rfind("0|", 0), 0u) << text[3];
     EXPECT_NE(text[21].find("of the template's source"), std::string::npos) << text[21];
+}
+
+// A write's expressions are typed over the kept parse's own nodes, each hole
+// answered from the call's values: every kind of value in every place an
+// expression holds one, against the same statement's text.
+TEST_F(TemplateTest, AWritesExpressionsReadTheirHolesInPlaceAsItsTextReadsThem) {
+    const auto bodies = [](const std::string& x) {
+        const std::string t = "e_" + x;
+        const std::string n = "_" + x;
+        return std::vector<std::string>{
+            "CREATE TEMPLATE ins" + n + " (a int64, k int64, d decimal(18,2), s varchar(32)) AS "
+            "INSERT INTO " + t + " VALUES ($a, $k * 2 + 1, $d + 1.25, SUBSTRING($s || '-x', 1, 5), "
+            "'2026-01-02'); END",
+            "CREATE TEMPLATE two" + n + " (a int64, b int64, k int64) AS "
+            "INSERT INTO " + t + " (id, n, d, s, day) VALUES ($a, $k, 1.5, 'p', '2026-01-02'), "
+            "($b, 0 - $k, 2.5, UPPER('q'), '2026-01-03'); END",
+            "CREATE TEMPLATE num" + n + " (a int64, k int64) AS "
+            "UPDATE " + t + " SET n = n - $k + CASE WHEN n >= $k + 10 THEN 0 ELSE 91 END, "
+            "d = d * $k WHERE id = $a; END",
+            "CREATE TEMPLATE dec" + n + " (a int64, v decimal(18,2)) AS "
+            "UPDATE " + t + " SET d = d + $v, n = COALESCE($a, n) WHERE id = $a; END",
+            "CREATE TEMPLATE rnd" + n + " (a int64, p int64) AS "
+            "UPDATE " + t + " SET d = CAST(ROUND(d / 3, $p) AS decimal(18,2)) WHERE id = $a; END",
+            "CREATE TEMPLATE cat" + n + " (a int64, s varchar(32)) AS "
+            "UPDATE " + t + " SET s = SUBSTRING($s || s, 1, 8), n = $a WHERE id = $a; END",
+            "CREATE TEMPLATE day" + n + " (a int64, k int64) AS "
+            "UPDATE " + t + " SET day = day + $k WHERE id = $a; END",
+            "CREATE TEMPLATE div" + n + " (a int64, k int64) AS "
+            "UPDATE " + t + " SET n = 100 / $k WHERE id = $a; END",
+            "CREATE TEMPLATE idv" + n + " (a int64, k int64) AS "
+            "INSERT INTO " + t + " VALUES ($a, 100 / $k, 1.5, 's', '2026-01-02'); END",
+            "CREATE TEMPLATE nop" + n + " (a int64, k int64) AS "
+            "INSERT INTO " + t + " VALUES ($a, $k + 1, 1.5, 's', '2026-01-02') "
+            "ON CONFLICT (id) DO NOTHING; END",
+            "CREATE TEMPLATE ups" + n + " (a int64, k int64) AS "
+            "INSERT INTO " + t + " VALUES ($a, $k + 1, 1.5, 's', '2026-01-02') "
+            "ON CONFLICT (id) DO UPDATE SET n = e_" + x + ".n + EXCLUDED.n + $k, s = 'up'; END",
+            "CREATE TEMPLATE car" + n + " (a int64, b int64, s varchar(32)) AS "
+            "UPDATE " + t + " SET n = n + 1 WHERE id = $a RETURNING n, d, s INTO $n, $d, $t; "
+            "INSERT INTO " + t + " VALUES ($b, $n * 2, $d + 0.25, $s || $t, '2026-01-02'); END",
+            "CREATE TEMPLATE all" + n + " () AS "
+            "SELECT id, n, d, s, day FROM " + t + " WHERE id >= 0 ORDER BY id; END",
+        };
+    };
+    const auto calls = [](const std::string& x) {
+        std::vector<std::string> out;
+        for (const char* call :
+             {"ins(1, 10, 12.50, 'abc')", "ins(2, -5, -0.75, '')", "ins(3, 4, 7, 'it')",
+              "ins(4, 9223372036854775807, 1.00, 'x')", "ins(5, 99999999999999999999, 1.00, 'x')",
+              "ins(5, NULL, 1.00, 'x')", "ins(5, 1, NULL, 'x')", "two(10, 11, 7)",
+              "two(12, 10, 7)", "num(1, 3)", "num(1, 1)", "num(2, -4)", "dec(1, 0.75)", "dec(1, 2)",
+              "dec(1, -99999999999999.99)", "rnd(1, 1)", "rnd(1, 2)", "rnd(1, 0)", "rnd(1, -1)",
+              "rnd(1, 39)", "rnd(1, 99999999999999999999)", "cat(1, 'zz')", "cat(2, 'longer text')",
+              "cat(3, '')", "day(1, 30)", "day(1, -3)", "day(1, 99999999)", "div(1, 7)", "div(1, 0)",
+              "idv(20, 7)", "idv(21, 0)", "nop(1, 5)", "nop(30, 5)", "ups(1, 5)", "ups(31, 5)",
+              "car(1, 40, 'k')", "car(2, 41, 'k')", "car(99, 42, 'k')", "all()"}) {
+            std::string text = call;
+            text.insert(text.find('('), "_" + x);
+            out.push_back("CALL " + text);
+        }
+        return out;
+    };
+    const auto run = [&](const std::string& x, bool kept) {
+        Ok("CREATE TABLE e_" + x +
+           " (id int64, n int64, d decimal(18,2), s varchar(32), day date)");
+        return RepliesOf(x, kept, bodies(x), calls(x));
+    };
+    const std::vector<std::string> text = run("tx", false);
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    const std::vector<std::string> kept = run("kp", true);
+    EXPECT_GT(dispatcher_->template_parses_served(), before + 30);
+    const std::vector<std::string> asked = calls("**");
+    ASSERT_EQ(text.size(), kept.size());
+    std::size_t refused = 0;
+    std::size_t carried = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (asked[i].find("car_") != std::string::npos) {
+            // A carried value has no text: only the kept run answers one.
+            EXPECT_NE(text[i].rfind("0|", 0), 0u) << text[i];
+            ++carried;
+            continue;
+        }
+        if (i + 1 == text.size()) continue;  // read below, the carried rows apart
+        EXPECT_EQ(kept[i], text[i]) << asked[i];
+        refused += text[i].rfind("0|", 0) != 0 ? 1 : 0;
+    }
+    EXPECT_EQ(carried, 3u);
+    EXPECT_GE(refused, 10u);  // typing's, evaluation's and the encode's
+    EXPECT_LT(refused, 20u);
+    // The rows as they stand. The carrying calls wrote only in the kept run,
+    // so they are taken back there before the two are compared.
+    const std::string rows = Local("SELECT id, n, d, s FROM e_kp WHERE id >= 40 ORDER BY id");
+    const std::string from = Local("SELECT n, d, s FROM e_kp WHERE id = 1");
+    EXPECT_NE(rows.find("\\n40,"), std::string::npos) << rows << " of " << from;
+    EXPECT_NE(rows.find("\\n41,"), std::string::npos) << rows;
+    EXPECT_EQ(rows.find("\\n42,"), std::string::npos) << rows;
+    Ok("DELETE FROM e_kp WHERE id >= 40");
+    Ok("UPDATE e_kp SET n = n - 1 WHERE id IN (1, 2)");
+    const std::string left = Local("SELECT id, n, d, s, day FROM e_kp ORDER BY id");
+    EXPECT_EQ(left, Local("SELECT id, n, d, s, day FROM e_tx ORDER BY id"));
+    EXPECT_NE(left.find("\\n31,6,"), std::string::npos) << left;
+}
+
+// One template's kept parses are every session's and every call's: a call's
+// values never reach the parse another reads.
+TEST_F(TemplateTest, TwoSessionsCallingOneTemplateEachWriteTheirOwnValues) {
+    Ok("CREATE TABLE notes (id int64, n int64, s varchar(32))");
+    Ok("CREATE TEMPLATE note (a int64, b int64, k int64, s varchar(32)) AS "
+       "UPDATE accounts SET balance = balance + $k * 2 WHERE id = $a; "
+       "INSERT INTO notes VALUES ($b, $k + 1, $s || '!'); END");
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE accounts SET balance = 0 WHERE id = 1", &holder);
+    // The first call waits at its UPDATE; the second runs the same two parses
+    // with other values, whole, before the first goes on.
+    Session waiting;
+    Started call = Start("CALL note(1, 7, 5, 'first')", waiting);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    Session other;
+    EXPECT_EQ(Do("CALL note(2, 8, 100, 'second')", &other).response,
+              "CALLED note statements=2 rows=1,1");
+    (void)RunAsync("ROLLBACK", holder);
+    for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    EXPECT_EQ(call.out->response, "CALLED note statements=2 rows=1,1");
+    EXPECT_EQ(Balance(1), 110);
+    EXPECT_EQ(Balance(2), 250);
+    EXPECT_EQ(Local("SELECT id, n, s FROM notes ORDER BY id"),
+              "id,n,s\\n7,6,first!\\n8,101,second!");
+}
+
+// Nothing of a write's typing outlives its call: the columns are the
+// relation's as each call finds them.
+TEST_F(TemplateTest, AColumnDdlBetweenTwoCallsIsReadByTheSecond) {
+    Ok("CREATE TABLE shape (id int64, a int64, b int64) SPARE 1");
+    Ok("INSERT INTO shape VALUES (1, 10, 20)");
+    Ok("CREATE TEMPLATE put (k int64, v int64) AS "
+       "INSERT INTO shape VALUES ($k, $v + 1, $v + 2); "
+       "UPDATE shape SET b = b + $v WHERE id = 1 RETURNING b INTO $b; "
+       "UPDATE shape SET a = $b WHERE id = 1; END");
+    Ok("CREATE TEMPLATE bump (v int64) AS "
+       "UPDATE shape SET a = a + $v, b = b - $v * 2 WHERE id = 1; END");
+    Session s;
+    EXPECT_EQ(Do("CALL put(2, 5)", &s).response, "CALLED put statements=3 rows=1,1,1");
+    EXPECT_EQ(Local("SELECT id, a, b FROM shape ORDER BY id"), "id,a,b\\n1,25,25\\n2,6,7");
+    Ok("ALTER TABLE shape ADD COLUMN c int64 NULL");
+    // A positional row is read against the columns as they stand.
+    const DispatchOutcome refused = Do("CALL put(3, 5)", &s);
+    EXPECT_FALSE(refused.status.ok()) << refused.response;
+    EXPECT_NE(refused.response.find("expected 4 value(s)"), std::string::npos) << refused.response;
+    // An UPDATE's columns are found by name in the relation as it stands.
+    EXPECT_EQ(Do("CALL bump(3)", &s).response, "CALLED bump statements=1 rows=1");
+    EXPECT_EQ(Local("SELECT id, a, b, c FROM shape ORDER BY id"),
+              "id,a,b,c\\n1,28,19,NULL\\n2,6,7,NULL");
 }
 
 TEST_F(TemplateTest, AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo) {

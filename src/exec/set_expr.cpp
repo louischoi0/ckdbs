@@ -14,6 +14,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/parser/kept_parse.hpp"
 
 namespace kds::exec {
 
@@ -297,8 +298,9 @@ StatusOr<SetType> DecimalTypeOfLiteral(const parser::AstValue& v) {
 
 class Typer {
 public:
-    Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries)
-        : access_(&access), subqueries_(subqueries) {}
+    Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries,
+          const std::vector<parser::HoleValue>* holes)
+        : access_(&access), subqueries_(subqueries), holes_(holes) {}
     explicit Typer(const ExprScope& scope) : scope_(&scope) {}
 
     using Node = std::unique_ptr<TypedSetExpr>;
@@ -408,15 +410,26 @@ private:
         return n;
     }
 
+    // The hole a literal node still carries, or null: the node's own literal
+    // stands. Every reader of a literal node's value asks here first.
+    const parser::HoleValue* HoleOf(const Expr& e) const {
+        if (e.literal.type != ValueType::kParam || holes_ == nullptr) return nullptr;
+        const auto index = static_cast<std::size_t>(e.literal.int_val);
+        return index < holes_->size() ? &(*holes_)[index] : nullptr;
+    }
+
     StatusOr<Node> Literal(const Expr& e) {
         Node n = Make(e);
-        n->literal = e.literal;
-        switch (e.literal.type) {
+        const parser::HoleValue* hole = HoleOf(e);
+        n->literal = hole != nullptr ? hole->value : e.literal;
+        n->literal.byte_offset = e.literal.byte_offset;
+        const bool bare_numeric = hole != nullptr ? hole->bare_numeric : e.bare_numeric;
+        switch (n->literal.type) {
             case ValueType::kNull: n->type = Untyped(SetType::Kind::kNull); break;
             case ValueType::kInt: n->type = Untyped(SetType::Kind::kInteger); break;
             case ValueType::kStr:
-                n->type = Untyped(e.bare_numeric ? SetType::Kind::kNumeric
-                                                 : SetType::Kind::kString);
+                n->type = Untyped(bare_numeric ? SetType::Kind::kNumeric
+                                               : SetType::Kind::kString);
                 break;
             default:
                 return Status::InvalidArgument("this literal cannot appear in an expression" +
@@ -803,23 +816,24 @@ private:
                 if (has_places && n->args.size() == 2) {
                     // The places are part of the type, so they are a literal.
                     const Expr& places = *e.args[1];
-                    if (places.kind != Expr::Kind::kLiteral ||
-                        places.literal.type != ValueType::kInt) {
+                    const parser::HoleValue* hole = HoleOf(places);
+                    const parser::AstValue& count = hole != nullptr ? hole->value : places.literal;
+                    if (places.kind != Expr::Kind::kLiteral || count.type != ValueType::kInt) {
                         return Refuse(places.byte_offset,
                                       name + " takes its number of places as a whole-number "
                                              "literal: it is part of the result's type");
                     }
-                    if (places.literal.int_val < 0 && !parser::IntLiteralWrapped(places.literal)) {
+                    if (count.int_val < 0 && !parser::IntLiteralWrapped(count)) {
                         return Status::NotImplemented(
                             name + " takes a count of places from 0; a negative count is not "
                                    "supported" +
                             At(places.byte_offset));
                     }
-                    if (parser::IntLiteralWrapped(places.literal) || places.literal.int_val > 38) {
+                    if (parser::IntLiteralWrapped(count) || count.int_val > 38) {
                         return Status::InvalidArgument(name + " takes places from 0 to 38" +
                                                        At(places.byte_offset));
                     }
-                    n->places = static_cast<std::uint32_t>(places.literal.int_val);
+                    n->places = static_cast<std::uint32_t>(count.int_val);
                     // Read; the tree needs no node for it, and no row should
                     // evaluate one.
                     n->args.resize(1);
@@ -1250,6 +1264,7 @@ public:
 private:
     const catalog::TableAccess* access_ = nullptr;
     const SubqueryResolver* subqueries_ = nullptr;
+    const std::vector<parser::HoleValue>* holes_ = nullptr;
     const ExprScope* scope_ = nullptr;
 };
 
@@ -2093,9 +2108,10 @@ std::string SetTypeName(const SetType& t) {
 StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAccess& access,
                                                           const parser::Expr& expr,
                                                           const catalog::SysColumnRow& target,
-                                                          const SubqueryResolver* subqueries) {
+                                                          const SubqueryResolver* subqueries,
+                                                          const std::vector<parser::HoleValue>* holes) {
     const SetType want = Concrete(target.type_val, target.len);
-    Typer typer(access, subqueries);
+    Typer typer(access, subqueries, holes);
     auto typed = typer.Type(expr);
     if (!typed.ok()) return typed;
     if (Status st = typer.Resolve(*typed.value(), want); !st.ok()) return st;

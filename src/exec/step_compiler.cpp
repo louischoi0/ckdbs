@@ -2767,7 +2767,8 @@ Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled,
                           const SubqueryResolver* subqueries,
-                          std::optional<std::uint32_t>* key_at) {
+                          std::optional<std::uint32_t>* key_at,
+                          const std::vector<parser::HoleValue>* holes) {
     if (key_at != nullptr) key_at->reset();
     // An empty schema cannot happen for a relation the catalog resolved
     // (invariant 11 makes column 0 mandatory), but the tuple key name is read
@@ -2856,7 +2857,7 @@ Status CompileAssignments(const catalog::TableAccess& access,
         } else {
             // Typed first (BJ-S3): a mistyped expression is refused here by
             // what is wrong with it, whether or not a row matches.
-            auto typed = TypeSetExpression(access, *a.expr, *column, subqueries);
+            auto typed = TypeSetExpression(access, *a.expr, *column, subqueries, holes);
             if (!typed.ok()) return typed.status();
             entry.expr = std::move(typed.value());
             if (fk != nullptr) {

@@ -1067,7 +1067,9 @@ private:
     // the fault net bounds the *statement*, so a second entry inherits the
     // first one's deadline instead of starting a fresh one.
     // `parser::Parse`, setting `statement_fetch_id_` from the parse (BO-S5),
-    // or the session's kept parse where it was bound for `line` (`KeptFor`).
+    // or the session's kept parse where it was bound for `line` (`KeptFor`),
+    // in a write's form: an UPDATE's SET expressions keep their holes
+    // (`BoundStatement::MaterializeWrite`).
     StatusOr<parser::Statement> ParseKeepingShape(std::string_view line, const Session* session);
     // **The kept parse of the statement `line` is** (EA-S1,
     // `parser/kept_parse.hpp`): the session's bound statement when `line` is
@@ -2287,8 +2289,14 @@ private:
     //
     // `context` is the statement's (`functions.hpp`), taken once by the
     // caller and read by every expression the statement evaluates.
+    //
+    // `holes`, where given, is the values of the `?`s that `stmt`'s rows and
+    // value expressions still hold: a kept parse's own statement, read in
+    // place (`InsertInner`). Never with `ON CONFLICT DO UPDATE`, whose SET
+    // list is read without them.
     DispatchOutcome InsertParsed(const parser::InsertStmt& stmt, WriteScope& scope,
-                                 const exec::StatementContext& context);
+                                 const exec::StatementContext& context,
+                                 const std::vector<parser::HoleValue>* holes = nullptr);
 
 public:
     // KW5's public seam: run one parsed INSERT under `session` exactly as

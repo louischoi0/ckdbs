@@ -313,11 +313,13 @@ struct CompiledAssignment {
 // hidden Keystone (`Unsupported`, the id is the engine's) and any tuple key
 // on a heap (`NotImplemented`). `key_at`, where given, takes the byte of the
 // first assignment that names the key, and stays empty where none does.
+// `holes` is `TypeSetExpression`'s: the statement's `UpdateStmt::expr_holes`.
 Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled = nullptr,
                           const SubqueryResolver* subqueries = nullptr,
-                          std::optional<std::uint32_t>* key_at = nullptr);
+                          std::optional<std::uint32_t>* key_at = nullptr,
+                          const std::vector<parser::HoleValue>* holes = nullptr);
 
 // **A key `UPDATE` names exactly one row by its key whole with `=`**
 // (KEY-AA-001 KU-9, Q11 (a)): `WriteKeyOf`'s test. `NotImplemented` at

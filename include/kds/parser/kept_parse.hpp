@@ -24,6 +24,12 @@
 // value and type for type** (EA-R1 `[quiet-wrong]`), with each bound value's
 // byte the marker's, the byte of the text the client sent (EA-R3).
 //
+// **A write fills no expression**: its run reads an `UPDATE`'s SET
+// expressions (`MaterializeWrite`) and an `INSERT`'s whole statement
+// (`CommandDispatcher::InsertInner`) from the kept parse in place, each hole
+// answered from the bound values where the expression is typed. What is typed
+// is a literal of the same value, type and byte as the filled copy's.
+//
 // **Kept only where the two can be shown to agree**, and otherwise not kept,
 // so the statement runs its substituted text exactly as before:
 //
@@ -90,6 +96,10 @@ HoleValue HoleValueOfInteger(std::int64_t value, std::string digits);
 // The value of a string literal holding `value`, quotes and all.
 HoleValue HoleValueOfString(std::string value);
 
+// The value bound into `hole` (a `kParam` value, whose `int_val` is its
+// ordinal), carrying the marker's byte (EA-R3).
+AstValue ValueOfHole(const AstValue& hole, const std::vector<HoleValue>& values);
+
 struct BoundStatement;
 
 // What the exec layer keeps with a parse (above): a base the parser layer
@@ -132,8 +142,10 @@ private:
         std::shared_ptr<const KeptParse> kept, std::vector<HoleValue> values, std::string text);
 
     // The walk that fills the holes of a copy of `statement_`; with no
-    // values it fills nothing. Whether every hole was reached.
-    bool Fill(Statement& stmt, const std::vector<HoleValue>* values) const;
+    // values it fills nothing. Whether every hole was reached, less the SET
+    // expressions' where `leave_set_expressions`.
+    bool Fill(Statement& stmt, const std::vector<HoleValue>* values,
+              bool leave_set_expressions = false) const;
 
     Statement statement_;
     // Whether a compared value of it is arithmetic over a hole, which `Bind`
@@ -172,6 +184,13 @@ struct BoundStatement {
     // The AST, holes filled. A copy per call, as a parse is one per call: the
     // dispatcher owns and edits what it is given (`AbsorbViews`).
     Statement Materialize() const;
+
+    // `Materialize` for a write's run, which copies no expression to fill it:
+    // an `UPDATE`'s SET expressions are the kept parse's own nodes, holes and
+    // all, and `UpdateStmt::expr_holes` names the holes' values - this
+    // statement's, so it must outlive what is returned. Every other value is
+    // filled, and any other statement is `Materialize`'s.
+    Statement MaterializeWrite() const;
 
     std::shared_ptr<const KeptParse> kept;
     std::vector<HoleValue> values;

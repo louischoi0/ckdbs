@@ -113,10 +113,16 @@ using SubqueryResolver = std::function<StatusOr<SubqueryResult>(const parser::Ex
 // assignable to `target`, or the status says why not. **A subquery is run
 // here, once, and its answer is a constant of the tree** (BJ-Q6): every row
 // reads the value the statement's snapshot gave before the walk began.
+//
+// `holes`, where given, holds the values of the `?`s a kept parse's
+// expression still carries (`parser/kept_parse.hpp`): a hole is typed as the
+// literal bound into it, at the marker's byte. A hole with none is refused as
+// no literal of an expression.
 StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAccess& access,
                                                           const parser::Expr& expr,
                                                           const catalog::SysColumnRow& target,
-                                                          const SubqueryResolver* subqueries = nullptr);
+                                                          const SubqueryResolver* subqueries = nullptr,
+                                                          const std::vector<parser::HoleValue>* holes = nullptr);
 
 // ---- The query layer's typing (BU-S4, BU-Q11) -------------------------------
 //

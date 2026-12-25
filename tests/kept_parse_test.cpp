@@ -420,6 +420,33 @@ TEST(KeptParseTest, AQuoteBindsAndTheMarkersByteIsTheValues) {
     EXPECT_EQ(bound.value()->arguments()[0].text, "O'Brien");
 }
 
+// A write's own form: the SET expressions stay the kept parse's nodes, their
+// holes answered by `expr_holes`, and every other value is filled.
+TEST(KeptParseTest, AWritesFormFillsEveryValueButTheSetExpressions) {
+    auto kept = KeptParse::Of("UPDATE t SET a = ?, b = b + ? WHERE id = ?");
+    ASSERT_TRUE(kept.has_value());
+    const auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+    auto bound = Bind(shared, {HoleValueOfInteger(1, "1"), HoleValueOfInteger(2, "2"),
+                               HoleValueOfInteger(3, "3")}, "unused");
+    ASSERT_TRUE(bound.ok());
+    const Statement stmt = bound.value()->MaterializeWrite();
+    const auto& update = std::get<UpdateStmt>(stmt);
+    const auto& held = std::get<UpdateStmt>(shared->statement());
+    EXPECT_EQ(update.assignments[0].val.int_val, 1);
+    EXPECT_EQ(update.where[0].val.int_val, 3);
+    EXPECT_EQ(update.assignments[1].expr, held.assignments[1].expr) << "shared, not copied";
+    EXPECT_EQ(update.expr_holes, &bound.value()->values);
+    const AstValue& hole = update.assignments[1].expr->rhs->literal;
+    ASSERT_EQ(hole.type, ValueType::kParam);
+    EXPECT_EQ(ValueOfHole(hole, *update.expr_holes).int_val, 2);
+    EXPECT_EQ(ValueOfHole(hole, *update.expr_holes).byte_offset, 28u);
+    // Nothing was written through to the parse every other bind reads.
+    EXPECT_EQ(held.assignments[0].val.type, ValueType::kParam);
+    EXPECT_EQ(held.expr_holes, nullptr);
+    // The full form names no hole.
+    EXPECT_EQ(std::get<UpdateStmt>(bound.value()->Materialize()).expr_holes, nullptr);
+}
+
 TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
     auto kept = KeptParse::Of("SELECT * FROM t WHERE id = ?");
     ASSERT_TRUE(kept.has_value());

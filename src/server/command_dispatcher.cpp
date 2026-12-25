@@ -8225,16 +8225,32 @@ std::optional<Status> ReturningWithoutTransaction(const parser::Returning& retur
 // registration's compile, whose placeholder values are not the call's - a
 // division by zero or an overflow is a value's refusal); the rows are then
 // as written.
-StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAccess& ta,
-                                                       const parser::InsertStmt& written,
-                                                       const exec::StatementContext& context,
-                                                       bool fold = true) {
+//
+// `holes` is `InsertParsed`'s: with it a row's own `?` is filled as the rows
+// are copied, whether or not the statement has an expression.
+StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
+    const catalog::TableAccess& ta, const parser::InsertStmt& written,
+    const exec::StatementContext& context, bool fold = true,
+    const std::vector<parser::HoleValue>* holes = nullptr) {
     // What the normalization after this reads: the header, the column list
     // and the rows. The conflict and RETURNING clauses are read off `written`.
     parser::InsertStmt out = InsertShellOf(written);
     out.columns = written.columns;
     out.columns_byte_offset = written.columns_byte_offset;
-    out.rows = written.rows;
+    if (holes == nullptr) {
+        out.rows = written.rows;
+    } else {
+        out.rows.reserve(written.rows.size());
+        for (const std::vector<parser::AstValue>& row : written.rows) {
+            std::vector<parser::AstValue>& filled = out.rows.emplace_back();
+            filled.reserve(row.size());
+            for (const parser::AstValue& v : row) {
+                filled.push_back(v.type == parser::ValueType::kParam
+                                     ? parser::ValueOfHole(v, *holes)
+                                     : v);
+            }
+        }
+    }
     // One row's targets serve every row of its length.
     std::optional<std::size_t> width;
     std::vector<const catalog::SysColumnRow*> targets;
@@ -8247,7 +8263,7 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
         }
         if (targets.empty()) continue;
         const catalog::SysColumnRow* target = targets[v.col];
-        auto typed = exec::TypeSetExpression(ta, *v.expr, *target);
+        auto typed = exec::TypeSetExpression(ta, *v.expr, *target, nullptr, holes);
         if (!typed.ok()) return typed.status();
         // The column test, not `IsConstantSetExpression`: that one also says
         // no to `NOW()` and `CURRENT_DATE`, which read no column and fold here
@@ -10436,7 +10452,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
         ServeKeptShape(*kept, session);
-        return kept->Materialize();
+        return kept->MaterializeWrite();
     }
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
     // `sys.statement_stats`' key costs the statement no second lex (BO-S5).
@@ -10457,6 +10473,17 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
 
 DispatchOutcome CommandDispatcher::InsertInner(std::string_view line, WriteScope& scope,
                                                const exec::StatementContext& context) {
+    // **A kept parse's INSERT is read in place**: nothing here edits it, and
+    // its holes are filled in the one copy its rows take anyway
+    // (`EvaluateInsertExpressions`). The session holds the bound statement
+    // for the dispatch. An `ON CONFLICT DO UPDATE` takes the filled copy.
+    if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
+        const auto* insert = std::get_if<parser::InsertStmt>(&kept->kept->statement());
+        if (insert != nullptr && !insert->on_conflict_do_update) {
+            ServeKeptShape(*kept, scope.session);
+            return InsertParsed(*insert, scope, context, &kept->values);
+        }
+    }
     auto parsed = ParseKeepingShape(line, scope.session);
     if (!parsed.ok()) {
         return Refused(parsed.status());
@@ -10623,7 +10650,8 @@ DispatchOutcome WroteRows(std::string reply, std::uint64_t rows, catalog::Oid oi
 
 DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& written,
                                                 WriteScope& scope,
-                                                const exec::StatementContext& context) {
+                                                const exec::StatementContext& context,
+                                                const std::vector<parser::HoleValue>* holes) {
     // The two gates on a statement's row count, asked of the rows written
     // and again of the rows an `INSERT ... SELECT` produced.
     const auto too_many = [&](std::size_t rows) -> std::optional<DispatchOutcome> {
@@ -10751,8 +10779,8 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         return Refused(s);
     }
     std::optional<parser::InsertStmt> evaluated;
-    if (!written.value_exprs.empty()) {
-        auto e = EvaluateInsertExpressions(ta, written, context);
+    if (!written.value_exprs.empty() || holes != nullptr) {
+        auto e = EvaluateInsertExpressions(ta, written, context, /*fold=*/true, holes);
         if (!e.ok()) return Refused(e.status());
         evaluated.emplace(std::move(e.value()));
     }
@@ -17506,7 +17534,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     }
     std::optional<std::uint32_t> key_at;
     if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery,
-                                            &key_at);
+                                            &key_at, stmt.expr_holes);
         !s.ok()) {
         return Refused(s);
     }

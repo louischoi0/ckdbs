@@ -55,8 +55,11 @@ bool HolesDelimited(std::string_view sql) {
 class HoleWalk {
 public:
     HoleWalk(const std::vector<HoleValue>* values, std::uint32_t holes,
-             std::vector<std::uint32_t>* offsets = nullptr)
-        : values_(values), offsets_(offsets), reached_(holes, false) {}
+             std::vector<std::uint32_t>* offsets = nullptr, bool leave_set_expressions = false)
+        : values_(values),
+          offsets_(offsets),
+          leave_set_expressions_(leave_set_expressions),
+          reached_(holes, false) {}
 
     bool all_reached() const {
         for (const bool r : reached_) {
@@ -82,7 +85,13 @@ private:
         for (Assignment& a : s.conflict_assignments) Assign(a);
     }
     void Body(UpdateStmt& s) {
-        for (Assignment& a : s.assignments) Assign(a);
+        for (Assignment& a : s.assignments) {
+            if (leave_set_expressions_) {
+                Value(a.val);
+            } else {
+                Assign(a);
+            }
+        }
         Where(s.where);
     }
     void Body(DeleteStmt& s) { Where(s.where); }
@@ -163,11 +172,7 @@ private:
 
     void Value(AstValue& v) {
         if (v.type != ValueType::kParam) return;
-        if (const HoleValue* hole = Take(v); hole != nullptr) {
-            const std::uint32_t at = v.byte_offset;
-            v = hole->value;
-            v.byte_offset = at;  // the marker's byte (EA-R3)
-        }
+        if (Take(v) != nullptr) v = ValueOfHole(v, *values_);
     }
 
     // Marks the hole reached and answers its value, or null when probing.
@@ -183,6 +188,7 @@ private:
 
     const std::vector<HoleValue>* values_;
     std::vector<std::uint32_t>* offsets_;  // the probe walk's, else null
+    const bool leave_set_expressions_;     // `MaterializeWrite`'s
     std::vector<bool> reached_;
     std::uint32_t filled_ = 0;
 };
@@ -226,6 +232,12 @@ HoleValue HoleValueOfString(std::string value) {
     return out;
 }
 
+AstValue ValueOfHole(const AstValue& hole, const std::vector<HoleValue>& values) {
+    AstValue out = values[static_cast<std::size_t>(hole.int_val)].value;
+    out.byte_offset = hole.byte_offset;
+    return out;
+}
+
 std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     if (sql.size() > kMaxText || !HolesDelimited(sql)) return std::nullopt;
     Parser parser(sql);
@@ -258,8 +270,9 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     return kept;
 }
 
-bool KeptParse::Fill(Statement& stmt, const std::vector<HoleValue>* values) const {
-    HoleWalk walk(values, holes_);
+bool KeptParse::Fill(Statement& stmt, const std::vector<HoleValue>* values,
+                     bool leave_set_expressions) const {
+    HoleWalk walk(values, holes_, nullptr, leave_set_expressions);
     walk.Walk(stmt);
     return walk.all_reached();
 }
@@ -327,6 +340,14 @@ Statement BoundStatement::Materialize() const {
     // Every hole was reached when the parse was kept, and the walk is the
     // same walk, so this fill cannot miss one.
     (void)kept->Fill(stmt, &values);
+    return stmt;
+}
+
+Statement BoundStatement::MaterializeWrite() const {
+    if (folded.has_value()) return *folded;  // filled whole at the bind
+    Statement stmt = kept->statement_;
+    (void)kept->Fill(stmt, &values, /*leave_set_expressions=*/true);
+    if (auto* update = std::get_if<UpdateStmt>(&stmt)) update->expr_holes = &values;
     return stmt;
 }
 

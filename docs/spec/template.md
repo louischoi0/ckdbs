@@ -549,12 +549,16 @@ whether the table holds a template's definition as the instance stands.
   definition is read, each body statement is parsed once with every `$name`
   a hole (`parser/kept_parse.hpp`, the kept parse a named statement has,
   `protocol.md` §5), and a call fills the holes with its arguments' values:
-  the statement's AST is a copy of the kept one and the statement lexes and
-  parses nothing. **What a kept parse answers is what the statement's bound
+  the statement lexes and parses nothing. Its AST is a copy of the kept one,
+  but for a write's expressions, which are read from the kept parse in place:
+  an `UPDATE`'s SET expressions and an `INSERT`'s statement (one with `ON
+  CONFLICT DO UPDATE` is copied) are typed with each hole answered from the
+  bound values, and nothing is written into the kept parse. **What a kept parse answers is what the statement's bound
   text parses to, value for value** (`[quiet-wrong]`, EA-R1; pinned by
   `TemplateTest.AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`,
   which runs one series of calls both ways and compares every reply, the
-  refusals' bytes included). A statement keeps none, and runs its bound
+  refusals' bytes included, and for a write's expressions by
+  `AWritesExpressionsReadTheirHolesInPlaceAsItsTextReadsThem`). A statement keeps none, and runs its bound
   text as before, where the kept parse's own rules keep none - a form the
   query grammar reads, a hole its bind does not reach - and a call sends a
   statement to its text where an argument is no value a hole takes (`NULL`,
