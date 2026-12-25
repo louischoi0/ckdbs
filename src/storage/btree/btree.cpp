@@ -1618,11 +1618,51 @@ StatusOr<std::uint16_t> BtreeHeight(storage::PageStore& store, PageId root) {
 }
 
 StatusOr<std::uint32_t> BtreeLeafCount(storage::PageStore& store, PageId root) {
+    // A node waiting to be read, and the level its parent says it has: 0 for
+    // the root, which has none.
+    struct Pending {
+        PageId page;
+        std::uint16_t level;
+    };
+    std::vector<Pending> pending{{root, 0}};
     std::uint32_t leaves = 0;
-    auto first = BtreeLeftmostLeaf(store, root);
-    if (!first.ok()) return first.status();
+    while (!pending.empty()) {
+        const Pending at = pending.back();
+        pending.pop_back();
+        auto bytes = store.GetForRead(at.page);
+        if (!bytes.ok()) return bytes.status();
+        // A root that is a leaf: a tree of one, or a heap's chain, which has
+        // no node over it to ask.
+        if (at.level == 0 && IsWalkLeafPage(bytes.value().bytes())) break;
+        if (Status s = RequireType(bytes.value().bytes(), at.page, PageType::kBtreeInternal);
+            !s.ok()) {
+            return s;
+        }
+        const InternalView node(bytes.value().bytes());
+        // Each level one below its parent's, so the walk ends whatever the
+        // child pointers hold.
+        const std::uint16_t level = node.level();
+        if (level == 0 || level >= storage::kMaxBtreeDepth ||
+            (at.level != 0 && level != at.level)) {
+            return Status::Corruption("btree node " + std::to_string(at.page) + " reports level " +
+                                      std::to_string(level));
+        }
+        const std::uint16_t entries = node.entry_count();
+        if (level == 1) {
+            leaves += entries + 1u;
+            continue;
+        }
+        const auto below = static_cast<std::uint16_t>(level - 1);
+        pending.push_back({node.leftmost_child(), below});
+        for (std::uint16_t i = 0; i < entries; ++i) {
+            auto entry = node.Entry(i);
+            if (!entry.ok()) return entry.status();
+            pending.push_back({entry.value().child, below});
+        }
+    }
+    if (leaves != 0) return leaves;
 
-    PageId current = first.value();
+    PageId current = root;
     storage::PageChainGuard guard("btree leaf chain");
     for (;;) {
         if (Status s = guard.Visit(current); !s.ok()) return s;

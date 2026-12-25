@@ -56,7 +56,7 @@ wal::Lsn SuperBlockCheckpointAnchor::CoresBound(std::uint32_t publishing_core) c
     // acquire, each pairing with its core's release store.
     LatchGuard hold(latch_);
     if (folded_cores() < superblock_.core_count()) return wal::kNoLsn;  // the warm-up
-    // No other core (one core): no term but the run's own pages.
+    // No other core (one core): no term but the run's own begin record.
     wal::Lsn bound = std::numeric_limits<wal::Lsn>::max();
     for (std::uint32_t core = 0; core < superblock_.core_count(); ++core) {
         if (core == publishing_core) continue;  // its term is its own begin record
@@ -100,8 +100,8 @@ StatusOr<wal::CheckpointAnchorRecord> SuperBlockCheckpointAnchor::EncodeLanding(
     {
         LatchGuard hold(latch_);
         // **A run bounded by the cores' terms lands as it is** (WAL-AI-001):
-        // its redo start is already the lowest of its pages' term and every
-        // other core's (`CoresBound`); anything else is the fold.
+        // its redo start is already the lowest of its begin record and every
+        // other core's term (`CoresBound`); anything else is the fold.
         landing = anchor.cores_bounded ? anchor : FoldedAnchor();
         folded = folded_cores();  // read here: another core's publish writes the mask
         // Never below what an earlier publish encoded (BC-R1): the fold can

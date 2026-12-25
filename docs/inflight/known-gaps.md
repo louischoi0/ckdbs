@@ -3207,22 +3207,17 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   wherever a test runs through the server's configuration. What is missing: kind 45 in those counts, and a golden pin of a
   delta log. Kind 45's round trip, its refusals and its redo equivalence
   are `tests/wal_update_row_test.cpp`'s.
-- **KG-541. A read of `sys.relation_stats` walks every relation's leaf level
-  on its session's core in one piece.** Verified on
-  `goal-1796863935153-r8` at `a0822dae4`: the view calls `BtreeLeafCount`
-  for each relation (`src/server/sys_views.cpp:940`), which reads every
-  leaf and does not yield. On the TPC-C shaped volume of 10 warehouses one
-  read took 10.93 s in a one-terminal cell, one core's page reads standing
-  at 107,626 to 112,880 in each of the four such cells against at most
-  38,411 on any other, and the longest delivery of that cell was 10.93 s
-  too
-  (`bench/v3.7.3/results-goal-g1797383496312-commit-flush-v3.7.3-5-ga0822dae4.md`,
-  "The longest transactions"). **The perf archive's harness reads the view
-  at the window's two ends**, so a cell's longest transactions, and the
-  1,000 ms lock-wait refusals seen in some C01 cells, carry it in every
-  arm; that it is the cause of those refusals is inferred, not traced.
-  What is missing: a leaf count that is kept, sampled, or read in slices.
-  Cost only; no answer is wrong.
+- **KG-541. A read of `sys.relation_stats` walks a heap's page chain on its
+  session's core in one piece.** Verified on `goal-1798104020786-r1`, cut
+  from `fcfd9af48`: the view calls `BtreeLeafCount` for each relation
+  (`src/server/sys_views.cpp`). A btree's leaves are counted off its level-1
+  nodes since goal run G1798104032323; before it the call read every leaf,
+  and held one core 10.93 s at 10 warehouses and about 110 s at 100. A
+  heap has no node over its pages, so its chain is still read whole with no
+  yield. **The perf archive's harness reads the view at the window's two
+  ends**, so a cell with a large heap still carries that read. What is
+  missing: a heap's page count that is kept, or a view that yields. Cost
+  only; no answer is wrong.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,

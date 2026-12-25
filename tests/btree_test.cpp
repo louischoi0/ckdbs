@@ -425,6 +425,22 @@ TEST(BtreeTest, AFullRootInternalNodeSplitsAndGrowsAThirdLevel) {
         ASSERT_TRUE(loc.ok()) << "id " << id << ": " << loc.status().message();
         EXPECT_EQ(MinKeyOf(store, loc.value().page_id), id == 1 ? 0u : id);
     }
+
+    // The count reads the nodes over the leaves and no leaf: with one leaf's
+    // page overwritten it stands, and with a node's it is refused. Last,
+    // since the tree is not one after it.
+    auto leaf = BtreeSeekLeaf(store, tree.root, n / 2);
+    ASSERT_TRUE(leaf.ok()) << leaf.status().message();
+    auto leaf_bytes = store.Get(leaf.value());
+    ASSERT_TRUE(leaf_bytes.ok());
+    std::ranges::fill(leaf_bytes.value().bytes(), std::byte{0});
+    leaves = BtreeLeafCount(store, tree.root);
+    ASSERT_TRUE(leaves.ok()) << leaves.status().message();
+    EXPECT_EQ(leaves.value(), n);
+    auto node_bytes = store.Get(root.leftmost_child());
+    ASSERT_TRUE(node_bytes.ok());
+    std::ranges::fill(node_bytes.value().bytes(), std::byte{0});
+    EXPECT_FALSE(BtreeLeafCount(store, tree.root).ok());
 }
 
 // ---- Point lookup --------------------------------------------------------
@@ -1039,7 +1055,7 @@ TEST(BtreeTest, AnAppendSplitInsideTheChainKeepsTheLeafToItsRight) {
 
     auto leaves = BtreeLeafCount(store, tree.root);
     ASSERT_TRUE(leaves.ok()) << leaves.status().message();
-    EXPECT_EQ(leaves.value(), 3u) << "the leaf chain lost a page to the splice";
+    EXPECT_EQ(leaves.value(), 3u) << "a leaf has no entry over it";
 
     std::vector<std::uint64_t> got;
     for (const ScannedRow& row : ScanAll(store, tree.root)) got.push_back(row.id);
@@ -1507,7 +1523,8 @@ TEST(BtreeTest, ALeafChainThatLinksBackIntoItselfIsCorruptionNotAHang) {
             });
         EXPECT_EQ(s.code(), StatusCode::kCorruption) << s.message();
         EXPECT_NE(s.message().find("revisits"), std::string::npos) << s.message();
-        auto count = BtreeLeafCount(store, tree.root);
+        // From the first leaf: only a root that is one is counted by its chain.
+        auto count = BtreeLeafCount(store, leaves[0]);
         ASSERT_FALSE(count.ok());
         EXPECT_NE(count.status().message().find("revisits"), std::string::npos)
             << count.status().message();

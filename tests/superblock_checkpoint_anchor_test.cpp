@@ -554,8 +554,8 @@ TEST_F(SuperBlockFoldTest, TheCoresBoundIsNoneWhileACoreHasNeverPublished) {
 }
 
 // Each other core's term is the higher of its begin record and its word;
-// the publishing core's own term is left out (its pages' term `P` is at or
-// below its begin record).
+// the publishing core's own term is left out (the run itself holds its
+// landing at or below its begin record).
 TEST_F(SuperBlockFoldTest, TheCoresBoundIsTheLowestOfEachOtherCoresHigherTerm) {
     MakeSingleStream(/*cores=*/3);
     SuperBlockCheckpointAnchor anchor(superblock_, store_);
@@ -581,7 +581,7 @@ TEST_F(SuperBlockFoldTest, TheCoresBoundIsTheLowestOfEachOtherCoresHigherTerm) {
 }
 
 // With one core no other core states a term: the bound lowers nothing, so
-// the landing is the run's own page term.
+// the landing is the run's own begin record.
 TEST_F(SuperBlockFoldTest, OneCoresBoundLowersNothing) {
     MakeSingleStream(/*cores=*/1);
     SuperBlockCheckpointAnchor anchor(superblock_, store_);

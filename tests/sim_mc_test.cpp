@@ -122,7 +122,7 @@ TEST(SimMcTest, ACrashBetweenEveryPairOfCheckpointRunsWithATransactionOpenOnEver
 
 TEST(SimMcTest, ACrashAfterARunBoundedByTheCoresTermsMountsToTheOraclesState) {
     // WAL-AI-001 H1 `[quiet-wrong]`: with no assertion declared every cadence
-    // landing is bounded by the run's pages and each other core's
+    // landing is bounded by the run's begin record and each other core's
     // `max(B_c, W_c)`, not by the oldest core's checkpoint. The cut is taken
     // after k runs with a transaction open on every core, one a core held
     // open and idle across runs (`holder_think`), short ones beside it and
@@ -153,6 +153,34 @@ TEST(SimMcTest, ACrashAfterARunBoundedByTheCoresTermsMountsToTheOraclesState) {
     EXPECT_GT(reached, 0u);
     // The corpus reaches the bound: landings were the cores' terms, not the fold.
     EXPECT_GT(bounded, 0u);
+}
+
+TEST(SimMcTest, PagesTornAfterABoundedLandingHealFromTheLogItKeeps) {
+    // WAL-AI-001 `[quiet-wrong]`: a bounded landing starts redo at its begin
+    // record and recycles what lies below, so the image a torn page heals
+    // from must lie above it. Every cut keeps some of the page writes no sync
+    // covered and tears about half of the logged ones; the churn makes the
+    // runs long enough for a cut to fall between a write and its sync. The
+    // seeds hold 45, whose torn page only its last copy's image debt heals:
+    // with `DevicePageStore`'s copy not setting `owes_image`, it fails.
+    std::uint64_t bounded = 0, torn = 0;
+    for (std::uint64_t seed = 36; seed <= 47; ++seed) {
+        McConfig config;
+        config.seed = seed;
+        config.cores = 3;
+        config.sessions = 6;
+        config.txns = 8;
+        config.assertion = false;
+        config.churn = true;
+        config.tear = true;
+        config.mount_cores = 4;
+        const McResult r = RunMc(config);
+        ASSERT_TRUE(r.ok) << "seed " << seed << ": " << r.failure;
+        bounded += r.bounded_landings;
+        torn += r.torn_pages;
+    }
+    EXPECT_GT(bounded, 0u);
+    EXPECT_GT(torn, 0u);
 }
 
 TEST(SimMcTest, ACrashAmongLeafFreesAndRelationReclaimsUnderTheCoresBoundMountsWhole) {

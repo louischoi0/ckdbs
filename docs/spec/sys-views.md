@@ -444,8 +444,10 @@ the driver's, an `INSERT`'s at a full leaf and one naming a deleted key
 (`heap-and-tuple.md` §4.1e) - counted on the core that retired them and
 whatever the statement beside them decides, a retire being no
 transaction's (PU6). A heap's
-slot release is not counted here. The budget columns are exact, through `BudgetOf`; `height` and
-`leaves` walk the clustered tree; `est_rows` and `generation` are the join
+slot release is not counted here. The budget columns are exact, through `BudgetOf`; `height` reads
+the clustered tree's root, and `leaves` counts the children of its level-1
+nodes, reading no leaf (a heap's pages are walked along their chain,
+`known-gaps.md` KG-541); `est_rows` and `generation` are the join
 planner's published prior (`plan-stats.md` §6). **The bound, 4096 relations
 per core, counts every relation a core has written since the instance
 started, dropped ones included** (BO-Q15 (b)): past it, that core's writes

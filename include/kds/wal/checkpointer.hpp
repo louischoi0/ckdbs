@@ -53,8 +53,11 @@
 //
 // ---- Redo start --------------------------------------------------------
 //
-// min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when the
-// snapshot has no logged pages in it. Both are safe for pages dirtied
+// A run task's bounded landing: the CHECKPOINT_BEGIN LSN, lowered to the
+// other cores' terms, because its publish wrote every page logged below it
+// (`BoundedAnchorRecord`). Any other landing, and the CHECKPOINT_END
+// payload: min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when
+// the snapshot has no logged pages in it. Both are safe for pages dirtied
 // *after* BEGIN, whose recLSNs are all greater than the BEGIN LSN by
 // construction. Zero recLSNs (pages created but never logged - page_mgr's
 // `DirtyPage::rec_lsn` documents them) are skipped, not min()ed in: zero
@@ -939,9 +942,11 @@ private:
     // The record this run's publish carries, and the bookkeeping and log
     // line of a publish that landed.
     CheckpointAnchorRecord AnchorRecord() const;
-    // The run task's landing (WAL-AI-001): `AnchorRecord` with its redo
-    // start lowered to the cores' bound read in `BeginWith`, and marked
+    // The run task's landing (WAL-AI-001): redo starts at the lower of the
+    // run's begin record and the cores' bound read in `BeginWith`, marked
     // `cores_bounded`; `AnchorRecord` as it is when no bound was read.
+    // **Only behind the task's publish**, which writes what lies below the
+    // begin record.
     CheckpointAnchorRecord BoundedAnchorRecord() const;
     void Published(const CheckpointAnchorRecord& anchor);
 

@@ -172,9 +172,11 @@ public:
     void Crash();
     // The same, with the log cut inside its unsynced run, keeping `keep_log_bytes` of it
     // (`MemoryLogDevice::Crash(keep)`), and - `persist_pages` - the page
-    // device keeping a seed-chosen subset of its unsynced writes, none torn
-    // (`MemoryPageDevice::CrashPersisting`), else none of them.
-    void CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed);
+    // device keeping a seed-chosen subset of its unsynced writes, else none
+    // of them. With `tear`, about half of the kept pages of a logged class
+    // land torn (`MemoryPageDevice::CrashPersisting`); answers how many.
+    std::size_t CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed,
+                         bool tear = false);
     std::uint64_t UnsyncedLogBytes() const noexcept { return log_device_->UnsyncedBytes(); }
     // The bodies the log device's pool handed to creations, over every run
     // of this instance: a pooled pass in which it is 0 exercised nothing.

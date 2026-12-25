@@ -392,3 +392,28 @@ By CLA on the branch `wal-ai-001-b2-one-core-page-term` (in the worktree
   not the suite.
 - Overhead not measured: no engine source changed.
 - B3 (the gate-5 cell checks the gate, not its order) stays open.
+
+### 2026-12-24 - the landing's page term is the begin record (goal run G1798104032323)
+
+On `goal-1798104020786-r1` from `fcfd9af48`, code at `a8e7474bf`. No
+operator answered during the run; what is decided here is CLA's under the
+auto gate, not a mark.
+
+- **`P` is no longer the run's oldest recLSN.** A bounded landing starts at
+  `min(begin record, the cores' bound)`: the publish before it has written
+  and synced every dirty page logged below the begin record, so none needs an
+  older start (`Checkpointer::BoundedAnchorRecord` carries the argument, the
+  torn page's included). Warm-up, a synchronous publish and a declared
+  assertion keep the fold.
+- **This replaces what B2's two cells pinned**: the redo start at one core is
+  now the begin record, and the cells assert that.
+- **What binds the start moved**: 47 of 55 landings a cell read `bound=pages`
+  on `fcfd9af48` and 47 to 48 read `bound=cores` now (C01).
+- **Crash evidence**: 6,400 simulator seeds in two passes, one with torn page
+  writes (`--tear`, new), 249 torn pages healed; 72 `kill -9` rounds; 4,780
+  I/O fault runs; 0 failures. The mutant that does not re-arm a page's image
+  debt at a copy fails at seed 45.
+- **Suite**: 6,288 run, 0 failed, 2 disabled, 2 skipped, Debug, with
+  `7bba341e7`. Reviewed by `critics-developer`.
+- **Measured**: `bench/v3.7.5/results-goal-g1798104032323-four-scenarios-v3.7.5-50-ga8e7474bf.md`.
+- B3 stays open. The order stays open. No tag; nothing here is on `dev`.
