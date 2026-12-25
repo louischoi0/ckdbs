@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -80,6 +81,10 @@ struct TypedSetExpr {
 
     // kLiteral: the value coerced to `type` when the context typed it.
     parser::AstValue literal;
+    // kLiteral: the ordinal of the `?` this value was bound into, or -1. Also
+    // -1 where the node's type was read from the value's digits, which no
+    // other value of its kind need share.
+    std::int32_t hole = -1;
     // kColumn: the position in the relation's schema (0 is the tuple key, which an
     // expression may read, BJ-R5).
     std::size_t column_no = 0;
@@ -123,6 +128,35 @@ StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAc
                                                           const catalog::SysColumnRow& target,
                                                           const SubqueryResolver* subqueries = nullptr,
                                                           const std::vector<parser::HoleValue>* holes = nullptr);
+
+// **One hole of a typed tree, for a later run's value** (`kept_write.hpp`).
+struct HoleLeaf {
+    TypedSetExpr* node = nullptr;  // in the tree, which outlives this
+    std::size_t hole = 0;
+    // The kind of literal it was typed from (`parser::HoleValue`), and the
+    // type its context gave it.
+    parser::ValueType kind = parser::ValueType::kNull;
+    bool bare_numeric = false;
+    SetType type;
+};
+
+// Appends `tree`'s hole leaves to `leaves` where `tree`, typed from `expr`
+// with `holes`, is a function of the schema and of the holes' *kinds* alone;
+// false where it is not. It is not where the typer read a hole's value as
+// part of a type (`ROUND(x, ?)`'s places, a `CAST` of a bare numeric), each
+// of which leaves the tree without that hole, or where the expression holds
+// a subquery, whose answer is one statement's.
+bool CollectHoleLeaves(const parser::Expr& expr, TypedSetExpr& tree,
+                       const std::vector<parser::HoleValue>& holes,
+                       std::vector<HoleLeaf>* leaves);
+
+// Gives every leaf its value of `holes`, coerced to the leaf's type by the
+// typer's own routine. True: the trees are what typing with these values
+// yields. False - a value of another kind, or one its type refuses - says
+// only that the caller types the expression whole, which words the refusal;
+// the leaves may be given values again.
+bool RebindHoleLeaves(std::span<const HoleLeaf> leaves,
+                      const std::vector<parser::HoleValue>& holes);
 
 // ---- The query layer's typing (BU-S4, BU-Q11) -------------------------------
 //

@@ -1,0 +1,89 @@
+#include "kds/exec/kept_write.hpp"
+
+#include <utility>
+
+// The header argues every rule.
+
+namespace kds::exec {
+
+struct KeptWrite::Slot final : parser::KeptExtension {
+    bool held = false;
+    // The `TableAccess::fill` the trees below were typed against; 0 for none.
+    std::uint64_t fill = 0;
+    std::vector<HoleLeaf> leaves;
+    // An `UPDATE`'s.
+    std::vector<CompiledAssignment> assignments;
+    std::optional<std::uint32_t> key_at;
+    // An `INSERT`'s.
+    Trees values;
+};
+
+KeptWrite::KeptWrite(const parser::BoundStatement& bound, std::uint32_t core) : bound_(bound) {
+    if (bound.folded.has_value() || core >= bound.kept->core_slots.size()) return;
+    std::unique_ptr<parser::KeptExtension>& at = bound.kept->core_slots[core];
+    if (at == nullptr) at = std::make_unique<Slot>();
+    auto* const slot = static_cast<Slot*>(at.get());  // a slot holds nothing else
+    if (slot->held) return;
+    slot->held = true;
+    slot_ = slot;
+}
+
+KeptWrite::~KeptWrite() {
+    if (slot_ != nullptr) slot_->held = false;
+}
+
+bool KeptWrite::Rebound(const catalog::TableAccess& access) {
+    served_ = slot_ != nullptr && slot_->fill != 0 && slot_->fill == access.fill &&
+              RebindHoleLeaves(slot_->leaves, bound_.values);
+    return served_;
+}
+
+const std::vector<CompiledAssignment>* KeptWrite::Assignments(
+    const catalog::TableAccess& access, const std::vector<parser::Assignment>& assignments,
+    std::optional<std::uint32_t>* key_at) {
+    if (!Rebound(access)) return nullptr;
+    for (std::size_t i = 0; i < assignments.size(); ++i) {
+        FoldForeignKeyConstant(assignments[i], slot_->assignments[i]);
+    }
+    *key_at = slot_->key_at;
+    return &slot_->assignments;
+}
+
+const std::vector<CompiledAssignment>* KeptWrite::Keep(
+    const catalog::TableAccess& access, const std::vector<parser::Assignment>& assignments,
+    std::vector<CompiledAssignment>& compiled, std::optional<std::uint32_t> key_at) {
+    if (slot_ == nullptr) return &compiled;
+    slot_->fill = 0;
+    slot_->leaves.clear();
+    for (std::size_t i = 0; i < assignments.size(); ++i) {
+        if (assignments[i].expr != nullptr &&
+            !CollectHoleLeaves(*assignments[i].expr, *compiled[i].expr, bound_.values,
+                               &slot_->leaves)) {
+            return &compiled;
+        }
+    }
+    slot_->assignments = std::move(compiled);
+    slot_->key_at = key_at;
+    slot_->fill = access.fill;
+    return &slot_->assignments;
+}
+
+const KeptWrite::Trees* KeptWrite::Values(const catalog::TableAccess& access) {
+    return Rebound(access) ? &slot_->values : nullptr;
+}
+
+void KeptWrite::Keep(const catalog::TableAccess& access,
+                     const std::vector<parser::InsertStmt::ValueExpr>& exprs, Trees trees) {
+    if (slot_ == nullptr) return;
+    slot_->fill = 0;
+    slot_->leaves.clear();
+    // A row whose length reaches no column typed nothing.
+    if (trees.size() != exprs.size()) return;
+    for (std::size_t i = 0; i < exprs.size(); ++i) {
+        if (!CollectHoleLeaves(*exprs[i].expr, *trees[i], bound_.values, &slot_->leaves)) return;
+    }
+    slot_->values = std::move(trees);
+    slot_->fill = access.fill;
+}
+
+}  // namespace kds::exec

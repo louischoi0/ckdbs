@@ -1,7 +1,7 @@
 #include "kds/catalog/catalog_cache.hpp"
 
 #include <algorithm>
-
+#include <atomic>
 #include <utility>
 
 // Concurrency: core-local, no internal synchronization (rules.md #3). See
@@ -59,6 +59,10 @@ const TableAccess* CatalogCache::FindTableAccess(Oid oid) noexcept {
 }
 
 const TableAccess* CatalogCache::PutTableAccess(TableAccess access) {
+    // `TableAccess::fill`. Every core's cache draws from one counter;
+    // relaxed, since the number orders nothing.
+    static std::atomic<std::uint64_t> fills{0};
+    access.fill = fills.fetch_add(1, std::memory_order_relaxed) + 1;
     const Oid oid = access.oid;
     auto [it, inserted] = table_access_.try_emplace(oid, std::move(access));
     if (inserted) ++stats_.fills;

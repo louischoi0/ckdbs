@@ -2763,6 +2763,17 @@ StatusOr<StepChain> Compile(catalog::Catalog& catalog, const parser::SelectStmt&
     return chain;
 }
 
+void FoldForeignKeyConstant(const parser::Assignment& assignment, CompiledAssignment& entry) {
+    if (!entry.foreign_key) return;
+    entry.constant.reset();
+    if (entry.expr == nullptr) {
+        entry.constant = assignment.val;
+    } else if (IsConstantSetExpression(*entry.expr)) {
+        auto folded = EvaluateSetExpression(*entry.expr, {}, StatementContext{});
+        if (folded.ok()) entry.constant = std::move(folded.value());
+    }
+}
+
 Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled,
@@ -2846,39 +2857,31 @@ Status CompileAssignments(const catalog::TableAccess& access,
         CompiledAssignment entry;
         entry.key = keystone || embedded;
         entry.column_no = static_cast<std::size_t>(column - access.schema.columns.data());
-        const catalog::ForeignKeyRef* fk = nullptr;
-        for (const catalog::ForeignKeyRef& candidate : access.fkeys_out) {
-            if (candidate.column_no == entry.column_no) fk = &candidate;
-        }
-        if (a.expr == nullptr) {
-            // A bare literal keeps today's per-row type gate (BJ-Q3 (c)); a
-            // foreign-key column hoists its parent from the value itself.
-            if (fk != nullptr) entry.constant = a.val;
-        } else {
+        entry.foreign_key = std::any_of(
+            access.fkeys_out.begin(), access.fkeys_out.end(),
+            [&](const catalog::ForeignKeyRef& fk) { return fk.column_no == entry.column_no; });
+        // A bare literal keeps today's per-row type gate (BJ-Q3 (c)); a
+        // foreign-key column hoists its parent from the value itself.
+        if (a.expr != nullptr) {
             // Typed first (BJ-S3): a mistyped expression is refused here by
             // what is wrong with it, whether or not a row matches.
             auto typed = TypeSetExpression(access, *a.expr, *column, subqueries, holes);
             if (!typed.ok()) return typed.status();
             entry.expr = std::move(typed.value());
-            if (fk != nullptr) {
-                if (!IsConstantSetExpression(*entry.expr)) {
-                    // BJ-Q10: the parent is a per-row value, and resolving it
-                    // per row under the walk's exclusive leaf would be the
-                    // page-latch cycle `rules.md` §3's page latch row
-                    // forbids. Refused rather than
-                    // checked against a key the row never gets.
-                    if (!deferred.has_value()) {
-                        deferred = Status::NotImplemented(
-                            "an expression that reads a column or the clock cannot be assigned "
-                            "to foreign-key column '" +
-                            a.col_name + "' yet (BJ-Q10) (byte " +
-                            std::to_string(a.expr->byte_offset) + ")");
-                    }
-                } else if (auto folded = EvaluateSetExpression(*entry.expr, {}, StatementContext{}); folded.ok()) {
-                    entry.constant = std::move(folded.value());
-                }
+            // BJ-Q10: the parent is a per-row value, and resolving it per
+            // row under the walk's exclusive leaf would be the page-latch
+            // cycle `rules.md` §3's page latch row forbids. Refused rather
+            // than checked against a key the row never gets.
+            if (entry.foreign_key && !IsConstantSetExpression(*entry.expr) &&
+                !deferred.has_value()) {
+                deferred = Status::NotImplemented(
+                    "an expression that reads a column or the clock cannot be assigned "
+                    "to foreign-key column '" +
+                    a.col_name + "' yet (BJ-Q10) (byte " + std::to_string(a.expr->byte_offset) +
+                    ")");
             }
         }
+        FoldForeignKeyConstant(a, entry);
         if (compiled != nullptr) compiled->push_back(std::move(entry));
     }
     if (deferred.has_value()) return *deferred;

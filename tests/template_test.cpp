@@ -1,10 +1,12 @@
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <vector>
 
 #include <gtest/gtest.h>
 
+#include "kds/exec/kept_write.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
@@ -1315,8 +1317,8 @@ TEST_F(TemplateTest, AHoleInAKeyAForeignKeyAndASwapIsTheCallsValue) {
     EXPECT_GE(dispatcher_->template_parses_served(), before + 6);
 }
 
-// Nothing of a write's typing outlives its call: the columns are the
-// relation's as each call finds them.
+// A call's columns are the relation's as it finds them, whatever an earlier
+// call typed.
 TEST_F(TemplateTest, AColumnDdlBetweenTwoCallsIsReadByTheSecond) {
     Ok("CREATE TABLE shape (id int64, a int64, b int64) SPARE 1");
     Ok("INSERT INTO shape VALUES (1, 10, 20)");
@@ -1338,6 +1340,233 @@ TEST_F(TemplateTest, AColumnDdlBetweenTwoCallsIsReadByTheSecond) {
     EXPECT_EQ(Do("CALL bump(3)", &s).response, "CALLED bump statements=1 rows=1");
     EXPECT_EQ(Local("SELECT id, a, b, c FROM shape ORDER BY id"),
               "id,a,b,c\\n1,28,19,NULL\\n2,6,7,NULL");
+}
+
+// **A template's write typed once answers every later call as its text does**
+// (`exec/kept_write.hpp`): one statement called with values of other kinds in
+// turn, past a type's range and back, its relation altered between two
+// calls, an `ADD COLUMN` rolled back, its columns renamed and retyped under a
+// template registered again - every reply and every row against the run whose
+// every call types its own, a DDL before each. A stale tree writes the wrong
+// column or the wrong value here.
+TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
+    const auto run = [&](const std::string& x, bool anew) {
+        const std::string n = "_" + x;
+        const std::string t = "k" + n;
+        Ok("CREATE TABLE " + t +
+           " (id int64, pad int64 NULL, a int32, b int64, d decimal(10,2), s varchar(32), "
+           "day date) SPARE 8");
+        Ok("INSERT INTO " + t + " VALUES (1, 7, 10, 20, 1.50, 'one', '2026-01-01')");
+        const std::vector<std::string> bodies = {
+            "CREATE TEMPLATE upd" + n + " (v decimal(18,2), w varchar(32), k int64) AS "
+            "UPDATE " + t + " SET d = d + $v, s = SUBSTRING(s || $w, 1, 12), b = b * 2 - $k "
+            "WHERE id = 1; END",
+            "CREATE TEMPLATE swp" + n + " (k int64) AS "
+            "UPDATE " + t + " SET a = a + $k, b = b + $k * 3 WHERE id = 1; END",
+            "CREATE TEMPLATE put" + n + " (i int64, k int64, v decimal(18,2)) AS "
+            "INSERT INTO " + t + " (id, a, b, d, s, day) VALUES "
+            "($i, $k + 1, 100 / $k, $v + 0.25, 'p', '2026-01-02'); END",
+            "CREATE TEMPLATE nmr" + n + " (v decimal(18,2)) AS "
+            "UPDATE " + t + " SET s = CAST($v AS varchar), d = CAST($v AS decimal(10,2)) "
+            "WHERE id = 1; END",
+            "CREATE TEMPLATE now" + n + " (k int64) AS "
+            "UPDATE " + t + " SET day = CURRENT_DATE + $k, b = b + $k WHERE id = 1; END",
+        };
+        const std::string all = "SELECT * FROM " + t + " ORDER BY id";
+        const std::string calls = "upd_x(0.75, 'a', 1)|upd_x(2, 'b', 2)|upd_x(0.05, '', 3)|"
+                                  "upd_x(99999999.99, 'c', 4)|upd_x(1.5, NULL, 5)|"
+                                  "upd_x(1.5, 'it', 9223372036854775807)|upd_x(-1, 'd', 6)|"
+                                  "swp_x(1)|swp_x(2147483647)|swp_x(3000000000)|swp_x(-2)|"
+                                  "nmr_x(1.5)|nmr_x(12.25)|nmr_x(7)|nmr_x(0.5)|now_x(1)|now_x(-1)";
+        std::vector<std::string> out;
+        int key = 10;
+        bool renamed = false;
+        const auto series = [&] {
+            std::vector<std::string> asked;
+            for (std::size_t at = 0; at <= calls.size();) {
+                const std::size_t end = std::min(calls.find('|', at), calls.size());
+                std::string call = calls.substr(at, end - at);
+                call.replace(call.find("_x"), 2, n);
+                asked.push_back("CALL " + call);
+                at = end + 1;
+            }
+            // An evaluation's refusal in one expression and a typing's in the
+            // next: the first stands, on a first call and on a later one.
+            for (const char* put : {"5, 1.5", "0, 1.5", "4, 3", "0, 999999999999.99",
+                                    "2, 999999999999.99", "3000000000, 1.5", "6, 0.5"}) {
+                asked.push_back("CALL put" + n + "(" + std::to_string(++key) + ", " + put + ")");
+            }
+            for (const std::string& call : asked) {
+                if (anew) {
+                    Ok(renamed ? "ALTER TABLE transfers RENAME COLUMN amount TO amt"
+                               : "ALTER TABLE transfers RENAME COLUMN amt TO amount");
+                    renamed = !renamed;
+                }
+                out.push_back(RepliesOf(x, true, {}, {call}).at(0));
+            }
+            out.push_back(Local(all));
+        };
+        const auto alter = [&](const std::string& ddl) { Ok("ALTER TABLE " + t + " " + ddl); };
+        for (const std::string& body : bodies) Ok(body);
+        series();
+        alter("ADD COLUMN z int64 NULL");
+        series();
+        Session ddl;
+        Ok("BEGIN", &ddl);
+        Ok("ALTER TABLE " + t + " ADD COLUMN y int64 NULL", &ddl);
+        Ok("ROLLBACK", &ddl);
+        series();
+        // The names stand at other positions and under other types.
+        for (const char* name : {"upd", "swp", "put", "nmr", "now"}) {
+            Ok("DROP TEMPLATE " + (name + n));
+        }
+        alter("DROP COLUMN pad");
+        alter("DROP COLUMN d");
+        alter("ADD COLUMN d decimal(10,2) NULL");
+        alter("RENAME COLUMN a TO tmp");
+        alter("RENAME COLUMN b TO a");
+        alter("RENAME COLUMN tmp TO b");
+        Ok("UPDATE " + t + " SET a = 10, b = 20, d = 1.5 WHERE id = 1");
+        for (const std::string& body : bodies) Ok(body);
+        series();
+        return out;
+    };
+    const std::vector<std::string> anew_replies = run("tx", true);
+    EXPECT_EQ(dispatcher_->kept_writes_served(), 0u);
+    const std::vector<std::string> kept = run("kp", false);
+    EXPECT_GT(dispatcher_->kept_writes_served(), 20u);
+    ASSERT_EQ(anew_replies.size(), kept.size());
+    std::size_t refused = 0;
+    for (std::size_t i = 0; i < anew_replies.size(); ++i) {
+        EXPECT_EQ(kept[i], anew_replies[i]) << "reply " << i;
+        refused += anew_replies[i].find("|ERR") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_GT(refused, 20u);
+    EXPECT_LT(refused, anew_replies.size() / 2);
+}
+
+// The byte a value's refusal names is the hole's, on the call that types the
+// statement and on one served its trees.
+TEST_F(TemplateTest, AValuesRefusalNamesItsByteOnEveryCall) {
+    Ok("CREATE TABLE narrow (id int64, a int32, b int32)");
+    Ok("INSERT INTO narrow VALUES (1, 1, 1)");
+    const std::string body = "UPDATE narrow SET a = a + $k, b = b - $k WHERE id = 1";
+    Ok("CREATE TEMPLATE nudge (k int64) AS " + body + "; END");
+    const std::string first = Do("CALL nudge(3000000000)").response;
+    const std::string source = Local("SELECT source FROM sys.templates");
+    const std::size_t at = source.substr(source.find("\\n") + 2).find("$k,");
+    EXPECT_NE(first.find("integer literal does not fit int32 (byte " + std::to_string(at) + " of"),
+              std::string::npos)
+        << first << " in " << source;
+    const std::uint64_t before = dispatcher_->kept_writes_served();
+    EXPECT_EQ(Do("CALL nudge(2)").response, "CALLED nudge statements=1 rows=1");
+    EXPECT_EQ(Do("CALL nudge(3)").response, "CALLED nudge statements=1 rows=1");
+    EXPECT_EQ(dispatcher_->kept_writes_served(), before + 1);
+    EXPECT_EQ(Do("CALL nudge(3000000000)").response, first);
+    EXPECT_EQ(Do("CALL nudge(4)").response, "CALLED nudge statements=1 rows=1");
+    EXPECT_EQ(dispatcher_->kept_writes_served(), before + 2);
+    EXPECT_EQ(Local("SELECT a, b FROM narrow"), "a,b\\n10,-8");
+}
+
+// A relation dropped and created again under a template registered again, its
+// columns the other way round; and a foreign key's parent, folded from each
+// call's own value.
+TEST_F(TemplateTest, ARecreatedRelationAndAForeignKeyTakeTheCallsOwnTrees) {
+    const auto built = [&](const std::string& columns) {
+        Ok("CREATE TABLE again (" + columns + ")");
+        Ok("INSERT INTO again VALUES (1, 100, 200)");
+        Ok("CREATE TEMPLATE both (k int64) AS "
+           "UPDATE again SET a = a + $k, b = b - $k WHERE id = 1; "
+           "INSERT INTO again (id, a, b) VALUES ($k, $k + 1, $k + 2); END");
+        Ok("CALL both(5)");
+        Ok("CALL both(6)");
+        return Local("SELECT id, a, b FROM again ORDER BY id");
+    };
+    EXPECT_EQ(built("id int64, a int64, b int64"), "id,a,b\\n1,111,189\\n5,6,7\\n6,7,8");
+    Ok("DROP TEMPLATE both");
+    Ok("DROP TABLE again");
+    EXPECT_EQ(built("id int64, b int64, a int64"), "id,a,b\\n1,211,89\\n5,6,7\\n6,7,8");
+
+    Ok("CREATE TABLE parent (id int64, v int64) BTREE");
+    Ok("INSERT INTO parent VALUES (1, 0), (3, 0)");
+    Ok("CREATE TABLE child (id int64, p int64 REFERENCES parent) BTREE");
+    Ok("INSERT INTO child VALUES (1, 1)");
+    Ok("CREATE TEMPLATE adopt (q int64) AS UPDATE child SET p = $q + 1 WHERE id = 1; END");
+    EXPECT_EQ(Do("CALL adopt(2)").response, "CALLED adopt statements=1 rows=1");
+    const std::uint64_t before = dispatcher_->kept_writes_served();
+    EXPECT_EQ(Do("CALL adopt(8)").status.code(), StatusCode::kFkViolation);
+    EXPECT_EQ(Do("CALL adopt(0)").response, "CALLED adopt statements=1 rows=1");
+    EXPECT_EQ(Do("CALL adopt(3)").status.code(), StatusCode::kFkViolation);
+    EXPECT_EQ(dispatcher_->kept_writes_served(), before + 3);
+    EXPECT_EQ(Local("SELECT p FROM child"), "p\\n1");
+}
+
+// Two sessions over one core's trees: a call that waits at its UPDATE and
+// runs it again after another session's call has given the trees its values.
+TEST_F(TemplateTest, ACallThatWaitedReadsItsOwnValuesFromTheTreesAnotherUsed) {
+    Ok("CREATE TEMPLATE add (a int64, k int64) AS "
+       "UPDATE accounts SET balance = balance + $k * 2 WHERE id = $a; END");
+    Ok("CALL add(2, 1)");
+    Session holder;
+    Ok("BEGIN", &holder);
+    Ok("UPDATE accounts SET balance = 0 WHERE id = 1", &holder);
+    Session waiting;
+    Started call = Start("CALL add(1, 5)", waiting);
+    Pump(4);
+    ASSERT_FALSE(*call.done) << call.out->response;
+    Session other;
+    const std::uint64_t before = dispatcher_->kept_writes_served();
+    EXPECT_EQ(Do("CALL add(2, 1000)", &other).response, "CALLED add statements=1 rows=1");
+    EXPECT_EQ(dispatcher_->kept_writes_served(), before + 1);
+    (void)RunAsync("ROLLBACK", holder);
+    for (int i = 0; i < 64 && !*call.done; ++i) Pump(1);
+    ASSERT_TRUE(*call.done);
+    EXPECT_EQ(Balance(1), 110);
+    EXPECT_EQ(Balance(2), 2052);
+}
+
+// The trees are a core's own: another core's run finds none, and a run that
+// comes while the slot is held types its own.
+TEST(KeptWriteTest, ASlotIsOneCoresAndOneRunsAtATime) {
+    auto parse = parser::KeptParse::Of("UPDATE t SET v = v + ? WHERE id = 1");
+    ASSERT_TRUE(parse.has_value());
+    parse->core_slots.resize(2);
+    auto bound = parser::Bind(std::make_shared<const parser::KeptParse>(std::move(*parse)),
+                              {parser::HoleValueOfInteger(5, "5")}, "u");
+    ASSERT_TRUE(bound.ok());
+    const auto& assignments =
+        std::get<parser::UpdateStmt>(bound.value()->kept->statement()).assignments;
+    catalog::TableAccess access{};
+    access.fill = 7;
+    catalog::SysColumnRow id{};
+    std::memcpy(&id.name, "id", 3);
+    id.type_val = catalog::kTypeValInt64;
+    catalog::SysColumnRow v = id;
+    std::memcpy(&v.name, "v", 2);
+    access.schema.columns = {id, v};
+    std::vector<exec::CompiledAssignment> compiled;
+    std::optional<std::uint32_t> key_at;
+    ASSERT_TRUE(exec::CompileAssignments(access, assignments, &compiled, nullptr, &key_at,
+                                         &bound.value()->values)
+                    .ok());
+    {
+        exec::KeptWrite first(*bound.value(), 0);
+        EXPECT_EQ(first.Assignments(access, assignments, &key_at), nullptr);
+        EXPECT_NE(first.Keep(access, assignments, compiled, key_at), &compiled);
+        exec::KeptWrite nested(*bound.value(), 0);
+        EXPECT_EQ(nested.Assignments(access, assignments, &key_at), nullptr);
+        EXPECT_EQ(nested.Keep(access, assignments, compiled, key_at), &compiled);
+    }
+    EXPECT_NE(exec::KeptWrite(*bound.value(), 0).Assignments(access, assignments, &key_at),
+              nullptr);
+    EXPECT_EQ(exec::KeptWrite(*bound.value(), 1).Assignments(access, assignments, &key_at),
+              nullptr);
+    EXPECT_EQ(exec::KeptWrite(*bound.value(), 2).Assignments(access, assignments, &key_at),
+              nullptr);
+    // The same columns under another fill are another schema's.
+    access.fill = 8;
+    EXPECT_EQ(exec::KeptWrite(*bound.value(), 0).Assignments(access, assignments, &key_at),
+              nullptr);
 }
 
 TEST_F(TemplateTest, AStatementThatKeepsNoParseRunsItsTextAndTheViewSaysSo) {

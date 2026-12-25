@@ -297,12 +297,25 @@ StatusOr<SetType> DecimalTypeOfLiteral(const parser::AstValue& v) {
     return DecimalType(digits, fraction);
 }
 
+// What an untyped literal is, by its value's kind; nullopt for a kind no
+// expression's literal has.
+std::optional<SetType> LiteralType(ValueType kind, bool bare_numeric) {
+    switch (kind) {
+        case ValueType::kNull: return Untyped(SetType::Kind::kNull);
+        case ValueType::kInt: return Untyped(SetType::Kind::kInteger);
+        case ValueType::kStr:
+            return Untyped(bare_numeric ? SetType::Kind::kNumeric : SetType::Kind::kString);
+        default: return std::nullopt;
+    }
+}
+
 class Typer {
 public:
     Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries,
           const std::vector<parser::HoleValue>* holes)
         : access_(&access), subqueries_(subqueries), holes_(holes) {}
     explicit Typer(const ExprScope& scope) : scope_(&scope) {}
+    Typer() = default;  // `Resolve` alone, which reads none of them
 
     using Node = std::unique_ptr<TypedSetExpr>;
 
@@ -424,18 +437,14 @@ private:
         const parser::HoleValue* hole = HoleOf(e);
         n->literal = hole != nullptr ? hole->value : e.literal;
         n->literal.byte_offset = e.literal.byte_offset;
-        const bool bare_numeric = hole != nullptr ? hole->bare_numeric : e.bare_numeric;
-        switch (n->literal.type) {
-            case ValueType::kNull: n->type = Untyped(SetType::Kind::kNull); break;
-            case ValueType::kInt: n->type = Untyped(SetType::Kind::kInteger); break;
-            case ValueType::kStr:
-                n->type = Untyped(bare_numeric ? SetType::Kind::kNumeric
-                                               : SetType::Kind::kString);
-                break;
-            default:
-                return Status::InvalidArgument("this literal cannot appear in an expression" +
-                                               At(e.literal.byte_offset));
+        if (hole != nullptr) n->hole = static_cast<std::int32_t>(e.literal.int_val);
+        const auto type =
+            LiteralType(n->literal.type, hole != nullptr ? hole->bare_numeric : e.bare_numeric);
+        if (!type.has_value()) {
+            return Status::InvalidArgument("this literal cannot appear in an expression" +
+                                           At(e.literal.byte_offset));
         }
+        n->type = *type;
         return n;
     }
 
@@ -963,6 +972,7 @@ private:
                     }
                     auto literal_type = DecimalTypeOfLiteral(child->literal);
                     if (!literal_type.ok()) return literal_type.status();
+                    child->hole = -1;  // typed by its digits (`TypedSetExpr::hole`)
                     s = Resolve(*child, literal_type.value());
                 }
             }
@@ -2102,6 +2112,70 @@ std::uint64_t SetExpressionColumns(const TypedSetExpr& expr) {
         }
     }
     return kAllColumnsMask;
+}
+
+namespace {
+
+// The holes `e` holds, or nullopt where it holds a subquery.
+std::optional<std::size_t> HolesOf(const Expr& e) {
+    if (e.kind == Expr::Kind::kSubquery) return std::nullopt;
+    std::size_t n = e.kind == Expr::Kind::kLiteral && e.literal.type == ValueType::kParam ? 1 : 0;
+    const auto add = [&n](const Expr* child) {
+        if (child == nullptr) return true;
+        const auto below = HolesOf(*child);
+        n += below.value_or(0);
+        return below.has_value();
+    };
+    if (!add(e.lhs.get()) || !add(e.rhs.get())) return std::nullopt;
+    for (const auto& arg : e.args) {
+        if (!add(arg.get())) return std::nullopt;
+    }
+    return n;
+}
+
+void LeavesOf(TypedSetExpr& n, const std::vector<parser::HoleValue>& holes,
+              std::vector<HoleLeaf>* leaves) {
+    if (n.hole >= 0) {
+        const auto hole = static_cast<std::size_t>(n.hole);
+        leaves->push_back({&n, hole, holes[hole].value.type, holes[hole].bare_numeric, n.type});
+    }
+    if (n.lhs != nullptr) LeavesOf(*n.lhs, holes, leaves);
+    if (n.rhs != nullptr) LeavesOf(*n.rhs, holes, leaves);
+    for (const auto& arg : n.args) LeavesOf(*arg, holes, leaves);
+}
+
+}  // namespace
+
+bool CollectHoleLeaves(const parser::Expr& expr, TypedSetExpr& tree,
+                       const std::vector<parser::HoleValue>& holes,
+                       std::vector<HoleLeaf>* leaves) {
+    const auto written = HolesOf(expr);
+    if (!written.has_value()) return false;
+    const std::size_t before = leaves->size();
+    LeavesOf(tree, holes, leaves);
+    return leaves->size() - before == *written;
+}
+
+bool RebindHoleLeaves(std::span<const HoleLeaf> leaves,
+                      const std::vector<parser::HoleValue>& holes) {
+    // The kinds first, which is all a call of another shape costs.
+    for (const HoleLeaf& leaf : leaves) {
+        if (leaf.hole >= holes.size() || holes[leaf.hole].value.type != leaf.kind ||
+            holes[leaf.hole].bare_numeric != leaf.bare_numeric) {
+            return false;
+        }
+    }
+    const Typer typer;
+    for (const HoleLeaf& leaf : leaves) {
+        TypedSetExpr& n = *leaf.node;
+        const std::uint32_t at = n.literal.byte_offset;  // the marker's (`Typer::Literal`)
+        n.literal = holes[leaf.hole].value;
+        n.literal.byte_offset = at;
+        n.type = *LiteralType(leaf.kind, leaf.bare_numeric);
+        // A leaf no context typed stays the untyped literal it was.
+        if (leaf.type.concrete() && !typer.Resolve(n, leaf.type).ok()) return false;
+    }
+    return true;
 }
 
 StatusOr<parser::AstValue> EvaluateSetExpression(const TypedSetExpr& expr,

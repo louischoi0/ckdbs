@@ -133,6 +133,7 @@ class UnitStamps;  // `unit_stamps.hpp`
 
 namespace kds::exec {
 struct TemplateStatement;  // `template_catalog.hpp`
+class KeptWrite;           // `kept_write.hpp`
 }  // namespace kds::exec
 
 namespace kds::server {
@@ -2293,10 +2294,12 @@ private:
     // `holes`, where given, is the values of the `?`s that `stmt`'s rows and
     // value expressions still hold: a kept parse's own statement, read in
     // place (`InsertInner`). Never with `ON CONFLICT DO UPDATE`, whose SET
-    // list is read without them.
+    // list is read without them. `typed` is that statement's trees
+    // (`exec/kept_write.hpp`), or null.
     DispatchOutcome InsertParsed(const parser::InsertStmt& stmt, WriteScope& scope,
                                  const exec::StatementContext& context,
-                                 const std::vector<parser::HoleValue>* holes = nullptr);
+                                 const std::vector<parser::HoleValue>* holes = nullptr,
+                                 exec::KeptWrite* typed = nullptr);
 
 public:
     // KW5's public seam: run one parsed INSERT under `session` exactly as
@@ -2833,6 +2836,10 @@ public:
     // statement's kept chain, no compile run (`exec/kept_chain.hpp`). A
     // test reads it.
     std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
+    // The writes this dispatcher ran on what a template's statement kept
+    // (`exec/kept_write.hpp`): an `UPDATE`'s compiled SET list, an `INSERT`'s
+    // typed value expressions. A test reads it.
+    std::uint64_t kept_writes_served() const noexcept { return kept_writes_served_; }
     // **A call's body statements run from their kept parses** (FQ-S3,
     // `exec/template_table.hpp`): how many times a body statement took its
     // AST from one (`NoteKeptParseServed`), and the switch the cells that compare the two
@@ -3220,12 +3227,14 @@ private:
     // key lookup, the WHERE must be empty, and a lookup that cannot answer
     // is refused rather than walked - a walk under an empty WHERE would
     // write every row.
-    DispatchOutcome UpdateParsed(parser::UpdateStmt& stmt, WriteScope& scope,
+    // `typed` is a kept statement's trees (`exec/kept_write.hpp`), or null.
+    DispatchOutcome UpdateParsed(const parser::UpdateStmt& stmt, WriteScope& scope,
                                  const txn::Snapshot& snapshot, WalkCursor resume_from,
                                  const exec::StatementContext& context,
                                  std::vector<exec::SubqueryResult>& subqueries,
                                  std::optional<std::uint64_t> arm_target,
-                                 std::string_view statement = {});
+                                 std::string_view statement = {},
+                                 exec::KeptWrite* typed = nullptr);
 
     // **A write's plan** (DU-S3, DU-Q4 (a)): the administrator's plan for
     // this `UPDATE`'s or `DELETE`'s shape - the statement's own fetch id and
@@ -4082,6 +4091,7 @@ private:
     std::uint64_t read_borrows_ = 0;
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
+    std::uint64_t kept_writes_served_ = 0;  // see `kept_writes_served`
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 

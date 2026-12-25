@@ -1,0 +1,94 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "kds/catalog/schema.hpp"
+#include "kds/exec/set_expr.hpp"
+#include "kds/exec/step_compiler.hpp"
+#include "kds/parser/ast.hpp"
+#include "kds/parser/kept_parse.hpp"
+
+// **A template's write, its expressions typed once and rebound** (the write's
+// counterpart of `kept_chain.hpp`).
+//
+// A body's `UPDATE` keeps its compiled SET list and an `INSERT` its value
+// expressions' typed trees. A later call gives the literals its values and
+// runs the typer's coercion of each again, instead of typing every node.
+//
+// **Why the kept tree answers what typing would** `[quiet-wrong]`:
+//
+// - **The schema is the same one.** The trees are served only to a run whose
+//   `TableAccess` is the very fill they were typed against
+//   (`TableAccess::fill`). What drops a kept chain - the schema word moving,
+//   this core's catalog version moving - drops this core's cached entry, and
+//   the next one is another fill: an `ALTER`, a `DROP` and `CREATE`, a
+//   rollback of either, another relation of the name. The fill is asked in
+//   place of the two counters because a statement types against the entry it
+//   holds, not against the word as it reads it. The statement is the kept
+//   parse's, which a template's DDL replaces whole.
+// - **A value is argument, never shape.** What the typer decides from is a
+//   literal's kind, never its value: a run whose holes are of other kinds is
+//   typed whole. Where a value does enter a type, nothing is kept
+//   (`CollectHoleLeaves`).
+// - **Every refusal is typing's own.** A value its type refuses is served
+//   nothing: the run types its statement whole and meets the refusal, or the
+//   first of several, where it always did. An evaluation's refusal comes
+//   from the evaluator either way.
+// - A foreign key's constant is folded from the rebound tree at every run,
+//   and `NOW()` is the evaluation's, from its statement's context.
+//
+// **Ownership**: a slot is one core's (`KeptParse::core_slots`), read and
+// written by that core's thread alone, with no latch and no atomic. A
+// `KeptWrite` holds it for one run of the statement, which does not leave its
+// thread; while it is held, another run of the same statement on that core
+// finds it taken and types its own. Two sessions' calls share a slot one
+// after the other, and every run gives every hole its value before a tree is
+// read.
+
+namespace kds::exec {
+
+class KeptWrite {
+public:
+    // The slot of `core` on `bound`'s parse, held until this ends; none where
+    // the parse has no slots, or `bound` runs a filled copy (`folded`).
+    KeptWrite(const parser::BoundStatement& bound, std::uint32_t core);
+    ~KeptWrite();
+    KeptWrite(const KeptWrite&) = delete;
+    KeptWrite& operator=(const KeptWrite&) = delete;
+
+    // `CompileAssignments`' answer for `assignments` over `access` with this
+    // run's values, or null: compile them. `key_at` is set as it sets it.
+    const std::vector<CompiledAssignment>* Assignments(
+        const catalog::TableAccess& access, const std::vector<parser::Assignment>& assignments,
+        std::optional<std::uint32_t>* key_at);
+    // Keeps what `CompileAssignments` answered, where it may be, and says
+    // where it stands for this run: the slot, or `compiled` left as it is.
+    const std::vector<CompiledAssignment>* Keep(const catalog::TableAccess& access,
+                                                const std::vector<parser::Assignment>& assignments,
+                                                std::vector<CompiledAssignment>& compiled,
+                                                std::optional<std::uint32_t> key_at);
+
+    // The same for an `INSERT`: one tree for each of its value expressions.
+    using Trees = std::vector<std::unique_ptr<TypedSetExpr>>;
+    const Trees* Values(const catalog::TableAccess& access);
+    void Keep(const catalog::TableAccess& access,
+              const std::vector<parser::InsertStmt::ValueExpr>& exprs, Trees trees);
+
+    // Whether this run's trees were the slot's.
+    bool served() const noexcept { return served_; }
+
+private:
+    struct Slot;
+    // Whether the slot's trees are of `access` and take this run's values.
+    bool Rebound(const catalog::TableAccess& access);
+
+    const parser::BoundStatement& bound_;
+    Slot* slot_ = nullptr;
+    bool served_ = false;
+};
+
+}  // namespace kds::exec

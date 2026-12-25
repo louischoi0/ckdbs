@@ -64,13 +64,15 @@
 // `BoundStatement` once bound but for `arguments()`'s first call; both are
 // shared by `shared_ptr`.
 //
-// **One exception, the exec layer's kept chain** (EU P3-K,
+// **Two exceptions. The exec layer's kept chain** (EU P3-K,
 // `exec/kept_chain.hpp`): `KeptParse::kept_chain` is a slot the exec layer
 // fills and reads, opaque here. It is mutable on a `const` parse and is
 // touched by one thread at a time because a `KeptParse` belongs to one named
 // statement of one session (`kwp_session.cpp`, C_PARSE), and a session runs
 // one statement at a time on one core. What it holds is state derived from
-// the catalog, and `exec/kept_chain.hpp` says what keeps it true.
+// the catalog, and `exec/kept_chain.hpp` says what keeps it true. And
+// `KeptParse::core_slots`, a template's, each touched by its own core's
+// thread alone (`exec/kept_write.hpp`).
 
 namespace kds::parser {
 
@@ -138,6 +140,12 @@ public:
 
     // The exec layer's slot (above). Freed with the statement.
     mutable std::shared_ptr<KeptExtension> kept_chain;
+
+    // What each core keeps to run this write again, by core
+    // (`exec/kept_write.hpp`). Sized before the parse is shared
+    // (`exec::KeepStatementParses`) and never resized; empty for a named
+    // statement's parse, which keeps nothing here.
+    mutable std::vector<std::unique_ptr<KeptExtension>> core_slots;
 
 private:
     friend struct BoundStatement;

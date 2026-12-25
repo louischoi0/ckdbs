@@ -553,7 +553,7 @@ whether the table holds a template's definition as the instance stands.
   but for a write's expressions, which are read from the kept parse in place:
   an `UPDATE`'s SET expressions and an `INSERT`'s statement (one with `ON
   CONFLICT DO UPDATE` is copied) are typed with each hole answered from the
-  bound values, and nothing is written into the kept parse. **What a kept
+  bound values, and nothing is written into the kept AST. **What a kept
   parse answers is what the statement's bound text parses to, value for
   value** (`[quiet-wrong]`, EA-R1; pinned by
   `TemplateTest.AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes`,
@@ -568,11 +568,24 @@ whether the table holds a template's definition as the instance stands.
 - **A kept parse holds no catalog state**: a statement's names are resolved
   at every compile, so a DDL on a relation a body names changes what the
   next call binds, never what the table serves.
+- **A write's expressions are typed once a core** (`exec/kept_write.hpp`,
+  `[quiet-wrong]`). Beside the parse, each core keeps an `UPDATE`'s compiled
+  SET list and an `INSERT`'s typed expressions; a later call on that core
+  gives their literals its values and runs each one's coercion again. They
+  are served only over the very cached schema they were typed against, which
+  every DDL replaces, and only to values of the same kinds; a value its type
+  refuses is typed whole, so a refusal, its byte and its order are the
+  text's. A statement whose SET or VALUES holds a subquery, or a hole whose
+  value is part of a type (`ROUND(x, $p)`, a `CAST` of a bare numeric), is
+  typed at every call. Pinned by
+  `TemplateTest.AWriteTypedOnceAnswersEachCallAsTypedAnew` and
+  `SetExprTypingTest.AReboundTreeIsWhatTypingWithItsValuesGives`.
 - **A refusal's byte is the stored source's either way** (FQ-R8): a
   statement run from its kept parse names a byte of the text that parse is
   of, and one the query layer answers - which reads the bound text again -
   a byte of that text; each is mapped back from the text it is of.
-- **Not kept**: the relations a statement borrows and its compiled form.
+- **Not kept**: the relations a statement borrows and the rest of its
+  compiled form - its WHERE, its plan's arm.
   **No chain is kept for a body's `SELECT` either**: the kept parse is every
   core's, and the kept chain's slot on a parse is one session's
   (`exec/kept_chain.hpp`), so a call's point read compiles where the same
@@ -581,7 +594,7 @@ whether the table holds a template's definition as the instance stands.
 ## 7. What is not built
 
 - No compiled body: a call costs its statements' compiles, a point read's
-  included (§6).
+  included, but for the typing of a write's expressions (§6).
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
