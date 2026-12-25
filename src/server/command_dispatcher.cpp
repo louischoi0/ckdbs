@@ -3962,10 +3962,7 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValInt32:
         case catalog::kTypeValInt64:
             if (cell.type != ValueType::kInt) break;
-            out.value.type = ValueType::kInt;
-            out.value.int_val = cell.int_val;
-            out.value.raw_int_text = std::to_string(cell.int_val);
-            return out;
+            return parser::HoleValueOfInteger(cell.int_val, std::to_string(cell.int_val));
         case catalog::kTypeValDecimal:
             if (cell.type != ValueType::kDecimal) break;
             out.value.type = ValueType::kStr;

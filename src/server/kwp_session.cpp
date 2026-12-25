@@ -260,10 +260,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindKept(
             param.type_oid == catalog::kTypeValInt32 || param.type_oid == catalog::kTypeValInt64) {
             std::int64_t number = 0;
             std::from_chars(digits.data(), digits.data() + digits.size(), number);
-            if (number != std::numeric_limits<std::int64_t>::min()) {
-                values.push_back(parser::HoleValueOfInteger(number, std::move(digits)));
-                continue;
-            }
+            values.push_back(parser::HoleValueOfInteger(number, std::move(digits)));
+            continue;
         }
         // Read as the lexer reads it.
         auto value = parser::HoleValueOfLiteral(digits);

@@ -1,8 +1,8 @@
 #include <cctype>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
-#include <limits>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -196,6 +196,7 @@ std::string Dump(const Statement& stmt) {
 struct Apart {
     std::string holes;  // the text, each literal token written `?`
     std::vector<HoleValue> values;
+    std::vector<std::uint32_t> offsets;  // each `?`'s byte in `holes`
 };
 
 std::optional<Apart> TakeApart(const std::string& sql) {
@@ -210,6 +211,7 @@ std::optional<Apart> TakeApart(const std::string& sql) {
             continue;
         }
         out.holes += sql.substr(copied, tok.byte_offset - copied);
+        out.offsets.push_back(static_cast<std::uint32_t>(out.holes.size()));
         out.holes += "?";
         copied = tok.byte_offset + tok.length;
         if (tok.type == TokenType::kStrLit) {
@@ -238,6 +240,11 @@ Verdict Compare(const std::string& sql) {
     auto kept = KeptParse::Of(apart->holes);
     if (!kept.has_value()) return out;
     out.kept = true;
+    // KWP's bind splices each value's text at its hole's byte, in this order.
+    if (kept->hole_offsets() != apart->offsets) {
+        out.failure = "the holes' bytes are not the markers', in the text's order";
+        return out;
+    }
     auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)),
                       std::move(apart->values), sql);
     if (!bound.ok()) {
@@ -423,7 +430,7 @@ TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
 TEST(KeptParseTest, AnIntegerNotLexedIsTheValueTheLexerReads) {
     for (const std::int64_t n : {std::int64_t{0}, std::int64_t{7}, std::int64_t{-7},
                                  std::numeric_limits<std::int64_t>::max(),
-                                 std::numeric_limits<std::int64_t>::min() + 1}) {
+                                 std::numeric_limits<std::int64_t>::min()}) {
         const std::string digits = std::to_string(n);
         auto lexed = HoleValueOfLiteral(digits);
         ASSERT_TRUE(lexed.ok()) << digits;
