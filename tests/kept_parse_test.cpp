@@ -253,7 +253,7 @@ Verdict Compare(const std::string& sql) {
     const std::string got = Dump(bound.value()->Materialize());
     if (want != got) out.failure = "AST differs:\n text  " + want + "\n bound " + got;
     const auto fp = parser.fingerprint();
-    const Fingerprint& b = bound.value()->fingerprint;
+    const Fingerprint b = bound.value()->fingerprint();
     if (!fp.has_value() || fp->pattern_id != b.pattern_id || fp->fetch_id != b.fetch_id ||
         fp->arg_hash != b.arg_hash || fp->literal_count != b.literal_count ||
         fp->param_count != b.param_count) {
@@ -408,8 +408,8 @@ TEST(KeptParseTest, AQuoteBindsAndTheMarkersByteIsTheValues) {
     EXPECT_EQ(select.where[0].val.str_val, "O'Brien");
     EXPECT_EQ(select.where[0].val.byte_offset, 29u) << "the marker's byte (EA-R3)";
     EXPECT_EQ(select.where[1].val.int_val, 7);
-    EXPECT_EQ(bound.value()->arguments.size(), 2u);
-    EXPECT_EQ(bound.value()->arguments[0].text, "O'Brien");
+    EXPECT_EQ(bound.value()->arguments().size(), 2u);
+    EXPECT_EQ(bound.value()->arguments()[0].text, "O'Brien");
 }
 
 TEST(KeptParseTest, ACountThatDisagreesIsRefused) {

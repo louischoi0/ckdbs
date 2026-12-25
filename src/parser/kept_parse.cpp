@@ -264,30 +264,9 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
                                        " values were bound to a statement with " +
                                        std::to_string(kept->holes_) + " '?' placeholders");
     }
-    // Built in place and never moved: `arguments` views `argument_texts`.
+    // Built in place and never moved: `arguments()` views `values`.
     auto bound = std::make_shared<BoundStatement>(BoundStatement::Key{});
     bound->text = std::move(text);
-    bound->argument_texts.reserve(kept->arguments_.size());
-    std::vector<StatementArgument::Kind> kinds;
-    kinds.reserve(kept->arguments_.size());
-    std::size_t next = 0;
-    for (const auto& [kind, arg_text] : kept->arguments_) {
-        if (kind == StatementArgument::Kind::kUnbound && next < values.size()) {
-            // The token the literal lexes to: an integer's digits, a string's
-            // or a numeric's text (`ArgumentsOf`'s kinds).
-            const AstValue& v = values[next++].value;
-            const bool integer = v.type == ValueType::kInt;
-            kinds.push_back(integer ? StatementArgument::Kind::kInt : StatementArgument::Kind::kStr);
-            bound->argument_texts.push_back(integer ? v.raw_int_text : v.str_val);
-        } else {
-            kinds.push_back(kind);
-            bound->argument_texts.push_back(arg_text);
-        }
-    }
-    bound->arguments.reserve(kinds.size());
-    for (std::size_t i = 0; i < kinds.size(); ++i) {
-        bound->arguments.push_back({kinds[i], bound->argument_texts[i]});
-    }
     // **A compared value's arithmetic is folded here, once** (TMPL-AA-001-S3):
     // the holes filled, then every `val_expr` folded into its value, so the
     // statement `Materialize` hands out carries none - what `Parse()` of the
@@ -300,13 +279,38 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
         if (!folded.ok()) return folded.status();
         if (folded.value()) bound->folded = std::move(filled);
     }
-    bound->fingerprint = kept->fingerprint_;
-    bound->fingerprint.arg_hash = ArgumentHashOf(bound->arguments);
-    bound->fingerprint.literal_count += bound->fingerprint.param_count;
-    bound->fingerprint.param_count = 0;
     bound->values = std::move(values);
     bound->kept = std::move(kept);
     return std::shared_ptr<const BoundStatement>(std::move(bound));
+}
+
+const std::vector<StatementArgument>& BoundStatement::arguments() const {
+    if (arguments_.size() == kept->arguments_.size()) return arguments_;
+    arguments_.reserve(kept->arguments_.size());
+    std::size_t next = 0;
+    for (const auto& [kind, text] : kept->arguments_) {
+        if (kind == StatementArgument::Kind::kUnbound && next < values.size()) {
+            // The token the literal lexes to: an integer's digits, a string's
+            // or a numeric's text (`ArgumentsOf`'s kinds).
+            const AstValue& v = values[next++].value;
+            if (v.type == ValueType::kInt) {
+                arguments_.push_back({StatementArgument::Kind::kInt, v.raw_int_text});
+            } else {
+                arguments_.push_back({StatementArgument::Kind::kStr, v.str_val});
+            }
+        } else {
+            arguments_.push_back({kind, text});
+        }
+    }
+    return arguments_;
+}
+
+Fingerprint BoundStatement::fingerprint() const {
+    Fingerprint out = kept->fingerprint_;
+    out.arg_hash = ArgumentHashOf(arguments());
+    out.literal_count += out.param_count;
+    out.param_count = 0;
+    return out;
 }
 
 Statement BoundStatement::Materialize() const {

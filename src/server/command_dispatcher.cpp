@@ -10392,9 +10392,10 @@ void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
 void CommandDispatcher::ServeKeptShape(const parser::BoundStatement& kept,
                                        const Session* session) noexcept {
     if (statement_fetch_id_ == 0) {
-        statement_fetch_id_ = kept.fingerprint.fetch_id;
-        statement_plan_id_ = kept.fingerprint.plan_id;
-        statement_pattern_id_ = kept.fingerprint.pattern_id;
+        const parser::Fingerprint& shape = kept.kept->fingerprint();
+        statement_fetch_id_ = shape.fetch_id;
+        statement_plan_id_ = shape.plan_id;
+        statement_pattern_id_ = shape.pattern_id;
     }
     NoteKeptParseServed(session);
 }
@@ -14131,7 +14132,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     }
     StatusOr<parser::Statement> parsed =
         kept != nullptr ? StatusOr<parser::Statement>(kept->Materialize()) : run->parser->Parse();
-    run->fingerprint = kept != nullptr ? std::optional<parser::Fingerprint>(kept->fingerprint)
+    run->fingerprint = kept != nullptr ? std::optional<parser::Fingerprint>(kept->fingerprint())
                                        : run->parser->fingerprint();
     // `sys.statement_stats` (BO-S5): the first parse of the statement keys
     // it - an UPDATE's SET subquery runs here after the UPDATE's own parse.
@@ -14395,7 +14396,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // A kept parse's arguments, its holes' values in place (EA-S2); else
         // the run's own parse's (EM's C3), or nullptr, and the plan lexes.
         const parser::BoundStatement* kept = KeptFor(&session, line);
-        plan.arguments = kept != nullptr              ? &kept->arguments
+        plan.arguments = kept != nullptr              ? &kept->arguments()
                          : run->parser.has_value() ? run->parser->arguments()
                                                    : nullptr;
 #ifndef NDEBUG
@@ -15292,7 +15293,7 @@ CommandDispatcher::WritePlan CommandDispatcher::WritePlanFor(catalog::Oid oid,
     if (found.plan == nullptr) return {};
     // A kept parse's arguments, its holes' values in place (EA-S2).
     const parser::BoundStatement* kept = KeptFor(session, statement);
-    found.variant = &found.plan->Choose(statement, kept != nullptr ? &kept->arguments : nullptr);
+    found.variant = &found.plan->Choose(statement, kept != nullptr ? &kept->arguments() : nullptr);
     return found;
 }
 

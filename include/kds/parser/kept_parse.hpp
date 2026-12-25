@@ -46,14 +46,15 @@
 //
 // **The fingerprint is the substituted text's** (EA-R2): `pattern_id` and
 // `fetch_id` are the held text's, since a `?` and a literal are one shape
-// marker, and `arg_hash` is folded at the bind from the argument stream with
-// each hole's literal in place (`ArgumentHashOf`); `param_count` is 0 and
-// `literal_count` every value's, as the substituted text's.
+// marker, and `arg_hash` is folded from the argument stream with each hole's
+// literal in place (`ArgumentHashOf`), where it is asked for; `param_count`
+// is 0 and `literal_count` every value's, as the substituted text's.
 //
 // **Nothing here holds catalog state**: names are resolved at every compile
 // under the relation `IS` the bind declares, so a kept parse cannot go stale
 // (§2.4). No lock or atomic: a `KeptParse` is immutable once built and a
-// `BoundStatement` once bound; both are shared by `shared_ptr`.
+// `BoundStatement` once bound but for `arguments()`'s first call; both are
+// shared by `shared_ptr`.
 //
 // **One exception, the exec layer's kept chain** (EU P3-K,
 // `exec/kept_chain.hpp`): `KeptParse::kept_chain` is a slot the exec layer
@@ -109,6 +110,10 @@ public:
     // (above). A value is `BoundStatement::Materialize`'s to answer.
     const Statement& statement() const noexcept { return statement_; }
 
+    // The held text's fingerprint. Its shape ids are every bind's (EA-R2);
+    // its `arg_hash` is of the text with its holes, and no bind's.
+    const Fingerprint& fingerprint() const noexcept { return fingerprint_; }
+
     // Each hole's `?` byte, by hole ordinal: the byte every value bound into
     // it carries through the compile (EA-R3), which is how a compiled chain's
     // literal is traced back to its hole (`exec/kept_chain.hpp`).
@@ -139,8 +144,8 @@ private:
 };
 
 struct BoundStatement {
-    // Made only by `Bind`, in place, and never copied or moved: `arguments`
-    // views `argument_texts`.
+    // Made only by `Bind`, in place, and never copied or moved: `arguments()`
+    // views `values`.
     struct Key {};
     explicit BoundStatement(Key) {}
     BoundStatement(const BoundStatement&) = delete;
@@ -151,12 +156,14 @@ struct BoundStatement {
     // spelling left as its `?` - which a form that reads the text again then
     // refuses by name (`Parser::ParseValue`).
     std::string text;
-    // The substituted text's fingerprint (above).
-    Fingerprint fingerprint;
+    // The substituted text's fingerprint (above), its `arg_hash` folded at
+    // the call: a write's shape ids are `KeptParse::fingerprint`'s, and it
+    // pays for no hash.
+    Fingerprint fingerprint() const;
     // The substituted text's arguments, holes in place: what a managed plan's
-    // `ARG(k)` reads (EA-S2). `arguments` views `argument_texts`.
-    std::vector<std::string> argument_texts;
-    std::vector<StatementArgument> arguments;
+    // `ARG(k)` reads (EA-S2). Built at the first call and viewing `kept` and
+    // `values`, both this statement's for its life.
+    const std::vector<StatementArgument>& arguments() const;
 
     // The AST, holes filled. A copy per call, as a parse is one per call: the
     // dispatcher owns and edits what it is given (`AbsorbViews`).
@@ -167,6 +174,11 @@ struct BoundStatement {
     // The AST with its holes filled and a compared value's arithmetic folded
     // (TMPL-AA-001-S3), where the parse holds any; `Materialize` copies it.
     std::optional<Statement> folded;
+
+private:
+    // `arguments()`'s. Mutable with no lock: a bound statement is its
+    // session's, which runs one statement at a time on one core.
+    mutable std::vector<StatementArgument> arguments_;
 };
 
 // `kept` bound with one value per hole, in marker order; `text` is what the
