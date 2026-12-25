@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <set>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -532,6 +533,37 @@ TEST(BtreeTest, ALookupFindsALiveIdAmongRetiredSlots) {
         EXPECT_FALSE(loc.ok()) << "id " << id << " was retired";
         EXPECT_EQ(loc.status().code(), StatusCode::kNotFound) << "id " << id;
     }
+}
+
+TEST(BtreeTest, ALookupProbingADamagedSlotIsCorruptionInTheSlotReadsWords) {
+    // Seven rows, so the first probe is slot 3 whatever the id asked for.
+    const auto lookup = [](std::size_t field, std::uint16_t value, bool in_tuple) {
+        storage::InMemoryPageStore store(128);
+        Tree tree(store);
+        tree.Fill(7, kSmallFiller);
+        {
+            auto bytes = store.Get(tree.root);
+            EXPECT_TRUE(bytes.ok()) << bytes.status().message();
+            std::byte* page = bytes.value().bytes().data();
+            std::byte* slot = page + heap::kHeapHeaderOffset + heap::kHeaderSize +
+                              3 * heap::kSlotOnDiskSize;
+            std::uint16_t offset = 0;
+            std::memcpy(&offset, slot + heap::kSlotOffsetOffset, sizeof(offset));
+            std::memcpy((in_tuple ? page + offset : slot) + field, &value, sizeof(value));
+        }
+        return BtreeLookup(store, tree.root, 1).status();
+    };
+    const Status leaves = lookup(heap::kSlotOffsetOffset, kPageSize - 4, /*in_tuple=*/false);
+    EXPECT_EQ(leaves.code(), StatusCode::kCorruption);
+    EXPECT_NE(leaves.message().find("leaves the page"), std::string::npos) << leaves.message();
+    const Status overlong = lookup(heap::kTupleDataLenOffset, 4096, /*in_tuple=*/true);
+    EXPECT_EQ(overlong.code(), StatusCode::kCorruption);
+    EXPECT_NE(overlong.message().find("longer than its tuple"), std::string::npos)
+        << overlong.message();
+    const Status keyless = lookup(heap::kTupleDataLenOffset, 4, /*in_tuple=*/true);
+    EXPECT_EQ(keyless.code(), StatusCode::kCorruption);
+    EXPECT_NE(keyless.message().find("shorter than its Keystone word"), std::string::npos)
+        << keyless.message();
 }
 
 TEST(BtreeTest, ADeleteMarkedTupleIsStillFoundBecauseVisibilityIsNotThisLayersJob) {
