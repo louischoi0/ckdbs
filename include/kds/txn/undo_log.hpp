@@ -81,10 +81,19 @@
 // instance's commit-order floor since AN-S2** (`instance_visibility.hpp`):
 // below it every writer is resolved and visible to every live and future
 // snapshot, and an active transaction holds it at or below its own id.
-// The horizon's other half - "committed at or below the oldest live
-// snapshot" - is not judged here, because a page knows its writers' ids
-// and not their commit LSNs; it reaches this purge only through the floor,
-// which reclamation keeps below any commit a live snapshot cannot see.
+//
+// **The floor is late by design, and a page is asked about its writers
+// too.** It stands at the lowest id any core may still issue, and each core
+// issues from a window of its own, so it passes a page's writers only once
+// every lower window is spent. So a growth that finds nothing to reuse asks,
+// oldest page first, whether every writer of the page committed at or below
+// every live and future snapshot (`UndoWriters::kSettled`): a registered view follows a link to a record
+// only when it cannot see that record's writer, and it sees all of these.
+// **Two cases keep the floor's rule**: a page a rolled-back writer wrote
+// (`kRolledBack`) - no snapshot says when the last reader of its version
+// went - which leaves the chain for `floor_held_` so it blocks no other; and
+// every page while a DDL is open, whose build reads undo that only its id
+// holds (`TransactionManager::UndoWritersSettled`).
 //
 // The purge unit is a whole page (records are addressed by byte offset;
 // nothing smaller can be reclaimed), the bound is a per-page maximum
@@ -94,7 +103,7 @@
 // growth: TailFor reclaims settled pages from the old end before it
 // allocates, and allocation prefers the recycle list to CreateNew(). A
 // freed page's stale `undo_ptr`s are harmless by the fact above - no walk
-// follows one, since its writer is below the floor - **and no walk asks
+// follows one, since every view sees its writer - **and no walk asks
 // its cycle guard about a link it does not follow** (EP): a record a
 // growth writes into a recycled page can sit at the address a stale link
 // names, its own included. Its stale `prev_page_id` links are why
@@ -119,30 +128,29 @@
 // logged or wiped - before any byte of its old records can change - every
 // time any log reuses a page. It is a seqlock's sequence for a walker whose
 // view holds back no floor (the foreign key reverse check,
-// `exec/fk_check.cpp`): the walker loads it before it judges any row's
-// writer undecided, walks, and loads it again; an equal pair says no page
+// `exec/fk_check.cpp`): the walker loads it before it takes its snapshot
+// and judges any row's writer undecided, walks, and loads it again; an
+// equal pair says no page
 // was reused in the span, so every record the walk read is the one its link
 // named. An unequal pair says nothing the walk read or concluded is to be
 // trusted, a `Corruption` included.
 //
 // The ordering, for a walker on core A and a growth on core B:
 //
-//   1. A's first load precedes A's test that the writer is undecided, which
-//      reads the floor at or below the writer's id under the window's hold
-//      (`ReadView::Visible`). B reuses a page only after its horizon source
-//      read a floor above every writer on it, so that floor was raised
-//      after A's test: the first load happens-before the increment.
+//   1. If A's first load reads B's increment, all that B read before it -
+//      of every writer on the page, a floor above it or a settled commit -
+//      happens-before A's snapshot, which covers them: A follows no link to
+//      that page. **This is why the load precedes the snapshot**, and the
+//      edge is the word's own. So where A follows a link to the page, its
+//      first load preceded the increment.
 //   2. The increment is sequenced before B's write fetch, PAGE_INIT and
 //      `FormatUndoPage`, all on B's thread; the wipe is under the page's
 //      exclusive hold, and A reads the page under a shared one: a read of
 //      wiped (or later) bytes follows the increment.
 //   3. A's second load is sequenced after its last read.
 //
-// So a walk that read any byte a reuse changed sees the pair differ. Both
-// edges are made by the window latch, the floor's release/acquire pair and
-// the page latch, not by this word's memory order; it is `seq_cst` all the
-// same, which costs a load nothing on x86 and the increment what any atomic
-// add costs.
+// So a walk that read any byte a reuse changed sees the pair differ; step
+// 2's edge is the page latch's.
 //
 // **Process-wide, not per instance**: a log knows its store and its WAL and
 // no instance, and a walker reads other cores' pages through its own core's
@@ -153,7 +161,7 @@
 //
 // **What the epoch does not cover**: nothing else rewrites an undo record in
 // a running instance. A page is never freed to the store (a run's pages
-// stay in `pages_` or `recycle_`, a previous run's leak), an append writes
+// stay in `pages_`, `floor_held_` or `recycle_`, a previous run's leak), an append writes
 // only free space, and `UndoPageWriteAt` is redo's, before service.
 
 namespace kds::txn {
@@ -165,6 +173,13 @@ namespace kds::txn {
 // times, or a hot row updated under one long `SELECT` - so `Walk` and
 // `ResolveThroughUndo` take a cycle check instead (the audit's G21).
 inline constexpr std::uint32_t kMaxUndoChainLength = 1u << 16;
+
+// What the manager answers of the writers of one page (the purge note).
+enum class UndoWriters : std::uint8_t {
+    kSettled,     // every one is visible to every live and future snapshot
+    kOpen,        // not yet
+    kRolledBack,  // one rolled back: the floor alone settles the page
+};
 
 // One version-chain step, as `Walk` reports it. The image is **copied**,
 // not viewed: the next step fetches another page, and a store is free to
@@ -269,12 +284,19 @@ public:
         horizon_ = std::move(horizon);
     }
 
+    // The second question a growth asks (the purge note): about the writers
+    // of the oldest page. Null asks nothing. As the horizon's source, called
+    // only from inside Append().
+    void SetSettledSource(std::function<UndoWriters(std::span<const std::uint64_t>)> settled) {
+        settled_ = std::move(settled);
+    }
+
     // This run's live chain length and lifetime recycle count, for
     // SHOW META. Plateauing live pages under a write-heavy loop is the
     // whole feature; the recycle count is what proves the plateau came
     // from reuse rather than from idleness.
     std::uint32_t LivePages() const noexcept {
-        return static_cast<std::uint32_t>(pages_.size());
+        return static_cast<std::uint32_t>(pages_.size() + floor_held_.size());
     }
     std::uint64_t PagesRecycled() const noexcept { return pages_recycled_; }
 
@@ -291,6 +313,7 @@ public:
     // appender itself.
     void AppendOwnedPages(std::vector<PageId>& out) const {
         for (const TrackedPage& page : pages_) out.push_back(page.page_id);
+        for (const TrackedPage& page : floor_held_) out.push_back(page.page_id);
         out.insert(out.end(), recycle_.begin(), recycle_.end());
     }
 
@@ -309,11 +332,12 @@ private:
     Status StampInit(PageId page_id, wal::Lsn lsn);
     Status LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t offset,
                         const UndoRecordFields& fields, std::span<const std::byte> image);
-    // Moves every settled page - maximum writer below the horizon - from
-    // the old end of the chain to the recycle list. Stops at the first
-    // page that fails (append order is not id order, so later pages may
-    // be settled too; skipping them is conservative and bounds the pass),
-    // and never takes the tail, whose free space is in use.
+    // Moves every settled page - maximum writer below the horizon, or with
+    // nothing to reuse then, every writer settled - from the old end of the
+    // chain to the recycle list. Stops at the first page that fails (append
+    // order is not id order, so later pages may be settled too; skipping
+    // them is conservative and bounds the pass), and never takes the tail,
+    // whose free space is in use.
     void ReclaimSettledPages();
 
     storage::PageStore& store_;
@@ -331,10 +355,14 @@ private:
     struct TrackedPage {
         PageId page_id = kInvalidPageId;
         std::uint64_t max_trx_id = 0;
+        std::vector<std::uint64_t> writers;  // each once; max_trx_id among them
     };
     std::vector<TrackedPage> pages_;
+    // Pages out of the chain that wait for the floor alone (the purge note).
+    std::vector<TrackedPage> floor_held_;
     std::vector<PageId> recycle_;
     std::function<std::uint64_t()> horizon_;
+    std::function<UndoWriters(std::span<const std::uint64_t>)> settled_;
     std::uint64_t pages_recycled_ = 0;
 
     // Raised before a reused page's bytes change (`TailFor`); the header

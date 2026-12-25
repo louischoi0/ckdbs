@@ -245,6 +245,12 @@ One background task for the instance, on core 0:
 - Drains the dirty queue the sweeps populate (usage==0 dirty frames, each
   queued once), after the watermark loop on every tick. Nothing queues a
   frame by age.
+- **A drain that wrote pages asks the data-sync thread to start them for the
+  device** (`DataSyncer::RequestWriteback`, a `sync_file_range` start: no
+  wait, no device flush, nothing durable rests on it). It starts every dirty
+  page of the file, a running checkpoint's included. Without it they lie in
+  the kernel until the next checkpoint step's backlog request, which then
+  pushes seconds of them at once ahead of the log's writes.
 - For each dirty page: **(1)** ensure WAL durable ≥ page LSN
   (flush-before-evict; usually a no-op because commit-path flushes run
   ahead), **(2)** compute checksum (S9), **(3)** write via IoBackend,
