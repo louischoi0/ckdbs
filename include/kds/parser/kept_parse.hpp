@@ -104,6 +104,11 @@ public:
 
     std::uint32_t holes() const noexcept { return holes_; }
 
+    // The statement as parsed, its holes unfilled: for what no hole can be
+    // in - the relation's name, a RETURNING clause, whose `?` keeps no parse
+    // (above). A value is `BoundStatement::Materialize`'s to answer.
+    const Statement& statement() const noexcept { return statement_; }
+
     // Each hole's `?` byte, by hole ordinal: the byte every value bound into
     // it carries through the compile (EA-R3), which is how a compiled chain's
     // literal is traced back to its hole (`exec/kept_chain.hpp`).

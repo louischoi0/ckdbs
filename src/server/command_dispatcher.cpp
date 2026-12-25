@@ -8130,14 +8130,29 @@ Status InsertArityRefusal(const catalog::TableAccess& ta, std::size_t columns,
         at);
 }
 
-// Whether `text` holds `word`, ASCII case ignored - RETURNING's cheap gate,
-// so a write without one is never parsed twice.
-bool ContainsWordIgnoringCase(std::string_view text, std::string_view word) {
-    if (word.size() > text.size()) return false;
-    for (std::size_t i = 0; i + word.size() <= text.size(); ++i) {
-        if (IEquals(text.substr(i, word.size()), word)) return true;
+// Whether `text` holds RETURNING, ASCII case ignored - the text path's cheap
+// gate, so a write without one is never parsed twice. It may say yes where
+// the word is no clause (a literal's, a name's); the parse then decides.
+bool HoldsReturningWord(std::string_view text) {
+    constexpr std::string_view kWord = "RETURNING";
+    for (std::size_t i = 0; i + kWord.size() <= text.size(); ++i) {
+        if (text[i] != 'R' && text[i] != 'r') continue;
+        if (IEquals(text.substr(i, kWord.size()), kWord)) return true;
     }
     return false;
+}
+
+// `stmt`'s RETURNING clause, or null where it has none.
+const parser::Returning* ReturningOf(const parser::Statement& stmt) {
+    return std::visit(
+        [](const auto& s) -> const parser::Returning* {
+            if constexpr (requires { s.returning.items; }) {
+                return s.returning.items.empty() ? nullptr : &s.returning;
+            } else {
+                return nullptr;
+            }
+        },
+        stmt);
 }
 
 // A statement's header - relation, namespace, byte and described shape - with
@@ -15776,7 +15791,10 @@ StatusOr<std::vector<std::vector<parser::AstValue>>> CommandDispatcher::WalkForL
 DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session& session,
                                                  WriteScope& scope, DispatchOutcome out,
                                                  const exec::StatementContext& context) {
-    if (out.response.rfind("ERR", 0) == 0 || !ContainsWordIgnoringCase(line, "RETURNING")) {
+    if (out.response.rfind("ERR", 0) == 0) return out;
+    const parser::BoundStatement* kept = KeptFor(&session, line);
+    if (kept != nullptr ? ReturningOf(kept->kept->statement()) == nullptr
+                        : !HoldsReturningWord(line)) {
         return out;
     }
     // The statement's own parse again, or its kept parse (EA-S1).
