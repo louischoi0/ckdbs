@@ -1456,10 +1456,11 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
 // **The leaf leaves held**: a hit is the descent's own hold, handed to the
 // caller (btree.hpp `Location`).
 StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint64_t id,
-                               storage::PageAccess access) {
+                               storage::PageAccess access, PageId anchor_page) {
     const bool for_write = access == storage::PageAccess::kWrite;
     for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
-        auto descent = DescendTo(store, root, id, /*leaf_for_write=*/for_write);
+        auto descent = DescendTo(store, root, id, /*leaf_for_write=*/for_write,
+                                 for_write ? anchor_page : kInvalidPageId);
         if (!descent.ok()) return descent.status();
         PageId leaf_id = descent.value().path[descent.value().depth];
         storage::PageRef held = std::move(descent.value().leaf);

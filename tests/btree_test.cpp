@@ -11,6 +11,8 @@
 #include <gtest/gtest.h>
 
 #include "kds/base/contention.hpp"
+#include "kds/catalog/catalog.hpp"
+#include "kds/exec/heap_store.hpp"
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
@@ -2016,6 +2018,40 @@ TEST(BtreeTest, AWriteFromAStaleRootLeafIsPlacedThroughTheAnchorsRoot) {
     auto found = BtreeLookup(backing, tree.root, 85);
     ASSERT_TRUE(found.ok()) << "85 is not where the tree's root routes it: "
                             << found.status().message();
+}
+
+// **A rollback's lookup from a stale root finds its row through the anchor.**
+// It descends for write and has no statement to re-run, so the refusal the
+// first half pins left the row of a transaction that answered `ROLLBACK`
+// (served kill -9 rig, 8 cores: "could not be relocated for rollback").
+// Killed by a `LocateRow` that names no anchor.
+TEST(BtreeTest, AWriteLookupFromAStaleRootLeafIsAnsweredThroughTheAnchorsRoot) {
+    storage::InMemoryPageStore backing(64);
+    Tree tree(backing);
+    constexpr std::size_t kFiller = 1016;  // seven to a leaf
+    for (std::uint64_t id = 10; id <= 70; id += 10) {
+        ASSERT_TRUE(tree.Insert(id, kFiller).ok()) << id;
+    }
+    catalog::TableAccess access{};
+    access.desc_page_id = tree.root;
+    access.clustered_type = catalog::ClusteredType::kBtree;
+    ASSERT_TRUE(tree.Insert(80, kFiller).ok());  // splits the root leaf and grows a level
+    ASSERT_NE(access.desc_page_id, tree.root);
+
+    EXPECT_EQ(exec::LocateRow(backing, access, 80, storage::PageAccess::kWrite).status().code(),
+              StatusCode::kTxnConflict);
+
+    access.anchor_page_id = MakeAnchor(backing, tree.root);
+    {
+        auto at = exec::LocateRow(backing, access, 80, storage::PageAccess::kWrite);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        auto tuple = heap::PageView(at.value().leaf.bytes()).ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        EXPECT_EQ(IdOf(tuple.value().payload), 80u);
+    }
+    EXPECT_EQ(exec::LocateRow(backing, access, 85, storage::PageAccess::kWrite).status().code(),
+              StatusCode::kNotFound)
+        << "an absent key is a miss, not a refusal";
 }
 
 // **The `[quiet-wrong]` the re-read must not open** (DK-Q10, FX-S1 lemma

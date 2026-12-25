@@ -1756,9 +1756,9 @@ re-read sixteen**; the others are as true as the commit each names.
   Unobserved; a flake, not an engine defect. Re-verified at `7dd9b789` by
   reading. Owner: the test fixture.
 
-- **KG-056. A write lookup from a stale root that is a leaf is still refused after
-  five attempts; an insert re-reads the root from the anchor since FX-S1**
-  (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
+- **KG-056. The structural re-run has no cell that forces it; the stale-root
+  refusals that did are gone, an insert's since FX-S1 and a write lookup's
+  since goal run G1798165042035** (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
   the leaf chain, never a write from the named root (DK-Q10, `[quiet-wrong]`:
   a growth goes over `path[0]`). **Since FX-S1 an insert's restart that
   finds its named root marked grown over asks the relation's anchor and
@@ -1766,12 +1766,12 @@ re-read sixteen**; the others are as true as the commit each names.
   `workorder-fx-cures-that-are-quiet-wrong.md` §7, S1-L1 to S1-L4). FX-S0 had
   counted 9 of 9 `refused_btree_descend` at `cores = 8` as the stale root
   (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md`); the count after
-  the cure is in FX's close results. **What is left**: a write lookup
-  (`UPDATE`, `DELETE`, `FOR UPDATE`; `BtreeLookup` for write) names no anchor
-  and is refused from a stale root leaf as before, the dispatcher's re-run
-  answering it; and a growth not yet published leaves the marked root in the
-  anchor, so a restart in that window is refused as before. **A coverage
-  loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
+  the cure is in FX's close results. A write lookup
+  (`UPDATE`, `DELETE`, `FOR UPDATE`, a rollback finding its row) asks the
+  anchor too: the dispatcher's re-run answered a statement's refusal, but a
+  rollback has none, and its row stayed after the next mount
+  (`docs/inflight/bugs/failed-compensation-is-logged-as-a-finished-abort.md`).
+  **What is left, a coverage loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
   (BA-S14) through the insert refusals FX-S1 removed, and now asserts only
   that every refusal it meets is re-run, which a run meeting none passes; no
   cell forces the re-run. `refused_btree_descend_stale_root` still counts
