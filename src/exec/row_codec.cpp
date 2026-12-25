@@ -223,9 +223,15 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             // One tagged cell of kds.inline_cell_width bytes, whatever the
             // value's length - that is invariant 13, and it holds whether
             // the bytes end up in the cell or in the var-heap.
-            Status inlined = storage::EncodeInlineCell(cell, val.str_val);
-            if (inlined.ok()) return Status::OK();
-            if (inlined.code() != StatusCode::kOutOfSpace) {
+            //
+            // The length is asked first: the cell encoder words a refusal for
+            // a value that does not fit, which every spill would build to
+            // throw away. A cell of an illegal width is its refusal to give.
+            const auto width = static_cast<std::uint32_t>(cell.size());
+            if (!storage::CheckInlineCellWidth(width).ok() ||
+                val.str_val.size() <= storage::InlineCapacity(width)) {
+                Status inlined = storage::EncodeInlineCell(cell, val.str_val);
+                if (inlined.ok()) return inlined;
                 return inlined.WithContext("column '" + NameOf() + "'");
             }
 
@@ -256,10 +262,10 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
                 varheap.appended->push_back(std::move(spill));
             }
 
-            return storage::EncodeSpilledCell(cell,
-                                              static_cast<std::uint32_t>(val.str_val.size()),
-                                              varheap::EncodePtr(grew.ptr))
-                .WithContext("column '" + NameOf() + "'");
+            Status spilled = storage::EncodeSpilledCell(
+                cell, static_cast<std::uint32_t>(val.str_val.size()), varheap::EncodePtr(grew.ptr));
+            if (spilled.ok()) return spilled;
+            return spilled.WithContext("column '" + NameOf() + "'");
         }
         case kTypeValFloat:
             // Unreachable through a catalog-built layout: RowLayout::Build()
