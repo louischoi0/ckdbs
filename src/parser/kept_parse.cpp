@@ -78,7 +78,7 @@ private:
         for (auto& row : s.rows) {
             for (AstValue& v : row) Value(v);
         }
-        for (InsertStmt::ValueExpr& ve : s.value_exprs) ve.expr = ExprOf(ve.expr);
+        for (InsertStmt::ValueExpr& ve : s.value_exprs) FillExpr(ve.expr);
         for (Assignment& a : s.conflict_assignments) Assign(a);
     }
     void Body(UpdateStmt& s) {
@@ -100,8 +100,8 @@ private:
         Value(c.val);
         Value(c.val_high);
         // A value's arithmetic (TMPL-AA-001-S3): its holes, folded at `Bind`.
-        c.val_expr = ExprOf(c.val_expr);
-        c.val_high_expr = ExprOf(c.val_high_expr);
+        FillExpr(c.val_expr);
+        FillExpr(c.val_high_expr);
         if (c.subquery != nullptr) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             const std::uint32_t before = filled_;
@@ -123,21 +123,26 @@ private:
 
     void Assign(Assignment& a) {
         Value(a.val);
-        a.expr = ExprOf(a.expr);
+        FillExpr(a.expr);
     }
 
-    // A node with a hole beneath it comes back a copy; any other, itself. A
-    // scalar subquery's and a query-grammar node's holes are not reached
-    // (the header): both are read again from their text.
-    std::shared_ptr<const parser::Expr> ExprOf(const std::shared_ptr<const parser::Expr>& e) {
-        if (e == nullptr) return e;
+    void FillExpr(std::shared_ptr<const parser::Expr>& e) {
+        if (e == nullptr) return;
+        if (auto filled = FilledCopyOf(*e); filled != nullptr) e = std::move(filled);
+    }
+
+    // A copy of `e` with the holes beneath it filled, or null where it has
+    // none: an unchanged node costs no reference count. A scalar subquery's
+    // and a query-grammar node's holes are not reached (the header): both are
+    // read again from their text.
+    std::shared_ptr<const parser::Expr> FilledCopyOf(const parser::Expr& e) {
         std::shared_ptr<parser::Expr> copy;
         auto edit = [&]() -> parser::Expr& {
-            if (copy == nullptr) copy = std::make_shared<parser::Expr>(*e);
+            if (copy == nullptr) copy = std::make_shared<parser::Expr>(e);
             return *copy;
         };
-        if (e->kind == parser::Expr::Kind::kLiteral && e->literal.type == ValueType::kParam) {
-            if (const HoleValue* v = Take(e->literal); v != nullptr) {
+        if (e.kind == parser::Expr::Kind::kLiteral && e.literal.type == ValueType::kParam) {
+            if (const HoleValue* v = Take(e.literal); v != nullptr) {
                 parser::Expr& out = edit();
                 const std::uint32_t at = out.literal.byte_offset;
                 out.literal = v->value;
@@ -145,12 +150,15 @@ private:
                 out.bare_numeric = v->bare_numeric;
             }
         }
-        if (auto lhs = ExprOf(e->lhs); lhs != e->lhs) edit().lhs = std::move(lhs);
-        if (auto rhs = ExprOf(e->rhs); rhs != e->rhs) edit().rhs = std::move(rhs);
-        for (std::size_t i = 0; i < e->args.size(); ++i) {
-            if (auto arg = ExprOf(e->args[i]); arg != e->args[i]) edit().args[i] = std::move(arg);
+        const auto child = [&](const std::shared_ptr<const parser::Expr>& c) {
+            return c != nullptr ? FilledCopyOf(*c) : nullptr;
+        };
+        if (auto lhs = child(e.lhs); lhs != nullptr) edit().lhs = std::move(lhs);
+        if (auto rhs = child(e.rhs); rhs != nullptr) edit().rhs = std::move(rhs);
+        for (std::size_t i = 0; i < e.args.size(); ++i) {
+            if (auto arg = child(e.args[i]); arg != nullptr) edit().args[i] = std::move(arg);
         }
-        return copy != nullptr ? copy : e;
+        return copy;
     }
 
     void Value(AstValue& v) {
