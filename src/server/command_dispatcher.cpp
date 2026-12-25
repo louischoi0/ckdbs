@@ -15927,7 +15927,7 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
 
     // ---- The rows this statement wrote, in the order it wrote them -------
     std::vector<std::uint64_t> keys;
-    std::set<std::uint64_t> seen;
+    std::set<std::uint64_t> seen;  // empty until a second key: most write one row
     const std::vector<txn::TrailEntry>& trail = scope.txn->trail();
     for (std::size_t t = statement_trail_mark_; t < trail.size(); ++t) {
         const txn::TrailEntry& e = trail[t];
@@ -15942,13 +15942,29 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
                           (wrote == txn::TrailAction::kOverwrite && placed) ||
                           (also_overwrites && e.action == txn::TrailAction::kOverwrite);
         if (e.rel_oid != ta.oid || !kind) continue;
+        if (keys.empty()) {
+            keys.push_back(e.tuple_key);
+            continue;
+        }
+        if (seen.empty()) seen.insert(keys.front());
         if (seen.insert(e.tuple_key).second) keys.push_back(e.tuple_key);
     }
 
     TextResultSink text_sink;
     ResultSink& sink = SinkFor(session, text_sink);
     if (Status s = sink.Describe(std::move(fields)); !s.ok()) return Refused(s);
+    // Only what the items read is decoded, and only its spilled values
+    // fetched, as an UPDATE's SET list has it: every other slot holds
+    // `kUndecoded`, which the evaluator refuses `Corruption` rather than
+    // read as a value. Past column 63 the mask names every column.
+    std::uint64_t read_mask = 0;
+    for (const auto& item : items) read_mask |= exec::SetExpressionColumns(*item);
     std::vector<parser::AstValue> image(ta.schema.columns.size());
+    if (read_mask != exec::kAllColumnsMask) {
+        for (std::size_t c = 0; c < image.size(); ++c) {
+            if (c >= 64 || (read_mask & (std::uint64_t{1} << c)) == 0) image[c] = exec::kUndecoded;
+        }
+    }
     std::vector<exec::PendingSpill> spills;
     std::vector<std::byte> payload;
     std::string row_scratch;
@@ -15960,7 +15976,7 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
         }
         spills.clear();
         if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload, image,
-                                              exec::kAllColumnsMask, spills);
+                                              read_mask, spills);
             !s.ok()) {
             return Refused(s);
         }
