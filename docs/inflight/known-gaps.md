@@ -4835,7 +4835,10 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
   to 11.3 % of a call's server CPU in scenario 5 at one core (update 11.3 %,
   delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
-  since the dispatch still reads the statement. Not cut in EU (EU-Q9 (a)):
+  since the dispatch still reads the statement. **Narrowed at `5810b65b2`**:
+  an `UPDATE`'s SET expressions and an `INSERT` without `ON CONFLICT DO
+  UPDATE` are read from the kept parse in place; every other form is still
+  copied, and the figures above are from before it. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 

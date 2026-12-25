@@ -1285,6 +1285,36 @@ TEST_F(TemplateTest, TwoSessionsCallingOneTemplateEachWriteTheirOwnValues) {
               "id,n,s\\n7,6,first!\\n8,101,second!");
 }
 
+// The places a hole's value decides more than a cell: the key a row moves to,
+// the parent a foreign key names, and two columns that read each other.
+TEST_F(TemplateTest, AHoleInAKeyAForeignKeyAndASwapIsTheCallsValue) {
+    Ok("CREATE TABLE parent (id int64, v int64) BTREE");
+    Ok("INSERT INTO parent VALUES (1, 0), (3, 0)");
+    Ok("CREATE TABLE child (id int64, p int64 REFERENCES parent, a int64, b int64) BTREE");
+    Ok("INSERT INTO child VALUES (1, 1, 10, 20)");
+    Ok("CREATE TEMPLATE swap (k int64, d int64) AS "
+       "UPDATE child SET a = b + $d, b = a - $d WHERE id = $k; END");
+    Ok("CREATE TEMPLATE adopt (k int64, q int64) AS "
+       "UPDATE child SET p = $q + 1 WHERE id = $k; END");
+    Ok("CREATE TEMPLATE born (k int64, q int64) AS "
+       "INSERT INTO child VALUES ($k, $q + 1, $q, 0); END");
+    Ok("CREATE TEMPLATE move (k int64, d int64) AS "
+       "UPDATE child SET id = $k + $d, a = a + $d WHERE id = $k; END");
+    const std::uint64_t before = dispatcher_->template_parses_served();
+    Session s;
+    EXPECT_EQ(Do("CALL swap(1, 1)", &s).response, "CALLED swap statements=1 rows=1");
+    EXPECT_EQ(Local("SELECT p, a, b FROM child WHERE id = 1"), "p,a,b\\n1,21,9");
+    // A constant over a hole is still a constant: its parent is checked.
+    EXPECT_EQ(Do("CALL adopt(1, 2)", &s).response, "CALLED adopt statements=1 rows=1");
+    EXPECT_EQ(Do("CALL adopt(1, 8)", &s).status.code(), StatusCode::kFkViolation);
+    EXPECT_EQ(Do("CALL born(2, 0)", &s).response, "CALLED born statements=1 rows=1");
+    EXPECT_EQ(Do("CALL born(4, 8)", &s).status.code(), StatusCode::kFkViolation);
+    EXPECT_EQ(Do("CALL move(1, 100)", &s).response, "CALLED move statements=1 rows=1");
+    EXPECT_EQ(Local("SELECT id, p, a, b FROM child ORDER BY id"),
+              "id,p,a,b\\n2,1,0,0\\n101,3,121,9");
+    EXPECT_GE(dispatcher_->template_parses_served(), before + 6);
+}
+
 // Nothing of a write's typing outlives its call: the columns are the
 // relation's as each call finds them.
 TEST_F(TemplateTest, AColumnDdlBetweenTwoCallsIsReadByTheSecond) {

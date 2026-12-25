@@ -483,6 +483,29 @@ TEST_F(ClaimFirstRerunRigTest, ADeleteLoserIsRunAgainOnTheNewestVersion) {
     EXPECT_EQ(Value(2), "v\\n0");
 }
 
+TEST_F(ClaimFirstRerunRigTest, ACallsStatementRunAgainReadsItsHolesAsItsFirstRunDid) {
+    // `[quiet-wrong]`: a kept UPDATE's SET expressions stay the kept parse's
+    // nodes, their holes read from the call's bound values
+    // (`UpdateStmt::expr_holes`). The re-run types them again: over the
+    // winner's version, with this call's values and no other's.
+    ASSERT_EQ(d0().Dispatch("CREATE TEMPLATE scale (k int64, m int64, to_id int64) AS "
+                            "UPDATE c SET v = v * $m + $m WHERE id = $k RETURNING v INTO $v; "
+                            "INSERT INTO c VALUES ($to_id, $v * $m); END")
+                  .response.rfind("ERR", 0),
+              std::string::npos);
+    LandOnce("UPDATE c SET v = v + 10 WHERE id = 1");
+    const std::uint64_t before = Reruns();
+    const std::uint64_t served = d0().template_parses_served();
+    const DispatchOutcome out = RunOnCore0("CALL scale(1, 3, 7)", loser_);
+    ASSERT_EQ(winner_reply_, "UPDATED 1") << "the seam did not land core 1's commit";
+    EXPECT_EQ(out.response, "CALLED scale statements=2 rows=1,1");
+    EXPECT_EQ(Reruns(), before + 1);
+    EXPECT_GT(d0().template_parses_served(), served + 1) << "a text parse answered";
+    EXPECT_EQ(Value(1), "v\\n33");  // (0 + 10) * 3 + 3; 3 is the lost update
+    EXPECT_EQ(Value(7), "v\\n99");  // what the re-run wrote is what it carried
+    EXPECT_EQ(Value(2), "v\\n0");
+}
+
 TEST_F(ClaimFirstRerunRigTest, AnOnConflictUpdateArmLoserIsRunAgainOnTheNewestVersion) {
     // CR-Q5: `ON CONFLICT DO UPDATE`'s update arm runs as an `UPDATE`
     // (`UpdateParsed`), so a loss there is run again too, on the winner's

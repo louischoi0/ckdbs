@@ -24,11 +24,13 @@
 // value and type for type** (EA-R1 `[quiet-wrong]`), with each bound value's
 // byte the marker's, the byte of the text the client sent (EA-R3).
 //
-// **A write fills no expression**: its run reads an `UPDATE`'s SET
-// expressions (`MaterializeWrite`) and an `INSERT`'s whole statement
-// (`CommandDispatcher::InsertInner`) from the kept parse in place, each hole
+// **A write's expressions are read in place**: an `UPDATE`'s SET expressions
+// (`MaterializeWrite`) and an `INSERT`'s whole statement
+// (`CommandDispatcher::InsertInner`) are the kept parse's own, each hole
 // answered from the bound values where the expression is typed. What is typed
-// is a literal of the same value, type and byte as the filled copy's.
+// is a literal of the same value, type and byte as the filled copy's. Two
+// writes take the filled copy: an `INSERT ... ON CONFLICT DO UPDATE`, and one
+// whose `WHERE` arithmetic the bind folded (`BoundStatement::folded`).
 //
 // **Kept only where the two can be shown to agree**, and otherwise not kept,
 // so the statement runs its substituted text exactly as before:
@@ -121,7 +123,8 @@ public:
 
     // The statement as parsed, its holes unfilled: for what no hole can be
     // in - the relation's name, a RETURNING clause, whose `?` keeps no parse
-    // (above). A value is `BoundStatement::Materialize`'s to answer.
+    // (above). Whoever reads a value here answers each `kParam` from the
+    // bound values (`ValueOfHole`), or takes `BoundStatement::Materialize`.
     const Statement& statement() const noexcept { return statement_; }
 
     // The held text's fingerprint. Its shape ids are every bind's (EA-R2);

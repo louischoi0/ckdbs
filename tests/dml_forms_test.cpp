@@ -451,6 +451,18 @@ TEST_F(DmlFormsTest, ReturningAnswersEachColumnWhateverTheOthersHold) {
     ExpectReply("UPDATE wide SET c1 = 11 WHERE id = 1 RETURNING c1, c63, c64, c69",
                 "c1,c63,c64,c69\\n11,630,640,690\\nUPDATED 1");
     ExpectReply("UPDATE wide SET c1 = 12 WHERE id = 1 RETURNING c63", "c63\\n630\\nUPDATED 1");
+
+    // A hidden Keystone is position 0: `*` omits it, its word reads it, and
+    // each named column is one position later than it was declared.
+    Ok("CREATE TABLE hid (big varchar(16), n int64, m int64) HEAP");
+    Ok("INSERT INTO hid VALUES ('" + spilled + "', 1, 2), ('in', 3, 4)");
+    const std::vector<std::string> key = Lines(Run("SELECT keyidentity FROM hid WHERE m = 2"));
+    ASSERT_EQ(key.size(), 2u);
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 2 RETURNING n", "n\\n2\\nUPDATED 1");
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 2 RETURNING keyidentity, m",
+                "keyidentity,m\\n" + key[1] + ",2\\nUPDATED 1");
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 4 RETURNING *",
+                "big,n,m\\nin,4,4\\nUPDATED 1");
 }
 
 // RETURNING is read before the statement ends, so its failure fails it.

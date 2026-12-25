@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -113,6 +114,45 @@ TEST(ColumnNamesCollide, EqualIgnoringAsciiCaseAndNothingElse) {
     EXPECT_TRUE(catalog::ColumnNamesCollide("a", "a"));
     EXPECT_FALSE(catalog::ColumnNamesCollide("a", "b"));
     EXPECT_FALSE(catalog::ColumnNamesCollide("id", "id_"));
+}
+
+// `FindColumn` passes over a longer stored name by the one byte past the
+// written name's end: a prefix is no match, a name that fills the 64-byte
+// field is reached whole, and a twin behind a longer name is still a twin.
+TEST(SchemaFindColumn, ALongerStoredNameIsNoMatchAndHidesNone) {
+    catalog::Schema schema;
+    const auto add = [&](std::string_view name) {
+        catalog::SysColumnRow row{};
+        row.pos = static_cast<std::uint32_t>(schema.columns.size());
+        std::copy(name.begin(), name.end(), row.name.begin());
+        schema.columns.push_back(row);
+    };
+    const std::string full(catalog::kCatalogNameMax, 'f');
+    const std::string longest(catalog::kCatalogNameMax - 1, 'g');
+    for (std::string_view name : {std::string_view("id"), std::string_view("abc"),
+                                  std::string_view("ab"), std::string_view(full),
+                                  std::string_view(longest), std::string_view("v"),
+                                  std::string_view("va"), std::string_view("V")}) {
+        add(name);
+    }
+    const auto at = [&](std::string_view name) {
+        auto found = schema.FindColumn(name, /*byte_offset=*/5);
+        EXPECT_TRUE(found.ok()) << name;
+        if (!found.ok() || found.value() == nullptr) return -1;
+        return static_cast<int>(found.value() - schema.columns.data());
+    };
+    EXPECT_EQ(at("a"), -1);
+    EXPECT_EQ(at("AB"), 2);
+    EXPECT_EQ(at("abc"), 1);
+    EXPECT_EQ(at("abcd"), -1);
+    EXPECT_EQ(at(full), 3);
+    EXPECT_EQ(at(std::string_view(full).substr(1)), -1);
+    EXPECT_EQ(at(full + "f"), -1);
+    EXPECT_EQ(at(std::string(longest.size(), 'G')), 4);
+    EXPECT_EQ(at("VA"), 6);
+    auto twins = schema.FindColumn("v", /*byte_offset=*/5);
+    ASSERT_FALSE(twins.ok());
+    EXPECT_NE(twins.status().message().find("ambiguous"), std::string::npos);
 }
 
 // ---- CREATE TABLE ----------------------------------------------------------
