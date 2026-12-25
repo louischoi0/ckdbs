@@ -2592,9 +2592,12 @@ StatusOr<std::size_t> DevicePageStore::DrainDirtyEvictionQueue(HeldFrames held) 
     const std::vector<PageId> queued = TakeDirtyEvictionQueue();
     if (queued.empty()) return std::size_t{0};
     auto written = WriteBack(queued, held);
-    if (written.ok()) dirty_drained_.Add(written.value());
-    if (written.ok() && written.value() > 0 && log_ != nullptr &&
-        log_->enabled(LogLevel::kDebug)) {
+    if (!written.ok() || written.value() == 0) return written;
+    dirty_drained_.Add(written.value());
+    // Its pages start for the device now, not at the next checkpoint step's
+    // request (`data_syncer.hpp`, the writeback request).
+    data_sync_.RequestWriteback();
+    if (log_ != nullptr && log_->enabled(LogLevel::kDebug)) {
         log_->Debug("pagestore", "writeback drained " + std::to_string(written.value()) +
                                      " queued dirty page(s)");
     }

@@ -768,8 +768,9 @@ re-read sixteen**; the others are as true as the commit each names.
   read by these cells (WAL-AB-002 R6), and `L0` is not read. **Not
   struck**; the default still builds a body a segment.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
-  them in a mode of about 10 ms, and what brings that mode on is not
-  established.** Same files and
+  them in a mode of about 10 ms: the drive's own, and what turns it on is
+  not established** (the last reading below; the ones before it are what
+  each run could see)**.** Same files and
   commit, on the host's one device (an NVMe SSD with a write-back cache,
   under LVM and xfs; `instructions/v3.6.0/ge-s0-census.md` §2). The log
   syncs of 8.2 to 16.4 ms are 38 to 48 % of `w3_sync_wait` + `w4_sync` a
@@ -778,18 +779,18 @@ re-read sixteen**; the others are as true as the commit each names.
   the data file off the device leaves it; building no segment body leaves
   as many such syncs (923 to 1,078 a window with no body against 850 to
   892 with one) and lowers what each costs the commits (KG-506). The block layer was not
-  traced (the session has no privilege for it), so whether the mode is
-  the device's own housekeeping, the filesystem's, or the write pattern's
-  is not known, and no candidate of GE addresses it. A second device model
+  traced in that run, which could not say whether the mode is
+  the device's own housekeeping, the filesystem's, or the write pattern's,
+  and no candidate of GE addresses it. A second device model
   was not measured. Cost only; a property of this host until another
   device is read. **What brings the mode on, as far as a lone syncer shows**
   (goal run G1796789916324, on `goal-1796789189035-r1` at `c0625ccb8`,
   `bench/v3.6.28/results-goal-g1796789916324-c02-v3.6.28-7-gc0625ccb8.md`
-  §5): it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
+  §5): at 16 KiB a write and under it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
   write and once per 0.25 MiB at 4 KiB - whatever the pause between
   syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
-  writes as with `fdatasync`. So it is by the count of flushes, not by the
-  byte, the clock or the call; which layer counts is still not traced.
+  writes as with `fdatasync`. So at those sizes it is by the count of
+  flushes, not by the byte, the clock or the call.
   `wal_sync_gap_us` (`wal.md` §6 step 3, 800 by default) lowers the count.
   **A lone FUA writer did not take the class where a lone flusher did**
   (goal run G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
@@ -808,8 +809,24 @@ re-read sixteen**; the others are as true as the commit each names.
   16 to 50 ms and of 50 ms and over is beside a data-file `fdatasync`; with
   the checkpoint's backlog written by `writeback` and the log by
   `O_DIRECT | O_DSYNC` the overlap falls from 960 to 7 and 19 us a
-  transaction and `w4_sync` reads 1,738 and 1,930 us against 1,639. The
-  block layer is still not traced.
+  transaction and `w4_sync` reads 1,738 and 1,930 us against 1,639.
+  **The block layer is traced, and the mode is the drive's own** (goal run
+  G1798165042035, at `87e293e8a`; its tracepoints read without a privilege;
+  `bench/v3.7.5/results-goal-g1798165042035-four-scenarios.md`, "The
+  drive"): the time is inside one flush request, issue to complete. The
+  drive alternates between a mode with nearly none of these flushes and one
+  with **one of 10 to 13 ms each 64 flushes or each 2 MiB or so written,
+  whichever comes first**; the modes change by themselves, 5 to 20 s apart
+  under one unchanging write pattern. **The bytes are the log's and the data
+  file's together**: 1 in 2.14 MiB at C01, and PostgreSQL's cell on the same
+  drive reads 1 in 1.73 MiB. So above 32 KiB a flush the count follows the
+  bytes a transaction writes, not the number of flushes, and no form of the
+  page writes tried (buffered, `O_DIRECT`, paced between flushes,
+  contiguous) moves it; FUA page writes raise the log's mean flush to 7.5
+  and 8.1 ms. What turns the drive's mode is not known. **More flushes of the
+  same bytes were no gain either**: a sync gap ended once 32 KiB of log
+  wait read 908 flushes/s against 506 at C01 and 125,635 NOPM against
+  136,936, one cell each.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -1358,11 +1375,14 @@ re-read sixteen**; the others are as true as the commit each names.
   spread at 0 and the backlog call at its default, so a run parked on its
   line, a backlog sync beside a durable one on a real thread, and a
   `sync_file_range` start are exercised by their own cells on a manual
-  clock and by the spikes only. A paced park holds no latch, page or claim
+  clock and by the spikes only. An eviction drain's writeback request
+  (`DataSyncer::RequestWriteback`) makes that start in the default
+  configuration, and no simulator's device models it. A paced park holds no latch, page or claim
   and is taken where the task already yields, which is the argument that
   it adds no crash state. Owner: `docs/spec/wal.md` §8 item 2.
-- **KG-536. Under `checkpoint_backlog = writeback` a failed writeback
-  start is dropped and reported nowhere.** Verified on
+- **KG-536. A failed writeback start is dropped and reported nowhere: an
+  eviction drain's, in every configuration, and a checkpoint step's under
+  `checkpoint_backlog = writeback`.** Verified on
   `wal-af-001-data-sync-pacing` at `65841fa6e` (the order's Q14). The step asks
   `sync_file_range(SYNC_FILE_RANGE_WRITE)` and goes on; its failure stops
   nothing, on the reading - `[assumed]`, from the call's manual page and
@@ -1371,8 +1391,7 @@ re-read sixteen**; the others are as true as the commit each names.
   reported to the publish's `fsync`, which is sticky and stops the
   instance. Not counted either: no row of `sys.checkpoints` or of the
   spans says a start failed. What would check it: the publish's sync over
-  a `dm-flakey` device failed between a start and the sync. Not the
-  default. Owner: `docs/spec/wal.md` §8 item 2.
+  a `dm-flakey` device failed between a start and the sync. Owner: `docs/spec/wal.md` §8 item 2.
 - **KG-537. The "beside a data sync" rows see one sync back, and nothing
   under `writeback`.** Verified on `wal-af-001-data-sync-pacing` at
   `65841fa6e`. `sys.commit_wait_spans`' `device_sync_beside_data` marks a log
@@ -1384,7 +1403,9 @@ re-read sixteen**; the others are as true as the commit each names.
   steps make no call the line times, so the rows read near nothing while
   the device carries the same pages (S3's spike: 680 log syncs beside
   against 93,403 under `datasync`). The rows attribute a wait to the
-  call, not to the device's load. Owner: `docs/spec/sys-views.md` §6.6a.
+  call, not to the device's load. An eviction drain's writeback request is
+  such an untimed call in every configuration. Owner:
+  `docs/spec/sys-views.md` §6.6a.
 - **KG-538. A period not taken trades a restore-to-a-time's resolution and
   the redo's length, at a bound the operator has not marked.** Verified on
   `wal-ag-001-idle-checkpoint-skip` (WAL-AG-001-S1). With

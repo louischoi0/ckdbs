@@ -827,9 +827,10 @@ no latch as §6.6's views are; emptied by a restart.
 - **Two more, the data file's syncs on the log's clock**, under a NULL
   core: `data_sync`, every sync of the data file a served instance's data
   syncer made - an `fsync` or a checkpoint step's backlog `fdatasync` -
-  failed or not, from its call to its return (a writeback start under
-  `checkpoint_backlog = writeback` is no sync and is not a row here, and the
-  writes it starts are seen by no row below); and
+  failed or not, from its call to its return (a writeback start - an
+  eviction drain's, or a step's under `checkpoint_backlog = writeback` - is
+  no sync and is not a row here, and the writes it starts are seen by no row
+  below); and
   `device_sync_beside_data`, the log's device syncs whose device call began
   while a data-file sync was in flight or within 16.384 ms after one
   ended - a part of `device_sync`, never beside it. The log sync asks as
@@ -843,7 +844,8 @@ no latch as §6.6's views are; emptied by a restart.
   core for `device_write`, `device_sync`, `device_sync_beside_data` and
   `data_sync`. `bytes` is NULL but on three rows. On `data_sync` it is the
   data file's bytes the store wrote to the device since the sync before
-  began - what the bucket's syncs had to push; a page written while a sync
+  began, those a writeback start had already sent among them - at most what
+  the bucket's syncs had to push; a page written while a sync
   is in its device call is the next sync's. On `device_write` and `device_sync`
   rows it is the log's bytes the bucket's events carried: how far
   each event's LSN stood above the highest one noted before it - what a
