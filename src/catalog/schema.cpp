@@ -51,6 +51,8 @@ StatusOr<const SysColumnRow*> Schema::FindColumn(std::string_view name,
     if (IsKeyIdentity(name) && !columns.empty()) return &columns.front();
     const SysColumnRow* match = nullptr;
     for (const SysColumnRow& column : columns) {
+        // A stored name longer than `name` cannot be it, told by one byte.
+        if (name.size() < column.name.size() && column.name[name.size()] != '\0') continue;
         if (!column.visible() || !ColumnNamesCollide(NameView(column.name), name)) continue;
         if (match != nullptr) {
             return AmbiguousColumnName(*this, name, MatchColumns(*this, name), byte_offset);

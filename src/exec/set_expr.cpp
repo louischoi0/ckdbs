@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -222,10 +223,10 @@ std::string Lower(std::string_view s) {
 // they are listed here because the typer is pure and takes no catalog.
 StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
     const std::string name = Lower(spec.name);
-    const std::string where = " (byte " + std::to_string(spec.byte_offset) + ")";
+    const auto where = [&] { return At(spec.byte_offset); };
     const auto NoArguments = [&]() -> std::optional<Status> {
         if (spec.has_precision || spec.has_width) {
-            return Status::InvalidArgument("type '" + spec.name + "' takes no arguments" + where);
+            return Status::InvalidArgument("type '" + spec.name + "' takes no arguments" + where());
         }
         return std::nullopt;
     };
@@ -243,33 +244,33 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         if (spec.has_width) {
             return Status::InvalidArgument(
                 "varchar(N) names a column's cell width, which a CAST has none of; write varchar" +
-                where);
+                where());
         }
         return Concrete(kTypeValVarchar, 0);
     }
     if (name == "char") {
         const std::uint32_t width = spec.has_width ? spec.width : 1;
         if (width == 0) {
-            return Status::InvalidArgument("char(0) holds nothing" + where);
+            return Status::InvalidArgument("char(0) holds nothing" + where());
         }
         return Concrete(kTypeValChar, width);
     }
     if (name == "decimal") {
         if (!spec.has_precision) {
-            return Status::InvalidArgument("decimal needs a precision and a scale" + where);
+            return Status::InvalidArgument("decimal needs a precision and a scale" + where());
         }
         const bool wide = spec.precision >= kMinDecimalPrecisionWide;
         if (Status s = wide ? CheckDecimalWidePrecisionScale(spec.precision, spec.scale)
                             : CheckDecimalPrecisionScale(spec.precision, spec.scale);
             !s.ok()) {
-            return s.WithMessage(s.message() + where);
+            return s.WithMessage(s.message() + where());
         }
         return DecimalType(spec.precision, spec.scale);
     }
     if (name == "float") {
-        return Status::Unsupported("float is not a type this engine stores" + where);
+        return Status::Unsupported("float is not a type this engine stores" + where());
     }
-    return Status::InvalidArgument("unknown type '" + spec.name + "' in CAST" + where);
+    return Status::InvalidArgument("unknown type '" + spec.name + "' in CAST" + where());
 }
 
 // A bare numeric literal `1.50` as the decimal it is written: its own digits
@@ -567,7 +568,7 @@ private:
         Node n = Make(e);
         switch (e.op) {
             case ExprOp::kNot:
-                if (Status s = BoolOperand(*child.value(), "operator NOT", e.op_byte_offset);
+                if (Status s = BoolOperand(*child.value(), [] { return "operator NOT"; }, e.op_byte_offset);
                     !s.ok()) {
                     return s;
                 }
@@ -589,14 +590,16 @@ private:
     }
 
     // An operand of `AND`, `OR`, `NOT` or a CASE condition: a bool, or a NULL,
-    // which takes bool.
-    Status BoolOperand(TypedSetExpr& n, const std::string& who, std::uint32_t at) const {
+    // which takes bool. `who`, here and in `Unify`, answers what a refusal
+    // names as the operand's place, and is asked only to word one.
+    template <typename Who>
+    Status BoolOperand(TypedSetExpr& n, const Who& who, std::uint32_t at) const {
         if (n.type.concrete()) {
             if (n.type.type_val == kTypeValBool) return Status::OK();
         } else if (n.type.kind == SetType::Kind::kNull) {
             return Resolve(n, BoolType());
         }
-        return Refuse(at, who + " needs a bool but is given " + SetTypeName(n.type));
+        return Refuse(at, std::string(who()) + " needs a bool but is given " + SetTypeName(n.type));
     }
 
     // The type an operand with no context takes when nothing else will give
@@ -631,16 +634,20 @@ private:
     // `widen_scaled` is for a comparison, whose result is a bool: a scaled
     // decimal beside a decimal of its scale takes the wider of the two
     // precisions, so what is compared can never fail to fit.
-    StatusOr<SetType> Unify(const std::vector<TypedSetExpr*>& values, std::uint32_t at,
-                            const std::string& who, bool widen_scaled = false) const {
+    template <typename Who>
+    StatusOr<SetType> Unify(std::span<TypedSetExpr* const> values, std::uint32_t at,
+                            const Who& who, bool widen_scaled = false) const {
+        const auto disagree = [&](const SetType& a, const SetType& b) {
+            return Refuse(at, std::string(who()) + " needs one type but is given " +
+                                  SetTypeName(a) + " and " + SetTypeName(b));
+        };
         const SetType* first = nullptr;
         for (const TypedSetExpr* v : values) {
             if (!v->type.concrete()) continue;
             if (first == nullptr) {
                 first = &v->type;
             } else if (!Assignable(v->type, *first)) {
-                return Refuse(at, who + " needs one type but is given " + SetTypeName(*first) +
-                                      " and " + SetTypeName(v->type));
+                return disagree(*first, v->type);
             }
         }
         if (first != nullptr) {
@@ -670,15 +677,11 @@ private:
             if (merged.kind == SetType::Kind::kNull) {
                 merged = vt;
             } else if (merged.kind == SetType::Kind::kString || vt.kind == SetType::Kind::kString) {
-                if (merged.kind != vt.kind) {
-                    return Refuse(at, who + " needs one type but is given " +
-                                          SetTypeName(merged) + " and " + SetTypeName(vt));
-                }
+                if (merged.kind != vt.kind) return disagree(merged, vt);
             } else if (vt.kind == SetType::Kind::kScaled) {
                 if (merged.kind == SetType::Kind::kScaled &&
                     catalog::DecimalScaleOf(merged.len) != catalog::DecimalScaleOf(vt.len)) {
-                    return Refuse(at, who + " needs one type but is given " +
-                                          SetTypeName(merged) + " and " + SetTypeName(vt));
+                    return disagree(merged, vt);
                 }
                 // A literal under a scaled decimal takes its scale; two scaled
                 // decimals of one scale keep the wider precision, so the order
@@ -697,13 +700,13 @@ private:
 
     StatusOr<Node> BooleanBinary(const Expr& e, Node lhs, Node rhs) {
         Node n = Make(e);
+        const auto who = [&] { return "operator " + std::string(OpText(e.op)); };
         if (e.op == ExprOp::kAnd || e.op == ExprOp::kOr) {
-            const std::string who = "operator " + std::string(OpText(e.op));
             if (Status s = BoolOperand(*lhs, who, e.op_byte_offset); !s.ok()) return s;
             if (Status s = BoolOperand(*rhs, who, e.op_byte_offset); !s.ok()) return s;
         } else {
-            auto t = Unify({lhs.get(), rhs.get()}, e.op_byte_offset,
-                           "operator " + std::string(OpText(e.op)), /*widen_scaled=*/true);
+            TypedSetExpr* const both[] = {lhs.get(), rhs.get()};
+            auto t = Unify(both, e.op_byte_offset, who, /*widen_scaled=*/true);
             if (!t.ok()) return t.status();
             // Two literals compare as what the two of them are by default; the
             // result is a bool whatever they are, so nothing later types them.
@@ -740,6 +743,7 @@ private:
         }
         Node n = Make(e);
         n->function = spec->value_form;
+        n->args.reserve(e.args.size());
         for (const auto& arg : e.args) {
             auto a = Type(*arg);
             if (!a.ok()) return a;
@@ -913,16 +917,18 @@ private:
         if (e.op == ExprOp::kFunction) return Function(e);
         if (e.op == ExprOp::kInList) return InList(e);
         Node n = Make(e);
+        n->args.reserve(e.args.size());
         for (const auto& arg : e.args) {
             auto a = Type(*arg);
             if (!a.ok()) return a;
             n->args.push_back(std::move(a.value()));
         }
         std::vector<TypedSetExpr*> values;
+        values.reserve(n->args.size());
         if (e.op == ExprOp::kCase) {
             const std::size_t pairs = n->args.size() / 2;
             for (std::size_t i = 0; i < pairs; ++i) {
-                if (Status s = BoolOperand(*n->args[2 * i], "a CASE condition",
+                if (Status s = BoolOperand(*n->args[2 * i], [] { return "a CASE condition"; },
                                            e.args[2 * i]->byte_offset);
                     !s.ok()) {
                     return s;
@@ -933,7 +939,7 @@ private:
         } else {
             for (auto& a : n->args) values.push_back(a.get());
         }
-        auto t = Unify(values, e.op_byte_offset, std::string(OpText(e.op)));
+        auto t = Unify(values, e.op_byte_offset, [&] { return OpText(e.op); });
         if (!t.ok()) return t.status();
         n->type = t.value();
         return n;
@@ -1235,7 +1241,7 @@ private:
             n->args.push_back(std::move(a.value()));
             values.push_back(n->args.back().get());
         }
-        auto t = Unify(values, e.op_byte_offset, "IN", /*widen_scaled=*/true);
+        auto t = Unify(values, e.op_byte_offset, [] { return "IN"; }, /*widen_scaled=*/true);
         if (!t.ok()) return t.status();
         if (!t.value().concrete()) {
             auto type = DefaultOf(t.value(), e.byte_offset);
