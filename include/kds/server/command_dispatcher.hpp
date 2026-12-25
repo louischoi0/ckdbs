@@ -1076,6 +1076,9 @@ private:
     // value's subquery, an `ANALYZE`'s stripped write), which parse as before.
     static const parser::BoundStatement* KeptFor(const Session* session,
                                                  std::string_view line) noexcept;
+    // `ParseKeepingShape`'s head for a statement served from `kept`: its
+    // shape ids and `NoteKeptParseServed`, the AST left to the caller.
+    void ServeKeptShape(const parser::BoundStatement& kept, const Session* session) noexcept;
     // A statement took its AST from `KeptFor`'s parse: counted, and noted on
     // the session's call, where it is a templated transaction's body
     // statement (FQ-S3; `template_parses_served`).

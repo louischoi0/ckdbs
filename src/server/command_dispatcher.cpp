@@ -10389,6 +10389,16 @@ void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
     }
 }
 
+void CommandDispatcher::ServeKeptShape(const parser::BoundStatement& kept,
+                                       const Session* session) noexcept {
+    if (statement_fetch_id_ == 0) {
+        statement_fetch_id_ = kept.fingerprint.fetch_id;
+        statement_plan_id_ = kept.fingerprint.plan_id;
+        statement_pattern_id_ = kept.fingerprint.pattern_id;
+    }
+    NoteKeptParseServed(session);
+}
+
 namespace {
 
 // `ANALYZE`'s account of the constant null tests the parse folded out of the
@@ -10409,12 +10419,7 @@ std::string FoldedLine(const std::vector<parser::Parser::NullTest>& tests) {
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
-        if (statement_fetch_id_ == 0) {
-            statement_fetch_id_ = kept->fingerprint.fetch_id;
-            statement_plan_id_ = kept->fingerprint.plan_id;
-            statement_pattern_id_ = kept->fingerprint.pattern_id;
-        }
-        NoteKeptParseServed(session);
+        ServeKeptShape(*kept, session);
         return kept->Materialize();
     }
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
@@ -15797,32 +15802,37 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
                         : !HoldsReturningWord(line)) {
         return out;
     }
-    // The statement's own parse again, or its kept parse (EA-S1).
-    auto parsed = ParseKeepingShape(line, &session);
-    if (!parsed.ok()) return out;
-    const parser::Returning* returning = nullptr;
-    std::string schema;
-    std::string table;
+    // The statement's own parse again, or its kept parse (EA-S1) read in
+    // place: nothing read below is a value a hole fills.
+    std::optional<parser::Statement> parsed;
+    if (kept != nullptr) {
+        ServeKeptShape(*kept, &session);
+    } else {
+        auto again = ParseKeepingShape(line, &session);
+        if (!again.ok()) return out;
+        parsed.emplace(std::move(again.value()));
+    }
+    const parser::Statement& stmt = kept != nullptr ? kept->kept->statement() : *parsed;
+    const parser::Returning* const returning = ReturningOf(stmt);
+    if (returning == nullptr) return out;
+    std::string_view schema;
+    std::string_view table;
     txn::TrailAction wrote = txn::TrailAction::kInsert;
     // `ON CONFLICT DO UPDATE` writes rows of both kinds (CG-Q7 (a)).
     bool also_overwrites = false;
-    if (const auto* ins = std::get_if<parser::InsertStmt>(&parsed.value())) {
-        returning = &ins->returning;
+    if (const auto* ins = std::get_if<parser::InsertStmt>(&stmt)) {
         also_overwrites = ins->on_conflict_do_update;
         schema = ins->schema;
         table = ins->table_name;
-    } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&parsed.value())) {
-        returning = &upd->returning;
+    } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&stmt)) {
         schema = upd->schema;
         table = upd->table_name;
         wrote = txn::TrailAction::kOverwrite;
-    } else if (const auto* del = std::get_if<parser::DeleteStmt>(&parsed.value())) {
-        returning = &del->returning;
+    } else if (const auto* del = std::get_if<parser::DeleteStmt>(&stmt)) {
         schema = del->schema;
         table = del->table_name;
         wrote = txn::TrailAction::kDeleteMark;
     }
-    if (returning == nullptr || returning->items.empty()) return out;
     // Asked before the write by every path that reaches here; kept because
     // the trail read below dereferences the transaction.
     if (auto refused = ReturningWithoutTransaction(*returning, scope.txn)) return Refused(*refused);
