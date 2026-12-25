@@ -49,10 +49,15 @@ StatusOr<const SysColumnRow*> Schema::FindColumn(std::string_view name,
     // No declared column carries the word (it is refused at declaration),
     // so it names the Keystone and nothing else.
     if (IsKeyIdentity(name) && !columns.empty()) return &columns.front();
-    const std::vector<std::uint16_t> matches = MatchColumns(*this, name);
-    if (matches.empty()) return static_cast<const SysColumnRow*>(nullptr);
-    if (matches.size() > 1) return AmbiguousColumnName(*this, name, matches, byte_offset);
-    return &columns[matches.front()];
+    const SysColumnRow* match = nullptr;
+    for (const SysColumnRow& column : columns) {
+        if (!column.visible() || !ColumnNamesCollide(NameView(column.name), name)) continue;
+        if (match != nullptr) {
+            return AmbiguousColumnName(*this, name, MatchColumns(*this, name), byte_offset);
+        }
+        match = &column;
+    }
+    return match;
 }
 
 std::optional<std::uint32_t> EmbeddedKeyColumnBits(std::uint32_t type_val) {
