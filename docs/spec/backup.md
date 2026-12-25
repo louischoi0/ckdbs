@@ -89,7 +89,8 @@ backup too, not the snapshot, so a separate WAL volume needs no ordered
 second snapshot. **The log is the writing build's**: since DH it can hold
 `PACKED_PAGE_IMAGE` records (`wal.md` §10), which a build that predates DH
 refuses at redo as a record type it has no applier for (`UNKNOWN`), so a backup restores on the build that wrote it or
-a later one. The manifest's superblock version does not tell the two
+a later one; a build that reads only format 1 of such an image refuses
+its format 2 at redo too, by its format. The manifest's superblock version does not tell the two
 apart - no superblock moved for the record kind - and B9's checks pass
 such a backup on an older build: the refusal is redo's. **A copied
 segment's bytes past its seal or the backup's stop are not always

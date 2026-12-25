@@ -779,6 +779,9 @@ TEST_F(RedoTest, APackedBtreeSplitReplaysEveryPageItNamesAndAnalysisDirtiesEach)
     ASSERT_TRUE(enc.ok()) << enc.status().message();
     ASSERT_LT(enc.value(), payload.size()) << "no page packed";
     payload.resize(enc.value());
+    ASSERT_EQ(payload[kPackedSplitFixedSize + kPackedSplitEntryHeaderSize + kPackedImageFormatOffset],
+              static_cast<std::byte>(kPackedImageCoded))
+        << "the pages are not logged under the byte code";
 
     auto s = WalStream::Open(device_.get(), 0);
     ASSERT_TRUE(s.ok()) << s.status().message();
@@ -917,7 +920,7 @@ protected:
         const std::span<const std::byte, kPageSize> page(image.data(), kPageSize);
         if (packed) {
             std::vector<std::byte> buf(kPackedImageMaxPayload);
-            const std::size_t n = EncodePackedPageImage(page, buf);
+            const std::size_t n = EncodeShortestPageImage(page, buf);
             ASSERT_NE(n, 0u);
             buf.resize(n);
             ASSERT_TRUE(w.Append({RecordType::kPackedPageImage, kNoTxnId, kPage}, buf).ok());

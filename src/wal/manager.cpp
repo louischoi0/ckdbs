@@ -661,7 +661,7 @@ StatusOr<WalManager::LoggedPageImage> WalManager::LogPageImage(
     // Packed first, on this stack: the caller holds the page exclusive, so
     // the bytes packed are the bytes that would have been logged verbatim.
     std::array<std::byte, kPackedImageMaxPayload> packed;
-    const std::size_t packed_size = EncodePackedPageImage(page, packed);
+    const std::size_t packed_size = EncodeShortestPageImage(page, packed);
     const bool is_packed = packed_size != 0;
     const std::span<const std::byte> payload =
         is_packed ? std::span<const std::byte>(packed).first(packed_size)

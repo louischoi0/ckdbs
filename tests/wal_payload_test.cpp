@@ -10,7 +10,9 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/keystone.hpp"
+#include "kds/wal/byte_code.hpp"
 #include "kds/wal/record.hpp"
 #include "kds/txn/undo_page.hpp"
 
@@ -500,6 +502,234 @@ TEST(WalPayloadTest, PackedPageImageRoundTripsRandomPagesOfEveryDensity) {
     EXPECT_GT(packed_pages, 1000u);
 }
 
+// ---- Format 2: the words under a byte code ---------------------------------
+
+std::vector<std::byte> Shortest(const Page& page) {
+    std::vector<std::byte> out(kPackedImageMaxPayload);
+    out.resize(EncodeShortestPageImage(std::span<const std::byte, kPageSize>(page), out));
+    return out;
+}
+
+std::uint8_t FormatOf(const std::vector<std::byte>& payload) {
+    return static_cast<std::uint8_t>(payload.at(kPackedImageFormatOffset));
+}
+
+std::uint64_t NextOf(std::uint64_t& state) {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return state;
+}
+
+// A leaf of `length`-byte rows whose cells repeat from row to row but for
+// `random` bytes of each, as `PageView::InsertTuple` lays one.
+Page LeafOfRows(std::size_t length, std::size_t random, std::uint64_t seed) {
+    Page page{};
+    auto leaf = heap::PageView::CreateEmptyAs(std::span<std::byte, kPageSize>(page), /*min_key=*/1,
+                                              PageType::kBtreeLeaf, /*owner_oid=*/4083);
+    EXPECT_TRUE(leaf.ok()) << leaf.status().message();
+    std::uint64_t state = seed;
+    for (std::uint64_t id = 1;; ++id) {
+        std::vector<std::byte> row(length, std::byte{0x41});
+        std::memcpy(row.data(), &id, 6);
+        for (std::size_t i = 0; i < random; ++i) {
+            row[8 + i] = static_cast<std::byte>(0x61 + NextOf(state) % 26);
+        }
+        if (!leaf.value().InsertTuple(row, /*trx_id=*/id, /*undo_ptr=*/0).ok()) return page;
+    }
+}
+
+TEST(WalPayloadTest, AnImageIsLoggedInTheShorterFormatAndComesBackItself) {
+    Page dense;
+    std::uint64_t state = 0xD1B54A32D192ED03ULL;
+    for (std::byte& b : dense) b = static_cast<std::byte>(NextOf(state) >> 32);
+    Page text;  // no zero byte, so format 1 refuses it, and few values
+    for (std::byte& b : text) b = static_cast<std::byte>(0x61 + (NextOf(state) >> 32) % 26);
+    struct Case {
+        const char* what;
+        Page page;
+        std::uint8_t format;  // 0 for a page logged verbatim
+    };
+    const Case cases[] = {
+        {"empty", Page{}, kPackedImageCoded},
+        {"random bytes", dense, 0},
+        {"text", text, kPackedImageCoded},
+        {"small integers", RowsOfSmallIntegers(), kPackedImageCoded},
+        {"rows alike", LeafOfRows(300, 24, 7), kPackedImageCoded},
+        {"rows of random text", LeafOfRows(300, 280, 7), kPackedImageCoded},
+        {"one row", LeafOfRows(5000, 100, 7), kPackedImageCoded},
+    };
+    for (const Case& c : cases) {
+        SCOPED_TRACE(c.what);
+        const auto payload = Shortest(c.page);
+        if (c.format == 0) {
+            EXPECT_TRUE(payload.empty());
+            continue;
+        }
+        ASSERT_FALSE(payload.empty());
+        EXPECT_EQ(FormatOf(payload), c.format);
+        const auto words = Packed(c.page);
+        if (!words.empty()) { EXPECT_LT(payload.size(), words.size()); }
+        const auto record = ThroughEnvelope(RecordType::kPackedPageImage,
+                                            [&](std::span<std::byte> out) -> StatusOr<std::size_t> {
+            return EncodeShortestPageImage(std::span<const std::byte, kPageSize>(c.page), out);
+        });
+        Page back;
+        back.fill(std::byte{0xEE});
+        const Status s = DecodePackedPageImage(PayloadOf(record), back);
+        ASSERT_TRUE(s.ok()) << s.message();
+        EXPECT_TRUE(back == c.page);
+    }
+    // A relation's rows are XORed with the row above, another page is not.
+    std::uint16_t stride = 0;
+    std::memcpy(&stride, Shortest(LeafOfRows(300, 24, 7)).data() + kPackedImageStrideOffset, 2);
+    EXPECT_EQ(stride, heap::kTupleHeaderOnDiskSize + 300);
+    Page other = LeafOfRows(300, 24, 7);
+    other[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kIndexLeaf);
+    std::memcpy(&stride, Shortest(other).data() + kPackedImageStrideOffset, 2);
+    EXPECT_EQ(stride, 0u);
+}
+
+TEST(WalPayloadTest, AShortestImageRoundTripsRandomPagesOfEveryDensityAndStride) {
+    std::uint64_t state = 0x9E3779B97F4A7C15ULL;
+    std::size_t coded = 0;
+    std::size_t strode = 0;
+    for (int round = 0; round < 3000; ++round) {
+        Page page{};
+        const std::uint64_t density = NextOf(state) % 101;
+        const std::uint64_t values = 1 + NextOf(state) % 255;
+        if (round % 3 == 0) {
+            page = LeafOfRows(16 + NextOf(state) % 2000, 0, state);
+        }
+        for (std::size_t i = round % 3 == 0 ? 64 : 0; i < kPageSize; ++i) {
+            if (NextOf(state) % 100 < (round % 3 == 0 ? density / 4 : density)) {
+                page[i] = static_cast<std::byte>(1 + NextOf(state) % values);
+            }
+        }
+        // A type and a slot of noise: what the encoder reads its stride from.
+        if (round % 3 == 1) {
+            page[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kBtreeLeaf);
+        }
+        const auto payload = Shortest(page);
+        if (payload.empty()) continue;
+        coded += FormatOf(payload) == kPackedImageCoded;
+        std::uint16_t stride = 0;
+        std::memcpy(&stride, payload.data() + kPackedImageStrideOffset, 2);
+        strode += FormatOf(payload) == kPackedImageCoded && stride != 0;
+        std::vector<std::byte> padded = payload;
+        padded.resize(AlignToRecord(payload.size()));
+        Page back;
+        back.fill(std::byte{0xEE});
+        const Status s = DecodePackedPageImage(padded, back);
+        ASSERT_TRUE(s.ok()) << "round " << round << ": " << s.message();
+        ASSERT_TRUE(back == page) << "round " << round;
+    }
+    EXPECT_GT(coded, 2000u);
+    EXPECT_GT(strode, 500u);
+}
+
+TEST(WalPayloadTest, ACodedImageRefusesWhatIsNotOneEncoding) {
+    const std::vector<std::byte> good = Shortest(LeafOfRows(300, 24, 7));
+    ASSERT_EQ(FormatOf(good), kPackedImageCoded);
+    Page back{};
+    ASSERT_TRUE(DecodePackedPageImage(good, back).ok());
+    const auto refused = [](const std::vector<std::byte>& payload, const char* what) {
+        Page out{};
+        const Status s = DecodePackedPageImage(payload, out);
+        EXPECT_EQ(s.code(), StatusCode::kCorruption) << what;
+        EXPECT_NE(s.message().find("PACKED_PAGE_IMAGE"), std::string::npos) << what;
+    };
+    const auto with_u16 = [&](std::size_t at, std::size_t value) {
+        std::vector<std::byte> payload = good;
+        payload[at] = static_cast<std::byte>(value & 0xFF);
+        payload[at + 1] = static_cast<std::byte>(value >> 8);
+        return payload;
+    };
+    std::uint16_t body_len = 0;
+    std::memcpy(&body_len, good.data() + kPackedImageBodyLenOffset, 2);
+    const std::size_t coded_len = good.size() - kPackedImagePrefixSize;
+    refused(with_u16(kPackedImageBodyLenOffset, body_len - 1u), "a body one byte short");
+    refused(with_u16(kPackedImageBodyLenOffset, body_len + 40u), "a body past the stream");
+    refused(with_u16(kPackedImageBodyLenOffset, 0xFFFF), "a body no page has");
+    refused(with_u16(kPackedImageBodyLenOffset, 0), "no body");
+    refused(with_u16(kPackedImageStrideOffset, kPageSize), "a stride of a page");
+    refused(with_u16(kPackedImageLenOffset, coded_len - 1), "a stream one byte short");
+    refused(with_u16(kPackedImageLenOffset, coded_len + 1), "a stream longer than the payload");
+    {
+        auto padded = good;
+        padded.resize((good.size() / kRecordAlignment + 1) * kRecordAlignment);
+        padded.back() = std::byte{0x01};
+        refused(padded, "nonzero padding");
+    }
+    {
+        auto as_words = good;
+        as_words[kPackedImageFormatOffset] = std::byte{kPackedImageZeroWords};
+        refused(as_words, "a coded body read as format 1's");
+    }
+}
+
+TEST(WalByteCodeTest, StreamsOfEveryShapeRoundTrip) {
+    std::uint64_t state = 0xA0761D6478BD642FULL;
+    const auto round_trip = [](const std::vector<std::byte>& in) {
+        std::vector<std::byte> out(in.size() * 2 + 512);
+        out.resize(EncodeByteCode(in, out));
+        ASSERT_FALSE(out.empty());
+        std::vector<std::byte> back(in.size());
+        ASSERT_TRUE(DecodeByteCode(out, back));
+        ASSERT_EQ(back, in);
+        // One stream: neither a byte more nor a byte less of it, nor of what
+        // it holds.
+        std::vector<std::byte> longer = out;
+        longer.push_back(std::byte{0});
+        EXPECT_FALSE(DecodeByteCode(longer, back));
+        EXPECT_FALSE(DecodeByteCode(std::span<const std::byte>(out).first(out.size() - 1), back));
+    };
+    round_trip({std::byte{0}});
+    round_trip(std::vector<std::byte>(5000, std::byte{0xAB}));
+    for (int round = 0; round < 500; ++round) {
+        std::vector<std::byte> in(1 + NextOf(state) % 9344);
+        const std::uint64_t values = 1 + NextOf(state) % 256;
+        for (std::byte& b : in) b = static_cast<std::byte>(NextOf(state) % values);
+        round_trip(in);
+    }
+    // Fibonacci's counts make the deepest tree: past the limit unflattened.
+    std::vector<std::byte> steep;
+    std::size_t a = 1;
+    std::size_t b = 1;
+    for (unsigned v = 0; v < 20; ++v) {
+        steep.insert(steep.end(), a, static_cast<std::byte>(v));
+        b += a;
+        a = b - a;
+    }
+    round_trip(steep);
+}
+
+TEST(WalByteCodeTest, ABrokenCodeIsRefusedAndNoiseNeverReadsPastItsEnds) {
+    const std::vector<std::byte> in = {std::byte{1}, std::byte{1}, std::byte{2}, std::byte{3}};
+    std::vector<std::byte> good(256);
+    good.resize(EncodeByteCode(in, good));
+    std::vector<std::byte> back(in.size());
+    ASSERT_TRUE(DecodeByteCode(good, back));
+    auto over = good;
+    over[kByteCodeMapSize] = std::byte{0x11};  // three one-bit codes
+    EXPECT_FALSE(DecodeByteCode(over, back));
+    auto under = good;
+    under[kByteCodeMapSize] = std::byte{0x33};  // a code with room to spare
+    EXPECT_FALSE(DecodeByteCode(under, back));
+    auto partner = good;
+    partner[kByteCodeMapSize + 1] |= std::byte{0x10};  // the odd nibble's partner
+    EXPECT_FALSE(DecodeByteCode(partner, back));
+    EXPECT_FALSE(DecodeByteCode(std::vector<std::byte>(kByteCodeMapSize), back)) << "no value";
+    std::uint64_t state = 0xE7037ED1A0B428DBULL;
+    for (int round = 0; round < 20000; ++round) {  // ASan's, in a build that has it
+        std::vector<std::byte> noise = good;
+        noise[NextOf(state) % noise.size()] = static_cast<std::byte>(NextOf(state));
+        noise.resize(1 + NextOf(state) % noise.size());
+        std::vector<std::byte> out(1 + NextOf(state) % 64);
+        (void)DecodeByteCode(noise, out);
+    }
+}
+
 // DH-R2: an image that is not exactly one encoding of one page is refused,
 // by name, and never guessed at.
 TEST(WalPayloadTest, PackedPageImageRefusesEverythingThatIsNotOneEncoding) {
@@ -529,7 +759,8 @@ TEST(WalPayloadTest, PackedPageImageRefusesEverythingThatIsNotOneEncoding) {
 
     refused(std::vector<std::byte>(kPackedImagePrefixSize + kPackedImageBitmapSize - 1),
             "shorter than a prefix and a bitmap");
-    refused(with(kPackedImageFormatOffset, 2), "another format");
+    refused(with(kPackedImageFormatOffset, 3), "another format");
+    refused(with(kPackedImageFormatOffset, kPackedImageCoded), "words read as a coded body");
     refused(with(kPackedImageFormatOffset, 0), "format 0");
     refused(with(kPackedImageReserved8Offset, 1), "reserved byte");
     refused(with(kPackedImageReserved32Offset + 3, 1), "reserved word");
@@ -1156,7 +1387,7 @@ TEST(WalPayloadTest, PackedBtreeSplitRefusesEverythingThatIsNotOneEncoding) {
                                    good.begin() + static_cast<std::ptrdiff_t>(e0 + kPackedSplitEntryHeaderSize + 4));
         refused(cut, "a packed prefix cut short");
     }
-    refused(with(e0 + kPackedSplitEntryHeaderSize + kPackedImageFormatOffset, 2),
+    refused(with(e0 + kPackedSplitEntryHeaderSize + kPackedImageFormatOffset, 3),
             "a packed page DH-R2 refuses");
     {
         std::vector<std::byte> longer = good;

@@ -1,10 +1,13 @@
 #include "kds/wal/payload.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <string>
 
+#include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/keystone.hpp"
+#include "kds/wal/byte_code.hpp"
 
 // rules.md #2: every read/write of on-disk bytes goes field-by-field
 // through a named offset. The mirror structs in the header pin those
@@ -577,24 +580,24 @@ StatusOr<std::span<const std::byte>> DecodeFullPageImage(std::span<const std::by
 
 // ---- PACKED_PAGE_IMAGE ---------------------------------------------------
 
-std::size_t EncodePackedPageImage(std::span<const std::byte, kPageSize> page,
-                                  std::span<std::byte> out) noexcept {
-    if (out.size() < kPackedImageMaxPayload) return 0;
-    const auto* const in = reinterpret_cast<const unsigned char*>(page.data());
-    auto* const base = reinterpret_cast<unsigned char*>(out.data());
-    unsigned char* const bitmap = base + kPackedImagePrefixSize;
-    std::memset(bitmap, 0, kPackedImageBitmapSize);
-    unsigned char* at = bitmap + kPackedImageBitmapSize;
+namespace {
+
+// Format 1's body of `in`, into `body`: its size, or 0 where a word's nine
+// bytes may pass `room`.
+std::size_t PackWords(const unsigned char* in, unsigned char* const body,
+                      std::size_t room) noexcept {
+    std::memset(body, 0, kPackedImageBitmapSize);
+    unsigned char* at = body + kPackedImageBitmapSize;
     // A word adds at most a mask byte and its eight bytes, so one check a
-    // word keeps every store below inside the first `kPackedImageMaxPayload`.
-    const unsigned char* const limit = base + kPackedImageMaxPayload - (1 + kPackedImageWordSize);
+    // word keeps every store below inside `room`.
+    const unsigned char* const limit = body + room - (1 + kPackedImageWordSize);
     for (std::size_t w = 0; w < kPackedImageWords; ++w) {
         const unsigned char* const word = in + w * kPackedImageWordSize;
         std::uint64_t any;
         std::memcpy(&any, word, sizeof(any));  // read as "is any byte set", never as a value
         if (any == 0) continue;
         if (at > limit) return 0;
-        bitmap[w / 8] = static_cast<unsigned char>(bitmap[w / 8] | (1u << (w % 8)));
+        body[w / 8] = static_cast<unsigned char>(body[w / 8] | (1u << (w % 8)));
         unsigned char* const mask_at = at++;
         unsigned mask = 0;
         for (unsigned b = 0; b < kPackedImageWordSize; ++b) {
@@ -608,8 +611,39 @@ std::size_t EncodePackedPageImage(std::span<const std::byte, kPageSize> page,
         }
         *mask_at = static_cast<unsigned char>(mask);
     }
+    return static_cast<std::size_t>(at - body);
+}
+
+// The length of a row on a page whose rows are one relation's, which is one
+// length (invariant 13): a live slot's. 0 for a page of anything else, or a
+// length no XOR gains by. A wrong answer costs size, never the page.
+std::size_t RowStride(std::span<const std::byte, kPageSize> page) noexcept {
+    const auto type = static_cast<PageType>(Load<std::uint8_t>(page, storage::kPageTypeOffset));
+    if (type != PageType::kBtreeLeaf && type != PageType::kHeapData && type != PageType::kHeap) {
+        return 0;
+    }
+    constexpr std::size_t kSlots = heap::kHeapHeaderOffset + heap::kHeaderSize;
+    const std::size_t slots = std::min<std::size_t>(
+        Load<std::uint16_t>(page, heap::kHeapHeaderOffset + heap::kHeaderNrSlotsOffset),
+        (kPageSize - kSlots) / heap::kSlotOnDiskSize);
+    for (std::size_t slot = 0; slot < slots; ++slot) {
+        const std::size_t at = kSlots + slot * heap::kSlotOnDiskSize;
+        const std::size_t length = Load<std::uint16_t>(page, at + heap::kSlotLengthOffset);
+        if (length != 0) return length < kPageSize / 2 ? length : 0;
+    }
+    return 0;
+}
+
+}  // namespace
+
+std::size_t EncodePackedPageImage(std::span<const std::byte, kPageSize> page,
+                                  std::span<std::byte> out) noexcept {
+    if (out.size() < kPackedImageMaxPayload) return 0;
     const std::size_t packed_len =
-        static_cast<std::size_t>(at - base) - kPackedImagePrefixSize;
+        PackWords(reinterpret_cast<const unsigned char*>(page.data()),
+                  reinterpret_cast<unsigned char*>(out.data()) + kPackedImagePrefixSize,
+                  kPackedImageMaxPayload - kPackedImagePrefixSize);
+    if (packed_len == 0) return 0;
     Store<std::uint16_t>(out, kPackedImageLenOffset, static_cast<std::uint16_t>(packed_len));
     Store<std::uint8_t>(out, kPackedImageFormatOffset, kPackedImageZeroWords);
     Store<std::uint8_t>(out, kPackedImageReserved8Offset, 0);
@@ -617,54 +651,110 @@ std::size_t EncodePackedPageImage(std::span<const std::byte, kPageSize> page,
     return kPackedImagePrefixSize + packed_len;
 }
 
+std::size_t EncodeShortestPageImage(std::span<const std::byte, kPageSize> page,
+                                    std::span<std::byte> out) noexcept {
+    if (out.size() < kPackedImageMaxPayload) return 0;
+    const auto* const in = reinterpret_cast<const unsigned char*>(page.data());
+    std::array<unsigned char, kPackedImageMaxBody> plain;
+    std::array<unsigned char, kPackedImageMaxBody> above;
+    const std::size_t plain_len = PackWords(in, plain.data(), plain.size());
+    std::span<const unsigned char> body(plain.data(), plain_len);
+    std::size_t stride = RowStride(page);
+    if (stride != 0) {
+        std::array<unsigned char, kPageSize> rows;
+        std::memcpy(rows.data(), in, stride);
+        for (std::size_t i = stride; i < kPageSize; ++i) {
+            rows[i] = static_cast<unsigned char>(in[i] ^ in[i - stride]);
+        }
+        const std::size_t above_len = PackWords(rows.data(), above.data(), above.size());
+        if (above_len < plain_len) {
+            body = std::span<const unsigned char>(above.data(), above_len);
+        } else {
+            stride = 0;
+        }
+    }
+    const std::size_t coded_len =
+        EncodeByteCode(std::as_bytes(body), out.first(kPackedImageMaxPayload)
+                                                .subspan(kPackedImagePrefixSize));
+    if (coded_len == 0 || coded_len >= plain_len) return EncodePackedPageImage(page, out);
+    Store<std::uint16_t>(out, kPackedImageLenOffset, static_cast<std::uint16_t>(coded_len));
+    Store<std::uint8_t>(out, kPackedImageFormatOffset, kPackedImageCoded);
+    Store<std::uint8_t>(out, kPackedImageReserved8Offset, 0);
+    Store<std::uint16_t>(out, kPackedImageBodyLenOffset, static_cast<std::uint16_t>(body.size()));
+    Store<std::uint16_t>(out, kPackedImageStrideOffset, static_cast<std::uint16_t>(stride));
+    return kPackedImagePrefixSize + coded_len;
+}
+
 Status DecodePackedPageImage(std::span<const std::byte> in, std::span<std::byte, kPageSize> page) {
     const auto refuse = [](const std::string& why) {
         return Status::Corruption("wal payload: PACKED_PAGE_IMAGE " + why);
     };
-    if (Status s = CheckInputSize(in, kPackedImagePrefixSize + kPackedImageBitmapSize,
-                                  "PACKED_PAGE_IMAGE");
-        !s.ok()) {
+    if (Status s = CheckInputSize(in, kPackedImagePrefixSize, "PACKED_PAGE_IMAGE"); !s.ok()) {
         return s;
     }
     const std::size_t packed_len = Load<std::uint16_t>(in, kPackedImageLenOffset);
     const std::uint8_t format = Load<std::uint8_t>(in, kPackedImageFormatOffset);
-    if (format != kPackedImageZeroWords) {
+    if (format != kPackedImageZeroWords && format != kPackedImageCoded) {
         return refuse("format " + std::to_string(format) + " is not one this build reads");
     }
+    const bool coded = format == kPackedImageCoded;
     if (Load<std::uint8_t>(in, kPackedImageReserved8Offset) != 0 ||
-        Load<std::uint32_t>(in, kPackedImageReserved32Offset) != 0) {
+        (!coded && Load<std::uint32_t>(in, kPackedImageReserved32Offset) != 0)) {
         return refuse("has a nonzero reserved field");
     }
     // The body is the payload less its prefix and the envelope's padding,
     // which is under one alignment unit and zero.
     const std::size_t end = kPackedImagePrefixSize + packed_len;
-    if (packed_len < kPackedImageBitmapSize || end > in.size() ||
-        in.size() - end >= kRecordAlignment || end > kPackedImageMaxPayload) {
+    if (end > in.size() || in.size() - end >= kRecordAlignment || end > kPackedImageMaxPayload) {
         return refuse("names a body of " + std::to_string(packed_len) + " bytes in a payload of " +
                       std::to_string(in.size()));
     }
     for (std::size_t i = end; i < in.size(); ++i) {
         if (in[i] != std::byte{0}) return refuse("has nonzero padding");
     }
-    const auto* const body = reinterpret_cast<const unsigned char*>(in.data()) + kPackedImagePrefixSize;
+    std::span<const std::byte> words = in.subspan(kPackedImagePrefixSize, packed_len);
+    std::array<std::byte, kPackedImageMaxBody> uncoded;
+    std::size_t stride = 0;
+    if (coded) {
+        const std::size_t body_len = Load<std::uint16_t>(in, kPackedImageBodyLenOffset);
+        stride = Load<std::uint16_t>(in, kPackedImageStrideOffset);
+        if (body_len > uncoded.size() || stride >= kPageSize) {
+            return refuse("names " + std::to_string(body_len) + " bytes of words at a stride of " +
+                          std::to_string(stride));
+        }
+        const auto rebuilt = std::span<std::byte>(uncoded).first(body_len);
+        if (!DecodeByteCode(words, rebuilt)) {
+            return refuse("is not one coded stream of " + std::to_string(body_len) + " bytes");
+        }
+        words = rebuilt;
+    }
+    if (words.size() < kPackedImageBitmapSize) {
+        return refuse("holds " + std::to_string(words.size()) + " bytes, under a bitmap's");
+    }
+    const auto* const body = reinterpret_cast<const unsigned char*>(words.data());
     auto* const out = reinterpret_cast<unsigned char*>(page.data());
     std::memset(out, 0, kPageSize);
     std::size_t at = kPackedImageBitmapSize;
     for (std::size_t w = 0; w < kPackedImageWords; ++w) {
         if ((body[w / 8] & (1u << (w % 8))) == 0) continue;
-        if (at == packed_len) return refuse("ends inside word " + std::to_string(w));
+        if (at == words.size()) return refuse("ends inside word " + std::to_string(w));
         const unsigned mask = body[at++];
         if (mask == 0) return refuse("names word " + std::to_string(w) + " and gives it no byte");
         for (unsigned b = 0; b < kPackedImageWordSize; ++b) {
             if ((mask & (1u << b)) == 0) continue;
-            if (at == packed_len) return refuse("ends inside word " + std::to_string(w));
+            if (at == words.size()) return refuse("ends inside word " + std::to_string(w));
             const unsigned char c = body[at++];
             if (c == 0) return refuse("stores a zero byte in word " + std::to_string(w));
             out[w * kPackedImageWordSize + b] = c;
         }
     }
-    if (at != packed_len) {
-        return refuse("carries " + std::to_string(packed_len - at) + " bytes past its last word");
+    if (at != words.size()) {
+        return refuse("carries " + std::to_string(words.size() - at) + " bytes past its last word");
+    }
+    if (stride != 0) {
+        for (std::size_t i = stride; i < kPageSize; ++i) {
+            out[i] = static_cast<unsigned char>(out[i] ^ out[i - stride]);
+        }
     }
     return Status::OK();
 }
@@ -904,7 +994,7 @@ StatusOr<std::size_t> EncodePackedBtreeSplit(std::span<std::byte> out,
         Store<PageId>(out, at, image.page_id);
         Store<std::uint32_t>(out, at + 4, 0);  // form, then the reserved byte and u16
         const std::size_t body = at + kPackedSplitEntryHeaderSize;
-        const std::size_t packed = EncodePackedPageImage(
+        const std::size_t packed = EncodeShortestPageImage(
             std::span<const std::byte, kPageSize>(image.image.data(), kPageSize), out.subspan(body));
         if (packed == 0) {
             std::memcpy(out.data() + body, image.image.data(), kPageSize);

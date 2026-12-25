@@ -501,6 +501,9 @@ re-read sixteen**; the others are as true as the commit each names.
   UNKNOWN` - the older build has no name for kind 35 - after its own redo has applied the records
   before it, which a later mount on this build applies again. Nothing at
   the door says which build a volume needs; the refusal is the statement.
+  **The same holds one step later for the image's format 2** (goal run
+  G1798165042035, `wal.md` §10): a build with DH that reads format 1 only
+  refuses it at redo, as `format 2 is not one this build reads`.
   **Not executed**: an older binary against a newer log - the claim rests on
   reading redo's refusal of a page record it has no applier for, at
   `f4138860` (`src/wal/redo.cpp`), and on
