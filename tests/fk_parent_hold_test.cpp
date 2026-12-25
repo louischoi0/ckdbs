@@ -926,5 +926,70 @@ TEST_F(FkParentHoldTest, AMovedRowIsReadUnderASnapshotTakenAfterTheRecycleEpoch)
     EXPECT_EQ(outcome.value().busy_trx, head_of_1().first);
 }
 
+// **The mover commits while the check walks and its page is reused before
+// the read**: its commit is past the check's snapshot and the floor is held,
+// so nothing but the recycle epoch says that the walk read a stranger's
+// record. **Mutation**: the epoch's increment dropped (`UndoLog::TailFor`).
+TEST_F(FkParentHoldTest, APageReusedUnderTheWalkByItsWritersCommitIsReadAgain) {
+    constexpr int kStrangers = 600;
+    for (int id : {7, 8, 9}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    for (int id = 2; id < 2 + kStrangers; ++id) {
+        ASSERT_EQ(Run("INSERT INTO k VALUES (" + std::to_string(id) + ", 9, 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    txns_->visibility().SetHorizonReclaimGap(txn::kMaxTrxId);
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    std::uint64_t head = txn::kNoUndoPtr;
+    std::uint64_t mover_id = 0;
+    {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        head = tuple.value().undo_ptr;
+        mover_id = tuple.value().trx_id;
+    }
+
+    const txn::ReadView view = txns_->MintCheckView(txn::kNoTrxId);
+    bool reused = false;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        if (other_->Dispatch("COMMIT", &mover).response.rfind("COMMIT", 0) != 0) return;
+        for (int round = 0; round < 8 && !reused; ++round) {
+            for (int id = 2; id < 2 + kStrangers && !reused; ++id) {
+                if (Other("UPDATE k SET n = n + 1 WHERE id = " + std::to_string(id)) != "UPDATED 1") {
+                    return;
+                }
+                auto at_record = undo_->Read(head);
+                reused = !at_record.ok() || at_record.value().tuple_key != 1;
+            }
+        }
+    });
+    exec::FkReverseOptions options;
+    options.undo = &*undo_;
+    auto outcome = exec::CheckNoChildReferences(store_, *k_access.value(), /*child_column_no=*/1,
+                                                /*parent_tuple_key=*/7, view, options,
+                                                /*budget=*/nullptr);
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_TRUE(reused) << "the mover's page was not reused; the cell tested nothing";
+    ASSERT_FALSE(view.Visible(mover_id)) << "the floor passed the mover; the cell tested nothing";
+    ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+    EXPECT_EQ(outcome.value().verdict, exec::FkVerdict::kPass);
+}
+
 }  // namespace
 }  // namespace kds::server
