@@ -1,5 +1,6 @@
 #include "kds/txn/instance_visibility.hpp"
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -1557,6 +1558,143 @@ TEST(InstanceVisibilityTest, APassAReaderHoldsBelowTheCandidateIsCountedPinned) 
     vis.PublishSnapshotBound(kCore1, kUnboundedBound);
     EXPECT_EQ(vis.HorizonReclaim(), 141u);
     EXPECT_EQ(Delta(Contention::Read(), after, Tally::kHorizonReclaimsPinned), 0u);
+}
+
+// The undo purge past the floor (`undo_log.hpp`'s purge note). Core 0 issues
+// one id and stops, so its cursor holds the floor below every id core 1
+// issues: whatever core 1's log reuses here, it reuses by its writers'
+// commits.
+class UndoPurgeWiringTest : public VisibilityWiringTest {
+protected:
+    void SetUp() override {
+        VisibilityWiringTest::SetUp();
+        core0_ = Attach();
+        core1_ = AttachPeer();
+        CommitOne(*core0_);
+    }
+
+    Transaction* Begin() {
+        auto txn = core1_->Begin(IsolationLevel::kReadCommitted);
+        EXPECT_TRUE(txn.ok()) << txn.status().message();
+        return txn.ok() ? txn.value() : nullptr;
+    }
+
+    // `records` quarter-page records of `txn`.
+    void Append(Transaction& txn, int records) {
+        const std::vector<std::byte> image(kUndoPageCapacity / 4 - kUndoRecordHeaderSize,
+                                           std::byte{0x5A});
+        UndoRecordFields fields{};
+        fields.type = static_cast<std::uint8_t>(UndoRecordType::kOverwrite);
+        fields.prior_trx_id = kAlwaysVisibleTrxId;
+        fields.prior_undo_ptr = kNoUndoPtr;
+        fields.target_page_id = 300;
+        fields.target_slot = 2;
+        for (int i = 0; i < records; ++i) {
+            ASSERT_TRUE(core1_->AppendUndo(txn, fields, /*tuple_key=*/1, image).ok());
+        }
+    }
+
+    // One committed transaction of a page of undo.
+    void CommitPage() {
+        Transaction* txn = Begin();
+        ASSERT_NE(txn, nullptr);
+        Append(*txn, 4);
+        ASSERT_TRUE(core1_->Commit(*txn, wal::DurabilityClass::kRelaxed).ok());
+        core1_->Release(*txn);
+    }
+
+    std::unique_ptr<TransactionManager> core0_;
+    std::unique_ptr<TransactionManager> core1_;
+};
+
+TEST_F(UndoPurgeWiringTest, CommittedPagesAreReusedWhileAnIdleCoreHoldsTheFloor) {
+    for (int i = 0; i < 50; ++i) CommitPage();
+    EXPECT_LE(vis_.Floor(), ids_->peek()) << "the fixture's premise: core 0 holds the floor";
+    EXPECT_LE(undo1_->LivePages(), 3u);
+    EXPECT_GE(undo1_->PagesRecycled(), 47u);
+}
+
+// `[quiet-wrong]`: a snapshot of another core, older than the commits, may
+// follow a link to each of these records. **Mutation**: take the bound as
+// unbounded in `UndoWritersSettled` and the pages are reused under it.
+TEST_F(UndoPurgeWiringTest, AnOlderSnapshotOnAnotherCoreHoldsThePages) {
+    CommitPage();
+    const ReadView view = core0_->MintReadView(kNoTrxId);
+    auto lease = core0_->RegisterReader(view);
+    ASSERT_TRUE(lease.ok()) << lease.status().message();
+    // The first page's writer committed below the snapshot, so it alone goes.
+    for (int i = 0; i < 20; ++i) CommitPage();
+    EXPECT_EQ(undo1_->PagesRecycled(), 1u);
+    EXPECT_EQ(undo1_->LivePages(), 20u);
+
+    lease.value().Release();
+    CommitPage();
+    EXPECT_GE(undo1_->PagesRecycled(), 2u);
+}
+
+TEST_F(UndoPurgeWiringTest, ARunningWritersPageHoldsAndARolledBackOnesWaitsForTheFloor) {
+    Transaction* running = Begin();
+    ASSERT_NE(running, nullptr);
+    Append(*running, 4);
+    for (int i = 0; i < 5; ++i) CommitPage();
+    EXPECT_EQ(undo1_->PagesRecycled(), 0u) << "a running transaction's undo was reused";
+
+    const std::array<std::uint64_t, 1> writer = {running->id()};
+    EXPECT_EQ(core1_->UndoWritersSettled(writer), UndoWriters::kOpen);
+    ASSERT_TRUE(core1_->Abort(*running).ok());
+    EXPECT_EQ(core1_->UndoWritersSettled(writer), UndoWriters::kRolledBack);
+    core1_->Release(*running);
+    const std::uint32_t before = undo1_->LivePages();
+    for (int i = 0; i < 20; ++i) CommitPage();
+    EXPECT_GE(undo1_->PagesRecycled(), 19u) << "a rolled-back page blocked those behind it";
+    EXPECT_LE(undo1_->LivePages(), before + 1);
+}
+
+// A page several transactions wrote is judged by all of them, whichever is
+// asked first. **Mutations**: judge the first writer alone; keep the last
+// commit read in `LookupNewestCommit` instead of the highest; drop the
+// pending-commit markers from `EveryReaderBound`.
+TEST_F(UndoPurgeWiringTest, AMixedPageIsJudgedByEveryWriterInAnyOrder) {
+    const auto both = [&](std::uint64_t a, std::uint64_t b) {
+        const std::array<std::uint64_t, 2> ab = {a, b};
+        const std::array<std::uint64_t, 2> ba = {b, a};
+        const UndoWriters answer = core1_->UndoWritersSettled(ab);
+        EXPECT_EQ(answer, core1_->UndoWritersSettled(ba));
+        return answer;
+    };
+    const std::uint64_t below = CommitOne(*core1_);
+    const ReadView view = core0_->MintReadView(kNoTrxId);
+    auto lease = core0_->RegisterReader(view);
+    ASSERT_TRUE(lease.ok()) << lease.status().message();
+    const std::uint64_t above = CommitOne(*core1_);
+    EXPECT_EQ(both(below, above), UndoWriters::kOpen);
+    lease.value().Release();
+    EXPECT_EQ(both(below, above), UndoWriters::kSettled);
+
+    // A commit in flight below them may cap a snapshot minted later.
+    const std::uint64_t marker = vis_.BeginCommit(kCore0);
+    const std::uint64_t past = CommitOne(*core1_);
+    EXPECT_EQ(both(below, past), UndoWriters::kOpen);
+    vis_.EndCommit(kCore0, marker);
+
+    Transaction* running = Begin();
+    ASSERT_NE(running, nullptr);
+    Append(*running, 1);
+    const std::uint64_t id = running->id();
+    EXPECT_EQ(both(below, id), UndoWriters::kOpen);
+    ASSERT_TRUE(core1_->Abort(*running).ok());
+    EXPECT_EQ(both(below, id), UndoWriters::kRolledBack);
+    core1_->Release(*running);
+}
+
+// An index build reads undo that only its id holds.
+TEST_F(UndoPurgeWiringTest, AnOpenDdlLeavesThePagesToTheFloor) {
+    vis_.NoteDdlOpened();
+    for (int i = 0; i < 10; ++i) CommitPage();
+    EXPECT_EQ(undo1_->PagesRecycled(), 0u);
+    vis_.NoteDdlClosed();
+    CommitPage();
+    EXPECT_GE(undo1_->PagesRecycled(), 1u);
 }
 
 // `TransactionManager::kBurnWindowThreshold`, which is private. A raised

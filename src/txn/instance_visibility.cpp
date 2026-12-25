@@ -179,6 +179,11 @@ std::uint64_t InstanceVisibility::HorizonLsn() const noexcept {
     return horizon;
 }
 
+std::uint64_t InstanceVisibility::EveryReaderBound() const noexcept {
+    const std::uint64_t pending = PendingCommitBound();  // first (the header)
+    return std::min(pending, HorizonLsn());
+}
+
 InstanceVisibility::HorizonHolder InstanceVisibility::HorizonHeldBy() const noexcept {
     HorizonHolder holder;
     const std::uint32_t in_use = slots_in_use_.load(std::memory_order_acquire);
@@ -367,6 +372,24 @@ InstanceVisibility::CommitLookup InstanceVisibility::LookupCommit(std::uint64_t 
     return found;
 }
 
+InstanceVisibility::NewestCommit InstanceVisibility::LookupNewestCommit(
+    std::span<const std::uint64_t> trx_ids) const {
+    Contention::Add(Tally::kWindowLookups);
+    LatchGuard guard(window_latch_);
+    NewestCommit found;
+    const std::uint64_t floor = floor_.load(std::memory_order_acquire);
+    for (const std::uint64_t id : trx_ids) {
+        if (id < floor) continue;
+        const auto it = window_.find(id);
+        if (it == window_.end()) {
+            found.without = id;
+            return found;
+        }
+        found.commit_lsn = std::max(found.commit_lsn, it->second);
+    }
+    return found;
+}
+
 std::size_t InstanceVisibility::window_size() const {
     LatchGuard guard(window_latch_);
     return window_.size();
@@ -416,7 +439,7 @@ InstanceVisibility::ReclaimPass InstanceVisibility::RunReclaim() {
     // rather than before it, so a marker set under the same hold is either
     // seen here or set after this pass, and an unpublished mint's lowered
     // slot is ordered against the ceiling read that follows it.
-    const std::uint64_t horizon = std::min(HorizonLsn(), PendingCommitBound());
+    const std::uint64_t horizon = EveryReaderBound();
 
     // An entry whose commit is above the bound pins the floor at its own
     // id: a live snapshot below that commit must still be told this writer

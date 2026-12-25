@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -389,11 +390,13 @@ public:
     // read already holds this move must also see the count, or it would
     // take the unfiltered path with nothing left to tell it so.
     void NoteDdlOpened() noexcept {
-        open_ddl_.fetch_add(1, std::memory_order_acq_rel);
+        // `seq_cst`, with `AnyDdlOpen`'s read: the undo purge's order
+        // (`TransactionManager::UndoWritersSettled`).
+        open_ddl_.fetch_add(1);
         ddl_generation_.fetch_add(1, std::memory_order_acq_rel);
     }
     void NoteDdlClosed() noexcept { open_ddl_.fetch_sub(1, std::memory_order_acq_rel); }
-    bool AnyDdlOpen() const noexcept { return open_ddl_.load(std::memory_order_acquire) != 0; }
+    bool AnyDdlOpen() const noexcept { return open_ddl_.load() != 0; }
     std::uint64_t DdlGeneration() const noexcept {
         return ddl_generation_.load(std::memory_order_acquire);
     }
@@ -556,6 +559,16 @@ public:
     };
     CommitLookup LookupCommit(std::uint64_t trx_id) const;
 
+    // `LookupCommit` over several writers under one hold: the highest commit
+    // LSN among them, 0 with every one below the floor. `without` is the
+    // first with no entry and not below the floor - running or rolled back -
+    // and `kNoTrxId` when there is none.
+    struct NewestCommit {
+        std::uint64_t commit_lsn = kNoCommitLsn;
+        std::uint64_t without = 0;
+    };
+    NewestCommit LookupNewestCommit(std::span<const std::uint64_t> trx_ids) const;
+
     // ---- Derived ----------------------------------------------------------
 
     // **The ceiling a new snapshot takes** (AN-R9): the highest published
@@ -600,6 +613,14 @@ public:
     // The oldest snapshot LSN any core holds; `kUnboundedBound` with none.
     // `TransactionManager::ReadHorizon()` on every core answers this.
     std::uint64_t HorizonLsn() const noexcept;
+
+    // **The commit LSN at or below which every live and future snapshot sees
+    // a commit**: the lower of the two above, **the markers read first**
+    // `[quiet-wrong]`. Horizon first, a mint could lower its slot after that
+    // read and take a ceiling a marker still caps, and the marker lift before
+    // the second read: both would answer unbounded over a snapshot below the
+    // commit asked about.
+    std::uint64_t EveryReaderBound() const noexcept;
 
     // **Who holds the horizon** (DF-S2, `sys.meta`'s `read_horizon_*`): the
     // core whose bound is the minimum, that bound, and the stamp it

@@ -396,10 +396,10 @@ a reader follows `undo_ptr`, which names a page and an offset directly;
 rollback replays the transaction's in-memory trail (§6) and never walks undo
 pages; redo names each record's offset explicitly, so interleaved writers
 replay onto one page in LSN order. The purge (§4.1) frees by a per-page
-bound — the page's newest writer — rather than by owner, because a page's
+bound — its writers' ids, and their commits — rather than by owner, because a page's
 records outlive their writer. That bound lives **in memory** beside this
-run's chain, not in the header — it is a 48-bit writer id and `reserved1` is
-32 bits — so `reserved1` stays reserved.
+run's chain, not in the header — `reserved1` is 32 bits, less than one
+writer id — so `reserved1` stays reserved.
 
 `prev_page_id` chains the log's pages in creation order and does not answer
 "which pages are this transaction's". **The purge does not read it**: a
@@ -657,8 +657,8 @@ reader can follow a link to it (§4.1) - outside the backfill's
 recycled-record window, which `known-gaps.md` records; there a revisit is
 answered as a failed read is (`index.md` §10.1, §10.3). **A link a walk
 does not follow is never asked of the guard** (EP): a link whose writer
-the view sees may be stale, since the purge recycles a page once its
-newest writer is below the floor, and the first record a growth writes
+the view sees may be stale, since the purge recycles a page once every
+view sees its writers (§4.1), and the first record a growth writes
 there lands at the address the page's first record had - its own
 `prior_undo_ptr`, when it supersedes that record. `ResolveThroughUndo`
 therefore classifies the stepped-back writer first and asks the guard only
@@ -896,12 +896,16 @@ secondary-index entry once the version it is owed for is superseded by a
 writer `ResolvedForEveryReader` answers for, or its row's delete is. The catalog delete-mark purge (`ddl-transactional.md`
 §5d) judges each mark's deleter by the two branches
 (`TransactionManager::ResolvedForEveryReader`). The **undo purge** settles a
-page by its newest writer's id against the **floor** alone — a page knows
-its writers' ids and not their commit LSNs — and the floor reaches it with
-the second branch already applied, since reclamation never raises the floor
-past a commit some live or future snapshot cannot see; a settled page
-recycles into the log's own next growth, triggered by growth, so this run's
-chain plateaus instead of growing without bound. **The purge asks for the
+page by its newest writer's id against the **floor**, and, where that leaves
+a growth nothing to reuse, by asking the second branch of every writer of
+its oldest page (`TransactionManager::UndoWritersSettled`; the log keeps
+each page's writers in memory). The floor alone is late: it stands at the
+lowest id any core may still issue, so an idle or slower core holds it
+under commits every snapshot sees. Two cases keep the floor's rule: a page
+a rolled-back writer wrote, set aside so that it holds no page behind it,
+and every page while a DDL is open, whose build reads undo that only its id
+holds. A settled page recycles into the log's own next growth, triggered by
+growth, so this run's chain plateaus instead of growing without bound. **The purge asks for the
 floor at every undo tail growth, and the ask runs a reclamation pass first**
 (`InstanceVisibility::HorizonReclaim`), **unless `reclaim_skip_ids` is a G
 above 0 and the candidate stands fewer than G ids above the floor**: then
@@ -911,12 +915,8 @@ it answers the floor as it stands, without the window latch (TXN-AA-003;
 entries), an attach's (which raises the floor from 0 at mount) and the
 idle burn's (which is what ends a burn, `TransactionManager::MaybeBurnIdleBlock`)
 always run. A skipped pass leaves the floor up to G - 1 ids lower, so the
-pages whose newest writer lies in that range wait for a later pass. **A run
-that ends before its G-th transaction id therefore recycles no undo page**:
-every ask of it skips, and the mount after it leaks the run's whole undo
-(the last sentence of this section) - 17 pages for 3,000 inserted rows in
-31 transactions against 2 at G = 0
-(`DropTableReclaimTest.FiveCreateFillDropRounds*`). While a
+pages whose newest writer lies in that range wait for their writers'
+commits to be asked, or for a later pass. While a
 live snapshot pins the floor G or more ids below the candidate, no ask
 skips, so every ask takes the window latch as it does at 0.
 `sys.meta`'s `contention_horizon_reclaims`, `contention_horizon_reclaims_skipped`

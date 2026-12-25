@@ -1649,13 +1649,18 @@ re-read sixteen**; the others are as true as the commit each names.
   `Corruption` included - and the collection runs again; after 4 rounds the
   check answers `TxnConflict`. The other-row case is therefore answered by
   the re-check (`FK_VIOLATION` in its cell) where it was refused as
-  corruption. **What is left**:
+  corruption. Since the undo purge also reuses a page by its writers' commits
+  (`txn.md` §4.1), each round takes its snapshot after its first load of the
+  epoch: under the caller's earlier one the walk could step into a page
+  reused before the load
+  (`FkParentHoldTest.AMovedRowIsReadUnderASnapshotTakenAfterTheRecycleEpoch`).
+  **What is left**:
   - **Two cores have not driven it**: the rig puts each interleaving in
     place through the walk's own fetch of the undo page
     (`testing_race::ActOnFetchStore`), on one manager and one log. The
     ordering argument for two cores is in `undo_log.hpp`'s header and is by
-    reading: it rests on the window latch, the floor's release/acquire pair
-    and the undo page's latch.
+    reading: it rests on the epoch word's own order and the undo page's
+    latch.
   - **A round can be lost to a reuse that touched no record of the row**:
     the epoch is the process's, and a round's span is the child's whole
     visit and its walks. A check that collected any row (an undecided
@@ -2495,6 +2500,10 @@ pages and the cases it does not reach.
   relation's row with the same tuple key passes the backfill's identity
   check: its append is refused `Corruption` or leaves a surplus entry
   readers re-check (IX2). Never a wrong answer; no cell forces the window.
+  A build's open DDL keeps its undo to the floor's rule (`txn.md` §4.1);
+  `PURGE INDEX`, its driver and the heap slot release walk the same way and
+  open none, so for them the window opens once the writer's commit is settled
+  (read at `b5540f41e` and the change that added that rule).
   Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
   EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
   key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation
