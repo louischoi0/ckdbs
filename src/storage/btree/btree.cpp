@@ -30,6 +30,30 @@ StatusOr<std::uint64_t> SlotKeystoneId(heap::PageView& leaf, std::uint16_t slot,
     return KeystoneIdOfPayload(payload.value());
 }
 
+// `SlotKeystoneId` for `SearchLeaf`, which asks once a probe and builds no
+// Status: the id into `id` on kKey, kNone where that one answers NotFound,
+// and kRefused where it answers Corruption, whose words it gives.
+enum class SlotKey : std::uint8_t { kKey, kNone, kRefused };
+SlotKey ProbeSlot(const heap::PageView& leaf, std::uint16_t slot, std::uint16_t nr_slots,
+                  std::uint64_t& id) noexcept {
+    heap::PageView::Tuple tuple;
+    switch (leaf.TryReadTupleIn(slot, nr_slots, tuple)) {
+        case heap::PageView::TupleRead::kRead:
+            if (const auto key = TryKeystoneIdOfPayload(tuple.payload); key.has_value()) {
+                id = *key;
+                return SlotKey::kKey;
+            }
+            return SlotKey::kRefused;
+        case heap::PageView::TupleRead::kOutOfRange:
+        case heap::PageView::TupleRead::kRetired:
+            return SlotKey::kNone;
+        case heap::PageView::TupleRead::kLeavesPage:
+        case heap::PageView::TupleRead::kOverlongPayload:
+            break;
+    }
+    return SlotKey::kRefused;
+}
+
 // A page's type as the tree understands it. Anything that is neither an
 // internal node nor a leaf means the tree is not what the caller thinks it
 // is - a heap-clustered relation's root reached through here, or a
@@ -1112,13 +1136,13 @@ StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id) {
     while (lo < hi) {
         const std::uint16_t mid = static_cast<std::uint16_t>(lo + (hi - lo) / 2);
         std::uint16_t probe = mid;
-        StatusOr<std::uint64_t> key = Status::NotFound("");
+        std::uint64_t key = 0;
         for (; probe < hi; ++probe) {
-            key = SlotKeystoneId(leaf, probe, n);
-            if (key.ok()) break;
-            if (key.status().code() != StatusCode::kNotFound) return key.status();
+            const SlotKey found = ProbeSlot(leaf, probe, n, key);
+            if (found == SlotKey::kKey) break;
+            if (found == SlotKey::kRefused) return SlotKeystoneId(leaf, probe, n).status();
         }
-        if (probe >= hi || key.value() >= id) {
+        if (probe >= hi || key >= id) {
             hi = mid;  // [mid, hi) holds no key, or its first key is at or above `id`
         } else {
             lo = static_cast<std::uint16_t>(probe + 1);
@@ -1126,10 +1150,11 @@ StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id) {
     }
     // The first keyed slot at or after `lo`.
     for (std::uint16_t i = lo; i < n; ++i) {
-        auto key = SlotKeystoneId(leaf, i, n);
-        if (key.status().code() == StatusCode::kNotFound) continue;
-        if (!key.ok()) return key.status();
-        return LeafPosition{i, key.value() == id};
+        std::uint64_t key = 0;
+        const SlotKey found = ProbeSlot(leaf, i, n, key);
+        if (found == SlotKey::kNone) continue;
+        if (found == SlotKey::kRefused) return SlotKeystoneId(leaf, i, n).status();
+        return LeafPosition{i, key == id};
     }
     return LeafPosition{n, false};
 }
