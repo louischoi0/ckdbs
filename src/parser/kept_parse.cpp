@@ -55,10 +55,12 @@ bool HolesDelimited(std::string_view sql) {
 class HoleWalk {
 public:
     HoleWalk(const std::vector<HoleValue>* values, std::uint32_t holes,
-             std::vector<std::uint32_t>* offsets = nullptr, bool leave_set_expressions = false)
+             std::vector<std::uint32_t>* offsets = nullptr, bool leave_set_expressions = false,
+             std::vector<std::pair<AstValue*, std::uint32_t>>* filled_at = nullptr)
         : values_(values),
           offsets_(offsets),
           leave_set_expressions_(leave_set_expressions),
+          filled_at_(filled_at),
           reached_(holes, false) {}
 
     bool all_reached() const {
@@ -172,7 +174,11 @@ private:
 
     void Value(AstValue& v) {
         if (v.type != ValueType::kParam) return;
-        if (Take(v) != nullptr) v = ValueOfHole(v, *values_);
+        if (Take(v) == nullptr) return;
+        if (filled_at_ != nullptr) {
+            filled_at_->emplace_back(&v, static_cast<std::uint32_t>(v.int_val));
+        }
+        v = ValueOfHole(v, *values_);
     }
 
     // Marks the hole reached and answers its value, or null when probing.
@@ -189,6 +195,7 @@ private:
     const std::vector<HoleValue>* values_;
     std::vector<std::uint32_t>* offsets_;  // the probe walk's, else null
     const bool leave_set_expressions_;     // `MaterializeWrite`'s
+    std::vector<std::pair<AstValue*, std::uint32_t>>* const filled_at_;  // `FillUpdate`'s
     std::vector<bool> reached_;
     std::uint32_t filled_ = 0;
 };
@@ -349,6 +356,29 @@ Statement BoundStatement::MaterializeWrite() const {
     (void)kept->Fill(stmt, &values, /*leave_set_expressions=*/true);
     if (auto* update = std::get_if<UpdateStmt>(&stmt)) update->expr_holes = &values;
     return stmt;
+}
+
+const UpdateStmt* BoundStatement::FillUpdate(FilledUpdate& into) const {
+    if (into.stmt.has_value()) {
+        for (const auto& [value, hole] : into.holes) {
+            const std::uint32_t at = value->byte_offset;
+            *value = values[hole].value;
+            value->byte_offset = at;
+        }
+    } else {
+        const auto* written = std::get_if<UpdateStmt>(&kept->statement_);
+        if (written == nullptr || kept->value_arithmetic_) return nullptr;
+        for (const Condition& c : written->where) {
+            if (c.tree != nullptr || c.subquery != nullptr) return nullptr;
+        }
+        into.stmt.emplace(kept->statement_);
+        HoleWalk walk(&values, kept->holes_, nullptr, /*leave_set_expressions=*/true,
+                      &into.holes);
+        walk.Walk(*into.stmt);
+    }
+    UpdateStmt& update = std::get<UpdateStmt>(*into.stmt);
+    update.expr_holes = &values;
+    return &update;
 }
 
 }  // namespace kds::parser

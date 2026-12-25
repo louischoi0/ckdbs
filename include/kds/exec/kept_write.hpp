@@ -17,7 +17,8 @@
 //
 // A body's `UPDATE` keeps its compiled SET list and an `INSERT` its value
 // expressions' typed trees. A later call gives the literals its values and
-// runs the typer's coercion of each again, instead of typing every node.
+// runs the typer's coercion of each again, instead of typing every node. An
+// `UPDATE` keeps its filled copy of the statement too, and fills it again.
 //
 // **Why the kept tree answers what typing would** `[quiet-wrong]`:
 //
@@ -38,6 +39,9 @@
 //   nothing: the run types its statement whole and meets the refusal, or the
 //   first of several, where it always did. An evaluation's refusal comes
 //   from the evaluator either way.
+// - The statement copy (`Update`) is the parser's alone: it reads no schema,
+//   and each run writes every hole of it outside the SET expressions, which
+//   are read through `expr_holes` (`BoundStatement::FillUpdate`).
 // - A foreign key's constant is folded from the rebound tree at every run,
 //   and `NOW()` is the evaluation's, from its statement's context.
 //
@@ -59,6 +63,10 @@ public:
     ~KeptWrite();
     KeptWrite(const KeptWrite&) = delete;
     KeptWrite& operator=(const KeptWrite&) = delete;
+
+    // This run's `UPDATE`, filled in the slot's own copy, or null: the run
+    // takes a copy of its own.
+    const parser::UpdateStmt* Update();
 
     // `CompileAssignments`' answer for `assignments` over `access` with this
     // run's values, or null: compile them. `key_at` is set as it sets it.

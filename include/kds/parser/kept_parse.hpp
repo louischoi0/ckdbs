@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "kds/base/status.hpp"
@@ -170,6 +171,19 @@ private:
     std::vector<std::pair<StatementArgument::Kind, std::string>> arguments_;
 };
 
+// An `UPDATE`'s copy, filled once and filled again by each later bind of its
+// parse (`BoundStatement::FillUpdate`). `holes` points into `stmt`'s own
+// vectors, so a filled one is not copied.
+struct FilledUpdate {
+    FilledUpdate() = default;
+    FilledUpdate(const FilledUpdate&) = delete;
+    FilledUpdate& operator=(const FilledUpdate&) = delete;
+
+    std::optional<Statement> stmt;
+    // Each value a hole fills, and the hole's ordinal.
+    std::vector<std::pair<AstValue*, std::uint32_t>> holes;
+};
+
 struct BoundStatement {
     // Made only by `Bind`, in place, and never copied or moved: `arguments()`
     // views `values`.
@@ -202,6 +216,14 @@ struct BoundStatement {
     // statement's, so it must outlive what is returned. Every other value is
     // filled, and any other statement is `Materialize`'s.
     Statement MaterializeWrite() const;
+
+    // `MaterializeWrite` for an `UPDATE`, into the copy an earlier bind of the
+    // same parse filled: only the holes' values are written again. Null where
+    // the statement is no `UPDATE`, or its WHERE holds arithmetic, a boolean
+    // tree (`OR`, `LIKE`, an `IN` list) or a subquery: those nodes are shared
+    // and never written twice. The answer is good until `into` is filled
+    // again.
+    const UpdateStmt* FillUpdate(FilledUpdate& into) const;
 
     std::shared_ptr<const KeptParse> kept;
     std::vector<HoleValue> values;

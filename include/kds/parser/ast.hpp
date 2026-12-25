@@ -1144,10 +1144,10 @@ struct UpdateStmt {
     std::vector<Condition> where_dropped; // `SelectStmt::where_dropped`
     std::optional<PlanClause> plan;       // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
-    // Set only by `BoundStatement::MaterializeWrite`: the SET expressions
-    // hold their `?` holes unfilled (`kParam` literals), and these are the
-    // holes' values, borrowed from the bound statement, which outlives the
-    // statement's run. Whoever types an expression reads a hole here
+    // Set only by `BoundStatement::MaterializeWrite` and `FillUpdate`: the SET
+    // expressions hold their `?` holes unfilled (`kParam` literals), and these
+    // are the holes' values, borrowed from the bound statement and good for
+    // its run alone. Whoever types an expression reads a hole here
     // (`exec::TypeSetExpression`). Null everywhere else, where no
     // expression holds a hole.
     const std::vector<HoleValue>* expr_holes = nullptr;

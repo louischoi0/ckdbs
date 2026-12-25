@@ -12,6 +12,7 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     std::uint64_t fill = 0;
     std::vector<HoleLeaf> leaves;
     // An `UPDATE`'s.
+    parser::FilledUpdate update;
     std::vector<CompiledAssignment> assignments;
     std::optional<std::uint32_t> key_at;
     // An `INSERT`'s.
@@ -30,6 +31,10 @@ KeptWrite::KeptWrite(const parser::BoundStatement& bound, std::uint32_t core) : 
 
 KeptWrite::~KeptWrite() {
     if (slot_ != nullptr) slot_->held = false;
+}
+
+const parser::UpdateStmt* KeptWrite::Update() {
+    return slot_ != nullptr ? bound_.FillUpdate(slot_->update) : nullptr;
 }
 
 bool KeptWrite::Rebound(const catalog::TableAccess& access) {

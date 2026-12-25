@@ -16587,16 +16587,22 @@ DispatchOutcome CommandDispatcher::UpdateInner(std::string_view line, WriteScope
                                                WalkCursor resume_from,
                                                const exec::StatementContext& context,
                                                std::vector<exec::SubqueryResult>& subqueries) {
+    std::optional<exec::KeptWrite> typed;
+    if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
+        typed.emplace(*kept, core_id_);
+        // A template's statement fills the copy this core ran before.
+        if (const parser::UpdateStmt* stmt = typed->Update(); stmt != nullptr) {
+            ServeKeptShape(*kept, scope.session);
+            return UpdateParsed(*stmt, scope, snapshot, resume_from, context, subqueries,
+                                /*arm_target=*/std::nullopt, line, &*typed);
+        }
+    }
     auto parsed = ParseKeepingShape(line, scope.session);
     if (!parsed.ok()) {
         return Refused(parsed.status());
     }
     if (!std::holds_alternative<parser::UpdateStmt>(parsed.value())) {
         return {"ERR expected an UPDATE statement", false};
-    }
-    std::optional<exec::KeptWrite> typed;
-    if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
-        typed.emplace(*kept, core_id_);
     }
     return UpdateParsed(std::get<parser::UpdateStmt>(parsed.value()), scope, snapshot, resume_from,
                         context, subqueries, /*arm_target=*/std::nullopt, line,

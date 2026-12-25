@@ -447,6 +447,49 @@ TEST(KeptParseTest, AWritesFormFillsEveryValueButTheSetExpressions) {
     EXPECT_EQ(std::get<UpdateStmt>(bound.value()->Materialize()).expr_holes, nullptr);
 }
 
+// A copy filled again is a bind's own copy, whatever filled it before, each
+// value at its marker's byte.
+TEST(KeptParseTest, AnUpdateFilledAgainIsItsBindsOwnCopy) {
+    const auto filled = [](FilledUpdate& into, const std::shared_ptr<const KeptParse>& parse,
+                           std::vector<HoleValue> values) {
+        auto bound = Bind(parse, std::move(values), "unused");
+        ASSERT_TRUE(bound.ok());
+        const UpdateStmt* update = bound.value()->FillUpdate(into);
+        ASSERT_NE(update, nullptr);
+        EXPECT_EQ(update->expr_holes, &bound.value()->values);
+        const Statement own = bound.value()->MaterializeWrite();
+        EXPECT_EQ(Dump(*into.stmt), Dump(own));
+        EXPECT_EQ(update->where[0].val.byte_offset,
+                  std::get<UpdateStmt>(own).where[0].val.byte_offset);
+        EXPECT_NE(update->where[0].val.byte_offset, 0u);
+    };
+    auto kept = KeptParse::Of(
+        "UPDATE t SET a = ?, b = b + ?, c = 3 WHERE id = ? AND n BETWEEN ? AND ? RETURNING a");
+    ASSERT_TRUE(kept.has_value());
+    const auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+    const auto of = [](const char* literal) { return HoleValueOfLiteral(literal).value(); };
+    FilledUpdate into;
+    filled(into, shared, {of("1"), of("2"), of("3"), of("4"), of("5")});
+    filled(into, shared, {of("'text'"), of("1.5"), of("-7"), of("99999999999999999999"), of("0")});
+    filled(into, shared, {of("2.50"), of("'x'"), of("8"), of("''"), of("9")});
+    // Nothing was written through to the parse.
+    EXPECT_EQ(std::get<UpdateStmt>(shared->statement()).where[0].val.type, ValueType::kParam);
+    // What it does not fill in place.
+    for (const char* sql :
+         {"DELETE FROM t WHERE id = ?", "UPDATE t SET a = ? WHERE id = ? % 10",
+          "UPDATE t SET a = 1 WHERE id = ? OR n = ?",
+          "UPDATE t SET a = 1 WHERE id IN (SELECT id FROM u WHERE n = ?)"}) {
+        auto other = KeptParse::Of(sql);
+        ASSERT_TRUE(other.has_value()) << sql;
+        std::vector<HoleValue> values(other->holes(), of("5"));
+        auto bound = Bind(std::make_shared<const KeptParse>(std::move(*other)), std::move(values),
+                          "unused");
+        ASSERT_TRUE(bound.ok()) << sql;
+        FilledUpdate none;
+        EXPECT_EQ(bound.value()->FillUpdate(none), nullptr) << sql;
+    }
+}
+
 TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
     auto kept = KeptParse::Of("SELECT * FROM t WHERE id = ?");
     ASSERT_TRUE(kept.has_value());

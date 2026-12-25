@@ -577,9 +577,13 @@ whether the table holds a template's definition as the instance stands.
   refuses is typed whole, so a refusal, its byte and its order are the
   text's. A statement whose SET or VALUES holds a subquery, or a hole whose
   value is part of a type (`ROUND(x, $p)`, a `CAST` of a bare numeric), is
-  typed at every call. Pinned by
-  `TemplateTest.AWriteTypedOnceAnswersEachCallAsTypedAnew` and
-  `SetExprTypingTest.AReboundTreeIsWhatTypingWithItsValuesGives`.
+  typed at every call. An `UPDATE`'s filled copy of its statement is kept
+  there too, and each call writes its holes' values again, unless its
+  `WHERE` holds arithmetic, a boolean tree (`OR`, `LIKE`, an `IN` list) or a
+  subquery. Pinned by
+  `TemplateTest.AWriteTypedOnceAnswersEachCallAsTypedAnew`,
+  `SetExprTypingTest.AReboundTreeIsWhatTypingWithItsValuesGives` and
+  `KeptParseTest.AnUpdateFilledAgainIsItsBindsOwnCopy`.
 - **A refusal's byte is the stored source's either way** (FQ-R8): a
   statement run from its kept parse names a byte of the text that parse is
   of, and one the query layer answers - which reads the bound text again -

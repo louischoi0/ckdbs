@@ -4837,8 +4837,11 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
   since the dispatch still reads the statement. **Narrowed at `5810b65b2`**:
   an `UPDATE`'s SET expressions and an `INSERT` without `ON CONFLICT DO
-  UPDATE` are read from the kept parse in place; every other form is still
-  copied, and the figures above are from before it. Not cut in EU (EU-Q9 (a)):
+  UPDATE` are read from the kept parse in place, and a template's `UPDATE`
+  fills the copy its core made before (`BoundStatement::FillUpdate`), but
+  for one with arithmetic, a boolean tree or a subquery in its `WHERE`;
+  every other form is still copied, and the figures above are from before
+  both. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 
