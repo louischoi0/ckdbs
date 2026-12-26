@@ -446,8 +446,10 @@ sched::MonoTimeNs KwpSession::Now() const noexcept {
 
 void KwpSession::Send(std::vector<std::byte>& out, ServerFrameType type, std::uint8_t flags,
                       std::span<const std::byte> payload) {
-    const auto frame = wire::EncodeFrame(static_cast<std::uint8_t>(type), flags, payload);
-    out.insert(out.end(), frame.begin(), frame.end());
+    wire::AppendFrame(out, static_cast<std::uint8_t>(type), flags,
+                      [&](std::vector<std::byte>& frame) {
+                          frame.insert(frame.end(), payload.begin(), payload.end());
+                      });
 }
 
 void KwpSession::SendError(std::vector<std::byte>& out, const wire::WireError& error) {
@@ -968,9 +970,10 @@ void KwpSession::ArmStream(WireResultSink::Stream* stream) {
 
 void KwpSession::SendRowDescOnce(Portal& portal, std::vector<std::byte>& out) {
     if (portal.desc_sent) return;
-    std::vector<std::byte> desc;
-    wire::EncodeRowDescription(portal.sink.fields(), desc);
-    Send(out, ServerFrameType::kRowDesc, 0, desc);
+    wire::AppendFrame(out, static_cast<std::uint8_t>(ServerFrameType::kRowDesc), 0,
+                      [&](std::vector<std::byte>& frame) {
+                          wire::EncodeRowDescription(portal.sink.fields(), frame);
+                      });
     portal.desc_sent = true;
 }
 
