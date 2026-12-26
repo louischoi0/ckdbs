@@ -4765,7 +4765,11 @@ public:
     explicit CarrySink(bool summing = false) noexcept : summing_(summing) {}
 
     Status Describe(std::vector<wire::FieldDescription> fields) override {
-        fields_ = std::move(fields);
+        fields_ = std::make_shared<const std::vector<wire::FieldDescription>>(std::move(fields));
+        return Status::OK();
+    }
+    Status DescribeKept(const KeptFields& fields) override {
+        fields_ = fields;
         return Status::OK();
     }
     Status EncodeProjectedRow(std::span<const exec::ColumnRef> projection,
@@ -4798,11 +4802,12 @@ public:
     std::int64_t sum() const noexcept { return sum_; }
 
     std::uint64_t rows() const noexcept { return rows_; }
-    const std::vector<wire::FieldDescription>& fields() const noexcept { return fields_; }
+    // The description, once a row was emitted under it.
+    const std::vector<wire::FieldDescription>& fields() const noexcept { return *fields_; }
     std::vector<parser::AstValue>& row() noexcept { return row_; }
 
 private:
-    std::vector<wire::FieldDescription> fields_;
+    KeptFields fields_;
     std::vector<parser::AstValue> pending_;
     std::vector<parser::AstValue> row_;
     std::uint64_t rows_ = 0;
@@ -12688,7 +12693,17 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     out.id = row_id;
     out.page_id = placed.value().page_id;
     out.slot = placed.value().slot;
+    NoteWrittenRow(scope, oid, row_id, encoded);
     return std::nullopt;
+}
+
+void CommandDispatcher::NoteWrittenRow(const WriteScope& scope, catalog::Oid oid,
+                                       std::uint64_t key,
+                                       std::vector<std::byte>& bytes) noexcept {
+    written_row_.txn_id = scope.txn != nullptr ? scope.txn->id() : 0;
+    written_row_.oid = oid;
+    written_row_.key = key;
+    written_row_.bytes.swap(bytes);
 }
 
 namespace {
@@ -15730,6 +15745,7 @@ DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& 
     if (session.parked_write().has_value() && session.parked_write()->is_delete == is_delete) {
         const Session::ParkedWrite& parked = *session.parked_write();
         scope = WriteScope{parked.txn, parked.owned, &session};
+        written_row_.txn_id = 0;
         snap = parked.snapshot;
         resume_from = parked.cursor;
         // R6-5's mark belongs to the *statement*, and the resume is the
@@ -16157,6 +16173,102 @@ StatusOr<std::vector<std::vector<parser::AstValue>>> CommandDispatcher::WalkForL
     return sink.TakeRows();
 }
 
+namespace {
+
+// A write's `RETURNING` list typed over its relation's live columns: a
+// function of the clause and of the schema it was typed against.
+struct ReturningList final : parser::KeptExtension {
+    std::vector<std::unique_ptr<exec::TypedSetExpr>> items;
+    ResultSink::KeptFields fields;
+    std::vector<std::uint32_t> wire_types;
+    // The columns the items read; past column 63 it names every column.
+    std::uint64_t read_mask = 0;
+    // The row they are read from: what `read_mask` names decoded per row, any
+    // other slot `kUndecoded`, which the evaluator refuses `Corruption`
+    // rather than read as a value.
+    std::vector<parser::AstValue> image;
+};
+
+StatusOr<std::unique_ptr<ReturningList>> TypeReturning(const parser::Returning& returning,
+                                                       const catalog::TableAccess& ta,
+                                                       std::string_view table) {
+    auto list = std::make_unique<ReturningList>();
+    std::vector<std::unique_ptr<exec::TypedSetExpr>>& items = list->items;
+    std::vector<wire::FieldDescription> fields;
+    std::vector<std::uint32_t>& wire_types = list->wire_types;
+    const auto add_field = [&](std::string name, const exec::SetType& type, bool key) {
+        wire::FieldDescription f;
+        f.name = std::move(name);
+        f.type_oid = type.type_val;
+        const std::uint32_t wire_type = key ? wire::WireValueType(type.type_val, 0) : type.type_val;
+        f.type_len = wire::WireTypeLen(wire_type);
+        f.type_mod = catalog::TypeModOf(type.type_val, type.len);
+        if (key) f.flags |= wire::kFieldFlagKeystone;
+        fields.push_back(std::move(f));
+        wire_types.push_back(wire_type);
+    };
+    const auto column_node = [&](std::size_t i) {
+        auto n = std::make_unique<exec::TypedSetExpr>();
+        n->kind = parser::Expr::Kind::kColumn;
+        n->column_no = i;
+        n->type = exec::SetType{exec::SetType::Kind::kConcrete, ta.schema.columns[i].type_val,
+                                ta.schema.columns[i].len};
+        return n;
+    };
+    exec::ExprScope scope_of;
+    scope_of.clause = "in RETURNING";
+    scope_of.resolve = [&](const parser::Expr& e) -> StatusOr<std::optional<exec::ResolvedColumn>> {
+        if (!e.qualifier.empty() && !IEquals(e.qualifier, table)) {
+            return Status::NotImplemented(
+                "RETURNING reads the written relation's columns only; '" + e.qualifier +
+                "' is not it (byte " + std::to_string(e.byte_offset) + ")");
+        }
+        auto col = ta.schema.FindColumn(e.column, e.byte_offset);
+        if (!col.ok()) return col.status();
+        if (col.value() == nullptr) return std::optional<exec::ResolvedColumn>();
+        const auto i = static_cast<std::size_t>(col.value() - ta.schema.columns.data());
+        return std::optional<exec::ResolvedColumn>(
+            exec::ResolvedColumn{i, column_node(i)->type});
+    };
+    for (const parser::OutputItem& item : returning.items) {
+        if (item.star) {
+            if (!item.star_qualifier.empty() && !IEquals(item.star_qualifier, table)) {
+                return Status::InvalidArgument(
+                    "'" + item.star_qualifier + "' names no relation of this statement (byte " +
+                    std::to_string(item.byte_offset) + ")");
+            }
+            for (std::size_t i = 0; i < ta.schema.columns.size(); ++i) {
+                if (!ta.schema.columns[i].visible()) continue;  // BW-R6, BZ-R3
+                auto n = column_node(i);
+                add_field(std::string(catalog::NameView(ta.schema.columns[i].name)), n->type, i == 0);
+                items.push_back(std::move(n));
+            }
+            continue;
+        }
+        auto typed = exec::TypeQueryExpression(*item.expr, scope_of);
+        if (!typed.ok()) return typed.status();
+        const bool key = item.expr->kind == parser::Expr::Kind::kColumn &&
+                         typed.value()->column_no == 0;
+        // Headed as the query layer heads an item (parser-v2.md I19): the
+        // alias, else the item as written.
+        add_field(item.alias.empty() ? item.text : item.alias, typed.value()->type, key);
+        items.push_back(std::move(typed.value()));
+    }
+    list->fields = std::make_shared<const std::vector<wire::FieldDescription>>(std::move(fields));
+    for (const auto& item : items) list->read_mask |= exec::SetExpressionColumns(*item);
+    list->image.resize(ta.schema.columns.size());
+    if (list->read_mask != exec::kAllColumnsMask) {
+        for (std::size_t c = 0; c < list->image.size(); ++c) {
+            if (c >= 64 || (list->read_mask & (std::uint64_t{1} << c)) == 0) {
+                list->image[c] = exec::kUndecoded;
+            }
+        }
+    }
+    return list;
+}
+
+}  // namespace
+
 DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session& session,
                                                  WriteScope& scope, DispatchOutcome out,
                                                  const exec::StatementContext& context) {
@@ -16209,68 +16321,19 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
     const catalog::TableAccess& ta = *access.value();
 
     // ---- The items, typed over the relation's live columns ---------------
-    // Under the statement's own context: `RETURNING ts, NOW()` after
-    // `SET ts = NOW()` answers one instant.
-    std::vector<std::unique_ptr<exec::TypedSetExpr>> items;
-    std::vector<wire::FieldDescription> fields;
-    std::vector<std::uint32_t> wire_types;
-    const auto add_field = [&](std::string name, const exec::SetType& type, bool key) {
-        wire::FieldDescription f;
-        f.name = std::move(name);
-        f.type_oid = type.type_val;
-        const std::uint32_t wire_type = key ? wire::WireValueType(type.type_val, 0) : type.type_val;
-        f.type_len = wire::WireTypeLen(wire_type);
-        f.type_mod = catalog::TypeModOf(type.type_val, type.len);
-        if (key) f.flags |= wire::kFieldFlagKeystone;
-        fields.push_back(std::move(f));
-        wire_types.push_back(wire_type);
-    };
-    const auto column_node = [&](std::size_t i) {
-        auto n = std::make_unique<exec::TypedSetExpr>();
-        n->kind = parser::Expr::Kind::kColumn;
-        n->column_no = i;
-        n->type = exec::SetType{exec::SetType::Kind::kConcrete, ta.schema.columns[i].type_val,
-                                ta.schema.columns[i].len};
-        return n;
-    };
-    exec::ExprScope scope_of;
-    scope_of.clause = "in RETURNING";
-    scope_of.resolve = [&](const parser::Expr& e) -> StatusOr<std::optional<exec::ResolvedColumn>> {
-        if (!e.qualifier.empty() && !IEquals(e.qualifier, table)) {
-            return Status::NotImplemented(
-                "RETURNING reads the written relation's columns only; '" + e.qualifier +
-                "' is not it (byte " + std::to_string(e.byte_offset) + ")");
-        }
-        auto col = ta.schema.FindColumn(e.column, e.byte_offset);
-        if (!col.ok()) return col.status();
-        if (col.value() == nullptr) return std::optional<exec::ResolvedColumn>();
-        const auto i = static_cast<std::size_t>(col.value() - ta.schema.columns.data());
-        return std::optional<exec::ResolvedColumn>(
-            exec::ResolvedColumn{i, column_node(i)->type});
-    };
-    for (const parser::OutputItem& item : returning->items) {
-        if (item.star) {
-            if (!item.star_qualifier.empty() && !IEquals(item.star_qualifier, table)) {
-                return Refused(Status::InvalidArgument(
-                    "'" + item.star_qualifier + "' names no relation of this statement (byte " +
-                    std::to_string(item.byte_offset) + ")"));
-            }
-            for (std::size_t i = 0; i < ta.schema.columns.size(); ++i) {
-                if (!ta.schema.columns[i].visible()) continue;  // BW-R6, BZ-R3
-                auto n = column_node(i);
-                add_field(std::string(catalog::NameView(ta.schema.columns[i].name)), n->type, i == 0);
-                items.push_back(std::move(n));
-            }
-            continue;
-        }
-        auto typed = exec::TypeQueryExpression(*item.expr, scope_of);
+    //
+    // A template's statement types them once a core and schema fill
+    // (`exec::KeptWrite::Returning`): nothing a call gives is in them.
+    std::optional<exec::KeptWrite> slot;
+    if (kept != nullptr) slot.emplace(*kept, core_id_);
+    auto* list = slot.has_value() ? static_cast<ReturningList*>(slot->Returning(ta)) : nullptr;
+    std::unique_ptr<parser::KeptExtension> typed_here;
+    if (list == nullptr) {
+        auto typed = TypeReturning(*returning, ta, table);
         if (!typed.ok()) return Refused(typed.status());
-        const bool key = item.expr->kind == parser::Expr::Kind::kColumn &&
-                         typed.value()->column_no == 0;
-        // Headed as the query layer heads an item (parser-v2.md I19): the
-        // alias, else the item as written.
-        add_field(item.alias.empty() ? item.text : item.alias, typed.value()->type, key);
-        items.push_back(std::move(typed.value()));
+        typed_here = std::move(typed.value());
+        list = static_cast<ReturningList*>(
+            slot.has_value() ? slot->KeepReturning(ta, typed_here) : typed_here.get());
     }
 
     // ---- The rows this statement wrote, in the order it wrote them -------
@@ -16300,42 +16363,44 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
 
     TextResultSink text_sink;
     ResultSink& sink = SinkFor(session, text_sink);
-    if (Status s = sink.Describe(std::move(fields)); !s.ok()) return Refused(s);
+    if (Status s = sink.DescribeKept(list->fields); !s.ok()) return Refused(s);
     // Only what the items read is decoded, and only its spilled values
-    // fetched, as an UPDATE's SET list has it: every other slot holds
-    // `kUndecoded`, which the evaluator refuses `Corruption` rather than
-    // read as a value. Past column 63 the mask names every column.
-    std::uint64_t read_mask = 0;
-    for (const auto& item : items) read_mask |= exec::SetExpressionColumns(*item);
-    std::vector<parser::AstValue> image(ta.schema.columns.size());
-    if (read_mask != exec::kAllColumnsMask) {
-        for (std::size_t c = 0; c < image.size(); ++c) {
-            if (c >= 64 || (read_mask & (std::uint64_t{1} << c)) == 0) image[c] = exec::kUndecoded;
-        }
-    }
+    // fetched, as an UPDATE's SET list has it (`ReturningList::image`).
+    std::vector<parser::AstValue>& image = list->image;
     std::vector<exec::PendingSpill> spills;
     std::vector<std::byte> payload;
     std::string row_scratch;
     for (std::uint64_t key : keys) {
         // The slot holds this statement's version: an INSERT's and an
         // UPDATE's after-image, and a DELETE's before-image under its mark.
-        if (auto read = ReadRowByKey(page_store_, ta, key, payload); !read.ok()) {
-            return Refused(read.status());
+        // The one row an INSERT or an UPDATE just wrote is in hand.
+        const bool in_hand = keys.size() == 1 && wrote != txn::TrailAction::kDeleteMark &&
+                             written_row_.txn_id == scope.txn->id() &&
+                             written_row_.oid == ta.oid && written_row_.key == key;
+        if (!in_hand) {
+            if (auto read = ReadRowByKey(page_store_, ta, key, payload); !read.ok()) {
+                return Refused(read.status());
+            }
         }
         spills.clear();
-        if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload, image,
-                                              read_mask, spills);
+        if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout,
+                                              in_hand ? written_row_.bytes : payload, image,
+                                              list->read_mask, spills);
             !s.ok()) {
             return Refused(s);
         }
         std::vector<parser::AstValue> row;
-        row.reserve(items.size());
-        for (const auto& item : items) {
+        row.reserve(list->items.size());
+        // Under the statement's own context: `RETURNING ts, NOW()` after
+        // `SET ts = NOW()` answers one instant.
+        for (const auto& item : list->items) {
             auto v = exec::EvaluateQueryExpression(*item, image, context, nullptr);
             if (!v.ok()) return Refused(v.status());
             row.push_back(std::move(v.value()));
         }
-        if (Status s = sink.EncodeValueRow(wire_types, row, row_scratch); !s.ok()) return Refused(s);
+        if (Status s = sink.EncodeValueRow(list->wire_types, row, row_scratch); !s.ok()) {
+            return Refused(s);
+        }
         if (Status s = sink.Emit(row_scratch); !s.ok()) return Refused(s);
     }
     out.returning = true;
@@ -18751,6 +18816,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             NoteCabinWrite(ta, row, /*first_col_pos=*/0, id, page_id, slot, previous);
         }
 
+        NoteWrittenRow(scope, ta.oid, id, encoded.value());
         ++updated;
         if (after_update_row_applied_for_test_) after_update_row_applied_for_test_(id);
         if (page_id != last_page) {
@@ -19778,6 +19844,7 @@ StatusOr<CommandDispatcher::WriteScope> CommandDispatcher::BeginWrite(
     Session& session, std::optional<txn::IsolationLevel> isolation) {
     WriteScope scope;
     scope.session = &session;
+    written_row_.txn_id = 0;
     if (txn_ == nullptr) return scope;  // no manager: kBootstrapXid, as before
 
     if (session.in_explicit_txn()) {

@@ -4134,6 +4134,22 @@ private:
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
     std::uint64_t kept_writes_served_ = 0;  // see `kept_writes_served`
+
+    // **The last row this core's write placed or overwrote, as it stands on
+    // its page**: what `RETURNING` reads of a statement that wrote one row, in
+    // place of a descent to it. It answers for that key of that transaction
+    // only, and only until the next write begins (`BeginWrite`, a resumed
+    // walk): in between the row is under the transaction's claim, so no
+    // other writer changes it. A `DELETE` writes no row and leaves none.
+    struct WrittenRow {
+        std::uint64_t txn_id = 0;  // 0: none
+        catalog::Oid oid = 0;
+        std::uint64_t key = 0;
+        std::vector<std::byte> bytes;
+    };
+    WrittenRow written_row_;
+    void NoteWrittenRow(const WriteScope& scope, catalog::Oid oid, std::uint64_t key,
+                        std::vector<std::byte>& bytes) noexcept;
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 

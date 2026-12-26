@@ -1457,6 +1457,36 @@ TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
     EXPECT_LT(refused, anew_replies.size() / 2);
 }
 
+// `RETURNING` answers the row the statement wrote, by each way a row is
+// written: what a read of it in the same transaction answers.
+TEST_F(TemplateTest, AWritesReturningIsTheRowAReadFinds) {
+    Ok("CREATE TABLE wrote (id int64 PRIMARY KEY, n int64, s varchar(16), t varchar(16) NULL) "
+       "BTREE");
+    const std::string wide = "a text wider than its sixteen bytes";
+    const auto same = [&](const std::string& write, const std::string& where) {
+        Session s;
+        Ok("BEGIN", &s);
+        const std::string wrote = Do(write + " RETURNING *", &s).response;
+        const std::string read =
+            Do("SELECT * FROM wrote WHERE " + where + " ORDER BY id", &s).response;
+        EXPECT_EQ(wrote.substr(0, read.size() + 2), read + "\\n") << write;
+        Ok("COMMIT", &s);
+    };
+    same("INSERT INTO wrote VALUES (1, 5, '" + wide + "', NULL)", "id = 1");
+    same("INSERT INTO wrote VALUES (2, 6, 'b', 'x'), (3, 7, 'c', '" + wide + "')",
+         "id IN (2, 3)");
+    same("UPDATE wrote SET s = '" + wide + "!', n = n + 1 WHERE id = 2", "id = 2");
+    same("UPDATE wrote SET t = NULL WHERE id = 3", "id = 3");
+    same("UPDATE wrote SET n = n * 2 WHERE n > 0", "id > 0");
+    same("UPDATE wrote SET id = 9, n = 1 WHERE id = 1", "id = 9");
+    same("INSERT INTO wrote VALUES (9, 0, 'z', 'y') "
+         "ON CONFLICT (id) DO UPDATE SET s = EXCLUDED.s, n = wrote.n + 40",
+         "id = 9");
+    same("INSERT INTO wrote VALUES (10, 0, 'z', 'y') "
+         "ON CONFLICT (id) DO UPDATE SET s = 'never'",
+         "id = 10");
+}
+
 // One constant written in several of a statement's expressions is worked out
 // once a run (`exec::ShareConstantNodes`): each call's own, an untaken CASE
 // arm's never, and a refusal at the byte of the expression that met it.

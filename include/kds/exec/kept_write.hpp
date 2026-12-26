@@ -15,7 +15,7 @@
 // **A template's write, its expressions typed once and rebound** (the write's
 // counterpart of `kept_chain.hpp`).
 //
-// A body's `UPDATE` keeps its compiled SET list and an `INSERT` its value
+// A body's write keeps its typed `RETURNING` list. A body's `UPDATE` keeps its compiled SET list and an `INSERT` its value
 // expressions' typed trees. A later call gives the literals its values and
 // runs the typer's coercion of each again, instead of typing every node. An
 // `UPDATE` keeps its filled copy of the statement too, and fills it again,
@@ -108,6 +108,15 @@ public:
     const Trees* Values(const catalog::TableAccess& access);
     void Keep(const catalog::TableAccess& access,
               const std::vector<parser::InsertStmt::ValueExpr>& exprs, Trees trees);
+
+    // What the dispatcher keeps to answer the statement's `RETURNING` over
+    // `access`, which it alone reads, or null. A `RETURNING` holds no hole
+    // (`parser/kept_parse.hpp`), so what is kept is of the schema alone.
+    parser::KeptExtension* Returning(const catalog::TableAccess& access) const;
+    // Keeps it, where there is a slot to keep it in; `kept` is left as it is
+    // otherwise.
+    parser::KeptExtension* KeepReturning(const catalog::TableAccess& access,
+                                         std::unique_ptr<parser::KeptExtension>& kept);
 
     // Whether this run's trees were the slot's.
     bool served() const noexcept { return served_; }
