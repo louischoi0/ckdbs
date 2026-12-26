@@ -1,5 +1,7 @@
 #include "kds/exec/kept_write.hpp"
 
+#include <deque>
+#include <span>
 #include <utility>
 
 // The header argues every rule.
@@ -11,6 +13,8 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     // The `TableAccess::fill` the trees below were typed against; 0 for none.
     std::uint64_t fill = 0;
     std::vector<HoleLeaf> leaves;
+    // What the trees' equal constants share, computed anew by each run.
+    std::deque<SharedConstant> shared;
     // An `UPDATE`'s.
     parser::FilledUpdate update;
     std::vector<CompiledAssignment> assignments;
@@ -18,6 +22,11 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     std::shared_ptr<const AdminPlan> plan;  // resolved over `fill`; null for none
     // An `INSERT`'s.
     Trees values;
+
+    void Share(std::span<TypedSetExpr* const> trees) {
+        shared.clear();
+        ShareConstantNodes(trees, &shared);
+    }
 };
 
 KeptWrite::KeptWrite(const parser::BoundStatement& bound, std::uint32_t core) : bound_(bound) {
@@ -41,6 +50,9 @@ const parser::UpdateStmt* KeptWrite::Update() {
 bool KeptWrite::Rebound(const catalog::TableAccess& access) {
     served_ = slot_ != nullptr && slot_->fill != 0 && slot_->fill == access.fill &&
               RebindHoleLeaves(slot_->leaves, bound_.values);
+    if (served_) {
+        for (SharedConstant& constant : slot_->shared) constant.computed = false;
+    }
     return served_;
 }
 
@@ -62,14 +74,17 @@ const std::vector<CompiledAssignment>* KeptWrite::Keep(
     slot_->fill = 0;
     slot_->plan.reset();
     slot_->leaves.clear();
+    std::vector<TypedSetExpr*> trees;
     for (std::size_t i = 0; i < assignments.size(); ++i) {
         if (assignments[i].expr != nullptr &&
             !CollectHoleLeaves(*assignments[i].expr, *compiled[i].expr, bound_.values,
                                &slot_->leaves)) {
             return &compiled;
         }
+        if (compiled[i].expr != nullptr) trees.push_back(compiled[i].expr.get());
     }
     slot_->assignments = std::move(compiled);
+    slot_->Share(trees);
     slot_->key_at = key_at;
     slot_->fill = access.fill;
     return &slot_->assignments;
@@ -98,6 +113,9 @@ void KeptWrite::Keep(const catalog::TableAccess& access,
         if (!CollectHoleLeaves(*exprs[i].expr, *trees[i], bound_.values, &slot_->leaves)) return;
     }
     slot_->values = std::move(trees);
+    std::vector<TypedSetExpr*> nodes;
+    for (const auto& tree : slot_->values) nodes.push_back(tree.get());
+    slot_->Share(nodes);
     slot_->fill = access.fill;
 }
 
