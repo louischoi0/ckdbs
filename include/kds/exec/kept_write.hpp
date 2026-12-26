@@ -48,6 +48,8 @@
 // - The plan is the clause's, whose items hold no value, resolved against the
 //   same fill: what it names - an index, a column - is that fill's. A clause
 //   that is refused keeps nothing, so the refusal is met again.
+// - A `RETURNING` list holds no hole, so what is kept of it is the schema's
+//   alone, under the fill it was typed against. A refused one keeps nothing.
 // - A foreign key's constant is folded from the rebound tree at every run,
 //   and `NOW()` is the evaluation's, from its statement's context.
 //
