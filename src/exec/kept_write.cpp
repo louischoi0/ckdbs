@@ -15,6 +15,9 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     std::vector<HoleLeaf> leaves;
     // What the trees' equal constants share, computed anew by each run.
     std::deque<SharedConstant> shared;
+    // The `RETURNING` list, and the fill it was typed against.
+    std::uint64_t returning_fill = 0;
+    std::unique_ptr<parser::KeptExtension> returning;
     // An `UPDATE`'s.
     parser::FilledUpdate update;
     std::vector<CompiledAssignment> assignments;
@@ -91,6 +94,19 @@ const std::vector<CompiledAssignment>* KeptWrite::Keep(
     slot_->key_at = key_at;
     slot_->fill = access.fill;
     return &slot_->assignments;
+}
+
+parser::KeptExtension* KeptWrite::Returning(const catalog::TableAccess& access) const {
+    return slot_ != nullptr && slot_->returning_fill == access.fill ? slot_->returning.get()
+                                                                    : nullptr;
+}
+
+parser::KeptExtension* KeptWrite::KeepReturning(const catalog::TableAccess& access,
+                                                std::unique_ptr<parser::KeptExtension>& kept) {
+    if (slot_ == nullptr) return kept.get();
+    slot_->returning = std::move(kept);
+    slot_->returning_fill = access.fill;
+    return slot_->returning.get();
 }
 
 std::shared_ptr<const AdminPlan> KeptWrite::Plan() const {
