@@ -1487,6 +1487,83 @@ TEST_F(TemplateTest, AWritesReturningIsTheRowAReadFinds) {
          "id = 10");
 }
 
+// **A body's `WHERE` and its point read compiled once answer every later call
+// as their text does** (`exec/kept_write.hpp`, `exec/kept_chain.hpp`): each
+// call beside its statements' own text over a twin relation, both altered
+// between two calls, their columns renamed under a template registered again
+// and a view created: a stale compiled form reads or writes
+// another column's rows here.
+TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
+    const auto registered = [&](const char* clause) {
+        Ok(std::string("CREATE TEMPLATE look (k int64, v int64) AS "
+                       "SELECT * FROM called WHERE id = $k AND a = $v") + clause + "; END");
+        Ok("CREATE TEMPLATE bump (k int64, v int64) AS "
+           "UPDATE called SET b = b + 100 WHERE id = $k AND a = $v; "
+           "UPDATE called SET c = c + 1 WHERE c = $v AND id >= $k; END");
+    };
+    const auto both = [&](const std::string& head, const std::string& tail) {
+        for (const char* t : {"called", "texts"}) Ok(head + t + tail);
+    };
+    both("CREATE TABLE ", " (id int64 PRIMARY KEY, a int64, b int64, c int32) BTREE SPARE 4");
+    both("INSERT INTO ", " VALUES (1, 1, 2, 1), (2, 2, 1, 2), (3, 1, 1, 3)");
+    const auto compared = [&](const std::string& after) {
+        for (const std::int64_t k : {std::int64_t{1}, std::int64_t{2}, std::int64_t{3},
+                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 48}) {
+            for (const std::int64_t v : {1, 2, 101}) {
+                const std::string at = std::to_string(k);
+                const std::string is = std::to_string(v);
+                const std::string args = "(" + at + ", " + is + ")";
+                const std::string read =
+                    Local("SELECT * FROM texts WHERE id = " + at + " AND a = " + is);
+                EXPECT_EQ(Do("CALL look" + args).response.substr(0, read.size() + 8),
+                          read + "\\nCALLED") << args << " after " << after;
+                Ok("CALL bump" + args);
+                Ok("UPDATE texts SET b = b + 100 WHERE id = " + at + " AND a = " + is);
+                Ok("UPDATE texts SET c = c + 1 WHERE c = " + is + " AND id >= " + at);
+                EXPECT_EQ(Local("SELECT * FROM called ORDER BY id"),
+                          Local("SELECT * FROM texts ORDER BY id")) << args << " after " << after;
+            }
+        }
+    };
+    registered("");
+    const std::uint64_t chains = dispatcher_->kept_chains_served();
+    compared("nothing");
+    EXPECT_GT(dispatcher_->kept_chains_served(), chains + 5);
+    both("ALTER TABLE ", " ADD COLUMN z int64 NULL");
+    compared("ADD COLUMN");
+    Ok("CREATE INDEX called_a ON called (a)");
+    compared("CREATE INDEX");
+    Ok("DROP TEMPLATE look");
+    Ok("DROP TEMPLATE bump");
+    both("ALTER TABLE ", " DROP COLUMN z");
+    both("ALTER TABLE ", " RENAME COLUMN a TO tmp");
+    both("ALTER TABLE ", " RENAME COLUMN b TO a");
+    both("ALTER TABLE ", " RENAME COLUMN tmp TO b");
+    registered(" PLAN (ACCESS called TUPLE_KEY)");
+    compared("RENAME COLUMN");
+    Ok("CREATE VIEW seen AS SELECT id FROM texts");
+    compared("CREATE VIEW");
+    // Another session's `SET JOIN_ORDER` is in the key: compiled, then kept.
+    Ok("SET JOIN_ORDER planned");
+    compared("SET JOIN_ORDER");
+}
+
+// A declined `PLAN` clause is asked again at every call: a value the clause's
+// predicate Cabin holds is read through it whatever the call before gave.
+TEST_F(TemplateTest, ADeclinedClauseIsNotKeptForTheValueThatMeetsIt) {
+    Ok("CREATE TABLE part (id int64 PRIMARY KEY, a int64) BTREE");
+    Ok("INSERT INTO part VALUES (1, 5), (2, 6)");
+    Ok("CREATE CABIN ON part (a = 5)");
+    Ok("CREATE TEMPLATE pick (k int64, v int64) AS "
+       "SELECT id FROM part WHERE id = $k AND a = $v PLAN (ACCESS part CABIN (a)); END");
+    const std::uint64_t chains = dispatcher_->kept_chains_served();
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_EQ(Do("CALL pick(2, 6)").response, "id\\n2\\nCALLED pick statements=1 rows=1");
+        EXPECT_EQ(Do("CALL pick(1, 5)").response, "id\\n1\\nCALLED pick statements=1 rows=1");
+    }
+    EXPECT_EQ(dispatcher_->kept_chains_served(), chains);
+}
+
 // One constant written in several of a statement's expressions is worked out
 // once a run (`exec::ShareConstantNodes`): each call's own, an untaken CASE
 // arm's never, and a refusal at the byte of the expression that met it.

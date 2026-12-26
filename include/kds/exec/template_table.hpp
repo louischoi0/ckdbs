@@ -63,10 +63,9 @@ struct KeptTemplate {
     // word guards the text it is a parse of.
     //
     // Shared by every core, so immutable but for `core_slots`, whose slots
-    // are one core's each (`exec/kept_write.hpp`): **the parse's `kept_chain`
-    // slot is never touched for a template's statement** - it is one
-    // session's by its contract (`exec/kept_chain.hpp`) and the dispatcher
-    // keeps no chain while a call runs (`HandleSelect`'s `keepable`).
+    // are one core's each (`exec/kept_write.hpp`, `exec/kept_chain.hpp`):
+    // **the parse's `kept_chain` slot is never touched for a template's
+    // statement**, being one session's.
     struct Statement {
         std::string hole_text;  // what `parse` is a parse of; outlives it
         std::shared_ptr<const parser::KeptParse> parse;
@@ -106,8 +105,8 @@ inline std::optional<parser::KeptParse> KeptParseOf(const TemplateStatement& sta
     return parse;
 }
 
-// Fills `kept->statements` from `kept->def`, an `INSERT`'s and
-// an `UPDATE`'s parse with a slot for each of `cores` cores
+// Fills `kept->statements` from `kept->def`, an `INSERT`'s, an `UPDATE`'s
+// and a `SELECT`'s parse with a slot for each of `cores` cores
 // (`KeptParse::core_slots`).
 inline void KeepStatementParses(KeptTemplate* kept, std::size_t cores) {
     const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.names());
@@ -123,7 +122,8 @@ inline void KeepStatementParses(KeptTemplate* kept, std::size_t cores) {
         auto parse = KeptParseOf(statement, out.hole_text);
         if (!parse.has_value()) continue;
         if (statement.kind == TemplateStatementKind::kInsert ||
-            statement.kind == TemplateStatementKind::kUpdate) {
+            statement.kind == TemplateStatementKind::kUpdate ||
+            statement.kind == TemplateStatementKind::kSelect) {
             parse->core_slots.resize(cores);
         }
         out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
