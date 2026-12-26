@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -222,6 +223,122 @@ TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
     ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
     ASSERT_LE(anchor.anchor().redo_start_lsn, begin);
     EXPECT_EQ(target.written(), (std::vector<PageId>{200, 201}));
+}
+
+// An anchor that states the cores' bound of a one-core instance, as
+// `SuperBlockCheckpointAnchor::CoresBound` does there once the warm-up has
+// passed: no other core, so no term, and the bound lowers nothing. (Before
+// its first publish the server's anchor answers `kNoLsn` and the run keeps
+// the fold.)
+class OneCoreAnchor final : public CheckpointAnchor {
+public:
+    Status Publish(const CheckpointAnchorRecord& anchor) override {
+        if (on_publish) on_publish();
+        anchor_ = anchor;
+        ++publishes_;
+        return Status::OK();
+    }
+    std::function<void()> on_publish;
+    Lsn CoresBound(std::uint32_t /*publishing_core*/) const override {
+        return std::numeric_limits<Lsn>::max();
+    }
+    const CheckpointAnchorRecord& anchor() const noexcept { return anchor_; }
+    std::uint64_t publishes() const noexcept { return publishes_; }
+
+private:
+    CheckpointAnchorRecord anchor_{};
+    std::uint64_t publishes_ = 0;
+};
+
+// No assertion declared: the run takes the cores' bound (census A1 (b)).
+class NoAssertionDeclared final : public AssertionSnapshotSource {
+public:
+    Status VisitSnapshots(std::size_t, const SnapshotVisitor&) override { return Status::OK(); }
+    bool AnyDeclared() const override { return false; }
+};
+
+// WAL-AI-001 `[quiet-wrong]`: a bounded landing starts redo at the run's
+// begin record, not at the oldest recLSN of its snapshot, because every page
+// logged below that record was written before the anchor: the snapshot's by
+// the steps, and one still below it at the publish by the publish. At one
+// core the begin record is the landing's only term; the cores' bound alone
+// would put the redo start at the largest LSN, past every record.
+TEST_F(CheckpointTaskTest, ABoundedLandingStartsAtTheBeginRecordBehindItsPublish) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn oldest = wal_->appended_lsn();  // a dirty page's recLSN, below the begin record
+    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
+    const Lsn begin = wal_->appended_lsn();
+    ASSERT_LT(oldest, begin);
+    PublishTarget target;
+    target.SetDirty({{100, oldest}});
+    target.at_publish = [oldest, begin] {
+        return std::vector<CheckpointDirtyPage>{{200, oldest}, {201, begin}};
+    };
+    OneCoreAnchor anchor;
+    std::vector<PageId> written_at_landing;
+    anchor.on_publish = [&] { written_at_landing = target.written(); };
+    NoAssertionDeclared none_declared;
+    auto c = std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
+                                            CheckpointerConfig{.pages_per_step = 2});
+    c->SetAssertionPresence(&none_declared);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_TRUE(anchor.anchor().cores_bounded) << "the run did not take the bounded landing";
+    ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin) << "the cell's reading of the begin record";
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, begin);
+    EXPECT_EQ(anchor.anchor().segment_no, begin / kSegmentSize);
+    EXPECT_EQ(c->redo_start_lsn(), begin);
+    EXPECT_EQ(written_at_landing, (std::vector<PageId>{100, 200}))
+        << "the anchor landed ahead of a page logged below it";
+}
+
+// The landings that are not bounded keep the snapshot's oldest recLSN: a run
+// whose anchor states no cores' bound (the warm-up), and a synchronous run,
+// which does not pass through the task's publish.
+TEST_F(CheckpointTaskTest, AnUnboundedLandingKeepsTheSnapshotsOldestRecLsn) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn oldest = wal_->appended_lsn();
+    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
+    NoAssertionDeclared none_declared;
+    ScriptedTarget target;
+    target.SetDirty({{100, oldest}});
+
+    InMemoryCheckpointAnchor warming;
+    auto task = Make(target, warming);
+    task->SetAssertionPresence(&none_declared);
+    task->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*task);
+    ASSERT_EQ(warming.publishes(), 1u);
+    EXPECT_EQ(warming.anchor().redo_start_lsn, oldest);
+
+    target.SetDirty({{100, oldest}});
+    OneCoreAnchor anchor;
+    Checkpointer synchronous(*wal_, target, txns_, anchor, CheckpointerConfig{.pages_per_step = 2});
+    synchronous.SetAssertionPresence(&none_declared);
+    ASSERT_TRUE(synchronous.RunToCompletion().ok());
+    ASSERT_FALSE(anchor.anchor().cores_bounded);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, oldest);
+}
+
+// The same with nothing dirty: the landing is the run's begin record.
+TEST_F(CheckpointTaskTest, AtOneCoreABoundedLandingOfACleanPoolIsTheBeginRecord) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn begin = wal_->appended_lsn();
+    ScriptedTarget target;
+    OneCoreAnchor anchor;
+    NoAssertionDeclared none_declared;
+    auto c = std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
+                                            CheckpointerConfig{.pages_per_step = 2});
+    c->SetAssertionPresence(&none_declared);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_TRUE(anchor.anchor().cores_bounded);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, begin);
+    EXPECT_EQ(anchor.anchor().segment_no, begin / kSegmentSize);
 }
 
 // `publish_all`: every dirty page, as before S4.

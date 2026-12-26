@@ -19,8 +19,8 @@
 // suspension between the two is recorded as the audit's other findings are:
 // in debug builds, read by a test, never fatal (`sched/coro.cpp`'s rule).
 //
-// Every record kind that names a page is noted, `PAGE_INIT` included since
-// WAL-AF-002-S2. Release builds note nothing and answer false.
+// Every record kind that changes the page it names is noted, `PAGE_INIT`
+// included since WAL-AF-002-S2. Release builds note nothing and answer false.
 //
 // **The appender's thread, checked** (`known-gaps.md` KG-534's third
 // premise): the check above is asked where a coroutine suspends, so it

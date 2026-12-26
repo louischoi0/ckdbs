@@ -4,6 +4,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "kds/base/status.hpp"
 #include "kds/parser/ast.hpp"
@@ -81,6 +82,21 @@ public:
     void AdmitHoles() noexcept { admit_holes_ = true; }
     std::uint32_t holes_read() const noexcept { return holes_read_; }
 
+    // **A constant null test read and folded** (PLAN-AB-001): asked before
+    // `Parse()`, each block's `WHERE` - a SELECT's, a subquery's, an
+    // UPDATE's, a DELETE's - admits `<literal> IS [NOT] NULL` as a condition
+    // and is handed on without it, what it decided in `where_dropped`.
+    // Unasked the form is refused at its `IS`: a caller asks only where every
+    // reader of its statement takes a `kFalse` conjunct and the dropped list.
+    void AdmitConstantNullTests() noexcept { admit_null_tests_ = true; }
+    // Each test read, in text order: the byte of its literal and its truth.
+    // Where there is one, the statement is not the text's whole.
+    struct NullTest {
+        std::uint32_t byte = 0;
+        bool truth = false;
+    };
+    const std::vector<NullTest>& null_tests() const noexcept { return null_tests_; }
+
     // **The query grammar** (BU-S4, `workorder-bu-basic-query-surface.md`
     // BU-Q8, BU-Q9): one SELECT, or set operations over several, with value
     // expressions wherever a value stands, `DISTINCT`, every join kind,
@@ -94,6 +110,8 @@ public:
     // grammar reads it: the query layer asks this of one top-level term so a
     // relation's walk can carry it (BU-Q8). The text is the statement's,
     // blanked outside the term, so every byte reported is the statement's.
+    // Under `AdmitConstantNullTests` it is folded, and what the fold dropped is
+    // not handed on: the caller has checked the whole term.
     StatusOr<std::vector<Condition>> ParseConditions();
 
     // `CREATE VIEW ...` or `DROP VIEW ...`, the whole statement (`ViewStmt`).
@@ -106,6 +124,10 @@ public:
     StatusOr<std::shared_ptr<const Expr>> ParseExpression();
 
 private:
+    // A WHERE's tree as its conjunct list, folded where a constant null test
+    // was read since `tests_before` of them were.
+    StatusOr<std::vector<Condition>> FoldedConjuncts(BoolExpr&& tree, std::size_t tests_before,
+                                                     std::vector<Condition>& dropped) const;
     StatusOr<CreateTableStmt> ParseCreateTable();
     StatusOr<ColumnDef> ParseColumnDef();
     // The column definition after its name, which the caller has read.
@@ -288,7 +310,9 @@ private:
     StatusOr<std::shared_ptr<const Expr>> ParseArithSum(std::shared_ptr<const Expr> first);
     StatusOr<std::shared_ptr<const Expr>> ParseArithProduct(std::shared_ptr<const Expr> first);
     StatusOr<std::shared_ptr<const Expr>> ParseArithOperand();
-    StatusOr<std::vector<Condition>> ParseOptionalWhere(std::uint32_t depth);
+    // `dropped` takes the conditions a constant null test decided.
+    StatusOr<std::vector<Condition>> ParseOptionalWhere(std::uint32_t depth,
+                                                        std::vector<Condition>& dropped);
 
     // A WHERE's boolean structure (BU-S1): `OR` binds loosest, then `AND`
     // (one chain production, `is_or` saying which), then `NOT`; a
@@ -406,6 +430,8 @@ private:
     // Set once `ParseLockClause` consumes a `FOR` (`met_lock_clause()`).
     bool met_lock_clause_ = false;
     bool admit_holes_ = false;
+    bool admit_null_tests_ = false;
+    std::vector<NullTest> null_tests_;
     std::uint32_t holes_read_ = 0;
     // Parentheses and unary minuses open in a compared value's arithmetic
     // (`ParseArithOperand`).

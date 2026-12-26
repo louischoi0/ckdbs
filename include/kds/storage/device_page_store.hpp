@@ -417,8 +417,9 @@ public:
 
 private:
     struct Frame;  // below, with the table
-    // `StampPageLsn` and `StampWholePage`, one body.
-    Status Stamp(PageId page_id, std::uint64_t lsn, bool whole_page);
+    // `StampPageLsn`, `StampWholePage` and `StampReformat`, one body.
+    enum class StampKind : std::uint8_t { kRecord, kWholePage, kReformat };
+    Status Stamp(PageId page_id, std::uint64_t lsn, StampKind kind);
 
 public:
     struct CopiedPage;
@@ -562,6 +563,13 @@ public:
     // holder has changed the page - with the fail-stop the append's own
     // refusal is (`wal/manager.cpp`).
     //
+    // **A page its holder is about to format whole logs its `PAGE_INIT` in
+    // the image's place** (`GetForReformat`, the undo recycle): redo heals a
+    // tear from either, and an image a `PAGE_INIT` directly follows is laid
+    // and wiped. The debt is cleared by that record's stamp
+    // (`StampReformat`), not by the fetch, so a fetch that logs none leaves
+    // it owed.
+    //
     // **Off until `EnableFetchImages`** (DB-R2): a mount runs with it off,
     // through redo, undo, the assertion fold and the completion checkpoint,
     // because a fetch image logged mid-replay would sit above records it
@@ -617,6 +625,12 @@ public:
     // answered OK - a frame gone was written back before it was evicted, so
     // the device holds it (WAL-AF-002 census §4 C3).
     Status StampWholePage(PageId page_id, std::uint64_t lsn) override;
+
+    // `PageStore::StampReformat`: the whole-page stamp, with the frame's
+    // image debt cleared. The caller holds the page exclusive from its
+    // `GetForReformat` to here, so no copy falls between the `PAGE_INIT`
+    // and the clear, and every copy after it sets the debt again.
+    Status StampReformat(PageId page_id, std::uint64_t lsn) override;
 
     // Page ids currently dirty, in ascending order, each once. Armed, the
     // walk takes the structure latch a slot chunk at a time (DO's E2), so a
@@ -1523,6 +1537,8 @@ private:
     StatusOr<std::span<std::byte, kPageSize>> FetchPinned(PageId page_id, PinMode mode,
                                                          bool for_read, FetchHeat heat,
                                                          void** frame) override;
+    StatusOr<std::span<std::byte, kPageSize>> FetchPinnedForReformat(PageId page_id,
+                                                                    void** frame) override;
 
     // `FetchPinned`'s whole body, plus the answer only the scan ring needs:
     // **did this call take the branch that loads?** The ring rotates a slot

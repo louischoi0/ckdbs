@@ -63,8 +63,11 @@
 // **An undo page is imaged as every logged page is** (DB, `wal.md` §10):
 // its first write fetch after a fault-in or a writeback copy logs a
 // `FULL_PAGE_IMAGE`, so a torn undo page heals where its `PAGE_INIT` has
-// left the replay range. Its content is otherwise its `PAGE_INIT` plus its
-// `UNDO_WRITE`s, which is what redo applies after the image.
+// left the replay range. **A recycled page is the exception**: its
+// `PAGE_INIT` is logged in the image's place (`PageStore::GetForReformat`),
+// for an image there would be wiped by it at redo. A page's content is
+// otherwise its `PAGE_INIT` plus its `UNDO_WRITE`s, which is what redo
+// applies after the image.
 //
 // ---- The purge: pages recycle within the log ------------------------------
 //

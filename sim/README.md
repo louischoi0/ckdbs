@@ -58,7 +58,14 @@ ckdbs-sim-mc --seed 9 --cores 3 --sessions 6 --txns 8 \
 cuts, and `--mode between-runs` is `--after-runs 1` where no count is given.
 `--after-runs K` cuts where exactly K cadence checkpoint runs have
 completed and every core has a transaction open. `--holder-think N` keeps
-one transaction a core open and idle across runs. One line a seed: verdict,
+one transaction a core open and idle across runs. **`--churn`** adds
+sessions that fill and empty blocks of one relation (whole or in an explicit
+transaction, some rolled back) and create and drop relations, with the
+unlinked leaves and dropped relations freed on core 0's tick, so a cut lands
+among the frees that the durable redo start gates; the last line's
+`bounded_landings`, `leaves_freed` and `relations_reclaimed` say what was
+reached. `--no-assertion` declares none, and only then does a run land on
+the cores' bound (`docs/spec/wal.md` §3). One line a seed: verdict,
 trace, what the run reached. **`--pool`** runs the log's device with its
 body pool on (`docs/spec/wal.md` §4.1), at two cores and above as a mount
 does: a retired segment's bytes lie under later segments, the last line's

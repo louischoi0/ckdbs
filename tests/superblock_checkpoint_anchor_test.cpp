@@ -539,6 +539,89 @@ TEST_F(SuperBlockFoldTest, AFoldBelowAnEncodedAnchorIsEncodedAtTheEncodedOne) {
     EXPECT_EQ(anchor.durable_redo_start(), 900u);
 }
 
+// ---- WAL-AI-001: the cores' bound ------------------------------------------
+
+// No core states a term before it has published: the bound is none, and
+// the run's landing is the fold (R1's warm-up).
+TEST_F(SuperBlockFoldTest, TheCoresBoundIsNoneWhileACoreHasNeverPublished) {
+    MakeSingleStream(/*cores=*/3);
+    SuperBlockCheckpointAnchor anchor(superblock_, store_);
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/0, 900, 800, 1000, 0}).ok());
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/1, 950, 850, 1050, 0}).ok());
+    anchor.TxnFloorSlot(0)->store(5000);
+    anchor.TxnFloorSlot(1)->store(5000);
+    EXPECT_EQ(anchor.CoresBound(/*publishing_core=*/0), wal::kNoLsn);
+}
+
+// Each other core's term is the higher of its begin record and its word;
+// the publishing core's own term is left out (the run itself holds its
+// landing at or below its begin record).
+TEST_F(SuperBlockFoldTest, TheCoresBoundIsTheLowestOfEachOtherCoresHigherTerm) {
+    MakeSingleStream(/*cores=*/3);
+    SuperBlockCheckpointAnchor anchor(superblock_, store_);
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/0, 900, 800, 1000, 0}).ok());
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/1, 950, 850, 1050, 0}).ok());
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/2, 970, 870, 1070, 0}).ok());
+
+    // No word stored yet: each core is held at its begin record, the fold's
+    // own protection of its active table.
+    EXPECT_EQ(anchor.CoresBound(2), 900u);
+    // Core 0's word past its begin record lifts its term; core 1 binds.
+    anchor.TxnFloorSlot(0)->store(4000);
+    EXPECT_EQ(anchor.CoresBound(2), 950u);
+    anchor.TxnFloorSlot(1)->store(3000);
+    EXPECT_EQ(anchor.CoresBound(2), 3000u);
+    // A word below the begin record is not a bound below it.
+    anchor.TxnFloorSlot(1)->store(10);
+    EXPECT_EQ(anchor.CoresBound(2), 950u);
+    // The publishing core's own word and begin record are not its term.
+    anchor.TxnFloorSlot(2)->store(1);
+    EXPECT_EQ(anchor.CoresBound(2), 950u);
+    EXPECT_EQ(anchor.CoresBound(1), 970u);  // core 0 at 4000, core 2 at 970
+}
+
+// With one core no other core states a term: the bound lowers nothing, so
+// the landing is the run's own begin record.
+TEST_F(SuperBlockFoldTest, OneCoresBoundLowersNothing) {
+    MakeSingleStream(/*cores=*/1);
+    SuperBlockCheckpointAnchor anchor(superblock_, store_);
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/0, 900, 800, 1000, 0}).ok());
+    EXPECT_GT(anchor.CoresBound(0), 900u);
+}
+
+// A run bounded by the cores' terms lands as it is, above the fold, and the
+// never-down rule (BC-R1) still holds for a bounded record below what was
+// encoded.
+TEST_F(SuperBlockFoldTest, ABoundedRunLandsAsItIsAndNeverBelowTheEncodedFloor) {
+    MakeSingleStream(/*cores=*/2);
+    SuperBlockCheckpointAnchor anchor(superblock_, store_);
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/0, 900, 800, 1000, 0}).ok());
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/1, 950, 850, 1050, 0}).ok());
+    ASSERT_EQ(Reload().value().wal_anchor(0).redo_start_lsn, 800u);
+
+    wal::CheckpointAnchorRecord bounded{/*core_id=*/1, 3000, 2900, 3100, 2};
+    bounded.cores_bounded = true;
+    auto page = anchor.Encode(bounded);
+    ASSERT_TRUE(page.ok());
+    anchor.Commit();
+    const WalAnchorFields got = Reload().value().wal_anchor(0);
+    EXPECT_EQ(got.redo_start_lsn, 2900u);  // the fold would have said 800
+    EXPECT_EQ(got.checkpoint_lsn, 3000u);
+    EXPECT_EQ(got.durable_lsn, 3100u);
+    EXPECT_EQ(got.segment_no, 2u);
+    EXPECT_EQ(anchor.durable_redo_start(), 2900u);
+
+    wal::CheckpointAnchorRecord lower{/*core_id=*/0, 3200, 2000, 3300, 1};
+    lower.cores_bounded = true;
+    ASSERT_TRUE(anchor.Encode(lower).ok());
+    anchor.Commit();
+    EXPECT_EQ(Reload().value().wal_anchor(0).redo_start_lsn, 2900u);
+
+    // A synchronous publish is the fold, floored the same way.
+    ASSERT_TRUE(anchor.Publish({/*core_id=*/0, 3400, 1500, 3500, 0}).ok());
+    EXPECT_EQ(Reload().value().wal_anchor(0).redo_start_lsn, 2900u);
+}
+
 // `D` moves on a sync that returned OK, and the recycler sees exactly those
 // moves - never the in-memory fold a failed sync leaves ahead of the page.
 TEST_F(SuperBlockAnchorTest, TheRecyclerIsHandedOnlyARedoStartThePlatterHolds) {

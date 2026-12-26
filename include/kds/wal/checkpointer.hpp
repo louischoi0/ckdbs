@@ -53,8 +53,11 @@
 //
 // ---- Redo start --------------------------------------------------------
 //
-// min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when the
-// snapshot has no logged pages in it. Both are safe for pages dirtied
+// A run task's bounded landing: the CHECKPOINT_BEGIN LSN, lowered to the
+// other cores' terms, because its publish wrote every page logged below it
+// (`BoundedAnchorRecord`). Any other landing, and the CHECKPOINT_END
+// payload: min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when
+// the snapshot has no logged pages in it. Both are safe for pages dirtied
 // *after* BEGIN, whose recLSNs are all greater than the BEGIN LSN by
 // construction. Zero recLSNs (pages created but never logged - page_mgr's
 // `DirtyPage::rec_lsn` documents them) are skipped, not min()ed in: zero
@@ -180,6 +183,12 @@ public:
     // `visit` (AZ-S3): the registry fails it closed rather than failing the
     // checkpoint.
     virtual Status VisitSnapshots(std::size_t record_budget, const SnapshotVisitor& visit) = 0;
+
+    // **Whether any assertion is declared** (WAL-AI-001, census A1): asked
+    // by every core's run once its `CHECKPOINT_BEGIN` is appended. While one
+    // is, the landing keeps the fold, because the snapshot run is core 0's
+    // alone. True by default: a source that cannot answer keeps the fold.
+    virtual bool AnyDeclared() const { return true; }
 };
 
 // **A dirty table taken in slices** (DZ-S1): the run task advances it one
@@ -295,6 +304,10 @@ struct CheckpointAnchorRecord {
     // segment size (a format constant, wal.md section 4.1), and recorded so
     // the anchor names the file recovery must open before it has a device.
     std::uint64_t segment_no = 0;
+    // **Memory only** (WAL-AI-001): `redo_start_lsn` already takes in every
+    // core's term (`CheckpointAnchor::CoresBound`), so the landing is this
+    // record and not the fold. Never encoded.
+    bool cores_bounded = false;
 };
 
 // What a run task's commit did with the recycle its landing owed (C1c,
@@ -325,6 +338,21 @@ public:
     // tried detach (CZ-S3, C1c): a busy latch skips it, and the anchor bounds
     // the skips in a row. An anchor with no recycler owes none.
     virtual RecycleOutcome Commit() { return RecycleOutcome::kNone; }
+
+    // ---- WAL-AI-001: the log kept is what recovery needs -------------------
+    //
+    // The argument is `server/superblock_checkpoint_anchor.hpp`'s.
+    //
+    // **Each core's transaction word** `W_c`, stored by its
+    // `TransactionManager` alone (`SetLogFloor`): a lower bound on every
+    // record of a transaction the core has not ended and on every record it
+    // appends from then on. Null where the anchor keeps no words.
+    virtual std::atomic<Lsn>* TxnFloorSlot(std::uint32_t /*core*/) noexcept { return nullptr; }
+    // **The cores' bound** for a run of `publishing_core`: the lowest, over
+    // every other core `c`, of `max(B_c, W_c)`, `B_c` the begin record of
+    // `c`'s latest published run. `kNoLsn` while any core has not published
+    // (the warm-up) or where the anchor keeps no words.
+    virtual Lsn CoresBound(std::uint32_t /*publishing_core*/) const { return kNoLsn; }
 };
 
 // Holds the last anchor in memory. Correct only for a process that never
@@ -765,6 +793,15 @@ public:
         assertions_ = source;
     }
 
+    // **Who answers whether an assertion is declared** (WAL-AI-001, census
+    // A1 (b)): the instance's registry, on every core, where the snapshot
+    // source above is core 0's alone. Null: the run is not bounded by the
+    // cores' words and its landing keeps the fold. `presence` must outlive
+    // this.
+    void SetAssertionPresence(const AssertionSnapshotSource* presence) noexcept {
+        assertion_presence_ = presence;
+    }
+
     // **The pending leaves' source** (BTREE-AB-001 Q6 (a), `wal.md` §11
     // step 1): the unlinked leaves not yet freed, which the begin record
     // lists. Set on every core's checkpointer: a peer's checkpoint can move
@@ -905,6 +942,12 @@ private:
     // The record this run's publish carries, and the bookkeeping and log
     // line of a publish that landed.
     CheckpointAnchorRecord AnchorRecord() const;
+    // The run task's landing (WAL-AI-001): redo starts at the lower of the
+    // run's begin record and the cores' bound read in `BeginWith`, marked
+    // `cores_bounded`; `AnchorRecord` as it is when no bound was read.
+    // **Only behind the task's publish**, which writes what lies below the
+    // begin record.
+    CheckpointAnchorRecord BoundedAnchorRecord() const;
     void Published(const CheckpointAnchorRecord& anchor);
 
     // BI-S1's run record: `BeginRun` points `run_report_` at `report` and
@@ -1008,11 +1051,14 @@ private:
     CheckpointerConfig config_;
     Logger* log_ = nullptr;
     AssertionSnapshotSource* assertions_ = nullptr;  // AS6a, may be null
+    const AssertionSnapshotSource* assertion_presence_ = nullptr;  // WAL-AI-001, may be null
     CheckpointStats stats_;
 
     bool in_progress_ = false;
     Lsn begin_lsn_ = 0;
     Lsn pending_redo_start_ = 0;
+    // WAL-AI-001: the cores' bound read in `BeginWith`, `kNoLsn` for none.
+    Lsn pending_cores_bound_ = kNoLsn;
     std::vector<PageId> pending_pages_;  // snapshot pages not yet flushed
     std::size_t next_page_ = 0;
 

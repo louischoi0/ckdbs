@@ -83,8 +83,9 @@ runs the whole body as a derived table`.
 **A body is absorbable** (DP-Q1) when the native grammar reads it as one
 block with no aggregate, `GROUP BY`, `HAVING`, `ORDER BY`, `LIMIT`,
 `OFFSET` or `FOR UPDATE`: one relation or an inner equi-join chain, views
-among them, conjuncts and boolean trees, subquery predicates, a plain
-select list. Moving an outer conjunct into such a block changes no answer,
+among them, conjuncts and boolean trees, constant null tests (`parser-v2.md`
+I10, folded at the create and at each read alike), subquery predicates, a
+plain select list. Moving an outer conjunct into such a block changes no answer,
 because an inner join's ON and WHERE are one conjunct list.
 
 **A view an absorbable block reads is replaced by its body**

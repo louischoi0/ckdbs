@@ -65,6 +65,7 @@ const char* PredicateKindName(parser::PredicateKind kind) noexcept {
         case parser::PredicateKind::kBetween: return "BETWEEN";
         case parser::PredicateKind::kCompareFunction: return "function";
         case parser::PredicateKind::kBoolTree: return "bool";
+        case parser::PredicateKind::kFalse: return "false";
     }
     return "?";
 }
@@ -138,6 +139,7 @@ std::string FormatBoolPredicate(const BoolPredicate& pred) {
         case BoolPredicate::Op::kNot: return "NOT (" + FormatBoolPredicate(pred.children.front()) + ")";
         case BoolPredicate::Op::kAnd:
         case BoolPredicate::Op::kOr: {
+            if (pred.children.empty()) return "false";  // `NamesNoRow`
             const char* word = pred.op == BoolPredicate::Op::kAnd ? " AND " : " OR ";
             std::string out = "(";
             for (std::size_t i = 0; i < pred.children.size(); ++i) {
@@ -265,7 +267,9 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
     // placement and `correlated` is the structural property: an uncorrelated
     // `IN`, a scalar, or a boolean conjunct's leaf (BU-S3) sits under a step
     // and runs per row.
-    os << (sub.correlated ? " [correlated]" : " [uncorrelated]") << '\n';
+    os << (sub.correlated ? " [correlated]" : " [uncorrelated]");
+    if (sub.reads_nothing) os << " reads_nothing=1";  // as the statement's own line
+    os << '\n';
 
     // Hoisted first, the execution order: they run before this sub-chain's
     // steps open, as the top-level chain's do.
@@ -312,6 +316,8 @@ std::string FormatPlan(const StepChain& chain) {
                                                   return a.step_id > b.step_id;
                                               }) != chain.steps.end();
     if (reordered) os << " reordered=1";
+    // The steps below are described and none is opened (PLAN-AB-001-R5).
+    if (chain.reads_nothing) os << " reads_nothing=1";
     os << '\n';
     // A searched block's choice (CC-S3): each executed slot's estimated
     // rows, the statistics generation they read and the chosen cost over

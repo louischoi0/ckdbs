@@ -1,0 +1,10 @@
+C1-C1 inside quiet secs 495 median flush ms 1.016 flushes/s 501 write MB/s 90
+C1-C1 between quiet secs 39 median flush ms 0.617 flushes/s 723 write MB/s 55
+C2-C1 inside quiet secs 538 median flush ms 1.027 flushes/s 496 write MB/s 98
+C2-C1 between quiet secs 40 median flush ms 0.606 flushes/s 732 write MB/s 57
+A1-C1 inside quiet secs 441 median flush ms 1.374 flushes/s 433 write MB/s 81
+A1-C1 between quiet secs 39 median flush ms 0.876 flushes/s 607 write MB/s 48
+A2-C1 inside quiet secs 468 median flush ms 1.550 flushes/s 397 write MB/s 80
+A2-C1 between quiet secs 41 median flush ms 0.869 flushes/s 611 write MB/s 49
+P1-C1 inside quiet secs 572 median flush ms 0.702 flushes/s 914 write MB/s 138
+P1-C1 between quiet secs 0 median flush ms nan flushes/s nan write MB/s nan

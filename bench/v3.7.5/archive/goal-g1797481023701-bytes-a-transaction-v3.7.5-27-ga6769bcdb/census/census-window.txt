@@ -1,0 +1,41 @@
+span 599.9 s tx 2075658
+log bytes 20683829208 9964.9
+  kind  35 PACKED_PAGE_IMAGE  n/tx    1.2047 B/tx    5050.5  50.7%
+  kind  45                    n/tx   10.8930 B/tx    2221.0  22.3%
+  kind  37                    n/tx    0.1059 B/tx     843.1   8.5%
+  kind  41                    n/tx   10.7854 B/tx     690.0   6.9%
+  kind  40                    n/tx    5.2380 B/tx     439.8   4.4%
+  kind  16                    n/tx    4.6322 B/tx     313.4   3.1%
+  kind  10 FPI                n/tx    0.0180 B/tx     147.9   1.5%
+  kind  17 INDEX_INSERT       n/tx    0.8674 B/tx      52.0   0.5%
+  kind  38                    n/tx    0.4189 B/tx      37.5   0.4%
+  kind   1                    n/tx    0.9108 B/tx      29.1   0.3%
+  kind   2 COMMIT             n/tx    0.9063 B/tx      29.0   0.3%
+  kind   4 PAGE_INIT          n/tx    0.4873 B/tx      27.3   0.3%
+  kind  44                    n/tx    0.0024 B/tx      26.4   0.3%
+  kind   7 DELETE_MARK        n/tx    0.3944 B/tx      18.9   0.2%
+  kind   8 SLOT_RETIRE        n/tx    0.4430 B/tx      17.7   0.2%
+  kind  39                    n/tx    0.1015 B/tx      11.9   0.1%
+  kind  11 CKPT_BEGIN         n/tx    0.0000 B/tx       5.4   0.1%
+  kind  43                    n/tx    0.0023 B/tx       2.2   0.0%
+  kind  28                    n/tx    0.0399 B/tx       1.6   0.0%
+  kind   3 ABORT              n/tx    0.0045 B/tx       0.1   0.0%
+  kind  12 CKPT_END           n/tx    0.0000 B/tx       0.0   0.0%
+  copies cause 0 [0, 0] [0.0, 0.0]
+  copies cause 1 [0, 0] [0.0, 0.0]
+  copies cause 2 [2007376, 69567] [0.9671, 0.0335]
+  copies cause 3 [744647, 165630] [0.3588, 0.0798]
+images B/tx 5050.5  (type,owner,cause 1=fault 2=ckpt 3=drain): n/tx B/tx share  in2(bytes share) in1 wiped(bytes share)
+  (3, 4083, 2)             0.4077   1351.6  26.8%  in2  1.00 in1  1.00 wiped  0.00
+  (3, 4023, 2)             0.1620    996.5  19.7%  in2  1.00 in1  1.00 wiped  0.00
+  (3, 4023, 1)             0.1271    789.9  15.6%  in2  0.96 in1  0.97 wiped  0.00
+  (3, 4083, 1)             0.1842    602.3  11.9%  in2  0.96 in1  0.97 wiped  0.00
+  (4, 0, 1)                0.0879    358.6   7.1%  in2  0.96 in1  0.98 wiped  1.00
+  (4, 0, 2)                0.0735    298.6   5.9%  in2  1.00 in1  1.00 wiped  1.00
+  (12, 2, 2)               0.0491    261.9   5.2%  in2  1.00 in1  1.00 wiped  0.00
+  (3, 4065, 1)             0.0690    203.5   4.0%  in2  0.81 in1  0.88 wiped  0.00
+  (3, 4023, 3)             0.0101     62.7   1.2%  in2  1.00 in1  1.00 wiped  0.00
+  (3, 4083, 3)             0.0153     50.5   1.0%  in2  1.00 in1  1.00 wiped  0.00
+  (4, 0, 3)                0.0075     30.4   0.6%  in2  1.00 in1  1.00 wiped  1.00
+  (3, 4056, 1)             0.0043     13.9   0.3%  in2  0.85 in1  0.93 wiped  0.00
+all: n 2500557 bytes 10483075768 in2 bytes share 0.978 in1 n share 0.983 wiped bytes share 0.136

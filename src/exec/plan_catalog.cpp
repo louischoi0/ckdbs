@@ -661,6 +661,9 @@ bool PlanRowCanMatch(catalog::Catalog& catalog, const PlanRow& row,
         }
     }
     parser::Parser parser(text);
+    // Read for its names alone: a fold changes none, and a captured
+    // statement may hold one (PLAN-AB-001).
+    parser.AdmitConstantNullTests();
     auto parsed = parser.Parse();
     // A statement stored cut short, or one this grammar no longer reads:
     // nothing is established.

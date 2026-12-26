@@ -1925,14 +1925,19 @@ Status DevicePageStore::NotAllocated(PageId page_id) const {
 }
 
 Status DevicePageStore::StampPageLsn(PageId page_id, std::uint64_t lsn) {
-    return Stamp(page_id, lsn, /*whole_page=*/false);
+    return Stamp(page_id, lsn, StampKind::kRecord);
 }
 
 Status DevicePageStore::StampWholePage(PageId page_id, std::uint64_t lsn) {
-    return Stamp(page_id, lsn, /*whole_page=*/true);
+    return Stamp(page_id, lsn, StampKind::kWholePage);
 }
 
-Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page) {
+Status DevicePageStore::StampReformat(PageId page_id, std::uint64_t lsn) {
+    return Stamp(page_id, lsn, StampKind::kReformat);
+}
+
+Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, StampKind kind) {
+    const bool whole_page = kind != StampKind::kRecord;
     if (lsn == wal::kNoLsn) {
         return Status::InvalidArgument(
             "DevicePageStore: page_lsn 0 means 'never logged' and cannot be stamped");
@@ -1968,6 +1973,7 @@ Status DevicePageStore::Stamp(PageId page_id, std::uint64_t lsn, bool whole_page
     // A whole-page record clears the creation's mark (`Frame::never_landed`
     // says why); a row record's does not.
     if (whole_page) frame.never_landed = false;
+    if (kind == StampKind::kReformat) frame.owes_image = false;  // paid by its PAGE_INIT
     // recLSN is the *oldest* LSN redo must replay to make the page whole,
     // so it is the minimum, not the first: a record logged after its page
     // is released can be stamped after a higher one (wal.md section 11-2).
@@ -2922,6 +2928,17 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchPinned(PageId pa
     return bytes;
 }
 
+StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchPinnedForReformat(PageId page_id,
+                                                                                 void** frame) {
+    // No `owed` passed, so the grant leaves the debt on the frame for
+    // `StampReformat` to clear.
+    Frame* pinned = nullptr;
+    auto bytes = FetchAndPin(page_id, PinMode::kExclusive, /*for_read=*/false, FetchHeat::kWarm,
+                             /*faulted=*/nullptr, /*owed=*/nullptr, &pinned);
+    if (bytes.ok()) *frame = pinned;
+    return bytes;
+}
+
 Status DevicePageStore::LogOwedImage(PageId page_id, std::span<const std::byte, kPageSize> bytes) {
     if (!fetch_images_.load(std::memory_order_acquire)) return Status::OK();
     {
@@ -2957,8 +2974,9 @@ Status DevicePageStore::LogTakenImage(PageId page_id,
     fetch_images_logged_.Add();
     fetch_image_bytes_logged_.Add(logged.value().record_bytes);
     // The stamp is the image's recLSN too (the stamp keeps the minimum): a
-    // checkpoint that collects this page carries a redo start at or below
-    // the image, or redo would start past it. A whole-page stamp: the image
+    // checkpoint that collects this page either carries a redo start at or
+    // below the image or writes the page before its anchor lands, or redo
+    // would start past an image it needs. A whole-page stamp: the image
     // rebuilds the page at redo.
     return StampWholePage(page_id, lsn);
 }

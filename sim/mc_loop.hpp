@@ -55,6 +55,21 @@ struct McConfig {
     std::uint32_t holder_think = 0;
     // The log's body pool (`McOptions::pool_bodies`).
     bool pool_bodies = false;
+    // `CREATE ASSERTION` on `acct` (the default). Off, no assertion is
+    // declared, and every cadence run's landing is bounded by the cores'
+    // terms rather than kept at the fold (WAL-AI-001); the verdict then reads
+    // no group bound and the registry is not probed.
+    bool assertion = true;
+    // **One more session a core that frees pages** (census 8.4), beside
+    // `sessions`: autocommit inserts of wide rows into `fill`, deletes of
+    // whole older blocks of it, whose emptied leaves the retire unlinks and
+    // frees, and tables created, filled and dropped, whose pages the reclaim
+    // frees and later statements take again. The verdict then reads `fill`
+    // and every such table against what was acknowledged.
+    bool churn = false;
+    // Every cut keeps a subset of the unsynced page writes, and tears about
+    // half of the logged pages among them (`McInstance::CrashCut`).
+    bool tear = false;
 };
 
 struct McResult {
@@ -78,6 +93,12 @@ struct McResult {
     std::uint64_t bodies_taken = 0;  // by the log's body pool, both phases
     // Cadence periods not taken for a small log before the cut (WAL-AG-001).
     std::uint64_t idle_skipped_before_crash = 0;
+    // Cadence landings bounded by the cores' terms (WAL-AI-001), phase 1.
+    std::uint64_t bounded_landings = 0;
+    // `McConfig::churn`'s reach before the cut: leaves and relations freed.
+    std::uint64_t leaves_freed = 0;
+    std::uint64_t relations_reclaimed = 0;
+    std::uint64_t torn_pages = 0;  // `McConfig::tear`'s, at the cut
 };
 
 McResult RunMc(const McConfig& config);

@@ -1,0 +1,112 @@
+K1-C3 KDS nopm 60515 stalled 160 betweenruns 2/40 files 28.0/28.0 MB/s 78 fl/s 0 cpu/tx 709 probe 25,970 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=14309s idle.background=10210s cpu.on_cpu=1948s io.page_read=875s
+    new_order     p50 2.82 p90 18.54 p95 35.92 p99 105.36 p99.9 266.90 max 1535
+    payment       p50 1.05 p90 14.16 p95 17.40 p99 71.48 p99.9 210.16 max 109701
+    delivery      p50 3.16 p90 21.30 p95 39.01 p99 107.44 p99.9 293.27 max 1498
+    order_status  p50 1.04 p90 14.11 p95 17.49 p99 68.77 p99.9 205.33 max 1300
+    stock_level   p50 1.03 p90 13.82 p95 16.37 p99 56.53 p99.9 170.94 max 571
+P1-C3 PGS nopm 84058 stalled 50 betweenruns 0/68 files 17.0/17.0 MB/s 182 fl/s 0 cpu/tx 462 probe 25,878 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits 
+    new_order     p50 2.38 p90 15.64 p95 25.66 p99 51.22 p99.9 100.59 max 1319
+    payment       p50 0.74 p90 11.95 p95 21.68 p99 44.51 p99.9 91.45 max 1527
+    delivery      p50 11.90 p90 31.66 p95 44.19 p99 76.73 p99.9 135.14 max 1016
+    order_status  p50 0.27 p90 0.81 p95 1.28 p99 4.36 p99.9 7.33 max 43
+    stock_level   p50 0.62 p90 0.95 p95 1.26 p99 2.45 p99.9 4.93 max 12
+P1-C4 PGS nopm 34915 stalled 0 betweenruns 0/56 files 17.0/17.0 MB/s 31 fl/s 0 cpu/tx 303 probe 21,687 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits 
+    new_order     p50 0.97 p90 1.40 p95 1.91 p99 11.59 p99.9 16.55 max 204
+    payment       p50 0.29 p90 0.41 p95 0.85 p99 10.78 p99.9 13.94 max 294
+    delivery      p50 3.14 p90 7.29 p95 13.27 p99 18.04 p99.9 28.11 max 149
+    order_status  p50 0.14 p90 0.24 p95 0.32 p99 0.86 p99.9 1.43 max 47
+    stock_level   p50 0.32 p90 0.43 p95 0.52 p99 0.98 p99.9 1.38 max 3
+H1-C1 KDS nopm 135328 stalled 44 betweenruns 0/40 files 23.0/23.0 MB/s 96 fl/s 0 cpu/tx 491 probe 24,628 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 1}
+    waits commit.wal_flush=14893s idle.background=10379s cpu.on_cpu=2338s sched.run_queue=389s
+    new_order     p50 1.98 p90 12.50 p95 14.24 p99 34.68 p99.9 110.69 max 6846
+    payment       p50 0.99 p90 3.22 p95 11.70 p99 21.71 p99.9 88.32 max 1115
+    delivery      p50 2.32 p90 12.82 p95 14.54 p99 35.65 p99.9 115.00 max 1037
+    order_status  p50 0.99 p90 3.19 p95 11.68 p99 22.14 p99.9 88.91 max 1105
+    stock_level   p50 0.98 p90 2.90 p95 11.54 p99 20.64 p99.9 77.11 max 1105
+K1-C4 KDS nopm 38056 stalled 1 betweenruns 0/41 files 22.0/23.0 MB/s 26 fl/s 0 cpu/tx 400 probe 18,548 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits idle.background=1457s commit.wal_flush=617s cpu.on_cpu=422s sysio.checkpoint=23s
+    new_order     p50 0.79 p90 1.46 p95 1.83 p99 11.46 p99.9 16.46 max 631
+    payment       p50 0.25 p90 0.46 p95 0.98 p99 10.79 p99.9 15.28 max 7585
+    delivery      p50 1.38 p90 2.36 p95 4.63 p99 13.93 p99.9 18.47 max 148
+    order_status  p50 0.11 p90 0.16 p95 0.21 p99 0.64 p99.9 1.49 max 13
+    stock_level   p50 0.17 p90 0.22 p95 0.25 p99 0.53 p99.9 1.06 max 14
+C1-C1 KDS nopm 126438 stalled 63 betweenruns 0/39 files 23.0/24.0 MB/s 93 fl/s 0 cpu/tx 481 probe 22,964 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=15507s idle.background=10378s cpu.on_cpu=2178s sched.run_queue=312s
+    new_order     p50 1.97 p90 12.71 p95 15.25 p99 39.47 p99.9 131.60 max 1186
+    payment       p50 0.99 p90 3.40 p95 11.94 p99 22.80 p99.9 103.64 max 1120
+    delivery      p50 2.06 p90 12.98 p95 15.44 p99 43.01 p99.9 132.48 max 1185
+    order_status  p50 0.98 p90 3.35 p95 11.88 p99 22.57 p99.9 94.72 max 1102
+    stock_level   p50 0.98 p90 2.98 p95 11.71 p99 21.75 p99.9 88.00 max 1101
+A1-C1 KDS nopm 99264 stalled 117 betweenruns 0/39 files 27.0/29.0 MB/s 77 fl/s 0 cpu/tx 501 probe 25,747 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=16423s idle.background=10362s cpu.on_cpu=1743s sched.run_queue=218s
+    new_order     p50 2.02 p90 14.76 p95 16.78 p99 60.95 p99.9 196.48 max 6486
+    payment       p50 0.99 p90 8.39 p95 14.06 p99 36.01 p99.9 166.20 max 6486
+    delivery      p50 2.30 p90 15.04 p95 17.06 p99 63.47 p99.9 190.75 max 1483
+    order_status  p50 0.99 p90 7.06 p95 14.05 p99 35.34 p99.9 173.27 max 754
+    stock_level   p50 0.99 p90 4.72 p95 13.82 p99 31.61 p99.9 139.83 max 805
+P1-C1 PGS nopm 106620 stalled 25 betweenruns 0/0 files 17.0/17.0 MB/s 192 fl/s 0 cpu/tx 458 probe 25,494 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits 
+    new_order     p50 1.94 p90 13.43 p95 18.47 p99 50.48 p99.9 114.14 max 1227
+    payment       p50 0.71 p90 11.12 p95 14.00 p99 45.24 p99.9 122.30 max 1860
+    delivery      p50 8.10 p90 28.96 p95 43.80 p99 74.71 p99.9 146.30 max 1228
+    order_status  p50 0.22 p90 0.47 p95 0.74 p99 1.58 p99.9 120.05 max 288
+    stock_level   p50 0.59 p90 0.83 p95 1.08 p99 1.98 p99.9 4.32 max 10
+A2-C1 KDS nopm 104825 stalled 88 betweenruns 0/41 files 27.0/29.0 MB/s 81 fl/s 0 cpu/tx 497 probe 26,275 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=16215s idle.background=10295s cpu.on_cpu=1822s sched.run_queue=234s
+    new_order     p50 2.03 p90 15.15 p95 17.22 p99 52.97 p99.9 199.70 max 1720
+    payment       p50 0.99 p90 4.43 p95 14.29 p99 30.71 p99.9 157.22 max 1720
+    delivery      p50 2.34 p90 15.31 p95 17.51 p99 55.99 p99.9 208.54 max 2080
+    order_status  p50 0.99 p90 4.20 p95 14.27 p99 31.51 p99.9 154.60 max 513
+    stock_level   p50 0.99 p90 3.46 p95 14.15 p99 27.07 p99.9 147.64 max 532
+C2-C1 KDS nopm 143006 stalled 19 betweenruns 0/40 files 24.0/24.0 MB/s 99 fl/s 0 cpu/tx 473 probe 24,615 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=15052s idle.background=10393s cpu.on_cpu=2444s sched.run_queue=330s
+    new_order     p50 1.96 p90 12.35 p95 13.93 p99 31.75 p99.9 100.66 max 555
+    payment       p50 0.99 p90 3.08 p95 11.63 p99 18.09 p99.9 87.27 max 552
+    delivery      p50 2.06 p90 12.65 p95 14.11 p99 33.80 p99.9 108.38 max 554
+    order_status  p50 0.98 p90 3.02 p95 11.59 p99 18.90 p99.9 79.19 max 330
+    stock_level   p50 0.98 p90 2.83 p95 11.48 p99 17.72 p99.9 72.63 max 552
+C1-C2 KDS nopm 168334 stalled 3 betweenruns 0/41 files 21.0/23.0 MB/s 65 fl/s 0 cpu/tx 411 probe 24,684 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 36}
+    waits commit.wal_flush=11803s idle.background=10510s app.lock_wait=3562s cpu.on_cpu=2499s
+    new_order     p50 1.83 p90 4.25 p95 12.34 p99 15.42 p99.9 28.37 max 812
+    payment       p50 1.78 p90 4.67 p95 12.52 p99 15.93 p99.9 28.03 max 812
+    delivery      p50 1.92 p90 4.73 p95 12.60 p99 15.55 p99.9 29.60 max 567
+    order_status  p50 0.95 p90 1.77 p95 3.04 p99 13.28 p99.9 18.05 max 812
+    stock_level   p50 0.95 p90 1.66 p95 2.94 p99 13.06 p99.9 17.98 max 542
+P1-C2 PGS nopm 72239 stalled 0 betweenruns 0/46 files 18.0/18.0 MB/s 58 fl/s 0 cpu/tx 456 probe 26,853 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits 
+    new_order     p50 1.21 p90 3.04 p95 11.54 p99 14.94 p99.9 27.38 max 433
+    payment       p50 6.41 p90 25.90 p95 34.25 p99 60.23 p99.9 121.43 max 1125
+    delivery      p50 2.65 p90 13.03 p95 15.67 p99 22.16 p99.9 40.41 max 426
+    order_status  p50 0.19 p90 0.43 p95 0.75 p99 53.46 p99.9 104.98 max 162
+    stock_level   p50 0.45 p90 0.58 p95 0.69 p99 1.11 p99.9 1.75 max 4
+A1-C2 KDS nopm 160688 stalled 13 betweenruns 0/42 files 28.0/28.0 MB/s 61 fl/s 0 cpu/tx 415 probe 26,225 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 32}
+    waits commit.wal_flush=12055s idle.background=10526s app.lock_wait=3436s cpu.on_cpu=2409s
+    new_order     p50 1.85 p90 4.76 p95 12.61 p99 16.53 p99.9 36.40 max 421
+    payment       p50 1.79 p90 5.21 p95 12.83 p99 16.84 p99.9 35.14 max 425
+    delivery      p50 1.93 p90 5.74 p95 12.85 p99 16.92 p99.9 37.62 max 389
+    order_status  p50 0.96 p90 1.81 p95 3.25 p99 13.63 p99.9 22.50 max 133
+    stock_level   p50 0.95 p90 1.73 p95 3.08 p99 13.26 p99.9 21.65 max 389
+C1-C3 KDS nopm 90076 stalled 76 betweenruns 0/49 files 22.0/22.0 MB/s 104 fl/s 0 cpu/tx 557 probe 26,888 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits commit.wal_flush=15729s idle.background=10307s cpu.on_cpu=1712s io.page_read=400s
+    new_order     p50 2.44 p90 14.33 p95 18.75 p99 66.84 p99.9 180.87 max 1768
+    payment       p50 1.02 p90 11.45 p95 13.85 p99 45.38 p99.9 147.97 max 1768
+    delivery      p50 2.80 p90 14.78 p95 20.02 p99 71.67 p99.9 206.24 max 744
+    order_status  p50 1.01 p90 11.36 p95 13.86 p99 44.98 p99.9 139.14 max 1768
+    stock_level   p50 1.01 p90 7.13 p95 13.07 p99 42.53 p99.9 126.93 max 464
+CS-C4 KDS nopm 37528 stalled 0 betweenruns 0/20 files 24.0/24.0 MB/s 13 fl/s 0 cpu/tx 401 probe 25,935 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits idle.background=473s commit.wal_flush=315s cpu.on_cpu=208s sysio.checkpoint=10s
+    new_order     p50 0.80 p90 1.49 p95 1.86 p99 11.52 p99.9 16.94 max 389
+    payment       p50 0.25 p90 0.47 p95 0.99 p99 10.88 p99.9 15.69 max 39
+    delivery      p50 1.39 p90 2.37 p95 4.69 p99 13.23 p99.9 18.21 max 50
+    order_status  p50 0.11 p90 0.16 p95 0.23 p99 0.61 p99.9 1.39 max 17
+    stock_level   p50 0.18 p90 0.22 p95 0.26 p99 0.56 p99.9 1.02 max 13
+AS-C4 KDS nopm 37921 stalled 0 betweenruns 0/21 files 21.0/22.0 MB/s 13 fl/s 0 cpu/tx 396 probe 26,155 failed 0 aborts {'deadlock': 0, 'lock_timeout': 0, 'other': 0, 'serialization': 0}
+    waits idle.background=470s commit.wal_flush=318s cpu.on_cpu=211s io.page_read=18s
+    new_order     p50 0.80 p90 1.48 p95 1.83 p99 11.52 p99.9 16.91 max 360
+    payment       p50 0.25 p90 0.46 p95 0.99 p99 10.86 p99.9 14.45 max 394
+    delivery      p50 1.39 p90 2.46 p95 5.36 p99 13.20 p99.9 18.20 max 344
+    order_status  p50 0.11 p90 0.15 p95 0.20 p99 0.62 p99.9 1.37 max 21
+    stock_level   p50 0.18 p90 0.22 p95 0.26 p99 0.54 p99.9 0.97 max 11

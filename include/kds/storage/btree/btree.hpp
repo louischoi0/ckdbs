@@ -375,8 +375,12 @@ StatusOr<PageId> BtreeVisitLeafPage(
 // For DESCRIBE/SHOW and tests, not a hot path.
 StatusOr<std::uint16_t> BtreeHeight(storage::PageStore& store, PageId root);
 
-// Leaves in the tree, walked through the sibling links. Same audience as
-// BtreeHeight().
+// Leaves in the tree, counted off the level-1 nodes' children: no leaf is
+// read, so the cost is about one page in some hundreds of the tree's. A heap's
+// pages, which have no node over them, are counted along their chain. No
+// snapshot: a split of an inner node, or a root grown, between two of its
+// reads leaves the moved half's leaves uncounted.
+// Same audience as BtreeHeight().
 StatusOr<std::uint32_t> BtreeLeafCount(storage::PageStore& store, PageId root);
 
 // **The unlink of an emptied leaf** (BTREE-AB-001 F3,

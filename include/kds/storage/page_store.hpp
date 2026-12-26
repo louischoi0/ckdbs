@@ -299,6 +299,28 @@ public:
         return PageRef(this, page_id, bytes.value(), frame);
     }
 
+    // `Get` for a caller that logs a `PAGE_INIT` of the page before it changes
+    // a byte, and stamps it with `StampReformat` under this same hold: the
+    // image the frame owes is not logged, because the `PAGE_INIT` is the
+    // whole-page record that pays the debt (`wal.md` §10). **A caller that
+    // gives the page back without that stamp leaves the debt standing**, for
+    // the next write fetch to pay.
+    StatusOr<PageRef> GetForReformat(PageId page_id) {
+        AssertNoStatisticsRecord("a page fetch");
+        void* frame = nullptr;
+        auto bytes = FetchPinnedForReformat(page_id, &frame);
+        if (!bytes.ok()) return bytes.status();
+        return PageRef(this, page_id, bytes.value(), frame);
+    }
+
+    // `GetForReformat`'s raw half. The default is the write fetch: a store
+    // that owes no image has none to leave out.
+    virtual StatusOr<std::span<std::byte, kPageSize>> FetchPinnedForReformat(PageId page_id,
+                                                                            void** frame) {
+        return FetchPinned(page_id, PinMode::kExclusive, /*for_read=*/false, FetchHeat::kWarm,
+                           frame);
+    }
+
     // The accessor a page walk's `PageAccess` names, so a visitor does not
     // spell the mapping itself: `kWrite` is `Get`, `kRead` is `GetForRead`,
     // `kScan` is `GetForRead` with a fault entering cold (BE-R5), and
@@ -797,6 +819,12 @@ public:
         if (!page.ok()) return page.status();
         if (GetPageLsn(page.value().bytes()) < lsn) SetPageLsn(page.value().bytes(), lsn);
         return Status::OK();
+    }
+
+    // The stamp of the `PAGE_INIT` a `GetForReformat` caller logged: a
+    // whole-page stamp that also pays the image the frame owes.
+    virtual Status StampReformat(PageId page_id, std::uint64_t lsn) {
+        return StampWholePage(page_id, lsn);
     }
 
     // Makes everything written through this store durable: after an OK

@@ -336,6 +336,14 @@ byte:
   admitted, proved by the tuple key and holding no index; `LIMIT` of any
   other count is `Unsupported`. Registration asks a locking read's
   pagination as `SELECT ... FOR UPDATE` does, carrying or not.
+  **A null test of a name** (`$a IS NULL`, `parser-v2.md` I10) in a carrying
+  statement is refused `NotImplemented` `[quiet-wrong]`: registration folds it
+  by the placeholder, a value, so `($a IS NULL OR id = $a)` would be proved
+  one row and name every row under a NULL. So is one in an `UPDATE` that
+  assigns the tuple key (KEY-AA-001 KU-9, `heap-and-tuple.md` §4.1f), whose
+  one-row shape registration checks: `$a IS NULL AND v = 3` is FALSE under
+  the placeholder and a walk under a NULL. A literal's null test is every
+  call's and is admitted.
 - **A carried item is a column, by name, that always has a value of a kind
   a later statement can take**: `NOT NULL`, and `int8`, `int16`, `int32`,
   `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date` or
@@ -433,6 +441,8 @@ call's.
     <name>)`. A write found by a tuple key window, an index's run or the
     walk, and one holding a subquery, stores none: those arms are chosen by
     rules the call's values enter;
+  - a statement holding a null test of a name stores none: the plan would be
+    that of the calls that give a value (§4a). Its arm is the call's;
   - a native `SELECT` is searched once under the statistics of that moment
     - no memo, no captured order and no administrator's plan between the
     search and its answer, nothing captured from it - and the chain it gave

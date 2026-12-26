@@ -1,0 +1,144 @@
+### 1 a 3.47 3.36 3.62 1/5406 2584604
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          624            621            261            260
+two-relation join, one compile                     1438           1434            635            633
+three-relation join, one compile                   2028           2024            951            948
+three-relation join, captured reorder              2022           2014           2063           2060
+two-relation join, 2-variant plan                  1433           1433           1711           1701
+one-relation statement, no plan                     622            620            280            279
+literal on the left                                1070           1070            354            352
+two groups                                         2056           2043            794            783
+eight conjuncts                                    2841           2821            741            738
+one-relation statement, its plan                    624            622            657            651
+### 1 b 3.47 3.36 3.62 1/5405 2584661
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          671            667            261            261
+two-relation join, one compile                     1488           1487            622            620
+three-relation join, one compile                   2080           2072            935            933
+three-relation join, captured reorder              2079           2070           2026           2013
+two-relation join, 2-variant plan                  1485           1483           1685           1681
+one-relation statement, no plan                     671            669            273            272
+literal on the left                                1124           1123            344            343
+two groups                                         2103           2097            774            770
+eight conjuncts                                    2909           2907            696            694
+one-relation statement, its plan                    670            670            640            639
+### 2 b 3.27 3.32 3.60 1/5406 2584666
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          673            668            262            260
+two-relation join, one compile                     1488           1487            622            619
+three-relation join, one compile                   2084           2082            937            931
+three-relation join, captured reorder              2081           2079           2035           2025
+two-relation join, 2-variant plan                  1492           1490           1698           1694
+one-relation statement, no plan                     671            669            276            276
+literal on the left                                1126           1124            343            342
+two groups                                         2096           2089            776            773
+eight conjuncts                                    2917           2913            700            697
+one-relation statement, its plan                    673            671            635            634
+### 2 a 3.27 3.32 3.60 1/5406 2584671
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          629            627            263            261
+two-relation join, one compile                     1433           1431            639            638
+three-relation join, one compile                   2022           2015            958            953
+three-relation join, captured reorder              2026           2021           2075           2052
+two-relation join, 2-variant plan                  1440           1436           1722           1707
+one-relation statement, no plan                     622            620            282            278
+literal on the left                                1068           1065            351            349
+two groups                                         2044           2022            786            782
+eight conjuncts                                    2842           2833            738            734
+one-relation statement, its plan                    626            623            649            648
+### 3 a 3.17 3.29 3.59 1/5406 2584751
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          627            625            264            260
+two-relation join, one compile                     1444           1443            643            638
+three-relation join, one compile                   2034           2027            965            961
+three-relation join, captured reorder              2049           2041           2076           2063
+two-relation join, 2-variant plan                  1447           1444           1714           1713
+one-relation statement, no plan                     627            625            281            279
+literal on the left                                1073           1068            352            351
+two groups                                         2021           2021            776            776
+eight conjuncts                                    2832           2828            736            736
+one-relation statement, its plan                    625            622            650            650
+### 3 b 3.17 3.29 3.59 2/5406 2584755
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          672            668            263            262
+two-relation join, one compile                     1489           1484            623            619
+three-relation join, one compile                   2076           2073            933            930
+three-relation join, captured reorder              2086           2083           2019           2015
+two-relation join, 2-variant plan                  1488           1480           1691           1687
+one-relation statement, no plan                     668            667            273            272
+literal on the left                                1127           1122            342            342
+two groups                                         2101           2095            773            769
+eight conjuncts                                    2916           2904            697            693
+one-relation statement, its plan                    667            665            626            626
+### 4 b 3.00 3.26 3.58 1/5407 2584807
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          673            671            263            262
+two-relation join, one compile                     1493           1488            621            620
+three-relation join, one compile                   2089           2085            932            932
+three-relation join, captured reorder              2093           2089           2041           2023
+two-relation join, 2-variant plan                  1495           1489           1706           1701
+one-relation statement, no plan                     671            666            277            275
+literal on the left                                1124           1122            346            345
+two groups                                         2092           2087            782            778
+eight conjuncts                                    2911           2907            698            698
+one-relation statement, its plan                    672            668            628            627
+### 4 a 3.00 3.26 3.58 1/5404 2584812
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          624            623            263            259
+two-relation join, one compile                     1437           1436            644            639
+three-relation join, one compile                   2022           2017            967            956
+three-relation join, captured reorder              2029           2022           2075           2052
+two-relation join, 2-variant plan                  1438           1434           1713           1708
+one-relation statement, no plan                     622            621            282            279
+literal on the left                                1091           1088            352            351
+two groups                                         2026           2024            777            774
+eight conjuncts                                    2864           2861            749            742
+one-relation statement, its plan                    631            623            661            654
+### 5 a 2.83 3.22 3.56 2/5404 2584887
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          628            626            261            261
+two-relation join, one compile                     1451           1446            639            632
+three-relation join, one compile                   2037           2030            960            948
+three-relation join, captured reorder              2041           2035           2070           2060
+two-relation join, 2-variant plan                  1444           1441           1718           1713
+one-relation statement, no plan                     627            625            281            280
+literal on the left                                1073           1071            352            351
+two groups                                         2038           2034            780            779
+eight conjuncts                                    2827           2823            739            732
+one-relation statement, its plan                    622            621            649            648
+### 5 b 2.83 3.22 3.56 1/5404 2584892
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          673            670            267            265
+two-relation join, one compile                     1490           1486            628            626
+three-relation join, one compile                   2081           2075            940            939
+three-relation join, captured reorder              2084           2081           2028           2024
+two-relation join, 2-variant plan                  1489           1488           1705           1699
+one-relation statement, no plan                     671            670            277            276
+literal on the left                                1126           1125            346            345
+two groups                                         2103           2099            785            783
+eight conjuncts                                    2898           2896            698            697
+one-relation statement, its plan                    669            669            629            625
+### 6 b 2.69 3.18 3.55 1/5404 2584895
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          669            666            264            264
+two-relation join, one compile                     1498           1493            625            623
+three-relation join, one compile                   2087           2082            934            928
+three-relation join, captured reorder              2081           2078           2025           2019
+two-relation join, 2-variant plan                  1489           1484           1692           1682
+one-relation statement, no plan                     669            665            272            272
+literal on the left                                1122           1121            342            341
+two groups                                         2094           2091            774            773
+eight conjuncts                                    2914           2911            693            691
+one-relation statement, its plan                    670            669            628            627
+### 6 a 2.69 3.18 3.55 3/5404 2584946
+shape                                      parse p50 ns   parse min ns compile p50 ns compile min ns
+pk point read (no options)                          628            624            263            261
+two-relation join, one compile                     1445           1442            637            635
+three-relation join, one compile                   2038           2033            953            951
+three-relation join, captured reorder              2031           2024           2058           2053
+two-relation join, 2-variant plan                  1444           1441           1720           1710
+one-relation statement, no plan                     628            622            281            280
+literal on the left                                1076           1074            354            352
+two groups                                         2040           2035            805            801
+eight conjuncts                                    2839           2834            736            733
+one-relation statement, its plan                    628            626            652            648

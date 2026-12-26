@@ -211,7 +211,8 @@ Status SimInstance::Boot() {
         if (!recovery_.pending_leaves.empty()) {
             auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(),
                                                  /*stamps=*/nullptr,
-                                                 Pinned(anchor_->durable_redo_start()));
+                                                 Pinned(anchor_->durable_redo_start()),
+                                                 /*wal=*/nullptr);
             if (!freed.ok()) return freed.status();
             CountLeaves();
         }
@@ -283,7 +284,7 @@ Status SimInstance::ReclaimStep() {
     if (unit_stamps_.has_value() && anchor_.has_value()) {
         unit_stamps_->PublishUnits(0, unit_stamps_->Now());
         auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(), &*unit_stamps_,
-                                             Pinned(anchor_->durable_redo_start()));
+                                             Pinned(anchor_->durable_redo_start()), wal_.get());
         if (!freed.ok()) return freed.status();
     }
     CountLeaves();

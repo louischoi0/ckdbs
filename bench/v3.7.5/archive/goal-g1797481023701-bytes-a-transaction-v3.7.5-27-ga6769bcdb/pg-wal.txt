@@ -1,0 +1,4 @@
+20261216-235249-smoke {'nopm': 141977.8, 'tx': 3155481, 'dev_write_B_tx': 48556, 'writes_tx': 1.999, 'dev_write_ms': 4.57, 'read_B_tx': 18, 'flushes_s': 0, 'flush_ms': 1014198.0, 'wal_B_tx': 22468, 'fpi_tx': 2.698, 'rec_tx': 31.5, 'syncs_s': 1664, 'sync_ms': 0.565, 'ckpt_req': 128, 'ckpt_timed': 0, 'ckpt_buf_tx': 2.432, 'ckpt_sync_s': 30.769}
+   disk keys ['flush_ms', 'flushes', 'io_ms', 'read_ms', 'read_sectors', 'reads', 'weighted_ms', 'write_ms', 'write_sectors', 'writes']
+20261217-003321-smoke {'nopm': 134515.1, 'tx': 2989634, 'dev_write_B_tx': 48085, 'writes_tx': 1.972, 'dev_write_ms': 4.78, 'read_B_tx': 6, 'flushes_s': 0, 'flush_ms': 947258.0, 'wal_B_tx': 22469, 'fpi_tx': 2.652, 'rec_tx': 31.77, 'syncs_s': 1557, 'sync_ms': 0.605, 'ckpt_req': 121, 'ckpt_timed': 0, 'ckpt_buf_tx': 2.377, 'ckpt_sync_s': 29.444}
+   disk keys ['flush_ms', 'flushes', 'io_ms', 'read_ms', 'read_sectors', 'reads', 'weighted_ms', 'write_ms', 'write_sectors', 'writes']

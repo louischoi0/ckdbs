@@ -1,5 +1,6 @@
 #include "sim/mc_loop.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <map>
 #include <memory>
@@ -84,6 +85,7 @@ struct McSession {
     // the one before it is in - or a transaction would run whole inside one
     // turn of its core and no other core's turn would ever fall inside it.
     bool go = false;
+    bool in_statement = false;     // sent and not answered (`McInstance::NoteQuiet`)
     std::uint32_t think = 0;       // sends the client still lets pass
     std::uint32_t holder_think = 0;  // what a write sets `think` to (McConfig::holder_think)
     bool held = false;             // this transaction has taken its pause
@@ -154,12 +156,14 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
         // (the reactor runs strict, CJ WE04).
         sched::WaitScope idle(stats::WaitEvent::kIdleClient);
         co_await sched::WaitUntil{&s.ready};
+        s.in_statement = true;
         co_return Status::OK();
     };
     const auto run = [&](const std::string& sql) {
         return d.DispatchAsync(sql, &s.session, &out);
     };
     const auto note = [&] {
+        s.in_statement = false;
         w.trace.Mix(s.id);
         w.trace.Mix(out.response);
     };
@@ -266,6 +270,134 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
     co_return Status::OK();
 }
 
+// ---- `McConfig::churn`: the statements that free pages ---------------------
+
+// What a churn statement left: acknowledged there or gone, or cut in flight.
+enum class Fate { kThere, kGone, kUnsure };
+
+struct Churn {
+    std::map<std::uint64_t, Fate> rows;     // `fill`'s keys
+    std::map<std::string, Fate> tables;     // the tables created and dropped
+    // The keys a session's transaction in flight would add or take: at a cut
+    // all of them are there or none is. One a session, emptied at its answer.
+    std::map<std::uint32_t, std::vector<std::uint64_t>> in_flight;
+    std::uint64_t next_block = 0;
+    std::uint64_t next_table = 0;
+};
+
+constexpr std::uint64_t kBlockRows = 16;  // wide rows, about two leaves
+constexpr std::uint64_t kChurnRounds = 3;  // a transaction of `McConfig::txns`
+
+// A row's value, which its key determines: a page handed to another owner
+// while recovery still wrote the old one into it reads wrong here.
+std::string WideValue(std::uint64_t k) {
+    std::string v = "r" + std::to_string(k) + ":";
+    v.resize(900, static_cast<char>('a' + k % 26));
+    return v;
+}
+
+sched::Coro RunChurn(server::CommandDispatcher& d, McSession& s, World& w, Churn& churn) {
+    server::DispatchOutcome out;
+    // One autocommit statement; `fate` is what each thing it names is while
+    // the statement is in flight, and `done` once acknowledged. A refused
+    // one is rolled back whole, so what it named is as before.
+    const auto send = [&](const std::string& sql) -> sched::Coro {
+        s.go = false;
+        {
+            sched::WaitScope idle(stats::WaitEvent::kIdleClient);
+            co_await sched::WaitUntil{&s.ready};
+        }
+        s.in_statement = true;
+        co_await d.DispatchAsync(sql, &s.session, &out);
+        s.in_statement = false;
+        w.trace.Mix(s.id);
+        w.trace.Mix(out.response);
+        co_return Status::OK();
+    };
+    const auto settle = [](Fate& fate, Fate before, bool ok, Fate after) {
+        fate = ok ? after : before;
+    };
+    std::vector<std::uint64_t> blocks;  // this session's, oldest first
+    for (std::uint32_t round = 0; round < s.txns_left * kChurnRounds; ++round) {
+        const std::uint64_t block = churn.next_block++;
+        const std::uint64_t first = 1 + block * kBlockRows;
+        std::vector<std::uint64_t>& mine = churn.in_flight[s.id];
+        // One round in two the block is one transaction, held open beside the
+        // other cores' deletes, divisions and unlinks, and one in three of
+        // those is rolled back: its rows sit in leaves that are emptied
+        // around them.
+        const bool whole = s.rng.Chance(50);
+        const bool rolled_back = whole && s.rng.Chance(33);
+        if (whole) co_await send("BEGIN");
+        bool open_ok = true;
+        for (std::uint64_t k = first; k < first + kBlockRows; k += 4) {
+            std::string sql = "INSERT INTO fill VALUES ";
+            for (std::uint64_t i = k; i < k + 4; ++i) {
+                sql += (i == k ? "(" : ", (") + std::to_string(i) + ", '" + WideValue(i) + "')";
+                churn.rows[i] = whole ? Fate::kGone : Fate::kUnsure;
+                if (!whole) mine.push_back(i);
+            }
+            co_await send(sql);
+            const bool ok = Is(out.response, "INSERTED");
+            open_ok = open_ok && ok;
+            if (whole) continue;
+            mine.clear();
+            for (std::uint64_t i = k; i < k + 4; ++i) {
+                settle(churn.rows[i], Fate::kGone, ok, Fate::kThere);
+            }
+        }
+        if (whole) {
+            const bool commit = open_ok && !rolled_back;
+            if (commit) {
+                for (std::uint64_t i = first; i < first + kBlockRows; ++i) {
+                    churn.rows[i] = Fate::kUnsure;
+                    mine.push_back(i);
+                }
+            }
+            co_await send(commit ? "COMMIT" : "ROLLBACK");
+            mine.clear();
+            for (std::uint64_t i = first; i < first + kBlockRows; ++i) {
+                settle(churn.rows[i], Fate::kGone, commit && Is(out.response, "COMMIT"),
+                       Fate::kThere);
+            }
+        }
+        blocks.push_back(block);
+        if (blocks.size() > 1) {
+            const std::uint64_t old = 1 + blocks.front() * kBlockRows;
+            std::map<std::uint64_t, Fate> before;
+            for (std::uint64_t i = old; i < old + kBlockRows; ++i) {
+                before[i] = churn.rows[i];
+                if (before[i] != Fate::kThere) continue;
+                churn.rows[i] = Fate::kUnsure;
+                mine.push_back(i);
+            }
+            co_await send("DELETE FROM fill WHERE id >= " + std::to_string(old) + " AND id < " +
+                          std::to_string(old + kBlockRows));
+            mine.clear();
+            const bool ok = Is(out.response, "DELETED");
+            for (const auto& [i, fate] : before) settle(churn.rows[i], fate, ok, Fate::kGone);
+            if (ok) blocks.erase(blocks.begin());
+        }
+        const std::string table = "gone" + std::to_string(churn.next_table++);
+        Fate& fate = churn.tables[table] = Fate::kUnsure;  // a map's element stays put
+        co_await send("CREATE TABLE " + table + " (id int64, v varchar(1000)) BTREE");
+        settle(fate, Fate::kGone, Is(out.response, "CREATED"), Fate::kThere);
+        if (fate != Fate::kThere) continue;
+        for (std::uint64_t k = 1; k <= 12; k += 4) {
+            std::string sql = "INSERT INTO " + table + " VALUES ";
+            for (std::uint64_t i = k; i < k + 4; ++i) {
+                sql += (i == k ? "(" : ", (") + std::to_string(i) + ", '" + WideValue(i) + "')";
+            }
+            co_await send(sql);
+        }
+        fate = Fate::kUnsure;
+        co_await send("DROP TABLE " + table);
+        settle(fate, Fate::kThere, Is(out.response, "DROPPED"), Fate::kGone);
+    }
+    s.done = true;
+    co_return Status::OK();
+}
+
 // A statement on core 0 outside any phase: the setup's and the verdict's.
 std::string Exec(McInstance& in, const std::string& sql) {
     const CurrentCoreGuard as(0);
@@ -277,6 +409,7 @@ struct Run {
     McResult& r;
     World world;
     std::vector<McTxn> all;  // every transaction of every phase, outcomes settled
+    Churn churn;             // `McConfig::churn`'s oracle, over both phases
 
     void Fail(const std::string& what) {
         if (r.ok) {
@@ -301,6 +434,17 @@ struct Run {
             in.core(core).scheduler().Submit(sched::MakeCoroTask(
                 sched::SchedulingGroup::kForeground,
                 RunSession(in.core(core).dispatcher(), *sessions.back(), world)));
+        }
+        if (config.churn) {
+            for (std::uint32_t core = 0; core < in.cores(); ++core) {
+                const std::uint32_t id = static_cast<std::uint32_t>(sessions.size());
+                sessions.push_back(std::make_unique<McSession>(
+                    id, core, plan.Fork("churn" + std::to_string(core)), config.txns));
+                const CurrentCoreGuard as(core);
+                in.core(core).scheduler().Submit(sched::MakeCoroTask(
+                    sched::SchedulingGroup::kForeground,
+                    RunChurn(in.core(core).dispatcher(), *sessions.back(), world, churn)));
+            }
         }
         const auto all_done = [&] {
             for (const auto& s : sessions) {
@@ -335,6 +479,15 @@ struct Run {
             bool did = false;
             if (actor < in.cores()) {
                 did = in.TurnCore(static_cast<std::uint32_t>(actor));
+                // Core 0's tick, between two of its iterations.
+                if (config.churn && std::none_of(sessions.begin(), sessions.end(), [&](const auto& s) {
+                        return s->core == actor && s->in_statement;
+                    })) {
+                    in.NoteQuiet(static_cast<std::uint32_t>(actor));
+                }
+                if (config.churn && actor == 0) {
+                    if (Status s = in.ReclaimTick(); !s.ok()) Fail("reclaim tick: " + s.message());
+                }
             } else if (actor == in.cores()) {
                 did = in.StepWriter();
             } else {
@@ -389,14 +542,15 @@ struct Run {
             r.cores_open_at_crash = static_cast<std::uint32_t>(open_cores.size());
             // The cut: whole, the log's unsynced run cut inside, or that and
             // a subset of the unsynced page writes kept.
-            const std::uint64_t kind = rng.Below(3);
+            const std::uint64_t kind = config.tear ? 2 : rng.Below(3);
             world.trace.Mix(kind);
             if (kind == 0) {
                 in.Crash();
             } else {
                 const std::uint64_t keep = rng.Below(in.UnsyncedLogBytes() + 1);
                 world.trace.Mix(keep);
-                in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next());
+                r.torn_pages +=
+                    in.CrashCut(keep, /*persist_pages=*/kind == 2, rng.Next(), config.tear);
             }
         }
         for (auto& s : sessions) {
@@ -404,6 +558,53 @@ struct Run {
             for (McTxn& t : s->finished) all.push_back(std::move(t));
         }
         return !crashed;
+    }
+
+    // `McConfig::churn`'s verdict. A transaction cut in flight may have
+    // committed, whole or not at all (`Churn::in_flight`); what it left is
+    // taken as read, so the second phase's verdict holds it.
+    void VerifyChurn(McInstance& in) {
+        const std::string fill = Exec(in, "SELECT id, v FROM fill");
+        world.trace.Mix(fill);
+        if (Err(fill)) return Fail("SELECT fill -> " + fill);
+        std::set<std::uint64_t> there;
+        for (const std::string& row : Rows(fill)) {
+            const std::size_t comma = row.find(',');
+            const std::uint64_t k = std::stoull(row.substr(0, comma));
+            if (!there.insert(k).second) Fail("fill holds key " + std::to_string(k) + " twice");
+            if (comma == std::string::npos || row.substr(comma + 1) != WideValue(k)) {
+                Fail("fill's row " + std::to_string(k) + " does not read what was written");
+            }
+        }
+        for (auto& [session, keys] : churn.in_flight) {
+            const auto n = std::count_if(keys.begin(), keys.end(),
+                                         [&](std::uint64_t k) { return there.count(k) != 0; });
+            if (n != 0 && n != static_cast<std::ptrdiff_t>(keys.size())) {
+                Fail("session " + std::to_string(session) + "'s cut transaction left " +
+                     std::to_string(n) + " of " + std::to_string(keys.size()) + " rows of fill");
+            }
+            keys.clear();
+        }
+        for (auto& [k, fate] : churn.rows) {
+            const bool present = there.erase(k) != 0;
+            if (fate == Fate::kThere && !present) Fail("fill lost row " + std::to_string(k));
+            if (fate == Fate::kGone && present) Fail("fill still holds row " + std::to_string(k));
+            fate = present ? Fate::kThere : Fate::kGone;
+        }
+        if (!there.empty()) Fail("fill holds row " + std::to_string(*there.begin()) + " nobody wrote");
+        for (auto& [table, fate] : churn.tables) {
+            const std::string read = Exec(in, "SELECT id, v FROM " + table);
+            const bool present = !Err(read);
+            if (fate == Fate::kThere && !present) Fail("table " + table + " is lost: " + read);
+            if (fate == Fate::kGone && present) Fail("dropped table " + table + " is there");
+            fate = present ? Fate::kThere : Fate::kGone;
+            for (const std::string& row : present ? Rows(read) : std::vector<std::string>{}) {
+                const std::size_t comma = row.find(',');
+                if (row.substr(comma + 1) != WideValue(std::stoull(row.substr(0, comma)))) {
+                    Fail("table " + table + " holds a row nobody wrote");
+                }
+            }
+        }
     }
 
     // The verdict over everything run so far. `probe` also asks the
@@ -469,6 +670,8 @@ struct Run {
                 }
             }
         }
+        if (config.churn) VerifyChurn(in);
+        if (!config.assertion) return;  // no bound declared, none to read
         for (const auto& [g, sum] : sums) {
             if (sum > kBound) {
                 Fail("group " + std::to_string(g) + " holds " + std::to_string(sum) + " over its bound");
@@ -507,6 +710,7 @@ struct Run {
         options.checkpoint_interval_ns = config.checkpoint_interval_ns;
         options.checkpoint_skip_log_percent = config.checkpoint_skip_log_percent;
         options.pool_bodies = config.pool_bodies;
+        options.reclaim = config.churn;
         auto made = McInstance::Create(options);
         if (!made.ok()) return Fail("create: " + made.status().message());
         McInstance& in = *made.value();
@@ -517,11 +721,17 @@ struct Run {
             ~TakenAtExit() { r.bodies_taken = in.BodiesTaken(); }
         } const taken_at_exit{in, r};
 
-        for (const std::string sql :
-             {std::string("CREATE TABLE kv (k int64, val varchar) BTREE"),
-              std::string("CREATE TABLE acct (id int64, g int64, amt int64) BTREE"),
-              std::string("CREATE ASSERTION acct_cap ON acct GROUP BY (g) CHECK SUM(amt) <= ") +
-                  std::to_string(kBound)}) {
+        std::vector<std::string> schema = {
+            std::string("CREATE TABLE kv (k int64, val varchar) BTREE"),
+            std::string("CREATE TABLE acct (id int64, g int64, amt int64) BTREE")};
+        if (config.assertion) {
+            schema.push_back(std::string("CREATE ASSERTION acct_cap ON acct GROUP BY (g) CHECK SUM(amt) <= ") +
+                             std::to_string(kBound));
+        }
+        if (config.churn) {
+            schema.push_back("CREATE TABLE fill (id int64, v varchar(1000)) BTREE");
+        }
+        for (const std::string& sql : schema) {
             const std::string made_reply = Exec(in, sql);
             if (!Is(made_reply, "CREATED")) return Fail(sql + " -> " + made_reply);
         }
@@ -532,9 +742,13 @@ struct Run {
 
         Rng crash = root.Fork("crash");
         const std::uint64_t crash_step =
-            config.crash ? 1 + crash.Below(std::uint64_t{config.sessions} * config.txns * kStepsPerTxn)
+            config.crash ? 1 + crash.Below(std::uint64_t{config.sessions} * config.txns * kStepsPerTxn *
+                                           (config.churn ? 6 : 1))
                          : ~std::uint64_t{0};
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
+        r.bounded_landings = in.BoundedLandings();  // phase 1's
+        r.leaves_freed = in.LeavesFreed();
+        r.relations_reclaimed = in.RelationsReclaimed();
         if (!r.ok) return;
         if (!ended) {
             const std::uint32_t cores = config.mount_cores != 0 ? config.mount_cores : config.cores;

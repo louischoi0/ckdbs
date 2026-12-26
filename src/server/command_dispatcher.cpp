@@ -10374,6 +10374,23 @@ void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
     }
 }
 
+namespace {
+
+// `ANALYZE`'s account of the constant null tests the parse folded out of the
+// statement (PLAN-AB-001-Q6): each by its byte in the text and its truth, so
+// a condition the client wrote and no step shows is found here. Empty where
+// there is none.
+std::string FoldedLine(const std::vector<parser::Parser::NullTest>& tests) {
+    std::string out;
+    for (const parser::Parser::NullTest& test : tests) {
+        out += (out.empty() ? "folded null_tests=" : ",") + std::to_string(test.byte) +
+               (test.truth ? ":true" : ":false");
+    }
+    return out;
+}
+
+}  // namespace
+
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
@@ -10388,6 +10405,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
     // `sys.statement_stats`' key costs the statement no second lex (BO-S5).
     parser::Parser parser(line);
+    parser.AdmitConstantNullTests();
     auto parsed = parser.Parse();
     // The statement's own parse comes first; a SET value's subquery, run
     // through `HandleSelect` inside the UPDATE, must not re-key it.
@@ -10397,6 +10415,7 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
         statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
+    if (write_analysis_.has_value()) write_analysis_->folded = FoldedLine(parser.null_tests());
     return parsed;
 }
 
@@ -13450,9 +13469,14 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // read, and the builder resolved it - `ns.t` names the rows whose
     // `rel_name` is `t` - so it is not compared against those rows again.
     std::optional<std::size_t> key_at;
+    // A WHERE its constants make FALSE (PLAN-AB-001-R5): no row is returned,
+    // and a key is taken from what the fold dropped, so a view read one key
+    // at a time answers under either truth.
+    const bool never = parser::IsFalse(stmt.where);
+    const std::vector<parser::Condition>& keyed = never ? stmt.where_dropped : stmt.where;
     if (spec->key_mode != ViewKeyMode::kNone) {
-        for (std::size_t i = 0; i < stmt.where.size(); ++i) {
-            const parser::Condition& cond = stmt.where[i];
+        for (std::size_t i = 0; i < keyed.size(); ++i) {
+            const parser::Condition& cond = keyed[i];
             if (cond.kind != parser::PredicateKind::kCompareValue ||
                 cond.op != parser::CompareOp::kEq || cond.rhs_kind != parser::RhsKind::kLiteral ||
                 !IEquals(cond.col.name, spec->key_column)) {
@@ -13478,7 +13502,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         // all carry the namespace the key resolved in.
         if (key.has_value() && spec->key_type == catalog::kTypeValVarchar &&
             key->str_val.find('.') == std::string::npos) {
-            for (const parser::Condition& cond : stmt.where) {
+            for (const parser::Condition& cond : keyed) {
                 if (cond.kind == parser::PredicateKind::kCompareValue &&
                     cond.op == parser::CompareOp::kEq && cond.rhs_kind == parser::RhsKind::kLiteral &&
                     IEquals(cond.col.name, "namespace") &&
@@ -13551,7 +13575,14 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // view's declared type: the rows compare what the check admitted.
     std::vector<std::pair<parser::AstValue, parser::AstValue>> bounds;
     bounds.reserve(stmt.where.size());
-    for (const parser::Condition& cond : stmt.where) {
+    // What a fold dropped is asked the same questions after it
+    // (PLAN-AB-001-R2): the rows below index `where_at` and `bounds` by
+    // `where`'s own positions and never reach what it appends.
+    for (std::size_t i = 0; i < stmt.where.size() + stmt.where_dropped.size(); ++i) {
+        const parser::Condition& cond = i < stmt.where.size()
+                                            ? stmt.where[i]
+                                            : stmt.where_dropped[i - stmt.where.size()];
+        if (cond.kind == parser::PredicateKind::kFalse) continue;  // `never`: no row asks it
         if (cond.has_subquery()) {
             return {"ERR a subquery predicate over a catalog view is not supported: the "
                     "view is materialized, so there is no relation for a sub-chain to "
@@ -13621,6 +13652,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
 
     std::vector<const std::vector<parser::AstValue>*> qualifying;
     for (const std::vector<parser::AstValue>& row : rows.rows) {
+        if (never) break;
         bool matched = true;
         for (std::size_t i = 0; i < stmt.where.size(); ++i) {
             if (i == key_at) continue;
@@ -13830,7 +13862,8 @@ DispatchOutcome CommandDispatcher::RunAggregated(
 // make ANALYZE describe a run that never happened.
 std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
                                             const parser::SelectStmt& stmt) {
-    if (chain.steps.empty()) return {};
+    // A FALSE WHERE opened no step, so no plan ran for a clause to ask again.
+    if (chain.steps.empty() || chain.reads_nothing) return {};
     std::vector<std::string> bindings{stmt.from.display()};
     for (const parser::JoinClause& join : stmt.joins) bindings.push_back(join.relation.display());
     if (chain.steps.size() != bindings.size()) return {};  // a shape no clause states
@@ -13886,7 +13919,8 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                                               const std::optional<StatementIdentity>& identity,
                                               const txn::Snapshot& snapshot,
                                               exec::OutputSort& sorter,
-                                              const std::string& plan_clause) {
+                                              const std::string& plan_clause,
+                                              const std::string& folded) {
     exec::ExecStats stats;
     std::uint64_t rows = 0;
 
@@ -14004,6 +14038,7 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
            << " fetch_id=0x" << identity->trail.fetch_id << std::dec;
     }
 
+    if (!folded.empty()) os << "\\n" << folded;
     os << "\\n";
     AppendEscaped(os, exec::FormatPlan(chain));
     // FO-S1 (§4.2): the plan that ran, as the clause that asks for it.
@@ -14070,6 +14105,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     if (kept == nullptr) {
         run->parser.emplace(line);
         if (admin_plans_->any()) run->parser->CollectArguments();
+        run->parser->AdmitConstantNullTests();
     } else {
         NoteKeptParseServed(&session);
     }
@@ -14213,6 +14249,10 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                                               std::string_view line) {
     const txn::Snapshot& snap = run->snapshot->snap;
     auto& stmt = std::get<parser::SelectStmt>(*run->statement);
+    // Whether the parse folded a constant null test out of the WHERE
+    // (PLAN-AB-001). Until this order the query layer answered every such
+    // statement, so what this path refuses goes to it whatever the code.
+    const bool folded = run->parser.has_value() && !run->parser->null_tests().empty();
 
     // A catalog view (`SELECT * FROM sys.tables`) is answered before the
     // compiler is asked for a chain, because it is not a relation: its
@@ -14387,7 +14427,8 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,
         // whose refusal stands only if its grammar reads the text.
-        if (!analyze && !line.empty() && chain.status().code() == StatusCode::kNotImplemented) {
+        if (!analyze && !line.empty() &&
+            (folded || chain.status().code() == StatusCode::kNotImplemented)) {
             if (auto layered = TryQueryLayer(line, session, snap, context); layered.has_value()) {
                 return std::move(*layered);
             }
@@ -14576,7 +14617,9 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // is the one thing it must not do.
     if (analyze) {
         return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter,
-                          PlanClauseOf(compiled, stmt));
+                          PlanClauseOf(compiled, stmt),
+                          run->parser.has_value() ? FoldedLine(run->parser->null_tests())
+                                                  : std::string());
     }
 
     // ---- AG1: the fold wraps the sink, and nothing else moves -----------
@@ -14701,6 +14744,9 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         exec::TrailCollector* trail,
                                         const exec::StepChain& chain,
                                         const exec::ExecStats& stats) {
+    // A run that opened nothing observed nothing: zero rows a step would be
+    // folded as the shape's cardinalities (PLAN-AB-001-R5).
+    if (chain.reads_nothing) return;
     RecordTrail(identity, trail);
     RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);
@@ -15189,8 +15235,9 @@ DispatchOutcome CommandDispatcher::AnalyzedWrite(DispatchOutcome out, bool is_de
     // The run was real: the rows are written, and the count is the write's.
     const WriteAnalysis& how = *write_analysis_;
     std::string reply = "analyze rows=" + std::to_string(out.rows_affected) +
-                        " class=" + (is_delete ? "Delete" : "Update") + "\\nwrite " + how.arm +
-                        how.declined;
+                        " class=" + (is_delete ? "Delete" : "Update");
+    if (!how.folded.empty()) reply += "\\n" + how.folded;
+    reply += "\\nwrite " + how.arm + how.declined;
     if (!how.plan.empty()) reply += "\\n" + how.plan;
     // FE-S1 (KG-336): what its row walk judged, every arm it took - a
     // declined descent's rows and the walk's after it - and the pages they
@@ -16183,6 +16230,7 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
 
             // ---- Absorbable: one native block (DP-Q1) --------------------
             parser::Parser body_parser(stmt.body);
+            body_parser.AdmitConstantNullTests();
             auto native = body_parser.Parse();
             const parser::SelectStmt* body = nullptr;
             if (native.ok() && std::holds_alternative<parser::SelectStmt>(native.value())) {
@@ -17433,8 +17481,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // reads one relation, so the frame has one step. A subquery's relations
     // resolve under the session's view, as the written relation's did.
     auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
-                                  &context);
+        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, stmt.where_dropped, v,
+                                  &borrow, &context);
     });
     if (!predicates.ok()) {
         return Refused(predicates.status());
@@ -17517,8 +17565,12 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
 
     // No view is minted here since AY-S5: each check mints its own after
     // it holds the parent row (`ResolveForeignKeyParents`).
+    //
+    // A WHERE that names no row (PLAN-AB-001-R5) has no row to check, so no
+    // parent is locked or waited on for it.
+    const bool no_row = exec::NamesNoRow(predicates.value());
     exec::FkParentVerdicts fk_held;
-    if (!fk_assignments.empty()) {
+    if (!fk_assignments.empty() && !no_row) {
         // ---- The extraction pass (foreign-keys.md §2a, AH-R1) -----------
         //
         // A foreign-key SET value is constant, so the parent set is a
@@ -17845,7 +17897,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
         }
         return WroteRows("UPDATED " + std::to_string(updated), updated, oid.value());
     };
-    if (key_at.has_value()) {
+    if (key_at.has_value() && !no_row) {
         if (std::optional<DispatchOutcome> done = move_key()) return std::move(*done);
     }
 
@@ -18503,8 +18555,8 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // rows the plain statement's. The WHERE first, as a chain is compiled.
     const std::string& binding = stmt.from.binding();
     auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, binding, stmt.where, v, &borrow, &context,
-                                  through);
+        return exec::CompileWhere(catalog_, ta, binding, stmt.where, stmt.where_dropped, v, &borrow,
+                                  &context, through);
     });
     if (!predicates.ok()) return Refused(predicates.status());
     auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
@@ -19659,6 +19711,13 @@ CommandDispatcher::TupleKeyWindow CommandDispatcher::FoldTupleKeyWindow(
     if (access.schema.columns.empty()) return w;
 
     for (const parser::Condition& cond : where) {
+        if (cond.kind == parser::PredicateKind::kFalse) {
+            // No row, so the empty window (PLAN-AB-001-R5): nothing is
+            // declared for it and the walk it bounds fetches no page.
+            w.lo = w.hi = 0;
+            w.bounded = true;
+            return w;
+        }
         if (cond.kind == parser::PredicateKind::kBetween) {
             // The one kind `TupleKeyLiteral` deliberately declines, because it
             // carries two bounds rather than one. Its own guards, in the
@@ -20283,6 +20342,13 @@ std::optional<std::size_t> ByteNamedIn(const Status& s) {
     return std::nullopt;
 }
 
+// A plan or a trail asked for a statement whose WHERE a constant null test
+// makes FALSE (PLAN-AB-001): refused, since nothing would come of either.
+Status ReadsNothing(std::string_view why, std::size_t byte) {
+    return Status::Unsupported("a WHERE a constant null test makes false reads no relation, so " +
+                               std::string(why) + " (byte " + std::to_string(byte) + ")");
+}
+
 // `s`, positioned at `byte` unless it already names one.
 Status AtByte(const Status& s, std::size_t byte) {
     if (ByteNamedIn(s).has_value()) return s;
@@ -20434,6 +20500,7 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
         }
 
         parser::Parser parser(parseable);
+        parser.AdmitConstantNullTests();
         auto parsed = parser.Parse();
         if (!parsed.ok()) {
             // BU-Q9's fork: what the native grammar refuses, the query layer
@@ -20515,6 +20582,9 @@ DispatchOutcome CommandDispatcher::HandleWaystone(std::string_view line, Session
                     return Refused(AtByte(chain.status(), example_at));
                 }
                 const exec::StepChain& compiled = chain.value();
+                if (compiled.reads_nothing) {
+                    return Refused(ReadsNothing("it records no trail", example_at));
+                }
 
                 // **D2 neither records nor replays** (AR1 §3), so an opt-in
                 // would enforce nothing: refused at the row-volatile call.
@@ -20782,7 +20852,36 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
 
     parser::Parser parser(bound);
     parser.DeferArithmeticRefusals();
+    parser.AdmitConstantNullTests();
     auto parsed = parser.Parse();
+    // **A null test of a name** (`$a IS NULL`; PLAN-AB-001-Q8)
+    // `[quiet-wrong]`: folded here by the placeholder's truth, which is a
+    // value's, and at a call by its argument's. So nothing that must hold of
+    // every call is taken from this compile: no proof that the statement
+    // names one row, and no plan to store.
+    const std::vector<parser::Parser::NullTest>& tests = parser.null_tests();
+    const auto tested =
+        std::find_if(tests.begin(), tests.end(), [&](const parser::Parser::NullTest& test) {
+            return std::any_of(statement.holes.begin(), statement.holes.end(),
+                               [&](const exec::TemplateStatement::Hole& hole) {
+                                   // A name stands one space past its hole.
+                                   return exec::TemplateBoundByteOfText(statement, placeholders,
+                                                                        hole.at) + 1 == test.byte;
+                               });
+        });
+    const bool tests_a_name = tested != tests.end();
+    // `what` names one row whatever the call's arguments: proved here, it
+    // would be proved under one truth of the test alone.
+    const auto names_one_row_under_a_test = [&](std::string_view what) {
+        return Status::NotImplemented(
+            std::string(what) + " with a null test of a name is not built: it names one row "
+            "whatever the call's arguments, and such a test is true or false by them (byte " +
+            std::to_string(tested->byte) + ")");
+    };
+    if (carries && parsed.ok() && tests_a_name) {
+        return names_one_row_under_a_test("a carrying statement");
+    }
+    const bool derive = note != nullptr && note->derive && !tests_a_name;
 
     if (statement.kind == exec::TemplateStatementKind::kSelect) {
         // **A `SELECT` left to the call takes no clause** (GB-S3, FO-Q6): the
@@ -20870,12 +20969,13 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 // What the query layer may answer is the call's, and so is a
                 // `PLAN STRICT` a placeholder's value left unmet.
                 if (chain.status().code() == StatusCode::kPlanUnmet) return false;
-                if (chain.status().code() == StatusCode::kNotImplemented) {
+                // And of a folded statement whatever the code (`SelectBody`).
+                if (chain.status().code() == StatusCode::kNotImplemented || !tests.empty()) {
                     return left_to_the_call("the query layer");
                 }
                 return chain.status();
             }
-            if (note != nullptr && note->derive && stated.clause == nullptr) {
+            if (derive && stated.clause == nullptr) {
                 // What the sources give now: the search, once, under the
                 // statistics of this moment (`CREATE PLAN ... AS SEARCHED`'s
                 // compile, CX-Q28) - no memo, captured order or
@@ -20928,8 +21028,8 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         const catalog::TableAccess& ta = *access.value();
         const std::string& binding = stmt.from.binding();
         auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
-            return exec::CompileWhere(catalog_, ta, binding, stmt.where, v, &borrow, &context,
-                                      through);
+            return exec::CompileWhere(catalog_, ta, binding, stmt.where, stmt.where_dropped, v, &borrow,
+                                      &context, through);
         });
         if (!predicates.ok()) return predicates.status();
         auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
@@ -21111,12 +21211,17 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     }
     const std::vector<parser::Condition>& where =
         update != nullptr ? update->where : remove->where;
+    const std::vector<parser::Condition>& dropped =
+        update != nullptr ? update->where_dropped : remove->where_dropped;
     auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
+        return exec::CompileWhere(catalog_, ta, table, where, dropped, v, &borrow, &context);
     });
     if (!predicates.ok()) return predicates.status();
     // A key UPDATE's shape is a registration-time fact (KEY-AA-001 KU-9).
     if (key_at.has_value()) {
+        // Under the placeholder `$a IS NULL` is FALSE, which names no row and
+        // passes, and every NULL call would then be refused.
+        if (tests_a_name) return names_one_row_under_a_test("an UPDATE of the tuple key");
         if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
             return s;
         }
@@ -21151,7 +21256,7 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
         // index the relation does not have.
         auto stated = StatementWritePlan(plan, ta, table, bound, &session);
         if (!stated.ok()) return stated.status();
-    } else if (note != nullptr && note->derive && !inner_select) {
+    } else if (derive && !inner_select) {
         // What the sources give a write now: the arm its `WHERE` names by a
         // key. A window, an index's range and the walk are chosen at the
         // call, by rules the statement's values enter.
@@ -21377,11 +21482,12 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
                                                         std::optional<ReadBorrow>& hold) {
     const auto* const update = std::get_if<parser::UpdateStmt>(&statement);
     const auto* const remove = std::get_if<parser::DeleteStmt>(&statement);
-    const auto& [table, schema, table_at, where] =
-        update != nullptr ? std::tie(update->table_name, update->schema,
-                                     update->table_byte_offset, update->where)
-                          : std::tie(remove->table_name, remove->schema,
-                                     remove->table_byte_offset, remove->where);
+    const auto& [table, schema, table_at, where, dropped] =
+        update != nullptr
+            ? std::tie(update->table_name, update->schema, update->table_byte_offset,
+                       update->where, update->where_dropped)
+            : std::tie(remove->table_name, remove->schema, remove->table_byte_offset,
+                       remove->where, remove->where_dropped);
     if (create.searched) {
         return Status::Unsupported(
             "CREATE PLAN ... AS SEARCHED takes a join: a write names one relation and has no "
@@ -21414,9 +21520,12 @@ StatusOr<exec::PlanRow> CommandDispatcher::WritePlanRow(const exec::CreatePlanSt
     const catalog::TableAccess& ta = *access.value();
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
     auto predicates = ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, table, where, v, &borrow, &context);
+        return exec::CompileWhere(catalog_, ta, table, where, dropped, v, &borrow, &context);
     });
     if (!predicates.ok()) return AtByte(predicates.status(), create.statement_at);
+    if (exec::NamesNoRow(predicates.value())) {
+        return ReadsNothing("no plan is asked for it", create.statement_at);
+    }
     // The statement's own refusals before anything is said of its variants,
     // as a `SELECT`'s example gives them: a `SET` list that does not compile
     // - an unknown column, a tuple key no statement may assign, a mistyped
@@ -21514,6 +21623,7 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
     if (!example.ok()) return Refused(example.status());
     const std::string& padded = example.value();
     parser::Parser parser(padded);
+    parser.AdmitConstantNullTests();
     auto parsed = parser.Parse();
     if (!parsed.ok()) return Refused(parsed.status());
     const auto fingerprint = parser.fingerprint();
@@ -21584,6 +21694,9 @@ DispatchOutcome CommandDispatcher::HandleCreatePlan(std::string_view line, Sessi
         // before anything is said of the variants.
         auto written = compile(nullptr);
         if (!written.ok()) return AtByte(written.status(), create.statement_at);
+        if (written.value().reads_nothing) {
+            return ReadsNothing("no plan is asked for it", create.statement_at);
+        }
         for (const exec::PlanVariantSpec& spec : create.variants) {
             auto variant = exec::ResolvePlanVariant(row.bindings, row.arguments, spec);
             if (!variant.ok()) return variant.status();
@@ -21844,6 +21957,7 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     if (!example.ok()) return Refused(example.status());
     const std::string& padded = example.value();
     parser::Parser parser(padded);
+    parser.AdmitConstantNullTests();
     auto parsed = parser.Parse();
     if (!parsed.ok()) return Refused(parsed.status());
     const auto fingerprint = parser.fingerprint();
@@ -21885,6 +21999,9 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     // steps name the shape's relations in written order.
     auto written = compile(nullptr);
     if (!written.ok()) return Refused(AtByte(written.status(), at));
+    if (written.value().reads_nothing) {
+        return Refused(ReadsNothing("it has no join order to search", at));
+    }
     exec::CapturedKey key;
     key.fetch_id = fingerprint->fetch_id;
     key.n = static_cast<std::uint8_t>(bindings.size());
@@ -22587,8 +22704,8 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     // The same WHERE compilation UPDATE uses, so a DELETE's predicate means
     // exactly what the SELECT that found the rows meant.
     auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, v, &borrow,
-                                  &context);
+        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, stmt.where_dropped, v,
+                                  &borrow, &context);
     });
     if (!predicates.ok()) return Refused(predicates.status());
     NoteStatementCompiled();

@@ -200,14 +200,19 @@ public:
     // `Crash()`'s does, and a page past it is lost.
     struct PowerCut {
         std::size_t unsynced = 0;      // pending page writes the cut met
-        std::size_t kept = 0;          // of them, persisted whole
+        std::size_t kept = 0;          // of them, persisted
         std::size_t in_flight = 0;     // of them, the power loss's in-flight run
-        std::optional<PageId> torn;    // the one persisted torn, if any
+        std::optional<PageId> torn;    // the in-flight one persisted torn, if any
+        std::size_t kept_torn = 0;     // of `kept`, torn by `tear_kept`
         // The image the torn write carried: what the page's class is read
         // off, since the frame may be freed or re-created after the cut.
         std::optional<std::array<std::byte, kPageSize>> torn_written;
     };
-    PowerCut CrashPersisting(std::uint64_t seed, bool tear);
+    // `tear_kept` widens the tear beyond the in-flight page: about half of
+    // the kept pages whose new image it answers true for land torn too, as a
+    // drive may leave any write it had not synced.
+    using TearKept = std::function<bool(std::span<const std::byte, kPageSize>)>;
+    PowerCut CrashPersisting(std::uint64_t seed, bool tear, const TearKept& tear_kept = {});
 
     // ---- Instrumentation -------------------------------------------------
 

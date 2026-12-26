@@ -1203,6 +1203,68 @@ TEST_F(TemplateTest, ACallGoesOnFromABodyStatementThatPaused) {
     EXPECT_EQ(w.template_call(), nullptr);
 }
 
+// PLAN-AB-001-S1: such a statement keeps no parse, so each call's text is
+// parsed and folded by its own argument's truth, and none serves another's.
+TEST_F(TemplateTest, AnOptionalFilterOfABodyFollowsEachCallsArgument) {
+    Ok("CREATE TEMPLATE opt (a int64) AS "
+       "SELECT id FROM accounts WHERE ($a IS NULL OR id = $a) AND balance > 0; END");
+    for (int round = 0; round < 2; ++round) {
+        EXPECT_EQ(Do("CALL opt(NULL)").response, "id\\n1\\n2\\nCALLED opt statements=1 rows=2");
+        EXPECT_EQ(Do("CALL opt(2)").response, "id\\n2\\nCALLED opt statements=1 rows=1");
+        EXPECT_EQ(Do("CALL opt(9)").response, "id\\nCALLED opt statements=1 rows=0");
+    }
+}
+
+// PLAN-AB-001-Q8 `[quiet-wrong]`: registration folds a name's null test by its
+// placeholder, a value, so it takes no proof and no plan from that truth.
+TEST_F(TemplateTest, ANullTestOfANameIsProvedAndPlannedForNoCall) {
+    Ok("CREATE INDEX by_balance ON accounts (balance)");
+    const auto refused_at = [&](const std::string& sql, const std::string& token) {
+        const DispatchOutcome out = Do(sql);
+        EXPECT_EQ(out.status.code(), StatusCode::kNotImplemented) << sql << out.response;
+        EXPECT_NE(out.response.find("null test of a name"), std::string::npos) << out.response;
+        EXPECT_NE(out.response.find("byte " + std::to_string(sql.find(token)) + ")"),
+                  std::string::npos)
+            << out.response;
+    };
+    // Every row of the relation under NULL, so no statement to carry from.
+    refused_at("CREATE TEMPLATE c (a int64) AS SELECT balance INTO $b FROM accounts "
+               "WHERE ($a IS NULL OR id = $a) FOR UPDATE; "
+               "UPDATE accounts SET balance = $b WHERE id = 2; END",
+               "$a IS NULL");
+    refused_at("CREATE TEMPLATE c (a int64) AS UPDATE accounts SET balance = 0 "
+               "WHERE ($a IS NULL OR id = $a) RETURNING balance INTO $b; "
+               "UPDATE accounts SET balance = $b WHERE id = 2; END",
+               "$a IS NULL");
+    // KU-9: FALSE under the placeholder, a walk under NULL.
+    refused_at("CREATE TEMPLATE k (a int64) AS UPDATE accounts SET id = 900 "
+               "WHERE $a IS NULL AND balance >= 0; END",
+               "$a IS NULL");
+    // A literal's truth is every call's: proved, and planned.
+    Ok("CREATE TEMPLATE lit (a int64) AS SELECT balance INTO $b FROM accounts "
+       "WHERE (5 IS NULL OR id = $a) FOR UPDATE; "
+       "UPDATE accounts SET balance = $b WHERE id = 2; END");
+
+    Ok("CREATE TEMPLATE opt (a int64, d int64) AS "
+       "UPDATE accounts SET balance = balance + $d WHERE ($a IS NULL OR id = $a); "
+       "SELECT id FROM accounts WHERE ($a IS NULL OR balance = $a); END");
+    Ok("CREATE TEMPLATE plain (a int64, d int64) AS "
+       "UPDATE accounts SET balance = balance + $d WHERE id = $a; END");
+    // The plain twin of the first statement stores its arm; neither of these.
+    const auto plans = [&](const std::string& name) {
+        return Local("SELECT plans FROM sys.templates WHERE name = '" + name + "'");
+    };
+    EXPECT_NE(plans("plain").find("TUPLE_KEY"), std::string::npos) << plans("plain");
+    EXPECT_NE(plans("lit").find("TUPLE_KEY"), std::string::npos) << plans("lit");
+    EXPECT_EQ(plans("opt").find("PLAN"), std::string::npos) << plans("opt");
+    EXPECT_EQ(Do("CALL opt(NULL, 1)").response, "id\\n1\\n2\\nCALLED opt statements=2 rows=2,2");
+    EXPECT_EQ(Balance(1), 101);
+    EXPECT_EQ(Balance(2), 51);
+    EXPECT_EQ(Do("CALL opt(1, 5)").response, "id\\nCALLED opt statements=2 rows=1,0");
+    EXPECT_EQ(Balance(1), 106);
+    EXPECT_EQ(Balance(2), 51);
+}
+
 // The review's finding, `[quiet-wrong]`: a dispatcher that may park hands a
 // walk on for its caller to drive, and a call that took the handed-on run
 // for a finished statement committed and answered a description with no rows.

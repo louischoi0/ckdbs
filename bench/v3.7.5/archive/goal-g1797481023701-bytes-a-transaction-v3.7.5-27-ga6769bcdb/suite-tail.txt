@@ -1,0 +1,12 @@
+6275/6276 Test #6226: BtreeAndHeap/PackedRowCrashTest.AnUpdateCutAtEveryRecordMountsWithTheOldRowOrTheNew/true ..........................................................................................................   Passed   51.00 sec
+6276/6276 Test #6224: BtreeAndHeap/PackedRowCrashTest.AnInsertCutAtEveryRecordMountsWithTheRowWholeOrWithoutIt/true .....................................................................................................   Passed   54.63 sec
+
+100% tests passed, 0 tests failed out of 6274
+
+Total Test time (real) = 110.97 sec
+
+The following tests did not run:
+	1131 - StrictMarkerSnapshotRigTest.AnotherSessionsAcknowledgedCommitIsSeenByAStatementThatBeganAfter (Disabled)
+	1132 - StrictMarkerSnapshotRigTest.AnotherSessionsExplicitCommitIsSeenByTheSynchronousPathToo (Disabled)
+	4481 - CatalogPageCeilingTest.ThreeThousandRelationsOfEightColumns (Skipped)
+	4489 - CatalogPageCeilingTest.AMountClearsEveryWaystoneRootOfAPatternChainPastTheOldBound (Skipped)

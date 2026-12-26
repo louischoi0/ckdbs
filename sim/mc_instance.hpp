@@ -26,9 +26,10 @@
 // latch's critical section - is not something this can produce (EC-R6).
 //
 // **Core 0 is a `CoreRuntime` here and an `Expeditor` in a server**, as on
-// the two-core rig. What that leaves out is core 0's tick: the dropped-
-// relation reclaim and its mount-time collection, the heap slot release, the unasked index purge, the plan
-// capture writer and the transaction-id lead. What it keeps is the mount -
+// the two-core rig. What that leaves out is core 0's tick: the heap slot release, the unasked index purge, the plan
+// capture writer, the transaction-id lead, and - unless `McOptions::reclaim` asks for them - the
+// btree retire, the unlinked leaves' free and the dropped-relation reclaim with its mount-time
+// collection, which a driver then steps by `ReclaimTick()`. What it keeps is the mount -
 // recovery, the advisory discard, the assertion registry's resume, each
 // core's completion checkpoint - in `Expeditor::Open`'s order, and every
 // core's cadence checkpoint under the instance's gate.
@@ -37,6 +38,7 @@
 // them and tears the stack down, `Mount(cores)` brings a new stack up over
 // what survived, at any core count - nothing on disk names a core.
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -47,10 +49,14 @@
 #include "kds/base/status.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/exec/assertion_check.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/sched/clock.hpp"
+#include "kds/sched/unit_stamps.hpp"
 #include "kds/sched/waker_table.hpp"
 #include "kds/server/core_runtime.hpp"
 #include "kds/server/mount_recovery.hpp"
+#include "kds/server/page_reclaim.hpp"
+#include "kds/server/statement_epoch.hpp"
 #include "kds/server/superblock_checkpoint_anchor.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/storage/device_page_store.hpp"
@@ -86,6 +92,12 @@ struct McOptions {
     // device leaves them in a build that pools. The mount's own policy: on
     // only at two cores and above, whatever this says.
     bool pool_bodies = false;
+    // **Core 0's page frees** (WAL-AI-001, census 8.4): the btree retire, the
+    // unlinked leaves' free and the dropped-relation reclaim, wired as
+    // `Expeditor` wires them and stepped by `ReclaimTick()`. Both frees are
+    // gated on the durable redo start, so they are where one that passed a
+    // record recovery still needs reaches a reused page.
+    bool reclaim = false;
 };
 
 // The instance's checkpoint anchor with its runs counted: every run of any
@@ -102,7 +114,14 @@ public:
         return s;
     }
     StatusOr<PageId> Encode(const wal::CheckpointAnchorRecord& anchor) override {
+        if (anchor.cores_bounded) ++bounded_;
         return inner_.Encode(anchor);
+    }
+    std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
+        return inner_.TxnFloorSlot(core);
+    }
+    wal::Lsn CoresBound(std::uint32_t publishing_core) const override {
+        return inner_.CoresBound(publishing_core);
     }
     // Counted here, not at `Encode`: between the two a cadence run still
     // writes page 0 and syncs it, parking at each, and a run that fails
@@ -113,9 +132,11 @@ public:
         return outcome;
     }
     const std::vector<std::uint32_t>& run_cores() const noexcept { return run_cores_; }
+    std::uint64_t bounded() const noexcept { return bounded_; }
 
 private:
     wal::CheckpointAnchor& inner_;
+    std::uint64_t bounded_ = 0;
     std::vector<std::uint32_t> run_cores_;
 };
 
@@ -133,19 +154,38 @@ public:
     bool TurnCore(std::uint32_t id) { return cores_[id]->Turn(); }
     // One pass of the WAL writer; false when nothing was asked of it.
     bool StepWriter() { return wal_->writer()->StepManual(); }
+    // Core 0's tick over `McOptions::reclaim`'s three drivers, one bounded
+    // step of each; nothing without the option.
+    Status ReclaimTick();
+    // No statement is in flight on `core`. **The driver's to say**: a
+    // session here is one task for a whole phase, where a server's unit is a
+    // statement, so the reactor's own word would hold every leaf's free back
+    // to the phase's end. A statement begun later holds no page from before.
+    void NoteQuiet(std::uint32_t core);
+    // Over every incarnation of this instance: leaves `ReclaimTick` freed,
+    // and dropped relations it reclaimed whole.
+    std::uint64_t LeavesFreed() const noexcept { return leaves_freed_; }
+    std::uint64_t RelationsReclaimed() const noexcept { return relations_reclaimed_; }
 
     // ---- Crash and mount --------------------------------------------------
     // Both devices revert to their last-synced image; the stack is torn down.
     void Crash();
     // The same, with the log cut inside its unsynced run, keeping `keep_log_bytes` of it
     // (`MemoryLogDevice::Crash(keep)`), and - `persist_pages` - the page
-    // device keeping a seed-chosen subset of its unsynced writes, none torn
-    // (`MemoryPageDevice::CrashPersisting`), else none of them.
-    void CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed);
+    // device keeping a seed-chosen subset of its unsynced writes, else none
+    // of them. With `tear`, about half of the kept pages of a logged class
+    // land torn (`MemoryPageDevice::CrashPersisting`); answers how many.
+    std::size_t CrashCut(std::uint64_t keep_log_bytes, bool persist_pages, std::uint64_t page_seed,
+                         bool tear = false);
     std::uint64_t UnsyncedLogBytes() const noexcept { return log_device_->UnsyncedBytes(); }
     // The bodies the log device's pool handed to creations, over every run
     // of this instance: a pooled pass in which it is 0 exercised nothing.
     std::uint64_t BodiesTaken() const noexcept { return log_device_->body_pool().taken; }
+    // Cadence landings the cores' terms bounded (WAL-AI-001), over every
+    // incarnation of this instance so far.
+    std::uint64_t BoundedLandings() const noexcept {
+        return bounded_before_ + (counted_ ? counted_->bounded() : 0);
+    }
     // Cadence periods the gate's idle test did not take (WAL-AG-001).
     std::uint64_t IdleSkipped() const noexcept { return gate_ ? gate_->idle_skipped() : 0; }
     // A new stack over what the devices hold, at `cores`. Legal only after a
@@ -192,6 +232,7 @@ private:
     std::optional<exec::AssertionEnforcer> assertions_;
     std::optional<server::SuperBlockCheckpointAnchor> anchor_;
     std::optional<RunCountingAnchor> counted_;
+    std::uint64_t bounded_before_ = 0;  // of incarnations torn down
     std::optional<wal::CheckpointGate> gate_;
     std::optional<sched::WakerTable> wakers_;
     std::unique_ptr<txn::LockTable> locks_;
@@ -200,6 +241,15 @@ private:
     std::optional<stats::AccessStats> access_stats_;
     std::optional<catalog::InstanceWords> words_;
     Latch superblock_latch_{LatchKind::kSuperblock};
+    // `McOptions::reclaim`'s, engaged with it.
+    std::optional<sched::UnitStamps> unit_stamps_;
+    std::optional<server::StatementEpochs> epochs_;
+    std::optional<exec::RetireQueue> retire_queue_;
+    server::ReclaimCounters reclaim_counters_;
+    std::optional<server::PageReclaimer> reclaimer_;
+    std::vector<std::uint64_t> quiet_stamps_;  // `NoteQuiet`'s, one a core
+    std::uint64_t leaves_freed_ = 0;
+    std::uint64_t relations_reclaimed_ = 0;
     // Last, so they die first: every runtime borrows everything above.
     std::vector<std::unique_ptr<server::CoreRuntime>> cores_;
 };

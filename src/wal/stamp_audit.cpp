@@ -35,11 +35,14 @@ std::atomic<std::uint64_t> g_off_reactor_page_appends{0};
 
 }  // namespace
 
-// Every record kind that names a page is stamped before its appender
+// Every record kind that writes a page is stamped before its appender
 // suspends, `PAGE_INIT` included since WAL-AF-002-S2 (its page is stamped
 // whole, `PageStore::StampWholePage`).
-void NoteAppendAwaitingStamp(RecordType, PageId page, Lsn lsn) noexcept {
+void NoteAppendAwaitingStamp(RecordType type, PageId page, Lsn lsn) noexcept {
     if (page == kInvalidPageId) return;
+    // These two name a cabin page and change no byte of it: nothing stamps
+    // it, and nothing is owed.
+    if (type == RecordType::kAssertPending || type == RecordType::kAssertDrop) return;
     // The finding is the append itself, stamped after or not: no suspend
     // audit runs on this thread to ask for the stamp.
     if (t_off_reactor) g_off_reactor_page_appends.fetch_add(1, std::memory_order_relaxed);
