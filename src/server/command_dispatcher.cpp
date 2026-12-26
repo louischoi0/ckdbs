@@ -14234,8 +14234,19 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     } else {
         NoteKeptParseServed(&session);
     }
-    StatusOr<parser::Statement> parsed =
-        kept != nullptr ? StatusOr<parser::Statement>(kept->Materialize()) : run->parser->Parse();
+    // A kept `SELECT` that claims no row is `SelectBody`'s from its kept
+    // parse, which fills a copy of it only where a value of it is read.
+    const auto* const kept_select =
+        kept != nullptr ? std::get_if<parser::SelectStmt>(&kept->kept->statement()) : nullptr;
+    const bool in_place = kept_select != nullptr && !kept_select->lock.has_value();
+    std::optional<StatusOr<parser::Statement>> parsed;
+    if (!in_place) {
+        if (kept != nullptr) {
+            parsed.emplace(kept->Materialize());
+        } else {
+            parsed.emplace(run->parser->Parse());
+        }
+    }
     run->fingerprint = kept != nullptr ? std::optional<parser::Fingerprint>(kept->fingerprint())
                                        : run->parser->fingerprint();
     // `sys.statement_stats` (BO-S5): the first parse of the statement keys
@@ -14246,7 +14257,8 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
         statement_plan_id_ = fingerprint->plan_id;
         statement_pattern_id_ = fingerprint->pattern_id;
     }
-    if (!parsed.ok()) {
+    if (in_place) return SelectBody(run, session, analyze, context, line);
+    if (!parsed->ok()) {
         // BU-Q9: what the native grammar refuses, the query layer may read.
         // Not a statement this grammar read as far as a locking clause:
         // everything before the clause was native, and the query grammar
@@ -14257,12 +14269,12 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
                 return std::move(*layered);
             }
         }
-        return Refused(parsed.status());
+        return Refused(parsed->status());
     }
-    if (!std::holds_alternative<parser::SelectStmt>(parsed.value())) {
+    if (!std::holds_alternative<parser::SelectStmt>(parsed->value())) {
         return {"ERR expected a SELECT statement", false};
     }
-    run->statement.emplace(std::move(parsed.value()));
+    run->statement.emplace(std::move(parsed->value()));
     // **A locking read leaves here** (DC-R2), before a catalog view, a
     // chain, a trail, a Cabin or the query layer can answer it unclaimed.
     if (const auto& stmt = std::get<parser::SelectStmt>(*run->statement); stmt.lock.has_value()) {
@@ -14373,7 +14385,22 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                                               const exec::StatementContext* context,
                                               std::string_view line) {
     const txn::Snapshot& snap = run->snapshot->snap;
-    auto& stmt = std::get<parser::SelectStmt>(*run->statement);
+    // **The statement, its holes filled where a value of it is read**: a run
+    // with no statement of its own is a kept parse's (`HandleSelect`), and
+    // `shape` is what no value can change - its relations, whether it states
+    // a plan - which its unfilled parse answers. A served chain
+    // (`exec/kept_chain.hpp`) then copies no AST.
+    const parser::BoundStatement* const unfilled =
+        run->statement.has_value() ? nullptr : KeptFor(&session, line);
+    if (unfilled == nullptr && !run->statement.has_value()) {
+        return Refused(Status::Corruption("a SELECT reached its compile with no statement"));
+    }
+    const auto filled = [&]() -> parser::SelectStmt& {
+        if (!run->statement.has_value()) run->statement.emplace(unfilled->Materialize());
+        return std::get<parser::SelectStmt>(*run->statement);
+    };
+    const parser::SelectStmt& shape = std::get<parser::SelectStmt>(
+        unfilled != nullptr ? unfilled->kept->statement() : *run->statement);
     // Whether the parse folded a constant null test out of the WHERE
     // (PLAN-AB-001). Until this order the query layer answered every such
     // statement, so what this path refuses goes to it whatever the code.
@@ -14384,14 +14411,14 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // rows are produced by the catalog's typed readers, not walked out of
     // pages, so there is nothing for a step to read (exec/catalog_view.hpp
     // says why the on-disk formats cannot be unified).
-    if (!stmt.from.schema.empty() || !stmt.joins.empty()) {
+    if (!shape.from.schema.empty() || !shape.joins.empty()) {
         const bool from_is_view =
-            IEquals(stmt.from.schema, exec::kCatalogSchema) &&
-            FindSysView(stmt.from.table_name) != nullptr;
+            IEquals(shape.from.schema, exec::kCatalogSchema) &&
+            FindSysView(shape.from.table_name) != nullptr;
         // The same test the FROM relation gets: under a user namespace a
         // non-empty qualifier is not a view.
         bool any_join_is_view = false;
-        for (const parser::JoinClause& join : stmt.joins) {
+        for (const parser::JoinClause& join : shape.joins) {
             if (IEquals(join.relation.schema, exec::kCatalogSchema) &&
                 FindSysView(join.relation.table_name) != nullptr) {
                 any_join_is_view = true;
@@ -14404,36 +14431,36 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
                         "to a step chain",
                         false};
             }
-            if (!stmt.joins.empty()) {
+            if (!shape.joins.empty()) {
                 return {"ERR a catalog view cannot be joined: sys.* rows are produced by the "
                         "catalog's readers rather than read from pages, so there is no "
                         "relation for a join step to walk",
                         false};
             }
             // FO-S1: a view's rows are no walk, so a clause would pin nothing.
-            if (stmt.plan.has_value()) {
+            if (shape.plan.has_value()) {
                 return Refused(Status::NotImplemented(
                     "a PLAN clause on a sys view is not implemented: its rows are produced by "
                     "the catalog's readers, with no plan to state (byte " +
-                    std::to_string(stmt.plan->byte_offset) + ")"));
+                    std::to_string(shape.plan->byte_offset) + ")"));
             }
-            return HandleCatalogView(stmt, session);
+            return HandleCatalogView(filled(), session);
         }
     }
-    if (!stmt.from.schema.empty()) {
+    if (!shape.from.schema.empty()) {
         // Two different mistakes, two different messages. A known schema
         // with an unknown view is a typo in the view name; an unknown
         // schema is a wrong idea about what schemas exist. Reporting the
         // second for the first sends the reader looking in the wrong
         // place, which is the whole failure mode a positioned error
         // exists to avoid.
-        if (IEquals(stmt.from.schema, exec::kCatalogSchema)) {
+        if (IEquals(shape.from.schema, exec::kCatalogSchema)) {
             std::string known;
             for (const std::string& name : SysViewNames()) {
                 if (!known.empty()) known += ", ";
                 known += "sys." + name;
             }
-            return {"ERR no catalog view named 'sys." + stmt.from.table_name + "' (known: " +
+            return {"ERR no catalog view named 'sys." + shape.from.table_name + "' (known: " +
                         known + ")",
                     false};
         }
@@ -14459,7 +14486,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     std::optional<parser::SelectStmt> written;
     // The statement's own `PLAN (...)` (FO-S1), held apart from the block a
     // view's absorption may replace.
-    const std::optional<parser::PlanClause> clause = stmt.plan;
+    const std::optional<parser::PlanClause> clause = shape.plan;  // no hole stands in one
     auto chain = ResolveNames(session, &borrow, [&](const txn::ReadView* v) -> StatusOr<exec::StepChain> {
         // This resolve's binds alone: one made again because a DDL moved
         // under it forgets the first (`statement_binding.hpp`).
@@ -14470,6 +14497,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // the relations the chain walks. The compile's own absorption then
         // finds no view left at this level.
         if (catalog_.AnyView()) {
+            parser::SelectStmt& stmt = filled();
             const parser::SelectStmt& source = written.has_value() ? *written : stmt;
             std::uint32_t lens = source.lens_high;
             auto absorbed =
@@ -14526,13 +14554,14 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // **A named statement's key-descent chain is kept and rebound** (EU
         // P3-K, `exec/kept_chain.hpp`, which says why it answers as a
         // compile): kept and served only with no minted view, no view in the
-        // instance, no administrator's plan enabled, and not for `ANALYZE`.
-        // Nor while a templated transaction's call runs (FQ-S3): its
-        // statement's kept parse is every core's (`exec/template_table.hpp`)
-        // and the chain's slot on it is one session's.
-        const bool keepable = kept != nullptr && v == nullptr && !analyze &&
-                              !catalog_.AnyView() && !admin_plans_->any() &&
-                              !clause.has_value() && session.template_call() == nullptr;
+        // instance, no administrator's plan enabled, no `PLAN` clause over a
+        // join, and not for `ANALYZE`. A templated transaction's statement
+        // keeps it in this core's slot: its kept parse is every core's
+        // (`exec/template_table.hpp`).
+        const bool keepable =
+            kept != nullptr && v == nullptr && !analyze && !catalog_.AnyView() &&
+            !admin_plans_->any() && (!clause.has_value() || shape.joins.empty()) &&
+            (session.template_call() == nullptr || !kept->kept->core_slots.empty());
         exec::kept_chain::Key key;
         key.default_namespace = context->default_namespace;
         key.join_order = static_cast<std::uint8_t>(join_order);
@@ -14543,9 +14572,9 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         const exec::PlanOptions* const options =
             plan.search || admin_plans_->any() || clause.has_value() ? &plan : nullptr;
         return exec::kept_chain::CompileOrServe(
-            catalog_, kept, keepable, key, borrow, [&] { run->binding = {}; },
+            catalog_, kept, core_id_, keepable, key, borrow, [&] { run->binding = {}; },
             [&](exec::PositionSink* declare) {
-                return exec::Compile(catalog_, stmt, v, declare, context, options);
+                return exec::Compile(catalog_, filled(), v, declare, context, options);
             },
             kept_chains_served_);
     });
@@ -14742,7 +14771,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     // is the one thing it must not do.
     if (analyze) {
         return RunAnalyze(compiled, trail, replay_ptr, identity, snap, run->scratch().sorter,
-                          PlanClauseOf(compiled, stmt),
+                          PlanClauseOf(compiled, filled()),
                           run->parser.has_value() ? FoldedLine(run->parser->null_tests())
                                                   : std::string());
     }
