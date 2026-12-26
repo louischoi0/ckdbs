@@ -4,6 +4,8 @@
 #include <span>
 #include <utility>
 
+#include "kds/catalog/well_known.hpp"
+
 // The header argues every rule.
 
 namespace kds::exec {
@@ -18,9 +20,15 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     // The `RETURNING` list, and the fill it was typed against.
     std::uint64_t returning_fill = 0;
     std::unique_ptr<parser::KeptExtension> returning;
+    // An `UPDATE`'s WHERE, the fill it was compiled over (0 for none), and
+    // each comparison a hole fills with the hole's ordinal.
+    std::uint64_t where_fill = 0;
+    Step where;
+    std::vector<std::pair<std::size_t, std::size_t>> where_holes;
     // An `UPDATE`'s.
     parser::FilledUpdate update;
     std::vector<CompiledAssignment> assignments;
+    RowRoom room;
     std::optional<std::uint32_t> key_at;
     std::shared_ptr<const AdminPlan> plan;  // resolved over `fill`; null for none
     // An `INSERT`'s, and each value of its rows a hole fills with the hole's
@@ -47,6 +55,10 @@ KeptWrite::KeptWrite(const parser::BoundStatement& bound, std::uint32_t core) : 
 
 KeptWrite::~KeptWrite() {
     if (slot_ != nullptr) slot_->held = false;
+}
+
+KeptWrite::RowRoom* KeptWrite::Room() noexcept {
+    return slot_ != nullptr ? &slot_->room : nullptr;
 }
 
 const parser::UpdateStmt* KeptWrite::Update() {
@@ -94,6 +106,64 @@ const std::vector<CompiledAssignment>* KeptWrite::Keep(
     slot_->key_at = key_at;
     slot_->fill = access.fill;
     return &slot_->assignments;
+}
+
+namespace {
+
+// An integer an `int64` column's coercion leaves as it is.
+bool IsPlainInteger(const parser::AstValue& v) noexcept {
+    return v.type == parser::ValueType::kInt && !parser::IntLiteralWrapped(v);
+}
+
+}  // namespace
+
+const Step* KeptWrite::Where(const catalog::TableAccess& access) {
+    if (slot_ == nullptr || slot_->where_fill == 0 || slot_->where_fill != access.fill) {
+        return nullptr;
+    }
+    for (const auto& [at, hole] : slot_->where_holes) {
+        if (!IsPlainInteger(bound_.values[hole].value)) return nullptr;
+    }
+    for (const auto& [at, hole] : slot_->where_holes) {
+        parser::AstValue& literal = slot_->where.residual[at].rhs.literal;
+        literal.int_val = bound_.values[hole].value.int_val;
+        literal.raw_int_text = bound_.values[hole].value.raw_int_text;
+    }
+    return &slot_->where;
+}
+
+const Step* KeptWrite::KeepWhere(const catalog::TableAccess& access, Step& compiled) {
+    if (slot_ == nullptr) return &compiled;
+    const auto* const written = std::get_if<parser::UpdateStmt>(&bound_.kept->statement());
+    if (written == nullptr || !written->where_dropped.empty() ||
+        compiled.residual.size() != written->where.size()) {
+        return &compiled;
+    }
+    // `CompileWhere` lowers each such condition to one comparison, in order.
+    std::vector<std::pair<std::size_t, std::size_t>> holes;
+    for (std::size_t i = 0; i < written->where.size(); ++i) {
+        const parser::Condition& c = written->where[i];
+        const StepPredicate& p = compiled.residual[i];
+        if (c.kind != parser::PredicateKind::kCompareValue || c.val_expr != nullptr ||
+            c.rhs_kind != parser::RhsKind::kLiteral || p.rhs.kind != OperandKind::kLiteral) {
+            return &compiled;
+        }
+        if (c.val.type != parser::ValueType::kParam) continue;
+        const auto hole = static_cast<std::size_t>(c.val.int_val);
+        const parser::AstValue& value = bound_.values[hole].value;
+        if (p.lhs.up != 0 || p.lhs.rel_slot != 0 ||
+            p.lhs.col_pos >= access.schema.columns.size() ||
+            access.schema.columns[p.lhs.col_pos].type_val != catalog::kTypeValInt64 ||
+            !IsPlainInteger(value) || !IsPlainInteger(p.rhs.literal) ||
+            p.rhs.literal.int_val != value.int_val) {
+            return &compiled;
+        }
+        holes.emplace_back(i, hole);
+    }
+    slot_->where = std::move(compiled);
+    slot_->where_holes = std::move(holes);
+    slot_->where_fill = access.fill;
+    return &slot_->where;
 }
 
 parser::KeptExtension* KeptWrite::Returning(const catalog::TableAccess& access) const {

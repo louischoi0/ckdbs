@@ -17729,7 +17729,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // **A key cell is never re-encoded** (KEY-AA-001): an assignment that
     // moves the key is `move_key`'s, which places a new row, and one that
     // leaves it as it is changes no byte, so `apply` carries the cell.
-    std::vector<parser::AstValue> values(compiled.size());
+    exec::KeptWrite::RowRoom room_here;
+    exec::KeptWrite::RowRoom* const kept_room = typed != nullptr ? typed->Room() : nullptr;
+    exec::KeptWrite::RowRoom& room = kept_room != nullptr ? *kept_room : room_here;
+    std::vector<parser::AstValue>& values = room.values;
+    values.resize(compiled.size());
     std::vector<exec::AssignedCell> assigned;
     assigned.reserve(compiled.size());
     for (std::size_t i = 0; i < compiled.size(); ++i) {
@@ -17741,17 +17745,27 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // step carries, and is evaluated by the same evaluator (V16). UPDATE
     // reads one relation, so the frame has one step. A subquery's relations
     // resolve under the session's view, as the written relation's did.
-    auto predicates = ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, stmt.where_dropped, v,
-                                  &borrow, &context);
-    });
-    if (!predicates.ok()) {
-        return Refused(predicates.status());
+    //
+    // A template's statement whose WHERE names no other relation takes its
+    // kept one (`exec/kept_write.hpp`).
+    std::optional<StatusOr<exec::Step>> where_here;
+    const exec::Step* where = typed != nullptr ? typed->Where(ta) : nullptr;
+    if (where == nullptr) {
+        where_here.emplace(ResolveNames(scope.session, &borrow, [&](const txn::ReadView* v) {
+            return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where,
+                                      stmt.where_dropped, v, &borrow, &context);
+        }));
+        if (!where_here->ok()) {
+            return Refused(where_here->status());
+        }
+        where = typed != nullptr ? typed->KeepWhere(ta, where_here->value())
+                                 : &where_here->value();
     }
+    const exec::Step& predicates = *where;
     // KU-9, before any lock the SET list's parents could wait on: a key
     // UPDATE names one row by its key whole, or is refused here.
     if (key_at.has_value()) {
-        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates.value(), *key_at); !s.ok()) {
+        if (Status s = exec::KeyUpdateNamesOneRow(ta, predicates, *key_at); !s.ok()) {
             return Refused(s);
         }
     }
@@ -17761,7 +17775,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // The walk's first stage, its claim and its park are DELETE's too
     // (`WriteWalk`). `payload_copy` is the row in hand: its bytes, copied
     // out of the page.
-    WriteWalk walk(*this, scope, ta, snapshot, predicates.value(), resume_from.targets);
+    WriteWalk walk(*this, scope, ta, snapshot, predicates, resume_from.targets);
     // DT: an arm writes one row by its key and has nothing to pause in.
     if (!arm_target.has_value()) walk.slice = WriteSliceFor(scope, resume_from.active);
     const std::vector<std::byte>& payload_copy = walk.payload_copy;
@@ -17774,7 +17788,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // where a Cabin or an index reads the row (an assertion is asked per
     // row, below), otherwise the columns the SET expressions read.
     // `row_poisoned` says the slots outside the mask hold `kUndecoded`.
-    std::vector<parser::AstValue> row(ta.schema.columns.size());
+    std::vector<parser::AstValue>& row = room.row;
+    row.resize(ta.schema.columns.size());
     bool row_poisoned = false;
     // The negation of `NoteCabinWrite`'s and `MaintainIndexes`' early
     // returns: loosen either and that hook is handed `kUndecoded`.
@@ -17827,7 +17842,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     //
     // A WHERE that names no row (PLAN-AB-001-R5) has no row to check, so no
     // parent is locked or waited on for it.
-    const bool no_row = exec::NamesNoRow(predicates.value());
+    const bool no_row = exec::NamesNoRow(predicates);
     exec::FkParentVerdicts fk_held;
     if (!fk_assignments.empty() && !no_row) {
         // ---- The extraction pass (foreign-keys.md §2a, AH-R1) -----------
