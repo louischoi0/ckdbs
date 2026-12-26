@@ -20,7 +20,10 @@ struct KeptWrite::Slot final : parser::KeptExtension {
     std::vector<CompiledAssignment> assignments;
     std::optional<std::uint32_t> key_at;
     std::shared_ptr<const AdminPlan> plan;  // resolved over `fill`; null for none
-    // An `INSERT`'s.
+    // An `INSERT`'s, and each value of its rows a hole fills with the hole's
+    // ordinal, in place.
+    std::optional<parser::InsertStmt> insert;
+    std::vector<std::pair<parser::AstValue*, std::size_t>> insert_holes;
     Trees values;
 
     void Share(std::span<TypedSetExpr* const> trees) {
@@ -96,6 +99,32 @@ std::shared_ptr<const AdminPlan> KeptWrite::Plan() const {
 
 void KeptWrite::KeepPlan(std::shared_ptr<const AdminPlan> plan) {
     if (slot_ != nullptr && slot_->fill != 0) slot_->plan = std::move(plan);
+}
+
+parser::InsertStmt* KeptWrite::Insert() {
+    if (slot_ == nullptr || !slot_->insert.has_value()) return nullptr;
+    for (const auto& [value, hole] : slot_->insert_holes) {
+        const std::uint32_t at = value->byte_offset;
+        *value = bound_.values[hole].value;
+        value->byte_offset = at;
+    }
+    return &*slot_->insert;
+}
+
+parser::InsertStmt* KeptWrite::KeepInsert(const parser::InsertStmt& written,
+                                          std::optional<parser::InsertStmt>& rows) {
+    if (slot_ == nullptr) return &*rows;
+    slot_->insert = std::move(rows);
+    slot_->insert_holes.clear();
+    for (std::size_t r = 0; r < written.rows.size(); ++r) {
+        for (std::size_t c = 0; c < written.rows[r].size(); ++c) {
+            const parser::AstValue& v = written.rows[r][c];
+            if (v.type != parser::ValueType::kParam) continue;
+            slot_->insert_holes.emplace_back(&slot_->insert->rows[r][c],
+                                             static_cast<std::size_t>(v.int_val));
+        }
+    }
+    return &*slot_->insert;
 }
 
 const KeptWrite::Trees* KeptWrite::Values(const catalog::TableAccess& access) {
