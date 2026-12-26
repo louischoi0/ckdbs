@@ -1,0 +1,294 @@
+# Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
+
+Status: **WRITTEN 2026-12-26, not opened.** New category `TYPE`, new
+letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
+category's row is added by the commit that adds this file). `001` follows
+no order. TYPE-AB-001 (a column's type changed), written the same day,
+stands beside it and neither waits for the other.
+
+Written by CLA in a claude.ai session on `type-aa-ab-orders`, a branch of
+the session's clone, from `7526aea1` (`origin/dev`), documents only, on
+the operator's word of 2026-12-26 (KST), given in Korean and rendered in
+`raft-marks-2026-12-26.md` §2. **Nothing was built for this order, no
+suite was run, nothing was measured and no `critics-developer` review was
+made of it.** Inside this file `S0`, `R1`, `Q1` are `TYPE-AA-001-S0`,
+`-R1`, `-Q1`.
+
+Tags: `[source-read]` read by CLA at `7526aea1` with `path:line`;
+`[design]` CLA's proposal, unbuilt; `[assumed]` unverified; `[operator]`
+the operator's word; `[quiet-wrong]` a rule whose breach is a wrong answer
+with no error.
+
+Related: `docs/spec/types.md` (the owner); `docs/rules/rule-fixed-length-tuple.md`
+§3, §5, §8b, §9; `docs/spec/index.md` §5; `docs/spec/aggregate.md` AG3;
+`docs/spec/null.md`; `docs/spec/protocol.md`; `docs/spec/alter.md` AL11.
+
+## 0. What TYPE-AA-001 is
+
+`[operator]` On 2026-12-26 the operator asked for a milestone on
+extending column types. Asked which of two readings was meant - types the
+engine cannot declare today, or a declared column's type changed - the
+operator chose both, each as its own milestone, and for this one named
+four: **`float64`; `uuid`; `interval` and timestamp arithmetic; `bytea`
+and a value past 8 KB.**
+
+`[design]` Each of the four is refused today, by name, and each for a
+reason the specs state. This order adds them without giving up what the
+refusals protected: every tuple stays fixed-length (invariant 13), no
+type converts unasked, a stored value was proven at one gate, and a plan
+never changes a result. Where a type's ordinary behaviour would break one
+of those - a `float64` sum that depends on the order rows are folded in,
+an `interval` with months that has no order against one with seconds -
+the order builds the type and refuses that one use, by name.
+
+**The naming of `float64` is the operator's reversal of TY1's scope**
+(`docs/spec/types.md:14`); what the type then does is Q2 to Q5, unmarked.
+
+## 1. The tree as read `[source-read]`
+
+### 1.1 What a type is, and which exist
+
+- "A type in this engine is four things and nothing else: a **width** (a
+  schema constant, invariant 13), an **encoding** (`EncodeOneValue`), a
+  **decoding** (`DecodeOneValueInto`), and a **comparison**
+  (`CompareValues`, dispatched on `type_val`)" (`docs/spec/types.md:28-31`).
+  Every type built so far compares as a signed integer, "the selection
+  criterion TY2 and TY4 applied" (`docs/spec/types.md:42-46`). **None of
+  this order's four does.**
+- The type values are `1` to `13`
+  (`include/kds/catalog/well_known.hpp:573-582`, `:599-600`, `:610`);
+  `kTypeValFloat = 6` is reserved and unused (`:578`).
+- **`EncodeOneValue` is the only gate, and decode never re-validates**
+  (TY7, `docs/spec/types.md:20`): whatever a new type must never hold is
+  refused there or nowhere.
+- **No type converts unasked** (`docs/spec/types.md` §3.1a), and `CAST`
+  is defined for the pairs of `docs/spec/types.md:310` only, inside a
+  `SET` value.
+- **An index key is one byte string compared with `memcmp`**, one row of
+  encoding a type (`docs/spec/index.md:402-418`); a nullable key column is
+  refused; a tuple key is an integer.
+- **A spare slot is 16 bytes** (`docs/spec/alter.md:253`, `:275`), so a
+  type of 16 bytes or less can be added to a living relation.
+
+### 1.2 `float64`
+
+- "`FLOAT64` is out (`Unsupported` at CREATE TABLE, reserved
+  `kTypeValFloat = 6` unchanged): IEEE comparison and aggregation
+  semantics conflict with the engine's exactness discipline" (TY1,
+  `docs/spec/types.md:14`). A `SET` value answers "float is not a type
+  this engine stores" (`src/exec/set_expr.cpp:271`), `CAST` refuses it
+  (`docs/spec/types.md:310`), and the manual lists it under `UNSUPPORTED`,
+  "no later server answers it" (`manual/sql/sql.md:3008`).
+- Scientific notation and a leading-dot literal are refused
+  (`docs/spec/types.md` §5); a bare `12.34` is sugar for its quoted
+  string, read by the column's type (TY3, `docs/spec/types.md:16`).
+- `SUM` is a checked integer fold whose overflow fails the statement
+  (AG3, `docs/spec/aggregate.md:19`), and "a plan never changes a result"
+  (`README.md:84`). A floating sum's last bits follow the fold's order,
+  and the order is the plan's.
+
+### 1.3 `interval` and time
+
+- "`TIME`, `INTERVAL`, `timestamptz`: not reserved, not parsed" (TY1).
+  Storage is always UTC, with no session time zone, "a documented product
+  constraint, not a gap" (TY4, `docs/spec/types.md:17`).
+- `date + n`, `n + date` and `date - n` exist, in days
+  (`docs/spec/types.md:300`); binary arithmetic on a `timestamp` is
+  `Unsupported`, "there is no INTERVAL type"
+  (`docs/spec/types.md:303`; `src/exec/set_expr.cpp:1003-1008`).
+- Arithmetic and value functions stand in a `SET` value, and in the query
+  layer's expressions; a native `WHERE` comparison takes `DATE()` and
+  `NOW()` and nothing else (TY8, `docs/spec/types.md:21`, §3.2a).
+
+### 1.4 Bytes, and a long value
+
+- `char(N)` refuses a value holding a NUL byte and `varchar` is text
+  (`manual/sql/sql.md:1116`, `:1144`); a string literal has no escape
+  (`manual/sql/sql.md:3075`). Nothing stores arbitrary bytes.
+- A `varchar(N)` cell is `N` bytes; a value longer than `N - 3` spills to
+  the var-heap behind a 13-byte descriptor
+  (`docs/rules/rule-fixed-length-tuple.md:51-52`). "**Max value is one
+  page, 8144 bytes**, refused `NotImplemented` by `varheap::ChainAppend`
+  (values spanning pages are not built)"
+  (`docs/rules/rule-fixed-length-tuple.md:122`;
+  `src/storage/varheap.cpp:105`, `:298`), and the spilled value's size cap
+  is among the decisions that file leaves unrecorded (`:128`).
+- A var-heap value is immutable per version and its page never moves
+  (invariant 14; V2, `docs/rules/rule-fixed-length-tuple.md:11`).
+
+### 1.5 Not read
+
+`[assumed]` How KWP's typed batches and the load stream name a column's
+type, what a frame's size bounds, and what a build that predates a type
+does on meeting its `type_val` in a volume (`docs/spec/protocol.md`,
+`src/server/kwp_load_server.cpp`). S0 reads each.
+
+## 2. The four, as proposed `[design]`
+
+For each: the width, the gate, the comparison, the index key, the literal
+and what is refused. None is built.
+
+### 2.1 `uuid`
+
+16 bytes, the value's bytes in the order its text shows them. Compared
+with `memcmp`; its index key is the 16 bytes. The literal is the quoted
+36-character form, hexadecimal in either case, proven at the gate; it is
+rendered in lower case. A `uuid PRIMARY KEY` is a key over the Keystone
+like any non-integer key (`heap-and-tuple.md` §3.1c). No function makes
+one (Q6).
+
+### 2.2 `float64`
+
+8 bytes, IEEE 754 binary64, taking the reserved type value 6.
+
+- **The gate admits finite values only**: a NaN and an infinity are
+  refused at their byte, and a negative zero is stored as zero. So the
+  stored values are totally ordered by their numeric order, and one order
+  serves `CompareValues`, the index key and a group key.
+- **The index key** is the 8 bytes big-endian with the sign bit flipped
+  for a value at or above zero and every bit inverted below it.
+- **Literal**: a quoted or bare decimal string, read to the nearest
+  double; a quoted `'1e-3'` is admitted for a `float64` column (Q5).
+  Rendered as the shortest text that reads back to the same double.
+- **Arithmetic** in a `SET` value: `+ - * /` over two `float64`, a result
+  that is not finite a statement error, as an integer overflow is.
+  `CAST` to and from an integer, a decimal and text, explicit only.
+- **`MIN`, `MAX`, `COUNT`** fold it. **`SUM` and `AVG` are refused** until
+  they can be answered the same under every plan (Q4, R3).
+- Never a tuple key or an embedded primary key.
+
+### 2.3 `interval`, and a timestamp that moves
+
+16 bytes: months as an `int32`, microseconds as an `int64`, four bytes
+zero. Two fields and not three, because storage is UTC and a day is
+always 86,400 seconds (TY4).
+
+- **Literal**: a quoted string read by the column's type, and
+  `CAST('<text>' AS interval)` where no column gives one; the units are
+  `year`, `month`, `day`, `hour`, `minute`, `second` and their plurals,
+  with a fraction on seconds only.
+- **Arithmetic**: `timestamp + interval`, `timestamp - interval`
+  (`timestamp`; months by the calendar, the day of the month held to the
+  target month's last), `date + interval` and `date - interval`
+  (`timestamp`), `timestamp - timestamp` (`interval`, months 0),
+  `interval + interval`, `interval - interval`, unary `-`. A result
+  outside TY7's range is a statement error.
+- **Comparison is `=` and `!=`, field by field.** An order between two
+  intervals is refused by name (Q8): one month and thirty days have none.
+  So an `interval` is no index key, `ORDER BY` key or `MIN`/`MAX`
+  argument.
+- **In a native `WHERE` comparison**, an expression of literals, `NOW()`
+  and intervals that names no column is folded to one timestamp at the
+  compile, so `ts >= NOW() - CAST('1 day' AS interval)` is a bound like
+  any literal's (Q9).
+
+### 2.4 `bytea`
+
+A tagged cell as `varchar` is: `bytea` at the instance width, `bytea(N)`
+at `N`. Any byte, a NUL included. Compared with `memcmp`, a shorter value
+that is a prefix sorting first; its index key is `varchar`'s, truncated
+as it is. The literal is a quoted string of hexadecimal digit pairs, read
+by the column's type, with no new token (Q10); a bound parameter carries
+the bytes. Rendered as lower-case hexadecimal. `LENGTH` answers its bytes;
+no text function takes it and it converts to and from text only by
+`CAST`, as hexadecimal.
+
+### 2.5 A value longer than one page
+
+For `varchar` and `bytea` alike: a spilled value above one page is a
+chain of var-heap chunks, each written once and never moved (V2), the
+13-byte descriptor naming the first chunk and the whole length. A value
+of one page or less is stored byte for byte as today. The cap is Q11's.
+A read walks the chain under a cycle check (`base/cycle_guard.hpp`), and
+whatever releases a spill today releases every chunk.
+
+## 3. Rules
+
+- **R1 `[quiet-wrong]`. Every stored value of a new type passed the
+  gate**, and the gate is complete for what decode will not check: a
+  non-finite `float64`, a `uuid` that is not 32 digits, an odd digit count
+  or a non-digit in a `bytea` literal, an `interval` outside its fields.
+- **R2 `[quiet-wrong]`. A type has one order.** For every pair of values,
+  `CompareValues`, the `memcmp` of their index keys and their group keys'
+  equality agree; a type with no order (`interval`) has no index key. One
+  property cell a type pins it.
+- **R3 `[quiet-wrong]`. A plan never changes a result.** No aggregate and
+  no expression over a new type answers differently under two join
+  orders, two access paths or two fold orders; a form that would is
+  refused `NotImplemented` at its byte until it is built so that it does
+  not.
+- **R4. No type converts unasked** (`types.md` §3.1a). Every use of two
+  types together is a `CAST` or a refusal with its byte, the new types'
+  among themselves included.
+- **R5. Invariant 13 holds, and nothing stored changes meaning**: each
+  type is fixed-width or a tagged cell; the type values are additive;
+  a relation that names no new type is laid out, logged and read byte for
+  byte as before; a volume written before this order mounts unchanged.
+  What a build before it does with a volume that holds one is read in S0,
+  and a silent misreading there is paid for with a superblock move (Q12),
+  never left.
+- **R6. One spelling a type.** No dialect's synonym is accepted
+  (`CLAUDE.md`, "Never accept a spelling and enforce something other than
+  what was written"; `manual/sql/sql.md` §7, "No cross-dialect shims").
+- **R7. A chunked value is immutable per version** (invariant 14), its
+  chain is bounded, and its length is refused past the cap by name, never
+  truncated.
+- **R8. The types suite grows with the types**: one test a spec item
+  (`CLAUDE.md`, Working Rules), §6 of `types.md` extended for each.
+- **R9. A statement that names no new type pays nothing**: the close's
+  overhead A/B reads the existing types' point read, update and insert.
+- The standing rules, as DT's order lists them.
+
+## 4. Items for the operator (TYPE-AA-001-Q), CLA's proposals
+
+Every item is unmarked.
+
+| | item | options | CLA proposes |
+|---|---|---|---|
+| Q0 | Is the order opened, and in what order | (a) S0, then `uuid`, `float64`, `interval`, `bytea`, the long value, each landing alone; (b) S0 only; (c) not opened | (a) |
+| Q1 | The category `TYPE` | (a) as written, TYPE-AB-001 under it too; (b) another | (a) |
+| Q2 | `float64`'s spelling | (a) `float64` only, beside `int64` and `uint64`; (b) `float`, `double precision` or `real` as well | (a) |
+| Q3 | Values that are not finite | (a) refused at the gate, negative zero stored as zero; (b) stored, under a total order that places NaN | (a) |
+| Q4 | `SUM` and `AVG` over `float64` | (a) refused in this order; (b) answered, the last bits following the plan, R3 excepted for it in the manual; (c) an exactly rounded sum that no fold order moves, if S0 prices it | (a); (c) a later order's if S0's price is bearable |
+| Q5 | A `float64` literal's exponent | (a) admitted in a quoted string for a `float64` column, the bare token still refused; (b) refused | (a) |
+| Q6 | A function that makes a `uuid` | (a) none: the client makes it (TY8 admits no value function in an `INSERT`); (b) one, in an `INSERT` value | (a) |
+| Q7 | What an `interval` is | (a) a stored type of months and microseconds; (b) a value in expressions only, no column; (c) months, days and microseconds | (a) |
+| Q8 | An order between intervals | (a) none: `=` and `!=` only; (b) by a 30-day month | (a) |
+| Q9 | Timestamp arithmetic in a native `WHERE` | (a) a column-free expression folded to a literal at the compile; (b) a residual only | (a) |
+| Q10 | A `bytea` literal | (a) quoted hexadecimal read by the column's type; (b) a new token, and `kFingerprintVersion` moved for it | (a) |
+| Q11 | The cap on one value | (a) 1 MiB, the bound `LPAD` already refuses past (`docs/spec/types.md:344`); (b) 16 MiB; (c) one page stays: §2.5 is dropped | (a), `[provisional]` until S0 prices a read and a write of it |
+| Q12 | A format move, should the chunk chain or R5 need one | (a) allowed, one move for the order; (b) not allowed: the part that needs it waits | (a) |
+| Q13 | `timestamptz`, `TIME`, a session time zone | (a) outside: TY4 stands; (b) inside | (a) |
+
+## 5. Stages
+
+Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
+
+| stage | what | ends in |
+|---|---|---|
+| **S0** | The census, no engine code: every switch over `type_val` and `ValueType`, by file, with what each new type owes it; §1.5's three readings; the chunk chain against `varheap.cpp` and the undo, purge and backup paths that walk a spill; Q4 (c) and Q11 priced by a kept probe | `type-aa-001-s0-census.md`; a verdict on Q12 |
+| **S1** | `uuid` (§2.1) | the suite; the types suite's new cells |
+| **S2** | `float64` (§2.2), `SUM` and `AVG` as Q4 marks them | the suite |
+| **S3** | `interval` and the arithmetic of §2.3; Q9's fold | the suite |
+| **S4** | `bytea` (§2.4) | the suite |
+| **S5** | A value longer than one page (§2.5): the chain, its log records, its release, a crash at every chunk in the sim | the suite and the sim corpus |
+| **S6** | The close: `types.md` (TY1, §1, §5, §6), `rule-fixed-length-tuple.md` §8b and §9, `index.md` §5, `manual/sql/sql.md` §2 and §7, `known-gaps.md`; the overhead A/B of R9 | the operator's word on landing; the tag |
+
+## 6. What TYPE-AA-001 does not do
+
+- No `json`, array, enumerated, geometric or network type; no `money`.
+- No time zone, `timestamptz` or `TIME` (Q13).
+- No implicit conversion and no dialect synonym.
+- No `float64` as a tuple key, and no `float32`.
+- No collation, no text search, no function over `bytea` but `LENGTH`.
+- No large object read or written in pieces: a value is one statement's.
+- No change to a declared column's type: TYPE-AB-001's.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-26
+
+On `type-aa-ab-orders` from `7526aea1`, on the operator's word. No stage
+is opened and no code is written. §2 is `[design]` throughout; the
+`float64` index key and the `interval` month rule are stated from general
+knowledge and proven by no cell.
