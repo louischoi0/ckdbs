@@ -1547,6 +1547,24 @@ TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
     compared("SET JOIN_ORDER");
 }
 
+// Two sessions' calls alternate on one core's slot: each answers its own.
+TEST_F(TemplateTest, TwoSessionsShareACoresSlotAndEachCallAnswersItsOwn) {
+    Ok("CREATE TABLE sh (id int64 PRIMARY KEY, v int64, s varchar(16)) BTREE");
+    Ok("INSERT INTO sh VALUES (1, 10, 'a'), (2, 20, 'b')");
+    Ok("CREATE TEMPLATE shu (k int64, q varchar(64)) AS "
+       "UPDATE sh SET s = UPPER($q), v = v + 1 WHERE id = $k; "
+       "SELECT id, v, s FROM sh WHERE id = $k; END");
+    Session a, b;
+    for (int i = 1; i <= 3; ++i) {
+        const std::string n = std::to_string(i);
+        const std::string first = Do("CALL shu(1, 'x" + n + "')", &a).response;
+        EXPECT_NE(first.find("1," + std::to_string(10 + i) + ",X" + n), std::string::npos) << first;
+        const std::string second = Do("CALL shu(2, 'a text past sixteen bytes')", &b).response;
+        EXPECT_NE(second.find("2," + std::to_string(20 + i) + ",A TEXT PAST SIXTEEN BYTES"),
+                  std::string::npos) << second;
+    }
+}
+
 // A declined `PLAN` clause is asked again at every call: a value the clause's
 // predicate Cabin holds is read through it whatever the call before gave.
 TEST_F(TemplateTest, ADeclinedClauseIsNotKeptForTheValueThatMeetsIt) {
