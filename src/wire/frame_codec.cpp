@@ -1,5 +1,7 @@
 #include "kds/wire/kwp.hpp"
 
+#include <algorithm>
+
 namespace kds::wire {
 
 std::array<std::byte, kFrameHeaderSize> FrameHeader::Encode() const noexcept {
@@ -36,20 +38,25 @@ StatusOr<FrameHeader> FrameHeader::Decode(std::span<const std::byte> bytes) {
     return header;
 }
 
-std::vector<std::byte> EncodeFrame(std::uint8_t type, std::uint8_t flags,
-                                    std::span<const std::byte> payload) {
+void PatchFrameHeader(std::vector<std::byte>& out, std::size_t at, std::uint8_t type,
+                      std::uint8_t flags) {
     FrameHeader header{};
-    header.length = kMinFrameLength + static_cast<std::uint32_t>(payload.size());
+    header.length =
+        kMinFrameLength + static_cast<std::uint32_t>(out.size() - at - kFrameHeaderSize);
     header.type = type;
     header.flags = flags;
     header.reserved = 0;
+    const std::array<std::byte, kFrameHeaderSize> bytes = header.Encode();
+    std::copy(bytes.begin(), bytes.end(), out.begin() + static_cast<std::ptrdiff_t>(at));
+}
 
-    std::array<std::byte, kFrameHeaderSize> header_bytes = header.Encode();
-
+std::vector<std::byte> EncodeFrame(std::uint8_t type, std::uint8_t flags,
+                                    std::span<const std::byte> payload) {
     std::vector<std::byte> out;
     out.reserve(kFrameHeaderSize + payload.size());
-    out.insert(out.end(), header_bytes.begin(), header_bytes.end());
-    out.insert(out.end(), payload.begin(), payload.end());
+    AppendFrame(out, type, flags, [&](std::vector<std::byte>& frame) {
+        frame.insert(frame.end(), payload.begin(), payload.end());
+    });
     return out;
 }
 
