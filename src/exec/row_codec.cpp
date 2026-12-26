@@ -979,7 +979,7 @@ Status StartRow(const catalog::Schema& schema, const catalog::RowLayout& layout,
 
 StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                             const catalog::RowLayout& layout, std::uint64_t id,
-                                            const std::vector<parser::AstValue>& values,
+                                            std::span<const parser::AstValue> values,
                                             const VarHeapSink& varheap) {
     // One buffer of exactly the schema constant, zero-filled: every byte of
     // a tuple is written by this function, including the padding inside a

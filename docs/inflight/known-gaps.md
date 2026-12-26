@@ -4872,14 +4872,15 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `BoundStatement::Materialize` copies the kept AST and fills its holes
   for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
   to 11.3 % of a call's server CPU in scenario 5 at one core (update 11.3 %,
-  delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
-  since the dispatch still reads the statement. **Narrowed at `5810b65b2`**:
+  delete 6.5 %, insert 5.9 %, select 4.4 %). **A `SELECT` served its kept
+  chain copies none** (`SelectBody` reads its relations and its clause off
+  the kept parse); one that compiles still does. **Narrowed at `5810b65b2`**:
   an `UPDATE`'s SET expressions and an `INSERT` without `ON CONFLICT DO
   UPDATE` are read from the kept parse in place, and a template's `UPDATE`
   fills the copy its core made before (`BoundStatement::FillUpdate`), but
   for one with arithmetic, a boolean tree or a subquery in its `WHERE`;
   every other form is still copied, and the figures above are from before
-  both. Not cut in EU (EU-Q9 (a)):
+  all three. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 
@@ -6098,10 +6099,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   compile is 12.6 % to 21.9 % for a point read, an index read and a join on
   a key, and 7.7 % for a keyed update - over FQ-Q4's 5 % line - and 4.4 %
   and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
-  has no separable entry. None is kept. **A body's point read pays a
-  compile a named statement does not**: EU's kept chain is one session's
-  slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
-  core's, and the dispatcher keeps no chain while a call runs.
+  has no separable entry. **Kept since, once a core** (`template.md` §6): a
+  point read's chain and a keyed update's `WHERE`. An index read, a join
+  other than of descents alone and a `DELETE` still compile at every call.
 - **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
   verified at the stage's commit; `template.md` §4a; TMPL-AA-001 on
   `tmpl-aa-001-delivery-as-one-call`). **Since TMPL-AA-001** a body carries
