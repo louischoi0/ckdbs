@@ -8380,6 +8380,25 @@ parser::InsertStmt InsertShellOf(const parser::InsertStmt& written) {
     return out;
 }
 
+// What the normalization after the values reads: `written`'s header, column
+// list and rows, each of a row's own `?`s filled from `holes` where given.
+// The conflict and RETURNING clauses are read off `written`.
+parser::InsertStmt InsertRowsOf(const parser::InsertStmt& written,
+                                const std::vector<parser::HoleValue>* holes) {
+    parser::InsertStmt out = InsertShellOf(written);
+    out.columns = written.columns;
+    out.columns_byte_offset = written.columns_byte_offset;
+    out.rows = written.rows;
+    if (holes != nullptr) {
+        for (std::vector<parser::AstValue>& row : out.rows) {
+            for (parser::AstValue& v : row) {
+                if (v.type == parser::ValueType::kParam) v = parser::ValueOfHole(v, *holes);
+            }
+        }
+    }
+    return out;
+}
+
 // The column each value of a `width`-long row is for: the listed column,
 // or the live column at its position, one later when the row leaves its
 // tuple key out. Empty when the length reaches no column - the arity
@@ -8436,32 +8455,15 @@ std::optional<Status> ReturningWithoutTransaction(const parser::Returning& retur
 // division by zero or an overflow is a value's refusal); the rows are then
 // as written.
 //
-// `holes` is `InsertParsed`'s: with it a row's own `?` is filled as the rows
-// are copied, whether or not the statement has an expression. `kept`, with
-// it, answers the typing of a template's statement it typed before.
-StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
+// `out` is `written`'s rows (`InsertRowsOf`), each `?` of them filled, and
+// takes the folded values. `holes` is `InsertParsed`'s, for the `?`s within
+// the expressions. `kept`, with it, answers the typing of a template's
+// statement it typed before.
+Status EvaluateInsertExpressions(
     const catalog::TableAccess& ta, const parser::InsertStmt& written,
-    const exec::StatementContext& context, bool fold = true,
+    const exec::StatementContext& context, parser::InsertStmt& out, bool fold = true,
     const std::vector<parser::HoleValue>* holes = nullptr, exec::KeptWrite* kept = nullptr) {
-    // What the normalization after this reads: the header, the column list
-    // and the rows. The conflict and RETURNING clauses are read off `written`.
-    parser::InsertStmt out = InsertShellOf(written);
-    out.columns = written.columns;
-    out.columns_byte_offset = written.columns_byte_offset;
-    if (holes == nullptr) {
-        out.rows = written.rows;
-    } else {
-        out.rows.reserve(written.rows.size());
-        for (const std::vector<parser::AstValue>& row : written.rows) {
-            std::vector<parser::AstValue>& filled = out.rows.emplace_back();
-            filled.reserve(row.size());
-            for (const parser::AstValue& v : row) {
-                filled.push_back(v.type == parser::ValueType::kParam
-                                     ? parser::ValueOfHole(v, *holes)
-                                     : v);
-            }
-        }
-    }
+    if (written.value_exprs.empty()) return Status::OK();
     // Folds one typed expression into its place.
     const auto place = [&](const parser::InsertStmt::ValueExpr& v,
                            const exec::TypedSetExpr& tree) -> Status {
@@ -8476,7 +8478,7 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
         for (std::size_t i = 0; i < trees->size(); ++i) {
             if (Status s = place(written.value_exprs[i], *(*trees)[i]); !s.ok()) return s;
         }
-        return out;
+        return Status::OK();
     }
     exec::KeptWrite::Trees typed_here;
     // One row's targets serve every row of its length.
@@ -8506,7 +8508,7 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
         if (kept != nullptr) typed_here.push_back(std::move(typed.value()));
     }
     if (kept != nullptr) kept->Keep(ta, written.value_exprs, std::move(typed_here));
-    return out;
+    return Status::OK();
 }
 
 // **A column-listed statement's rows in the physical shape** (BW-S6, BW-Q12
@@ -8729,7 +8731,7 @@ void CommandDispatcher::GiveBackAbsentParents(const exec::FkParentVerdicts& held
 }
 
 Status CommandDispatcher::ResolveForeignKeyParents(const catalog::TableAccess& child,
-                                                    const std::vector<parser::AstValue>& body,
+                                                    std::span<const parser::AstValue> body,
                                                     exec::FkParentVerdicts& into,
                                                     const WriteScope& scope) {
     for (const catalog::ForeignKeyRef& fk : child.fkeys_out) {
@@ -10705,15 +10707,13 @@ DispatchOutcome CommandDispatcher::InsertInner(std::string_view line, WriteScope
                                                const exec::StatementContext& context) {
     // **A kept parse's INSERT is read in place**: nothing here edits it, and
     // its holes are filled in the one copy its rows take anyway
-    // (`EvaluateInsertExpressions`). The session holds the bound statement
-    // for the dispatch. An `ON CONFLICT DO UPDATE` takes the filled copy.
+    // (`InsertRowsOf`, a template's kept by `exec::KeptWrite`). The session
+    // holds the bound statement for the dispatch. An `ON CONFLICT DO UPDATE`
+    // takes the filled copy.
     if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
         const auto* insert = std::get_if<parser::InsertStmt>(&kept->kept->statement());
         if (insert != nullptr && !insert->on_conflict_do_update) {
             ServeKeptShape(*kept, scope.session);
-            if (insert->value_exprs.empty()) {
-                return InsertParsed(*insert, scope, context, &kept->values);
-            }
             exec::KeptWrite typed(*kept, core_id_);
             return InsertParsed(*insert, scope, context, &kept->values, &typed);
         }
@@ -11014,11 +11014,19 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         return Refused(s);
     }
     std::optional<parser::InsertStmt> evaluated;
+    const parser::InsertStmt* with_values = &written;
     if (!written.value_exprs.empty() || holes != nullptr) {
-        auto e = EvaluateInsertExpressions(ta, written, context, /*fold=*/true, holes, typed);
+        // A template's statement fills the rows this core filled before.
+        parser::InsertStmt* rows = typed != nullptr ? typed->Insert() : nullptr;
+        if (rows == nullptr) {
+            rows = &evaluated.emplace(InsertRowsOf(written, holes));
+            if (typed != nullptr) rows = typed->KeepInsert(written, evaluated);
+        }
+        const Status e = EvaluateInsertExpressions(ta, written, context, *rows, /*fold=*/true,
+                                                   holes, typed);
         if (typed != nullptr && typed->served()) ++kept_writes_served_;
-        if (!e.ok()) return Refused(e.status());
-        evaluated.emplace(std::move(e.value()));
+        if (!e.ok()) return Refused(e);
+        with_values = rows;
     }
     if (written.select != nullptr) {
         auto e = InsertSelectRows(ta, written, scope, context);
@@ -11028,8 +11036,9 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         if (evaluated->rows.empty()) {
             return {"INSERTED oid=" + std::to_string(oid.value()) + " rows=0", false, 0};
         }
+        with_values = &*evaluated;
     }
-    const parser::InsertStmt& valued = evaluated.has_value() ? *evaluated : written;
+    const parser::InsertStmt& valued = *with_values;
     auto normalized = NormalizeInsertRows(ta, valued);
     if (!normalized.ok()) return Refused(normalized.status());
     const parser::InsertStmt& shaped =
@@ -11990,8 +11999,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // rest. Split here, once, so everything downstream - the FK check,
     // assertion admission, EncodeRow, the Cabin witness, index maintenance -
     // keeps receiving exactly the shape it already expects: the columns after
-    // the key. The copy is paid only by a row that names its key.
-    std::vector<parser::AstValue> body_storage;
+    // the key.
+    std::span<const parser::AstValue> body(values);
     std::uint64_t supplied_id = 0;
     if (named_by_row) {
         // Before the foreign-key and assertion steps, either of which can
@@ -11999,9 +12008,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         auto id = NamedKeyId(ta, values.front());
         if (!id.ok()) return id.status();
         supplied_id = id.value();
-        body_storage.assign(values.begin() + 1, values.end());
+        body = body.subspan(1);
     }
-    const std::vector<parser::AstValue>& body = named_by_row ? body_storage : values;
 
     // ---- An embedded key names the id (DR-S3e) ----------------------------
     //
@@ -15147,7 +15155,7 @@ void CommandDispatcher::RecordIndexUse(const exec::StepChain& chain,
 }
 
 Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
-                                        const std::vector<parser::AstValue>& body,
+                                        std::span<const parser::AstValue> body,
                                         bool named_by_row, std::uint64_t& id,
                                         std::uint32_t& key_byte) {
     std::vector<parser::AstValue> key_values;
@@ -15188,7 +15196,7 @@ Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAc
 }
 
 Status CommandDispatcher::EmbeddedKeyHeld(const catalog::TableAccess& ta,
-                                          const std::vector<parser::AstValue>& body,
+                                          std::span<const parser::AstValue> body,
                                           std::uint64_t id, std::uint32_t key_byte) {
     return Status::AlreadyExists(
         "primary key " + EmbeddedKeyText(ta, body) +
@@ -15197,7 +15205,7 @@ Status CommandDispatcher::EmbeddedKeyHeld(const catalog::TableAccess& ta,
 }
 
 std::string CommandDispatcher::EmbeddedKeyText(const catalog::TableAccess& ta,
-                                               const std::vector<parser::AstValue>& body) {
+                                               std::span<const parser::AstValue> body) {
     std::string columns;
     std::string values;
     for (const std::uint16_t pos : ta.schema.embedded_key) {
@@ -21672,8 +21680,10 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 "none, or one it did not place" + at_returning);
         }
         if (!insert->value_exprs.empty()) {
-            auto typed = EvaluateInsertExpressions(ta, *insert, context, /*fold=*/false);
-            if (!typed.ok()) return typed.status();
+            parser::InsertStmt rows = InsertRowsOf(*insert, /*holes=*/nullptr);
+            const Status typed =
+                EvaluateInsertExpressions(ta, *insert, context, rows, /*fold=*/false);
+            if (!typed.ok()) return typed;
         }
         auto shaped = NormalizeInsertRows(ta, *insert);
         if (!shaped.ok()) return shaped.status();

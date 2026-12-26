@@ -2107,7 +2107,7 @@ private:
     // it decides, and a refused `S` is a wait. The descent reads a view
     // minted after the grant.
     Status ResolveForeignKeyParents(const catalog::TableAccess& child,
-                                     const std::vector<parser::AstValue>& body,
+                                     std::span<const parser::AstValue> body,
                                      exec::FkParentVerdicts& into, const WriteScope& scope);
 
 
@@ -3076,7 +3076,7 @@ private:
     // for them, as a refusal names a key (`exec::UniqueKeyText`'s shape).
     // `body` is the row's columns after the Keystone.
     static std::string EmbeddedKeyText(const catalog::TableAccess& ta,
-                                       const std::vector<parser::AstValue>& body);
+                                       std::span<const parser::AstValue> body);
 
     // **An embedded relation's row names its id by its key** (DR-S3e): `id`
     // becomes the code of `body`'s key columns (`exec::EmbeddedKeyId`) and
@@ -3086,13 +3086,13 @@ private:
     // that is not the row's. Out of `InsertOneRow`'s body on purpose: a
     // relation with no such key pays a test and a branch for it (DR-R9).
     Status EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
-                         const std::vector<parser::AstValue>& body, bool named_by_row,
+                         std::span<const parser::AstValue> body, bool named_by_row,
                          std::uint64_t& id, std::uint32_t& key_byte);
     // The duplicate's refusal on an embedded relation, said as the key the
     // client wrote: a live row holds it, or a deleted one whose key is not
     // free yet (its deleter undecided).
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
-                                  const std::vector<parser::AstValue>& body, std::uint64_t id,
+                                  std::span<const parser::AstValue> body, std::uint64_t id,
                                   std::uint32_t key_byte);
     // This core's counts of `index_oid`, through `index_use_cache_`; null
     // where the core's part is full, which the store counts.
