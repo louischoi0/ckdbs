@@ -133,6 +133,7 @@ class UnitStamps;  // `unit_stamps.hpp`
 
 namespace kds::exec {
 struct TemplateStatement;  // `template_catalog.hpp`
+class KeptWrite;           // `kept_write.hpp`
 }  // namespace kds::exec
 
 namespace kds::server {
@@ -1067,7 +1068,9 @@ private:
     // the fault net bounds the *statement*, so a second entry inherits the
     // first one's deadline instead of starting a fresh one.
     // `parser::Parse`, setting `statement_fetch_id_` from the parse (BO-S5),
-    // or the session's kept parse where it was bound for `line` (`KeptFor`).
+    // or the session's kept parse where it was bound for `line` (`KeptFor`),
+    // in a write's form: an UPDATE's SET expressions keep their holes
+    // (`BoundStatement::MaterializeWrite`).
     StatusOr<parser::Statement> ParseKeepingShape(std::string_view line, const Session* session);
     // **The kept parse of the statement `line` is** (EA-S1,
     // `parser/kept_parse.hpp`): the session's bound statement when `line` is
@@ -1076,6 +1079,9 @@ private:
     // value's subquery, an `ANALYZE`'s stripped write), which parse as before.
     static const parser::BoundStatement* KeptFor(const Session* session,
                                                  std::string_view line) noexcept;
+    // `ParseKeepingShape`'s head for a statement served from `kept`: its
+    // shape ids and `NoteKeptParseServed`, the AST left to the caller.
+    void ServeKeptShape(const parser::BoundStatement& kept, const Session* session) noexcept;
     // A statement took its AST from `KeptFor`'s parse: counted, and noted on
     // the session's call, where it is a templated transaction's body
     // statement (FQ-S3; `template_parses_served`).
@@ -2284,8 +2290,16 @@ private:
     //
     // `context` is the statement's (`functions.hpp`), taken once by the
     // caller and read by every expression the statement evaluates.
+    //
+    // `holes`, where given, is the values of the `?`s that `stmt`'s rows and
+    // value expressions still hold: a kept parse's own statement, read in
+    // place (`InsertInner`). Never with `ON CONFLICT DO UPDATE`, whose SET
+    // list is read without them. `typed` is that statement's trees
+    // (`exec/kept_write.hpp`), or null.
     DispatchOutcome InsertParsed(const parser::InsertStmt& stmt, WriteScope& scope,
-                                 const exec::StatementContext& context);
+                                 const exec::StatementContext& context,
+                                 const std::vector<parser::HoleValue>* holes = nullptr,
+                                 exec::KeptWrite* typed = nullptr);
 
 public:
     // KW5's public seam: run one parsed INSERT under `session` exactly as
@@ -2822,6 +2836,10 @@ public:
     // statement's kept chain, no compile run (`exec/kept_chain.hpp`). A
     // test reads it.
     std::uint64_t kept_chains_served() const noexcept { return kept_chains_served_; }
+    // The writes this dispatcher ran on what a template's statement kept
+    // (`exec/kept_write.hpp`): an `UPDATE`'s compiled SET list, an `INSERT`'s
+    // typed value expressions. A test reads it.
+    std::uint64_t kept_writes_served() const noexcept { return kept_writes_served_; }
     // **A call's body statements run from their kept parses** (FQ-S3,
     // `exec/template_table.hpp`): how many times a body statement took its
     // AST from one (`NoteKeptParseServed`), and the switch the cells that compare the two
@@ -3209,12 +3227,14 @@ private:
     // key lookup, the WHERE must be empty, and a lookup that cannot answer
     // is refused rather than walked - a walk under an empty WHERE would
     // write every row.
-    DispatchOutcome UpdateParsed(parser::UpdateStmt& stmt, WriteScope& scope,
+    // `typed` is a kept statement's trees (`exec/kept_write.hpp`), or null.
+    DispatchOutcome UpdateParsed(const parser::UpdateStmt& stmt, WriteScope& scope,
                                  const txn::Snapshot& snapshot, WalkCursor resume_from,
                                  const exec::StatementContext& context,
                                  std::vector<exec::SubqueryResult>& subqueries,
                                  std::optional<std::uint64_t> arm_target,
-                                 std::string_view statement = {});
+                                 std::string_view statement = {},
+                                 exec::KeptWrite* typed = nullptr);
 
     // **A write's plan** (DU-S3, DU-Q4 (a)): the administrator's plan for
     // this `UPDATE`'s or `DELETE`'s shape - the statement's own fetch id and
@@ -3252,11 +3272,13 @@ private:
     // **The write's own `PLAN (...)`** (FO-S1): the clause as a one-variant
     // plan over the statement's one relation, `table` its binding, refused
     // where it is wrong on its face (FO-R3) as `CREATE PLAN ... FOR <write>`
-    // refuses a variant; else, `WritePlanFor`'s answer.
+    // refuses a variant; else, `WritePlanFor`'s answer. `kept`, a template's
+    // `UPDATE`'s, answers the clause it resolved over these columns before.
     StatusOr<WritePlan> StatementWritePlan(const std::optional<parser::PlanClause>& clause,
                                            const catalog::TableAccess& ta,
                                            const std::string& table, std::string_view statement,
-                                           const Session* session);
+                                           const Session* session,
+                                           exec::KeptWrite* kept = nullptr);
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);
@@ -4071,6 +4093,7 @@ private:
     std::uint64_t read_borrows_ = 0;
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
+    std::uint64_t kept_writes_served_ = 0;  // see `kept_writes_served`
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 

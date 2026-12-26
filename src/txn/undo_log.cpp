@@ -1,5 +1,6 @@
 #include "kds/txn/undo_log.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
@@ -75,6 +76,23 @@ void UndoLog::ReclaimSettledPages() {
         recycle_.push_back(pages_[settled].page_id);
         ++settled;
     }
+    if (recycle_.empty() && settled_) {
+        std::erase_if(floor_held_, [&](const TrackedPage& page) {
+            if (page.max_trx_id >= horizon) return false;
+            recycle_.push_back(page.page_id);
+            return true;
+        });
+        const std::size_t end = std::min(pages_.size(), settled + kSettleBatch + 1);
+        for (; settled + 1 < end; ++settled) {
+            const UndoWriters writers = settled_(pages_[settled].writers);
+            if (writers == UndoWriters::kOpen) break;
+            if (writers == UndoWriters::kSettled) {
+                recycle_.push_back(pages_[settled].page_id);
+            } else {
+                floor_held_.push_back(std::move(pages_[settled]));
+            }
+        }
+    }
     if (settled > 0) pages_.erase(pages_.begin(), pages_.begin() + settled);
 }
 
@@ -134,7 +152,7 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
         }
         recycle_.pop_back();  // popped only on success, like tail_ below
         ++pages_recycled_;
-        pages_.push_back(TrackedPage{page_id, 0});
+        pages_.push_back(TrackedPage{page_id, 0, {}});
         tail_ = page_id;
         return std::move(bytes.value());
     }
@@ -155,7 +173,7 @@ StatusOr<storage::PageRef> UndoLog::TailFor(std::uint64_t trx_id, std::size_t ne
     // Published only once the page is formatted and its PAGE_INIT is
     // logged: a failure above leaves the log pointing at the page that was
     // working before, never at one recovery has not been told about.
-    pages_.push_back(TrackedPage{page_id, 0});
+    pages_.push_back(TrackedPage{page_id, 0, {}});
     tail_ = page_id;
     return std::move(created.value().second);
 }
@@ -190,7 +208,13 @@ StatusOr<UndoLog::Reservation> UndoLog::Reserve(std::uint64_t trx_id,
     // The purge bound, raised before the record lands: a failure below
     // leaves the bound conservatively high, never a record above the
     // bound. TailFor guarantees the tail is tracked.
-    if (pages_.back().max_trx_id < trx_id) pages_.back().max_trx_id = trx_id;
+    TrackedPage& tracked = pages_.back();
+    if (tracked.max_trx_id < trx_id) tracked.max_trx_id = trx_id;
+    // From the back: a transaction's records stand together.
+    if (std::find(tracked.writers.rbegin(), tracked.writers.rend(), trx_id) ==
+        tracked.writers.rend()) {
+        tracked.writers.push_back(trx_id);
+    }
 
     auto offset = UndoPageAppend(tail.value().bytes(), fields, image);
     if (!offset.ok()) return offset.status();

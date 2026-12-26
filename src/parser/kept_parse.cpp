@@ -55,8 +55,13 @@ bool HolesDelimited(std::string_view sql) {
 class HoleWalk {
 public:
     HoleWalk(const std::vector<HoleValue>* values, std::uint32_t holes,
-             std::vector<std::uint32_t>* offsets = nullptr)
-        : values_(values), offsets_(offsets), reached_(holes, false) {}
+             std::vector<std::uint32_t>* offsets = nullptr, bool leave_set_expressions = false,
+             std::vector<std::pair<AstValue*, std::uint32_t>>* filled_at = nullptr)
+        : values_(values),
+          offsets_(offsets),
+          leave_set_expressions_(leave_set_expressions),
+          filled_at_(filled_at),
+          reached_(holes, false) {}
 
     bool all_reached() const {
         for (const bool r : reached_) {
@@ -78,11 +83,17 @@ private:
         for (auto& row : s.rows) {
             for (AstValue& v : row) Value(v);
         }
-        for (InsertStmt::ValueExpr& ve : s.value_exprs) ve.expr = ExprOf(ve.expr);
+        for (InsertStmt::ValueExpr& ve : s.value_exprs) FillExpr(ve.expr);
         for (Assignment& a : s.conflict_assignments) Assign(a);
     }
     void Body(UpdateStmt& s) {
-        for (Assignment& a : s.assignments) Assign(a);
+        for (Assignment& a : s.assignments) {
+            if (leave_set_expressions_) {
+                Value(a.val);
+            } else {
+                Assign(a);
+            }
+        }
         Where(s.where);
     }
     void Body(DeleteStmt& s) { Where(s.where); }
@@ -100,8 +111,8 @@ private:
         Value(c.val);
         Value(c.val_high);
         // A value's arithmetic (TMPL-AA-001-S3): its holes, folded at `Bind`.
-        c.val_expr = ExprOf(c.val_expr);
-        c.val_high_expr = ExprOf(c.val_high_expr);
+        FillExpr(c.val_expr);
+        FillExpr(c.val_high_expr);
         if (c.subquery != nullptr) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             const std::uint32_t before = filled_;
@@ -123,21 +134,26 @@ private:
 
     void Assign(Assignment& a) {
         Value(a.val);
-        a.expr = ExprOf(a.expr);
+        FillExpr(a.expr);
     }
 
-    // A node with a hole beneath it comes back a copy; any other, itself. A
-    // scalar subquery's and a query-grammar node's holes are not reached
-    // (the header): both are read again from their text.
-    std::shared_ptr<const parser::Expr> ExprOf(const std::shared_ptr<const parser::Expr>& e) {
-        if (e == nullptr) return e;
+    void FillExpr(std::shared_ptr<const parser::Expr>& e) {
+        if (e == nullptr) return;
+        if (auto filled = FilledCopyOf(*e); filled != nullptr) e = std::move(filled);
+    }
+
+    // A copy of `e` with the holes beneath it filled, or null where it has
+    // none: an unchanged node costs no reference count. A scalar subquery's
+    // and a query-grammar node's holes are not reached (the header): both are
+    // read again from their text.
+    std::shared_ptr<const parser::Expr> FilledCopyOf(const parser::Expr& e) {
         std::shared_ptr<parser::Expr> copy;
         auto edit = [&]() -> parser::Expr& {
-            if (copy == nullptr) copy = std::make_shared<parser::Expr>(*e);
+            if (copy == nullptr) copy = std::make_shared<parser::Expr>(e);
             return *copy;
         };
-        if (e->kind == parser::Expr::Kind::kLiteral && e->literal.type == ValueType::kParam) {
-            if (const HoleValue* v = Take(e->literal); v != nullptr) {
+        if (e.kind == parser::Expr::Kind::kLiteral && e.literal.type == ValueType::kParam) {
+            if (const HoleValue* v = Take(e.literal); v != nullptr) {
                 parser::Expr& out = edit();
                 const std::uint32_t at = out.literal.byte_offset;
                 out.literal = v->value;
@@ -145,21 +161,24 @@ private:
                 out.bare_numeric = v->bare_numeric;
             }
         }
-        if (auto lhs = ExprOf(e->lhs); lhs != e->lhs) edit().lhs = std::move(lhs);
-        if (auto rhs = ExprOf(e->rhs); rhs != e->rhs) edit().rhs = std::move(rhs);
-        for (std::size_t i = 0; i < e->args.size(); ++i) {
-            if (auto arg = ExprOf(e->args[i]); arg != e->args[i]) edit().args[i] = std::move(arg);
+        const auto child = [&](const std::shared_ptr<const parser::Expr>& c) {
+            return c != nullptr ? FilledCopyOf(*c) : nullptr;
+        };
+        if (auto lhs = child(e.lhs); lhs != nullptr) edit().lhs = std::move(lhs);
+        if (auto rhs = child(e.rhs); rhs != nullptr) edit().rhs = std::move(rhs);
+        for (std::size_t i = 0; i < e.args.size(); ++i) {
+            if (auto arg = child(e.args[i]); arg != nullptr) edit().args[i] = std::move(arg);
         }
-        return copy != nullptr ? copy : e;
+        return copy;
     }
 
     void Value(AstValue& v) {
         if (v.type != ValueType::kParam) return;
-        if (const HoleValue* hole = Take(v); hole != nullptr) {
-            const std::uint32_t at = v.byte_offset;
-            v = hole->value;
-            v.byte_offset = at;  // the marker's byte (EA-R3)
+        if (Take(v) == nullptr) return;
+        if (filled_at_ != nullptr) {
+            filled_at_->emplace_back(&v, static_cast<std::uint32_t>(v.int_val));
         }
+        v = ValueOfHole(v, *values_);
     }
 
     // Marks the hole reached and answers its value, or null when probing.
@@ -175,6 +194,8 @@ private:
 
     const std::vector<HoleValue>* values_;
     std::vector<std::uint32_t>* offsets_;  // the probe walk's, else null
+    const bool leave_set_expressions_;     // `MaterializeWrite`'s
+    std::vector<std::pair<AstValue*, std::uint32_t>>* const filled_at_;  // `FillUpdate`'s
     std::vector<bool> reached_;
     std::uint32_t filled_ = 0;
 };
@@ -203,10 +224,24 @@ StatusOr<HoleValue> HoleValueOfLiteral(std::string_view literal) {
     return out;
 }
 
+HoleValue HoleValueOfInteger(std::int64_t value, std::string digits) {
+    HoleValue out;
+    out.value.type = ValueType::kInt;
+    out.value.int_val = value;
+    out.value.raw_int_text = std::move(digits);
+    return out;
+}
+
 HoleValue HoleValueOfString(std::string value) {
     HoleValue out;
     out.value.type = ValueType::kStr;
     out.value.str_val = std::move(value);
+    return out;
+}
+
+AstValue ValueOfHole(const AstValue& hole, const std::vector<HoleValue>& values) {
+    AstValue out = values[static_cast<std::size_t>(hole.int_val)].value;
+    out.byte_offset = hole.byte_offset;
     return out;
 }
 
@@ -242,8 +277,9 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     return kept;
 }
 
-bool KeptParse::Fill(Statement& stmt, const std::vector<HoleValue>* values) const {
-    HoleWalk walk(values, holes_);
+bool KeptParse::Fill(Statement& stmt, const std::vector<HoleValue>* values,
+                     bool leave_set_expressions) const {
+    HoleWalk walk(values, holes_, nullptr, leave_set_expressions);
     walk.Walk(stmt);
     return walk.all_reached();
 }
@@ -256,30 +292,9 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
                                        " values were bound to a statement with " +
                                        std::to_string(kept->holes_) + " '?' placeholders");
     }
-    // Built in place and never moved: `arguments` views `argument_texts`.
+    // Built in place and never moved: `arguments()` views `values`.
     auto bound = std::make_shared<BoundStatement>(BoundStatement::Key{});
     bound->text = std::move(text);
-    bound->argument_texts.reserve(kept->arguments_.size());
-    std::vector<StatementArgument::Kind> kinds;
-    kinds.reserve(kept->arguments_.size());
-    std::size_t next = 0;
-    for (const auto& [kind, arg_text] : kept->arguments_) {
-        if (kind == StatementArgument::Kind::kUnbound && next < values.size()) {
-            // The token the literal lexes to: an integer's digits, a string's
-            // or a numeric's text (`ArgumentsOf`'s kinds).
-            const AstValue& v = values[next++].value;
-            const bool integer = v.type == ValueType::kInt;
-            kinds.push_back(integer ? StatementArgument::Kind::kInt : StatementArgument::Kind::kStr);
-            bound->argument_texts.push_back(integer ? v.raw_int_text : v.str_val);
-        } else {
-            kinds.push_back(kind);
-            bound->argument_texts.push_back(arg_text);
-        }
-    }
-    bound->arguments.reserve(kinds.size());
-    for (std::size_t i = 0; i < kinds.size(); ++i) {
-        bound->arguments.push_back({kinds[i], bound->argument_texts[i]});
-    }
     // **A compared value's arithmetic is folded here, once** (TMPL-AA-001-S3):
     // the holes filled, then every `val_expr` folded into its value, so the
     // statement `Materialize` hands out carries none - what `Parse()` of the
@@ -292,13 +307,38 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
         if (!folded.ok()) return folded.status();
         if (folded.value()) bound->folded = std::move(filled);
     }
-    bound->fingerprint = kept->fingerprint_;
-    bound->fingerprint.arg_hash = ArgumentHashOf(bound->arguments);
-    bound->fingerprint.literal_count += bound->fingerprint.param_count;
-    bound->fingerprint.param_count = 0;
     bound->values = std::move(values);
     bound->kept = std::move(kept);
     return std::shared_ptr<const BoundStatement>(std::move(bound));
+}
+
+const std::vector<StatementArgument>& BoundStatement::arguments() const {
+    if (arguments_.size() == kept->arguments_.size()) return arguments_;
+    arguments_.reserve(kept->arguments_.size());
+    std::size_t next = 0;
+    for (const auto& [kind, text] : kept->arguments_) {
+        if (kind == StatementArgument::Kind::kUnbound && next < values.size()) {
+            // The token the literal lexes to: an integer's digits, a string's
+            // or a numeric's text (`ArgumentsOf`'s kinds).
+            const AstValue& v = values[next++].value;
+            if (v.type == ValueType::kInt) {
+                arguments_.push_back({StatementArgument::Kind::kInt, v.raw_int_text});
+            } else {
+                arguments_.push_back({StatementArgument::Kind::kStr, v.str_val});
+            }
+        } else {
+            arguments_.push_back({kind, text});
+        }
+    }
+    return arguments_;
+}
+
+Fingerprint BoundStatement::fingerprint() const {
+    Fingerprint out = kept->fingerprint_;
+    out.arg_hash = ArgumentHashOf(arguments());
+    out.literal_count += out.param_count;
+    out.param_count = 0;
+    return out;
 }
 
 Statement BoundStatement::Materialize() const {
@@ -308,6 +348,37 @@ Statement BoundStatement::Materialize() const {
     // same walk, so this fill cannot miss one.
     (void)kept->Fill(stmt, &values);
     return stmt;
+}
+
+Statement BoundStatement::MaterializeWrite() const {
+    if (folded.has_value()) return *folded;  // filled whole at the bind
+    Statement stmt = kept->statement_;
+    (void)kept->Fill(stmt, &values, /*leave_set_expressions=*/true);
+    if (auto* update = std::get_if<UpdateStmt>(&stmt)) update->expr_holes = &values;
+    return stmt;
+}
+
+const UpdateStmt* BoundStatement::FillUpdate(FilledUpdate& into) const {
+    if (into.stmt.has_value()) {
+        for (const auto& [value, hole] : into.holes) {
+            const std::uint32_t at = value->byte_offset;
+            *value = values[hole].value;
+            value->byte_offset = at;
+        }
+    } else {
+        const auto* written = std::get_if<UpdateStmt>(&kept->statement_);
+        if (written == nullptr || kept->value_arithmetic_) return nullptr;
+        for (const Condition& c : written->where) {
+            if (c.tree != nullptr || c.subquery != nullptr) return nullptr;
+        }
+        into.stmt.emplace(kept->statement_);
+        HoleWalk walk(&values, kept->holes_, nullptr, /*leave_set_expressions=*/true,
+                      &into.holes);
+        walk.Walk(*into.stmt);
+    }
+    UpdateStmt& update = std::get<UpdateStmt>(*into.stmt);
+    update.expr_holes = &values;
+    return &update;
 }
 
 }  // namespace kds::parser

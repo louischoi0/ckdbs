@@ -7,12 +7,17 @@
 // is refused whether or not a row matches, naming both types and the byte.
 // Evaluation, over rows that do match, is `set_expr_eval_test.cpp`.
 
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/exec/set_expr.hpp"
+#include "kds/parser/kept_parse.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 
@@ -55,6 +60,123 @@ protected:
     std::optional<bootstrap::BootstrapResult> boot_;
     std::optional<CommandDispatcher> dispatcher_;
 };
+
+// Two trees, node for node: what an evaluation reads of each.
+void ExpectSameTree(const exec::TypedSetExpr& a, const exec::TypedSetExpr& b,
+                    const std::string& what) {
+    EXPECT_EQ(a.kind, b.kind) << what;
+    EXPECT_EQ(a.op, b.op) << what;
+    EXPECT_EQ(a.type.kind, b.type.kind) << what;
+    EXPECT_EQ(a.type.type_val, b.type.type_val) << what;
+    EXPECT_EQ(a.type.len, b.type.len) << what;
+    EXPECT_EQ(a.byte_offset, b.byte_offset) << what;
+    EXPECT_EQ(a.op_byte_offset, b.op_byte_offset) << what;
+    EXPECT_EQ(a.column_no, b.column_no) << what;
+    EXPECT_EQ(a.function, b.function) << what;
+    EXPECT_EQ(a.places, b.places) << what;
+    EXPECT_EQ(a.literal.type, b.literal.type) << what;
+    EXPECT_EQ(a.literal.byte_offset, b.literal.byte_offset) << what;
+    EXPECT_EQ(a.literal.int_val, b.literal.int_val) << what;
+    EXPECT_EQ(a.literal.str_val, b.literal.str_val) << what;
+    EXPECT_EQ(a.literal.raw_int_text, b.literal.raw_int_text) << what;
+    EXPECT_EQ(a.literal.scale, b.literal.scale) << what;
+    EXPECT_EQ(a.literal.dec_hi, b.literal.dec_hi) << what;
+    ASSERT_EQ(a.lhs == nullptr, b.lhs == nullptr) << what;
+    ASSERT_EQ(a.rhs == nullptr, b.rhs == nullptr) << what;
+    if (a.lhs != nullptr) ExpectSameTree(*a.lhs, *b.lhs, what);
+    if (a.rhs != nullptr) ExpectSameTree(*a.rhs, *b.rhs, what);
+    ASSERT_EQ(a.args.size(), b.args.size()) << what;
+    for (std::size_t i = 0; i < a.args.size(); ++i) ExpectSameTree(*a.args[i], *b.args[i], what);
+}
+
+// **A rebound tree is the tree typing gives** (`exec/kept_write.hpp`): every
+// form an expression takes, typed with one value and rebound to each other
+// one, against the expression typed whole with it. Where typing refuses, the
+// rebind serves nothing.
+TEST_F(SetExprTypingTest, AReboundTreeIsWhatTypingWithItsValuesGives) {
+    auto oid = boot_->catalog.ResolveRelation("", "t", catalog::kNamespacePublic, 0, nullptr);
+    ASSERT_TRUE(oid.ok()) << oid.status().message();
+    auto access = boot_->catalog.InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok()) << access.status().message();
+    const catalog::TableAccess& ta = *access.value();
+    const char* const sets[] = {
+        "i8 = i8 + ?", "i32 = i32 * 2 - ?", "i64 = ? + 1", "i64 = -(?)", "i64 = - ( ? + i64 )",
+        "u = u + ?", "u = ? / 2", "d = d + ?", "d = d * ?", "d = ? * d", "d = ? * ? + d",
+        "d = CAST(d / ? AS decimal(10,2))", "d = CAST(? / d AS decimal(10,2))",
+        "d = CAST(? AS decimal(10,2))", "s = CAST(? AS varchar)", "i64 = CAST(? AS int64)",
+        "d = CAST(? + d AS decimal(10,2))", "d = ROUND(d / 3, ?)", "d = ROUND(?, 2) + d",
+        "i64 = CASE WHEN i64 > ? THEN 1 ELSE i64 END", "i64 = CASE WHEN ? > 1 THEN ? ELSE 2 END",
+        "i64 = CASE (?) WHEN 1 THEN 10 WHEN 2 THEN ? ELSE i64 END",
+        "d = CASE WHEN i64 = 1 THEN ? ELSE d END", "d = COALESCE(?, d)", "i64 = GREATEST(i64, ?, 3)",
+        "n = NULLIF(n, ?)", "s = s || ?", "s = ? || 'x'", "s = SUBSTRING(? || s, 1, ?)",
+        "s = CASE WHEN s = ? THEN 'a' ELSE s END", "s = CASE WHEN s < ? THEN ? ELSE s END",
+        "i64 = CASE WHEN ? IS NULL THEN 1 ELSE 2 END", "dt = dt + ?", "dt = DATE(?)",
+        "dt = CASE WHEN dt > ? THEN dt ELSE dt END", "ts = COALESCE(?, ts)",
+        "w = w + ? - ?", "i32 = CAST(LENGTH(?) AS int32)", "c = UPPER(?)", "d = ABS(?) + d",
+        "d = SIGN(?) * d", "ts = CASE WHEN ts < NOW() THEN ? ELSE ts END"};
+    const std::string literals[] = {
+        "5", "-3", "0", "300", "9223372036854775807", "99999999999999999999", "1.5", "-2.25",
+        "10.125", "123456789012.5", "'x'", "''", "'12'", "'2026-01-02'", "'2026-01-02 03:04:05'",
+        "'a longer string than any inline buffer holds'"};
+    std::size_t rebound = 0;
+    std::size_t declined = 0;
+    for (const std::string set : sets) {
+        auto kept = parser::KeptParse::Of("UPDATE t SET " + set + " WHERE id = 1");
+        ASSERT_TRUE(kept.has_value()) << set;
+        const parser::Assignment& a =
+            std::get<parser::UpdateStmt>(kept->statement()).assignments.at(0);
+        if (a.expr == nullptr) continue;
+        auto target = ta.schema.FindColumn(a.col_name, a.byte_offset);
+        ASSERT_TRUE(target.ok());
+        ASSERT_NE(target.value(), nullptr) << set;
+        const auto typed = [&](const std::vector<parser::HoleValue>& holes) {
+            return exec::TypeSetExpression(ta, *a.expr, *target.value(), nullptr, &holes);
+        };
+        // Every hole one literal, and - where there are two - the next one too.
+        const auto holes_of = [&](std::size_t at, std::size_t step) {
+            std::vector<parser::HoleValue> out;
+            for (std::uint32_t h = 0; h < kept->holes(); ++h) {
+                out.push_back(
+                    parser::HoleValueOfLiteral(literals[(at + h * step) % std::size(literals)])
+                        .value());
+            }
+            return out;
+        };
+        for (std::size_t from = 0; from < std::size(literals); ++from) {
+            for (const std::size_t step : {0, 1}) {
+                const auto first = holes_of(from, step);
+                auto tree = typed(first);
+                if (!tree.ok()) continue;
+                std::vector<exec::HoleLeaf> leaves;
+                if (!exec::CollectHoleLeaves(*a.expr, *tree.value(), first, &leaves)) {
+                    ++declined;
+                    continue;
+                }
+                for (std::size_t to = 0; to < std::size(literals); ++to) {
+                    for (const std::size_t next : {0, 1}) {
+                        const auto second = holes_of(to, next);
+                        const bool served = exec::RebindHoleLeaves(leaves, second);
+                        auto fresh = typed(second);
+                        const std::string what =
+                            set + " from " + literals[from] + " to " + literals[to];
+                        if (!fresh.ok()) EXPECT_FALSE(served) << what;
+                        if (!served) continue;
+                        ASSERT_TRUE(fresh.ok()) << what << ": " << fresh.status().message();
+                        ExpectSameTree(*tree.value(), *fresh.value(), what);
+                        ++rebound;
+                    }
+                }
+                // A leaf that refused a value takes the next one all the same.
+                ASSERT_TRUE(exec::RebindHoleLeaves(leaves, first)) << set;
+                auto again = typed(first);
+                ASSERT_TRUE(again.ok());
+                ExpectSameTree(*tree.value(), *again.value(), set);
+            }
+        }
+    }
+    EXPECT_GT(rebound, 500u);
+    EXPECT_GT(declined, 5u);  // ROUND's places, a CAST of a bare numeric
+}
 
 TEST_F(SetExprTypingTest, AMistypedExpressionIsRefusedEvenWhenNoRowMatches) {
     // §1.3: today a mistyped bare literal answers `UPDATED 0` over a WHERE

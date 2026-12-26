@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "kds/base/status.hpp"
@@ -23,6 +24,14 @@
 // hole filled - **what `Parse()` of the substituted text answers, value for
 // value and type for type** (EA-R1 `[quiet-wrong]`), with each bound value's
 // byte the marker's, the byte of the text the client sent (EA-R3).
+//
+// **A write's expressions are read in place**: an `UPDATE`'s SET expressions
+// (`MaterializeWrite`) and an `INSERT`'s whole statement
+// (`CommandDispatcher::InsertInner`) are the kept parse's own, each hole
+// answered from the bound values where the expression is typed. What is typed
+// is a literal of the same value, type and byte as the filled copy's. Two
+// writes take the filled copy: an `INSERT ... ON CONFLICT DO UPDATE`, and one
+// whose `WHERE` arithmetic the bind folded (`BoundStatement::folded`).
 //
 // **Kept only where the two can be shown to agree**, and otherwise not kept,
 // so the statement runs its substituted text exactly as before:
@@ -46,22 +55,25 @@
 //
 // **The fingerprint is the substituted text's** (EA-R2): `pattern_id` and
 // `fetch_id` are the held text's, since a `?` and a literal are one shape
-// marker, and `arg_hash` is folded at the bind from the argument stream with
-// each hole's literal in place (`ArgumentHashOf`); `param_count` is 0 and
-// `literal_count` every value's, as the substituted text's.
+// marker, and `arg_hash` is folded from the argument stream with each hole's
+// literal in place (`ArgumentHashOf`), where it is asked for; `param_count`
+// is 0 and `literal_count` every value's, as the substituted text's.
 //
 // **Nothing here holds catalog state**: names are resolved at every compile
 // under the relation `IS` the bind declares, so a kept parse cannot go stale
 // (§2.4). No lock or atomic: a `KeptParse` is immutable once built and a
-// `BoundStatement` once bound; both are shared by `shared_ptr`.
+// `BoundStatement` once bound but for `arguments()`'s first call; both are
+// shared by `shared_ptr`.
 //
-// **One exception, the exec layer's kept chain** (EU P3-K,
+// **Two exceptions. The exec layer's kept chain** (EU P3-K,
 // `exec/kept_chain.hpp`): `KeptParse::kept_chain` is a slot the exec layer
 // fills and reads, opaque here. It is mutable on a `const` parse and is
 // touched by one thread at a time because a `KeptParse` belongs to one named
 // statement of one session (`kwp_session.cpp`, C_PARSE), and a session runs
 // one statement at a time on one core. What it holds is state derived from
-// the catalog, and `exec/kept_chain.hpp` says what keeps it true.
+// the catalog, and `exec/kept_chain.hpp` says what keeps it true. And
+// `KeptParse::core_slots`, a template's, each touched by its own core's
+// thread alone (`exec/kept_write.hpp`).
 
 namespace kds::parser {
 
@@ -82,8 +94,16 @@ struct HoleValue {
 // it is `HoleValueOfString`'s.
 StatusOr<HoleValue> HoleValueOfLiteral(std::string_view literal);
 
+// `HoleValueOfLiteral(digits)` where `digits` is `std::to_string(value)`, not
+// lexed.
+HoleValue HoleValueOfInteger(std::int64_t value, std::string digits);
+
 // The value of a string literal holding `value`, quotes and all.
 HoleValue HoleValueOfString(std::string value);
+
+// The value bound into `hole` (a `kParam` value, whose `int_val` is its
+// ordinal), carrying the marker's byte (EA-R3).
+AstValue ValueOfHole(const AstValue& hole, const std::vector<HoleValue>& values);
 
 struct BoundStatement;
 
@@ -104,6 +124,16 @@ public:
 
     std::uint32_t holes() const noexcept { return holes_; }
 
+    // The statement as parsed, its holes unfilled: for what no hole can be
+    // in - the relation's name, a RETURNING clause, whose `?` keeps no parse
+    // (above). Whoever reads a value here answers each `kParam` from the
+    // bound values (`ValueOfHole`), or takes `BoundStatement::Materialize`.
+    const Statement& statement() const noexcept { return statement_; }
+
+    // The held text's fingerprint. Its shape ids are every bind's (EA-R2);
+    // its `arg_hash` is of the text with its holes, and no bind's.
+    const Fingerprint& fingerprint() const noexcept { return fingerprint_; }
+
     // Each hole's `?` byte, by hole ordinal: the byte every value bound into
     // it carries through the compile (EA-R3), which is how a compiled chain's
     // literal is traced back to its hole (`exec/kept_chain.hpp`).
@@ -112,14 +142,22 @@ public:
     // The exec layer's slot (above). Freed with the statement.
     mutable std::shared_ptr<KeptExtension> kept_chain;
 
+    // What each core keeps to run this write again, by core
+    // (`exec/kept_write.hpp`). Sized before the parse is shared
+    // (`exec::KeepStatementParses`) and never resized; empty for a named
+    // statement's parse, which keeps nothing here.
+    mutable std::vector<std::unique_ptr<KeptExtension>> core_slots;
+
 private:
     friend struct BoundStatement;
     friend StatusOr<std::shared_ptr<const BoundStatement>> Bind(
         std::shared_ptr<const KeptParse> kept, std::vector<HoleValue> values, std::string text);
 
     // The walk that fills the holes of a copy of `statement_`; with no
-    // values it fills nothing. Whether every hole was reached.
-    bool Fill(Statement& stmt, const std::vector<HoleValue>* values) const;
+    // values it fills nothing. Whether every hole was reached, less the SET
+    // expressions' where `leave_set_expressions`.
+    bool Fill(Statement& stmt, const std::vector<HoleValue>* values,
+              bool leave_set_expressions = false) const;
 
     Statement statement_;
     // Whether a compared value of it is arithmetic over a hole, which `Bind`
@@ -133,9 +171,22 @@ private:
     std::vector<std::pair<StatementArgument::Kind, std::string>> arguments_;
 };
 
+// An `UPDATE`'s copy, filled once and filled again by each later bind of its
+// parse (`BoundStatement::FillUpdate`). `holes` points into `stmt`'s own
+// vectors, so a filled one is not copied.
+struct FilledUpdate {
+    FilledUpdate() = default;
+    FilledUpdate(const FilledUpdate&) = delete;
+    FilledUpdate& operator=(const FilledUpdate&) = delete;
+
+    std::optional<Statement> stmt;
+    // Each value a hole fills, and the hole's ordinal.
+    std::vector<std::pair<AstValue*, std::uint32_t>> holes;
+};
+
 struct BoundStatement {
-    // Made only by `Bind`, in place, and never copied or moved: `arguments`
-    // views `argument_texts`.
+    // Made only by `Bind`, in place, and never copied or moved: `arguments()`
+    // views `values`.
     struct Key {};
     explicit BoundStatement(Key) {}
     BoundStatement(const BoundStatement&) = delete;
@@ -146,22 +197,44 @@ struct BoundStatement {
     // spelling left as its `?` - which a form that reads the text again then
     // refuses by name (`Parser::ParseValue`).
     std::string text;
-    // The substituted text's fingerprint (above).
-    Fingerprint fingerprint;
+    // The substituted text's fingerprint (above), its `arg_hash` folded at
+    // the call: a write's shape ids are `KeptParse::fingerprint`'s, and it
+    // pays for no hash.
+    Fingerprint fingerprint() const;
     // The substituted text's arguments, holes in place: what a managed plan's
-    // `ARG(k)` reads (EA-S2). `arguments` views `argument_texts`.
-    std::vector<std::string> argument_texts;
-    std::vector<StatementArgument> arguments;
+    // `ARG(k)` reads (EA-S2). Built at the first call and viewing `kept` and
+    // `values`, both this statement's for its life.
+    const std::vector<StatementArgument>& arguments() const;
 
     // The AST, holes filled. A copy per call, as a parse is one per call: the
     // dispatcher owns and edits what it is given (`AbsorbViews`).
     Statement Materialize() const;
+
+    // `Materialize` for a write's run, which copies no expression to fill it:
+    // an `UPDATE`'s SET expressions are the kept parse's own nodes, holes and
+    // all, and `UpdateStmt::expr_holes` names the holes' values - this
+    // statement's, so it must outlive what is returned. Every other value is
+    // filled, and any other statement is `Materialize`'s.
+    Statement MaterializeWrite() const;
+
+    // `MaterializeWrite` for an `UPDATE`, into the copy an earlier bind of the
+    // same parse filled: only the holes' values are written again. Null where
+    // the statement is no `UPDATE`, or its WHERE holds arithmetic, a boolean
+    // tree (`OR`, `LIKE`, an `IN` list) or a subquery: those nodes are shared
+    // and never written twice. The answer is good until `into` is filled
+    // again.
+    const UpdateStmt* FillUpdate(FilledUpdate& into) const;
 
     std::shared_ptr<const KeptParse> kept;
     std::vector<HoleValue> values;
     // The AST with its holes filled and a compared value's arithmetic folded
     // (TMPL-AA-001-S3), where the parse holds any; `Materialize` copies it.
     std::optional<Statement> folded;
+
+private:
+    // `arguments()`'s. Mutable with no lock: a bound statement is its
+    // session's, which runs one statement at a time on one core.
+    mutable std::vector<StatementArgument> arguments_;
 };
 
 // `kept` bound with one value per hole, in marker order; `text` is what the

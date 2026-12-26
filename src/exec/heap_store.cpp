@@ -188,7 +188,12 @@ StatusOr<std::vector<std::uint64_t>> KeystoneRowids(storage::PageStore& store,
 StatusOr<btree::Location> LocateRow(storage::PageStore& store,
                                     const catalog::TableAccess& access, std::uint64_t tuple_key,
                                     storage::PageAccess mode) {
-    if (!access.heap()) return btree::BtreeLookup(store, access.desc_page_id, tuple_key, mode);
+    // With the anchor: a rollback finds its rows here and has no statement to
+    // re-run, so a root that grew under it may not end as a refusal.
+    if (!access.heap()) {
+        return btree::BtreeLookup(store, access.desc_page_id, tuple_key, mode,
+                                  access.anchor_page_id);
+    }
     // Collected before any data page is fetched, so no data page is taken
     // under an index leaf's span.
     auto rowids = KeystoneRowids(store, access, tuple_key);

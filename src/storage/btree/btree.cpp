@@ -30,6 +30,30 @@ StatusOr<std::uint64_t> SlotKeystoneId(heap::PageView& leaf, std::uint16_t slot,
     return KeystoneIdOfPayload(payload.value());
 }
 
+// `SlotKeystoneId` for `SearchLeaf`, which asks once a probe and builds no
+// Status: the id into `id` on kKey, kNone where that one answers NotFound,
+// and kRefused where it answers Corruption, whose words it gives.
+enum class SlotKey : std::uint8_t { kKey, kNone, kRefused };
+SlotKey ProbeSlot(const heap::PageView& leaf, std::uint16_t slot, std::uint16_t nr_slots,
+                  std::uint64_t& id) noexcept {
+    heap::PageView::Tuple tuple;
+    switch (leaf.TryReadTupleIn(slot, nr_slots, tuple)) {
+        case heap::PageView::TupleRead::kRead:
+            if (const auto key = TryKeystoneIdOfPayload(tuple.payload); key.has_value()) {
+                id = *key;
+                return SlotKey::kKey;
+            }
+            return SlotKey::kRefused;
+        case heap::PageView::TupleRead::kOutOfRange:
+        case heap::PageView::TupleRead::kRetired:
+            return SlotKey::kNone;
+        case heap::PageView::TupleRead::kLeavesPage:
+        case heap::PageView::TupleRead::kOverlongPayload:
+            break;
+    }
+    return SlotKey::kRefused;
+}
+
 // A page's type as the tree understands it. Anything that is neither an
 // internal node nor a leaf means the tree is not what the caller thinks it
 // is - a heap-clustered relation's root reached through here, or a
@@ -95,10 +119,17 @@ struct Descent {
 // `BtreeInsert` reports that in its own words. Answering it here would turn
 // a deterministic `OutOfRange` into a retryable conflict.
 //
+// **The leaf's own last key answers for every key up to it**, with no fetch.
+// A leaf is sorted by placement and every key it holds is below its right
+// sibling's `min_key`: a key is placed only in a leaf that covers it, and a
+// split writes both leaves under one hold. So a key at or below one the leaf
+// holds is below that bound. It is the shape of every write to a row that is
+// there. A last slot with no key to read proves nothing and asks the sibling.
+//
 // **Free on the commonest shape.** An issued id lands on the rightmost leaf,
-// which has no right sibling and no fetch to make. What pays is a descent
-// that lands mid-chain - a named key below the relation's highest, placed
-// where it sorts (BD-R2) - one resident-page read.
+// which has no right sibling and no fetch to make. What pays is a key
+// above its mid-chain leaf's last one, or a last slot with no key - one
+// page read.
 //
 // The caller holds this leaf; the sibling is taken shared and released
 // here. The order is always leaf-then-right-neighbour, which is the order a
@@ -110,6 +141,13 @@ StatusOr<bool> LeafStillCoversKey(storage::PageStore& store, heap::PageView& lea
                                    std::uint64_t key) {
     const PageId right = leaf.next_page_id();
     if (right == kInvalidPageId) return true;  // the rightmost leaf holds every key above it
+    if (const std::uint16_t n = leaf.slot_count(); n != 0) {
+        std::uint64_t last = 0;
+        if (ProbeSlot(leaf, static_cast<std::uint16_t>(n - 1), n, last) == SlotKey::kKey &&
+            key <= last) {
+            return true;
+        }
+    }
     auto bytes = store.GetForRead(right);
     if (!bytes.ok()) return bytes.status();
     // `min_key` lives in the heap page *body*, not the common header, so on
@@ -1112,13 +1150,13 @@ StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id) {
     while (lo < hi) {
         const std::uint16_t mid = static_cast<std::uint16_t>(lo + (hi - lo) / 2);
         std::uint16_t probe = mid;
-        StatusOr<std::uint64_t> key = Status::NotFound("");
+        std::uint64_t key = 0;
         for (; probe < hi; ++probe) {
-            key = SlotKeystoneId(leaf, probe, n);
-            if (key.ok()) break;
-            if (key.status().code() != StatusCode::kNotFound) return key.status();
+            const SlotKey found = ProbeSlot(leaf, probe, n, key);
+            if (found == SlotKey::kKey) break;
+            if (found == SlotKey::kRefused) return SlotKeystoneId(leaf, probe, n).status();
         }
-        if (probe >= hi || key.value() >= id) {
+        if (probe >= hi || key >= id) {
             hi = mid;  // [mid, hi) holds no key, or its first key is at or above `id`
         } else {
             lo = static_cast<std::uint16_t>(probe + 1);
@@ -1126,10 +1164,11 @@ StatusOr<LeafPosition> SearchLeaf(heap::PageView& leaf, std::uint64_t id) {
     }
     // The first keyed slot at or after `lo`.
     for (std::uint16_t i = lo; i < n; ++i) {
-        auto key = SlotKeystoneId(leaf, i, n);
-        if (key.status().code() == StatusCode::kNotFound) continue;
-        if (!key.ok()) return key.status();
-        return LeafPosition{i, key.value() == id};
+        std::uint64_t key = 0;
+        const SlotKey found = ProbeSlot(leaf, i, n, key);
+        if (found == SlotKey::kNone) continue;
+        if (found == SlotKey::kRefused) return SlotKeystoneId(leaf, i, n).status();
+        return LeafPosition{i, key == id};
     }
     return LeafPosition{n, false};
 }
@@ -1417,10 +1456,11 @@ StatusOr<storage::InsertPlacement> PlaceUnderHold(storage::PageStore& store, Des
 // **The leaf leaves held**: a hit is the descent's own hold, handed to the
 // caller (btree.hpp `Location`).
 StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint64_t id,
-                               storage::PageAccess access) {
+                               storage::PageAccess access, PageId anchor_page) {
     const bool for_write = access == storage::PageAccess::kWrite;
     for (int attempt = 0; attempt <= kMaxDescentRestarts; ++attempt) {
-        auto descent = DescendTo(store, root, id, /*leaf_for_write=*/for_write);
+        auto descent = DescendTo(store, root, id, /*leaf_for_write=*/for_write,
+                                 for_write ? anchor_page : kInvalidPageId);
         if (!descent.ok()) return descent.status();
         PageId leaf_id = descent.value().path[descent.value().depth];
         storage::PageRef held = std::move(descent.value().leaf);

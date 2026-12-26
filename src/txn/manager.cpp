@@ -328,7 +328,8 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // Nothing is said to the undo log. Its pages are shared by every
     // transaction (undo_log.hpp), so a transaction ending releases nothing
     // and reserves nothing to release - what it does do is stop bounding
-    // the floor, which is what lets a later growth recycle its pages.
+    // the floor and publish its commit LSN, either of which lets a later
+    // growth recycle its pages.
     txn.trail_.clear();
 
     // **The window entry goes in before the in-flight set lets go**
@@ -949,9 +950,25 @@ bool TransactionManager::ResolvedForEveryReader(std::uint64_t trx_id) const {
     // the snapshot, and it is not written as one because `Visible` reads
     // the snapshot first - which is right for a fixed snapshot and wrong
     // for a bound read live.
-    const std::uint64_t bound =
-        std::min(visibility_->HorizonLsn(), visibility_->PendingCommitBound());
-    return found.commit_lsn <= bound;
+    return found.commit_lsn <= visibility_->EveryReaderBound();
+}
+
+UndoWriters TransactionManager::UndoWritersSettled(
+    std::span<const std::uint64_t> writers) const {
+    const InstanceVisibility::NewestCommit newest = visibility_->LookupNewestCommit(writers);
+    if (newest.without != kNoTrxId) {
+        // This core's own transaction, so nothing moves between the two reads.
+        return IsInFlight(newest.without) ? UndoWriters::kOpen : UndoWriters::kRolledBack;
+    }
+    // The bound after the lookup, as in `ResolvedForEveryReader`.
+    if (newest.commit_lsn > visibility_->EveryReaderBound()) return UndoWriters::kOpen;
+    // **And no DDL open, asked last.** An index build asks
+    // `ResolvedForEveryReader` about a writer, then reads its record, held
+    // only by the build's own id. It opened before it asked, so where it was
+    // answered "not resolved" and this says settled, the count is seen raised
+    // (`seq_cst` on the count and on the slots); one that opens later is
+    // answered "resolved" and reads no record of the page.
+    return visibility_->AnyDdlOpen() ? UndoWriters::kOpen : UndoWriters::kSettled;
 }
 
 }  // namespace kds::txn

@@ -344,12 +344,8 @@ TEST(DropTableReclaimTest, FiveCreateFillDropRoundsLeaveNoPageOfADroppedRelation
     // **What the volume still grows by is undo, and the bound is stated on
     // what is not undo.** A previous run's undo pages are not reclaimed at
     // mount (UP4, `txn.md` section 4.1), and BF does not reclaim them. How
-    // many a run leaves is the undo purge's matter, not the drop's: a round
-    // here is 31 transactions, fewer than `reclaim_skip_ids` (64, TXN-AA-003),
-    // so every purge ask of the run returns the floor as the mount left it
-    // and no undo page recycles - the round leaves its whole undo, about 17
-    // pages at this fill. The cell below holds the same rounds with every
-    // ask running its pass.
+    // many a run leaves is the undo purge's matter, not the drop's. The cell
+    // below holds the same rounds with every purge ask running its pass.
     TempDir dir;
     const FiveRounds five =
         RunFiveCreateFillDropRounds(dir.path, Expeditor::Config{}.reclaim_skip_ids);
@@ -380,11 +376,7 @@ TEST(DropTableReclaimTest, FiveCreateFillDropRoundsGrowTheVolumeByLessThanOneRou
     // The bound BF wrote, under the purge it was written against
     // (`reclaim_skip_ids = 0`: every undo growth's ask runs a reclamation
     // pass): a run's chain plateaus by reuse, so a round leaves a few undo
-    // pages and four rounds stay below one round's relation. At the default
-    // of 64 the same rounds grow by 68 pages against 40, all of them undo
-    // (the cell above); that difference is the setting's stated price
-    // (`txn.md` section 4.1, "some undo pages kept until a later pass"), paid
-    // whole by a run that ends before its 64th transaction.
+    // pages and four rounds stay below one round's relation.
     TempDir dir;
     const FiveRounds five = RunFiveCreateFillDropRounds(dir.path, /*reclaim_skip_ids=*/0);
     RecordProperty("census", Describe(five));

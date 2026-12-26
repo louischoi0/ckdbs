@@ -1133,6 +1133,8 @@ struct Query {
     std::uint32_t byte_offset = 0;
 };
 
+struct HoleValue;  // `kept_parse.hpp`: one bound `?`
+
 struct UpdateStmt {
     std::string table_name;
     std::string schema;  // see the namespace-qualifier rule above
@@ -1142,6 +1144,13 @@ struct UpdateStmt {
     std::vector<Condition> where_dropped; // `SelectStmt::where_dropped`
     std::optional<PlanClause> plan;       // after the WHERE, before RETURNING (FO-S1)
     Returning returning;
+    // Set only by `BoundStatement::MaterializeWrite` and `FillUpdate`: the SET
+    // expressions hold their `?` holes unfilled (`kParam` literals), and these
+    // are the holes' values, borrowed from the bound statement and good for
+    // its run alone. Whoever types an expression reads a hole here
+    // (`exec::TypeSetExpression`). Null everywhere else, where no
+    // expression holds a hole.
+    const std::vector<HoleValue>* expr_holes = nullptr;
 };
 
 // `DELETE FROM <t> [WHERE ...]`.

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <vector>
 
@@ -509,9 +510,10 @@ StatusOr<std::span<const std::byte>> DecodeFullPageImage(std::span<const std::by
 // its type (DH-R1).
 //
 //   offset 0  packed_len  u16  bytes of the body
-//          2  format      u8   kPackedImageZeroWords; any other is refused
+//          2  format      u8   kPackedImageZeroWords, or kPackedImageCoded
+//                              (below); any other is refused
 //          3  reserved    u8   0
-//          4  reserved    u32  0
+//          4  reserved    u32  0; format 2's two fields
 //          8  body        packed_len bytes
 //             then the envelope's alignment padding, zeros
 //
@@ -546,11 +548,29 @@ static_assert(offsetof(PackedPageImagePrefix, reserved32) == kPackedImageReserve
 static_assert(sizeof(PackedPageImagePrefix) == kPackedImagePrefixSize);
 
 inline constexpr std::uint8_t kPackedImageZeroWords = 1;
+// **Format 2: format 1's body under a byte code** (`byte_code.hpp`), made of
+// the page or of the page with each byte XORed with the one `stride` before
+// it - the row above it, on a page of one relation's fixed-length rows, so
+// that what neighbouring rows share is a zero and is left out. The prefix's
+// last word is `[body_len:u16 | stride:u16]`: the length of format 1's body,
+// and the distance, 0 for none. `packed_len` counts the coded bytes.
+//
+// Everything the rebuild needs is in the record, as format 1's is: the code
+// is undone, then the words are laid by format 1's decoder with its
+// refusals, then the XOR is undone from the front, each byte by one already
+// rebuilt. A page that is not of rows only packs worse for its stride, and
+// is then logged without one.
+inline constexpr std::uint8_t kPackedImageCoded = 2;
+inline constexpr std::size_t kPackedImageBodyLenOffset = 4;
+inline constexpr std::size_t kPackedImageStrideOffset = 6;
 // 8-byte words in a page, and the bytes of the bitmap that names them.
 inline constexpr std::size_t kPackedImageWordSize = 8;
 inline constexpr std::size_t kPackedImageWords = kPageSize / kPackedImageWordSize;  // 1,024
 inline constexpr std::size_t kPackedImageBitmapSize = kPackedImageWords / 8;        // 128
 static_assert(kPageSize % kPackedImageWordSize == 0 && kPackedImageWords % 8 == 0);
+// Format 1's body of a page with no zero byte, which only format 2 carries.
+inline constexpr std::size_t kPackedImageMaxBody =
+    kPackedImageBitmapSize + kPackedImageWords * (1 + kPackedImageWordSize);  // 9,344
 // The largest payload a packed image is logged with: one alignment unit
 // under the page, so a packed record is always a shorter record than the
 // verbatim one. A page that packs to more is logged as FULL_PAGE_IMAGE.
@@ -564,7 +584,11 @@ inline constexpr std::size_t kPackedImageMaxPayload = kPageSize - kRecordAlignme
 // is a correct image.
 std::size_t EncodePackedPageImage(std::span<const std::byte, kPageSize> page,
                                   std::span<std::byte> out) noexcept;
-// Rebuilds the page into `page`, every byte of it. On a refusal `page` holds
+// The same contract, in whichever format is the shorter: what the write
+// fetch's image and a split's pages are logged as.
+std::size_t EncodeShortestPageImage(std::span<const std::byte, kPageSize> page,
+                                    std::span<std::byte> out) noexcept;
+// Rebuilds a page of either format into `page`, every byte of it. On a refusal `page` holds
 // nothing to keep: the caller unpacks into a buffer of its own and lays the
 // image only on OK.
 Status DecodePackedPageImage(std::span<const std::byte> in, std::span<std::byte, kPageSize> page);
@@ -791,8 +815,13 @@ std::size_t EncodeDeltaUpdateRowPayload(std::span<const std::byte> raw,
 // row kind. The fit is asked a word at a time, for a whole word's nine
 // bytes, so a payload that would pack to within eight bytes of the limit
 // may be answered 0 as well; either answer is a correct record.
-std::size_t EncodePackedRowPayload(std::span<const std::byte> raw,
-                                   std::span<std::byte> out) noexcept;
+//
+// `max_size` is the longest packed payload the caller has a use for: a
+// longer one is answered 0 too, and the packing stops once it is certain.
+// Every other answer, and every byte of it, is what it is without one.
+std::size_t EncodePackedRowPayload(
+    std::span<const std::byte> raw, std::span<std::byte> out,
+    std::size_t max_size = std::numeric_limits<std::size_t>::max()) noexcept;
 // Rebuilds the row kind's payload into `raw` (resized to `raw_len`), every
 // byte of it. On a refusal `raw` holds nothing to keep, so a caller that
 // applies only on OK changes no page (GA-R5).
