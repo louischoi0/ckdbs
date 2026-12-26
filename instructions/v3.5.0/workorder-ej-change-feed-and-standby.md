@@ -9,6 +9,10 @@ arm of §2 is carried to a proof; no stage is started and EJ-S0 waits for
 the operator's word and for the marks on §4's items. Every `[source-read]`
 claim with a `path:line` was read by CLA at `72580aa04` in the session
 that wrote this order.
+**The standby arm moved to HA-AA-001 on 2026-12-26**
+(`instructions/v3.7.0/workorder-ha-aa-001-a-warm-standby.md`, HA-AA-001-Q1,
+CLA's reading, unmarked): §2.2's H0 to H2, EJ-R4 to EJ-R6, EJ-Q5, EJ-Q6 and
+EJ-S2 are restated there, and what EJ keeps is the feed.
 
 Tags: `[operator]`, `[source-read]`, `[measured]`, `[design]`,
 `[quiet-wrong]`, as in DT's order.

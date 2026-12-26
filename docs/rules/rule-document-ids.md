@@ -85,6 +85,7 @@ A milestone work order written from 2026-12-03 on is named
 | `SCHED` | the reactor: its loop, what a round polls and in what order, a task's poll and where it pauses, the idle block, and the kicks and wakes that end it (`docs/spec/sched.md` §2 to §4, §7; a lock's or a latch's own wake stays `TXN`'s, the host's CPUs `HOST`'s) | `SCHED-AA-001`, 2026-12-05 |
 | `TMPL` | templated transactions: what a body may say, what registration proves of it, carriage and the guard, a call's run (`docs/spec/template.md`; a `CALL`'s locks and waits among other transactions stay `TXN`'s) | `TMPL-AA-001`, 2026-12-07 |
 | `PLAN` | how a statement's read is chosen: the step compiler's ladder and its access arms, the orders a structure already holds and the sorts dropped onto them, the join planner's order and price, plans and pins (`docs/spec/parser-v2.md` I11 to I12, `docs/spec/index.md` IX8 to IX9, `docs/spec/plan-stats.md`; an index tree's own descent and placement stay `BTREE`'s) | `PLAN-AA-001`, 2026-12-08 |
+| `HA` | a second copy of the instance and its taking over: a standby's replay of the primary's log, what bounds the loss between them, promotion and the lineage it draws, and later the log's tail shipped, a commit that waits for a copy, and failover (`docs/spec/backup.md` §3 to §5, `docs/spec/wal.md` §12, §13; a backup, the archive and a restore stay `backup.md`'s own orders', recovery at mount `WAL`'s) | `HA-AA-001`, 2026-12-26 |
 
 ## 5. What the operator has not said `[design]`
 
