@@ -586,10 +586,13 @@ whether the table holds a template's definition as the instance stands.
   where it is comparisons with literals alone and each name in it is an
   integer compared with an `int64` column. One constant - a `SUBSTRING` of an
   argument, say - written in several of a statement's expressions is worked
-  out once a run, by the first that reads it. Pinned by
+  out once a run, by the first that reads it. A core holds the last call's
+  values of a statement, strings included, until its next call or the
+  definition's drop. Pinned by
   `TemplateTest.AWriteTypedOnceAnswersEachCallAsTypedAnew`,
   `TemplateTest.AConstantSharedByAStatementsExpressionsIsEachCallsOwn`,
   `TemplateTest.AWhereAndAPointReadCompiledOnceAnswerAsTheirText`,
+  `TemplateTest.TwoSessionsShareACoresSlotAndEachCallAnswersItsOwn`,
   `SetExprTypingTest.AReboundTreeIsWhatTypingWithItsValuesGives` and
   `KeptParseTest.AnUpdateFilledAgainIsItsBindsOwnCopy`.
 - **A refusal's byte is the stored source's either way** (FQ-R8): a
