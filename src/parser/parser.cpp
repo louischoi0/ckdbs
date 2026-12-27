@@ -1403,15 +1403,79 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
     return Leaf(std::move(cond), at);
 }
 
+namespace {
+bool AtArithSum(const Token& t) {
+    return t.type == TokenType::kPlus || t.type == TokenType::kMinus || IsSignedLiteral(t);
+}
+
+// Whether `e` is time arithmetic the compile folds: `NOW()`, a CAST of a
+// literal or of time arithmetic to a time type, a sign over it, and a sum or
+// a difference of it with another or with a literal. **Closed on purpose**: no
+// column, no subquery, and nothing whose type the text does not say.
+bool IsTimeArithmetic(const Expr& e) {
+    switch (e.kind) {
+        case Expr::Kind::kCall:
+            return e.op == ExprOp::kFunction && IEquals(e.function, "NOW") && e.args.empty();
+        case Expr::Kind::kUnary:
+            if (e.op == ExprOp::kCast) {
+                const std::string& to = e.cast_to.name;
+                return (IEquals(to, "timestamp") || IEquals(to, "date") ||
+                        IEquals(to, "interval")) &&
+                       (e.lhs->kind == Expr::Kind::kLiteral || IsTimeArithmetic(*e.lhs));
+            }
+            return (e.op == ExprOp::kNeg || e.op == ExprOp::kPos) && IsTimeArithmetic(*e.lhs);
+        case Expr::Kind::kBinary: {
+            if (e.op != ExprOp::kAdd && e.op != ExprOp::kSub) return false;
+            // Each side once: asked twice, a chain of n terms costs 2^n.
+            const bool l = IsTimeArithmetic(*e.lhs);
+            const bool r = IsTimeArithmetic(*e.rhs);
+            return (l || r) && (l || e.lhs->kind == Expr::Kind::kLiteral) &&
+                   (r || e.rhs->kind == Expr::Kind::kLiteral);
+        }
+        default: return false;
+    }
+}
+}  // namespace
+
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseTimeExpression(const Token& head) {
+    auto first = ParseExprAfterIdent(head);
+    if (!first.ok()) return first;
+    pending_primary_ = std::move(first.value());
+    auto whole = ParseExprAdditive();
+    if (!whole.ok() || IsTimeArithmetic(*whole.value())) return whole;
+    // Read and declined, so a SELECT is the query layer's to answer.
+    return Status::NotImplemented(
+        "an expression here is time arithmetic over NOW() and CASTs to timestamp, date or "
+        "interval, naming no column (byte " + std::to_string(head.byte_offset) + ")");
+}
+
 // One token of lookahead separates a column from a value: a value literal
 // is never an identifier, and an identifier is never a value. An
 // identifier with `(` after it is a call (raft-marks-2026-10-02.md §5:
 // `ts < NOW()`), and makes the whole condition a function comparison.
 Status Parser::ParseComparisonRhs(Condition& cond) {
     if (lexer_.Peek().type == TokenType::kIdent) {
+        const Token head = lexer_.Peek();
         auto rhs = ParseColumnName();
         if (!rhs.ok()) return rhs.status();
         if (StartsFunctionCall(rhs.value())) {
+            const bool now = !rhs.value().qualified() && IEquals(head.text, "NOW");
+            bool expression = !rhs.value().qualified() && IEquals(head.text, "CAST");
+            if (now) {
+                // `NOW()` alone is the function comparison it always was.
+                Lexer after = lexer_;
+                after.Next();  // '('
+                expression = after.Next().type == TokenType::kRParen &&
+                             (AtArithSum(after.Peek()) ||
+                              after.Peek().type == TokenType::kDoubleColon);
+            }
+            if (expression) {
+                auto value = ParseTimeExpression(head);
+                if (!value.ok()) return value.status();
+                cond.kind = PredicateKind::kCompareFunction;
+                cond.rhs_expr = std::move(value.value());
+                return Status::OK();
+            }
             auto call = ParseFunctionCall(std::move(rhs.value()));
             if (!call.ok()) return call.status();
             cond.kind = PredicateKind::kCompareFunction;
@@ -1432,9 +1496,6 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
 // TMPL-AA-001-S3: what follows a compared value. `-5` after a value is a
 // minus and a literal the lexer fused (BJ-Q9 (a)).
 namespace {
-bool AtArithSum(const Token& t) {
-    return t.type == TokenType::kPlus || t.type == TokenType::kMinus || IsSignedLiteral(t);
-}
 bool AtArithProduct(const Token& t) {
     return t.type == TokenType::kStar || t.type == TokenType::kSlash ||
            t.type == TokenType::kPercent;

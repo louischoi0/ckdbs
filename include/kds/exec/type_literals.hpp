@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -128,6 +129,22 @@ StatusOr<Int128> ParseDecimalLiteralWide(std::string_view text, std::uint8_t pre
 // undashed form - and no version or variant is asked for.
 Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low);
 
+// An interval's text (docs/spec/types.md §2e) -> its months and its
+// microseconds (`base/interval.hpp`): `<number> <unit>` items parted by
+// blanks, in any order, each unit at most once - `year`, `month`, `day`,
+// `hour`, `minute`, `second` or its plural, in either case. A number has an
+// optional sign, and up to six decimal places on seconds alone. **A day is
+// 86,400 seconds** (TY4), so `1 day` and `24 hours` are one value; `1 month`
+// and `30 days` are two.
+Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::int64_t& micros);
+
+// A timestamp moved by an interval (types.md §2e): the months first, by the
+// calendar, the day held to the target month's last; then the microseconds.
+// nullopt where the result is outside `kMinEpochMicros..kMaxEpochMicros`,
+// which is judged once, on the result.
+std::optional<std::int64_t> MoveTimestamp(std::int64_t epoch_micros, Int128 months,
+                                          Int128 micros);
+
 // **The one door a float64 comes through** (docs/spec/types.md §2d): `v` as
 // the bits a value carries, `OutOfRange` for an infinity or a NaN, a
 // negative zero as zero. `Float64Order` is an order only over what this
@@ -149,6 +166,10 @@ std::string FormatTimestamp(std::int64_t epoch_micros);
 std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
 std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
+
+// Every unit that is not zero, the largest first, each with its own sign:
+// `1 year 2 months`, `-1 day`, `3 hours 0.5 seconds`; `0 seconds` for none.
+std::string FormatInterval(std::int64_t months, std::int64_t micros);
 
 // The fewest digits that read back to the same float64, and nothing for a
 // fraction it has not: `0.1`, `-2.5`, `100000`. Written with an exponent -

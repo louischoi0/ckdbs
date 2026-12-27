@@ -2841,6 +2841,7 @@ struct CodeType {
 constexpr CodeType kCodeTypes[] = {
     {kTypeFloat, "float64", kTypeValFloat, 8},
     {kTypeUuid, "uuid", kTypeValUuid, 16},
+    {kTypeInterval, "interval", kTypeValInterval, 16},
 };
 
 }  // namespace

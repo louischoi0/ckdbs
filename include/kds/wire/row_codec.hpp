@@ -53,8 +53,8 @@
 //
 // Covers exactly what the engine can store (`src/exec/row_codec.cpp`): the
 // signed ints, `uint64`, `bool`, `char`, `varchar`, `date`, `timestamp`,
-// `decimal(p, s)`, the wide decimal, `uuid` and `float64` (its bits, 8 LE
-// bytes; `docs/spec/types.md`).
+// `decimal(p, s)`, the wide decimal, `uuid`, `float64` (its bits, 8 LE
+// bytes) and `interval` (its 16 stored bytes; `docs/spec/types.md`).
 //
 // **DECIMAL on the wire** (protocol.md §6, settled 2026-08-07): the value
 // is the **unscaled int64, LE, 8 bytes** - the exact integer storage

@@ -135,6 +135,8 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
             }
             break;
         case kTypeValVarchar: payload = kIndexStringKeyBytes; break;
+        case catalog::kTypeValInterval:
+            return IntervalHasNoOrder("index key column '" + NameOf(col) + "'", "");
         default:
             return Status::InvalidArgument("index key column '" + NameOf(col) +
                                            "' has an unrecognized type_val " +

@@ -3439,8 +3439,7 @@ Written at BJ's close on `worktree-bj-expression-update`. Owned by
   `LIKE`, `EXISTS`, `IS TRUE` and `IS DISTINCT FROM`; a boolean literal
   (`TRUE`/`FALSE`); `<>` (inequality is `!=`); a correlated subquery; a
   subquery over a catalog view; the row form `SET (a, b) = (SELECT ...)`;
-  `DEFAULT`; timestamp arithmetic (there is no
-  `INTERVAL`); a negative count of places in `ROUND`/`TRUNC`; an expression
+  `DEFAULT`; a negative count of places in `ROUND`/`TRUNC`; an expression
   that reads a column or the clock assigned to a foreign-key column.
 - **KG-111. What the suite does not cover:**
   - `NOW()` carried across a parked SET (the WHERE-position cell exists; the

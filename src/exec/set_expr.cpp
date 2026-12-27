@@ -14,6 +14,7 @@
 
 #include "kds/base/float64.hpp"
 #include "kds/base/int128.hpp"
+#include "kds/base/interval.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/well_known.hpp"
@@ -48,7 +49,10 @@ bool IsInteger(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kInt; }
 bool IsDecimal(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kDec; }
 bool IsText(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kText; }
 bool IsFloat(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kFloat; }
+bool IsInterval(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kInterval; }
 bool IsDateType(const SetType& t) { return t.concrete() && t.type_val == kTypeValDate; }
+bool IsTimestampType(const SetType& t) { return t.concrete() && t.type_val == kTypeValTimestamp; }
+bool IsIntervalType(const SetType& t) { return t.concrete() && IsInterval(t.type_val); }
 
 SetType Concrete(std::uint32_t type_val, std::uint32_t len) {
     SetType t;
@@ -159,6 +163,15 @@ Status CannotApply(ExprOp op, std::uint32_t at, const SetType& a, const SetType&
                           SetTypeName(a) + " and " + SetTypeName(b));
 }
 
+// `[quiet-wrong]` The operators and calls that put their operands in an
+// order, over intervals: refused (types.md §2e).
+Status CheckOrdered(ExprOp op, const SetType& t, std::uint32_t at) {
+    const bool orders = op == ExprOp::kLt || op == ExprOp::kLe || op == ExprOp::kGt ||
+                        op == ExprOp::kGe || op == ExprOp::kGreatest || op == ExprOp::kLeast;
+    if (!orders || !IsIntervalType(t)) return Status::OK();
+    return IntervalHasNoOrder(std::string(OpText(op)), At(at));
+}
+
 bool IsComparison(ExprOp op) { return op >= ExprOp::kEq && op <= ExprOp::kGe; }
 bool IsBooleanBinary(ExprOp op) {
     return IsComparison(op) || op == ExprOp::kAnd || op == ExprOp::kOr;
@@ -215,7 +228,8 @@ bool CastAdmitted(TypeFamily from, TypeFamily to) {
         case TypeFamily::kTimestamp:
             return to == TypeFamily::kText || to == TypeFamily::kDate || to == TypeFamily::kTimestamp;
         case TypeFamily::kBool: return to == TypeFamily::kBool;
-        case TypeFamily::kUuid: return to == TypeFamily::kText || to == TypeFamily::kUuid;
+        case TypeFamily::kUuid:
+        case TypeFamily::kInterval: return to == TypeFamily::kText || to == from;
         case TypeFamily::kOther: return false;
     }
     return false;
@@ -242,7 +256,8 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         {"int8", kTypeValInt8},   {"int16", kTypeValInt16}, {"int32", kTypeValInt32},
         {"int64", kTypeValInt64}, {"uint64", kTypeValUint64}, {"bool", kTypeValBool},
         {"date", kTypeValDate},   {"timestamp", kTypeValTimestamp},
-        {"uuid", catalog::kTypeValUuid}, {"float64", catalog::kTypeValFloat}};
+        {"uuid", catalog::kTypeValUuid}, {"float64", catalog::kTypeValFloat},
+        {"interval", catalog::kTypeValInterval}};
     for (const auto& [n, type_val] : kPlain) {
         if (name == n) {
             if (auto refused = NoArguments(); refused.has_value()) return *refused;
@@ -399,6 +414,7 @@ public:
                 }
                 // The value positions take the context's type; a CASE's
                 // conditions are bool already.
+                if (Status s = CheckOrdered(n.op, want, n.op_byte_offset); !s.ok()) return s;
                 const std::size_t pairs = n.op == ExprOp::kCase ? n.args.size() / 2 : 0;
                 for (std::size_t i = 0; i < n.args.size(); ++i) {
                     const bool condition = i < pairs * 2 && i % 2 == 0;
@@ -501,11 +517,11 @@ private:
                 }
                 break;
             case SetType::Kind::kString:
-                // A string literal is what a date, a timestamp, a uuid, a
-                // decimal or a float64 is written as (types.md TY7): the
+                // A string literal is what a date, a timestamp, a uuid, an
+                // interval, a decimal or a float64 is written as (types.md TY7): the
                 // encode's own parse judges it.
                 if (want.type_val == kTypeValDate || want.type_val == kTypeValTimestamp ||
-                    want.type_val == catalog::kTypeValUuid ||
+                    want.type_val == catalog::kTypeValUuid || IsInterval(want.type_val) ||
                     IsDecimal(want.type_val) || IsFloat(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
@@ -565,11 +581,11 @@ private:
         return n;
     }
 
-    // The unary signatures: a sign over a signed integer, a decimal or a
-    // float64, and a `+` over an unsigned integer too. An untyped operand is
+    // The unary signatures: a sign over a signed integer, a decimal, a
+    // float64 or an interval, and a `+` over an unsigned integer too. An untyped operand is
     // judged when its context types it.
     static Status CheckUnary(ExprOp op, const SetType& t, std::uint32_t at) {
-        const bool takes = IsDecimal(t.type_val) || IsFloat(t.type_val) ||
+        const bool takes = IsDecimal(t.type_val) || IsFloat(t.type_val) || IsInterval(t.type_val) ||
                            (op == ExprOp::kPos ? IsInteger(t.type_val) : IsSignedInt(t.type_val));
         if (t.kind == SetType::Kind::kString || (t.concrete() && !takes)) {
             return Refuse(at, "operator " + std::string(OpText(op)) + " cannot apply to " +
@@ -735,6 +751,7 @@ private:
                 if (Status s = ResolveExactly(*lhs, type.value()); !s.ok()) return s;
                 if (Status s = ResolveExactly(*rhs, type.value()); !s.ok()) return s;
             }
+            if (Status s = CheckOrdered(e.op, lhs->type, e.op_byte_offset); !s.ok()) return s;
         }
         n->type = BoolType();
         n->lhs = std::move(lhs);
@@ -960,6 +977,7 @@ private:
         }
         auto t = Unify(values, e.op_byte_offset, [&] { return OpText(e.op); });
         if (!t.ok()) return t.status();
+        if (Status s = CheckOrdered(e.op, t.value(), e.op_byte_offset); !s.ok()) return s;
         n->type = t.value();
         return n;
     }
@@ -1020,14 +1038,9 @@ private:
         if (e.op == ExprOp::kLike) return Like(e, std::move(lhs), std::move(rhs));
         if (IsBooleanBinary(e.op)) return BooleanBinary(e, std::move(lhs), std::move(rhs));
 
-        // A timestamp has no arithmetic: there is no INTERVAL type to give a
-        // difference (BJ-Q4). A date has the two forms below.
-        for (const SetType& t : {lhs->type, rhs->type}) {
-            if (t.concrete() && t.type_val == kTypeValTimestamp) {
-                return Status::Unsupported(
-                    "arithmetic on a timestamp is not supported: there is no INTERVAL type" +
-                    At(e.op_byte_offset));
-            }
+        if (IsTimestampType(lhs->type) || IsTimestampType(rhs->type) ||
+            (IsDateType(lhs->type) && IsIntervalType(rhs->type))) {
+            return TimeArithmetic(e, std::move(lhs), std::move(rhs));
         }
         if (IsDateType(lhs->type) || IsDateType(rhs->type)) {
             return DateArithmetic(e, std::move(lhs), std::move(rhs));
@@ -1041,6 +1054,36 @@ private:
                                 : UntypedResult(e.op, e.op_byte_offset, lhs->type, rhs->type);
         if (!result.ok()) return result.status();
         n->type = result.value();
+        n->lhs = std::move(lhs);
+        n->rhs = std::move(rhs);
+        return n;
+    }
+
+    // `timestamp + interval`, `timestamp - interval`, the same two over a
+    // date (a timestamp all four), and `timestamp - timestamp` (an interval
+    // of no months); every other form is refused (types.md §2e).
+    StatusOr<Node> TimeArithmetic(const Expr& e, Node lhs, Node rhs) {
+        const bool sum = e.op == ExprOp::kAdd || e.op == ExprOp::kSub;
+        if (sum && !rhs->type.concrete() && rhs->type.kind == SetType::Kind::kString) {
+            // Two readings - an interval, or an instant to subtract - and
+            // nothing converts unasked.
+            return Refuse(e.op_byte_offset,
+                          "a string beside " + SetTypeName(lhs->type) + " under " +
+                              std::string(OpText(e.op)) +
+                              " has no one type: write CAST('<text>' AS interval)");
+        }
+        if (sum && rhs->type.kind == SetType::Kind::kNull) {
+            if (Status s = Resolve(*rhs, Concrete(catalog::kTypeValInterval, 0)); !s.ok()) return s;
+        }
+        Node n = Make(e);
+        if (sum && IsIntervalType(rhs->type)) {
+            n->type = Concrete(kTypeValTimestamp, 0);
+        } else if (e.op == ExprOp::kSub && IsTimestampType(lhs->type) &&
+                   IsTimestampType(rhs->type)) {
+            n->type = Concrete(catalog::kTypeValInterval, 0);
+        } else {
+            return CannotApply(e.op, e.op_byte_offset, lhs->type, rhs->type);
+        }
         n->lhs = std::move(lhs);
         n->rhs = std::move(rhs);
         return n;
@@ -1175,6 +1218,9 @@ private:
         const std::uint32_t t = a.type_val;
         if (IsInteger(t)) return a;
         if (IsFloat(t)) return op == ExprOp::kMod ? StatusOr<SetType>(Bad()) : a;
+        if (IsInterval(t)) {
+            return op == ExprOp::kAdd || op == ExprOp::kSub ? StatusOr<SetType>(a) : Bad();
+        }
         if (IsDecimal(t)) {
             switch (op) {
                 case ExprOp::kAdd:
@@ -1499,6 +1545,10 @@ private:
         }
         if (IsNull(operand.value()) || e.op == ExprOp::kPos) return operand.value();
         if (IsFloat(e.type.type_val)) return FloatResult(-Float64Of(operand.value().int_val), e);
+        if (IsInterval(e.type.type_val)) {
+            return IntervalResult(-static_cast<Int128>(operand.value().dec_hi),
+                                  -static_cast<Int128>(operand.value().int_val), e);
+        }
         auto n = NumberOf(operand.value(), e.lhs->type);
         if (!n.ok()) return n.status();
         return Checked(-n.value(), e);
@@ -1520,6 +1570,12 @@ private:
             const std::int64_t x = Float64Order(a.int_val);
             const std::int64_t y = Float64Order(b.int_val);
             return x < y ? -1 : (x > y ? 1 : 0);
+        }
+        if (IsInterval(t.type_val)) {
+            // Equal or not; no caller that reads an order types one here.
+            return IntervalIdentity(a.dec_hi, a.int_val) == IntervalIdentity(b.dec_hi, b.int_val)
+                       ? 0
+                       : 1;
         }
         auto x = NumberOf(a, t);
         if (!x.ok()) return x.status();
@@ -1637,6 +1693,7 @@ private:
             }
             case TypeFamily::kDate:
             case TypeFamily::kTimestamp:
+            case TypeFamily::kInterval:
             case TypeFamily::kUuid: {
                 if (source == target) return v;
                 parser::AstValue out;
@@ -1674,6 +1731,44 @@ private:
             case TypeFamily::kOther: break;
         }
         return Status::Corruption("a CAST between families the typer admitted but cannot run");
+    }
+
+    static StatusOr<parser::AstValue> IntervalResult(Int128 months, Int128 micros,
+                                                     const TypedSetExpr& e) {
+        if (months < INT32_MIN || months > INT32_MAX || micros < INT64_MIN || micros > INT64_MAX) {
+            return OutOfRangeResult(e);
+        }
+        parser::AstValue out;
+        out.type = ValueType::kInterval;
+        out.dec_hi = static_cast<std::int64_t>(months);
+        out.int_val = static_cast<std::int64_t>(micros);
+        return out;
+    }
+
+    // An operation with an interval on a side, or two timestamps.
+    static StatusOr<parser::AstValue> TimeOp(const TypedSetExpr& e, const parser::AstValue& l,
+                                             const parser::AstValue& r) {
+        const auto apply = [&](std::int64_t a, std::int64_t b) {
+            return e.op == ExprOp::kAdd ? static_cast<Int128>(a) + b : static_cast<Int128>(a) - b;
+        };
+        if (IsInterval(e.type.type_val)) {
+            // Two timestamps have no months, and `dec_hi` is not theirs to read.
+            const bool instants = e.lhs->type.type_val == kTypeValTimestamp;
+            return IntervalResult(instants ? Int128{0} : apply(l.dec_hi, r.dec_hi),
+                                  apply(l.int_val, r.int_val), e);
+        }
+        const std::int64_t from = e.lhs->type.type_val == kTypeValDate
+                                      ? l.int_val * 86'400LL * 1'000'000LL
+                                      : l.int_val;
+        const auto moved = MoveTimestamp(from, apply(0, r.dec_hi), apply(0, r.int_val));
+        if (!moved.has_value()) {
+            return Status::OutOfRange("the timestamp is outside the supported range" +
+                                      At(e.op_byte_offset));
+        }
+        parser::AstValue out;
+        out.type = ValueType::kInt;
+        out.int_val = *moved;
+        return out;
     }
 
     static parser::AstValue FloatValue(std::int64_t bits) {
@@ -2128,6 +2223,9 @@ private:
         if (IsFloat(e.type.type_val)) {
             return FloatOp(e, Float64Of(l.value().int_val), Float64Of(r.value().int_val));
         }
+        if (IsInterval(e.type.type_val) || IsInterval(e.rhs->type.type_val)) {
+            return TimeOp(e, l.value(), r.value());
+        }
         auto a = NumberOf(l.value(), e.lhs->type);
         if (!a.ok()) return a.status();
         auto b = NumberOf(r.value(), e.rhs->type);
@@ -2336,6 +2434,7 @@ std::string SetTypeName(const SetType& t) {
         case kTypeValTimestamp: return "timestamp";
         case catalog::kTypeValUuid: return "uuid";
         case catalog::kTypeValFloat: return "float64";
+        case catalog::kTypeValInterval: return "interval";
         case kTypeValDecimal:
         case kTypeValDecimalWide:
             // Both spell `decimal(p,s)`: the wide type is not a name a

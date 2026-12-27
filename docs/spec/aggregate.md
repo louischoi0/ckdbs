@@ -201,7 +201,7 @@ states the 48-bit budget: **(a)** `SUM` requires a signed integer column
 checked adder (`types.md` TY2); **(b)** `SUM` over `uint64` — the tuple key type —
 is `Unsupported`, because half its range exceeds the accumulator and a sum
 of ids is a statement nobody meant; **(c)** `SUM` over `DATE`/`TIMESTAMP`
-is `InvalidArgument` — not a value. `MIN`/`MAX` over `uint64` **are**
+is `InvalidArgument` — not a value. `MIN`/`MAX` over `interval` are `Unsupported`: it has no order (`types.md` §2e). `MIN`/`MAX` over `uint64` **are**
 exact: the item carries its catalog `type_val`, and comparison goes through
 the digit-text path `row_codec.cpp` provides for values above `INT64_MAX`.
 

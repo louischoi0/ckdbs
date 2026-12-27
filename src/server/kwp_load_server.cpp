@@ -11,6 +11,7 @@
 #include <cstring>
 
 #include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/type_literals.hpp"
@@ -107,6 +108,16 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
             LoadUuid(std::span<const std::byte>(field.bytes).first<kUuidBytes>(), v.dec_hi,
                      v.int_val);
             return v;
+        case catalog::kTypeValInterval: {
+            const auto bytes = std::span<const std::byte>(field.bytes).first<kIntervalBytes>();
+            if (!IntervalPadIsZero(bytes)) {
+                return Status::InvalidArgument("column '" + desc.name +
+                                               "': the last four bytes of an interval must be zero");
+            }
+            v.type = parser::ValueType::kInterval;
+            LoadInterval(bytes, v.dec_hi, v.int_val);
+            return v;
+        }
         case catalog::kTypeValFloat: {
             // Admitted here and not at the gate alone: an index or a group
             // key is made of this value too, and has one form of a number.

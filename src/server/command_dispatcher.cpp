@@ -3818,6 +3818,7 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
 
 // The uuid a template's hole reads as at registration.
 constexpr std::string_view kPlaceholderUuid = "'00000000-0000-0000-0000-000000000000'";
+constexpr std::string_view kPlaceholderInterval = "'0 seconds'";
 
 // The float64 a template's hole reads as at registration, a parameter's and a
 // carried name's: 39 places, which **no decimal takes** (a scale stops at 38).
@@ -3857,6 +3858,9 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
             }
             if (typed("date")) return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
             if (typed("uuid")) return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
+            if (typed("interval")) {
+                return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
+            }
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -3895,6 +3899,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValTimestamp:
         case catalog::kTypeValUuid:
         case catalog::kTypeValFloat:
+        case catalog::kTypeValInterval:
             return true;
         default:
             return false;
@@ -3922,7 +3927,7 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date, a timestamp, a uuid or a float64 (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid, an interval or a float64 (byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -3957,6 +3962,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
         case catalog::kTypeValUuid:
             return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValInterval:
+            return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValFloat:
             return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
@@ -4006,6 +4013,9 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValUuid:
             if (cell.type != ValueType::kUuid) break;
             return parser::HoleValueOfString(exec::FormatUuid(cell.dec_hi, cell.int_val));
+        case catalog::kTypeValInterval:
+            if (cell.type != ValueType::kInterval) break;
+            return parser::HoleValueOfString(exec::FormatInterval(cell.dec_hi, cell.int_val));
         case catalog::kTypeValFloat:
             if (cell.type != ValueType::kFloat) break;
             out.value.type = ValueType::kStr;
@@ -13732,8 +13742,9 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         // Before anything reads `col`: a function conjunct has none on a
         // call's side, and the view's evaluator compares `col op val` only.
         if (cond.kind == parser::PredicateKind::kCompareFunction) {
-            const std::uint32_t at = cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
-                                                             : cond.rhs_fn->byte_offset;
+            const std::uint32_t at = cond.lhs_fn.has_value()   ? cond.lhs_fn->byte_offset
+                                     : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
+                                                               : cond.rhs_expr->byte_offset;
             const Status refused = Status::NotImplemented(
                 "a function call over a catalog view (byte " + std::to_string(at) + ")");
             return Refused(refused);

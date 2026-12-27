@@ -148,6 +148,12 @@ TEST(RowLayoutTest, AFloat64ColumnIsEightBytesAndAnUnknownTypeIsRefused) {
     EXPECT_FALSE(RowLayout::Build(schema, kW).ok());
 }
 
+TEST(RowLayoutTest, AnIntervalColumnIsSixteenBytes) {
+    auto width = RowLayout::ColumnWidth(Col(1, "v", kTypeValInterval), kW);
+    ASSERT_TRUE(width.ok()) << width.status().message();
+    EXPECT_EQ(width.value(), 16u);
+}
+
 TEST(RowLayoutTest, ADecimalColumnHasAWidthNow) {
     // Eight bytes, the unscaled int64 (TY2). A width is not an encoding:
     // `CheckDeclarableColumnTypes` is what still refuses the *column* until

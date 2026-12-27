@@ -4,6 +4,7 @@
 #include <cstring>
 #include <limits>
 
+#include "kds/base/interval.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 
@@ -104,7 +105,8 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         // The wide decimal: the int128 unscaled value, 16 LE bytes - the
         // "own type_oid and 16-byte width" §6's DECIMAL decision reserved.
         case catalog::kTypeValDecimalWide:
-        case catalog::kTypeValUuid: return 16;
+        case catalog::kTypeValUuid:
+        case catalog::kTypeValInterval: return 16;
         // char and varchar are both variable **on the wire**, whatever they
         // occupy in a tuple: a char column's stored width is a schema fact
         // and its value's length is not.
@@ -274,6 +276,17 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             }
             PutLE(out, static_cast<std::uint32_t>(8), 4);
             PutLE(out, value.int_val, 8);
+            return Status::OK();
+        }
+        case catalog::kTypeValInterval: {
+            if (value.type != parser::ValueType::kInterval) {
+                return Status::InvalidArgument(
+                    "wire row codec: interval column did not receive an interval value");
+            }
+            std::array<std::byte, kIntervalBytes> bytes{};
+            StoreInterval(bytes, value.dec_hi, value.int_val);
+            PutLE(out, static_cast<std::uint32_t>(bytes.size()), 4);
+            out.insert(out.end(), bytes.begin(), bytes.end());
             return Status::OK();
         }
         case kTypeValUint64: {

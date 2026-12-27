@@ -284,7 +284,9 @@ client author has to know to write one.
 - **No text result mode exists.** A `DATE` is an epoch day, a `TIMESTAMP`
   is microseconds, a `DECIMAL` is its unscaled integer with the scale in
   the description, a `UUID` is its 16 bytes in text order, a
-  `FLOAT64` its 8 IEEE 754 bytes. Rendering them for a human is the client's job, and
+  `FLOAT64` its 8 IEEE 754 bytes, an `INTERVAL` its microseconds (int64) and
+  then its months (int32) in 16 - as a parameter in arithmetic, written
+  `CAST(? AS interval)`. Rendering them for a human is the client's job, and
   `tools/kwp.py`'s `render_value` is the reference for how.
 - **Pipelining and errors:** a client may send `C_PARSE`/`C_BIND`/
   `C_EXECUTE` without waiting. After any `S_ERROR` the server **discards
