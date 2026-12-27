@@ -369,3 +369,9 @@ no transaction around them and is shown by no cell.
   cure. No cell was run over the wire: a KWP load, a `CALL` and Waystone replay
   across a raise are unverified.
 - Overhead not measured; measured at the milestone's close.
+- Landed: `4d51ddca4`, merged into `dev` as `83187625e`, both pushed with the
+  hook skipped on the suite above.
+- **S1 ends the tag group S0 and S1, and its tag is not made**: the runner's
+  guard refuses every tag command under auto gate. It is `v3.7.12` on
+  `83187625e` if TYPE-AA-001's three (`v3.7.9` to `v3.7.11`) are made first; the
+  operator's to make.
