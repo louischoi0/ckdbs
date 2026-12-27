@@ -65,6 +65,15 @@ std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
             key.str_val = std::to_string(value.scale) + "," + std::to_string(value.dec_hi);
             return key;
         }
+        case parser::ValueType::kUuid: {
+            // The first half as its eight bytes, which allocate nothing: this
+            // keys every row of a statement's inner build, not a Cabin alone.
+            CabinKey key;
+            key.type = value.type;
+            key.int_val = value.int_val;
+            key.str_val.assign(reinterpret_cast<const char*>(&value.dec_hi), sizeof value.dec_hi);
+            return key;
+        }
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
             // Refused, for the reasons the header gives; kParam is

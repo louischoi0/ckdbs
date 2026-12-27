@@ -5,6 +5,7 @@
 #include <string>
 
 #include "kds/base/int128.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/exec/row_codec.hpp"  // ValueAsUint64
 
 namespace kds::exec {
@@ -121,6 +122,7 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
         case kTypeValTimestamp: payload = 8; break;   // int64 epoch micros
         case kTypeValDecimal: payload = 8; break;     // int64 unscaled
         case kTypeValDecimalWide: payload = 16; break;  // int128 unscaled
+        case catalog::kTypeValUuid: payload = kUuidBytes; break;
         // A `char(n)` is already fixed-width, so it needs no more of the
         // key than it has bytes; a `varchar` always spends the full prefix.
         case kTypeValChar:
@@ -260,6 +262,15 @@ Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstV
             PutBe(payload.subspan(8, 8), static_cast<std::uint64_t>(value.int_val), 8);
             return Status::OK();
         }
+
+        case catalog::kTypeValUuid:
+            if (value.type != parser::ValueType::kUuid) {
+                return Status::InvalidArgument("index key column '" + NameOf(col) +
+                                               "' expects a uuid in its storage form");
+            }
+            // The bytes themselves: `memcmp` over them is the type's order.
+            StoreUuid(payload.first<kUuidBytes>(), value.dec_hi, value.int_val);
+            return Status::OK();
 
         case kTypeValChar:
         case kTypeValVarchar:

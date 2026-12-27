@@ -865,7 +865,7 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     // statement with literals, once by a named statement's kept parse - and
     // read back both ways: the rows and every frame agree (EA-R1).
     Run("CREATE TABLE ty (id int64, a int16, b int32, c uint64, d bool, e date, f timestamp, "
-        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), n int32 NULL)");
+        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, n int32 NULL)");
     Handshake();
     std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo;
     std::vector<std::byte> wide(16, std::byte{0});
@@ -876,6 +876,12 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     h.type_oid = catalog::kTypeValDecimalWide;
     h.type_mod = 4;
     h.bytes = std::span<const std::byte>(wide);
+    // 16 bytes in text order, a quote (0x27) among them.
+    std::vector<std::byte> uuid_bytes(16);
+    for (int i = 0; i < 16; ++i) uuid_bytes[i] = static_cast<std::byte>(0x20 + i);
+    wire::BoundParam l;
+    l.type_oid = catalog::kTypeValUuid;
+    l.bytes = std::span<const std::byte>(uuid_bytes);
     wire::BoundParam null_n;
     null_n.type_oid = catalog::kTypeValInt32;
     const std::vector<wire::BoundParam> params = {
@@ -890,20 +896,22 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         h,
         ea::Text(catalog::kTypeValVarchar, "text"),
         ea::Text(catalog::kTypeValChar, "chars"),
+        l,
     };
     Run("INSERT INTO ty VALUES (1, -3, 70000, 18446744073709551615, 1, '2026-01-27', "
-        "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', NULL)");
+        "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', "
+        "'20212223-2425-2627-2829-2a2b2c2d2e2f', NULL)");
 
     std::vector<wire::BoundParam> with_null = params;
     with_null.push_back(null_n);
     Feed(ClientFrameType::kParse,
-         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     Feed(ClientFrameType::kBind, Bind("p", "ins", with_null));
     auto wrote = Feed(ClientFrameType::kExecute, Execute("p", 0));
     ASSERT_FALSE(wrote.empty());
     ASSERT_NE(wrote[0].type, static_cast<std::uint8_t>(ServerFrameType::kError))
         << ea::Answer(wrote);
-    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, n FROM ty");
+    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, n FROM ty");
     const auto nl = rows.find("\\n");
     ASSERT_NE(nl, std::string::npos);
     const std::string body = rows.substr(nl + 2);
@@ -912,13 +920,14 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     EXPECT_EQ(body.substr(0, split), body.substr(split + 2)) << "both rows alike: " << rows;
 
     // Each column found by its value, the text way and the kept way.
-    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"};
+    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l"};
     const char* literals[] = {"-3",           "70000",
                               "18446744073709551615", "1",
                               "'2026-01-27'", "'2026-01-27 00:00:00.123456'",
                               "-12.50",       "123456789.0123",
-                              "'text'",       "'chars'"};
-    for (std::size_t k = 0; k < 10; ++k) {
+                              "'text'",       "'chars'",
+                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'"};
+    for (std::size_t k = 0; k < std::size(columns); ++k) {
         const std::string text =
             std::string("SELECT id FROM ty WHERE ") + columns[k] + " = " + literals[k];
         Feed(ClientFrameType::kParse, Parse("", text));

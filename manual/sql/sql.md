@@ -478,7 +478,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     and the rows that predate it have no value, so `ADD COLUMN c int64` and
     `... NOT NULL` are refused `NOT_IMPLEMENTED`; there is no `DEFAULT`.
   - **One slot, at most 16 bytes.** Every integer, `bool`, `date`,
-    `timestamp` and `decimal(p, s)` up to 38 digits fits, as does
+    `timestamp`, `uuid` and `decimal(p, s)` up to 38 digits fits, as does
     `char(N)` with N ≤ 16. A string column is `varchar(16)`, which
     holds a value of any length: up to 13 bytes are stored in the row and a
     longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
@@ -738,6 +738,12 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   more. A `CREATE ASSERTION` waits for every open write to the relation,
   and a write arriving while it builds waits for it to finish - on any
   core - so the new constraint counts every row.
+- **A volume mounted by an older server that lacks a column's type** loses
+  the assertions of that column's relation. A server from before `uuid`
+  mounts a volume that holds one and refuses the relation's statements by
+  name; back on this server, an assertion on that relation reports
+  `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
+  `CREATE ASSERTION`. No row is changed.
 
 ### CREATE TRANSITION / DROP TRANSITION (built and **enforcing**, BV, v3.2.0)
 
@@ -904,7 +910,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -931,7 +937,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date or a timestamp. A carrying statement that
+  a decimal, a string, a date, a timestamp or a `uuid`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1116,6 +1122,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `char(N)` | N bytes | zero-padded; a longer value is refused, and a value containing a NUL byte is refused |
 | `date` | int32, days since 1970-01-01 | literal: `'2026-08-09'` |
 | `timestamp` | int64, microseconds since the epoch, UTC | literal: `'2026-08-09 12:00:00'` |
+| `uuid` | 16 bytes, in the order the text writes them | literal: `'123e4567-e89b-12d3-a456-426614174000'`, exactly this 36-character form in either case, shown in lower case; ordered by its bytes, which is the text's order; any key but a tuple key, a foreign key's or a transition's; no function makes one |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -2025,14 +2032,15 @@ is one of (verified — the `PredicateKind` enum):
   - a `date`, `timestamp` or `decimal` is written as a string (`'2026-10-01'`,
     `'12.34'`); a date or timestamp also takes its epoch integer, and a
     decimal an integer, which are those types' own forms and not
-    conversions.
+    conversions;
+  - a `uuid` takes its 36-character string and nothing else.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so

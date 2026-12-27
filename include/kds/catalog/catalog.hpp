@@ -794,16 +794,15 @@ public:
     StatusOr<Schema> BuildSchemaFromColumns(Oid rel_id);
 
     // Resolves a CREATE TABLE column's raw, unresolved type_name (e.g.
-    // "int64", "varchar") to its sys.types row, case-insensitively.
+    // "int64", "varchar") to its type's row, case-insensitively.
     // NotFound if no such type is registered. This is today's stand-in
     // for the not-yet-ported type registry (ast.hpp's file comment):
-    // Bootstrap() already populates sys.types with every scalar type
-    // Catalog knows about, so resolving by name against that table is a
-    // real lookup, not a guess.
+    // the scalar types Bootstrap() wrote to sys.types, and beside them the
+    // code's own (`kCodeTypes`, catalog.cpp), which no volume stores.
     StatusOr<SysTypeRow> ResolveTypeByName(std::string_view name);
 
     // The reverse lookup, for rendering a stored column's type back as a
-    // name (DESCRIBE). NotFound if no sys.types row carries this type_val.
+    // name (DESCRIBE). NotFound if neither source carries this type_val.
     StatusOr<SysTypeRow> ResolveTypeByVal(std::uint32_t type_val);
 
     // Opens a relation, caching the result. The returned pointer belongs to

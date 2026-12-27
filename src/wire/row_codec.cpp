@@ -1,8 +1,10 @@
 #include "kds/wire/row_codec.hpp"
 
+#include <array>
 #include <cstring>
 #include <limits>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 
 namespace kds::wire {
@@ -100,7 +102,8 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         case kTypeValDecimal: return 8;
         // The wide decimal: the int128 unscaled value, 16 LE bytes - the
         // "own type_oid and 16-byte width" §6's DECIMAL decision reserved.
-        case catalog::kTypeValDecimalWide: return 16;
+        case catalog::kTypeValDecimalWide:
+        case catalog::kTypeValUuid: return 16;
         // char and varchar are both variable **on the wire**, whatever they
         // occupy in a tuple: a char column's stored width is a schema fact
         // and its value's length is not.
@@ -250,6 +253,17 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             PutLE(out, static_cast<std::uint32_t>(16), 4);
             PutLE(out, value.int_val, 8);
             PutLE(out, value.dec_hi, 8);
+            return Status::OK();
+        }
+        case catalog::kTypeValUuid: {
+            if (value.type != parser::ValueType::kUuid) {
+                return Status::InvalidArgument(
+                    "wire row codec: uuid column did not receive a uuid value");
+            }
+            std::array<std::byte, kUuidBytes> bytes{};
+            StoreUuid(bytes, value.dec_hi, value.int_val);
+            PutLE(out, static_cast<std::uint32_t>(bytes.size()), 4);
+            out.insert(out.end(), bytes.begin(), bytes.end());
             return Status::OK();
         }
         case kTypeValUint64: {

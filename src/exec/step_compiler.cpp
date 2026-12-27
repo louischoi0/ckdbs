@@ -196,7 +196,7 @@ const catalog::SysColumnRow& ColumnAt(const Scope& scope, const ColumnRef& ref) 
 // **No conversion is made.** Two columns compare only inside one family
 // (`TypeFamilyOf`): every integer width and signedness, by value; a decimal
 // of the same width and scale; char and varchar, as the text they hold; a
-// date with a date and a timestamp with a timestamp.
+// date with a date, a timestamp with a timestamp and a uuid with a uuid.
 Status CheckColumnsCompare(std::uint32_t lhs_type, std::uint32_t lhs_len, std::string_view lhs_name,
                            std::uint32_t rhs_type, std::uint32_t rhs_len, std::string_view rhs_name,
                            std::uint32_t byte_offset) {

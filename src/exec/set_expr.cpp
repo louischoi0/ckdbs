@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "kds/base/int128.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/row_codec.hpp"
@@ -208,6 +209,7 @@ bool CastAdmitted(TypeFamily from, TypeFamily to) {
         case TypeFamily::kTimestamp:
             return to == TypeFamily::kText || to == TypeFamily::kDate || to == TypeFamily::kTimestamp;
         case TypeFamily::kBool: return to == TypeFamily::kBool;
+        case TypeFamily::kUuid: return to == TypeFamily::kText || to == TypeFamily::kUuid;
         case TypeFamily::kOther: return false;
     }
     return false;
@@ -219,7 +221,7 @@ std::string Lower(std::string_view s) {
     return out;
 }
 
-// The type a CAST names. The names are the ones `sys.types` registers;
+// The type a CAST names. The names are the ones the catalog resolves;
 // they are listed here because the typer is pure and takes no catalog.
 StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
     const std::string name = Lower(spec.name);
@@ -233,7 +235,8 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
     static const std::pair<const char*, std::uint32_t> kPlain[] = {
         {"int8", kTypeValInt8},   {"int16", kTypeValInt16}, {"int32", kTypeValInt32},
         {"int64", kTypeValInt64}, {"uint64", kTypeValUint64}, {"bool", kTypeValBool},
-        {"date", kTypeValDate},   {"timestamp", kTypeValTimestamp}};
+        {"date", kTypeValDate},   {"timestamp", kTypeValTimestamp},
+        {"uuid", catalog::kTypeValUuid}};
     for (const auto& [n, type_val] : kPlain) {
         if (name == n) {
             if (auto refused = NoArguments(); refused.has_value()) return *refused;
@@ -492,9 +495,11 @@ private:
                 }
                 break;
             case SetType::Kind::kString:
-                // A string literal is what a date, a timestamp or a decimal is
-                // written as (types.md TY7): the encode's own parse judges it.
+                // A string literal is what a date, a timestamp, a uuid or a
+                // decimal is written as (types.md TY7): the encode's own parse
+                // judges it.
                 if (want.type_val == kTypeValDate || want.type_val == kTypeValTimestamp ||
+                    want.type_val == catalog::kTypeValUuid ||
                     IsDecimal(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
@@ -1489,6 +1494,11 @@ private:
             const int c = a.str_val.compare(b.str_val);
             return c < 0 ? -1 : (c > 0 ? 1 : 0);
         }
+        if (t.type_val == catalog::kTypeValUuid) {
+            const Int128 x = UuidOrder(a.dec_hi, a.int_val);
+            const Int128 y = UuidOrder(b.dec_hi, b.int_val);
+            return x < y ? -1 : (x > y ? 1 : 0);
+        }
         auto x = NumberOf(a, t);
         if (!x.ok()) return x.status();
         auto y = NumberOf(b, t);
@@ -1599,7 +1609,9 @@ private:
                 return out;
             }
             case TypeFamily::kDate:
-            case TypeFamily::kTimestamp: {
+            case TypeFamily::kTimestamp:
+            case TypeFamily::kUuid: {
+                if (source == target) return v;
                 parser::AstValue out;
                 if (source == TypeFamily::kText) {
                     catalog::SysColumnRow col{};
@@ -1612,9 +1624,7 @@ private:
                     return out;
                 }
                 out.type = ValueType::kInt;
-                if (source == target) {
-                    out.int_val = v.int_val;
-                } else if (target == TypeFamily::kTimestamp) {  // date -> timestamp
+                if (target == TypeFamily::kTimestamp) {  // date -> timestamp
                     out.int_val = v.int_val * 86400LL * 1000000LL;
                 } else {  // timestamp -> date: the day it falls in, floored
                     out.int_val = FloorEpochDay(v.int_val);
@@ -2221,6 +2231,7 @@ std::string SetTypeName(const SetType& t) {
         case kTypeValChar: return "char(" + std::to_string(t.len) + ")";
         case kTypeValDate: return "date";
         case kTypeValTimestamp: return "timestamp";
+        case catalog::kTypeValUuid: return "uuid";
         case kTypeValDecimal:
         case kTypeValDecimalWide:
             // Both spell `decimal(p,s)`: the wide type is not a name a

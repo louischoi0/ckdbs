@@ -2295,23 +2295,24 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
     // microseconds, the range's ends.
     const std::string columns =
         "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
-        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp) BTREE";
+        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid) BTREE";
     Ok("CREATE TABLE src " + columns);
     Ok("CREATE TABLE dst " + columns);
     Ok("INSERT INTO src VALUES "
        "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
        "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
-       "'1999-12-31 23:59:59.000001'), "
+       "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000'), "
        "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
        "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
-       "'2026-12-01 00:00:00'), "
+       "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff'), "
        "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
-       "'2000-02-29 12:00:00.500000')");
+       "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000')");
     Ok("CREATE TEMPLATE copy (k int64) AS "
-       "SELECT a, b, c, d, e, f, g, h, i, j INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j "
+       "SELECT a, b, c, d, e, f, g, h, i, j, l "
+       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l "
        "FROM src WHERE id = $k FOR UPDATE; "
-       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j) "
-       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j); END");
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l); END");
     for (int k = 1; k <= 3; ++k) {
         EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
                   "CALLED copy statements=2 rows=1,1");
@@ -2320,6 +2321,20 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
         EXPECT_FALSE(read.empty());
         EXPECT_EQ(RowsOf("SELECT * FROM dst" + where), read) << "row " << k;
     }
+}
+
+TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
+    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TEMPLATE put (a uuid, n int64) AS "
+       "INSERT INTO u VALUES ($a, $n); UPDATE u SET v = v + 1 WHERE k = $a; END");
+    EXPECT_EQ(Do("CALL put('123E4567-E89B-12D3-A456-426614174000', 6)").response,
+              "CALLED put statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT * FROM u"), RowsOf("SELECT * FROM u WHERE "
+                                               "k = '123e4567-e89b-12d3-a456-426614174000'"));
+    EXPECT_FALSE(Do("CALL put('123E4567', 6)").status.ok());
+    // Typed as declared: a uuid is compared with no integer column.
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a uuid) AS "
+                    "UPDATE u SET v = 1 WHERE v = $a; END").status.ok());
 }
 
 TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {

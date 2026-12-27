@@ -1,8 +1,8 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
 Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 landed** (§7): the census,
-`type-aa-001-s0-census.md`. New category `TYPE`, new
+`wf-type-aa-001`; written 2026-12-26. **S0 and S1 landed** (§7): the census,
+`type-aa-001-s0-census.md`, and `uuid`. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -296,6 +296,18 @@ Choices S0 met that the items do not name, adopted the same way:
   mount's sweep would release a chain's later chunks as unowned.
 - **S0's probes ran under `DEV-ASIS`** (census §5).
 
+Choices S1 met, CLA's proposal, adopted under auto gate (runner run
+1798354420981):
+
+- **A `uuid` literal is the 36-character form alone**, and no version or
+  variant is checked; braces, a `urn:uuid:` prefix and the digits without
+  hyphens are refused.
+- **The code's type table is read beside the stored `sys.types` rows, and no
+  row is written**, on a new volume either: both hold the same bytes.
+- **`CoerceLiteralToColumn` refuses a type it has no arm for**, where it
+  answered OK and left a literal uncoerced: a later type that misses it is an
+  error, not a comparison that answers false.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -360,3 +372,33 @@ knowledge and proven by no cell.
   called loud are quiet (a join's inner build, an assertion's group key, the
   index purge); R2 could not hold for a truncated key; the probe claimed more
   than it ran and was extended, which found the assertion above.
+
+### S1 - `uuid`, 2026-12-27
+
+[implemented] On `wf-type-aa-001` from `5a4dab721`: type value 14, 16 bytes in
+the text's order, at the gate, the decode, the comparison, the index key, the
+Cabin and group keys, `CAST`, templates, the load stream and KWP. The contract
+is `types.md` §2c.
+
+- [verified] R2 as one property cell a type hands its ordered sample to
+  (`ExpectOneOrder`, `tests/added_types_test.cpp`): `CompareValues`, the index
+  key's `memcmp`, the sort key, a group key and a value set's key over every
+  pair of 11 values.
+- [verified] The census's quiet sites that `uuid` reaches, each by a cell: a
+  walked join (its plan reads `build on=`), an assertion's groups under both
+  spellings of one value, the index purge, a Cabin serving and witnessing an
+  `INSERT` and an `UPDATE`, an index range over 2,000 rows against the scan.
+- [verified] `critics-developer` reviewed the stage by reading: no quiet wrong
+  answer and no correctness bug. Applied: a refusal cell that passed for a
+  syntax error, plan assertions where a cell compared answers only, the load
+  stream's cell, the `UPDATE` witness, the stale or overstated sentences and
+  four cuts. **Rejected**: an assertion's violation message shows an
+  `INSERT`'s spelling as written; a `date` and a `decimal` do so today, and
+  the grouping is right.
+- Met and left, neither of them the type's: a literal refused in a `SET` names
+  its column and no byte, for `date` as for `uuid`; and `PURGE INDEX` kept one
+  of five dead entries, tuple key 1's, over an `int64` key exactly as over a
+  `uuid` one. The second costs space and no answer; its cause is unverified.
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite: 0 failed of 6,343, 2 of them skipped and 2 more disabled, 1,266 s
+  (Debug; `scripts/test.sh`).

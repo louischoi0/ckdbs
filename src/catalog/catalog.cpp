@@ -2818,20 +2818,50 @@ StatusOr<Schema> Catalog::ScanSchemaFromColumns(Oid rel_id) {
     return schema;
 }
 
+namespace {
+
+// **The types whose names are the code's, not the volume's.** `sys.types`
+// rows are written by bootstrap alone, so a volume made before a type
+// existed has no row for it and never will: read from the rows, `uuid` is an
+// unknown type on every such volume. Bootstrap writes no row for these
+// either, so a new volume and an old one hold the same bytes, which a build
+// that predates the type reads as it always did
+// (`instructions/v3.7.0/type-aa-001-s0-census.md` §3.2). A type added from
+// here on is a row of this table.
+struct CodeType {
+    Oid oid;
+    std::string_view name;
+    std::uint32_t type_val;
+    std::uint32_t len;
+};
+constexpr CodeType kCodeTypes[] = {
+    {kTypeUuid, "uuid", kTypeValUuid, 16},
+};
+
+}  // namespace
+
 StatusOr<const std::vector<SysTypeRow>*> Catalog::EnsureTypes() {
     if (const std::vector<SysTypeRow>* cached = cache_.FindTypes(); cached != nullptr) {
         return cached;
     }
     auto rows = ScanAll<SysTypeRow>(store_, kCatalogPageTypes, nullptr, txn_);
     if (!rows.ok()) return rows.status();
+    for (const CodeType& t : kCodeTypes) {
+        SysTypeRow row{};
+        row.oid = t.oid;
+        SetName(row.name, t.name);
+        row.type_val = t.type_val;
+        row.len = t.len;
+        rows.value().push_back(row);
+    }
     return cache_.PutTypes(std::move(rows.value()));
 }
 
 StatusOr<SysTypeRow> Catalog::ResolveTypeByName(std::string_view name) {
     // One snapshot per process, and unlike every other cached fact its
     // *misses* are authoritative: only InsertTypeRow() writes sys.types and
-    // it drops the snapshot, so "not in the snapshot" means "not in the
-    // table" and needs no rescan. That takes the page read off the CREATE
+    // it drops the snapshot, so "not in the snapshot" means "no such
+    // type" and needs no rescan. That takes the page read off the CREATE
     // TABLE error path too.
     auto types = EnsureTypes();
     if (!types.ok()) return types.status();

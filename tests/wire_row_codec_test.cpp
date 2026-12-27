@@ -387,6 +387,26 @@ TEST(WireRowBatchTest, AWideDecimalRoundTripsAsSixteenBytes) {
     EXPECT_EQ(catalog::DecimalScaleOf(fields.value()[0].type_mod), 2);
 }
 
+TEST(WireRowBatchTest, AUuidIsItsSixteenBytesInTextOrder) {
+    const auto schema = SchemaOf({Column(0, "u", catalog::kTypeValUuid)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);
+    parser::AstValue value;
+    value.type = parser::ValueType::kUuid;
+    value.dec_hi = 0x0011223344556677;
+    value.int_val = static_cast<std::int64_t>(0x8899AABBCCDDEEFFULL);
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 16u);
+    for (int i = 0; i < 16; ++i) {
+        EXPECT_EQ(std::to_integer<int>(bytes[static_cast<std::size_t>(i)]), 0x11 * i);
+    }
+}
+
 TEST(WireRowBatchTest, ADateAndATimestampRoundTripAsEpochIntegers) {
     // Both decode as kInt (types.md TY5) and ride the int arm at
     // their storage widths. Rendering into a calendar is the client's act,
