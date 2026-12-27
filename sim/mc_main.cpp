@@ -70,8 +70,6 @@ int main(int argc, char** argv) {
             config.checkpoint_interval_ns = static_cast<long long>(number()) * 1000;
         } else if (arg == "--skip-log-percent" && value) {
             config.checkpoint_skip_log_percent = static_cast<std::uint32_t>(number());
-        } else if (arg == "--leave-log-kib" && value) {
-            config.checkpoint_leave_bytes = number() * 1024;
         } else if (arg == "--holder-think" && value) {
             config.holder_think = static_cast<std::uint32_t>(number());
         } else if (arg == "--pool") {

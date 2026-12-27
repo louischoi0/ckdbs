@@ -709,7 +709,6 @@ struct Run {
         options.cores = config.cores;
         options.checkpoint_interval_ns = config.checkpoint_interval_ns;
         options.checkpoint_skip_log_percent = config.checkpoint_skip_log_percent;
-        options.checkpoint_leave_bytes = config.checkpoint_leave_bytes;
         options.pool_bodies = config.pool_bodies;
         options.reclaim = config.churn;
         auto made = McInstance::Create(options);

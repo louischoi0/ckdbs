@@ -509,15 +509,6 @@ public:
                      std::max(newest_mark_.load(std::memory_order_relaxed), volume_from_));
     }
 
-    // **How much log a cadence run entering at `appended` may leave pages
-    // waiting in**: the threshold, so what a restart replays stays within the
-    // size the instance states for it; 0, every page written, where the
-    // threshold is off or the log since the newest mark is within the idle
-    // test's - so an instance gone quiet lands every page it left.
-    std::uint64_t LeaveBytes(std::uint64_t appended) const noexcept {
-        return LogSinceNewestMark(appended) > idle_skip_bytes_ ? volume_bytes_ : 0;
-    }
-
     // Whether a tick should ask for a run by volume: the threshold is
     // reached and no run holds the gate. A few relaxed words and no latch;
     // a stale answer costs one ask refused at the gate or made a tick late.
@@ -1068,13 +1059,6 @@ private:
     Lsn pending_redo_start_ = 0;
     // WAL-AI-001: the cores' bound read in `BeginWith`, `kNoLsn` for none.
     Lsn pending_cores_bound_ = kNoLsn;
-    // **The run's write cut** (`BeginWith`): the run writes the pages whose
-    // recLSN is below it, or that have none, and its bounded landing starts
-    // at it. `begin_lsn_` for a run that leaves nothing.
-    Lsn write_cut_ = kNoLsn;
-    // How far below its begin record this run may leave a page's first
-    // unlanded change (`CheckpointGate::LeaveBytes`); 0 for a synchronous run.
-    std::uint64_t leave_bytes_ = 0;
     std::vector<PageId> pending_pages_;  // snapshot pages not yet flushed
     std::size_t next_page_ = 0;
 
