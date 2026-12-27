@@ -1880,12 +1880,27 @@ private:
     // does not - an entry left by a key a `DELETE` freed and an insert
     // placed again names the old slot, and the key's row is elsewhere. On
     // a btree, the descent.
+    //
+    // **A delete-marked slot holding the key is not thereby the key's row**
+    // (`index.md` IX1b): its Keystone entry may be purged and the key placed
+    // again in another slot, while this entry - the one the probe kept for
+    // the tuple key - still names the tombstone. The Keystone index decides:
+    // it answers this same slot while a reader may still need the deleted
+    // row (the entry is purged only once every reader is past the delete),
+    // the key's row once it is placed elsewhere, or no row.
     // `rowid` 0: none named (a btree, or an entry without one).
     StatusOr<btree::Location> ResolveIndexedRow(const catalog::TableAccess& access,
                                                 std::uint64_t tuple_key, std::uint64_t rowid) {
         if (rowid != 0) {
             auto row = FetchHeapRow(store_, access, rowid, tuple_key);
-            if (row.ok() || row.status().code() != StatusCode::kNotFound) return row;
+            if (!row.ok()) {
+                if (row.status().code() != StatusCode::kNotFound) return row;
+            } else {
+                auto tuple = heap::PageView(row.value().leaf.bytes()).ReadTuple(row.value().slot);
+                if (!tuple.ok() || !tuple.value().deleted) return row;
+                // The hold is dropped before the Keystone index is read.
+                row = Status::NotFound("rowid names a tombstone");
+            }
         }
         return exec::LocateRow(store_, access, tuple_key);
     }
