@@ -580,3 +580,9 @@ and `CAST`, templates, the load stream and KWP. The contract is `types.md` §2f.
   cells, whose expected probe count an edit meant for `bytea`'s had changed.
 - [verified] The full suite, run again whole: 0 failed of 6,394 cells, 2 of them
   skipped and 2 more disabled, 1,273 s (Debug; `scripts/test.sh`).
+- Landed: `16b1a09f2`, merged into `dev` as `78a255930`, both pushed with the
+  hook skipped on the suite above.
+- **S4 ends the tag group S3 and S4, and its tag is not made**: it is `v3.7.10`,
+  annotated, on `16b1a09f2`, and takes that number only once `v3.7.9` stands
+  (S2's entry), whose creation the runner's guard refused. Both messages are in
+  `~/bench-runs/type-aa-001/`.
