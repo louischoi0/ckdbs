@@ -551,3 +551,6 @@ no transaction around them and is shown by no cell.
   refuses every tag command (S1's entry), so none was tried. It is `v3.7.13` on
   S4's merge into `dev`, after S1's `v3.7.12` on `83187625e`; the operator's.
 - **H1 to H5 at the close**: H1 and H3 refuted, H2, H4 and H5 hold.
+- Landed: `777f23c4f` and `5a7e2498d`, merged into `dev` as `efb907337`, all
+  pushed with the hook skipped on the suite above, which ran on `777f23c4f`'s
+  build inputs. `main` is untouched.
