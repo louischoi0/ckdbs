@@ -7348,8 +7348,13 @@ StatusOr<std::optional<std::string>> CommandDispatcher::PositionDependant(catalo
             return std::find(first, first + n, pos) != first + n;
         };
         if (names(ix.key_cols.begin(), ix.nkeys) || names(ix.covered_cols.begin(), ix.ncovered)) {
-            return std::optional<std::string>("index '" +
-                                              std::string(catalog::NameView(ix.name)) +
+            const std::string name(catalog::NameView(ix.name));
+            // No statement can drop that index.
+            if (name == catalog::PrimaryKeyIndexName(oid)) {
+                return std::optional<std::string>(
+                    "it is part of the primary key, which is declared at CREATE TABLE");
+            }
+            return std::optional<std::string>("index '" + name +
                                               "' keys or covers it; DROP INDEX first");
         }
     }

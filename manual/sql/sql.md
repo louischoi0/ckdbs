@@ -25,7 +25,8 @@ dispatcher's own commands):
 | Introspection | `SELECT ... FROM sys.<view>`; `SHOW META/TABLES/NAMESPACES/PAGE/PATTERNS/ACCESS/BUDGET/CABINS/INDEXES/FKEYS/ASSERTIONS/TRANSITIONS/CABIN_OPTIMIZER` and `DESCRIBE` as its shorter spellings |
 | Session | `PING`, `SYNC`, `STOP` |
 
-`DROP TABLE` and `ALTER TABLE` exist and are **catalog-only** (see their
+`DROP TABLE` and `ALTER TABLE` exist and are **catalog-only**, but for a
+column's type conversion, which writes every row in place (see their
 sections): a drop tombstones the oid and its pages are reclaimed after it
 commits, a rename edits a label, and `ADD`/`DROP COLUMN` change a column's
 catalog row and no stored row. The catalog is append-only apart
@@ -163,8 +164,10 @@ CREATE TABLE [<namespace>.]<name>
   `ALTER TABLE ... ADD COLUMN` (below). Each slot is 16 bytes plus one null
   bit in every row, used or not, so the row size is fixed for the life of
   the relation and an `ADD` writes no row. A relation created without it
-  has no slot and cannot take an added column. `sys.tables` shows
-  `spare_slots` and `spare_free`. `SPARE` is an identifier, not a reserved
+  has no slot and can take neither an added column nor a converted one (`ALTER
+  COLUMN ... TYPE`), and none can be reserved later: reserve one or two on a
+  relation whose columns are likely to change, and none on one of narrow, fixed
+  rows. `sys.tables` shows `spare_slots` and `spare_free`. `SPARE` is an identifier, not a reserved
   word; a count past 64 or a second `SPARE` is refused with its byte.
 
 - **The storage clause defaults to `BTREE`**: a clustered B+ tree on the
@@ -450,17 +453,17 @@ structure of the relation reaches - a failed split's, a failed
   change is early. Isolating it needs undo records for catalog rows,
   which is not built (`docs/spec/ddl-transactional.md` §5a).
 
-### ALTER TABLE (renames built 2026-08-10, AL1-AL9; `ADD`/`DROP COLUMN` BW, v3.2.0)
+### ALTER TABLE (renames built 2026-08-10, AL1-AL9; `ADD`/`DROP COLUMN` BW, v3.2.0; `ALTER COLUMN ... TYPE` v3.7)
 
 ```sql
 ALTER TABLE <t> RENAME TO <new>
 ALTER TABLE <t> RENAME COLUMN <old> TO <new>
 ALTER TABLE <t> ADD [COLUMN] <col> <type> NULL
 ALTER TABLE <t> DROP [COLUMN] <col>
-ALTER TABLE <t> ALTER [COLUMN] <col> TYPE decimal(<p>, <s>)
+ALTER TABLE <t> ALTER [COLUMN] <col> TYPE <type>
 ```
 
-Every form is **catalog-only**: it changes catalog rows and no stored row,
+Every form but a type conversion is **catalog-only**: it changes catalog rows and no stored row,
 so it costs the same on ten rows and on ten billion. A rename changes a
 label. Identity is the oid, so nothing dangles — foreign keys still
 enforce, indexes and Cabins still serve, all with no re-declaration.
@@ -525,11 +528,15 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   becomes `CAST` of itself: a decimal's scale is rounded, not refused.
   - **The column moves to its slot's place, usually last**, and the reply says
     where: `ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of
-    3`. Check every `INSERT` that names no columns.
+    3`. Check every `INSERT` that names no columns: its values fill the new
+    order, and the form that leaves the key out is refused from then on.
   - It is all or nothing. A value `CAST` refuses is named by its row's key and
     nothing is changed. A cancel or a crash leaves the column as it was, and may
     leave a dropped column that `PURGE DROPPED COLUMNS` frees.
-  - The relation's writers wait for the whole statement; readers do not. An
+  - The relation's writers, and those of a relation that references it, wait for
+    the whole statement: 0.3 to 0.6 s a million rows with the log in memory, 2 to
+    10 s on the NVMe it was measured on. Readers take no lock against it, but one
+    on the same core can stall while a slow drive takes the log. An
     undecided writer, or a snapshot older than a row's last write, is waited for
     up to 1 s, then answered `TXN_CONFLICT`.
   - It is refused inside `BEGIN`, and by what refuses `DROP COLUMN` and by an
@@ -1193,7 +1200,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   - Writing a row takes 64 free buffer-pool frames, one more for each
     value stored outside the row and one for each 8 KB of a long one, 193 for a value of 1 MiB; a pool that cannot give them refuses the statement.
 - **Widening is refused in every spelling.** `ALTER TABLE … TYPE
-  varchar(M)` would rewrite every row of the relation, since a row's size is
+  varchar(M)` over a `varchar` would rewrite every row of the relation, since a row's size is
   a schema constant (invariant 13).
 - **`float64` is an approximation, and money is a `decimal`.** A literal is
   rounded to the nearest double, and a value is shown in the fewest digits
@@ -1300,7 +1307,8 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
 - **A `NULL` tuple key asks for an issued one** (as a KWP load row's
   does): `INSERT INTO trades VALUES (NULL, 'AMD', 1)` is the issued-key row
   at full width.
-- **After `ALTER TABLE ... ADD` or `DROP COLUMN`, every row is full width.**
+- **After `ALTER TABLE ... ADD`, `DROP COLUMN` or a type conversion, every row
+  is full width.**
   On a relation whose column set has changed, `n - 1` values are refused,
   because after an `ADD` that is the length of a row written for the old
   columns with its key named, and admitting it would put every value one
@@ -3170,9 +3178,9 @@ they were before the split.
   a write check to the same index.
 - **No file shrinking, and no data-moving `ALTER`.** A dropped relation's
   pages are reclaimed and reused (DT1), but the file never shrinks and no
-  `VACUUM` moves live rows. `ALTER TABLE` renames and adds or drops a
-  column in place; it never rewrites a row (AL1, BW), and `PURGE DROPPED
-  COLUMNS` rewrites only a dropped column's bytes, never a row's size. The
+  `VACUUM` moves live rows. `ALTER TABLE` renames, and adds, drops or
+  converts a column in place; it never changes a row's size or place (AL1,
+  AL12), and neither does `PURGE DROPPED COLUMNS`. The
   RESTRICT predicates (assertions, referencing fkeys) now have their
   callers in both.
 - **No `SELECT *` across a join**, no duplicate FROM bindings, no
@@ -3206,7 +3214,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | `BEGIN` inside a transaction | `ERR a transaction is already open; COMMIT or ROLLBACK first` |
 | `COMMIT`/`ROLLBACK` with none open | `ERR no transaction is open` |
 | A row that is neither `n` nor `n - 1` values long | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
-| A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
+| A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` or a type conversion changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
 | An `INSERT` column list naming no live column (unknown or dropped; matched ignoring case) | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column name in `CREATE TABLE` equal, ignoring case, to an earlier one | `InvalidArgument` — `ERR column '<name>' repeats column '<earlier>' (names are unique ignoring case) (byte <n>)` (the later name's byte; nothing is created) |
 | `ADD COLUMN` or `RENAME COLUMN` to a name equal, ignoring case, to a live column's | `AlreadyExists` — `ERR the relation already has a column named '<existing>' (names are unique ignoring case)`, with the new name's byte |

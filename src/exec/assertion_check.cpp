@@ -55,8 +55,9 @@ StatusOr<const parser::AstValue*> ValueAt(const LiveAssertion& a,
 // departed from a group no insert had used. Through the codec's one coercion
 // (`NoteCabinWrite` does the same for Cabins), so every path keys on the
 // decoded kind. A value that does not coerce refuses the row before this
-// assertion holds or reserves anything under a key no stored row could have;
-// an UPDATE's earlier assertions are unwound by the statement's abort.
+// assertion holds or reserves anything under a key no stored row could have
+// (but for what only an UPDATE's encode refuses, `known-gaps.md` KG-544); an
+// UPDATE's earlier assertions are unwound by the statement's abort.
 StatusOr<std::string> KeyFor(const LiveAssertion& a, std::span<const parser::AstValue> values,
                              std::size_t first_col_pos,
                              std::span<const catalog::SysColumnRow> columns = {}) {

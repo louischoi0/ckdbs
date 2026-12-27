@@ -147,7 +147,7 @@ where there is none.
 
 A relation or a view a template **is bound to** is refused its `DROP
 TABLE` / `DROP VIEW`, its `ALTER TABLE ... RENAME TO`, and its columns'
-`RENAME COLUMN` and `DROP COLUMN`, naming the template (RESTRICT, CN-11 O9).
+`RENAME COLUMN`, `DROP COLUMN` and `ALTER COLUMN ... TYPE`, naming the template (RESTRICT, CN-11 O9).
 `ADD COLUMN` is admitted.
 
 **Bound is by oid** (GB-S1): the relations and views in the row's head (§2),

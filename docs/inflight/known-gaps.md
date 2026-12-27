@@ -3970,6 +3970,16 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   `ConvertColumnFailedFetchTest`, which reads the schema at that moment. Never
   two live columns and never a value under the wrong type.
 
+- **KG-545. Beside a type conversion on a slow drive, a reader on the same core
+  can stall for seconds** (TYPE-AB-001-S4, `cores = 1`, the build of the
+  milestone's close). With the log on the host's NVMe after back-to-back cells, a
+  point read of the relation waited once a run: 61 to 379 ms, and 2.7 to 2.8 s
+  where every value spilled. With the log on tmpfs the longest was 21 ms, and on
+  the same drive rested 5 ms (one run). A whole-relation `UPDATE` that spills
+  stalled it 0.8 s, so the stall is not the conversion's alone. That the core is
+  held by an append waiting for the log to drain is a hypothesis: `sys.ash` took
+  no sample inside a stall. Owner: `docs/spec/wal.md` (backpressure).
+
 ## Expression and predicate Cabins (AQ)
 
 Verified on `worktree-aq-expression-cabins` at AQ-S1
@@ -5622,6 +5632,18 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   at `8751ec2f` (800 open reservations against a back-to-back snapshot loop,
   killed past 80 minutes); the cell now commits each row, as the dispatcher
   does. Not measured on a server.
+- **KG-544. An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an
+  empty group.** Two values do: an over-long `char(n)`, read on `wf-type-ab-001`
+  over `7807d9c15` (the refused statement moved `sys.assertions` from 1 reserved
+  and 0 aborted to 3 and 2), and a computed NULL in a `NOT NULL` column, read in
+  the source and run by no cell. Older than TYPE-AB-001, whose S1 and S4 reviews
+  found them. `CoerceLiteralToColumn` checks neither, so `KeyFor` keys the row
+  and it is reserved before the encode refuses it; the abort takes the entries
+  back and leaves the group, as any rolled-back row's. An `INSERT` encodes
+  first. No bound reads wrong: an empty group counts no row. The cost is one
+  group a distinct refused key, in the directory and in every snapshot. Owner:
+  `docs/spec/assertion.md`.
+
 ## Decisions the revision has not taken
 
 - **KG-384. AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,

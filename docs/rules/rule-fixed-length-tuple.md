@@ -11,7 +11,7 @@
 | V2 | Var-heap shape | **Immutable per version**: updates write a new value and swap the pointer; var-heap bytes are never rewritten or moved in place |
 | V3 | Var-heap durability | **Logged, headered, checksummed** — an ordinary authoritative page class (`kVarHeap`), not an advisory one |
 | V4 | Prefix-inline for spilled values | **No** (§9) |
-| V5 | Schema evolution | Changing a cell's width on existing data rewrites every row of the relation, so it is **`Unsupported`**: the instance constant cannot change on an existing file, and there is no `ALTER … TYPE varchar(M)` |
+| V5 | Schema evolution | **No statement changes a cell's width in place**: a row's size is its relation's constant (§2), so it would rewrite every row. The instance constant cannot change on an existing file (**`Unsupported`**); a column's width is **`NotImplemented`**, a relation rewrite nobody has built (`alter.md` AL1). `ALTER … TYPE` moves no width (`alter.md` AL12) |
 
 ## 1. Background & Rationale
 
@@ -53,7 +53,7 @@ It is the *default* a `varchar` column takes, and `varchar(N)` overrides it for 
 - A bare `varchar` stores `len = 0` in `sys.columns` and reads at the instance width. 0 has always meant the instance width, so a file written before the override existed mounts byte-identical; `varchar(64)` under a 64-byte instance and a bare `varchar` are the same column in every byte but that one.
 - The width rides in `SysColumnRow::len`, the field that also carries a decimal's `(p, s)` and `char`'s width (`docs/spec/types.md` §4a), so it costs no catalog format change.
 
-**V5 holds on its true reason.** `ALTER … TYPE varchar(M)` is out because changing a cell's width rewrites every row of the relation (§2's constant) — not because no per-column width exists to widen. The row codec never reads the instance width per cell: it derives every cell's span from `RowLayout::offsets` (`CellOf`/`MutableCellOf`), so a per-column width threads through nothing below `RowLayout::ColumnWidth`.
+**V5 holds on its true reason.** `ALTER … TYPE varchar(M)` over a `varchar` is refused because changing a cell's width rewrites every row of the relation (§2's constant) — not because no per-column width exists to widen. A column of another type converts to `varchar(16)` or `bytea(16)`, whose cell a reserved slot holds. The row codec never reads the instance width per cell: it derives every cell's span from `RowLayout::offsets` (`CellOf`/`MutableCellOf`), so a per-column width threads through nothing below `RowLayout::ColumnWidth`.
 
 Default: **64 bytes** `[PROPOSED]` — chosen so common OLTP strings (codes, names, references) never touch the var-heap; the counter-cost is 64 B per *undeclared* string column per row, which a declared width is the way to avoid. The default's value is §9's; the *semantics* above are confirmed regardless of the number.
 
@@ -70,7 +70,7 @@ The out-of-line value store. Its design goal is to be **boring**: the mobility p
 - **min_key pages:** strengthened — tuple addresses change only under a deliberate leaf division or compaction.
 - **MVCC (`trx_id` + `undo_ptr`):** unchanged; the undo record's old-cell image is fixed-size like everything else, and under V2 it is just the old tag+bytes-or-pointer.
 - **Trails/Waystone:** pure beneficiary — fewer epoch bumps, higher validated-hit rates; no format impact.
-- **Parser/DDL:** `varchar(N)` and `char(N)` are the only width syntax (`docs/spec/types.md` §2b); there is no `ALTER … TYPE` (V5). `TEXT` stays as-is.
+- **Parser/DDL:** `varchar(N)` and `char(N)` are the only width syntax (`docs/spec/types.md` §2b); `ALTER … TYPE` changes neither (V5). `TEXT` stays as-is.
 - **Wire protocol:** invisible, and must remain so: `TEXT` on the wire is length-prefixed bytes regardless of inline/spilled storage.
 - **Row codec/executor:** static-offset reads; only `kSpilled` branches to a var-heap fetch (one extra page touch, by design confined to oversize values).
 
