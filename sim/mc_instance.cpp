@@ -132,6 +132,7 @@ Status McInstance::Boot(std::uint32_t cores) {
     index_stats_.emplace();
     access_stats_.emplace();
     words_.emplace();
+    heap_space_.emplace();
     if (options_.reclaim) {
         unit_stamps_.emplace(cores);
         quiet_stamps_.assign(cores, 0);
@@ -186,6 +187,7 @@ Status McInstance::Boot(std::uint32_t cores) {
         config.scheduler.max_idle_block_ms = 0;
         auto core = server::CoreRuntime::Open(config, *page_device_, clock_, /*log=*/nullptr);
         if (!core.ok()) return core.status();
+        core.value()->dispatcher().SetHeapSpace(&*heap_space_);
         cores_.push_back(std::move(core.value()));
         if (Status s = cores_.back()->scheduler().AttachWakerTable(&*wakers_, id); !s.ok()) {
             return s;
@@ -214,6 +216,14 @@ Status McInstance::Boot(std::uint32_t cores) {
         }
         cores_[0]->dispatcher().SetUnlinkEmptiedLeaves(true);
         cores_[0]->dispatcher().SetUnitStamps(&*unit_stamps_);
+        // Every heap queued for its slot release once, as a server's mount
+        // does: the queue and the free slots' hints are memory only.
+        auto tables = cores_[0]->catalog().ListTables();
+        if (!tables.ok()) return tables.status();
+        for (const catalog::SysObjectRow& object : tables.value()) {
+            auto access = cores_[0]->catalog().InitTableAccess(object.oid);
+            if (access.ok() && access.value()->heap()) heap_space_->NoteDead(object.oid);
+        }
     }
 
     for (std::uint32_t id = 0; id < cores; ++id) {
@@ -232,6 +242,11 @@ Status McInstance::ReclaimTick() {
     const CurrentCoreGuard as(0);
     auto stepped = cores_[0]->dispatcher().StepTombstoneRetire(16);
     if (!stepped.ok()) return stepped.status();
+    // One page or leaf a step, so a job lies across many of the schedule's.
+    if (++reclaim_ticks_ % options_.heap_release_every == 0) {
+        auto released = cores_[0]->dispatcher().StepHeapRelease(1);
+        if (!released.ok()) return released.status();
+    }
     const wal::Lsn durable = anchor_->durable_redo_start();
     for (std::uint32_t id = 0; id < cores(); ++id) {
         unit_stamps_->PublishUnits(id, quiet_stamps_[id]);
@@ -288,6 +303,7 @@ void McInstance::TearDown() {
     index_stats_.reset();
     access_stats_.reset();
     words_.reset();
+    heap_space_.reset();
     undo_.reset();
     boot_.reset();
     store_.reset();

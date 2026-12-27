@@ -96,6 +96,30 @@ TEST(SimLoop, CleanRunsHoldOnEveryCommittedSeed) {
     EXPECT_GT(retired, 0u) << "no committed seed's retire driver retired a row";
 }
 
+// `--heap`: every relation a heap, its slots released and reused, the shapes
+// on, Waystone and the Cabin store drawn as `ckdbs-sim` draws them.
+TEST(SimLoop, HeapRelationsAgreeWithTheOracleCleanAndCrashed) {
+    std::size_t reused = 0, rebound = 0;
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        for (const SimMode mode : {SimMode::kClean, SimMode::kCrash}) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 1500;
+            config.mode = mode;
+            config.profile = Profile::kColliding;
+            config.power_cut = PowerCut::kLog;
+            config.shapes = true;
+            config.heap = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            reused += verdict.slots_reused;
+            rebound += verdict.named_rebound;
+        }
+    }
+    EXPECT_GT(reused, 0u) << "no slot was released and taken again";
+    EXPECT_GT(rebound, 0u) << "no deleted key was named again";
+}
+
 // BR-S8: every committed seed, in every mode, takes a base backup across a
 // window of its ops - checkpoints, writebacks, recycling and reclaims
 // running under the copy - and the backup restores to exactly the oracle at

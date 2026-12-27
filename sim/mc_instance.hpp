@@ -98,6 +98,9 @@ struct McOptions {
     // gated on the durable redo start, so they are where one that passed a
     // record recovery still needs reaches a reused page.
     bool reclaim = false;
+    // The heap slot release stepped at one `ReclaimTick` in this many, so a
+    // job lies across the sessions' statements.
+    std::uint32_t heap_release_every = 1;
 };
 
 // The instance's checkpoint anchor with its runs counted: every run of any
@@ -154,8 +157,8 @@ public:
     bool TurnCore(std::uint32_t id) { return cores_[id]->Turn(); }
     // One pass of the WAL writer; false when nothing was asked of it.
     bool StepWriter() { return wal_->writer()->StepManual(); }
-    // Core 0's tick over `McOptions::reclaim`'s three drivers, one bounded
-    // step of each; nothing without the option.
+    // Core 0's tick over `McOptions::reclaim`'s three drivers and the heap
+    // slot release, one bounded step of each; nothing without the option.
     Status ReclaimTick();
     // No statement is in flight on `core`. **The driver's to say**: a
     // session here is one task for a whole phase, where a server's unit is a
@@ -240,6 +243,8 @@ private:
     std::optional<stats::IndexStats> index_stats_;
     std::optional<stats::AccessStats> access_stats_;
     std::optional<catalog::InstanceWords> words_;
+    std::uint64_t reclaim_ticks_ = 0;  // `McOptions::heap_release_every`'s count
+    std::optional<exec::HeapSpace> heap_space_;  // every core's, as a server's is
     Latch superblock_latch_{LatchKind::kSuperblock};
     // `McOptions::reclaim`'s, engaged with it.
     std::optional<sched::UnitStamps> unit_stamps_;
