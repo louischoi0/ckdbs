@@ -53,9 +53,10 @@
 //
 // ---- Redo start --------------------------------------------------------
 //
-// A run task's bounded landing: the CHECKPOINT_BEGIN LSN, lowered to the
-// other cores' terms, because its publish wrote every page logged below it
-// (`BoundedAnchorRecord`). Any other landing, and the CHECKPOINT_END
+// A run task's bounded landing: the write cut - the lowest recLSN the run
+// left, or its CHECKPOINT_BEGIN LSN where it left none - lowered to the
+// other cores' terms, because its publish wrote every page logged below the
+// cut (`BoundedAnchorRecord`). Any other landing, and the CHECKPOINT_END
 // payload: min(recLSN) over the snapshot, and the CHECKPOINT_BEGIN LSN when
 // the snapshot has no logged pages in it. Both are safe for pages dirtied
 // *after* BEGIN, whose recLSNs are all greater than the BEGIN LSN by
@@ -513,7 +514,8 @@ public:
     // waiting in**: the threshold, so what a restart replays stays within the
     // size the instance states for it; 0, every page written, where the
     // threshold is off or the log since the newest mark is within the idle
-    // test's - so an instance gone quiet lands every page it left.
+    // test's. `Mark`'s `left` forces the run that lands them on an instance
+    // gone quiet.
     std::uint64_t LeaveBytes(std::uint64_t appended) const noexcept {
         return LogSinceNewestMark(appended) > idle_skip_bytes_ ? volume_bytes_ : 0;
     }
@@ -543,10 +545,16 @@ public:
     // `wrote_inside`: the log took another writer's records while the run
     // ran, so the floor rises to this mark and every other core is owed a
     // run past it (B1); the run's own core, at the floor, is not.
+    // `left`: the run left pages dirty, so the floor rises **above** this mark
+    // and its own core is owed a run too, though nothing is appended again:
+    // without it a quiet instance at one core kept those pages, and the redo
+    // start at them, until the next write. That run leaves none.
     void Mark(std::uint32_t core, std::uint64_t appended, std::uint64_t now,
-              bool wrote_inside = false) noexcept {
+              bool wrote_inside = false, bool left = false) noexcept {
         if (core < kCores) marks_[core].store(appended + 1, std::memory_order_relaxed);
-        if (wrote_inside) data_floor_.store(appended + 1, std::memory_order_relaxed);
+        if (wrote_inside || left) {
+            data_floor_.store(appended + 1 + (left ? 1 : 0), std::memory_order_relaxed);
+        }
         newest_mark_.store(appended + 1, std::memory_order_relaxed);
         newest_mark_at_.store(now, std::memory_order_relaxed);
     }
@@ -597,8 +605,8 @@ private:
     // time bound forces the run. A core with no mark, or past `kCores`, is
     // never idle. **Forced** four periods after the newest publish where the
     // log moved since it, or where the core's own mark is below the data
-    // floor - a write a taken run saw that this core's contribution to the
-    // fold predates (review L1: without it, after one forced run the other
+    // floor - pages its own run left, or a write a taken run saw that this
+    // core's contribution to the fold predates (review L1: without it, after one forced run the other
     // cores would hold `D` below the write for as long as the instance stays
     // idle, and with it the reclaim and the recycler).
     bool Idle(std::uint32_t core, std::uint64_t now, std::uint64_t appended) const noexcept {
@@ -763,9 +771,9 @@ struct CheckpointerConfig {
     // **What a cadence run's publish writes** (WAL-AF-001-S4, Q10 (b)
     // `[quiet-wrong]`). False, the default: the pages its anchor needs - an
     // entry of the publish's collection with no recLSN, or one below the
-    // run's `CHECKPOINT_BEGIN`. A page whose recLSN is at or above the begin
-    // record has no change the device lacks below the anchor's redo start,
-    // which is at most that record: it stays dirty and the next run's
+    // run's write cut (`write_cut_`). A page whose recLSN is at or above the
+    // cut has no change the device lacks below the anchor's redo start,
+    // which is at most the cut: it stays dirty and the next run's
     // snapshot takes it. True writes every dirty page, as before S4. The
     // argument and what it rests on: `wal.md` section 8 item 3. A
     // synchronous publish flushes the store whole either way.
@@ -952,10 +960,10 @@ private:
     // line of a publish that landed.
     CheckpointAnchorRecord AnchorRecord() const;
     // The run task's landing (WAL-AI-001): redo starts at the lower of the
-    // run's begin record and the cores' bound read in `BeginWith`, marked
+    // run's write cut and the cores' bound read in `BeginWith`, marked
     // `cores_bounded`; `AnchorRecord` as it is when no bound was read.
     // **Only behind the task's publish**, which writes what lies below the
-    // begin record.
+    // cut.
     CheckpointAnchorRecord BoundedAnchorRecord() const;
     void Published(const CheckpointAnchorRecord& anchor);
 

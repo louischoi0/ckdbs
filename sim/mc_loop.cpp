@@ -748,6 +748,7 @@ struct Run {
                          : ~std::uint64_t{0};
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
         r.bounded_landings = in.BoundedLandings();  // phase 1's
+        r.landings_below_begin = in.LandingsBelowBegin();
         r.leaves_freed = in.LeavesFreed();
         r.relations_reclaimed = in.RelationsReclaimed();
         if (!r.ok) return;
