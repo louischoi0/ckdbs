@@ -1,7 +1,7 @@
 # Work order TYPE-AB-001 - a column's type changed where no row changes size: a decimal's precision raised in the catalog, and a conversion through a spare slot
 
 Status: **OPEN 2026-12-27**, under the runner's auto gate, on
-`wf-type-ab-001`; written 2026-12-26. S0 to S2 landed (§7). Category `TYPE`, new letters
+`wf-type-ab-001`; written 2026-12-26. S0 to S3 landed (§7). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 TYPE-AA-001 (four types added), written the same day, stands beside it and
 neither waits for the other.
@@ -275,6 +275,19 @@ S2's, each CLA's proposal, adopted under auto gate (runner run 1798395500509):
   row keeps its own words, and a tail whose commit is `UNKNOWN_OUTCOME` claims
   nothing about the column.
 
+S3's, each CLA's proposal, adopted under auto gate (runner run 1798397083998):
+
+- **The writing pass writes at the page and slot the row was read from, never by
+  its key** `[quiet-wrong]`: a heap's dead slot can have lost its index entry,
+  and its key be another row's.
+- **`PURGE DROPPED COLUMNS` cleans a heap's row at the slot its walk read**, for
+  the same reason; a btree's stays by key, since a split can move it.
+- **The tail's abort window is stated, not closed** (`alter.md` AL12,
+  `known-gaps.md` KG-543): an abort may hold no page across its compensations
+  (DX-R2), so a schema scan between them finds no column of that name.
+- **`scripts/sim.sh` runs the conversions in passes of their own**, so no
+  committed seed's stream moves.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, then **S2 to S4**.
@@ -437,3 +450,54 @@ no transaction around them and is shown by no cell.
 - Overhead not measured; measured at the milestone's close.
 - Landed: `10f7169e7`, merged into `dev` as `e8f89dab1`, both pushed with the
   hook skipped on the suite above. No tag: S2 opens the group S2 to S4.
+
+### S3 - the crash states and the two-core rig, 2026-12-27
+
+- [error] `[quiet-wrong]`, in S2's landed code (`10f7169e7`, in `dev` as
+  `e8f89dab1`), found by the sim at seed 11: on a heap the writing pass located
+  a row by its key. The slot release takes the index entry of a row deleted
+  after its collect, so a dead slot stands with no entry: the conversion was
+  refused, or, with the key taken again, wrote the dead row's value into the
+  live row (read 30, held 33).
+- [implemented] On `wf-type-ab-001` over `214510929`: the writing pass writes at
+  the page and slot the row was read from (`OldValue::at`).
+- [error] `PURGE DROPPED COLUMNS` had the same fault, older than this order: the
+  dead slot stayed dirty under a "clean" flag, and once an `ADD COLUMN` reused
+  the slot the heap's release failed at every step ("tagged cell carries tag
+  30"). A cell shows it with the old lookup and passes with the new one.
+- [implemented] The sim's `--conversions`, off by default with every seed's
+  stream unmoved; three crash passes a seed in `scripts/sim.sh`.
+- [verified] R6: on both organizations, cuts through the statement's log 72
+  bytes apart at its ends and 900 between leave the old column or the new one
+  whole; not a cut at every byte. A failed read at a leaf or at the first or
+  last `sys.columns` page leaves the old column.
+- [verified] R1 and R2: a writer and a reader on the other core over 24
+  conversions of 900 rows, and 10,000 cold schema scans against the tail's swap.
+  Both cells failed 6 of 6 runs with two mutants in (the scan without its root
+  hold, the `X` given back after the placing) and passed 8 of 8 without.
+- [verified] S2's hypothesis: while a failed tail is rolled back, a schema scan
+  finds no column of the name. Never two. Stated in AL12 and KG-543.
+- [verified] `73f616b24`'s release server opened a volume with a converted `NOT
+  NULL` column and refused every statement over the relation by name; this
+  build then read it unchanged.
+- [verified] `critics-developer` reviewed the diff by reading: the write at a page
+  and slot is safe under the `X`. Applied: the purge's fault, a Cabin cell that
+  had no Cabin store, sim refusals matched too loosely, a cell that could hang
+  and two that could pass empty, a misplaced comment. **Rejected**: one helper
+  for the two cells' walks of the `sys.columns` chain (eight lines each, over
+  different stores); tracking in the sim whether `x` is live.
+- [verified] A second `critics-developer` review, of the purge's cure alone:
+  correct as read. Its two small notes applied. **Not taken**: a cell that retires a
+  slot between the purge's walk and its clean, and one with a spilled dead cell;
+  both windows were read and neither is shown by a cell.
+- [discarded] A cell for a Cabin landing on the slot's own position: the catalog
+  refuses one there, and the race that would place it was not built.
+- Of S2's three review fixes, the storage failure and the unknown outcome are
+  now met by the crash and sim cells. The tail refused for a pool frame has **no
+  cell**.
+- [error] The runner's guard refused one script that edited three test files and
+  built; the edits were made through the editing tool instead.
+- [verified] The full suite on the tree landed: 0 failed of 6,451, 2 of them
+  skipped, 2 more disabled. `scripts/sim.sh 1`, Debug, before the last
+  test and comment edits: 254 runs, 0 failures. Not executed: a sanitizer build, the nightly label.
+- Overhead not measured; measured at the milestone's close.

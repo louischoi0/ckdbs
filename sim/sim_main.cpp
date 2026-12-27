@@ -35,7 +35,8 @@ int Usage(const char* argv0) {
                  "          [--power-cut none|log] [--shapes on|off]\n"
                  "          [--toggles off|on|cabins|waystone] [--pair] [--view-diff]\n"
                  "          [--minimize [--out FILE] [--max-replays N]] | [--replay FILE]\n"
-                 "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool] [--long-values]\n",
+                 "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool] [--long-values]\n"
+                 "          [--conversions]\n",
                  argv0);
     return 2;
 }
@@ -108,6 +109,8 @@ int main(int argc, char** argv) {
             config.backup = true;  // BR-S8: a base backup and its restore per iteration
         } else if (arg == "--long-values") {
             config.long_values = true;  // TYPE-AA-001-S5: names of several chunks
+        } else if (arg == "--conversions") {
+            config.conversions = true;  // TYPE-AB-001: the type of `v` changed
         } else if (arg == "--pool") {
             config.pool_bodies = true;  // WAL-AB-001: new segments over retired ones
         } else if (arg == "--checkpoint-every" && value) {

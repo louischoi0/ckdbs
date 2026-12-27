@@ -233,6 +233,31 @@ TEST(SimLoop, ValuesLongerThanAPageSurviveACrashWhole) {
     }
 }
 
+// The type of a column changed back and forth (TYPE-AB-001-S3), its values read
+// whole after each and reconciled after the crash. Fault-free, and with the
+// devices failing under the statement among the others.
+TEST(SimLoop, AColumnsTypeChangedLosesNoValueUnderACrash) {
+    for (const FaultProfile faults : {FaultProfile::kNone, FaultProfile::kIo}) {
+        std::size_t done = 0;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 700;
+            config.mode = SimMode::kCrash;
+            config.power_cut = PowerCut::kLog;
+            config.faults = faults;
+            config.iterations = 2;
+            config.conversions = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            EXPECT_EQ(verdict.gated_missing_rows, 0u);
+            done += verdict.conversions;
+        }
+        EXPECT_GT(done, 10u) << "the stream hardly converts under "
+                             << FaultProfileName(faults);
+    }
+}
+
 // A clean shutdown has to publish an anchor, or the next mount re-reads
 // everything the last run wrote.
 //

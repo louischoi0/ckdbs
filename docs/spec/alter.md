@@ -375,7 +375,10 @@ contract (EZ-Q4 (a)): isolating readers from an open column change is a
 catalog-MVCC item of its own, and no order builds it.
 
 **`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`)
-cleans every dropped column of the relation in place and flags it.
+cleans every dropped column of the relation in place and flags it. A dirty
+row is found again by its key on a btree, and on a heap at the slot the walk
+read it from `[quiet-wrong]`: a delete-marked slot can have lost its index
+entry, and one passed over would stay dirty under the flag.
 - Autocommit, admin, under the relation's `IX`: readers and writers go on;
   a column DDL waits. **It is a run** (FA-S3,
   `command_dispatcher.cpp`'s `PurgeColumnsRun`): a head that waits for the
@@ -503,13 +506,22 @@ its cell's, not a cap: a longer value spills.
   reads, proving every row's writer resolved for every reader and every value
   convertible; the new column **placed dropped**, in a transaction that commits
   before a row is written `[quiet-wrong]`; a pass that writes each row's cell
-  in place, header kept and no version made; and one transaction that drops the
+  in place, header kept and no version made, **at the page and slot it was read
+  from and never by its key** `[quiet-wrong]` (a heap's delete-marked slot can
+  have lost its index entry and its key be another row's); and one transaction that drops the
   old column and gives the new one its name. The passes yield between slices;
   the relation's writers wait for the whole statement and its readers do not.
 - **All or nothing.** A refusal in the reading pass names the row's tuple key
   and changes nothing. A stop past the placing - a cancel, a crash - leaves the
   old column whole and a dropped column on the slot, which `PURGE DROPPED
   COLUMNS` frees. A delete-marked row's value refuses nothing.
+- **A schema scan reads the last transaction's two rows as one**
+  (`Catalog::ReplaceColumn` holds `sys.columns`' root over both). **Its rollback
+  does not**: while the pair is put back, another core's scan can find no
+  column of that name, and refuses the statement by name (`known-gaps.md`
+  KG-543). It never finds two, and no cell is read under the wrong type.
+- **An older build refuses the relation** by name where a converted column is
+  `NOT NULL`, and reads no row of it.
 - **A row whose writer has not decided, or that an older snapshot still reads
   past, is waited for** up to `kPurgeHorizonWaitNs` with the `X` given back
   meanwhile, then refused `TxnConflict` by its key, no slot taken.

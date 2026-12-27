@@ -3999,6 +3999,8 @@ protected:
         }
     }
 
+    stats::CabinStore* Cabins() override { return &cabins_; }
+
     // How many columns `sys.columns` holds for `tv`, dropped ones included.
     std::size_t StoredColumns() {
         auto oid = boot_->catalog.ResolveRelation("public", "tv", 0);
@@ -4007,6 +4009,8 @@ protected:
         EXPECT_TRUE(access.ok()) << access.status().message();
         return access.value()->schema.columns.size();
     }
+
+    stats::CabinStore cabins_;
 };
 
 TEST_F(ConvertColumnWaitTest, AWriterWaitsForTheConversionAndWritesTheNewColumn) {
@@ -4085,6 +4089,33 @@ TEST_F(ConvertColumnWaitTest, AnOlderSnapshotAtTheBoundRefusesItRetryablyWithNoS
 
     ASSERT_EQ(dispatcher_->Dispatch("COMMIT", &reader).response.rfind("COMMIT", 0), 0u);
     EXPECT_EQ(RunAsync(kAlter, b, 256).response, kConverted);
+}
+
+// [quiet-wrong]: a column Cabin takes no relation lock, so one can land while
+// the run is on. The slot's position takes none, having no name yet; one on the
+// old column stays with the old column and answers no read of the new one.
+TEST_F(ConvertColumnWaitTest, ACabinMadeWhileItRunsServesNoReadOfTheNewColumn) {
+    Session b;
+    Started alter = Start(kAlter, b);
+    int turns = 0;
+    while (!*alter.done && StoredColumns() == 3 && turns++ < 256) Pump(1);
+    ASSERT_FALSE(*alter.done) << alter.out->response;
+    auto oid = boot_->catalog.ResolveRelation("public", "tv", 0);
+    ASSERT_TRUE(oid.ok()) << oid.status().message();
+    const auto on_slot = boot_->catalog.CreateCabin(oid.value(), 3, catalog::kCabinOriginUser);
+    EXPECT_EQ(on_slot.status().code(), StatusCode::kInvalidArgument);
+    const auto on_old = boot_->catalog.CreateCabin(oid.value(), 1, catalog::kCabinOriginUser);
+    ASSERT_TRUE(on_old.ok()) << on_old.status().message();
+    Pump(256);
+    ASSERT_TRUE(*alter.done);
+    EXPECT_EQ(alter.out->response, kConverted);
+    EXPECT_FALSE(boot_->catalog.FindCabinOnColumn(oid.value(), 3).value().has_value());
+    for (int i = 0; i < 2; ++i) {
+        EXPECT_EQ(Local("SELECT id FROM tv WHERE a = 900"), "id\\n900");
+        EXPECT_EQ(Local("UPDATE tv SET a = 901 WHERE id = 900"), "UPDATED 1");
+        EXPECT_EQ(Local("SELECT id FROM tv WHERE a = 900"), "id");
+        EXPECT_EQ(Local("UPDATE tv SET a = 900 WHERE id = 900"), "UPDATED 1");
+    }
 }
 
 // Between the placing and the tail the new column is stored and on no surface;

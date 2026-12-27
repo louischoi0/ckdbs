@@ -7,6 +7,7 @@
 #include "kds/base/function_ref.hpp"
 #include "kds/base/status.hpp"
 #include "kds/catalog/schema.hpp"
+#include "kds/storage/heap/rowid.hpp"
 #include "kds/storage/page_store.hpp"
 #include "kds/wal/manager.hpp"
 
@@ -15,8 +16,10 @@
 //
 // Protocol, in order, and the order is the correctness:
 //
-//   1. `btree::BtreeLookup(kWrite)` holds the key's leaf exclusive, and the
-//      row is re-read under that hold.
+//   1. The row's page is held exclusive and the row re-read under that hold:
+//      a btree's by its key, since a split can have moved it; **a heap's at
+//      the slot the walk read** `[quiet-wrong]`, since a delete-marked slot
+//      can have lost its index entry and its key be another row's.
 //   2. A row already clean is left alone. A row whose header writer is not
 //      resolved for every reader is left alone and reported: only a head
 //      every live and future view takes as committed may change in place,
@@ -62,7 +65,7 @@ enum class CleanOutcome : std::uint8_t {
     kCleaned = 0,
     kAlreadyClean = 1,
     kUnresolved = 2,  // its writer is not resolved for every reader; nothing written
-    kAbsent = 3,      // no slot keyed `id`: rolled back or purged since the walk
+    kAbsent = 3,      // no slot keyed `id` (on a heap, at `at`): gone since the walk
 };
 
 struct CleanResult {
@@ -71,12 +74,14 @@ struct CleanResult {
     std::uint32_t spills_released = 0;
 };
 
-// `resolved` is asked of the header's writer under the hold:
+// `at` is where the walk read the row keyed `id`; a btree descends by `id`
+// alone. `resolved` is asked of the header's writer under the hold:
 // `TransactionManager::ResolvedForEveryReader`, or always true where there
 // is no manager.
 StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManager* wal,
                                         const catalog::TableAccess& access,
-                                        std::span<const std::uint16_t> targets, std::uint64_t id,
+                                        std::span<const std::uint16_t> targets, heap::Rowid at,
+                                        std::uint64_t id,
                                         FunctionRef<bool(std::uint64_t)> resolved);
 
 }  // namespace kds::exec

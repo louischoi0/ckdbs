@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -1448,6 +1449,67 @@ TEST_F(AlterColumnTest, ADeletedRowsValueDoesNotRefuseAConversion) {
     EXPECT_EQ(Run("SELECT * FROM t"), "id,a,b,c\\n1,1,1,NULL\\n3,3,NULL,NULL");
     Ok("INSERT INTO t VALUES (2, 2, 2, 2)");  // over the tombstone
     EXPECT_EQ(Run("SELECT a, b FROM t WHERE id = 2"), "a,b\\n2,2");
+}
+
+// [quiet-wrong]: the heap's slot release takes the index entries of a row
+// deleted after its collect, so the slot stands delete-marked with no entry and
+// its key is free. Written by key, the dead row's value landed in the column of
+// the live row that took the key.
+TEST_F(AlterColumnTest, ADeadHeapSlotsValueNeverReachesTheRowThatTookItsKey) {
+    Ok("CREATE TABLE t (id int64 PRIMARY KEY, a int32) SPARE 2 HEAP");
+    Ok("INSERT INTO t VALUES (1, 1), (2, 2), (3, 30), (4, 40), (5, 50)");
+    const auto step = [&] {
+        const auto more = dispatcher_->StepHeapRelease(16);
+        ASSERT_TRUE(more.ok()) << more.status().message();
+    };
+    // Row 2's slot freed: the row taking key 3 again lands before the dead one.
+    Ok("DELETE FROM t WHERE id = 2");
+    for (int i = 0; i < 8; ++i) step();
+    ASSERT_EQ(dispatcher_->last_heap_release().freed, 1u);
+    Ok("DELETE FROM t WHERE id = 4");
+    step();  // the collect
+    Ok("DELETE FROM t WHERE id = 3");
+    Ok("DELETE FROM t WHERE id = 5");
+    step();  // the purge
+    Ok("INSERT INTO t VALUES (3, 33)");
+    EXPECT_EQ(Run("ALTER TABLE t ALTER a TYPE int64"),
+              "ALTERED COLUMN t.a TYPE int64: 2 row(s) converted, now column 2 of 2");
+    EXPECT_EQ(Run("SELECT * FROM t WHERE id = 3"), "id,a\\n3,33");
+    // Every slot holds a value of the type, the dead ones too: a build that is
+    // not online reads them.
+    Ok("CREATE UNIQUE INDEX ix ON t (a)");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = 33"), "id\\n3");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = 30"), "id");
+}
+
+// [quiet-wrong] for the reuse: the purge located the same slot by key, met no
+// row, and flagged the column clean over its bytes. The slot's release then
+// read the old integer as the next column's spill.
+TEST_F(AlterColumnTest, ADeadHeapSlotIsCleanedBeforeItsColumnIsFlagged) {
+    Ok("CREATE TABLE t (id int64 PRIMARY KEY, b int32) SPARE 1 HEAP");
+    Ok("ALTER TABLE t ADD COLUMN x int64 NULL");
+    Ok("INSERT INTO t VALUES (1, 1, 11), (2, 2, 12), (3, 3, 30), (4, 4, 40), (5, 5, 50)");
+    const auto step = [&] {
+        const auto more = dispatcher_->StepHeapRelease(16);
+        ASSERT_TRUE(more.ok()) << more.status().message();
+    };
+    Ok("DELETE FROM t WHERE id = 4");
+    step();  // the collect
+    Ok("DELETE FROM t WHERE id = 3");
+    Ok("DELETE FROM t WHERE id = 5");
+    step();  // the purge of the index
+    Ok("INSERT INTO t VALUES (3, 3, 33)");
+    Ok("ALTER TABLE t DROP COLUMN x");
+    const std::string purged = Run("PURGE DROPPED COLUMNS FROM t");
+    EXPECT_NE(purged.find("1 column(s) clean, 5 row(s) cleaned"), std::string::npos) << purged;
+    Ok("ALTER TABLE t ADD COLUMN x varchar(16) NULL");
+    std::uint64_t retired = 0;
+    for (int i = 0; i < 12; ++i) {
+        step();
+        retired = std::max<std::uint64_t>(retired, dispatcher_->last_heap_release().retired);
+    }
+    EXPECT_EQ(retired, 2u) << "the release never read the dead slots";
+    EXPECT_EQ(Run("SELECT * FROM t WHERE id = 3"), "id,b,x\\n3,3,NULL");
 }
 
 // [quiet-wrong]: an in-place write reaches no older version, so a row some

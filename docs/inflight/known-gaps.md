@@ -3959,6 +3959,17 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   one on a dropped position and an `ADD` one on the position it takes (CD,
   verified at `0badb7d6`), so no column inherits it.
 
+- **KG-543. While a type conversion's last transaction rolls back, another
+  core can find the column missing** (TYPE-AB-001-S3, on `wf-type-ab-001` over
+  `214510929`). The transaction drops the old `sys.columns` row and names the
+  new one under one hold of the chain's root, but an abort compensates a row at
+  a time and may hold no page across them (`TransactionManager::Abort`), so a
+  schema scan between the two reads neither live. A statement compiled on it is
+  refused for an unknown column and succeeds when run again. Reached only when
+  the tail fails after its first write; reproduced by
+  `ConvertColumnFailedFetchTest`, which reads the schema at that moment. Never
+  two live columns and never a value under the wrong type.
+
 ## Expression and predicate Cabins (AQ)
 
 Verified on `worktree-aq-expression-cabins` at AQ-S1
