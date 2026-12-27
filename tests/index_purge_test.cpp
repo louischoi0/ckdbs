@@ -388,6 +388,28 @@ TEST_F(IndexPurgeTest, AUuidKeyAndACoveredUuidKeepTheLiveEntryAndLoseTheDeadOne)
     EXPECT_EQ(Run("SELECT id FROM t WHERE k = " + b + " ORDER BY id"), "id\\n2\\n3\\n4\\n5\\n6");
 }
 
+// Census §2.1: taken for another type's cell, an equal value spilled twice
+// is a dead entry, and the purge removes the row's only one.
+TEST_F(IndexPurgeTest, ACoveredSpilledByteaAssignedAgainKeepsItsEntry) {
+    std::string value;
+    for (int i = 0; i < 300; ++i) value += "ab";
+    Ok("CREATE TABLE t (id int64, k bytea, c bytea(16)) BTREE");
+    Ok("CREATE INDEX by_k ON t (k) COVERING (c)");
+    for (int i = 1; i <= 20; ++i) {
+        Ok("INSERT INTO t VALUES (" + std::to_string(i) + ", '00', '" + value + "')");
+    }
+    Ok("UPDATE t SET c = '" + value + "' WHERE id > 1");
+    const std::string read = "SELECT id FROM t WHERE k = '00' ORDER BY id";
+    const std::string before = Run(read);
+    EXPECT_EQ(Purge("by_k"), 0u);
+    EXPECT_EQ(Run(read), before);
+    Ok("UPDATE t SET k = '0000' WHERE id BETWEEN 2 AND 6");
+    const std::string moved = Run(read);
+    (void)Purge("by_k");
+    EXPECT_EQ(Run(read), moved);
+    EXPECT_EQ(Run("SELECT id FROM t WHERE k = '0000' ORDER BY id"), "id\\n2\\n3\\n4\\n5\\n6");
+}
+
 TEST_F(IndexPurgeTest, AFloat64KeyAndACoveredFloat64KeepTheLiveEntryAndLoseTheDeadOne) {
     const std::string a = "-0.1";
     const std::string a_again = "'-1.0e-1'";

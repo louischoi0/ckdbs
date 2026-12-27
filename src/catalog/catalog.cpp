@@ -2166,8 +2166,8 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
         return Status::NotImplemented(
             "a column slot is " + std::to_string(kColumnSlotWidth) + " bytes and this column's " +
             "cell is " + std::to_string(width.value()) +
-            "; a string column added to a relation is varchar(16), which holds a value of any "
-            "length and spills one past 13 bytes");
+            "; a string column added to a relation is varchar(16) and a byte column bytea(16), "
+            "which hold a value of any length and spill one past 13 bytes");
     }
     // The layout the relation will have, built before anything is written:
     // the row size it computes is the one every row already has, and a
@@ -2842,6 +2842,7 @@ constexpr CodeType kCodeTypes[] = {
     {kTypeFloat, "float64", kTypeValFloat, 8},
     {kTypeUuid, "uuid", kTypeValUuid, 16},
     {kTypeInterval, "interval", kTypeValInterval, 16},
+    {kTypeBytea, "bytea", kTypeValBytea, 0},  // 0: the instance's width, as varchar's
 };
 
 }  // namespace

@@ -11,17 +11,13 @@ namespace kds::exec {
 namespace {
 
 constexpr std::byte kTagEncoded{1};
-constexpr std::byte kTagText{2};
+constexpr std::byte kTagText{2};  // a text's or a bytea's bytes, whole
 
 void AppendLength(std::vector<std::byte>& out, std::size_t length) {
     const auto n = static_cast<std::uint32_t>(length);
     for (int shift = 0; shift < 32; shift += 8) {
         out.push_back(static_cast<std::byte>((n >> shift) & 0xFF));
     }
-}
-
-bool IsText(std::uint32_t type_val) noexcept {
-    return type_val == catalog::kTypeValVarchar || type_val == catalog::kTypeValChar;
 }
 
 }  // namespace
@@ -56,8 +52,7 @@ std::uint64_t HashedKeyHome(const catalog::Schema& schema,
             return 0;
         }
         if (!CoerceLiteralToColumn(col, value).ok()) return 0;
-        if (IsText(col.type_val)) {
-            if (value.type != parser::ValueType::kStr) return 0;
+        if (catalog::IsPrefixKeyedType(col.type_val)) {  // by its whole value, not by its key
             canonical.push_back(kTagText);
             AppendLength(canonical, value.str_val.size());
             for (const char c : value.str_val) canonical.push_back(static_cast<std::byte>(c));

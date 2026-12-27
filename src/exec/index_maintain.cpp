@@ -324,7 +324,7 @@ bool SameOwedEntry(const catalog::TableAccess& access, const catalog::TableAcces
         const auto b = owed.subspan(at, width.value());
         at += width.value();
         if (std::memcmp(a.data(), b.data(), a.size()) == 0) continue;
-        if (column.type_val != catalog::kTypeValVarchar) return false;
+        if (!catalog::IsTaggedCellType(column.type_val)) return false;
         // DD-S0's finding: an UPDATE that assigns a spilled value it held
         // again moves nothing by value and appends nothing, while the
         // version's cell names the new spill. Two spilled cells of one

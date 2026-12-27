@@ -107,7 +107,7 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         case catalog::kTypeValDecimalWide:
         case catalog::kTypeValUuid:
         case catalog::kTypeValInterval: return 16;
-        // char and varchar are both variable **on the wire**, whatever they
+        // char, varchar and bytea are variable **on the wire**, whatever they
         // occupy in a tuple: a char column's stored width is a schema fact
         // and its value's length is not.
         default: return -1;
@@ -314,6 +314,14 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             if (value.type != parser::ValueType::kStr) {
                 return Status::InvalidArgument(
                     "wire row codec: text column did not receive a string");
+            }
+            PutField(out, value.str_val);
+            return Status::OK();
+        }
+        case catalog::kTypeValBytea: {
+            if (value.type != parser::ValueType::kBytes) {
+                return Status::InvalidArgument(
+                    "wire row codec: bytea column did not receive a bytea value");
             }
             PutField(out, value.str_val);
             return Status::OK();

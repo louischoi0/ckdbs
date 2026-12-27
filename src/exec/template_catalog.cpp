@@ -39,7 +39,8 @@ std::optional<TemplateValueClass> ValueClassOf(std::string_view type_name) {
         return TemplateValueClass::kDecimal;
     }
     if (IEquals(type_name, "float64")) return TemplateValueClass::kFloat;
-    for (std::string_view text : {"char", "varchar", "date", "timestamp", "uuid", "interval"}) {
+    for (std::string_view text : {"char", "varchar", "date", "timestamp", "uuid", "interval",
+                                  "bytea"}) {
         if (IEquals(type_name, text)) return TemplateValueClass::kString;
     }
     if (IEquals(type_name, "bool")) return TemplateValueClass::kBool;

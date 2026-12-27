@@ -50,6 +50,7 @@ bool IsDecimal(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kDec; }
 bool IsText(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kText; }
 bool IsFloat(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kFloat; }
 bool IsInterval(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kInterval; }
+bool IsBytes(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kBytes; }
 bool IsDateType(const SetType& t) { return t.concrete() && t.type_val == kTypeValDate; }
 bool IsTimestampType(const SetType& t) { return t.concrete() && t.type_val == kTypeValTimestamp; }
 bool IsIntervalType(const SetType& t) { return t.concrete() && IsInterval(t.type_val); }
@@ -229,7 +230,8 @@ bool CastAdmitted(TypeFamily from, TypeFamily to) {
             return to == TypeFamily::kText || to == TypeFamily::kDate || to == TypeFamily::kTimestamp;
         case TypeFamily::kBool: return to == TypeFamily::kBool;
         case TypeFamily::kUuid:
-        case TypeFamily::kInterval: return to == TypeFamily::kText || to == from;
+        case TypeFamily::kInterval:
+        case TypeFamily::kBytes: return to == TypeFamily::kText || to == from;
         case TypeFamily::kOther: return false;
     }
     return false;
@@ -264,13 +266,13 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
             return Concrete(type_val, 0);
         }
     }
-    if (name == "varchar") {
+    if (name == "varchar" || name == "bytea") {
         if (spec.has_width) {
             return Status::InvalidArgument(
-                "varchar(N) names a column's cell width, which a CAST has none of; write varchar" +
+                name + "(N) names a column's cell width, which a CAST has none of; write " + name +
                 where());
         }
-        return Concrete(kTypeValVarchar, 0);
+        return Concrete(name == "varchar" ? kTypeValVarchar : catalog::kTypeValBytea, 0);
     }
     if (name == "char") {
         const std::uint32_t width = spec.has_width ? spec.width : 1;
@@ -518,11 +520,11 @@ private:
                 break;
             case SetType::Kind::kString:
                 // A string literal is what a date, a timestamp, a uuid, an
-                // interval, a decimal or a float64 is written as (types.md TY7): the
-                // encode's own parse judges it.
+                // interval, a bytea, a decimal or a float64 is written as
+                // (types.md TY7): the encode's own parse judges it.
                 if (want.type_val == kTypeValDate || want.type_val == kTypeValTimestamp ||
                     want.type_val == catalog::kTypeValUuid || IsInterval(want.type_val) ||
-                    IsDecimal(want.type_val) || IsFloat(want.type_val)) {
+                    IsBytes(want.type_val) || IsDecimal(want.type_val) || IsFloat(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
                     }
@@ -896,7 +898,10 @@ private:
                 n->type = Concrete(kTypeValVarchar, 0);
                 break;
             case SetFunction::kLength:
-                if (Status s = Text(0); !s.ok()) return s;
+                // A bytea's is its bytes, as a text's is.
+                if (const SetType& t = n->args[0]->type; !t.concrete() || !IsBytes(t.type_val)) {
+                    if (Status s = Text(0); !s.ok()) return s;
+                }
                 n->type = Concrete(kTypeValInt32, 0);
                 break;
             case SetFunction::kPosition:
@@ -1557,7 +1562,7 @@ private:
     // -1, 0, 1 of two non-NULL values of one type.
     static StatusOr<int> Compare(const parser::AstValue& a, const parser::AstValue& b,
                                  const SetType& t) {
-        if (IsText(t.type_val)) {
+        if (IsText(t.type_val) || IsBytes(t.type_val)) {
             const int c = a.str_val.compare(b.str_val);
             return c < 0 ? -1 : (c > 0 ? 1 : 0);
         }
@@ -1694,6 +1699,7 @@ private:
             case TypeFamily::kDate:
             case TypeFamily::kTimestamp:
             case TypeFamily::kInterval:
+            case TypeFamily::kBytes:
             case TypeFamily::kUuid: {
                 if (source == target) return v;
                 parser::AstValue out;
@@ -2435,6 +2441,7 @@ std::string SetTypeName(const SetType& t) {
         case catalog::kTypeValUuid: return "uuid";
         case catalog::kTypeValFloat: return "float64";
         case catalog::kTypeValInterval: return "interval";
+        case catalog::kTypeValBytea: return "bytea";
         case kTypeValDecimal:
         case kTypeValDecimalWide:
             // Both spell `decimal(p,s)`: the wide type is not a name a

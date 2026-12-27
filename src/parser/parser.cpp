@@ -209,7 +209,8 @@ Status Parser::ParseTypeSpec(TypeSpec& out) {
     if (lexer_.Peek().type == TokenType::kLParen) {
         const std::uint32_t paren_at = lexer_.Peek().byte_offset;
         const bool takes_precision = IEquals(out.name, "DECIMAL");
-        const bool takes_width = IEquals(out.name, "CHAR") || IEquals(out.name, "VARCHAR");
+        const bool takes_width = IEquals(out.name, "CHAR") || IEquals(out.name, "VARCHAR") ||
+                                 IEquals(out.name, "BYTEA");
         if (!takes_precision && !takes_width) {
             return Status::InvalidArgument("type '" + out.name + "' takes no arguments (byte " +
                                            std::to_string(paren_at) + ")");

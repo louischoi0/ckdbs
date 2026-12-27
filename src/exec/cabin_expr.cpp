@@ -30,6 +30,7 @@ std::string At(std::uint32_t byte_offset) {
 //              | "u" uuid-text                   a kUuid, always 36 bytes
 //              | "f" int                         a kFloat, its bits
 //              | "v" months ":" micros           a kInterval
+//              | "b" len ":" hex-digits          a kBytes, `len` digits
 //   predicate := conjunct { " AND " conjunct }
 //
 // Length-prefixed strings keep a literal holding " AND " from splitting a
@@ -101,6 +102,13 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             if (masked) return;
             out += std::to_string(v.dec_hi) + ":" + std::to_string(v.int_val);
             return;
+        case parser::ValueType::kBytes: {
+            out += 'b';
+            if (masked) return;
+            const std::string digits = FormatBytes(v.str_val);
+            out += std::to_string(digits.size()) + ":" + digits;
+            return;
+        }
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
             // Refused at compile; never written.
@@ -482,6 +490,16 @@ bool ReadLiteral(Reader& r, parser::AstValue& out) {
         out.type = parser::ValueType::kInterval;
         return r.Number(out.dec_hi) && r.Eat(":") && r.Number(out.int_val);
     }
+    if (r.Eat("b")) {
+        out.type = parser::ValueType::kBytes;
+        std::size_t len = 0;
+        if (!r.Number(len) || !r.Eat(":") || r.text.size() - r.pos < len) return false;
+        auto bytes = ParseBytesLiteral(r.text.substr(r.pos, len));
+        if (!bytes.ok()) return false;
+        out.str_val = std::move(bytes.value());
+        r.pos += len;
+        return true;
+    }
     return false;
 }
 
@@ -511,6 +529,7 @@ std::string QuoteLiteral(const parser::AstValue& v, std::uint32_t type_val) {
     const bool quoted = v.type == parser::ValueType::kStr || v.type == parser::ValueType::kUuid ||
                         v.type == parser::ValueType::kFloat ||
                         v.type == parser::ValueType::kInterval ||
+                        v.type == parser::ValueType::kBytes ||
                         type_val == catalog::kTypeValDate || type_val == catalog::kTypeValTimestamp;
     return quoted ? "'" + text + "'" : text;
 }

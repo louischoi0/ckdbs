@@ -148,6 +148,13 @@ TEST(RowLayoutTest, AFloat64ColumnIsEightBytesAndAnUnknownTypeIsRefused) {
     EXPECT_FALSE(RowLayout::Build(schema, kW).ok());
 }
 
+TEST(RowLayoutTest, AByteaColumnIsACellOfItsOwnOrTheInstancesWidth) {
+    auto col = Col(1, "v", kTypeValBytea);
+    EXPECT_EQ(RowLayout::ColumnWidth(col, kW).value(), kW);
+    col.len = 100;
+    EXPECT_EQ(RowLayout::ColumnWidth(col, kW).value(), 100u);
+}
+
 TEST(RowLayoutTest, AnIntervalColumnIsSixteenBytes) {
     auto width = RowLayout::ColumnWidth(Col(1, "v", kTypeValInterval), kW);
     ASSERT_TRUE(width.ok()) << width.status().message();

@@ -1,8 +1,8 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
 Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 to S3 landed** (§7): the census,
-`type-aa-001-s0-census.md`, `uuid`, `float64` and `interval`. New category `TYPE`, new
+`wf-type-aa-001`; written 2026-12-26. **S0 to S4 landed** (§7): the census,
+`type-aa-001-s0-census.md`, `uuid`, `float64`, `interval` and `bytea`. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -356,6 +356,28 @@ Choices S3 met, CLA's proposal, adopted under auto gate (runner run
 - **A string beside a timestamp is refused, asking for the `CAST`**: it could be
   an interval or an instant.
 
+Choices S4 met, CLA's proposal, adopted under auto gate (runner run
+1798364646851). **The first departs from Q10's note and is the one to read**:
+
+- **`[quiet-wrong]` A bound `bytea` is the literal it spells, not a value
+  carried by its bytes.** The wire carries the raw bytes; the server binds them
+  as their hexadecimal string. `kept_parse.hpp`'s EA-R1 holds a bound value to
+  be exactly what its substituted literal lexes to: a hole of its own kind
+  would have let the kept path and the text path answer one statement two ways.
+  The cost is two characters a byte in the text, which S5 prices at 1 MiB; the
+  consequence is `float64`'s, a bound `bytea` bare beside a string or a decimal
+  column being its digits (KG-484) - and a bare `LENGTH` of one counting the
+  digits, twice the bytes, outside a `CHECK`. That is stated and not refused:
+  the typer meets a string literal either way.
+- **The literal is digit pairs and nothing else**: no `\x`, no `0x`, no blank,
+  no separator; `''` is the empty value.
+- **`CAST` to and from text is hexadecimal**, as §2.4 has it, so no cast reaches
+  a text's own bytes; `CAST(... AS bytea(N))` is refused as `varchar(N)`'s is.
+- **It is a value kind of its own**, so nothing takes a `bytea` for text; the
+  two share the cell and the prefix key, each said once
+  (`catalog::IsTaggedCellType`, `IsPrefixKeyedType`).
+- **It is no foreign key's, tuple key's or transition's column.**
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -525,3 +547,36 @@ is `types.md` §2e and §3.2a, and `parser-v2.md` I10b.
 - Landed: `e1e37b622`, merged into `dev` as `8608478df`, both pushed with the
   hook skipped on the suite above. No tag: S3's group ends at S4. This entry's
   own commit is local: the runner's guard refused its push.
+
+### S4 - `bytea`, 2026-12-27
+
+[implemented] On `wf-type-aa-001` from `a989fc656`: type value 16, a tagged cell
+as `varchar`'s with a value kind of its own, at the gate, the decode, the spill,
+the comparison, the prefix index key, the group, sort and Cabin keys, `LENGTH`
+and `CAST`, templates, the load stream and KWP. The contract is `types.md` §2f.
+
+- [verified] One order over a sample whose index keys tie, and every operator at
+  every one of its values, walked and indexed; a unique key is the whole value
+  and not its 32-byte prefix (`tests/added_types_test.cpp`).
+- [verified] All 256 byte values round-trip in the cell, in a spill and at one
+  page (8,144 bytes); a quote and a NUL survive in a Cabin's stored literal
+  across a remount.
+- [improved] Which types own a tagged cell and which have a prefix key are each
+  one predicate now, `catalog::IsTaggedCellType` and `IsPrefixKeyedType`, where
+  the sites named `varchar` themselves.
+- [error] `critics-developer` found that a bare `LENGTH` of a bound or carried
+  `bytea` counts its hexadecimal digits, 8 for 4 bytes, while a template's
+  `CHECK` answers 4. It follows from S4's first choice (§4a). **It is stated and
+  not refused** (`types.md` §2f, `template.md` §2, KG-484, the manual), and two
+  cells pin it. A refusal at `CREATE TEMPLATE` alone, the review's other
+  proposal, would leave the KWP parameter answering the digits.
+- [error] It also read four of the stage's new cells failing, each by its own
+  wrong expectation and none by the engine; corrected, and one weak assertion
+  replaced. Two refusals that sent a caller to `varchar` name `bytea` now, and
+  `aggregate.md`'s fold names it. **Not taken**: two rewrites of type lists in
+  `set_expr.cpp` and `command_dispatcher.cpp`, about 10 lines and no behaviour.
+- Overhead not measured; measured at the milestone's close.
+- [error] The suite's first run failed 2 of 6,394, the `uuid` and `float64` join
+  cells, whose expected probe count an edit meant for `bytea`'s had changed.
+- [verified] The full suite, run again whole: 0 failed of 6,394 cells, 2 of them
+  skipped and 2 more disabled, 1,273 s (Debug; `scripts/test.sh`).

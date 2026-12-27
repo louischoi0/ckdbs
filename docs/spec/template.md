@@ -51,7 +51,7 @@ END
   namespace.
 - **Parameters**: at most 16 (`exec::kMaxTemplateParameters`), each a name
   and one of `int8`, `int16`, `int32`, `int64`, `decimal`, `decimal128`,
-  `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bool`, with the type's
+  `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `bool`, with the type's
   arguments as written. A parameter is named in the body as `$name`; `?` is refused.
 - **The body**: 1 to 64 statements (`exec::kMaxTemplateStatements`), each
   ended by `;`, then `END`. A statement is an `INSERT`, an `UPDATE`, a
@@ -83,7 +83,7 @@ END
     through the views it reads; a `SELECT ... FOR UPDATE`: its `WHERE` as an
     `UPDATE`'s and its select list.
 - **A parameter is what it was declared**: the placeholder of a `date`, a
-  `timestamp`, a `uuid` or an `interval` parameter is a value of that type, of every other string
+  `timestamp`, a `uuid`, an `interval` or a `bytea` parameter is a value of that type, of every other string
   type a one-character string, of an integer type `1`, of a decimal the
   integer literal `0` (which a decimal of every scale takes, as it takes
   the integer a call may give), of a `bool` `TRUE`, of a `float64` a number
@@ -91,6 +91,9 @@ END
   reads one as a decimal or an integer is refused here; `CAST($p AS decimal(p,s))`
   is among them, and `CAST(CAST($p AS float64) AS decimal(p,s))` is its form. A body that reads a `varchar` parameter where a date
   is typed is refused here; declare it `date`.
+- **The `LENGTH` of a `bytea` parameter or carried name is written
+  `LENGTH(CAST($p AS bytea))`** in a statement: bare, it counts the hexadecimal
+  digits (`types.md` §2f). A `CHECK` types the name and counts the bytes.
 - **An `interval` parameter under arithmetic is written `CAST($p AS interval)`**:
   a parameter is the literal it spells, and a string beside a timestamp has no
   one type (`types.md` §2e), so `NOW() - $p` is refused here.
@@ -192,7 +195,7 @@ Before anything begins, in this order, a call is refused:
 4. for an argument count that is not the parameter count, or an argument
    that is not a literal of its parameter's class (an integer literal for
    the integer types; an integer or numeric literal for the decimals; a
-   string literal for `char`, `varchar`, `date`, `timestamp`, `uuid` and `interval`; an
+   string literal for `char`, `varchar`, `date`, `timestamp`, `uuid`, `interval` and `bytea`; an
    integer, numeric or string literal for `float64`, read as one at the call; `TRUE` or
    `FALSE` for `bool`; `NULL` for any) - `InvalidArgument` at the
    argument's byte. The class is lexical: the statement the value lands in
@@ -356,7 +359,7 @@ byte:
 - **A carried item is a column, by name, that always has a value of a kind
   a later statement can take**: `NOT NULL`, and `int8`, `int16`, `int32`,
   `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date`,
-  `timestamp`, `uuid`, `float64` or `interval`. A nullable column, a `bool` and a `uint64` are refused
+  `timestamp`, `uuid`, `float64`, `interval` or `bytea`. A nullable column, a `bool` and a `uint64` are refused
   `NotImplemented`; `*`, an expression, and a list and names that do not
   count the same are refused.
 - **A carried name is typed at registration as every call will bind it**:

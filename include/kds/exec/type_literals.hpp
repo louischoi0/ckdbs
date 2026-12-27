@@ -138,6 +138,12 @@ Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t&
 // and `30 days` are two.
 Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::int64_t& micros);
 
+// A bytea's text (docs/spec/types.md §2f) -> its bytes: pairs of hexadecimal
+// digits in either case and nothing else - no `\x`, no blanks - the empty text
+// being the empty value. The refusal names the first bad character's place
+// and not the text, which may be long.
+StatusOr<std::string> ParseBytesLiteral(std::string_view text);
+
 // A timestamp moved by an interval (types.md §2e): the months first, by the
 // calendar, the day held to the target month's last; then the microseconds.
 // nullopt where the result is outside `kMinEpochMicros..kMaxEpochMicros`,
@@ -166,6 +172,7 @@ std::string FormatTimestamp(std::int64_t epoch_micros);
 std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
 std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
+std::string FormatBytes(std::string_view bytes);  // hexadecimal digit pairs, lower case
 
 // Every unit that is not zero, the largest first, each with its own sign:
 // `1 year 2 months`, `-1 day`, `3 hours 0.5 seconds`; `0 seconds` for none.

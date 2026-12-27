@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -26,7 +27,7 @@
 #include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
 
-// The types TYPE-AA-001 adds (docs/spec/types.md §2c to §2e), one test a spec item
+// The types TYPE-AA-001 adds (docs/spec/types.md §2c to §2f), one test a spec item
 // (§6, items 9 on). The value-level property - **a type has one order**, and
 // every key the engine makes of a value agrees with it (R2) - is one
 // function here that each type hands its ordered sample to; the rest is
@@ -145,9 +146,11 @@ void ExpectOneOrder(std::uint32_t type_val, const std::vector<std::string>& asce
             EXPECT_EQ(holds(parser::CompareOp::kLte), order <= 0);
             EXPECT_EQ(holds(parser::CompareOp::kGt), order > 0);
             EXPECT_EQ(holds(parser::CompareOp::kGte), order >= 0);
-            EXPECT_EQ(Sign(std::memcmp(index_keys[i].data(), index_keys[j].data(),
-                                       index_keys[i].size())),
-                      order);
+            const int keyed = Sign(std::memcmp(index_keys[i].data(), index_keys[j].data(),
+                                               index_keys[i].size()));
+            // A prefix key may tie where the values do not, and never
+            // contradicts them.
+            if (keyed != 0 || !catalog::IsPrefixKeyedType(type_val)) EXPECT_EQ(keyed, order);
             auto a = exec::OrderKeyOf(type_val, values[i]);
             auto b = exec::OrderKeyOf(type_val, values[j]);
             ASSERT_TRUE(a.ok() && b.ok());
@@ -1476,6 +1479,372 @@ TEST(AddedTypesInterval, TimeArithmeticThatCannotBeFoldedIsRefusedOrTheLayers) {
     db.Refused("SELECT * FROM sys.tables WHERE oid >= NOW() - CAST('1 day' AS interval)",
                "over a catalog view", "NOW()");
     EXPECT_EQ(db.Run("SELECT COUNT(*) FROM t"), "count(*)\\n1");
+}
+
+// ---- Item 12: bytea -----------------------------------------------------
+
+std::string Repeat(const std::string& pair, std::size_t times) {
+    std::string out;
+    for (std::size_t i = 0; i < times; ++i) out += pair;
+    return out;
+}
+
+// The empty value, a prefix before what it begins, a NUL and a high byte,
+// and values that differ past an index key's 32 bytes and past a cell.
+const std::string kLong = Repeat("61", 40);
+const std::vector<std::string> kBytesAscending = {
+    "",         "00",         "0000",       "0001",         "27",
+    "61",       "6100",       "6161",       kLong,          kLong + "00",
+    kLong + "7f", kLong + "80", "7fff",     "80",           "ff",
+    "ffff",
+};
+
+TEST(AddedTypesBytea, ItHasOneOrder) { ExpectOneOrder(catalog::kTypeValBytea, kBytesAscending); }
+
+TEST(AddedTypesBytea, EveryByteRoundTripsInTheCellAndInASpill) {
+    std::string every;
+    for (int b = 0; b < 256; ++b) {
+        char pair[3];
+        std::snprintf(pair, sizeof pair, "%02x", b);
+        every += pair;
+    }
+    auto parsed = exec::ParseBytesLiteral(every);
+    ASSERT_TRUE(parsed.ok());
+    ASSERT_EQ(parsed.value().size(), 256u);
+    for (int b = 0; b < 256; ++b) {
+        EXPECT_EQ(static_cast<unsigned char>(parsed.value()[static_cast<std::size_t>(b)]), b);
+    }
+    EXPECT_EQ(exec::FormatBytes(parsed.value()), every);
+
+    Instance db;
+    // `w` holds 61 bytes in its cell; `b` is of the instance's width.
+    db.Ok("CREATE TABLE t (id int64, b bytea, w bytea(64))");
+    const std::string one_page = Repeat("fe", 8144);
+    const std::vector<std::string> values = {
+        "", "00", every, Repeat("00", 61), Repeat("ab", 62), one_page};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        const std::string id = std::to_string(i + 1);
+        db.Ok("INSERT INTO t VALUES (" + id + ", " + Q(values[i]) + ", " + Q(values[i]) + ")");
+        EXPECT_EQ(db.Run("SELECT b, w, LENGTH(b) FROM t WHERE id = " + id),
+                  "b,w,LENGTH(b)\\n" + values[i] + "," + values[i] + "," +
+                      std::to_string(values[i].size() / 2));
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE w = " + Q(values[i])), "id\\n" + id);
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE b = w AND id = " + id), "id\\n" + id);
+    }
+    // Across the cell's edge and back, and a carried spill under another
+    // column's UPDATE.
+    db.Ok("UPDATE t SET w = " + Q(every) + " WHERE id = 2");
+    db.Ok("UPDATE t SET b = '27' WHERE id = 2");
+    EXPECT_EQ(db.Run("SELECT b, w FROM t WHERE id = 2"), "b,w\\n27," + every);
+    db.Ok("UPDATE t SET w = 'AB' WHERE id = 2");
+    EXPECT_EQ(db.Run("SELECT b, w FROM t WHERE id = 2"), "b,w\\n27,ab");
+    const std::string past = db.Run("INSERT INTO t VALUES (9, " + Q(one_page + "00") + ", '')");
+    EXPECT_EQ(past.rfind("ERR", 0), 0u) << past.substr(0, 200);
+    EXPECT_NE(past.find("8145"), std::string::npos) << past.substr(0, 200);
+}
+
+TEST(AddedTypesBytea, TheGateRefusesEveryOtherSpellingAtItsByte) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, b bytea)");
+    db.Ok("INSERT INTO t VALUES (1, '00ff')");
+    const std::vector<std::pair<std::string, std::string>> bad = {
+        {"0", "this one has 1 character(s)"},  {"00f", "this one has 3 character(s)"},
+        {"0g", "character 2 of this one"},     {"g0", "character 1 of this one"},
+        {"\\x00", "character 1 of this one"}, {"0x00", "character 2 of this one"},
+        {"00 ff ", "character 3 of this one"}, {"00-ff-", "character 3 of this one"},
+        {"zzzz", "character 1 of this one"},
+    };
+    for (const auto& [text, words] : bad) {
+        db.Refused("INSERT INTO t VALUES (2, " + Q(text) + ")", words, Q(text));
+        db.Refused("SELECT id FROM t WHERE b = " + Q(text), words, Q(text));
+        db.Refused("DELETE FROM t WHERE b = " + Q(text), words, Q(text));
+        const std::string set = db.Run("UPDATE t SET b = " + Q(text) + " WHERE id = 1");
+        EXPECT_NE(set.find(words), std::string::npos) << set;
+    }
+    db.Refused("INSERT INTO t VALUES (2, 7)", "a bytea is written as a string", "7");
+    db.Refused("SELECT id FROM t WHERE b = 7", "a bytea is written as a string", "7");
+    EXPECT_EQ(db.Run("SELECT id, b FROM t"), "id,b\\n1,00ff");
+}
+
+TEST(AddedTypesBytea, ItsWidthIsTheCellsAndNeverACap) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, b bytea(16), c BYTEA)");
+    const std::string shown = db.Run("DESCRIBE t");
+    EXPECT_NE(shown.find("bytea(16)"), std::string::npos) << shown;
+    db.Ok("INSERT INTO t VALUES (1, " + Q(kLong) + ", '')");
+    EXPECT_EQ(db.Run("SELECT b, c FROM t"), "b,c\\n" + kLong + ",");
+    // The one validator a varchar's width has.
+    for (const char* width : {"0", "8", "5000"}) {
+        const std::string as_bytea =
+            db.Run(std::string("CREATE TABLE k (id int64, b bytea(") + width + "))");
+        const std::string as_varchar =
+            db.Run(std::string("CREATE TABLE k (id int64, b varchar(") + width + "))");
+        EXPECT_EQ(as_bytea.rfind("ERR", 0), 0u) << as_bytea;
+        EXPECT_EQ(as_bytea.substr(0, as_bytea.find("(byte")),
+                  as_varchar.substr(0, as_varchar.find("(byte")));
+    }
+}
+
+// Census §2.1: an ordered walk over a truncated key would answer out of
+// order, and a bound that shares its prefix would lose rows.
+TEST(AddedTypesBytea, ARangeAnOrderAndAnExtremeAgreeWithAndWithoutAnIndex) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, b bytea) BTREE");
+    for (std::size_t i = kBytesAscending.size(); i-- > 0;) {
+        db.Ok("INSERT INTO t VALUES (" + std::to_string(100 - i) + ", " + Q(kBytesAscending[i]) +
+              ")");
+    }
+    std::vector<std::string> queries = {
+        "SELECT b FROM t ORDER BY b",
+        "SELECT b FROM t ORDER BY b LIMIT 11",
+        "SELECT b FROM t ORDER BY b DESC LIMIT 9",
+        "SELECT MIN(b), MAX(b), COUNT(b), COUNT(DISTINCT b) FROM t",
+        "SELECT GREATEST(b, '61'), LEAST(b, '61') FROM t ORDER BY id",
+    };
+    const std::size_t fixed = queries.size();
+    std::vector<std::string> want(fixed);
+    want[0] = "b";
+    for (const std::string& v : kBytesAscending) want[0] += "\\n" + v;
+    want[3] = "min(b),max(b),count(b),count(distinct b)\\n,ffff,16,16";
+    // Every bound at every operator, against the sample's own order.
+    for (std::size_t bound = 0; bound < kBytesAscending.size(); ++bound) {
+        for (const auto& [op, holds] :
+             std::vector<std::pair<std::string, std::function<bool(std::size_t)>>>{
+                 {"=", [&](std::size_t i) { return i == bound; }},
+                 {"<", [&](std::size_t i) { return i < bound; }},
+                 {"<=", [&](std::size_t i) { return i <= bound; }},
+                 {">", [&](std::size_t i) { return i > bound; }},
+                 {">=", [&](std::size_t i) { return i >= bound; }}}) {
+            queries.push_back("SELECT id FROM t WHERE b " + op + " " + Q(kBytesAscending[bound]) +
+                              " ORDER BY id");
+            std::string rows = "id";
+            for (std::size_t i = kBytesAscending.size(); i-- > 0;) {
+                if (holds(i)) rows += "\\n" + std::to_string(100 - i);
+            }
+            want.push_back(rows);
+        }
+    }
+    std::vector<std::string> walked;
+    for (std::size_t i = 0; i < queries.size(); ++i) {
+        walked.push_back(db.Run(queries[i]));
+        if (!want[i].empty()) EXPECT_EQ(walked[i], want[i]) << queries[i];
+    }
+    db.Ok("CREATE INDEX by_b ON t (b)");
+    for (std::size_t i = 0; i < queries.size(); ++i) {
+        EXPECT_EQ(db.Run(queries[i]), walked[i]) << queries[i];
+    }
+    const std::string plan = db.Run("ANALYZE SELECT id FROM t WHERE b = " + Q(kLong));
+    EXPECT_NE(plan.find("by_b"), std::string::npos) << plan;
+}
+
+TEST(AddedTypesBytea, ARangeOverAnIndexReadsWhatAScanReads) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, b bytea) BTREE");
+    db.Ok("CREATE INDEX by_b ON t (b)");
+    for (int i = 0; i < 2000; i += 100) {
+        std::string sql = "INSERT INTO t VALUES ";
+        for (int k = i; k < i + 100; ++k) {
+            char text[13];
+            std::snprintf(text, sizeof text, "%02x00%08x", (k * 97) % 256, k);
+            sql += (k == i ? "(" : ", (") + std::to_string(k + 1) + ", " + Q(text) + ")";
+        }
+        db.Ok(sql);
+    }
+    const std::string where = " FROM t WHERE b >= '7f' AND b < '81' ORDER BY id";
+    const std::string by_index = db.Run("SELECT id" + where);
+    const std::string plan = db.Run("ANALYZE SELECT id" + where);
+    EXPECT_NE(plan.find("by_b"), std::string::npos) << plan;
+    db.Ok("DROP INDEX by_b");
+    EXPECT_EQ(db.Run("SELECT id" + where), by_index);
+    std::string rows = "id";
+    for (int k = 0; k < 2000; ++k) {
+        const int first = (k * 97) % 256;
+        if (first == 0x7f || first == 0x80) rows += "\\n" + std::to_string(k + 1);
+    }
+    EXPECT_EQ(by_index, rows);
+}
+
+TEST(AddedTypesBytea, AUniqueKeyIsTheWholeValueAndNotItsPrefix) {
+    Instance db;
+    for (const char* form : {"BTREE", "HEAP"}) {
+        SCOPED_TRACE(form);
+        db.Ok(std::string("CREATE TABLE p (b bytea PRIMARY KEY, v int64) ") + form);
+        db.Ok("INSERT INTO p VALUES (" + Q(kLong + "7f") + ", 2), (" + Q(kLong) + ", 1), (" +
+              Q(kLong + "80") + ", 3), ('61', 4), ('6100', 5)");
+        for (const std::string& held : {kLong + "7F", std::string("6100")}) {
+            const std::string again = db.Run("INSERT INTO p VALUES (" + Q(held) + ", 9)");
+            EXPECT_EQ(again.rfind("ERR", 0), 0u) << again;
+        }
+        EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = " + Q(kLong + "7F")), "v\\n2");
+        EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = '61'"), "v\\n4");
+        db.Ok("INSERT INTO p VALUES (" + Q(kLong) +
+              ", 9) ON CONFLICT (b) DO UPDATE SET v = p.v + excluded.v");
+        db.Ok("DELETE FROM p WHERE b = " + Q(kLong + "80"));
+        db.Ok("INSERT INTO p VALUES (" + Q(kLong + "80") + ", 30)");
+        EXPECT_EQ(db.Run("SELECT v FROM p ORDER BY b"), "v\\n4\\n5\\n10\\n2\\n30");
+        db.Ok("DROP TABLE p");
+    }
+}
+
+TEST(AddedTypesBytea, NothingConvertsUnaskedAndCastIsHexadecimal) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, b bytea, s varchar(64), n int64)");
+    db.Ok("INSERT INTO t VALUES (1, '4142', '4142', 5)");
+    for (const char* sql : {"SELECT id FROM t WHERE b = s", "SELECT id FROM t WHERE b = n"}) {
+        EXPECT_NE(db.Run(sql).find("converts no type implicitly"), std::string::npos)
+            << db.Run(sql);
+    }
+    const std::vector<std::pair<std::string, std::string>> refused = {
+        {"SELECT id FROM t WHERE b LIKE '4%'", "LIKE takes a char or varchar column"},
+        {"UPDATE t SET b = b + 1 WHERE id = 1", "integer literal cannot be used as bytea"},
+        {"UPDATE t SET b = -b WHERE id = 1", "operator - cannot apply to bytea"},
+        {"UPDATE t SET b = s WHERE id = 1",
+         "the expression is varchar but column 'b' is bytea"},
+        {"UPDATE t SET s = b WHERE id = 1",
+         "the expression is bytea but column 's' is varchar"},
+        {"UPDATE t SET b = b || '00' WHERE id = 1", "operator || cannot apply to bytea"},
+        {"UPDATE t SET s = UPPER(b) WHERE id = 1", "upper needs text but is given bytea"},
+        {"UPDATE t SET s = SUBSTRING(b, 1) WHERE id = 1",
+         "substring needs text but is given bytea"},
+        {"UPDATE t SET n = CAST(b AS int64) WHERE id = 1",
+         "CAST from bytea to int64 is not supported"},
+        {"UPDATE t SET b = CAST(n AS bytea) WHERE id = 1",
+         "CAST from int64 to bytea is not supported"},
+        {"UPDATE t SET b = CAST(s AS bytea(64)) WHERE id = 1",
+         "bytea(N) names a column's cell width, which a CAST has none of; write bytea"},
+        {"SELECT SUM(b) FROM t", "SUM requires a signed integer or decimal column"},
+        {"SELECT AVG(b) FROM t", "AVG requires a decimal column"},
+        {"INSERT INTO t SELECT 2, s, s, n FROM t",
+         "column 2 is varchar but column 'b' is bytea"},
+        {"SELECT b FROM t UNION SELECT s FROM t", "there is no implicit conversion"},
+    };
+    for (const auto& [sql, words] : refused) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find(words), std::string::npos) << sql << " -> " << out;
+    }
+    // The digits, and not the text's own bytes: 'AB' is one byte.
+    db.Ok("UPDATE t SET b = CAST('AB' AS bytea), s = CAST(b AS varchar), "
+          "n = CAST(LENGTH(b) AS int64) WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT b, s, n FROM t"), "b,s,n\\nab,4142,2");
+    db.Ok("UPDATE t SET b = COALESCE(NULLIF(b, 'ab'), '00') WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT b FROM t"), "b\\n00");
+    db.Ok("UPDATE t SET s = 'xyz' WHERE id = 1");
+    const std::string bad = db.Run("UPDATE t SET b = CAST(s AS bytea) WHERE id = 1");
+    EXPECT_NE(bad.find("pairs of hexadecimal digits"), std::string::npos) << bad;
+    // A literal is a string until something types it, and a bound value is its
+    // literal (types.md §2f): its digits are what `LENGTH` counts.
+    db.Ok("UPDATE t SET n = CAST(LENGTH('0011') AS int64) WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT n FROM t"), "n\\n4");
+    db.Ok("UPDATE t SET n = CAST(LENGTH(CAST('0011' AS bytea)) AS int64) WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT n FROM t"), "n\\n2");
+}
+
+TEST(AddedTypesBytea, AJoinAnswersAlikeWalkedIndexedAndThroughACabin) {
+    Instance db;
+    db.Ok("CREATE TABLE a (id int64, b bytea(16))");
+    db.Ok("CREATE TABLE c (id int64, b bytea(16))");
+    db.Ok("CREATE TABLE w (id int64, b bytea(32))");  // another width, one answer
+    const std::string x = kLong + "00";
+    db.Ok("INSERT INTO a VALUES (1, " + Q(x) + "), (2, '6100'), (3, " + Q(x) + "), (4, '61')");
+    db.Ok("INSERT INTO c VALUES (10, " + Q(x) + "), (11, " + Q(kLong) + "), (13, '6100')");
+    const std::string join = "SELECT a.id, c.id FROM a JOIN c ON a.b = c.b ORDER BY a.id, c.id";
+    const std::string rows = "a.id,c.id\\n1,10\\n2,13\\n3,10";
+    EXPECT_EQ(db.Run(join), rows);
+    db.Ok("INSERT INTO w VALUES (10, " + Q(x) + "), (11, " + Q(kLong) + "), (13, '6100')");
+    EXPECT_EQ(db.Run("SELECT a.id, w.id FROM a JOIN w ON a.b = w.b ORDER BY a.id, w.id"),
+              "a.id,w.id\\n1,10\\n2,13\\n3,10");
+    EXPECT_NE(db.Run("ANALYZE " + join).find("build on="), std::string::npos)
+        << db.Run("ANALYZE " + join);
+    EXPECT_EQ(db.Run("SELECT id FROM a WHERE b IN (SELECT b FROM c) ORDER BY id"),
+              "id\\n1\\n2\\n3");
+    db.Ok("CREATE CABIN ON c(b)");
+    EXPECT_EQ(db.Run(join), rows) << "recording";
+    EXPECT_EQ(db.Run(join), rows) << "served";
+    const std::string served = db.Run("ANALYZE " + join);
+    EXPECT_NE(served.find("cabin_hits=4"), std::string::npos) << served;
+    db.Ok("INSERT INTO c VALUES (14, " + Q(x) + ")");
+    db.Ok("UPDATE c SET b = " + Q(kLong) + " WHERE id = 10");
+    const std::string moved = "a.id,c.id\\n1,14\\n2,13\\n3,14";
+    EXPECT_EQ(db.Run(join), moved) << "witnessed";
+    db.Ok("DROP CABIN ON c(b)");
+    db.Ok("CREATE INDEX by_b ON c (b)");
+    EXPECT_EQ(db.Run(join), moved) << "indexed";
+    const std::string indexed = db.Run("ANALYZE " + join);
+    EXPECT_NE(indexed.find("by_b"), std::string::npos) << indexed;
+}
+
+TEST(AddedTypesBytea, EveryKindOfGroupIsTheValues) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, b bytea(16) NULL)");
+    const std::string x = kLong + "7f";
+    db.Ok("INSERT INTO t VALUES (1, " + Q(x) + "), (2, '61'), (3, '6100'), (4, " +
+          Q(kLong + "7F") + "), (5, NULL), (6, NULL), (7, '')");
+    EXPECT_EQ(db.Run("SELECT b, COUNT(*) FROM t GROUP BY b"),
+              "b,count(*)\\n" + x + ",2\\n61,1\\n6100,1\\nNULL,2\\n,1");
+    EXPECT_EQ(db.Run("SELECT DISTINCT b FROM t ORDER BY b"),
+              "b\\n\\n61\\n6100\\n" + x + "\\nNULL");
+    EXPECT_EQ(db.Run("SELECT b FROM t WHERE id < 3 INTERSECT SELECT b FROM t WHERE id = 4"),
+              "b\\n" + x);
+
+    db.Ok("CREATE TABLE g (id int64, b bytea(16))");
+    db.Ok("INSERT INTO g VALUES (1, " + Q(x) + ")");
+    db.Ok("CREATE ASSERTION two ON g GROUP BY (b) CHECK COUNT(*) <= 2");
+    db.Ok("INSERT INTO g VALUES (2, " + Q(kLong + "7F") + ")");
+    const std::string third = db.Run("INSERT INTO g VALUES (3, " + Q(x) + ")");
+    EXPECT_NE(third.find("ASSERTION_VIOLATION"), std::string::npos) << third;
+    db.Ok("INSERT INTO g VALUES (4, " + Q(kLong) + "), (5, " + Q(kLong) + ")");
+    const std::string moved = db.Run("UPDATE g SET b = " + Q(kLong) + " WHERE id = 1");
+    EXPECT_NE(moved.find("ASSERTION_VIOLATION"), std::string::npos) << moved;
+}
+
+TEST(AddedTypesBytea, APredicateCabinReadsItsLiteralBack) {
+    Instance db(/*with_txn=*/false);
+    db.Ok("CREATE TABLE t (id int64, b bytea, v int64)");
+    // Bytes that would end or split the canonical text: a quote, " AND ", a NUL.
+    const std::string key = "27" "20414e4420" "00";
+    db.Ok("INSERT INTO t VALUES (1, " + Q(key) + ", 1)");
+    db.Ok("INSERT INTO t VALUES (2, '27', 1)");
+    db.Ok("INSERT INTO t VALUES (3, " + Q(key) + ", 2)");
+    db.Ok("CREATE CABIN ON t (b = " + Q("27" "20414E4420" "00") + ")");
+    const std::string read = "SELECT id FROM t WHERE b = " + Q(key);
+    EXPECT_EQ(db.Run(read), "id\\n1\\n3");
+    EXPECT_EQ(db.Run(read), "id\\n1\\n3");
+    const std::string served = db.Run("ANALYZE " + read);
+    EXPECT_NE(served.find("cabin_hits=1"), std::string::npos) << served;
+    db.Remount();
+    db.Ok("INSERT INTO t VALUES (4, " + Q(key) + ", 2)");
+    EXPECT_EQ(db.Run(read), "id\\n1\\n3\\n4");
+    const std::string shown = db.Run("SHOW CABINS");
+    EXPECT_NE(shown.find(Q(key)), std::string::npos) << shown;
+}
+
+TEST(AddedTypesBytea, ItSurvivesARemountAndIsNoTupleKeyForeignKeyOrTransition) {
+    Instance db(/*with_txn=*/false);
+    // A slot is 16 bytes, so a `bytea(16)` is added to a living relation and
+    // spills from it.
+    db.Ok("CREATE TABLE t (id int64, v int64) SPARE 1");
+    db.Ok("INSERT INTO t VALUES (1, 5)");
+    db.Ok("ALTER TABLE t ADD COLUMN b bytea(16) NULL");
+    EXPECT_EQ(db.Run("SELECT b FROM t"), "b\\nNULL");
+    db.Ok("UPDATE t SET b = " + Q(kLong) + " WHERE id = 1");
+    db.Remount();
+    EXPECT_EQ(db.Run("SELECT b FROM t"), "b\\n" + kLong);
+    EXPECT_EQ(db.Run("SELECT type_val, len FROM sys.types WHERE name = 'bytea'"),
+              "type_val,len\\n16,0");
+    const std::vector<std::pair<std::string, std::string>> refused = {
+        {"CREATE TABLE k (b bytea, v int64) BTREE", "must be an integer type"},
+        {"CREATE TABLE c (id int64, r bytea REFERENCES t)", "cannot hold a Keystone id"},
+        {"CREATE TRANSITION s ON t(b) ON INSERT ('00') ON UPDATE ('00' => '01')",
+         "cannot be a state column"},
+        {"CREATE ASSERTION s ON t GROUP BY (b) CHECK SUM(b) <= 1", "SUM column must be int64"},
+        {"CREATE TABLE k (id int64, b bytes)", "bytes"},
+    };
+    for (const auto& [sql, words] : refused) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find(words), std::string::npos) << sql << " -> " << out;
+    }
 }
 
 }  // namespace

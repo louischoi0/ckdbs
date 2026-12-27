@@ -16,6 +16,7 @@ constexpr std::uint8_t kTagStr = 4;          // + length:8 + bytes
 constexpr std::uint8_t kTagUuid = 5;         // + high:8 + low:8
 constexpr std::uint8_t kTagFloat = 6;        // + bits:8
 constexpr std::uint8_t kTagInterval = 7;     // + months:8 + micros:8
+constexpr std::uint8_t kTagBytes = 8;        // + length:8 + bytes
 
 void AppendByte(std::string& out, std::uint8_t b) { out.push_back(static_cast<char>(b)); }
 
@@ -65,6 +66,7 @@ std::string EncodeGroupKey(const std::vector<parser::AstValue>& values) {
                 AppendU64(out, static_cast<std::uint64_t>(v.int_val));
                 break;
             case parser::ValueType::kStr:
+            case parser::ValueType::kBytes:
             // kParam borrows `str_val` and is encoded through the same arm.
             // Nothing constructs one since declared patterns were withdrawn
             // (ast.hpp); it shares the arm rather than getting one of its
@@ -75,7 +77,7 @@ std::string EncodeGroupKey(const std::vector<parser::AstValue>& values) {
                 // aggregate fold's key encoding follows and for the same
                 // reason. A separator byte would not do: a value may contain
                 // any byte.
-                AppendByte(out, kTagStr);
+                AppendByte(out, v.type == parser::ValueType::kBytes ? kTagBytes : kTagStr);
                 AppendU64(out, static_cast<std::uint64_t>(v.str_val.size()));
                 out.append(v.str_val);
                 break;
@@ -121,7 +123,8 @@ std::optional<std::vector<parser::ValueType>> GroupKeyKinds(std::string_view enc
                 if (!take(8)) return std::nullopt;
                 kinds.push_back(parser::ValueType::kFloat);
                 break;
-            case kTagStr: {
+            case kTagStr:
+            case kTagBytes: {
                 if (encoded.size() - at < 8) return std::nullopt;
                 std::uint64_t len = 0;
                 for (int i = 0; i < 8; ++i) {
@@ -129,7 +132,8 @@ std::optional<std::vector<parser::ValueType>> GroupKeyKinds(std::string_view enc
                 }
                 at += 8;
                 if (!take(len)) return std::nullopt;
-                kinds.push_back(parser::ValueType::kStr);
+                kinds.push_back(tag == kTagStr ? parser::ValueType::kStr
+                                               : parser::ValueType::kBytes);
                 break;
             }
             default:

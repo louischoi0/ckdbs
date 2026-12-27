@@ -404,6 +404,27 @@ TEST(WireRowBatchTest, AFloat64IsItsEightBytesLittleEndian) {
     for (int i = 0; i < 6; ++i) EXPECT_EQ(std::to_integer<int>(bytes[i]), 0);
 }
 
+TEST(WireRowBatchTest, AByteaIsItsBytesUnderALengthPrefix) {
+    const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValBytea)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, -1);
+    parser::AstValue value;
+    value.type = parser::ValueType::kBytes;
+    value.str_val = std::string("\0'\xff", 3);
+    parser::AstValue text = value;
+    text.type = parser::ValueType::kStr;
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{text}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 3u);
+    EXPECT_EQ(std::to_integer<int>(bytes[0]), 0);
+    EXPECT_EQ(std::to_integer<int>(bytes[1]), '\'');
+    EXPECT_EQ(std::to_integer<int>(bytes[2]), 0xFF);
+}
+
 TEST(WireRowBatchTest, AnIntervalIsMicrosecondsThenMonthsThenFourZeroBytes) {
     const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValInterval)});
     EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);

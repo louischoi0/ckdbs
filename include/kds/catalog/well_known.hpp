@@ -140,6 +140,7 @@ inline constexpr Oid kTypeDroppedView = 37;
 // no `sys.types` or `sys.objects` row (`kCodeTypes`, catalog.cpp).
 inline constexpr Oid kTypeUuid = 38;
 inline constexpr Oid kTypeInterval = 39;  // §2e, the same way
+inline constexpr Oid kTypeBytea = 40;     // §2f, the same way
 
 // The one test for "this sys.objects row holds a name in a namespace's
 // relation name space" (NS6), and for its undecided-drop counterpart: every
@@ -373,7 +374,7 @@ inline constexpr Oid kAllWellKnownOids[] = {
     kTypeFloat,           kTypeDecimal,          kTypeUint64,
     kTypeDate,            kTypeTimestamp,        kTypeDecimalWide,
     kTypeDroppedTable,    kTypeDroppedNamespace, kTypeView,             kTypeDroppedView,
-    kTypeUuid,            kTypeInterval,
+    kTypeUuid,            kTypeInterval,         kTypeBytea,
     kSysTypesTable,       kSysObjectsTable,
     kSysColumnsTable,     kSysTablesTable,       kSysIndexesTable,
     kSysPatternsTable,    kSysAssertionsTable,
@@ -625,6 +626,24 @@ inline constexpr std::uint32_t kTypeValUuid = 14;
 // `interval` (docs/spec/types.md §2e): months and microseconds, 16 bytes
 // (`base/interval.hpp`).
 inline constexpr std::uint32_t kTypeValInterval = 15;
+
+// `bytea` (docs/spec/types.md §2f): any bytes, in a varchar's cell.
+inline constexpr std::uint32_t kTypeValBytea = 16;
+
+// Whether a column of the type is a **tagged cell** (storage/tagged_cell.hpp):
+// its width is the column's or the instance's, and a value past it is a
+// var-heap spill. `char` is fixed by declaration and every other type by its
+// width, so none of those can exceed its cell or carries a tag.
+constexpr bool IsTaggedCellType(std::uint32_t type_val) noexcept {
+    return type_val == kTypeValVarchar || type_val == kTypeValBytea;
+}
+
+// Whether an index key holds only a value's first bytes, zero-padded (IX6).
+// `[quiet-wrong]` Two values may then share a key: equal keys decide nothing,
+// and the index's order is not the values'.
+constexpr bool IsPrefixKeyedType(std::uint32_t type_val) noexcept {
+    return type_val == kTypeValChar || IsTaggedCellType(type_val);
+}
 
 // `catalog::TypeModOf` (rows.hpp) spells these two numbers literally,
 // because rows.hpp is included *by* this header and cannot name them. The

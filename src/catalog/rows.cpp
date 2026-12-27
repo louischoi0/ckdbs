@@ -409,12 +409,12 @@ std::string ColumnTypeText(const SysColumnRow& col, std::string_view base_name) 
         return std::string(base_name) + "(" + std::to_string(DecimalPrecisionOf(col.len)) + "," +
                std::to_string(DecimalScaleOf(col.len)) + ")";
     }
-    // `char`, and a varchar that declared a width, are the other two types
-    // whose width is part of the name. A varchar's `len` of 0 renders bare:
+    // `char`, and a varchar or a bytea that declared a width, are the other
+    // types whose width is part of the name. Their `len` of 0 renders bare:
     // it means the instance's kds.inline_cell_width (row_layout.cpp), and
     // printing that number here would report as a *column* property
     // something the column does not have.
-    if (col.type_val == kTypeValChar || (col.type_val == kTypeValVarchar && col.len != 0)) {
+    if (col.type_val == kTypeValChar || (IsTaggedCellType(col.type_val) && col.len != 0)) {
         return std::string(base_name) + "(" + std::to_string(col.len) + ")";
     }
     // Every other type's width comes from its type_val, so `len` says

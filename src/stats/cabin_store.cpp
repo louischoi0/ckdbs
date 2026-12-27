@@ -36,7 +36,8 @@ std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
             key.int_val = value.int_val;
             return key;
         }
-        case parser::ValueType::kStr: {
+        case parser::ValueType::kStr:
+        case parser::ValueType::kBytes: {
             CabinKey key;
             key.type = value.type;
             key.str_val = value.str_val;

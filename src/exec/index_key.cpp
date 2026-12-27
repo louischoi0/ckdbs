@@ -91,14 +91,15 @@ Status EncodeSignedInt(const catalog::SysColumnRow& col, const parser::AstValue&
     return Status::OK();
 }
 
-// The string arm: raw bytes, truncated to `width` and zero-padded. Both
+// The string and bytea arm: raw bytes, truncated to `width` and zero-padded. Both
 // collapses this admits are argued in the header; neither can lose a row,
 // because the read path re-checks the predicate against the base row.
 Status EncodeString(const catalog::SysColumnRow& col, const parser::AstValue& value,
                     std::uint32_t width, std::span<std::byte> out) {
-    if (value.type != parser::ValueType::kStr) {
-        return Status::InvalidArgument("index key column '" + NameOf(col) +
-                                       "' expects a string value");
+    const bool bytes = col.type_val == catalog::kTypeValBytea;
+    if (value.type != (bytes ? parser::ValueType::kBytes : parser::ValueType::kStr)) {
+        return Status::InvalidArgument("index key column '" + NameOf(col) + "' expects a " +
+                                       (bytes ? "bytea in its storage form" : "string value"));
     }
     std::fill(out.begin(), out.end(), std::byte{0});
     const std::size_t n = std::min<std::size_t>(value.str_val.size(), width);
@@ -126,7 +127,8 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
         case catalog::kTypeValUuid: payload = kUuidBytes; break;
         case kTypeValFloat: payload = 8; break;       // binary64
         // A `char(n)` is already fixed-width, so it needs no more of the
-        // key than it has bytes; a `varchar` always spends the full prefix.
+        // key than it has bytes; a `varchar` or a
+        // `bytea` always spends the full prefix.
         case kTypeValChar:
             payload = std::min<std::uint32_t>(col.len, kIndexStringKeyBytes);
             if (payload == 0) {
@@ -134,7 +136,8 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
                                                "' has zero declared width");
             }
             break;
-        case kTypeValVarchar: payload = kIndexStringKeyBytes; break;
+        case kTypeValVarchar:
+        case catalog::kTypeValBytea: payload = kIndexStringKeyBytes; break;
         case catalog::kTypeValInterval:
             return IntervalHasNoOrder("index key column '" + NameOf(col) + "'", "");
         default:
@@ -282,6 +285,7 @@ Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstV
 
         case kTypeValChar:
         case kTypeValVarchar:
+        case catalog::kTypeValBytea:
             return EncodeString(col, value, static_cast<std::uint32_t>(payload.size()), payload);
 
         default:
