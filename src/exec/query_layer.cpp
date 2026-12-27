@@ -346,7 +346,7 @@ bool HasRowForm(const std::string& name) {
 bool CallsNative(const parser::Condition& c) {
     // Time arithmetic stays the layer's own (types.md §3.2a): pushed, it would
     // be folded at the compile, and one past the range refused with no row met.
-    return c.rhs_expr == nullptr &&
+    return c.rhs_expr() == nullptr &&
            (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
            (!c.rhs_fn.has_value() || HasRowForm(c.rhs_fn->name));
 }

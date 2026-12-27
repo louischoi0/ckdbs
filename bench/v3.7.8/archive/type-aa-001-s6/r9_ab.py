@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """TYPE-AA-001's close, R9: what a statement that names no new type pays.
 
-  close_ab.py --arm A1=BIN --arm B1=BIN ... --work DIR --wal DIR --out OUT.json
-              [--rounds 2] [--seconds 1.2] [--clients 8] [--sample A1 --sample B1]
+  r9_ab.py --arm A1=BIN --arm B1=BIN ... --work DIR --wal DIR --out OUT.json
+              [--rounds 2] [--seconds 1.2] [--clients 8] [--sample A1 --sample B1] [--cells a,b]
 
 `PLAN-AB-001-S4`'s rig (`bench/v3.7.5/archive/plan-ab-001-s4/close_ab.py`: one
 server CPU, `cores = 1`, `durability = relaxed`, the log on tmpfs, a closed loop
@@ -73,7 +73,10 @@ def main():
     ap.add_argument("--rounds", type=int, default=2)
     ap.add_argument("--seconds", type=float, default=1.2)
     ap.add_argument("--clients", type=int, default=8)
+    ap.add_argument("--cells", help="a comma-separated part of the cells")
     a = ap.parse_args()
+    if a.cells:
+        ab.CELLS = {c: ab.CELLS[c] for c in a.cells.split(",")}
     arms = [x.split("=", 1) for x in a.arm]
     doc = {"args": vars(a), "runs": [], "sampled": [],
            "sha256": {n: hashlib.sha256(open(b, "rb").read()).hexdigest() for n, b in arms}}

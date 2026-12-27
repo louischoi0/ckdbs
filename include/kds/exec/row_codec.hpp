@@ -254,8 +254,13 @@ Status Float64FoldNotBuilt(const std::string& label, const std::string& at);
 // it at its compile**: the comparison itself answers a bool and can refuse
 // nothing.
 Status IntervalHasNoOrder(const std::string& what, const std::string& at);
-// It, for a comparison `op` of values of `type_val`; OK for any other pair.
-Status CheckOrderedComparison(std::uint32_t type_val, parser::CompareOp op, const std::string& at);
+// Whether a comparison `op` of values of `type_val` is that order. Asked before
+// the refusal's text is built: every compiled comparison asks it.
+constexpr bool OrdersIntervals(std::uint32_t type_val, parser::CompareOp op) {
+    return type_val == catalog::kTypeValInterval &&
+           (op == parser::CompareOp::kLt || op == parser::CompareOp::kLte ||
+            op == parser::CompareOp::kGt || op == parser::CompareOp::kGte);
+}
 
 // Rejects a schema that cannot carry a Keystone word: no columns at all,
 // or a first column whose declared type is not an integer one. Exposed so

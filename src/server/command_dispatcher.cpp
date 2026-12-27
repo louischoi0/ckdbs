@@ -13818,7 +13818,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         if (cond.kind == parser::PredicateKind::kCompareFunction) {
             const std::uint32_t at = cond.lhs_fn.has_value()   ? cond.lhs_fn->byte_offset
                                      : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
-                                                               : cond.rhs_expr->byte_offset;
+                                                               : cond.rhs_expr()->byte_offset;
             const Status refused = Status::NotImplemented(
                 "a function call over a catalog view (byte " + std::to_string(at) + ")");
             return Refused(refused);

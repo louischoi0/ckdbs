@@ -519,6 +519,23 @@ TEST_F(VarHeapChainTest, AHintAtAnythingButThisChainsPageSendsTheWalkToTheRoot) 
     EXPECT_EQ(ChainPages(store_, other), other_before) << "an append wrote another chain";
 }
 
+TEST_F(VarHeapChainTest, TheTailIsFoundOnlyWhereNoneIsRemembered) {
+    const PageId root = GrowChain(store_, store_, 7, 4);
+    const std::vector<PageId> pages = ChainPages(store_, root);
+    // A remembered page of the chain is taken as it is, with no walk.
+    store_.SetVarHeapTailHint(root, pages[1]);
+    ASSERT_TRUE(FindTail(store_, root, 7).ok());
+    EXPECT_EQ(store_.VarHeapTailHint(root), pages[1]);
+    // Another root takes the slot: nothing is remembered, and the walk finds
+    // the tail.
+    PageId other = 90000;
+    do {
+        store_.SetVarHeapTailHint(++other, other);
+    } while (store_.VarHeapTailHint(root) != kInvalidPageId);
+    ASSERT_TRUE(FindTail(store_, root, 7).ok());
+    EXPECT_EQ(store_.VarHeapTailHint(root), pages.back());
+}
+
 TEST_F(VarHeapChainTest, ACycleInTheLinksIsRefusedFromTheRootAndFromAHint) {
     // The walk's bound is a cycle check, not a length: a chain grows past
     // any walk budget through the tail hint, and a budget would refuse it

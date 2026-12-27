@@ -270,8 +270,8 @@ Status CheckSubqueryValue(const Scope& scope, const ColumnRef& lhs, const StepCh
 // in an UPDATE's WHERE is exactly the drift this is here to stop.
 Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t byte_offset) {
     const catalog::SysColumnRow& lhs = ColumnAt(scope, pred.lhs);
-    if (Status s = CheckOrderedComparison(lhs.type_val, pred.op, Position(byte_offset)); !s.ok()) {
-        return s;
+    if (OrdersIntervals(lhs.type_val, pred.op)) {
+        return IntervalHasNoOrder("this comparison", Position(byte_offset));
     }
 
     if (pred.rhs.kind == OperandKind::kLiteral) {
@@ -301,7 +301,7 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
 // Whether `cond` compares a plain column with time arithmetic: lowered as the
 // comparison with a literal it folds to, and not as a function conjunct.
 bool ComparesWithTime(const parser::Condition& cond) {
-    return cond.rhs_expr != nullptr && !cond.lhs_fn.has_value();
+    return cond.rhs_expr() != nullptr && !cond.lhs_fn.has_value();
 }
 bool IsFunctionConjunct(const parser::Condition& cond) {
     return cond.kind == parser::PredicateKind::kCompareFunction && !ComparesWithTime(cond);
@@ -438,8 +438,8 @@ StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
         return Status::InvalidArgument(
             "the two sides of this comparison are of different types" + Position(offset));
     };
-    if (cond.rhs_expr != nullptr) {
-        auto value = FoldTimeExpression(scope, *cond.rhs_expr, out.type_val);
+    if (cond.rhs_expr() != nullptr) {
+        auto value = FoldTimeExpression(scope, *cond.rhs_expr(), out.type_val);
         if (!value.ok()) return value.status();
         out.rhs.plain.kind = OperandKind::kLiteral;
         out.rhs.plain.literal = std::move(value.value());
@@ -531,7 +531,7 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
     pred.lhs = lhs.value();
     pred.op = cond.op;
     if (ComparesWithTime(cond)) {
-        auto value = FoldTimeExpression(scope, *cond.rhs_expr,
+        auto value = FoldTimeExpression(scope, *cond.rhs_expr(),
                                         ColumnAt(scope, lhs.value()).type_val);
         if (!value.ok()) return value.status();
         pred.rhs.kind = OperandKind::kLiteral;
@@ -2778,10 +2778,8 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
             !s.ok()) {
             return s;
         }
-        if (Status s = CheckOrderedComparison(ColumnAt(scope, sub.lhs).type_val, cond.op,
-                                              Position(cond.col.byte_offset));
-            !s.ok()) {
-            return s;
+        if (OrdersIntervals(ColumnAt(scope, sub.lhs).type_val, cond.op)) {
+            return IntervalHasNoOrder("this comparison", Position(cond.col.byte_offset));
         }
         sub.value = inner.value().projection[0];
         sub.has_value = true;

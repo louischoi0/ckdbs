@@ -3534,6 +3534,12 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     pool after its delete-mark**: its window opens at the insert half, so the
     refusal is not re-run and inside `BEGIN` it fails the transaction. The
     order is older than long values; the share asked grew from 64 to 193.
+  - **A cold var-heap chain can still be walked inside a row's window**, where
+    another relation's append takes the chain's tail-hint slot (1,024 hashed)
+    between the tail's find and the row's append, or the remembered tail cannot
+    be read. The walk's own pages are reclaimable, so a stop needs a pool with
+    nothing else to give; none was seen. Carrying the found tail into the append
+    would close it.
   - **A crash between a retire's record and its releases leaks the chunks not
     reached**, BH-R7's gap as long as the chain.
 - **KG-118. What the suite does not cover:**

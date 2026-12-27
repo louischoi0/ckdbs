@@ -355,7 +355,9 @@ void RememberTail(storage::PageStore& store, PageId root, PageId tail) {
 }  // namespace
 
 Status FindTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid) {
-    if (root == kInvalidPageId) return Status::OK();
+    if (root == kInvalidPageId || store.VarHeapTailHint(root) != kInvalidPageId) {
+        return Status::OK();
+    }
     auto tail = HoldTail(store, root, owner_oid);
     if (!tail.ok()) return tail.status();
     RememberTail(store, root, tail.value().id);

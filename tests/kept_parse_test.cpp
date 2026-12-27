@@ -72,7 +72,7 @@ void D(std::ostream& o, const Condition& c) {
         D(o, *c.tree);
         o << "]";
     }
-    o << c.at_most_one << (c.val_expr != nullptr) << (c.val_high_expr != nullptr) << ")";
+    o << c.at_most_one << (c.val_expr != nullptr) << (c.kind_expr != nullptr) << ")";
 }
 void D(std::ostream& o, const BoolExpr& b) {
     o << "B(" << static_cast<int>(b.op) << ",";
@@ -597,6 +597,35 @@ TEST(KeptParseTest, AValuesArithmeticOverAHoleIsFoldedAtTheBindAtItsOperatorsByt
     EXPECT_EQ(refused.status().code(), StatusCode::kInvalidArgument);
     EXPECT_EQ(Parse("SELECT * FROM t WHERE id = 10 / 0").status().message(),
               refused.status().message());
+}
+
+// Both bounds of a BETWEEN, bound twice from one kept parse: the high bound's
+// expression shares its member with a compared time arithmetic, and is folded
+// only because the condition's kind says whose it is.
+TEST(KeptParseTest, ABetweensBoundsAreFoldedAtEachBind) {
+    for (const char* sql : {"SELECT * FROM t WHERE id BETWEEN ? * 100 AND ? * 100 + 99",
+                            "SELECT * FROM t WHERE id NOT BETWEEN ? * 100 AND ? * 100 + 99"}) {
+        auto kept = KeptParse::Of(sql);
+        ASSERT_TRUE(kept.has_value()) << sql;
+        auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+        for (const std::int64_t n : {3, 7}) {
+            auto v = HoleValueOfLiteral(std::to_string(n));
+            ASSERT_TRUE(v.ok());
+            auto bound = Bind(shared, {v.value(), v.value()}, "unused");
+            ASSERT_TRUE(bound.ok()) << bound.status().message();
+            const Statement stmt = bound.value()->Materialize();
+            const Condition& conjunct = std::get<SelectStmt>(stmt).where.at(0);
+            // Negated, it is a tree's leaf.
+            const BoolExpr* node = conjunct.tree.get();
+            while (node != nullptr && !node->children.empty()) node = &node->children.front();
+            const Condition& c = node != nullptr ? node->leaf : conjunct;
+            ASSERT_EQ(c.kind, PredicateKind::kBetween) << sql;
+            EXPECT_EQ(c.val_expr, nullptr);
+            EXPECT_EQ(c.kind_expr, nullptr);
+            EXPECT_EQ(c.val.int_val, n * 100) << sql;
+            EXPECT_EQ(c.val_high.int_val, n * 100 + 99) << sql;
+        }
+    }
 }
 
 }  // namespace

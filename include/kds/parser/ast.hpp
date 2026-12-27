@@ -319,7 +319,11 @@ struct Condition {
     // reader reads `val`. An expression of literals alone is folded at the
     // parse and never stored.
     std::shared_ptr<const Expr> val_expr;
-    std::shared_ptr<const Expr> val_high_expr;
+
+    // What the kind alone gives a meaning, held once so that every condition
+    // a statement parses, moves and drops is no larger for it. kBetween: the
+    // high bound's arithmetic, as `val_expr`. kCompareFunction: `rhs_expr()`.
+    std::shared_ptr<const Expr> kind_expr;
 
     // kCompareFunction only: the call on each side, where there is one.
     std::optional<FunctionCall> lhs_fn;
@@ -331,7 +335,9 @@ struct Condition {
     // `rhs_col` and `val` are then unset. **The compile folds it into one
     // literal** (`step_compiler.cpp`), so under a plain column it lowers to
     // the bound a literal is - the one `kCompareFunction` that is a key.
-    std::shared_ptr<const Expr> rhs_expr;
+    const Expr* rhs_expr() const noexcept {
+        return kind == PredicateKind::kCompareFunction ? kind_expr.get() : nullptr;
+    }
 
     // The nested query block, for every kind but kCompareValue.
     //
