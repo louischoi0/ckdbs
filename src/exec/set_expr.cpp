@@ -1358,27 +1358,8 @@ public:
         : row_(row), context_(context), subqueries_(subqueries) {}
 
     StatusOr<parser::AstValue> Eval(const TypedSetExpr& e) const {
-        if (e.shared != nullptr) {
-            if (!e.shared->computed) {
-                auto value = Compute(e);
-                if (!value.ok()) return value;
-                e.shared->value = std::move(value.value());
-                e.shared->computed = true;
-            }
-            return e.shared->value;
-        }
-        return Compute(e);
-    }
-
-private:
-    StatusOr<parser::AstValue> Compute(const TypedSetExpr& e) const {
         switch (e.kind) {
-            case Expr::Kind::kLiteral: {
-                if (e.bound == nullptr) return e.literal;
-                parser::AstValue value = *e.bound;
-                value.byte_offset = e.literal.byte_offset;
-                return value;
-            }
+            case Expr::Kind::kLiteral: return e.literal;
             case Expr::Kind::kColumn:
                 if (e.column_no >= row_.size()) {
                     return Status::Corruption("an expression names a column past the row");
@@ -1402,15 +1383,14 @@ private:
         return Status::Corruption("an expression node of an unknown kind");
     }
 
-    // **A literal's, a decoded column's or a computed shared constant's value
-    // where it stands**, or null for any other node, whose value `Eval`
-    // computes: most operands are one of the first two, and a copy of one
-    // costs its strings. A slot the decode left out is `Eval`'s to refuse. The
-    // value lives as long as the tree, the bound values and the row, all of
-    // which outlive the evaluation.
+private:
+    // **A literal's or a decoded column's value where it stands**, or null
+    // for any other node, whose value `Eval` computes: most operands are one
+    // of the two, and a copy of one costs its strings. A slot the decode left
+    // out is `Eval`'s to refuse. The value lives as long as the tree and the
+    // row, both of which outlive the evaluation.
     const parser::AstValue* InPlace(const TypedSetExpr& e) const {
-        if (e.kind == Expr::Kind::kLiteral) return e.bound != nullptr ? e.bound : &e.literal;
-        if (e.shared != nullptr) return e.shared->computed ? &e.shared->value : nullptr;
+        if (e.kind == Expr::Kind::kLiteral) return &e.literal;
         if (e.kind == Expr::Kind::kColumn && e.column_no < row_.size() &&
             row_[e.column_no].type != ValueType::kParam) {
             return &row_[e.column_no];
@@ -1806,29 +1786,24 @@ private:
         }
 
         // The arguments, in order, each in place or in `computed`, which never
-        // grows past its reservation: `at` points into it. Only `concat`
-        // takes more of them than `few` holds.
+        // grows past its reservation: `at` points into it.
         struct Arguments {
             std::vector<parser::AstValue> computed;
-            std::array<const parser::AstValue*, 4> few{};
-            std::vector<const parser::AstValue*> many;
-            std::span<const parser::AstValue*> at;
+            std::vector<const parser::AstValue*> at;
             std::size_t size() const { return at.size(); }
             const parser::AstValue& operator[](std::size_t i) const { return *at[i]; }
         } v;
-        if (e.args.size() > v.few.size()) v.many.resize(e.args.size());
-        v.at = v.many.empty() ? std::span(v.few).first(e.args.size()) : std::span(v.many);
-        std::size_t filled = 0;
+        v.at.reserve(e.args.size());
         for (const auto& a : e.args) {
             if (const parser::AstValue* in_place = InPlace(*a); in_place != nullptr) {
-                v.at[filled++] = in_place;
+                v.at.push_back(in_place);
                 continue;
             }
             auto value = Eval(*a);
             if (!value.ok()) return value;
             v.computed.reserve(e.args.size());
             v.computed.push_back(std::move(value.value()));
-            v.at[filled++] = &v.computed.back();
+            v.at.push_back(&v.computed.back());
         }
         if (e.function == SetFunction::kConcat) {
             std::size_t total = 0;
@@ -1981,15 +1956,6 @@ private:
     // rounds.
     static StatusOr<std::pair<Int128, int>> ParseNumberText(const std::string& text,
                                                            const TypedSetExpr& e) {
-        // Up to eighteen digits and nothing else are the number they spell.
-        if (!text.empty() && text.size() <= 18) {
-            std::int64_t n = 0;
-            std::size_t i = 0;
-            for (; i < text.size() && text[i] >= '0' && text[i] <= '9'; ++i) {
-                n = n * 10 + (text[i] - '0');
-            }
-            if (i == text.size()) return std::pair<Int128, int>{n, 0};
-        }
         const std::size_t point = text.find('.');
         const std::size_t places = point == std::string::npos ? 0 : text.size() - point - 1;
         const auto NotANumber = [&](const Status& why) {
@@ -2202,107 +2168,14 @@ bool RebindHoleLeaves(std::span<const HoleLeaf> leaves,
     const Typer typer;
     for (const HoleLeaf& leaf : leaves) {
         TypedSetExpr& n = *leaf.node;
-        const parser::AstValue& value = holes[leaf.hole].value;
-        // An integer `CoerceInto` leaves as it is, a string of a text type and
-        // a leaf no context typed (which stays the untyped literal it was) are
-        // the bound value, read where it stands.
-        const bool as_is =
-            !leaf.type.concrete() ||
-            (leaf.kind == ValueType::kInt && leaf.type.type_val == kTypeValInt64 &&
-             !parser::IntLiteralWrapped(value)) ||
-            (leaf.kind == ValueType::kStr && !leaf.bare_numeric && IsText(leaf.type.type_val));
-        if (as_is) {
-            n.bound = &value;
-            n.type = leaf.type;
-            continue;
-        }
-        n.bound = nullptr;
         const std::uint32_t at = n.literal.byte_offset;  // the marker's (`Typer::Literal`)
-        n.literal = value;
+        n.literal = holes[leaf.hole].value;
         n.literal.byte_offset = at;
         n.type = *LiteralType(leaf.kind, leaf.bare_numeric);
-        if (!typer.Resolve(n, leaf.type).ok()) return false;
+        // A leaf no context typed stays the untyped literal it was.
+        if (leaf.type.concrete() && !typer.Resolve(n, leaf.type).ok()) return false;
     }
     return true;
-}
-
-namespace {
-
-// Whether `n`'s value is the statement's alone: no column, clock, subquery
-// or aggregate under it.
-bool ReadsNothing(const TypedSetExpr& n) {
-    switch (n.kind) {
-        case Expr::Kind::kLiteral: return true;
-        case Expr::Kind::kColumn:
-        case Expr::Kind::kSubquery:
-        case Expr::Kind::kAggregate: return false;
-        case Expr::Kind::kUnary:
-        case Expr::Kind::kBinary:
-        case Expr::Kind::kCall: break;
-    }
-    if (n.function == SetFunction::kNow || n.function == SetFunction::kCurrentDate) return false;
-    if (n.lhs != nullptr && !ReadsNothing(*n.lhs)) return false;
-    if (n.rhs != nullptr && !ReadsNothing(*n.rhs)) return false;
-    return std::ranges::all_of(n.args, [](const auto& arg) { return ReadsNothing(*arg); });
-}
-
-// Whether a node's value is worth a place of its own: a function, a cast or
-// arithmetic, whose result is built by the evaluation.
-bool Computes(const TypedSetExpr& n) {
-    if (n.kind == Expr::Kind::kUnary) return n.op == ExprOp::kCast;
-    if (n.kind == Expr::Kind::kBinary) {
-        return n.op == ExprOp::kAdd || n.op == ExprOp::kSub || n.op == ExprOp::kMul ||
-               n.op == ExprOp::kDiv || n.op == ExprOp::kMod || n.op == ExprOp::kConcat;
-    }
-    return n.kind == Expr::Kind::kCall && n.op == ExprOp::kFunction;
-}
-
-bool SameNode(const TypedSetExpr& a, const TypedSetExpr& b) {
-    if (a.kind != b.kind || a.op != b.op || !(a.type == b.type) || a.function != b.function ||
-        a.places != b.places || a.hole != b.hole || a.args.size() != b.args.size() ||
-        (a.lhs == nullptr) != (b.lhs == nullptr) || (a.rhs == nullptr) != (b.rhs == nullptr)) {
-        return false;
-    }
-    // Two leaves of one hole and one type hold one value at every run.
-    if (a.kind == Expr::Kind::kLiteral && a.hole < 0) {
-        const parser::AstValue& x = a.literal;
-        const parser::AstValue& y = b.literal;
-        if (x.type != y.type || x.int_val != y.int_val || x.str_val != y.str_val ||
-            x.raw_int_text != y.raw_int_text || x.scale != y.scale || x.dec_hi != y.dec_hi) {
-            return false;
-        }
-    }
-    if (a.lhs != nullptr && !SameNode(*a.lhs, *b.lhs)) return false;
-    if (a.rhs != nullptr && !SameNode(*a.rhs, *b.rhs)) return false;
-    for (std::size_t i = 0; i < a.args.size(); ++i) {
-        if (!SameNode(*a.args[i], *b.args[i])) return false;
-    }
-    return true;
-}
-
-void ConstantNodesOf(TypedSetExpr& n, std::vector<TypedSetExpr*>* out) {
-    if (Computes(n) && ReadsNothing(n)) out->push_back(&n);
-    if (n.lhs != nullptr) ConstantNodesOf(*n.lhs, out);
-    if (n.rhs != nullptr) ConstantNodesOf(*n.rhs, out);
-    for (const auto& arg : n.args) ConstantNodesOf(*arg, out);
-}
-
-}  // namespace
-
-void ShareConstantNodes(std::span<TypedSetExpr* const> trees, std::deque<SharedConstant>* into) {
-    std::vector<TypedSetExpr*> nodes;
-    for (TypedSetExpr* tree : trees) ConstantNodesOf(*tree, &nodes);
-    // Quadratic in a statement's own constants, once a statement kept.
-    constexpr std::size_t kMostNodes = 256;
-    if (nodes.size() > kMostNodes) return;
-    for (std::size_t i = 0; i < nodes.size(); ++i) {
-        if (nodes[i]->shared != nullptr) continue;
-        for (std::size_t j = i + 1; j < nodes.size(); ++j) {
-            if (nodes[j]->shared != nullptr || !SameNode(*nodes[i], *nodes[j])) continue;
-            if (nodes[i]->shared == nullptr) nodes[i]->shared = &into->emplace_back();
-            nodes[j]->shared = nodes[i]->shared;
-        }
-    }
 }
 
 StatusOr<parser::AstValue> EvaluateSetExpression(const TypedSetExpr& expr,

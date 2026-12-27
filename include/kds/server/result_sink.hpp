@@ -1,7 +1,6 @@
 #pragma once
 
 #include <functional>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -56,11 +55,6 @@ public:
     // rows exactly when this was called, and reads the dispatcher's text
     // reply otherwise.
     virtual Status Describe(std::vector<wire::FieldDescription> fields) = 0;
-
-    // `Describe` for a statement that keeps its description between runs: a
-    // sink that only reads it takes a share instead of a copy.
-    using KeptFields = std::shared_ptr<const std::vector<wire::FieldDescription>>;
-    virtual Status DescribeKept(const KeptFields& fields) { return Describe(*fields); }
 
     // Encodes one projected row into `out`, which is cleared. `types` is
     // positional with `projection`; a shorter `types` means the caller had

@@ -73,7 +73,7 @@
 // one statement at a time on one core. What it holds is state derived from
 // the catalog, and `exec/kept_chain.hpp` says what keeps it true. And
 // `KeptParse::core_slots`, a template's, each touched by its own core's
-// thread alone (`exec/kept_write.hpp`, `exec/kept_chain.hpp`).
+// thread alone (`exec/kept_write.hpp`).
 
 namespace kds::parser {
 
@@ -142,9 +142,8 @@ public:
     // The exec layer's slot (above). Freed with the statement.
     mutable std::shared_ptr<KeptExtension> kept_chain;
 
-    // What each core keeps to run a template's statement again, by core: a
-    // write's (`exec/kept_write.hpp`) or a `SELECT`'s chain
-    // (`exec/kept_chain.hpp`). Sized before the parse is shared
+    // What each core keeps to run this write again, by core
+    // (`exec/kept_write.hpp`). Sized before the parse is shared
     // (`exec::KeepStatementParses`) and never resized; empty for a named
     // statement's parse, which keeps nothing here.
     mutable std::vector<std::unique_ptr<KeptExtension>> core_slots;

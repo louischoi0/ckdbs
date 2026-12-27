@@ -12,6 +12,15 @@
 
 namespace kds::txn {
 
+namespace {
+
+// The payload buffer an UNDO_WRITE needs: the fixed prefix plus the image.
+std::size_t UndoWriteSize(std::size_t image_len) {
+    return wal::kUndoWriteFixedSize + image_len;
+}
+
+}  // namespace
+
 StatusOr<wal::Lsn> UndoLog::LogPageInit(std::uint64_t trx_id, PageId page_id) {
     // min_key 0 (an undo page has no key space), owner_oid 0 (a system
     // page class, unattributed by page.md §2a - and it must match what
@@ -41,18 +50,10 @@ Status UndoLog::LogUndoWrite(std::uint64_t trx_id, PageId page_id, std::uint16_t
     // `target_slot` and `type`, without which redo would rebuild a chain
     // that named no tuple (docs/workplan-wal-recovery.md RC03; the
     // image-only form went 2026-08-10).
-    //
-    // Both buffers stand on this stack, unzeroed: an append is made for every
-    // row written. `Reserve` refused an image over `kMaxUndoImageLen`.
-    static_assert(kUndoRecordTailHeaderSize + kMaxUndoImageLen <= kPageSize);
-    std::array<std::byte, kPageSize> tail_room;
-    const std::span<std::byte> tail =
-        std::span(tail_room).first(UndoRecordTailSize(image.size()));
+    std::vector<std::byte> tail(UndoRecordTailSize(image.size()));
     if (Status s = EncodeUndoRecordTail(tail, fields, image); !s.ok()) return s;
 
-    std::array<std::byte, wal::kUndoWriteFixedSize + kPageSize> buf_room;
-    const std::span<std::byte> buf =
-        std::span(buf_room).first(wal::kUndoWriteFixedSize + tail.size());
+    std::vector<std::byte> buf(UndoWriteSize(tail.size()));
     const wal::UndoWritePayload payload{fields.prior_trx_id, fields.prior_undo_ptr, offset,
                                         static_cast<std::uint16_t>(tail.size())};
     if (auto n = wal::EncodeUndoWrite(buf, payload, tail); !n.ok()) return n.status();
