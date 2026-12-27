@@ -315,3 +315,5 @@ no transaction around them and is shown by no cell.
 - [verified] The full suite on these build inputs, which S0 does not change and
   which are `2eed53163`'s: 0 failed of 6,415 cells, 2 of them skipped and 2 more
   disabled (TYPE-AA-001-S6's run). **Not executed again.**
+- Landed: `5c3c4d642`, merged into `dev` as `b98523c88`, both pushed with the
+  hook skipped on the suite above. No tag: S0's group ends at S1.
