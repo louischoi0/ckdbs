@@ -20448,13 +20448,13 @@ DispatchOutcome CommandDispatcher::HandleDelete(std::string_view line, Session& 
 namespace {
 
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
-// delete-marked, in key order, with its key and the page it is on: the read
+// delete-marked, in key order, with its key, its page and its slot: the read
 // walk `PURGE DROPPED COLUMNS` judges by. A retired slot carries no key and is passed
 // over. `heap_from` is the page a heap's walk starts at, where one that
 // stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
     storage::PageStore& store, const catalog::TableAccess& ta, std::uint64_t from,
-    FunctionRef<StatusOr<storage::VisitControl>(PageId, std::uint64_t,
+    FunctionRef<StatusOr<storage::VisitControl>(PageId, std::uint16_t, std::uint64_t,
                                                 const heap::PageView::Tuple&)>
         visit,
     PageId heap_from = kInvalidPageId) {
@@ -20478,7 +20478,7 @@ Status VisitKeyedSlotsFrom(
             auto tuple_key = KeystoneIdOfPayload(tuple.value().payload);
             if (!tuple_key.ok()) return tuple_key.status();
             if (tuple_key.value() < from) return storage::VisitControl::kContinue;
-            return visit(id, tuple_key.value(), tuple.value());
+            return visit(id, slot, tuple_key.value(), tuple.value());
         });
 }
 
@@ -22483,7 +22483,7 @@ private:
         bool more = false;
         const Status walked = VisitKeyedSlotsFrom(
             d_.page_store_, ta, from_,
-            [&](PageId id, std::uint64_t tuple_key,
+            [&](PageId id, std::uint16_t slot, std::uint64_t tuple_key,
                 const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
                 if (id != at) {
                     // The slice's leaves are read and this row is on the
@@ -22501,7 +22501,7 @@ private:
                     ++read;
                 }
                 if (!exec::DroppedCellsClean(ta, targets, tuple.payload)) {
-                    dirty_.push_back(tuple_key);
+                    dirty_.push_back({tuple_key, heap::EncodeRowid(heap::Rowid{id, slot})});
                 }
                 return storage::VisitControl::kContinue;
             },
@@ -22512,9 +22512,9 @@ private:
             return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
         };
         const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
-        for (const std::uint64_t key : dirty_) {
-            auto one =
-                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
+        for (const auto& [key, rowid] : dirty_) {
+            auto one = exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, rowid,
+                                               resolved);
             if (!one.ok()) return one.status();
             switch (one.value().outcome) {
                 case exec::CleanOutcome::kCleaned:
@@ -22646,7 +22646,7 @@ private:
     std::uint64_t from_ = catalog::kFirstRowId;
     PageId next_page_ = kInvalidPageId;
     bool walked_ = false;
-    std::vector<std::uint64_t> dirty_;
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> dirty_;  // tuple key, rowid
     std::uint64_t cleaned_ = 0;
     std::uint64_t released_ = 0;
     std::uint64_t blocked_ = 0;

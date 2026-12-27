@@ -15,8 +15,12 @@
 //
 // Protocol, in order, and the order is the correctness:
 //
-//   1. `btree::BtreeLookup(kWrite)` holds the key's leaf exclusive, and the
-//      row is re-read under that hold.
+//   1. The row's page is held exclusive and the row re-read under that hold:
+//      a btree's by descending for its key, a heap's **at the rowid the walk
+//      read it at** (`FetchHeapRow`), never by its key - a tombstone can
+//      stand with no Keystone index entry (`index.md` IX1b), and the key then
+//      names another slot, or none (`[quiet-wrong]`: the walk's column would
+//      be flagged clean over the tombstone's bytes).
 //   2. A row already clean is left alone. A row whose header writer is not
 //      resolved for every reader is left alone and reported: only a head
 //      every live and future view takes as committed may change in place,
@@ -62,7 +66,7 @@ enum class CleanOutcome : std::uint8_t {
     kCleaned = 0,
     kAlreadyClean = 1,
     kUnresolved = 2,  // its writer is not resolved for every reader; nothing written
-    kAbsent = 3,      // no slot keyed `id`: rolled back or purged since the walk
+    kAbsent = 3,      // no row `id` there: rolled back or purged since the walk
 };
 
 struct CleanResult {
@@ -73,10 +77,12 @@ struct CleanResult {
 
 // `resolved` is asked of the header's writer under the hold:
 // `TransactionManager::ResolvedForEveryReader`, or always true where there
-// is no manager.
+// is no manager. `rowid` is where the walk read the row on a heap; a btree's
+// is not read.
 StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManager* wal,
                                         const catalog::TableAccess& access,
                                         std::span<const std::uint16_t> targets, std::uint64_t id,
+                                        std::uint64_t rowid,
                                         FunctionRef<bool(std::uint64_t)> resolved);
 
 }  // namespace kds::exec

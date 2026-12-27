@@ -411,7 +411,10 @@ cleans every dropped column of the relation in place and flags it.
   live, so nothing is cleaned until every core's running statements
   revalidated at or after the word this one's head published (W): the
   drop moved the word before it released its `X` (`catalog.md` CT2).
-- **Per row, under the leaf's exclusive hold**: a row clean already is left;
+- **Per row, under the leaf's exclusive hold**, a heap's row at the rowid the
+  walk read it at and never by its key, since a tombstone can stand with no
+  Keystone index entry while the key names another slot (`index.md` IX1b)
+  `[quiet-wrong]`: a row clean already is left;
   a row whose header writer is not resolved for every reader is left and
   waited for; otherwise every dropped cell is zeroed, its null bit set where
   it has one, and the row rewritten in place as `HEAP_OVERWRITE` at

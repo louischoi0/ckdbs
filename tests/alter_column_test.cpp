@@ -1,3 +1,4 @@
+#include <array>
 #include <atomic>
 #include <memory>
 #include <optional>
@@ -10,6 +11,7 @@
 #include "kds/catalog/schema.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/catalog_spills.hpp"
+#include "kds/exec/heap_store.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/server/statement_epoch.hpp"
@@ -1185,6 +1187,88 @@ TEST(AlterColumnRecoveryTest, ACleanSurvivesACrashAndMakesNoLoser) {
     EXPECT_EQ(db.Execute("PURGE DROPPED COLUMNS FROM t"),
               "PURGED DROPPED COLUMNS t: 1 column(s) clean, 1 row(s) cleaned, 1 spill(s) "
               "released");
+}
+
+// A heap's tombstone can stand with no Keystone index entry (`index.md`
+// IX1b), so the clean goes to the slot its walk found dirty and not to the row
+// the key names now. Flagged clean over that tombstone's stale bytes, the slot
+// was given to a `varchar` whose cell those bytes then were: retiring the
+// tombstone read them as a spill and freed another row's value
+// (`ckdbs-sim --heap` seed 250).
+TEST(AlterColumnHeapTest, ACleanReachesATombstoneTheKeystoneIndexNoLongerNames) {
+    sim::SimInstance::Options options;
+    options.lock_table = true;
+    auto created = sim::SimInstance::Create(options);
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    const auto ok = [&db](const std::string& sql, const char* prefix) {
+        const std::string reply = db.Execute(sql);
+        ASSERT_EQ(reply.rfind(prefix, 0), 0u) << sql << " -> " << reply;
+    };
+    const auto release = [&db](std::uint64_t retired) {
+        for (int i = 0; i < 64 && db.dispatcher().last_heap_release().retired != retired; ++i) {
+            auto owed = db.dispatcher().StepHeapRelease(16);
+            ASSERT_TRUE(owed.ok()) << owed.status().message();
+        }
+        ASSERT_EQ(db.dispatcher().last_heap_release().retired, retired);
+    };
+    const std::string value(100, 'v');
+    ok("CREATE TABLE p (id int64 PRIMARY KEY, s varchar NULL) SPARE 1 HEAP", "CREATED");
+    ok("ALTER TABLE p ADD COLUMN x uuid NULL", "ADDED");
+    // Row 1's value is in the var-heap; row 5's `x` is the bytes of a cell
+    // naming it: the spilled tag, a length, the pointer (`tagged_cell.hpp`).
+    ok("INSERT INTO p VALUES (1, '" + value + "', NULL)", "INSERTED");
+    std::vector<exec::SpillRef> spills;
+    {
+        auto oid = db.catalog().FindTableOidByName(::kds::catalog::kNamespacePublic, "p");
+        ASSERT_TRUE(oid.ok()) << oid.status().message();
+        auto access = db.catalog().InitTableAccess(oid.value());
+        ASSERT_TRUE(access.ok()) << access.status().message();
+        auto row = exec::LocateRow(db.store(), *access.value(), 1);
+        ASSERT_TRUE(row.ok()) << row.status().message();
+        auto tuple = heap::PageView(row.value().leaf.bytes()).ReadTuple(row.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        ASSERT_TRUE(exec::RowSpills(*access.value(), tuple.value().payload, spills).ok());
+    }
+    ASSERT_EQ(spills.size(), 1u);
+    std::array<std::uint8_t, 16> cell{};
+    cell[storage::kCellTagOffset] = static_cast<std::uint8_t>(storage::CellTag::kSpilled);
+    cell[storage::kCellSpilledLenOffset] = 100;
+    const std::uint64_t ptr =
+        varheap::EncodePtr(varheap::VarHeapPtr{spills[0].first, spills[0].second});
+    for (std::size_t i = 0; i < 8; ++i) {
+        cell[storage::kCellSpilledPtrOffset + i] = static_cast<std::uint8_t>(ptr >> (8 * i));
+    }
+    std::string uuid;
+    for (std::size_t i = 0; i < cell.size(); ++i) {
+        if (i == 4 || i == 6 || i == 8 || i == 10) uuid += '-';
+        uuid += "0123456789abcdef"[cell[i] >> 4];
+        uuid += "0123456789abcdef"[cell[i] & 15];
+    }
+    ok("INSERT INTO p VALUES (5, NULL, '" + uuid + "')", "INSERTED");
+    ok("INSERT INTO p VALUES (7, NULL, NULL)", "INSERTED");
+
+    // One release job: its collect passes the page before key 5's DELETE, and
+    // its purge takes key 5's Keystone entry after it.
+    ok("DELETE FROM p WHERE id = 7", "DELETED 1");
+    ASSERT_TRUE(db.dispatcher().StepHeapRelease(16).ok());
+    ok("DELETE FROM p WHERE id = 5", "DELETED 1");
+    release(1);
+    ASSERT_EQ(db.dispatcher().last_heap_release().removed, 2u) << "the entries of keys 5 and 7";
+
+    ok("ALTER TABLE p DROP COLUMN x", "DROPPED");
+    EXPECT_EQ(db.Execute("PURGE DROPPED COLUMNS FROM p"),
+              "PURGED DROPPED COLUMNS p: 1 column(s) clean, 1 row(s) cleaned, 0 spill(s) "
+              "released");
+    ok("ALTER TABLE p ADD COLUMN y varchar(16) NULL", "ADDED");
+    // The next job retires key 5's tombstone, whose cells it reads for spills.
+    for (int i = 0; i < 64; ++i) {
+        auto owed = db.dispatcher().StepHeapRelease(16);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        if (!owed.value()) break;
+    }
+    ok("INSERT INTO p VALUES (9, '" + std::string(100, 'w') + "', NULL)", "INSERTED");
+    EXPECT_EQ(db.Execute("SELECT s FROM p WHERE id = 1"), "s\\n" + value);
 }
 
 }  // namespace
