@@ -381,6 +381,8 @@ constexpr bool IsUuidDash(std::size_t at) {
     return at == 8 || at == 13 || at == 18 || at == 23;
 }
 
+constexpr char kHexDigits[] = "0123456789abcdef";
+
 int HexDigit(char c) {
     if (c >= '0' && c <= '9') return c - '0';
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -416,16 +418,45 @@ Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t&
     return Status::OK();
 }
 
+StatusOr<std::string> ParseBytesLiteral(std::string_view text) {
+    if (text.size() % 2 != 0) {
+        return Status::InvalidArgument(
+            "a bytea is written in pairs of hexadecimal digits, and this one has " +
+            std::to_string(text.size()) + " character(s)");
+    }
+    std::string out(text.size() / 2, '\0');
+    for (std::size_t at = 0; at < text.size(); at += 2) {
+        const int high = HexDigit(text[at]);
+        const int low = HexDigit(text[at + 1]);
+        if (high < 0 || low < 0) {
+            return Status::InvalidArgument(
+                "a bytea is written in pairs of hexadecimal digits, and character " +
+                std::to_string(high < 0 ? at + 1 : at + 2) + " of this one is no digit");
+        }
+        out[at / 2] = static_cast<char>((high << 4) | low);
+    }
+    return out;
+}
+
+std::string FormatBytes(std::string_view bytes) {
+    std::string out;
+    out.reserve(2 * bytes.size());
+    for (const char c : bytes) {
+        out += kHexDigits[static_cast<unsigned char>(c) >> 4];
+        out += kHexDigits[static_cast<unsigned char>(c) & 0xF];
+    }
+    return out;
+}
+
 std::string FormatUuid(std::int64_t high, std::int64_t low) {
-    static constexpr char kDigits[] = "0123456789abcdef";
     std::array<std::byte, kUuidBytes> bytes{};
     StoreUuid(bytes, high, low);
     std::string out;
     out.reserve(kUuidTextSize);
     for (const std::byte b : bytes) {
         if (IsUuidDash(out.size())) out += '-';
-        out += kDigits[std::to_integer<unsigned>(b) >> 4];
-        out += kDigits[std::to_integer<unsigned>(b) & 0xF];
+        out += kHexDigits[std::to_integer<unsigned>(b) >> 4];
+        out += kHexDigits[std::to_integer<unsigned>(b) & 0xF];
     }
     return out;
 }

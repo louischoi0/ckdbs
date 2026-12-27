@@ -479,8 +479,9 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     `... NOT NULL` are refused `NOT_IMPLEMENTED`; there is no `DEFAULT`.
   - **One slot, at most 16 bytes.** Every integer, `bool`, `date`,
     `timestamp`, `uuid`, `float64`, `interval` and `decimal(p, s)` up to 38 digits fits, as does
-    `char(N)` with N ≤ 16. A string column is `varchar(16)`, which
-    holds a value of any length: up to 13 bytes are stored in the row and a
+    `char(N)` with N ≤ 16. A string column is `varchar(16)` and a byte column
+    `bytea(16)`, which
+    hold a value of any length: up to 13 bytes are stored in the row and a
     longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
     is refused, naming the slot, and so is a bare `varchar` unless the
     instance's `kds.inline_cell_width` is 16 (it is 64 by default).
@@ -740,7 +741,7 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   core - so the new constraint counts every row.
 - **A volume mounted by an older server that lacks a column's type** loses
   the assertions of that column's relation. A server from before `uuid`,
-  `float64` or `interval` mounts a volume that holds one and refuses the relation's statements by
+  `float64`, `interval` or `bytea` mounts a volume that holds one and refuses the relation's statements by
   name; back on this server, an assertion on that relation reports
   `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
   `CREATE ASSERTION`. No row is changed.
@@ -910,7 +911,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -937,7 +938,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date, a timestamp, a `uuid`, a `float64` or an `interval`. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval` or a `bytea`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1125,6 +1126,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `uuid` | 16 bytes, in the order the text writes them | literal: `'123e4567-e89b-12d3-a456-426614174000'`, exactly this 36-character form in either case, shown in lower case; ordered by its bytes, which is the text's order; any key but a tuple key, a foreign key's or a transition's; no function makes one |
 | `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
 | `interval` | 16 bytes: months, and microseconds | literal: `'1 day'`, `'-1 month 2 hours'`, `'2.5 seconds'`; equal or not, never ordered, so no key of any kind, no `ORDER BY`, `MIN` or `MAX` |
+| `bytea`, `bytea(N)` | one tagged cell, as `varchar`'s | any bytes; literal: hexadecimal digit pairs in quotes, `'00ff'`, shown in lower case; ordered by its bytes; any key but a tuple key, a foreign key's or a transition's |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1151,7 +1153,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 - **`char(N)` pads with zeros, not spaces**, and compares byte-wise over the
   unpadded value — so `'ab'` and `'ab '` are different values. There is no
   `PAD SPACE` collation. A `char` value may not contain a NUL byte, because
-  the type reads back to the first one; use `varchar` for arbitrary bytes.
+  the type reads back to the first one; use `bytea` for arbitrary bytes.
 - **Widening is refused in every spelling.** `ALTER TABLE … TYPE
   varchar(M)` would rewrite every row of the relation, since a row's size is
   a schema constant (invariant 13).
@@ -1172,6 +1174,15 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     `CAST(1/4 AS float64)` is `0`, the integers' quotient, converted.
   - `float` is refused, naming `float64`; there is no `real` or `double
     precision`.
+- **`bytea` holds bytes and is no text.** Its literal is `'00ff'`: no `\x`, no
+  `0x`, no blanks, an even number of digits, `''` for no bytes. A client binds the raw bytes as
+  a parameter. `N` is its cell's width, as `varchar(N)`'s is, and the longest
+  value is 8144 bytes.
+  - `LENGTH` counts its bytes; of a parameter, write `LENGTH(CAST(? AS bytea))`,
+    since a bare one is still its hexadecimal string. `||`, `LIKE` and the other text functions refuse
+    it, and it is compared with another `bytea` or a literal only.
+  - `CAST` to and from text is hexadecimal: `CAST('41' AS bytea)` is one byte,
+    0x41. Text's own bytes are not reached by a cast.
 - **`interval` is an amount of time, in months and microseconds.** Its literal
   is a string of `<number> <unit>` items - years, months, days, hours, minutes,
   seconds, singular or plural, each at most once, a fraction on seconds
@@ -2066,14 +2077,14 @@ is one of (verified — the `PredicateKind` enum):
     conversions;
   - a `uuid` takes its 36-character string and nothing else;
   - a `float64` takes a number, or a string that spells one;
-  - an `interval` takes its string.
+  - an `interval` takes its string, and a `bytea` its hexadecimal one.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so

@@ -127,9 +127,11 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
             v.int_val = bits.value();
             return v;
         }
+        case catalog::kTypeValBytea:  // any bytes: nothing for a gate to refuse
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
-            v.type = parser::ValueType::kStr;
+            v.type = desc.type_oid == catalog::kTypeValBytea ? parser::ValueType::kBytes
+                                                             : parser::ValueType::kStr;
             v.str_val.assign(reinterpret_cast<const char*>(field.bytes.data()),
                              field.bytes.size());
             return v;

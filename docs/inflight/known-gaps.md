@@ -6200,7 +6200,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   clause; a write naming a view; a plan clause that does not fit. No wrong
   answer follows: the call is refused and rolled back - but **a `float64`
   parameter or carried name bare against a decimal or a string column is
-  taken as its digits**, unasked (TYPE-AA-001-S2; `types.md` §2d). **A placeholder's
+  taken as its digits**, unasked (TYPE-AA-001-S2; `types.md` §2d), and so is a
+  `bytea` one as its hexadecimal (§2f), whose bare `LENGTH` in a statement is
+  the digits' and in a `CHECK` the bytes' (TYPE-AA-001-S4). **A placeholder's
   value could refuse a body a call would run** wherever a compile reads a
   literal's value: the stage's review found one (a decimal placeholder with
   a fraction against a column of scale 0; the placeholder is now the

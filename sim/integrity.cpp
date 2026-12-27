@@ -334,20 +334,19 @@ private:
         }
     }
 
-    // Tagged cells (invariant 13's other half): every varchar cell must
+    // Tagged cells (invariant 13's other half): every one must
     // decode, and a spilled one is queued for post-walk resolution.
     void CollectCells(const catalog::TableAccess& access, const std::string& name,
                       PageId page_id, std::uint64_t id, std::span<const std::byte> payload) {
         const catalog::Schema& schema = access.schema;
         for (std::size_t i = 1; i < schema.columns.size(); ++i) {
-            if (schema.columns[i].type_val != catalog::kTypeValVarchar) continue;
+            if (!catalog::IsTaggedCellType(schema.columns[i].type_val)) continue;
             const std::uint32_t offset = access.layout.offsets[i];
             // The **column's** cell width, not the instance's: since
             // varchar(N) a tagged cell is as wide as its column declared,
             // and reading every cell at the instance width would walk a
             // narrow column's neighbour and report the corruption it
-            // invented. Cannot fail for a varchar - which is the only type
-            // reaching here - but a checker may not call `.value()` on an
+            // invented. Cannot fail for a tagged cell, but a checker may not call `.value()` on an
             // unchecked StatusOr, so the impossible arm skips the column.
             auto width = catalog::RowLayout::ColumnWidth(schema.columns[i],
                                                          access.layout.inline_cell_width);

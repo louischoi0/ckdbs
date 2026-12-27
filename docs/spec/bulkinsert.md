@@ -167,8 +167,8 @@ anything else is a protocol error, answered with `S_ERROR`, and the load
 is dead — chunks already accepted are unwound with its transaction (BI4).
 
 **Storable wire types.** Every one (BI16): `int8`/`int16`/`int32`/`int64`,
-`uint64`, `bool`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `decimal`, `decimal128`, `char(N)`
-and `varchar`, each in the D5 width `S_ROW_DESC` announces, and NULL as
+`uint64`, `bool`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `decimal`, `decimal128`, `char(N)`,
+`varchar` and `bytea`, each in the D5 width `S_ROW_DESC` announces, and NULL as
 the `-1` length. No relation is refused at `C_LOAD_BEGIN` for its types.
 What a value may be is the storage gate's answer, the same one a T1 row
 gets: a NULL in a `NOT NULL` column, a decimal past its precision, a date

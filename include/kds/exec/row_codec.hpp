@@ -238,7 +238,7 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
 enum class TypeFamily : std::uint8_t {
-    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kOther
+    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kOther
 };
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
 

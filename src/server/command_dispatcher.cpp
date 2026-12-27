@@ -3819,6 +3819,7 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
 // The uuid a template's hole reads as at registration.
 constexpr std::string_view kPlaceholderUuid = "'00000000-0000-0000-0000-000000000000'";
 constexpr std::string_view kPlaceholderInterval = "'0 seconds'";
+constexpr std::string_view kPlaceholderBytea = "'ff'";  // refused by every type but bytea and text
 
 // The float64 a template's hole reads as at registration, a parameter's and a
 // carried name's: 39 places, which **no decimal takes** (a scale stops at 38).
@@ -3861,6 +3862,7 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
             if (typed("interval")) {
                 return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
             }
+            if (typed("bytea")) return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -3900,6 +3902,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValUuid:
         case catalog::kTypeValFloat:
         case catalog::kTypeValInterval:
+        case catalog::kTypeValBytea:
             return true;
         default:
             return false;
@@ -3927,7 +3930,7 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date, a timestamp, a uuid, an interval or a float64 (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid, an interval, a bytea or a float64 (byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -3964,6 +3967,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValInterval:
             return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValBytea:
+            return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValFloat:
             return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
@@ -4016,6 +4021,9 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValInterval:
             if (cell.type != ValueType::kInterval) break;
             return parser::HoleValueOfString(exec::FormatInterval(cell.dec_hi, cell.int_val));
+        case catalog::kTypeValBytea:
+            if (cell.type != ValueType::kBytes) break;
+            return parser::HoleValueOfString(exec::FormatBytes(cell.str_val));
         case catalog::kTypeValFloat:
             if (cell.type != ValueType::kFloat) break;
             out.value.type = ValueType::kStr;
@@ -4045,8 +4053,10 @@ exec::SetType ParameterSetType(const exec::TemplateParameter& parameter) {
         return parameter.type.size() >= word.size() &&
                IEquals(std::string_view(parameter.type).substr(0, word.size()), word);
     };
-    const std::string type =
-        typed_as("char") || typed_as("varchar") ? std::string("varchar") : parameter.type;
+    // Without the width, which is a column's and no expression's type.
+    const std::string type = typed_as("char") || typed_as("varchar") ? std::string("varchar")
+                             : typed_as("bytea")                     ? std::string("bytea")
+                                                                     : parameter.type;
     const std::string text = "CAST(NULL AS " + type + ")";
     parser::Parser parser(text);
     auto expr = parser.ParseExpression();
@@ -9016,7 +9026,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     const bool takes_precision = row.type_val == catalog::kTypeValDecimal ||
                                   row.type_val == catalog::kTypeValDecimalWide;
     const bool takes_width = row.type_val == catalog::kTypeValChar ||
-                              row.type_val == catalog::kTypeValVarchar;
+                              catalog::IsTaggedCellType(row.type_val);
     if ((col.has_precision && !takes_precision) || (col.has_width && !takes_width)) {
         return DispatchOutcome{"ERR type '" + col.type_name + "' takes no arguments (byte " +
                     std::to_string(col.type_arg_byte_offset) + ")",
@@ -9038,8 +9048,8 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     // declared.
     //
     // **`decimal128(p, s)` is not a spelling this code ever sees**:
-    // the parser admits a type-argument list for `DECIMAL`, `CHAR`
-    // and `VARCHAR` only, so it is refused as taking no arguments.
+    // the parser admits a type-argument list for `DECIMAL`, `CHAR`,
+    // `VARCHAR` and `BYTEA` only, so it is refused as taking no arguments.
     // The wide type is reached by `decimal(p, s)` with p >= 19, the
     // promotion above - one type per declaration, by precision.
     if (row.type_val == catalog::kTypeValDecimal ||
@@ -9067,14 +9077,15 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         row.len = catalog::PackDecimalLen(static_cast<std::uint8_t>(col.precision),
                                           static_cast<std::uint8_t>(col.scale));
     } else if (row.type_val == catalog::kTypeValChar) {
-        // ---- char(N) / varchar(N) --------------------------------
+        // ---- char(N) / varchar(N) / bytea(N) ---------------------
         //
         // **The two say different things with one number**, and the
         // difference is the whole design:
         //
         //   char(N)     N is the cell. The value lives in exactly
         //               those bytes or is refused.
-        //   varchar(N)  N is *this column's* kds.inline_cell_width -
+        //   varchar(N)  N is *this column's* kds.inline_cell_width,
+        //   bytea(N)    both alike -
         //               a width, not a cap. It is therefore
         //               validated by the instance setting's own
         //               validator and never by a second one, which
@@ -9094,7 +9105,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         // by a bare `char`. Not refused the way a bare `decimal` is
         // - that refusal guards a silent decision about what a
         // stored value *means*, and char(1) decides nothing.
-    } else if (row.type_val == catalog::kTypeValVarchar) {
+    } else if (catalog::IsTaggedCellType(row.type_val)) {
         if (col.has_width) {
             if (Status s = storage::CheckInlineCellWidth(col.width); !s.ok()) {
                 // Through `ErrorReply` like every other refusal in

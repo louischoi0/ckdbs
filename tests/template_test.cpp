@@ -2297,27 +2297,27 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
     const std::string columns =
         "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
         "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid, m float64, "
-        "o interval) BTREE";
+        "o interval, p bytea(16)) BTREE";
     Ok("CREATE TABLE src " + columns);
     Ok("CREATE TABLE dst " + columns);
     Ok("INSERT INTO src VALUES "
        "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
        "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
        "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000', -0.1, "
-       "'1 month -0.000001 seconds'), "
+       "'1 month -0.000001 seconds', '0027FF00112233445566778899AABBCCDDEEFF'), "
        "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
        "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
        "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '1.7976931348623157e308', "
-       "'-2147483648 months'), "
+       "'-2147483648 months', ''), "
        "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
        "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000', '-5e-324', "
-       "'0 seconds')");
+       "'0 seconds', '00')");
     Ok("CREATE TEMPLATE copy (k int64) AS "
-       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o "
-       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o "
+       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p "
+       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p "
        "FROM src WHERE id = $k FOR UPDATE; "
-       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o) "
-       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o); END");
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o, p) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p); END");
     for (int k = 1; k <= 3; ++k) {
         EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
                   "CALLED copy statements=2 rows=1,1");
@@ -2409,6 +2409,27 @@ TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
     // Typed as declared: a uuid is compared with no integer column.
     EXPECT_FALSE(Do("CREATE TEMPLATE bad (a uuid) AS "
                     "UPDATE u SET v = 1 WHERE v = $a; END").status.ok());
+}
+
+TEST_F(TemplateCarriageTest, AByteaParameterIsAByteaAtRegistrationAndAtTheCall) {
+    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) BTREE");
+    Ok("CREATE TEMPLATE put (a bytea(64), n int64) AS CHECK (LENGTH($a) < 4 AND $a != '00'); "
+       "INSERT INTO u VALUES ($a, $n, 0.0); UPDATE u SET v = v + 1 WHERE k = $a; END");
+    EXPECT_EQ(Do("CALL put('0AFF', 6)").response, "CALLED put statements=3 rows=0,1,1");
+    EXPECT_EQ(RowsOf("SELECT k, v FROM u"), "0aff,7");
+    EXPECT_FALSE(Do("CALL put('0af', 6)").status.ok());
+    EXPECT_FALSE(Do("CALL put('00', 6)").status.ok()) << "the CHECK reads it as a bytea";
+    EXPECT_FALSE(Do("CALL put('00112233', 6)").status.ok()) << "four bytes, not eight";
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a bytea) AS "
+                    "UPDATE u SET v = 1 WHERE v = $a; END").status.ok());
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a bytea) AS "
+                    "UPDATE u SET v = 1 WHERE d = $a; END").status.ok());
+    // In a statement the bound value is its literal, so the bytes are counted
+    // through the CAST, as template.md §2 has it.
+    Ok("CREATE TEMPLATE len (a bytea) AS UPDATE u SET v = CAST(LENGTH(CAST($a AS bytea)) AS int64) "
+       "WHERE k = $a; END");
+    Ok("CALL len('0aff')");
+    EXPECT_EQ(RowsOf("SELECT k, v FROM u"), "0aff,2");
 }
 
 TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {

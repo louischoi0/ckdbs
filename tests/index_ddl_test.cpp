@@ -225,9 +225,9 @@ TEST_F(IndexDdlTest, EveryDeclarableColumnCanBeAKey) {
     // and is refused (tests/added_types_test.cpp).
     const std::string made = Run("CREATE TABLE t (id int64, d date, ts timestamp, "
                                  "amt decimal(10,2), wide decimal(30,4), name varchar, "
-                                 "code char, flag bool, u uuid, f float64) BTREE").response;
+                                 "code char, flag bool, u uuid, f float64, b bytea) BTREE").response;
     ASSERT_EQ(made.substr(0, 3), "CRE") << made;
-    for (const char* col : {"d", "ts", "amt", "wide", "name", "code", "flag", "u", "f"}) {
+    for (const char* col : {"d", "ts", "amt", "wide", "name", "code", "flag", "u", "f", "b"}) {
         const std::string sql = std::string("CREATE INDEX ix_") + col + " ON t (" + col + ")";
         EXPECT_NE(Run(sql).response.find("CREATED INDEX"), std::string::npos)
             << col << ": " << Run(sql).response;

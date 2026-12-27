@@ -869,7 +869,7 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     // statement with literals, once by a named statement's kept parse - and
     // read back both ways: the rows and every frame agree (EA-R1).
     Run("CREATE TABLE ty (id int64, a int16, b int32, c uint64, d bool, e date, f timestamp, "
-        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, m float64, o interval, n int32 NULL)");
+        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, m float64, o interval, q bytea, n int32 NULL)");
     Handshake();
     std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo, b_m;
     std::vector<std::byte> wide(16, std::byte{0});
@@ -892,6 +892,12 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     wire::BoundParam o;
     o.type_oid = catalog::kTypeValInterval;
     o.bytes = std::span<const std::byte>(interval_bytes);
+    // A quote, a NUL and a `?`, which no text literal carries.
+    const std::vector<std::byte> bytea_bytes = {std::byte{0x27}, std::byte{0}, std::byte{0x3f},
+                                                std::byte{0xff}};
+    wire::BoundParam q;
+    q.type_oid = catalog::kTypeValBytea;
+    q.bytes = std::span<const std::byte>(bytea_bytes);
     wire::BoundParam null_n;
     null_n.type_oid = catalog::kTypeValInt32;
     const std::vector<wire::BoundParam> params = {
@@ -911,21 +917,22 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         ea::Fixed(catalog::kTypeValFloat, b_m,
                   static_cast<std::uint64_t>(Float64Bits(-1.5e-300)), 8),
         o,
+        q,
     };
     Run("INSERT INTO ty VALUES (1, -3, 70000, 18446744073709551615, 1, '2026-01-27', "
         "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', "
-        "'20212223-2425-2627-2829-2a2b2c2d2e2f', '-1.5e-300', '1 year 11 months -0.5 seconds', NULL)");
+        "'20212223-2425-2627-2829-2a2b2c2d2e2f', '-1.5e-300', '1 year 11 months -0.5 seconds', '27003fff', NULL)");
 
     std::vector<wire::BoundParam> with_null = params;
     with_null.push_back(null_n);
     Feed(ClientFrameType::kParse,
-         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     Feed(ClientFrameType::kBind, Bind("p", "ins", with_null));
     auto wrote = Feed(ClientFrameType::kExecute, Execute("p", 0));
     ASSERT_FALSE(wrote.empty());
     ASSERT_NE(wrote[0].type, static_cast<std::uint8_t>(ServerFrameType::kError))
         << ea::Answer(wrote);
-    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, n FROM ty");
+    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, q, n FROM ty");
     const auto nl = rows.find("\\n");
     ASSERT_NE(nl, std::string::npos);
     const std::string body = rows.substr(nl + 2);
@@ -934,13 +941,13 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     EXPECT_EQ(body.substr(0, split), body.substr(split + 2)) << "both rows alike: " << rows;
 
     // Each column found by its value, the text way and the kept way.
-    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l", "m", "o"};
+    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l", "m", "o", "q"};
     const char* literals[] = {"-3",           "70000",
                               "18446744073709551615", "1",
                               "'2026-01-27'", "'2026-01-27 00:00:00.123456'",
                               "-12.50",       "123456789.0123",
                               "'text'",       "'chars'",
-                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'", "'-1.5e-300'", "'23 months -0.5 seconds'"};
+                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'", "'-1.5e-300'", "'23 months -0.5 seconds'", "'27003FFF'"};
     for (std::size_t k = 0; k < std::size(columns); ++k) {
         const std::string text =
             std::string("SELECT id FROM ty WHERE ") + columns[k] + " = " + literals[k];

@@ -206,7 +206,7 @@ const catalog::SysColumnRow& ColumnAt(const Scope& scope, const ColumnRef& ref) 
 // **No conversion is made.** Two columns compare only inside one family
 // (`TypeFamilyOf`): every integer width and signedness, by value; a decimal
 // of the same width and scale; char and varchar, as the text they hold; a
-// date with a date, and so a timestamp, a uuid, a float64 and an interval.
+// date with a date, and so a timestamp, a uuid, a float64, an interval and a bytea.
 Status CheckColumnsCompare(std::uint32_t lhs_type, std::uint32_t lhs_len, std::string_view lhs_name,
                            std::uint32_t rhs_type, std::uint32_t rhs_len, std::string_view rhs_name,
                            std::uint32_t byte_offset) {
@@ -1812,10 +1812,10 @@ bool OnlyBoundsOn(const Step& step, std::uint16_t col_pos) {
 }
 
 // Whether an index key column's order is its values' order (CV-Q7 (a)): a
-// string key is truncated (IX6), so two values sharing the prefix sit in
+// string or bytea key is truncated (IX6), so two values sharing the prefix sit in
 // tuple key order, not their own.
 bool OrderPreservingKey(const catalog::SysColumnRow& col) {
-    return col.type_val != catalog::kTypeValChar && col.type_val != catalog::kTypeValVarchar;
+    return !catalog::IsPrefixKeyedType(col.type_val);
 }
 
 // The index the driving step should walk in order, or nullopt (CV-Q3 (a) as

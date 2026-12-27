@@ -134,6 +134,12 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
             LoadInterval(field, months, micros);
             return "'" + exec::FormatInterval(months, micros) + "'";
         }
+        case catalog::kTypeValBytea:
+            // Its literal, twice its bytes. A bound value is what its literal
+            // lexes to (`kept_parse.hpp`, EA-R1), so it is no kind of its own.
+            return "'" +
+                   exec::FormatBytes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}) +
+                   "'";
         case catalog::kTypeValVarchar:
         case catalog::kTypeValChar: {
             std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());

@@ -70,7 +70,7 @@ recording live - and decodes a column mask, so no sub-chain anywhere in the
 chain (a hoisted `EXISTS` included) and a relation of at most 64 columns,
 since a step that decodes every column reads, and may refuse, cells the
 fold never reads - **whose every argument is a column of that relation other
-than a `varchar`**. For it the executor hands the fold the visible version's
+than a `varchar` or a `bytea`**. For it the executor hands the fold the visible version's
 payload under the leaf's hold, and the fold decodes the cells its items read
 with the row decoder the frame's path uses and folds each value through the
 one body both paths share (`Aggregator::FoldValue`). What stays as it was:
@@ -81,8 +81,8 @@ one body both paths share (`Aggregator::FoldValue`). What stays as it was:
   row, which is the row its shape checks run on; so does a payload of a
   length other than the layout's, whose decode refuses it.
 - **Nothing of the page is kept**: the values are decoded into the fold's own
-  slots inside the call, which is why a `varchar` argument - whose value may
-  be a spill behind a fetch - keeps the frame's path. `DISTINCT` keeps it too:
+  slots inside the call, which is why a `varchar` or `bytea` argument - whose
+  value may be a spill behind a fetch - keeps the frame's path. `DISTINCT` keeps it too:
   its set is work without a bound per row, taken under nobody's hold today and
   not to be taken under a leaf's. **`ANALYZE` of such a fold runs the frame's
   path**: its sink counts and caps the rows it reports, and a fold that bypassed

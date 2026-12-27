@@ -23,7 +23,7 @@ The cost, accepted knowingly: variable-length management is **relocated, not eli
 
 - A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone. Row size is a per-relation constant; in-page slot addressing is arithmetic.
 - Fixed-width types (integers, bool, dates, timestamps, decimals, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
-- Every variable-width type (`TEXT`/`VARCHAR`, future blobs) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` (§4).
+- Every variable-width type (`TEXT`/`VARCHAR`, `BYTEA`) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` or `bytea(N)` (§4).
 - No code path may produce a tuple whose size differs from its relation's constant. This is asserted in the row codec, not policed by convention.
 - **Reserved column slots are part of the constant** (`alter.md` AL11, BW): `CREATE TABLE ... SPARE n` lays `n` 16-byte slots after the declared columns, fixed at `CREATE`, and `ALTER TABLE ... ADD COLUMN` places a column of at most 16 bytes in one, so an added or dropped column never changes the row size. A cell's span is its column's width (`RowLayout::cell_ends`), never the gap to the next offset.
 
@@ -122,6 +122,9 @@ Five rules the implementation carries:
 - **Max value is one page, 8144 bytes**, refused `NotImplemented` by `varheap::ChainAppend` (values spanning pages are not built). This is *not* the §9 cap being decided: a larger value needs a multi-page representation, and a future cap can be lower (a policy check above the layer) or higher (chaining behind the same `Append`/`Fetch` pair).
 
 `float64` is 8 fixed bytes and `interval` 16 (`docs/spec/types.md` §2d, §2e).
+**`bytea` is a tagged cell** (§2f there): what this file says of a `varchar`
+column - its cell, `(N)`, the spill and the one-page limit - it says of a
+`bytea` one.
 
 ## 9. Open Items — do not assume
 

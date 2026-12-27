@@ -80,7 +80,7 @@ S_TXN_OK, S_ERROR, S_PONG, S_NOTICE, S_AUTH = 9, 10, 11, 12, 13
 T_INT8, T_INT16, T_INT32, T_INT64, T_UINT64 = 1, 2, 3, 4, 5
 T_FLOAT, T_DECIMAL, T_BOOL, T_VARCHAR, T_CHAR = 6, 7, 8, 9, 10
 T_DATE, T_TIMESTAMP, T_DECIMAL_WIDE = 11, 12, 13
-T_UUID, T_INTERVAL = 14, 15
+T_UUID, T_INTERVAL, T_BYTEA = 14, 15, 16
 
 # Field flags (wire/row_codec.hpp).
 FIELD_KEYSTONE = 0x1
@@ -351,6 +351,8 @@ def renderer_for(field):
             micros, months = struct.unpack("<qi4x", bytes(raw))
             return format_interval(months, micros)
         return render_interval
+    if oid == T_BYTEA:
+        return lambda raw: bytes(raw).hex()
     # varchar, char, and anything this build does not know: the bytes as
     # they came, which for an unknown type is the honest answer - the
     # length prefix is always present, so a client can carry a value it

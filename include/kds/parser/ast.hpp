@@ -75,8 +75,11 @@ namespace kds::parser {
 //
 // `kInterval` is an interval's microseconds in `int_val` and its months in
 // `dec_hi` (`base/interval.hpp`): two numbers no consumer may add into one.
+//
+// `kBytes` is a bytea's bytes in `str_val`. A kind of its own, so no consumer
+// takes them for text: they render as hexadecimal (`exec::FormatBytes`).
 enum class ValueType {
-    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval
+    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval, kBytes
 };
 
 struct AstValue {
@@ -96,7 +99,7 @@ struct AstValue {
 
     std::int64_t int_val = 0;  // valid when type == kInt
 
-    // kStr: the string value. kParam: the parameter's name, as written
+    // kStr: the string value. kBytes: the bytes. kParam: the parameter's name, as written
     // (nothing produces one; the unreachable arms quote it). Shared rather
     // than a second field, since a chain frame holds an AstValue per column
     // per relation and would pay for it on every scanned row.

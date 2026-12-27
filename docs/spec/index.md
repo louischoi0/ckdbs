@@ -129,7 +129,7 @@ entries no reader can reach and no writer can need
 > resolved. A row with no slot is owed nothing, and so is a delete-marked
 > row whose deleter every reader sees. Every other entry naming the row is
 > removed. **An entry serves an owed one** when it is byte-equal to it, or
-> differs only in a spilled covered `varchar` cell of the same length
+> differs only in a spilled covered `varchar` or `bytea` cell of the same length
 > (`SameOwedEntry`): an `UPDATE` assigning a spilled value it already held
 > moves nothing by value and appends nothing, while its cell names a new
 > spill. So spilled covered churn under one key is never purged.
@@ -418,7 +418,7 @@ per column:
 | uuid | its 16 bytes as stored, no flip (`types.md` §2c) | 16 |
 | float64 | its 8 bytes big-endian, the sign bit flipped at or above zero and every bit inverted below (`types.md` §2d) | 8 |
 | interval | none: it has no order (`types.md` §2e), refused at the DDL | - |
-| char / varchar | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
+| char / varchar / bytea | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
 
 Each column is preceded by **one discriminator byte**: `0x00` for NULL,
 `0x01` for a value. A nullable key column is refused at `CREATE INDEX`
