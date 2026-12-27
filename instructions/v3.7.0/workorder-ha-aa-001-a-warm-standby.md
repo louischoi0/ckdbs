@@ -140,9 +140,8 @@ standby, and what decides and announces a failover.
    undo and nothing else (B1), so
    `docs/inflight/bugs/mount-undo-finds-no-leaf-for-a-row-after-io-faults.md`
    and `mount-undo-refuses-a-stale-page-of-another-class.md` (a refused
-   mount) and `mc-crash-run-reads-an-aborted-append.md` (`[quiet-wrong]`,
-   cause not found) bound what a promoted instance can be trusted with,
-   as they bound a crash mount.
+   mount) bound what a promoted instance can be trusted with, as they
+   bound a crash mount.
 
 ### 1.4 What is measured
 

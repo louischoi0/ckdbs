@@ -33,6 +33,22 @@ TEST(SimMcTest, ASeedIsARun) {
     EXPECT_GT(crashed, 0u);
 }
 
+TEST(SimMcTest, AReadOfACommitTheCutLostIsNoAnomalyForAnUnansweredReader) {
+    // The smallest seed the checker once failed as G1a
+    // (`docs/inflight/bugs/mc-crash-run-reads-an-aborted-append.md`, closed,
+    // `git show 7526aea18:<path>`): one session's `COMMIT` is in
+    // flight, published at its append (`txn.md` §1, EQ-R2), another reads
+    // its element and sends a `COMMIT` that is never answered, and the cut
+    // loses both. The history checker read that as G1a.
+    McConfig config;
+    config.seed = 1000000091954ull;
+    config.cores = 2;
+    config.sessions = 4;
+    const McResult r = RunMc(config);
+    EXPECT_TRUE(r.ok) << r.failure;
+    EXPECT_TRUE(r.crashed);
+}
+
 TEST(SimMcTest, ACleanRunEndsWithEveryTransactionSettled) {
     McConfig config;
     config.seed = 7;

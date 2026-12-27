@@ -40,7 +40,10 @@ mounted instance.
 **The verdict.** The list-append history checker (`tests/bs/history.hpp`)
 over every transaction of both phases; every row of a committed
 transaction present, of an aborted one absent, of one whose `COMMIT` was in
-flight all there or all gone; no assertion group over its bound; and the
+flight all there or all gone (and a read of such a commit that the cut lost
+is no G1a for a reader whose own `COMMIT` was never answered: a `group`
+commit is published at its append, `docs/spec/txn.md` §1, EQ-R2); no
+assertion group over its bound; and the
 assertion registry agreeing with the table to the unit.
 
 **A seed is a run**: the same seed, binary and configuration give the same
