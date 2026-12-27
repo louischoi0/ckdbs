@@ -260,6 +260,24 @@ the clustered tree. On a heap the entry carries the row's Keystone and its
 rowid, and resolving it fetches the rowid's page (IX1,
 `heap-and-tuple.md` §3.1b).
 
+> **IX1b - on a heap, a rowid an entry names is the key's row only while
+> its slot is live; a delete-marked slot falls to the Keystone index.** A
+> heap's key is bound by its Keystone index, not by the slot. The slot
+> release's purge removes a tombstone's Keystone entry once every reader
+> is past its delete (IX2a), whether or not that job retired the slot, and
+> the key named again is then placed in another slot while the tombstone
+> still carries the key. Two entries of one index can so carry the same
+> `(key, tuple key)` under two rowids, and a probe keeps one entry a tuple
+> key. So a resolve that finds its rowid's slot delete-marked drops the
+> page and asks the Keystone index (`LocateRow`), which answers that same
+> slot while any reader may still need the deleted row - its entry is
+> purged only after the last one - the key's row where it is placed now,
+> or no row. Visibility is then decided as for any row (IX2). A Waystone
+> trail and a Cabin's location hint follow the same rule in
+> `exec::VerifyTupleAt` (`exec/tuple_verify.hpp`). The flag is read off
+> the tuple already fetched: one branch
+> (`step_vm.cpp` `ResolveIndexedRow`; `tests/heap_rowid_consumers_test.cpp`).
+
 Three consequences of the entry format:
 
 1. **The entry carries no location hint** — no `(page_id, slot)`, no
