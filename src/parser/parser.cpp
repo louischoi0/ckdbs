@@ -1347,7 +1347,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         }
         lexer_.Next();
 
-        auto high = ParseBoundValue(&cond.val_high_expr);
+        auto high = ParseBoundValue(&cond.kind_expr);
         if (!high.ok()) return high.status();
         cond.val_high = std::move(high.value());
         return negate();
@@ -1474,7 +1474,7 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
                 auto value = ParseTimeExpression(head);
                 if (!value.ok()) return value.status();
                 cond.kind = PredicateKind::kCompareFunction;
-                cond.rhs_expr = std::move(value.value());
+                cond.kind_expr = std::move(value.value());
                 return Status::OK();
             }
             auto call = ParseFunctionCall(std::move(rhs.value()));
@@ -5279,7 +5279,7 @@ private:
     }
     void Cond(Condition& c) {
         Fold(c.val_expr, c.val);
-        Fold(c.val_high_expr, c.val_high);
+        if (c.kind == PredicateKind::kBetween) Fold(c.kind_expr, c.val_high);
         if (c.subquery != nullptr && Holds(*c.subquery)) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             Select(*copy);
@@ -5301,7 +5301,8 @@ public:
                            [](const Condition& c) { return Holds(c); });
     }
     static bool Holds(const Condition& c) {
-        return c.val_expr != nullptr || c.val_high_expr != nullptr ||
+        return c.val_expr != nullptr ||
+               (c.kind == PredicateKind::kBetween && c.kind_expr != nullptr) ||
                (c.subquery != nullptr && Holds(*c.subquery)) ||
                (c.tree != nullptr && Holds(*c.tree));
     }

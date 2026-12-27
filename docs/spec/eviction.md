@@ -160,8 +160,11 @@ nothing that undoes it. So a mutation that writes and then fetches opens a
   of the row written - except the row a tuple key `UPDATE` moves, whose
   delete-mark at the old key comes first, so a refusal there ends the
   statement and is not re-run (KG-542).
-- A row that spills finds its var-heap's tail **before** the window opens: a
-  miss inside one spends the share, a walk's reads among them.
+- A row that spills finds its var-heap's tail **before** the window opens
+  where the store remembers none (`varheap::FindTail`): a miss inside one spends
+  the share, a walk's reads among them. A remembered tail is normally one
+  miss; one whose slot another root takes before the append, or that cannot be
+  read, still walks from the root inside the window (KG-542).
 - **The values of the tombstones an `INSERT` retires are released after its
   window closes**, in drain mode: a long one is a page a chunk, which no share
   counts, and one refused would leak.

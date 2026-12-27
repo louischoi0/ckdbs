@@ -11129,10 +11129,25 @@ private:
     bool resolved_ = false;
 };
 
+// The var-heap pages a new row's body may create (`exec::SpillPages`), or the
+// refusal of a value past the cap. Asked before the row writes anything.
+StatusOr<std::size_t> RowSpillPages(const catalog::TableAccess& ta,
+                                    std::span<const parser::AstValue> body) {
+    std::size_t total = 0;
+    for (std::size_t i = 0; i < body.size() && i + 1 < ta.schema.columns.size(); ++i) {
+        const catalog::SysColumnRow& col = ta.schema.columns[i + 1];
+        if (!catalog::IsTaggedCellType(col.type_val)) continue;  // no call for a fixed cell
+        auto pages = exec::SpillPages(col, ta.layout, body[i]);
+        if (!pages.ok()) return pages.status();
+        total += pages.value();
+    }
+    return total;
+}
+
 // The values of the tombstones one `INSERT` retired, released when this dies
 // (RT3): each is added once its retire is logged, so whatever the statement
-// comes to they go. A failure leaves the rest leaked (BH-R7's gap) and is
-// reported, never the statement's.
+// comes to they go. A value that could not be released leaks (BH-R7's gap) and
+// is reported, never the statement's.
 class RetiredValues {
 public:
     RetiredValues(storage::PageStore& store, wal::WalManager* wal, Logger* log, catalog::Oid oid)
@@ -12043,13 +12058,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // collected in `retired_values`, declared first and so released last:
     // after the window closes and every page hold here is gone.
     RetiredValues retired_values(page_store_, wal_, log_, oid);
-    std::size_t spill_pages = 0;
-    for (std::size_t i = 0; i < body.size() && i + 1 < ta.schema.columns.size(); ++i) {
-        auto pages = exec::SpillPages(ta.schema.columns[i + 1], ta.layout, body[i]);
-        if (!pages.ok()) return pages.status();
-        spill_pages += pages.value();
-    }
-    auto window = OpenRowWindow(ta, spill_pages);
+    auto spill_pages = RowSpillPages(ta, body);
+    if (!spill_pages.ok()) return spill_pages.status();
+    auto window = OpenRowWindow(ta, spill_pages.value());
     if (!window.ok()) return window.status();
 
     std::optional<StatusOr<storage::InsertPlacement>> attempt;
@@ -13807,7 +13818,7 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         if (cond.kind == parser::PredicateKind::kCompareFunction) {
             const std::uint32_t at = cond.lhs_fn.has_value()   ? cond.lhs_fn->byte_offset
                                      : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
-                                                               : cond.rhs_expr->byte_offset;
+                                                               : cond.rhs_expr()->byte_offset;
             const Status refused = Status::NotImplemented(
                 "a function call over a catalog view (byte " + std::to_string(at) + ")");
             return Refused(refused);
@@ -18121,6 +18132,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
                 return Refused(*refused);
             }
         }
+
+        // A value past the cap is refused here: the insert's own check comes
+        // after the delete-mark.
+        if (auto pages = RowSpillPages(ta, body); !pages.ok()) return Refused(pages.status());
 
         // ---- The writes: the old key's delete-mark, then the new row ------
         {

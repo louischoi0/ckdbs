@@ -352,10 +352,11 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
                                         std::span<const std::byte> value,
                                         std::uint64_t owner_oid);
 
-// Walks to the chain's tail and has the store remember it, so the next append
-// starts there. For a caller about to append many chunks inside a no-refuse
+// Has the store remember the chain's tail, walking to it where no append to
+// this chain is remembered. For a caller about to append inside a no-refuse
 // window: every miss there spends the window's share, and the first append
-// after a mount walks from the root.
+// after a mount walks from the root. A remembered tail is normally one miss,
+// which the window's usual share covers (`eviction.md` §3.3 has the exceptions).
 Status FindTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid);
 
 // Resolves `ptr`, one slot. Fetches exactly one page - the pointer names it

@@ -1,0 +1,1043 @@
+{
+ "args": {
+  "arm": [
+   "A1=/home/ukjin/bench-runs/type-aa-001/s6/bin/A1",
+   "B1=/home/ukjin/bench-runs/type-aa-001/s6/bin/B1",
+   "A2=/home/ukjin/bench-runs/type-aa-001/s6/bin/A2",
+   "B2=/home/ukjin/bench-runs/type-aa-001/s6/bin/B2",
+   "A3=/home/ukjin/bench-runs/type-aa-001/s6/bin/A3",
+   "B3=/home/ukjin/bench-runs/type-aa-001/s6/bin/B3",
+   "A4=/home/ukjin/bench-runs/type-aa-001/s6/bin/A4",
+   "B4=/home/ukjin/bench-runs/type-aa-001/s6/bin/B4",
+   "A5=/home/ukjin/bench-runs/type-aa-001/s6/bin/A5",
+   "B5=/home/ukjin/bench-runs/type-aa-001/s6/bin/B5",
+   "A6=/home/ukjin/bench-runs/type-aa-001/s6/bin/A6",
+   "B6=/home/ukjin/bench-runs/type-aa-001/s6/bin/B6",
+   "A7=/home/ukjin/bench-runs/type-aa-001/s6/bin/A7",
+   "B7=/home/ukjin/bench-runs/type-aa-001/s6/bin/B7",
+   "A8=/home/ukjin/bench-runs/type-aa-001/s6/bin/A8",
+   "B8=/home/ukjin/bench-runs/type-aa-001/s6/bin/B8"
+  ],
+  "sample": [],
+  "work": "/home/ukjin/bench-runs/type-aa-001/s6/ab",
+  "wal": "/tmp/type-aa-s6-wal",
+  "out": "/home/ukjin/bench-runs/type-aa-001/s6/two.json",
+  "rounds": 2,
+  "seconds": 1.2,
+  "clients": 8,
+  "cells": "point int,index + residual"
+ },
+ "runs": [
+  {
+   "round": 0,
+   "arm": "A1",
+   "loadavg": "3.00 2.68 3.50 1/1322 1113582",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153528,
+     "p0": 18.2,
+     "p25": 32.9,
+     "p50": 62.5,
+     "p95": 71.8,
+     "p99": 74.3,
+     "cpu_us": 5.205,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77773,
+     "p0": 35.0,
+     "p25": 76.5,
+     "p50": 78.2,
+     "p95": 157.2,
+     "p99": 169.7,
+     "cpu_us": 11.514,
+     "busy": 0.895,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B1",
+   "loadavg": "3.00 2.68 3.50 2/1321 1113678",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153855,
+     "p0": 19.3,
+     "p25": 32.6,
+     "p50": 63.6,
+     "p95": 70.9,
+     "p99": 73.2,
+     "cpu_us": 5.2,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77880,
+     "p0": 37.2,
+     "p25": 76.3,
+     "p50": 78.2,
+     "p95": 158.3,
+     "p99": 184.6,
+     "cpu_us": 11.511,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A2",
+   "loadavg": "3.00 2.69 3.49 2/1321 1113723",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154140,
+     "p0": 18.4,
+     "p25": 32.5,
+     "p50": 63.4,
+     "p95": 66.9,
+     "p99": 72.3,
+     "cpu_us": 5.193,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77731,
+     "p0": 35.6,
+     "p25": 76.5,
+     "p50": 78.2,
+     "p95": 157.4,
+     "p99": 169.9,
+     "cpu_us": 11.504,
+     "busy": 0.894,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B2",
+   "loadavg": "3.00 2.69 3.49 2/1321 1113851",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153168,
+     "p0": 18.5,
+     "p25": 32.7,
+     "p50": 63.7,
+     "p95": 67.6,
+     "p99": 73.5,
+     "cpu_us": 5.24,
+     "busy": 0.803,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76578,
+     "p0": 32.7,
+     "p25": 77.6,
+     "p50": 79.5,
+     "p95": 160.4,
+     "p99": 182.0,
+     "cpu_us": 11.751,
+     "busy": 0.9,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A3",
+   "loadavg": "3.08 2.71 3.50 1/1321 1113897",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154251,
+     "p0": 17.9,
+     "p25": 32.6,
+     "p50": 63.2,
+     "p95": 71.1,
+     "p99": 73.4,
+     "cpu_us": 5.188,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77289,
+     "p0": 26.1,
+     "p25": 77.0,
+     "p50": 78.8,
+     "p95": 158.9,
+     "p99": 174.0,
+     "cpu_us": 11.578,
+     "busy": 0.895,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B3",
+   "loadavg": "2.99 2.70 3.49 2/1326 1114003",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 155267,
+     "p0": 18.6,
+     "p25": 32.3,
+     "p50": 62.4,
+     "p95": 68.0,
+     "p99": 76.9,
+     "cpu_us": 5.154,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 78101,
+     "p0": 28.2,
+     "p25": 76.1,
+     "p50": 78.0,
+     "p95": 157.9,
+     "p99": 170.0,
+     "cpu_us": 11.456,
+     "busy": 0.895,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A4",
+   "loadavg": "2.99 2.70 3.49 2/1325 1114132",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154428,
+     "p0": 19.2,
+     "p25": 32.4,
+     "p50": 63.3,
+     "p95": 66.3,
+     "p99": 71.5,
+     "cpu_us": 5.167,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77539,
+     "p0": 31.3,
+     "p25": 76.9,
+     "p50": 78.8,
+     "p95": 162.6,
+     "p99": 172.2,
+     "cpu_us": 11.557,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B4",
+   "loadavg": "2.99 2.70 3.48 2/1328 1114180",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 152502,
+     "p0": 17.8,
+     "p25": 32.9,
+     "p50": 64.2,
+     "p95": 69.5,
+     "p99": 73.7,
+     "cpu_us": 5.247,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 75979,
+     "p0": 35.1,
+     "p25": 78.2,
+     "p50": 80.3,
+     "p95": 163.0,
+     "p99": 188.5,
+     "cpu_us": 11.816,
+     "busy": 0.898,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A5",
+   "loadavg": "2.99 2.70 3.48 2/1328 1114275",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153951,
+     "p0": 19.2,
+     "p25": 32.6,
+     "p50": 63.3,
+     "p95": 70.2,
+     "p99": 72.8,
+     "cpu_us": 5.211,
+     "busy": 0.802,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77938,
+     "p0": 32.7,
+     "p25": 76.4,
+     "p50": 78.2,
+     "p95": 158.0,
+     "p99": 171.7,
+     "cpu_us": 11.498,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B5",
+   "loadavg": "3.08 2.73 3.49 3/1328 1114320",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153201,
+     "p0": 18.7,
+     "p25": 32.7,
+     "p50": 63.8,
+     "p95": 67.7,
+     "p99": 74.5,
+     "cpu_us": 5.241,
+     "busy": 0.803,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77082,
+     "p0": 38.4,
+     "p25": 77.2,
+     "p50": 79.2,
+     "p95": 160.8,
+     "p99": 183.9,
+     "cpu_us": 11.619,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A6",
+   "loadavg": "3.07 2.73 3.48 2/1335 1114455",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 155571,
+     "p0": 18.6,
+     "p25": 32.3,
+     "p50": 62.9,
+     "p95": 70.6,
+     "p99": 72.5,
+     "cpu_us": 5.136,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76502,
+     "p0": 31.0,
+     "p25": 77.8,
+     "p50": 79.6,
+     "p95": 160.4,
+     "p99": 173.4,
+     "cpu_us": 11.728,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B6",
+   "loadavg": "3.07 2.73 3.48 2/1328 1114501",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 152705,
+     "p0": 16.6,
+     "p25": 32.8,
+     "p50": 64.2,
+     "p95": 67.1,
+     "p99": 71.8,
+     "cpu_us": 5.246,
+     "busy": 0.801,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76270,
+     "p0": 36.3,
+     "p25": 78.0,
+     "p50": 79.6,
+     "p95": 160.0,
+     "p99": 173.4,
+     "cpu_us": 11.764,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A7",
+   "loadavg": "2.98 2.72 3.48 2/1329 1114593",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154813,
+     "p0": 17.7,
+     "p25": 32.4,
+     "p50": 63.1,
+     "p95": 68.8,
+     "p99": 72.4,
+     "cpu_us": 5.166,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77946,
+     "p0": 35.0,
+     "p25": 76.4,
+     "p50": 78.1,
+     "p95": 157.0,
+     "p99": 169.9,
+     "cpu_us": 11.511,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B7",
+   "loadavg": "2.98 2.72 3.48 2/1324 1114644",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154397,
+     "p0": 18.7,
+     "p25": 32.5,
+     "p50": 63.3,
+     "p95": 67.9,
+     "p99": 72.8,
+     "cpu_us": 5.182,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 78298,
+     "p0": 30.1,
+     "p25": 75.9,
+     "p50": 77.7,
+     "p95": 156.3,
+     "p99": 169.7,
+     "cpu_us": 11.459,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "A8",
+   "loadavg": "2.98 2.72 3.47 2/1324 1114767",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153957,
+     "p0": 17.7,
+     "p25": 32.5,
+     "p50": 63.5,
+     "p95": 66.6,
+     "p99": 72.1,
+     "cpu_us": 5.198,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76925,
+     "p0": 29.8,
+     "p25": 77.3,
+     "p50": 78.9,
+     "p95": 158.9,
+     "p99": 173.9,
+     "cpu_us": 11.659,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 0,
+   "arm": "B8",
+   "loadavg": "2.91 2.71 3.46 3/1326 1114815",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153866,
+     "p0": 17.9,
+     "p25": 32.6,
+     "p50": 63.4,
+     "p95": 68.1,
+     "p99": 72.9,
+     "cpu_us": 5.211,
+     "busy": 0.802,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76702,
+     "p0": 29.2,
+     "p25": 77.6,
+     "p50": 79.9,
+     "p95": 167.5,
+     "p99": 231.1,
+     "cpu_us": 11.69,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B8",
+   "loadavg": "2.91 2.71 3.46 2/1324 1114912",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 155405,
+     "p0": 18.7,
+     "p25": 32.2,
+     "p50": 63.0,
+     "p95": 66.0,
+     "p99": 70.8,
+     "cpu_us": 5.127,
+     "busy": 0.797,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76863,
+     "p0": 37.4,
+     "p25": 77.4,
+     "p50": 79.2,
+     "p95": 159.6,
+     "p99": 171.6,
+     "cpu_us": 11.659,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A8",
+   "loadavg": "2.75 2.68 3.45 2/1324 1115035",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154120,
+     "p0": 18.7,
+     "p25": 32.5,
+     "p50": 63.3,
+     "p95": 67.1,
+     "p99": 72.4,
+     "cpu_us": 5.185,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77136,
+     "p0": 37.3,
+     "p25": 77.1,
+     "p50": 78.9,
+     "p95": 158.6,
+     "p99": 171.9,
+     "cpu_us": 11.643,
+     "busy": 0.898,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B7",
+   "loadavg": "2.75 2.68 3.45 2/1324 1115080",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154711,
+     "p0": 22.3,
+     "p25": 32.4,
+     "p50": 63.3,
+     "p95": 67.3,
+     "p99": 72.4,
+     "cpu_us": 5.159,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77514,
+     "p0": 32.1,
+     "p25": 76.7,
+     "p50": 78.9,
+     "p95": 164.7,
+     "p99": 177.6,
+     "cpu_us": 11.561,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A7",
+   "loadavg": "2.77 2.69 3.45 2/1324 1115173",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154449,
+     "p0": 18.6,
+     "p25": 32.4,
+     "p50": 63.3,
+     "p95": 66.3,
+     "p99": 70.6,
+     "cpu_us": 5.184,
+     "busy": 0.801,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77963,
+     "p0": 29.7,
+     "p25": 76.6,
+     "p50": 78.7,
+     "p95": 164.4,
+     "p99": 170.3,
+     "cpu_us": 11.505,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B6",
+   "loadavg": "2.71 2.68 3.44 2/1325 1115225",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 143466,
+     "p0": 20.2,
+     "p25": 35.2,
+     "p50": 67.8,
+     "p95": 76.8,
+     "p99": 80.7,
+     "cpu_us": 5.653,
+     "busy": 0.811,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 75750,
+     "p0": 41.3,
+     "p25": 78.5,
+     "p50": 80.3,
+     "p95": 161.8,
+     "p99": 176.0,
+     "cpu_us": 11.852,
+     "busy": 0.898,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A6",
+   "loadavg": "2.71 2.68 3.44 2/1326 1115353",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154053,
+     "p0": 19.1,
+     "p25": 32.6,
+     "p50": 63.5,
+     "p95": 70.7,
+     "p99": 72.9,
+     "cpu_us": 5.193,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76818,
+     "p0": 36.1,
+     "p25": 77.5,
+     "p50": 79.5,
+     "p95": 162.1,
+     "p99": 174.0,
+     "cpu_us": 11.676,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B5",
+   "loadavg": "2.73 2.68 3.44 2/1323 1115398",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153330,
+     "p0": 17.6,
+     "p25": 32.7,
+     "p50": 63.7,
+     "p95": 67.3,
+     "p99": 73.2,
+     "cpu_us": 5.206,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76428,
+     "p0": 36.6,
+     "p25": 77.8,
+     "p50": 79.7,
+     "p95": 161.1,
+     "p99": 175.9,
+     "cpu_us": 11.729,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A5",
+   "loadavg": "2.73 2.68 3.44 2/1323 1115496",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153923,
+     "p0": 18.5,
+     "p25": 32.5,
+     "p50": 63.6,
+     "p95": 67.0,
+     "p99": 72.4,
+     "cpu_us": 5.2,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77278,
+     "p0": 30.3,
+     "p25": 77.0,
+     "p50": 79.3,
+     "p95": 165.7,
+     "p99": 183.0,
+     "cpu_us": 11.598,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B4",
+   "loadavg": "2.51 2.64 3.42 2/1325 1115621",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153248,
+     "p0": 18.5,
+     "p25": 32.7,
+     "p50": 63.8,
+     "p95": 66.9,
+     "p99": 71.0,
+     "cpu_us": 5.217,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76508,
+     "p0": 35.5,
+     "p25": 77.7,
+     "p50": 79.5,
+     "p95": 160.4,
+     "p99": 174.0,
+     "cpu_us": 11.732,
+     "busy": 0.898,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A4",
+   "loadavg": "2.47 2.63 3.41 2/1326 1115677",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153661,
+     "p0": 19.2,
+     "p25": 32.6,
+     "p50": 63.8,
+     "p95": 66.8,
+     "p99": 72.0,
+     "cpu_us": 5.194,
+     "busy": 0.798,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77765,
+     "p0": 34.1,
+     "p25": 76.4,
+     "p50": 78.2,
+     "p95": 157.3,
+     "p99": 172.1,
+     "cpu_us": 11.524,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B3",
+   "loadavg": "2.47 2.63 3.41 2/1325 1115774",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 155002,
+     "p0": 19.3,
+     "p25": 32.4,
+     "p50": 63.1,
+     "p95": 70.6,
+     "p99": 72.7,
+     "cpu_us": 5.168,
+     "busy": 0.801,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76817,
+     "p0": 27.7,
+     "p25": 77.4,
+     "p50": 79.4,
+     "p95": 162.2,
+     "p99": 240.8,
+     "cpu_us": 11.664,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A3",
+   "loadavg": "2.52 2.63 3.41 2/1325 1115819",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153566,
+     "p0": 18.8,
+     "p25": 32.6,
+     "p50": 63.3,
+     "p95": 68.2,
+     "p99": 73.6,
+     "cpu_us": 5.224,
+     "busy": 0.802,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76092,
+     "p0": 32.1,
+     "p25": 78.3,
+     "p50": 80.7,
+     "p95": 170.3,
+     "p99": 263.6,
+     "cpu_us": 11.778,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B2",
+   "loadavg": "2.47 2.62 3.40 2/1326 1115944",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 152701,
+     "p0": 18.5,
+     "p25": 32.9,
+     "p50": 63.9,
+     "p95": 70.6,
+     "p99": 74.2,
+     "cpu_us": 5.254,
+     "busy": 0.802,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76183,
+     "p0": 35.8,
+     "p25": 78.1,
+     "p50": 80.1,
+     "p95": 165.3,
+     "p99": 242.4,
+     "cpu_us": 11.814,
+     "busy": 0.9,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A2",
+   "loadavg": "2.47 2.62 3.40 2/1331 1116000",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 154206,
+     "p0": 18.3,
+     "p25": 32.6,
+     "p50": 63.4,
+     "p95": 70.3,
+     "p99": 72.7,
+     "cpu_us": 5.179,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77692,
+     "p0": 42.7,
+     "p25": 76.7,
+     "p50": 78.5,
+     "p95": 160.5,
+     "p99": 173.1,
+     "cpu_us": 11.531,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "B1",
+   "loadavg": "2.60 2.64 3.40 2/1330 1116096",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153466,
+     "p0": 18.9,
+     "p25": 32.9,
+     "p50": 63.2,
+     "p95": 71.8,
+     "p99": 74.9,
+     "cpu_us": 5.205,
+     "busy": 0.799,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 76135,
+     "p0": 36.5,
+     "p25": 78.1,
+     "p50": 80.3,
+     "p95": 167.0,
+     "p99": 215.9,
+     "cpu_us": 11.786,
+     "busy": 0.897,
+     "refused": 0
+    }
+   },
+   "waits": null
+  },
+  {
+   "round": 1,
+   "arm": "A1",
+   "loadavg": "2.60 2.64 3.40 2/1329 1116217",
+   "builds": "0",
+   "cells": {
+    "point int": {
+     "tps": 153543,
+     "p0": 18.9,
+     "p25": 32.6,
+     "p50": 63.5,
+     "p95": 67.4,
+     "p99": 72.8,
+     "cpu_us": 5.211,
+     "busy": 0.8,
+     "refused": 0
+    },
+    "index + residual": {
+     "tps": 77462,
+     "p0": 36.7,
+     "p25": 76.9,
+     "p50": 78.9,
+     "p95": 164.6,
+     "p99": 215.0,
+     "cpu_us": 11.563,
+     "busy": 0.896,
+     "refused": 0
+    }
+   },
+   "waits": null
+  }
+ ],
+ "sampled": [],
+ "sha256": {
+  "A1": "2cf45e4c51378383f597daeb27188217d806f19e808ed1a3c21fadfe6cb33e36",
+  "B1": "413bdca117e6febc7d9d7c08da8a87c51c7495ec6395ea93b6d66391167e5b2c",
+  "A2": "af74635273dad0c09724c3a5a72a99c73e0bcde0b695c1527b88655a5e479455",
+  "B2": "8e7dc09d00dbde9b73e4a466eaedc81dfe4b1d37a820d13c9ede6e720e3b5a66",
+  "A3": "41d79949e5c6980824daa46d219b7f396b905458becf0eae7a50e5b0eee85a9c",
+  "B3": "f3ccb4233089cc8f50feb3ae9c1e3325a91d8ef08a754f98c251b25e72b7683e",
+  "A4": "ae54534f51f5f4ad2c8db73bae50398f9a6f31a16fb61e6beae358eefcb45c5c",
+  "B4": "223851877111a82172d0183e65b14148df049443e5a571c65a650e0c8b97e523",
+  "A5": "c59ad3adb6dcca2e4d80888abc880e591cd25b574c279dc7704d702a75bc7cb4",
+  "B5": "317c4f11f610453fafdb901e2b0b0e67e11c548a527a40dfbff726e1d5cc2de1",
+  "A6": "08b6846655f2be6c3b424c2934e754ae1d7fe16627e4995b76ee9a7ea270629b",
+  "B6": "1f0d3bba3e4709e0a78724b8566ff06b6120c5d077dbf35679ecd58496893ae2",
+  "A7": "90f65dea51a55465363c9ba6eb5884d1e577379603b382659dbcaea6dfd8c3e7",
+  "B7": "65aac08875df87df2e412860bd99fe56d4e98a2eb9e8cec14938f1d6202045cf",
+  "A8": "1e10be819c9ef5d83979025b8dedcca270ce1cde50e649c1eef2bbe9d50f1b8d",
+  "B8": "0632f445a4cedef01fd04ec7c48932477e203c8feaaee1a1aeaa5c6b72dcac08"
+ }
+}

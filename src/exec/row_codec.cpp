@@ -624,6 +624,25 @@ void AssignBytes(std::string& out, std::span<const std::byte> bytes) {
     out.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
+constexpr bool IsSignedInt(std::uint32_t type_val) {
+    return type_val == kTypeValInt64 || type_val == kTypeValInt32 ||
+           type_val == kTypeValInt16 || type_val == kTypeValInt8;
+}
+
+// A signed integer's cell. It cannot fail, so the row decoders take it with
+// no Status a column.
+inline void DecodeSignedInt(std::uint32_t type_val, std::span<const std::byte> cell,
+                            parser::AstValue& out) {
+    const int width = IntWidthFor(type_val);
+    out.type = parser::ValueType::kInt;
+    out.int_val = SignExtend(GetLE(cell, width), width);
+    // **Left empty on purpose**: `raw_int_text` carries only a value `int_val`
+    // cannot hold, never one of a signed column, and FormatValue() renders
+    // from `int_val` when it is empty.
+    out.raw_int_text.clear();
+    out.str_val.clear();
+}
+
 }  // namespace
 
 // Decodes one column from its cell into a slot the caller already owns.
@@ -643,18 +662,9 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
         case kTypeValInt8:
         case kTypeValInt16:
         case kTypeValInt32:
-        case kTypeValInt64: {
-            int width = IntWidthFor(col.type_val);
-            std::int64_t v = SignExtend(GetLE(cell, width), width);
-            out.type = parser::ValueType::kInt;
-            out.int_val = v;
-            // **Left empty on purpose**: `raw_int_text` carries only a value
-            // `int_val` cannot hold, never one of a signed column, and
-            // FormatValue() renders from `int_val` when it is empty.
-            out.raw_int_text.clear();
-            out.str_val.clear();
+        case kTypeValInt64:
+            DecodeSignedInt(col.type_val, cell, out);
             return Status::OK();
-        }
         case kTypeValUint64: {
             std::uint64_t v = GetLE(cell, 8);
             out.type = parser::ValueType::kInt;
@@ -1098,18 +1108,6 @@ Status IntervalHasNoOrder(const std::string& what, const std::string& at) {
         ": a month is no fixed number of days, so two intervals are equal or they are not");
 }
 
-Status CheckOrderedComparison(std::uint32_t type_val, parser::CompareOp op,
-                              const std::string& at) {
-    if (type_val != catalog::kTypeValInterval) return Status::OK();
-    switch (op) {
-        case parser::CompareOp::kLt:
-        case parser::CompareOp::kLte:
-        case parser::CompareOp::kGt:
-        case parser::CompareOp::kGte: return IntervalHasNoOrder("this comparison", at);
-        default: return Status::OK();
-    }
-}
-
 TypeFamily TypeFamilyOf(std::uint32_t type_val) {
     switch (type_val) {
         case kTypeValInt8:
@@ -1417,9 +1415,13 @@ Status DecodeColumnsInto(const catalog::Schema& schema, const catalog::RowLayout
             SetNullSlot(out[i]);
             continue;
         }
-        if (Status s = DecodeOneValueInto(schema.columns[i], CellOf(layout, payload, i), i, out[i],
-                                           spills);
-            !s.ok()) {
+        const catalog::SysColumnRow& col = schema.columns[i];
+        const std::span<const std::byte> cell = CellOf(layout, payload, i);
+        if (IsSignedInt(col.type_val)) {
+            DecodeSignedInt(col.type_val, cell, out[i]);
+            continue;
+        }
+        if (Status s = DecodeOneValueInto(col, cell, i, out[i], spills); !s.ok()) {
             return s;
         }
     }
@@ -1462,9 +1464,13 @@ Status DecodeRowInto(const catalog::Schema& schema, const catalog::RowLayout& la
             SetNullSlot(out[i]);
             continue;
         }
-        if (Status s = DecodeOneValueInto(schema.columns[i], CellOf(layout, payload, i), i, out[i],
-                                           spills);
-            !s.ok()) {
+        const catalog::SysColumnRow& col = schema.columns[i];
+        const std::span<const std::byte> cell = CellOf(layout, payload, i);
+        if (IsSignedInt(col.type_val)) {
+            DecodeSignedInt(col.type_val, cell, out[i]);
+            continue;
+        }
+        if (Status s = DecodeOneValueInto(col, cell, i, out[i], spills); !s.ok()) {
             return s;
         }
     }
@@ -1667,6 +1673,10 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
         return ApplyCompare(Int128FromHalves(lhs.dec_hi, lhs.int_val),
                             Int128FromHalves(rhs.dec_hi, rhs.int_val), op);
     }
+    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
+        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
+        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
+    }
     if (lhs.type == parser::ValueType::kUuid && rhs.type == parser::ValueType::kUuid) {
         return ApplyCompare(UuidOrder(lhs.dec_hi, lhs.int_val), UuidOrder(rhs.dec_hi, rhs.int_val),
                             op);
@@ -1685,10 +1695,6 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
     // epoch microseconds - and took the integer arm above: that is the whole
     // reason TY5 reused kInt for them. A date column is never compared with
     // a timestamp one; the compiler refuses the pair (types.md §3.1a).
-    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
-        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
-        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
-    }
     if (lhs.type == parser::ValueType::kBytes && rhs.type == parser::ValueType::kBytes) {
         // `memcmp`, a prefix below what it begins.
         return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);

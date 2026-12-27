@@ -279,9 +279,9 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
             break;
         }
         case parser::PredicateKind::kCompareFunction: {
-            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() || cond.rhs_expr != nullptr ||
+            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() || cond.rhs_expr() != nullptr ||
                 cond.rhs_kind != parser::RhsKind::kLiteral) {
-                const std::uint32_t where = cond.rhs_expr != nullptr ? cond.rhs_expr->byte_offset
+                const std::uint32_t where = cond.rhs_expr() != nullptr ? cond.rhs_expr()->byte_offset
                                             : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
                                             : cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
                                                                       : at;
@@ -307,7 +307,7 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
 
     if (out.op == parser::CompareOp::kLike) return not_admitted("LIKE", at);
     if (!TakesLiteral(out.op)) return out;
-    if (Status s = CheckOrderedComparison(out.type_val, out.op, At(at)); !s.ok()) return s;
+    if (OrdersIntervals(out.type_val, out.op)) return IntervalHasNoOrder("this comparison", At(at));
 
     out.literal = cond.val;
     if (out.literal.type == parser::ValueType::kNull) {

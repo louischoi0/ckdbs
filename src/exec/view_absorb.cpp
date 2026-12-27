@@ -54,7 +54,7 @@ parser::BoolExpr StampTree(const parser::BoolExpr& tree, const Stamp& stamp) {
     return out;
 }
 
-// Time arithmetic (`Condition::rhs_expr`), which names no column: its bytes.
+// Time arithmetic (`Condition::rhs_expr()`), which names no column: its bytes.
 parser::Expr StampExpr(const parser::Expr& expr, const Stamp& stamp) {
     parser::Expr out = expr;
     out.byte_offset = out.op_byte_offset = out.literal.byte_offset = stamp.byte;
@@ -77,8 +77,8 @@ void StampCondition(parser::Condition& cond, const Stamp& stamp) {
     }
     // Shared nodes are copied before they are stamped: the parse that owns
     // them is the view's, and nothing writes a node another tree may hold.
-    if (cond.rhs_expr != nullptr) {
-        cond.rhs_expr = std::make_shared<const parser::Expr>(StampExpr(*cond.rhs_expr, stamp));
+    if (cond.rhs_expr() != nullptr) {
+        cond.kind_expr = std::make_shared<const parser::Expr>(StampExpr(*cond.rhs_expr(), stamp));
     }
     if (cond.subquery != nullptr) {
         auto copy = std::make_shared<parser::SelectStmt>(*cond.subquery);

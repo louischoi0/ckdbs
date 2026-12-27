@@ -327,7 +327,7 @@ Two things the VM inherits from I15 rather than choosing: frames own their decod
   of a comparison - no `BETWEEN` bound - is `NOW()`, or a `CAST` to `timestamp`,
   `date` or `interval` of a literal or of such a value, with a sign, and
   `+` or `-` between two of them or with a literal. It names no column. The parse keeps
-  it (`Condition::rhs_expr`) and the compile folds it, once its instant is known,
+  it (`Condition::rhs_expr()`) and the compile folds it, once its instant is known,
   into the literal it is (`types.md` §3.2a). A bare `NOW()` stays I10's function
   comparison. An expression that begins so and is not this one is
   `NotImplemented`: the query layer answers the `SELECT`, and an `UPDATE` or a

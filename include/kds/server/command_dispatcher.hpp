@@ -2174,8 +2174,8 @@ private:
                                                           storage::InsertPlacement placed);
     // One row's no-refuse window (`eviction.md` §3.3), its share the usual one
     // and a frame for each page its spilled values may create
-    // (`exec::SpillPages`). The var-heap's tail is found first, so no page of a
-    // cold chain is read on the window's share.
+    // (`exec::SpillPages`). An unremembered var-heap tail is found first, so a
+    // cold chain is not walked on the window's share.
     StatusOr<storage::NoRefuseWindow> OpenRowWindow(const catalog::TableAccess& ta,
                                                     std::size_t spill_pages);
     // **Retire first** (KEY-AA-001-S3, proof §3.6): the tombstone
