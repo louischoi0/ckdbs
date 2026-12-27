@@ -3521,9 +3521,12 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     boundary, asked once a leaf, so a leaf of rows with long values is held
     whole.
   - **Nothing yields inside a value or between a leaf's**: a chain is read a
-    page at a time where the statement stands, and an `INSERT` whose full leaf
-    drops tombstones releases their values, a record a chunk, before it
-    answers.
+    page at a time where the statement stands, and a retire releases its values
+    in one call, a record a chunk: an `INSERT` whose full leaf drops tombstones
+    or that names a deleted key, before it answers, and the driver up to 16
+    leaves or heap pages a step with no yield between (one leaf of 50 tombstones
+    of 1 MiB is 6,450 releases). A release refused there reaches the log at
+    `warn` or the driver's step, and no client.
   - **A cold long value is read mostly on the reactor**: a statement parks for
     at most 8 of its pages (`kMaxMissReruns`) and reads the rest, up to 121 at
     1 MiB, where it stands. Its pages are not asked for ahead.

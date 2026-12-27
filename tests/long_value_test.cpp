@@ -272,6 +272,14 @@ TEST_F(LongValueTest, OnePastTheCapIsRefusedAndWritesNothing) {
     ASSERT_NE(access, nullptr);
     EXPECT_EQ(varheap::ChainLength(rig_->store(), access->varheap_page_id).value(), 1u)
         << "a row was refused for its second value after its first was written";
+    // A key `UPDATE` too, before its delete-mark: the log has not moved.
+    Ok(d(), "BEGIN");
+    Ok(d(), "INSERT INTO t VALUES (3, 'z', NULL)");
+    const std::uint64_t appended = rig_->wal().appended_lsn();
+    EXPECT_EQ(d().Dispatch("UPDATE t SET id = 2, s = '" + past + "' WHERE id = 1").status.code(),
+              StatusCode::kOutOfRange);
+    EXPECT_EQ(rig_->wal().appended_lsn(), appended);
+    Ok(d(), "ROLLBACK");
     Answers(d(), "SELECT id, s FROM t", "id,s\\n1,x");
 }
 

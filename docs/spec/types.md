@@ -11,7 +11,7 @@ declarable; the spelling `float` is refused at CREATE TABLE, naming `float64`. C
 
 | # | Decision | Choice |
 |---|---|---|
-| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `INTERVAL` is months and microseconds, equal or not and never ordered (§2e). `BYTEA` is any bytes in a `varchar`'s cell (§2f). `TIME`, `timestamptz`: not reserved, not parsed |
+| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `UUID` is 16 bytes, ordered as its text is (§2c). `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `INTERVAL` is months and microseconds, equal or not and never ordered (§2e). `BYTEA` is any bytes in a `varchar`'s cell (§2f). `TIME`, `timestamptz`: not reserved, not parsed |
 | TY2 | DECIMAL representation | **Scaled int64**: the unscaled value in 8 bytes, `1 ≤ p ≤ 18`, `0 ≤ s ≤ p`. Comparison, grouping and SUM reuse the checked-int64 machinery verbatim (`aggregate.md` AG3). A variable-width numeric violates invariant 13 by construction; `p > 18` is a *separate type* (int128, 16 bytes — a different schema constant, so the two coexist), never a widening of this one: `decimal(p, s)` with `19 ≤ p ≤ 38` selects `kTypeValDecimalWide` at the one DDL site, and only that declaration does: `decimal128` is the type's name, never a spelling a declaration takes (§2a) |
 | TY3 | Literals | **Quoted string literals** — `'2026-08-06'`, `'12.34'` — and a bare `12.34`, which is sugar for the quoted string of its spelling (§2). The column's `type_val` decides the interpretation. There is no decimal-point token and no date token beyond the fused `digits . digits`, and `kFingerprintVersion` did not move for either form |
 | TY4 | Time encoding | `DATE` = **days since 1970-01-01, int32** (4 bytes). `TIMESTAMP` = **microseconds since the epoch, UTC, int64** (8 bytes). **Storage is always UTC**; there is no session time zone, no conversion, no `timestamptz` — rendering what UTC means locally is the client's act, and this is a documented product constraint, not a gap |
@@ -709,7 +709,7 @@ so they cannot come to disagree. `sys.columns` exposes `type` rather than
 ## 5. What is refused
 
 `SUM` and `AVG` over a `float64`, and any value of it that is not finite (§2d) ·
-every order between two `interval`, and its `SUM` and `AVG` (§2e) ·
+every order between two `interval`, and its `SUM` and `AVG` (§2e) · `SUM` and `AVG` over a `uuid` or a `bytea` (§2c, §2f) ·
 the spelling `float` (§2d) · time zones and `timestamptz` (TY4) · cross-scale
 DECIMAL comparison and rescaling (TY6) · cross-width DECIMAL comparison
 (§2a) · `p > 38` (§2a) · arithmetic, value functions and `CAST` outside a
@@ -766,6 +766,9 @@ string).
    unique key that is the whole value; `LENGTH`, `CAST` and every refused use;
    one answer walked, indexed and through a Cabin; a covered spill assigned
    again and kept by the purge (`tests/index_purge_test.cpp`).
+13. **A value longer than one page**, `varchar`'s and `bytea`'s, which share the
+   cell's code (`tests/long_value_test.cpp`): `docs/rules/rule-fixed-length-tuple.md`
+   §8, item 8, its crash cells over a `varchar`.
 
 ## 7. Open items — do not assume
 

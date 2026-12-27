@@ -110,7 +110,7 @@ Waystone records a page's epoch when it observes a tuple's location, and a consu
 
 ### 3.3 Fixed-length tuples & the tagged cell
 
-**Every tuple is fixed-length.** A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone; row size is a per-relation constant, asserted in the row codec rather than policed by convention. Fixed-width types occupy their natural widths — `char(N)` among them, fixed by its declaration. Every variable-width type (`TEXT`, future blobs) occupies exactly **one tagged cell**, regardless of the value stored; that cell is `kds.inline_cell_width` bytes wide — the instance's, or the column's own when it was declared `varchar(N)`.
+**Every tuple is fixed-length.** A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone; row size is a per-relation constant, asserted in the row codec rather than policed by convention. Fixed-width types occupy their natural widths — `char(N)` among them, fixed by its declaration. Every variable-width type (`varchar`, `bytea`) occupies exactly **one tagged cell**, regardless of the value stored; that cell is `kds.inline_cell_width` bytes wide — the instance's, or the column's own when it was declared `varchar(N)` or `bytea(N)`.
 
 **Reserved column slots are part of the constant** (`alter.md` AL11, BW): a relation's `SPARE n` slots - 16 bytes each, between the declared columns and the null bitmap, with a null bit each - are laid out at `CREATE`, so `ALTER TABLE ... ADD COLUMN` (a column in a free slot) and `DROP COLUMN` (a flag; the bytes stay) change catalog rows and never a row's size. `sys.columns` rows carry the dropped and in-slot flags and `sys.tables` rows the slot count; superblock 25 refuses 24.
 

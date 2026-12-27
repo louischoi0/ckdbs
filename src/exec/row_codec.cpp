@@ -1667,6 +1667,10 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
         return ApplyCompare(Int128FromHalves(lhs.dec_hi, lhs.int_val),
                             Int128FromHalves(rhs.dec_hi, rhs.int_val), op);
     }
+    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
+        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
+        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
+    }
     if (lhs.type == parser::ValueType::kUuid && rhs.type == parser::ValueType::kUuid) {
         return ApplyCompare(UuidOrder(lhs.dec_hi, lhs.int_val), UuidOrder(rhs.dec_hi, rhs.int_val),
                             op);
@@ -1685,10 +1689,6 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
     // epoch microseconds - and took the integer arm above: that is the whole
     // reason TY5 reused kInt for them. A date column is never compared with
     // a timestamp one; the compiler refuses the pair (types.md §3.1a).
-    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
-        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
-        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
-    }
     if (lhs.type == parser::ValueType::kBytes && rhs.type == parser::ValueType::kBytes) {
         // `memcmp`, a prefix below what it begins.
         return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);

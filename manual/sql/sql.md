@@ -157,7 +157,7 @@ CREATE TABLE [<namespace>.]<name>
   an `INSERT` column list, `DROP COLUMN A`, `RENAME COLUMN A TO b`,
   `CREATE INDEX`, `CABIN`, `ASSERTION` and `TRANSITION` resolve `A` to `a`
   the same way. `SET ID = ...` on a relation whose tuple key is `id` is the
-  tuple key, and refused. A relation's own name is not covered by this.
+  tuple key. A relation's own name is not covered by this.
 
 - **`SPARE <n>` reserves `n` column slots** (0 to 64, default 0) for
   `ALTER TABLE ... ADD COLUMN` (below). Each slot is 16 bytes plus one null
@@ -3068,7 +3068,7 @@ worth anything:
   and `ALTER TABLE`'s row-rewriting forms (a type change, an `ADD` with no free slot).
 - **`ERR UNSUPPORTED retryable=0 …`** — this engine's architecture cannot
   admit the form, so no later server answers it and the statement must be
-  rewritten: updating a tuple key, a `float` column, comparing decimals of different
+  rewritten: updating `keyidentity`, a `float` column, comparing decimals of different
   width or scale, one relation named twice in a `FROM` list without distinct
   aliases, a `$name` parameter on this protocol.
 

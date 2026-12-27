@@ -22,7 +22,7 @@ The cost, accepted knowingly: variable-length management is **relocated, not eli
 ## 2. The Rule (normative)
 
 - A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone. Row size is a per-relation constant; in-page slot addressing is arithmetic.
-- Fixed-width types (integers, bool, dates, timestamps, decimals, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
+- Fixed-width types (integers, bool, dates, timestamps, decimals, `uuid`, `float64`, `interval`, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
 - Every variable-width type (`TEXT`/`VARCHAR`, `BYTEA`) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` or `bytea(N)` (§4).
 - No code path may produce a tuple whose size differs from its relation's constant. This is asserted in the row codec, not policed by convention.
 - **Reserved column slots are part of the constant** (`alter.md` AL11, BW): `CREATE TABLE ... SPARE n` lays `n` 16-byte slots after the declared columns, fixed at `CREATE`, and `ALTER TABLE ... ADD COLUMN` places a column of at most 16 bytes in one, so an added or dropped column never changes the row size. A cell's span is its column's width (`RowLayout::cell_ends`), never the gap to the next offset.
@@ -87,6 +87,7 @@ All landed. The rule's other homes: `docs/spec/heap-and-tuple.md` §3.3–§3.4 
 5. **Config pinning:** superblock/configuration mismatch refuses startup with both values named; fresh bootstrap honors the configured width.
 6. **Invisibility:** wire-level golden sessions produce byte-identical results for inline vs spilled storage of the same logical value.
 7. **Advisory family unaffected:** the standing Waystone-off/dropped-trails equivalence suite passes over spilled-value workloads.
+8. **A value longer than one page:** round trips on both sides of every chunk edge and at the cap, one byte past it refused with nothing written; a crash at every record of an insert, an update and a retire of one leaves it whole or gone; a chain that is short, long or cyclic is `Corruption`.
 
 ## 8a. Implementation status — the rule in code
 
