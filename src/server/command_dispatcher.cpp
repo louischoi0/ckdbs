@@ -20409,19 +20409,21 @@ Status CommandDispatcher::AbortOwnedScope(WriteScope& scope, const Status& repor
     txn_->Release(*scope.txn);
     scope.txn = nullptr;
 
-    // **The statement's answer is the failure it was called with**, not
-    // the compensation's: a client told "the abort's record could not be
-    // appended" would be reading about the recovery from its problem
-    // instead of the problem. What the unwind could not finish is the
-    // mount's undo phase to complete (`recovery_undo.hpp`), so it is
-    // logged here and nowhere claimed to have succeeded.
+    // **The statement's answer is the failure it was called with**, under
+    // its own code, and it names an unwind that did not complete after it:
+    // `TransactionManager::Abort` then appended no `TXN_ABORT`, stopped the
+    // log and left the id in flight, so the transaction's rows stay undecided
+    // and invisible until the next mount settles them (`txn.md` §6: undone,
+    // or kept where a failed commit's record reached the device) - the same handling a `ROLLBACK`'s
+    // failed unwind gets, and nowhere claimed to have succeeded.
     if (reported.ok()) return unwound;
-    if (!unwound.ok() && logging(LogLevel::kWarn)) {
+    if (unwound.ok()) return reported;
+    if (logging(LogLevel::kWarn)) {
         log_->Warn("txn", "transaction " + std::to_string(id) +
                               " could not commit and its unwind did not complete either: " +
                               unwound.message());
     }
-    return reported;
+    return reported.WithMessage(reported.message() + " (and " + unwound.message() + ")");
 }
 
 std::uint64_t CommandDispatcher::WriterId(const WriteScope& scope) {

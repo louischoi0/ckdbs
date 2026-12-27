@@ -1769,8 +1769,8 @@ re-read sixteen**; the others are as true as the commit each names.
   the cure is in FX's close results. A write lookup
   (`UPDATE`, `DELETE`, `FOR UPDATE`, a rollback finding its row) asks the
   anchor too: the dispatcher's re-run answered a statement's refusal, but a
-  rollback has none, and its row stayed after the next mount
-  (`docs/inflight/bugs/failed-compensation-is-logged-as-a-finished-abort.md`).
+  rollback has none. A rollback whose compensation fails for any other
+  cause leaves its transaction undecided and stops the log (`txn.md` §6).
   **What is left, a coverage loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
   (BA-S14) through the insert refusals FX-S1 removed, and now asserts only
   that every refusal it meets is re-run, which a run meeting none passes; no

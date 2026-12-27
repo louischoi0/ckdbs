@@ -1949,7 +1949,9 @@ TEST_F(LockDeadlockTest, AGroupCommitWhoseInlineSyncFailsCarriesItsCodeBesideIts
 // stops the log, so the rollback that follows it fails too - its abort
 // record is refused. The client is answered the commit's failure with the
 // commit's code beside it, the rollback's failure named after it, and the
-// transaction is gone all the same.
+// session's transaction is gone all the same. The manager keeps it: a
+// rollback whose compensation failed leaves its writer undecided, active and
+// in flight, until the next mount decides it (`txn.md` section 6).
 TEST_F(FailedCommitTest, ACommitWhoseRollbackAlsoFailsKeepsTheCommitsCode) {
     ASSERT_EQ(Local("INSERT INTO t VALUES (5, 0)").rfind("INSERTED", 0), 0u);
     const std::size_t held_before = locks_->EntryCount();
@@ -1968,7 +1970,7 @@ TEST_F(FailedCommitTest, ACommitWhoseRollbackAlsoFailsKeepsTheCommitsCode) {
     EXPECT_EQ(out.status.code(), StatusCode::kUnknownOutcome)
         << "the double failure dropped the commit's code (EL-S1): " << out.response;
 
-    EXPECT_EQ(txns_->ActiveCount(), 0u);
+    EXPECT_EQ(txns_->ActiveCount(), 1u) << "an uncompensated writer was read as decided";
     EXPECT_EQ(locks_->EntryCount(), held_before);
     EXPECT_EQ(s.transaction(), nullptr);
 }
@@ -1983,10 +1985,12 @@ TEST_F(FailedCommitTest, AnAutocommitWriteWhoseCommitFailsReleasesEverythingItHe
         << "the injected sync failure did not reach the statement: " << out.response;
     EXPECT_NE(out.response.find("injected"), std::string::npos) << out.response;
 
-    // The three things the leak was: a transaction still in flight, its
-    // borrows still held, and its rows still written.
-    EXPECT_EQ(txns_->ActiveCount(), 0u)
-        << "the transaction whose commit failed is still active";
+    // What the leak was: its borrows still held, and its rows still read.
+    // The transaction itself stays with the manager, undecided: the stopped
+    // log refused its compensations' records, and a rollback that did not
+    // complete ends nothing before the next mount (`txn.md` section 6).
+    EXPECT_EQ(txns_->ActiveCount(), 1u)
+        << "a writer whose rollback did not complete was read as decided";
     EXPECT_EQ(locks_->EntryCount(), held_before)
         << "the failed commit left its borrows in the table";
     EXPECT_NE(Rows().find(",0"), std::string::npos)
