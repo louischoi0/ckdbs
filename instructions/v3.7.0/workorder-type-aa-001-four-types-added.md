@@ -657,3 +657,5 @@ record kind and no superblock move. The contract is
 - [verified] The full suite, run again whole: 0 failed of 6,413 cells, 2 of them
   skipped and 2 more disabled, 144 s (Debug; `ctest -LE bs-nightly -j 12`). The
   sim corpus: 329 runs, 0 failures, 348 s (Debug).
+- Landed: `baaceeea5`, merged into `dev` as `01a4bec50` (the same tree), both
+  pushed with the hook skipped on the suite above. No tag: S5's group ends at S6.
