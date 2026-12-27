@@ -5,8 +5,9 @@ a form outside that class is refused at the earliest layer that knows the
 byte. AL11 (`ADD`/`DROP COLUMN`) is BW's
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); cleaning a
 dropped column and reusing its slot are CD's
-(`instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`), and the one data rewrite
-here is that clean, of bytes no statement can read. `DROP TABLE` is its own feature (`docs/spec/drop-table.md`) and shares
+(`instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`). The data
+rewrites here are two, each of bytes no statement can read: that clean, and
+the slot a type conversion fills (AL12). `DROP TABLE` is its own feature (`docs/spec/drop-table.md`) and shares
 AL4's RESTRICT predicate.
 
 ## 1. AL1 — The class: mutations that change catalog facts and no tuple bytes
@@ -28,7 +29,7 @@ cost a relation rewrite this engine does not do, and `Unsupported` is
 reserved for what the architecture forbids (`include/kds/base/status.hpp`,
 `docs/spec/protocol.md` §11).
 
-- **Column type changes but AL12's one, and an `ADD` with no free slot.** Invariant 13
+- **Column type changes but AL12's two, and an `ADD` with no free slot.** Invariant 13
   makes a relation's row size a schema constant; changing it means every
   existing tuple *is* `Corruption` by the codec's own rule. Doing it right
   is a relation rewrite — a mover, page allocation, and the reader-horizon
@@ -272,7 +273,8 @@ present `0`.
 position, in the lowest free slot, its `sys.columns` row flagged
 `kColumnInSlot`.
 - It must be declared `NULL` (`null.md` §2.3's default is `NOT NULL`, and
-  the rows that predate it hold no value); there is no `DEFAULT`.
+  the rows that predate it hold no value); there is no `DEFAULT`. A slot
+  column is `NOT NULL` only where a conversion proved every row (AL12).
 - Its cell is at most 16 bytes - every fixed-width type, `char(N <= 16)`,
   and `varchar(16)`, which holds any length and spills past 13 bytes; a
   wider cell is `NotImplemented` naming the slot, never narrowed.
@@ -452,17 +454,21 @@ clean and a reuse.
 **What is not built.** Resizing rows after a drop, so a declared column's
 dropped bytes and a `SPARE 0` relation's are never reusable - `known-gaps.md`.
 
-## 12. AL12 — `ALTER COLUMN ... TYPE`: a decimal's precision raised
+## 12. AL12 — `ALTER COLUMN ... TYPE`
 
 `ALTER TABLE <t> ALTER [COLUMN] <c> TYPE <type>` is the one spelling: `SET
-DATA TYPE`, `USING` and `MODIFY` are `NotImplemented` at their byte.
-
-**One change is made**: `decimal(p, s)` to `decimal(p2, s)`, `p2 > p`, both
-precisions at most 18 or both above it (`catalog::RaisesDecimalPrecision`).
-Every stored cell already is the value under the new type, so `len` on the
-column's `sys.columns` row is overwritten and no row is read. **Every other
-change is `NotImplemented` at the type's byte**; the column's own type is
+DATA TYPE`, `USING` and `MODIFY` are `NotImplemented` at their byte. Two
+changes are made: a decimal's precision raised in the catalog (§12.1), and a
+conversion through a free slot (§12.2). **What neither covers is
+`NotImplemented` at the type's byte**; the column's own type is
 `AlreadyExists` there.
+
+### 12.1 A decimal's precision raised
+
+`decimal(p, s)` to `decimal(p2, s)`, `p2 > p`, both precisions at most 18 or
+both above it (`catalog::RaisesDecimalPrecision`). Every stored cell already is
+the value under the new type, so `len` on the column's `sys.columns` row is
+overwritten and no row is read.
 
 - **Atomicity and isolation are `DROP COLUMN`'s** (AL11): the relation `X`
   before the write, the prior image to the undo log, so `ROLLBACK` and mount
@@ -477,3 +483,45 @@ change is `NotImplemented` at the type's byte**; the column's own type is
   raised column and one of the old type keeps its probe (`parser-v2.md` §5,
   `index.md`), and an assertion's key is coerced by the column as the statement
   resolved it.
+
+### 12.2 A conversion through a slot
+
+Every other pair of types `CAST` admits, where the relation has a free slot
+(vacant, or dropped and clean) and the new type's cell is at most a slot's 16
+bytes. Each row's value becomes `CAST` of what it held; a pair or a value
+`CAST` refuses is refused in `CAST`'s words, and no second conversion table
+exists. `CAST` rounds a scale and does not refuse it. A text's own width is
+its cell's, not a cap: a longer value spills.
+
+    ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of 3
+
+- **The column ends where its slot is, and the reply says where**: a column's
+  position is its display order and its layout's. An `INSERT` without a column
+  list fills the columns in the new order. It keeps its name, its nullability
+  (a converted `NOT NULL` column refuses NULL) and its Cabin policy.
+- **Four steps under one relation `X`** (`ConvertColumnRun`): a pass that only
+  reads, proving every row's writer resolved for every reader and every value
+  convertible; the new column **placed dropped**, in a transaction that commits
+  before a row is written `[quiet-wrong]`; a pass that writes each row's cell
+  in place, header kept and no version made; and one transaction that drops the
+  old column and gives the new one its name. The passes yield between slices;
+  the relation's writers wait for the whole statement and its readers do not.
+- **All or nothing.** A refusal in the reading pass names the row's tuple key
+  and changes nothing. A stop past the placing - a cancel, a crash - leaves the
+  old column whole and a dropped column on the slot, which `PURGE DROPPED
+  COLUMNS` frees. A delete-marked row's value refuses nothing.
+- **A row whose writer has not decided, or that an older snapshot still reads
+  past, is waited for** up to `kPurgeHorizonWaitNs` with the `X` given back
+  meanwhile, then refused `TxnConflict` by its key, no slot taken.
+- **Refused inside an explicit transaction**, which stays usable: the statement
+  is several transactions.
+- **What `DROP COLUMN` RESTRICTs on refuses it by name, and an administrator's
+  enabled plan over the relation does too.** Nothing is rebuilt.
+- **A Cabin left on the slot's position is dropped**, before the first row is
+  read and again in the last transaction `[quiet-wrong]`: it would answer for
+  the converted column from a set that saw none of its rows. One created on the old
+  column while the statement runs takes no relation lock: it stays on the
+  dropped position, read by nothing, until `PURGE DROPPED COLUMNS`.
+- A width changed within one text type, the type of the tuple key or of a
+  column embedded in it, and a relation with no free slot are
+  `NotImplemented`.

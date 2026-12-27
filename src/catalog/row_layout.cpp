@@ -131,10 +131,13 @@ StatusOr<RowLayout> RowLayout::Build(const Schema& schema, std::uint32_t inline_
             slot_region = offset;
             first_slot_bit = next_bit;
         }
-        if (!col.in_slot() || col.notnull || slots_held == schema.spare_slots ||
+        // A slot has its bit whether its column is nullable or not: a `NOT
+        // NULL` one's (AL12's conversion places it) is clear in every row,
+        // and what refuses a NULL there is `EncodeColumn`, by the flag.
+        if (!col.in_slot() || slots_held == schema.spare_slots ||
             width.value() == 0 || width.value() > kColumnSlotWidth) {
             return Status::Corruption("column '" + std::string(NameView(col.name)) +
-                                      "' is not a nullable column of 1.." +
+                                      "' is not a column of 1.." +
                                       std::to_string(kColumnSlotWidth) +
                                       " bytes in a free slot of a relation with " +
                                       std::to_string(schema.spare_slots));

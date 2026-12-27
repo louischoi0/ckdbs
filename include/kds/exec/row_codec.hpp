@@ -227,6 +227,18 @@ Status DecodeAndResolve(storage::PageStore& store, const catalog::Schema& schema
 // rows than exist - the failure `docs/spec/cabin.md` §5 calls invisible.
 Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue& value);
 
+// Writes one column's value into `cell`, which is exactly that column's
+// width in the relation's fixed row (catalog::RowLayout) and zero. Nothing
+// here appends or decides a size: the size was decided by the schema. A NULL
+// is the caller's, whose bit it is.
+Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& val,
+                      std::span<std::byte> cell, const VarHeapSink& varheap);
+
+// Whether a refused conversion or encode is the value's own: mistyped or
+// malformed, out of range, or one of the two "too long to store" refusals.
+// `Corruption`, an I/O error and a full pool are the storage's.
+bool RefusesTheValue(StatusCode code) noexcept;
+
 // Whether an integer `value` fits the integer or `uint64` column `col`, by
 // the gate a row's encode applies (`EncodeOneValue`), so a compile-time check
 // of a literal and the per-row write cannot disagree about which integers
