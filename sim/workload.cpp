@@ -73,6 +73,7 @@ Workload::Workload(Rng rng, Profile profile, bool shapes)
       drop_rng_(rng_.Fork("drop")),
       column_rng_(rng_.Fork("column")),
       shapes_(shapes),
+      hot_rng_(rng_.Fork("hot")),
       query_rng_(rng_.Fork("query")),
       constraint_rng_(rng_.Fork("constraint")),
       read_only_rng_(rng_.Fork("read_only")),
@@ -151,6 +152,13 @@ std::vector<std::size_t> Workload::LiveIndices() const {
 // A fresh name in a dropped one's place, created by the next `Next()`.
 void Workload::AddReplacement() {
     tables_.push_back(Table{"t" + std::to_string(tables_.size()), 0});
+    tables_.back().heap = heap_;
+}
+
+void Workload::set_heap(bool on) noexcept {
+    heap_ = on;
+    if (!on) return;
+    for (Table& table : tables_) table.heap = true;
 }
 
 Op Workload::Drop() {
@@ -213,7 +221,9 @@ Op Workload::InsertNamed(Table& table) {
         txn_named_.emplace_back(static_cast<std::size_t>(&table - tables_.data()), key);
     } else {
         const std::uint64_t roll = rng_.Below(100);
-        if (roll < 20) {
+        if (heap_ && roll < 70 && !table.deleted.empty()) {
+            key = pick(table.deleted);
+        } else if (roll < 20) {
             key = (table.high_base != 0 ? table.high_base + table.high_inserted
                                         : table.inserted + 1) +
                   rng_.Below(3);  // near the top
@@ -325,8 +335,55 @@ void Workload::MaybeLock(Op& op) {
     if (shapes_ && in_txn_ && !read_only_txn_ && lock_rng_.Chance(40)) op.sql += " FOR UPDATE";
 }
 
+std::optional<Op> Workload::HotOp() {
+    if (!hot_rng_.Chance(25)) return std::nullopt;
+    if (!hot_.has_value() || tables_[hot_->table].dropped) {
+        const std::vector<std::size_t> live = LiveIndices();
+        hot_ = HotKey{live[hot_rng_.Below(live.size())], 0, 0, 0};
+        hot_->key = 1 + hot_rng_.Below(tables_[hot_->table].inserted + 3);
+        hot_->v = static_cast<std::int64_t>(hot_rng_.Below(5));
+    }
+    const std::string& table = tables_[hot_->table].name;
+    const std::string key = std::to_string(hot_->key);
+    const std::string read = std::string("SELECT ") + kReadColumns + " FROM " + table;
+    Op op;
+    op.table = table;
+    op.key = hot_->key;
+    op.v = hot_->v;
+    switch (hot_->step++) {
+        case 1:
+            op.kind = Op::Kind::kDelete;
+            op.by_tuple_key = true;
+            op.sql = "DELETE FROM " + table + " WHERE id = " + key;
+            return op;
+        case 2:
+            op.kind = Op::Kind::kInsertNamed;
+            op.name = "hot" + key;
+            op.sql = "INSERT INTO " + table + " (id, v, name) VALUES (" + key + ", " +
+                     std::to_string(op.v) + ", '" + op.name + "')";
+            return op;
+        case 4:
+            op.kind = Op::Kind::kFilterScan;
+            op.sql = read + " WHERE v = " + std::to_string(op.v);
+            if (hot_rng_.Chance(85)) {
+                hot_->step = 0;
+            } else {
+                hot_.reset();
+            }
+            return op;
+        default:  // before the delete, and after the key is named again
+            op.kind = Op::Kind::kSelectTupleKey;
+            op.sql = read + " WHERE id = " + key;
+            return op;
+    }
+}
+
 Op Workload::DataOp() {
+    if (heap_ && !in_txn_) {
+        if (std::optional<Op> op = HotOp()) return *std::move(op);
+    }
     const std::uint64_t roll = rng_.Below(100);
+    if (heap_ && roll >= 30 && roll < 42) return Delete(PickTableMutable());
     if (roll < 42) return Insert(PickTableMutable());
     if (roll < 57) return Update(PickTable());
     // No statement retires a deleted row: the engine does, and the harness
@@ -361,6 +418,10 @@ Op Workload::DataOp() {
     op.table = table.name;
     op.v = NextValue();
     op.sql = std::string("SELECT ") + kReadColumns + " FROM " + table.name + " WHERE v = " + std::to_string(op.v);
+    if (heap_ && query_rng_.Chance(50)) {
+        op.sql += " ORDER BY name";
+        return op;  // a locking read takes no such order (I11a)
+    }
     MaybeLock(op);
     return op;
 }
@@ -546,7 +607,8 @@ Op Workload::Query(bool ddl) {
     const std::uint64_t roll = query_rng_.Below(ddl ? 5 : 4);
     if (roll == 4 && indexed_.insert(a.name).second) {
         op.kind = Op::Kind::kCreateIndex;
-        op.sql = "CREATE INDEX " + a.name + "_v ON " + a.name + " (v)";
+        op.sql = "CREATE INDEX " + a.name + "_v ON " + a.name +
+                 (heap_ && query_rng_.Chance(50) ? " (v, name)" : " (v)");
         return op;
     }
     if (roll == 4) {
@@ -577,6 +639,13 @@ Op Workload::Query(bool ddl) {
             // the order CV leaves to the sort, the reverse walk's (O2) and
             // the reverse index walk's with its ties (O3, CV-Q4).
             op.lo = op.key % 3;
+            if (heap_ && query_rng_.Chance(50)) {
+                op.lo = 3;
+                op.hi = query_rng_.Below(a.inserted + 1);
+                op.sql = "SELECT id, v FROM " + a.name + " WHERE id >= " + std::to_string(op.hi) +
+                         " ORDER BY id LIMIT " + std::to_string(op.key);
+                return op;
+            }
             op.sql = "SELECT id, v FROM " + a.name +
                      (op.lo == 0   ? " ORDER BY v DESC, id"
                       : op.lo == 1 ? " ORDER BY id DESC"
@@ -603,7 +672,7 @@ Op Workload::ConstrainedDdl() {
             op.table = kFkParent;
             // A declared-Keystone heap is a parent as a btree is (DN-Q5 (a)).
             op.sql = std::string("CREATE TABLE ") + kFkParent +
-                     (storage_rng_.Below(2) == 1
+                     (heap_ || storage_rng_.Below(2) == 1
                           ? " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
                           : " (id int64, v int64, name varchar) SPARE 1");
             return op;
@@ -611,13 +680,16 @@ Op Workload::ConstrainedDdl() {
             op.kind = Op::Kind::kCreateTable;
             op.table = kAsserted;
             op.sql = std::string("CREATE TABLE ") + kAsserted +
-                     " (id int64, v int64, name varchar) SPARE 1";
+                     (heap_ ? " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
+                            : " (id int64, v int64, name varchar) SPARE 1");
             return op;
         case 1:
             op.kind = Op::Kind::kCreateTable;
             op.table = kFkChild;
-            op.sql = std::string("CREATE TABLE ") + kFkChild + " (id int64, v int64 REFERENCES " +
-                     kFkParent + ", name varchar) SPARE 1";
+            op.sql = std::string("CREATE TABLE ") + kFkChild +
+                     (heap_ ? " (id int64 PRIMARY KEY, v int64 REFERENCES "
+                            : " (id int64, v int64 REFERENCES ") +
+                     kFkParent + ", name varchar) SPARE 1" + (heap_ ? " HEAP" : "");
             return op;
         case 3:
             op.kind = Op::Kind::kCreateAssertion;
@@ -635,7 +707,7 @@ Op Workload::ConstrainedDdl() {
             op.table = kKeyed;
             op.sql = std::string("CREATE TABLE ") + kKeyed +
                      " (g int32, id int64, v int64, name varchar, PRIMARY KEY (g, id))" +
-                     (keyed_rng_.Chance(50) ? " HEAP" : " BTREE");
+                     (keyed_rng_.Chance(50) || heap_ ? " HEAP" : " BTREE");
             return op;
     }
 }

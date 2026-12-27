@@ -179,6 +179,10 @@ struct SimConfig {
     // written against (§6.1); `ckdbs-sim` turns it on (BS-A13).
     bool shapes = false;
 
+    // **Every relation a heap** (`Workload::set_heap`). A run-level switch,
+    // never drawn from the seed; a case file carries it.
+    bool heap = false;
+
     // **A checkpoint every this many ops** (BC-S4), the server's cadence
     // tick, so the log is recycled mid-run and the crash is recovered from a
     // log whose head is gone. By op index, never drawn from the seed: a
@@ -238,6 +242,10 @@ struct SimVerdict {
     std::size_t named_placed = 0;
     std::size_t named_duplicate = 0;
     std::size_t named_exhausted = 0;
+    // `SimConfig::heap`: INSERTs answered at a `(page, slot)` an earlier one
+    // of the same relation was answered at - a slot the release freed and a
+    // row took again.
+    std::size_t slots_reused = 0;
     // Of `named_placed`, the keys a committed tuple had carried and a DELETE
     // had freed (KEY-AA-001-S2): placed over a btree's tombstone, or after
     // a heap's was retired. Zero over a corpus means no run named a deleted

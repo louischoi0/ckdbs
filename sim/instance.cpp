@@ -260,7 +260,9 @@ void SimInstance::Recycle(wal::Lsn durable_redo_start) {
 Status SimInstance::ReclaimStep() {
     // The heap slot release too, as core 0's tick steps it beside the
     // reclaim (DN-R2): its frees and reuses run under the harness's crashes.
-    if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
+    if (++reclaim_steps_ % options_.heap_release_every == 0) {
+        if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
+    }
     // And the btree retire's driver (KEY-AA-001, `heap-and-tuple.md` §4.1e),
     // stepped on the same tick: the leaves the stream's `DELETE`s noted, with
     // a lock table only (the driver does nothing without one). Counted off

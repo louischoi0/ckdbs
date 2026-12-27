@@ -8,6 +8,7 @@
 //             [--profile uniform|zipfian|colliding]
 //             [--faults none|io|grow] [--fault-rate N] [--fail-nth KIND:N[@mount]]
 //             [--power-cut none|log]   (default log: BS-S4's log half, BS-A8)
+//             [--heap]   (every relation a heap, `Workload::set_heap`)
 //             [--toggles off|on|cabins|waystone] [--pair] [--view-diff]
 //             [--minimize [--out FILE]]
 //   ckdbs-sim --replay FILE
@@ -35,7 +36,7 @@ int Usage(const char* argv0) {
                  "          [--power-cut none|log] [--shapes on|off]\n"
                  "          [--toggles off|on|cabins|waystone] [--pair] [--view-diff]\n"
                  "          [--minimize [--out FILE] [--max-replays N]] | [--replay FILE]\n"
-                 "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool]\n",
+                 "          [--skip-recovery] [--checkpoint-every N] [--backup] [--pool] [--heap]\n",
                  argv0);
     return 2;
 }
@@ -108,6 +109,8 @@ int main(int argc, char** argv) {
             config.backup = true;  // BR-S8: a base backup and its restore per iteration
         } else if (arg == "--pool") {
             config.pool_bodies = true;  // WAL-AB-001: new segments over retired ones
+        } else if (arg == "--heap") {
+            config.heap = true;
         } else if (arg == "--checkpoint-every" && value) {
             config.checkpoint_every = static_cast<std::size_t>(std::strtoull(value, nullptr, 10));
             ++i;

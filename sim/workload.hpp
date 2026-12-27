@@ -97,7 +97,8 @@ struct Op {
         // answered by the oracle from whole relations: a join of `table`
         // and `name` (the second relation's name) on `v`, `table`'s ids in
         // `[lo, hi]`; `table` grouped by `v`; `table` ordered by `v DESC,
-        // id`, `id DESC` or `v DESC, id DESC` (`lo` 0, 1, 2) to `key` rows;
+        // id`, `id DESC` or `v DESC, id DESC` (`lo` 0, 1, 2) to `key` rows,
+        // or by `id` from id `hi` (`lo` 3, a queue's oldest rows, `--heap`);
         // `table`'s rows whose `v` is in `name`'s.
         kSelectJoin,
         kSelectAggregate,
@@ -191,6 +192,14 @@ public:
     // whole leaves in key order where a random key never does. The draws
     // are the same; only the key a tuple-key delete names moves.
     void set_queue_deletes(bool on) noexcept { queue_deletes_ = on; }
+    // **Every relation a heap** (`ckdbs-sim --heap`), before the first
+    // `Next()`: the relations the stream creates carry `id int64 PRIMARY KEY`
+    // and are `HEAP`, the drawn, replacement, constrained and keyed ones
+    // alike. The mix deletes more, a named INSERT mostly names a deleted key
+    // again, a relation's index is `(v, name)` one time in two, a read by `v`
+    // is ordered by `name` one time in two, and an ordered read may be a
+    // queue's (`Op::lo` 3). Off, no draw moves.
+    void set_heap(bool on) noexcept;
     Workload(Rng rng, Profile profile, bool shapes = false);
 
     // The next operation. The first calls yield the CREATE TABLEs; after
@@ -288,6 +297,21 @@ private:
     Rng column_rng_;
     bool shapes_ = false;
     bool queue_deletes_ = false;
+    bool heap_ = false;
+    // **A hot key** (`set_heap`): one key read, deleted, named again and read
+    // by key and by `v`, an op at a time among the stream's others and mostly
+    // over again. A deleted key named again while its tombstone still stands,
+    // and read where a trail or an index entry names the tombstone, is a
+    // state the random keys hardly reach. Its own stream.
+    struct HotKey {
+        std::size_t table = 0;
+        std::uint64_t key = 0;
+        std::int64_t v = 0;
+        std::uint32_t step = 0;
+    };
+    std::optional<HotKey> hot_;
+    Rng hot_rng_;
+    std::optional<Op> HotOp();
     Rng query_rng_;
     Rng constraint_rng_;
     // **`READ ONLY` transactions** (CS, `txn.md` §1), with the shapes only:

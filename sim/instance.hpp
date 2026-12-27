@@ -116,6 +116,12 @@ struct SimInstanceOptions {
     // for want of one. Off by default: every corpus seed ran without it.
     bool lock_table = false;
 
+    // **The heap slot release stepped at one `ReclaimStep` in this many**
+    // (`ckdbs-sim --heap`): a release job then lies across several
+    // statements, as a server's does, and a tombstone's index entries may be
+    // purged by a job that did not retire it.
+    std::uint32_t heap_release_every = 1;
+
     // **The unasked index purge** (DW): the dispatcher's driver, with a floor
     // of one write, offered and stepped beside the reclaim's step as core 0's
     // tick does both - so its passes run, and are crashed, under the harness.
@@ -350,6 +356,7 @@ private:
     }
     std::uint64_t recycles_ = 0;
     std::uint64_t unasked_purged_entries_ = 0;
+    std::uint64_t reclaim_steps_ = 0;  // `heap_release_every`'s count
     std::uint64_t unasked_retired_rows_ = 0;
     std::uint64_t leaves_unlinked_ = 0;
     std::uint64_t leaves_freed_ = 0;

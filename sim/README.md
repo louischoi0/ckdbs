@@ -14,6 +14,15 @@ failures, paired runs with the advisory features on and off.
 `scripts/sim.sh` runs its corpus; `tests/sim_loop_test.cpp` pins it.
 
 The stream holds no statement that retires a deleted row; none exists.
+**`--heap`** makes every relation a heap with a named `int64 PRIMARY KEY`,
+gives every seed a lock table (a heap's slot release runs under one only),
+deletes more, names deleted keys again, indexes `(v)` or `(v, name)`, and
+reads a queue's oldest rows (`ORDER BY id LIMIT n`). One key at a time is hot:
+read, deleted, named again and read by key and by `v`, mostly over again. The
+slot release steps after every op, one in 4 or one in 12 by the seed, so a
+tombstone can lose its index entries to a job that did not retire it. The verdict's
+`slots_reused` counts rows placed where an earlier one was.
+
 After each op that answered, the loop steps what core 0's tick steps
 (`SimInstance::ReclaimStep`): the dropped-relation reclaim, the heap slot
 release, the tombstone retire's driver (`heap-and-tuple.md` §4.1e; a seed
@@ -64,7 +73,17 @@ transaction, some rolled back) and create and drop relations, with the
 unlinked leaves and dropped relations freed on core 0's tick, so a cut lands
 among the frees that the durable redo start gates; the last line's
 `bounded_landings`, `leaves_freed` and `relations_reclaimed` say what was
-reached. `--no-assertion` declares none, and only then does a run land on
+reached. **`--heap`** makes every relation a heap and adds sessions over TPC-C's
+shapes: `ord` (keys deleted and named again, an index probe), `q` (a queue
+read in key order and deleted from) and `cust` (updated by key under
+contention, a three-column index probe). One `REPEATABLE READ READ ONLY`
+transaction in four reads each relation by scan, by key and by index and
+holds the three to one another; the verdict holds the relations to the
+acknowledged transactions and, whole, to those cut in flight. The heap slot
+release then runs on core 0's tick, one page a step, at every tick or one in
+4, 16 or 64 by the seed; half the rounds stay on the session's hot key. The last line's
+`slots_reused`, `keys_rebound`, `reads_compared` and `rows_delivered` say what was reached.
+`--no-assertion` declares none, and only then does a run land on
 the cores' bound (`docs/spec/wal.md` §3). One line a seed: verdict,
 trace, what the run reached. **`--pool`** runs the log's device with its
 body pool on (`docs/spec/wal.md` §4.1), at two cores and above as a mount
@@ -87,8 +106,9 @@ cores and at four); `scripts/bs/nightly.sh`'s `mc-sim` and
 - A lost wake: its reactors never block (`max_idle_block_ms = 0`), every
   turn polls every parked task, so a kick that never arrives costs nothing
   and shows nowhere.
-- Core 0's tick: the dropped-relation reclaim, the heap slot release, the
-  unasked index purge, the plan capture writer, the transaction-id lead.
+- Core 0's tick: the unasked index purge, the plan capture writer, the
+  transaction-id lead (the dropped-relation reclaim under `--churn` or
+  `--heap` only, the heap slot release likewise).
   Core 0 is a `CoreRuntime` here and an `Expeditor` in a server.
 - A torn page, a log cut scattered within its unsynced run, a second
   pending image a page.
