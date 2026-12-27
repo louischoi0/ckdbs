@@ -522,3 +522,6 @@ is `types.md` §2e and §3.2a, and `parser-v2.md` I10b.
 - [verified] The full suite: 0 failed of 6,378 cells, 2 of them skipped and 2
   more disabled, 1,272 s
   (Debug; `scripts/test.sh`).
+- Landed: `e1e37b622`, merged into `dev` as `8608478df`, both pushed with the
+  hook skipped on the suite above. No tag: S3's group ends at S4. This entry's
+  own commit is local: the runner's guard refused its push.
