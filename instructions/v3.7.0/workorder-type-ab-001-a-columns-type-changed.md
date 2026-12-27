@@ -1,6 +1,7 @@
 # Work order TYPE-AB-001 - a column's type changed where no row changes size: a decimal's precision raised in the catalog, and a conversion through a spare slot
 
-Status: **WRITTEN 2026-12-26, not opened.** Category `TYPE`, new letters
+Status: **OPEN 2026-12-27**, under the runner's auto gate, on
+`wf-type-ab-001`; written 2026-12-26. S0 landed (§7). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 TYPE-AA-001 (four types added), written the same day, stands beside it and
 neither waits for the other.
@@ -210,6 +211,42 @@ Every item is unmarked.
 | Q9 | Dependents | (a) each refuses the statement by name; (b) an index on the column rebuilt by the statement | (a) |
 | Q10 | A relation rewrite (a mover), which C2 needs | (a) outside this order and unwritten; (b) an exploratory order written now | (a) |
 
+## 4a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1798392927846)**, 2026-12-27, and is the
+operator's to reverse. **Q0, Q3 and Q5 are the ones to read first.** `census`
+is `type-ab-001-s0-census.md`.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | (a): opened, S0 to S4 | H2 is not refuted |
+| Q1 | (a): `TYPE-AB-001` | - |
+| Q2 | (a): one spelling | - |
+| Q3 `[quiet-wrong]` | (a): writers held for the run, readers served | the relation's `X` throughout; a child relation's writes wait too (census §2.4) |
+| Q4 | (a): narrowing through C1 | `CAST` rounds a scale and does not refuse it (census §6) |
+| Q5 `[quiet-wrong]` | (a), its second arm: **where the slot is - last, or a reused slot's place - and the reply gives the ordinal** | H3 is refuted; a positional `INSERT` then fills other columns with no error, as it does after today's four statements (census §3) |
+| Q6 | (a): kept `NOT NULL` | H5 holds with two changes (census §4) |
+| Q7 | (a): `NotImplemented` | - |
+| Q8 | (a): `SPARE`'s default stays 0 | - |
+| Q9 | (a): each dependent refuses by name | C1 adds an administrator's enabled plan to `DROP COLUMN`'s list (census §6) |
+| Q10 | (a): no rewrite, no order written | - |
+
+Choices S0 met that the items do not name, adopted the same way; where one
+differs from §2 or §3, this list holds:
+
+- **C0 is refused for a view and a template only** (R5): an index, a Cabin, an
+  assertion and a plan read no precision (census §1).
+- **C0 is transactional as `DROP COLUMN` is**, undone by `ROLLBACK`; R6's "as
+  a rename is" would make it stand (census §2.4).
+- **C1 is refused inside an explicit transaction**, being several.
+- **The new column is placed dropped, not hidden**, by a transaction that
+  commits before a row is written (census §2.2).
+- **A read pass comes before any write**, so a value `CAST` refuses costs no
+  slot (census §2.6). §2.1's step 2 dropped the column instead.
+- **A column's own type is refused**, `AlreadyExists` (census §6).
+- **A text target is converted by `CAST` without its cell width** (R4; census §6).
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, then **S2 to S4**.
@@ -243,3 +280,38 @@ On `type-aa-ab-orders` from `7526aea1`, on the operator's word. No stage
 is opened and no code is written. H1 to H5 are `[design]` until S0 reads
 them; §1.3's stale-write window is argued from the four statements having
 no transaction around them and is shown by no cell.
+
+### S0 - the census, 2026-12-27
+
+[verified] On `wf-type-ab-001` from `73f616b24` (`v3.7.8-36-g73f616b24`):
+`type-ab-001-s0-census.md` and a kept probe with its output
+(`bench/v3.7.8/archive/type-ab-001-s0/`). No engine code changed.
+
+- [refuted] H1: of 17 statements under both precisions 9 differ. Six are
+  refused by name after a raise; `w / 3` over `decimal(19,2)` raised to
+  `(38,2)` is `0.67` and was `0.666666666666666667`. Stored values, native
+  comparisons, joins and aggregates are unchanged, so C0 stands and its
+  manual entry says this.
+- [verified] H2, by reading: the purge run carries the write under five
+  changes (census §2). Shown by no cell until S2 and S3.
+- [refuted] H3: `pos` is the display order and the layout's. The converted
+  column ends where its slot is.
+- [verified] H4's method: 95,000 to 2,320,000 rows a second for the purge, 34
+  runs at `v3.5.2`; nothing run for it. A conversion's rate is S4's.
+- [verified] H5, by reading: two sites change, and one left alone would store
+  a NULL in a `NOT NULL` column.
+- [error] The probe was first run on `wf-type-aa-001`'s release binary, built
+  before `2eed53163`; that run is discarded and the kept one is a build of
+  `73f616b24`.
+- Overhead not measured; measured at the milestone's close.
+- [error] `critics-developer` reviewed the stage by reading and found two quiet
+  wrong answers the census had missed: a Cabin left on a reused slot's
+  position, and a schema scan that can read the tail's two rows torn. Also "the
+  column ends last", false for a reused slot; the holder's own view, which
+  would have refused the statement for itself; a type changed to itself; the
+  text targets; readers of `p` left out; a miscount. Each was read again in the
+  source and applied; **none rejected**. The background drivers, left unverified
+  in the draft, do pass over a relation held `X`.
+- [verified] The full suite on these build inputs, which S0 does not change and
+  which are `2eed53163`'s: 0 failed of 6,415 cells, 2 of them skipped and 2 more
+  disabled (TYPE-AA-001-S6's run). **Not executed again.**
