@@ -1,8 +1,8 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
 Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 and S1 landed** (§7): the census,
-`type-aa-001-s0-census.md`, and `uuid`. New category `TYPE`, new
+`wf-type-aa-001`; written 2026-12-26. **S0 to S2 landed** (§7): the census,
+`type-aa-001-s0-census.md`, `uuid` and `float64`. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -308,6 +308,28 @@ Choices S1 met, CLA's proposal, adopted under auto gate (runner run
   answered OK and left a literal uncoerced: a later type that misses it is an
   error, not a comparison that answers false.
 
+Choices S2 met, CLA's proposal, adopted under auto gate (runner run
+1798356845794). **The first is the one to read**:
+
+- **`[quiet-wrong]` Integer arithmetic is no value for a `float64`
+  comparison.** A native `WHERE` folds `1/2` to 0 before a column is known
+  and the typer reads 0.5 beside a `float64`. The folded value is refused
+  against the column: the query layer answers the `SELECT`, and an `UPDATE`
+  or a `DELETE` writes the result (`f > 0.5`). `f = 2 * 3` is refused there too.
+- **An integer literal is a `float64`'s too**, as it is a decimal's.
+- **A nonzero literal that would read as zero is refused**, as one past the
+  type is; arithmetic that underflows is `0`, as IEEE has it, and arithmetic
+  that leaves the finite is refused.
+- **`CAST` of a `float64` to a decimal or an integer rounds the stored value**,
+  once, half away from zero, not its rendering: `1.005` is `1.00`.
+- **It is shown in its fewest digits, with an exponent outside
+  `[1e-4, 1e16)`** and no `.0` on a whole number.
+- **A bound or carried `float64` is a bare number with a point**, not the
+  quoted decimal the census named: arithmetic takes it and an integer column
+  refuses it. Beside a decimal or a string column it is its digits, taken
+  unasked, as every parameter is the literal it spells.
+- **`%` and the numeric functions refuse it.**
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -402,3 +424,37 @@ is `types.md` §2c.
 - Overhead not measured; measured at the milestone's close.
 - [verified] The full suite: 0 failed of 6,343, 2 of them skipped and 2 more disabled, 1,266 s
   (Debug; `scripts/test.sh`).
+
+### S2 - `float64`, 2026-12-27
+
+[implemented] On `wf-type-aa-001` from `e4332e220`: type value 6, 8 bytes,
+finite values only, at the gate, the decode, the comparison, the index key,
+the Cabin and group keys, `SET` arithmetic, `CAST`, templates, the load stream
+and KWP; `SUM` and `AVG` refused. The contract is `types.md` §2d.
+
+- [verified] R2 through S1's property cell over a sample holding the extremes,
+  subnormals and both signs; every value's text reads back to its bits.
+- [verified] The census's quiet sites `float64` reaches, each by a cell: a
+  walked, an indexed and a Cabin join, an assertion's groups, the index purge,
+  a Cabin's literal in both signs, a range over an index against the scan.
+- [error] `critics-developer` found a quiet wrong answer: `f > 1/2` was
+  `f > 0` in a native `WHERE`, an `UPDATE` and a `DELETE`, and `f > 0.5` in the
+  query layer, so a term's reading moved with the join's form (R3). Fixed as
+  §4a's first choice; pinned by
+  `AddedTypesFloat64.NoComparisonReadsArithmeticAsIntegers`.
+- [improved] Also applied from the review: `CAST(1/4 AS float64)` is the
+  integers' 0 as `CAST(1/4 AS decimal(4,2))` is; `float64(8)` is refused as a
+  template's parameter; what a bound value is beside a decimal or a string is
+  stated in `types.md`, `template.md` and KG-484 and pinned; the range message;
+  the unary check written plainly. **Rejected**: a type carried on a bound value (every parameter
+  binds as the literal it spells, `protocol.md` §6, and a `date` does so
+  against a string column today); one three-way compare over `Int128` pairs for
+  three arms (it would widen every integer comparison to save six lines).
+- Left: `UPDATE ... WHERE f > $p * 2` in a template registers and is refused at
+  each call, KG-491's shape.
+- Met and left, not this stage's: `TemplateCarriageRigTest` leaves its thread's
+  core set to 1, so `TombstoneRetireTest` aborts after it in one process.
+  `ctest` runs each cell in its own.
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite: 0 failed of 6,364 cells, 2 of them skipped and 2
+  disabled, 1,266 s (Debug; `scripts/test.sh`).

@@ -1,8 +1,11 @@
 #include "kds/exec/type_literals.hpp"
 
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstdlib>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
 
 // See type_literals.hpp for why these are free functions and why they are
@@ -424,6 +427,74 @@ std::string FormatUuid(std::int64_t high, std::int64_t low) {
         out += kDigits[std::to_integer<unsigned>(b) & 0xF];
     }
     return out;
+}
+
+StatusOr<std::int64_t> AdmitFloat64(double v) {
+    if (!std::isfinite(v)) {
+        return Status::OutOfRange("a float64 is a finite number: no infinity and no NaN");
+    }
+    return Float64Bits(v == 0 ? 0.0 : v);  // -0 is 0
+}
+
+StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text) {
+    // The shape is judged here and the value by `from_chars`, which rounds
+    // once and reads no locale, but also takes `inf` and `nan`.
+    std::string_view rest = text;
+    if (!rest.empty() && rest.front() == '+') rest.remove_prefix(1);  // `from_chars` takes no '+'
+    std::size_t at = !rest.empty() && rest.front() == '-' && rest.size() == text.size() ? 1 : 0;
+    std::size_t digits = 0;
+    bool nonzero = false;
+    const auto run = [&] {
+        for (; at < rest.size() && IsDigit(rest[at]); ++at, ++digits) nonzero |= rest[at] != '0';
+    };
+    run();
+    if (at < rest.size() && rest[at] == '.') {
+        ++at;
+        run();
+    }
+    bool valid = digits > 0;
+    if (valid && at < rest.size() && (rest[at] == 'e' || rest[at] == 'E')) {
+        ++at;
+        if (at < rest.size() && (rest[at] == '+' || rest[at] == '-')) ++at;
+        const std::size_t first = at;
+        while (at < rest.size() && IsDigit(rest[at])) ++at;
+        valid = at > first;
+    }
+    if (!valid || at != rest.size()) {
+        return BadLiteral(text, "float64 (expected a finite decimal number, e.g. '-12.5' or '1e-3')");
+    }
+    double v = 0;
+    const auto read = std::from_chars(rest.data(), rest.data() + rest.size(), v);
+    if (read.ec != std::errc() || (v == 0 && nonzero)) {
+        return Status::OutOfRange("'" + std::string(text) +
+                                  "' is outside the range of a float64 (magnitudes from 5e-324 to "
+                                  "1.7976931348623157e+308, and zero)");
+    }
+    return AdmitFloat64(v);
+}
+
+namespace {
+
+std::string Float64Text(double v, std::chars_format format) {
+    // 344 is the longest: a sign, `0.`, 323 zeros and 17 digits.
+    std::array<char, 400> buffer;
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), v, format).ptr;
+    return std::string(buffer.data(), end);
+}
+
+}  // namespace
+
+std::string FormatFloat64(std::int64_t bits) {
+    const double v = Float64Of(bits);
+    const double magnitude = std::fabs(v);
+    const bool plain = v == 0 || (magnitude >= 1e-4 && magnitude < 1e16);
+    return Float64Text(v, plain ? std::chars_format::fixed : std::chars_format::scientific);
+}
+
+std::string FormatFloat64Bare(std::int64_t bits) {
+    std::string text = Float64Text(Float64Of(bits), std::chars_format::fixed);
+    if (text.find('.') == std::string::npos) text += ".0";
+    return text;
 }
 
 }  // namespace kds::exec

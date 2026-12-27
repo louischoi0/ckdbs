@@ -6199,7 +6199,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   (grouping, an outer join, a set operation); an `INSERT ... SELECT`'s
   read; the `SET` list of an `UPDATE` holding a subquery; an `ON CONFLICT`
   clause; a write naming a view; a plan clause that does not fit. No wrong
-  answer follows: the call is refused and rolled back. **A placeholder's
+  answer follows: the call is refused and rolled back - but **a `float64`
+  parameter or carried name bare against a decimal or a string column is
+  taken as its digits**, unasked (TYPE-AA-001-S2; `types.md` §2d). **A placeholder's
   value could refuse a body a call would run** wherever a compile reads a
   literal's value: the stage's review found one (a decimal placeholder with
   a fraction against a column of scale 0; the placeholder is now the

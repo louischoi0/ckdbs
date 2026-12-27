@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -9,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/base/float64.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/parser/fingerprint.hpp"
 #include "kds/sched/core_load.hpp"
@@ -865,9 +867,9 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     // statement with literals, once by a named statement's kept parse - and
     // read back both ways: the rows and every frame agree (EA-R1).
     Run("CREATE TABLE ty (id int64, a int16, b int32, c uint64, d bool, e date, f timestamp, "
-        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, n int32 NULL)");
+        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, m float64, n int32 NULL)");
     Handshake();
-    std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo;
+    std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo, b_m;
     std::vector<std::byte> wide(16, std::byte{0});
     // 123456789.0123 at scale 4: unscaled 1234567890123, low half first (§6).
     const std::uint64_t unscaled = 1234567890123ULL;
@@ -897,21 +899,24 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         ea::Text(catalog::kTypeValVarchar, "text"),
         ea::Text(catalog::kTypeValChar, "chars"),
         l,
+        // -1.5e-300, whose text has an exponent no bare number takes.
+        ea::Fixed(catalog::kTypeValFloat, b_m,
+                  static_cast<std::uint64_t>(Float64Bits(-1.5e-300)), 8),
     };
     Run("INSERT INTO ty VALUES (1, -3, 70000, 18446744073709551615, 1, '2026-01-27', "
         "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', "
-        "'20212223-2425-2627-2829-2a2b2c2d2e2f', NULL)");
+        "'20212223-2425-2627-2829-2a2b2c2d2e2f', '-1.5e-300', NULL)");
 
     std::vector<wire::BoundParam> with_null = params;
     with_null.push_back(null_n);
     Feed(ClientFrameType::kParse,
-         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     Feed(ClientFrameType::kBind, Bind("p", "ins", with_null));
     auto wrote = Feed(ClientFrameType::kExecute, Execute("p", 0));
     ASSERT_FALSE(wrote.empty());
     ASSERT_NE(wrote[0].type, static_cast<std::uint8_t>(ServerFrameType::kError))
         << ea::Answer(wrote);
-    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, n FROM ty");
+    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, m, n FROM ty");
     const auto nl = rows.find("\\n");
     ASSERT_NE(nl, std::string::npos);
     const std::string body = rows.substr(nl + 2);
@@ -920,13 +925,13 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     EXPECT_EQ(body.substr(0, split), body.substr(split + 2)) << "both rows alike: " << rows;
 
     // Each column found by its value, the text way and the kept way.
-    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l"};
+    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l", "m"};
     const char* literals[] = {"-3",           "70000",
                               "18446744073709551615", "1",
                               "'2026-01-27'", "'2026-01-27 00:00:00.123456'",
                               "-12.50",       "123456789.0123",
                               "'text'",       "'chars'",
-                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'"};
+                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'", "'-1.5e-300'"};
     for (std::size_t k = 0; k < std::size(columns); ++k) {
         const std::string text =
             std::string("SELECT id FROM ty WHERE ") + columns[k] + " = " + literals[k];
@@ -939,6 +944,47 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         const std::string got = ea::Answer(Feed(ClientFrameType::kExecute, Execute("kp", 0)));
         EXPECT_EQ(got, want) << text;
     }
+}
+
+TEST_F(KwpSessionTest, AFloat64ParameterIsTheBareNumberItSpells) {
+    Run("CREATE TABLE fl (id int64 PRIMARY KEY, x float64, n int64) BTREE");
+    Run("INSERT INTO fl VALUES (1, 0.5, 7)");
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("set", "UPDATE fl SET x = x * ? WHERE id = 1"));
+    Feed(ClientFrameType::kParse, Parse("int", "SELECT id FROM fl WHERE n = ?"));
+    const auto run = [&](const char* name, double v) {
+        std::vector<std::byte> bytes;
+        const auto param = ea::Fixed(catalog::kTypeValFloat, bytes,
+                                     static_cast<std::uint64_t>(Float64Bits(v)), 8);
+        auto bound = Feed(ClientFrameType::kBind, Bind("p", name, {param}));
+        if (!bound.empty() && bound[0].type == static_cast<std::uint8_t>(ServerFrameType::kError)) {
+            Feed(ClientFrameType::kSync, {});
+            return false;
+        }
+        auto ran = Feed(ClientFrameType::kExecute, Execute("p", 0));
+        const bool ok = !ran.empty() &&
+                        ran[0].type != static_cast<std::uint8_t>(ServerFrameType::kError);
+        if (!ok) Feed(ClientFrameType::kSync, {});
+        return ok;
+    };
+    EXPECT_TRUE(run("set", 1e300));
+    EXPECT_EQ(Run("SELECT x FROM fl"), "x\\n5e+299");
+    EXPECT_TRUE(run("set", -0.0));
+    EXPECT_EQ(Run("SELECT x FROM fl WHERE x = 0"), "x\\n0") << "a negative zero is zero";
+    EXPECT_FALSE(run("set", std::numeric_limits<double>::infinity()));
+    EXPECT_FALSE(run("set", std::numeric_limits<double>::quiet_NaN()));
+    EXPECT_FALSE(run("int", 7.0)) << "a whole float64 is no integer";
+    // Bound, it is the bare number it spells: beside a decimal that decimal,
+    // and refused where the scale cannot hold it.
+    Run("CREATE TABLE fd (id int64 PRIMARY KEY, d decimal(10,2), x float64) BTREE");
+    Run("INSERT INTO fd VALUES (1, 1.00, 0)");
+    Feed(ClientFrameType::kParse, Parse("dec", "UPDATE fd SET d = d + ? WHERE id = 1"));
+    EXPECT_TRUE(run("dec", 0.5));
+    EXPECT_FALSE(run("dec", 0.125));
+    EXPECT_EQ(Run("SELECT d FROM fd"), "d\\n1.50");
+    Feed(ClientFrameType::kParse, Parse("put", "INSERT INTO fd VALUES (2, 0.0, ?)"));
+    EXPECT_TRUE(run("put", -0.0));
+    EXPECT_EQ(Run("SELECT x FROM fd WHERE id = 2"), "x\\n0");
 }
 
 TEST_F(KwpSessionTest, AKeptParseAnswersAsItsTextOverAShapeSet) {

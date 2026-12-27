@@ -96,9 +96,8 @@ inline constexpr std::uint8_t kIndexKeyPresent = 0x01;
 
 // The encoded width of one key column, discriminator included.
 //
-// Fails with Unsupported for `float` (nothing settled its encoding, so it
-// is not declarable either) and InvalidArgument for an unrecognized
-// `type_val` or a zero-width `char`.
+// Fails with InvalidArgument for an unrecognized `type_val` or a zero-width
+// `char`.
 StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col);
 
 // The encoded width of a whole composite key: the sum of the above.
@@ -120,7 +119,6 @@ StatusOr<std::uint32_t> IndexKeyWidth(std::span<const catalog::SysColumnRow> key
 //                    produce one - and a *compile-time* answer for the
 //                    caller, never a per-row one
 //   NotImplemented   a NULL (unreachable: see kIndexKeyNull)
-//   Unsupported      a float column
 Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstValue& value,
                             std::span<std::byte> out);
 

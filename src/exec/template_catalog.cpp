@@ -38,6 +38,7 @@ std::optional<TemplateValueClass> ValueClassOf(std::string_view type_name) {
     if (IEquals(type_name, "decimal") || IEquals(type_name, "decimal128")) {
         return TemplateValueClass::kDecimal;
     }
+    if (IEquals(type_name, "float64")) return TemplateValueClass::kFloat;
     for (std::string_view text : {"char", "varchar", "date", "timestamp", "uuid"}) {
         if (IEquals(type_name, text)) return TemplateValueClass::kString;
     }
@@ -319,6 +320,9 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         std::uint32_t type_end = EndOf(type);
         tok = lexer.Next();
         if (tok.type == TokenType::kLParen) {
+            if (parameter.value_class == TemplateValueClass::kFloat) {
+                return Status::InvalidArgument("float64 takes no argument" + At(tok.byte_offset));
+            }
             // The type's arguments, kept as written: `(18,2)`.
             for (tok = lexer.Next(); tok.type != TokenType::kRParen; tok = lexer.Next()) {
                 if (tok.type != TokenType::kIntLit && tok.type != TokenType::kComma) {
@@ -767,6 +771,11 @@ Status CheckTemplateArgument(const TemplateParameter& parameter,
         case TemplateValueClass::kDecimal:
             admitted = argument.type == TokenType::kIntLit || argument.type == TokenType::kNumLit;
             wanted = "a numeric literal";
+            break;
+        case TemplateValueClass::kFloat:
+            admitted = argument.type == TokenType::kIntLit ||
+                       argument.type == TokenType::kNumLit || argument.type == TokenType::kStrLit;
+            wanted = "a numeric literal or its string";
             break;
         case TemplateValueClass::kString:
             admitted = argument.type == TokenType::kStrLit;

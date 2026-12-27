@@ -478,7 +478,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     and the rows that predate it have no value, so `ADD COLUMN c int64` and
     `... NOT NULL` are refused `NOT_IMPLEMENTED`; there is no `DEFAULT`.
   - **One slot, at most 16 bytes.** Every integer, `bool`, `date`,
-    `timestamp`, `uuid` and `decimal(p, s)` up to 38 digits fits, as does
+    `timestamp`, `uuid`, `float64` and `decimal(p, s)` up to 38 digits fits, as does
     `char(N)` with N ≤ 16. A string column is `varchar(16)`, which
     holds a value of any length: up to 13 bytes are stored in the row and a
     longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
@@ -740,7 +740,7 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   core - so the new constraint counts every row.
 - **A volume mounted by an older server that lacks a column's type** loses
   the assertions of that column's relation. A server from before `uuid`
-  mounts a volume that holds one and refuses the relation's statements by
+  or `float64` mounts a volume that holds one and refuses the relation's statements by
   name; back on this server, an assertion on that relation reports
   `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
   `CREATE ASSERTION`. No row is changed.
@@ -910,7 +910,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -937,7 +937,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date, a timestamp or a `uuid`. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid` or a `float64`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1123,6 +1123,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `date` | int32, days since 1970-01-01 | literal: `'2026-08-09'` |
 | `timestamp` | int64, microseconds since the epoch, UTC | literal: `'2026-08-09 12:00:00'` |
 | `uuid` | 16 bytes, in the order the text writes them | literal: `'123e4567-e89b-12d3-a456-426614174000'`, exactly this 36-character form in either case, shown in lower case; ordered by its bytes, which is the text's order; any key but a tuple key, a foreign key's or a transition's; no function makes one |
+| `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1153,13 +1154,24 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 - **Widening is refused in every spelling.** `ALTER TABLE … TYPE
   varchar(M)` would rewrite every row of the relation, since a row's size is
   a schema constant (invariant 13).
-- **`float` is refused at CREATE TABLE.** The fixed-length tuple rule
-  (invariant 13) requires every column to have a decided on-disk width, and
-  nothing has settled a float encoding. The type is registered in
-  `sys.types` but `RowLayout::Build` answers `Unsupported` for it.
-  `decimal` was refused for the same reason and no longer is — the types
-  work settled its encoding.
-- No arithmetic, no expressions, no cross-scale or cross-width decimal
+- **`float64` is an approximation, and money is a `decimal`.** A literal is
+  rounded to the nearest double, and a value is shown in the fewest digits
+  that read back to it (`0.1`, `100000`, `1e+16`). A NaN, an infinity and a
+  number past the type's range are refused.
+  - **`SUM` and `AVG` over it are refused** (`NOT_IMPLEMENTED`): their last
+    digits would depend on the order the plan reads the rows in. Sum
+    `CAST(f AS decimal(p, s))`, which is exact, or let the client add.
+  - In a `SET` value it takes `+ - * /` with another `float64` or a number
+    literal, and `CAST` to and from integers, decimals and text. The cast to a
+    decimal or an integer rounds the stored value half away from zero:
+    `1.005` is stored just below 1.005 and is `1.00` at two places.
+  - **Beside a `float64`, `1/2` is 0.5** wherever an expression is read. An
+    `UPDATE`'s or `DELETE`'s `WHERE f > 1/2` is refused (`NOT_IMPLEMENTED`),
+    since a `WHERE` there computes in integers: write `f > 0.5`.
+    `CAST(1/4 AS float64)` is `0`, the integers' quotient, converted.
+  - `float` is refused, naming `float64`; there is no `real` or `double
+    precision`.
+- No cross-scale or cross-width decimal
   comparison (refused at compile, never rescaled — rescaling either drops
   digits or invents them).
 - Literal coercion is a **compile-time** act through one function
@@ -2033,14 +2045,15 @@ is one of (verified — the `PredicateKind` enum):
     `'12.34'`); a date or timestamp also takes its epoch integer, and a
     decimal an integer, which are those types' own forms and not
     conversions;
-  - a `uuid` takes its 36-character string and nothing else.
+  - a `uuid` takes its 36-character string and nothing else;
+  - a `float64` takes a number, or a string that spells one.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp; a `uuid` with a `uuid`. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so
@@ -3013,7 +3026,7 @@ worth anything:
   value wider than one var-heap page.
 - **`ERR UNSUPPORTED retryable=0 …`** — this engine's architecture cannot
   admit the form, so no later server answers it and the statement must be
-  rewritten: updating a tuple key, `float`, comparing decimals of different
+  rewritten: updating a tuple key, a `float` column, comparing decimals of different
   width or scale, one relation named twice in a `FROM` list without distinct
   aliases, a `$name` parameter on this protocol.
 
@@ -3151,7 +3164,8 @@ in §7 below now carries and which both used to reach a client as a bare
 | Anything after a complete statement (e.g. `OFFSET 5 LIMIT 10`'s reversed tail) | `ERR unexpected token '<t>' after end of statement (byte <n>)` |
 | An expression operand in an UPDATE's or DELETE's WHERE (`WHERE n + 1 = 3`, `WHERE 1 = 0`) | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 an expression in an UPDATE's or DELETE's WHERE is not supported - only a SELECT's WHERE reads one; this WHERE compares a column with a value (<the native refusal> (byte <n>))` |
 | Bare `decimal` | `ERR column '<c>' needs a precision and a scale - decimal(p, s) - at byte <n>; there is no default scale, ...` |
-| `float` column | `Unsupported` from the row-layout build: no decided on-disk encoding, and the type is refused rather than deferred |
+| `float` column | `Unsupported`, naming `float64`, the one spelling |
+| `SUM` or `AVG` over a `float64` | `NotImplemented` at the call's byte |
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |

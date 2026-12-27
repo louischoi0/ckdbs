@@ -36,12 +36,7 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         case kTypeValDecimal: return 8;      // int64 unscaled, 1 <= p <= 18
         case kTypeValDecimalWide: return 16; // int128 unscaled, 19 <= p <= 38
         case kTypeValUuid: return 16;        // its bytes, in text order
-        case kTypeValFloat:
-            return Status::Unsupported(
-                "column '" + std::string(NameView(col.name)) +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1): "
-                "IEEE comparison and aggregation semantics conflict with its exactness "
-                "discipline. Use decimal(p, s) for money and int64 for counts");
+        case kTypeValFloat: return 8;        // binary64, finite
         default:
             return Status::InvalidArgument("column '" + std::string(NameView(col.name)) +
                                             "' has an unrecognized type_val " +

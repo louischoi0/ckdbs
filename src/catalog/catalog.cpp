@@ -2828,6 +2828,10 @@ namespace {
 // that predates the type reads as it always did
 // (`instructions/v3.7.0/type-aa-001-s0-census.md` §3.2). A type added from
 // here on is a row of this table.
+//
+// **Type value 6 is replaced, not added** (types.md §2d): every volume holds a
+// row naming it `float`, 4 bytes, from when nothing could be stored in it.
+// The stored row stays as it is and is not what the catalog answers.
 struct CodeType {
     Oid oid;
     std::string_view name;
@@ -2835,6 +2839,7 @@ struct CodeType {
     std::uint32_t len;
 };
 constexpr CodeType kCodeTypes[] = {
+    {kTypeFloat, "float64", kTypeValFloat, 8},
     {kTypeUuid, "uuid", kTypeValUuid, 16},
 };
 
@@ -2852,7 +2857,14 @@ StatusOr<const std::vector<SysTypeRow>*> Catalog::EnsureTypes() {
         SetName(row.name, t.name);
         row.type_val = t.type_val;
         row.len = t.len;
-        rows.value().push_back(row);
+        const auto stored =
+            std::find_if(rows.value().begin(), rows.value().end(),
+                         [&](const SysTypeRow& r) { return r.type_val == t.type_val; });
+        if (stored != rows.value().end()) {
+            *stored = row;
+        } else {
+            rows.value().push_back(row);
+        }
     }
     return cache_.PutTypes(std::move(rows.value()));
 }
@@ -2866,16 +2878,17 @@ StatusOr<SysTypeRow> Catalog::ResolveTypeByName(std::string_view name) {
     auto types = EnsureTypes();
     if (!types.ok()) return types.status();
 
+    const auto is = [&](std::string_view row_name) {
+        return row_name.size() == name.size() &&
+               std::equal(row_name.begin(), row_name.end(), name.begin(), [](char x, char y) {
+                   return std::tolower(static_cast<unsigned char>(x)) ==
+                          std::tolower(static_cast<unsigned char>(y));
+               });
+    };
     for (const auto& row : *types.value()) {
-        std::string_view row_name = NameView(row.name);
-        if (row_name.size() == name.size() &&
-            std::equal(row_name.begin(), row_name.end(), name.begin(), [](char x, char y) {
-                return std::tolower(static_cast<unsigned char>(x)) ==
-                       std::tolower(static_cast<unsigned char>(y));
-            })) {
-            return row;
-        }
+        if (is(NameView(row.name))) return row;
     }
+    if (is("float")) return Status::Unsupported(std::string(kFloatIsFloat64));
     return Status::NotFound("unknown type '" + std::string(name) + "'");
 }
 

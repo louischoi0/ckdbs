@@ -4,6 +4,7 @@
 #include <limits>
 #include <string>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/int128.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/exec/row_codec.hpp"  // ValueAsUint64
@@ -123,6 +124,7 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
         case kTypeValDecimal: payload = 8; break;     // int64 unscaled
         case kTypeValDecimalWide: payload = 16; break;  // int128 unscaled
         case catalog::kTypeValUuid: payload = kUuidBytes; break;
+        case kTypeValFloat: payload = 8; break;       // binary64
         // A `char(n)` is already fixed-width, so it needs no more of the
         // key than it has bytes; a `varchar` always spends the full prefix.
         case kTypeValChar:
@@ -133,10 +135,6 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
             }
             break;
         case kTypeValVarchar: payload = kIndexStringKeyBytes; break;
-        case kTypeValFloat:
-            return Status::Unsupported(
-                "index key column '" + NameOf(col) +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1)");
         default:
             return Status::InvalidArgument("index key column '" + NameOf(col) +
                                            "' has an unrecognized type_val " +
@@ -270,6 +268,14 @@ Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstV
             }
             // The bytes themselves: `memcmp` over them is the type's order.
             StoreUuid(payload.first<kUuidBytes>(), value.dec_hi, value.int_val);
+            return Status::OK();
+
+        case kTypeValFloat:
+            if (value.type != parser::ValueType::kFloat) {
+                return Status::InvalidArgument("index key column '" + NameOf(col) +
+                                               "' expects a float64 in its storage form");
+            }
+            PutBe(payload, SignFlipped(Float64Order(value.int_val), 8), 8);
             return Status::OK();
 
         case kTypeValChar:

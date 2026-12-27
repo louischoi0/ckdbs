@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
@@ -119,6 +120,23 @@ Status UuidHalvesOf(const parser::AstValue& val, std::int64_t& high, std::int64_
     high = val.dec_hi;
     low = val.int_val;
     return Status::OK();
+}
+
+// The bits of a value a `float64` column takes: a number's text in any
+// spelling the type reads, an integer literal by its digits, or bits already
+// carried - admitted again, since a load stream's are the client's. The gate
+// and the compile-time coercion both ask here.
+StatusOr<std::int64_t> Float64BitsOf(const parser::AstValue& val) {
+    switch (val.type) {
+        case parser::ValueType::kFloat: return AdmitFloat64(Float64Of(val.int_val));
+        case parser::ValueType::kStr: return ParseFloat64Literal(val.str_val);
+        case parser::ValueType::kInt:
+            return ParseFloat64Literal(val.raw_int_text.empty() ? std::to_string(val.int_val)
+                                                                : val.raw_int_text);
+        default:
+            return Status::InvalidArgument(
+                "a float64 is written as a number, 12.5, or as a string, '1.25e-3'");
+    }
 }
 
 // Writes one column's value into `cell`, which is exactly that column's
@@ -281,14 +299,12 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             if (spilled.ok()) return spilled;
             return spilled.WithContext("column '" + NameOf() + "'");
         }
-        case kTypeValFloat:
-            // Unreachable through a catalog-built layout: RowLayout::Build()
-            // refuses a float column at CREATE TABLE, and TY1 makes that a
-            // product decision rather than an undecided encoding. Kept as a
-            // failure rather than an assert for a hand-built schema.
-            return Status::Unsupported(
-                "column '" + NameOf() +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1)");
+        case kTypeValFloat: {
+            auto bits = Float64BitsOf(val);
+            if (!bits.ok()) return bits.status().WithContext("column '" + NameOf() + "'");
+            PutLE(cell, static_cast<std::uint64_t>(bits.value()), 8);
+            return Status::OK();
+        }
         // ---- DATE / TIMESTAMP / DECIMAL (docs/spec/types.md TY7) -------
         //
         // **This is the only gate.** Each accepts two shapes and no others:
@@ -633,10 +649,11 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             return Status::OK();
         }
         case kTypeValFloat:
-            return Status::Corruption(
-                "column '" + NameOf() +
-                "' has type float, which no row this codec wrote should ever contain "
-                "(see row_codec.hpp)");
+            out.type = parser::ValueType::kFloat;
+            out.int_val = static_cast<std::int64_t>(GetLE(cell, 8));
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
         // ---- DATE / TIMESTAMP / DECIMAL -------------------------------
         //
         // **Integers out, no strings, no formatting** (TY5): rendering is
@@ -869,6 +886,25 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
         }
 
+        case kTypeValFloat: {
+            // `[quiet-wrong]` A computed value was folded as integers, before
+            // any column was known: `f > 1/2` would ask `f > 0`, where a SET
+            // value and the query layer read 0.5. NotImplemented, so a SELECT
+            // is answered there.
+            if (val.computed) {
+                return Status::NotImplemented(
+                    "a float64 is compared with a value, not with integer arithmetic - write the "
+                    "result");
+            }
+            auto bits = Float64BitsOf(val);
+            if (!bits.ok()) return bits.status();
+            val.type = parser::ValueType::kFloat;
+            val.int_val = bits.value();
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
         // **The kind the encode takes, or a refusal** (types.md §3.1a).
         // These arms compare the value as written, so a literal of another
         // kind reached CompareValues as a kind mismatch and answered false
@@ -931,6 +967,13 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
     }
 }
 
+Status Float64FoldNotBuilt(const std::string& label, const std::string& at) {
+    return Status::NotImplemented(
+        label + " over a float64 is not built" + at +
+        ": its last digits would follow the order the plan folds the rows in - CAST the value to "
+        "decimal(p, s), whose sum is exact");
+}
+
 TypeFamily TypeFamilyOf(std::uint32_t type_val) {
     switch (type_val) {
         case kTypeValInt8:
@@ -946,6 +989,7 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val) {
         case kTypeValTimestamp: return TypeFamily::kTimestamp;
         case kTypeValBool: return TypeFamily::kBool;
         case catalog::kTypeValUuid: return TypeFamily::kUuid;
+        case kTypeValFloat: return TypeFamily::kFloat;
         default: return TypeFamily::kOther;
     }
 }
@@ -1373,6 +1417,8 @@ std::string FormatValue(std::uint32_t type_val, const parser::AstValue& value) {
             return FormatDecimalWide(Int128FromHalves(value.dec_hi, value.int_val), value.scale);
         case parser::ValueType::kUuid:
             return FormatUuid(value.dec_hi, value.int_val);
+        case parser::ValueType::kFloat:
+            return FormatFloat64(value.int_val);
         // Rendered as written, sigil restored. No row ever holds one and
         // nothing constructs one since declared patterns were withdrawn
         // (ast.hpp); the arm stays so a plan render can never print a
@@ -1464,6 +1510,9 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
     if (lhs.type == parser::ValueType::kUuid && rhs.type == parser::ValueType::kUuid) {
         return ApplyCompare(UuidOrder(lhs.dec_hi, lhs.int_val), UuidOrder(rhs.dec_hi, rhs.int_val),
                             op);
+    }
+    if (lhs.type == parser::ValueType::kFloat && rhs.type == parser::ValueType::kFloat) {
+        return ApplyCompare(Float64Order(lhs.int_val), Float64Order(rhs.int_val), op);
     }
     // DATE and TIMESTAMP arrive as the integers they are - epoch days and
     // epoch microseconds - and took the integer arm above: that is the whole
@@ -1662,6 +1711,9 @@ StatusOr<OrderKey> OrderKeyOf(std::uint32_t type_val, const parser::AstValue& va
             return key;
         case parser::ValueType::kUuid:
             key.num = UuidOrder(value.dec_hi, value.int_val);
+            return key;
+        case parser::ValueType::kFloat:
+            key.num = static_cast<Int128>(Float64Order(value.int_val));
             return key;
         case parser::ValueType::kStr:
             key.is_str = true;
