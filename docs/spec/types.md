@@ -104,7 +104,7 @@ for one.** `N` is a width, not a length cap: a value longer than `N − 3`
 spills to the var-heap exactly as it always has, and the only length
 refusal is 1 MiB, the cap on one value
 (`docs/rules/rule-fixed-length-tuple.md` §8b). A bare `varchar` takes the instance's width.
-`ALTER … TYPE varchar(M)` is refused: changing a cell's width rewrites
+`ALTER … TYPE varchar(M)` over a `varchar` is refused: changing a cell's width rewrites
 every row (`docs/rules/rule-fixed-length-tuple.md` §4).
 
 **Neither costs a format event**, which is the point of putting both in

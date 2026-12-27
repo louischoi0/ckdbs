@@ -1,0 +1,6 @@
+ALTER TABLE t ALTER COLUMN pad TYPE varchar(16) ok 0.23 s; reader's longest (ms, began at ms): [(5, 129), (1, 59), (1, 201)]
+   ash: {'RUNNABLE / cpu.on_cpu': 8}
+UPDATE t SET b = 5 ok 0.34 s; reader's longest (ms, began at ms): [(12, 325), (9, 208), (6, 104)]
+   ash: {'RUNNABLE / cpu.on_cpu': 6}
+UPDATE t SET s = 'a value of more than sixty-one bytes, so t ok 2.13 s; reader's longest (ms, began at ms): [(809, 305), (685, 1328), (64, 32)]
+   ash: {'RUNNABLE / cpu.on_cpu': 14, 'WAITING / commit.wal_flush': 1}

@@ -85,6 +85,7 @@ client parses:
 | `DROP TABLE` | `DROPPED TABLE <name> oid=<n>` — catalog-scoped; RESTRICTs on assertions and referencing FKs |
 | `ALTER TABLE ... RENAME ...` | `RENAMED TABLE <t> TO <new>` / `RENAMED COLUMN <t>.<old> TO <new>` — catalog-only |
 | `ALTER TABLE ... ADD COLUMN ...` / `DROP COLUMN ...` | `ADDED COLUMN <t>.<col>` / `DROPPED COLUMN <t>.<col>` — catalog-only, transactional |
+| `ALTER TABLE ... ALTER COLUMN ... TYPE ...` | `ALTERED COLUMN <t>.<col> TYPE <type>`, and for a conversion `: <n> row(s) converted, now column <i> of <m>`, then any Cabin it dropped |
 | `UPDATE` / `DELETE` | `UPDATED <n>` / `DELETED <n>` (rows affected) |
 | `SELECT` | header line, then one `\n`-escaped comma row per match (per group when aggregated; groups in first-seen order) |
 | `CREATE TABLE` (SQL form) | `CREATED oid=<n> ...` |

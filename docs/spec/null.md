@@ -45,7 +45,7 @@ no nullable column pays nothing.
   end of the tuple payload, sized from the schema alone.
 - The bitmap has one bit per **nullable** column — a column whose
   `sys.columns.notnull` is false — in ascending schema position. Columns
-  declared `NOT NULL` consume no bit.
+  declared `NOT NULL` at `CREATE TABLE` consume no bit.
 - **And one bit per reserved column slot** (`alter.md` AL11, BW): slot `j`'s
   bit is the declared nullable columns' count plus `j`, whether a column
   holds the slot or not, so the bitmap's size is fixed at `CREATE`. A
@@ -53,7 +53,10 @@ no nullable column pays nothing.
   writes after the drop (CD-S1). A **vacant** slot's bit is set in every row
   `EncodeRow` writes - the slot is NULL - which is what makes a column a
   later `ADD COLUMN` places there read NULL in every older row; one polarity
-  for every bit, set meaning NULL.
+  for every bit, set meaning NULL. **A `NOT NULL` column in a slot**, which
+  only a type conversion places (`alter.md` AL12), keeps the slot's bit, clear
+  in every row; a NULL is refused there by the column's flag and not by the
+  lack of a bit `[quiet-wrong]`.
 - `null_bitmap_bytes = ceil((nullable_column_count + spare_slots) / 8)`, and
   is **0 when the relation has no nullable column and no slot**.
 - A set bit means the column is NULL. The payload is zero-filled before
@@ -80,7 +83,8 @@ explicit shift-and-mask discipline every persisted structure here uses
 (invariant 6: no compiler bitfields in a persisted format).
 
 `RowLayout` carries one array positionally aligned with `Schema::columns`: the
-bit index of each column, or the `kNoNullBit` sentinel for a `NOT NULL` column.
+bit index of each column, or the `kNoNullBit` sentinel for a `NOT NULL` column
+outside the slots.
 Derived in `RowLayout::Build()` from the schema alone, like every other member
 it carries — which is what keeps a second, disagreeing notion of "which bit is
 this column's" from being computed on an execute path.

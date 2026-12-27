@@ -1,6 +1,7 @@
-# ALTER TABLE — catalog-only mutations
+# ALTER TABLE — mutations that resize and move no row
 
-Decisions AL1-AL12. `ALTER TABLE` changes catalog facts and no tuple bytes;
+Decisions AL1-AL12. `ALTER TABLE` changes catalog facts and no tuple bytes,
+but for the slot a type conversion fills (AL12);
 a form outside that class is refused at the earliest layer that knows the
 byte. AL11 (`ADD`/`DROP COLUMN`) is BW's
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); cleaning a
@@ -22,7 +23,9 @@ Five statements:
 
 `ADD` and `DROP COLUMN` stay inside the class because the row size never
 moves: an added column takes a slot every row already has, and a dropped
-column keeps its bytes (AL11). Everything else spelled under `ALTER TABLE`
+column keeps its bytes (AL11). A type conversion is admitted on the same
+ground, and is the one form that writes rows: it fills a slot no statement
+can read yet, in place (AL12). Everything else spelled under `ALTER TABLE`
 is understood and declined with a position and the reason. The
 row-rewriting forms answer **`NotImplemented`**, not `Unsupported`: they
 cost a relation rewrite this engine does not do, and `Unsupported` is
@@ -36,7 +39,8 @@ reserved for what the architecture forbids (`include/kds/base/status.hpp`,
   question — and no mover exists (`heap-and-tuple.md` §7.1); it is not a
   catalog edit. Refused, not
   deferred-and-half-done.
-- **Widening (`ALTER ... TYPE varchar(n)` / `char(n)` in any spelling).**
+- **Another width of the same text type (`ALTER ... TYPE varchar(n)` over a
+  `varchar`, `char(n)` over a `char`).**
   Refused for the same reason: a cell's width is part of the row-size
   constant (invariant 13; `rule-fixed-length-tuple.md` §4 gives
   `varchar(N)` its per-column width), so changing it rewrites every tuple
@@ -194,8 +198,8 @@ patternable leading word — every corpus line for it carries `-` hashes.
 
 Refusals, each with a byte: a missing or non-identifier name is
 `InvalidArgument`; `MODIFY`/`SET` after the table name is `NotImplemented`
-with AL1's reason, and any verb but `RENAME`, `ADD` and `DROP` there is
-`InvalidArgument` ("expected RENAME, ADD or DROP"); `ADD` and `DROP` take
+with AL1's reason, and any verb but `RENAME`, `ADD`, `DROP` and `ALTER` there
+is `InvalidArgument` ("expected RENAME, ADD, DROP or ALTER"); `ADD` and `DROP` take
 `COLUMN` optionally, and `ADD`'s definition is `CREATE TABLE`'s column
 grammar (`Parser::ParseColumnDef`); `RENAME` to a name the catalog's field
 cannot hold - 64 bytes and over - is `InvalidArgument` and to an
@@ -309,7 +313,8 @@ in every tuple.
   transaction, which alone can pass the `X`; its slot is reused only once
   `PURGE DROPPED COLUMNS` has flagged it clean.
 - Refused: the tuple key, and a column an index keys or covers, a foreign key
-  names, a Transition governs or a Cabin is on - each named - and every
+  names, a Transition governs or a Cabin is on - each named, an indexed
+  primary key as the key and not by its index's name - and every
   column of a relation an assertion is declared on (AL4's predicate).
 
 **A heap's hidden Keystone** (`heap-and-tuple.md` §3.1b) is flagged
@@ -463,7 +468,8 @@ dropped bytes and a `SPARE 0` relation's are never reusable - `known-gaps.md`.
 DATA TYPE`, `USING` and `MODIFY` are `NotImplemented` at their byte. Two
 changes are made: a decimal's precision raised in the catalog (§12.1), and a
 conversion through a free slot (§12.2). **What neither covers is
-`NotImplemented` at the type's byte**; the column's own type is
+`NotImplemented` at the type's byte**, but a pair of types `CAST` does not
+admit, which is `CAST`'s own `InvalidArgument`; the column's own type is
 `AlreadyExists` there.
 
 ### 12.1 A decimal's precision raised
@@ -493,14 +499,17 @@ Every other pair of types `CAST` admits, where the relation has a free slot
 (vacant, or dropped and clean) and the new type's cell is at most a slot's 16
 bytes. Each row's value becomes `CAST` of what it held; a pair or a value
 `CAST` refuses is refused in `CAST`'s words, and no second conversion table
-exists. `CAST` rounds a scale and does not refuse it. A text's own width is
-its cell's, not a cap: a longer value spills.
+exists. `CAST` rounds a scale and does not refuse it. A `varchar`'s or
+`bytea`'s width is its cell's, not a cap: a longer value spills. A `char(n)`
+refuses one.
 
     ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of 3
 
 - **The column ends where its slot is, and the reply says where**: a column's
   position is its display order and its layout's. An `INSERT` without a column
-  list fills the columns in the new order. It keeps its name, its nullability
+  list fills the columns in the new order, and AL11's positional rule holds from
+  then on: the row that leaves its key out is refused where the relation
+  declares its key. It keeps its name, its nullability
   (a converted `NOT NULL` column refuses NULL) and its Cabin policy.
 - **Four steps under one relation `X`** (`ConvertColumnRun`): a pass that only
   reads, proving every row's writer resolved for every reader and every value
@@ -510,7 +519,9 @@ its cell's, not a cap: a longer value spills.
   from and never by its key** `[quiet-wrong]` (a heap's delete-marked slot can
   have lost its index entry and its key be another row's); and one transaction that drops the
   old column and gives the new one its name. The passes yield between slices;
-  the relation's writers wait for the whole statement and its readers do not.
+  the relation's writers, and those of a relation that references it (D9(a)'s
+  `IS`), wait for the whole statement; its readers wait for no lock of it, but
+  share its core with its log writes (`known-gaps.md` KG-545).
 - **All or nothing.** A refusal in the reading pass names the row's tuple key
   and changes nothing. A stop past the placing - a cancel, a crash - leaves the
   old column whole and a dropped column on the slot, which `PURGE DROPPED
@@ -522,9 +533,11 @@ its cell's, not a cap: a longer value spills.
   KG-543). It never finds two, and no cell is read under the wrong type.
 - **An older build refuses the relation** by name where a converted column is
   `NOT NULL`, and reads no row of it.
-- **A row whose writer has not decided, or that an older snapshot still reads
-  past, is waited for** up to `kPurgeHorizonWaitNs` with the `X` given back
-  meanwhile, then refused `TxnConflict` by its key, no slot taken.
+- **Two waits come before a slot is taken.** An open writer, an open child
+  writer and a positioned reader hold off the `X`, waited for as a rename waits
+  (AL4a) and refused `TxnConflict` by the relation. A row an older snapshot
+  still reads past is waited for up to `kPurgeHorizonWaitNs` with the `X` given
+  back meanwhile, then refused `TxnConflict` by its key.
 - **Refused inside an explicit transaction**, which stays usable: the statement
   is several transactions.
 - **What `DROP COLUMN` RESTRICTs on refuses it by name, and an administrator's

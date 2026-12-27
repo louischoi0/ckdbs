@@ -154,8 +154,8 @@ product limit, said by the create's warning and by `sys.views.absorbable =
 
 What a view's text names must keep its name, so each of these is refused,
 naming the view: `DROP TABLE` of a relation it reads; `ALTER TABLE ...
-RENAME TO`; `RENAME COLUMN` or `DROP COLUMN` of a column it names - its
-text names any column whose name it writes, and a `*` body every column;
+RENAME TO`; `RENAME COLUMN`, `DROP COLUMN` or `ALTER COLUMN ... TYPE` of a
+column it names - its text names any column whose name it writes, and a `*` body every column;
 `ADD COLUMN`, or `RENAME COLUMN` to a name its text writes, on a relation
 it reads, since a column of that name could capture a name the body
 resolves elsewhere today (DP-Q16 `[quiet-wrong]`); any `ADD COLUMN` under a
