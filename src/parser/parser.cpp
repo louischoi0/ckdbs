@@ -5187,6 +5187,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
     out.type = ValueType::kInt;
     out.int_val = r;
     out.raw_int_text = std::to_string(r);
+    out.computed = true;
     out.byte_offset = e.op_byte_offset;
     return out;
 }

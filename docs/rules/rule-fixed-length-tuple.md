@@ -121,7 +121,7 @@ Five rules the implementation carries:
 - **`VARHEAP_APPEND` precedes the `HEAP_INSERT` that points at it.** A replay must never reach a cell whose pointer resolves to nothing, whereas a value with no tuple is merely unreferenced. No var-heap-specific recovery logic exists (§5).
 - **Max value is one page, 8144 bytes**, refused `NotImplemented` by `varheap::ChainAppend` (values spanning pages are not built). This is *not* the §9 cap being decided: a larger value needs a multi-page representation, and a future cap can be lower (a policy check above the layer) or higher (chaining behind the same `Append`/`Fetch` pair).
 
-`float` columns are refused at `CREATE TABLE` (`catalog::RowLayout::Build`): a fixed row size has to reserve a width for every column, and `float` has no decided on-disk encoding.
+`float64` is 8 fixed bytes (`docs/spec/types.md` §2d).
 
 ## 9. Open Items — do not assume
 

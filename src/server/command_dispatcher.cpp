@@ -3819,6 +3819,13 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
 // The uuid a template's hole reads as at registration.
 constexpr std::string_view kPlaceholderUuid = "'00000000-0000-0000-0000-000000000000'";
 
+// The float64 a template's hole reads as at registration, a parameter's and a
+// carried name's: 39 places, which **no decimal takes** (a scale stops at 38).
+// The value a call binds is a bare number, and a decimal column would read one
+// that happens to fit; read as this, such a use is refused at `CREATE
+// TEMPLATE`, as nothing converts unasked.
+constexpr std::string_view kPlaceholderFloat64 = "0.000000000000000000000000000000000000001";
+
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
@@ -3842,6 +3849,8 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
             // a call may give the parameter a value with none. 0, since 1
             // does not fit a `decimal(p,p)`.
             return {"0", parser::TokenType::kIntLit, 0};
+        case exec::TemplateValueClass::kFloat:
+            return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case exec::TemplateValueClass::kString:
             if (typed("timestamp")) {
                 return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
@@ -3885,6 +3894,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValDate:
         case catalog::kTypeValTimestamp:
         case catalog::kTypeValUuid:
+        case catalog::kTypeValFloat:
             return true;
         default:
             return false;
@@ -3912,7 +3922,7 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date, a timestamp or a uuid (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid or a float64 (byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -3947,6 +3957,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
         case catalog::kTypeValUuid:
             return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValFloat:
+            return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
             return {"'x'", parser::TokenType::kStrLit, 0};
         default:
@@ -3994,6 +4006,12 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValUuid:
             if (cell.type != ValueType::kUuid) break;
             return parser::HoleValueOfString(exec::FormatUuid(cell.dec_hi, cell.int_val));
+        case catalog::kTypeValFloat:
+            if (cell.type != ValueType::kFloat) break;
+            out.value.type = ValueType::kStr;
+            out.value.str_val = exec::FormatFloat64Bare(cell.int_val);
+            out.bare_numeric = true;
+            return out;
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
             if (cell.type != ValueType::kStr) break;
@@ -4962,10 +4980,24 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
                 std::to_string(call.value().arguments_byte) + ")"));
         }
         for (std::size_t i = 0; i < def.parameters.size(); ++i) {
-            if (Status s = exec::CheckTemplateArgument(def.parameters[i],
-                                                       call.value().arguments[i]);
-                !s.ok()) {
+            exec::TemplateArgument& argument = call.value().arguments[i];
+            if (Status s = exec::CheckTemplateArgument(def.parameters[i], argument); !s.ok()) {
                 return Refused(s);
+            }
+            // A float64 has three spellings and the body was registered over
+            // one, a bare number with a point: each call's is made that one,
+            // so `1`, `1.0` and `'1e0'` are one value to every statement and
+            // none is read as an integer or a string.
+            if (def.parameters[i].value_class == exec::TemplateValueClass::kFloat &&
+                argument.type != parser::TokenType::kNullLit) {
+                auto cell = ParameterCell(def.parameters[i], argument, kept->parameter_types[i]);
+                if (!cell.ok()) {
+                    return Refused(cell.status().WithMessage(
+                        cell.status().message() + " (byte " + std::to_string(argument.byte_offset) +
+                        ")"));
+                }
+                argument.text = exec::FormatFloat64Bare(cell.value().int_val);
+                argument.type = parser::TokenType::kNumLit;
             }
         }
         // FQ-Q6: the rank the body's most demanding statement needs, asked

@@ -29,7 +29,8 @@ std::size_t CabinKeyHash::operator()(const CabinKey& key) const noexcept {
 
 std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
     switch (value.type) {
-        case parser::ValueType::kInt: {
+        case parser::ValueType::kInt:
+        case parser::ValueType::kFloat: {  // its bits, one spelling a number
             CabinKey key;
             key.type = value.type;
             key.int_val = value.int_val;

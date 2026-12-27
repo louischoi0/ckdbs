@@ -570,17 +570,19 @@ static_assert(kFirstUserTrxId > kBootstrapXid);
 // sys.columns/sys.types `type_val` tags for the scalar types Bootstrap()
 // registers. Placeholder values (no external format they must match) but
 // named rather than left as magic numbers now that row_codec.cpp switches
-// on them to decide on-disk encoding. kTypeValFloat is the one declared
-// type with no encoding anywhere - storage refuses it at CREATE TABLE and
-// the wire refuses it by fallthrough; kTypeValDecimal gained its storage
-// encoding at TY04 and its wire encoding on 2026-08-07 (protocol.md §6:
-// unscaled int64 LE, scale in the row description's type_mod).
+// on them to decide on-disk encoding. kTypeValFloat is `float64`
+// (docs/spec/types.md §2d; the name is the code's, `kCodeTypes`, over the
+// `float` a volume's own row still says).
 inline constexpr std::uint32_t kTypeValInt8 = 1;
 inline constexpr std::uint32_t kTypeValInt16 = 2;
 inline constexpr std::uint32_t kTypeValInt32 = 3;
 inline constexpr std::uint32_t kTypeValInt64 = 4;
 inline constexpr std::uint32_t kTypeValUint64 = 5;
 inline constexpr std::uint32_t kTypeValFloat = 6;
+// What `float` is answered, at a declaration and in a CAST alike: one
+// spelling a type.
+inline constexpr std::string_view kFloatIsFloat64 =
+    "'float' is not a type of this engine; the 8-byte binary floating-point type is float64";
 inline constexpr std::uint32_t kTypeValDecimal = 7;
 inline constexpr std::uint32_t kTypeValBool = 8;
 inline constexpr std::uint32_t kTypeValVarchar = 9;

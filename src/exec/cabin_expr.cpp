@@ -28,6 +28,7 @@ std::string At(std::uint32_t byte_offset) {
 //              | "d" scale ":" int               a kDecimal
 //              | "w" scale ":" hi ":" lo         a kDecimalWide
 //              | "u" uuid-text                   a kUuid, always 36 bytes
+//              | "f" int                         a kFloat, its bits
 //   predicate := conjunct { " AND " conjunct }
 //
 // Length-prefixed strings keep a literal holding " AND " from splitting a
@@ -88,6 +89,11 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             out += 'u';
             if (masked) return;
             out += FormatUuid(v.dec_hi, v.int_val);
+            return;
+        case parser::ValueType::kFloat:
+            out += 'f';
+            if (masked) return;
+            out += std::to_string(v.int_val);
             return;
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
@@ -460,6 +466,10 @@ bool ReadLiteral(Reader& r, parser::AstValue& out) {
         r.pos += kUuidTextSize;
         return true;
     }
+    if (r.Eat("f")) {
+        out.type = parser::ValueType::kFloat;
+        return r.Number(out.int_val);
+    }
     return false;
 }
 
@@ -485,7 +495,9 @@ bool ReadConjunct(Reader& r, const catalog::Schema& schema, CabinConjunct& out) 
 // where the grammar quotes it.
 std::string QuoteLiteral(const parser::AstValue& v, std::uint32_t type_val) {
     const std::string text = FormatValue(type_val, v);
+    // A float64 is quoted for its exponent, which no bare number has.
     const bool quoted = v.type == parser::ValueType::kStr || v.type == parser::ValueType::kUuid ||
+                        v.type == parser::ValueType::kFloat ||
                         type_val == catalog::kTypeValDate || type_val == catalog::kTypeValTimestamp;
     return quoted ? "'" + text + "'" : text;
 }

@@ -43,9 +43,8 @@
 //   - NULL lives in the row's tail bitmap, the sole authority
 //     (docs/spec/null.md §3): EncodeRow sets the bit for a nullable column
 //     and refuses NULL into a NOT NULL one; a NULL tagged cell is filler.
-//   - kTypeValFloat cannot be declared: catalog::RowLayout::Build() refuses
-//     it (types.md TY1). DATE, TIMESTAMP and DECIMAL/DECIMAL128 are fixed
-//     width (4, 8, 8/16 bytes - row_layout.cpp).
+//   - DATE, TIMESTAMP, DECIMAL/DECIMAL128, UUID and FLOAT64 are fixed width
+//     (4, 8, 8/16, 16 and 8 bytes - row_layout.cpp).
 //   - Fixed-width columns (int8/16/32/64, uint64, bool, char) occupy their
 //     natural widths, each field written byte-by-byte (rules.md #5: no
 //     bitfields, no reinterpret_cast of the buffer). `varchar` occupies
@@ -238,8 +237,14 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // family (docs/spec/types.md §3.1a) - every integer width and signedness is
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
-enum class TypeFamily : std::uint8_t { kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kOther };
+enum class TypeFamily : std::uint8_t { kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kOther };
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
+
+// The refusal of `SUM` and `AVG` over a float64 (types.md §2d), the native
+// compile's and the query layer's: a sum rounded at each step answers with
+// the order its rows were folded in, which is the plan's. `at` is the
+// refusal's byte, as its caller words one.
+Status Float64FoldNotBuilt(const std::string& label, const std::string& at);
 
 // Rejects a schema that cannot carry a Keystone word: no columns at all,
 // or a first column whose declared type is not an integer one. Exposed so

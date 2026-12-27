@@ -8,6 +8,7 @@
 #include <limits>
 #include <utility>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
@@ -133,10 +134,11 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
             }
             return "'" + text + "'";
         }
-        case catalog::kTypeValFloat:
-            return Status::Unsupported(
-                "C_BIND: FLOAT64 is on the wire and unstorable; no column can hold one, and a "
-                "parameter of that type has nothing to be bound into (docs/spec/types.md)");
+        case catalog::kTypeValFloat: {
+            auto bits = exec::AdmitFloat64(Float64Of(signed_of(8)));
+            if (!bits.ok()) return bits.status().WithContext("C_BIND");
+            return exec::FormatFloat64Bare(bits.value());
+        }
         default:
             return Status::InvalidArgument("C_BIND: unknown parameter type " +
                                           std::to_string(param.type_oid));

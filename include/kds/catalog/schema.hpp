@@ -217,17 +217,9 @@ inline constexpr std::uint16_t kNoNullBit = 0xFFFF;
 // it. That is also what keeps a second, disagreeing copy of "how wide is
 // this row" from being computed on an execute path.
 //
-// Two of Build()'s refusals are new, and both make the same argument: a
-// relation whose rows can never be written is refused at CREATE TABLE
-// rather than at the first INSERT.
+// One of Build()'s refusals is a relation whose rows can never be written,
+// refused at CREATE TABLE rather than at the first INSERT:
 //
-//   - **float/decimal columns.** Under a fixed row size the layout has to
-//     reserve a width for every column, and neither type has an on-disk
-//     encoding yet - CLAUDE.md carries it as an open decision (the KWP
-//     `DECIMAL` item, which extends to storage). Reserving a width is half
-//     of picking the encoding, so this refuses instead. Before the
-//     fixed-length rule they could be declared and simply never populated,
-//     which cost nothing because a row's size did not depend on them.
 //   - **A row wider than a heap page can hold**
 //     (heap::kMaxTuplePayloadSize).
 //
@@ -311,12 +303,12 @@ struct RowLayout {
     // Computes the layout for `schema` under `inline_cell_width`.
     //
     // Fails with InvalidArgument for whatever CheckKeystoneColumn() rejects
-    // or an out-of-range width, and with Unsupported for a float/decimal
-    // column or a row wider than a heap page (see above).
+    // or an out-of-range width or an unrecognized type, and with Unsupported
+    // for a row wider than a heap page (see above).
     static StatusOr<RowLayout> Build(const Schema& schema, std::uint32_t inline_cell_width);
 
     // Width of one column's cell under `inline_cell_width`. Fails with
-    // Unsupported for float/decimal. Exposed because the row codec checks
+    // InvalidArgument for an unrecognized type. Exposed because the row codec checks
     // against it per column, which is what keeps a codec change from
     // silently disagreeing with the layout it is writing into.
     static StatusOr<std::uint32_t> ColumnWidth(const SysColumnRow& col,

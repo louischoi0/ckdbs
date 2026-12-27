@@ -128,6 +128,18 @@ StatusOr<Int128> ParseDecimalLiteralWide(std::string_view text, std::uint8_t pre
 // undashed form - and no version or variant is asked for.
 Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low);
 
+// **The one door a float64 comes through** (docs/spec/types.md §2d): `v` as
+// the bits a value carries, `OutOfRange` for an infinity or a NaN, a
+// negative zero as zero. `Float64Order` is an order only over what this
+// admitted.
+StatusOr<std::int64_t> AdmitFloat64(double v);
+
+// A float64's text -> its admitted bits, rounded once to the nearest double:
+// decimal digits with an optional sign, point and exponent. `inf`, `nan`,
+// hexadecimal and blanks are refused, and so is a text whose value is past
+// the type at either end - a nonzero one that would read as zero included.
+StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text);
+
 // ---- Rendering (spec §3.3) ---------------------------------------------
 //
 // The inverse of the three parsers, exact for every value they accept -
@@ -137,5 +149,14 @@ std::string FormatTimestamp(std::int64_t epoch_micros);
 std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
 std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
+
+// The fewest digits that read back to the same float64, and nothing for a
+// fraction it has not: `0.1`, `-2.5`, `100000`. Written with an exponent -
+// `1e+16`, `2.5e-05` - outside [1e-4, 1e16) in magnitude.
+std::string FormatFloat64(std::int64_t bits);
+// The same value as a **bare** numeric literal, for the text a bound value is
+// pasted into: never an exponent, which the lexer reads in no bare number,
+// and always a point, so it is a numeric and never an integer.
+std::string FormatFloat64Bare(std::int64_t bits);
 
 }  // namespace kds::exec

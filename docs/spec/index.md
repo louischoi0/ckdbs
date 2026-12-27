@@ -416,6 +416,7 @@ per column:
 | decimal | unscaled int64, sign bit flipped, big-endian | 8 |
 | decimal128 | unscaled int128, sign bit flipped, big-endian | 16 |
 | uuid | its 16 bytes as stored, no flip (`types.md` §2c) | 16 |
+| float64 | its 8 bytes big-endian, the sign bit flipped at or above zero and every bit inverted below (`types.md` §2d) | 8 |
 | char / varchar | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
 
 Each column is preceded by **one discriminator byte**: `0x00` for NULL,
@@ -1202,8 +1203,6 @@ Refused, each naming the reason:
   tuple key descent. A heap is admitted (`heap-and-tuple.md` §3.1b).
 - **A nullable key column** (`NotImplemented`, `docs/spec/null.md`).
 - **An index on the tuple key** — the clustered tree already is one.
-- **A `float` column** — nothing settled its encoding, so it is not
-  declarable in the first place.
 - **More than `kMaxIndexKeyColumns` key or `kMaxIndexCoveredColumns` covered
   columns.** A cap **refuses**, never truncates: a truncated index declared
   complete is a wrong answer with a right answer's shape. Same rule

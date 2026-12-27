@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
+#include <cmath>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -10,6 +12,7 @@
 
 #include <cstdint>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/int128.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/rows.hpp"
@@ -44,6 +47,7 @@ bool IsSignedInt(std::uint32_t t) {
 bool IsInteger(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kInt; }
 bool IsDecimal(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kDec; }
 bool IsText(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kText; }
+bool IsFloat(std::uint32_t t) { return TypeFamilyOf(t) == TypeFamily::kFloat; }
 bool IsDateType(const SetType& t) { return t.concrete() && t.type_val == kTypeValDate; }
 
 SetType Concrete(std::uint32_t type_val, std::uint32_t len) {
@@ -202,7 +206,9 @@ bool CastAdmitted(TypeFamily from, TypeFamily to) {
     switch (from) {
         case TypeFamily::kInt:
         case TypeFamily::kDec:
-            return to == TypeFamily::kInt || to == TypeFamily::kDec || to == TypeFamily::kText;
+        case TypeFamily::kFloat:
+            return to == TypeFamily::kInt || to == TypeFamily::kDec || to == TypeFamily::kFloat ||
+                   to == TypeFamily::kText;
         case TypeFamily::kText: return to != TypeFamily::kBool && to != TypeFamily::kOther;
         case TypeFamily::kDate:
             return to == TypeFamily::kText || to == TypeFamily::kDate || to == TypeFamily::kTimestamp;
@@ -236,7 +242,7 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         {"int8", kTypeValInt8},   {"int16", kTypeValInt16}, {"int32", kTypeValInt32},
         {"int64", kTypeValInt64}, {"uint64", kTypeValUint64}, {"bool", kTypeValBool},
         {"date", kTypeValDate},   {"timestamp", kTypeValTimestamp},
-        {"uuid", catalog::kTypeValUuid}};
+        {"uuid", catalog::kTypeValUuid}, {"float64", catalog::kTypeValFloat}};
     for (const auto& [n, type_val] : kPlain) {
         if (name == n) {
             if (auto refused = NoArguments(); refused.has_value()) return *refused;
@@ -271,7 +277,7 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         return DecimalType(spec.precision, spec.scale);
     }
     if (name == "float") {
-        return Status::Unsupported("float is not a type this engine stores" + where());
+        return Status::Unsupported(std::string(catalog::kFloatIsFloat64) + where());
     }
     return Status::InvalidArgument("unknown type '" + spec.name + "' in CAST" + where());
 }
@@ -480,7 +486,7 @@ private:
                     if (Status s = CheckIntegerLiteralFits(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
                     }
-                } else if (IsDecimal(want.type_val)) {
+                } else if (IsDecimal(want.type_val) || IsFloat(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
                     }
@@ -489,18 +495,18 @@ private:
                 }
                 break;
             case SetType::Kind::kNumeric:
-                if (!IsDecimal(want.type_val)) return Mismatch();
+                if (!IsDecimal(want.type_val) && !IsFloat(want.type_val)) return Mismatch();
                 if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                     return DoesNotFit(s);
                 }
                 break;
             case SetType::Kind::kString:
-                // A string literal is what a date, a timestamp, a uuid or a
-                // decimal is written as (types.md TY7): the encode's own parse
-                // judges it.
+                // A string literal is what a date, a timestamp, a uuid, a
+                // decimal or a float64 is written as (types.md TY7): the
+                // encode's own parse judges it.
                 if (want.type_val == kTypeValDate || want.type_val == kTypeValTimestamp ||
                     want.type_val == catalog::kTypeValUuid ||
-                    IsDecimal(want.type_val)) {
+                    IsDecimal(want.type_val) || IsFloat(want.type_val)) {
                     if (Status s = CoerceLiteralToColumn(col, n.literal); !s.ok()) {
                         return DoesNotFit(s);
                     }
@@ -559,14 +565,13 @@ private:
         return n;
     }
 
-    // The unary signatures: a sign over a signed integer or a decimal, and a
-    // `+` over an unsigned one too. An untyped operand is judged when its
-    // context types it.
+    // The unary signatures: a sign over a signed integer, a decimal or a
+    // float64, and a `+` over an unsigned integer too. An untyped operand is
+    // judged when its context types it.
     static Status CheckUnary(ExprOp op, const SetType& t, std::uint32_t at) {
-        if (t.kind == SetType::Kind::kString ||
-            (t.concrete() && !(op == ExprOp::kPos ? (IsInteger(t.type_val) || IsDecimal(t.type_val))
-                                                  : (IsSignedInt(t.type_val) ||
-                                                     IsDecimal(t.type_val))))) {
+        const bool takes = IsDecimal(t.type_val) || IsFloat(t.type_val) ||
+                           (op == ExprOp::kPos ? IsInteger(t.type_val) : IsSignedInt(t.type_val));
+        if (t.kind == SetType::Kind::kString || (t.concrete() && !takes)) {
             return Refuse(at, "operator " + std::string(OpText(op)) + " cannot apply to " +
                                   SetTypeName(t) +
                                   (t.concrete() && t.type_val == kTypeValUint64
@@ -797,7 +802,7 @@ private:
             if (a.type.concrete()) {
                 return IsInteger(a.type.type_val) || IsDecimal(a.type.type_val)
                            ? Status::OK()
-                           : Wrong(i, "a number");
+                           : Wrong(i, "an integer or a decimal");
             }
             if (a.type.kind == SetType::Kind::kNull || a.type.kind == SetType::Kind::kScaled) {
                 return Status::OK();
@@ -806,7 +811,7 @@ private:
                 return Resolve(a, Concrete(kTypeValInt64, 0));
             }
             if (a.type.kind == SetType::Kind::kNumeric) return SettleByDefault(a);
-            return Wrong(i, "a number");
+            return Wrong(i, "an integer or a decimal");
         };
 
         switch (spec->value_form) {
@@ -962,6 +967,16 @@ private:
     StatusOr<Node> Cast(const Expr& e, Node child) {
         auto target = CastTarget(e.cast_to);
         if (!target.ok()) return target.status();
+        // A number written under a CAST to float64 is one: read by its digits,
+        // and under no decimal's 38. Arithmetic is not: `CAST(1/4 AS T)` is
+        // the integers' 0 for every T.
+        const TypedSetExpr& written =
+            child->kind == Expr::Kind::kUnary && child->lhs != nullptr ? *child->lhs : *child;
+        if (IsFloat(target.value().type_val) && written.kind == Expr::Kind::kLiteral &&
+            (child->type.kind == SetType::Kind::kInteger ||
+             child->type.kind == SetType::Kind::kNumeric)) {
+            if (Status s = Resolve(*child, target.value()); !s.ok()) return s;
+        }
         if (!child->type.concrete()) {
             Status s = Status::OK();
             switch (child->type.kind) {
@@ -1159,6 +1174,7 @@ private:
         if (!SameType(a, b)) return Bad();
         const std::uint32_t t = a.type_val;
         if (IsInteger(t)) return a;
+        if (IsFloat(t)) return op == ExprOp::kMod ? StatusOr<SetType>(Bad()) : a;
         if (IsDecimal(t)) {
             switch (op) {
                 case ExprOp::kAdd:
@@ -1482,6 +1498,7 @@ private:
             default: break;
         }
         if (IsNull(operand.value()) || e.op == ExprOp::kPos) return operand.value();
+        if (IsFloat(e.type.type_val)) return FloatResult(-Float64Of(operand.value().int_val), e);
         auto n = NumberOf(operand.value(), e.lhs->type);
         if (!n.ok()) return n.status();
         return Checked(-n.value(), e);
@@ -1497,6 +1514,11 @@ private:
         if (t.type_val == catalog::kTypeValUuid) {
             const Int128 x = UuidOrder(a.dec_hi, a.int_val);
             const Int128 y = UuidOrder(b.dec_hi, b.int_val);
+            return x < y ? -1 : (x > y ? 1 : 0);
+        }
+        if (IsFloat(t.type_val)) {
+            const std::int64_t x = Float64Order(a.int_val);
+            const std::int64_t y = Float64Order(b.int_val);
             return x < y ? -1 : (x > y ? 1 : 0);
         }
         auto x = NumberOf(a, t);
@@ -1583,10 +1605,15 @@ private:
         switch (target) {
             case TypeFamily::kInt:
             case TypeFamily::kDec: {
-                auto d = AsDecimal();
-                if (!d.ok()) return d.status();
                 const int to_scale =
                     target == TypeFamily::kDec ? static_cast<int>(catalog::DecimalScaleOf(to.len)) : 0;
+                if (source == TypeFamily::kFloat) {
+                    auto unscaled = UnscaledOfFloat(Float64Of(v.int_val), to_scale, e);
+                    if (!unscaled.ok()) return unscaled.status();
+                    return Checked(unscaled.value(), e);
+                }
+                auto d = AsDecimal();
+                if (!d.ok()) return d.status();
                 auto rescaled = Rescale(d.value().first, d.value().second, to_scale, e);
                 if (!rescaled.ok()) return rescaled.status();
                 return Checked(rescaled.value(), e);
@@ -1631,10 +1658,83 @@ private:
                 }
                 return out;
             }
+            case TypeFamily::kFloat: {
+                if (source == target) return v;
+                // Through the exact decimal text, so the one parser rounds
+                // once: `CAST(x AS float64)` is what `x`'s digits read as.
+                auto bits = ParseFloat64Literal(source == TypeFamily::kText
+                                                    ? v.str_val
+                                                    : FormatValue(from.type_val, v));
+                if (!bits.ok()) {
+                    return bits.status().WithMessage(bits.status().message() + At(e.op_byte_offset));
+                }
+                return FloatValue(bits.value());
+            }
             case TypeFamily::kBool: return v;
             case TypeFamily::kOther: break;
         }
         return Status::Corruption("a CAST between families the typer admitted but cannot run");
+    }
+
+    static parser::AstValue FloatValue(std::int64_t bits) {
+        parser::AstValue out;
+        out.type = ValueType::kFloat;
+        out.int_val = bits;
+        return out;
+    }
+
+    // A float64 operation's result: the nearest double, refused where that is
+    // not finite.
+    static StatusOr<parser::AstValue> FloatResult(double v, const TypedSetExpr& e) {
+        auto bits = AdmitFloat64(v);
+        if (!bits.ok()) return OutOfRangeResult(e);
+        return FloatValue(bits.value());
+    }
+
+    static StatusOr<parser::AstValue> FloatOp(const TypedSetExpr& e, double a, double b) {
+        switch (e.op) {
+            case ExprOp::kAdd: return FloatResult(a + b, e);
+            case ExprOp::kSub: return FloatResult(a - b, e);
+            case ExprOp::kMul: return FloatResult(a * b, e);
+            case ExprOp::kDiv:
+                if (b == 0) {
+                    return Status::InvalidArgument("division by zero" + At(e.op_byte_offset));
+                }
+                return FloatResult(a / b, e);
+            default: return Status::Corruption("an operator the evaluator does not know");
+        }
+    }
+
+    // `v` at `scale` places, half away from zero: **the stored value, rounded
+    // once**, read off its exact decimal expansion (at most 309 digits and
+    // 1,074 places). The shortest text would round a number that was already
+    // rounded: 1.005 is stored below 1.005.
+    static StatusOr<Int128> UnscaledOfFloat(double v, int scale, const TypedSetExpr& e) {
+        std::array<char, 1400> text;
+        const char* const end = std::to_chars(text.data(), text.data() + text.size(), std::fabs(v),
+                                              std::chars_format::fixed, 1074)
+                                    .ptr;
+        Int128 out = 0;
+        int places = -1;  // -1 before the point
+        for (const char* at = text.data(); at != end; ++at) {
+            if (*at == '.') {
+                places = 0;
+                continue;
+            }
+            const int digit = *at - '0';
+            if (places == scale) {
+                if (digit >= 5 && __builtin_add_overflow(out, static_cast<Int128>(1), &out)) {
+                    return OutOfRangeResult(e);
+                }
+                break;
+            }
+            if (__builtin_mul_overflow(out, static_cast<Int128>(10), &out) ||
+                __builtin_add_overflow(out, static_cast<Int128>(digit), &out)) {
+                return OutOfRangeResult(e);
+            }
+            if (places >= 0) ++places;
+        }
+        return v < 0 ? -out : out;
     }
 
     enum class Rounding { kHalfAwayFromZero, kTowardZero, kFloor, kCeiling };
@@ -2025,6 +2125,9 @@ private:
             }
             return Text(l.value().str_val + r.value().str_val);
         }
+        if (IsFloat(e.type.type_val)) {
+            return FloatOp(e, Float64Of(l.value().int_val), Float64Of(r.value().int_val));
+        }
         auto a = NumberOf(l.value(), e.lhs->type);
         if (!a.ok()) return a.status();
         auto b = NumberOf(r.value(), e.rhs->type);
@@ -2232,6 +2335,7 @@ std::string SetTypeName(const SetType& t) {
         case kTypeValDate: return "date";
         case kTypeValTimestamp: return "timestamp";
         case catalog::kTypeValUuid: return "uuid";
+        case catalog::kTypeValFloat: return "float64";
         case kTypeValDecimal:
         case kTypeValDecimalWide:
             // Both spell `decimal(p,s)`: the wide type is not a name a

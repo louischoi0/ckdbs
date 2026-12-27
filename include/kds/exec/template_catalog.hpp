@@ -97,6 +97,7 @@ inline constexpr std::size_t kMaxTemplateCarried = 32;
 enum class TemplateValueClass : std::uint8_t {
     kInteger,  // int8, int16, int32, int64: an integer literal
     kDecimal,  // decimal, decimal128: an integer or a numeric literal
+    kFloat,    // float64: an integer, a numeric or a string literal
     kString,   // char, varchar, date, timestamp, uuid: a string literal
     kBool,     // bool: TRUE or FALSE
 };

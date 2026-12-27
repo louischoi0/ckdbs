@@ -388,6 +388,28 @@ TEST_F(IndexPurgeTest, AUuidKeyAndACoveredUuidKeepTheLiveEntryAndLoseTheDeadOne)
     EXPECT_EQ(Run("SELECT id FROM t WHERE k = " + b + " ORDER BY id"), "id\\n2\\n3\\n4\\n5\\n6");
 }
 
+TEST_F(IndexPurgeTest, AFloat64KeyAndACoveredFloat64KeepTheLiveEntryAndLoseTheDeadOne) {
+    const std::string a = "-0.1";
+    const std::string a_again = "'-1.0e-1'";
+    const std::string b = "2.5";
+    Ok("CREATE TABLE t (id int64, k float64, c float64) BTREE");
+    Ok("CREATE INDEX by_k ON t (k) COVERING (c)");
+    for (int i = 1; i <= 20; ++i) {
+        Ok("INSERT INTO t VALUES (" + std::to_string(i) + ", " + a + ", " + a + ")");
+    }
+    // Assigned again in another spelling: one value, so the entry stands.
+    Ok("UPDATE t SET k = " + a_again + ", c = " + a_again + " WHERE id > 1");
+    const std::string read = "SELECT id, c FROM t WHERE k = " + a + " ORDER BY id";
+    const std::string before = Run(read);
+    EXPECT_EQ(Purge("by_k"), 0u);
+    EXPECT_EQ(Run(read), before);
+    Ok("UPDATE t SET k = " + b + " WHERE id BETWEEN 2 AND 6");
+    const std::string moved = Run(read);
+    EXPECT_EQ(Purge("by_k"), 5u);
+    EXPECT_EQ(Run(read), moved);
+    EXPECT_EQ(Run("SELECT id FROM t WHERE k = " + b + " ORDER BY id"), "id\\n2\\n3\\n4\\n5\\n6");
+}
+
 TEST_F(IndexPurgeTest, ItIsRefusedInsideATransactionAndForAnIndexThatDoesNotExist) {
     Ok("CREATE TABLE t (id int64, k int64) BTREE");
     Ok("CREATE INDEX by_k ON t (k)");

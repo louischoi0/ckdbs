@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cstring>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/type_literals.hpp"
@@ -106,6 +107,15 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
             LoadUuid(std::span<const std::byte>(field.bytes).first<kUuidBytes>(), v.dec_hi,
                      v.int_val);
             return v;
+        case catalog::kTypeValFloat: {
+            // Admitted here and not at the gate alone: an index or a group
+            // key is made of this value too, and has one form of a number.
+            auto bits = exec::AdmitFloat64(Float64Of(wire::DecodeInt(field.bytes).value()));
+            if (!bits.ok()) return bits.status().WithContext("column '" + desc.name + "'");
+            v.type = parser::ValueType::kFloat;
+            v.int_val = bits.value();
+            return v;
+        }
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
             v.type = parser::ValueType::kStr;
@@ -113,8 +123,8 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
                              field.bytes.size());
             return v;
         default:
-            // Unreachable through a catalog-built schema: float is refused
-            // at CREATE TABLE (types.md TY1).
+            // Unreachable through a catalog-built schema, whose every type
+            // is named above.
             return Status::Unsupported("column '" + desc.name + "': no load encoding for type " +
                                        std::to_string(desc.type_oid));
     }

@@ -355,6 +355,18 @@ bool BoolTreeWalkable(const parser::BoolExpr& node) {
     return std::all_of(node.children.begin(), node.children.end(), BoolTreeWalkable);
 }
 
+// Whether a value of `c` was folded from arithmetic, which a float64 column
+// refuses and the layer's own typer reads (types.md §2d).
+bool HoldsComputed(const parser::Condition& c) {
+    const auto in_tree = [](const auto& self, const parser::BoolExpr& node) -> bool {
+        return HoldsComputed(node.leaf) ||
+               std::any_of(node.children.begin(), node.children.end(),
+                           [&](const parser::BoolExpr& child) { return self(self, child); });
+    };
+    return c.val.computed || c.val_high.computed ||
+           (c.tree != nullptr && in_tree(in_tree, *c.tree));
+}
+
 bool Walkable(const parser::Condition& c) {
     switch (c.kind) {
         case parser::PredicateKind::kCompareValue:
@@ -977,11 +989,13 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
         // Which relation the term reads, if one: then its walk may carry it.
         std::optional<std::size_t> only;
         bool several = false;
+        bool reads_float = false;
         ForEachColumn(*typed.value(), [&](std::size_t index) {
             if (index >= cb.wide.size()) {
                 several = true;  // an enclosing query's column
                 return;
             }
+            reads_float |= cb.wide[index].type.type_val == catalog::kTypeValFloat;
             std::size_t s = 0;
             while (s + 1 < cb.sources.size() && cb.sources[s + 1].offset <= index) ++s;
             if (only.has_value() && *only != s) several = true;
@@ -999,7 +1013,9 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 native.AdmitConstantNullTests();
                 auto conds = native.ParseConditions();
                 if (conds.ok() &&
-                    std::all_of(conds.value().begin(), conds.value().end(), Walkable)) {
+                    std::all_of(conds.value().begin(), conds.value().end(), Walkable) &&
+                    !(reads_float && std::any_of(conds.value().begin(), conds.value().end(),
+                                                 HoldsComputed))) {
                     for (parser::Condition& c : conds.value()) s.pushed.push_back(std::move(c));
                     s.pushed_key += text.substr(begin);
                     s.pushed_key.push_back('\x1f');
@@ -1080,6 +1096,10 @@ Status Runner::CompileGrouping(const QueryBlock& b, const std::vector<parser::Or
         }
         const std::string label = std::string(parser::AggFuncText(agg.func));
         const std::uint32_t tv = arg_type.type_val;
+        if (tv == catalog::kTypeValFloat &&
+            (agg.func == AggFunc::kSum || agg.func == AggFunc::kAvg)) {
+            return Float64FoldNotBuilt(label, At(node->byte_offset));
+        }
         switch (agg.func) {
             case AggFunc::kCount: agg.out = Concrete(catalog::kTypeValInt64, 0); break;
             case AggFunc::kMin:

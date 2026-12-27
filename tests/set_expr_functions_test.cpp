@@ -343,7 +343,7 @@ TEST_F(SetExprFunctionsTest, ASignatureThatDoesNotFitNamesTheArgument) {
     EXPECT_NE(Refusal("s = SUBSTRING(s, 'x')").find("substring needs a whole number"),
               std::string::npos);
     EXPECT_NE(Refusal("s = SUBSTRING(s, 1.5)").find("whole number"), std::string::npos);
-    EXPECT_NE(Refusal("i64 = ABS(s)").find("abs needs a number but is given varchar"),
+    EXPECT_NE(Refusal("i64 = ABS(s)").find("abs needs an integer or a decimal but is given varchar"),
               std::string::npos);
     EXPECT_NE(Refusal("i64 = LENGTH(i64)").find("length needs text"), std::string::npos);
     EXPECT_NE(Refusal("i64 = LENGTH(s)").find("is int32 but column 'i64' is int64"),

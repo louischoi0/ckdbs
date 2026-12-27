@@ -292,6 +292,13 @@ def format_decimal(unscaled, scale):
     return ("-" if negative else "") + digits
 
 
+def format_float64(value):
+    """`exec::FormatFloat64`: `repr`'s digits and its choice of an exponent,
+    without the `.0` it adds to a whole number."""
+    text = repr(value)
+    return text[:-2] if text.endswith(".0") else text
+
+
 def decimal_scale_of(type_mod):
     """`catalog::DecimalScaleOf`: the scale is the low byte of the packed
     (p, s) word the catalog stores and `S_ROW_DESC.type_mod` carries."""
@@ -316,6 +323,8 @@ def renderer_for(field):
     if oid in (T_DECIMAL, T_DECIMAL_WIDE):
         scale = decimal_scale_of(field["type_mod"])
         return lambda raw: format_decimal(from_bytes(raw, "little", signed=True), scale)
+    if oid == T_FLOAT:
+        return lambda raw: format_float64(struct.unpack("<d", bytes(raw))[0])
     if oid == T_UUID:
         return lambda raw: str(uuid.UUID(bytes=bytes(raw)))
     # varchar, char, and anything this build does not know: the bytes as

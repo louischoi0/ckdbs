@@ -661,6 +661,10 @@ DeterminismClass DeterminismOf(const StepChain& chain) {
 // through a signed reading.
 Status CheckAggregateArgType(const parser::SelectItem& item, std::uint32_t type_val,
                              const std::string& label) {
+    if (type_val == catalog::kTypeValFloat &&
+        (item.func == parser::AggFunc::kSum || item.func == parser::AggFunc::kAvg)) {
+        return Float64FoldNotBuilt(label, Position(item.byte_offset));
+    }
     // ---- AVG (aggregate.md §3.4, decided 2026-08-07) ---------------
     //
     // One principle answers all three of §10's questions: **AVG never

@@ -357,10 +357,16 @@ TEST(IndexKeyTest, ANullIsRefusedBecauseItsPositionIsUndecided) {
     EXPECT_EQ(StatusCode::kNotImplemented, s.code());
 }
 
-TEST(IndexKeyTest, AFloatColumnIsRefusedAtWidth) {
-    auto width = IndexKeyColumnWidth(MakeColumn(catalog::kTypeValFloat));
-    EXPECT_FALSE(width.ok());
-    EXPECT_EQ(StatusCode::kUnsupported, width.status().code());
+TEST(IndexKeyTest, AFloat64IsNineBytesAndTakesItsStorageFormAlone) {
+    const auto col = MakeColumn(catalog::kTypeValFloat);
+    auto width = IndexKeyColumnWidth(col);
+    ASSERT_TRUE(width.ok());
+    EXPECT_EQ(width.value(), 9u);
+    parser::AstValue text;
+    text.type = parser::ValueType::kStr;
+    text.str_val = "1.5";
+    std::vector<std::byte> out(9);
+    EXPECT_FALSE(EncodeIndexKeyColumn(col, text, out).ok());
 }
 
 TEST(IndexKeyTest, AnEmptyKeyIsRefused) {

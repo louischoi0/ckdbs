@@ -99,7 +99,8 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         // storage holds (well_known.hpp's TY1/TY9 table); the decimal's
         // scale is in the description's type_mod, not in the value.
         case kTypeValTimestamp:
-        case kTypeValDecimal: return 8;
+        case kTypeValDecimal:
+        case catalog::kTypeValFloat: return 8;
         // The wide decimal: the int128 unscaled value, 16 LE bytes - the
         // "own type_oid and 16-byte width" §6's DECIMAL decision reserved.
         case catalog::kTypeValDecimalWide:
@@ -266,6 +267,15 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             out.insert(out.end(), bytes.begin(), bytes.end());
             return Status::OK();
         }
+        case catalog::kTypeValFloat: {
+            if (value.type != parser::ValueType::kFloat) {
+                return Status::InvalidArgument(
+                    "wire row codec: float64 column did not receive a float64 value");
+            }
+            PutLE(out, static_cast<std::uint32_t>(8), 4);
+            PutLE(out, value.int_val, 8);
+            return Status::OK();
+        }
         case kTypeValUint64: {
             if (Status s = ExpectInt(value, "a uint64"); !s.ok()) return s;
             PutLE(out, static_cast<std::uint32_t>(8), 4);
@@ -296,9 +306,7 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             return Status::OK();
         }
         default:
-            // Only float and unknown type_vals land here now. float is not
-            // storable - refused at CREATE TABLE, encoding unsettled - so a
-            // value of one arriving here is a defect upstream, not a gap.
+            // Only an unknown type_val lands here: a defect upstream.
             return Status::Unsupported("wire row codec: no wire encoding for type " +
                                        std::to_string(type_val));
     }

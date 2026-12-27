@@ -69,7 +69,10 @@ namespace kds::parser {
 // `kUuid` is a uuid's 16 bytes in the same two halves, `dec_hi` the first
 // eight and `int_val` the last (`base/uuid.hpp`). A kind of its own, so no
 // consumer takes one for text or for a number.
-enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid };
+//
+// `kFloat` is a float64's bits in `int_val` (`base/float64.hpp`). A kind of
+// its own, so no consumer orders or adds the bits as the integer they are not.
+enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat };
 
 struct AstValue {
     ValueType type = ValueType::kNull;
@@ -109,6 +112,11 @@ struct AstValue {
     // and because a value that carries its own scale is what lets
     // `CompareValues` assert the two sides agree instead of guessing.
     std::uint8_t scale = 0;
+
+    // kInt only: folded from integer arithmetic (`FoldValueArithmetic`), not
+    // written. **`1/2` is 0 here and 0.5 beside a `float64`**, so a float64
+    // takes no such value (docs/spec/types.md §2d).
+    bool computed = false;
 
     // kDecimalWide and kUuid (its first eight bytes); for the decimal, the
     // high 64 bits of the int128 unscaled value,
