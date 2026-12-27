@@ -975,7 +975,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
-  <btree> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
+  <table> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
   second call that meets the same row waits for the first to finish, then
   takes the next.
 - **`INTO $a, ... OPTIONAL`** (a locking read or an `UPDATE`) binds nothing
@@ -2423,14 +2423,14 @@ lose one of the two writes, and nothing refuses either.
   One transaction holds at most 65,536 row claims; a read that needs more
   is refused `RESOURCE_EXHAUSTED` (a range or a `WHERE`-less read takes one).
 - **The first rows of a key range** (TMPL-AA-001, v3.6):
-  `SELECT ... FROM <btree table> WHERE <key range> ORDER BY <key> LIMIT n
+  `SELECT ... FROM <table> WHERE <key range> ORDER BY <key> LIMIT n
   FOR UPDATE` claims and returns the range's first `n` rows in key order,
   and only those: a row of the range past them, and an insert into the
   range, are not held (but a row a run that waited claimed first stays
   held until you decide). A second transaction's same statement waits for the
   first's decide and then takes what is left - the next row once the first
-  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a `BTREE`
-  table named directly is taken; with no `WHERE` the range is the table.
+  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a
+  table named directly, `BTREE` or `HEAP`, is taken; with no `WHERE` the range is the table.
 - **Refused by name, at the byte**: a join, an aggregate or `GROUP BY`,
   any other `ORDER BY` or `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
   list, a set operation, a clause inside a subquery or an `INSERT`'s

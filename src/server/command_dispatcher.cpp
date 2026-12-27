@@ -202,15 +202,15 @@ Status LockingReadPagination(const parser::SelectStmt& stmt, const std::string& 
     return Status::NotImplemented(
         std::string("FOR UPDATE ") + unbuilt + " is not supported" + at +
         ": a locking read is one SELECT of * or plain columns over one relation, its rows "
-        "returned in tuple key order, or its first rows by ORDER BY <tuple key> LIMIT <n> "
-        "over a btree");
+        "returned in tuple key order, or its first rows by ORDER BY <tuple key> LIMIT <n>");
 }
 
 // The catalog's half of `LockingReadPagination`: an ordered locking read
-// names a btree directly, not through a view, and the tuple key of
-// `access` - `binding` or unqualified - whose window's walk meets its rows
-// ascending by tuple key (invariant 4), the order its first `n` rows are
-// taken in; and its WHERE holds no subquery. Refused at the byte of `FOR`.
+// names its relation directly, not through a view, and the tuple key of
+// `access` - `binding` or unqualified - whose window it meets ascending: a
+// btree's by its walk (invariant 4), a heap's by its Keystone index
+// (`WriteWalk::OfferWindowAscending`); and its WHERE holds no subquery.
+// Refused at the byte of `FOR`.
 Status LockingReadFirstRowsOn(const parser::SelectStmt& stmt, const catalog::TableAccess& access,
                               const std::string& binding, bool through_view,
                               bool where_has_subquery) {
@@ -223,16 +223,14 @@ Status LockingReadFirstRowsOn(const parser::SelectStmt& stmt, const catalog::Tab
     } else if ((!key.qualifier.empty() && !IEquals(key.qualifier, binding)) ||
                !NamesTupleKey(access.schema, key.name)) {
         unbuilt = "with ORDER BY of anything but the tuple key alone";
-    } else if (access.heap()) {
-        unbuilt = "with ORDER BY over a heap";
     } else if (where_has_subquery) {
         unbuilt = "with ORDER BY and a subquery in its WHERE";
     }
     if (unbuilt == nullptr) return Status::OK();
     return Status::NotImplemented(
         std::string("FOR UPDATE ") + unbuilt + " is not supported" + at +
-        ": a locking read's first rows are taken by ORDER BY <tuple key> LIMIT <n> over a "
-        "btree, whose window it walks in key order");
+        ": a locking read's first rows are taken by ORDER BY <tuple key> LIMIT <n> over one "
+        "relation, whose window it reads in key order");
 }
 
 // Splits `line` into the first whitespace-delimited token and "the rest"
@@ -17370,6 +17368,53 @@ public:
         return by_keystone();
     }
 
+    // **A heap's window in key order, until `enough`** (a locking read's
+    // first rows): its Keystone index's entries inside the bound, read a
+    // short run at a time and each key offered by the point arm once the
+    // run's leaf holds are gone. The runs double from 16 entries, so a
+    // window whose first row stands reads one leaf and one whose head is
+    // tombstones stays linear. A key the last run cut short was offered
+    // whole - the descent answers for the key, not for an entry - so the
+    // next run starts past it. The index is the key's own path, as a
+    // descent's is, so `indexes = off` does not take it away.
+    template <typename WriteAt, typename Enough>
+    Status OfferWindowAscending(WriteAt&& write_at, Enough&& enough) {
+        const catalog::TableAccess::IndexRef* const keystone = exec::KeystoneIndexOf(ta_);
+        if (keystone == nullptr) {
+            return Status::Corruption("heap relation oid " + std::to_string(ta_.oid) +
+                                      " has no Keystone index");
+        }
+        std::uint64_t lo = bound_.has_value() ? bound_->lo : 0;
+        const std::uint64_t hi = bound_.has_value() ? bound_->hi : kIdSpaceEnd;
+        std::vector<std::uint64_t> keys;
+        for (std::size_t run = 16; lo < hi; run = std::min<std::size_t>(run * 2, 1024)) {
+            auto range = exec::KeystoneIndexBounds(ta_, *keystone, lo, hi);
+            if (!range.ok()) return range.status();
+            keys.clear();
+            // `run` entries: the reader stops one past the limit it is given.
+            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, *keystone,
+                                                           range.value().first,
+                                                           range.value().second, keys, run - 1);
+                !s.ok()) {
+                return s;
+            }
+            for (std::size_t i = 0; i < keys.size(); ++i) {
+                if (i != 0 && keys[i] == keys[i - 1]) continue;  // a stale entry beside the live one
+                auto offered = write_at(keys[i]);
+                if (!offered.ok()) return offered.status();
+                if (offered.value() == PointWrite::kScan) {
+                    return Status::TxnConflict("the descent to tuple key " +
+                                               std::to_string(keys[i]) +
+                                               " declined; retry the statement");
+                }
+                if (parked_on_row || enough()) return Status::OK();
+            }
+            if (keys.size() < run) return Status::OK();
+            lo = keys.back() + 1;
+        }
+        return Status::OK();
+    }
+
     // One collection through the point arm (`WriteKeys`' contract, a
     // resume's included); nullopt where the collection declined, for the
     // next arm or the walk - past DU-Q2's bound, the one reason a collection
@@ -18997,8 +19042,8 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     auto list = exec::CompileSelectList(ta, binding, stmt.projection, stmt.star(), through);
     if (!list.ok()) return Refused(list.status());
     // **The window's first rows** (TMPL-AA-001-S1): `ORDER BY <tuple key>
-    // LIMIT <n>` claims the first `n` qualifying rows of a btree's window
-    // walk and no other. Through a view its key would be the view's name.
+    // LIMIT <n>` claims the first `n` qualifying rows of the window in key
+    // order and no other. Through a view its key would be the view's name.
     const std::optional<std::uint64_t> first_rows = stmt.limit;
     if (Status s = LockingReadFirstRowsOn(stmt, ta, binding, through != nullptr,
                                           !predicates.value().sub_chains.empty());
@@ -19085,7 +19130,7 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
         answered = at.value() != PointWrite::kScan;
     }
     // The key arms, as UPDATE's (CU-S3, DR-S3a, DU; `WriteByKeys`) - but
-    // for the window's first rows, which the walk inside the bound takes,
+    // for the window's first rows, which the walk inside a btree's bound takes,
     // its claims stopping at the `n`th (TMPL-AA-001-S1): a row past it is
     // never claimed and never waited on.
     if (!answered && !first_rows.has_value()) {
@@ -19093,6 +19138,15 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
         if (!all.ok()) return ended(Refused(all.status()));
         if (walk.parked_on_row) return ended(Refused(walk.blocked_verdict));
         answered = all.value().value_or(false);
+    }
+    // A heap's walk is in no key order, so its first rows are its Keystone
+    // index's.
+    if (!answered && first_rows.has_value() && ta.heap()) {
+        const Status offered = walk.OfferWindowAscending(
+            claim_at, [&] { return claimed.size() >= *first_rows; });
+        if (!offered.ok()) return ended(Refused(offered));
+        if (walk.parked_on_row) return ended(Refused(walk.blocked_verdict));
+        answered = true;
     }
     if (!answered) {
         auto any = walk.CollectTargets();
