@@ -20720,13 +20720,13 @@ DispatchOutcome CommandDispatcher::HandleDelete(std::string_view line, Session& 
 namespace {
 
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
-// delete-marked, in key order, with its key and the page it is on: the read
+// delete-marked, in key order, with its key and where it lies: the read
 // walk `PURGE DROPPED COLUMNS` judges by. A retired slot carries no key and is passed
 // over. `heap_from` is the page a heap's walk starts at, where one that
 // stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
     storage::PageStore& store, const catalog::TableAccess& ta, std::uint64_t from,
-    FunctionRef<StatusOr<storage::VisitControl>(PageId, std::uint64_t,
+    FunctionRef<StatusOr<storage::VisitControl>(heap::Rowid, std::uint64_t,
                                                 const heap::PageView::Tuple&)>
         visit,
     PageId heap_from = kInvalidPageId) {
@@ -20750,7 +20750,7 @@ Status VisitKeyedSlotsFrom(
             auto tuple_key = KeystoneIdOfPayload(tuple.value().payload);
             if (!tuple_key.ok()) return tuple_key.status();
             if (tuple_key.value() < from) return storage::VisitControl::kContinue;
-            return visit(id, tuple_key.value(), tuple.value());
+            return visit(heap::Rowid{id, slot}, tuple_key.value(), tuple.value());
         });
 }
 
@@ -20768,31 +20768,31 @@ struct LeafCursor {
 StatusOr<bool> VisitLeafSlice(
     storage::PageStore& store, const catalog::TableAccess& ta, std::uint32_t leaves,
     LeafCursor& at,
-    FunctionRef<Status(std::uint64_t, const heap::PageView::Tuple&)> visit) {
+    FunctionRef<Status(heap::Rowid, std::uint64_t, const heap::PageView::Tuple&)> visit) {
     std::uint32_t read = 0;
     PageId on = kInvalidPageId;
     bool more = false;
     const LeafCursor start = at;
     const Status walked = VisitKeyedSlotsFrom(
         store, ta, start.from,
-        [&](PageId id, std::uint64_t tuple_key,
+        [&](heap::Rowid where, std::uint64_t tuple_key,
             const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
-            if (id != on) {
+            if (where.page_id != on) {
                 // The slice's leaves are read and this row is on the next:
                 // where the next slice starts.
                 if (read == leaves) {
                     if (ta.heap()) {
-                        at.page = id;
+                        at.page = where.page_id;
                     } else {
                         at.from = tuple_key;
                     }
                     more = true;
                     return storage::VisitControl::kStop;
                 }
-                on = id;
+                on = where.page_id;
                 ++read;
             }
-            if (Status s = visit(tuple_key, tuple); !s.ok()) return s;
+            if (Status s = visit(where, tuple_key, tuple); !s.ok()) return s;
             return storage::VisitControl::kContinue;
         },
         start.page);
@@ -22795,9 +22795,9 @@ private:
         dirty_.clear();
         const auto more = VisitLeafSlice(
             d_.page_store_, ta, leaves, next_,
-            [&](std::uint64_t tuple_key, const heap::PageView::Tuple& tuple) {
+            [&](heap::Rowid at, std::uint64_t tuple_key, const heap::PageView::Tuple& tuple) {
                 if (!exec::DroppedCellsClean(ta, targets, tuple.payload)) {
-                    dirty_.push_back(tuple_key);
+                    dirty_.emplace_back(at, tuple_key);
                 }
                 return Status::OK();
             });
@@ -22807,9 +22807,9 @@ private:
             return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
         };
         const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
-        for (const std::uint64_t key : dirty_) {
+        for (const auto& [at, key] : dirty_) {
             auto one =
-                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
+                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, at, key, resolved);
             if (!one.ok()) return one.status();
             switch (one.value().outcome) {
                 case exec::CleanOutcome::kCleaned:
@@ -22939,7 +22939,7 @@ private:
     bool fenced_ = false;
     LeafCursor next_;
     bool walked_ = false;
-    std::vector<std::uint64_t> dirty_;
+    std::vector<std::pair<heap::Rowid, std::uint64_t>> dirty_;
     std::uint64_t cleaned_ = 0;
     std::uint64_t released_ = 0;
     std::uint64_t blocked_ = 0;
@@ -23028,8 +23028,9 @@ private:
         rows_.clear();
         const auto more = VisitLeafSlice(
             d_.page_store_, ta, leaves, next_,
-            [&](std::uint64_t tuple_key, const heap::PageView::Tuple& tuple) -> Status {
-                auto old = exec::ReadOldValue(ta, conversion_.from, tuple_key, tuple);
+            [&](heap::Rowid where, std::uint64_t tuple_key,
+                const heap::PageView::Tuple& tuple) -> Status {
+                auto old = exec::ReadOldValue(ta, conversion_.from, where, tuple_key, tuple);
                 if (!old.ok()) return old.status();
                 rows_.push_back(std::move(old.value()));
                 return Status::OK();
@@ -23051,8 +23052,8 @@ private:
             if (!placed_.has_value()) continue;
             if (!old.deleted) ++converted_;
             if (cell.value().null) continue;  // the slot reads NULL already
-            if (Status s = exec::WriteConvertedCell(d_.page_store_, d_.wal_, ta, *placed_,
-                                                    old.tuple_key, cell.value());
+            if (Status s = exec::WriteConvertedCell(d_.page_store_, d_.wal_, ta, *placed_, old,
+                                                    cell.value());
                 !s.ok()) {
                 return AtRow(old, s);
             }

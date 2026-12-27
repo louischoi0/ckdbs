@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <string>
 
-#include "kds/exec/heap_store.hpp"
 #include "kds/exec/wal_row_log.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/keystone.hpp"
 #include "kds/storage/tagged_cell.hpp"
 
 namespace kds::exec {
@@ -45,7 +45,8 @@ StatusOr<ColumnConversion> PlanConversion(const catalog::TableAccess& access, st
 }
 
 StatusOr<OldValue> ReadOldValue(const catalog::TableAccess& access, std::uint16_t from,
-                                std::uint64_t tuple_key, const heap::PageView::Tuple& tuple) {
+                                heap::Rowid at, std::uint64_t tuple_key,
+                                const heap::PageView::Tuple& tuple) {
     const catalog::RowLayout& layout = access.layout;
     if (tuple.payload.size() != layout.row_size) {
         return Status::Corruption("tuple key " + std::to_string(tuple_key) + ": its payload is " +
@@ -54,6 +55,7 @@ StatusOr<OldValue> ReadOldValue(const catalog::TableAccess& access, std::uint16_
                                   std::to_string(layout.row_size));
     }
     OldValue old;
+    old.at = at;
     old.tuple_key = tuple_key;
     old.trx_id = tuple.trx_id;
     old.deleted = tuple.deleted;
@@ -120,30 +122,33 @@ StatusOr<ConvertedCell> ConvertValue(storage::PageStore& store, ColumnConversion
 }
 
 Status WriteConvertedCell(storage::PageStore& store, wal::WalManager* wal,
-                          const catalog::TableAccess& access, std::uint16_t at,
-                          std::uint64_t tuple_key, const ConvertedCell& cell) {
-    auto found = LocateRow(store, access, tuple_key, storage::PageAccess::kWrite);
-    if (!found.ok()) return found.status();
-    btree::Location& row = found.value();
-    heap::PageView leaf(row.leaf.bytes());
-    auto tuple = leaf.ReadTuple(row.slot);
+                          const catalog::TableAccess& access, std::uint16_t to,
+                          const OldValue& old, const ConvertedCell& cell) {
+    auto page = store.Get(old.at.page_id);
+    if (!page.ok()) return page.status();
+    heap::PageView leaf(page.value().bytes());
+    auto tuple = leaf.ReadTuple(old.at.slot);
     if (!tuple.ok()) return tuple.status();
     const catalog::RowLayout& layout = access.layout;
-    if (tuple.value().payload.size() != layout.row_size) {
-        return Status::Corruption("tuple key " + std::to_string(tuple_key) +
-                                  " changed its length under the relation's X");
+    const auto tuple_key = KeystoneIdOfPayload(tuple.value().payload);
+    if (!tuple_key.ok()) return tuple_key.status();
+    if (tuple_key.value() != old.tuple_key || tuple.value().trx_id != old.trx_id ||
+        tuple.value().payload.size() != layout.row_size) {
+        return Status::Corruption("tuple key " + std::to_string(old.tuple_key) +
+                                  " is not the row read at page " +
+                                  std::to_string(old.at.page_id) + " slot " +
+                                  std::to_string(old.at.slot) + " under the relation's X");
     }
     std::vector<std::byte> image(tuple.value().payload.begin(), tuple.value().payload.end());
-    const std::uint64_t trx_id = tuple.value().trx_id;
     const std::uint64_t undo_ptr = tuple.value().undo_ptr;
-    std::copy_n(cell.bytes.begin(), layout.cell_ends[at] - layout.offsets[at],
-                image.begin() + layout.offsets[at]);
-    catalog::ClearNullBit(image, layout, at);
+    std::copy_n(cell.bytes.begin(), layout.cell_ends[to] - layout.offsets[to],
+                image.begin() + layout.offsets[to]);
+    catalog::ClearNullBit(image, layout, to);
 
     // The write and its record, under the hold (AT-S21).
-    if (Status s = leaf.OverwriteTuple(row.slot, image, trx_id, undo_ptr); !s.ok()) return s;
-    return LogHeapWrite(wal, store, wal::RecordType::kHeapOverwrite, wal::kNoTxnId, row.page_id,
-                        row.slot, image, trx_id, undo_ptr);
+    if (Status s = leaf.OverwriteTuple(old.at.slot, image, old.trx_id, undo_ptr); !s.ok()) return s;
+    return LogHeapWrite(wal, store, wal::RecordType::kHeapOverwrite, wal::kNoTxnId,
+                        old.at.page_id, old.at.slot, image, old.trx_id, undo_ptr);
 }
 
 }  // namespace kds::exec

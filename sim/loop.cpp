@@ -98,6 +98,10 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
         out += " column_steps=" + std::to_string(column_steps) +
                " columns_cleaned=" + std::to_string(columns_cleaned);
     }
+    if (conversions + conversions_refused != 0) {
+        out += " conversions=" + std::to_string(conversions) + "/" +
+               std::to_string(conversions_refused) + "(done/refused)";
+    }
     if (checkpoints != 0) {
         out += " checkpoints=" + std::to_string(checkpoints) + " recycles=" +
                std::to_string(recycles) + " segments_recycled=" + std::to_string(segments_recycled) +
@@ -1038,7 +1042,13 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
             };
             const Step& step = kSteps[op.key < 4 ? op.key : kStepClean];
             const bool done = reply.rfind(step.done, 0) == 0;
-            if (!done && !(IsErr(reply) &&
+            // With slots to spare (`SimConfig::conversions`) a live x is met
+            // by its name instead of by the slot it holds.
+            const bool named = it.config.conversions && op.key == kStepAdd && IsErr(reply) &&
+                               server::StatusFromErrorReply(reply).code() ==
+                                   StatusCode::kInvalidArgument &&  // rendered bare
+                               reply.find("already has a column named 'x'") != std::string::npos;
+            if (!done && !named && !(IsErr(reply) &&
                            server::StatusFromErrorReply(reply).code() == step.refusal &&
                            reply.find(step.says) != std::string::npos)) {
                 Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: " + reply);
@@ -1059,6 +1069,46 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
                                  count);
                     return false;
                 }
+            }
+            break;
+        }
+        case Op::Kind::kConvertColumn: {
+            // Done, or a refusal the stream's state can earn: the type it
+            // already has, no slot free, or a Cabin or index on `v`.
+            if (IsErr(reply)) {
+                // An `AlreadyExists` renders bare, so by the words too.
+                struct Earned {
+                    StatusCode code;
+                    const char* says;
+                };
+                static constexpr Earned kEarned[] = {
+                    {StatusCode::kInvalidArgument, "is already int"},
+                    {StatusCode::kNotImplemented, "column slots are taken"},
+                    {StatusCode::kInvalidArgument, "DROP CABIN first"},
+                    {StatusCode::kInvalidArgument, "keys or covers it"},
+                };
+                const StatusCode code = server::StatusFromErrorReply(reply).code();
+                if (std::none_of(std::begin(kEarned), std::end(kEarned), [&](const Earned& e) {
+                        return code == e.code && reply.find(e.says) != std::string::npos;
+                    })) {
+                    Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: " + reply);
+                    return false;
+                }
+                ++it.verdict.conversions_refused;
+                break;
+            }
+            if (reply.rfind("ALTERED COLUMN", 0) != 0) {
+                Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: " + reply);
+                return false;
+            }
+            ++it.verdict.conversions;
+            // R1: every row's value is what it held. Read whole here, since
+            // the stream's own reads meet a few rows; not under faults, where
+            // the scan may be what an armed one hits.
+            std::string why;
+            if (!it.faults_on() && !ScanAgreesWithOracle(it.instance, it.oracle, why)) {
+                Fail(it, "op " + std::to_string(op_index) + " [" + op.sql + "]: " + why);
+                return false;
             }
             break;
         }
@@ -1942,6 +1992,8 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     named_rebound += other.named_rebound;
     column_steps += other.column_steps;
     columns_cleaned += other.columns_cleaned;
+    conversions += other.conversions;
+    conversions_refused += other.conversions_refused;
     checkpoints += other.checkpoints;
     abandoned_checkpoints += other.abandoned_checkpoints;
     recycles += other.recycles;
@@ -2009,6 +2061,7 @@ SimPlan BuildPlan(const SimConfig& config, std::size_t iteration) {
     Workload workload(iteration_rng.Fork("workload"), config.profile, config.shapes);
     workload.set_queue_deletes(config.seed % 8 == 3);  // the seeds that unlink
     workload.set_long_values(config.long_values);
+    workload.set_conversions(config.conversions);
 
     plan.entries.reserve(stop_at);
     for (std::size_t i = 0; i < stop_at; ++i) {

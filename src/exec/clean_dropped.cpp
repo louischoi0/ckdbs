@@ -43,14 +43,17 @@ bool DroppedCellsClean(const catalog::TableAccess& access, std::span<const std::
 
 StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManager* wal,
                                         const catalog::TableAccess& access,
-                                        std::span<const std::uint16_t> targets, std::uint64_t id,
+                                        std::span<const std::uint16_t> targets, heap::Rowid at,
+                                        std::uint64_t id,
                                         FunctionRef<bool(std::uint64_t)> resolved) {
-    auto at = exec::LocateRow(store, access, id, storage::PageAccess::kWrite);
-    if (!at.ok()) {
-        if (at.status().code() == StatusCode::kNotFound) return CleanResult{};
-        return at.status();
+    auto found = access.heap() ? FetchHeapRow(store, access, heap::EncodeRowid(at), id,
+                                              storage::PageAccess::kWrite)
+                               : LocateRow(store, access, id, storage::PageAccess::kWrite);
+    if (!found.ok()) {
+        if (found.status().code() == StatusCode::kNotFound) return CleanResult{};
+        return found.status();
     }
-    btree::Location& row = at.value();
+    btree::Location& row = found.value();
     heap::PageView leaf(row.leaf.bytes());
 
     // Judged and copied under the hold, before anything is written, so a

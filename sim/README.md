@@ -21,6 +21,12 @@ with a lock table only) and, where the seed runs one, the unasked index
 purge. The rows the driver retired are the verdict's
 `unasked_retired_rows`.
 
+**`--conversions`** adds `ALTER COLUMN v TYPE`, to `int32` or `int64` by the
+seed, over tables made with `SPARE
+3`; each one that answers is followed, fault-free, by a read of the whole
+relation. The last line's `conversions` and `conversions_refused` count them.
+Without it a seed's stream is what it was.
+
 ## The multi-core harness - `ckdbs-sim-mc`
 
 `mc_instance.*`, `mc_loop.*`, `mc_main.cpp`
