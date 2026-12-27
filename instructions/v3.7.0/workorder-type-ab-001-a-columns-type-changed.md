@@ -435,3 +435,5 @@ no transaction around them and is shown by no cell.
   skipped, 2 more disabled. A crash inside the statement and the two-core rig
   are S3's: **not executed**.
 - Overhead not measured; measured at the milestone's close.
+- Landed: `10f7169e7`, merged into `dev` as `e8f89dab1`, both pushed with the
+  hook skipped on the suite above. No tag: S2 opens the group S2 to S4.
