@@ -228,6 +228,7 @@ add_executable(kds_tests
     cabin_older_snapshot_test.cpp
     purge_key_crash_test.cpp
     key_rebind_crash_test.cpp
+    long_value_test.cpp
     varheap_carry_crash_test.cpp
     packed_row_crash_test.cpp
     sorted_leaf_crash_test.cpp

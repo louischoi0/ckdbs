@@ -38,7 +38,7 @@ Status ColumnSpills(const catalog::TableAccess& access, std::span<const std::byt
     if (!cell.ok()) return cell.status();
     if (cell.value().tag != storage::CellTag::kSpilled) return Status::OK();
     const varheap::VarHeapPtr ptr = varheap::DecodePtr(cell.value().varheap_ptr);
-    out.emplace_back(ptr.page_id, ptr.slot);
+    out.push_back(SpillRef{ptr.page_id, ptr.slot, cell.value().len});
     return Status::OK();
 }
 
@@ -51,7 +51,7 @@ Status RowSpills(const catalog::TableAccess& access, std::span<const std::byte> 
 }
 
 Status ReferencedSpills(const catalog::TableAccess& access, storage::PageStore& store,
-                        std::set<SpillRef>& out) {
+                        std::set<VarHeapSlot>& out) {
     std::vector<SpillRef> row;
     return heap::ChainVisit(
         store, access.desc_page_id, storage::PageAccess::kRead,
@@ -67,7 +67,14 @@ Status ReferencedSpills(const catalog::TableAccess& access, storage::PageStore& 
             }
             row.clear();
             if (Status s = RowSpills(access, tuple.value().payload, row); !s.ok()) return s;
-            out.insert(row.begin(), row.end());
+            for (const SpillRef& ref : row) {
+                if (varheap::IsChained(ref.len)) {
+                    return Status::Corruption("a system relation's row names a value of " +
+                                              std::to_string(ref.len) +
+                                              " bytes, longer than one var-heap page");
+                }
+                out.emplace(ref.page_id, ref.slot);
+            }
             return storage::VisitControl::kContinue;
         });
 }

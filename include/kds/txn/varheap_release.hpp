@@ -5,9 +5,10 @@
 #include "kds/base/common.hpp"
 #include "kds/base/status.hpp"
 #include "kds/storage/page_store.hpp"
+#include "kds/storage/varheap.hpp"
 #include "kds/wal/manager.hpp"
 
-// Releasing one spilled value, logged - the step every death of a var-heap
+// Releasing one spilled value, or one chunk of a long one, logged - the step every death of a var-heap
 // value goes through (`instructions/v2.5.0/varchar-char-architecture.md` §4).
 //
 // **It lives here rather than at its callers because there are three of
@@ -65,5 +66,21 @@ enum class ReleaseOutcome : std::uint8_t {
 StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalManager* wal,
                                             std::uint64_t txn_id, PageId page_id,
                                             std::uint16_t slot);
+
+// Releases a **whole value** as a tuple's cell names it: its one slot, or every
+// chunk of one longer than a page (`varheap::IsChained(len)`), first to last,
+// each chunk's link read before the chunk is released. One `VARHEAP_RELEASE` a
+// slot.
+//
+// For the releasers that hold a cell - a retire, a clean of dropped cells. A
+// rollback and a loser's undo hold one undo record an append and take
+// `ReleaseVarHeapSlot` for each, a chunk's among them.
+//
+// A chain that does not read as its length says fails with nothing past that
+// point released. A crash or a failure part-way leaks the chunks not reached:
+// nothing names them again (BH-R7's gap, as long as the chain).
+StatusOr<ReleaseOutcome> ReleaseVarHeapValue(storage::PageStore& store, wal::WalManager* wal,
+                                             std::uint64_t txn_id, varheap::VarHeapPtr first,
+                                             std::uint32_t len);
 
 }  // namespace kds::txn

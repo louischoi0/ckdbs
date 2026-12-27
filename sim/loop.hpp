@@ -179,6 +179,11 @@ struct SimConfig {
     // written against (§6.1); `ckdbs-sim` turns it on (BS-A13).
     bool shapes = false;
 
+    // Names longer than a var-heap page among the others
+    // (`Workload::set_long_values`), so a crash meets a chain part-written,
+    // part-released and whole. Off, a committed seed's plan is unmoved.
+    bool long_values = false;
+
     // **A checkpoint every this many ops** (BC-S4), the server's cadence
     // tick, so the log is recycled mid-run and the crash is recovered from a
     // log whose head is gone. By op index, never drawn from the seed: a

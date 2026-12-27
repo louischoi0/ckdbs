@@ -2008,6 +2008,7 @@ SimPlan BuildPlan(const SimConfig& config, std::size_t iteration) {
                                config.fault_rate);
     Workload workload(iteration_rng.Fork("workload"), config.profile, config.shapes);
     workload.set_queue_deletes(config.seed % 8 == 3);  // the seeds that unlink
+    workload.set_long_values(config.long_values);
 
     plan.entries.reserve(stop_at);
     for (std::size_t i = 0; i < stop_at; ++i) {

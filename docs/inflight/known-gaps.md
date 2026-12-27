@@ -3509,6 +3509,30 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   re-inserts rows with spilled values grows its var-heap by one value a
   cycle. The retire (KEY-AA-001-S3) does not reach them: the tombstone it
   would have retired is no longer a slot's state.
+  **Widened by TYPE-AA-001-S5**: one value is up to 1 MiB, so a thousand
+  assignments of one row's keep 1 GiB until `DROP TABLE`.
+- **KG-542. What a value longer than a page costs and nothing bounds**
+  (TYPE-AA-001-S5, verified at the stage's commit):
+  - **Its log is about 2.05 times its bytes** (measured at S0): each append
+    that grows the var-heap chain logs the old tail as a page image for its
+    link. A record for the link alone would halve it, for every spill.
+  - **The memory bounds count rows, not bytes** (`sort_max_rows`,
+    `join_build_max_rows`), and a `SELECT` ships its batches at a slice
+    boundary, asked once a leaf, so a leaf of rows with long values is held
+    whole.
+  - **Nothing yields inside a value or between a leaf's**: a chain is read a
+    page at a time where the statement stands, and an `INSERT` whose full leaf
+    drops tombstones releases their values, a record a chunk, before it
+    answers.
+  - **A cold long value is read mostly on the reactor**: a statement parks for
+    at most 8 of its pages (`kMaxMissReruns`) and reads the rest, up to 121 at
+    1 MiB, where it stands. Its pages are not asked for ahead.
+  - **A tuple key `UPDATE` of a row with a long value can be refused by a tight
+    pool after its delete-mark**: its window opens at the insert half, so the
+    refusal is not re-run and inside `BEGIN` it fails the transaction. The
+    order is older than long values; the share asked grew from 64 to 193.
+  - **A crash between a retire's record and its releases leaks the chunks not
+    reached**, BH-R7's gap as long as the chain.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -

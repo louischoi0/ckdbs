@@ -152,10 +152,19 @@ When a reservation finds the pool at its limit and a walk reclaims nothing:
 mutation's first page write: after one, it would leave the write with
 nothing that undoes it. So a mutation that writes and then fetches opens a
 **no-refuse window** first:
-- Each `INSERT` row, each `UPDATE` row, and the carved bulk fill (sized to
-  its pages) open one.
+- Each `INSERT` row and each `UPDATE` row opens one.
 - Opening the window promises it a share of the capacity (64 frames for a
-  row). That is the refusal point, with nothing written.
+  row, **and one more for each page its spilled values may create**: one a
+  value of a var-heap page or less, one a chunk of a longer one, 129 at
+  1 MiB). That is the refusal point, with nothing
+  of the row written - except the row a tuple key `UPDATE` moves, whose
+  delete-mark at the old key comes first, so a refusal there ends the
+  statement and is not re-run (KG-542).
+- A row that spills finds its var-heap's tail **before** the window opens: a
+  miss inside one spends the share, a walk's reads among them.
+- **The values of the tombstones an `INSERT` retires are released after its
+  window closes**, in drain mode: a long one is a page a chunk, which no share
+  counts, and one refused would leak.
 - Fills inside the window spend the share. Outside a window, a fill's limit
   is the capacity less every open window's unspent share.
 - A window that outgrows its share in a full pool **stops the process**
@@ -165,7 +174,7 @@ nothing that undoes it. So a mutation that writes and then fetches opens a
 **Drain mode** covers the passes that are not a row's mutation and hold no
 page latch between their steps (within one, a rollback's row locator may,
 below): mount recovery, a rollback, and an assertion's commit and abort
-loops. At the limit, a fill on such a thread
+loops, and the release of retired values. At the limit, a fill on such a thread
 writes the dirty queue back and walks again. A drain that cleaned
 something does not count as a retry. A drain that cleans nothing falls
 through to step 1's retries and the refusal.

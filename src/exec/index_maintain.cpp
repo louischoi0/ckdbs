@@ -495,6 +495,9 @@ StatusOr<UniqueVerdict> CheckUniqueKey(storage::PageStore& store,
     return UniqueVerdict{};
 }
 
+// What `UniqueKeyText` shows of a key value longer than a page.
+constexpr std::size_t kLongKeyShown = 64;
+
 std::string UniqueKeyText(const catalog::TableAccess& access,
                           const catalog::TableAccess::IndexRef& ix, const UniqueKey& key) {
     std::string columns;
@@ -506,7 +509,15 @@ std::string UniqueKeyText(const catalog::TableAccess& access,
             values += ", ";
         }
         columns += catalog::NameView(col.name);
-        values += FormatValue(col.type_val, key.values[i]);
+        std::string text = FormatValue(col.type_val, key.values[i]);
+        if (varheap::IsChained(key.values[i].str_val.size())) {
+            std::size_t cut = kLongKeyShown;
+            // Never inside a UTF-8 character.
+            while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;
+            text.resize(cut);
+            text += "... (" + std::to_string(key.values[i].str_val.size()) + " bytes)";
+        }
+        values += text;
     }
     return "unique index '" + ix.name + "' on (" + columns + "): (" + values + ")";
 }

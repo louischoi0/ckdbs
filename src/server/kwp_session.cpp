@@ -364,6 +364,14 @@ Status WireResultSink::EncodeValueRow(std::span<const std::uint32_t> types,
 }
 
 Status WireResultSink::Emit(std::string_view row) {
+    // A row travels in one frame, and a client reads a longer one as a broken
+    // stream. The batch's row count is the 2 bytes beside it.
+    if (constexpr std::size_t kMost = wire::kMaxFrame - wire::kMinFrameLength - 2;
+        row.size() > kMost) {
+        return Status::ResourceExhausted(
+            "a row of " + std::to_string(row.size()) + " bytes is longer than one frame carries (" +
+            std::to_string(kMost) + "); select fewer of its columns");
+    }
     // **A capped portal's result is bounded** (DJ-S4, `kMaxPortalHeldBytes`):
     // its whole result is held until the client asks for it, so a row past
     // the bound fails the statement - which erases the portal and frees

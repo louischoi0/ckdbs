@@ -93,6 +93,13 @@ for seed in $COMMITTED $FRESH_SEEDS; do
             done
         done
     done
+    # Values longer than a var-heap page (TYPE-AA-001-S5): a crash meets a
+    # chain part-written and part-released.
+    for faults in none io grow; do
+        run_one "seed=$seed long values faults=$faults" --seed "$seed" --ops "$OPS" \
+            --iterations "$ITERATIONS" --mode crash --faults "$faults" --fault-rate 40 \
+            --long-values --backup
+    done
     # The advisory-feature pairing (SIM06): one op stream, two instances
     # differing only in the three switches.
     run_one "seed=$seed pair" --seed "$seed" --ops "$OPS" --iterations 1 --pair
