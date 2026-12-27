@@ -1,6 +1,8 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
-Status: **WRITTEN 2026-12-26, not opened.** New category `TYPE`, new
+Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
+`wf-type-aa-001`; written 2026-12-26. **S0 landed** (§7): the census,
+`type-aa-001-s0-census.md`. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -42,7 +44,7 @@ an `interval` with months that has no order against one with seconds -
 the order builds the type and refuses that one use, by name.
 
 **The naming of `float64` is the operator's reversal of TY1's scope**
-(`docs/spec/types.md:14`); what the type then does is Q2 to Q5, unmarked.
+(`docs/spec/types.md:14`); what the type then does is Q2 to Q5 (§4a).
 
 ## 1. The tree as read `[source-read]`
 
@@ -211,7 +213,9 @@ whatever releases a spill today releases every chunk.
 - **R2 `[quiet-wrong]`. A type has one order.** For every pair of values,
   `CompareValues`, the `memcmp` of their index keys and their group keys'
   equality agree; a type with no order (`interval`) has no index key. One
-  property cell a type pins it.
+  property cell a type pins it. Where the index key is a truncated prefix
+  (`bytea`, as `varchar`), unequal keys order as the values do and equal
+  keys decide nothing: the row is asked (S0's census §6).
 - **R3 `[quiet-wrong]`. A plan never changes a result.** No aggregate and
   no expression over a new type answers differently under two join
   orders, two access paths or two fold orders; a form that would is
@@ -241,7 +245,7 @@ whatever releases a spill today releases every chunk.
 
 ## 4. Items for the operator (TYPE-AA-001-Q), CLA's proposals
 
-Every item is unmarked.
+The items as written on 2026-12-26; what was adopted is §4a.
 
 | | item | options | CLA proposes |
 |---|---|---|---|
@@ -259,6 +263,38 @@ Every item is unmarked.
 | Q11 | The cap on one value | (a) 1 MiB, the bound `LPAD` already refuses past (`docs/spec/types.md:344`); (b) 16 MiB; (c) one page stays: §2.5 is dropped | (a), `[provisional]` until S0 prices a read and a write of it |
 | Q12 | A format move, should the chunk chain or R5 need one | (a) allowed, one move for the order; (b) not allowed: the part that needs it waits | (a) |
 | Q13 | `timestamptz`, `TIME`, a session time zone | (a) outside: TY4 stands; (b) inside | (a) |
+
+## 4a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1798352149588)**, 2026-12-27, and is the
+operator's to reverse. **Q0, Q4 and Q8 are the ones to read first**: the
+opening, and the two that refuse what another engine answers.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | (a): opened, S0 then the four types and the long value, each alone | - |
+| Q1 | (a): the category `TYPE` | - |
+| Q2 | (a): `float64` only | type value 6 has a `sys.types` row named `float` on every volume; `float` is refused by name (census §3.2) |
+| Q3 `[quiet-wrong]` | (a): not finite is refused, negative zero stored as zero | - |
+| Q4 `[quiet-wrong]` | (a): `SUM` and `AVG` refused in this order | (c) is buildable: 3.83 ns a row, 560 bytes a group (census §5.1); a later order's |
+| Q5 | (a): an exponent in a quoted string only | - |
+| Q6 | (a): no function makes a `uuid` | - |
+| Q7 | (a): months and microseconds, stored | - |
+| Q8 `[quiet-wrong]` | (a): `=` and `!=` only | the refusal is the compile's, at every place an order is used (census §2.1) |
+| Q9 `[quiet-wrong]` | (a): folded at the compile, **and a chain holding a fold of `NOW()` is kept, rebound and stored by nothing** | without the second half the first execution's instant is served again (census §2.3) |
+| Q10 | (a): quoted hexadecimal | a bound parameter is carried by its bytes, not as a literal (census §3.3) |
+| Q11 | (a): 1 MiB, no longer provisional | 16 MiB fits no frame (census §5.2) |
+| Q12 | allowed by (a) and **not used**: no superblock move | a move would refuse the volumes R5 says mount unchanged, and no silent misreading was found (census §3.1, §4.3) |
+| Q13 | (a): outside | - |
+
+Choices S0 met that the items do not name, adopted the same way:
+
+- **The new types' names come from a table in the code**, not from
+  `sys.types` rows, which only bootstrap writes (census §3.2).
+- **The catalog's own text keeps the one-page cap** (census §4.2): the
+  mount's sweep would release a chain's later chunks as unowned.
+- **S0's probes ran under `DEV-ASIS`** (census §5).
 
 ## 5. Stages
 
@@ -292,3 +328,35 @@ On `type-aa-ab-orders` from `7526aea1`, on the operator's word. No stage
 is opened and no code is written. §2 is `[design]` throughout; the
 `float64` index key and the `interval` month rule are stated from general
 knowledge and proven by no cell.
+
+### S0 - the census, 2026-12-27
+
+[verified] On `wf-type-aa-001` from `078f2f5e4` (`v3.7.8-14-g078f2f5e4`):
+`type-aa-001-s0-census.md` and three kept probes with their outputs
+(`bench/v3.7.8/archive/type-aa-001-s0/`). No engine code changed.
+
+- [verified] R5 for a build that predates a type: a stand-in that does not
+  know a volume's type mounts it, recovers it, refuses each read and write of
+  the relation by name and changes no row. An assertion on it must be created
+  again afterwards, and its relation refuses writes until then; a same-build
+  control does not. Q12 needs no superblock move.
+- [refuted] §2's silent premise that a type is added by adding it: a volume
+  that exists has no `sys.types` row for a new name.
+- [verified] Nine sites that pass an unknown type and answer wrong with no
+  error, and one in Q9's own design, a kept `NOW()` (census §2.1, §2.3).
+- [measured] An exactly rounded `float64` sum: 3.83 ns a row against 0.43,
+  560 bytes a group against 8; equal to `math.fsum`, moved by no fold order.
+- [measured] 1 MiB as 129 pages: insert 7.7 to 11.9 ms, most of it transport
+  and parse; warm read 0.47 to 0.56 ms; log 2.05 times the value. Another
+  session's `ctest` ran throughout, outside the lock.
+- Left outside, for a follow-up: a log record for a var-heap link in place of
+  a page image, which would halve the log of every spill (census §4.4).
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite at `078f2f5e4`'s build inputs, which S0 does not
+  change: 0 failed of 6,327, 2 of them skipped and 2 more disabled, 1,278 s
+  (Debug; `scripts/test.sh`).
+- [verified] `critics-developer` reviewed the stage; every finding was read
+  again in the source and applied, none rejected. Three sites the census had
+  called loud are quiet (a join's inner build, an assertion's group key, the
+  index purge); R2 could not hold for a truncated key; the probe claimed more
+  than it ran and was extended, which found the assertion above.
