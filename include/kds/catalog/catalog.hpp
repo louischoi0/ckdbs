@@ -690,6 +690,16 @@ public:
     Status RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const SysColumnRow& to,
                                  std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
 
+    // The last write of a column's conversion (docs/spec/alter.md AL12): the
+    // live column at `from` flagged dropped, and the one `AddColumn` placed
+    // dropped at `to` made live under its name, its nullability and its cabin
+    // policy. `DropColumn`'s contract, both rows under one hold of
+    // `sys.columns`' root page and both `trx_id`'s, so no reader of the schema
+    // sees one without the other. Either row not as described is `TxnConflict`,
+    // and the caller rolls back.
+    Status ReplaceColumn(Oid table_oid, std::uint16_t from, std::uint16_t to,
+                         std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
+
     // `PURGE DROPPED COLUMNS` (CD-S3): `kColumnSlotClean` ORed into the
     // `sys.columns` row of each position in `positions` that is still a
     // dropped column of `table_oid` and not yet flagged, each one in-place
@@ -711,7 +721,9 @@ public:
     StatusOr<std::uint16_t> AddColumnPosition(Oid table_oid);
 
     // `ALTER TABLE ... ADD COLUMN` (BW-R4, BW-R5): `column` - its name, type,
-    // `len` and nothing else read - becomes a nullable column at `pos`, which
+    // `len` and its dropped flag, nothing else read - becomes a nullable column
+    // at `pos` (placed already dropped, it takes no name and no surface shows it:
+    // a conversion's, `ReplaceColumn`), which
     // the caller took from `AddColumnPosition` and asked its dependants of;
     // a position that is no longer the one is `TxnConflict`. A vacant slot's
     // row is inserted under `trx_id` and reported through `inserted`; a clean

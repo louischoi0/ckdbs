@@ -2137,8 +2137,11 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
     auto schema = ScanSchemaFromColumns(table_oid);
     if (!schema.ok()) return schema.status();
     schema.value().spare_slots = table_row.value().spare_slots;
+    // Placed dropped (AL12's conversion), a column takes no name yet.
+    const auto placed_dropped =
+        static_cast<std::uint8_t>(column.flags & SysColumnRow::kColumnDropped);
     for (const SysColumnRow& existing : schema.value().columns) {
-        if (!existing.dropped() &&
+        if (placed_dropped == 0 && !existing.dropped() &&
             ColumnNamesCollide(NameView(existing.name), NameView(column.name))) {
             return Status::AlreadyExists("the relation already has a column named '" +
                                          std::string(NameView(existing.name)) +
@@ -2159,7 +2162,7 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
     row.rel_id = table_oid;
     row.pos = pos;
     row.notnull = false;
-    row.flags = SysColumnRow::kColumnInSlot;
+    row.flags = SysColumnRow::kColumnInSlot | placed_dropped;
     auto width = RowLayout::ColumnWidth(row, inline_cell_width_);
     if (!width.ok()) return width.status();
     if (width.value() > kColumnSlotWidth) {
@@ -2290,6 +2293,44 @@ Status Catalog::RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const Sy
                                    " changed while its new type was judged");
     }
     BumpVersion("raise decimal precision");
+    return Status::OK();
+}
+
+Status Catalog::ReplaceColumn(Oid table_oid, std::uint16_t from, std::uint16_t to,
+                              std::uint64_t trx_id, std::vector<CatalogRowChange>* changed) {
+    auto columns = store_.Get(kCatalogPageColumns);  // CT7, DropColumn's hold
+    if (!columns.ok()) return columns.status();
+    SysColumnRow old{};
+    auto dropped = RewriteColumnRow(
+        table_oid, from, [](const SysColumnRow& row) { return !row.dropped(); },
+        [&old](SysColumnRow& row) {
+            old = row;
+            row.flags |= SysColumnRow::kColumnDropped;
+        },
+        trx_id, changed);
+    if (!dropped.ok()) return dropped.status();
+    StatusOr<bool> placed = false;
+    if (dropped.value()) {
+        placed = RewriteColumnRow(
+            table_oid, to,
+            [](const SysColumnRow& row) {
+                return row.dropped() && row.in_slot() && !row.slot_clean();
+            },
+            [&old](SysColumnRow& row) {
+                row.name = old.name;
+                row.notnull = old.notnull;
+                row.cabin_policy = old.cabin_policy;
+                row.flags = SysColumnRow::kColumnInSlot;
+            },
+            trx_id, changed);
+        if (!placed.ok()) return placed.status();
+    }
+    if (!placed.value()) {
+        return Status::TxnConflict("the column at position " +
+                                   std::to_string(dropped.value() ? to : from) +
+                                   " changed while its conversion ran");
+    }
+    BumpVersion("replace column");
     return Status::OK();
 }
 
@@ -2813,6 +2854,14 @@ StatusOr<Schema> Catalog::BuildSchemaFromColumns(Oid rel_id) {
 }
 
 StatusOr<Schema> Catalog::ScanSchemaFromColumns(Oid rel_id) {
+    // `[quiet-wrong]` **The root held for the whole scan** (CT7's other
+    // side): the scan drops each page before the next, so without it a scan
+    // past the root reads one of a relation's rows before a writer of two
+    // (`ReplaceColumn`) and the other after it - a schema with both columns
+    // or neither, kept by the memo. Shared, or nested in a caller's exclusive
+    // hold.
+    auto root = store_.GetForRead(kCatalogPageColumns);
+    if (!root.ok()) return root.status();
     auto rows = ScanAll<SysColumnRow>(store_, kCatalogPageColumns, nullptr, txn_);
     if (!rows.ok()) return rows.status();
 

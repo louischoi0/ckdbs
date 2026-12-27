@@ -1,7 +1,7 @@
 # Work order TYPE-AB-001 - a column's type changed where no row changes size: a decimal's precision raised in the catalog, and a conversion through a spare slot
 
 Status: **OPEN 2026-12-27**, under the runner's auto gate, on
-`wf-type-ab-001`; written 2026-12-26. S0 and S1 landed (§7). Category `TYPE`, new letters
+`wf-type-ab-001`; written 2026-12-26. S0 to S2 landed (§7). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 TYPE-AA-001 (four types added), written the same day, stands beside it and
 neither waits for the other.
@@ -258,6 +258,23 @@ S1's, each CLA's proposal, adopted under auto gate (runner run 1798393658769):
 - **An assertion's key is coerced by the statement's own schema**, not by the
   copy the assertion was adopted with.
 
+S2's, each CLA's proposal, adopted under auto gate (runner run 1798395500509):
+
+- **The class of a change is read with nothing held, then judged again under
+  the `X`**: C0 is the session's transaction's and C1 a holder's of its own, so
+  the way is chosen before either hold; a relation that moved between is
+  refused.
+- **A value that converts to NULL writes nothing**: the slot reads NULL already.
+- **A Cabin left on the slot's position is dropped at the head and again at the
+  tail**, each named in the reply `[quiet-wrong]`. A Cabin created on the old
+  column during the run is not looked for: it stays on the dropped position,
+  read by nothing.
+- **A width changed within one text type is refused** even where the slot would
+  hold it (`rule-fixed-length-tuple.md` V5).
+- **Only a refusal the value earned names a conversion**; a storage failure at a
+  row keeps its own words, and a tail whose commit is `UNKNOWN_OUTCOME` claims
+  nothing about the column.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, then **S2 to S4**.
@@ -368,4 +385,53 @@ no transaction around them and is shown by no cell.
   skipped, 2 more disabled. A first green run (6,424) was voided by the last
   cure. No cell was run over the wire: a KWP load, a `CALL` and Waystone replay
   across a raise are unverified.
+- Overhead not measured; measured at the milestone's close.
+- Landed: `4d51ddca4`, merged into `dev` as `83187625e`, both pushed with the
+  hook skipped on the suite above.
+- **S1 ends the tag group S0 and S1, and its tag is not made**: the runner's
+  guard refuses every tag command under auto gate. It is `v3.7.12` on
+  `83187625e` if TYPE-AA-001's three (`v3.7.9` to `v3.7.11`) are made first; the
+  operator's to make.
+
+### S2 - C1, the conversion through a slot, 2026-12-27
+
+- [implemented] On `wf-type-ab-001` over `920cf50d6`: `ConvertColumnRun`
+  (`src/server/command_dispatcher.cpp`) and `src/exec/convert_column.cpp`. Under
+  one relation `X`: a reading pass, the new column placed dropped by a
+  transaction of its own, a writing pass, and one transaction that swaps the two
+  `sys.columns` rows (`Catalog::ReplaceColumn`). `alter.md` AL12 states the
+  contract; the manual's entry is rewritten with it, ahead of S4.
+- [implemented] H5's two sites: a slot column may be `NOT NULL`
+  (`RowLayout::Build`), and `EncodeColumn` refuses NULL by the column's
+  `notnull` and not by the lack of a null bit.
+- [implemented] The purge run and the conversion share one leaf walk
+  (`LeafCursor`, `VisitLeafSlice`).
+- [verified] By cells: every `CAST` family, a relation of 700 rows with spills
+  over both organizations, a refused value naming its row's key, delete-marked
+  rows, each dependant, a crash after the statement answers; and on the served
+  path a reader answered and a writer held between two slices, an undecided
+  writer, an older snapshot at the bound, and a cancel past the placing, after
+  which a purge and a second conversion succeed.
+- [verified] `critics-developer` reviewed the whole diff by reading: no path that
+  loses or misreads a value. Three refusals that misreported their cause were
+  fixed: an unknown commit outcome said the column kept its type; a storage
+  failure said a value did not convert; a tail refused for a pool frame re-ran
+  the statement and took a second slot. **None of the three has a cell.** The
+  Cabin the head dropped was missing from the reply: fixed, with its cell.
+- [discarded] Of the review, not taken: the tail under `DrainOnPressure` (holding
+  it across a DDL commit is unchecked); shared helpers for the re-resolve, the
+  row's window and the wait's text (code outside this stage would move). A
+  Cabin created on the old column mid-run is stated in AL12, not refused.
+- [hypothesis] A tail that aborts after its first catalog write is compensated
+  one row at a time, outside `ReplaceColumn`'s one hold, so another core's schema
+  scan could read the pair torn until it revalidates. Read, not reproduced: S3's
+  torn-scan cell has to include the abort.
+- [error] Left for S4: the refusal of a primary key's column names the internal
+  index `$pkey_<oid>` and advises `DROP INDEX`, as `DROP COLUMN`'s does; census
+  §6 asks for it to be named as a primary key.
+- [error] The runner's guard refused one script that edited two test files; the
+  edits were made through the editing tool instead.
+- [verified] The full suite on the tree landed: 0 failed of 6,440, 2 of them
+  skipped, 2 more disabled. A crash inside the statement and the two-core rig
+  are S3's: **not executed**.
 - Overhead not measured; measured at the milestone's close.

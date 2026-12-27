@@ -182,6 +182,7 @@ add_library(kds
     src/exec/purge_key.cpp
     src/exec/tombstone_retire.cpp
     src/exec/clean_dropped.cpp
+    src/exec/convert_column.cpp
     src/exec/varheap_sweep.cpp
     src/exec/index_key.cpp
     src/exec/embedded_key.cpp

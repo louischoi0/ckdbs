@@ -510,8 +510,8 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   - undoes it. Another session's *read* can see the undecided column set:
   a column missing from `SELECT *`, or an added one reading `NULL`, before
   the commit. It never sees a wrong value.
-- **`ALTER COLUMN ... TYPE` raises a decimal's precision** and makes no other
-  change: the scale stays, and both precisions are at most 18 or both above
+- **`ALTER COLUMN ... TYPE` raises a decimal's precision** without reading a
+  row: the scale stays, and both precisions are at most 18 or both above
   it. It is transactional as `DROP COLUMN` is, and every stored value reads as
   it did. Statements can change, because `(p, s)` is an expression's type:
   `a + b` or `SET b = a` over two columns that no longer share one is refused
@@ -519,9 +519,25 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   `0.67` over `decimal(38,2)` where it was `0.666666666666666667` over
   `decimal(19,2)`). A view that names the column, and a template that names
   the relation, refuse the statement; drop it first.
-- Every other type change, and widening, answers `NOT_IMPLEMENTED` with a
-  position: it would rewrite every row (invariant 13). The column's own type
-  is `ALREADY_EXISTS`.
+- **`ALTER COLUMN ... TYPE` converts to any other type `CAST` allows, through a
+  free `SPARE` slot**, when the new type's cell is at most 16 bytes
+  (`varchar(16)` and `bytea(16)` hold a value of any length). Every value
+  becomes `CAST` of itself: a decimal's scale is rounded, not refused.
+  - **The column moves to its slot's place, usually last**, and the reply says
+    where: `ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of
+    3`. Check every `INSERT` that names no columns.
+  - It is all or nothing. A value `CAST` refuses is named by its row's key and
+    nothing is changed. A cancel or a crash leaves the column as it was, and may
+    leave a dropped column that `PURGE DROPPED COLUMNS` frees.
+  - The relation's writers wait for the whole statement; readers do not. An
+    undecided writer, or a snapshot older than a row's last write, is waited for
+    up to 1 s, then answered `TXN_CONFLICT`.
+  - It is refused inside `BEGIN`, and by what refuses `DROP COLUMN` and by an
+    enabled plan over the relation. The old column's slot is freed by `PURGE
+    DROPPED COLUMNS` only if it was itself in a `SPARE` slot.
+- A change with no free slot, of a text's width, or of the tuple key answers
+  `NOT_IMPLEMENTED` with a position: it would rewrite every row (invariant 13).
+  The column's own type is `ALREADY_EXISTS`.
 - **Assertions RESTRICT both renames** (and `DROP COLUMN`, above): the
   stored canon is the declaration's text, so a rename of a relation
   carrying one refuses, naming it — drop, rename, re-declare. `ADD COLUMN`
@@ -3075,7 +3091,7 @@ worth anything:
   this release has not built it. Feature-detect and try again against a later
   server. Most of this section is this one: CTEs, a write through a view,
   `CREATE OR REPLACE VIEW`, a materialized view,
-  and `ALTER TABLE`'s row-rewriting forms (a type change, an `ADD` with no free slot).
+  and `ALTER TABLE`'s row-rewriting forms (a type change or an `ADD` with no free slot).
 - **`ERR UNSUPPORTED retryable=0 …`** — this engine's architecture cannot
   admit the form, so no later server answers it and the statement must be
   rewritten: updating `keyidentity`, a `float` column, comparing decimals of different

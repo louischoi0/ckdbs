@@ -256,9 +256,8 @@ Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value
     return spilled.WithContext("column '" + NameOf() + "'");
 }
 
-// Writes one column's value into `cell`, which is exactly that column's
-// width in the relation's fixed row (catalog::RowLayout). Nothing here
-// appends or decides a size: the size was decided by the schema.
+}  // namespace
+
 Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& val,
                        std::span<std::byte> cell, const VarHeapSink& varheap) {
     // **The name is built only where an error is built**: a per-column
@@ -512,6 +511,12 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
     }
 }
 
+bool RefusesTheValue(StatusCode code) noexcept {
+    return code == StatusCode::kInvalidArgument || code == StatusCode::kOutOfRange ||
+           code == StatusCode::kUnsupported || code == StatusCode::kNotImplemented;
+}
+
+namespace {
 
 // A layout is only meaningful for the schema it was built from. Checked at
 // every entry point rather than trusted, because the failure mode of a
@@ -1144,10 +1149,11 @@ Status EncodeColumn(const catalog::Schema& schema, const catalog::RowLayout& lay
         // a tagged cell takes the kNull filler so its bytes are
         // defined rather than stale - but no reader ever consults it.
         //
-        // Branched on the layout's own null_bits - the field SetNullBit
-        // reads - not on the schema's notnull, so the writer and the
-        // layout cannot disagree about which columns have a bit.
-        if (layout.null_bits[i] == catalog::kNoNullBit) {
+        // `[quiet-wrong]` **By the column's flag and by the layout's bit**:
+        // a slot has a bit whatever its column declares (AL12), so the bit
+        // alone would store a NULL in a NOT NULL column; and a column with
+        // no bit has nowhere to say NULL.
+        if (schema.columns[i].notnull || layout.null_bits[i] == catalog::kNoNullBit) {
             return Status::InvalidArgument(
                 "column '" + std::string(catalog::NameView(schema.columns[i].name)) +
                 "' is NOT NULL and cannot take NULL (declare it NULL at CREATE TABLE to "
@@ -1169,19 +1175,14 @@ Status EncodeColumn(const catalog::Schema& schema, const catalog::RowLayout& lay
 // `INSERT` refusal does: the cell encoder knows the column and not where
 // its value was written, and this is the one place that has both.
 //
-// By code: the four a value earns - mistyped or malformed, out of range,
-// and the two "too long to store" refusals. `Corruption`, an I/O error and
-// a full pool are the storage's and are at no byte of the statement. A
-// value no token of the statement produced (a KWP load row, an `INSERT ...
-// SELECT`'s row) has `byte_offset` 0 and gets none: byte 0 is the
+// Only a refusal the value earned (`RefusesTheValue`): the storage's are at
+// no byte of the statement. A value no token of the statement produced (a
+// KWP load row, an `INSERT ... SELECT`'s row) has `byte_offset` 0 and gets none: byte 0 is the
 // statement's first token, never a value. A NULL's refusal is written with
 // its byte where it is raised (`EncodeColumn`), so a NULL is passed over.
 Status AtValue(const Status& refusal, const parser::AstValue& value) {
-    const bool the_values = refusal.code() == StatusCode::kInvalidArgument ||
-                            refusal.code() == StatusCode::kOutOfRange ||
-                            refusal.code() == StatusCode::kUnsupported ||
-                            refusal.code() == StatusCode::kNotImplemented;
-    if (!the_values || value.byte_offset == 0 || value.type == parser::ValueType::kNull) {
+    if (!RefusesTheValue(refusal.code()) || value.byte_offset == 0 ||
+        value.type == parser::ValueType::kNull) {
         return refusal;
     }
     return refusal.WithMessage(refusal.message() + " (byte " +

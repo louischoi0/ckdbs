@@ -1221,7 +1221,8 @@ TEST_F(AlterColumnTest, ARaisedPrecisionMovesNoRowAndAdmitsWhatTheOldOneRefused)
 }
 
 TEST_F(AlterColumnTest, EveryOtherTypeChangeIsRefusedAtTheTypesByte) {
-    Ok("CREATE TABLE t (id int64, a decimal(10,2), n int32, s varchar(32), c char(4)) SPARE 2");
+    Ok("CREATE TABLE t (id int64, a decimal(10,2), n int32, s varchar(32), c char(4), b bool, "
+       "e int32, PRIMARY KEY (id)) BTREE");
     const auto refused = [&](const std::string& column, const std::string& type,
                              StatusCode code) {
         const std::string sql = "ALTER TABLE t ALTER COLUMN " + column + " TYPE " + type;
@@ -1237,7 +1238,7 @@ TEST_F(AlterColumnTest, EveryOtherTypeChangeIsRefusedAtTheTypesByte) {
     refused("a", "decimal(19,2)", StatusCode::kNotImplemented);   // the other width
     refused("a", "int64", StatusCode::kNotImplemented);
     refused("n", "int64", StatusCode::kNotImplemented);
-    refused("n", "date", StatusCode::kNotImplemented);
+    refused("n", "date", StatusCode::kInvalidArgument);           // no such CAST
     refused("s", "varchar(64)", StatusCode::kNotImplemented);
     refused("c", "char(8)", StatusCode::kNotImplemented);
     refused("id", "int32", StatusCode::kNotImplemented);
@@ -1245,10 +1246,329 @@ TEST_F(AlterColumnTest, EveryOtherTypeChangeIsRefusedAtTheTypesByte) {
     refused("id", "int64", StatusCode::kAlreadyExists);
     refused("s", "varchar(32)", StatusCode::kAlreadyExists);
     refused("a", "nonsense", StatusCode::kNotFound);
+    // With a slot free, what no slot answers: a width, a wide cell, the tuple
+    // key, a pair CAST refuses in CAST's words.
+    Ok("CREATE TABLE u (id int64, s varchar(16), c char(4), b bool, n int32) SPARE 1");
+    const auto of_u = [&](const std::string& column, const std::string& type,
+                          const std::string& needle) {
+        const std::string sql = "ALTER TABLE u ALTER COLUMN " + column + " TYPE " + type;
+        Refused(sql, needle);
+        Refused(sql, "(byte " + std::to_string(sql.rfind(type)) + ")");
+    };
+    of_u("s", "varchar(32)", "width");
+    of_u("c", "char(8)", "width");
+    of_u("n", "varchar(32)", "its cell is 32 bytes");
+    of_u("n", "char(17)", "its cell is 17 bytes");
+    of_u("id", "int32", "tuple key");
+    of_u("b", "int32", "CAST from bool to int32 is not supported");
+    of_u("n", "date", "CAST from int32 to date is not supported");
+    EXPECT_EQ(Run("SELECT name, spare_free FROM sys.tables WHERE name = 'u'"),
+              "name,spare_free\\nu,1");
     Refused("ALTER TABLE t ALTER COLUMN a TYPE decimal(39,2)", "(byte 34)");
     Refused("ALTER TABLE t ALTER COLUMN zz TYPE decimal(12,2)", "byte 27");
     Refused("ALTER TABLE sys.tables ALTER COLUMN name TYPE int64", "catalog relation");
     EXPECT_EQ(Access("t")->schema.columns[1].len, catalog::PackDecimalLen(10, 2));
+}
+
+// ---- AL12: a conversion through a slot (TYPE-AB-001-S2) ---------------------
+
+// Every row's value is CAST of what it held, NULL kept; the column keeps its
+// name and its nullability, ends where its slot is, and the reply says where.
+TEST_F(AlterColumnTest, AConversionWritesEveryRowAndTakesTheColumnsName) {
+    Ok("CREATE TABLE t (id int64, a int32, b decimal(10,4) NULL, z int64) SPARE 3");
+    Ok("INSERT INTO t VALUES (1, 7, '1.2345', 10), (2, -7, NULL, 20)");
+    Ok("UPDATE t SET z = 21 WHERE id = 2");
+    const std::uint64_t writer = ReadStoredRow(store_, *Access("t"), 2).trx_id;
+
+    EXPECT_EQ(Run("ALTER TABLE t ALTER COLUMN a TYPE int64"),
+              "ALTERED COLUMN t.a TYPE int64: 2 row(s) converted, now column 4 of 4");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,b,z,a\\n1,1.2345,10,7\\n2,NULL,21,-7");
+    EXPECT_EQ(ReadStoredRow(store_, *Access("t"), 2).trx_id, writer);  // no version made
+    // Rounded, as CAST rounds.
+    EXPECT_EQ(Run("ALTER TABLE t ALTER b TYPE decimal(10,2)"),
+              "ALTERED COLUMN t.b TYPE decimal(10,2): 2 row(s) converted, now column 4 of 4");
+    EXPECT_EQ(Run("SELECT id, a, b FROM t"), "id,a,b\\n1,7,1.23\\n2,-7,NULL");
+    // A converted column converts again, while a slot is left.
+    EXPECT_EQ(Run("ALTER TABLE t ALTER a TYPE varchar(16)"),
+              "ALTERED COLUMN t.a TYPE varchar(16): 2 row(s) converted, now column 4 of 4");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = '-7'"), "id\\n2");
+    Refused("ALTER TABLE t ALTER a TYPE int32", "PURGE DROPPED COLUMNS frees them");
+    Ok("PURGE DROPPED COLUMNS FROM t");
+    // The clean slot reused is the first: not the last column.
+    EXPECT_EQ(Run("ALTER TABLE t ALTER a TYPE int32"),
+              "ALTERED COLUMN t.a TYPE int32: 2 row(s) converted, now column 3 of 4");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,z,a,b\\n1,10,7,1.23\\n2,21,-7,NULL");
+    Ok("INSERT INTO t (id, z, a, b) VALUES (3, 30, 8, '9.99')");
+    EXPECT_EQ(Run("SELECT a, b FROM t WHERE id = 3"), "a,b\\n8,9.99");
+}
+
+// Each pair's value as `CAST` answers it, through the statement and through the
+// query beside it.
+TEST_F(AlterColumnTest, AConversionIsCastForEveryFamily) {
+    const struct {
+        const char* from;
+        const char* value;
+        const char* to;
+        const char* cast;
+        const char* shown;
+    } pairs[] = {
+        {"int32", "5", "float64", "float64", "5"},
+        {"int64", "5", "decimal(38,2)", "decimal(38,2)", "5.00"},
+        {"decimal(19,2)", "'12.50'", "int32", "int32", "13"},
+        {"varchar", "'2026-12-27'", "date", "date", "2026-12-27"},
+        {"varchar", "'0a0b'", "bytea(16)", "bytea", "0a0b"},
+        {"varchar", "'018f3b1e-7b1c-7000-8000-000000000001'", "uuid", "uuid",
+         "018f3b1e-7b1c-7000-8000-000000000001"},
+        {"date", "'2026-12-27'", "char(10)", "char(10)", "2026-12-27"},
+        {"uuid", "'018f3b1e-7b1c-7000-8000-000000000001'", "varchar(16)", "varchar",
+         "018f3b1e-7b1c-7000-8000-000000000001"},
+        {"char(4)", "'42'", "uint64", "uint64", "42"},
+    };
+    int n = 0;
+    for (const auto& p : pairs) {
+        const std::string t = "f" + std::to_string(n++);
+        Ok("CREATE TABLE " + t + " (id int64, c " + p.from + ") SPARE 1");
+        Ok("INSERT INTO " + t + " VALUES (1, " + p.value + ")");
+        const std::string cast = Run("SELECT CAST(c AS " + std::string(p.cast) + ") AS c FROM " + t);
+        Ok("ALTER TABLE " + t + " ALTER COLUMN c TYPE " + p.to);
+        EXPECT_EQ(Run("SELECT c FROM " + t), std::string("c\\n") + p.shown) << p.from << p.to;
+        EXPECT_EQ(Run("SELECT c FROM " + t), cast) << p.from << " to " << p.to;
+    }
+}
+
+// Many leaves, so each pass resumes across slices, on a btree and on a heap;
+// old values spilled and new ones spilling, each readable after.
+TEST_F(AlterColumnTest, AConversionCrossesItsSlicesAndItsSpills) {
+    for (const std::string kind : {"BTREE", "HEAP"}) {
+        const std::string t = "t" + kind;
+        Ok("CREATE TABLE " + t + " (k int64 PRIMARY KEY, pad char(400), c int64, s varchar) " +
+           kind + " SPARE 2");
+        constexpr int kRows = 700;
+        for (int base = 0; base < kRows; base += 50) {
+            std::string values;
+            for (int i = base + 1; i <= base + 50; ++i) {
+                values += (values.empty() ? "(" : ", (") + std::to_string(i) + ", 'p', " +
+                          std::to_string(1000000000000000LL + i) + ", '" +
+                          (i % 7 == 0 ? std::string(80, 'a') : std::string("ab")) + "')";
+            }
+            Ok("INSERT INTO " + t + " VALUES " + values);
+        }
+        Ok("DELETE FROM " + t + " WHERE k = 350");
+        EXPECT_NE(Run("ALTER TABLE " + t + " ALTER c TYPE varchar(16)").find("699 row(s) converted"),
+                  std::string::npos);
+        EXPECT_NE(Run("ALTER TABLE " + t + " ALTER s TYPE bytea(16)").find("699 row(s) converted"),
+                  std::string::npos);
+        EXPECT_EQ(Run("SELECT COUNT(*) FROM " + t + " WHERE c >= '1000000000000001' AND c <= "
+                      "'1000000000000700'"),
+                  "count(*)\\n699");
+        for (const int k : {1, 7, 349, 351, 700}) {
+            EXPECT_EQ(Run("SELECT c, s FROM " + t + " WHERE k = " + std::to_string(k)),
+                      "c,s\\n" + std::to_string(1000000000000000LL + k) + "," +
+                          (k % 7 == 0 ? [] {
+                              std::string h;
+                              for (int i = 0; i < 40; ++i) h += "aa";
+                              return h;
+                          }() : std::string("ab")))
+                << t << k;
+        }
+    }
+}
+
+// A value CAST refuses, in the last row: named by its key, nothing written and
+// no slot taken. So is one whose text outgrows the longest value.
+TEST_F(AlterColumnTest, AValueThatDoesNotConvertRefusesWithNothingWritten) {
+    Ok("CREATE TABLE t (id int64, s varchar, v decimal(12,2)) SPARE 1");
+    Ok("INSERT INTO t VALUES (1, '12', '1.00'), (2, '13', '2.00'), (41, 'x', '3000000000.00')");
+    const std::string before = Run("SELECT * FROM t");
+    const auto refused = [&](const std::string& sql, const std::string& needle) {
+        const DispatchOutcome out = dispatcher_->Dispatch(sql);
+        EXPECT_TRUE(IsErr(out.response)) << out.response;
+        EXPECT_NE(out.response.find("tuple key 41"), std::string::npos) << out.response;
+        EXPECT_NE(out.response.find(needle), std::string::npos) << out.response;
+        EXPECT_NE(out.response.find("(byte "), std::string::npos) << out.response;
+        EXPECT_NE(out.response.find("nothing was changed"), std::string::npos) << out.response;
+    };
+    refused("ALTER TABLE t ALTER COLUMN s TYPE int32", "does not convert to int32");
+    refused("ALTER TABLE t ALTER COLUMN v TYPE int32", "does not convert to int32");
+    refused("ALTER TABLE t ALTER COLUMN v TYPE decimal(4,2)", "does not convert");
+    EXPECT_EQ(Run("SELECT * FROM t"), before);
+    EXPECT_EQ(Run("SELECT name, spare_free FROM sys.tables WHERE name = 't'"),
+              "name,spare_free\\nt,1");
+    EXPECT_EQ(Access("t")->schema.columns.size(), 3u);
+    Ok("UPDATE t SET s = '14' WHERE id = 41");
+    Ok("ALTER TABLE t ALTER COLUMN s TYPE int32");
+    EXPECT_EQ(Run("SELECT id, s FROM t"), "id,s\\n1,12\\n2,13\\n41,14");
+
+    // 600 KiB of bytes are 1.2 MiB of hexadecimal, past the 1 MiB cap.
+    Ok("CREATE TABLE w (id int64, b bytea) SPARE 1");
+    Ok("INSERT INTO w VALUES (41, '" + std::string(1228800, 'a') + "')");
+    refused("ALTER TABLE w ALTER COLUMN b TYPE varchar(16)", "does not convert");
+}
+
+// H5 [quiet-wrong]: a slot has a null bit whatever its column declares, so the
+// flag must refuse the NULL. Every door a row comes through.
+TEST_F(AlterColumnTest, AConvertedNotNullColumnRefusesNull) {
+    Ok("CREATE TABLE t (id int64, a int32, n int32 NULL) SPARE 2");
+    Ok("INSERT INTO t VALUES (1, 5, 6)");
+    Ok("ALTER TABLE t ALTER a TYPE int64");
+    Ok("ALTER TABLE t ALTER n TYPE int64");
+    EXPECT_TRUE(Access("t")->schema.columns[3].notnull);
+    EXPECT_FALSE(Access("t")->schema.columns[4].notnull);
+    Refused("INSERT INTO t VALUES (2, NULL, 1)", "NOT NULL");
+    Refused("INSERT INTO t (n) VALUES (1)", "a");
+    Refused("UPDATE t SET a = NULL WHERE id = 1", "NOT NULL");
+    Refused("UPDATE t SET a = n - n + NULL WHERE id = 1", "NOT NULL");
+    std::vector<parser::AstValue> row(3);  // a load's row, every value NULL
+    const catalog::TableAccess* t = Access("t");
+    EXPECT_TRUE(IsErr(LoadChunk(
+        parser::DescribedShape{t->oid, catalog::ColumnSetDigest(t->schema)}, std::move(row))));
+    Ok("INSERT INTO t VALUES (2, 9, NULL)");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,a,n\\n1,5,6\\n2,9,NULL");
+    // So it can be indexed, and dropped, cleaned and its slot reused nullable.
+    Ok("CREATE UNIQUE INDEX ix ON t (a)");
+    Refused("INSERT INTO t VALUES (3, 9, 1)", "ix");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = 9"), "id\\n2");
+    Ok("DROP INDEX ix");
+    Ok("ALTER TABLE t DROP a");
+    Ok("PURGE DROPPED COLUMNS FROM t");
+    Ok("ALTER TABLE t ADD c int32 NULL");
+    EXPECT_EQ(Run("SELECT id, c FROM t"), "id,c\\n1,NULL\\n2,NULL");
+}
+
+// A row no reader reaches does not refuse the statement, and under NOT NULL
+// still holds a value a later index build can read.
+TEST_F(AlterColumnTest, ADeletedRowsValueDoesNotRefuseAConversion) {
+    Ok("CREATE TABLE t (id int64, a varchar, b varchar NULL) BTREE SPARE 3");
+    Ok("INSERT INTO t VALUES (1, '1', '1'), (2, 'x', 'x'), (3, '3', NULL)");
+    Ok("DELETE FROM t WHERE id = 2");
+    Ok("ALTER TABLE t ALTER a TYPE int32");
+    Ok("ALTER TABLE t ALTER b TYPE int32");
+    Ok("CREATE UNIQUE INDEX ix ON t (a)");
+    Ok("ALTER TABLE t ADD c int32 NULL");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,a,b,c\\n1,1,1,NULL\\n3,3,NULL,NULL");
+    Ok("INSERT INTO t VALUES (2, 2, 2, 2)");  // over the tombstone
+    EXPECT_EQ(Run("SELECT a, b FROM t WHERE id = 2"), "a,b\\n2,2");
+}
+
+// [quiet-wrong]: an in-place write reaches no older version, so a row some
+// reader still reads below, or whose writer has not decided, holds it off.
+TEST_F(AlterColumnTest, AnUndecidedWriterAndAnOlderSnapshotHoldAConversion) {
+    Ok("CREATE TABLE t (id int64, a int32) SPARE 1");
+    Ok("INSERT INTO t VALUES (1, 1), (2, 2)");
+    Session w;
+    ASSERT_FALSE(IsErr(Run(w, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(w, "UPDATE t SET a = 10 WHERE id = 1")));
+    std::string out = Run("ALTER TABLE t ALTER a TYPE int64");
+    EXPECT_EQ(StatusFromErrorReply(out).code(), StatusCode::kTxnConflict) << out;
+    ASSERT_FALSE(IsErr(Run(w, "ROLLBACK")));
+
+    Session r;
+    ASSERT_FALSE(IsErr(Run(r, "BEGIN ISOLATION LEVEL REPEATABLE READ")));
+    ASSERT_EQ(Run(r, "SELECT a FROM t WHERE id = 2"), "a\\n2");
+    Ok("UPDATE t SET a = 20 WHERE id = 2");
+    out = Run("ALTER TABLE t ALTER a TYPE int64");
+    EXPECT_EQ(StatusFromErrorReply(out).code(), StatusCode::kTxnConflict) << out;
+    EXPECT_NE(out.find("tuple key 2"), std::string::npos) << out;
+    EXPECT_NE(out.find("snapshot"), std::string::npos) << out;
+    EXPECT_EQ(Access("t")->schema.columns.size(), 2u);
+    EXPECT_EQ(Run(r, "SELECT a FROM t WHERE id = 2"), "a\\n2");
+    ASSERT_FALSE(IsErr(Run(r, "COMMIT")));
+
+    // A snapshot that reads every head reads the converted cells.
+    Session after;
+    ASSERT_FALSE(IsErr(Run(after, "BEGIN ISOLATION LEVEL REPEATABLE READ")));
+    ASSERT_EQ(Run(after, "SELECT a FROM t"), "a\\n1\\n20");
+    Ok("ALTER TABLE t ALTER a TYPE int64");
+    EXPECT_EQ(Run(after, "SELECT a FROM t"), "a\\n1\\n20");
+    ASSERT_FALSE(IsErr(Run(after, "COMMIT")));
+
+    // A write after it rolls back to the converted value.
+    ASSERT_FALSE(IsErr(Run(w, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(w, "UPDATE t SET a = 5000000000 WHERE id = 1")));
+    ASSERT_FALSE(IsErr(Run(w, "ROLLBACK")));
+    EXPECT_EQ(Run("SELECT a FROM t"), "a\\n1\\n20");
+}
+
+TEST_F(AlterColumnTest, AConversionIsRefusedInATransactionAndLeavesItAlive) {
+    Ok("CREATE TABLE t (id int64, a int32, d decimal(4,2)) SPARE 1");
+    Session s;
+    ASSERT_FALSE(IsErr(Run(s, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(s, "INSERT INTO t VALUES (1, 1, '1.00')")));
+    const std::string out = Run(s, "ALTER TABLE t ALTER a TYPE int64");
+    EXPECT_EQ(StatusFromErrorReply(out).code(), StatusCode::kNotImplemented) << out;
+    EXPECT_NE(out.find("(byte 27)"), std::string::npos) << out;
+    EXPECT_FALSE(IsErr(Run(s, "ALTER TABLE t ALTER d TYPE decimal(6,2)")));  // the catalog's one
+    ASSERT_FALSE(IsErr(Run(s, "COMMIT")));
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,a,d\\n1,1,1.00");
+}
+
+TEST_F(AlterColumnTest, EveryDependantRefusesAConversionNamingItself) {
+    Ok("CREATE TABLE p (id int64, v int64) BTREE");
+    Ok("CREATE TABLE t (id int64, k int32, c int32, pid int64 REFERENCES p, st varchar, "
+       "cab int32, x int32, free int32) BTREE SPARE 1");
+    Ok("CREATE INDEX ix_k ON t (k) COVERING (c)");
+    Ok("CREATE TRANSITION flow ON t(st) ON INSERT ('new') ON UPDATE ('new' => 'done')");
+    Ok("CREATE CABIN ON t(cab)");
+    Ok("CREATE CABIN ON t (x > 10)");
+    Refused("ALTER TABLE t ALTER k TYPE int64", "index 'ix_k'");
+    Refused("ALTER TABLE t ALTER c TYPE int64", "index 'ix_k'");
+    Refused("ALTER TABLE t ALTER pid TYPE int32", "references 'p'");
+    Refused("ALTER TABLE t ALTER st TYPE char(16)", "transition 'flow'");
+    Refused("ALTER TABLE t ALTER cab TYPE int64", "Cabin");
+    Refused("ALTER TABLE t ALTER x TYPE int64", "Cabin");
+    Ok("CREATE VIEW v AS SELECT id, free FROM t");
+    Refused("ALTER TABLE t ALTER free TYPE int64", "view");
+    Ok("DROP VIEW v");
+    Ok("CREATE PLAN pl FOR SELECT t.id FROM p JOIN t ON p.id = t.pid WHERE p.id = 1 "
+       "VARIANT only ELSE ORDER (p, t)");
+    Refused("ALTER TABLE t ALTER free TYPE int64", "plan 'pl'");
+    Ok("ALTER PLAN pl DISABLE");
+    Ok("ALTER TABLE t ALTER free TYPE int64");
+
+    Ok("CREATE TABLE q (id int64, v int32, w int32) SPARE 1");
+    Ok("CREATE ASSERTION cap ON q GROUP BY (v) CHECK COUNT(*) <= 5");
+    Refused("ALTER TABLE q ALTER w TYPE int64", "assertion 'cap'");
+    Ok("DROP ASSERTION cap");
+    Ok("CREATE TEMPLATE tm (i int64) AS SELECT id FROM q WHERE id = $i; END");
+    Refused("ALTER TABLE q ALTER w TYPE int64", "template 'tm'");
+}
+
+// [quiet-wrong]: a Cabin left on the slot's position would serve the converted
+// column from a set that saw none of its rows.
+TEST_F(AlterColumnTest, ACabinLeftOnTheSlotIsDroppedByAConversion) {
+    Ok("CREATE TABLE t (id int64, a int32) SPARE 1");
+    Ok("INSERT INTO t VALUES (1, 7)");
+    const catalog::Oid oid = Access("t")->oid;
+    Session s;
+    ASSERT_FALSE(IsErr(Run(s, "BEGIN")));
+    ASSERT_EQ(Run(s, "ALTER TABLE t ADD COLUMN x int64 NULL"), "ADDED COLUMN t.x");
+    auto cabin = boot_->catalog.CreateCabin(oid, 2, catalog::kCabinOriginUser);
+    ASSERT_TRUE(cabin.ok()) << cabin.status().message();
+    ASSERT_FALSE(IsErr(Run(s, "ROLLBACK")));
+    EXPECT_EQ(Run("ALTER TABLE t ALTER a TYPE int64"),
+              "ALTERED COLUMN t.a TYPE int64: 1 row(s) converted, now column 2 of 2, cabin " +
+                  std::to_string(cabin.value()) + " dropped");
+    EXPECT_FALSE(boot_->catalog.FindCabinOnColumn(oid, 2).value().has_value());
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = 7"), "id\\n1");
+}
+
+// Every part of the statement is durable once it answers.
+TEST(AlterColumnRecoveryTest, AConversionStandsOverACrash) {
+    auto created = sim::SimInstance::Create();
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    ASSERT_FALSE(IsErr(db.Execute("CREATE TABLE t (id int64, a int64, b int32) SPARE 1")));
+    // One value's text spills, so the redo covers the spill as well as the cell.
+    ASSERT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (1, 1234567890123456, 5), (2, 7, 6)")));
+    const std::string altered = db.Execute("ALTER TABLE t ALTER a TYPE varchar(16)");
+    ASSERT_FALSE(IsErr(altered)) << altered;
+    db.Crash();
+    const Status rebooted = db.Reboot();
+    ASSERT_TRUE(rebooted.ok()) << rebooted.message();
+
+    EXPECT_EQ(db.Execute("SELECT * FROM t"), "id,b,a\\n1,5,1234567890123456\\n2,6,7");
+    EXPECT_TRUE(IsErr(db.Execute("INSERT INTO t VALUES (3, 7, NULL)")));
+    EXPECT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (3, 7, 'text')")));
 }
 
 // None of these reads a precision, so each stands over a raise and goes on

@@ -1648,9 +1648,32 @@ private:
     // DDL transaction.
     DispatchOutcome HandleAddColumn(const parser::AlterStmt& stmt, Session& session);
     // `ALTER TABLE ... ALTER COLUMN ... TYPE` (AL12): a decimal's precision
-    // raised, in the catalog alone, under `DROP COLUMN`'s `X` and transaction;
-    // every other change refused at the type's byte.
+    // raised, in the catalog alone, under `DROP COLUMN`'s `X` and transaction,
+    // or a conversion through a slot (`ConvertColumnType`).
     DispatchOutcome HandleAlterColumnType(const parser::AlterStmt& stmt, Session& session);
+    // The conversion's head: the relation `X` for a holder of its own, the
+    // refusals, and the run handed on (`ConvertColumnRun`). Autocommit only.
+    DispatchOutcome ConvertColumnType(const parser::AlterStmt& stmt, Session& session,
+                                      catalog::Oid oid, const catalog::SysColumnRow& to);
+    enum class TypeChange : std::uint8_t {
+        kCatalogOnly,  // every stored byte already means the right thing
+        kConverted,    // every row's value by `CAST`, into a column slot
+    };
+    // How `from` becomes `to`, or why it does not, at the type's byte. What
+    // names the column is not asked here.
+    StatusOr<TypeChange> JudgeTypeChange(const parser::AlterStmt& stmt, catalog::Oid oid,
+                                         const catalog::SysColumnRow& from,
+                                         const catalog::SysColumnRow& to);
+    static Status TypeChangeMoved(const parser::AlterStmt& stmt);
+    // A dependant's answer as the statement's refusal, at the column's byte.
+    static Status TypeChangeRestricted(const parser::AlterStmt& stmt,
+                                       const StatusOr<std::optional<std::string>>& restricted);
+    // `int64`, `decimal(10,2)`: the type a column row declares.
+    std::string TypeTextOf(const catalog::SysColumnRow& row);
+    // The position a column is about to become live at, freed of what names it:
+    // a column Cabin there names no column and is dropped, its id answered;
+    // anything else refuses.
+    StatusOr<std::vector<std::uint64_t>> FreePosition(catalog::Oid oid, std::uint16_t pos);
     // A copy of the live column `stmt.old_column` names, asked under the
     // relation `X`; `NotFound` at its byte.
     StatusOr<catalog::SysColumnRow> AlterTargetColumn(const parser::AlterStmt& stmt,
@@ -3891,6 +3914,7 @@ private:
     friend class GatherRun;
     friend class PurgeIndexRun;
     friend class PurgeColumnsRun;
+    friend class ConvertColumnRun;
     template <typename Build>
     friend class DeclarationBuildRunOf;
 
