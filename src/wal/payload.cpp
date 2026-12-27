@@ -5,7 +5,9 @@
 #include <cstring>
 #include <string>
 
+#include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/index/index_page.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/wal/byte_code.hpp"
 
@@ -614,11 +616,24 @@ std::size_t PackWords(const unsigned char* in, unsigned char* const body,
     return static_cast<std::size_t>(at - body);
 }
 
-// The length of a row on a page whose rows are one relation's, which is one
-// length (invariant 13): a live slot's. 0 for a page of anything else, or a
-// length no XOR gains by. A wrong answer costs size, never the page.
+// The distance between two like bytes on `page`: a row's length where the
+// rows are one relation's, which is one length (invariant 13), a live slot's;
+// an entry's on a tree's other pages, whose arrays are packed at one width.
+// 0 for a page of anything else, or a length no XOR gains by. A wrong answer
+// costs size, never the page.
 std::size_t RowStride(std::span<const std::byte, kPageSize> page) noexcept {
     const auto type = static_cast<PageType>(Load<std::uint8_t>(page, storage::kPageTypeOffset));
+    if (type == PageType::kBtreeInternal) return btree::kInternalEntrySize;
+    if (type == PageType::kIndexLeaf || type == PageType::kIndexInternal) {
+        const std::size_t width =
+            type == PageType::kIndexLeaf
+                ? Load<std::uint16_t>(page, index::kIndexHeaderOffset +
+                                                index::kIndexLeafEntryWidthOffset)
+                : Load<std::uint16_t>(page, index::kIndexHeaderOffset +
+                                                index::kIndexInternalSortKeyWidthOffset) +
+                      sizeof(PageId);
+        return width < kPageSize / 2 ? width : 0;
+    }
     if (type != PageType::kBtreeLeaf && type != PageType::kHeapData && type != PageType::kHeap) {
         return 0;
     }
