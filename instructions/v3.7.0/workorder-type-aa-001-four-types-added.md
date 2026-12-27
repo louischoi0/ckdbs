@@ -459,6 +459,6 @@ and KWP; `SUM` and `AVG` refused. The contract is `types.md` §2d.
 - [verified] The full suite: 0 failed of 6,364 cells, 2 of them skipped and 2
   disabled, 1,266 s (Debug; `scripts/test.sh`).
 - Landed: `c614410af`, merged into `dev` as `4115ec0ed`, both pushed with the
-  hook skipped on the suite above. **Tag `v3.7.9` (S0 to S2) stands on
-  `4115ec0ed` in the local repository only**: the runner's guard refused its
-  push, which is still to be made.
+  hook skipped on the suite above. **The group's tag (S0 to S2) is not made**:
+  the runner's guard refused both its push and its creation. It is due as
+  `v3.7.9`, annotated, on `4115ec0ed`.
