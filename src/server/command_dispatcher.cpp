@@ -11982,6 +11982,16 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                     if (!retired.ok()) return retired.status();
                     if (retired.value()) continue;
                 }
+                // **A dropped column the tombstone holds dirty stays marked
+                // dirty** `[quiet-wrong]` (`alter.md`): its null bit is left
+                // clear over the zero cell, so `PURGE DROPPED COLUMNS` waits
+                // for this writer - whose rollback puts the dirty image back
+                // - and for every reader still owed it.
+                for (const std::uint16_t col : exec::DroppedColumns(ta)) {
+                    if (!exec::DroppedCellsClean(ta, {&col, 1}, at.value().tombstone->image)) {
+                        catalog::ClearNullBit(encoded, ta.layout, col);
+                    }
+                }
                 return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
             }
         }

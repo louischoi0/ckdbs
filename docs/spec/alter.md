@@ -422,7 +422,9 @@ cleans every dropped column of the relation in place and flags it.
   undo, no lock - and after the hold the spills those cells named are
   released. A resolved head has no reachable older version, and no writer
   but this pass turns a dirty image clean (an `UPDATE` copies the dropped
-  cells, a rollback restores what its writer copied).
+  cells, a rollback restores what its writer copied, and an `INSERT` placed
+  over a tombstone whose dropped cell is dirty leaves that column's null bit
+  clear, which reads as dirty).
 - **The waits** - the epoch, an undecided writer, an older snapshot - poll
   in PURGE's loop for up to 1 s, then refuse `TXN_CONFLICT` - a row wait
   naming the key, the rows still blocked and the rows cleaned, the epoch's

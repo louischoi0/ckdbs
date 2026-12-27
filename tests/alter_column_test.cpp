@@ -840,6 +840,62 @@ TEST_F(AlterColumnTest, AnUndecidedWritersRowIsCleanedOnlyAfterItsDecide) {
     EXPECT_EQ(Run("SELECT * FROM t"), "id,n\\n1,1\\n2,12\\n3,3");
 }
 
+// The same gate where the undecided writer deleted the dirty row and placed the
+// key again over its tombstone (KEY-AA-001 IO-2): the new image is written after
+// the drop and would be clean, while the undo under it holds the dirty one, which
+// a rollback puts back and an older snapshot reads. Flagged clean over it, the
+// column's slot was given to a new column, and the row's stale bytes read as that
+// column's value.
+TEST_F(AlterColumnTest, ARowPlacedOverADirtyTombstoneHoldsTheCleanUntilItsDecide) {
+    Ok("CREATE TABLE t (id int64, n int32) SPARE 1 BTREE");
+    Ok("ALTER TABLE t ADD COLUMN x int64 NULL");
+    Ok("INSERT INTO t VALUES (1, 1, 7)");
+    Ok("INSERT INTO t VALUES (2, 2, 8)");
+    Ok("ALTER TABLE t DROP COLUMN x");
+    Session w;
+    ASSERT_FALSE(IsErr(Run(w, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(w, "DELETE FROM t WHERE id = 1")));
+    ASSERT_FALSE(IsErr(Run(w, "INSERT INTO t (id, n) VALUES (1, 11)")));
+    std::string refused = Run("PURGE DROPPED COLUMNS FROM t");
+    EXPECT_NE(refused.find("has not decided"), std::string::npos) << refused;
+    ASSERT_FALSE(IsErr(Run(w, "ROLLBACK")));
+    EXPECT_FALSE(DroppedCellsCleanAt(*Access("t"), 1));
+
+    // Decided, with a snapshot older than the delete open.
+    Session r;
+    ASSERT_FALSE(IsErr(Run(r, "BEGIN ISOLATION LEVEL REPEATABLE READ")));
+    ASSERT_EQ(Run(r, "SELECT n FROM t WHERE id = 1"), "n\\n1");
+    ASSERT_FALSE(IsErr(Run(w, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(w, "DELETE FROM t WHERE id = 1")));
+    ASSERT_FALSE(IsErr(Run(w, "INSERT INTO t (id, n) VALUES (1, 12)")));
+    ASSERT_FALSE(IsErr(Run(w, "COMMIT")));
+    refused = Run("PURGE DROPPED COLUMNS FROM t");
+    EXPECT_NE(refused.find("snapshot"), std::string::npos) << refused;
+    ASSERT_FALSE(IsErr(Run(r, "COMMIT")));
+
+    Ok("PURGE DROPPED COLUMNS FROM t");
+    Ok("ALTER TABLE t ADD COLUMN y int64 NULL");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,n,y\\n1,12,NULL\\n2,2,NULL");
+}
+
+// The rollback alone, read through the column that took the slot.
+TEST_F(AlterColumnTest, ARolledBackRebindBringsNoDroppedValueIntoAReusedSlot) {
+    Ok("CREATE TABLE t (id int64, n int32) SPARE 1 BTREE");
+    Ok("ALTER TABLE t ADD COLUMN x int64 NULL");
+    Ok("INSERT INTO t VALUES (1, 1, 7)");
+    Ok("ALTER TABLE t DROP COLUMN x");
+    Session w;
+    ASSERT_FALSE(IsErr(Run(w, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(w, "DELETE FROM t WHERE id = 1")));
+    ASSERT_FALSE(IsErr(Run(w, "INSERT INTO t (id, n) VALUES (1, 11)")));
+    const std::string purged = Run("PURGE DROPPED COLUMNS FROM t");
+    ASSERT_FALSE(IsErr(Run(w, "ROLLBACK")));
+    // A second run would clean the row whatever the first had flagged.
+    if (IsErr(purged)) Ok("PURGE DROPPED COLUMNS FROM t");
+    Ok("ALTER TABLE t ADD COLUMN y int64 NULL");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,n,y\\n1,1,NULL");
+}
+
 // The reader arm of the gate: a repeatable-read snapshot older than a row's
 // writer may walk that row's undo chain, so the row and its spill stay until
 // the snapshot ends; the reader still reads its version.
