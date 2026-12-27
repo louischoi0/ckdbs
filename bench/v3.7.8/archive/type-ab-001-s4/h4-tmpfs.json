@@ -1,0 +1,1276 @@
+{
+ "args": {
+  "binary": "/home/ukjin/bench-runs/type-ab-001/s4/bin/kds_server_b",
+  "work": "/home/ukjin/bench-runs/type-ab-001/s4/h4",
+  "wal": "/tmp/type-ab-s4-h4",
+  "out": "/home/ukjin/bench-runs/type-ab-001/s4/h4-tmpfs.json",
+  "reps": 3,
+  "rows": "400000,1600000",
+  "cases": null
+ },
+ "sha256": "a00ab041c29491d800655ee414c122a6a3e26990129eb77766acb2a56809ed74",
+ "runs": [
+  {
+   "rep": 0,
+   "case": "int64 to int32",
+   "loadavg": "2.91 3.28 3.28 2/1342 1449576",
+   "rows": 400000,
+   "convert_s": 0.1287,
+   "rows_per_s": 3107410,
+   "purge_s": 0.1256,
+   "writer": {
+    "done": 28844,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      128.79,
+      0.0
+     ],
+     [
+      2.03,
+      132.1
+     ],
+     [
+      1.96,
+      130.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29576,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.31,
+      126.0
+     ],
+     [
+      2.28,
+      117.8
+     ],
+     [
+      2.27,
+      113.8
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "2.91 3.28 3.28 2/1341 1449642",
+   "rows": 400000,
+   "convert_s": 0.1299,
+   "rows_per_s": 3078871,
+   "purge_s": 0.1262,
+   "writer": {
+    "done": 28652,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      129.8,
+      0.0
+     ],
+     [
+      1.99,
+      132.9
+     ],
+     [
+      1.95,
+      131.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29148,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.36,
+      117.7
+     ],
+     [
+      2.26,
+      125.8
+     ],
+     [
+      2.26,
+      113.7
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "2.84 3.26 3.27 2/1342 1449658",
+   "rows": 400000,
+   "convert_s": 0.1579,
+   "rows_per_s": 2533520,
+   "purge_s": 0.1279,
+   "writer": {
+    "done": 29466,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      157.71,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 30229,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.32,
+      143.9
+     ],
+     [
+      2.32,
+      127.9
+     ],
+     [
+      2.3,
+      131.9
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "varchar to int64",
+   "loadavg": "2.84 3.26 3.27 3/1341 1449683",
+   "rows": 400000,
+   "convert_s": 0.1448,
+   "rows_per_s": 2762865,
+   "purge_s": 0.1373,
+   "writer": {
+    "done": 28969,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      144.73,
+      0.0
+     ],
+     [
+      2.01,
+      148.3
+     ],
+     [
+      1.92,
+      146.3
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29685,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.27,
+      135.9
+     ],
+     [
+      2.33,
+      132.0
+     ],
+     [
+      2.0,
+      148.1
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "2.77 3.24 3.27 3/1342 1449771",
+   "rows": 400000,
+   "convert_s": 0.244,
+   "rows_per_s": 1639314,
+   "purge_s": 0.1373,
+   "writer": {
+    "done": 29729,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      243.97,
+      0.0
+     ],
+     [
+      1.18,
+      371.3
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29661,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.49,
+      136.2
+     ],
+     [
+      2.57,
+      146.3
+     ],
+     [
+      2.54,
+      142.1
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "int64 to int32",
+   "loadavg": "2.63 3.20 3.25 2/1350 1450010",
+   "rows": 1600000,
+   "convert_s": 0.5272,
+   "rows_per_s": 3034769,
+   "purge_s": 0.5514,
+   "writer": {
+    "done": 30242,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      527.19,
+      0.0
+     ],
+     [
+      0.54,
+      553.5
+     ]
+    ]
+   },
+   "reader": {
+    "done": 31350,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.38,
+      107.5
+     ],
+     [
+      2.31,
+      273.6
+     ],
+     [
+      2.28,
+      103.4
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "2.38 3.13 3.23 3/1346 1450085",
+   "rows": 1600000,
+   "convert_s": 0.5269,
+   "rows_per_s": 3036367,
+   "purge_s": 0.5908,
+   "writer": {
+    "done": 30814,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      526.9,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32314,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.31,
+      111.4
+     ],
+     [
+      2.48,
+      444.6
+     ],
+     [
+      2.46,
+      432.5
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "2.40 3.11 3.22 2/1339 1450192",
+   "rows": 1600000,
+   "convert_s": 0.6174,
+   "rows_per_s": 2591403,
+   "purge_s": 0.5953,
+   "writer": {
+    "done": 31879,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      617.53,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 31038,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.35,
+      137.6
+     ],
+     [
+      2.33,
+      329.7
+     ],
+     [
+      2.33,
+      317.7
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "varchar to int64",
+   "loadavg": "2.58 3.12 3.22 3/1339 1450401",
+   "rows": 1600000,
+   "convert_s": 0.5979,
+   "rows_per_s": 2676198,
+   "purge_s": 0.5518,
+   "writer": {
+    "done": 29211,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      597.78,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32226,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.27,
+      142.4
+     ],
+     [
+      2.45,
+      317.3
+     ],
+     [
+      2.44,
+      148.5
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 0,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "2.34 3.05 3.20 2/1339 1450534",
+   "rows": 1600000,
+   "convert_s": 0.9747,
+   "rows_per_s": 1641609,
+   "purge_s": 0.5097,
+   "writer": {
+    "done": 29086,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      974.51,
+      0.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32236,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.5,
+      303.1
+     ],
+     [
+      3.49,
+      165.9
+     ],
+     [
+      2.58,
+      612.8
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "int64 to int32",
+   "loadavg": "2.31 3.04 3.19 2/1333 1450579",
+   "rows": 400000,
+   "convert_s": 0.13,
+   "rows_per_s": 3077901,
+   "purge_s": 0.1297,
+   "writer": {
+    "done": 28642,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      129.76,
+      0.2
+     ],
+     [
+      2.01,
+      133.5
+     ],
+     [
+      1.98,
+      135.6
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29679,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.32,
+      126.4
+     ],
+     [
+      2.27,
+      118.3
+     ],
+     [
+      2.27,
+      122.3
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "2.31 3.04 3.19 2/1335 1450648",
+   "rows": 400000,
+   "convert_s": 0.1371,
+   "rows_per_s": 2917558,
+   "purge_s": 0.1294,
+   "writer": {
+    "done": 28691,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      137.06,
+      0.0
+     ],
+     [
+      2.04,
+      140.6
+     ],
+     [
+      2.0,
+      138.6
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29237,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.28,
+      119.4
+     ],
+     [
+      2.27,
+      123.2
+     ],
+     [
+      2.26,
+      131.4
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "2.21 3.00 3.18 2/1334 1450688",
+   "rows": 400000,
+   "convert_s": 0.1575,
+   "rows_per_s": 2540406,
+   "purge_s": 0.1274,
+   "writer": {
+    "done": 29437,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      157.52,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 30138,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.34,
+      154.2
+     ],
+     [
+      2.3,
+      127.3
+     ],
+     [
+      2.3,
+      135.3
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "varchar to int64",
+   "loadavg": "2.19 2.98 3.18 2/1335 1450751",
+   "rows": 400000,
+   "convert_s": 0.1463,
+   "rows_per_s": 2734147,
+   "purge_s": 0.1262,
+   "writer": {
+    "done": 30517,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      146.37,
+      0.1
+     ],
+     [
+      2.04,
+      148.0
+     ],
+     [
+      1.52,
+      146.4
+     ]
+    ]
+   },
+   "reader": {
+    "done": 30256,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.28,
+      127.7
+     ],
+     [
+      2.28,
+      131.6
+     ],
+     [
+      2.28,
+      139.7
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "2.19 2.98 3.18 4/1360 1450809",
+   "rows": 400000,
+   "convert_s": 0.2379,
+   "rows_per_s": 1681277,
+   "purge_s": 0.1358,
+   "writer": {
+    "done": 33711,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      237.85,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 27844,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.58,
+      135.8
+     ],
+     [
+      2.51,
+      148.1
+     ],
+     [
+      2.48,
+      121.2
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "int64 to int32",
+   "loadavg": "2.08 2.93 3.16 2/1338 1450937",
+   "rows": 1600000,
+   "convert_s": 0.5243,
+   "rows_per_s": 3051493,
+   "purge_s": 0.5497,
+   "writer": {
+    "done": 30196,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      524.29,
+      0.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 33952,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.26,
+      108.9
+     ],
+     [
+      3.25,
+      265.1
+     ],
+     [
+      2.35,
+      417.9
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "1.99 2.89 3.14 2/1334 1451063",
+   "rows": 1600000,
+   "convert_s": 0.5376,
+   "rows_per_s": 2975966,
+   "purge_s": 0.5521,
+   "writer": {
+    "done": 28977,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      537.44,
+      0.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32185,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.55,
+      443.5
+     ],
+     [
+      2.49,
+      451.7
+     ],
+     [
+      2.47,
+      455.5
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "1.92 2.84 3.12 3/1336 1451215",
+   "rows": 1600000,
+   "convert_s": 0.6167,
+   "rows_per_s": 2594585,
+   "purge_s": 0.5974,
+   "writer": {
+    "done": 32252,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      616.61,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32583,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.32,
+      144.1
+     ],
+     [
+      4.3,
+      153.1
+     ],
+     [
+      2.38,
+      159.0
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "varchar to int64",
+   "loadavg": "1.94 2.81 3.11 2/1339 1451376",
+   "rows": 1600000,
+   "convert_s": 0.5909,
+   "rows_per_s": 2707793,
+   "purge_s": 0.5523,
+   "writer": {
+    "done": 29143,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      590.84,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32336,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.48,
+      149.4
+     ],
+     [
+      2.37,
+      479.4
+     ],
+     [
+      2.34,
+      138.4
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 1,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "1.88 2.77 3.09 2/1327 1451529",
+   "rows": 1600000,
+   "convert_s": 0.9848,
+   "rows_per_s": 1624657,
+   "purge_s": 0.5501,
+   "writer": {
+    "done": 29002,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      984.75,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32390,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.82,
+      483.1
+     ],
+     [
+      2.66,
+      612.0
+     ],
+     [
+      2.65,
+      149.1
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "int64 to int32",
+   "loadavg": "1.81 2.74 3.08 2/1327 1451548",
+   "rows": 400000,
+   "convert_s": 0.1307,
+   "rows_per_s": 3060351,
+   "purge_s": 0.1257,
+   "writer": {
+    "done": 33319,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      130.54,
+      0.2
+     ],
+     [
+      1.99,
+      133.9
+     ],
+     [
+      1.98,
+      131.9
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32301,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.35,
+      123.7
+     ],
+     [
+      2.35,
+      127.5
+     ],
+     [
+      2.29,
+      115.5
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "1.74 2.71 3.07 3/1331 1451644",
+   "rows": 400000,
+   "convert_s": 0.1304,
+   "rows_per_s": 3066892,
+   "purge_s": 0.1371,
+   "writer": {
+    "done": 28695,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      130.38,
+      0.1
+     ],
+     [
+      2.05,
+      131.6
+     ],
+     [
+      1.98,
+      133.6
+     ]
+    ]
+   },
+   "reader": {
+    "done": 30299,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.27,
+      115.3
+     ],
+     [
+      2.26,
+      119.4
+     ],
+     [
+      2.26,
+      127.5
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "1.74 2.71 3.07 2/1331 1451666",
+   "rows": 400000,
+   "convert_s": 0.1554,
+   "rows_per_s": 2574388,
+   "purge_s": 0.1276,
+   "writer": {
+    "done": 29069,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      155.35,
+      0.0
+     ],
+     [
+      1.97,
+      156.5
+     ],
+     [
+      1.12,
+      155.4
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29927,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.38,
+      139.1
+     ],
+     [
+      2.3,
+      147.3
+     ],
+     [
+      2.3,
+      151.3
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "varchar to int64",
+   "loadavg": "1.68 2.68 3.06 2/1335 1451733",
+   "rows": 400000,
+   "convert_s": 0.145,
+   "rows_per_s": 2757760,
+   "purge_s": 0.1283,
+   "writer": {
+    "done": 28913,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      145.01,
+      0.0
+     ],
+     [
+      1.99,
+      148.6
+     ],
+     [
+      1.96,
+      146.6
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29194,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.3,
+      138.2
+     ],
+     [
+      2.28,
+      134.3
+     ],
+     [
+      2.28,
+      130.2
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "1.68 2.68 3.06 3/1336 1451758",
+   "rows": 400000,
+   "convert_s": 0.2625,
+   "rows_per_s": 1523941,
+   "purge_s": 0.1352,
+   "writer": {
+    "done": 29396,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      262.44,
+      0.0
+     ],
+     [
+      1.23,
+      341.8
+     ]
+    ]
+   },
+   "reader": {
+    "done": 29981,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      20.98,
+      205.3
+     ],
+     [
+      4.58,
+      143.3
+     ],
+     [
+      2.68,
+      139.3
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "int64 to int32",
+   "loadavg": "1.58 2.63 3.03 2/1334 1451906",
+   "rows": 1600000,
+   "convert_s": 0.5278,
+   "rows_per_s": 3031502,
+   "purge_s": 0.5516,
+   "writer": {
+    "done": 30639,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      527.71,
+      0.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 31296,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.32,
+      284.9
+     ],
+     [
+      2.32,
+      104.9
+     ],
+     [
+      2.3,
+      428.0
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "decimal(10,2) to decimal(38,4)",
+   "loadavg": "1.68 2.60 3.02 2/1334 1452063",
+   "rows": 1600000,
+   "convert_s": 0.5382,
+   "rows_per_s": 2972624,
+   "purge_s": 0.5534,
+   "writer": {
+    "done": 29661,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      538.2,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 31781,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      3.29,
+      124.7
+     ],
+     [
+      2.45,
+      110.7
+     ],
+     [
+      2.42,
+      116.7
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "int64 to varchar(16), inline",
+   "loadavg": "2.05 2.64 3.03 2/1339 1452315",
+   "rows": 1600000,
+   "convert_s": 0.623,
+   "rows_per_s": 2568422,
+   "purge_s": 0.5597,
+   "writer": {
+    "done": 39938,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      622.93,
+      0.1
+     ]
+    ]
+   },
+   "reader": {
+    "done": 42842,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.31,
+      144.1
+     ],
+     [
+      2.57,
+      307.9
+     ],
+     [
+      2.56,
+      324.0
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "varchar to int64",
+   "loadavg": "1.90 2.59 3.00 2/1333 1452464",
+   "rows": 1600000,
+   "convert_s": 0.6016,
+   "rows_per_s": 2659421,
+   "purge_s": 0.5532,
+   "writer": {
+    "done": 30434,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      601.52,
+      0.0
+     ]
+    ]
+   },
+   "reader": {
+    "done": 31030,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      4.52,
+      325.1
+     ],
+     [
+      2.58,
+      309.0
+     ],
+     [
+      2.48,
+      499.3
+     ]
+    ]
+   }
+  },
+  {
+   "rep": 2,
+   "case": "char(100) to varchar(16), spilled",
+   "loadavg": "2.08 2.60 3.00 3/1337 1452545",
+   "rows": 1600000,
+   "convert_s": 0.9848,
+   "rows_per_s": 1624774,
+   "purge_s": 0.5088,
+   "writer": {
+    "done": 29074,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      984.64,
+      0.2
+     ]
+    ]
+   },
+   "reader": {
+    "done": 32196,
+    "refused": 0,
+    "first": [],
+    "longest": [
+     [
+      2.68,
+      762.4
+     ],
+     [
+      2.61,
+      778.7
+     ],
+     [
+      2.6,
+      770.5
+     ]
+    ]
+   }
+  }
+ ]
+}

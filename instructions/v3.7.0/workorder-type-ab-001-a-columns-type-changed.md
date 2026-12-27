@@ -1,7 +1,8 @@
 # Work order TYPE-AB-001 - a column's type changed where no row changes size: a decimal's precision raised in the catalog, and a conversion through a spare slot
 
-Status: **OPEN 2026-12-27**, under the runner's auto gate, on
-`wf-type-ab-001`; written 2026-12-26. S0 to S3 landed (§7). Category `TYPE`, new letters
+Status: **CLOSED 2026-12-27**, opened the same day under the runner's auto
+gate, on `wf-type-ab-001`; written 2026-12-26. S0 to S4 landed (§7), on `dev`
+and not on `main`; its two tags are not made. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 TYPE-AA-001 (four types added), written the same day, stands beside it and
 neither waits for the other.
@@ -288,6 +289,16 @@ S3's, each CLA's proposal, adopted under auto gate (runner run 1798397083998):
 - **`scripts/sim.sh` runs the conversions in passes of their own**, so no
   committed seed's stream moves.
 
+S4's, each CLA's proposal, adopted under auto gate (runner run 1798400546857):
+
+- **The measuring methods**: `DEV-TMPFS` for R8, as TYPE-AA-001's close; for H4
+  `DEV-TMPFS`, and `DEV-ASIS` beside it, since a hold on tmpfs alone would
+  understate what a drive costs. `DEV-FIXED` needs root, which the guard refuses.
+- **R8's bar**: a closing median on the losing side of the opening arm's range
+  over eight code layouts, in throughput, p50 or p99.
+- **KG-544 and KG-545 are written and not cured**: neither gives a wrong answer,
+  and the first is older than this order.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, then **S2 to S4**.
@@ -503,3 +514,40 @@ no transaction around them and is shown by no cell.
 - Overhead not measured; measured at the milestone's close.
 - Landed: `a9656312b`, merged into `dev` as `4a96b0443`, both pushed with the
   hook skipped on the suite above. No tag: the group S2 to S4 ends at S4.
+
+### S4 - the close, 2026-12-27
+
+- [implemented] On `wf-type-ab-001` over `7807d9c15`: a column of an indexed
+  primary key is refused, by `DROP COLUMN` and by the type change, as part of the
+  key; it named `$pkey_<oid>` and advised a `DROP INDEX` no statement can do. No
+  other engine code changed.
+- [implemented] The documents (Q7): V5 gives a column's width `NotImplemented`, as
+  `alter.md` and the manual do, and the instance constant `Unsupported`;
+  `null.md` has the `NOT NULL` slot column. `known-gaps.md`: KG-544, reproduced,
+  and KG-545; KG-543's row in the register, which S3 left out.
+- [verified] `critics-developer` reviewed the diff and AL12 against the source, by
+  reading: the code correct, **five statements of AL12 wrong or overstated** (the
+  code of a pair `CAST` refuses, the two waits, a referencing relation's writers,
+  `char(n)`'s width, the short `INSERT` form), the manual still calling every
+  form catalog-only, and eight stale lines elsewhere. All applied; **none
+  rejected**. It widened KG-544 to a computed NULL, which no cell shows. KG-545
+  and the results file were written after it and are not reviewed.
+- [benchmark] R8, `v3.7.8-36-g73f616b24` against `v3.7.8-45-g777f23c4f`: over 12
+  cells and eight layouts an arm every closing median is inside the opening
+  arm's range; throughput -0.3 to +0.7 %, p99 -1.4 to +0.4 %. **No regression.**
+- [measured] H4: 1.5 to 3.1 million rows a second with the log on tmpfs, 0.10 to
+  0.51 on the NVMe as it stood; a writer waits for all of it.
+  `bench/v3.7.8/results-type-ab-001-s4-v3.7.8-45-g777f23c4f.md`.
+- [experiment] A reader on the statement's core stalled up to 2.8 s on the NVMe
+  after back-to-back cells, 5 ms once it had rested. A spilling bulk `UPDATE`
+  stalled it 0.8 s. Its cause is a hypothesis (KG-545).
+- [error] **The budget was exceeded**: about 45 minutes of the stage's 25, 20 of
+  them lost to two mistakes of CLA's - a suite run in series and then voided by
+  the review's edits, and a probe that deleted its own server's log and hung.
+- [verified] The full suite on the tree landed: 0 failed of 6,451, 2 of them
+  skipped, 2 more disabled. Not executed: a sanitizer build, the nightly label.
+- `kSuperBlockVersion` did not move between `73f616b24` and the close, so no `y`
+  tag is due. **S4 ends the group S2 to S4, and its tag is not made**: the guard
+  refuses every tag command (S1's entry), so none was tried. It is `v3.7.13` on
+  S4's merge into `dev`, after S1's `v3.7.12` on `83187625e`; the operator's.
+- **H1 to H5 at the close**: H1 and H3 refuted, H2, H4 and H5 hold.

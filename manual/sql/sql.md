@@ -534,8 +534,8 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     nothing is changed. A cancel or a crash leaves the column as it was, and may
     leave a dropped column that `PURGE DROPPED COLUMNS` frees.
   - The relation's writers, and those of a relation that references it, wait for
-    the whole statement: 0.3 to 0.6 s a million rows with the log in memory, 2 to
-    10 s on the NVMe it was measured on. Readers take no lock against it, but one
+    the whole statement: 0.3 to 0.7 s a million rows with the log in memory, up to
+    10 s on an NVMe drive. Readers take no lock against it, but one
     on the same core can stall while a slow drive takes the log. An
     undecided writer, or a snapshot older than a row's last write, is waited for
     up to 1 s, then answered `TXN_CONFLICT`.
