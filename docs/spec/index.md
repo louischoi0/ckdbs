@@ -415,6 +415,7 @@ per column:
 | uint64 | big-endian, no flip | 8 |
 | decimal | unscaled int64, sign bit flipped, big-endian | 8 |
 | decimal128 | unscaled int128, sign bit flipped, big-endian | 16 |
+| uuid | its 16 bytes as stored, no flip (`types.md` §2c) | 16 |
 | char / varchar | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
 
 Each column is preceded by **one discriminator byte**: `0x00` for NULL,

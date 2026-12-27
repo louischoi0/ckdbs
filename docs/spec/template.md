@@ -51,8 +51,8 @@ END
   namespace.
 - **Parameters**: at most 16 (`exec::kMaxTemplateParameters`), each a name
   and one of `int8`, `int16`, `int32`, `int64`, `decimal`, `decimal128`,
-  `char`, `varchar`, `date`, `timestamp`, `bool`, with the type's arguments
-  as written. A parameter is named in the body as `$name`; `?` is refused.
+  `char`, `varchar`, `date`, `timestamp`, `uuid`, `bool`, with the type's
+  arguments as written. A parameter is named in the body as `$name`; `?` is refused.
 - **The body**: 1 to 64 statements (`exec::kMaxTemplateStatements`), each
   ended by `;`, then `END`. A statement is an `INSERT`, an `UPDATE`, a
   `DELETE`, a `SELECT` or a `CHECK` (§4a). Refused, each at its byte:
@@ -82,8 +82,8 @@ END
   - a `SELECT` the native grammar reads: its chain in the written order,
     through the views it reads; a `SELECT ... FOR UPDATE`: its `WHERE` as an
     `UPDATE`'s and its select list.
-- **A parameter is what it was declared**: the placeholder of a `date` or a
-  `timestamp` parameter is a date or a timestamp, of every other string
+- **A parameter is what it was declared**: the placeholder of a `date`, a
+  `timestamp` or a `uuid` parameter is a value of that type, of every other string
   type a one-character string, of an integer type `1`, of a decimal the
   integer literal `0` (which a decimal of every scale takes, as it takes
   the integer a call may give), of a `bool` `TRUE`. A body that reads a `varchar` parameter where a date
@@ -184,7 +184,7 @@ Before anything begins, in this order, a call is refused:
 4. for an argument count that is not the parameter count, or an argument
    that is not a literal of its parameter's class (an integer literal for
    the integer types; an integer or numeric literal for the decimals; a
-   string literal for `char`, `varchar`, `date` and `timestamp`; `TRUE` or
+   string literal for `char`, `varchar`, `date`, `timestamp` and `uuid`; `TRUE` or
    `FALSE` for `bool`; `NULL` for any) - `InvalidArgument` at the
    argument's byte. The class is lexical: the statement the value lands in
    types it against its column with no implicit conversion, as it types a
@@ -346,8 +346,8 @@ byte:
   call's and is admitted.
 - **A carried item is a column, by name, that always has a value of a kind
   a later statement can take**: `NOT NULL`, and `int8`, `int16`, `int32`,
-  `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date` or
-  `timestamp`. A nullable column, a `bool` and a `uint64` are refused
+  `int64`, `decimal`, `decimal128`, `char`, `varchar`, `date`,
+  `timestamp` or `uuid`. A nullable column, a `bool` and a `uint64` are refused
   `NotImplemented`; `*`, an expression, and a list and names that do not
   count the same are refused.
 - **A carried name is typed at registration as every call will bind it**:

@@ -238,7 +238,7 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // family (docs/spec/types.md §3.1a) - every integer width and signedness is
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
-enum class TypeFamily : std::uint8_t { kInt, kDec, kText, kDate, kTimestamp, kBool, kOther };
+enum class TypeFamily : std::uint8_t { kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kOther };
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
 
 // Rejects a schema that cannot carry a Keystone word: no columns at all,

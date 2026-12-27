@@ -3816,6 +3816,9 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
     }
 }
 
+// The uuid a template's hole reads as at registration.
+constexpr std::string_view kPlaceholderUuid = "'00000000-0000-0000-0000-000000000000'";
+
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
@@ -3844,6 +3847,7 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
                 return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
             }
             if (typed("date")) return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
+            if (typed("uuid")) return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -3880,6 +3884,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValVarchar:
         case catalog::kTypeValDate:
         case catalog::kTypeValTimestamp:
+        case catalog::kTypeValUuid:
             return true;
         default:
             return false;
@@ -3907,7 +3912,7 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date or a timestamp (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp or a uuid (byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -3940,6 +3945,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
         case catalog::kTypeValTimestamp:
             return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValUuid:
+            return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValVarchar:
             return {"'x'", parser::TokenType::kStrLit, 0};
         default:
@@ -3984,6 +3991,9 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValTimestamp:
             if (cell.type != ValueType::kInt) break;
             return parser::HoleValueOfString(exec::FormatTimestamp(cell.int_val));
+        case catalog::kTypeValUuid:
+            if (cell.type != ValueType::kUuid) break;
+            return parser::HoleValueOfString(exec::FormatUuid(cell.dec_hi, cell.int_val));
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
             if (cell.type != ValueType::kStr) break;

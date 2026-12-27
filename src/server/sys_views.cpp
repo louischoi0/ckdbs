@@ -1350,6 +1350,7 @@ parser::AstValue TypeWord(std::uint32_t type_val) {
         case catalog::kTypeValChar: return Str("char");
         case catalog::kTypeValDate: return Str("date");
         case catalog::kTypeValTimestamp: return Str("timestamp");
+        case catalog::kTypeValUuid: return Str("uuid");
         case catalog::kTypeValDecimal:
         case catalog::kTypeValDecimalWide: return Str("decimal");
         default: return Null();

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdlib>
 
+#include "kds/base/uuid.hpp"
+
 // See type_literals.hpp for why these are free functions and why they are
 // the only gate.
 
@@ -365,6 +367,63 @@ std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale) {
     }
     digits.insert(digits.size() - scale, ".");
     return negative ? "-" + digits : digits;
+}
+
+
+namespace {
+
+// Where a uuid's text has its dashes.
+constexpr bool IsUuidDash(std::size_t at) {
+    return at == 8 || at == 13 || at == 18 || at == 23;
+}
+
+int HexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+}  // namespace
+
+Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low) {
+    std::array<std::byte, kUuidBytes> bytes{};
+    std::size_t digits = 0;
+    bool valid = text.size() == kUuidTextSize;
+    for (std::size_t at = 0; valid && at < text.size(); ++at) {
+        if (IsUuidDash(at)) {
+            valid = text[at] == '-';
+            continue;
+        }
+        const int digit = HexDigit(text[at]);
+        if (digit < 0) {
+            valid = false;
+            continue;
+        }
+        bytes[digits / 2] = static_cast<std::byte>((std::to_integer<int>(bytes[digits / 2]) << 4) |
+                                                   digit);
+        ++digits;
+    }
+    if (!valid) {
+        return BadLiteral(text, "uuid (expected 36 characters, "
+                                "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx, in hexadecimal digits)");
+    }
+    LoadUuid(bytes, high, low);
+    return Status::OK();
+}
+
+std::string FormatUuid(std::int64_t high, std::int64_t low) {
+    static constexpr char kDigits[] = "0123456789abcdef";
+    std::array<std::byte, kUuidBytes> bytes{};
+    StoreUuid(bytes, high, low);
+    std::string out;
+    out.reserve(kUuidTextSize);
+    for (const std::byte b : bytes) {
+        if (IsUuidDash(out.size())) out += '-';
+        out += kDigits[std::to_integer<unsigned>(b) >> 4];
+        out += kDigits[std::to_integer<unsigned>(b) & 0xF];
+    }
+    return out;
 }
 
 }  // namespace kds::exec

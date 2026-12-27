@@ -59,6 +59,7 @@ import socket
 import ssl
 import struct
 import sys
+import uuid
 
 MAGIC = 0x3150574B  # 'KWP1' little-endian
 VERSION = 1
@@ -79,6 +80,7 @@ S_TXN_OK, S_ERROR, S_PONG, S_NOTICE, S_AUTH = 9, 10, 11, 12, 13
 T_INT8, T_INT16, T_INT32, T_INT64, T_UINT64 = 1, 2, 3, 4, 5
 T_FLOAT, T_DECIMAL, T_BOOL, T_VARCHAR, T_CHAR = 6, 7, 8, 9, 10
 T_DATE, T_TIMESTAMP, T_DECIMAL_WIDE = 11, 12, 13
+T_UUID = 14
 
 # Field flags (wire/row_codec.hpp).
 FIELD_KEYSTONE = 0x1
@@ -314,6 +316,8 @@ def renderer_for(field):
     if oid in (T_DECIMAL, T_DECIMAL_WIDE):
         scale = decimal_scale_of(field["type_mod"])
         return lambda raw: format_decimal(from_bytes(raw, "little", signed=True), scale)
+    if oid == T_UUID:
+        return lambda raw: str(uuid.UUID(bytes=bytes(raw)))
     # varchar, char, and anything this build does not know: the bytes as
     # they came, which for an unknown type is the honest answer - the
     # length prefix is always present, so a client can carry a value it

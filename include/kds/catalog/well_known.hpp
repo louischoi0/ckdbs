@@ -136,6 +136,10 @@ inline constexpr Oid kTypeDroppedNamespace = 35;
 inline constexpr Oid kTypeView = 36;
 inline constexpr Oid kTypeDroppedView = 37;
 
+// `uuid` (docs/spec/types.md §2c). Named by the code's own type table and by
+// no `sys.types` or `sys.objects` row (`kCodeTypes`, catalog.cpp).
+inline constexpr Oid kTypeUuid = 38;
+
 // The one test for "this sys.objects row holds a name in a namespace's
 // relation name space" (NS6), and for its undecided-drop counterpart: every
 // name check asks these, so a third relation kind cannot be counted by one
@@ -368,6 +372,7 @@ inline constexpr Oid kAllWellKnownOids[] = {
     kTypeFloat,           kTypeDecimal,          kTypeUint64,
     kTypeDate,            kTypeTimestamp,        kTypeDecimalWide,
     kTypeDroppedTable,    kTypeDroppedNamespace, kTypeView,             kTypeDroppedView,
+    kTypeUuid,
     kSysTypesTable,       kSysObjectsTable,
     kSysColumnsTable,     kSysTablesTable,       kSysIndexesTable,
     kSysPatternsTable,    kSysAssertionsTable,
@@ -608,6 +613,11 @@ inline constexpr std::uint32_t kTypeValTimestamp = 12;
 // exactly as the narrow type's does, and 38 fits the precision byte with
 // room to spare. 38 is the cap because 10^38 - 1 < 2^127.
 inline constexpr std::uint32_t kTypeValDecimalWide = 13;
+
+// `uuid` (docs/spec/types.md §2c): 16 bytes in text order (`base/uuid.hpp`).
+// The first type a volume can hold without a `sys.types` row for it
+// (`kCodeTypes`, catalog.cpp).
+inline constexpr std::uint32_t kTypeValUuid = 14;
 
 // `catalog::TypeModOf` (rows.hpp) spells these two numbers literally,
 // because rows.hpp is included *by* this header and cannot name them. The

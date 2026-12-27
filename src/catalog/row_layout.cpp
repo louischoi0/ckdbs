@@ -35,6 +35,7 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         case kTypeValTimestamp: return 8;   // int64 UTC micros
         case kTypeValDecimal: return 8;      // int64 unscaled, 1 <= p <= 18
         case kTypeValDecimalWide: return 16; // int128 unscaled, 19 <= p <= 38
+        case kTypeValUuid: return 16;        // its bytes, in text order
         case kTypeValFloat:
             return Status::Unsupported(
                 "column '" + std::string(NameView(col.name)) +

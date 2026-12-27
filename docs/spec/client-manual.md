@@ -283,7 +283,7 @@ client author has to know to write one.
   `kFieldFlagDiagnosticLine` in the description.
 - **No text result mode exists.** A `DATE` is an epoch day, a `TIMESTAMP`
   is microseconds, a `DECIMAL` is its unscaled integer with the scale in
-  the description. Rendering them for a human is the client's job, and
+  the description, a `UUID` is its 16 bytes in text order. Rendering them for a human is the client's job, and
   `tools/kwp.py`'s `render_value` is the reference for how.
 - **Pipelining and errors:** a client may send `C_PARSE`/`C_BIND`/
   `C_EXECUTE` without waiting. After any `S_ERROR` the server **discards

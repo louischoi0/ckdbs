@@ -10,6 +10,7 @@
 #include <cerrno>
 #include <cstring>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/server/sys_views.hpp"
@@ -98,6 +99,12 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
         case catalog::kTypeValDecimalWide:
             v.type = parser::ValueType::kStr;
             v.str_val = exec::FormatDecimalWide(wire::DecodeDecimalWide(field.bytes).value(), scale);
+            return v;
+        case catalog::kTypeValUuid:
+            // Any 16 bytes are a uuid, so there is nothing for a gate to refuse.
+            v.type = parser::ValueType::kUuid;
+            LoadUuid(std::span<const std::byte>(field.bytes).first<kUuidBytes>(), v.dec_hi,
+                     v.int_val);
             return v;
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:

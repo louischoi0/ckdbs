@@ -122,6 +122,12 @@ Status CheckDecimalWidePrecisionScale(std::uint32_t precision, std::uint32_t sca
 StatusOr<Int128> ParseDecimalLiteralWide(std::string_view text, std::uint8_t precision,
                                          std::uint8_t scale);
 
+// A uuid's text (docs/spec/types.md §2c) -> its two halves
+// (`base/uuid.hpp`): exactly 36 characters, `8-4-4-4-12` hexadecimal digits
+// in either case. No other spelling is read - no braces, no `urn:uuid:`, no
+// undashed form - and no version or variant is asked for.
+Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low);
+
 // ---- Rendering (spec §3.3) ---------------------------------------------
 //
 // The inverse of the three parsers, exact for every value they accept -
@@ -130,5 +136,6 @@ std::string FormatDate(std::int32_t epoch_day);
 std::string FormatTimestamp(std::int64_t epoch_micros);
 std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
+std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
 
 }  // namespace kds::exec

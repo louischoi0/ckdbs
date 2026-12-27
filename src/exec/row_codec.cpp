@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/tagged_cell.hpp"
@@ -105,6 +106,19 @@ StatusOr<std::uint64_t> ParseUint64Text(const std::string& text) {
         return Status::InvalidArgument("invalid uint64 literal '" + text + "'");
     }
     return v;
+}
+
+// The halves of a value a `uuid` column takes: decoded already, or the one
+// string form. The gate and the compile-time coercion both ask here.
+Status UuidHalvesOf(const parser::AstValue& val, std::int64_t& high, std::int64_t& low) {
+    if (val.type == parser::ValueType::kStr) return ParseUuidLiteral(val.str_val, high, low);
+    if (val.type != parser::ValueType::kUuid) {
+        return Status::InvalidArgument(
+            "a uuid is written as a string, 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'");
+    }
+    high = val.dec_hi;
+    low = val.int_val;
+    return Status::OK();
 }
 
 // Writes one column's value into `cell`, which is exactly that column's
@@ -378,6 +392,15 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             }
             PutLE(cell.subspan(0, 8), static_cast<std::uint64_t>(Int128Low(unscaled)), 8);
             PutLE(cell.subspan(8, 8), static_cast<std::uint64_t>(Int128High(unscaled)), 8);
+            return Status::OK();
+        }
+        case catalog::kTypeValUuid: {
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            if (Status s = UuidHalvesOf(val, high, low); !s.ok()) {
+                return s.WithContext("column '" + NameOf() + "'");
+            }
+            StoreUuid(cell.first<kUuidBytes>(), high, low);
             return Status::OK();
         }
         default:
@@ -656,6 +679,12 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             out.str_val.clear();
             return Status::OK();
         }
+        case catalog::kTypeValUuid:
+            out.type = parser::ValueType::kUuid;
+            LoadUuid(cell.first<kUuidBytes>(), out.dec_hi, out.int_val);
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
         default:
             return Status::Corruption("column '" + NameOf() + "' has an unrecognized type_val");
     }
@@ -826,6 +855,20 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
         }
 
+        case catalog::kTypeValUuid: {
+            // Idempotent, as the decimals are: a write hook re-coerces a
+            // decoded row.
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            if (Status s = UuidHalvesOf(val, high, low); !s.ok()) return s;
+            val.type = parser::ValueType::kUuid;
+            val.dec_hi = high;
+            val.int_val = low;
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
         // **The kind the encode takes, or a refusal** (types.md §3.1a).
         // These arms compare the value as written, so a literal of another
         // kind reached CompareValues as a kind mismatch and answered false
@@ -865,7 +908,10 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
 
         default:
-            return Status::OK();
+            // **A refusal, never the literal as written**: passed, it is
+            // compared as another kind and answers false on every row.
+            return Status::InvalidArgument("type_val " + std::to_string(col.type_val) +
+                                           " takes no literal");
     }
 }
 
@@ -899,6 +945,7 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val) {
         case kTypeValDate: return TypeFamily::kDate;
         case kTypeValTimestamp: return TypeFamily::kTimestamp;
         case kTypeValBool: return TypeFamily::kBool;
+        case catalog::kTypeValUuid: return TypeFamily::kUuid;
         default: return TypeFamily::kOther;
     }
 }
@@ -1324,6 +1371,8 @@ std::string FormatValue(std::uint32_t type_val, const parser::AstValue& value) {
             // Carries its own scale like the narrow kind, so it too
             // ignores `type_val` and renders itself.
             return FormatDecimalWide(Int128FromHalves(value.dec_hi, value.int_val), value.scale);
+        case parser::ValueType::kUuid:
+            return FormatUuid(value.dec_hi, value.int_val);
         // Rendered as written, sigil restored. No row ever holds one and
         // nothing constructs one since declared patterns were withdrawn
         // (ast.hpp); the arm stays so a plan render can never print a
@@ -1411,6 +1460,10 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
         if (lhs.type != rhs.type || lhs.scale != rhs.scale) return false;
         return ApplyCompare(Int128FromHalves(lhs.dec_hi, lhs.int_val),
                             Int128FromHalves(rhs.dec_hi, rhs.int_val), op);
+    }
+    if (lhs.type == parser::ValueType::kUuid && rhs.type == parser::ValueType::kUuid) {
+        return ApplyCompare(UuidOrder(lhs.dec_hi, lhs.int_val), UuidOrder(rhs.dec_hi, rhs.int_val),
+                            op);
     }
     // DATE and TIMESTAMP arrive as the integers they are - epoch days and
     // epoch microseconds - and took the integer arm above: that is the whole
@@ -1606,6 +1659,9 @@ StatusOr<OrderKey> OrderKeyOf(std::uint32_t type_val, const parser::AstValue& va
             return key;
         case parser::ValueType::kDecimalWide:
             key.num = Int128FromHalves(value.dec_hi, value.int_val);
+            return key;
+        case parser::ValueType::kUuid:
+            key.num = UuidOrder(value.dec_hi, value.int_val);
             return key;
         case parser::ValueType::kStr:
             key.is_str = true;

@@ -24,6 +24,7 @@ constexpr char kTagInt = '\1';
 constexpr char kTagStr = '\2';
 constexpr char kTagDecimal = '\3';
 constexpr char kTagDecimalWide = '\4';
+constexpr char kTagUuid = '\5';
 
 // Renders one group's key values for an error message.
 std::string DescribeGroup(const std::vector<parser::AstValue>& keys) {
@@ -163,6 +164,15 @@ Status Aggregator::EncodeValue(const parser::AstValue& value, std::string& out) 
             char bytes[2 * sizeof(std::int64_t)];
             std::memcpy(bytes, &value.int_val, sizeof(std::int64_t));
             std::memcpy(bytes + sizeof(std::int64_t), &value.dec_hi, sizeof(std::int64_t));
+            out.append(bytes, sizeof(bytes));
+            return Status::OK();
+        }
+
+        case parser::ValueType::kUuid: {
+            out.push_back(kTagUuid);
+            char bytes[2 * sizeof(std::int64_t)];
+            std::memcpy(bytes, &value.dec_hi, sizeof(std::int64_t));
+            std::memcpy(bytes + sizeof(std::int64_t), &value.int_val, sizeof(std::int64_t));
             out.append(bytes, sizeof(bytes));
             return Status::OK();
         }

@@ -65,7 +65,11 @@ namespace kds::parser {
 // `kDecimalWide` is the 16-byte decimal (`decimal(p, s)`, p 19..38, int128,
 // types.md TY2), a kind of its own so no consumer reading `int_val` can
 // silently truncate one. The value is `Int128FromHalves(dec_hi, int_val)`.
-enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide };
+//
+// `kUuid` is a uuid's 16 bytes in the same two halves, `dec_hi` the first
+// eight and `int_val` the last (`base/uuid.hpp`). A kind of its own, so no
+// consumer takes one for text or for a number.
+enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid };
 
 struct AstValue {
     ValueType type = ValueType::kNull;
@@ -106,11 +110,12 @@ struct AstValue {
     // `CompareValues` assert the two sides agree instead of guessing.
     std::uint8_t scale = 0;
 
-    // kDecimalWide only: the high 64 bits of the int128 unscaled value,
+    // kDecimalWide and kUuid (its first eight bytes); for the decimal, the
+    // high 64 bits of the int128 unscaled value,
     // whose low 64 ride in `int_val` - `Int128FromHalves(dec_hi, int_val)`
     // is the value, and `int128.hpp`'s helpers are the one spelling of
-    // which half is which. 8 bytes per AstValue that only the wide kind
-    // reads, paid on the same argument `scale` was: a chain frame holds
+    // which half is which. 8 bytes per AstValue that only the two 16-byte
+    // kinds read, paid on the same argument `scale` was: a chain frame holds
     // one of these per column, and the alternative - a heap-allocated
     // wide value - would cost an allocation per wide value per row.
     std::int64_t dec_hi = 0;

@@ -8,6 +8,7 @@
 #include <limits>
 #include <utility>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/parser/fingerprint.hpp"
@@ -113,6 +114,12 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
                 Int128FromHalves(static_cast<std::int64_t>(load_at(8, 8)),
                                  static_cast<std::int64_t>(load_at(0, 8)));
             return exec::FormatDecimalWide(value, catalog::DecimalScaleOf(param.type_mod));
+        }
+        case catalog::kTypeValUuid: {
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            LoadUuid(bytes.first<kUuidBytes>(), high, low);  // `want` checked the width
+            return "'" + exec::FormatUuid(high, low) + "'";
         }
         case catalog::kTypeValVarchar:
         case catalog::kTypeValChar: {

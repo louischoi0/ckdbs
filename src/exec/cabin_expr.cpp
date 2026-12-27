@@ -6,9 +6,11 @@
 #include <charconv>
 #include <string>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/extension_catalog.hpp"
 #include "kds/exec/row_codec.hpp"
+#include "kds/exec/type_literals.hpp"
 
 namespace kds::exec {
 namespace {
@@ -25,6 +27,7 @@ std::string At(std::uint32_t byte_offset) {
 //              | "s" len ":" bytes               a kStr, length-prefixed
 //              | "d" scale ":" int               a kDecimal
 //              | "w" scale ":" hi ":" lo         a kDecimalWide
+//              | "u" uuid-text                   a kUuid, always 36 bytes
 //   predicate := conjunct { " AND " conjunct }
 //
 // Length-prefixed strings keep a literal holding " AND " from splitting a
@@ -80,6 +83,11 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             if (masked) return;
             out += std::to_string(v.scale) + ":" + std::to_string(v.dec_hi) + ":" +
                    std::to_string(v.int_val);
+            return;
+        case parser::ValueType::kUuid:
+            out += 'u';
+            if (masked) return;
+            out += FormatUuid(v.dec_hi, v.int_val);
             return;
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
@@ -444,6 +452,14 @@ bool ReadLiteral(Reader& r, parser::AstValue& out) {
         out.scale = static_cast<std::uint8_t>(scale);
         return true;
     }
+    if (r.Eat("u")) {
+        out.type = parser::ValueType::kUuid;
+        if (!ParseUuidLiteral(r.text.substr(r.pos, kUuidTextSize), out.dec_hi, out.int_val).ok()) {
+            return false;
+        }
+        r.pos += kUuidTextSize;
+        return true;
+    }
     return false;
 }
 
@@ -469,7 +485,7 @@ bool ReadConjunct(Reader& r, const catalog::Schema& schema, CabinConjunct& out) 
 // where the grammar quotes it.
 std::string QuoteLiteral(const parser::AstValue& v, std::uint32_t type_val) {
     const std::string text = FormatValue(type_val, v);
-    const bool quoted = v.type == parser::ValueType::kStr ||
+    const bool quoted = v.type == parser::ValueType::kStr || v.type == parser::ValueType::kUuid ||
                         type_val == catalog::kTypeValDate || type_val == catalog::kTypeValTimestamp;
     return quoted ? "'" + text + "'" : text;
 }
