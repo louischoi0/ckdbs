@@ -209,7 +209,14 @@ namespace {
 // moves down with them. The two payloads the record rebuilds are the ones the
 // two records carried, byte for byte (`wal_update_row_test.cpp`); no other
 // record's format changes.
-constexpr std::uint32_t kGoldenLogCrc = 0x3d7a1fabu;
+// **Re-pinned at goal run G1798165042035** (`docs/spec/wal.md` §10, a packed
+// image's format 2): the script's page images and split pages are logged under
+// the byte code where it is shorter, so those records' lengths and payloads
+// change and every later record's LSN moves down with them. The page each
+// rebuilds is the page that was logged, byte for byte
+// (`wal_payload_test.cpp`, `wal_redo_test.cpp`); no other record's format
+// changes.
+constexpr std::uint32_t kGoldenLogCrc = 0xfced6b98u;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

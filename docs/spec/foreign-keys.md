@@ -536,9 +536,9 @@ its own check by the ordinary rule (§5).
 
 **The moved row's step back is read as a seqlock reads** (KG-051). The
 check's view holds back no floor, and the walk runs after the visit that
-read the row's `undo_ptr`: the row's writer can end in between, the floor
-pass it, and a growth reuse the page its head record lies on. So the check
-trusts a walk only when two things held across it:
+read the row's `undo_ptr`: the row's writer can end in between, the page
+its head record lies on be settled (`txn.md` §4.1), and a growth reuse it.
+So the check trusts a walk only when two things held across it:
 
 1. **No undo page was reused**: the undo recycle epoch
    (`UndoLog::RecycleEpoch`, `include/kds/txn/undo_log.hpp`), a process-wide
@@ -560,7 +560,10 @@ by then a writer that ended is read as decided, off the page. After 4
 rounds it answers `TxnConflict`, a refusal. The cost is one atomic load a
 round on every reverse check that walks, one more and one window lookup
 for each moved row walked, and one atomic increment for each undo page
-reuse on any core. A round's span is the child's visit and its walks, and
+reuse on any core. **Each round takes its snapshot after its first load**:
+the purge reuses a page once every snapshot sees its writers' commits
+(`txn.md` §4.1), and one taken before the load could be older than a commit
+whose page was already reused, with the pair equal. A round's span is the child's visit and its walks, and
 the epoch is the process's, so a reuse of any page loses the round
 (`known-gaps.md` KG-051 carries what that leaves).
 

@@ -1,10 +1,12 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <gtest/gtest.h>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/exec/fk_check.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/stats/cabin_store.hpp"
@@ -856,6 +858,137 @@ TEST_F(FkParentHoldTest, AMovedRowsWriterPassedByTheFloorBeforeTheWalkIsNotReadA
         << "the DELETE answered '" << deleted << "' and left k(1, pid = 7) without its parent";
     EXPECT_NE(deleted.find("FK_VIOLATION"), std::string::npos)
         << "the re-check did not answer by the child the rollback restored: " << deleted;
+}
+
+// **A page reused before the check's first epoch load, whose writer committed
+// after the check's view was minted.** The undo purge reuses a page once its
+// writers' commits are visible to every registered snapshot, and the check's
+// view is none: read under it, `k(1)`'s committed version is one the view
+// cannot see, so the walk steps on into the reused page with an equal epoch
+// pair. The floor is held where it stands, or it would answer for the writer.
+//
+// **Mutation**: the walk read under the caller's snapshot instead of one
+// taken after the load. The check answers `Corruption`, a stranger's record
+// read as `k(1)`'s.
+TEST_F(FkParentHoldTest, AMovedRowIsReadUnderASnapshotTakenAfterTheRecycleEpoch) {
+    constexpr int kStrangers = 600;
+    for (int id : {7, 8, 9}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    for (int id = 2; id < 2 + kStrangers; ++id) {
+        ASSERT_EQ(Run("INSERT INTO k VALUES (" + std::to_string(id) + ", 9, 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    txns_->visibility().SetHorizonReclaimGap(txn::kMaxTrxId);
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+    const auto head_of_1 = [&] {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        EXPECT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        EXPECT_TRUE(tuple.ok()) << tuple.status().message();
+        return std::pair{tuple.value().trx_id, tuple.value().undo_ptr};
+    };
+
+    const txn::ReadView view = txns_->MintCheckView(txn::kNoTrxId);
+    ASSERT_EQ(Other("UPDATE k SET n = n + 1 WHERE id = 1"), "UPDATED 1");
+    const auto [writer, record] = head_of_1();
+    ASSERT_FALSE(view.Visible(writer));
+    bool reused = false;
+    for (int round = 0; round < 8 && !reused; ++round) {
+        for (int id = 2; id < 2 + kStrangers && !reused; ++id) {
+            ASSERT_EQ(Other("UPDATE k SET n = n + 1 WHERE id = " + std::to_string(id)), "UPDATED 1");
+            auto at_record = undo_->Read(record);
+            reused = !at_record.ok() || at_record.value().tuple_key != 1;
+        }
+    }
+    ASSERT_TRUE(reused) << "the committed writer's page was not reused; the cell tested nothing";
+    ASSERT_FALSE(view.Visible(writer)) << "the floor passed the writer; the cell tested nothing";
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    exec::FkReverseOptions options;
+    options.undo = &*undo_;
+    auto outcome = exec::CheckNoChildReferences(store_, *k_access.value(), /*child_column_no=*/1,
+                                                /*parent_tuple_key=*/7, view, options,
+                                                /*budget=*/nullptr);
+    ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+    EXPECT_EQ(outcome.value().verdict, exec::FkVerdict::kBusy);
+    EXPECT_EQ(outcome.value().busy_trx, head_of_1().first);
+}
+
+// **The mover commits while the check walks and its page is reused before
+// the read**: its commit is past the check's snapshot and the floor is held,
+// so nothing but the recycle epoch says that the walk read a stranger's
+// record. **Mutation**: the epoch's increment dropped (`UndoLog::TailFor`).
+TEST_F(FkParentHoldTest, APageReusedUnderTheWalkByItsWritersCommitIsReadAgain) {
+    constexpr int kStrangers = 600;
+    for (int id : {7, 8, 9}) {
+        ASSERT_EQ(Run("INSERT INTO p VALUES (" + std::to_string(id) + ", 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    ASSERT_EQ(Run("CREATE TABLE k (id int64, pid int64 REFERENCES p, n int64) BTREE")
+                  .rfind("CREATED", 0),
+              0u);
+    ASSERT_EQ(Run("INSERT INTO k VALUES (1, 7, 0)").rfind("INSERTED", 0), 0u);
+    for (int id = 2; id < 2 + kStrangers; ++id) {
+        ASSERT_EQ(Run("INSERT INTO k VALUES (" + std::to_string(id) + ", 9, 0)").rfind("INSERTED", 0),
+                  0u);
+    }
+    txns_->visibility().SetHorizonReclaimGap(txn::kMaxTrxId);
+    auto k_oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "k");
+    ASSERT_TRUE(k_oid.ok()) << k_oid.status().message();
+    auto k_access = boot_->catalog.InitTableAccess(k_oid.value());
+    ASSERT_TRUE(k_access.ok()) << k_access.status().message();
+
+    Session mover;
+    ASSERT_EQ(other_->Dispatch("BEGIN", &mover).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(other_->Dispatch("UPDATE k SET pid = 8 WHERE id = 1", &mover).response, "UPDATED 1");
+    std::uint64_t head = txn::kNoUndoPtr;
+    std::uint64_t mover_id = 0;
+    {
+        auto at = btree::BtreeLookup(store_, k_access.value()->desc_page_id, 1);
+        ASSERT_TRUE(at.ok()) << at.status().message();
+        heap::PageView page(at.value().leaf.bytes());
+        auto tuple = page.ReadTuple(at.value().slot);
+        ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+        head = tuple.value().undo_ptr;
+        mover_id = tuple.value().trx_id;
+    }
+
+    const txn::ReadView view = txns_->MintCheckView(txn::kNoTrxId);
+    bool reused = false;
+    store_.OnFetch(txn::UndoPtrPageId(head), 1, [&] {
+        if (other_->Dispatch("COMMIT", &mover).response.rfind("COMMIT", 0) != 0) return;
+        for (int round = 0; round < 8 && !reused; ++round) {
+            for (int id = 2; id < 2 + kStrangers && !reused; ++id) {
+                if (Other("UPDATE k SET n = n + 1 WHERE id = " + std::to_string(id)) != "UPDATED 1") {
+                    return;
+                }
+                auto at_record = undo_->Read(head);
+                reused = !at_record.ok() || at_record.value().tuple_key != 1;
+            }
+        }
+    });
+    exec::FkReverseOptions options;
+    options.undo = &*undo_;
+    auto outcome = exec::CheckNoChildReferences(store_, *k_access.value(), /*child_column_no=*/1,
+                                                /*parent_tuple_key=*/7, view, options,
+                                                /*budget=*/nullptr);
+    ASSERT_TRUE(store_.fired()) << "the walk never read the head's page; the cell tested nothing";
+    ASSERT_TRUE(reused) << "the mover's page was not reused; the cell tested nothing";
+    ASSERT_FALSE(view.Visible(mover_id)) << "the floor passed the mover; the cell tested nothing";
+    ASSERT_TRUE(outcome.ok()) << outcome.status().message();
+    EXPECT_EQ(outcome.value().verdict, exec::FkVerdict::kPass);
 }
 
 }  // namespace

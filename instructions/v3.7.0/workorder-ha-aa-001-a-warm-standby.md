@@ -1,0 +1,326 @@
+# Work order HA-AA-001 - a warm standby: a second instance that replays the primary's archived log without end, and opens on the operator's word
+
+Status: **WRITTEN 2026-12-26, not opened.** New category `HA`, new letters
+(`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
+added by the commit that adds this file). **It takes over the standby arm
+of EJ** (`instructions/v3.5.0/workorder-ej-change-feed-and-standby.md`,
+written 2026-11-28, never opened): EJ's H0 and H1, its rules EJ-R4 to
+EJ-R6 and its items EJ-Q5 and EJ-Q6 are restated here, and EJ keeps the
+feed. CM (`instructions/milestones.md`, `branch-only`, 2026-11-02, "a
+physical standby: the one log shipped and replayed without end") has no
+order and no branch on `origin`; nothing of it was read.
+
+Written by CLA in a claude.ai session on `ha-aa-001-warm-standby`, a
+branch of the session's clone, from `05ee74ad9` (`origin/dev`, one merge
+past `v3.7.6`), documents only, on the operator's word of 2026-12-26 (KST),
+given in Korean and rendered in `raft-marks-2026-12-26.md` §1. **Nothing
+was built for this order, no suite was run, nothing was measured and no
+`critics-developer` review was made of it.** Inside this file `S0`, `R1`,
+`Q1`, `H1` are `HA-AA-001-S0`, `-R1`, `-Q1` and this order's `H1`.
+
+Tags: `[source-read]` read by CLA at `05ee74ad9` with `path:line`;
+`[design]` CLA's proposal, unbuilt; `[assumed]` unverified; `[operator]`
+the operator's word; `[quiet-wrong]` a rule whose breach is a wrong answer
+with no error.
+
+Related: `docs/spec/backup.md` (B1, B2, B6a, B11 to B14a, §5);
+`docs/spec/wal.md` §3, §4.1, §12, §13; `docs/spec/txn.md` §1, §4.1;
+`docs/inflight/known-gaps.md` KG-142; `docs/inflight/bugs/`;
+`docs/conceptnotes/cn9-dedicated-mirrored-wal-device.md` (the same host's
+second device, not this order's).
+
+## 0. What HA-AA-001 is
+
+`[operator]` On 2026-12-26 the operator asked what the engine lacks, in a
+production OLTP environment, beside Oracle and PostgreSQL. CLA's answer
+put first that nothing stands by: an instance that is lost is served again
+only by its own restart or by a restore. The operator then asked for a
+milestone on availability.
+
+`[design]` This order builds the least thing that makes the loss of a
+host survivable in minutes and not in a restore's length: **a warm
+standby**. A second `kds_server`, on another host, is laid out from a
+backup, then applies each segment of the primary's log as the archive
+delivers it, and serves nothing. When the operator says so it finishes
+recovery - undo, a checkpoint, a fresh lineage - and opens as an ordinary
+instance. Two figures are the order's product, and its close states both
+as measured:
+
+- **what a failover can lose** (the recovery point): today one unsealed
+  64 MiB segment with no bound in time (§1.3 item 4); with this order, a
+  bound the operator sets in seconds;
+- **how long a failover takes** (the recovery time): the promotion's undo
+  and checkpoint, where today it is a restore from the backup's start.
+
+It is the first order of a sequence, and the rest are named in Q8 and
+written only on the operator's word: the log's tail shipped as it becomes
+durable, a commit that waits for the second copy, reads served by a
+standby, and what decides and announces a failover.
+
+## 1. The tree as read `[source-read]`
+
+### 1.1 Nothing stands by
+
+- "An object-storage target, parallel copy, concurrent backups, a logical
+  dump and a streaming standby are not built" (`docs/spec/backup.md:308-310`;
+  `docs/inflight/known-gaps.md:3749`, KG-142).
+- Replication is named as later work only: "the sealed-segment/stream tap
+  is the future log-shipping source. No format concession needed now; the
+  constraint is only 'never break §4 self-description'"
+  (`docs/spec/wal.md:249`), and the transaction's 10 seconds are the input
+  of "later the WAL-replication ack timeout" (`docs/spec/txn.md:14-17`).
+
+### 1.2 What a standby can be made of
+
+- **Restore is mount recovery, with no second redo** (B1,
+  `docs/spec/backup.md:9-13`): a backup is a start, a stop, a data file and
+  the log between; the mount recovers from the start like a crash mount.
+- **The archive already ships every sealed segment, in order, never
+  skipping one**: the archiver's thread reads the durable LSN and takes
+  every segment below the durable LSN's
+  (`include/kds/server/wal_archive.hpp:31-38`;
+  `src/server/wal_archive.cpp:140`), a failure is retried, and the engine
+  refuses writes by name while archiving fails and the log's filesystem
+  runs short (B11, B13, `docs/spec/backup.md:209`, `:249`).
+- **A restore already reads the archive past the backup's stop**, under
+  the backup's lineage, to an LSN, a time or `latest` (B14, B14a,
+  `docs/spec/backup.md:259`, `:272`), and can recover and exit without
+  serving (`--restore-only`, `src/server/main.cpp:222-224`, `:526`).
+- **Every archived name carries the lineage, and a restore draws a fresh
+  one** (B12, `docs/spec/backup.md:244`;
+  `include/kds/server/restore.hpp:126-135`), so a restored instance never
+  writes over the original's history.
+- **A `CHECKPOINT_END` carries a wall-clock time** (B14a,
+  `docs/spec/backup.md:272`), so a reader of the log can say how old the
+  point it has reached is, at the checkpoint cadence's resolution.
+
+### 1.3 What stands between a restore and a standby
+
+1. **Recovery runs once and ends.** Core 0 runs analysis, redo and undo
+   over the whole log before any peer is built, then writes a completion
+   checkpoint (`docs/spec/wal.md:221-230`;
+   `include/kds/server/mount_recovery.hpp:28-30`). The driver takes one
+   device and returns one report
+   (`include/kds/wal/recovery.hpp:131-133`); nothing carries analysis's
+   dirty-page and transaction tables from one call to a later one.
+2. **Redo without undo is refused, on purpose**: "redo restores
+   uncommitted writes, and a surviving one reads as *committed* on the
+   next boot", so a stream with losers and no undo phase fails the mount
+   (`include/kds/wal/recovery.hpp:30-38`). A standby between two segments
+   is exactly that state, held on purpose.
+3. **Undo and the completion checkpoint append to the log**: undo emits
+   its compensations "as ordinary logged page mutations"
+   (`docs/spec/wal.md` §12 item 3). A copy that undid, or checkpointed,
+   would hold records the primary's log does not, at LSNs the primary's
+   next segment also uses. So a standby may do neither until it stops
+   following, and a standby's restart has no anchor of its own to resume
+   from: the only anchor a restore writes is the backup's start (B2, B4,
+   `docs/spec/backup.md:15-24`, `:35-37`).
+4. **The loss has no bound in time.** A segment reaches the archive only
+   sealed, and a segment is sealed by a roll at 64 MiB - "a constant and a
+   property of the volume, not a setting" (`docs/spec/wal.md:60`) - or by
+   `BACKUP STOP` (`WalStream::AppendAndSeal`,
+   `include/kds/wal/stream.hpp:413`; B7, `docs/spec/backup.md:80`).
+   `WalStream::Seal` exists (`include/kds/wal/stream.hpp:430`); no boot
+   key of `manual/server/server.md` §3 seals a segment at an age, and a
+   search of `src/`, `include/`, `docs/spec/` and `manual/` for one found
+   none. A primary that writes little keeps its last commits on its own
+   host for as long as the segment takes to fill.
+5. **Nothing may be read from a copy that is still applying.** Below the
+   visibility floor the answer is "committed" with no lookup, "*only*
+   because an aborted transaction's page changes are physically undone ...
+   before the database is served. That is the load-bearing assumption of
+   the whole design" (`docs/spec/txn.md:740-746`). A standby has undone
+   nothing.
+6. **A promoted standby is a restored instance in what it lacks**: the
+   free map is repaired by recovery, every Waystone trail is discarded and
+   every Cabin set, statistic and access record starts empty (B6a,
+   `docs/spec/backup.md:62-78`). Its first minutes are a cold instance's.
+7. **Recovery's open defects are promotion's.** A promotion is recovery's
+   undo and nothing else (B1), so
+   `docs/inflight/bugs/mount-undo-finds-no-leaf-for-a-row-after-io-faults.md`
+   and `mount-undo-refuses-a-stale-page-of-another-class.md` (a refused
+   mount) and `mc-crash-run-reads-an-aborted-append.md` (`[quiet-wrong]`,
+   cause not found) bound what a promoted instance can be trusted with,
+   as they bound a crash mount.
+
+### 1.4 What is measured
+
+Nothing, by this order. The perf archive (`db-perf-archive`) was not read
+for it: the session reached the archive's index page only. S0 reads it
+before it measures anything (`CLAUDE.md`, Working Rules).
+
+## 2. The design, and what it rests on `[design]`
+
+None of it is built, and S0 judges each hypothesis before S1 starts.
+
+### 2.1 The standby
+
+- **Laid out as a restore, and the lineage kept.**
+  `kds_server --standby-from <backup_dir> --standby-archive <dir>
+  [<data_file>]` lays a backup (or a chain, B17) out as `--restore-from`
+  does and recovers to the backup's stop, so B2 holds as it does today.
+  It then follows: the layout's fresh lineage is **not** taken, and the
+  volume keeps reading `kds-<primary's lineage>-<segment>.log`.
+- **The apply loop.** For each next segment number, in order: wait until
+  the archive holds the name; check every record of it under the
+  segment's key and the volume's identity, as B9a's scan does; redo it;
+  advance the applied LSN. A missing segment is waited for, a damaged or
+  foreign one stops the loop and is named; none is skipped (R1).
+- **A restart point, written without appending.** At a replayed
+  checkpoint the standby writes back the pages its redo dirtied and
+  publishes page 0's anchor at that checkpoint's redo start, so its own
+  restart, or its promotion, replays from there and not from the backup.
+  Nothing is appended to its log (§1.3 item 3).
+- **It serves no page.** No listener of the instance opens. What an
+  operator reads and says is Q4's.
+
+### 2.2 The bound on what is lost
+
+`wal_seal_interval_s` (a boot key; `0`, the default, off): when the
+current segment holds a record and its first record is older than the
+interval, core 0's tick seals it, and the archiver takes it as it takes
+any sealed segment. The key is refused at boot where no archive is set.
+What the archive receives for an early-sealed segment is Q3's.
+
+### 2.3 Promotion
+
+On the operator's word and never unasked: stop following at the end of
+the last whole segment applied; draw a fresh lineage **before anything is
+appended** (B12); run recovery's undo over the losers the applied log
+left, the assertion pass and the completion checkpoint, exactly as a
+mount does; discard advisory state (B6a); build the peers and open the
+listeners. The reply names the LSN reached, the time of the last
+checkpoint mark below it, and every archived segment that was present
+and not applied.
+
+**Nothing in the engine stops the old primary.** The fresh lineage keeps
+the two logs apart (EJ-R5); it does not keep clients apart. Stopping the
+old primary, or cutting it off, before the standby is promoted is the
+operator's act, and the manual says so in those words. An old primary
+does not rejoin: it is re-seeded from a backup of the new one.
+
+### 2.4 Hypotheses
+
+- **H1. Redo can stop at a segment's end and resume at the next**, with
+  analysis's tables carried across and no undo between, and the pages
+  then hold a prefix of the primary's log as a crash at that LSN would
+  leave them. Refuted if any redo or analysis step reads the log's end as
+  the instance's end (the torn-tail rule, the high-water repair, the page
+  floor).
+- **H2. A restart point can be published with no record appended**: the
+  anchor's fields can be taken from a `CHECKPOINT_BEGIN`/`END` pair read
+  from the log, once every page dirtied below the pair's redo start is
+  written back. Refuted if the anchor's validity rests on a record the
+  publishing instance itself appended, or if it needs a superblock field
+  (Q5).
+- **H3. One core's redo keeps up with the primary's log**: on this host,
+  seconds of C02's log applied per second of apply is above 1 with the
+  primary at 8 cores. Refuted, the standby falls behind without bound
+  under load and the order stops at S0 with that figure.
+- **H4. Sealing at an age costs the primary nothing a cell can read** at
+  60 s under C02, in throughput and each transaction type's p99.
+- **H5. A promotion's length is its undo and its checkpoint**, bounded by
+  what `txn_lifetime_ceiling_ms` lets a loser write, and is seconds.
+
+## 3. Rules
+
+- **R1 `[quiet-wrong]`. A standby applies the primary's log and nothing
+  else**: segments of the lineage it was laid out under, of the volume's
+  identity, in segment order, each checked whole before a record of it is
+  applied. A gap is waited for and never passed; a segment of another
+  lineage or volume is refused by name.
+- **R2 `[quiet-wrong]`. A standby answers no statement that reads a page
+  before its promotion completes** (§1.3 item 5). What it answers before
+  then is read from memory the apply loop publishes.
+- **R3 `[quiet-wrong]`. A promoted instance holds exactly the
+  transactions whose commit record lies in the log it applied, each
+  whole** (EJ-R4): promotion is recovery's own undo and no second one
+  (B1). A difference between a promotion and a crash mount at the same
+  LSN is a defect.
+- **R4. The fresh lineage is durable before promotion's first append**,
+  and after it no segment of the old lineage is applied, whatever the
+  archive then holds (EJ-R5).
+- **R5. A crash of the standby at any point of the apply loop, of a
+  restart point or of a promotion resumes to the same state**: a restart
+  point never names a redo start above a page not yet written back, and
+  a promotion interrupted after R4's lineage is a crash mount of the new
+  lineage.
+- **R6. The bound is stated as what it is.** With
+  `wal_seal_interval_s = n`, a commit made durable on the primary is in a
+  sealed segment within `n` seconds and in the archive one archive pass
+  later, while archiving succeeds; while it fails, what bounds the loss
+  is B13's refusal and not `n`. Where the archive's bytes are is the
+  `archive_command`'s or the filesystem's, and no rule here speaks for
+  it.
+- **R7. A primary with the key off pays nothing**: no branch on a
+  commit's path, no timer armed, no record written
+  (`docs/rules/rules.md` §3a's "a switched-off consumer collects
+  nothing", applied to a setting).
+- **R8. The log's self-description is not broken** (EJ-R6,
+  `docs/spec/wal.md:249`): no record kind is added for a standby's sake,
+  and a superblock move is made only on the operator's mark (Q5).
+- **R9. A failover is the operator's decision.** The engine detects no
+  failure of another host and promotes nothing on its own.
+- The standing rules, as DT's order lists them. S0's and S4's runs read
+  the perf archive first and run under the method the operator names
+  (`DEV-FIXED`, `DEV-GATED`, `DEV-ASIS`, `DEV-TMPFS`).
+
+## 4. Items for the operator (HA-AA-001-Q), CLA's proposals
+
+Every item is unmarked.
+
+| | item | options | CLA proposes |
+|---|---|---|---|
+| Q0 | Is the order opened, and how far? | (a) S0 to S3 in one run, stopping at S0 if H1, H2 or H3 is refuted; (b) S0 only; (c) not opened | (a) |
+| Q1 | The category `HA`, and EJ's standby arm moved here | (a) as written: EJ keeps the feed and its header says so; (b) the standby stays EJ's and this order is withdrawn | (a) |
+| Q2 | What bounds the loss in this order | (a) a segment sealed at an age, off by default; (b) nothing: the bound waits for the tail's shipping (Q8); (c) the tail's shipping first, in place of this order's S2 | (a) |
+| Q3 | What the archive receives for a segment sealed early | (a) the file whole, 64 MiB a seal (at 60 s, about 92 GiB a day while the primary writes); (b) the bytes up to the seal, which a restore and a standby must then read as a whole segment | decided on S0's figure; (a) until then |
+| Q4 | What a standby answers before promotion | (a) an `admin` session on the KWP port answering `SHOW STANDBY`, `PROMOTE`, `STOP` and `PING`, every other statement refused by name; (b) no session: status in the server's log, promotion by restarting with `--promote` | (a) |
+| Q5 | A standby's restart point | (a) page 0's anchor published from a replayed checkpoint pair, no superblock move if H2 holds as stated; (b) a superblock field for it, a version move marked here; (c) none: a restarted standby replays from the backup's start | (a) |
+| Q6 | Promotion where the archive's end is not whole (a gap, a damaged segment) | (a) promote to the end of the last whole segment applied and name what was left; (b) refuse until the operator names an LSN | (a) |
+| Q7 | The standby's cores | (a) the apply loop is core 0's alone, as recovery is, and peers are built at promotion; (b) redo spread over cores | (a); (b) only if H3 is refuted |
+| Q8 | Which order follows | (a) HA-AB, the log's tail shipped as it becomes durable (EJ's H2 without the wait): the loss from seconds to the network's delay; (b) HA-AC, a commit that waits for the second copy - a new durability class, the operator's to name (EJ-Q6); (c) HA-AD, `READ ONLY` sessions on a standby (§1.3 item 5); (d) HA-AE, what decides a failover, fences the old primary and redirects clients | (a), written on the operator's word |
+| Q9 | A single instance's own availability: a torn page 0 or map page refusing the mount, the open defects of §1.3 item 7, the replay range above one core (KG-034) | (a) outside this order, each its own file's; the close names them as what limits a promotion; (b) a second `HA` order written now | (a) |
+
+## 5. Stages
+
+Tag groups, fixed here: **S0 to S2**, then **S3 to S5**. A superblock
+move under Q5 (b) makes the close's tag a `y` raise.
+
+| stage | what | ends in |
+|---|---|---|
+| **S0** | The census and the premise, no engine code. Read the perf archive. H1 and H2 read against `src/wal/analysis.cpp`, `redo.cpp`, `recovery.cpp`, `high_water.cpp` and the anchor's publish. EJ's H0 run once on this host in `build-release`: a backup, C02's mix with `archive_dir` set, `--restore-from ... --restore-target latest --restore-only`, reporting a segment's fill time, the log's seconds applied a second (H3) and the restore's length. Q3's two forms priced | `ha-aa-001-s0-census.md`; a results file under `bench/<version>/` named by `git describe --tags`; a verdict on H1 to H3; the stop of Q0 |
+| **S1** | The apply loop and the restart point (§2.1) behind `--standby-from`, with no session. Sim cells: a standby crashed at every operation of an apply and of a restart point resumes to the pages a crash mount of the primary's log at that LSN holds (R5, H1); a foreign, damaged and missing segment (R1) | the suite and the sim corpus |
+| **S2** | `wal_seal_interval_s` (§2.2): the tick's seal, the boot refusals, Q3's form as marked. H4 read at C02 | the suite; a results file |
+| **S3** | Promotion (§2.3) and Q4's surface: the lineage before the first append (R4), undo, the checkpoint, the listeners; a promotion crashed at every operation (R5); `SHOW STANDBY`'s fields - the applied LSN, the last mark's time, the segment awaited, segments present and not applied | the suite and the sim corpus |
+| **S4** | The drill (`tools/ha_drill.py`, beside `br_drill.py`): a primary under C02 with a seal interval, a standby following, `kill -9` of the primary, `PROMOTE`. Checked: every commit answered before the last archived seal is present (R3, R6), the multi-core history check on the promoted instance, the bound of R6 held. Reported: the loss in seconds and in commits, the promotion's length (H5), the standby's lag over the run | a results file; the two figures of §0 `[measured]` |
+| **S5** | The close: `docs/spec/standby.md`, `backup.md` §5 and `wal.md` §13's sentence; `manual/server/standby.md` with the failover procedure and §2.3's warning; `known-gaps.md` (KG-142 narrowed, what S4 did not cover, §1.3 item 7's files named); the overhead A/B on the primary, opening commit against closing commit, with the archive off and on | the operator's word on landing; the tag |
+
+## 6. What HA-AA-001 does not do
+
+- No automatic failover, no failure detector, no election, no witness.
+- No fencing of the old primary and no client redirect: a client is
+  pointed at the promoted instance by whatever names it today.
+- No commit that waits for a second copy: `strict`, `group` and `relaxed`
+  promise what they promise now (EJ-Q6).
+- No statement served by a standby, `READ ONLY` included.
+- No shipping of an unsealed segment's bytes, and no network protocol of
+  the engine's own: the archive's transport is the operator's.
+- No rejoin or rewind of an old primary, no cascade, no second standby
+  proven (nothing forbids two readers of one archive; no cell runs two).
+- No multi-primary, no sharding, no logical replication, no change feed
+  (EJ's).
+- No fix to recovery's open defects (§1.3 item 7), and nothing of CN-9's
+  mirrored log device.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-26
+
+On `ha-aa-001-warm-standby` from `05ee74ad9`, on the operator's word. No
+stage is opened and no code is written. H1 to H5 are `[design]` until S0
+reads and measures them; §2.2's 92 GiB a day is arithmetic (64 MiB a seal,
+1,440 seals a day), not a measurement. The category row, the register's
+row, the series index's row, the day's raft marks and one sentence in
+EJ's status header are in the same commit.

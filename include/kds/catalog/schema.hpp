@@ -674,6 +674,14 @@ struct TableAccess {
     // empty where the Keystone is hidden and no key was declared. The catalog stores a primary key nowhere else: it
     // is that index, found by the name no statement can write.
     std::vector<std::uint16_t> PrimaryKeyColumns() const;
+
+    // Which fill of a catalog's cache this entry is
+    // (`CatalogCache::PutTableAccess`): never 0 there and never used twice in
+    // a process. An entry's schema is not written after its fill - only a
+    // root page moves in place - so one number is one schema, whatever moved
+    // the schema word or this core's catalog version in between. 0 is an
+    // entry no cache filled.
+    std::uint64_t fill = 0;
 };
 
 // A pattern as the cache holds it (docs/spec/waystone-concpets.md section 4):

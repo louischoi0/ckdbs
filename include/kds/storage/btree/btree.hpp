@@ -288,8 +288,13 @@ StatusOr<storage::InsertPlacement> BtreeInsert(storage::PageStore& store, PageId
 // must ask for `kWrite` rather than re-fetch: the latch is never upgraded,
 // so dropping a shared hold to take an exclusive one reopens the window
 // `Location` exists to close.
+//
+// `anchor_page` is the one a stale `root` is re-read from, as
+// `BtreeInsert`'s is (FX-S1), asked by a `kWrite` lookup only: a read moves
+// right from the named root itself.
 StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint64_t id,
-                               storage::PageAccess access = storage::PageAccess::kRead);
+                               storage::PageAccess access = storage::PageAccess::kRead,
+                               PageId anchor_page = kInvalidPageId);
 
 
 // Calls `fn` once per slot of every leaf, left to right - which is tuple key

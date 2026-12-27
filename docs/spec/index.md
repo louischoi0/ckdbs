@@ -1175,8 +1175,9 @@ order. The acts, in one autocommit transaction at READ COMMITTED:
      an entry appended for a version retired a moment later is subtracted
      by the row's re-check.
    - The build's view is re-minted per slice, so its core's snapshot bound
-     moves. Its in-flight id still holds the floor, and with it every core's
-     undo recycling, for the build's length.
+     moves. Its in-flight id still holds the floor, and its open DDL keeps
+     every core's undo recycling to the floor's rule (`txn.md` §4.1), for the
+     build's length.
 5. **R.** The flag is cleared in place and logged (`HEAP_OVERWRITE`), and the
    word moves. Between R and the decide the index is complete and
    maintained, so a read that chooses it is right.

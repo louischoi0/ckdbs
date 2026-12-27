@@ -8,6 +8,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -332,24 +333,23 @@ public:
         // by construction. Structural, like the snapshot lease - a
         // manager-owned log purges, a bare one (tests, tools) does not.
         //
-        // **What the purge is handed is the floor, not the horizon** (AN-R3,
-        // AN-S2). The undo log settles a page by its newest writer's id, and
-        // below the floor every writer is resolved and visible to every live
-        // and future snapshot, so its records are unreachable by any
-        // traversal. The horizon's other half - "committed at or below the
-        // oldest live snapshot" - cannot be judged per page, because a page
-        // knows its writers' ids and not their commit LSNs; it reaches the
-        // undo purge only through the floor, which reclamation holds below
-        // any commit a live snapshot cannot see. A pass runs first so the
-        // floor a growth reads is current rather than the one the last
-        // thousandth commit left: the purge is what asks, so the purge is
-        // what pays. **Unless `reclaim_skip_ids` says the floor could not
+        // **The first of its two questions is the floor** (AN-R3, AN-S2).
+        // The undo log settles a page by its newest writer's id, and below
+        // the floor every writer is resolved and visible to every live and
+        // future snapshot, so its records are unreachable by any traversal.
+        // A pass runs first so the floor a growth reads is current rather
+        // than the one the last thousandth commit left: the purge is what
+        // asks, so the purge is what pays. **Unless `reclaim_skip_ids` says the floor could not
         // move far enough to pay for the window latch** (TXN-AA-003): this
         // is the one caller that may skip, at every undo tail growth -
         // about 1,450 a second instance-wide at C02 - and a skipped pass
         // leaves a floor every reader already accepts
         // (`InstanceVisibility::HorizonReclaim`).
         undo_.SetHorizonSource([this]() { return visibility_->HorizonReclaim(); });
+        // The second is the horizon's, per page: the log keeps each page's
+        // writers, all of them this manager's.
+        undo_.SetSettledSource(
+            [this](std::span<const std::uint64_t> writers) { return UndoWritersSettled(writers); });
     }
 
     // Uninstalls the horizon source - the lambda above dangles past this
@@ -379,6 +379,7 @@ public:
             if (locks_ != nullptr) locks_->Release(txn->id_, txn->borrows_);
         }
         undo_.SetHorizonSource(nullptr);
+        undo_.SetSettledSource(nullptr);
     }
 
     // The instance's schema version word (AT-S2), moved by a decide of a
@@ -873,6 +874,12 @@ public:
         bool operator==(const Settlement&) const = default;
     };
     Settlement SettlementNow() const noexcept;
+
+    // Whether a page of this core's undo log can be reused, by the writers
+    // whose records it holds: `ResolvedForEveryReader` for each, under one
+    // hold of the window. `[quiet-wrong]`; the argument is `undo_log.hpp`'s
+    // purge note.
+    UndoWriters UndoWritersSettled(std::span<const std::uint64_t> writers) const;
 
 private:
     friend class ReaderLease;

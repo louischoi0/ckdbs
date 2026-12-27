@@ -737,13 +737,14 @@ TEST_F(ExecChainTest, AResumedPrefixCoversEveryInnerRowAcrossADivideThatDropsARe
     SlicePolicy policy;
     policy.pages_per_slice = 1;
     policy.at_boundary = [&] { sink.AtBoundary(); };
+    const Budget budget;  // the walk refers to it and to the sink until it ends
+    const RowSink row_sink = [&](const ChainFrame& frame) -> StatusOr<storage::VisitControl> {
+        got.push_back(static_cast<std::uint64_t>(frame.Get(chain.projection.front()).int_val));
+        return storage::VisitControl::kContinue;
+    };
     sched::Coro walk = ExecuteAsync(
         boot_->catalog, store_, chain,
-        [&](const ChainFrame& frame) -> StatusOr<storage::VisitControl> {
-            got.push_back(static_cast<std::uint64_t>(frame.Get(chain.projection.front()).int_val));
-            return storage::VisitControl::kContinue;
-        },
-        &stats, Budget(), /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr,
+        row_sink, &stats, budget, /*trail=*/nullptr, /*replay=*/nullptr, /*cabins=*/nullptr,
         /*snapshot=*/nullptr, /*indexes=*/true, policy);
     while (!walk.done()) {
         ASSERT_TRUE(walk.TryResumeDeepest()) << "the walk parked beneath a slice boundary";

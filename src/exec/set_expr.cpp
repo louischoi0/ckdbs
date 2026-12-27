@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <utility>
 
@@ -14,6 +15,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/parser/kept_parse.hpp"
 
 namespace kds::exec {
 
@@ -221,10 +223,10 @@ std::string Lower(std::string_view s) {
 // they are listed here because the typer is pure and takes no catalog.
 StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
     const std::string name = Lower(spec.name);
-    const std::string where = " (byte " + std::to_string(spec.byte_offset) + ")";
+    const auto where = [&] { return At(spec.byte_offset); };
     const auto NoArguments = [&]() -> std::optional<Status> {
         if (spec.has_precision || spec.has_width) {
-            return Status::InvalidArgument("type '" + spec.name + "' takes no arguments" + where);
+            return Status::InvalidArgument("type '" + spec.name + "' takes no arguments" + where());
         }
         return std::nullopt;
     };
@@ -242,33 +244,33 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         if (spec.has_width) {
             return Status::InvalidArgument(
                 "varchar(N) names a column's cell width, which a CAST has none of; write varchar" +
-                where);
+                where());
         }
         return Concrete(kTypeValVarchar, 0);
     }
     if (name == "char") {
         const std::uint32_t width = spec.has_width ? spec.width : 1;
         if (width == 0) {
-            return Status::InvalidArgument("char(0) holds nothing" + where);
+            return Status::InvalidArgument("char(0) holds nothing" + where());
         }
         return Concrete(kTypeValChar, width);
     }
     if (name == "decimal") {
         if (!spec.has_precision) {
-            return Status::InvalidArgument("decimal needs a precision and a scale" + where);
+            return Status::InvalidArgument("decimal needs a precision and a scale" + where());
         }
         const bool wide = spec.precision >= kMinDecimalPrecisionWide;
         if (Status s = wide ? CheckDecimalWidePrecisionScale(spec.precision, spec.scale)
                             : CheckDecimalPrecisionScale(spec.precision, spec.scale);
             !s.ok()) {
-            return s.WithMessage(s.message() + where);
+            return s.WithMessage(s.message() + where());
         }
         return DecimalType(spec.precision, spec.scale);
     }
     if (name == "float") {
-        return Status::Unsupported("float is not a type this engine stores" + where);
+        return Status::Unsupported("float is not a type this engine stores" + where());
     }
-    return Status::InvalidArgument("unknown type '" + spec.name + "' in CAST" + where);
+    return Status::InvalidArgument("unknown type '" + spec.name + "' in CAST" + where());
 }
 
 // A bare numeric literal `1.50` as the decimal it is written: its own digits
@@ -295,11 +297,25 @@ StatusOr<SetType> DecimalTypeOfLiteral(const parser::AstValue& v) {
     return DecimalType(digits, fraction);
 }
 
+// What an untyped literal is, by its value's kind; nullopt for a kind no
+// expression's literal has.
+std::optional<SetType> LiteralType(ValueType kind, bool bare_numeric) {
+    switch (kind) {
+        case ValueType::kNull: return Untyped(SetType::Kind::kNull);
+        case ValueType::kInt: return Untyped(SetType::Kind::kInteger);
+        case ValueType::kStr:
+            return Untyped(bare_numeric ? SetType::Kind::kNumeric : SetType::Kind::kString);
+        default: return std::nullopt;
+    }
+}
+
 class Typer {
 public:
-    Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries)
-        : access_(&access), subqueries_(subqueries) {}
+    Typer(const catalog::TableAccess& access, const SubqueryResolver* subqueries,
+          const std::vector<parser::HoleValue>* holes)
+        : access_(&access), subqueries_(subqueries), holes_(holes) {}
     explicit Typer(const ExprScope& scope) : scope_(&scope) {}
+    Typer() = default;  // `Resolve` alone, which reads none of them
 
     using Node = std::unique_ptr<TypedSetExpr>;
 
@@ -408,20 +424,27 @@ private:
         return n;
     }
 
+    // The hole a literal node still carries, or null: the node's own literal
+    // stands. Every reader of a literal node's value asks here first.
+    const parser::HoleValue* HoleOf(const Expr& e) const {
+        if (e.literal.type != ValueType::kParam || holes_ == nullptr) return nullptr;
+        const auto index = static_cast<std::size_t>(e.literal.int_val);
+        return index < holes_->size() ? &(*holes_)[index] : nullptr;
+    }
+
     StatusOr<Node> Literal(const Expr& e) {
         Node n = Make(e);
-        n->literal = e.literal;
-        switch (e.literal.type) {
-            case ValueType::kNull: n->type = Untyped(SetType::Kind::kNull); break;
-            case ValueType::kInt: n->type = Untyped(SetType::Kind::kInteger); break;
-            case ValueType::kStr:
-                n->type = Untyped(e.bare_numeric ? SetType::Kind::kNumeric
-                                                 : SetType::Kind::kString);
-                break;
-            default:
-                return Status::InvalidArgument("this literal cannot appear in an expression" +
-                                               At(e.literal.byte_offset));
+        const parser::HoleValue* hole = HoleOf(e);
+        n->literal = hole != nullptr ? hole->value : e.literal;
+        n->literal.byte_offset = e.literal.byte_offset;
+        if (hole != nullptr) n->hole = static_cast<std::int32_t>(e.literal.int_val);
+        const auto type =
+            LiteralType(n->literal.type, hole != nullptr ? hole->bare_numeric : e.bare_numeric);
+        if (!type.has_value()) {
+            return Status::InvalidArgument("this literal cannot appear in an expression" +
+                                           At(e.literal.byte_offset));
         }
+        n->type = *type;
         return n;
     }
 
@@ -554,7 +577,7 @@ private:
         Node n = Make(e);
         switch (e.op) {
             case ExprOp::kNot:
-                if (Status s = BoolOperand(*child.value(), "operator NOT", e.op_byte_offset);
+                if (Status s = BoolOperand(*child.value(), [] { return "operator NOT"; }, e.op_byte_offset);
                     !s.ok()) {
                     return s;
                 }
@@ -576,14 +599,16 @@ private:
     }
 
     // An operand of `AND`, `OR`, `NOT` or a CASE condition: a bool, or a NULL,
-    // which takes bool.
-    Status BoolOperand(TypedSetExpr& n, const std::string& who, std::uint32_t at) const {
+    // which takes bool. `who`, here and in `Unify`, answers what a refusal
+    // names as the operand's place, and is asked only to word one.
+    template <typename Who>
+    Status BoolOperand(TypedSetExpr& n, const Who& who, std::uint32_t at) const {
         if (n.type.concrete()) {
             if (n.type.type_val == kTypeValBool) return Status::OK();
         } else if (n.type.kind == SetType::Kind::kNull) {
             return Resolve(n, BoolType());
         }
-        return Refuse(at, who + " needs a bool but is given " + SetTypeName(n.type));
+        return Refuse(at, std::string(who()) + " needs a bool but is given " + SetTypeName(n.type));
     }
 
     // The type an operand with no context takes when nothing else will give
@@ -618,16 +643,20 @@ private:
     // `widen_scaled` is for a comparison, whose result is a bool: a scaled
     // decimal beside a decimal of its scale takes the wider of the two
     // precisions, so what is compared can never fail to fit.
-    StatusOr<SetType> Unify(const std::vector<TypedSetExpr*>& values, std::uint32_t at,
-                            const std::string& who, bool widen_scaled = false) const {
+    template <typename Who>
+    StatusOr<SetType> Unify(std::span<TypedSetExpr* const> values, std::uint32_t at,
+                            const Who& who, bool widen_scaled = false) const {
+        const auto disagree = [&](const SetType& a, const SetType& b) {
+            return Refuse(at, std::string(who()) + " needs one type but is given " +
+                                  SetTypeName(a) + " and " + SetTypeName(b));
+        };
         const SetType* first = nullptr;
         for (const TypedSetExpr* v : values) {
             if (!v->type.concrete()) continue;
             if (first == nullptr) {
                 first = &v->type;
             } else if (!Assignable(v->type, *first)) {
-                return Refuse(at, who + " needs one type but is given " + SetTypeName(*first) +
-                                      " and " + SetTypeName(v->type));
+                return disagree(*first, v->type);
             }
         }
         if (first != nullptr) {
@@ -657,15 +686,11 @@ private:
             if (merged.kind == SetType::Kind::kNull) {
                 merged = vt;
             } else if (merged.kind == SetType::Kind::kString || vt.kind == SetType::Kind::kString) {
-                if (merged.kind != vt.kind) {
-                    return Refuse(at, who + " needs one type but is given " +
-                                          SetTypeName(merged) + " and " + SetTypeName(vt));
-                }
+                if (merged.kind != vt.kind) return disagree(merged, vt);
             } else if (vt.kind == SetType::Kind::kScaled) {
                 if (merged.kind == SetType::Kind::kScaled &&
                     catalog::DecimalScaleOf(merged.len) != catalog::DecimalScaleOf(vt.len)) {
-                    return Refuse(at, who + " needs one type but is given " +
-                                          SetTypeName(merged) + " and " + SetTypeName(vt));
+                    return disagree(merged, vt);
                 }
                 // A literal under a scaled decimal takes its scale; two scaled
                 // decimals of one scale keep the wider precision, so the order
@@ -684,13 +709,13 @@ private:
 
     StatusOr<Node> BooleanBinary(const Expr& e, Node lhs, Node rhs) {
         Node n = Make(e);
+        const auto who = [&] { return "operator " + std::string(OpText(e.op)); };
         if (e.op == ExprOp::kAnd || e.op == ExprOp::kOr) {
-            const std::string who = "operator " + std::string(OpText(e.op));
             if (Status s = BoolOperand(*lhs, who, e.op_byte_offset); !s.ok()) return s;
             if (Status s = BoolOperand(*rhs, who, e.op_byte_offset); !s.ok()) return s;
         } else {
-            auto t = Unify({lhs.get(), rhs.get()}, e.op_byte_offset,
-                           "operator " + std::string(OpText(e.op)), /*widen_scaled=*/true);
+            TypedSetExpr* const both[] = {lhs.get(), rhs.get()};
+            auto t = Unify(both, e.op_byte_offset, who, /*widen_scaled=*/true);
             if (!t.ok()) return t.status();
             // Two literals compare as what the two of them are by default; the
             // result is a bool whatever they are, so nothing later types them.
@@ -727,6 +752,7 @@ private:
         }
         Node n = Make(e);
         n->function = spec->value_form;
+        n->args.reserve(e.args.size());
         for (const auto& arg : e.args) {
             auto a = Type(*arg);
             if (!a.ok()) return a;
@@ -803,23 +829,24 @@ private:
                 if (has_places && n->args.size() == 2) {
                     // The places are part of the type, so they are a literal.
                     const Expr& places = *e.args[1];
-                    if (places.kind != Expr::Kind::kLiteral ||
-                        places.literal.type != ValueType::kInt) {
+                    const parser::HoleValue* hole = HoleOf(places);
+                    const parser::AstValue& count = hole != nullptr ? hole->value : places.literal;
+                    if (places.kind != Expr::Kind::kLiteral || count.type != ValueType::kInt) {
                         return Refuse(places.byte_offset,
                                       name + " takes its number of places as a whole-number "
                                              "literal: it is part of the result's type");
                     }
-                    if (places.literal.int_val < 0 && !parser::IntLiteralWrapped(places.literal)) {
+                    if (count.int_val < 0 && !parser::IntLiteralWrapped(count)) {
                         return Status::NotImplemented(
                             name + " takes a count of places from 0; a negative count is not "
                                    "supported" +
                             At(places.byte_offset));
                     }
-                    if (parser::IntLiteralWrapped(places.literal) || places.literal.int_val > 38) {
+                    if (parser::IntLiteralWrapped(count) || count.int_val > 38) {
                         return Status::InvalidArgument(name + " takes places from 0 to 38" +
                                                        At(places.byte_offset));
                     }
-                    n->places = static_cast<std::uint32_t>(places.literal.int_val);
+                    n->places = static_cast<std::uint32_t>(count.int_val);
                     // Read; the tree needs no node for it, and no row should
                     // evaluate one.
                     n->args.resize(1);
@@ -899,16 +926,18 @@ private:
         if (e.op == ExprOp::kFunction) return Function(e);
         if (e.op == ExprOp::kInList) return InList(e);
         Node n = Make(e);
+        n->args.reserve(e.args.size());
         for (const auto& arg : e.args) {
             auto a = Type(*arg);
             if (!a.ok()) return a;
             n->args.push_back(std::move(a.value()));
         }
         std::vector<TypedSetExpr*> values;
+        values.reserve(n->args.size());
         if (e.op == ExprOp::kCase) {
             const std::size_t pairs = n->args.size() / 2;
             for (std::size_t i = 0; i < pairs; ++i) {
-                if (Status s = BoolOperand(*n->args[2 * i], "a CASE condition",
+                if (Status s = BoolOperand(*n->args[2 * i], [] { return "a CASE condition"; },
                                            e.args[2 * i]->byte_offset);
                     !s.ok()) {
                     return s;
@@ -919,7 +948,7 @@ private:
         } else {
             for (auto& a : n->args) values.push_back(a.get());
         }
-        auto t = Unify(values, e.op_byte_offset, std::string(OpText(e.op)));
+        auto t = Unify(values, e.op_byte_offset, [&] { return OpText(e.op); });
         if (!t.ok()) return t.status();
         n->type = t.value();
         return n;
@@ -943,6 +972,7 @@ private:
                     }
                     auto literal_type = DecimalTypeOfLiteral(child->literal);
                     if (!literal_type.ok()) return literal_type.status();
+                    child->hole = -1;  // typed by its digits (`TypedSetExpr::hole`)
                     s = Resolve(*child, literal_type.value());
                 }
             }
@@ -1221,7 +1251,7 @@ private:
             n->args.push_back(std::move(a.value()));
             values.push_back(n->args.back().get());
         }
-        auto t = Unify(values, e.op_byte_offset, "IN", /*widen_scaled=*/true);
+        auto t = Unify(values, e.op_byte_offset, [] { return "IN"; }, /*widen_scaled=*/true);
         if (!t.ok()) return t.status();
         if (!t.value().concrete()) {
             auto type = DefaultOf(t.value(), e.byte_offset);
@@ -1250,6 +1280,7 @@ public:
 private:
     const catalog::TableAccess* access_ = nullptr;
     const SubqueryResolver* subqueries_ = nullptr;
+    const std::vector<parser::HoleValue>* holes_ = nullptr;
     const ExprScope* scope_ = nullptr;
 };
 
@@ -1353,6 +1384,40 @@ public:
     }
 
 private:
+    // **A literal's or a decoded column's value where it stands**, or null
+    // for any other node, whose value `Eval` computes: most operands are one
+    // of the two, and a copy of one costs its strings. A slot the decode left
+    // out is `Eval`'s to refuse. The value lives as long as the tree and the
+    // row, both of which outlive the evaluation.
+    const parser::AstValue* InPlace(const TypedSetExpr& e) const {
+        if (e.kind == Expr::Kind::kLiteral) return &e.literal;
+        if (e.kind == Expr::Kind::kColumn && e.column_no < row_.size() &&
+            row_[e.column_no].type != ValueType::kParam) {
+            return &row_[e.column_no];
+        }
+        return nullptr;
+    }
+
+    // One operand, read in place or computed. Neither copied nor moved: it
+    // may point into itself.
+    class Operand {
+    public:
+        Operand(const Evaluator& eval, const TypedSetExpr& e) : at_(eval.InPlace(e)) {
+            if (at_ != nullptr) return;
+            computed_.emplace(eval.Eval(e));
+            if (computed_->ok()) at_ = &computed_->value();
+        }
+        Operand(const Operand&) = delete;
+        Operand& operator=(const Operand&) = delete;
+        bool ok() const { return at_ != nullptr; }
+        Status status() const { return computed_->status(); }  // where not `ok()`
+        const parser::AstValue& value() const { return *at_; }
+
+    private:
+        const parser::AstValue* at_;
+        std::optional<StatusOr<parser::AstValue>> computed_;
+    };
+
     StatusOr<parser::AstValue> LayerSubquery(const TypedSetExpr& e) const {
         if (subqueries_ == nullptr || !*subqueries_) {
             return Status::Corruption("a subquery reached evaluation untyped");
@@ -1400,19 +1465,18 @@ private:
             (IsDecimal(e.type.type_val) || IsInteger(e.type.type_val))) {
             return FusedQuotient(*e.lhs, ScaleOf(e.type), Rounding::kHalfAwayFromZero, e);
         }
-        auto operand = Eval(*e.lhs);
-        if (!operand.ok()) return operand;
+        const Operand operand(*this, *e.lhs);
+        if (!operand.ok()) return operand.status();
         switch (e.op) {
             case ExprOp::kIsNull: return Bool(IsNull(operand.value()));
             case ExprOp::kIsNotNull: return Bool(!IsNull(operand.value()));
             case ExprOp::kNot:
-                if (IsNull(operand.value())) return operand;
+                if (IsNull(operand.value())) return operand.value();
                 return Bool(!IsTrue(operand.value()));
             case ExprOp::kCast: return Cast(e, operand.value());
             default: break;
         }
-        if (IsNull(operand.value())) return operand;
-        if (e.op == ExprOp::kPos) return operand;
+        if (IsNull(operand.value()) || e.op == ExprOp::kPos) return operand.value();
         auto n = NumberOf(operand.value(), e.lhs->type);
         if (!n.ok()) return n.status();
         return Checked(-n.value(), e);
@@ -1721,27 +1785,40 @@ private:
             return FusedQuotient(*e.args[0], ScaleOf(e.type), ModeOf(e.function), e);
         }
 
-        std::vector<parser::AstValue> v;
-        v.reserve(e.args.size());
+        // The arguments, in order, each in place or in `computed`, which never
+        // grows past its reservation: `at` points into it.
+        struct Arguments {
+            std::vector<parser::AstValue> computed;
+            std::vector<const parser::AstValue*> at;
+            std::size_t size() const { return at.size(); }
+            const parser::AstValue& operator[](std::size_t i) const { return *at[i]; }
+        } v;
+        v.at.reserve(e.args.size());
         for (const auto& a : e.args) {
+            if (const parser::AstValue* in_place = InPlace(*a); in_place != nullptr) {
+                v.at.push_back(in_place);
+                continue;
+            }
             auto value = Eval(*a);
             if (!value.ok()) return value;
-            v.push_back(std::move(value.value()));
+            v.computed.reserve(e.args.size());
+            v.computed.push_back(std::move(value.value()));
+            v.at.push_back(&v.computed.back());
         }
         if (e.function == SetFunction::kConcat) {
             std::size_t total = 0;
-            for (const auto& a : v) total += IsNull(a) ? 0 : a.str_val.size();
+            for (const auto* a : v.at) total += IsNull(*a) ? 0 : a->str_val.size();
             if (total > kMaxStringBytes) return BuildsTooMuch("concat", e.op_byte_offset);
             std::string joined;
             joined.reserve(total);
-            for (const auto& a : v) {
-                if (!IsNull(a)) joined += a.str_val;
+            for (const auto* a : v.at) {
+                if (!IsNull(*a)) joined += a->str_val;
             }
             return Text(std::move(joined));
         }
         // Every other function is NULL for a NULL argument.
-        for (const auto& a : v) {
-            if (IsNull(a)) return parser::AstValue{};
+        for (const auto* a : v.at) {
+            if (IsNull(*a)) return parser::AstValue{};
         }
         const auto Whole = [&](std::size_t i) { return NumberOf(v[i], e.args[i]->type); };
 
@@ -1910,10 +1987,10 @@ private:
 
     StatusOr<parser::AstValue> Binary(const TypedSetExpr& e) const {
         if (e.op == ExprOp::kAnd || e.op == ExprOp::kOr) return Logic(e);
-        auto l = Eval(*e.lhs);
-        if (!l.ok()) return l;
-        auto r = Eval(*e.rhs);
-        if (!r.ok()) return r;
+        const Operand l(*this, *e.lhs);
+        if (!l.ok()) return l.status();
+        const Operand r(*this, *e.rhs);
+        if (!r.ok()) return r.status();
         // A NULL operand yields NULL, before a division by zero is judged
         // (BJ-R4): `NULL / 0` is NULL.
         if (l.value().type == ValueType::kNull || r.value().type == ValueType::kNull) {
@@ -2037,6 +2114,70 @@ std::uint64_t SetExpressionColumns(const TypedSetExpr& expr) {
     return kAllColumnsMask;
 }
 
+namespace {
+
+// The holes `e` holds, or nullopt where it holds a subquery.
+std::optional<std::size_t> HolesOf(const Expr& e) {
+    if (e.kind == Expr::Kind::kSubquery) return std::nullopt;
+    std::size_t n = e.kind == Expr::Kind::kLiteral && e.literal.type == ValueType::kParam ? 1 : 0;
+    const auto add = [&n](const Expr* child) {
+        if (child == nullptr) return true;
+        const auto below = HolesOf(*child);
+        n += below.value_or(0);
+        return below.has_value();
+    };
+    if (!add(e.lhs.get()) || !add(e.rhs.get())) return std::nullopt;
+    for (const auto& arg : e.args) {
+        if (!add(arg.get())) return std::nullopt;
+    }
+    return n;
+}
+
+void LeavesOf(TypedSetExpr& n, const std::vector<parser::HoleValue>& holes,
+              std::vector<HoleLeaf>* leaves) {
+    if (n.hole >= 0) {
+        const auto hole = static_cast<std::size_t>(n.hole);
+        leaves->push_back({&n, hole, holes[hole].value.type, holes[hole].bare_numeric, n.type});
+    }
+    if (n.lhs != nullptr) LeavesOf(*n.lhs, holes, leaves);
+    if (n.rhs != nullptr) LeavesOf(*n.rhs, holes, leaves);
+    for (const auto& arg : n.args) LeavesOf(*arg, holes, leaves);
+}
+
+}  // namespace
+
+bool CollectHoleLeaves(const parser::Expr& expr, TypedSetExpr& tree,
+                       const std::vector<parser::HoleValue>& holes,
+                       std::vector<HoleLeaf>* leaves) {
+    const auto written = HolesOf(expr);
+    if (!written.has_value()) return false;
+    const std::size_t before = leaves->size();
+    LeavesOf(tree, holes, leaves);
+    return leaves->size() - before == *written;
+}
+
+bool RebindHoleLeaves(std::span<const HoleLeaf> leaves,
+                      const std::vector<parser::HoleValue>& holes) {
+    // The kinds first, which is all a call of another shape costs.
+    for (const HoleLeaf& leaf : leaves) {
+        if (leaf.hole >= holes.size() || holes[leaf.hole].value.type != leaf.kind ||
+            holes[leaf.hole].bare_numeric != leaf.bare_numeric) {
+            return false;
+        }
+    }
+    const Typer typer;
+    for (const HoleLeaf& leaf : leaves) {
+        TypedSetExpr& n = *leaf.node;
+        const std::uint32_t at = n.literal.byte_offset;  // the marker's (`Typer::Literal`)
+        n.literal = holes[leaf.hole].value;
+        n.literal.byte_offset = at;
+        n.type = *LiteralType(leaf.kind, leaf.bare_numeric);
+        // A leaf no context typed stays the untyped literal it was.
+        if (leaf.type.concrete() && !typer.Resolve(n, leaf.type).ok()) return false;
+    }
+    return true;
+}
+
 StatusOr<parser::AstValue> EvaluateSetExpression(const TypedSetExpr& expr,
                                                  const std::vector<parser::AstValue>& row,
                                                  const StatementContext& context) {
@@ -2093,9 +2234,10 @@ std::string SetTypeName(const SetType& t) {
 StatusOr<std::unique_ptr<TypedSetExpr>> TypeSetExpression(const catalog::TableAccess& access,
                                                           const parser::Expr& expr,
                                                           const catalog::SysColumnRow& target,
-                                                          const SubqueryResolver* subqueries) {
+                                                          const SubqueryResolver* subqueries,
+                                                          const std::vector<parser::HoleValue>* holes) {
     const SetType want = Concrete(target.type_val, target.len);
-    Typer typer(access, subqueries);
+    Typer typer(access, subqueries, holes);
     auto typed = typer.Type(expr);
     if (!typed.ok()) return typed;
     if (Status st = typer.Resolve(*typed.value(), want); !st.ok()) return st;

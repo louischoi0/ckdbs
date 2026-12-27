@@ -25,6 +25,7 @@
 
 #include "kds/exec/heap_store.hpp"
 #include "kds/exec/kept_chain.hpp"
+#include "kds/exec/kept_write.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/storage/anchor_page.hpp"
 #include "kds/storage/btree/btree.hpp"
@@ -3962,10 +3963,7 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValInt32:
         case catalog::kTypeValInt64:
             if (cell.type != ValueType::kInt) break;
-            out.value.type = ValueType::kInt;
-            out.value.int_val = cell.int_val;
-            out.value.raw_int_text = std::to_string(cell.int_val);
-            return out;
+            return parser::HoleValueOfInteger(cell.int_val, std::to_string(cell.int_val));
         case catalog::kTypeValDecimal:
             if (cell.type != ValueType::kDecimal) break;
             out.value.type = ValueType::kStr;
@@ -4637,10 +4635,11 @@ namespace {
 // answers instead: no parse is kept for it, or an argument is no hole's
 // value - `NULL`, `TRUE` and `FALSE` are shape or names where a hole takes a
 // value (`parser/kept_parse.hpp`). Each value is the argument's literal as
-// the lexer reads it, which is what its place in `text` lexes to.
+// the lexer reads it (`TemplateCallRun::hole_values`), which is what its
+// place in `text` lexes to.
 std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
     const exec::KeptTemplate& kept, std::size_t index,
-    std::span<const exec::TemplateArgument> arguments, const std::string& text) {
+    std::span<const std::optional<parser::HoleValue>> hole_values, const std::string& text) {
     if (index >= kept.statements.size() || kept.statements[index].parse == nullptr) {
         return nullptr;
     }
@@ -4648,9 +4647,9 @@ std::shared_ptr<const parser::BoundStatement> BindKeptStatement(
     std::vector<parser::HoleValue> values;
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
-        auto value = parser::HoleValueOfLiteral(arguments[hole.parameter].text);
-        if (!value.ok()) return nullptr;
-        values.push_back(std::move(value.value()));
+        const std::optional<parser::HoleValue>& value = hole_values[hole.parameter];
+        if (!value.has_value()) return nullptr;
+        values.push_back(*value);
     }
     auto bound = parser::Bind(kept.statements[index].parse, std::move(values), text);
     return bound.ok() ? bound.value() : nullptr;
@@ -4676,8 +4675,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
     values.reserve(statement.holes.size());
     for (const exec::TemplateStatement::Hole& hole : statement.holes) {
         if (hole.parameter < parameters) {
-            auto value = parser::HoleValueOfLiteral(run.arguments[hole.parameter].text);
-            if (!value.ok()) {
+            const std::optional<parser::HoleValue>& value = run.hole_values[hole.parameter];
+            if (!value.has_value()) {
                 return Status::NotImplemented(
                     "a statement that reads a carried value takes no NULL, TRUE or FALSE "
                     "argument: parameter '" + kept.def.parameters[hole.parameter].name +
@@ -4686,7 +4685,7 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
                                                            statement.byte_offset + hole.at)) +
                     ")");
             }
-            values.push_back(std::move(value.value()));
+            values.push_back(*value);
             continue;
         }
         const Session::TemplateCallRun::Carried& carried = run.carried[hole.parameter - parameters];
@@ -4927,7 +4926,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             read->name = std::move(row.value()->name);
             read->namespace_oid = row.value()->namespace_oid;
             read->def = std::move(parsed.value());
-            exec::KeepStatementParses(read.get());
+            exec::KeepStatementParses(read.get(), kMaxCores);
             read->parameter_types.reserve(read->def.parameters.size());
             for (const exec::TemplateParameter& parameter : read->def.parameters) {
                 read->parameter_types.push_back(ParameterSetType(parameter));
@@ -4983,6 +4982,12 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
         fresh->line = std::string(line);
         fresh->kept = std::move(kept);
         fresh->arguments = std::move(call.value().arguments);
+        fresh->hole_values.reserve(fresh->arguments.size());
+        for (const exec::TemplateArgument& argument : fresh->arguments) {
+            auto value = parser::HoleValueOfLiteral(argument.text);
+            fresh->hole_values.push_back(value.ok() ? std::optional(std::move(value.value()))
+                                                    : std::nullopt);
+        }
         // **A carried name stands as a `?` in every text** (GB-R4): its
         // value does not exist yet, and when it does it fills the
         // statement's kept parse and is never written into a text - a form
@@ -5002,7 +5007,7 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             fresh->bound.push_back(exec::BindTemplateStatement(statement, fresh->arguments));
             if (template_parses_kept_ && !statement.reads_carried) {
                 fresh->kept_bound[i] =
-                    BindKeptStatement(*fresh->kept, i, fresh->arguments, fresh->bound[i]);
+                    BindKeptStatement(*fresh->kept, i, fresh->hole_values, fresh->bound[i]);
             }
         }
         session.set_template_call(std::move(fresh));
@@ -8130,14 +8135,29 @@ Status InsertArityRefusal(const catalog::TableAccess& ta, std::size_t columns,
         at);
 }
 
-// Whether `text` holds `word`, ASCII case ignored - RETURNING's cheap gate,
-// so a write without one is never parsed twice.
-bool ContainsWordIgnoringCase(std::string_view text, std::string_view word) {
-    if (word.size() > text.size()) return false;
-    for (std::size_t i = 0; i + word.size() <= text.size(); ++i) {
-        if (IEquals(text.substr(i, word.size()), word)) return true;
+// Whether `text` holds RETURNING, ASCII case ignored - the text path's cheap
+// gate, so a write without one is never parsed twice. It may say yes where
+// the word is no clause (a literal's, a name's); the parse then decides.
+bool HoldsReturningWord(std::string_view text) {
+    constexpr std::string_view kWord = "RETURNING";
+    for (std::size_t i = 0; i + kWord.size() <= text.size(); ++i) {
+        if (text[i] != 'R' && text[i] != 'r') continue;
+        if (IEquals(text.substr(i, kWord.size()), kWord)) return true;
     }
     return false;
+}
+
+// `stmt`'s RETURNING clause, or null where it has none.
+const parser::Returning* ReturningOf(const parser::Statement& stmt) {
+    return std::visit(
+        [](const auto& s) -> const parser::Returning* {
+            if constexpr (requires { s.returning.items; }) {
+                return s.returning.items.empty() ? nullptr : &s.returning;
+            } else {
+                return nullptr;
+            }
+        },
+        stmt);
 }
 
 // A statement's header - relation, namespace, byte and described shape - with
@@ -8206,18 +8226,63 @@ std::optional<Status> ReturningWithoutTransaction(const parser::Returning& retur
 // registration's compile, whose placeholder values are not the call's - a
 // division by zero or an overflow is a value's refusal); the rows are then
 // as written.
-StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAccess& ta,
-                                                       const parser::InsertStmt& written,
-                                                       const exec::StatementContext& context,
-                                                       bool fold = true) {
-    parser::InsertStmt out = written;
-    out.value_exprs.clear();
+//
+// `holes` is `InsertParsed`'s: with it a row's own `?` is filled as the rows
+// are copied, whether or not the statement has an expression. `kept`, with
+// it, answers the typing of a template's statement it typed before.
+StatusOr<parser::InsertStmt> EvaluateInsertExpressions(
+    const catalog::TableAccess& ta, const parser::InsertStmt& written,
+    const exec::StatementContext& context, bool fold = true,
+    const std::vector<parser::HoleValue>* holes = nullptr, exec::KeptWrite* kept = nullptr) {
+    // What the normalization after this reads: the header, the column list
+    // and the rows. The conflict and RETURNING clauses are read off `written`.
+    parser::InsertStmt out = InsertShellOf(written);
+    out.columns = written.columns;
+    out.columns_byte_offset = written.columns_byte_offset;
+    if (holes == nullptr) {
+        out.rows = written.rows;
+    } else {
+        out.rows.reserve(written.rows.size());
+        for (const std::vector<parser::AstValue>& row : written.rows) {
+            std::vector<parser::AstValue>& filled = out.rows.emplace_back();
+            filled.reserve(row.size());
+            for (const parser::AstValue& v : row) {
+                filled.push_back(v.type == parser::ValueType::kParam
+                                     ? parser::ValueOfHole(v, *holes)
+                                     : v);
+            }
+        }
+    }
+    // Folds one typed expression into its place.
+    const auto place = [&](const parser::InsertStmt::ValueExpr& v,
+                           const exec::TypedSetExpr& tree) -> Status {
+        auto value = exec::EvaluateSetExpression(tree, {}, context);
+        if (!value.ok()) return value.status();
+        value.value().byte_offset = v.expr->byte_offset;
+        out.rows[v.row][v.col] = std::move(value.value());
+        return Status::OK();
+    };
+    if (const exec::KeptWrite::Trees* const trees = kept != nullptr ? kept->Values(ta) : nullptr;
+        trees != nullptr) {
+        for (std::size_t i = 0; i < trees->size(); ++i) {
+            if (Status s = place(written.value_exprs[i], *(*trees)[i]); !s.ok()) return s;
+        }
+        return out;
+    }
+    exec::KeptWrite::Trees typed_here;
+    // One row's targets serve every row of its length.
+    std::optional<std::size_t> width;
+    std::vector<const catalog::SysColumnRow*> targets;
     for (const parser::InsertStmt::ValueExpr& v : written.value_exprs) {
-        auto targets = InsertTargetColumns(ta, written, written.rows[v.row].size());
-        if (!targets.ok()) return targets.status();
-        if (targets.value().empty()) continue;
-        const catalog::SysColumnRow* target = targets.value()[v.col];
-        auto typed = exec::TypeSetExpression(ta, *v.expr, *target);
+        if (const std::size_t row_width = written.rows[v.row].size(); width != row_width) {
+            auto resolved = InsertTargetColumns(ta, written, row_width);
+            if (!resolved.ok()) return resolved.status();
+            targets = std::move(resolved.value());
+            width = row_width;
+        }
+        if (targets.empty()) continue;
+        const catalog::SysColumnRow* target = targets[v.col];
+        auto typed = exec::TypeSetExpression(ta, *v.expr, *target, nullptr, holes);
         if (!typed.ok()) return typed.status();
         // The column test, not `IsConstantSetExpression`: that one also says
         // no to `NOW()` and `CURRENT_DATE`, which read no column and fold here
@@ -8228,11 +8293,10 @@ StatusOr<parser::InsertStmt> EvaluateInsertExpressions(const catalog::TableAcces
                                            "); a VALUES row has no row to read");
         }
         if (!fold) continue;
-        auto value = exec::EvaluateSetExpression(*typed.value(), {}, context);
-        if (!value.ok()) return value.status();
-        value.value().byte_offset = v.expr->byte_offset;
-        out.rows[v.row][v.col] = std::move(value.value());
+        if (Status s = place(v, *typed.value()); !s.ok()) return s;
+        if (kept != nullptr) typed_here.push_back(std::move(typed.value()));
     }
+    if (kept != nullptr) kept->Keep(ta, written.value_exprs, std::move(typed_here));
     return out;
 }
 
@@ -10374,6 +10438,17 @@ void CommandDispatcher::NoteKeptParseServed(const Session* session) noexcept {
     }
 }
 
+void CommandDispatcher::ServeKeptShape(const parser::BoundStatement& kept,
+                                       const Session* session) noexcept {
+    if (statement_fetch_id_ == 0) {
+        const parser::Fingerprint& shape = kept.kept->fingerprint();
+        statement_fetch_id_ = shape.fetch_id;
+        statement_plan_id_ = shape.plan_id;
+        statement_pattern_id_ = shape.pattern_id;
+    }
+    NoteKeptParseServed(session);
+}
+
 namespace {
 
 // `ANALYZE`'s account of the constant null tests the parse folded out of the
@@ -10394,13 +10469,8 @@ std::string FoldedLine(const std::vector<parser::Parser::NullTest>& tests) {
 StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_view line,
                                                                 const Session* session) {
     if (const parser::BoundStatement* kept = KeptFor(session, line); kept != nullptr) {
-        if (statement_fetch_id_ == 0) {
-            statement_fetch_id_ = kept->fingerprint.fetch_id;
-            statement_plan_id_ = kept->fingerprint.plan_id;
-            statement_pattern_id_ = kept->fingerprint.pattern_id;
-        }
-        NoteKeptParseServed(session);
-        return kept->Materialize();
+        ServeKeptShape(*kept, session);
+        return kept->MaterializeWrite();
     }
     // `parser::Parse`, keeping the fingerprint the lexer took on the way:
     // `sys.statement_stats`' key costs the statement no second lex (BO-S5).
@@ -10421,6 +10491,21 @@ StatusOr<parser::Statement> CommandDispatcher::ParseKeepingShape(std::string_vie
 
 DispatchOutcome CommandDispatcher::InsertInner(std::string_view line, WriteScope& scope,
                                                const exec::StatementContext& context) {
+    // **A kept parse's INSERT is read in place**: nothing here edits it, and
+    // its holes are filled in the one copy its rows take anyway
+    // (`EvaluateInsertExpressions`). The session holds the bound statement
+    // for the dispatch. An `ON CONFLICT DO UPDATE` takes the filled copy.
+    if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
+        const auto* insert = std::get_if<parser::InsertStmt>(&kept->kept->statement());
+        if (insert != nullptr && !insert->on_conflict_do_update) {
+            ServeKeptShape(*kept, scope.session);
+            if (insert->value_exprs.empty()) {
+                return InsertParsed(*insert, scope, context, &kept->values);
+            }
+            exec::KeptWrite typed(*kept, core_id_);
+            return InsertParsed(*insert, scope, context, &kept->values, &typed);
+        }
+    }
     auto parsed = ParseKeepingShape(line, scope.session);
     if (!parsed.ok()) {
         return Refused(parsed.status());
@@ -10587,7 +10672,9 @@ DispatchOutcome WroteRows(std::string reply, std::uint64_t rows, catalog::Oid oi
 
 DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& written,
                                                 WriteScope& scope,
-                                                const exec::StatementContext& context) {
+                                                const exec::StatementContext& context,
+                                                const std::vector<parser::HoleValue>* holes,
+                                                exec::KeptWrite* typed) {
     // The two gates on a statement's row count, asked of the rows written
     // and again of the rows an `INSERT ... SELECT` produced.
     const auto too_many = [&](std::size_t rows) -> std::optional<DispatchOutcome> {
@@ -10715,8 +10802,9 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         return Refused(s);
     }
     std::optional<parser::InsertStmt> evaluated;
-    if (!written.value_exprs.empty()) {
-        auto e = EvaluateInsertExpressions(ta, written, context);
+    if (!written.value_exprs.empty() || holes != nullptr) {
+        auto e = EvaluateInsertExpressions(ta, written, context, /*fold=*/true, holes, typed);
+        if (typed != nullptr && typed->served()) ++kept_writes_served_;
         if (!e.ok()) return Refused(e.status());
         evaluated.emplace(std::move(e.value()));
     }
@@ -10873,8 +10961,12 @@ namespace {
 // unreadable step is answered the same. **Bounded by a cycle check, not a length** (EZ-S2,
 // KG-064): a link is followed only while its writer is in flight, and a
 // record misread because its writer decided mid-walk ends in a failed read,
-// a decided writer or a cycle - "not an insert" each, a refusal never a
-// wait. The walk is as long as the undecided writers' own chain, as a
+// a decided writer or a cycle - "not an insert" each - or, over a page
+// reused meanwhile, can read as an insert. Read as an insert it is a wait,
+// and the placement's descent then answers for the key; read as none it is
+// the refusal itself, right where the writer committed and possibly
+// spurious (`AlreadyExists` for a key just freed) where it rolled back. The
+// walk is as long as the undecided writers' own chain, as a
 // visibility walk's is (`ResolveThroughUndo`), with no yield.
 bool UndecidedInsert(txn::TransactionManager& txn, std::uint64_t undo_ptr) {
     CycleGuard<std::uint64_t> guard(undo_ptr);
@@ -14111,7 +14203,7 @@ DispatchOutcome CommandDispatcher::HandleSelect(std::string_view line, Session& 
     }
     StatusOr<parser::Statement> parsed =
         kept != nullptr ? StatusOr<parser::Statement>(kept->Materialize()) : run->parser->Parse();
-    run->fingerprint = kept != nullptr ? std::optional<parser::Fingerprint>(kept->fingerprint)
+    run->fingerprint = kept != nullptr ? std::optional<parser::Fingerprint>(kept->fingerprint())
                                        : run->parser->fingerprint();
     // `sys.statement_stats` (BO-S5): the first parse of the statement keys
     // it - an UPDATE's SET subquery runs here after the UPDATE's own parse.
@@ -14375,7 +14467,7 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
         // A kept parse's arguments, its holes' values in place (EA-S2); else
         // the run's own parse's (EM's C3), or nullptr, and the plan lexes.
         const parser::BoundStatement* kept = KeptFor(&session, line);
-        plan.arguments = kept != nullptr              ? &kept->arguments
+        plan.arguments = kept != nullptr              ? &kept->arguments()
                          : run->parser.has_value() ? run->parser->arguments()
                                                    : nullptr;
 #ifndef NDEBUG
@@ -15272,14 +15364,25 @@ CommandDispatcher::WritePlan CommandDispatcher::WritePlanFor(catalog::Oid oid,
     if (found.plan == nullptr) return {};
     // A kept parse's arguments, its holes' values in place (EA-S2).
     const parser::BoundStatement* kept = KeptFor(session, statement);
-    found.variant = &found.plan->Choose(statement, kept != nullptr ? &kept->arguments : nullptr);
+    found.variant = &found.plan->Choose(statement, kept != nullptr ? &kept->arguments() : nullptr);
     return found;
 }
 
 StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
     const std::optional<parser::PlanClause>& clause, const catalog::TableAccess& ta,
-    const std::string& table, std::string_view statement, const Session* session) {
+    const std::string& table, std::string_view statement, const Session* session,
+    exec::KeptWrite* kept) {
     if (!clause.has_value()) return WritePlanFor(ta.oid, statement, session);
+    const auto stated = [&](std::shared_ptr<const exec::AdminPlan> plan) {
+        WritePlan found;
+        found.variant = &plan->variants.front();
+        found.plan = std::move(plan);
+        found.clause = &*clause;
+        return found;
+    };
+    if (kept != nullptr) {
+        if (auto plan = kept->Plan(); plan != nullptr) return stated(std::move(plan));
+    }
     // A write reads and records no trail: TRAIL is a SELECT's item (FO-S2),
     // and a spelling accepted and ignored would enforce nothing of what it said.
     if (clause->items.trail != parser::PlanTrail::kDefault) {
@@ -15299,11 +15402,8 @@ StatusOr<CommandDispatcher::WritePlan> CommandDispatcher::StatementWritePlan(
     }
     auto plan = std::make_shared<exec::AdminPlan>();
     plan->variants.push_back(std::move(variant.value()));
-    WritePlan found;
-    found.variant = &plan->variants.front();
-    found.plan = std::move(plan);
-    found.clause = &*clause;
-    return found;
+    if (kept != nullptr) kept->KeepPlan(plan);
+    return stated(std::move(plan));
 }
 
 void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
@@ -15776,35 +15876,43 @@ StatusOr<std::vector<std::vector<parser::AstValue>>> CommandDispatcher::WalkForL
 DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session& session,
                                                  WriteScope& scope, DispatchOutcome out,
                                                  const exec::StatementContext& context) {
-    if (out.response.rfind("ERR", 0) == 0 || !ContainsWordIgnoringCase(line, "RETURNING")) {
+    if (out.response.rfind("ERR", 0) == 0) return out;
+    const parser::BoundStatement* kept = KeptFor(&session, line);
+    if (kept != nullptr ? ReturningOf(kept->kept->statement()) == nullptr
+                        : !HoldsReturningWord(line)) {
         return out;
     }
-    // The statement's own parse again, or its kept parse (EA-S1).
-    auto parsed = ParseKeepingShape(line, &session);
-    if (!parsed.ok()) return out;
-    const parser::Returning* returning = nullptr;
-    std::string schema;
-    std::string table;
+    // The statement's own parse again, or its kept parse (EA-S1) read in
+    // place: nothing read below is a value a hole fills.
+    std::optional<parser::Statement> parsed;
+    if (kept != nullptr) {
+        ServeKeptShape(*kept, &session);
+    } else {
+        auto again = ParseKeepingShape(line, &session);
+        if (!again.ok()) return out;
+        parsed.emplace(std::move(again.value()));
+    }
+    const parser::Statement& stmt = kept != nullptr ? kept->kept->statement() : *parsed;
+    const parser::Returning* const returning = ReturningOf(stmt);
+    if (returning == nullptr) return out;
+    std::string_view schema;
+    std::string_view table;
     txn::TrailAction wrote = txn::TrailAction::kInsert;
     // `ON CONFLICT DO UPDATE` writes rows of both kinds (CG-Q7 (a)).
     bool also_overwrites = false;
-    if (const auto* ins = std::get_if<parser::InsertStmt>(&parsed.value())) {
-        returning = &ins->returning;
+    if (const auto* ins = std::get_if<parser::InsertStmt>(&stmt)) {
         also_overwrites = ins->on_conflict_do_update;
         schema = ins->schema;
         table = ins->table_name;
-    } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&parsed.value())) {
-        returning = &upd->returning;
+    } else if (const auto* upd = std::get_if<parser::UpdateStmt>(&stmt)) {
         schema = upd->schema;
         table = upd->table_name;
         wrote = txn::TrailAction::kOverwrite;
-    } else if (const auto* del = std::get_if<parser::DeleteStmt>(&parsed.value())) {
-        returning = &del->returning;
+    } else if (const auto* del = std::get_if<parser::DeleteStmt>(&stmt)) {
         schema = del->schema;
         table = del->table_name;
         wrote = txn::TrailAction::kDeleteMark;
     }
-    if (returning == nullptr || returning->items.empty()) return out;
     // Asked before the write by every path that reaches here; kept because
     // the trail read below dereferences the transaction.
     if (auto refused = ReturningWithoutTransaction(*returning, scope.txn)) return Refused(*refused);
@@ -15883,7 +15991,7 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
 
     // ---- The rows this statement wrote, in the order it wrote them -------
     std::vector<std::uint64_t> keys;
-    std::set<std::uint64_t> seen;
+    std::set<std::uint64_t> seen;  // empty until a second key: most write one row
     const std::vector<txn::TrailEntry>& trail = scope.txn->trail();
     for (std::size_t t = statement_trail_mark_; t < trail.size(); ++t) {
         const txn::TrailEntry& e = trail[t];
@@ -15898,13 +16006,29 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
                           (wrote == txn::TrailAction::kOverwrite && placed) ||
                           (also_overwrites && e.action == txn::TrailAction::kOverwrite);
         if (e.rel_oid != ta.oid || !kind) continue;
+        if (keys.empty()) {
+            keys.push_back(e.tuple_key);
+            continue;
+        }
+        if (seen.empty()) seen.insert(keys.front());
         if (seen.insert(e.tuple_key).second) keys.push_back(e.tuple_key);
     }
 
     TextResultSink text_sink;
     ResultSink& sink = SinkFor(session, text_sink);
     if (Status s = sink.Describe(std::move(fields)); !s.ok()) return Refused(s);
+    // Only what the items read is decoded, and only its spilled values
+    // fetched, as an UPDATE's SET list has it: every other slot holds
+    // `kUndecoded`, which the evaluator refuses `Corruption` rather than
+    // read as a value. Past column 63 the mask names every column.
+    std::uint64_t read_mask = 0;
+    for (const auto& item : items) read_mask |= exec::SetExpressionColumns(*item);
     std::vector<parser::AstValue> image(ta.schema.columns.size());
+    if (read_mask != exec::kAllColumnsMask) {
+        for (std::size_t c = 0; c < image.size(); ++c) {
+            if (c >= 64 || (read_mask & (std::uint64_t{1} << c)) == 0) image[c] = exec::kUndecoded;
+        }
+    }
     std::vector<exec::PendingSpill> spills;
     std::vector<std::byte> payload;
     std::string row_scratch;
@@ -15916,7 +16040,7 @@ DispatchOutcome CommandDispatcher::WithReturning(std::string_view line, Session&
         }
         spills.clear();
         if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload, image,
-                                              exec::kAllColumnsMask, spills);
+                                              read_mask, spills);
             !s.ok()) {
             return Refused(s);
         }
@@ -16475,6 +16599,16 @@ DispatchOutcome CommandDispatcher::UpdateInner(std::string_view line, WriteScope
                                                WalkCursor resume_from,
                                                const exec::StatementContext& context,
                                                std::vector<exec::SubqueryResult>& subqueries) {
+    std::optional<exec::KeptWrite> typed;
+    if (const parser::BoundStatement* kept = KeptFor(scope.session, line); kept != nullptr) {
+        typed.emplace(*kept, core_id_);
+        // A template's statement fills the copy this core ran before.
+        if (const parser::UpdateStmt* stmt = typed->Update(); stmt != nullptr) {
+            ServeKeptShape(*kept, scope.session);
+            return UpdateParsed(*stmt, scope, snapshot, resume_from, context, subqueries,
+                                /*arm_target=*/std::nullopt, line, &*typed);
+        }
+    }
     auto parsed = ParseKeepingShape(line, scope.session);
     if (!parsed.ok()) {
         return Refused(parsed.status());
@@ -16483,7 +16617,8 @@ DispatchOutcome CommandDispatcher::UpdateInner(std::string_view line, WriteScope
         return {"ERR expected an UPDATE statement", false};
     }
     return UpdateParsed(std::get<parser::UpdateStmt>(parsed.value()), scope, snapshot, resume_from,
-                        context, subqueries, /*arm_target=*/std::nullopt, line);
+                        context, subqueries, /*arm_target=*/std::nullopt, line,
+                        typed.has_value() ? &*typed : nullptr);
 }
 
 // ---- The row walk UPDATE and DELETE share -----------------------------------
@@ -17378,13 +17513,14 @@ private:
     bool pin_declined_ = false;
 };
 
-DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteScope& scope,
+DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, WriteScope& scope,
                                                 const txn::Snapshot& snapshot,
                                                 WalkCursor resume_from,
                                                 const exec::StatementContext& context,
                                                 std::vector<exec::SubqueryResult>& subqueries,
                                                 std::optional<std::uint64_t> arm_target,
-                                                std::string_view statement) {
+                                                std::string_view statement,
+                                                exec::KeptWrite* typed) {
     if (auto refused = AnalyzeWithReturning(stmt.returning)) return Refused(*refused);
     // Resolved under the writing session's view (DT3c): a write to a
     // relation another transaction created and has not committed must not
@@ -17429,12 +17565,19 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // assigns the tuple key (KEY-AA-001-S5, `move_key` below).
     // BJ-S4: the typed expressions come back with it, and a column-reading
     // expression into a foreign-key column is refused here (BJ-Q10).
-    std::vector<exec::CompiledAssignment> compiled;
+    //
+    // A template's statement typed before over these columns takes this
+    // run's values instead (`exec/kept_write.hpp`).
+    std::optional<std::uint32_t> key_at;
+    std::vector<exec::CompiledAssignment> compiled_here;
+    const std::vector<exec::CompiledAssignment>* set_list =
+        typed != nullptr ? typed->Assignments(ta, stmt.assignments, &key_at) : nullptr;
     // Built only for a statement with an expression in it: a capture this wide
     // is a heap allocation, and most UPDATEs are literals.
     std::size_t subqueries_asked = 0;
     exec::SubqueryResolver resolve_subquery;
-    if (std::any_of(stmt.assignments.begin(), stmt.assignments.end(),
+    if (set_list == nullptr &&
+        std::any_of(stmt.assignments.begin(), stmt.assignments.end(),
                     [](const parser::Assignment& a) { return a.expr != nullptr; })) {
         resolve_subquery = [&](const parser::Expr& node) -> StatusOr<exec::SubqueryResult> {
             const std::size_t index = subqueries_asked++;
@@ -17444,12 +17587,18 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
             return answer;
         };
     }
-    std::optional<std::uint32_t> key_at;
-    if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled, &resolve_subquery,
-                                            &key_at);
-        !s.ok()) {
-        return Refused(s);
+    if (set_list == nullptr) {
+        if (Status s = exec::CompileAssignments(ta, stmt.assignments, &compiled_here,
+                                                &resolve_subquery, &key_at, stmt.expr_holes);
+            !s.ok()) {
+            return Refused(s);
+        }
+        set_list = typed != nullptr ? typed->Keep(ta, stmt.assignments, compiled_here, key_at)
+                                    : &compiled_here;
+    } else {
+        ++kept_writes_served_;
     }
+    const std::vector<exec::CompiledAssignment>& compiled = *set_list;
     if (key_at.has_value() && arm_target.has_value()) {
         // KU-9 (K-7): `written_keys` records the holder's old key, so a
         // second touch of the moved row would be missed.
@@ -17523,9 +17672,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     const bool witnessed = CabinsWitness(ta);
     const bool hooked = witnessed || !ta.indexes.empty();
     std::uint64_t set_read_mask = 0;
-    for (const exec::CompiledAssignment& c : compiled) {
-        if (c.expr != nullptr) set_read_mask |= exec::SetExpressionColumns(*c.expr);
-    }
+    for (const exec::CompiledAssignment& c : compiled) set_read_mask |= c.reads;
 
     // ---- Which Transitions this SET list touches (BV-R3) ----------------
     //
@@ -17627,7 +17774,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(parser::UpdateStmt& stmt, WriteS
     // that is.
     WritePlan plan;
     if (!arm_target.has_value()) {
-        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session);
+        auto stated = StatementWritePlan(stmt.plan, ta, stmt.table_name, statement, scope.session,
+                                         typed);
         if (!stated.ok()) return Refused(stated.status());
         plan = std::move(stated.value());
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());

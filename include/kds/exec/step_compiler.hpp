@@ -295,17 +295,26 @@ StatusOr<SelectList> CompileSelectList(const catalog::TableAccess& access,
 struct CompiledAssignment {
     std::size_t column_no = 0;
     // Null for a bare literal, whose value is `Assignment::val`.
-    std::unique_ptr<const TypedSetExpr> expr;
+    std::unique_ptr<TypedSetExpr> expr;
+    // `expr`'s `SetExpressionColumns`; 0 for a bare literal. A later run's
+    // values move no column of it (`kept_write.hpp`), so it is walked once.
+    std::uint64_t reads = 0;
     // The value a foreign-key column's hoist resolves: the bare literal's, or
     // the folded constant. Unset for every other assignment, and for a
     // constant whose fold failed - the row that meets that failure raises it
     // before any foreign-key check.
     std::optional<parser::AstValue> constant;
+    // The column is a foreign key's, so `constant` is asked for.
+    bool foreign_key = false;
     // The column is the tuple key, or a column of an embedded primary key
     // (KEY-AA-001, K2 lifted): the assignment may move the row to another
     // key, which is the statement's to do and no cell's re-encode.
     bool key = false;
 };
+
+// Sets `entry.constant` from `assignment`'s value or `entry.expr`'s fold,
+// where the column is a foreign key's.
+void FoldForeignKeyConstant(const parser::Assignment& assignment, CompiledAssignment& entry);
 
 // **A tuple key may be assigned on a btree whose key is declared**
 // (KEY-AA-001-S5; `docs/spec/heap-and-tuple.md` §4.1f): the Keystone column,
@@ -313,11 +322,13 @@ struct CompiledAssignment {
 // hidden Keystone (`Unsupported`, the id is the engine's) and any tuple key
 // on a heap (`NotImplemented`). `key_at`, where given, takes the byte of the
 // first assignment that names the key, and stays empty where none does.
+// `holes` is `TypeSetExpression`'s: the statement's `UpdateStmt::expr_holes`.
 Status CompileAssignments(const catalog::TableAccess& access,
                           const std::vector<parser::Assignment>& assignments,
                           std::vector<CompiledAssignment>* compiled = nullptr,
                           const SubqueryResolver* subqueries = nullptr,
-                          std::optional<std::uint32_t>* key_at = nullptr);
+                          std::optional<std::uint32_t>* key_at = nullptr,
+                          const std::vector<parser::HoleValue>* holes = nullptr);
 
 // **A key `UPDATE` names exactly one row by its key whole with `=`**
 // (KEY-AA-001 KU-9, Q11 (a)): `WriteKeyOf`'s test. `NotImplemented` at

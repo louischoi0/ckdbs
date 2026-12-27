@@ -68,6 +68,15 @@ void DataSyncer::RequestBacklog() {
     (void)SyncOnce(Class::kBacklog);
 }
 
+void DataSyncer::RequestWriteback() {
+    {
+        std::lock_guard lock(mu_);
+        if (!running_) return;  // a hint: the next sync pushes the pages
+        writeback_ = true;
+    }
+    cv_.notify_all();
+}
+
 Status DataSyncer::Result(std::uint64_t ticket) const {
     if (failed()) {
         std::lock_guard lock(mu_);
@@ -94,7 +103,8 @@ Status DataSyncer::SyncOnce(Class cls) {
         return failure_;
     }
     Status s;
-    if (cls == Class::kBacklog && backlog_mode_ == BacklogSync::kWriteback) {
+    if (cls == Class::kWriteback ||
+        (cls == Class::kBacklog && backlog_mode_ == BacklogSync::kWriteback)) {
         // Not a sync: nothing is waited for and nothing flushed, so it is
         // neither stamped beside the log's syncs nor counted as one. **And
         // its failure stops nothing** (Q14): a start that did not start has
@@ -163,7 +173,7 @@ void DataSyncer::Run() {
     std::unique_lock lock(mu_);
     while (true) {
         cv_.wait(lock, [this] {
-            return stopping_ || backlog_ ||
+            return stopping_ || backlog_ || writeback_ ||
                    requested_.load(std::memory_order_acquire) >
                        completed_.load(std::memory_order_acquire);
         });
@@ -178,9 +188,15 @@ void DataSyncer::Run() {
         // it runs is still above `completed_` when it returns, and the next
         // turn of this loop answers it with an `fsync` of its own.
         const bool durable = target > completed_.load(std::memory_order_acquire);
+        // Any of the three pushes what a writeback request asked about, and
+        // the first two what a backlog request did.
+        const Class cls = durable    ? Class::kDurable
+                          : backlog_ ? Class::kBacklog
+                                     : Class::kWriteback;
         backlog_ = false;
+        writeback_ = false;
         lock.unlock();
-        const Status s = SyncOnce(durable ? Class::kDurable : Class::kBacklog);
+        const Status s = SyncOnce(cls);
         lock.lock();
         if (durable && s.ok()) completed_.store(target, std::memory_order_release);
         cv_.notify_all();

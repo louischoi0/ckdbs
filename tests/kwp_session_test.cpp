@@ -780,7 +780,8 @@ wire::BoundParam Fixed(std::uint32_t type, std::vector<std::byte>& store, std::u
     return p;
 }
 
-wire::BoundParam Text(std::uint32_t type, const std::string& s) {
+// Borrows `s`: a literal or a string that outlives the bind.
+wire::BoundParam Text(std::uint32_t type, std::string_view s) {
     wire::BoundParam p;
     p.type_oid = type;
     p.bytes = std::span<const std::byte>(reinterpret_cast<const std::byte*>(s.data()), s.size());
@@ -1353,6 +1354,24 @@ TEST_F(KwpSessionTest, AParameterCountThatDisagreesWithThePlaceholdersIsRefused)
     auto frames = Feed(ClientFrameType::kBind, Bind("p", "s", {p}));
     ASSERT_EQ(frames.size(), 1u);
     EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+}
+
+TEST_F(KwpSessionTest, ANamedStatementEndingInsideAStringIsRefusedAtTheBind) {
+    // The lexer reads the open literal to the end, so a parse is kept; the
+    // bind refuses it as the text path's scan does.
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("s", "SELECT id FROM t WHERE v = ? AND name = 'x"));
+    std::vector<std::byte> bytes(4);
+    wire::BoundParam p;
+    p.type_oid = catalog::kTypeValInt32;
+    p.bytes = std::span<const std::byte>(bytes);
+    auto frames = Feed(ClientFrameType::kBind, Bind("p", "s", {p}));
+    ASSERT_EQ(frames.size(), 1u);
+    ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(frames[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_NE(err.value().message.find("ends inside a string literal"), std::string::npos)
+        << err.value().message;
 }
 
 // ---- P10: portals and streaming (§7, §15-4) -----------------------------

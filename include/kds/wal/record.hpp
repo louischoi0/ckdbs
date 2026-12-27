@@ -244,7 +244,9 @@ enum class RecordType : std::uint8_t {
     // a log that holds none is replayed by an older build exactly as before,
     // and one that holds any is refused by it at redo, as a page record it
     // has no applier for (named `UNKNOWN`: it has no name for the kind) -
-    // nothing an older build could mis-read.
+    // nothing an older build could mis-read. Its payload has two formats, the
+    // second a byte code over the first; a build that reads only the first
+    // refuses the second by name at the same step.
     kPackedPageImage = 35,
     // **A heap data page's slot released** (DN-R2, `heap-and-tuple.md`
     // §3.1b): the retired slot the envelope's page and the payload's slot

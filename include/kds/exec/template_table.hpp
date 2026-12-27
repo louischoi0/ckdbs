@@ -40,9 +40,8 @@
 // Any DDL moves the word, so any DDL empties the table one entry at a time:
 // coarser than a template's own row version, and never wrong.
 //
-// **What is not kept**: a statement's parse, its borrows, its compiled form.
-// A call still binds its arguments into each statement's text and runs it as
-// the statement it is.
+// **What is not kept here**: a statement's borrows and its compiled form. A
+// call binds its arguments and runs each statement as the statement it is.
 //
 // **Latch protocol** (`docs/rules/rules.md` §3): a partition's latch guards
 // its map and is held for one lookup, install or erase, across no I/O;
@@ -63,10 +62,11 @@ struct KeptTemplate {
     // relation makes it stale (`kept_parse.hpp`), and the definition's own
     // word guards the text it is a parse of.
     //
-    // Shared by every core, so immutable: **the parse's `kept_chain` slot is
-    // never touched for a template's statement** - it is one session's by
-    // its contract (`exec/kept_chain.hpp`) and the dispatcher keeps no chain
-    // while a call runs (`HandleSelect`'s `keepable`).
+    // Shared by every core, so immutable but for `core_slots`, whose slots
+    // are one core's each (`exec/kept_write.hpp`): **the parse's `kept_chain`
+    // slot is never touched for a template's statement** - it is one
+    // session's by its contract (`exec/kept_chain.hpp`) and the dispatcher
+    // keeps no chain while a call runs (`HandleSelect`'s `keepable`).
     struct Statement {
         std::string hole_text;  // what `parse` is a parse of; outlives it
         std::shared_ptr<const parser::KeptParse> parse;
@@ -106,8 +106,10 @@ inline std::optional<parser::KeptParse> KeptParseOf(const TemplateStatement& sta
     return parse;
 }
 
-// Fills `kept->statements` from `kept->def`.
-inline void KeepStatementParses(KeptTemplate* kept) {
+// Fills `kept->statements` from `kept->def`, an `INSERT`'s and
+// an `UPDATE`'s parse with a slot for each of `cores` cores
+// (`KeptParse::core_slots`).
+inline void KeepStatementParses(KeptTemplate* kept, std::size_t cores) {
     const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.names());
     kept->statements.clear();
     kept->statements.resize(kept->def.statements.size());
@@ -120,6 +122,10 @@ inline void KeepStatementParses(KeptTemplate* kept) {
         out.hole_text = BindTemplateStatement(statement, marks);
         auto parse = KeptParseOf(statement, out.hole_text);
         if (!parse.has_value()) continue;
+        if (statement.kind == TemplateStatementKind::kInsert ||
+            statement.kind == TemplateStatementKind::kUpdate) {
+            parse->core_slots.resize(cores);
+        }
         out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
     }
 }

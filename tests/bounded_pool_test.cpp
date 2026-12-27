@@ -1,15 +1,18 @@
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "frame_budget_override.hpp"
+#include "kds/base/current_core.hpp"
 #include "kds/storage/device_page_store.hpp"
 #include "kds/storage/memory_page_device.hpp"
 #include "sim/instance.hpp"
@@ -95,6 +98,54 @@ TEST(BoundedPoolTest, AWindowIsRefusedWhenThePoolCannotPromiseItsShare) {
     // And outside a window, a fill is refused the same way.
     EXPECT_EQ(store.value()->CreateNew().status().code(), StatusCode::kResourceExhausted);
     EXPECT_EQ(store.value()->frame_slots().slots, kCapacity);
+}
+
+TEST(BoundedPoolTest, WindowsOpenedUnderDifferentStripesNeverPromiseMoreThanThePool) {
+    // A window's promise is made under one stripe, each core's its own, so
+    // eight cores ask at once: the pool has room for four windows, no fifth is
+    // ever open beside them, and every promise comes back. Killed by a plain
+    // load and store in place of the compare-and-swap, and by an end that
+    // gives back less than is left.
+    const WithoutFrameBudgetOverride exact_capacity;
+    constexpr std::size_t kCores = 8;
+    constexpr std::size_t kRoom = 4;
+    auto device = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(device.ok()) << device.status().message();
+    auto store =
+        DevicePageStore::Open(*device.value(), FrameCapacity{kRoom * kWindowFrames}, 16);
+    ASSERT_TRUE(store.ok()) << store.status().message();
+    store.value()->SetLatchArmed(true, /*concurrent_pinners=*/kCores);
+
+    std::atomic<std::size_t> open{0};
+    std::atomic<std::size_t> most{0};
+    std::atomic<std::size_t> opened{0};
+    std::atomic<std::size_t> wrong{0};
+    std::vector<std::thread> cores;
+    for (std::size_t c = 0; c < kCores; ++c) {
+        cores.emplace_back([&, c] {
+            SetCurrentCore(static_cast<std::uint32_t>(c));
+            for (int i = 0; i < 2000; ++i) {
+                auto window = NoRefuseWindow::Open(*store.value(), kWindowFrames);
+                if (!window.ok()) {
+                    wrong += window.status().code() != StatusCode::kResourceExhausted;
+                    continue;
+                }
+                ++opened;
+                const std::size_t now = ++open;
+                std::size_t seen = most.load();
+                while (seen < now && !most.compare_exchange_weak(seen, now)) {
+                }
+                std::this_thread::yield();
+                --open;  // before the window ends, so the count never exceeds the promises
+            }
+        });
+    }
+    for (std::thread& core : cores) core.join();
+    EXPECT_EQ(wrong.load(), 0u);
+    EXPECT_GT(opened.load(), 0u);
+    EXPECT_LE(most.load(), kRoom);
+    EXPECT_TRUE(NoRefuseWindow::Open(*store.value(), kRoom * kWindowFrames).ok())
+        << "a promise was not given back";
 }
 
 TEST(BoundedPoolTest, ADrainHoldingPinsWritesBackTheQueueButNeverAPinnedFrame) {

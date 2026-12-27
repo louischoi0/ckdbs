@@ -471,6 +471,10 @@ public:
         // call's literals, then a `?` for each carried name - a carried
         // value is never written into a statement's text (GB-R4).
         std::vector<exec::TemplateArgument> arguments;
+        // One per parameter: its argument as a hole's value, or null where
+        // it is none (`NULL`, `TRUE`, `FALSE`) - lexed once a call, and
+        // refused, or sent to the text path, only by a hole that reads it.
+        std::vector<std::optional<parser::HoleValue>> hole_values;
         // **A carried name's value** (GB-S2, `template.md` §4a): the cell of
         // the one row its statement held and that column's type as the
         // statement described it, set when the statement ran and read by

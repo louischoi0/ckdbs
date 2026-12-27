@@ -501,6 +501,9 @@ re-read sixteen**; the others are as true as the commit each names.
   UNKNOWN` - the older build has no name for kind 35 - after its own redo has applied the records
   before it, which a later mount on this build applies again. Nothing at
   the door says which build a volume needs; the refusal is the statement.
+  **The same holds one step later for the image's format 2** (goal run
+  G1798165042035, `wal.md` §10): a build with DH that reads format 1 only
+  refuses it at redo, as `format 2 is not one this build reads`.
   **Not executed**: an older binary against a newer log - the claim rests on
   reading redo's refusal of a page record it has no applier for, at
   `f4138860` (`src/wal/redo.cpp`), and on
@@ -768,8 +771,9 @@ re-read sixteen**; the others are as true as the commit each names.
   read by these cells (WAL-AB-002 R6), and `L0` is not read. **Not
   struck**; the default still builds a body a segment.
 - **KG-507. 1.9 to 2.9 % of the log's syncs last 8.2 ms or more, most of
-  them in a mode of about 10 ms, and what brings that mode on is not
-  established.** Same files and
+  them in a mode of about 10 ms: the drive's own, and what turns it on is
+  not established** (the last reading below; the ones before it are what
+  each run could see)**.** Same files and
   commit, on the host's one device (an NVMe SSD with a write-back cache,
   under LVM and xfs; `instructions/v3.6.0/ge-s0-census.md` §2). The log
   syncs of 8.2 to 16.4 ms are 38 to 48 % of `w3_sync_wait` + `w4_sync` a
@@ -778,18 +782,18 @@ re-read sixteen**; the others are as true as the commit each names.
   the data file off the device leaves it; building no segment body leaves
   as many such syncs (923 to 1,078 a window with no body against 850 to
   892 with one) and lowers what each costs the commits (KG-506). The block layer was not
-  traced (the session has no privilege for it), so whether the mode is
-  the device's own housekeeping, the filesystem's, or the write pattern's
-  is not known, and no candidate of GE addresses it. A second device model
+  traced in that run, which could not say whether the mode is
+  the device's own housekeeping, the filesystem's, or the write pattern's,
+  and no candidate of GE addresses it. A second device model
   was not measured. Cost only; a property of this host until another
   device is read. **What brings the mode on, as far as a lone syncer shows**
   (goal run G1796789916324, on `goal-1796789189035-r1` at `c0625ccb8`,
   `bench/v3.6.28/results-goal-g1796789916324-c02-v3.6.28-7-gc0625ccb8.md`
-  §5): it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
+  §5): at 16 KiB a write and under it comes **once per 64 flushes** - once per 1 MiB at 16 KiB a
   write and once per 0.25 MiB at 4 KiB - whatever the pause between
   syncs (0 to 400 µs), and as often with `O_DSYNC` or `O_DIRECT|O_DSYNC`
-  writes as with `fdatasync`. So it is by the count of flushes, not by the
-  byte, the clock or the call; which layer counts is still not traced.
+  writes as with `fdatasync`. So at those sizes it is by the count of
+  flushes, not by the byte, the clock or the call.
   `wal_sync_gap_us` (`wal.md` §6 step 3, 800 by default) lowers the count.
   **A lone FUA writer did not take the class where a lone flusher did**
   (goal run G1796863950772, on `goal-1796863935153-r1` at `0d181e12e`,
@@ -808,8 +812,24 @@ re-read sixteen**; the others are as true as the commit each names.
   16 to 50 ms and of 50 ms and over is beside a data-file `fdatasync`; with
   the checkpoint's backlog written by `writeback` and the log by
   `O_DIRECT | O_DSYNC` the overlap falls from 960 to 7 and 19 us a
-  transaction and `w4_sync` reads 1,738 and 1,930 us against 1,639. The
-  block layer is still not traced.
+  transaction and `w4_sync` reads 1,738 and 1,930 us against 1,639.
+  **The block layer is traced, and the mode is the drive's own** (goal run
+  G1798165042035, at `87e293e8a`; its tracepoints read without a privilege;
+  `bench/v3.7.5/results-goal-g1798165042035-four-scenarios.md`, "The
+  drive"): the time is inside one flush request, issue to complete. The
+  drive alternates between a mode with nearly none of these flushes and one
+  with **one of 10 to 13 ms each 64 flushes or each 2 MiB or so written,
+  whichever comes first**; the modes change by themselves, 5 to 20 s apart
+  under one unchanging write pattern. **The bytes are the log's and the data
+  file's together**: 1 in 2.14 MiB at C01, and PostgreSQL's cell on the same
+  drive reads 1 in 1.73 MiB. So above 32 KiB a flush the count follows the
+  bytes a transaction writes, not the number of flushes, and no form of the
+  page writes tried (buffered, `O_DIRECT`, paced between flushes,
+  contiguous) moves it; FUA page writes raise the log's mean flush to 7.5
+  and 8.1 ms. What turns the drive's mode is not known. **More flushes of the
+  same bytes were no gain either**: a sync gap ended once 32 KiB of log
+  wait read 908 flushes/s against 506 at C01 and 125,635 NOPM against
+  136,936, one cell each.
 - **KG-508. The log on a device of its own is not measured: the measuring
   host has one physical device.** GE's candidate D (`wal_dir` on a second
   device, no code) is not determined, and a manual page for it is not
@@ -1358,11 +1378,14 @@ re-read sixteen**; the others are as true as the commit each names.
   spread at 0 and the backlog call at its default, so a run parked on its
   line, a backlog sync beside a durable one on a real thread, and a
   `sync_file_range` start are exercised by their own cells on a manual
-  clock and by the spikes only. A paced park holds no latch, page or claim
+  clock and by the spikes only. An eviction drain's writeback request
+  (`DataSyncer::RequestWriteback`) makes that start in the default
+  configuration, and no simulator's device models it. A paced park holds no latch, page or claim
   and is taken where the task already yields, which is the argument that
   it adds no crash state. Owner: `docs/spec/wal.md` §8 item 2.
-- **KG-536. Under `checkpoint_backlog = writeback` a failed writeback
-  start is dropped and reported nowhere.** Verified on
+- **KG-536. A failed writeback start is dropped and reported nowhere: an
+  eviction drain's, in every configuration, and a checkpoint step's under
+  `checkpoint_backlog = writeback`.** Verified on
   `wal-af-001-data-sync-pacing` at `65841fa6e` (the order's Q14). The step asks
   `sync_file_range(SYNC_FILE_RANGE_WRITE)` and goes on; its failure stops
   nothing, on the reading - `[assumed]`, from the call's manual page and
@@ -1371,8 +1394,7 @@ re-read sixteen**; the others are as true as the commit each names.
   reported to the publish's `fsync`, which is sticky and stops the
   instance. Not counted either: no row of `sys.checkpoints` or of the
   spans says a start failed. What would check it: the publish's sync over
-  a `dm-flakey` device failed between a start and the sync. Not the
-  default. Owner: `docs/spec/wal.md` §8 item 2.
+  a `dm-flakey` device failed between a start and the sync. Owner: `docs/spec/wal.md` §8 item 2.
 - **KG-537. The "beside a data sync" rows see one sync back, and nothing
   under `writeback`.** Verified on `wal-af-001-data-sync-pacing` at
   `65841fa6e`. `sys.commit_wait_spans`' `device_sync_beside_data` marks a log
@@ -1384,7 +1406,9 @@ re-read sixteen**; the others are as true as the commit each names.
   steps make no call the line times, so the rows read near nothing while
   the device carries the same pages (S3's spike: 680 log syncs beside
   against 93,403 under `datasync`). The rows attribute a wait to the
-  call, not to the device's load. Owner: `docs/spec/sys-views.md` §6.6a.
+  call, not to the device's load. An eviction drain's writeback request is
+  such an untimed call in every configuration. Owner:
+  `docs/spec/sys-views.md` §6.6a.
 - **KG-538. A period not taken trades a restore-to-a-time's resolution and
   the redo's length, at a bound the operator has not marked.** Verified on
   `wal-ag-001-idle-checkpoint-skip` (WAL-AG-001-S1). With
@@ -1628,13 +1652,18 @@ re-read sixteen**; the others are as true as the commit each names.
   `Corruption` included - and the collection runs again; after 4 rounds the
   check answers `TxnConflict`. The other-row case is therefore answered by
   the re-check (`FK_VIOLATION` in its cell) where it was refused as
-  corruption. **What is left**:
+  corruption. Since the undo purge also reuses a page by its writers' commits
+  (`txn.md` §4.1), each round takes its snapshot after its first load of the
+  epoch: under the caller's earlier one the walk could step into a page
+  reused before the load
+  (`FkParentHoldTest.AMovedRowIsReadUnderASnapshotTakenAfterTheRecycleEpoch`).
+  **What is left**:
   - **Two cores have not driven it**: the rig puts each interleaving in
     place through the walk's own fetch of the undo page
     (`testing_race::ActOnFetchStore`), on one manager and one log. The
     ordering argument for two cores is in `undo_log.hpp`'s header and is by
-    reading: it rests on the window latch, the floor's release/acquire pair
-    and the undo page's latch.
+    reading: it rests on the epoch word's own order and the undo page's
+    latch.
   - **A round can be lost to a reuse that touched no record of the row**:
     the epoch is the process's, and a round's span is the child's whole
     visit and its walks. A check that collected any row (an undecided
@@ -1727,9 +1756,9 @@ re-read sixteen**; the others are as true as the commit each names.
   Unobserved; a flake, not an engine defect. Re-verified at `7dd9b789` by
   reading. Owner: the test fixture.
 
-- **KG-056. A write lookup from a stale root that is a leaf is still refused after
-  five attempts; an insert re-reads the root from the anchor since FX-S1**
-  (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
+- **KG-056. The structural re-run has no cell that forces it; the stale-root
+  refusals that did are gone, an insert's since FX-S1 and a write lookup's
+  since goal run G1798165042035** (verified on `wf-fx` at `9dc228ca3`). DK's D2 moves a descent right along
   the leaf chain, never a write from the named root (DK-Q10, `[quiet-wrong]`:
   a growth goes over `path[0]`). **Since FX-S1 an insert's restart that
   finds its named root marked grown over asks the relation's anchor and
@@ -1737,12 +1766,12 @@ re-read sixteen**; the others are as true as the commit each names.
   `workorder-fx-cures-that-are-quiet-wrong.md` §7, S1-L1 to S1-L4). FX-S0 had
   counted 9 of 9 `refused_btree_descend` at `cores = 8` as the stale root
   (`bench/v3.5.3/results-fx-s0-v3.5.3-246-g74aa16870.md`); the count after
-  the cure is in FX's close results. **What is left**: a write lookup
-  (`UPDATE`, `DELETE`, `FOR UPDATE`; `BtreeLookup` for write) names no anchor
-  and is refused from a stale root leaf as before, the dispatcher's re-run
-  answering it; and a growth not yet published leaves the marked root in the
-  anchor, so a restart in that window is refused as before. **A coverage
-  loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
+  the cure is in FX's close results. A write lookup
+  (`UPDATE`, `DELETE`, `FOR UPDATE`, a rollback finding its row) asks the
+  anchor too: the dispatcher's re-run answered a statement's refusal, but a
+  rollback has none, and its row stayed after the next mount
+  (`docs/inflight/bugs/failed-compensation-is-logged-as-a-finished-abort.md`).
+  **What is left, a coverage loss**: `StructuralRerunRigTest` forced the dispatcher's structural re-run
   (BA-S14) through the insert refusals FX-S1 removed, and now asserts only
   that every refusal it meets is re-run, which a run meeting none passes; no
   cell forces the re-run. `refused_btree_descend_stale_root` still counts
@@ -2474,6 +2503,15 @@ pages and the cases it does not reach.
   relation's row with the same tuple key passes the backfill's identity
   check: its append is refused `Corruption` or leaves a surplus entry
   readers re-check (IX2). Never a wrong answer; no cell forces the window.
+  A build's open DDL keeps its undo to the floor's rule (`txn.md` §4.1);
+  `PURGE INDEX`, its driver and the heap slot release walk the same way and
+  open none, so for them the window opens once the writer's commit is settled
+  (read at `b5540f41e` and the change that added that rule). **Their append
+  that fails so** is judged as a failed read is, by whether every reader is
+  past the superseding writer. Two refusals stay possible there, retryable
+  and never a wrong answer: a stranger's image naming a var-heap value
+  already released, and one read past a stranger's delete-mark, which leaves
+  the stranger's writer as the one asked about. So does a surplus entry.
   Re-verified at `7dd9b789` (`index.md` §10.1 states the same). Re-read by
   EX-S0 on `wf-ex` at `acbb5b13b`: the backfill's comparison is the tuple
   key's (`src/exec/index_ddl.cpp:383`), an undo record names no relation
@@ -4835,7 +4873,13 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
   to 11.3 % of a call's server CPU in scenario 5 at one core (update 11.3 %,
   delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
-  since the dispatch still reads the statement. Not cut in EU (EU-Q9 (a)):
+  since the dispatch still reads the statement. **Narrowed at `5810b65b2`**:
+  an `UPDATE`'s SET expressions and an `INSERT` without `ON CONFLICT DO
+  UPDATE` are read from the kept parse in place, and a template's `UPDATE`
+  fills the copy its core made before (`BoundStatement::FillUpdate`), but
+  for one with arithmetic, a boolean tree or a subquery in its `WHERE`;
+  every other form is still copied, and the figures above are from before
+  both. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 

@@ -725,6 +725,74 @@ TEST(DataSyncerTest, ABacklogRequestWithNoThreadIsMadeInline) {
     syncer.SetSpanLog(nullptr);
 }
 
+// A writeback request is a writeback start whatever the backlog mode is, a
+// request that pushes more absorbs one waiting beside it, and with no thread
+// it is nothing.
+TEST(DataSyncerTest, AWritebackRequestIsAStartAndIsAbsorbedByWhatPushesMore) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/64, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    DataSyncer syncer(held);
+    const ReleaseAtExit release{held};  // ahead of the syncer's join, on any way out
+    syncer.RequestWriteback();  // no thread
+    EXPECT_EQ(held.calls(), "");
+
+    syncer.Start();
+    syncer.RequestWriteback();
+    ASSERT_TRUE(WaitFor([&] { return held.calls() == "b"; })) << "the backlog mode is a data sync";
+
+    // Behind a sync in flight, a backlog request takes the writeback's too.
+    held.Hold();
+    const std::uint64_t first = syncer.Request();
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 2; }));
+    syncer.RequestWriteback();
+    syncer.RequestBacklog();
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return held.calls() == "bsd"; })) << held.calls();
+    EXPECT_TRUE(syncer.Done(first));
+
+    // And a durable one does.
+    held.Hold();
+    (void)syncer.Request();
+    ASSERT_TRUE(WaitFor([&] { return held.syncs_entered() == 4; }));
+    syncer.RequestWriteback();
+    const std::uint64_t second = syncer.Request();
+    held.Release();
+    ASSERT_TRUE(WaitFor([&] { return syncer.Done(second); }));
+    syncer.Stop();
+    EXPECT_EQ(held.calls(), "bsdss") << "an absorbed writeback request was served too";
+}
+
+// An eviction drain that wrote pages asks for them to be started; one that
+// wrote none asks for nothing.
+TEST(DataSyncerTest, ADrainStartsTheWritebackOfWhatItWrote) {
+    auto mem = MemoryPageDevice::Create(/*extent_pages=*/8, /*initial_pages=*/0);
+    ASSERT_TRUE(mem.ok());
+    HeldPageDevice held(*mem.value());
+    auto opened = DevicePageStore::Open(held, FrameCapacity{4096}, /*first_new_page_id=*/16);
+    ASSERT_TRUE(opened.ok());
+    DevicePageStore& store = *opened.value();
+    {
+        auto created = store.CreateNew();
+        ASSERT_TRUE(created.ok());
+        FormatPage(created.value().second.bytes(), PageType::kHeap);
+    }
+    EXPECT_EQ(store.EvictColdFrames(8), 0u);  // dirty at usage zero: queued
+    store.data_sync().Start();
+    const std::string before = held.calls();
+    auto drained = store.DrainDirtyEvictionQueue();
+    ASSERT_TRUE(drained.ok()) << drained.status().message();
+    ASSERT_GE(drained.value(), 1u);
+    ASSERT_TRUE(WaitFor([&] { return held.calls() == before + "b"; })) << held.calls();
+    EXPECT_EQ(held.trace().back().first, 'b') << "started before the pages were written";
+
+    auto empty = store.DrainDirtyEvictionQueue();
+    ASSERT_TRUE(empty.ok());
+    EXPECT_EQ(empty.value(), 0u);
+    store.data_sync().Stop();
+    EXPECT_EQ(held.calls(), before + "b");
+}
+
 // R2: a failed backlog call is as sticky as a failed `fsync` - a data sync
 // that failed took the descriptor's error with it, so no later sync may
 // report OK - in either mode, and the handler hears it once.

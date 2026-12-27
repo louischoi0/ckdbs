@@ -340,6 +340,7 @@ private:
         std::string sql;
         std::uint64_t pattern_id = 0;
         std::uint32_t param_count = 0;
+        bool ends_in_string = false;  // the text ends inside a string literal
         // **A named statement's parse, kept** (EA-S1): built at `C_PARSE` for
         // a named statement only - the unnamed one is the text path's, parsed
         // by the statement that runs it (EA-R4) - and null where the text
@@ -349,7 +350,9 @@ private:
 
     struct Portal {
         std::string statement;  // the named statement it was bound from
-        std::string sql;        // that statement's text with parameters substituted
+        // That statement's text with parameters substituted; empty under
+        // `bound`, which holds it.
+        std::string sql;
         // Its statement's kept parse with this bind's values, null where the
         // bind ran the text path: no kept parse, or a NULL among the values.
         std::shared_ptr<const parser::BoundStatement> bound;

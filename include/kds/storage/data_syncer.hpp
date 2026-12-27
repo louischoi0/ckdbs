@@ -30,7 +30,7 @@ class CommitSpanLog;
 // `FilePageDevice::Sync` returned the failure and recorded nothing
 // (the bug entry BI-S4 closed and deleted, at `397bd0fc`).
 //
-// **Two classes on the one line** (WAL-AF-001-S2: Q2 (a), Q3 (a), Q7 (a)).
+// **Three classes on the one line** (WAL-AF-001-S2: Q2 (a), Q3 (a), Q7 (a)).
 //   - **A durable request** (`Request`, `SyncNow`): a ticket, answered by an
 //     `fsync` (`PageDevice::Sync`) that began after it was issued. Every
 //     durability point is one.
@@ -42,13 +42,21 @@ class CommitSpanLog;
 //     `[quiet-wrong]` otherwise): a ticket's holders were built against
 //     `fsync` - the file's size and block map after a growth among what
 //     they wait for - so nothing durable rests on a backlog call.
-//   - **The durable class is served first and absorbs the other**: with a
-//     ticket pending the thread makes one `fsync`, which pushes every byte a
-//     backlog request asked about, and the backlog request is dropped; it
-//     makes a backlog call only with no ticket pending. A durable caller
-//     therefore waits out at most the one device call in flight.
-//   - Both classes are one device call at a time under `sync_mu_`, and a
-//     failed sync of either is sticky: an `fdatasync` that failed has taken
+//   - **A writeback request** (`RequestWriteback`): an eviction drain's, that
+//     the pages it wrote start for the device now - and every other dirty
+//     page of the file with them, a running checkpoint's included.
+//     `StartWriteback` in every mode, with no ticket and no waiter, and
+//     nothing at all with no thread (the mount, the shutdown's tail), where
+//     no commit waits beside it. Without it they lie in the kernel
+//     until a checkpoint step's request, which between two runs is seconds
+//     away and then pushes them all at once ahead of the log's writes.
+//   - **The durable class is served first and absorbs the others**, and a
+//     backlog request absorbs a writeback's: with a ticket pending the
+//     thread makes one `fsync`, which pushes every byte the others asked
+//     about, and they are dropped. A durable caller therefore waits out at
+//     most the one device call in flight.
+//   - Every class is one device call at a time under `sync_mu_`, and a
+//     failed sync of the first two is sticky: an `fdatasync` that failed has taken
 //     the descriptor's error with it, so an `fsync` after it could report OK
 //     over lost pages exactly as after a failed `fsync`. A writeback start
 //     (`BacklogSync::kWriteback`) is no sync and takes no error: its failure
@@ -66,7 +74,8 @@ class CommitSpanLog;
 // **The thread** is the instance's one, started by the server after the
 // mount and stopped before the store goes (`Start`, `Stop`). Without it -
 // tests, tools, the mount itself - a request syncs inline and returns a
-// ticket already complete, so every caller has one shape.
+// ticket already complete, so every caller has one shape; a writeback
+// request does nothing.
 //
 // **A ticket is satisfied by an `fsync` that began after it was issued**: the
 // thread reads the latest ticket before it syncs and completes exactly up
@@ -118,6 +127,10 @@ public:
     // with no thread the call is made inline, so every caller has one
     // shape (Q3). A failure is sticky as a durable sync's is.
     void RequestBacklog();
+    // **A writeback request** (the class comment): never I/O on the
+    // caller's thread, and nothing with no thread running. Its failure is
+    // dropped, as any writeback start's.
+    void RequestWriteback();
     // Before `Start`, or at any time: taken under `sync_mu_`.
     void SetBacklogMode(BacklogSync mode) {
         std::lock_guard sync(sync_mu_);
@@ -172,7 +185,7 @@ public:
     }
 
 private:
-    enum class Class : std::uint8_t { kDurable, kBacklog };
+    enum class Class : std::uint8_t { kDurable, kBacklog, kWriteback };
     // One device call under `sync_mu_`, refused once failed; the first
     // failure is recorded and handed to the handler.
     Status SyncOnce(Class cls = Class::kDurable);
@@ -192,6 +205,7 @@ private:
     bool running_ = false;   // under mu_
     bool stopping_ = false;  // under mu_
     bool backlog_ = false;   // under mu_: a backlog request not yet served or absorbed
+    bool writeback_ = false;  // under mu_: a writeback request, likewise
     std::atomic<std::uint64_t> requested_{0};
     std::atomic<std::uint64_t> completed_{0};
     std::atomic<bool> failed_{false};

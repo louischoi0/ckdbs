@@ -284,6 +284,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
     FkVerdict verdict = FkVerdict::kPass;
     Status inner = Status::OK();
     std::vector<parser::AstValue> scratch;
+    txn::ReadView view = check_view;  // its snapshot retaken a round (below)
 
     // **A row an undecided writer moved off the parent** (AY-Q8; found by
     // AY-S4's cell `AParentDeleteWaitsOutAChildMovedOffItAndRefusesAtItsRollback`).
@@ -328,7 +329,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
             return value.status();
         }
         if (!value.value().has_value() || *value.value() != parent_tuple_key) {
-            if (UndecidedWithEarlierVersion(check_view, tuple.value())) {
+            if (UndecidedWithEarlierVersion(view, tuple.value())) {
                 const auto bytes = tuple.value().payload;
                 moved.push_back(Moved{tuple.value().trx_id, tuple.value().deleted,
                                       tuple.value().undo_ptr,
@@ -336,7 +337,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
             }
             return storage::VisitControl::kContinue;
         }
-        const txn::CheckVerdict seen_as = txn::CheckVisibility(check_view, tuple.value());
+        const txn::CheckVerdict seen_as = txn::CheckVisibility(view, tuple.value());
         if (seen_as == txn::CheckVerdict::kAbsent) return storage::VisitControl::kContinue;
 
         verdict = seen_as == txn::CheckVerdict::kBusy ? FkVerdict::kBusy : FkVerdict::kViolation;
@@ -355,7 +356,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
     // **A moved row's undo is read after the visit, under a view that holds
     // back no floor - so the read is a seqlock's** (KG-051,
     // `foreign-keys.md` §4). Between the visit's read of a row's `undo_ptr`
-    // and the walk the row's writer can end, the floor pass it and a growth
+    // and the walk the row's writer can end, its page be settled and a growth
     // of its log reuse the page the head record lies on; a record of another
     // relation's row with the same Keystone id there passes the walk's
     // identity check. The undo recycle epoch (`txn/undo_log.hpp`) is loaded
@@ -379,6 +380,11 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
         outcome.busy_trx = 0;
         outcome.busy_tuple_key = 0;
         const std::uint64_t epoch = txn::UndoLog::RecycleEpoch();
+        // After the epoch: a page reused before that load was settled by
+        // commits this snapshot covers (`undo_log.hpp`). A defence: today's
+        // callers hold a transaction whose view is no newer than theirs,
+        // which holds every page the check's own view could need.
+        if (view.visibility != nullptr) view.snapshot_lsn = view.visibility->SnapshotCeiling();
 
         const Status walked =
             btree::BtreeVisit(store, child.desc_page_id, storage::PageAccess::kRead, visitor);
@@ -394,7 +400,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
             if (!tuple_key.ok()) return tuple_key.status();
             bool references = true;  // with no log to read, the row may reference it
             if (options.undo != nullptr) {
-                auto seen = txn::ResolveThroughUndo(check_view, *options.undo, row.trx_id,
+                auto seen = txn::ResolveThroughUndo(view, *options.undo, row.trx_id,
                                                     row.deleted, row.undo_ptr, tuple_key.value(),
                                                     row.payload);
                 // Before the walk's answer is read, its failure included.
@@ -406,7 +412,7 @@ StatusOr<FkReverseOutcome> CheckNoChildReferences(storage::PageStore& store,
                 // or rolled back, and one that wrote the row twice and
                 // rolled back would have its own first version read as the
                 // row's state.
-                if (txn::UndoLog::RecycleEpoch() != epoch || check_view.Visible(row.trx_id)) {
+                if (txn::UndoLog::RecycleEpoch() != epoch || view.Visible(row.trx_id)) {
                     overtaken = true;
                     break;
                 }

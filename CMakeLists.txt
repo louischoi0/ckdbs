@@ -161,6 +161,7 @@ add_library(kds
     src/wire/error_registry.cpp
     src/wire/row_codec.cpp
     src/wal/record.cpp
+    src/wal/byte_code.cpp
     src/wal/payload.cpp
     src/wal/stream.cpp
     src/wal/commit_span_log.cpp
@@ -190,6 +191,7 @@ add_library(kds
     src/exec/functions.cpp
     src/exec/step_compiler.cpp
     src/exec/kept_chain.cpp
+    src/exec/kept_write.cpp
     src/exec/join_order.cpp
     src/exec/plan_memo.cpp
     src/exec/admin_plans.cpp

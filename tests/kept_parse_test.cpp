@@ -1,5 +1,6 @@
 #include <cctype>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -195,6 +196,7 @@ std::string Dump(const Statement& stmt) {
 struct Apart {
     std::string holes;  // the text, each literal token written `?`
     std::vector<HoleValue> values;
+    std::vector<std::uint32_t> offsets;  // each `?`'s byte in `holes`
 };
 
 std::optional<Apart> TakeApart(const std::string& sql) {
@@ -209,6 +211,7 @@ std::optional<Apart> TakeApart(const std::string& sql) {
             continue;
         }
         out.holes += sql.substr(copied, tok.byte_offset - copied);
+        out.offsets.push_back(static_cast<std::uint32_t>(out.holes.size()));
         out.holes += "?";
         copied = tok.byte_offset + tok.length;
         if (tok.type == TokenType::kStrLit) {
@@ -237,6 +240,11 @@ Verdict Compare(const std::string& sql) {
     auto kept = KeptParse::Of(apart->holes);
     if (!kept.has_value()) return out;
     out.kept = true;
+    // KWP's bind splices each value's text at its hole's byte, in this order.
+    if (kept->hole_offsets() != apart->offsets) {
+        out.failure = "the holes' bytes are not the markers', in the text's order";
+        return out;
+    }
     auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)),
                       std::move(apart->values), sql);
     if (!bound.ok()) {
@@ -253,7 +261,7 @@ Verdict Compare(const std::string& sql) {
     const std::string got = Dump(bound.value()->Materialize());
     if (want != got) out.failure = "AST differs:\n text  " + want + "\n bound " + got;
     const auto fp = parser.fingerprint();
-    const Fingerprint& b = bound.value()->fingerprint;
+    const Fingerprint b = bound.value()->fingerprint();
     if (!fp.has_value() || fp->pattern_id != b.pattern_id || fp->fetch_id != b.fetch_id ||
         fp->arg_hash != b.arg_hash || fp->literal_count != b.literal_count ||
         fp->param_count != b.param_count) {
@@ -408,8 +416,78 @@ TEST(KeptParseTest, AQuoteBindsAndTheMarkersByteIsTheValues) {
     EXPECT_EQ(select.where[0].val.str_val, "O'Brien");
     EXPECT_EQ(select.where[0].val.byte_offset, 29u) << "the marker's byte (EA-R3)";
     EXPECT_EQ(select.where[1].val.int_val, 7);
-    EXPECT_EQ(bound.value()->arguments.size(), 2u);
-    EXPECT_EQ(bound.value()->arguments[0].text, "O'Brien");
+    EXPECT_EQ(bound.value()->arguments().size(), 2u);
+    EXPECT_EQ(bound.value()->arguments()[0].text, "O'Brien");
+}
+
+// A write's own form: the SET expressions stay the kept parse's nodes, their
+// holes answered by `expr_holes`, and every other value is filled.
+TEST(KeptParseTest, AWritesFormFillsEveryValueButTheSetExpressions) {
+    auto kept = KeptParse::Of("UPDATE t SET a = ?, b = b + ? WHERE id = ?");
+    ASSERT_TRUE(kept.has_value());
+    const auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+    auto bound = Bind(shared, {HoleValueOfInteger(1, "1"), HoleValueOfInteger(2, "2"),
+                               HoleValueOfInteger(3, "3")}, "unused");
+    ASSERT_TRUE(bound.ok());
+    const Statement stmt = bound.value()->MaterializeWrite();
+    const auto& update = std::get<UpdateStmt>(stmt);
+    const auto& held = std::get<UpdateStmt>(shared->statement());
+    EXPECT_EQ(update.assignments[0].val.int_val, 1);
+    EXPECT_EQ(update.where[0].val.int_val, 3);
+    EXPECT_EQ(update.assignments[1].expr, held.assignments[1].expr) << "shared, not copied";
+    EXPECT_EQ(update.expr_holes, &bound.value()->values);
+    const AstValue& hole = update.assignments[1].expr->rhs->literal;
+    ASSERT_EQ(hole.type, ValueType::kParam);
+    EXPECT_EQ(ValueOfHole(hole, *update.expr_holes).int_val, 2);
+    EXPECT_EQ(ValueOfHole(hole, *update.expr_holes).byte_offset, 28u);
+    // Nothing was written through to the parse every other bind reads.
+    EXPECT_EQ(held.assignments[0].val.type, ValueType::kParam);
+    EXPECT_EQ(held.expr_holes, nullptr);
+    // The full form names no hole.
+    EXPECT_EQ(std::get<UpdateStmt>(bound.value()->Materialize()).expr_holes, nullptr);
+}
+
+// A copy filled again is a bind's own copy, whatever filled it before, each
+// value at its marker's byte.
+TEST(KeptParseTest, AnUpdateFilledAgainIsItsBindsOwnCopy) {
+    const auto filled = [](FilledUpdate& into, const std::shared_ptr<const KeptParse>& parse,
+                           std::vector<HoleValue> values) {
+        auto bound = Bind(parse, std::move(values), "unused");
+        ASSERT_TRUE(bound.ok());
+        const UpdateStmt* update = bound.value()->FillUpdate(into);
+        ASSERT_NE(update, nullptr);
+        EXPECT_EQ(update->expr_holes, &bound.value()->values);
+        const Statement own = bound.value()->MaterializeWrite();
+        EXPECT_EQ(Dump(*into.stmt), Dump(own));
+        EXPECT_EQ(update->where[0].val.byte_offset,
+                  std::get<UpdateStmt>(own).where[0].val.byte_offset);
+        EXPECT_NE(update->where[0].val.byte_offset, 0u);
+    };
+    auto kept = KeptParse::Of(
+        "UPDATE t SET a = ?, b = b + ?, c = 3 WHERE id = ? AND n BETWEEN ? AND ? RETURNING a");
+    ASSERT_TRUE(kept.has_value());
+    const auto shared = std::make_shared<const KeptParse>(std::move(*kept));
+    const auto of = [](const char* literal) { return HoleValueOfLiteral(literal).value(); };
+    FilledUpdate into;
+    filled(into, shared, {of("1"), of("2"), of("3"), of("4"), of("5")});
+    filled(into, shared, {of("'text'"), of("1.5"), of("-7"), of("99999999999999999999"), of("0")});
+    filled(into, shared, {of("2.50"), of("'x'"), of("8"), of("''"), of("9")});
+    // Nothing was written through to the parse.
+    EXPECT_EQ(std::get<UpdateStmt>(shared->statement()).where[0].val.type, ValueType::kParam);
+    // What it does not fill in place.
+    for (const char* sql :
+         {"DELETE FROM t WHERE id = ?", "UPDATE t SET a = ? WHERE id = ? % 10",
+          "UPDATE t SET a = 1 WHERE id = ? OR n = ?",
+          "UPDATE t SET a = 1 WHERE id IN (SELECT id FROM u WHERE n = ?)"}) {
+        auto other = KeptParse::Of(sql);
+        ASSERT_TRUE(other.has_value()) << sql;
+        std::vector<HoleValue> values(other->holes(), of("5"));
+        auto bound = Bind(std::make_shared<const KeptParse>(std::move(*other)), std::move(values),
+                          "unused");
+        ASSERT_TRUE(bound.ok()) << sql;
+        FilledUpdate none;
+        EXPECT_EQ(bound.value()->FillUpdate(none), nullptr) << sql;
+    }
 }
 
 TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
@@ -417,6 +495,21 @@ TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
     ASSERT_TRUE(kept.has_value());
     auto bound = Bind(std::make_shared<const KeptParse>(std::move(*kept)), {}, "");
     EXPECT_FALSE(bound.ok());
+}
+
+TEST(KeptParseTest, AnIntegerNotLexedIsTheValueTheLexerReads) {
+    for (const std::int64_t n : {std::int64_t{0}, std::int64_t{7}, std::int64_t{-7},
+                                 std::numeric_limits<std::int64_t>::max(),
+                                 std::numeric_limits<std::int64_t>::min()}) {
+        const std::string digits = std::to_string(n);
+        auto lexed = HoleValueOfLiteral(digits);
+        ASSERT_TRUE(lexed.ok()) << digits;
+        const HoleValue direct = HoleValueOfInteger(n, digits);
+        EXPECT_EQ(direct.value.type, lexed.value().value.type) << digits;
+        EXPECT_EQ(direct.value.int_val, lexed.value().value.int_val) << digits;
+        EXPECT_EQ(direct.value.raw_int_text, lexed.value().value.raw_int_text) << digits;
+        EXPECT_EQ(direct.bare_numeric, lexed.value().bare_numeric) << digits;
+    }
 }
 
 TEST(KeptParseTest, ALiteralIsReadAsTheLexerReadsIt) {

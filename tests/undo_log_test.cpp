@@ -1,5 +1,6 @@
 #include "kds/txn/undo_log.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <memory>
@@ -489,6 +490,79 @@ TEST_F(UndoLogTest, AnUnloggedLogStillAppendsAndReads) {
 }
 
 // ---- The purge (docs/inflight/in-progress/workplan-undo-purge.md, D1-D3) -----------------------
+
+// A page the horizon has not passed is reused once the settled source says
+// every reader is past its writers, and the source is asked about each writer
+// of the page and of no other.
+TEST_F(UndoLogTest, GrowthReusesAPageWhoseWritersAreSettledBelowNoHorizon) {
+    std::vector<std::uint64_t> asked;
+    UndoWriters answer = UndoWriters::kOpen;
+    log_->SetHorizonSource([] { return std::uint64_t{0}; });
+    log_->SetSettledSource([&](std::span<const std::uint64_t> writers) {
+        if (writers.front() != 50) return UndoWriters::kOpen;
+        asked.assign(writers.begin(), writers.end());
+        return answer;
+    });
+    const std::vector<std::byte> image(kUndoPageCapacity / 4 - kUndoRecordHeaderSize,
+                                       std::byte{0x5A});
+    const auto append = [&](std::uint64_t writer) {
+        auto ptr = log_->Append(writer, Overwrite(41, kNoUndoPtr, 300, 2), image);
+        EXPECT_TRUE(ptr.ok()) << ptr.status().message();
+        return ptr.ok() ? UndoPtrPageId(ptr.value()) : kInvalidPageId;
+    };
+
+    // The first page: 50, 52, 50, 51, so a repeated writer is kept once.
+    const PageId page_a = append(50);
+    append(52);
+    append(50);
+    append(51);
+    for (int i = 0; i < 4; ++i) append(61);
+    EXPECT_TRUE(asked.empty()) << "the tail is never asked about";
+    // The third page's growth asks, is told no, and allocates.
+    for (int i = 0; i < 4; ++i) append(62);
+    EXPECT_EQ(asked, (std::vector<std::uint64_t>{50, 52, 51}));
+    EXPECT_EQ(log_->PagesRecycled(), 0u);
+    EXPECT_EQ(log_->LivePages(), 3u);
+
+    answer = UndoWriters::kSettled;
+    EXPECT_EQ(append(63), page_a);
+    EXPECT_EQ(log_->PagesRecycled(), 1u);
+}
+
+// A page a rolled-back writer wrote waits for the horizon and holds no page
+// behind it.
+TEST_F(UndoLogTest, ARolledBackWritersPageWaitsForTheHorizonAndBlocksNoOther) {
+    std::uint64_t horizon = 0;
+    log_->SetHorizonSource([&horizon] { return horizon; });
+    log_->SetSettledSource([](std::span<const std::uint64_t> writers) {
+        if (writers.front() == 50) return UndoWriters::kRolledBack;
+        return writers.front() == 51 ? UndoWriters::kSettled : UndoWriters::kOpen;
+    });
+    const std::vector<std::byte> image(kUndoPageCapacity / 4 - kUndoRecordHeaderSize,
+                                       std::byte{0x5A});
+    const auto fill = [&](std::uint64_t writer) {
+        PageId page = kInvalidPageId;
+        for (int i = 0; i < 4; ++i) {
+            auto ptr = log_->Append(writer, Overwrite(41, kNoUndoPtr, 300, 2), image);
+            EXPECT_TRUE(ptr.ok()) << ptr.status().message();
+            if (ptr.ok()) page = UndoPtrPageId(ptr.value());
+        }
+        return page;
+    };
+
+    // The source is asked about 50's page first, at 52's growth or before.
+    const PageId rolled_back = fill(50);
+    const PageId settled = fill(51);
+    EXPECT_NE(fill(52), rolled_back) << "a rolled-back writer's page was reused above the horizon";
+    EXPECT_EQ(fill(53), settled);
+    EXPECT_EQ(log_->LivePages(), 3u) << "a page waiting for the horizon is still counted";
+    std::vector<PageId> owned;
+    log_->AppendOwnedPages(owned);
+    EXPECT_NE(std::find(owned.begin(), owned.end(), rolled_back), owned.end());
+
+    horizon = 51;
+    EXPECT_EQ(fill(54), rolled_back);
+}
 
 // Growth is the trigger and the recycle list feeds the allocation: once
 // the horizon passes a page's newest writer, the next growth reuses that

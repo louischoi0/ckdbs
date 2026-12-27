@@ -422,6 +422,49 @@ TEST_F(DmlFormsTest, ReturningRidesWithTheOtherForms) {
                 "id,tier\\n103,NULL\\nINSERTED oid=4005 id=103 page=138 slot=7");
 }
 
+// The row is decoded for the columns the items read alone: what they name is
+// answered whatever stands beside it - a spilled value, a NULL, a dropped
+// column, a position past the 63 a column mask names.
+TEST_F(DmlFormsTest, ReturningAnswersEachColumnWhateverTheOthersHold) {
+    const std::string spilled(300, 'z');
+    Ok("CREATE TABLE r (id int64, a int64, big varchar(16), gone int64, c int64 NULL)");
+    Ok("INSERT INTO r VALUES (1, 10, '" + spilled + "', 5, NULL), (2, 20, 'in', 6, 7)");
+    Ok("ALTER TABLE r DROP COLUMN gone");
+    ExpectReply("UPDATE r SET a = a + 1 WHERE id = 1 RETURNING a", "a\\n11\\nUPDATED 1");
+    ExpectReply("UPDATE r SET a = a + 1 WHERE id = 1 RETURNING LENGTH(big), c, id",
+                "LENGTH(big),c,id\\n300,NULL,1\\nUPDATED 1");
+    ExpectReply("UPDATE r SET a = a + 1 WHERE id = 1 RETURNING *",
+                "id,a,big,c\\n1,13," + spilled + ",NULL\\nUPDATED 1");
+    ExpectReply("UPDATE r SET a = a + 1 WHERE id > 0 RETURNING CASE WHEN c IS NULL THEN a ELSE c END AS x",
+                "x\\n14\\n7\\nUPDATED 2");
+    ExpectReply("UPDATE r SET a = 0 WHERE id = 2 RETURNING 1 + 1 AS two", "two\\n2\\nUPDATED 1");
+    ExpectReply("DELETE FROM r WHERE id = 1 RETURNING big", "big\\n" + spilled + "\\nDELETED 1");
+
+    std::string columns;
+    std::string values;
+    for (int i = 1; i < 70; ++i) {
+        columns += ", c" + std::to_string(i) + " int64";
+        values += ", " + std::to_string(i * 10);
+    }
+    Ok("CREATE TABLE wide (id int64" + columns + ")");
+    Ok("INSERT INTO wide VALUES (1" + values + ")");
+    ExpectReply("UPDATE wide SET c1 = 11 WHERE id = 1 RETURNING c1, c63, c64, c69",
+                "c1,c63,c64,c69\\n11,630,640,690\\nUPDATED 1");
+    ExpectReply("UPDATE wide SET c1 = 12 WHERE id = 1 RETURNING c63", "c63\\n630\\nUPDATED 1");
+
+    // A hidden Keystone is position 0: `*` omits it, its word reads it, and
+    // each named column is one position later than it was declared.
+    Ok("CREATE TABLE hid (big varchar(16), n int64, m int64) HEAP");
+    Ok("INSERT INTO hid VALUES ('" + spilled + "', 1, 2), ('in', 3, 4)");
+    const std::vector<std::string> key = Lines(Run("SELECT keyidentity FROM hid WHERE m = 2"));
+    ASSERT_EQ(key.size(), 2u);
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 2 RETURNING n", "n\\n2\\nUPDATED 1");
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 2 RETURNING keyidentity, m",
+                "keyidentity,m\\n" + key[1] + ",2\\nUPDATED 1");
+    ExpectReply("UPDATE hid SET n = n + 1 WHERE m = 4 RETURNING *",
+                "big,n,m\\nin,4,4\\nUPDATED 1");
+}
+
 // RETURNING is read before the statement ends, so its failure fails it.
 TEST_F(DmlFormsTest, AFailingReturningUndoesTheStatement) {
     ExpectRefused("UPDATE w SET tier = 0 WHERE id = 4 RETURNING 10 / tier", "division by zero");

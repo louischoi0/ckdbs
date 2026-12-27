@@ -418,6 +418,61 @@ TEST(BtreeRaceTest, AWriteLookupHoldsItsLeafExclusiveAndItsMissIsAuthoritative) 
     EXPECT_EQ(absent.status().code(), StatusCode::kNotFound) << absent.status().message();
 }
 
+TEST(BtreeRaceTest, AWriteDescentAsksTheSiblingOnlyForAKeyAboveItsLeafsLast) {
+    // The coverage ask by the leaf's own last key: a write lookup of a key at
+    // or below it fetches its path and nothing else, and one of a key in the
+    // gap above it, or of any key where the last slot is retired, fetches the
+    // right sibling too. **Mutations**: drop the last-key arm - the first two
+    // counts read one more; answer it with no `key <= last` - the third reads
+    // one fewer; answer it past a retired slot - the last does.
+    std::unique_ptr<storage::MemoryPageDevice> device;
+    auto store = ArmedStore(device);
+    ASSERT_NE(store, nullptr);
+    auto created = store->CreateNew();
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    PageId root = created.value().first;
+    ASSERT_TRUE(FormatRoot(created.value().second.bytes(), /*owner_oid=*/0).ok());
+    created.value().second.Release();
+    for (std::uint64_t id = 10; id <= 40; id += 10) {
+        auto r = BtreeInsert(*store, root, id, MakeTuple(id), /*trx_id=*/1, /*owner_oid=*/0);
+        ASSERT_TRUE(r.ok()) << "id " << id << ": " << r.status().message();
+        if (r.value().new_root != kInvalidPageId) root = r.value().new_root;
+    }
+
+    // The fetches one write lookup makes, all hits: the pool holds every page.
+    const auto fetches = [&](std::uint64_t id, bool present) {
+        const std::uint64_t before = store->pool_counters().hits;
+        auto at = BtreeLookup(*store, root, id, storage::PageAccess::kWrite);
+        EXPECT_EQ(at.ok(), present) << "id " << id;
+        if (!present) {
+            EXPECT_EQ(at.status().code(), StatusCode::kNotFound);
+        }
+        return store->pool_counters().hits - before;
+    };
+    auto height = BtreeHeight(*store, root);
+    ASSERT_TRUE(height.ok());
+    const std::uint64_t path = height.value();
+    EXPECT_EQ(fetches(10, true), path) << "the leaf's last key";
+    EXPECT_EQ(fetches(5, false), path) << "below the leaf's last key";
+    EXPECT_EQ(fetches(15, false), path + 1) << "in the gap below the sibling";
+
+    PageId leaf_id = kInvalidPageId;
+    std::uint16_t slot = 0;
+    {
+        auto at = BtreeLookup(*store, root, 10, storage::PageAccess::kWrite);
+        ASSERT_TRUE(at.ok());
+        leaf_id = at.value().page_id;
+        slot = at.value().slot;
+    }
+    {
+        auto ref = store->Get(leaf_id);
+        ASSERT_TRUE(ref.ok());
+        heap::PageView leaf(ref.value().bytes());
+        ASSERT_TRUE(leaf.RetireSlot(slot).ok());
+    }
+    EXPECT_EQ(fetches(5, false), path + 1) << "a last slot with no key proves nothing";
+}
+
 TEST(BtreeRaceTest, AScanOfTheChainStillReturnsEveryRowInOrder) {
     // **What the damage looks like from outside the storage layer.** On a
     // btree relation the chain *is* the ordered scan: `ORDER BY <tuple key> ASC`

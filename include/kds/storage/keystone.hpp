@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 
 #include "kds/base/status.hpp"
@@ -16,7 +17,7 @@
 // repurposing is [OPEN]. This file only does encode/decode of that word -
 // it is a row-encoding concern, independent of the physical heap page
 // layer, which stores whatever payload bytes it is given; an id is read
-// back through `KeystoneIdOfPayload` alone.
+// back through `KeystoneIdOfPayload` and its `Try` form alone.
 //
 // The id is the relation's tuple key. Per row, the `INSERT` names it or
 // the catalog issues it from the relation's `next_id` mark (rows.hpp); its
@@ -72,7 +73,16 @@ struct Keystone {
 
     // Unpacks a Keystone word produced by Encode(). Never fails: every
     // bit pattern is a valid decoding.
-    static Keystone Decode(std::uint64_t word) noexcept;
+    static Keystone Decode(std::uint64_t word) noexcept {
+        constexpr std::uint64_t kFlagsMask = (std::uint64_t{1} << kKeystoneFlagsBits) - 1;
+        constexpr std::uint64_t kReservedMask = (std::uint64_t{1} << kKeystoneReservedBits) - 1;
+        Keystone out;
+        out.id = word & kMaxKeystoneId;
+        out.flags = static_cast<std::uint8_t>((word >> kKeystoneIdBits) & kFlagsMask);
+        out.reserved = static_cast<std::uint8_t>(
+            (word >> (kKeystoneIdBits + kKeystoneFlagsBits)) & kReservedMask);
+        return out;
+    }
 };
 
 // The id in the Keystone word at the front of a tuple payload: an explicit
@@ -86,6 +96,18 @@ struct Keystone {
 // persisted format's decode is exactly what invariant 5 is guarding
 // against.
 StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload);
+
+// `KeystoneIdOfPayload` with no Status, nullopt where it answers Corruption:
+// a leaf search asks it once a probe, and a Status holds a std::string.
+inline std::optional<std::uint64_t> TryKeystoneIdOfPayload(
+    std::span<const std::byte> payload) noexcept {
+    if (payload.size() < kKeystoneWordSize) return std::nullopt;
+    std::uint64_t word = 0;
+    for (std::size_t i = kKeystoneWordSize; i-- > 0;) {
+        word = (word << 8) | std::to_integer<std::uint64_t>(payload[i]);
+    }
+    return Keystone::Decode(word).id;
+}
 
 // `Corruption` unless the payload's Keystone word carries `id`. An insert is
 // handed the id beside the payload that encodes it, and two disagreeing
