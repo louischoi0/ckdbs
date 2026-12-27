@@ -501,3 +501,5 @@ no transaction around them and is shown by no cell.
   skipped, 2 more disabled. `scripts/sim.sh 1`, Debug, before the last
   test and comment edits: 254 runs, 0 failures. Not executed: a sanitizer build, the nightly label.
 - Overhead not measured; measured at the milestone's close.
+- Landed: `a9656312b`, merged into `dev` as `4a96b0443`, both pushed with the
+  hook skipped on the suite above. No tag: the group S2 to S4 ends at S4.
