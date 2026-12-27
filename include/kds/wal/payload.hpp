@@ -550,8 +550,9 @@ static_assert(sizeof(PackedPageImagePrefix) == kPackedImagePrefixSize);
 inline constexpr std::uint8_t kPackedImageZeroWords = 1;
 // **Format 2: format 1's body under a byte code** (`byte_code.hpp`), made of
 // the page or of the page with each byte XORed with the one `stride` before
-// it - the row above it, on a page of one relation's fixed-length rows, so
-// that what neighbouring rows share is a zero and is left out. The prefix's
+// it - the row above it, on a page of one relation's fixed-length rows, or the
+// entry before it, on a tree's page of one-width entries - so that what
+// neighbours share is a zero and is left out. The prefix's
 // last word is `[body_len:u16 | stride:u16]`: the length of format 1's body,
 // and the distance, 0 for none. `packed_len` counts the coded bytes.
 //

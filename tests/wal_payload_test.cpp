@@ -10,7 +10,9 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/index/index_page.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/wal/byte_code.hpp"
 #include "kds/wal/record.hpp"
@@ -585,9 +587,86 @@ TEST(WalPayloadTest, AnImageIsLoggedInTheShorterFormatAndComesBackItself) {
     std::memcpy(&stride, Shortest(LeafOfRows(300, 24, 7)).data() + kPackedImageStrideOffset, 2);
     EXPECT_EQ(stride, heap::kTupleHeaderOnDiskSize + 300);
     Page other = LeafOfRows(300, 24, 7);
-    other[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kIndexLeaf);
+    other[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kVarHeap);
     std::memcpy(&stride, Shortest(other).data() + kPackedImageStrideOffset, 2);
     EXPECT_EQ(stride, 0u);
+}
+
+// A tree's other pages hold one array of one width, so an entry is XORed with
+// the one before it: the image names that width, is shorter for it, and still
+// comes back byte for byte.
+TEST(WalPayloadTest, ATreePagesImageIsPackedAtItsEntryWidth) {
+    const index::IndexLayout layout{.key_width = 9, .covered_width = 16};
+    struct Case {
+        const char* what;
+        Page page{};
+        std::size_t stride = 0;
+    };
+    Case cases[3] = {{.what = "clustered internal"}, {.what = "index leaf"}, {.what = "index internal"}};
+    std::uint64_t state = 0x2545F4914F6CDD1DULL;
+    const auto entry = [&](std::uint64_t key) {
+        std::vector<std::byte> bytes(layout.leaf_entry_width());
+        for (std::size_t i = 0; i < 8; ++i) bytes[8 - i] = static_cast<std::byte>(key >> (8 * i));
+        index::PutIndexTupleKey(std::span(bytes).subspan(layout.key_width), NextOf(state) % 100000);
+        return bytes;
+    };
+
+    auto clustered = btree::InternalView::CreateEmpty(cases[0].page, 1, 700, 4083);
+    ASSERT_TRUE(clustered.ok());
+    cases[0].stride = btree::kInternalEntrySize;
+    for (std::uint64_t i = 1; i <= 400; ++i) {
+        ASSERT_TRUE(clustered.value().InsertEntry(i * 0x3041, static_cast<PageId>(700 + i)).ok());
+    }
+    auto leaf = index::IndexLeafView::CreateEmpty(cases[1].page, layout, 4083);
+    ASSERT_TRUE(leaf.ok());
+    cases[1].stride = layout.leaf_entry_width();
+    for (std::uint64_t i = 1; !leaf.value().IsFull(); ++i) {
+        ASSERT_TRUE(leaf.value().InsertEntry(entry(i * 77)).ok());
+    }
+    auto internal = index::IndexInternalView::CreateEmpty(cases[2].page, layout, 1, 700, 4083);
+    ASSERT_TRUE(internal.ok());
+    cases[2].stride = layout.internal_entry_width();
+    for (std::uint64_t i = 1; i <= 100; ++i) {
+        ASSERT_TRUE(internal.value().InsertEntry(layout, entry(i * 77), static_cast<PageId>(700 + i)).ok());
+    }
+
+    for (Case& c : cases) {
+        SCOPED_TRACE(c.what);
+        const auto payload = Shortest(c.page);
+        ASSERT_FALSE(payload.empty());
+        ASSERT_EQ(FormatOf(payload), kPackedImageCoded);
+        std::uint16_t stride = 0;
+        std::memcpy(&stride, payload.data() + kPackedImageStrideOffset, 2);
+        EXPECT_EQ(stride, c.stride);
+        Page back;
+        back.fill(std::byte{0xEE});
+        ASSERT_TRUE(DecodePackedPageImage(payload, back).ok());
+        EXPECT_TRUE(back == c.page);
+        // The same bytes under a type that names no width.
+        Page plain = c.page;
+        plain[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kVarHeap);
+        EXPECT_LT(payload.size(), Shortest(plain).size());
+    }
+}
+
+// A width no page of the engine's has is answered as none: the header's bytes
+// are read before anything has checked them.
+TEST(WalPayloadTest, AnIndexPageOfNoRealWidthIsPackedWithoutOne) {
+    for (const std::uint16_t width : {std::uint16_t{0}, std::uint16_t{4096}, std::uint16_t{0xFFFF}}) {
+        SCOPED_TRACE(width);
+        Page page = RowsOfSmallIntegers();
+        page[storage::kPageTypeOffset] = static_cast<std::byte>(PageType::kIndexLeaf);
+        std::memcpy(page.data() + index::kIndexHeaderOffset + index::kIndexLeafEntryWidthOffset,
+                    &width, sizeof(width));
+        const auto payload = Shortest(page);
+        ASSERT_FALSE(payload.empty());
+        std::uint16_t stride = 0;
+        std::memcpy(&stride, payload.data() + kPackedImageStrideOffset, 2);
+        EXPECT_EQ(stride, 0u);
+        Page back;
+        ASSERT_TRUE(DecodePackedPageImage(payload, back).ok());
+        EXPECT_TRUE(back == page);
+    }
 }
 
 TEST(WalPayloadTest, AShortestImageRoundTripsRandomPagesOfEveryDensityAndStride) {
