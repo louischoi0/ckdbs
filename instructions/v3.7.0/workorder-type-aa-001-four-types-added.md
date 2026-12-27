@@ -1,9 +1,9 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
-Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 to S5 landed** (§7): the census,
-`type-aa-001-s0-census.md`, `uuid`, `float64`, `interval`, `bytea` and a value
-longer than a page. New category `TYPE`, new
+Status: **CLOSED 2026-12-27**, opened the same day under the runner's auto gate
+(§4a), on `wf-type-aa-001`; written 2026-12-26. **S0 to S6 landed** (§7): the
+census, `type-aa-001-s0-census.md`, `uuid`, `float64`, `interval`, `bytea`, a
+value longer than a page, and the close, whose A/B reads no regression. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -409,6 +409,17 @@ Choices S5 met, CLA's proposal, adopted under auto gate (runner run
 - **A unique key's refusal shows the first 64 characters** of a key longer
   than a page, as text, and the value's whole length in bytes.
 
+Choices S6 met, CLA's proposal, adopted under auto gate (runner run
+1798384672909):
+
+- **The close's A/B ran under `DEV-TMPFS`.** The method is the operator's to
+  name; `DEV-FIXED` needs root, which the runner's guard refused.
+- **A retired row's values are each released whatever the one before it
+  answered**, and the first failure is the one returned: stopping at it leaked
+  the rest as well.
+- **A small lean is not judged**: `index + residual` reads 1.3 % below the
+  opening commit, inside that commit's own range (S6's entry).
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -659,3 +670,48 @@ record kind and no superblock move. The contract is
   sim corpus: 329 runs, 0 failures, 348 s (Debug).
 - Landed: `baaceeea5`, merged into `dev` as `01a4bec50` (the same tree), both
   pushed with the hook skipped on the suite above. No tag: S5's group ends at S6.
+
+### S6 - the close, 2026-12-27
+
+[benchmark] On `wf-type-aa-001`, the opening commit `078f2f5e4` against
+`2eed53163`: `bench/v3.7.8/results-type-aa-001-s6-v3.7.8-27-g2eed53163.md`. 12
+cells that name no new type, `cores = 1`, `DEV-TMPFS`, eight code layouts an arm.
+
+- [verified] R9 by the bar: no median of throughput, p50, p99 or server CPU is on
+  the losing side of the opening commit's range. `index + residual` leans down
+  by 1.3 % (p 0.03), as it did in all five runs: stated, not judged. `group by`
+  is 1.1 % faster.
+- [improved] The first three builds each lost 1.0 to 2.3 % of throughput in one
+  or two cells. Taken out: a refusal's text built at every compiled comparison,
+  a `Status` for each integer column decoded, a var-heap tail looked for where
+  it was remembered, and a second expression pointer in every parsed condition.
+  The last is an attribution: its instruction counts are at the edge of what one
+  round tells apart.
+- Waits, by ASH on the last run: on CPU, 783 samples of 784 and 772 of 774; the
+  others a log write in each and one checkpoint. No commit, lock or read wait.
+- [improved] The close review's fixes (`b05fd6527`): a tuple key `UPDATE` refuses
+  a value past 1 MiB before its delete-mark; a retired row's values are each
+  released; a value whose slot does not exist is reported. The documents of the
+  stage table were brought to what is built.
+- Review (`critics-developer`), three readings of the milestone's diff and one of
+  the condition's change: applied, but one point. **Rejected**: the retired
+  count lost in `sys.relation_stats.purged` when a release fails, which is older
+  than this order. The last reading found no correctness defect; the `BETWEEN`
+  cell it asked for, and the results file, were read by CLA alone.
+- [error] Two gate runs were red, neither by the engine: a test filter of CLA's
+  shared one process with a cell that needs its own (alone it passes, 60 of 60),
+  and the new `BETWEEN` cell first read the wrong node of a negated condition.
+- [verified] The full suite on `2eed53163`'s build inputs: 0 failed of 6,415
+  cells, 2 of them skipped and 2 more disabled, 116 s (Debug; `ctest -LE
+  bs-nightly -j 12`). The sim corpus: 329 runs, 0 failures, 321 s (Debug).
+- **Budget exceeded**: the stage has 25 minutes; the four full A/B runs alone
+  took about 35, each repeat following a fix to what the one before had read.
+- **S6 ends the tag group S5 and S6, and its tag is not made**: it is `v3.7.11`,
+  and takes that number only once `v3.7.9` and `v3.7.10` stand, whose creation
+  the runner's guard refused. The three messages are in
+  `~/bench-runs/type-aa-001/`.
+
+**What the close leaves**: the three tags, the operator's to make; Q0, Q4 and Q8,
+the marks to read first (§4a); an exact `float64` sum, which S0 priced and Q4
+left to a later order; KG-484 and KG-542; and the new types' own cost, which no
+cell of the close reads.

@@ -1,0 +1,76 @@
+r9_count.py (count_ab.py over r9_ab.py's cells) as printed, a statement's figures.
+
+## 2026-12-27T16:06:35 UTC - A, B: run 1's binaries (arm B at b05fd6527); A2, B2 the fifth layouts
+point int                A      58056 instructions    21557 cycles  14.76 branch misses  2790.6 icache misses
+point int                B      58343 instructions    21801 cycles  14.44 branch misses  2835.8 icache misses
+point int                A2     58231 instructions    22087 cycles  15.68 branch misses  2868.7 icache misses
+point int                B2     58293 instructions    21620 cycles  14.48 branch misses  2781.5 icache misses
+point spilled            A      59074 instructions    22082 cycles  15.21 branch misses  2882.4 icache misses
+point spilled            B      59734 instructions    22667 cycles  16.17 branch misses  2968.8 icache misses
+point spilled            A2     58982 instructions    22244 cycles  16.35 branch misses  2907.5 icache misses
+point spilled            B2     59381 instructions    22374 cycles  17.38 branch misses  2930.4 icache misses
+index + residual         A     180416 instructions    55962 cycles  47.07 branch misses  3787.9 icache misses
+index + residual         B     183145 instructions    57925 cycles  53.33 branch misses  3913.5 icache misses
+index + residual         A2    180433 instructions    55982 cycles  47.81 branch misses  3921.4 icache misses
+index + residual         B2    183197 instructions    57660 cycles  60.34 branch misses  3872.7 icache misses
+join                     A     129188 instructions    43279 cycles  46.48 branch misses  3851.7 icache misses
+join                     B     129154 instructions    43534 cycles  46.22 branch misses  3953.8 icache misses
+join                     A2    128962 instructions    43160 cycles  47.23 branch misses  3990.0 icache misses
+join                     B2    129230 instructions    43395 cycles  48.63 branch misses  3983.1 icache misses
+group by                 A    1143183 instructions   222615 cycles 105.27 branch misses  3448.2 icache misses
+group by                 B    1158983 instructions   229484 cycles 102.21 branch misses  3561.4 icache misses
+group by                 A2   1143914 instructions   222920 cycles  99.35 branch misses  3533.4 icache misses
+group by                 B2   1158930 instructions   224509 cycles 111.69 branch misses  3526.9 icache misses
+update int               A      64361 instructions    24028 cycles  19.81 branch misses  2984.8 icache misses
+update int               B      64508 instructions    23915 cycles  19.53 branch misses  3017.6 icache misses
+update int               A2     64280 instructions    23599 cycles  19.95 branch misses  2980.3 icache misses
+update int               B2     64537 instructions    23933 cycles  18.59 branch misses  2979.3 icache misses
+
+## 2026-12-27T16:08:41 UTC - B: run 2's arm B (server 658e6553...); F: run 1's
+point int                A      58027 instructions    21691 cycles  14.56 branch misses  2806.9 icache misses
+point int                B      58349 instructions    21656 cycles  15.84 branch misses  2788.8 icache misses
+point int                F      58460 instructions    22012 cycles  15.17 branch misses  2866.9 icache misses
+point spilled            A      59018 instructions    22137 cycles  15.45 branch misses  2891.8 icache misses
+point spilled            B      59182 instructions    22354 cycles  16.50 branch misses  2901.4 icache misses
+point spilled            F      59494 instructions    22441 cycles  15.82 branch misses  2950.7 icache misses
+index + residual         A     180634 instructions    56419 cycles  51.42 branch misses  3798.0 icache misses
+index + residual         B     181181 instructions    58302 cycles  62.73 branch misses  3798.9 icache misses
+index + residual         F     182161 instructions    57356 cycles  48.75 branch misses  3921.6 icache misses
+join                     A     128647 instructions    42951 cycles  43.86 branch misses  3833.9 icache misses
+join                     B     129303 instructions    44212 cycles  50.74 branch misses  3927.4 icache misses
+join                     F     129486 instructions    43541 cycles  46.22 branch misses  3961.7 icache misses
+group by                 A    1142348 instructions   233126 cycles 309.36 branch misses  3433.5 icache misses
+group by                 B    1157209 instructions   224981 cycles 104.91 branch misses  3526.9 icache misses
+group by                 F    1152667 instructions   224721 cycles 101.66 branch misses  3567.0 icache misses
+
+## 2026-12-27T16:20:27 UTC - B: run 3's arm B (server 1fad2b97...)
+point int                A      57987 instructions    21487 cycles  14.14 branch misses  2767.6 icache misses
+point int                B      58079 instructions    21767 cycles  15.47 branch misses  2764.2 icache misses
+point named              A      36092 instructions    14298 cycles  12.58 branch misses  2133.8 icache misses
+point named              B      36290 instructions    14547 cycles  13.05 branch misses  2111.2 icache misses
+point varchar            A      57370 instructions    21186 cycles  16.33 branch misses  2780.4 icache misses
+point varchar            B      57597 instructions    21612 cycles  16.96 branch misses  2804.9 icache misses
+point spilled            A      59121 instructions    22026 cycles  15.97 branch misses  2868.2 icache misses
+point spilled            B      59292 instructions    22341 cycles  16.83 branch misses  2905.4 icache misses
+index + residual         A     180514 instructions    56418 cycles  46.45 branch misses  3829.3 icache misses
+index + residual         B     181464 instructions    57815 cycles  60.57 branch misses  3826.3 icache misses
+join                     A     128730 instructions    43121 cycles  43.75 branch misses  3840.1 icache misses
+join                     B     129005 instructions    43777 cycles  48.14 branch misses  3916.7 icache misses
+group by                 A    1144799 instructions   233465 cycles 317.33 branch misses  3421.2 icache misses
+group by                 B    1124120 instructions   219508 cycles 101.43 branch misses  3485.9 icache misses
+update int               A      64164 instructions    24164 cycles  20.50 branch misses  3000.0 icache misses
+update int               B      64155 instructions    24422 cycles  20.36 branch misses  2975.5 icache misses
+update varchar           A      63449 instructions    23667 cycles  20.77 branch misses  2852.9 icache misses
+update varchar           B      63733 instructions    23894 cycles  20.62 branch misses  2857.1 icache misses
+insert int               A      57749 instructions    20615 cycles  35.67 branch misses  2351.3 icache misses
+insert int               B      58088 instructions    20664 cycles  36.95 branch misses  2378.3 icache misses
+insert varchar           A      60615 instructions    21848 cycles  48.43 branch misses  2365.5 icache misses
+insert varchar           B      60836 instructions    21865 cycles  48.36 branch misses  2408.0 icache misses
+insert spilled           A      82174 instructions    28590 cycles  57.64 branch misses  2486.3 icache misses
+insert spilled           B      82492 instructions    28731 cycles  57.39 branch misses  2569.2 icache misses
+
+## 2026-12-27T16:57:03 UTC - B: the final arm B (server 08c2ccc3...); A5, B5 the fifth layouts
+index + residual         A     180768 instructions    56602 cycles  47.29 branch misses  3789.3 icache misses
+index + residual         B     180399 instructions    56866 cycles  56.81 branch misses  3887.5 icache misses
+index + residual         A5    180013 instructions    56264 cycles  49.14 branch misses  3906.7 icache misses
+index + residual         B5    180814 instructions    56394 cycles  45.70 branch misses  3826.7 icache misses
