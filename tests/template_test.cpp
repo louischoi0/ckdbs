@@ -1373,6 +1373,12 @@ TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
             "WHERE id = 1; END",
             "CREATE TEMPLATE now" + n + " (k int64) AS "
             "UPDATE " + t + " SET day = CURRENT_DATE + $k, b = b + $k WHERE id = 1; END",
+            "CREATE TEMPLATE car" + n + " (i int64, q varchar(64)) AS "
+            "UPDATE " + t + " SET s = SUBSTRING($q, 1, 2) || $q || SUBSTRING($q, 1, 2) "
+            "WHERE id = 1 RETURNING s, b INTO $s, $b; "
+            "INSERT INTO " + t + " (id, a, b, d, s, day) VALUES "
+            "($i, 1, $b, 1.5, $s, '2026-01-02') RETURNING s INTO $t; "
+            "UPDATE " + t + " SET s = $t || '!' WHERE id = $i; END",
         };
         const std::string all = "SELECT * FROM " + t + " ORDER BY id";
         const std::string calls = "upd_x(0.75, 'a', 1)|upd_x(2, 'b', 2)|upd_x(0.05, '', 3)|"
@@ -1398,6 +1404,10 @@ TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
                                     "2, 999999999999.99", "3000000000, 1.5", "6, 0.5"}) {
                 asked.push_back("CALL put" + n + "(" + std::to_string(++key) + ", " + put + ")");
             }
+            for (const char* text : {"'ab'", "'a text wider than its cell of 32 bytes'", "''",
+                                     "NULL", "'cd'"}) {
+                asked.push_back("CALL car" + n + "(" + std::to_string(++key) + ", " + text + ")");
+            }
             for (const std::string& call : asked) {
                 if (anew) {
                     Ok(renamed ? "ALTER TABLE transfers RENAME COLUMN amount TO amt"
@@ -1419,7 +1429,7 @@ TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
         Ok("ROLLBACK", &ddl);
         series();
         // The names stand at other positions and under other types.
-        for (const char* name : {"upd", "swp", "put", "nmr", "now"}) {
+        for (const char* name : {"upd", "swp", "put", "nmr", "now", "car"}) {
             Ok("DROP TEMPLATE " + (name + n));
         }
         alter("DROP COLUMN pad");
@@ -1445,6 +1455,162 @@ TEST_F(TemplateTest, AWriteTypedOnceAnswersEachCallAsTypedAnew) {
     }
     EXPECT_GT(refused, 20u);
     EXPECT_LT(refused, anew_replies.size() / 2);
+}
+
+// `RETURNING` answers the row the statement wrote, by each way a row is
+// written: what a read of it in the same transaction answers.
+TEST_F(TemplateTest, AWritesReturningIsTheRowAReadFinds) {
+    Ok("CREATE TABLE wrote (id int64 PRIMARY KEY, n int64, s varchar(16), t varchar(16) NULL) "
+       "BTREE");
+    const std::string wide = "a text wider than its sixteen bytes";
+    const auto same = [&](const std::string& write, const std::string& where) {
+        Session s;
+        Ok("BEGIN", &s);
+        const std::string wrote = Do(write + " RETURNING *", &s).response;
+        const std::string read =
+            Do("SELECT * FROM wrote WHERE " + where + " ORDER BY id", &s).response;
+        EXPECT_EQ(wrote.substr(0, read.size() + 2), read + "\\n") << write;
+        Ok("COMMIT", &s);
+    };
+    same("INSERT INTO wrote VALUES (1, 5, '" + wide + "', NULL)", "id = 1");
+    same("INSERT INTO wrote VALUES (2, 6, 'b', 'x'), (3, 7, 'c', '" + wide + "')",
+         "id IN (2, 3)");
+    same("UPDATE wrote SET s = '" + wide + "!', n = n + 1 WHERE id = 2", "id = 2");
+    same("UPDATE wrote SET t = NULL WHERE id = 3", "id = 3");
+    same("UPDATE wrote SET n = n * 2 WHERE n > 0", "id > 0");
+    same("UPDATE wrote SET id = 9, n = 1 WHERE id = 1", "id = 9");
+    same("INSERT INTO wrote VALUES (9, 0, 'z', 'y') "
+         "ON CONFLICT (id) DO UPDATE SET s = EXCLUDED.s, n = wrote.n + 40",
+         "id = 9");
+    same("INSERT INTO wrote VALUES (10, 0, 'z', 'y') "
+         "ON CONFLICT (id) DO UPDATE SET s = 'never'",
+         "id = 10");
+}
+
+// **A body's `WHERE` and its point read compiled once answer every later call
+// as their text does** (`exec/kept_write.hpp`, `exec/kept_chain.hpp`): each
+// call beside its statements' own text over a twin relation, both altered
+// between two calls, their columns renamed under a template registered again
+// and a view created: a stale compiled form reads or writes
+// another column's rows here.
+TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
+    const auto registered = [&](const char* clause) {
+        Ok(std::string("CREATE TEMPLATE look (k int64, v int64) AS "
+                       "SELECT * FROM called WHERE id = $k AND a = $v") + clause + "; END");
+        Ok("CREATE TEMPLATE bump (k int64, v int64) AS "
+           "UPDATE called SET b = b + 100 WHERE id = $k AND a = $v; "
+           "UPDATE called SET c = c + 1 WHERE c = $v AND id >= $k; END");
+    };
+    const auto both = [&](const std::string& head, const std::string& tail) {
+        for (const char* t : {"called", "texts"}) Ok(head + t + tail);
+    };
+    both("CREATE TABLE ", " (id int64 PRIMARY KEY, a int64, b int64, c int32) BTREE SPARE 4");
+    both("INSERT INTO ", " VALUES (1, 1, 2, 1), (2, 2, 1, 2), (3, 1, 1, 3)");
+    const auto compared = [&](const std::string& after) {
+        for (const std::int64_t k : {std::int64_t{1}, std::int64_t{2}, std::int64_t{3},
+                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 48}) {
+            for (const std::int64_t v : {1, 2, 101}) {
+                const std::string at = std::to_string(k);
+                const std::string is = std::to_string(v);
+                const std::string args = "(" + at + ", " + is + ")";
+                const std::string read =
+                    Local("SELECT * FROM texts WHERE id = " + at + " AND a = " + is);
+                EXPECT_EQ(Do("CALL look" + args).response.substr(0, read.size() + 8),
+                          read + "\\nCALLED") << args << " after " << after;
+                Ok("CALL bump" + args);
+                Ok("UPDATE texts SET b = b + 100 WHERE id = " + at + " AND a = " + is);
+                Ok("UPDATE texts SET c = c + 1 WHERE c = " + is + " AND id >= " + at);
+                EXPECT_EQ(Local("SELECT * FROM called ORDER BY id"),
+                          Local("SELECT * FROM texts ORDER BY id")) << args << " after " << after;
+            }
+        }
+    };
+    registered("");
+    const std::uint64_t chains = dispatcher_->kept_chains_served();
+    compared("nothing");
+    EXPECT_GT(dispatcher_->kept_chains_served(), chains + 5);
+    both("ALTER TABLE ", " ADD COLUMN z int64 NULL");
+    compared("ADD COLUMN");
+    Ok("CREATE INDEX called_a ON called (a)");
+    compared("CREATE INDEX");
+    Ok("DROP TEMPLATE look");
+    Ok("DROP TEMPLATE bump");
+    both("ALTER TABLE ", " DROP COLUMN z");
+    both("ALTER TABLE ", " RENAME COLUMN a TO tmp");
+    both("ALTER TABLE ", " RENAME COLUMN b TO a");
+    both("ALTER TABLE ", " RENAME COLUMN tmp TO b");
+    registered(" PLAN (ACCESS called TUPLE_KEY)");
+    compared("RENAME COLUMN");
+    Ok("CREATE VIEW seen AS SELECT id FROM texts");
+    compared("CREATE VIEW");
+    // Another session's `SET JOIN_ORDER` is in the key: compiled, then kept.
+    Ok("SET JOIN_ORDER planned");
+    compared("SET JOIN_ORDER");
+}
+
+// Two sessions' calls alternate on one core's slot: each answers its own.
+TEST_F(TemplateTest, TwoSessionsShareACoresSlotAndEachCallAnswersItsOwn) {
+    Ok("CREATE TABLE sh (id int64 PRIMARY KEY, v int64, s varchar(16)) BTREE");
+    Ok("INSERT INTO sh VALUES (1, 10, 'a'), (2, 20, 'b')");
+    Ok("CREATE TEMPLATE shu (k int64, q varchar(64)) AS "
+       "UPDATE sh SET s = UPPER($q), v = v + 1 WHERE id = $k; "
+       "SELECT id, v, s FROM sh WHERE id = $k; END");
+    Session a, b;
+    for (int i = 1; i <= 3; ++i) {
+        const std::string n = std::to_string(i);
+        const std::string first = Do("CALL shu(1, 'x" + n + "')", &a).response;
+        EXPECT_NE(first.find("1," + std::to_string(10 + i) + ",X" + n), std::string::npos) << first;
+        const std::string second = Do("CALL shu(2, 'a text past sixteen bytes')", &b).response;
+        EXPECT_NE(second.find("2," + std::to_string(20 + i) + ",A TEXT PAST SIXTEEN BYTES"),
+                  std::string::npos) << second;
+    }
+}
+
+// A declined `PLAN` clause is asked again at every call: a value the clause's
+// predicate Cabin holds is read through it whatever the call before gave.
+TEST_F(TemplateTest, ADeclinedClauseIsNotKeptForTheValueThatMeetsIt) {
+    Ok("CREATE TABLE part (id int64 PRIMARY KEY, a int64) BTREE");
+    Ok("INSERT INTO part VALUES (1, 5), (2, 6)");
+    Ok("CREATE CABIN ON part (a = 5)");
+    Ok("CREATE TEMPLATE pick (k int64, v int64) AS "
+       "SELECT id FROM part WHERE id = $k AND a = $v PLAN (ACCESS part CABIN (a)); END");
+    const std::uint64_t chains = dispatcher_->kept_chains_served();
+    for (int i = 0; i < 3; ++i) {
+        EXPECT_EQ(Do("CALL pick(2, 6)").response, "id\\n2\\nCALLED pick statements=1 rows=1");
+        EXPECT_EQ(Do("CALL pick(1, 5)").response, "id\\n1\\nCALLED pick statements=1 rows=1");
+    }
+    EXPECT_EQ(dispatcher_->kept_chains_served(), chains);
+}
+
+// One constant written in several of a statement's expressions is worked out
+// once a run (`exec::ShareConstantNodes`): each call's own, an untaken CASE
+// arm's never, and a refusal at the byte of the expression that met it.
+TEST_F(TemplateTest, AConstantSharedByAStatementsExpressionsIsEachCallsOwn) {
+    Ok("CREATE TABLE stock (id int64, a int64, b int64, c int64)");
+    Ok("INSERT INTO stock VALUES (1, 0, 0, 0)");
+    const std::string q = "SUBSTRING($q, 1, 2)::int64";
+    Ok("CREATE TEMPLATE take (q varchar(8)) AS UPDATE stock SET a = a + " + q +
+       ", b = CASE WHEN b < 100 THEN b + " + q + " ELSE b END, c = c - " + q +
+       " WHERE id = 1; END");
+    Ok("CREATE TEMPLATE late (q varchar(8)) AS UPDATE stock SET "
+       "a = CASE WHEN a < 0 THEN " + q + " ELSE a END, "
+       "b = CASE WHEN b < 0 THEN " + q + " ELSE b END WHERE id = 1; END");
+    const auto row = [&] { return Local("SELECT a, b, c FROM stock"); };
+    Ok("CALL take('05')");
+    EXPECT_EQ(row(), "a,b,c\\n5,5,-5");
+    Ok("CALL take('70')");
+    EXPECT_EQ(row(), "a,b,c\\n75,75,-75");
+    const std::string first = Do("CALL take('xx')").response;
+    EXPECT_NE(first.find("ERR"), std::string::npos) << first;
+    EXPECT_EQ(Do("CALL take('xx')").response, first);
+    EXPECT_EQ(row(), "a,b,c\\n75,75,-75");
+    Ok("CALL take('30')");
+    EXPECT_EQ(row(), "a,b,c\\n105,105,-105");
+    Ok("CALL take('01')");
+    EXPECT_EQ(row(), "a,b,c\\n106,105,-106");
+    // No arm taken, so the constant that cannot be worked out is not asked.
+    for (const char* text : {"'xx'", "'11'", "'yy'"}) Ok(std::string("CALL late(") + text + ")");
+    EXPECT_EQ(row(), "a,b,c\\n106,105,-106");
 }
 
 // The byte a value's refusal names is the hole's, on the call that types the
