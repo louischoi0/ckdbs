@@ -72,7 +72,12 @@ namespace kds::parser {
 //
 // `kFloat` is a float64's bits in `int_val` (`base/float64.hpp`). A kind of
 // its own, so no consumer orders or adds the bits as the integer they are not.
-enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat };
+//
+// `kInterval` is an interval's microseconds in `int_val` and its months in
+// `dec_hi` (`base/interval.hpp`): two numbers no consumer may add into one.
+enum class ValueType {
+    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval
+};
 
 struct AstValue {
     ValueType type = ValueType::kNull;
@@ -316,6 +321,14 @@ struct Condition {
     // kCompareFunction only: the call on each side, where there is one.
     std::optional<FunctionCall> lhs_fn;
     std::optional<FunctionCall> rhs_fn;
+
+    // kCompareFunction only: a right side written as time arithmetic that
+    // names no column, `ts >= NOW() - CAST('1 day' AS interval)`
+    // (docs/spec/types.md §2e, `Parser::ParseTimeExpression`); `rhs_fn`,
+    // `rhs_col` and `val` are then unset. **The compile folds it into one
+    // literal** (`step_compiler.cpp`), so under a plain column it lowers to
+    // the bound a literal is - the one `kCompareFunction` that is a key.
+    std::shared_ptr<const Expr> rhs_expr;
 
     // The nested query block, for every kind but kCompareValue.
     //

@@ -478,7 +478,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     and the rows that predate it have no value, so `ADD COLUMN c int64` and
     `... NOT NULL` are refused `NOT_IMPLEMENTED`; there is no `DEFAULT`.
   - **One slot, at most 16 bytes.** Every integer, `bool`, `date`,
-    `timestamp`, `uuid`, `float64` and `decimal(p, s)` up to 38 digits fits, as does
+    `timestamp`, `uuid`, `float64`, `interval` and `decimal(p, s)` up to 38 digits fits, as does
     `char(N)` with N ≤ 16. A string column is `varchar(16)`, which
     holds a value of any length: up to 13 bytes are stored in the row and a
     longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
@@ -739,8 +739,8 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   and a write arriving while it builds waits for it to finish - on any
   core - so the new constraint counts every row.
 - **A volume mounted by an older server that lacks a column's type** loses
-  the assertions of that column's relation. A server from before `uuid`
-  or `float64` mounts a volume that holds one and refuses the relation's statements by
+  the assertions of that column's relation. A server from before `uuid`,
+  `float64` or `interval` mounts a volume that holds one and refuses the relation's statements by
   name; back on this server, an assertion on that relation reports
   `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
   `CREATE ASSERTION`. No row is changed.
@@ -910,7 +910,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -937,7 +937,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date, a timestamp, a `uuid` or a `float64`. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid`, a `float64` or an `interval`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1124,6 +1124,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `timestamp` | int64, microseconds since the epoch, UTC | literal: `'2026-08-09 12:00:00'` |
 | `uuid` | 16 bytes, in the order the text writes them | literal: `'123e4567-e89b-12d3-a456-426614174000'`, exactly this 36-character form in either case, shown in lower case; ordered by its bytes, which is the text's order; any key but a tuple key, a foreign key's or a transition's; no function makes one |
 | `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
+| `interval` | 16 bytes: months, and microseconds | literal: `'1 day'`, `'-1 month 2 hours'`, `'2.5 seconds'`; equal or not, never ordered, so no key of any kind, no `ORDER BY`, `MIN` or `MAX` |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1171,6 +1172,24 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     `CAST(1/4 AS float64)` is `0`, the integers' quotient, converted.
   - `float` is refused, naming `float64`; there is no `real` or `double
     precision`.
+- **`interval` is an amount of time, in months and microseconds.** Its literal
+  is a string of `<number> <unit>` items - years, months, days, hours, minutes,
+  seconds, singular or plural, each at most once, a fraction on seconds
+  only. In an expression, where no column says the type, write
+  `CAST('1 day' AS interval)`; there is no `INTERVAL '1 day'`.
+  - A timestamp or a date plus or minus an interval is a timestamp; a
+    timestamp minus a timestamp is an interval; two intervals add and
+    subtract. The timestamp or the date comes first.
+  - Months move by the calendar, before the days and hours, and a day the
+    month has not is its last: `2026-01-31` plus one month is `2026-02-28`.
+  - **Two intervals are equal or they are not.** One month is not 30 days,
+    and neither is the greater: `<`, `ORDER BY`, `MIN`, `GREATEST` and an index over
+    one are refused (`UNSUPPORTED`).
+  - `ts >= NOW() - CAST('1 day' AS interval)` in a `WHERE` is computed once, when
+    the statement starts, and uses an index on `ts` as a literal does, in a
+    `SELECT`, an `UPDATE` and a `DELETE`. The other side is the column alone:
+    an `UPDATE` or a `DELETE` refuses `ts + CAST(...) > NOW()`, and a `SELECT`
+    answers it without the index.
 - No cross-scale or cross-width decimal
   comparison (refused at compile, never rescaled — rescaling either drops
   digits or invents them).
@@ -2046,14 +2065,15 @@ is one of (verified — the `PredicateKind` enum):
     decimal an integer, which are those types' own forms and not
     conversions;
   - a `uuid` takes its 36-character string and nothing else;
-  - a `float64` takes a number, or a string that spells one.
+  - a `float64` takes a number, or a string that spells one;
+  - an `interval` takes its string.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so
@@ -3166,6 +3186,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | Bare `decimal` | `ERR column '<c>' needs a precision and a scale - decimal(p, s) - at byte <n>; there is no default scale, ...` |
 | `float` column | `Unsupported`, naming `float64`, the one spelling |
 | `SUM` or `AVG` over a `float64` | `NotImplemented` at the call's byte |
+| An order between two `interval` (`<`, `ORDER BY`, `MIN`, an index key) | `Unsupported`, naming the use |
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |

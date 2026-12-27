@@ -404,6 +404,25 @@ TEST(WireRowBatchTest, AFloat64IsItsEightBytesLittleEndian) {
     for (int i = 0; i < 6; ++i) EXPECT_EQ(std::to_integer<int>(bytes[i]), 0);
 }
 
+TEST(WireRowBatchTest, AnIntervalIsMicrosecondsThenMonthsThenFourZeroBytes) {
+    const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValInterval)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);
+    parser::AstValue value;
+    value.type = parser::ValueType::kInterval;
+    value.dec_hi = -2;
+    value.int_val = 0x0102030405060708;
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 16u);
+    const int want[16] = {8, 7, 6, 5, 4, 3, 2, 1, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+    for (std::size_t i = 0; i < 16; ++i) EXPECT_EQ(std::to_integer<int>(bytes[i]), want[i]) << i;
+}
+
 TEST(WireRowBatchTest, AUuidIsItsSixteenBytesInTextOrder) {
     const auto schema = SchemaOf({Column(0, "u", catalog::kTypeValUuid)});
     EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);

@@ -220,9 +220,9 @@ TEST_F(IndexDdlTest, ARelationThatHasHeldRowsIsBackfilledRatherThanRefused) {
 }
 
 TEST_F(IndexDdlTest, EveryDeclarableColumnCanBeAKey) {
-    // Every type the engine can store has an index encoding, which is the
-    // claim types.md §1 makes about a type being four things. A column
-    // type with no order would be refused here.
+    // Every type with an order has an index encoding, which is the claim
+    // types.md §1 makes about a type being four things. `interval` has none
+    // and is refused (tests/added_types_test.cpp).
     const std::string made = Run("CREATE TABLE t (id int64, d date, ts timestamp, "
                                  "amt decimal(10,2), wide decimal(30,4), name varchar, "
                                  "code char, flag bool, u uuid, f float64) BTREE").response;

@@ -344,7 +344,10 @@ bool HasRowForm(const std::string& name) {
 }
 
 bool CallsNative(const parser::Condition& c) {
-    return (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
+    // Time arithmetic stays the layer's own (types.md §3.2a): pushed, it would
+    // be folded at the compile, and one past the range refused with no row met.
+    return c.rhs_expr == nullptr &&
+           (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
            (!c.rhs_fn.has_value() || HasRowForm(c.rhs_fn->name));
 }
 
@@ -721,6 +724,9 @@ Status Runner::CompileSetOrder(const Query& q, CompiledQuery& cq) {
             return Status::NotImplemented(
                 "ORDER BY over a set operation takes an output column's name or position" +
                 At(e.byte_offset));
+        }
+        if (cq.columns[*index].type.type_val == catalog::kTypeValInterval) {
+            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
         }
         cq.sort.emplace_back(*index, item.descending);
     }
@@ -1100,6 +1106,10 @@ Status Runner::CompileGrouping(const QueryBlock& b, const std::vector<parser::Or
             (agg.func == AggFunc::kSum || agg.func == AggFunc::kAvg)) {
             return Float64FoldNotBuilt(label, At(node->byte_offset));
         }
+        if (tv == catalog::kTypeValInterval &&
+            (agg.func == AggFunc::kMin || agg.func == AggFunc::kMax)) {
+            return IntervalHasNoOrder(label, At(node->byte_offset));
+        }
         switch (agg.func) {
             case AggFunc::kCount: agg.out = Concrete(catalog::kTypeValInt64, 0); break;
             case AggFunc::kMin:
@@ -1329,6 +1339,9 @@ Status Runner::CompileBlock(const QueryBlock& b, const std::vector<parser::Order
             if (!typed.ok()) return typed.status();
             index = cb.items.size();
             cb.items.push_back(std::move(typed.value()));
+        }
+        if (cb.items[*index]->type.type_val == catalog::kTypeValInterval) {
+            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
         }
         q.sort.emplace_back(*index, o.descending);
     }

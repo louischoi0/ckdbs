@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/exec/functions.hpp"
 #include "kds/exec/admin_plans.hpp"
 #include "kds/exec/kept_write.hpp"
 #include "kds/exec/template_catalog.hpp"
@@ -2295,24 +2296,28 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
     // microseconds, the range's ends.
     const std::string columns =
         "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
-        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid, m float64) BTREE";
+        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid, m float64, "
+        "o interval) BTREE";
     Ok("CREATE TABLE src " + columns);
     Ok("CREATE TABLE dst " + columns);
     Ok("INSERT INTO src VALUES "
        "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
        "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
-       "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000', -0.1), "
+       "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000', -0.1, "
+       "'1 month -0.000001 seconds'), "
        "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
        "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
-       "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '1.7976931348623157e308'), "
+       "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '1.7976931348623157e308', "
+       "'-2147483648 months'), "
        "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
-       "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000', '-5e-324')");
+       "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000', '-5e-324', "
+       "'0 seconds')");
     Ok("CREATE TEMPLATE copy (k int64) AS "
-       "SELECT a, b, c, d, e, f, g, h, i, j, l, m "
-       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m "
+       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o "
+       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o "
        "FROM src WHERE id = $k FOR UPDATE; "
-       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m) "
-       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m); END");
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o); END");
     for (int k = 1; k <= 3; ++k) {
         EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
                   "CALLED copy statements=2 rows=1,1");
@@ -2321,6 +2326,31 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
         EXPECT_FALSE(read.empty());
         EXPECT_EQ(RowsOf("SELECT * FROM dst" + where), read) << "row " << k;
     }
+}
+
+// TYPE-AA-001-Q9: a call's `NOW()` is its own, in a statement whose parse,
+// trees and plan are kept from call to call.
+TEST_F(TemplateCarriageTest, AWindowBackFromNowMovesWithTheCall) {
+    constexpr std::int64_t kDay = 86'400'000'000;
+    Ok("CREATE TABLE w (id int64 PRIMARY KEY, ts timestamp, n int64) BTREE");
+    Ok("INSERT INTO w VALUES (1, '2026-01-01 00:00:00', 0), (2, '2026-01-07 00:00:00', 0)");
+    Ok("CREATE TEMPLATE window_ (k int64, back interval) AS "
+       "UPDATE w SET n = n + 1 WHERE id = $k AND ts >= NOW() - CAST($back AS interval); "
+       "UPDATE w SET n = n + 10 WHERE ts >= NOW() - CAST($back AS interval); "
+       "SELECT id FROM w WHERE id = $k AND ts >= NOW() - CAST('1 day' AS interval); END");
+    const auto call = [&](std::int64_t day, const std::string& back) {
+        const exec::ScopedStatementClockForTest clock(day * kDay + kDay / 2);
+        return Do("CALL window_(1, '" + back + "')").response;
+    };
+    EXPECT_EQ(call(20'454, "1 day"), "id\\n1\\nCALLED window_ statements=3 rows=1,2,1");
+    EXPECT_EQ(call(20'460, "1 day"), "id\\nCALLED window_ statements=3 rows=0,1,0");
+    EXPECT_EQ(call(20'460, "1 month"), "id\\nCALLED window_ statements=3 rows=1,2,0");
+    EXPECT_EQ(call(20'454, "1 day"), "id\\n1\\nCALLED window_ statements=3 rows=1,2,1");
+    EXPECT_EQ(RowsOf("SELECT n FROM w ORDER BY id"), "33\\n40");
+    // What a call gives the parameter is an interval, or the call is refused.
+    EXPECT_FALSE(Do("CALL window_(1, 'soon')").status.ok());
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (p interval) AS UPDATE w SET n = 1 WHERE ts = $p; END")
+                     .status.ok());
 }
 
 TEST_F(TemplateCarriageTest, AFloat64IsAFloat64AtRegistrationAndAtTheCall) {

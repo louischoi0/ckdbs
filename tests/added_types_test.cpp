@@ -16,6 +16,7 @@
 #include "kds/base/float64.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/exec/bound_cabin.hpp"
+#include "kds/exec/functions.hpp"
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
@@ -25,7 +26,7 @@
 #include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
 
-// The types TYPE-AA-001 adds (docs/spec/types.md §2c, §2d), one test a spec item
+// The types TYPE-AA-001 adds (docs/spec/types.md §2c to §2e), one test a spec item
 // (§6, items 9 on). The value-level property - **a type has one order**, and
 // every key the engine makes of a value agrees with it (R2) - is one
 // function here that each type hands its ordered sample to; the rest is
@@ -962,6 +963,519 @@ TEST(AddedTypesFloat64, ItsNameIsTheCodesOverTheVolumesOwnRow) {
         const std::string out = db.Run(std::string("CREATE TABLE k (id int64, f ") + other + ")");
         EXPECT_NE(out.find("unknown type"), std::string::npos) << out;
     }
+}
+
+
+// ---- Item 11: interval, and a timestamp that moves ----------------------
+
+parser::AstValue IntervalOf(const std::string& text) {
+    parser::AstValue v;
+    v.type = parser::ValueType::kStr;
+    v.str_val = text;
+    const Status s = exec::CoerceLiteralToColumn(ColumnOf(catalog::kTypeValInterval), v);
+    EXPECT_TRUE(s.ok()) << text << ": " << s.message();
+    return v;
+}
+
+TEST(AddedTypesInterval, EveryKeyAgreesThatTwoAreOneValueAndNoneOrdersThem) {
+    // Distinct values: the fields' edges, both signs, and one number in each
+    // field alone.
+    const std::vector<std::string> distinct = {
+        "0 seconds",       "1 second",          "-1 second",           "1 month",
+        "-1 month",        "30 days",           "1 month 1 second",    "1 month -1 second",
+        "-1 month 1 second", "2147483647 months", "-2147483648 months",
+        "9223372036854.775807 seconds", "-9223372036854.775808 seconds"};
+    std::vector<parser::AstValue> values;
+    for (const std::string& text : distinct) values.push_back(IntervalOf(text));
+    const std::uint32_t t = catalog::kTypeValInterval;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        for (std::size_t j = 0; j < values.size(); ++j) {
+            SCOPED_TRACE(distinct[i] + " with " + distinct[j]);
+            const bool same = i == j;
+            EXPECT_EQ(exec::CompareValues(t, values[i], values[j], parser::CompareOp::kEq), same);
+            EXPECT_EQ(exec::CompareValues(t, values[i], values[j], parser::CompareOp::kNeq), !same);
+            for (const auto op : {parser::CompareOp::kLt, parser::CompareOp::kLte,
+                                  parser::CompareOp::kGt, parser::CompareOp::kGte}) {
+                EXPECT_FALSE(exec::CompareValues(t, values[i], values[j], op));
+            }
+            auto a = exec::OrderKeyOf(t, values[i]);
+            auto b = exec::OrderKeyOf(t, values[j]);
+            ASSERT_TRUE(a.ok() && b.ok());
+            EXPECT_EQ(a.value().Compare(b.value()) == 0, same) << "the layer's groups";
+            EXPECT_EQ(exec::EncodeGroupKey({values[i]}) == exec::EncodeGroupKey({values[j]}), same);
+            const auto x = stats::MakeValueKey(values[i]);
+            const auto y = stats::MakeValueKey(values[j]);
+            ASSERT_TRUE(x.has_value() && y.has_value());
+            EXPECT_EQ(*x == *y, same);
+        }
+        const auto kinds = exec::GroupKeyKinds(exec::EncodeGroupKey({values[i]}));
+        ASSERT_TRUE(kinds.has_value());
+        EXPECT_EQ(*kinds, std::vector<parser::ValueType>{parser::ValueType::kInterval});
+        EXPECT_FALSE(exec::IndexKeyColumnWidth(ColumnOf(t)).ok());
+    }
+}
+
+TEST(AddedTypesInterval, ALiteralReadsBackAsItIsShown) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v interval)");
+    const std::vector<std::pair<std::string, std::string>> written = {
+        {"1 day", "1 day"},
+        {"24 hours", "1 day"},
+        {"1 YEAR 2 Months", "1 year 2 months"},
+        {"14 months", "1 year 2 months"},
+        {"3 seconds 1 year", "1 year 3 seconds"},
+        {"1 day   2 hours", "1 day 2 hours"},
+        {"-1 day", "-1 day"},
+        {"+90 minutes", "1 hour 30 minutes"},
+        {"1 day -1 second", "23 hours 59 minutes 59 seconds"},
+        {"1 month -1 day", "1 month -1 day"},
+        {"0.5 seconds", "0.5 seconds"},
+        {"-0.000001 second", "-0.000001 seconds"},
+        {"1.50 seconds", "1.5 seconds"},
+        {"0 days", "0 seconds"},
+        {"-0 months", "0 seconds"},
+        {"2147483647 months", "178956970 years 7 months"},
+        {"-2147483648 months", "-178956970 years -8 months"},
+        {"9223372036854.775807 seconds",
+         "106751991 days 4 hours 54.775807 seconds"},
+        {"-9223372036854.775808 seconds",
+         "-106751991 days -4 hours -54.775808 seconds"},
+    };
+    int id = 0;
+    for (const auto& [literal, shown] : written) {
+        const std::string row = std::to_string(++id);
+        db.Ok("INSERT INTO t VALUES (" + row + ", " + Q(literal) + ")");
+        EXPECT_EQ(db.Run("SELECT v FROM t WHERE id = " + row), "v\\n" + shown) << literal;
+        EXPECT_EQ(db.Run("SELECT v FROM t WHERE id = " + row + " AND v = " + Q(shown)),
+                  "v\\n" + shown);
+        db.Ok("UPDATE t SET v = '7 days' WHERE id = " + row);
+        db.Ok("UPDATE t SET v = " + Q(shown) + " WHERE id = " + row);
+        EXPECT_EQ(db.Run("SELECT v FROM t WHERE id = " + row), "v\\n" + shown) << literal;
+    }
+    std::mt19937_64 random(20261227);
+    for (int i = 0; i < 20000; ++i) {
+        const std::int64_t months = static_cast<std::int32_t>(random());
+        const std::int64_t micros = static_cast<std::int64_t>(random()) >> (random() % 64);
+        const std::string text = exec::FormatInterval(months, micros);
+        std::int64_t m = 0, u = 0;
+        ASSERT_TRUE(exec::ParseIntervalLiteral(text, m, u).ok()) << text;
+        EXPECT_EQ(m, months) << text;
+        EXPECT_EQ(u, micros) << text;
+    }
+}
+
+TEST(AddedTypesInterval, TheGateRefusesEveryOtherSpellingAtItsByte) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v interval)");
+    db.Ok("INSERT INTO t VALUES (1, '1 day')");
+    for (const std::string bad :
+         {"", " ", "1", "day", "1day", "1 dayss", "1 week", "1 days 2 days", "1 day 1 days",
+          " 1 day", "1 day ", "1.5 days", "0.0 hours", "1. seconds", ".5 seconds",
+          "1.1234567 seconds", "- 1 day", "--1 day", "1 day, 2 hours", "01:00:00", "P1D",
+          "2147483648 months", "178956971 years", "9223372036854.775808 seconds",
+          "99999999999999999999 days", "1\tday"}) {
+        db.Refused("INSERT INTO t VALUES (2, " + Q(bad) + ")", Q(bad), Q(bad));
+        db.Refused("SELECT id FROM t WHERE v = " + Q(bad), Q(bad), Q(bad));
+        const std::string set = db.Run("UPDATE t SET v = " + Q(bad) + " WHERE id = 1");
+        EXPECT_EQ(set.rfind("ERR", 0), 0u) << bad << " -> " << set;
+    }
+    db.Refused("INSERT INTO t VALUES (2, 5)", "written as a string", "5");
+    db.Refused("SELECT id FROM t WHERE v = 5", "written as a string", "5");
+    EXPECT_EQ(db.Run("SELECT id, v FROM t"), "id,v\\n1,1 day");
+}
+
+// `[quiet-wrong]` Q8: a comparison answers a bool and can refuse nothing, so
+// each place that orders values refuses the type at its compile.
+TEST(AddedTypesInterval, AnOrderIsRefusedByNameEverywhereOneIsUsed) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, v interval, w interval, b bool, k int64) BTREE");
+    db.Ok("INSERT INTO t VALUES (1, '1 month', '30 days', 0, 1)");
+    const std::string words = "an interval has none";
+    for (const std::string op : {"<", "<=", ">", ">="}) {
+        db.Refused("SELECT id FROM t WHERE v " + op + " '1 day'", words, "v " + op);
+        db.Refused("SELECT id FROM t WHERE '1 day' " + op + " v", words, "v");
+        db.Refused("SELECT id FROM t WHERE v " + op + " w", words, "v " + op);
+        db.Refused("SELECT id FROM t WHERE v " + op + " CAST('1 day' AS interval)", words,
+                   "v " + op);
+        db.Refused("SELECT id FROM t WHERE k = 1 OR v " + op + " '1 day'", words, "v " + op);
+        db.Refused("SELECT id FROM t WHERE v " + op + " (SELECT w FROM t WHERE id = 1)", words,
+                   "v " + op);
+        // The query layer's.
+        db.Refused("SELECT id FROM t WHERE v + v " + op + " w", words, op + " w");
+        db.Refused("DELETE FROM t WHERE v " + op + " '1 day'", words, "v " + op);
+        db.Refused("UPDATE t SET k = 2 WHERE v " + op + " '1 day'", words, "v " + op);
+        db.Refused("UPDATE t SET b = v " + op + " w", words, op + " w");
+        db.Refused("CREATE CABIN ON t (v " + op + " '1 day')", words, "v " + op);
+    }
+    db.Refused("SELECT id FROM t WHERE v BETWEEN '1 day' AND '2 days'", words, "v BETWEEN");
+    db.Refused("SELECT id FROM t ORDER BY v", words, "v");
+    db.Refused("SELECT id FROM t ORDER BY id, v DESC LIMIT 1", words, "v DESC");
+    db.Refused("SELECT v + v AS s FROM t ORDER BY s", words, "s");
+    db.Refused("SELECT id FROM t ORDER BY v + v", words, "v + v");
+    db.Refused("SELECT v FROM t UNION SELECT w FROM t ORDER BY v", words, "v");
+    db.Refused("SELECT v FROM t UNION SELECT w FROM t ORDER BY 1", words, "1");
+    for (const std::string call : {"MIN(v)", "MAX(v)"}) {
+        db.Refused("SELECT " + call + " FROM t", words, call);
+        db.Refused("SELECT k, " + call + " FROM t GROUP BY k", words, call);
+    }
+    db.Refused("SELECT MIN(v + v) FROM t", words, "MIN");
+    for (const std::string call : {"SUM(v)", "AVG(v)", "SUM(v + v)"}) {
+        EXPECT_EQ(db.Run("SELECT " + call + " FROM t").rfind("ERR", 0), 0u) << call;
+    }
+    db.Refused("UPDATE t SET v = GREATEST(v, w)", words, "GREATEST");
+    db.Refused("UPDATE t SET v = LEAST(NULL, v)", words, "LEAST");
+    db.Refused("UPDATE t SET v = LEAST('1 day', '2 days')", words, "LEAST");
+    for (const std::string sql :
+         {"CREATE INDEX by_v ON t (v)", "CREATE UNIQUE INDEX by_v ON t (k, v)",
+          "CREATE TABLE p (v interval PRIMARY KEY, k int64) BTREE",
+          "CREATE TABLE p (v interval PRIMARY KEY, k int64) HEAP",
+          "CREATE TABLE p (a int32, v interval, PRIMARY KEY (a, v)) BTREE"}) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find(words), std::string::npos) << sql << " -> " << out;
+    }
+    EXPECT_EQ(db.Run("SELECT id, v, w, b, k FROM t"), "id,v,w,b,k\\n1,1 month,30 days,0,1");
+    // Covered, it is no key.
+    db.Ok("CREATE INDEX by_k ON t (k) COVERING (v)");
+    EXPECT_EQ(db.Run("SELECT v FROM t WHERE k = 1"), "v\\n1 month");
+}
+
+TEST(AddedTypesInterval, ATimestampMovesByTheCalendar) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, ts timestamp, d date, v interval)");
+    db.Ok("INSERT INTO t VALUES (1, '2000-01-01 00:00:00', '2000-01-01', '0 seconds')");
+    const auto moved = [&](const std::string& from, const std::string& how) {
+        db.Ok("UPDATE t SET ts = " + Q(from));
+        const std::string out = db.Run("UPDATE t SET ts = ts " + how);
+        return out.rfind("ERR", 0) == 0 ? out : db.Run("SELECT ts FROM t").substr(4);
+    };
+    const auto by = [](const std::string& text) { return "CAST(" + Q(text) + " AS interval)"; };
+    const std::vector<std::array<std::string, 3>> cases = {
+        {"2026-01-31 10:00:00", "+ " + by("1 month"), "2026-02-28 10:00:00"},
+        {"2028-01-31 10:00:00", "+ " + by("1 month"), "2028-02-29 10:00:00"},
+        {"2100-01-31 00:00:00", "+ " + by("1 month"), "2100-02-28 00:00:00"},
+        {"2028-02-29 00:00:00", "+ " + by("1 year"), "2029-02-28 00:00:00"},
+        {"2028-02-29 00:00:00", "- " + by("4 years"), "2024-02-29 00:00:00"},
+        {"2026-03-31 23:59:59.999999", "- " + by("1 month"), "2026-02-28 23:59:59.999999"},
+        {"2026-01-15 00:00:00", "- " + by("1 month"), "2025-12-15 00:00:00"},
+        {"2026-12-15 00:00:00", "+ " + by("1 month"), "2027-01-15 00:00:00"},
+        {"2026-05-31 00:00:00", "+ " + by("-3 months"), "2026-02-28 00:00:00"},
+        {"2026-05-31 00:00:00", "- " + by("-1 month"), "2026-06-30 00:00:00"},
+        // The months first, then the time.
+        {"2026-01-31 00:00:00", "+ " + by("1 month 1 day"), "2026-03-01 00:00:00"},
+        {"2026-03-01 00:00:00", "- " + by("1 month 1 day"), "2026-01-31 00:00:00"},
+        // Before the epoch, where a day is the floor.
+        {"1960-03-31 00:00:00.5", "- " + by("1 month"), "1960-02-29 00:00:00.500000"},
+        {"1970-01-01 00:00:00", "- " + by("0.000001 seconds"), "1969-12-31 23:59:59.999999"},
+        {"2026-01-01 00:00:00", "+ " + by("36 hours"), "2026-01-02 12:00:00"},
+        // One result is judged, not the step to it.
+        {"2999-12-31 00:00:00", "+ " + by("1 month -40 days"), "2999-12-22 00:00:00"},
+        {"2999-12-31 23:59:59.999999", "+ " + by("0 seconds"), "2999-12-31 23:59:59.999999"},
+        {"1900-01-31 00:00:00", "- " + by("30 days"), "1900-01-01 00:00:00"},
+    };
+    for (const auto& [from, how, want] : cases) EXPECT_EQ(moved(from, how), want) << from << how;
+    for (const auto& [from, how] : std::vector<std::pair<std::string, std::string>>{
+             {"2999-12-31 23:59:59.999999", "+ " + by("0.000001 seconds")},
+             {"1900-01-01 00:00:00", "- " + by("0.000001 seconds")},
+             {"2026-01-01 00:00:00", "+ " + by("2147483647 months")},
+             {"2026-01-01 00:00:00", "- " + by("-2147483648 months")},
+             {"2026-01-01 00:00:00", "+ " + by("-2147483648 months")},
+             {"2026-01-01 00:00:00", "- " + by("-9223372036854.775808 seconds")},
+             {"2026-01-01 00:00:00", "+ " + by("9223372036854.775807 seconds")}}) {
+        const std::string out = moved(from, how);
+        EXPECT_NE(out.find("the timestamp is outside the supported range (byte 21)"),
+                  std::string::npos)
+            << from << how << " -> " << out;
+    }
+
+    // Every form, each to its type.
+    db.Ok("UPDATE t SET ts = '2026-03-01 06:00:00', d = '2026-01-31', v = '1 month'");
+    const auto as = [&](const std::string& column, const std::string& expr) {
+        db.Ok("BEGIN");
+        const std::string out = db.Run("UPDATE t SET " + column + " = " + expr);
+        const std::string got =
+            out.rfind("ERR", 0) == 0 ? out
+                                     : db.Run("SELECT " + column + " FROM t").substr(column.size() + 2);
+        db.Run("ROLLBACK");
+        return got;
+    };
+    EXPECT_EQ(as("ts", "d + v"), "2026-02-28 00:00:00");
+    EXPECT_EQ(as("ts", "d - v"), "2025-12-31 00:00:00");
+    EXPECT_EQ(as("v", "ts - CAST('2026-01-31 00:00:00' AS timestamp)"), "29 days 6 hours");
+    EXPECT_EQ(as("v", "CAST('2026-01-31 00:00:00' AS timestamp) - ts"), "-29 days -6 hours");
+    EXPECT_EQ(as("v", "v + '1 day'"), "1 month 1 day") << "a literal beside one is one";
+    EXPECT_EQ(as("v", "v - v"), "0 seconds");
+    EXPECT_EQ(as("v", "-v - '1 day'"), "-1 month -1 day");
+    EXPECT_EQ(as("v", "+v"), "1 month");
+    EXPECT_EQ(as("v", "'1 day' + '2 days'").rfind("ERR", 0), 0u) << "two strings have no sum";
+    EXPECT_EQ(as("ts", "ts + (v + '1 day')"), "2026-04-02 06:00:00");
+    EXPECT_EQ(as("ts", "ts + v + v"), "2026-05-01 06:00:00");
+    EXPECT_EQ(as("d", "CAST(d + v AS date)"), "2026-02-28");
+    EXPECT_EQ(as("d", "d + 1"), "2026-02-01") << "days are still days";
+    EXPECT_EQ(as("v", "CASE WHEN v = '1 month' THEN '2 days' ELSE v END"), "2 days");
+    EXPECT_EQ(as("v", "COALESCE(NULLIF(v, '1 month'), '3 days')"), "3 days");
+    db.Ok("UPDATE t SET v = '2147483647 months'");
+    EXPECT_NE(as("v", "v + '1 month'").find("operator + is outside interval (byte"),
+              std::string::npos)
+        << as("v", "v + '1 month'");
+    db.Ok("UPDATE t SET v = '-2147483648 months'");
+    EXPECT_NE(as("v", "-v").find("operator - is outside interval (byte"), std::string::npos);
+
+    db.Ok("CREATE TABLE n (id int64, ts timestamp NULL, v interval NULL)");
+    db.Ok("INSERT INTO n VALUES (1, '2026-01-01 00:00:00', NULL), (2, NULL, '1 day')");
+    db.Ok("UPDATE n SET ts = ts + v");
+    EXPECT_EQ(db.Run("SELECT ts FROM n"), "ts\\nNULL\\nNULL");
+    db.Ok("UPDATE n SET ts = CAST('2026-01-01 00:00:00' AS timestamp) + NULL");
+    EXPECT_EQ(db.Run("SELECT ts FROM n"), "ts\\nNULL\\nNULL");
+}
+
+TEST(AddedTypesInterval, NothingConvertsUnaskedAndCastGoesThroughText) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v interval, ts timestamp, d date, s varchar(32), n int64, "
+          "f float64)");
+    db.Ok("INSERT INTO t VALUES (1, '1 month', '2026-01-01 00:00:00', '2026-01-01', '2 days', 3, "
+          "1.5)");
+    const auto refused = [&](const std::string& set, const std::string& words) {
+        const std::string out = db.Run("UPDATE t SET " + set);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << set << " -> " << out;
+        EXPECT_NE(out.find(words), std::string::npos) << set << " -> " << out;
+        EXPECT_NE(out.find("(byte "), std::string::npos) << set << " -> " << out;
+    };
+    refused("ts = ts + 1", "operator + cannot apply to timestamp and integer literal");
+    refused("ts = ts + n", "operator + cannot apply to timestamp and int64");
+    refused("ts = ts * v", "operator * cannot apply to timestamp and interval");
+    refused("ts = v + ts", "operator + cannot apply to interval and timestamp");
+    refused("ts = ts + ts", "operator + cannot apply to timestamp and timestamp");
+    refused("ts = ts + '1 day'", "write CAST('<text>' AS interval)");
+    refused("v = ts - '2026-01-01 00:00:00'", "write CAST('<text>' AS interval)");
+    refused("ts = ts + s", "operator + cannot apply to timestamp and varchar");
+    refused("v = ts - d", "operator - cannot apply to timestamp and date");
+    refused("v = d - ts", "operator - cannot apply to date and timestamp");
+    refused("v = v * 2", "cannot");
+    refused("v = v * n", "operator * cannot apply to interval and int64");
+    refused("v = v / v", "operator / cannot apply to interval and interval");
+    refused("d = d + v", "but column 'd' is date");
+    refused("v = s", "but column 'v' is interval");
+    refused("s = v", "but column 's' is varchar");
+    refused("v = ABS(v)", "abs needs an integer or a decimal but is given interval");
+    refused("n = CAST(v AS int64)", "CAST from interval to int64 is not supported");
+    refused("v = CAST(n AS interval)", "CAST from int64 to interval is not supported");
+    refused("v = CAST('1 fortnight' AS interval)", "'1 fortnight' is not a valid interval");
+    refused("v = CAST(s AS interval(6))", "takes no arguments");
+    for (const char* other : {"ts", "d", "s", "n", "f"}) {
+        const std::string out = db.Run(std::string("SELECT id FROM t WHERE v = ") + other);
+        EXPECT_NE(out.find("converts no type implicitly"), std::string::npos) << out;
+    }
+    db.Ok("UPDATE t SET v = CAST(s AS interval), s = CAST(v AS varchar)");
+    EXPECT_EQ(db.Run("SELECT v, s FROM t"), "v,s\\n2 days,1 month");
+    db.Ok("UPDATE t SET v = s::interval");
+    EXPECT_EQ(db.Run("SELECT v FROM t"), "v\\n1 month");
+}
+
+TEST(AddedTypesInterval, AJoinAnswersAlikeWalkedAndThroughACabin) {
+    Instance db;
+    db.Ok("CREATE TABLE a (id int64, v interval)");
+    db.Ok("CREATE TABLE b (id int64, v interval)");
+    db.Ok("INSERT INTO a VALUES (1, '1 day'), (2, '1 month'), (3, '24 hours')");
+    db.Ok("INSERT INTO b VALUES (10, '86400 seconds'), (11, '30 days'), (13, '1 month')");
+    const std::string join = "SELECT a.id, b.id FROM a JOIN b ON a.v = b.v ORDER BY a.id, b.id";
+    const std::string rows = "a.id,b.id\\n1,10\\n2,13\\n3,10";
+    EXPECT_EQ(db.Run(join), rows);
+    EXPECT_NE(db.Run("ANALYZE " + join).find("build on="), std::string::npos);
+    EXPECT_EQ(db.Run("SELECT id FROM a WHERE v IN (SELECT v FROM b WHERE id > 10) ORDER BY id"),
+              "id\\n2");
+    EXPECT_EQ(db.Run("SELECT id FROM a WHERE v IN ('1 month', '2 days')"), "id\\n2");
+    EXPECT_EQ(db.Run("SELECT id FROM a WHERE v != '1 day'"), "id\\n2");
+    // The layer's hashed join.
+    EXPECT_EQ(db.Run("SELECT a.id, b.id FROM a LEFT JOIN b ON a.v = b.v ORDER BY a.id, b.id"),
+              rows);
+    db.Ok("CREATE CABIN ON b(v)");
+    EXPECT_EQ(db.Run(join), rows) << "recording";
+    EXPECT_EQ(db.Run(join), rows) << "served";
+    const std::string served = db.Run("ANALYZE " + join);
+    EXPECT_NE(served.find("cabin_hits=3"), std::string::npos) << served;
+    db.Ok("INSERT INTO b VALUES (14, '1440 minutes')");
+    db.Ok("UPDATE b SET v = v - '29 days' WHERE id = 11");
+    const std::string moved = "a.id,b.id\\n1,10\\n1,11\\n1,14\\n2,13\\n3,10\\n3,11\\n3,14";
+    EXPECT_EQ(db.Run(join), moved) << "witnessed, by the value and not its spelling";
+    db.Ok("DROP CABIN ON b(v)");
+    EXPECT_EQ(db.Run(join), moved) << "walked again";
+}
+
+TEST(AddedTypesInterval, EveryKindOfGroupIsTheValues) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v interval NULL)");
+    db.Ok("INSERT INTO t VALUES (1, '1 day'), (2, '1 month'), (3, '24 hours'), (4, '30 days'), "
+          "(5, NULL)");
+    EXPECT_EQ(db.Run("SELECT v, COUNT(*) FROM t GROUP BY v"),
+              "v,count(*)\\n1 day,2\\n1 month,1\\n30 days,1\\nNULL,1");
+    EXPECT_EQ(db.Run("SELECT v + v AS s, COUNT(*) AS n FROM t GROUP BY v + v HAVING COUNT(*) = 2"),
+              "s,n\\n2 days,2");
+    EXPECT_EQ(db.Run("SELECT DISTINCT v FROM t"), "v\\n1 day\\n1 month\\n30 days\\nNULL");
+    EXPECT_EQ(db.Run("SELECT COUNT(DISTINCT v) FROM t"), "count(distinct v)\\n3");
+    EXPECT_EQ(db.Run("SELECT v FROM t WHERE id < 3 INTERSECT SELECT v FROM t WHERE id > 2"),
+              "v\\n1 day");
+    db.Ok("CREATE TABLE g (id int64, v interval)");
+    db.Ok("INSERT INTO g VALUES (1, '1 day')");
+    db.Ok("CREATE ASSERTION two ON g GROUP BY (v) CHECK COUNT(*) <= 2");
+    db.Ok("INSERT INTO g VALUES (2, '24 hours'), (3, '1 month'), (4, '30 days')");
+    const std::string full = db.Run("INSERT INTO g VALUES (9, '86400 seconds')");
+    EXPECT_NE(full.find("ASSERTION_VIOLATION"), std::string::npos) << full;
+    const std::string moved = db.Run("UPDATE g SET v = v - '29 days' WHERE id = 4");
+    EXPECT_NE(moved.find("ASSERTION_VIOLATION"), std::string::npos) << moved;
+    db.Ok("DELETE FROM g WHERE id = 2");
+    db.Ok("UPDATE g SET v = v - '29 days' WHERE id = 4");
+}
+
+TEST(AddedTypesInterval, ItSurvivesARemountAndIsNoTupleKeyForeignKeyOrTransition) {
+    Instance db(/*with_txn=*/false);
+    db.Ok("CREATE TABLE t (id int64, k int64) SPARE 1");
+    db.Ok("INSERT INTO t VALUES (1, 5)");
+    db.Ok("ALTER TABLE t ADD COLUMN v INTERVAL NULL");
+    EXPECT_EQ(db.Run("SELECT v FROM t"), "v\\nNULL");
+    db.Ok("UPDATE t SET v = '1 month -1.5 seconds' WHERE id = 1");
+    db.Ok("CREATE CABIN ON t (v = '1 month -1.5 seconds')");
+    db.Remount();
+    const std::string read = "SELECT id FROM t WHERE v = '-1.5 seconds 1 month'";
+    EXPECT_EQ(db.Run(read), "id\\n1");
+    EXPECT_EQ(db.Run(read), "id\\n1");
+    EXPECT_NE(db.Run("ANALYZE " + read).find("cabin_hits=1"), std::string::npos);
+    EXPECT_NE(db.Run("SHOW CABINS").find("'1 month -1.5 seconds'"), std::string::npos)
+        << db.Run("SHOW CABINS");
+    EXPECT_NE(db.Run("DESCRIBE t").find("interval"), std::string::npos);
+    EXPECT_EQ(db.Run("SELECT name, len FROM sys.types WHERE type_val = 15"),
+              "name,len\\ninterval,16");
+    db.Ok("CREATE TABLE p (id int64 PRIMARY KEY, v interval) BTREE");
+    const std::vector<std::pair<std::string, std::string>> refused = {
+        {"CREATE TABLE k (v interval, n int64) BTREE", "must be an integer type"},
+        {"CREATE TABLE c (id int64, r interval REFERENCES p)", "cannot hold a Keystone id"},
+        {"CREATE TRANSITION s ON p(v) ON INSERT (1) ON UPDATE (1 => 2)",
+         "cannot be a state column"},
+        {"CREATE ASSERTION s ON p GROUP BY (v) CHECK SUM(v) <= 1", "SUM column must be int64"},
+        {"CREATE TABLE k (id int64, v interval(6))", "takes no arguments"},
+    };
+    for (const auto& [sql, words] : refused) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find(words), std::string::npos) << sql << " -> " << out;
+    }
+}
+
+// ---- Q9: time arithmetic in a WHERE is the literal it folds to ----------
+
+constexpr std::int64_t kMicrosADay = 86'400LL * 1'000'000;
+constexpr std::int64_t kNoon = 20'454 * kMicrosADay + kMicrosADay / 2;  // 2026-01-01 12:00
+
+TEST(AddedTypesInterval, TimeArithmeticInAWhereIsABoundAndNotAFilter) {
+    const exec::ScopedStatementClockForTest clock(kNoon);
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, ts timestamp, d date, v interval, n int64) BTREE");
+    for (int i = 0; i < 40; ++i) {
+        const std::string ts = exec::FormatTimestamp(kNoon - i * kMicrosADay / 4);
+        db.Ok("INSERT INTO t VALUES (" + std::to_string(i + 1) + ", " + Q(ts) + ", " +
+              Q(ts.substr(0, 10)) + ", '1 day', 1)");
+    }
+    db.Ok("CREATE INDEX by_ts ON t (ts)");
+    db.Ok("CREATE INDEX by_d ON t (d)");
+    // Each folded form beside the literal it is, which the plan reads alike.
+    const std::string day = "CAST('1 day' AS interval)";
+    const std::vector<std::array<std::string, 3>> forms = {
+        {"ts >= NOW() - " + day, "ts >= '2025-12-31 12:00:00'", "by_ts"},
+        {"ts > now() - '1 day'::interval", "ts > '2025-12-31 12:00:00'", "by_ts"},
+        {"ts = NOW() - CAST('6 hours' AS interval)", "ts = '2026-01-01 06:00:00'", "by_ts"},
+        {"ts <= NOW() - " + day + " - " + day, "ts <= '2025-12-30 12:00:00'", "by_ts"},
+        {"ts >= NOW() - (" + day + " + " + day + ")", "ts >= '2025-12-30 12:00:00'", "by_ts"},
+        {"ts >= NOW() + -" + day, "ts >= '2025-12-31 12:00:00'", "by_ts"},
+        {"ts < CAST('2025-12-25 00:00:00' AS timestamp) + " + day, "ts < '2025-12-26 00:00:00'",
+         "by_ts"},
+        {"ts >= CAST('2025-12-31' AS date) - " + day, "ts >= '2025-12-30 00:00:00'", "by_ts"},
+        {"d = CAST(NOW() AS date)", "d = '2026-01-01'", "by_d"},
+        {"d >= CAST(NOW() AS date) - 2", "d >= '2025-12-30'", "by_d"},
+        {"d = NOW()::date", "d = '2026-01-01'", "by_d"},
+    };
+    for (const auto& [folded, literal, index] : forms) {
+        const std::string want = db.Run("SELECT id FROM t WHERE " + literal + " ORDER BY id");
+        ASSERT_NE(want, "id") << literal;
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE " + folded + " ORDER BY id"), want) << folded;
+        // The plan is the literal's to the letter: the step, its bound and its
+        // filter, whatever the cost model picks for it.
+        const auto steps = [&](const std::string& where) {
+            const std::string plan = db.Run("ANALYZE SELECT id FROM t WHERE " + where);
+            return plan.substr(std::min(plan.find("\\nstep 0"), plan.size()));
+        };
+        EXPECT_EQ(steps(folded), steps(literal)) << folded;
+        EXPECT_NE(steps(folded), "") << folded;
+        if (folded.find(" = ") != std::string::npos) {
+            EXPECT_NE(steps(folded).find(index), std::string::npos) << steps(folded);
+        }
+        // The layer reads the same rows, and a view's body does.
+        EXPECT_EQ(db.Run("SELECT id + 0 AS id FROM t WHERE " + folded + " ORDER BY 1"), want)
+            << folded;
+        db.Ok("CREATE VIEW seen AS SELECT id, ts FROM t WHERE " + folded);
+        EXPECT_EQ(db.Run("SELECT id FROM seen ORDER BY id"), want) << folded;
+        db.Ok("DROP VIEW seen");
+        // Under a boolean conjunct, and beside a call.
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE NOT (NOT (" + folded + ")) ORDER BY id"), want);
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE id IN (SELECT id FROM t WHERE " + folded +
+                         ") ORDER BY id"),
+                  want);
+        // An UPDATE and a DELETE, which no layer stands behind.
+        db.Ok("UPDATE t SET n = 2 WHERE " + folded);
+        EXPECT_EQ(db.Run("SELECT id FROM t WHERE n = 2 ORDER BY id"), want) << folded;
+        db.Ok("UPDATE t SET n = 1");
+        db.Ok("BEGIN");
+        db.Ok("DELETE FROM t WHERE " + folded);
+        EXPECT_EQ(db.Run("SELECT COUNT(*) FROM t WHERE " + literal), "count(*)\\n0") << folded;
+        db.Ok("ROLLBACK");
+    }
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE DATE(ts) = CAST(NOW() - " + day +
+                     " AS date) ORDER BY id"),
+              db.Run("SELECT id FROM t WHERE DATE(ts) = '2025-12-31' ORDER BY id"));
+    EXPECT_EQ(db.Run("SELECT COUNT(*) FROM t WHERE v = CAST('24 hours' AS interval)"),
+              "count(*)\\n40");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts >= NOW() - CAST(NULL AS interval)"), "id");
+    // A long chain is read in one pass: 200 terms, 200 minutes.
+    std::string chain = "NOW()";
+    for (int i = 0; i < 200; ++i) chain += " - CAST('1 minute' AS interval)";
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts >= " + chain + " ORDER BY id"),
+              db.Run("SELECT id FROM t WHERE ts >= '2026-01-01 08:40:00' ORDER BY id"));
+    // A fold out of range is refused with no row met; the layer meets one or none.
+    EXPECT_NE(db.Run("DELETE FROM t WHERE id = 99 AND ts >= NOW() + CAST('9000 years' AS interval)")
+                  .find("outside the supported range"),
+              std::string::npos);
+    // `NOW()` alone and a BETWEEN answer as they did.
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts >= NOW()"), "id\\n1");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts BETWEEN NOW() - " + day + " AND NOW() ORDER BY id"),
+              "id\\n1\\n2\\n3\\n4\\n5");
+}
+
+TEST(AddedTypesInterval, TimeArithmeticThatCannotBeFoldedIsRefusedOrTheLayers) {
+    const exec::ScopedStatementClockForTest clock(kNoon);
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, ts timestamp, d date, v interval, n int64) BTREE");
+    db.Ok("INSERT INTO t VALUES (1, '2026-01-01 00:00:00', '2026-01-01', '1 day', 5)");
+    // One that reads a column is the layer's, and an UPDATE's no form.
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts >= NOW() - v"), "id\\n1");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE ts = CAST(d AS timestamp)"), "id\\n1");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE n = CAST('5' AS int64)"), "id\\n1");
+    for (const std::string where : {"ts >= NOW() - v", "ts = CAST(d AS timestamp)",
+                                    "n = CAST('5' AS int64)", "ts >= NOW() * 2"}) {
+        const std::string out = db.Run("DELETE FROM t WHERE " + where);
+        EXPECT_NE(out.find("NOT_IMPLEMENTED"), std::string::npos) << where << " -> " << out;
+    }
+    const std::string past = "ts >= NOW() + CAST('9000 years' AS interval)";
+    const std::string text = "ts >= NOW() - '1 day'";
+    const std::string kind = "d >= NOW() - CAST('1 day' AS interval)";
+    for (const std::string verb : {"SELECT id FROM t WHERE ", "DELETE FROM t WHERE "}) {
+        db.Refused(verb + past, "outside the supported range", "+");
+        db.Refused(verb + text, "write CAST('<text>' AS interval)", "- '");
+        db.Refused(verb + kind, "with an expression of type timestamp", "NOW()");
+    }
+    db.Refused("CREATE CABIN ON t (ts >= NOW() - CAST('1 day' AS interval))", "is not one",
+               "NOW()");
+    db.Refused("SELECT * FROM sys.tables WHERE oid >= NOW() - CAST('1 day' AS interval)",
+               "over a catalog view", "NOW()");
+    EXPECT_EQ(db.Run("SELECT COUNT(*) FROM t"), "count(*)\\n1");
 }
 
 }  // namespace

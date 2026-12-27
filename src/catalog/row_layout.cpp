@@ -37,6 +37,7 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         case kTypeValDecimalWide: return 16; // int128 unscaled, 19 <= p <= 38
         case kTypeValUuid: return 16;        // its bytes, in text order
         case kTypeValFloat: return 8;        // binary64, finite
+        case kTypeValInterval: return 16;    // months and microseconds
         default:
             return Status::InvalidArgument("column '" + std::string(NameView(col.name)) +
                                             "' has an unrecognized type_val " +

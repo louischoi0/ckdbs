@@ -1,7 +1,7 @@
-# KDS Types — DATE, TIMESTAMP, DECIMAL, UUID, FLOAT64 (Specification)
+# KDS Types — DATE, TIMESTAMP, DECIMAL, UUID, FLOAT64, INTERVAL (Specification)
 
 **Status:** Official specification. `decimal` in its fixed-width forms,
-`date`, `timestamp`, `uuid`, `float64`, `char(N)` and `varchar(N)` are
+`date`, `timestamp`, `uuid`, `float64`, `interval`, `char(N)` and `varchar(N)` are
 declarable; the spelling `float` is refused at CREATE TABLE, naming `float64`. Consistent with
 `docs/rules/rule-fixed-length-tuple.md` (invariant 13),
 `docs/spec/parser-v2.md`, `docs/spec/aggregate.md`,
@@ -11,15 +11,15 @@ declarable; the spelling `float` is refused at CREATE TABLE, naming `float64`. C
 
 | # | Decision | Choice |
 |---|---|---|
-| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `TIME`, `INTERVAL`, `timestamptz`: not reserved, not parsed |
+| TY1 | Types | **`DATE`, `TIMESTAMP`, `DECIMAL(p,s)`** — all fixed-width, so invariant 13 is untouched. `FLOAT64` stores finite values only, which gives it one order, and `SUM`/`AVG` over it are refused, since their last bits would follow the plan (§2d). `INTERVAL` is months and microseconds, equal or not and never ordered (§2e). `TIME`, `timestamptz`: not reserved, not parsed |
 | TY2 | DECIMAL representation | **Scaled int64**: the unscaled value in 8 bytes, `1 ≤ p ≤ 18`, `0 ≤ s ≤ p`. Comparison, grouping and SUM reuse the checked-int64 machinery verbatim (`aggregate.md` AG3). A variable-width numeric violates invariant 13 by construction; `p > 18` is a *separate type* (int128, 16 bytes — a different schema constant, so the two coexist), never a widening of this one: `decimal(p, s)` with `19 ≤ p ≤ 38` selects `kTypeValDecimalWide` at the one DDL site, and only that declaration does: `decimal128` is the type's name, never a spelling a declaration takes (§2a) |
 | TY3 | Literals | **Quoted string literals** — `'2026-08-06'`, `'12.34'` — and a bare `12.34`, which is sugar for the quoted string of its spelling (§2). The column's `type_val` decides the interpretation. There is no decimal-point token and no date token beyond the fused `digits . digits`, and `kFingerprintVersion` did not move for either form |
 | TY4 | Time encoding | `DATE` = **days since 1970-01-01, int32** (4 bytes). `TIMESTAMP` = **microseconds since the epoch, UTC, int64** (8 bytes). **Storage is always UTC**; there is no session time zone, no conversion, no `timestamptz` — rendering what UTC means locally is the client's act, and this is a documented product constraint, not a gap |
-| TY5 | Value model | `DATE`/`TIMESTAMP` **reuse `AstValue` kInt** — the value *is* an integer; only its rendering differs, and rendering happens at the emission boundary (§3.3), not in the value. **A value that is no single integer adds a kind**: `kDecimal` carrying the unscaled int64 plus its scale (and `kDecimalWide` for the 16-byte type, §2a; `uuid` adds `kUuid`, §2c; `float64` adds `kFloat`, §2d). One new kind per representation, not three, is what keeps every switch over `ValueType` from growing arms that behave identically |
+| TY5 | Value model | `DATE`/`TIMESTAMP` **reuse `AstValue` kInt** — the value *is* an integer; only its rendering differs, and rendering happens at the emission boundary (§3.3), not in the value. **A value that is no single integer adds a kind**: `kDecimal` carrying the unscaled int64 plus its scale (and `kDecimalWide` for the 16-byte type, §2a; `uuid` adds `kUuid`, §2c; `float64` adds `kFloat`, §2d; `interval` adds `kInterval`, §2e). One new kind per representation, not three, is what keeps every switch over `ValueType` from growing arms that behave identically |
 | TY6 | Mixed-scale comparison | Column–literal: the literal is normalized **to the column's scale at compile time**, and digits beyond `s` are a positioned statement error — rounding a literal to make it match is a silent wrong answer. Column–column (a join residual): **same `(p, s)` only**; differing scales answer `Unsupported`. Rescaling under overflow semantics is not offered |
 | TY7 | Validation | `EncodeOneValue` is the **only gate**: it parses `YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS[.ffffff]` and decimal strings, rejects out-of-range and malformed input as a positioned statement error, and range-checks against the type's width. The valid `DATE` range is **1900-01-01 .. 2999-12-31** and `TIMESTAMP`'s is its microsecond equivalent; outside is a positioned encode error. Decode never re-validates — stored bytes were proven at the gate, same principle the codec already runs on |
-| TY8 | Value functions | `NOW()`, `CURRENT_DATE`, arithmetic on dates: **none in a predicate, a select list or an `INSERT` value** (AP-S4's `DATE()` and `NOW()` in a WHERE comparison apart, §3.2a). A value function imports an evaluation-time question (once per statement? per row?) that "the query is the plan" has no slot for. **A `SET` value is the exception since BJ**, and the question has an answer there: `NOW()` and `CURRENT_DATE` are one value per statement (`StatementContext`), and date arithmetic is `date +/- days` and `date - date` (§3.2b) |
-| TY9 | Catalog | Purely additive `type_val`s: `kTypeValDate = 11`, `kTypeValTimestamp = 12`, `kTypeValDecimalWide = 13`; `kTypeValUuid = 14` (§2c); DECIMAL and FLOAT64 reuse the reserved `kTypeValDecimal = 7` and `kTypeValFloat = 6`. No existing relation changes meaning. `(p, s)` persists **packed into `SysColumnRow::len`** (§4a): no format change, no version bump |
+| TY8 | Value functions | `NOW()`, `CURRENT_DATE`, arithmetic on dates: **none in a predicate, a select list or an `INSERT` value** (AP-S4's `DATE()` and `NOW()` in a WHERE comparison and a compared value that is time arithmetic apart, §3.2a). A value function imports an evaluation-time question (once per statement? per row?) that "the query is the plan" has no slot for. **A `SET` value is the exception since BJ**, and the question has an answer there: `NOW()` and `CURRENT_DATE` are one value per statement (`StatementContext`), and date arithmetic is `date +/- days`, `date - date` and §2e's forms over a timestamp (§3.2b) |
+| TY9 | Catalog | Purely additive `type_val`s: `kTypeValDate = 11`, `kTypeValTimestamp = 12`, `kTypeValDecimalWide = 13`; `kTypeValUuid = 14` (§2c); `kTypeValInterval = 15` (§2e); DECIMAL and FLOAT64 reuse the reserved `kTypeValDecimal = 7` and `kTypeValFloat = 6`. No existing relation changes meaning. `(p, s)` persists **packed into `SysColumnRow::len`** (§4a): no format change, no version bump |
 
 ---
 
@@ -41,8 +41,9 @@ it that way:
 | `DECIMAL(p,s)`, `19 ≤ p ≤ 38` (named `decimal128`) | 16 | int128 as two LE uint64 halves | signed int128 (same-scale, same-width, §2a) |
 | `UUID` | 16 | its bytes in the order the text writes them | those bytes, unsigned (§2c) |
 | `FLOAT64` | 8 | IEEE 754 binary64 LE, finite, no negative zero | its number (§2d) |
+| `INTERVAL` | 16 | microseconds int64 LE, months int32 LE, four zero bytes | equal or not, both fields (§2e) |
 
-All but `UUID` and `FLOAT64` compare as signed integers, which means **every ordered structure in
+All but `UUID`, `FLOAT64` and `INTERVAL` compare as signed integers, which means **every ordered structure in
 the engine works on them unmodified**: a BTREE clustered on nothing new, a
 `kRange`'s bounds, MIN/MAX through the existing int arm, first-seen group
 keys encoding the int as they encode any int. This is not a coincidence; it
@@ -51,7 +52,7 @@ is the selection criterion TY2 and TY4 applied.
 ## 2. Grammar & DDL `[CONFIRMED]`
 
 ```
-type ::= ... existing ... | DATE | TIMESTAMP | UUID | FLOAT64 | DECIMAL ( int , int )
+type ::= ... existing ... | DATE | TIMESTAMP | UUID | FLOAT64 | INTERVAL | DECIMAL ( int , int )
 ```
 
 `DATE`/`TIMESTAMP`/`DECIMAL` are type names in the DDL
@@ -252,6 +253,61 @@ digits are what is rounded, and a `varchar` column stores them; an integer
 column refuses it. Its arithmetic and its `CAST`s
 are §3.2b's. What §2c says of a build that predates a type holds for it.
 
+## 2e. `interval` `[CONFIRMED]`
+
+16 bytes, no type argument: **months as an int32 and microseconds as an
+int64**, then four zero bytes (`base/interval.hpp`). Two fields and not three:
+storage is UTC (TY4), where a day is always 86,400 seconds, and only a month
+has no fixed length. The value is a kind of its own, `ValueType::kInterval`,
+its months in `dec_hi` and its microseconds in `int_val`.
+
+**The literal** is a quoted string of `<number> <unit>` items apart by blanks,
+each with its own sign and each unit once, in any order: `year`, `month`, `day`,
+`hour`, `minute`, `second`, singular or plural, in either case. A fraction of
+one to six digits stands on seconds only. `'1 day'`, `'-1 month 2 hours'`,
+`'2.5 seconds'`. A year is twelve months, and a day, an hour and a minute are
+their microseconds. An empty string, a bare number, a unit twice, an
+abbreviation and `INTERVAL '1 day'` are refused; a field past its width is
+`OutOfRange`. Where no column gives the type it is `CAST('1 day' AS interval)`.
+
+**It renders** as the same items, largest unit first, each with its field's
+sign and none that is zero: `'25 hours'` reads back `1 day 1 hour`, and an
+interval of nothing is `0 seconds`. The rendering reads back to the same
+value.
+
+**`[quiet-wrong]` Two intervals are equal or they are not, and neither is the
+greater.** One month and thirty days have no order. `=` and `!=` compare both
+fields, so `'1 month' = '30 days'` is false and `'1 day' = '24 hours'` is
+true. Every use of an order is refused `Unsupported` at its compile
+(`exec::IntervalHasNoOrder`): `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`,
+`MIN`, `MAX`, `GREATEST`, `LEAST`, and a key column of an index, a unique
+index or a `PRIMARY KEY`. `SUM` and `AVG` are refused; `COUNT`, `DISTINCT` and `GROUP
+BY` answer. It is a Cabin's column, an assertion's `GROUP BY` column and a
+template's parameter or carried value, and no tuple key, foreign key's column or
+transition's. **Nothing converts it unasked** (§3.1a); `CAST` takes it to text
+and text to it.
+
+**Arithmetic over time** (`[quiet-wrong]`; in a `SET` value, in the query layer, and
+folded in a native `WHERE`, §3.2a):
+
+| form | result |
+|---|---|
+| `timestamp + interval`, `timestamp - interval` | `timestamp` |
+| `date + interval`, `date - interval` | `timestamp`, from the day's first instant |
+| `timestamp - timestamp` | `interval` of no months |
+| `interval + interval`, `interval - interval`, unary `-` and `+` | `interval`, field by field |
+
+**The months move first, by the calendar, and the microseconds after them.**
+A day of the month the target month has not is held to its last:
+`2026-01-31` and one month is `2026-02-28`, and one month back from there is
+`2026-01-28`. A result outside TY7's range, or a field past its width, is
+`OutOfRange` at that row. Every other form is refused, `interval + timestamp`
+and `interval * 2` among them. **A string beside a
+timestamp is not read as an interval**: `ts - '1 day'` is refused, asking for
+the `CAST`, since the string could as well be an instant.
+
+What §2c says of a build that predates a type holds for it.
+
 ## 3. Semantics `[CONFIRMED]`
 
 ### 3.1 Literal coercion is a compile-time act
@@ -282,7 +338,7 @@ whether or not a row would have matched.
   `n = '20'`. `date`, `timestamp` and `decimal` keep the spellings §3.1 and
   §3.2a give them - a string, or an epoch integer for a date or a
   timestamp, or an integer for a decimal - `uuid` a string (§2c) and `float64` a string, a bare numeric or an
-  integer (§2d), which are their own forms, not conversions (operator, 2026-10-13: the epoch integer stays). An integer
+  integer (§2d), and `interval` a string (§2e), which are their own forms, not conversions (operator, 2026-10-13: the epoch integer stays). An integer
   outside a narrow column's width is not refused: compared by value it is
   simply false.
 - **Two columns compare only inside one family** (`TypeFamilyOf`,
@@ -290,7 +346,7 @@ whether or not a row would have matched.
   for an outer column against a subquery's projected value: every integer
   width and signedness; a decimal of the same width and scale (TY6's
   `Unsupported`); `char` with `varchar`; a date with a date; a timestamp
-  with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`. **Integers compare by value** (operator, 2026-10-13,
+  with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=`. **Integers compare by value** (operator, 2026-10-13,
   option (b)): `CompareValues` reads a `uint64` above `INT64_MAX` through
   its digits whichever side it is on, so an `int32` -1 is less than a
   `uint64` 5.
@@ -304,7 +360,8 @@ whether or not a row would have matched.
 ### 3.2 DECIMAL arithmetic
 
 **In a predicate, a select list or an `INSERT` value there is none** - no `+`,
-no `*`, no expressions (the grammar has none there). **A `SET` value is an
+no `*`, no expressions (the grammar has none there; §3.2a's time arithmetic
+holds no decimal). **A `SET` value is an
 expression** since BJ, and §3.2b states it. What exists everywhere else is
 comparison (TY6) and aggregation: `SUM` over `DECIMAL(p,s)`
 folds unscaled int64 through the checked adder and yields `DECIMAL(18,s)`
@@ -332,6 +389,16 @@ Two scalar functions, in a WHERE comparison only (`parser-v2.md` I10;
 - **`NOW() -> timestamp`**, `kStable`: the statement's instant, in TY4's
   UTC microseconds, read once per statement - every call in a statement is
   one value. There is no session time zone, so there is nothing to convert.
+
+**`[quiet-wrong]` A compared value may be time arithmetic, folded at the
+compile** (`parser-v2.md` I10b): `ts >= NOW() - CAST('1 day' AS interval)` is a
+bound like any literal's, and serves a range, an index and a Cabin as one. The fold is
+§2e's typer and evaluator over the statement's one instant, so it equals what
+the query layer answers, but for a result out of range: the fold is refused at
+the compile, whether or not a row is met. The value's type must be the column's: a `timestamp`
+against a `date` is refused. **A chain compiled over a folded `NOW()` belongs to
+the execution that compiled it**: it is `kStable` (`StepChain::determinism`), and
+no kept statement, template or plan holds its value.
 
 Both sides of a comparison must be of one type: `v = NOW()` over an
 `int64` column is refused `InvalidArgument` at the call's byte.
@@ -396,19 +463,19 @@ lexer wrapped it to.
 | `/` | two decimals of one `(p,s)`, or a decimal and an integer literal in either order - a literal divisor is a scalar, a literal dividend takes the divisor's `(p,s)` (`2 / price` is `2.00 / price`) | `decimal(P, S)` of the dividend's `(p,s)`: with `I = p-s+s2` integer digits, `S = max(s, min(s+16, 38-I))` and `P = min(I+S, 38)` - up to 16 more places than the dividend, as many as leave room for the integer digits | a different `(p,s)`; the result is never narrowed implicitly - `ROUND` or `CAST` does it (BJ-Q3 (a)) |
 | `||` | `varchar`/`char` and string literals | `varchar` | any other type |
 | `+` `-` `*` `/` | two `float64`, a number literal beside one being one | `float64`, the nearest double; a result that is not finite is `OutOfRange`, a zero divisor `InvalidArgument`, and one too small to hold is `0` | `%`; a column of any other type |
-| unary `-` | a signed integer, a decimal or a `float64` | that type | `uint64` ("an unsigned value has no negation"), text, `bool` |
-| unary `+` | an integer, a decimal or a `float64` | that type | text, `bool` |
+| unary `-` | a signed integer, a decimal, a `float64` or an `interval` | that type | `uint64` ("an unsigned value has no negation"), text, `bool` |
+| unary `+` | an integer, a decimal, a `float64` or an `interval` | that type | text, `bool` |
 | `date + n`, `n + date`, `date - n` | `date` and an integer type or literal (days) | `date` | a decimal or text operand, `date + date`, `n - date` |
 | `date - date` | two dates | `int32` (days) | |
 | any other binary operator | `date` | `InvalidArgument` | |
-| binary arithmetic | `timestamp` | `Unsupported` (there is no `INTERVAL`) | |
+| `+` `-` over a `timestamp` or an `interval`, `date` with an `interval` | §2e's table | §2e's table | every other pair, and every other operator |
 | unary `-` `+` | `date`, `timestamp` | `InvalidArgument` | |
-| `=` `!=` `<` `<=` `>` `>=` | two of one type (the text family counts as one), or a literal and a column | `bool` | two types, a bare number with a point beside another literal |
+| `=` `!=` `<` `<=` `>` `>=` | two of one type (the text family counts as one), or a literal and a column | `bool` | two types, a bare number with a point beside another literal; an order between two `interval` (§2e) |
 | `AND` `OR` `NOT` | `bool`, or a `NULL` | `bool`, three-valued | any other type |
 | `IS [NOT] NULL` | any type | `bool`, never NULL | |
-| `CASE`, `COALESCE`, `GREATEST`, `LEAST` | every result one type (the text family counts as one) | that type | two types; a `CASE` condition that is not `bool` |
+| `CASE`, `COALESCE`, `GREATEST`, `LEAST` | every result one type (the text family counts as one) | that type | two types; a `CASE` condition that is not `bool`; `GREATEST` and `LEAST` over `interval` |
 | `NULLIF(a, b)` | `a` and `b` of one type | `a`'s type | two types |
-| `CAST(x AS T)`, `x::T` | an integer or a decimal to an integer, a decimal or text; text to an integer, a decimal, a date or a timestamp; a date or a timestamp to text, a date or a timestamp; a `uuid` to text and text to a `uuid`; a `float64` to an integer, a decimal or text, and each of those to a `float64`, a number written under the cast read as one; `bool` to `bool` | `T` | every other pair; `float`; `varchar(N)` (a column's cell width) |
+| `CAST(x AS T)`, `x::T` | an integer or a decimal to an integer, a decimal or text; text to an integer, a decimal, a date or a timestamp; a date or a timestamp to text, a date or a timestamp; a `uuid` or an `interval` to text and text to either; a `float64` to an integer, a decimal or text, and each of those to a `float64`, a number written under the cast read as one; `bool` to `bool` | `T` | every other pair; `float`; `varchar(N)` (a column's cell width) |
 
 **Boolean values, CASE, null handling and CAST (BJ-S5).** A comparison, `AND`,
 `OR`, `NOT` and `IS [NOT] NULL` yield a `bool`, which a `bool` column takes
@@ -538,7 +605,7 @@ the untyped behaviour for every existing caller). A `DATE` renders
 `2026-08-06`, a `TIMESTAMP` renders `2026-08-06 09:15:00.250000` — always
 six fractional digits when non-zero, none when zero — and a
 `DECIMAL(p,s)` renders with exactly `s` fractional digits (`12.30`, not
-`12.3` — the scale is part of the value's meaning). A `UUID` renders in lower case (§2c), a `FLOAT64` in its fewest digits (§2d). **Decode does not
+`12.3` — the scale is part of the value's meaning). A `UUID` renders in lower case (§2c), a `FLOAT64` in its fewest digits (§2d), an `INTERVAL` as its units (§2e). **Decode does not
 format**: a date's `AstValue` is its integer, `raw_int_text` stays empty,
 and the string exists only for rows actually emitted — the same
 per-row-string discipline the int decoder documents, and the reason TY5
@@ -596,10 +663,11 @@ so they cannot come to disagree. `sys.columns` exposes `type` rather than
 ## 5. What is refused
 
 `SUM` and `AVG` over a `float64`, and any value of it that is not finite (§2d) ·
+every order between two `interval`, and its `SUM` and `AVG` (§2e) ·
 the spelling `float` (§2d) · time zones and `timestamptz` (TY4) · cross-scale
 DECIMAL comparison and rescaling (TY6) · cross-width DECIMAL comparison
 (§2a) · `p > 38` (§2a) · arithmetic, value functions and `CAST` outside a
-`SET` value (TY8, §3.2, §3.2b), beyond §3.2a's two WHERE functions ·
+`SET` value (TY8, §3.2, §3.2b), beyond §3.2a's two WHERE functions and its folded value ·
 scientific notation (in a quoted `float64` literal alone, §2d) and a bare leading-dot literal (§2) · any implicit
 conversion (§3.1a; `'2026-08-06'` into a varchar column stays a plain
 string).
@@ -639,6 +707,12 @@ string).
    sample that holds the extremes, the subnormals and both signs; `SUM` and
    `AVG` refused in the native fold and in the query layer; arithmetic and
    every `CAST` pair; one answer walked, indexed and through a Cabin.
+11. **`interval`** (`tests/added_types_test.cpp`): §2e's literal, its refusals
+   and its rendering; equality agreeing across every key the engine makes of
+   a value; every use of an order refused by name; §2e's table, month ends
+   and both ends of TY7's range included; the fold equal to the query layer's
+   answer, and read again at every execution of a kept statement
+   (`tests/kwp_session_test.cpp`) and of a template (`tests/template_test.cpp`).
 
 ## 7. Open items — do not assume
 

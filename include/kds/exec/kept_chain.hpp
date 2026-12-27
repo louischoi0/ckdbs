@@ -32,7 +32,9 @@
 //   (`catalog.md` CT2) and the version at its own catalog write, the one a
 //   catalog with no instance words moves; the session's namespace and the
 //   budgets are in `Key`, and no chain is kept or served under a minted
-//   view, while a view exists in the instance, or for `ANALYZE`.
+//   view, while a view exists in the instance, or for `ANALYZE`. The clock
+//   is read by a compile that folds `NOW()` (`types.md` §3.2a), and such a
+//   chain is not kept: `StepChain::determinism` is not `kD0`.
 // - **A value is argument, never shape, in this chain.** Each hole's value
 //   is found by its `?` byte (`AstValue::byte_offset`, EA-R3) in the steps'
 //   key operands and their residuals' literals, every occurrence (equality

@@ -1,8 +1,8 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
 Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 to S2 landed** (§7): the census,
-`type-aa-001-s0-census.md`, `uuid` and `float64`. New category `TYPE`, new
+`wf-type-aa-001`; written 2026-12-26. **S0 to S3 landed** (§7): the census,
+`type-aa-001-s0-census.md`, `uuid`, `float64` and `interval`. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -330,6 +330,32 @@ Choices S2 met, CLA's proposal, adopted under auto gate (runner run
   unasked, as every parameter is the literal it spells.
 - **`%` and the numeric functions refuse it.**
 
+Choices S3 met, CLA's proposal, adopted under auto gate (runner run
+1798359959817). **The first two are the ones to read**:
+
+- **`[quiet-wrong]` What Q9 folds is a closed form**: `NOW()`, a `CAST` of a
+  literal to `timestamp`, `date` or `interval`, a sign, and `+` or `-`. It is
+  folded by the `SET` typer and evaluator, so it has the query layer's answer.
+  Any other expression after a comparison's operator is the layer's in a
+  `SELECT` and refused in an `UPDATE` or a `DELETE`, a `BETWEEN` bound and
+  `ts + CAST(...) > NOW()` among them.
+- **`[quiet-wrong]` The fold of `NOW()` marks its chain `kStable`**, and the
+  kept chain declines a chain that is not immutable. A kept `UPDATE` with a
+  folded value is parsed again at each execution.
+- **A bare `ts > NOW()` stays the per-row function comparison it was**; it
+  bounds no walk. `NOW() - CAST('0 seconds' AS interval)` does.
+- **An order between intervals is refused `Unsupported`**, not
+  `NotImplemented`: no later build has an order to give.
+- **The literal is `<number> <unit>` items**, each unit once, a sign an item and
+  a fraction on seconds only; no abbreviation, no `hh:mm:ss`, no ISO form. It
+  renders the same way, `0 seconds` for nothing.
+- **Months move before microseconds**, and `date` with an interval is a
+  `timestamp`, as §2.3 has it.
+- **`interval + timestamp` is refused**, as §2.3 lists only the other order;
+  `date` keeps its `n + date`.
+- **A string beside a timestamp is refused, asking for the `CAST`**: it could be
+  an interval or an instant.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -458,3 +484,41 @@ and KWP; `SUM` and `AVG` refused. The contract is `types.md` §2d.
 - Overhead not measured; measured at the milestone's close.
 - [verified] The full suite: 0 failed of 6,364 cells, 2 of them skipped and 2
   disabled, 1,266 s (Debug; `scripts/test.sh`).
+- Landed: `c614410af`, merged into `dev` as `4115ec0ed`, both pushed with the
+  hook skipped on the suite above. **The group's tag (S0 to S2) is not made**:
+  the runner's guard refused both its push and its creation. It is due as
+  `v3.7.9`, annotated, on `4115ec0ed`.
+
+### S3 - `interval` and arithmetic over time, 2026-12-27
+
+[implemented] On `wf-type-aa-001` from `8d5d67d44`: type value 15, 16 bytes,
+at the gate, the decode, the comparison (equality alone), the group, sort and
+Cabin keys, `CAST`, templates, the load stream and KWP; §2.3's arithmetic in a
+`SET` value and in the query layer; Q9's fold in a native `WHERE`. The contract
+is `types.md` §2e and §3.2a, and `parser-v2.md` I10b.
+
+- [verified] A folded comparison answers as the literal it is and plans as it
+  does, to the step, its bound and its filter: 11 forms, each in a `SELECT`, the
+  query layer, a view, a subquery, an `UPDATE` and a `DELETE`
+  (`AddedTypesInterval.TimeArithmeticInAWhereIsABoundAndNotAFilter`).
+- [verified] A folded `NOW()` is read again at each execution of a kept `SELECT`
+  and a kept `UPDATE` over KWP, and of a template.
+- [error] Found while building: a held `UPDATE` refills only the holes its parse
+  recorded, so one with a folded value would have kept the first execution's.
+  `FillUpdate` declines it and the statement is parsed again.
+- [error] `critics-developer` found the parser's check of a compared expression
+  asking each left side twice, 2^n visits for n terms: about 40 of them would
+  have held a core. Each side is asked once now; a 200-term cell pins it.
+- [improved] Also applied from the review: the fold falls through to the shared
+  coercion; the group and Bound Cabin keys share the 16-byte arm with `uuid`;
+  the clock's mark is passed to a plan clause's other sources; the kept chain's
+  and the Cabin text's headers, I10b and the out-of-range fold's difference
+  from the query layer stated. **Not taken, as the review itself advised**:
+  pushing a time term from the query layer to the native walk, which would
+  refuse an out-of-range fold there with no row met. So `SELECT id + 0 ...
+  WHERE ts >= NOW() - CAST(...)` reads the whole relation. No finding was
+  rejected.
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite: 0 failed of 6,378 cells, 2 of them skipped and 2
+  more disabled, 1,272 s
+  (Debug; `scripts/test.sh`).

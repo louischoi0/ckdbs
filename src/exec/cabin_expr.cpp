@@ -29,6 +29,7 @@ std::string At(std::uint32_t byte_offset) {
 //              | "w" scale ":" hi ":" lo         a kDecimalWide
 //              | "u" uuid-text                   a kUuid, always 36 bytes
 //              | "f" int                         a kFloat, its bits
+//              | "v" months ":" micros           a kInterval
 //   predicate := conjunct { " AND " conjunct }
 //
 // Length-prefixed strings keep a literal holding " AND " from splitting a
@@ -94,6 +95,11 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             out += 'f';
             if (masked) return;
             out += std::to_string(v.int_val);
+            return;
+        case parser::ValueType::kInterval:
+            out += 'v';
+            if (masked) return;
+            out += std::to_string(v.dec_hi) + ":" + std::to_string(v.int_val);
             return;
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
@@ -265,9 +271,10 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
             break;
         }
         case parser::PredicateKind::kCompareFunction: {
-            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() ||
+            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() || cond.rhs_expr != nullptr ||
                 cond.rhs_kind != parser::RhsKind::kLiteral) {
-                const std::uint32_t where = cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
+                const std::uint32_t where = cond.rhs_expr != nullptr ? cond.rhs_expr->byte_offset
+                                            : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
                                             : cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
                                                                       : at;
                 return not_admitted("a call compared with anything but a literal", where);
@@ -292,6 +299,7 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
 
     if (out.op == parser::CompareOp::kLike) return not_admitted("LIKE", at);
     if (!TakesLiteral(out.op)) return out;
+    if (Status s = CheckOrderedComparison(out.type_val, out.op, At(at)); !s.ok()) return s;
 
     out.literal = cond.val;
     if (out.literal.type == parser::ValueType::kNull) {
@@ -470,6 +478,10 @@ bool ReadLiteral(Reader& r, parser::AstValue& out) {
         out.type = parser::ValueType::kFloat;
         return r.Number(out.int_val);
     }
+    if (r.Eat("v")) {
+        out.type = parser::ValueType::kInterval;
+        return r.Number(out.dec_hi) && r.Eat(":") && r.Number(out.int_val);
+    }
     return false;
 }
 
@@ -498,6 +510,7 @@ std::string QuoteLiteral(const parser::AstValue& v, std::uint32_t type_val) {
     // A float64 is quoted for its exponent, which no bare number has.
     const bool quoted = v.type == parser::ValueType::kStr || v.type == parser::ValueType::kUuid ||
                         v.type == parser::ValueType::kFloat ||
+                        v.type == parser::ValueType::kInterval ||
                         type_val == catalog::kTypeValDate || type_val == catalog::kTypeValTimestamp;
     return quoted ? "'" + text + "'" : text;
 }

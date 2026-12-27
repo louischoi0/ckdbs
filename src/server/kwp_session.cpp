@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
@@ -121,6 +122,17 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
             std::int64_t low = 0;
             LoadUuid(bytes.first<kUuidBytes>(), high, low);  // `want` checked the width
             return "'" + exec::FormatUuid(high, low) + "'";
+        }
+        case catalog::kTypeValInterval: {
+            const auto field = bytes.first<kIntervalBytes>();  // `want` checked the width
+            if (!IntervalPadIsZero(field)) {
+                return Status::InvalidArgument(
+                    "C_BIND: the last four bytes of an interval parameter must be zero");
+            }
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            LoadInterval(field, months, micros);
+            return "'" + exec::FormatInterval(months, micros) + "'";
         }
         case catalog::kTypeValVarchar:
         case catalog::kTypeValChar: {

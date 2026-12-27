@@ -66,8 +66,9 @@ std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
             key.str_val = std::to_string(value.scale) + "," + std::to_string(value.dec_hi);
             return key;
         }
+        case parser::ValueType::kInterval:
         case parser::ValueType::kUuid: {
-            // The first half as its eight bytes, which allocate nothing: this
+            // The first half (an interval's months) as its eight bytes, which allocate nothing: this
             // keys every row of a statement's inner build, not a Cabin alone.
             CabinKey key;
             key.type = value.type;

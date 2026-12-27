@@ -12,6 +12,7 @@
 #include <string>
 
 #include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
@@ -119,6 +120,20 @@ Status UuidHalvesOf(const parser::AstValue& val, std::int64_t& high, std::int64_
     }
     high = val.dec_hi;
     low = val.int_val;
+    return Status::OK();
+}
+
+// The two fields of a value an `interval` column takes: decoded already, or
+// the one string form. The gate and the compile-time coercion both ask here.
+Status IntervalFieldsOf(const parser::AstValue& val, std::int64_t& months, std::int64_t& micros) {
+    if (val.type == parser::ValueType::kStr) {
+        return ParseIntervalLiteral(val.str_val, months, micros);
+    }
+    if (val.type != parser::ValueType::kInterval) {
+        return Status::InvalidArgument("an interval is written as a string, '1 day 2 hours'");
+    }
+    months = val.dec_hi;
+    micros = val.int_val;
     return Status::OK();
 }
 
@@ -419,6 +434,15 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             StoreUuid(cell.first<kUuidBytes>(), high, low);
             return Status::OK();
         }
+        case catalog::kTypeValInterval: {
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            if (Status s = IntervalFieldsOf(val, months, micros); !s.ok()) {
+                return s.WithContext("column '" + NameOf() + "'");
+            }
+            StoreInterval(cell.first<kIntervalBytes>(), months, micros);
+            return Status::OK();
+        }
         default:
             return Status::InvalidArgument("column '" + NameOf() + "' has an unrecognized type_val");
     }
@@ -702,6 +726,12 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             out.raw_int_text.clear();
             out.str_val.clear();
             return Status::OK();
+        case catalog::kTypeValInterval:
+            out.type = parser::ValueType::kInterval;
+            LoadInterval(cell.first<kIntervalBytes>(), out.dec_hi, out.int_val);
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
         default:
             return Status::Corruption("column '" + NameOf() + "' has an unrecognized type_val");
     }
@@ -886,6 +916,18 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
         }
 
+        case catalog::kTypeValInterval: {
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            if (Status s = IntervalFieldsOf(val, months, micros); !s.ok()) return s;
+            val.type = parser::ValueType::kInterval;
+            val.dec_hi = months;
+            val.int_val = micros;
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
         case kTypeValFloat: {
             // `[quiet-wrong]` A computed value was folded as integers, before
             // any column was known: `f > 1/2` would ask `f > 0`, where a SET
@@ -974,6 +1016,24 @@ Status Float64FoldNotBuilt(const std::string& label, const std::string& at) {
         "decimal(p, s), whose sum is exact");
 }
 
+Status IntervalHasNoOrder(const std::string& what, const std::string& at) {
+    return Status::Unsupported(
+        what + " needs an order, and an interval has none" + at +
+        ": a month is no fixed number of days, so two intervals are equal or they are not");
+}
+
+Status CheckOrderedComparison(std::uint32_t type_val, parser::CompareOp op,
+                              const std::string& at) {
+    if (type_val != catalog::kTypeValInterval) return Status::OK();
+    switch (op) {
+        case parser::CompareOp::kLt:
+        case parser::CompareOp::kLte:
+        case parser::CompareOp::kGt:
+        case parser::CompareOp::kGte: return IntervalHasNoOrder("this comparison", at);
+        default: return Status::OK();
+    }
+}
+
 TypeFamily TypeFamilyOf(std::uint32_t type_val) {
     switch (type_val) {
         case kTypeValInt8:
@@ -990,6 +1050,7 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val) {
         case kTypeValBool: return TypeFamily::kBool;
         case catalog::kTypeValUuid: return TypeFamily::kUuid;
         case kTypeValFloat: return TypeFamily::kFloat;
+        case catalog::kTypeValInterval: return TypeFamily::kInterval;
         default: return TypeFamily::kOther;
     }
 }
@@ -1419,6 +1480,8 @@ std::string FormatValue(std::uint32_t type_val, const parser::AstValue& value) {
             return FormatUuid(value.dec_hi, value.int_val);
         case parser::ValueType::kFloat:
             return FormatFloat64(value.int_val);
+        case parser::ValueType::kInterval:
+            return FormatInterval(value.dec_hi, value.int_val);
         // Rendered as written, sigil restored. No row ever holds one and
         // nothing constructs one since declared patterns were withdrawn
         // (ast.hpp); the arm stays so a plan render can never print a
@@ -1513,6 +1576,13 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
     }
     if (lhs.type == parser::ValueType::kFloat && rhs.type == parser::ValueType::kFloat) {
         return ApplyCompare(Float64Order(lhs.int_val), Float64Order(rhs.int_val), op);
+    }
+    if (lhs.type == parser::ValueType::kInterval && rhs.type == parser::ValueType::kInterval) {
+        // An order was refused at the compile (`IntervalHasNoOrder`); one that
+        // reached here would answer by a field's sign, so it answers nothing.
+        if (op != parser::CompareOp::kEq && op != parser::CompareOp::kNeq) return false;
+        return ApplyCompare(IntervalIdentity(lhs.dec_hi, lhs.int_val),
+                            IntervalIdentity(rhs.dec_hi, rhs.int_val), op);
     }
     // DATE and TIMESTAMP arrive as the integers they are - epoch days and
     // epoch microseconds - and took the integer arm above: that is the whole
@@ -1714,6 +1784,10 @@ StatusOr<OrderKey> OrderKeyOf(std::uint32_t type_val, const parser::AstValue& va
             return key;
         case parser::ValueType::kFloat:
             key.num = static_cast<Int128>(Float64Order(value.int_val));
+            return key;
+        case parser::ValueType::kInterval:
+            // For the layer's groups, which ask only whether two keys are one.
+            key.num = IntervalIdentity(value.dec_hi, value.int_val);
             return key;
         case parser::ValueType::kStr:
             key.is_str = true;

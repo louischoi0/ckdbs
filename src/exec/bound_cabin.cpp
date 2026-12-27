@@ -15,6 +15,7 @@ constexpr std::uint8_t kTagDecimalWide = 3;  // + scale:1 + high:8 + low:8
 constexpr std::uint8_t kTagStr = 4;          // + length:8 + bytes
 constexpr std::uint8_t kTagUuid = 5;         // + high:8 + low:8
 constexpr std::uint8_t kTagFloat = 6;        // + bits:8
+constexpr std::uint8_t kTagInterval = 7;     // + months:8 + micros:8
 
 void AppendByte(std::string& out, std::uint8_t b) { out.push_back(static_cast<char>(b)); }
 
@@ -54,7 +55,8 @@ std::string EncodeGroupKey(const std::vector<parser::AstValue>& values) {
                 AppendU64(out, static_cast<std::uint64_t>(v.int_val));
                 break;
             case parser::ValueType::kUuid:
-                AppendByte(out, kTagUuid);
+            case parser::ValueType::kInterval:
+                AppendByte(out, v.type == parser::ValueType::kUuid ? kTagUuid : kTagInterval);
                 AppendU64(out, static_cast<std::uint64_t>(v.dec_hi));
                 AppendU64(out, static_cast<std::uint64_t>(v.int_val));
                 break;
@@ -110,8 +112,10 @@ std::optional<std::vector<parser::ValueType>> GroupKeyKinds(std::string_view enc
                 kinds.push_back(parser::ValueType::kDecimalWide);
                 break;
             case kTagUuid:
+            case kTagInterval:
                 if (!take(16)) return std::nullopt;
-                kinds.push_back(parser::ValueType::kUuid);
+                kinds.push_back(tag == kTagUuid ? parser::ValueType::kUuid
+                                                : parser::ValueType::kInterval);
                 break;
             case kTagFloat:
                 if (!take(8)) return std::nullopt;

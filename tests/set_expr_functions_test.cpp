@@ -415,8 +415,9 @@ TEST_F(SetExprFunctionsTest, DateArithmeticIsDaysAndDifferences) {
               std::string::npos);
     EXPECT_NE(Refusal("dt = -dt").find("operator -"), std::string::npos);
     const std::string ts = Refusal("ts = ts + 1");
-    EXPECT_NE(ts.find("INTERVAL"), std::string::npos) << ts;
-    EXPECT_NE(Refusal("ts = dt + ts").find("INTERVAL"), std::string::npos);
+    EXPECT_NE(ts.find("cannot apply to timestamp and integer literal"), std::string::npos) << ts;
+    EXPECT_NE(Refusal("ts = dt + ts").find("cannot apply to date and timestamp"),
+              std::string::npos);
 }
 
 }  // namespace

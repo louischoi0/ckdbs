@@ -93,6 +93,10 @@ struct Scope {
     // one thing a qualified call's resolution reads (`ResolveQualified`,
     // FP-S2) - whether its extension is created.
     catalog::Catalog* catalog = nullptr;
+
+    // Set where a comparison's time arithmetic read the clock, on the root
+    // scope; null where the caller keeps no chain (`FoldTimeExpression`).
+    bool* clock_folded = nullptr;
 };
 
 catalog::Catalog* CatalogOf(const Scope& scope) {
@@ -105,6 +109,12 @@ const StatementContext& ContextOf(const Scope& scope) {
     const Scope* s = &scope;
     while (s->parent != nullptr) s = s->parent;
     return s->context;
+}
+
+bool* ClockMarkOf(const Scope& scope) {
+    const Scope* s = &scope;
+    while (s->parent != nullptr) s = s->parent;
+    return s->clock_folded;
 }
 
 std::uint32_t* LensCounterOf(const Scope& scope) {
@@ -196,7 +206,7 @@ const catalog::SysColumnRow& ColumnAt(const Scope& scope, const ColumnRef& ref) 
 // **No conversion is made.** Two columns compare only inside one family
 // (`TypeFamilyOf`): every integer width and signedness, by value; a decimal
 // of the same width and scale; char and varchar, as the text they hold; a
-// date with a date, a timestamp with a timestamp and a uuid with a uuid.
+// date with a date, and so a timestamp, a uuid, a float64 and an interval.
 Status CheckColumnsCompare(std::uint32_t lhs_type, std::uint32_t lhs_len, std::string_view lhs_name,
                            std::uint32_t rhs_type, std::uint32_t rhs_len, std::string_view rhs_name,
                            std::uint32_t byte_offset) {
@@ -260,6 +270,9 @@ Status CheckSubqueryValue(const Scope& scope, const ColumnRef& lhs, const StepCh
 // in an UPDATE's WHERE is exactly the drift this is here to stop.
 Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t byte_offset) {
     const catalog::SysColumnRow& lhs = ColumnAt(scope, pred.lhs);
+    if (Status s = CheckOrderedComparison(lhs.type_val, pred.op, Position(byte_offset)); !s.ok()) {
+        return s;
+    }
 
     if (pred.rhs.kind == OperandKind::kLiteral) {
         // The shared coercion (row_codec.hpp), so the value a predicate
@@ -281,6 +294,50 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
     const catalog::SysColumnRow& rhs = ColumnAt(scope, pred.rhs.column);
     return CheckColumnsCompare(lhs.type_val, lhs.len, catalog::NameView(lhs.name), rhs.type_val,
                                rhs.len, catalog::NameView(rhs.name), byte_offset);
+}
+
+// ---- Time arithmetic folded (types.md §2e) -----------------------------
+
+// Whether `cond` compares a plain column with time arithmetic: lowered as the
+// comparison with a literal it folds to, and not as a function conjunct.
+bool ComparesWithTime(const parser::Condition& cond) {
+    return cond.rhs_expr != nullptr && !cond.lhs_fn.has_value();
+}
+bool IsFunctionConjunct(const parser::Condition& cond) {
+    return cond.kind == parser::PredicateKind::kCompareFunction && !ComparesWithTime(cond);
+}
+
+// A comparison's column-free right side as the one value it has in this
+// statement, of type `type_val`; what compares with it converts nothing.
+//
+// `[quiet-wrong]` The value of an expression that reads the clock is this
+// statement's alone, and a literal in a chain does not say so: the root is
+// marked, the chain's class becomes `kD1`, and nothing keeps it
+// (`kept_chain.cpp`).
+StatusOr<parser::AstValue> FoldTimeExpression(const Scope& scope, const parser::Expr& expr,
+                                              std::uint32_t type_val) {
+    ExprScope names;
+    names.resolve = [](const parser::Expr&) { return std::optional<ResolvedColumn>{}; };
+    auto typed = TypeQueryExpression(expr, names);
+    if (!typed.ok()) return typed.status();
+    if (typed.value()->type.type_val != type_val) {
+        SetType compared;
+        compared.kind = SetType::Kind::kConcrete;
+        compared.type_val = type_val;
+        return Status::InvalidArgument("cannot compare a value of type " + SetTypeName(compared) +
+                                       " with an expression of type " +
+                                       SetTypeName(typed.value()->type) +
+                                       "; this engine converts no type implicitly" +
+                                       Position(expr.byte_offset));
+    }
+    auto value = EvaluateSetExpression(*typed.value(), {}, ContextOf(scope));
+    if (!value.ok()) return value;
+    if (bool* const mark = ClockMarkOf(scope);
+        mark != nullptr && !IsConstantSetExpression(*typed.value())) {
+        *mark = true;
+    }
+    value.value().byte_offset = expr.byte_offset;
+    return value;
 }
 
 // ---- Function conjuncts (AP-S4) ----------------------------------------
@@ -381,6 +438,13 @@ StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
         return Status::InvalidArgument(
             "the two sides of this comparison are of different types" + Position(offset));
     };
+    if (cond.rhs_expr != nullptr) {
+        auto value = FoldTimeExpression(scope, *cond.rhs_expr, out.type_val);
+        if (!value.ok()) return value.status();
+        out.rhs.plain.kind = OperandKind::kLiteral;
+        out.rhs.plain.literal = std::move(value.value());
+        return out;
+    }
     if (cond.rhs_fn.has_value()) {
         auto term = ResolveCall(scope, *cond.rhs_fn);
         if (!term.ok()) return term.status();
@@ -466,7 +530,13 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
     StepPredicate pred;
     pred.lhs = lhs.value();
     pred.op = cond.op;
-    if (cond.rhs_kind == parser::RhsKind::kColumn) {
+    if (ComparesWithTime(cond)) {
+        auto value = FoldTimeExpression(scope, *cond.rhs_expr,
+                                        ColumnAt(scope, lhs.value()).type_val);
+        if (!value.ok()) return value.status();
+        pred.rhs.kind = OperandKind::kLiteral;
+        pred.rhs.literal = std::move(value.value());
+    } else if (cond.rhs_kind == parser::RhsKind::kColumn) {
         // Resolved against the same scope, so an outward reference here is
         // exactly what makes an enclosing sub-chain correlated.
         auto rhs = ResolveColumn(scope, cond.rhs_col);
@@ -518,7 +588,7 @@ StatusOr<BoolPredicate> LowerBoolTree(const Scope& scope, const parser::BoolExpr
                 subs.push_back(std::move(sub.value()));
                 return out;
             }
-            if (cond.kind == parser::PredicateKind::kCompareFunction) {
+            if (IsFunctionConjunct(cond)) {
                 auto fn = LowerFunctionConjunct(scope, cond);
                 if (!fn.ok()) return fn.status();
                 out.op = BoolPredicate::Op::kFunction;
@@ -582,7 +652,7 @@ Status LowerConjuncts(const Scope& scope, const std::vector<parser::Condition>& 
             auto sub = lower(cond);
             if (!sub.ok()) return sub.status();
             out.sub_chains.push_back(std::move(sub.value()));
-        } else if (cond.kind == parser::PredicateKind::kCompareFunction) {
+        } else if (IsFunctionConjunct(cond)) {
             auto fn = LowerFunctionConjunct(scope, cond);
             if (!fn.ok()) return fn.status();
             out.fn_predicates.push_back(std::move(fn.value()));
@@ -692,6 +762,11 @@ Status CheckAggregateArgType(const parser::SelectItem& item, std::uint32_t type_
         return Status::OK();
     }
 
+    if (item.func == parser::AggFunc::kMin || item.func == parser::AggFunc::kMax) {
+        return type_val == catalog::kTypeValInterval
+                   ? IntervalHasNoOrder(label, Position(item.byte_offset))
+                   : Status::OK();
+    }
     if (item.func != parser::AggFunc::kSum) return Status::OK();
 
     if (type_val == catalog::kTypeValUint64) {
@@ -2647,7 +2722,8 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
                                  std::uint32_t depth, const txn::ReadView* view,
                                  bool inner_build, PositionSink* declare,
                                  const StatementContext* context = nullptr,
-                                 const PlanOptions* plan = nullptr);
+                                 const PlanOptions* plan = nullptr,
+                                 bool* clock_folded = nullptr);
 
 // A predicate-position subquery lowered to its sub-chain (V15), for a flat
 // conjunct and a boolean conjunct's leaf alike: compiled against a scope
@@ -2699,6 +2775,11 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
                                        Position(cond.col.byte_offset));
         }
         if (Status s = CheckSubqueryValue(scope, sub.lhs, inner.value(), cond.col.byte_offset);
+            !s.ok()) {
+            return s;
+        }
+        if (Status s = CheckOrderedComparison(ColumnAt(scope, sub.lhs).type_val, cond.op,
+                                              Position(cond.col.byte_offset));
             !s.ok()) {
             return s;
         }
@@ -2759,11 +2840,13 @@ StatusOr<StepChain> Compile(catalog::Catalog& catalog, const parser::SelectStmt&
             "so it has no plan to analyze, record a trail for, or manage");
     }
     std::uint32_t next_step_id = 0;
+    bool clock_folded = false;
     auto chain = CompileBlock(catalog, stmt, /*parent=*/nullptr, next_step_id, /*depth=*/0,
-                              view, /*inner_build=*/true, declare, context, plan);
+                              view, /*inner_build=*/true, declare, context, plan, &clock_folded);
     if (!chain.ok()) return chain;
     StepChain& out = chain.value();
     out.determinism = DeterminismOf(out);
+    if (clock_folded) out.determinism = std::max(out.determinism, DeterminismClass::kD1);
     return chain;
 }
 
@@ -2960,7 +3043,7 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
             continue;
         }
 
-        if (cond.kind == parser::PredicateKind::kCompareFunction) {
+        if (IsFunctionConjunct(cond)) {
             auto fn = LowerFunctionConjunct(scope, cond);
             if (!fn.ok()) return fn.status();
             out.fn_residual.push_back(std::move(fn.value()));
@@ -3162,7 +3245,8 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
                                  const Scope* parent, std::uint32_t& next_step_id,
                                  std::uint32_t depth, const txn::ReadView* view,
                                  bool inner_build, PositionSink* declare,
-                                 const StatementContext* context, const PlanOptions* plan) {
+                                 const StatementContext* context, const PlanOptions* plan,
+                                 bool* clock_folded) {
     // The execute-time half of spec I15 R3: recursion is bounded at both
     // ends. The parser caps nesting too, but a chain can also be built by
     // something other than a parse, and a bound that only one producer
@@ -3185,6 +3269,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         scope.context = context != nullptr ? *context : StatementContextNow();
         scope.catalog = &catalog;
         scope.next_lens = &root_lens;
+        scope.clock_folded = clock_folded;
     }
     std::optional<parser::SelectStmt> absorbed;
     if (!written_stmt.views_settled && catalog.AnyView()) {
@@ -3403,7 +3488,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         const auto other_sources = [&]() -> StatusOr<StepChain> {
             std::uint32_t ids = base_step_id;
             return CompileBlock(catalog, written_stmt, parent, ids, depth, view, inner_build,
-                                declare, context, &others);
+                                declare, context, &others, clock_folded);
         };
         std::optional<StepChain> fallback;
         // `ORDER (a, *)`: the prefix, then every other relation in the order
@@ -4486,6 +4571,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         if (ref.value().up != 0) {
             return Status::Unsupported("ORDER BY cannot name an outer query's column" +
                                        Position(written.key.column.byte_offset));
+        }
+        if (ColumnAt(scope, ref.value()).type_val == catalog::kTypeValInterval) {
+            return IntervalHasNoOrder("ORDER BY", Position(written.key.column.byte_offset));
         }
         chain.sort_keys.push_back(SortKey{ref.value(), ColumnAt(scope, ref.value()).type_val,
                                           written.descending});

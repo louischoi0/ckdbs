@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
 
 #include "kds/base/float64.hpp"
 #include "kds/base/uuid.hpp"
@@ -427,6 +428,178 @@ std::string FormatUuid(std::int64_t high, std::int64_t low) {
         out += kDigits[std::to_integer<unsigned>(b) & 0xF];
     }
     return out;
+}
+
+namespace {
+
+// The units, largest first: what one of each adds to a field.
+struct IntervalUnit {
+    std::string_view name;
+    bool months;
+    std::int64_t size;
+};
+constexpr std::int64_t kMicrosASecond = 1'000'000;
+constexpr IntervalUnit kIntervalUnits[] = {
+    {"year", true, 12},
+    {"month", true, 1},
+    {"day", false, 86'400 * kMicrosASecond},
+    {"hour", false, 3'600 * kMicrosASecond},
+    {"minute", false, 60 * kMicrosASecond},
+    {"second", false, kMicrosASecond},
+};
+constexpr std::size_t kSecondUnit = std::size(kIntervalUnits) - 1;
+
+// The unit `word` names, singular or plural, or the table's size for none.
+std::size_t IntervalUnitOf(std::string_view word) {
+    std::string lower(word);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    std::string_view name = lower;
+    if (!name.empty() && name.back() == 's') name.remove_suffix(1);
+    std::size_t at = 0;
+    while (at < std::size(kIntervalUnits) && kIntervalUnits[at].name != name) ++at;
+    return at;
+}
+
+}  // namespace
+
+Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::int64_t& micros) {
+    const auto bad = [&] {
+        return BadLiteral(text,
+                          "interval (expected '<number> <unit>' items, each unit once: years, "
+                          "months, days, hours, minutes, seconds; e.g. '1 day 2.5 seconds')");
+    };
+    const auto too_wide = [&] {
+        return Status::OutOfRange("interval '" + std::string(text) +
+                                  "' is outside the supported range (months in an int32, "
+                                  "microseconds in an int64)");
+    };
+    Int128 total_months = 0;
+    Int128 total_micros = 0;
+    std::array<bool, std::size(kIntervalUnits)> seen{};
+    std::size_t at = 0;
+    const auto blanks = [&] {
+        const std::size_t first = at;
+        while (at < text.size() && text[at] == ' ') ++at;
+        return at > first;
+    };
+    do {
+        const bool negative = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '-' || text[at] == '+')) ++at;
+        // With a fraction, in millionths, so a second's places are whole.
+        Int128 value = 0;
+        std::size_t digits = 0;
+        bool fraction = false;
+        for (; at < text.size() && IsDigit(text[at]); ++at, ++digits) {
+            value = value * 10 + (text[at] - '0');
+            if (value > INT64_MAX) return too_wide();
+        }
+        if (digits == 0) return bad();
+        if (at < text.size() && text[at] == '.') {
+            ++at;
+            fraction = true;
+            std::size_t places = 0;
+            for (; at < text.size() && IsDigit(text[at]); ++at, ++places) {
+                if (places == 6) {
+                    return Status::InvalidArgument(
+                        "'" + std::string(text) +
+                        "' has more than 6 fractional digits; an interval carries one to six "
+                        "(microseconds)");
+                }
+                value = value * 10 + (text[at] - '0');
+            }
+            if (places == 0) return bad();
+            for (; places < 6; ++places) value *= 10;
+        }
+        if (!blanks()) return bad();
+        const std::size_t word = at;
+        while (at < text.size() && text[at] != ' ') ++at;
+        const std::size_t unit = IntervalUnitOf(text.substr(word, at - word));
+        if (unit == std::size(kIntervalUnits) || seen[unit]) return bad();
+        if (fraction && unit != kSecondUnit) {
+            return Status::InvalidArgument("'" + std::string(text) +
+                                           "' has a fraction on a unit other than seconds");
+        }
+        seen[unit] = true;
+        if (negative) value = -value;
+        const IntervalUnit& u = kIntervalUnits[unit];
+        // An int64 by at most a day's microseconds, six times over: inside Int128.
+        if (u.months) {
+            total_months += value * u.size;
+        } else {
+            total_micros += fraction ? value : value * u.size;
+        }
+    } while (blanks());
+    if (at != text.size()) return bad();
+    if (total_months < INT32_MIN || total_months > INT32_MAX || total_micros < INT64_MIN ||
+        total_micros > INT64_MAX) {
+        return too_wide();
+    }
+    months = static_cast<std::int64_t>(total_months);
+    micros = static_cast<std::int64_t>(total_micros);
+    return Status::OK();
+}
+
+std::string FormatInterval(std::int64_t months, std::int64_t micros) {
+    // Magnitudes through unsigned, so INT64_MIN does not overflow its negation.
+    const auto magnitude = [](std::int64_t v) {
+        return v < 0 ? ~static_cast<std::uint64_t>(v) + 1 : static_cast<std::uint64_t>(v);
+    };
+    std::uint64_t rest_months = magnitude(months);
+    std::uint64_t rest_micros = magnitude(micros);
+    std::string out;
+    for (std::size_t i = 0; i < std::size(kIntervalUnits); ++i) {
+        const IntervalUnit& u = kIntervalUnits[i];
+        std::uint64_t& rest = u.months ? rest_months : rest_micros;
+        const std::uint64_t count = rest / static_cast<std::uint64_t>(u.size);
+        rest %= static_cast<std::uint64_t>(u.size);
+        const bool fraction = i == kSecondUnit && rest != 0;
+        if (count == 0 && !fraction) continue;
+        if (!out.empty()) out += ' ';
+        if ((u.months ? months : micros) < 0) out += '-';
+        out += std::to_string(count);
+        if (fraction) {
+            std::string places = Pad(static_cast<int>(rest), 6);
+            while (places.back() == '0') places.pop_back();
+            out += '.' + places;
+        }
+        out += ' ';
+        out += u.name;
+        if (count != 1 || fraction) out += 's';
+    }
+    return out.empty() ? "0 seconds" : out;
+}
+
+std::optional<std::int64_t> MoveTimestamp(std::int64_t epoch_micros, Int128 months,
+                                          Int128 micros) {
+    constexpr std::int64_t kMicrosADay = 86'400 * kMicrosASecond;
+    const std::int64_t day = FloorEpochDay(epoch_micros);
+    Int128 moved = epoch_micros;
+    if (months != 0) {
+        int y = 0;
+        unsigned m = 0, d = 0;
+        CivilFromDays(static_cast<std::int32_t>(day), y, m, d);
+        const Int128 month_no = static_cast<Int128>(y) * 12 + (m - 1) + months;
+        // A year no calendar arithmetic below can hold. The microseconds could
+        // bring it back only from within an int64 of them, 292,471 years.
+        constexpr int kYears = 400'000;
+        if (month_no < -static_cast<Int128>(kYears) * 12 ||
+            month_no > static_cast<Int128>(kYears) * 12) {
+            return std::nullopt;
+        }
+        const int no = static_cast<int>(month_no);
+        const int year = no >= 0 ? no / 12 : (no - 11) / 12;
+        const int month = no - year * 12 + 1;
+        const int last = DaysInMonth(year, month);
+        const unsigned held = d < static_cast<unsigned>(last) ? d : static_cast<unsigned>(last);
+        moved = static_cast<Int128>(DaysFromCivil(year, static_cast<unsigned>(month), held)) *
+                    kMicrosADay +
+                (epoch_micros - day * kMicrosADay);
+    }
+    moved += micros;
+    if (moved < kMinEpochMicros || moved > kMaxEpochMicros) return std::nullopt;
+    return static_cast<std::int64_t>(moved);
 }
 
 StatusOr<std::int64_t> AdmitFloat64(double v) {
