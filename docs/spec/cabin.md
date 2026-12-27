@@ -230,7 +230,8 @@ is never banked.
 Selection is `f(shape, catalog)`, last of the **banked**-structure arms:
 after both index forms (an index is complete for every key value) and
 after the literal Cabin (a compile-time key needs no per-row read), and
-only across an identical `(type_val, len)` descriptor — the write hook
+only across an identical `(type_val, len)` descriptor, where a decimal
+counts by its scale and not its precision — the write hook
 observes values coerced to the cabin column's type, so only an identical
 descriptor makes the outer row's decoded value the form the set was keyed
 on.

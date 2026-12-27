@@ -7101,6 +7101,9 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
     const auto& stmt = std::get<parser::AlterStmt>(parsed.value());
     if (stmt.action == parser::AlterAction::kDropColumn) return HandleDropColumn(stmt, session);
     if (stmt.action == parser::AlterAction::kAddColumn) return HandleAddColumn(stmt, session);
+    if (stmt.action == parser::AlterAction::kAlterColumnType) {
+        return HandleAlterColumnType(stmt, session);
+    }
     const bool rename_column = stmt.action == parser::AlterAction::kRenameColumn;
 
     auto oid = ResolveAlterTarget(stmt, session);
@@ -7531,6 +7534,90 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
     });
 }
 
+StatusOr<catalog::SysColumnRow> CommandDispatcher::AlterTargetColumn(
+    const parser::AlterStmt& stmt, catalog::Oid oid) {
+    auto access = catalog_.InitTableAccess(oid);
+    if (!access.ok()) return access.status();
+    auto found = access.value()->schema.FindColumn(stmt.old_column, stmt.old_column_byte_offset);
+    if (!found.ok()) return found.status();
+    if (found.value() == nullptr) {
+        return Status::NotFound("relation '" + stmt.table_name + "' has no column named '" +
+                                stmt.old_column + "' (byte " +
+                                std::to_string(stmt.old_column_byte_offset) + ")");
+    }
+    // A copy: the row lies in the catalog cache, which any catalog write
+    // before the caller's clears (`HandleDropColumn`'s test seam's is one).
+    return *found.value();
+}
+
+DispatchOutcome CommandDispatcher::HandleAlterColumnType(const parser::AlterStmt& stmt,
+                                                         Session& session) {
+    // Before the `X`, as `ADD COLUMN`'s: a type that does not exist waits for
+    // nobody. `pos` 1 keeps the tuple key's own refusals out; the catalog
+    // row's position is the resolved column's.
+    catalog::SysColumnRow to{};
+    if (auto refused = ColumnRowOf(stmt.column, /*pos=*/1, to); refused.has_value()) {
+        return *refused;
+    }
+    return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
+        auto oid = AlterColumnRelation(stmt, session, scope);
+        if (!oid.ok()) return Refused(oid.status());
+        auto column = AlterTargetColumn(stmt, oid.value());
+        if (!column.ok()) return Refused(column.status());
+        const catalog::SysColumnRow& from = column.value();
+        const auto pos = static_cast<std::uint16_t>(from.pos);
+
+        const auto type_text = [&](const catalog::SysColumnRow& row) {
+            auto type = catalog_.ResolveTypeByVal(row.type_val);
+            return catalog::ColumnTypeText(
+                row, type.ok() ? catalog::NameView(type.value().name) : "?");
+        };
+        const std::string at_type = " (byte " + std::to_string(stmt.column.type_byte_offset) + ")";
+        if (from.type_val == to.type_val && from.len == to.len) {
+            return Refused(Status::AlreadyExists("column '" + stmt.old_column + "' is already " +
+                                                 type_text(from) + at_type));
+        }
+        if (!catalog::RaisesDecimalPrecision(from, to)) {
+            return Refused(Status::NotImplemented(
+                "column '" + stmt.old_column + "' cannot be changed from " + type_text(from) +
+                " to " + type_text(to) + at_type +
+                ": every row would be rewritten (invariant 13); the one change that rewrites "
+                "none is a decimal's precision raised, its scale kept and both precisions at "
+                "most 18 or both above it"));
+        }
+
+        // **A view and a template, and nothing else** (AL12): their stored
+        // text is typed again under the new precision, and could stop
+        // compiling or answer a quotient of fewer places. An index, a Cabin,
+        // an assertion's key and a plan's join read a decimal's scale and
+        // never its precision.
+        auto restricted = ViewDependant(oid.value(), pos, "");
+        if (restricted.ok() && !restricted.value().has_value()) {
+            restricted = TemplateDependant(oid.value());
+        }
+        if (!restricted.ok()) return Refused(restricted.status());
+        if (restricted.value().has_value()) {
+            return Refused(Status::InvalidArgument(
+                "the type of column '" + stmt.old_column + "' cannot be changed (byte " +
+                std::to_string(stmt.old_column_byte_offset) + "): " + *restricted.value()));
+        }
+
+        DdlScope ddl = DdlScopeFor(scope);
+        std::vector<catalog::CatalogRowChange> changed;
+        const Status raised =
+            catalog_.RaiseDecimalPrecision(oid.value(), pos, to, ddl.trx_id, &changed);
+        NoteCatalogRowChanges(ddl, changed);
+        if (!raised.ok()) {
+            return Refused(raised.WithContext("byte " +
+                                              std::to_string(stmt.old_column_byte_offset)));
+        }
+        const std::string altered =
+            stmt.table_name + "." + stmt.old_column + " TYPE " + type_text(to);
+        if (logging(LogLevel::kInfo)) log_->Info("ddl", "altered column " + altered);
+        return {"ALTERED COLUMN " + altered, false};
+    });
+}
+
 DispatchOutcome CommandDispatcher::HandleDropColumn(const parser::AlterStmt& stmt,
                                                     Session& session) {
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
@@ -7539,23 +7626,12 @@ DispatchOutcome CommandDispatcher::HandleDropColumn(const parser::AlterStmt& stm
 
         // Resolved under the `X`, so no dependant can arrive between the
         // restrict and the write.
+        auto column = AlterTargetColumn(stmt, oid.value());
+        if (!column.ok()) return Refused(column.status());
         auto access = catalog_.InitTableAccess(oid.value());
         if (!access.ok()) return Refused(access.status());
-        auto found =
-            access.value()->schema.FindColumn(stmt.old_column, stmt.old_column_byte_offset);
-        if (!found.ok()) return Refused(found.status());
-        const catalog::SysColumnRow* column = found.value();
         const auto at = " (byte " + std::to_string(stmt.old_column_byte_offset) + ")";
-        if (column == nullptr) {
-            const Status s = Status::NotFound("relation '" + stmt.table_name +
-                                              "' has no column named '" + stmt.old_column +
-                                              "'" + at);
-            return Refused(s);
-        }
-        // A copy, not `column->pos`: `column` points into the catalog cache,
-        // which any catalog write before the drop's clears (the test seam's
-        // `CreateCabin` is one).
-        const auto pos = static_cast<std::uint16_t>(column->pos);
+        const auto pos = static_cast<std::uint16_t>(column.value().pos);
         // Identity is the Keystone word at position 0 (invariant 11).
         if (pos == 0) {
             const Status s = Status::InvalidArgument("column '" + stmt.old_column +
@@ -8982,7 +9058,9 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     }
     auto type_row = catalog_.ResolveTypeByName(col.type_name);
     if (!type_row.ok()) {
-        return Refused(type_row.status());
+        const Status& s = type_row.status();
+        return Refused(s.WithMessage(s.message() + " (byte " +
+                                     std::to_string(col.type_byte_offset) + ")"));
     }
 
     // A cabin policy on the tuple key is refused rather than ignored.
@@ -11977,7 +12055,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // row's key (`kFirstRowId`).
     std::uint64_t reserver = 0;
     exec::AssertionEnforcer::Hold admitted;
-    if (Status s = enforcer_->AdmitInsert(oid, body, WriterId(scope), admitted, &reserver);
+    if (Status s = enforcer_->AdmitInsert(oid, body, WriterId(scope), admitted, &reserver,
+                                               ta.schema.columns);
         !s.ok()) {
         if (reserver != 0) {
             NoteBlockingWriter(scope.txn, reserver, /*tuple_key=*/0, RepeatableReadWait::kCapable);
@@ -18389,7 +18468,8 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             std::uint64_t reserver = 0;
             if (Status s = enforcer_->AdmitAndReserveUpdate(page_store_, wal_, WriterId(scope),
                                                            ta.oid, previous, row,
-                                                           id, page_id, slot, &reserver);
+                                                           id, page_id, slot, &reserver,
+                                                           ta.schema.columns);
                 !s.ok()) {
                 // AO-S6e-c, and the INSERT site states the argument.
                 // **`tuple key = 0` although the tuple key is known**: the holder holds a
@@ -22869,7 +22949,8 @@ Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::Ta
     // failure here leaves none behind.
     if (enforcer_->AnyOn(ta.oid)) {
         if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                               old_row, id, page_id, slot, rearriving);
+                                               old_row, id, page_id, slot, rearriving,
+                                               ta.schema.columns);
             !s.ok()) {
             return s;
         }

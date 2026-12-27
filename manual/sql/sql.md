@@ -457,6 +457,7 @@ ALTER TABLE <t> RENAME TO <new>
 ALTER TABLE <t> RENAME COLUMN <old> TO <new>
 ALTER TABLE <t> ADD [COLUMN] <col> <type> NULL
 ALTER TABLE <t> DROP [COLUMN] <col>
+ALTER TABLE <t> ALTER [COLUMN] <col> TYPE decimal(<p>, <s>)
 ```
 
 Every form is **catalog-only**: it changes catalog rows and no stored row,
@@ -509,9 +510,18 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   - undoes it. Another session's *read* can see the undecided column set:
   a column missing from `SELECT *`, or an added one reading `NULL`, before
   the commit. It never sees a wrong value.
-- Type changes and widening answer `NOT_IMPLEMENTED` with a position: they
-  rewrite every row (invariant 13). Widening is permanently out by the
-  tagged-cell design.
+- **`ALTER COLUMN ... TYPE` raises a decimal's precision** and makes no other
+  change: the scale stays, and both precisions are at most 18 or both above
+  it. It is transactional as `DROP COLUMN` is, and every stored value reads as
+  it did. Statements can change, because `(p, s)` is an expression's type:
+  `a + b` or `SET b = a` over two columns that no longer share one is refused
+  by name, and a quotient of the column has fewer decimal places (`w / 3` is
+  `0.67` over `decimal(38,2)` where it was `0.666666666666666667` over
+  `decimal(19,2)`). A view that names the column, and a template that names
+  the relation, refuse the statement; drop it first.
+- Every other type change, and widening, answers `NOT_IMPLEMENTED` with a
+  position: it would rewrite every row (invariant 13). The column's own type
+  is `ALREADY_EXISTS`.
 - **Assertions RESTRICT both renames** (and `DROP COLUMN`, above): the
   stored canon is the declaration's text, so a rename of a relation
   carrying one refuses, naming it — drop, rename, re-declare. `ADD COLUMN`

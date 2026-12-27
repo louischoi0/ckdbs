@@ -305,8 +305,15 @@ public:
     // whose reservation or hold is part of what refused it - the caller's
     // cue to wait rather than fail (AO-S6e-c). Left at 0 when the refusing
     // aggregate is settled.
+    //
+    // `columns` is the relation's schema as the statement resolved it, by
+    // which a value as written is coerced. A live assertion's own
+    // `group_columns` are those of its adoption, and an `ALTER COLUMN ...
+    // TYPE` raises a decimal's precision under it (alter.md AL12). Empty - a
+    // rig with no catalog - the assertion's own are used.
     Status AdmitInsert(catalog::Oid oid, std::span<const parser::AstValue> values,
-                       std::uint64_t writer_txn, Hold& hold, std::uint64_t* reserver = nullptr);
+                       std::uint64_t writer_txn, Hold& hold, std::uint64_t* reserver = nullptr,
+                       std::span<const catalog::SysColumnRow> columns = {});
 
     // INSERT's reservation, after placement: the arrival entry, the
     // ASSERT_RESERVE record, and the hold becoming header. An assertion the
@@ -319,24 +326,28 @@ public:
 
     // UPDATE's per-row check-and-reserve, §4.2's table. `old_row`/`new_row`
     // are schema-indexed (tuple key at 0). Refusal leaves the row untouched - the
-    // caller runs this before the undo record and the overwrite.
+    // caller runs this before the undo record and the overwrite. `columns` as
+    // in `AdmitInsert`.
     Status AdmitAndReserveUpdate(storage::PageStore& store, wal::WalManager* wal,
                                  std::uint64_t txn_id, catalog::Oid oid,
                                  std::span<const parser::AstValue> old_row,
                                  std::span<const parser::AstValue> new_row, std::uint64_t tuple_key,
                                  PageId row_page, std::uint16_t row_slot,
-                                 std::uint64_t* reserver = nullptr);
+                                 std::uint64_t* reserver = nullptr,
+                                 std::span<const catalog::SysColumnRow> columns = {});
 
     // DELETE's per-row departure: maintenance, and an admission only where
     // the row's summed value is negative (the header's paragraph), refused
     // `AssertionViolation` with nothing of this row reserved. `rearriving`
     // is a tuple key UPDATE's new row (schema-indexed, tuple key at 0), whose
     // insert follows in the same statement: a row arriving again in the same
-    // group at the same value is not asked. Empty for a DELETE.
+    // group at the same value is not asked. Empty for a DELETE. It carries
+    // values as written, so `columns` is `AdmitInsert`'s.
     Status ReserveDelete(storage::PageStore& store, wal::WalManager* wal, std::uint64_t txn_id,
                          catalog::Oid oid, std::span<const parser::AstValue> old_row,
                          std::uint64_t tuple_key, PageId row_page, std::uint16_t row_slot,
-                         std::span<const parser::AstValue> rearriving = {});
+                         std::span<const parser::AstValue> rearriving = {},
+                         std::span<const catalog::SysColumnRow> columns = {});
 
     // Transaction end. Commit forgets the transaction's pending set and
     // touches no page and no log: the aggregates were correct from admission,

@@ -1020,9 +1020,15 @@ bool IsOwnColumn(const ColumnRef& ref, std::uint16_t slot) {
 // The descriptor guard every deferred-value form shares (equality
 // propagation states the argument): the value crossing was produced under
 // one column's descriptor, and only an identical (type_val, len) makes it
-// byte-valid under the other's.
+// byte-valid under the other's. A decimal's precision is no part of that: its
+// cell and its key are the unscaled integer at the type's width, so two of one
+// type and scale share every encoding (alter.md AL12).
 bool SameDescriptor(const catalog::SysColumnRow& a, const catalog::SysColumnRow& b) {
-    return a.type_val == b.type_val && a.len == b.len;
+    if (a.type_val != b.type_val) return false;
+    if (a.type_val == catalog::kTypeValDecimal || a.type_val == catalog::kTypeValDecimalWide) {
+        return catalog::DecimalScaleOf(a.len) == catalog::DecimalScaleOf(b.len);
+    }
+    return a.len == b.len;
 }
 
 // ---- Equality propagation (docs/spec/parser-v2.md §5) -------------------------

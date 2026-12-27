@@ -2273,6 +2273,26 @@ Status Catalog::DropColumn(Oid table_oid, std::uint16_t pos, std::string_view na
     return Status::OK();
 }
 
+Status Catalog::RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const SysColumnRow& to,
+                                      std::uint64_t trx_id,
+                                      std::vector<CatalogRowChange>* changed) {
+    auto columns = store_.Get(kCatalogPageColumns);  // CT7, DropColumn's hold
+    if (!columns.ok()) return columns.status();
+    auto acted = RewriteColumnRow(
+        table_oid, pos,
+        [&to](const SysColumnRow& row) {
+            return !row.dropped() && RaisesDecimalPrecision(row, to);
+        },
+        [&to](SysColumnRow& row) { row.len = to.len; }, trx_id, changed);
+    if (!acted.ok()) return acted.status();
+    if (!acted.value()) {
+        return Status::TxnConflict("the column at position " + std::to_string(pos) +
+                                   " changed while its new type was judged");
+    }
+    BumpVersion("raise decimal precision");
+    return Status::OK();
+}
+
 StatusOr<bool> Catalog::RewriteColumnRow(Oid table_oid, std::uint16_t pos,
                                          FunctionRef<bool(const SysColumnRow&)> accept,
                                          FunctionRef<void(SysColumnRow&)> mutate,

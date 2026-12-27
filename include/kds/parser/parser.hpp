@@ -132,6 +132,8 @@ private:
     StatusOr<ColumnDef> ParseColumnDef();
     // The column definition after its name, which the caller has read.
     StatusOr<ColumnDef> ParseColumnDefNamed(std::string name, std::uint32_t name_byte_offset);
+    // A column's type with its arguments, into `col`, whose name is set.
+    Status ParseColumnType(ColumnDef& col);
     StatusOr<InsertStmt> ParseInsert();
     StatusOr<UpdateStmt> ParseUpdate();
     StatusOr<DeleteStmt> ParseDelete();

@@ -1647,6 +1647,14 @@ private:
     // in the lowest free slot, under the relation `X`, in the statement's
     // DDL transaction.
     DispatchOutcome HandleAddColumn(const parser::AlterStmt& stmt, Session& session);
+    // `ALTER TABLE ... ALTER COLUMN ... TYPE` (AL12): a decimal's precision
+    // raised, in the catalog alone, under `DROP COLUMN`'s `X` and transaction;
+    // every other change refused at the type's byte.
+    DispatchOutcome HandleAlterColumnType(const parser::AlterStmt& stmt, Session& session);
+    // A copy of the live column `stmt.old_column` names, asked under the
+    // relation `X`; `NotFound` at its byte.
+    StatusOr<catalog::SysColumnRow> AlterTargetColumn(const parser::AlterStmt& stmt,
+                                                      catalog::Oid oid);
     // Every ALTER form's head: the relation resolved under the session's
     // view and its qualifier, a system relation refused (AL7).
     StatusOr<catalog::Oid> ResolveAlterTarget(const parser::AlterStmt& stmt, Session& session);

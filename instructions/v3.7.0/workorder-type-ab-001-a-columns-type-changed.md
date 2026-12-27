@@ -1,7 +1,7 @@
 # Work order TYPE-AB-001 - a column's type changed where no row changes size: a decimal's precision raised in the catalog, and a conversion through a spare slot
 
 Status: **OPEN 2026-12-27**, under the runner's auto gate, on
-`wf-type-ab-001`; written 2026-12-26. S0 landed (§7). Category `TYPE`, new letters
+`wf-type-ab-001`; written 2026-12-26. S0 and S1 landed (§7). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 TYPE-AA-001 (four types added), written the same day, stands beside it and
 neither waits for the other.
@@ -247,6 +247,17 @@ differs from §2 or §3, this list holds:
 - **A column's own type is refused**, `AlreadyExists` (census §6).
 - **A text target is converted by `CAST` without its cell width** (R4; census §6).
 
+S1's, each CLA's proposal, adopted under auto gate (runner run 1798393658769):
+
+- **Two decimals of one type and one scale are one descriptor** for a join's
+  probes, its inner build and equality propagation, whatever their precision.
+  This amends `parser-v2.md` §5, `index.md` and `cabin.md`, and turns
+  `IndexCompileTest.PropagationDeclinesAMatchingTypeWithADifferentLen` around:
+  under the old rule a raise of one side turned an index probe into a walk and
+  put a plan's pinned access out of force with no message.
+- **An assertion's key is coerced by the statement's own schema**, not by the
+  copy the assertion was adopted with.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, then **S2 to S4**.
@@ -317,3 +328,44 @@ no transaction around them and is shown by no cell.
   disabled (TYPE-AA-001-S6's run). **Not executed again.**
 - Landed: `5c3c4d642`, merged into `dev` as `b98523c88`, both pushed with the
   hook skipped on the suite above. No tag: S0's group ends at S1.
+
+### S1 - C0 and the grammar, 2026-12-27
+
+- [implemented] On `wf-type-ab-001` over `cf74feea5`: `ALTER TABLE t ALTER
+  [COLUMN] c TYPE <type>`, one spelling; a decimal's precision raised by one
+  `sys.columns` write under `DROP COLUMN`'s `X` and transaction
+  (`Catalog::RaiseDecimalPrecision`); every other change `NotImplemented` at
+  the type's byte, the column's own type `AlreadyExists`, a view and a template
+  the two refusals by name. An unknown type now carries its byte in `CREATE
+  TABLE` and `ADD COLUMN` too.
+- [refuted] S0's "an index, a Cabin, an assertion and a plan read no
+  precision", twice, each corrected in the census:
+  - a live assertion keeps a copy of its `BY` columns, so after a raise it
+    refused valid rows until the next mount (S1's own cell);
+  - `SameDescriptor` compared the precision, so a raise of one side of a join
+    turned an index probe into a walk and put a plan out of force, with the
+    same answer and no message (the review).
+- [implemented] The two cures (§4a): an assertion's key is coerced by the
+  statement's own schema; a decimal's descriptor is its type and scale.
+- [discarded] A live assertion's copy kept at the widest precision of its
+  width: it moved the refusal of an over-precise `UPDATE` past the
+  reservation, and five refused statements left five empty groups.
+- [verified] Two `critics-developer` reviews. The first found the plan and the
+  empty groups; the second, of the cures alone, a third path (`ReserveDelete`, a
+  key `UPDATE` of a row with a negative sum), whose cell failed before its cure
+  and passes after. All applied but two notes: the refusal's "every row would
+  be rewritten" is not exact for a lowered precision, which S2 rewords as it
+  builds C1; `columns` stays a defaulted parameter, being mandatory costing
+  edits across the enforcer's rigs.
+- [error] Not of this order, found by the first review: an over-long `char(n)`
+  `BY` value in a refused `UPDATE` leaves an empty group the same way, before
+  this stage as after it. S4 writes its `known-gaps.md` entry.
+- [verified] One process running `*ssertion*` whole aborts in `SimMcTest`
+  (`src/txn/manager.cpp:714`): an `AssertionRecover*` cell leaves the
+  thread-local stamp note set. `ctest` runs a cell a process and never meets
+  it.
+- [verified] The full suite on the tree landed: 0 failed of 6,425, 2 of them
+  skipped, 2 more disabled. A first green run (6,424) was voided by the last
+  cure. No cell was run over the wire: a KWP load, a `CALL` and Waystone replay
+  across a raise are unverified.
+- Overhead not measured; measured at the milestone's close.

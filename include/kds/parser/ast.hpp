@@ -1233,11 +1233,13 @@ struct PurgeStmt {
 // `ALTER TABLE <t> RENAME TO <new>`, `ALTER TABLE <t> RENAME COLUMN <old>
 // TO <new>` (docs/spec/alter.md AL1), `ALTER TABLE <t> DROP [COLUMN] <name>`
 // and `ALTER TABLE <t> ADD [COLUMN] <column definition>` (BW-R1 of
-// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
+// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`), and
+// `ALTER TABLE <t> ALTER [COLUMN] <name> TYPE <type>` (AL12).
 //
 // Every form changes catalog rows and no tuple byte: a rename a label, a
 // drop a flag on a column whose bytes stay in every row (BW-R6), an add a
-// column in a slot every row already has (BW-R2). One struct
+// column in a slot every row already has (BW-R2), a type change a decimal's
+// raised precision. One struct
 // for every form, CabinStmt's precedent: they share the resolution and
 // differ in which catalog call they reach.
 enum class AlterAction : std::uint8_t {
@@ -1245,6 +1247,7 @@ enum class AlterAction : std::uint8_t {
     kRenameColumn,
     kDropColumn,
     kAddColumn,
+    kAlterColumnType,
 };
 
 struct AlterStmt {
@@ -1254,7 +1257,7 @@ struct AlterStmt {
 
     AlterAction action = AlterAction::kRenameTable;
 
-    // RENAME COLUMN and DROP COLUMN: the column as written.
+    // RENAME COLUMN, DROP COLUMN and ALTER COLUMN: the column as written.
     std::string old_column;
     std::uint32_t old_column_byte_offset = 0;
 
@@ -1263,7 +1266,8 @@ struct AlterStmt {
     std::uint32_t new_name_byte_offset = 0;
 
     // ADD COLUMN only: the definition, in `CREATE TABLE`'s grammar, with
-    // the byte its name was written at.
+    // the byte its name was written at. ALTER COLUMN fills the name and the
+    // type alone.
     ColumnDef column;
     std::uint32_t column_byte_offset = 0;
 };

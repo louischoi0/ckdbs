@@ -1,6 +1,6 @@
 # ALTER TABLE — catalog-only mutations
 
-Decisions AL1-AL11. `ALTER TABLE` changes catalog facts and no tuple bytes;
+Decisions AL1-AL12. `ALTER TABLE` changes catalog facts and no tuple bytes;
 a form outside that class is refused at the earliest layer that knows the
 byte. AL11 (`ADD`/`DROP COLUMN`) is BW's
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); cleaning a
@@ -11,12 +11,13 @@ AL4's RESTRICT predicate.
 
 ## 1. AL1 — The class: mutations that change catalog facts and no tuple bytes
 
-Four statements:
+Five statements:
 
     ALTER TABLE <t> RENAME TO <new>
     ALTER TABLE <t> RENAME COLUMN <old> TO <new>
     ALTER TABLE <t> ADD [COLUMN] <column definition>     (AL11)
     ALTER TABLE <t> DROP [COLUMN] <name>                  (AL11)
+    ALTER TABLE <t> ALTER [COLUMN] <name> TYPE <type>     (AL12)
 
 `ADD` and `DROP COLUMN` stay inside the class because the row size never
 moves: an added column takes a slot every row already has, and a dropped
@@ -27,7 +28,7 @@ cost a relation rewrite this engine does not do, and `Unsupported` is
 reserved for what the architecture forbids (`include/kds/base/status.hpp`,
 `docs/spec/protocol.md` §11).
 
-- **Column type changes, and an `ADD` with no free slot.** Invariant 13
+- **Column type changes but AL12's one, and an `ADD` with no free slot.** Invariant 13
   makes a relation's row size a schema constant; changing it means every
   existing tuple *is* `Corruption` by the codec's own rule. Doing it right
   is a relation rewrite — a mover, page allocation, and the reader-horizon
@@ -450,3 +451,29 @@ clean and a reuse.
 
 **What is not built.** Resizing rows after a drop, so a declared column's
 dropped bytes and a `SPARE 0` relation's are never reusable - `known-gaps.md`.
+
+## 12. AL12 — `ALTER COLUMN ... TYPE`: a decimal's precision raised
+
+`ALTER TABLE <t> ALTER [COLUMN] <c> TYPE <type>` is the one spelling: `SET
+DATA TYPE`, `USING` and `MODIFY` are `NotImplemented` at their byte.
+
+**One change is made**: `decimal(p, s)` to `decimal(p2, s)`, `p2 > p`, both
+precisions at most 18 or both above it (`catalog::RaisesDecimalPrecision`).
+Every stored cell already is the value under the new type, so `len` on the
+column's `sys.columns` row is overwritten and no row is read. **Every other
+change is `NotImplemented` at the type's byte**; the column's own type is
+`AlreadyExists` there.
+
+- **Atomicity and isolation are `DROP COLUMN`'s** (AL11): the relation `X`
+  before the write, the prior image to the undo log, so `ROLLBACK` and mount
+  recovery undo it. Readers are not isolated.
+- **It moves what an expression is typed as** (`types.md` §3.2b), never a
+  stored value: a query-layer or `SET` operator over the column and one of the
+  old type is refused by name, and a quotient of the column has fewer decimal
+  places. A native comparison, join or aggregate reads the scale alone.
+- **A view that names the column and a template that names the relation
+  RESTRICT it**: their stored text would be typed again. **An index, a Cabin,
+  an assertion and a plan do not**: none reads a precision. A join between the
+  raised column and one of the old type keeps its probe (`parser-v2.md` §5,
+  `index.md`), and an assertion's key is coerced by the column as the statement
+  resolved it.

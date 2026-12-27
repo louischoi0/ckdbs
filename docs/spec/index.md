@@ -667,7 +667,8 @@ What it deliberately does not change:
   descends by more of the key for every outer row, where the literal probe
   would filter its run. No range follows a correlated prefix.
 - **The decline rule.** The outer column must share the key column's exact
-  type descriptor (`type_val`, `len`) — the executor encodes the outer
+  type descriptor (`type_val`, `len`; a decimal's scale and not its precision)
+  — the executor encodes the outer
   row's decoded value into this column's key format, and only an identical
   descriptor makes that the encoding the index was built from. Any decline,
   at compile or per row, takes the walk and returns identical rows by the

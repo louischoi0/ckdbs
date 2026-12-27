@@ -680,6 +680,16 @@ public:
     Status DropColumn(Oid table_oid, std::uint16_t pos, std::string_view name,
                       std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
 
+    // `ALTER TABLE ... ALTER COLUMN ... TYPE` for a decimal's precision
+    // raised (docs/spec/alter.md AL12): the `len` of the live column at `pos`
+    // becomes `to`'s and nothing else moves. `DropColumn`'s write - one hold
+    // of `sys.columns`' root page, the overwrite `trx_id`'s, undone by a
+    // rollback - and its contract: the caller resolved the column and asked
+    // its RESTRICT under the relation `X`. A position whose column `to` is not
+    // a raise of (`RaisesDecimalPrecision`) is `TxnConflict`.
+    Status RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const SysColumnRow& to,
+                                 std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
+
     // `PURGE DROPPED COLUMNS` (CD-S3): `kColumnSlotClean` ORed into the
     // `sys.columns` row of each position in `positions` that is still a
     // dropped column of `table_oid` and not yet flagged, each one in-place

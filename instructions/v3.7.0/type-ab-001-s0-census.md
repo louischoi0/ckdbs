@@ -46,7 +46,7 @@ H2 is not refuted, so the order goes on (Q0 (a)).
 | the gate and the literal coercion, `src/exec/row_codec.cpp:437`, `:468`, `:889`, `:946` | yes | admits more; a literal past the old `p` was refused and now compares |
 | decode, `row_codec.cpp:782`, `:794`; the wire's value, `src/wire/row_codec.cpp:178`; the load stream, `src/server/kwp_load_server.cpp:71` | scale only | the same |
 | `CheckColumnsCompare`, `src/exec/step_compiler.cpp:210` | width and scale only | the same: **the join the order feared refused is not** |
-| `SameDescriptor`, `step_compiler.cpp:1024` | yes, `len` whole | a literal is no longer copied across `a = b`: a plan can change, an answer cannot |
+| `SameDescriptor`, `step_compiler.cpp:1024` | yes, `len` whole | **S0 read one of its four uses.** It also gates the correlated index probe, the Cabin probe and the inner build, so a raise of one side made a join walk and put a plan's pinned access out of force: same answer, no message. S1 compares a decimal's scale |
 | the index key, `src/exec/index_key.cpp:223`, `:243` | scale only; its width is the type's | an index stands as it is |
 | Cabin, assertion and group keys, `MIN`, `MAX`, `SUM`, `AVG` | no: a decimal's `SUM` and `AVG` answer at the type's widest `p` (`src/exec/query_layer.cpp:1037`) | the same |
 | `SameType`, `src/exec/set_expr.cpp:78`, under every operator, `COALESCE`, `CASE`, a `SET` | **yes** | a pair of one type before is two types: refused |
@@ -54,6 +54,7 @@ H2 is not refuted, so the order goes on (Q0 (a)).
 | `DecimalQuotient`, `set_expr.cpp:207` | **the dividend's**; the divisor's scale only | `38 - (p - s + s2)` bounds the places: **fewer digits**. A literal dividend takes the column's type, so `1 / d` moves too |
 | `Unify`'s scaled values, `set_expr.cpp:701`, `:728`; `SIGN`, `:846`; `ROUND`, `TRUNC`, `CEIL`, `FLOOR`, `:890` | yes | a wider intermediate type; the same value |
 | `ColumnSetDigest`, `schema.hpp:351` | yes, `len` whole | a load begun before is refused its next chunk, and a `PURGE DROPPED COLUMNS` stops between two slices, as for any column DDL |
+| a live assertion's copy of its `BY` columns, `include/kds/exec/assertion_check.hpp:148` (**missed by S0, found by S1's cell**) | **yes**, through the literal coercion | a value past the old `p` was refused until the next mount; S1 coerces by the statement's own schema |
 | a product's type and the range check, `set_expr.cpp:1236`, `:1385` | yes | an `OutOfRange` becomes a value |
 | `sys.columns`, `DESCRIBE`, the wire's `type_mod` | yes | shows the new type |
 
