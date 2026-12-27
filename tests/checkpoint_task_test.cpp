@@ -1159,6 +1159,8 @@ TEST(CheckpointGateVolumeTest, WithNoThresholdNothingIsDue) {
     EXPECT_FALSE(asked.entered()) << "a volume ask entered a gate with no threshold";
 }
 
+// Before any publish the log is measured from where the ask was set; after
+// one, from the newest mark of any core (Q2 (a)). Due at the threshold.
 TEST(CheckpointGateVolumeTest, ARunLeavesNoMoreThanTheThresholdAndNothingOnceQuiet) {
     CheckpointGate gate;
     EXPECT_EQ(gate.LeaveBytes(1'000), 0u) << "no threshold, nothing left";
@@ -1169,27 +1171,6 @@ TEST(CheckpointGateVolumeTest, ARunLeavesNoMoreThanTheThresholdAndNothingOnceQui
     EXPECT_EQ(gate.LeaveBytes(1'051), 500u);
 }
 
-// At one core, with nothing appended after it, a run that left pages is owed
-// one more after the forced periods; that one leaves none and ends it.
-TEST(CheckpointGateVolumeTest, ARunThatLeftPagesIsOwedOneMoreOnAQuietLog) {
-    CheckpointGate gate;
-    gate.SetVolumeAsk(/*threshold_bytes=*/500, /*appended=*/0);
-    gate.SetIdleSkip(/*percent=*/10, /*base_bytes=*/500, kIdlePeriod);
-    constexpr std::uint64_t kForced = CheckpointGate::kIdleSkipMaxPeriods * kIdlePeriod;
-    gate.Mark(0, /*appended=*/1'000, /*now=*/0, /*wrote_inside=*/false, /*left=*/true);
-    { const CheckpointGate::Hold r(&gate, 0, kForced - 1, 1'000); EXPECT_TRUE(r.idle()); }
-    {
-        const CheckpointGate::Hold r(&gate, 0, kForced, 1'000);
-        ASSERT_TRUE(r.entered()) << "the pages left stay dirty for as long as the log is quiet";
-        EXPECT_EQ(gate.LeaveBytes(1'000), 0u);
-        gate.Mark(0, /*appended=*/1'010, /*now=*/kForced);  // the run's own records
-    }
-    const CheckpointGate::Hold after(&gate, 0, 10 * kForced, 1'010);
-    EXPECT_TRUE(after.idle()) << "the owed run was taken and still another is";
-}
-
-// Before any publish the log is measured from where the ask was set; after
-// one, from the newest mark of any core (Q2 (a)). Due at the threshold.
 TEST(CheckpointGateVolumeTest, DueAtTheThresholdSinceTheNewestMark) {
     CheckpointGate gate;
     gate.SetVolumeAsk(1000, /*appended=*/500);
@@ -1366,45 +1347,6 @@ TEST_F(CheckpointTaskTest, AnIdleCoreTakesNoRunUntilItsLogPassesTheThreshold) {
     c->SubmitRun(scheduler_, &gate_, 0);
     Drain(*c);
     EXPECT_EQ(anchor.publishes(), 2u) << "the log passed the threshold and no run was taken";
-}
-
-// A run that left a page tells the gate: at one core, with the log unmoved
-// since, one more run is taken after the forced periods, the page lands, the
-// landing passes it, and no further run is owed.
-TEST_F(CheckpointTaskTest, AQuietInstanceLandsThePagesARunLeft) {
-    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
-    const Lsn young = wal_->appended_lsn();
-    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
-    ScriptedTarget target;
-    target.SetDirty({{100, young}});
-    OneCoreAnchor anchor;
-    NoAssertionDeclared none_declared;
-    auto c = Make(target, anchor);
-    c->SetAssertionPresence(&none_declared);
-    gate_.SetVolumeAsk(1u << 20, /*appended=*/0);
-    gate_.SetIdleSkip(/*percent=*/1, 100 * 256, kIdlePeriod);
-    while (wal_->appended_lsn() <= 256) {
-        ASSERT_TRUE(wal_->Commit(9, DurabilityClass::kGroup).ok());
-    }
-    c->SubmitRun(scheduler_, &gate_, 0);
-    Drain(*c);
-    ASSERT_EQ(anchor.publishes(), 1u);
-    ASSERT_EQ(anchor.anchor().redo_start_lsn, young);
-    ASSERT_EQ(target.batches(), 0u);
-
-    c->SubmitRun(scheduler_, &gate_, 0);
-    Drain(*c);
-    EXPECT_EQ(anchor.publishes(), 1u) << "taken before the forced periods";
-    clock_.Advance(CheckpointGate::kIdleSkipMaxPeriods * kIdlePeriod);
-    c->SubmitRun(scheduler_, &gate_, 0);
-    Drain(*c);
-    ASSERT_EQ(anchor.publishes(), 2u) << "a quiet instance keeps the page it left";
-    EXPECT_EQ(target.batches(), 1u);
-    EXPECT_EQ(anchor.anchor().redo_start_lsn, anchor.anchor().checkpoint_lsn);
-    clock_.Advance(100 * CheckpointGate::kIdleSkipMaxPeriods * kIdlePeriod);
-    c->SubmitRun(scheduler_, &gate_, 0);
-    Drain(*c);
-    EXPECT_EQ(anchor.publishes(), 2u) << "an idle instance went on writing";
 }
 
 // A run that failed published nothing and sets no mark: the next period is

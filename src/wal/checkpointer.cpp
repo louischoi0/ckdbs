@@ -370,8 +370,8 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // things cover it - that core's own term in the landing, at or below a
     // record it has appended and not stamped (`CoresBound`; the fold, where
     // the landing is the fold); and the publish, which writes every page dirty with a recLSN below
-    // the write cut before the anchor's page (WAL-AF-001-S4; every dirty page
-    // under `publish_all`), and the landing is at or below the cut. Both rest on no core yielding between an append
+    // this record before the anchor's page (WAL-AF-001-S4; every dirty page
+    // under `publish_all`). Both rest on no core yielding between an append
     // and its stamp.
     // §11-3's rule lives in RedoStartFrom (wal/analysis.hpp), shared with
     // recovery's analysis phase, which recomputes the same number backward
@@ -387,10 +387,10 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     // recLSN left, never the budget's own point, so the landing it bounds is a
     // record's first byte; a page the snapshot missed that lies below it is
     // the publish's, as one below the begin record was.
+    const Lsn leave_from = begin_lsn_ > leave_bytes_ ? begin_lsn_ - leave_bytes_ : kNoLsn + 1;
     write_cut_ = begin_lsn_;
     for (const CheckpointDirtyPage& page : dirty) {
-        if (leave_bytes_ != 0 && page.rec_lsn != kNoLsn &&
-            page.rec_lsn + leave_bytes_ >= begin_lsn_) {
+        if (leave_bytes_ != 0 && page.rec_lsn != kNoLsn && page.rec_lsn >= leave_from) {
             write_cut_ = std::min(write_cut_, page.rec_lsn);
         } else {
             pending_pages_.push_back(page.page_id);
@@ -1039,8 +1039,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         const Lsn at_mark = wal_.appended_lsn();
         wrote_inside = wrote_inside ||
                        at_mark > end_lsn + EncodedRecordSize(kCheckpointEndPayloadSize);
-        gate->Mark(core_id, at_mark, wal_.clock().Now(), wrote_inside,
-                   /*left=*/write_cut_ < begin_lsn_);
+        gate->Mark(core_id, at_mark, wal_.clock().Now(), wrote_inside);
     }
     co_return FinishTask(core_id, generation, Status::OK());
 }

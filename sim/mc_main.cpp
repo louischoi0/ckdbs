@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
     }
     if (config.cores == 0 || config.cores > 16 || config.sessions == 0) return 2;
     std::uint64_t failed = 0, crashed = 0, open = 0, every_core_open = 0, bodies_taken = 0,
-                  bounded = 0, below_begin = 0, leaves_freed = 0, reclaimed = 0, torn = 0;
+                  bounded = 0, leaves_freed = 0, reclaimed = 0, torn = 0;
     const std::uint64_t first = config.seed;
     for (std::uint64_t seed = first; seed < first + seeds; ++seed) {
         config.seed = seed;
@@ -122,7 +122,6 @@ int main(int argc, char** argv) {
         every_core_open += r.crashed && r.cores_open_at_crash == config.cores ? 1 : 0;
         bodies_taken += r.bodies_taken;
         bounded += r.bounded_landings;
-        below_begin += r.landings_below_begin;
         leaves_freed += r.leaves_freed;
         reclaimed += r.relations_reclaimed;
         torn += r.torn_pages;
@@ -144,13 +143,12 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu "
-                "bodies_taken=%llu bounded_landings=%llu landings_below_begin=%llu leaves_freed=%llu relations_reclaimed=%llu torn_pages=%llu\n",
+                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu torn_pages=%llu\n",
                 static_cast<unsigned long long>(seeds), static_cast<unsigned long long>(failed),
                 static_cast<unsigned long long>(crashed), static_cast<unsigned long long>(open),
                 static_cast<unsigned long long>(every_core_open),
                 static_cast<unsigned long long>(bodies_taken),
                 static_cast<unsigned long long>(bounded),
-                static_cast<unsigned long long>(below_begin),
                 static_cast<unsigned long long>(leaves_freed),
                 static_cast<unsigned long long>(reclaimed),
                 static_cast<unsigned long long>(torn));

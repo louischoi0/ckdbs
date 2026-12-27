@@ -1337,7 +1337,7 @@ re-read sixteen**; the others are as true as the commit each names.
   (WAL-AF-002 S1 and S2), the third premise on `goal/1796779684267/r2` at
   `0d181e12e`. Under `checkpoint_publish = needed` a cadence
   run's publish leaves dirty every page whose recLSN is at or above its
-  write cut (its begin record, or the lowest recLSN its steps left); a wrong leave is a committed change on no device and below
+  begin record; a wrong leave is a committed change on no device and below
   the redo start - a refused mount or, on a reused page id, a row laid over
   the id's old bytes. Every record that names a page now stamps it,
   `PAGE_INIT` included (WAL-AF-002 S2): a created frame's recLSN is at most
@@ -1427,8 +1427,7 @@ re-read sixteen**; the others are as true as the commit each names.
   (`raft-marks-2026-12-08.md` §7). A write by another thread inside the
   one call that appends a run's begin record and reads the append point
   after it is taken for the run's own and raises no floor: the other cores
-  then hold `D` below it until the next write. A run that left pages adds the
-  forced run that lands them, at one core too. A synchronous run (`SYNC`, a
+  then hold `D` below it until the next write. A synchronous run (`SYNC`, a
   backup's) sets no mark, so its records read as a moved log and cost one
   round of forced runs, `cores` of them four periods apart. A segment roll
   inside a run's own begin or end append reads as a write the same way: one

@@ -119,7 +119,6 @@ public:
     }
     StatusOr<PageId> Encode(const wal::CheckpointAnchorRecord& anchor) override {
         if (anchor.cores_bounded) ++bounded_;
-        if (anchor.cores_bounded && anchor.redo_start_lsn < anchor.checkpoint_lsn) ++below_begin_;
         return inner_.Encode(anchor);
     }
     std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
@@ -138,12 +137,10 @@ public:
     }
     const std::vector<std::uint32_t>& run_cores() const noexcept { return run_cores_; }
     std::uint64_t bounded() const noexcept { return bounded_; }
-    std::uint64_t below_begin() const noexcept { return below_begin_; }
 
 private:
     wal::CheckpointAnchor& inner_;
     std::uint64_t bounded_ = 0;
-    std::uint64_t below_begin_ = 0;
     std::vector<std::uint32_t> run_cores_;
 };
 
@@ -193,11 +190,6 @@ public:
     std::uint64_t BoundedLandings() const noexcept {
         return bounded_before_ + (counted_ ? counted_->bounded() : 0);
     }
-    // Those that start below their own begin record: for another core's term,
-    // or for a page the run left - at one core, only for a page left.
-    std::uint64_t LandingsBelowBegin() const noexcept {
-        return below_begin_before_ + (counted_ ? counted_->below_begin() : 0);
-    }
     // Cadence periods the gate's idle test did not take (WAL-AG-001).
     std::uint64_t IdleSkipped() const noexcept { return gate_ ? gate_->idle_skipped() : 0; }
     // A new stack over what the devices hold, at `cores`. Legal only after a
@@ -245,7 +237,6 @@ private:
     std::optional<server::SuperBlockCheckpointAnchor> anchor_;
     std::optional<RunCountingAnchor> counted_;
     std::uint64_t bounded_before_ = 0;  // of incarnations torn down
-    std::uint64_t below_begin_before_ = 0;
     std::optional<wal::CheckpointGate> gate_;
     std::optional<sched::WakerTable> wakers_;
     std::unique_ptr<txn::LockTable> locks_;

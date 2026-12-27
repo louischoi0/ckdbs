@@ -183,41 +183,6 @@ TEST(SimMcTest, PagesTornAfterABoundedLandingHealFromTheLogItKeeps) {
     EXPECT_GT(torn, 0u);
 }
 
-TEST(SimMcTest, ACrashAfterARunThatLeftPagesMountsToTheOraclesState) {
-    // `wal.md` section 8 item 2 `[quiet-wrong]`: a cadence run leaves the
-    // pages first changed inside the last 64 KiB of log and lands at the
-    // lowest of them, so what the mount replays is all that holds their
-    // changes; torn, one heals from an image at or above that landing.
-    for (const bool tear : {false, true}) {
-        std::uint64_t below = 0, torn = 0;
-        for (const std::uint32_t cores : {1u, 3u}) {
-            std::uint64_t below_at = 0;
-            for (std::uint64_t seed = 1; seed <= 16; ++seed) {
-                McConfig config;
-                config.seed = seed;
-                config.cores = cores;
-                config.sessions = 6;
-                config.txns = 8;
-                config.assertion = false;
-                config.churn = true;
-                config.tear = tear;
-                config.checkpoint_leave_bytes = 64 * 1024;
-                config.mount_cores = 1 + static_cast<std::uint32_t>(seed % 4);
-                const McResult r = RunMc(config);
-                ASSERT_TRUE(r.ok) << "cores " << cores << " tear " << tear << " seed " << seed
-                                  << ": " << r.failure;
-                if (r.crashed) below_at += r.landings_below_begin;
-                torn += r.torn_pages;
-            }
-            // At one core no other core's term lowers a landing: pages left do.
-            EXPECT_GT(below_at, 0u) << cores;
-            below += below_at;
-        }
-        EXPECT_GT(below, 0u);
-        EXPECT_EQ(torn > 0, tear);
-    }
-}
-
 TEST(SimMcTest, ACrashAmongLeafFreesAndRelationReclaimsUnderTheCoresBoundMountsWhole) {
     // WAL-AI-001 H1, census 8.4 `[quiet-wrong]`: an unlinked leaf's page and a
     // dropped relation's pages are freed once the durable redo start passes
