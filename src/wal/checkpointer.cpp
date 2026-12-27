@@ -381,17 +381,29 @@ Status Checkpointer::BeginWith(std::span<const CheckpointDirtyPage> dirty, bool*
     pending_redo_start_ = RedoStartFrom(begin_lsn_, dirty);
     pending_pages_.clear();
     pending_pages_.reserve(dirty.size());
+    // **A page whose first unlanded change is young is left** (wal.md §11
+    // item 2) `[quiet-wrong]`: written now, a page that keeps changing would
+    // go out every run and owe a full image after each. The cut is the lowest
+    // recLSN left, never the budget's own point, so the landing it bounds is a
+    // record's first byte; a page the snapshot missed that lies below it is
+    // the publish's, as one below the begin record was.
+    const Lsn leave_from = begin_lsn_ > leave_bytes_ ? begin_lsn_ - leave_bytes_ : kNoLsn + 1;
+    write_cut_ = begin_lsn_;
     for (const CheckpointDirtyPage& page : dirty) {
-        pending_pages_.push_back(page.page_id);
+        if (leave_bytes_ != 0 && page.rec_lsn != kNoLsn && page.rec_lsn >= leave_from) {
+            write_cut_ = std::min(write_cut_, page.rec_lsn);
+        } else {
+            pending_pages_.push_back(page.page_id);
+        }
     }
 
     next_page_ = 0;
     in_progress_ = true;
     ++stats_.started;
-    if (run_report_ != nullptr) run_report_->dirty_at_start = pending_pages_.size();
+    if (run_report_ != nullptr) run_report_->dirty_at_start = dirty.size();
     if (log_ != nullptr && log_->enabled(LogLevel::kDebug)) {
         log_->Debug("checkpoint", "started: begin_lsn=" + std::to_string(begin_lsn_) +
-                                      " dirty_pages=" + std::to_string(pending_pages_.size()) +
+                                      " dirty_pages=" + std::to_string(dirty.size()) +
                                       " active_txns=" + std::to_string(active_txns.size()) +
                                       " redo_start=" + std::to_string(pending_redo_start_));
     }
@@ -516,18 +528,19 @@ CheckpointAnchorRecord Checkpointer::AnchorRecord() const {
 CheckpointAnchorRecord Checkpointer::BoundedAnchorRecord() const {
     CheckpointAnchorRecord anchor = AnchorRecord();
     if (pending_cores_bound_ == kNoLsn) return anchor;
-    // **The begin record is the page term** (`[quiet-wrong]`), not the
+    // **The write cut is the page term** (`[quiet-wrong]`), not the
     // snapshot's oldest recLSN: the publish before this wrote every dirty
     // page whose recLSN is below it, or that has none, and synced them, so
-    // the device lacks no stamped change logged below it. A change another
+    // the device lacks no stamped change logged below it. It is the begin
+    // record, or the lowest recLSN of the pages the run left. A change another
     // core logged below it and had not stamped is above that core's
     // `max(B_c, W_c)`, the other term. A torn page heals: the first change
-    // after a page's last copy logs its image, and one logged below the begin
-    // record left a recLSN below it, so the publish copied the page again;
+    // after a page's last copy logs its image, and one logged below the cut
+    // left a recLSN below it, so the publish copied the page again;
     // the image a later write can need is therefore at or above it. A
     // synchronous publish does not run this class's publish and keeps
     // `AnchorRecord`.
-    anchor.redo_start_lsn = std::min(begin_lsn_, pending_cores_bound_);
+    anchor.redo_start_lsn = std::min(write_cut_, pending_cores_bound_);
     anchor.segment_no = anchor.redo_start_lsn / wal_.segment_size();
     anchor.cores_bounded = true;
     return anchor;
@@ -558,11 +571,12 @@ void Checkpointer::Published(const CheckpointAnchorRecord& anchor) {
                                      " durable_lsn=" + std::to_string(anchor.durable_lsn) +
                                      " segment=" + std::to_string(anchor.segment_no) +
                                      // R8: which term bound the start - the run's begin
-                                     // record, or a core's transaction term (WAL-AI-001).
+                                     // record, the oldest page it left, or a core's
+                                     // transaction term (WAL-AI-001).
                                      (anchor.cores_bounded
-                                          ? (anchor.redo_start_lsn < begin_lsn_
-                                                 ? " bound=cores"
-                                                 : " bound=begin")
+                                          ? (anchor.redo_start_lsn < write_cut_ ? " bound=cores"
+                                             : write_cut_ < begin_lsn_          ? " bound=left"
+                                                                                : " bound=begin")
                                           : " bound=fold"));
     }
     redo_start_lsn_ = anchor.redo_start_lsn;
@@ -582,6 +596,7 @@ Status Checkpointer::RunToCompletion() {
     // after appending its `CHECKPOINT_END` appends a second one, which no
     // reader consumes.
     if (!in_progress_) {
+        leave_bytes_ = 0;  // its publish is the whole store's
         if (Status s = Start(); !s.ok()) {
             return s;
         }
@@ -681,6 +696,8 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
     task_report_.log_since_newest_mark = since_newest;
     task_report_.log_since_oldest_mark = since_oldest;
     BeginRun(core_id, task_report_);
+    // The setting that writes every page leaves none.
+    leave_bytes_ = gate != nullptr && !config_.publish_all ? gate->LeaveBytes(entry_appended) : 0;
 
     // **One synchronous call per poll** (BI-R1): `Start`, each `Step`, and
     // `Complete`, a yield after each. A failed one ends the task with the
@@ -899,13 +916,14 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         target_.CollectDirty(DirtyCollectionFor::kPublish);
     if (!(co_await CollectSliced(*collection, generation, /*start=*/false)).ok()) co_return Status::OK();
     // **What the anchor needs, and no more** (WAL-AF-001-S4, Q10 (b)
-    // `[quiet-wrong]`). The anchor's redo start is at most `begin_lsn_`, and
-    // a frame's recLSN is the minimum LSN stamped on it that no landed copy
-    // holds (`DevicePageStore::StampPageLsn`), so a page whose recLSN is at
-    // or above `begin_lsn_` lacks nothing on the device that redo from this
+    // `[quiet-wrong]`). The anchor's redo start is at most the
+    // run's write cut (`begin_lsn_`, or below it where the run left pages),
+    // and a frame's recLSN is the minimum LSN stamped on it that no landed
+    // copy holds (`DevicePageStore::StampPageLsn`), so a page whose recLSN is
+    // at or above the cut lacks nothing on the device that redo from this
     // anchor does not replay. Written still: a page with no recLSN - one no
     // record describes, which the maps written next may name - and every
-    // page below the begin record, the one another core logged below it and
+    // page below the cut, the one another core logged below it and
     // dirtied after the snapshot passed (CZ-S0) among them. That last rests
     // on what the whole publish rested on: no core yields between a
     // record's append and its page's stamp (`wal/stamp_audit.hpp`).
@@ -921,7 +939,7 @@ sched::Coro Checkpointer::RunTask(CheckpointGate* gate, std::uint32_t core_id,
         const std::vector<CheckpointDirtyPage>& collected = collection->Table();
         dirty.reserve(collected.size());
         for (const CheckpointDirtyPage& page : collected) {
-            if (config_.publish_all || page.rec_lsn == kNoLsn || page.rec_lsn < begin_lsn_) {
+            if (config_.publish_all || page.rec_lsn == kNoLsn || page.rec_lsn < write_cut_) {
                 dirty.push_back(page.page_id);
             }
         }

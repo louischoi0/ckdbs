@@ -41,6 +41,7 @@ struct McConfig {
     sched::MonoTimeNs checkpoint_interval_ns = 20'000'000;
     // `McOptions::checkpoint_skip_log_percent` (WAL-AG-001-Q10); 0, off.
     std::uint32_t checkpoint_skip_log_percent = 0;
+    std::uint64_t checkpoint_leave_bytes = 0;  // `McOptions::checkpoint_leave_bytes`; 0, off.
     // **A crash between two checkpoint runs with a transaction open on every
     // core** (EC-S2's cell): where not 0, the cut is taken at the first step,
     // at or after the seed's draw, at which exactly this many cadence runs

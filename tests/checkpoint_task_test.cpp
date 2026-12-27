@@ -150,7 +150,7 @@ protected:
         wal_ = std::move(wal.value());
     }
 
-    std::unique_ptr<Checkpointer> Make(ScriptedTarget& target, InMemoryCheckpointAnchor& anchor,
+    std::unique_ptr<Checkpointer> Make(ScriptedTarget& target, CheckpointAnchor& anchor,
                                        std::size_t pages_per_step = 2) {
         return std::make_unique<Checkpointer>(*wal_, target, txns_, anchor,
                                               CheckpointerConfig{.pages_per_step = pages_per_step});
@@ -320,6 +320,77 @@ TEST_F(CheckpointTaskTest, AnUnboundedLandingKeepsTheSnapshotsOldestRecLsn) {
     ASSERT_TRUE(synchronous.RunToCompletion().ok());
     ASSERT_FALSE(anchor.anchor().cores_bounded);
     EXPECT_EQ(anchor.anchor().redo_start_lsn, oldest);
+}
+
+// `[quiet-wrong]`: a page whose first unlanded change is inside the log the
+// gate allows is left by the steps and by the publish, and the landing starts
+// at the lowest such change - not at the begin record, whose replay would lose
+// it. A page below that change, met only by the publish, is written.
+TEST_F(CheckpointTaskTest, AYoungPageIsLeftAndTheLandingStartsAtIt) {
+    const auto commit = [&](std::uint64_t txn) {
+        EXPECT_TRUE(wal_->Commit(txn, DurabilityClass::kGroup).ok());
+        return wal_->appended_lsn();
+    };
+    const Lsn old = commit(7);
+    const Lsn between = commit(8);
+    const Lsn young = commit(9);
+    const Lsn younger = commit(10);
+    const Lsn begin = commit(11);
+    PublishTarget target;
+    target.SetDirty({{100, old}, {101, younger}, {102, young}, {103, kNoLsn}});
+    target.at_publish = [=] {
+        return std::vector<CheckpointDirtyPage>{
+            {101, younger}, {102, young}, {200, between}, {201, kNoLsn}, {202, begin}};
+    };
+    OneCoreAnchor anchor;
+    std::vector<PageId> written_at_landing;
+    anchor.on_publish = [&] { written_at_landing = target.written(); };
+    NoAssertionDeclared none_declared;
+    auto c = Make(target, anchor);
+    c->SetAssertionPresence(&none_declared);
+    gate_.SetVolumeAsk(begin - young, /*appended=*/0);
+
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    ASSERT_EQ(anchor.anchor().checkpoint_lsn, begin);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, young);
+    EXPECT_EQ(anchor.anchor().segment_no, young / kSegmentSize);
+    EXPECT_EQ(written_at_landing, (std::vector<PageId>{100, 103, 200, 201}));
+
+    // An instance gone quiet: the log since the last run is within the idle
+    // test's bytes, and everything left lands.
+    CheckpointGate quiet;
+    quiet.SetVolumeAsk(begin, /*appended=*/0);
+    quiet.SetIdleSkip(/*percent=*/100, /*base_bytes=*/begin * 100, /*period_ns=*/1);
+    target.SetDirty({{101, younger}, {102, young}});
+    target.at_publish = [] { return std::vector<CheckpointDirtyPage>{}; };
+    c->SubmitRun(scheduler_, &quiet, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 2u);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, anchor.anchor().checkpoint_lsn);
+    EXPECT_EQ(written_at_landing, (std::vector<PageId>{100, 103, 200, 201, 101, 102}));
+}
+
+// A landing that keeps the fold answers for the pages left too, and a
+// synchronous run after a task's leaves none.
+TEST_F(CheckpointTaskTest, AFoldLandingIsAtOrBelowEveryPageLeftAndASynchronousRunLeavesNone) {
+    ASSERT_TRUE(wal_->Commit(7, DurabilityClass::kGroup).ok());
+    const Lsn young = wal_->appended_lsn();
+    ASSERT_TRUE(wal_->Commit(8, DurabilityClass::kGroup).ok());
+    ScriptedTarget target;
+    target.SetDirty({{100, young}});
+    InMemoryCheckpointAnchor anchor;  // states no cores' bound
+    auto c = Make(target, anchor);
+    gate_.SetVolumeAsk(1u << 20, /*appended=*/0);
+    c->SubmitRun(scheduler_, &gate_, 0);
+    Drain(*c);
+    ASSERT_EQ(anchor.publishes(), 1u);
+    EXPECT_EQ(anchor.anchor().redo_start_lsn, young);
+    EXPECT_EQ(target.batches(), 0u);
+
+    ASSERT_TRUE(c->RunGated(&gate_, 0).ok());
+    EXPECT_EQ(target.batches(), 1u);
 }
 
 // The same with nothing dirty: the landing is the run's begin record.
@@ -1090,6 +1161,16 @@ TEST(CheckpointGateVolumeTest, WithNoThresholdNothingIsDue) {
 
 // Before any publish the log is measured from where the ask was set; after
 // one, from the newest mark of any core (Q2 (a)). Due at the threshold.
+TEST(CheckpointGateVolumeTest, ARunLeavesNoMoreThanTheThresholdAndNothingOnceQuiet) {
+    CheckpointGate gate;
+    EXPECT_EQ(gate.LeaveBytes(1'000), 0u) << "no threshold, nothing left";
+    gate.SetVolumeAsk(/*threshold_bytes=*/500, /*appended=*/0);
+    gate.SetIdleSkip(/*percent=*/10, /*base_bytes=*/500, /*period_ns=*/1'000);
+    gate.Mark(0, /*appended=*/1'000, /*now=*/1);
+    EXPECT_EQ(gate.LeaveBytes(1'050), 0u);
+    EXPECT_EQ(gate.LeaveBytes(1'051), 500u);
+}
+
 TEST(CheckpointGateVolumeTest, DueAtTheThresholdSinceTheNewestMark) {
     CheckpointGate gate;
     gate.SetVolumeAsk(1000, /*appended=*/500);

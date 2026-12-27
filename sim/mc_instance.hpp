@@ -87,6 +87,10 @@ struct McOptions {
     // (`Expeditor::Config::CheckpointWalBytes`), and it asks for no run by
     // volume.
     std::uint32_t checkpoint_skip_log_percent = 0;
+    // **The log a cadence run may leave pages waiting in**
+    // (`CheckpointGate::LeaveBytes`), the server's checkpoint threshold; 0,
+    // every run writes every page. It asks for no run by volume here either.
+    std::uint64_t checkpoint_leave_bytes = 0;
     // **The log's body pool** (WAL-AB-001; `MemoryLogDevice::BeginRun`): a
     // retired segment's bytes lie under a later segment, as the server's
     // device leaves them in a build that pools. The mount's own policy: on
