@@ -1,0 +1,17 @@
+2026-12-27 06:19 UTC
+g++ (GCC) 16.2.1 20261029 (Red Hat 16.2.1-3)
+2.12 2.33 2.69 2/1899 129122
+exact sum of the first 200000 values: -0x1.b146004105cfbp+27
+rows 10000000, best of 5
+int64 checked add        0.41 ns a row,    8 bytes a group
+double add               0.43 ns a row,    8 bytes a group
+exact accumulator        3.83 ns a row,  560 bytes a group
+exact, 10 rows a group  13.20 ns a row
+
+fold order moves the answer:
+  order 0  plain -0x1.7262280c076c8p+37  exact -0x1.7262280c075dep+37
+  order 1  plain -0x1.7262280c075b9p+37  exact -0x1.7262280c075dep+37
+  order 2  plain -0x1.7262280c078adp+37  exact -0x1.7262280c075dep+37
+  order 3  plain -0x1.7262280c07889p+37  exact -0x1.7262280c075dep+37
+
+math.fsum of the same 200000 values: -0x1.b146004105cfbp+27
