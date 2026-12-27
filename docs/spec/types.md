@@ -102,7 +102,8 @@ the same `storage::CheckInlineCellWidth`, so `16 ≤ N ≤ 4096` and
 `varchar(8)` is refused. **There is no second threshold and no second name
 for one.** `N` is a width, not a length cap: a value longer than `N − 3`
 spills to the var-heap exactly as it always has, and the only length
-refusal remains 8144 bytes. A bare `varchar` takes the instance's width.
+refusal is 1 MiB, the cap on one value
+(`docs/rules/rule-fixed-length-tuple.md` §8b). A bare `varchar` takes the instance's width.
 `ALTER … TYPE varchar(M)` is refused: changing a cell's width rewrites
 every row (`docs/rules/rule-fixed-length-tuple.md` §4).
 
@@ -314,7 +315,7 @@ What §2c says of a build that predates a type holds for it.
 **Any bytes, a NUL included, in a `varchar`'s cell**: `bytea` at the instance's
 `inline_cell_width`, `bytea(N)` at N, bounded by the same validator, N a width
 and not a cap (§2b). A value past `N - 3` bytes spills to the var-heap, and the
-longest is `varchar`'s, one var-heap page. The two types share the cell's code
+longest is `varchar`'s, 1 MiB. The two types share the cell's code
 (`catalog::IsTaggedCellType`). The value is a kind of its own,
 `ValueType::kBytes`, so nothing takes one for text.
 

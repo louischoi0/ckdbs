@@ -19,7 +19,7 @@ namespace {
 // Releases every slot of the relation's var-heap chain that `referenced`
 // does not name.
 Status SweepChain(const catalog::TableAccess& access, storage::PageStore& store,
-                  wal::WalManager* wal, const std::set<SpillRef>& referenced,
+                  wal::WalManager* wal, const std::set<VarHeapSlot>& referenced,
                   VarHeapSweepReport& report) {
     PageId page_id = access.varheap_page_id;
     for (std::uint32_t hops = 0; page_id != kInvalidPageId; ++hops) {
@@ -91,7 +91,7 @@ StatusOr<VarHeapSweepReport> SweepUnownedSpills(catalog::Catalog& catalog,
         // Nothing has spilled into this relation yet, so there is no chain.
         if (access.value()->varheap_page_id == kInvalidPageId) continue;
 
-        std::set<SpillRef> referenced;
+        std::set<VarHeapSlot> referenced;
         if (Status s = ReferencedSpills(*access.value(), store, referenced); !s.ok()) {
             return s.WithContext("var-heap sweep: collecting live references of relation oid " +
                                  std::to_string(oid));

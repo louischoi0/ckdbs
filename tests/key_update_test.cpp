@@ -570,7 +570,7 @@ TEST_F(KeyUpdateTest, ASpilledValueIsAppendedAgainAndOutlivesTheOldKeysRetire) {
     EXPECT_EQ(SlotOf("t", 5), '-') << "the driver did not retire the old key's tombstone";
     storage::PageRef pin;
     EXPECT_FALSE(varheap::Fetch(store_,
-                                varheap::VarHeapPtr{old_spills[0].first, old_spills[0].second},
+                                varheap::VarHeapPtr{old_spills[0].page_id, old_spills[0].slot},
                                 pin)
                      .ok())
         << "the old key's spill is released";

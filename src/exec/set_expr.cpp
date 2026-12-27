@@ -21,6 +21,7 @@
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/parser/kept_parse.hpp"
+#include "kds/storage/varheap.hpp"
 
 namespace kds::exec {
 
@@ -1963,8 +1964,8 @@ private:
 
     // The most bytes a string operation builds, so `LPAD(s, 2000000000)` or a
     // chain of `||` cannot exhaust memory before the encode refuses a value
-    // that large (no stored value exceeds `varheap.hpp`'s kMaxValueSize).
-    static constexpr std::size_t kMaxStringBytes = 1u << 20;
+    // that large: the cap on a stored one.
+    static constexpr std::size_t kMaxStringBytes = varheap::kMaxSpilledSize;
 
     static Status BuildsTooMuch(std::string_view what, std::uint32_t at) {
         return Status::OutOfRange(std::string(what) + " builds more than " +

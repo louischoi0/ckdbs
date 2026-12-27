@@ -107,10 +107,10 @@ std::optional<SlotState> StateOf(storage::PageStore& store, catalog::Catalog& ca
 // Whether every var-heap slot `state`'s bytes name still holds a value.
 bool SpillsRead(storage::PageStore& store, const SlotState& state) {
     for (const exec::SpillRef& ref : state.spills) {
-        auto page = store.GetForRead(ref.first);
+        auto page = store.GetForRead(ref.page_id);
         EXPECT_TRUE(page.ok()) << page.status().message();
         if (!page.ok()) return false;
-        if (!varheap::PageRead(page.value().bytes(), ref.second).ok()) return false;
+        if (!varheap::PageRead(page.value().bytes(), ref.slot).ok()) return false;
     }
     return true;
 }

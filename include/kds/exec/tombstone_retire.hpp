@@ -79,7 +79,8 @@ Status RetireHeldTombstone(storage::PageStore& store, wal::WalManager* wal,
                            const catalog::TableAccess& access, heap::PageView& page,
                            PageId page_id, std::uint16_t slot, std::vector<SpillRef>& spills);
 
-// RT3's second half, after the hold: each value a retired tombstone named.
+// RT3's second half, after the hold: each value a retired tombstone named,
+// in drain mode (`eviction.md` §3.3), so it may wait on the log.
 // A failure leaves the rest unreleased - the leak a crash between the two
 // records leaves (BH-R7) - and is the caller's to report; the retire stands.
 Status ReleaseRetiredSpills(storage::PageStore& store, wal::WalManager* wal,

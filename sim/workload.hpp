@@ -192,6 +192,9 @@ public:
     // are the same; only the key a tuple-key delete names moves.
     void set_queue_deletes(bool on) noexcept { queue_deletes_ = on; }
     Workload(Rng rng, Profile profile, bool shapes = false);
+    // One name in twelve longer than a var-heap page, a chain of 2 to 5 chunks
+    // (TYPE-AA-001-S5). Off, a seed's draws are the ones it always made.
+    void set_long_values(bool on) noexcept { long_values_ = on; }
 
     // The next operation. The first calls yield the CREATE TABLEs; after
     // that the mix is seed-driven.
@@ -288,6 +291,7 @@ private:
     Rng column_rng_;
     bool shapes_ = false;
     bool queue_deletes_ = false;
+    bool long_values_ = false;
     Rng query_rng_;
     Rng constraint_rng_;
     // **`READ ONLY` transactions** (CS, `txn.md` §1), with the shapes only:

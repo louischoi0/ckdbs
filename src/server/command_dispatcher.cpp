@@ -50,6 +50,7 @@
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -11128,25 +11129,63 @@ private:
     bool resolved_ = false;
 };
 
+// The values of the tombstones one `INSERT` retired, released when this dies
+// (RT3): each is added once its retire is logged, so whatever the statement
+// comes to they go. A failure leaves the rest leaked (BH-R7's gap) and is
+// reported, never the statement's.
+class RetiredValues {
+public:
+    RetiredValues(storage::PageStore& store, wal::WalManager* wal, Logger* log, catalog::Oid oid)
+        : store_(store), wal_(wal), log_(log), oid_(oid) {}
+    ~RetiredValues() {
+        if (spills.empty()) return;
+        if (Status s = exec::ReleaseRetiredSpills(store_, wal_, spills);
+            !s.ok() && log_ != nullptr && log_->enabled(LogLevel::kWarn)) {
+            log_->Warn("btree", "relation oid " + std::to_string(oid_) +
+                                    ": a retired tombstone's spilled value was not released: " +
+                                    s.message());
+        }
+    }
+    RetiredValues(const RetiredValues&) = delete;
+    RetiredValues& operator=(const RetiredValues&) = delete;
+
+    std::vector<exec::SpillRef> spills;
+
+private:
+    storage::PageStore& store_;
+    wal::WalManager* wal_;
+    Logger* log_;
+    catalog::Oid oid_;
+};
+
 }  // namespace
+
+StatusOr<storage::NoRefuseWindow> CommandDispatcher::OpenRowWindow(
+    const catalog::TableAccess& ta, std::size_t spill_pages) {
+    if (spill_pages > 0) {
+        if (Status s = varheap::FindTail(page_store_, ta.varheap_page_id, ta.oid); !s.ok()) {
+            return s;
+        }
+    }
+    return storage::NoRefuseWindow::Open(page_store_, storage::kWindowFrames + spill_pages);
+}
 
 StatusOr<bool> CommandDispatcher::RetireHandedTombstone(WriteScope& scope,
                                                         const catalog::TableAccess& ta,
-                                                        storage::InsertPlacement& placed) {
+                                                        storage::InsertPlacement& placed,
+                                                        std::vector<exec::SpillRef>& retired) {
     const std::uint64_t deleter = placed.tombstone->deleter;
     if (deleter == scope.txn->id() || !exec::DeleterRetirable(*txn_, deleter)) return false;
-    std::vector<exec::SpillRef> spills;
     {
         heap::PageView leaf(placed.held.front().bytes());
         if (Status s = exec::RetireHeldTombstone(page_store_, wal_, ta, leaf, placed.page_id,
-                                                 placed.slot, spills);
+                                                 placed.slot, retired);
             !s.ok()) {
             return s;
         }
     }
-    placed.held.clear();  // the hold goes before any var-heap page is fetched
+    placed.held.clear();
     stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, 1);
-    if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, spills); !s.ok()) return s;
     return true;
 }
 
@@ -11210,7 +11249,8 @@ StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
 
 Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta,
                                             std::uint64_t id, std::uint64_t deleter,
-                                            PageId page_id, std::uint16_t slot) {
+                                            PageId page_id, std::uint16_t slot,
+                                            std::vector<exec::SpillRef>& retired_spills) {
     const std::string key = "tuple key " + std::to_string(id);
     // Refused at once, and not retryably: no retry inside this transaction
     // can pass, its own delete being resolved for no reader while it lives.
@@ -11243,10 +11283,10 @@ Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::Ta
                                    "is still open; on a heap the key is free once that ends");
     }
     // RT1 holds: retired under the page's hold as the tombstone `deleter`
-    // stamped, its values released after (RT2, RT3; `exec::PurgeKey`). The
+    // stamped, its values the caller's to release (RT2, RT3; `exec::PurgeKey`). The
     // statement holds the relation's `IX` (RT4). Skipped means the slot was
     // retired or changed under a peer; the placement's own look decides.
-    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter);
+    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter, retired_spills);
     if (!retired.ok()) return retired.status();
     if (retired.value() == exec::PurgeOutcome::kPurged) heap_space().NoteDead(ta.oid);
     return Status::OK();
@@ -11951,7 +11991,11 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // With a manager, each spill is noted and logged at its append, under
     // its page's hold (`SpillLogFor`); `spills` then stays empty.
     std::vector<exec::AppendedSpill> spills;
+    // Once a row: a later round's key is written into the row already encoded,
+    // so its spilled values are appended once and the window's share, sized for
+    // one encode, holds.
     const auto encode = [&]() -> Status {
+        if (!encoded.empty()) return exec::RekeyRow(encoded, row_id);
         const auto log_spill = SpillLogFor(scope, oid, row_id);
         auto row = exec::EncodeRow(
             ta.schema, ta.layout, row_id, body,
@@ -11992,7 +12036,20 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // leaves-the-mutation-half-done.md`, closed; at eeb88f47 under
     // docs/inflight/bugs/). Closed when
     // this function returns, with the row's trail entry written.
-    auto window = storage::NoRefuseWindow::Open(page_store_);
+    //
+    // **What a retired tombstone's values cost is not in the window** (RT3):
+    // releasing a long value fetches a page a chunk, and a window that
+    // outgrows its share in a full pool stops the process. So they are
+    // collected in `retired_values`, declared first and so released last:
+    // after the window closes and every page hold here is gone.
+    RetiredValues retired_values(page_store_, wal_, log_, oid);
+    std::size_t spill_pages = 0;
+    for (std::size_t i = 0; i < body.size() && i + 1 < ta.schema.columns.size(); ++i) {
+        auto pages = exec::SpillPages(ta.schema.columns[i + 1], ta.layout, body[i]);
+        if (!pages.ok()) return pages.status();
+        spill_pages += pages.value();
+    }
+    auto window = OpenRowWindow(ta, spill_pages);
     if (!window.ok()) return window.status();
 
     std::optional<StatusOr<storage::InsertPlacement>> attempt;
@@ -12031,7 +12088,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                     return at;
                 }
                 if (retires && look == 0) {
-                    auto retired = RetireHandedTombstone(scope, ta, at.value());
+                    auto retired = RetireHandedTombstone(scope, ta, at.value(),
+                                                         retired_values.spills);
                     if (!retired.ok()) return retired.status();
                     if (retired.value()) continue;
                 }
@@ -12056,7 +12114,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             }
             const std::uint64_t deleter = tuple.value().trx_id;
             present.value().leaf.Release();  // the retire takes the page itself
-            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot);
+            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot,
+                                             retired_values.spills);
                 !s.ok()) {
                 return s;
             }
@@ -12188,8 +12247,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // first. Its row unit serialises the two, and this placement then
         // finds the key present - which is not a reason an omitted tuple key is
         // refused for. The id is burned, its borrow given back, and another
-        // drawn; a spill the abandoned round wrote is left as any failed
-        // placement leaves one.
+        // drawn; the row keeps what it encoded, its spilled values with it.
         for (int round = 0; !at_home; ++round) {
             auto issued = catalog_.AllocateRowId(oid);
             if (!issued.ok()) return issued.status();
@@ -12200,7 +12258,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                     BorrowOrWait(scope, unit, RepeatableReadWait::kCapable)) {
                 return *held;
             }
-            spills.clear();
             if (Status s = encode(); !s.ok()) return s;
             if (after_row_id_fixed_for_test_) after_row_id_fixed_for_test_(row_id);
             attempt.emplace(place());
@@ -12295,7 +12352,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             if (placed.value().retired > 0) {
                 stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
                                              placed.value().retired);
-                return exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+                std::ranges::copy(retired_spills, std::back_inserter(retired_values.spills));
             }
             return Status::OK();
         }();
@@ -12425,18 +12482,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     //
     // The compaction that made this row's room dropped the leaf's resolved
     // tombstones, and the leaf's image in the record just logged is their
-    // retire. Their values go now, at `kNoTxnId`, whatever this transaction
-    // decides. A failure leaves the row placed and the rest leaked (BH-R7's
+    // retire. Their values are handed to `retired_values`, which releases them
+    // at `kNoTxnId` as this function returns, whatever this transaction decides. A failure leaves the row placed and the rest leaked (BH-R7's
     // gap), so it is logged and the statement stands.
     if (placed.value().retired > 0) {
         stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
                                      placed.value().retired);
-        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
-            !s.ok() && logging(LogLevel::kWarn)) {
-            log_->Warn("btree", "relation oid " + std::to_string(oid) +
-                                    ": a retired tombstone's spilled value was not released: " +
-                                    s.message());
-        }
+        std::ranges::copy(retired_spills, std::back_inserter(retired_values.spills));
     }
 
     // A relation growing a page is rare and structural - the closest thing
@@ -18310,7 +18362,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // overwrite each fetch or create after one. A full pool refuses
         // here, with nothing of this row written; earlier rows are on the
         // trail. Closed when this row's visit returns.
-        auto window = storage::NoRefuseWindow::Open(page_store_);
+        std::size_t spill_pages = 0;
+        for (const exec::AssignedCell& cell : assigned) {
+            auto pages = exec::SpillPages(ta.schema.columns[cell.column], ta.layout, *cell.value);
+            if (!pages.ok()) return pages.status();
+            spill_pages += pages.value();
+        }
+        auto window = OpenRowWindow(ta, spill_pages);
         if (!window.ok()) return window.status();
         if (asserted) {
             std::uint64_t reserver = 0;

@@ -20,8 +20,19 @@
 
 namespace kds::exec {
 
-// A spill pointer, as a key a referenced set can hold.
-using SpillRef = std::pair<PageId, std::uint16_t>;
+// One spilled value as a row's cell names it: its slot - a long value's first
+// chunk's - and its length, which says whether it is a chain
+// (`varheap::IsChained`). What a release takes (`txn::ReleaseVarHeapValue`).
+struct SpillRef {
+    PageId page_id = kInvalidPageId;
+    std::uint16_t slot = 0;
+    std::uint32_t len = 0;
+
+    auto operator<=>(const SpillRef&) const = default;
+};
+
+// One var-heap slot, as a key a referenced set can hold.
+using VarHeapSlot = std::pair<PageId, std::uint16_t>;
 
 // The catalog relations that have a var-heap at all. Named rather than
 // discovered, because both consumers are sensitive to what is on this list
@@ -50,14 +61,14 @@ inline constexpr catalog::Oid kVarHeapCatalogRelations[] = {
     catalog::kSysTemplatesTable,
 };
 
-// The var-heap slots one row's payload points at, appended to `out` in
+// The spilled values one row's payload names, appended to `out` in
 // column order. Fails on a cell it cannot decode. **Not catalog-only**:
 // the retire reads a user row's spills through it (BH-R7), so the sweep and
 // the retire share one decoder.
 Status RowSpills(const catalog::TableAccess& access, std::span<const std::byte> payload,
                  std::vector<SpillRef>& out);
 
-// The var-heap slot one column's cell points at, if any, appended to `out`:
+// The spilled value one column's cell names, if any, appended to `out`:
 // `RowSpills`' body, for a caller that releases one column's values alone
 // (CD-S2's clean of the dropped cells).
 Status ColumnSpills(const catalog::TableAccess& access, std::span<const std::byte> payload,
@@ -71,7 +82,11 @@ Status ColumnSpills(const catalog::TableAccess& access, std::span<const std::byt
 // resolve. Treating such a reference as absent would let the sweep turn a
 // leak into a wrong answer, and would let the grant miss a page a peer can
 // still be asked to read.
+//
+// `[quiet-wrong]` **Refuses a chained value**, `Corruption`: its later chunks
+// are named by no cell, so the sweep would release them as unowned. The
+// encoder admits none on these relations (`row_codec.cpp`).
 Status ReferencedSpills(const catalog::TableAccess& access, storage::PageStore& store,
-                        std::set<SpillRef>& out);
+                        std::set<VarHeapSlot>& out);
 
 }  // namespace kds::exec

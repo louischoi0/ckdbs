@@ -90,8 +90,9 @@ struct PendingSpill {
     std::uint32_t len = 0;
 };
 
-// A value EncodeRow() actually appended to the var-heap, reported back so
-// the caller can log it. The bytes are copied rather than referenced: the
+// One slot EncodeRow() actually appended to the var-heap - a value, or one
+// chunk of a value longer than a page - reported back so the caller can log
+// it. The bytes are copied rather than referenced: the
 // caller writes the WAL record after encoding returns, by which time the
 // AstValue they came from may be gone.
 struct AppendedSpill {
@@ -113,7 +114,7 @@ struct AppendedSpill {
 // Where EncodeRow() puts a value that does not fit inline: one relation's
 // var-heap chain. `root` is TableAccess::varheap_page_id.
 //
-// `appended`, when given, collects one entry per value that spilled. It is
+// `appended`, when given, collects one entry per slot a spill took. It is
 // how the WAL ordering of spec section 5 is achievable from here: the
 // caller logs a VARHEAP_APPEND for each *before* the HEAP_INSERT or
 // HEAP_OVERWRITE whose cell points at it, in the same transaction. Without
@@ -285,6 +286,22 @@ StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                             const catalog::RowLayout& layout, std::uint64_t id,
                                             const std::vector<parser::AstValue>& values,
                                             const VarHeapSink& varheap = {});
+
+// `row`, an encoded tuple, given another tuple key: an `INSERT` whose first
+// key was taken keeps the row it encoded, and its spilled values with it.
+Status RekeyRow(std::span<std::byte> row, std::uint64_t id);
+
+// The most pages `value` creates in `col`'s var-heap: a chained value's chunks,
+// 1 for any other that leaves its cell, 0 for one that does not. **A row's
+// no-refuse window is opened that much larger** (`eviction.md` §3.3), since a
+// window that outgrows its share in a full pool stops the process.
+//
+// Refuses a value past the cap, as the encode does: asked of the whole row
+// before it writes, so a row's second value is not refused after its first
+// was appended.
+StatusOr<std::size_t> SpillPages(const catalog::SysColumnRow& col,
+                                 const catalog::RowLayout& layout,
+                                 const parser::AstValue& value);
 
 // One assignment `EncodeAssigned` writes: a column of the schema (never the
 // tuple key, column 0) and the value it takes.

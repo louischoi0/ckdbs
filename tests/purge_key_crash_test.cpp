@@ -13,6 +13,7 @@
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/purge_key.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
@@ -103,7 +104,13 @@ struct Loaded {
 
     StatusOr<exec::PurgeOutcome> Purge(TwoCoreRig& rig, std::uint64_t tuple_key,
                                        std::uint64_t deleter) const {
-        return exec::PurgeKey(rig.store(), &rig.wal(), *access, tuple_key, deleter);
+        std::vector<exec::SpillRef> values;
+        auto purged = exec::PurgeKey(rig.store(), &rig.wal(), *access, tuple_key, deleter, values);
+        if (!purged.ok()) return purged;
+        if (Status s = exec::ReleaseRetiredSpills(rig.store(), &rig.wal(), values); !s.ok()) {
+            return s;
+        }
+        return purged;
     }
     StatusOr<exec::PurgeOutcome> PurgeFive(TwoCoreRig& rig) const {
         return Purge(rig, 5, tomb.trx_id);
@@ -153,12 +160,12 @@ TEST(PurgeKeyStorageTest, APurgedKeyReleasesItsSpillAndIsNamedAgainAndPlaced) {
     CurrentCoreGuard as(0);
     const Loaded l = Load(*rig);
     ASSERT_EQ(l.tomb.spills.size(), 1u) << "the row did not spill, so the release is untested";
-    const std::uint16_t live = LiveValues(rig->store(), l.tomb.spills[0].first);
+    const std::uint16_t live = LiveValues(rig->store(), l.tomb.spills[0].page_id);
 
     auto purged = l.PurgeFive(*rig);
     ASSERT_TRUE(purged.ok()) << purged.status().message();
     EXPECT_EQ(purged.value(), exec::PurgeOutcome::kPurged);
-    EXPECT_EQ(LiveValues(rig->store(), l.tomb.spills[0].first), live - 1)
+    EXPECT_EQ(LiveValues(rig->store(), l.tomb.spills[0].page_id), live - 1)
         << "the tombstone's spill was not released";
 
     const std::string again = l.d0->Dispatch("INSERT INTO t VALUES (5, 'back')").response;

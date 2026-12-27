@@ -2172,21 +2172,29 @@ private:
                                                           std::uint64_t id,
                                                           std::span<const std::byte> encoded,
                                                           storage::InsertPlacement placed);
+    // One row's no-refuse window (`eviction.md` §3.3), its share the usual one
+    // and a frame for each page its spilled values may create
+    // (`exec::SpillPages`). The var-heap's tail is found first, so no page of a
+    // cold chain is read on the window's share.
+    StatusOr<storage::NoRefuseWindow> OpenRowWindow(const catalog::TableAccess& ta,
+                                                    std::size_t spill_pages);
     // **Retire first** (KEY-AA-001-S3, proof §3.6): the tombstone
     // `BtreeInsert` handed back, retired under that hold where its deleter
     // is resolved for every reader (RT1; RT2 is the hold), its values
-    // released after it - then true, the hold gone, and the caller places
-    // the row as a plain insert. False with nothing written where a reader
+    // added to `retired` for the caller to release - then true, the hold gone,
+    // and the caller places the row as a plain insert. False with nothing written where a reader
     // is still owed the deleted row, which `PlaceOverTombstone` answers.
     StatusOr<bool> RetireHandedTombstone(WriteScope& scope, const catalog::TableAccess& ta,
-                                         storage::InsertPlacement& placed);
+                                         storage::InsertPlacement& placed,
+                                         std::vector<exec::SpillRef>& retired);
     // **A heap's tombstone, retired by the `INSERT` that names its key**
     // (KEY-AA-001-Q12 (a)): OK once the slot is retired (or was by a peer);
     // `TxnConflict` while a reader is still owed the deleted row;
     // `AlreadyExists` where no retry inside the transaction can pass - its
     // own delete, or a delete above a REPEATABLE READ transaction's snapshot.
     Status FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
-                             std::uint64_t deleter, PageId page_id, std::uint16_t slot);
+                             std::uint64_t deleter, PageId page_id, std::uint16_t slot,
+                             std::vector<exec::SpillRef>& retired);
     // ON CONFLICT DO NOTHING's question (BU-Q18): is `id` placed? Takes the
     // key's row unit as a named-key insert does, waiting as it waits, and
     // keeps it only when the answer is no.

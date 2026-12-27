@@ -473,25 +473,23 @@ private:
         for (const PendingSpillCheck& spill : pending_spills_) {
             const varheap::VarHeapPtr ptr =
                 varheap::DecodePtr(spill.ptr_word);
-            if (!chain_pages.count(ptr.page_id)) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled cell points outside the relation's own chain");
-                continue;
-            }
-            storage::PageRef value_pin;
-            auto bytes = varheap::Fetch(store_, ptr, value_pin);
-            if (!bytes.ok()) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled cell does not resolve: " + bytes.status().message());
-                continue;
-            }
-            if (bytes.value().size() != spill.declared_len) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled length " + std::to_string(bytes.value().size()) +
-                        " != declared " + std::to_string(spill.declared_len));
+            // The whole value, its length checked by the walk, and every chunk
+            // of a long one on the relation's own chain too.
+            for (varheap::SpillWalk walk(ptr, spill.declared_len); !walk.done();) {
+                const varheap::VarHeapPtr part = walk.at();
+                if (!chain_pages.count(part.page_id)) {
+                    Add(CheckKind::kVarHeap, part.page_id,
+                        "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
+                            ": spilled cell points outside the relation's own chain");
+                    break;
+                }
+                storage::PageRef value_pin;
+                if (auto bytes = walk.Next(store_, value_pin); !bytes.ok()) {
+                    Add(CheckKind::kVarHeap, part.page_id,
+                        "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
+                            ": spilled cell does not resolve: " + bytes.status().message());
+                    break;
+                }
             }
         }
     }

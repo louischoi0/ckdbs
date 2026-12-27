@@ -173,9 +173,9 @@ protected:
         return out;
     }
     bool Reads(const exec::SpillRef& ref) {
-        auto page = store_.GetForRead(ref.first);
+        auto page = store_.GetForRead(ref.page_id);
         EXPECT_TRUE(page.ok()) << page.status().message();
-        return page.ok() && varheap::PageRead(page.value().bytes(), ref.second).ok();
+        return page.ok() && varheap::PageRead(page.value().bytes(), ref.slot).ok();
     }
     // The driver, `steps` ticks of it.
     void Step(int steps = 1) {

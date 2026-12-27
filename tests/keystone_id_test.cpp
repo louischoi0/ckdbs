@@ -135,13 +135,12 @@ TEST_F(KeystoneIdTest, AnInsertThatFailsAfterAllocationBurnsTheIdRatherThanReusi
     // `AllocateRowId` bumps and persists *before* the caller encodes, so a
     // failure between the two leaves a gap. K3 makes that legal, and the
     // ordering is the point: the reverse would reissue after a crash.
-    ASSERT_EQ(Run("CREATE TABLE t (id int64, s varchar)").substr(0, 7), "CREATED");
+    ASSERT_EQ(Run("CREATE TABLE t (id int64, s char(4))").substr(0, 7), "CREATED");
     ASSERT_EQ(Run("INSERT INTO t VALUES ('a')").substr(0, 8), "INSERTED");
 
-    // Larger than one var-heap page, so EncodeRow answers Unsupported -
+    // Longer than the column, so EncodeRow refuses it -
     // after the id has already been issued and persisted.
-    const std::string too_long(9000, 'x');
-    EXPECT_EQ(Run("INSERT INTO t VALUES ('" + too_long + "')").substr(0, 4), "ERR ");
+    EXPECT_EQ(Run("INSERT INTO t VALUES ('abcde')").substr(0, 4), "ERR ");
 
     ASSERT_EQ(Run("INSERT INTO t VALUES ('b')").substr(0, 8), "INSERTED");
     const std::vector<std::uint64_t> ids = Ids("t");

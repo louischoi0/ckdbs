@@ -29,7 +29,7 @@ Every message in both directions is one frame:
 
 | Offset | Size | Field | Notes |
 |---|---|---|---|
-| 0 | 4 | `length` | u32 LE; byte count of everything after this field (type..payload). Sanity ceiling `kMaxFrame` = **16 MiB** |
+| 0 | 4 | `length` | u32 LE; byte count of everything after this field (type..payload). Sanity ceiling `kMaxFrame` = **16 MiB**. A result row travels in one frame, so one longer is refused `ResourceExhausted` by name |
 | 4 | 1 | `type` | frame type (§4) |
 | 5 | 1 | `flags` | per-type; 0 unless specified |
 | 6 | 2 | `reserved` | 0; receivers ignore |

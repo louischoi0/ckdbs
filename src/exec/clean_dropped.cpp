@@ -101,8 +101,9 @@ StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManag
     // report a defect that is not there.
     std::sort(spills.begin(), spills.end());
     spills.erase(std::unique(spills.begin(), spills.end()), spills.end());
-    for (const auto& [page_id, slot] : spills) {
-        auto released = txn::ReleaseVarHeapSlot(store, wal, wal::kNoTxnId, page_id, slot);
+    for (const auto& [page_id, slot, len] : spills) {
+        auto released =
+            txn::ReleaseVarHeapValue(store, wal, wal::kNoTxnId, {page_id, slot}, len);
         // **The row is clean already** - its record is logged - so a refusal
         // here says so: its spills from this one on leak, the gap a crash
         // between the two records leaves.

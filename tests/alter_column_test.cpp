@@ -75,7 +75,7 @@ StoredRow ReadStoredRow(storage::PageStore& store, const catalog::TableAccess& t
 // Whether a var-heap value is still there to read.
 bool SpillLive(storage::PageStore& store, const exec::SpillRef& spill) {
     storage::PageRef pin;
-    return varheap::Fetch(store, varheap::VarHeapPtr{spill.first, spill.second}, pin).ok();
+    return varheap::Fetch(store, varheap::VarHeapPtr{spill.page_id, spill.slot}, pin).ok();
 }
 
 class AlterColumnTest : public ::testing::Test {
@@ -930,7 +930,7 @@ TEST(AlterColumnStorageTest, ADroppedVarcharsSpillIsStillAReference) {
     std::vector<exec::SpillRef> spills;
     ASSERT_TRUE(exec::RowSpills(access, payload, spills).ok());
     ASSERT_EQ(spills.size(), 1u);
-    EXPECT_EQ(spills[0], exec::SpillRef(77, 3));
+    EXPECT_EQ(spills[0], (exec::SpillRef{77, 3, 500}));
 }
 
 // A KWP load's rows carry the fields the descriptor names, and the insert

@@ -1,5 +1,6 @@
 #include "kds/exec/row_codec.hpp"
 
+#include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/type_literals.hpp"
 
 #include <algorithm>
@@ -164,6 +165,13 @@ StatusOr<std::string> BytesOf(const parser::AstValue& val) {
     return ParseBytesLiteral(val.str_val);
 }
 
+Status PastTheCap(const catalog::SysColumnRow& col, std::size_t len) {
+    return Status::OutOfRange("column '" + std::string(catalog::NameView(col.name)) +
+                              "': a value of " + std::to_string(len) + " bytes is past the " +
+                              std::to_string(varheap::kMaxSpilledSize) +
+                              " bytes one value may hold");
+}
+
 // A varchar's or a bytea's value into its column's cell.
 Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value,
                         std::span<std::byte> cell, const VarHeapSink& varheap) {
@@ -195,23 +203,55 @@ Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value
             "chain to spill into");
     }
 
-    auto bytes = std::as_bytes(std::span<const char>(value));
-    auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
-                                         varheap.owner_oid);
-    if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
-    varheap::ChainAppendResult& grew = appended.value();
-
-    AppendedSpill spill{grew.ptr, std::vector<std::byte>(bytes.begin(), bytes.end()),
-                        grew.created_page_id, grew.linked_page_id};
-    if (varheap.on_append != nullptr) {
-        // Under `grew`'s holds, which drop at this scope's end.
-        if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;
-    } else if (varheap.appended != nullptr) {
-        varheap.appended->push_back(std::move(spill));
+    // Asked before the first byte is written.
+    if (value.size() > varheap::kMaxSpilledSize) return PastTheCap(col, value.size());
+    // `[quiet-wrong]` **No swept relation takes a chain**: the mount's sweep
+    // releases every slot of theirs no cell names (`varheap_sweep.hpp`), and
+    // no cell names a chunk past the first. Each of their writers caps its
+    // text with words of its own; this is the one gate none can miss.
+    const bool chained = varheap::IsChained(value.size());
+    if (chained && std::ranges::find(kVarHeapCatalogRelations, varheap.owner_oid) !=
+                       std::ranges::end(kVarHeapCatalogRelations)) {
+        return Status::NotImplemented("column '" + NameOf() + "': a system relation's value of " +
+                                      std::to_string(value.size()) + " bytes exceeds the " +
+                                      std::to_string(varheap::kMaxValueSize) +
+                                      " one var-heap page holds");
     }
 
+    const auto append = [&](std::vector<std::byte> bytes) -> StatusOr<varheap::VarHeapPtr> {
+        auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
+                                             varheap.owner_oid);
+        if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
+        varheap::ChainAppendResult& grew = appended.value();
+        AppendedSpill spill{grew.ptr, std::move(bytes), grew.created_page_id,
+                            grew.linked_page_id};
+        if (varheap.on_append != nullptr) {
+            // Under `grew`'s holds, which drop at this scope's end.
+            if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;
+        } else if (varheap.appended != nullptr) {
+            varheap.appended->push_back(std::move(spill));
+        }
+        return grew.ptr;
+    };
+
+    const auto bytes = std::as_bytes(std::span<const char>(value));
+    StatusOr<varheap::VarHeapPtr> first = varheap::VarHeapPtr{};
+    if (!chained) {
+        first = append(std::vector<std::byte>(bytes.begin(), bytes.end()));
+    } else {
+        // Last chunk first, so each is written once with its link in it. A
+        // failure part-way leaves chunks no cell names, each on the trail as
+        // any spill of a row that failed is.
+        for (std::size_t i = varheap::ChunkCount(value.size()); i-- > 0 && first.ok();) {
+            std::vector<std::byte> chunk;
+            varheap::BuildChunk(bytes, i, first.value(), chunk);
+            first = append(std::move(chunk));
+        }
+    }
+    if (!first.ok()) return first.status();
+
     Status spilled = storage::EncodeSpilledCell(
-        cell, static_cast<std::uint32_t>(value.size()), varheap::EncodePtr(grew.ptr));
+        cell, static_cast<std::uint32_t>(value.size()), varheap::EncodePtr(first.value()));
     if (spilled.ok()) return spilled;
     return spilled.WithContext("column '" + NameOf() + "'");
 }
@@ -1158,10 +1198,7 @@ Status StartRow(const catalog::Schema& schema, const catalog::RowLayout& layout,
     // The Keystone word leads every tuple (heap-and-tuple.md section 4).
     // The tuple key column is therefore *not* encoded into the body: storing it
     // twice is how the two copies come to disagree.
-    auto word = Keystone::Encode(id, /*flags=*/0, /*reserved=*/0);
-    if (!word.ok()) return word.status();
-    StoreLe64(out.data(), word.value());
-    return Status::OK();
+    return RekeyRow(out, id);
 }
 
 }  // namespace
@@ -1209,6 +1246,31 @@ StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                    std::to_string(layout.row_size));
     }
     return out;
+}
+
+Status RekeyRow(std::span<std::byte> row, std::uint64_t id) {
+    auto word = Keystone::Encode(id, /*flags=*/0, /*reserved=*/0);
+    if (!word.ok()) return word.status();
+    StoreLe64(row.data(), word.value());
+    return Status::OK();
+}
+
+StatusOr<std::size_t> SpillPages(const catalog::SysColumnRow& col,
+                                 const catalog::RowLayout& layout,
+                                 const parser::AstValue& value) {
+    if (!catalog::IsTaggedCellType(col.type_val)) return std::size_t{0};
+    std::size_t len = value.str_val.size();
+    if (value.type == parser::ValueType::kStr) {
+        // A `bytea` not yet coerced is its digit pairs.
+        if (col.type_val == catalog::kTypeValBytea) len /= 2;
+    } else if (value.type != parser::ValueType::kBytes) {
+        return std::size_t{0};
+    }
+    if (len > varheap::kMaxSpilledSize) return AtValue(PastTheCap(col, len), value);
+    if (varheap::IsChained(len)) return varheap::ChunkCount(len);
+    auto width = catalog::RowLayout::ColumnWidth(col, layout.inline_cell_width);
+    if (!width.ok()) return width.status();
+    return len > storage::InlineCapacity(width.value()) ? std::size_t{1} : std::size_t{0};
 }
 
 StatusOr<std::vector<std::byte>> EncodeAssigned(const catalog::Schema& schema,
@@ -1430,21 +1492,17 @@ Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>&
                                        std::to_string(spill.column) + " of a row with " +
                                        std::to_string(out.size()) + " column(s)");
         }
-        storage::PageRef pin;
-        auto bytes = varheap::Fetch(store, spill.ptr, pin);
-        if (!bytes.ok()) return bytes.status();
-
-        // The cell's own length and the var-heap slot's must agree. Two
-        // records of one fact, so a disagreement is corruption to report
-        // rather than a length to pick between.
-        if (bytes.value().size() != spill.len) {
-            return Status::Corruption(
-                "spilled value is " + std::to_string(bytes.value().size()) +
-                " bytes in the var-heap but the tuple's cell says " + std::to_string(spill.len));
-        }
-
         // Its kind is the decode's, which knew the column.
-        AssignBytes(out[spill.column].str_val, bytes.value());
+        std::string& value = out[spill.column].str_val;
+        value.clear();
+        for (varheap::SpillWalk walk(spill.ptr, spill.len); !walk.done();) {
+            storage::PageRef pin;
+            auto part = walk.Next(store, pin);
+            if (!part.ok()) return part.status();
+            // After the first part, which refused a length past the cap.
+            if (value.empty()) value.reserve(spill.len);
+            value.append(reinterpret_cast<const char*>(part.value().data()), part.value().size());
+        }
         out[spill.column].raw_int_text.clear();
     }
     return Status::OK();

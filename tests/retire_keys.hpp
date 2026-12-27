@@ -16,12 +16,14 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
 #include "kds/catalog/catalog.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/purge_key.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/page_store.hpp"
@@ -67,8 +69,11 @@ inline std::uint64_t RetireKeys(catalog::Catalog& catalog, storage::PageStore& s
             if (!tuple.ok() || !tuple.value().deleted) continue;
             deleter = tuple.value().trx_id;
         }
-        auto one = exec::PurgeKey(store, wal, *access.value(), key, deleter);
+        std::vector<exec::SpillRef> values;
+        auto one = exec::PurgeKey(store, wal, *access.value(), key, deleter, values);
         EXPECT_TRUE(one.ok()) << table << " key " << key << ": " << one.status().message();
+        const Status released = exec::ReleaseRetiredSpills(store, wal, values);
+        EXPECT_TRUE(released.ok()) << released.message();
         if (one.ok() && one.value() == exec::PurgeOutcome::kPurged) ++retired;
     }
     return retired;

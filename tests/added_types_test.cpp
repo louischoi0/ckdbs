@@ -1538,9 +1538,7 @@ TEST(AddedTypesBytea, EveryByteRoundTripsInTheCellAndInASpill) {
     EXPECT_EQ(db.Run("SELECT b, w FROM t WHERE id = 2"), "b,w\\n27," + every);
     db.Ok("UPDATE t SET w = 'AB' WHERE id = 2");
     EXPECT_EQ(db.Run("SELECT b, w FROM t WHERE id = 2"), "b,w\\n27,ab");
-    const std::string past = db.Run("INSERT INTO t VALUES (9, " + Q(one_page + "00") + ", '')");
-    EXPECT_EQ(past.rfind("ERR", 0), 0u) << past.substr(0, 200);
-    EXPECT_NE(past.find("8145"), std::string::npos) << past.substr(0, 200);
+    // Past one page: `long_value_test.cpp`.
 }
 
 TEST(AddedTypesBytea, TheGateRefusesEveryOtherSpellingAtItsByte) {

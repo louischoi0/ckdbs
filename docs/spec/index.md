@@ -460,7 +460,7 @@ unconditional anyway.
   and no branch, because a branch is a thing that can be wrong.
 - A **spilled** value has no inline bytes, so the write hook resolves it
   through the var-heap to take its prefix: one page fetch on the write path
-  for a long key, and never on the read path. The var-heap value is immutable
+  for a long key, one a chunk past a page, and never on the read path. The var-heap value is immutable
   per version (invariant 14), so the prefix cannot go stale.
 - A range on a truncated key is correct for the same reason and less precise
   in the same way: the walk returns a superset, the residual subtracts it.

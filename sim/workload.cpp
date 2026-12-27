@@ -120,7 +120,9 @@ std::string Workload::NextName() {
     // the var-heap. Alphabet [a-z] only — string values render bare on the
     // wire, so a comma or a backslash in a value would make the reply
     // ambiguous, which is a protocol property, not a harness choice.
-    const std::size_t len = rng_.Chance(35)
+    const bool chained = long_values_ && rng_.Below(12) == 0;
+    const std::size_t len = chained ? 8145 + rng_.Below(30000)
+                            : rng_.Chance(35)
                                 ? 80 + rng_.Below(240)   // spilled
                                 : rng_.Below(45);        // inline, empty included
     std::string out;

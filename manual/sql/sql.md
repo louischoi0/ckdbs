@@ -1117,7 +1117,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `int8`, `int16`, `int32`, `int64` | 1/2/4/8 bytes | a declared tuple key (the first column) must be one of the integer types |
 | `uint64` | 8 bytes | full range preserved via the literal's digit text |
 | `bool` | 1 byte | |
-| `varchar` | one tagged cell of `inline_cell_width` (64) bytes | longer values spill to the var-heap; > 8144 bytes is `NotImplemented` |
+| `varchar` | one tagged cell of `inline_cell_width` (64) bytes | longer values spill to the var-heap; at most 1 MiB, `OutOfRange` past it |
 | `varchar(N)` | one tagged cell of **N** bytes | `N` is this column's `inline_cell_width`, `16 ≤ N ≤ 4096`; a value longer than `N − 3` spills — `N` is a width, **not** a length cap |
 | `char` | 1 byte | `char` alone is `char(1)` |
 | `char(N)` | N bytes | zero-padded; a longer value is refused, and a value containing a NUL byte is refused |
@@ -1140,8 +1140,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   deliberate divergence from standard SQL. `N` is the number of bytes the
   column's cell occupies in every row; a value longer than `N − 3` is stored
   out of line in the var-heap rather than refused, and reads back
-  identically either way. The only length refusal is 8144 bytes, one
-  var-heap page. Choose `N` to keep your common values inline, not to
+  identically either way. The only length refusal is 1 MiB. Choose `N` to keep your common values inline, not to
   constrain what may be stored. **A wider `N` costs page space, and little
   log**: the cell occupies `N` bytes in every row on its page, but a row's
   log record leaves out its zero bytes wherever that makes the record
@@ -1154,6 +1153,19 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   unpadded value — so `'ab'` and `'ab '` are different values. There is no
   `PAD SPACE` collation. A `char` value may not contain a NUL byte, because
   the type reads back to the first one; use `bytea` for arbitrary bytes.
+- **A value longer than a page (8144 bytes) is stored in pieces**, for
+  `varchar` and `bytea` alike, up to 1 MiB.
+  - Reading a row's long value reads a page for each 8 KB of it, and writing
+    one logs about twice its bytes: name the columns a query needs, not `*`.
+  - **An `UPDATE` that assigns a long value keeps the old one's space** until
+    the table is dropped; one that assigns other columns copies nothing,
+    except a tuple key's `UPDATE`, which writes the row again.
+  - A result row must fit one 16 MiB frame: a longer one is refused
+    (`RESOURCE_EXHAUSTED`).
+  - `sort_max_rows` and `join_build_max_rows` count rows, not bytes: an
+    `ORDER BY` or a join holding long values is bounded by neither.
+  - Writing a row takes 64 free buffer-pool frames, one more for each
+    value stored outside the row and one for each 8 KB of a long one, 193 for a value of 1 MiB; a pool that cannot give them refuses the statement.
 - **Widening is refused in every spelling.** `ALTER TABLE … TYPE
   varchar(M)` would rewrite every row of the relation, since a row's size is
   a schema constant (invariant 13).
@@ -1177,7 +1189,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 - **`bytea` holds bytes and is no text.** Its literal is `'00ff'`: no `\x`, no
   `0x`, no blanks, an even number of digits, `''` for no bytes. A client binds the raw bytes as
   a parameter. `N` is its cell's width, as `varchar(N)`'s is, and the longest
-  value is 8144 bytes.
+  value is 1 MiB.
   - `LENGTH` counts its bytes; of a parameter, write `LENGTH(CAST(? AS bytea))`,
     since a bare one is still its hexadecimal string. `||`, `LIKE` and the other text functions refuse
     it, and it is compared with another `bytea` or a literal only.
@@ -3053,8 +3065,7 @@ worth anything:
   this release has not built it. Feature-detect and try again against a later
   server. Most of this section is this one: CTEs, a write through a view,
   `CREATE OR REPLACE VIEW`, a materialized view,
-  `ALTER TABLE`'s row-rewriting forms (a type change, an `ADD` with no free slot), a
-  value wider than one var-heap page.
+  and `ALTER TABLE`'s row-rewriting forms (a type change, an `ADD` with no free slot).
 - **`ERR UNSUPPORTED retryable=0 …`** — this engine's architecture cannot
   admit the form, so no later server answers it and the statement must be
   rewritten: updating a tuple key, a `float` column, comparing decimals of different
@@ -3201,7 +3212,8 @@ in §7 below now carries and which both used to reach a client as a bare
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |
-| Value wider than one var-heap page (8144 bytes) | `NotImplemented` — a multi-page value needs a chained representation behind the same append/fetch pair, which is an open decision rather than a closed door |
+| `varchar` or `bytea` value longer than 1 MiB | `OutOfRange`, naming both lengths |
+| Result row longer than one 16 MiB frame | `ResourceExhausted`, naming both lengths |
 | Cross-scale / cross-width decimal comparison, `SUM(uint64)`, `AVG(int)` | positioned compile-time refusal |
 
 Retryability is one bit wide on purpose: `TXN_CONFLICT` is the only

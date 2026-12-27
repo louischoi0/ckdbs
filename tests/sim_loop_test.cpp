@@ -216,6 +216,23 @@ TEST(SimLoop, ALongRunRollsASegmentAndStillRecoversEveryAcknowledgedRow) {
     EXPECT_GT(verdict.segments_recycled, 0u) << "the run never left its first segment";
 }
 
+// Names of several var-heap chunks (TYPE-AA-001-S5), crashed at a seed-drawn
+// op and reconciled whole; the integrity walk follows every chain.
+TEST(SimLoop, ValuesLongerThanAPageSurviveACrashWhole) {
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        SimConfig config;
+        config.seed = seed;
+        config.ops = 600;
+        config.mode = SimMode::kCrash;
+        config.power_cut = PowerCut::kLog;
+        config.iterations = 2;
+        config.long_values = true;
+        const SimVerdict verdict = RunSimulation(config);
+        EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+        EXPECT_EQ(verdict.gated_missing_rows, 0u);
+    }
+}
+
 // A clean shutdown has to publish an anchor, or the next mount re-reads
 // everything the last run wrote.
 //

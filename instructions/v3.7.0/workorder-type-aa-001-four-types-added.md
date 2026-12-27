@@ -1,8 +1,9 @@
 # Work order TYPE-AA-001 - four types added: `float64`, `uuid`, `interval` with timestamp arithmetic, and `bytea` with a value longer than one var-heap page
 
 Status: **OPEN 2026-12-27**, opened under the runner's auto gate (§4a), on
-`wf-type-aa-001`; written 2026-12-26. **S0 to S4 landed** (§7): the census,
-`type-aa-001-s0-census.md`, `uuid`, `float64`, `interval` and `bytea`. New category `TYPE`, new
+`wf-type-aa-001`; written 2026-12-26. **S0 to S5 landed** (§7): the census,
+`type-aa-001-s0-census.md`, `uuid`, `float64`, `interval`, `bytea` and a value
+longer than a page. New category `TYPE`, new
 letters (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the
 category's row is added by the commit that adds this file). `001` follows
 no order. TYPE-AB-001 (a column's type changed), written the same day,
@@ -378,6 +379,36 @@ Choices S4 met, CLA's proposal, adopted under auto gate (runner run
   (`catalog::IsTaggedCellType`, `IsPrefixKeyedType`).
 - **It is no foreign key's, tuple key's or transition's column.**
 
+Choices S5 met, CLA's proposal, adopted under auto gate (runner run
+1798371388940). **The first two are the ones to read**:
+
+- **`[quiet-wrong]` The cell's length alone says which form a value has**: over
+  8,144 bytes it is a chain, each chunk a slot holding the next chunk's pointer
+  and up to 8,136 bytes. There is no superblock move and no new record kind: a
+  value of a page or less is stored and logged as before, and a build before S5
+  answers `Corruption` for a long one, never a part of it.
+- **`[quiet-wrong]` The six catalog relations the mount sweeps hold no chain**:
+  the sweep frees every slot no cell names, and a chain's later chunks are named
+  by none. A long value there is refused `NotImplemented`.
+- **Each chunk has its own undo and log record**, so rollback, loser undo and
+  redo are unchanged; only a reader and a release walk.
+- **A row's no-refuse window asks 64 frames and one for each page its spilled
+  values may create**, 193 for a 1 MiB value, and is refused by a pool that has
+  not that many free. A value of a page or less counts one: 70 of them in one
+  row outgrew the 64 before S5 too, which stops the process.
+- **A retired row's values are released after that window closes**, no share
+  counting a chain's pages. A crash between the two leaks them (KG-542).
+- **A release refused there no longer fails the `INSERT`** (this mark:
+  runner run 1798380735310). KEY-AA-001-S4's cell had the `INSERT` that
+  retired one tombstone answer the refusal, before its row was placed; a full
+  leaf's already logged it and stood. Both log it at `warn` and stand now: the
+  row is placed by then, and failing it would undo a good row, inside `BEGIN`
+  the whole transaction, and still leak the value. **What is lost**: an I/O
+  error or a `Corruption` met by the release reaches the log and not the client.
+- **A value past 1 MiB is `OutOfRange` before its row writes anything.**
+- **A unique key's refusal shows the first 64 characters** of a key longer
+  than a page, as text, and the value's whole length in bytes.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -586,3 +617,43 @@ and `CAST`, templates, the load stream and KWP. The contract is `types.md` §2f.
   annotated, on `16b1a09f2`, and takes that number only once `v3.7.9` stands
   (S2's entry), whose creation the runner's guard refused. Both messages are in
   `~/bench-runs/type-aa-001/`.
+
+### S5 - a value longer than one page, 2026-12-27
+
+[implemented] On `wf-type-aa-001` from `df1726c06`: a `varchar` or `bytea` value
+over 8,144 bytes is a chain of var-heap slots of up to 8,136 of its bytes each,
+capped at 1 MiB; its append, read, release, rollback and undo, the row's
+no-refuse window, the unique refusal's text and the KWP frame's ceiling. No
+record kind and no superblock move. The contract is
+`docs/rules/rule-fixed-length-tuple.md` §8b.
+
+- [verified] A crash at every record of an `INSERT`, an `UPDATE` and a retire of
+  a long value: whole or gone, the old value or the new, and at most the chunks
+  not reached leaked (`tests/long_value_test.cpp`).
+- [verified] Values of 1 MiB written, replaced and retired in a pool of 448
+  frames.
+- [error] The suite's first run failed 1 of 6,411: the cell pinning that a
+  refused release fails the `INSERT` that retired the tombstone. The release had
+  moved past the placement. **The contract was changed, not the code** (§4a):
+  the refusal is logged and the statement stands, on a btree and a heap; the
+  cell now asserts the row, the report and the leak.
+- [error] `critics-developer`, second reading: a row of 70 one-page values could
+  outgrow its window of 64 frames, which stops the process in a full pool; older
+  than this stage. The window now asks one frame for each page the row's spilled
+  values may create, and a cell writes such rows in a pool of 256. That cell was
+  not run against the code before the fix.
+- [improved] Also applied from the two readings: the release in drain mode; the
+  var-heap tail found before the window opens; a value past the cap refused
+  before its row writes; a long `bytea` key's length counted in bytes;
+  `PurgeKey`'s own release loop, which only tests ran, cut; corrected documents.
+  What those edits changed after the second reading was not read a third time.
+  **Rejected**: a shared little-endian helper for the chunk's link (a new header
+  for a few lines), and a second assertion that a heap cell retired its
+  tombstone (its log line exists for no other case).
+- Left, in KG-542: the log is about 2.05 times a long value's bytes, the memory
+  bounds count rows, nothing yields inside a value, a cold one is read mostly on
+  the reactor, and a tuple key `UPDATE` can be refused after its delete-mark.
+- Overhead not measured; measured at the milestone's close.
+- [verified] The full suite, run again whole: 0 failed of 6,413 cells, 2 of them
+  skipped and 2 more disabled, 144 s (Debug; `ctest -LE bs-nightly -j 12`). The
+  sim corpus: 329 runs, 0 failures, 348 s (Debug).
