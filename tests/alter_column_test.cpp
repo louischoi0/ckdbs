@@ -1187,5 +1187,198 @@ TEST(AlterColumnRecoveryTest, ACleanSurvivesACrashAndMakesNoLoser) {
               "released");
 }
 
+// ---- AL12: a decimal's precision raised (TYPE-AB-001-S1) -------------------
+
+// The catalog row alone moves: every stored value reads as it did, and what
+// the old precision refused is admitted. Both widths, `NULL` and `NOT NULL`,
+// and a column in a slot.
+TEST_F(AlterColumnTest, ARaisedPrecisionMovesNoRowAndAdmitsWhatTheOldOneRefused) {
+    Ok("CREATE TABLE t (id int64, a decimal(4,2), w decimal(19,2) NULL) SPARE 1");
+    Ok("ALTER TABLE t ADD COLUMN s decimal(4,2) NULL");
+    Ok("INSERT INTO t VALUES (1, '99.99', '-5.25', NULL)");
+    Ok("INSERT INTO t VALUES (2, '-99.99', NULL, '1.50')");
+    const std::string before = Run("SELECT * FROM t");
+    const std::uint64_t writer = ReadStoredRow(store_, *Access("t"), 1).trx_id;
+    EXPECT_TRUE(IsErr(Run("INSERT INTO t VALUES (3, '100.00', NULL, NULL)")));
+
+    EXPECT_EQ(Run("ALTER TABLE t ALTER COLUMN a TYPE decimal(18,2)"),
+              "ALTERED COLUMN t.a TYPE decimal(18,2)");
+    Ok("ALTER TABLE t ALTER w TYPE decimal(38,2)");
+    Ok("ALTER TABLE t ALTER S TYPE DECIMAL(5,2)");  // a name in any case
+
+    EXPECT_EQ(Run("SELECT * FROM t"), before);
+    EXPECT_EQ(ReadStoredRow(store_, *Access("t"), 1).trx_id, writer);
+    Ok("INSERT INTO t VALUES (3, '1234567890123456.78', '123456789012345678901234567890.12', "
+       "'999.99')");
+    EXPECT_EQ(Run("SELECT a, w, s FROM t WHERE id = 3"),
+              "a,w,s\\n1234567890123456.78,123456789012345678901234567890.12,999.99");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = '-99.99'"), "id\\n2");
+    EXPECT_EQ(Run("SELECT name, type FROM sys.columns WHERE rel_name = 't' AND name = 'a'"),
+              "name,type\\na,decimal(18,2)");
+    const catalog::SysColumnRow& a = Access("t")->schema.columns[1];
+    EXPECT_TRUE(a.notnull);
+    EXPECT_FALSE(Access("t")->schema.columns[2].notnull);
+}
+
+TEST_F(AlterColumnTest, EveryOtherTypeChangeIsRefusedAtTheTypesByte) {
+    Ok("CREATE TABLE t (id int64, a decimal(10,2), n int32, s varchar(32), c char(4)) SPARE 2");
+    const auto refused = [&](const std::string& column, const std::string& type,
+                             StatusCode code) {
+        const std::string sql = "ALTER TABLE t ALTER COLUMN " + column + " TYPE " + type;
+        const DispatchOutcome out = dispatcher_->Dispatch(sql);
+        EXPECT_TRUE(IsErr(out.response)) << sql << " -> " << out.response;
+        EXPECT_EQ(out.status.code(), code) << sql << " -> " << out.response;
+        EXPECT_NE(out.response.find("(byte " + std::to_string(sql.rfind(type)) + ")"),
+                  std::string::npos)
+            << sql << " -> " << out.response;
+    };
+    refused("a", "decimal(9,2)", StatusCode::kNotImplemented);    // narrowed
+    refused("a", "decimal(12,3)", StatusCode::kNotImplemented);   // another scale
+    refused("a", "decimal(19,2)", StatusCode::kNotImplemented);   // the other width
+    refused("a", "int64", StatusCode::kNotImplemented);
+    refused("n", "int64", StatusCode::kNotImplemented);
+    refused("n", "date", StatusCode::kNotImplemented);
+    refused("s", "varchar(64)", StatusCode::kNotImplemented);
+    refused("c", "char(8)", StatusCode::kNotImplemented);
+    refused("id", "int32", StatusCode::kNotImplemented);
+    refused("a", "decimal(10,2)", StatusCode::kAlreadyExists);    // its own type
+    refused("id", "int64", StatusCode::kAlreadyExists);
+    refused("s", "varchar(32)", StatusCode::kAlreadyExists);
+    refused("a", "nonsense", StatusCode::kNotFound);
+    Refused("ALTER TABLE t ALTER COLUMN a TYPE decimal(39,2)", "(byte 34)");
+    Refused("ALTER TABLE t ALTER COLUMN zz TYPE decimal(12,2)", "byte 27");
+    Refused("ALTER TABLE sys.tables ALTER COLUMN name TYPE int64", "catalog relation");
+    EXPECT_EQ(Access("t")->schema.columns[1].len, catalog::PackDecimalLen(10, 2));
+}
+
+// None of these reads a precision, so each stands over a raise and goes on
+// answering: an index and its unique check, a Cabin of each kind, an
+// assertion, an administrator's plan.
+TEST_F(AlterColumnTest, AnIndexACabinAnAssertionAndAPlanStandOverARaise) {
+    Ok("CREATE TABLE p (id int64, a decimal(10,2)) BTREE");
+    Ok("CREATE TABLE t (id int64, a decimal(10,2), b decimal(10,2), k int64) BTREE");
+    Ok("CREATE UNIQUE INDEX ix_a ON t (a) COVERING (b)");
+    Ok("CREATE CABIN ON t(b)");
+    Ok("CREATE CABIN ON t (b > '10.00')");
+    Ok("CREATE ASSERTION cap ON t GROUP BY (b) CHECK COUNT(*) <= 2");
+    Ok("INSERT INTO p VALUES (1, '7.00')");
+    Ok("INSERT INTO t VALUES (1, '7.00', '3.00', 1), (2, '-8.00', '30.00', 1)");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE b = '3.00'"), "id\\n1");  // observed by the Cabin
+    const std::string join = "SELECT t.id FROM p JOIN t ON p.a = t.a WHERE p.id = 1";
+    Ok("CREATE PLAN pl FOR " + join + " VARIANT only ELSE ORDER (p, t) ACCESS t INDEX");
+    const auto in_force = [&] {
+        const std::string plan = Run("ANALYZE " + join);
+        return plan.find("IndexProbe") != std::string::npos &&
+               plan.find("order=plan") != std::string::npos;
+    };
+    EXPECT_TRUE(in_force()) << Run("ANALYZE " + join);
+
+
+    Ok("ALTER TABLE t ALTER COLUMN a TYPE decimal(18,2)");
+    Ok("ALTER TABLE t ALTER COLUMN b TYPE decimal(18,2)");
+
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = '-8.00'"), "id\\n2");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE b = '3.00'"), "id\\n1");
+    Ok("INSERT INTO t VALUES (3, '1.00', '3.00', 2)");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE b = '3.00'"), "id\\n1\\n3");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE b > '10.00'"), "id\\n2");
+    // `p.a` is still decimal(10,2): the join reads the scale alone, and keeps
+    // its probe and its plan.
+    EXPECT_TRUE(in_force()) << Run("ANALYZE " + join);
+    EXPECT_EQ(Run(join), "t.id\\n1");
+    Refused("INSERT INTO t VALUES (4, '7.00', '0.00', 3)", "ix_a");
+    Refused("INSERT INTO t VALUES (4, '9.00', '3.00', 1)", "cap");
+    // Past the old precision, in the index, the Cabin and the assertion.
+    Ok("INSERT INTO t VALUES (5, '-1234567890123.00', '1234567890123.00', 1)");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE a = '-1234567890123.00'"), "id\\n5");
+    EXPECT_EQ(Run("SELECT id FROM t WHERE b > '10.00'"), "id\\n2\\n5");
+}
+
+// An assertion's key is coerced by the column as it is now, not as it was when
+// the assertion was adopted: before a raise a value past the precision is
+// refused with no group made for it, and after one it is counted.
+TEST_F(AlterColumnTest, AnAssertionsKeyColumnIsStillHeldToItsDeclaredPrecision) {
+    Ok("CREATE TABLE t (id int64, a decimal(4,2), w decimal(19,2)) BTREE");
+    Ok("CREATE ASSERTION one ON t GROUP BY (a, w) CHECK COUNT(*) <= 1");
+    Ok("INSERT INTO t VALUES (1, '1.00', '1.00')");
+    Refused("INSERT INTO t VALUES (2, '500.00', '1.00')", "precision 4");
+    Refused("INSERT INTO t VALUES (2, '5.00', '123456789012345678.00')", "precision 19");
+    const std::string held = Run("SELECT reserved, aborted FROM sys.assertions");
+    ASSERT_FALSE(IsErr(held)) << held;
+    Refused("UPDATE t SET a = '500.00' WHERE id = 1", "precision 4");
+    EXPECT_EQ(Run("SELECT reserved, aborted FROM sys.assertions"), held);
+    Ok("ALTER TABLE t ALTER COLUMN a TYPE decimal(6,2)");
+    Ok("INSERT INTO t VALUES (2, '500.00', '1.00')");
+    Refused("INSERT INTO t VALUES (3, '500.00', '1.00')", "one");
+    Ok("DELETE FROM t WHERE id = 2");
+    Ok("UPDATE t SET a = '500.00' WHERE id = 1");
+}
+
+// A key UPDATE of a row whose summed value is negative asks for the group the
+// row arrives in, from its values as written.
+TEST_F(AlterColumnTest, AKeyUpdateIntoARaisedAssertionColumnIsAdmitted) {
+    Ok("CREATE TABLE t (id int64, d decimal(4,2), v int64) BTREE");
+    Ok("CREATE ASSERTION cap ON t GROUP BY (d) CHECK SUM(v) <= 100");
+    Ok("INSERT INTO t VALUES (1, '1.00', -5)");
+    Ok("ALTER TABLE t ALTER COLUMN d TYPE decimal(8,2)");
+    Ok("UPDATE t SET id = 2, d = '1234.56' WHERE id = 1");
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,d,v\\n2,1234.56,-5");
+}
+
+TEST_F(AlterColumnTest, AViewOfTheColumnAndATemplateOfTheRelationRefuseARaise) {
+    Ok("CREATE TABLE t (id int64, a decimal(10,2), b decimal(10,2)) BTREE");
+    Ok("CREATE VIEW v AS SELECT id, a FROM t");
+    Refused("ALTER TABLE t ALTER COLUMN a TYPE decimal(12,2)", "view 'v'");
+    Refused("ALTER TABLE t ALTER COLUMN a TYPE decimal(12,2)", "byte 27");
+    Ok("ALTER TABLE t ALTER COLUMN b TYPE decimal(12,2)");  // the view does not name it
+    Ok("CREATE TEMPLATE r (k int64) AS SELECT id FROM t WHERE id = $k; END");
+    Refused("ALTER TABLE t ALTER COLUMN b TYPE decimal(13,2)", "template 'r'");
+}
+
+// The statement's transaction's, as DROP COLUMN's is: undone whole, twice
+// raised, with the rows only the raised type could hold.
+TEST_F(AlterColumnTest, ARolledBackRaiseRestoresThePrecision) {
+    Ok("CREATE TABLE t (id int64, a decimal(4,2))");
+    Ok("INSERT INTO t VALUES (1, '1.00')");
+    Session session;
+    Session other;
+    ASSERT_FALSE(IsErr(Run(session, "BEGIN")));
+    ASSERT_FALSE(IsErr(Run(session, "ALTER TABLE t ALTER a TYPE decimal(6,2)")));
+    ASSERT_FALSE(IsErr(Run(session, "ALTER TABLE t ALTER a TYPE decimal(8,2)")));
+    ASSERT_FALSE(IsErr(Run(session, "INSERT INTO t VALUES (2, '123456.00')")));
+    // No other writer stores a value of a precision that may be undone.
+    EXPECT_TRUE(IsErr(Run(other, "INSERT INTO t VALUES (3, '5555.00')")));
+    ASSERT_FALSE(IsErr(Run(session, "ROLLBACK")));
+
+    EXPECT_EQ(Access("t")->schema.columns[1].len, catalog::PackDecimalLen(4, 2));
+    EXPECT_EQ(Run("SELECT * FROM t"), "id,a\\n1,1.00");
+    EXPECT_TRUE(IsErr(Run("INSERT INTO t VALUES (3, '5555.00')")));
+}
+
+TEST(AlterColumnRecoveryTest, ACommittedRaiseSurvivesACrashAndAnOpenOneIsUndone) {
+    auto created = sim::SimInstance::Create();
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    ASSERT_FALSE(IsErr(db.Execute("CREATE TABLE t (id int64, a decimal(4,2), b decimal(4,2), "
+                                  "k int64)")));
+    ASSERT_FALSE(IsErr(db.Execute("CREATE ASSERTION cap ON t GROUP BY (a) CHECK COUNT(*) <= 1")));
+    ASSERT_EQ(db.Execute("ALTER TABLE t ALTER a TYPE decimal(8,2)"),
+              "ALTERED COLUMN t.a TYPE decimal(8,2)");
+    ASSERT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (1, '4000.00', '1.00', 7)")));
+    ASSERT_FALSE(IsErr(db.Execute("BEGIN")));
+    ASSERT_FALSE(IsErr(db.Execute("ALTER TABLE t ALTER b TYPE decimal(8,2)")));
+    ASSERT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (2, '1.00', '2000.00', 8)")));
+    ASSERT_FALSE(IsErr(db.Execute("SYNC")));
+    db.Crash();
+    const Status rebooted = db.Reboot();
+    ASSERT_TRUE(rebooted.ok()) << rebooted.message();
+
+    EXPECT_EQ(db.Execute("SELECT * FROM t"), "id,a,b,k\\n1,4000.00,1.00,7");
+    EXPECT_TRUE(IsErr(db.Execute("INSERT INTO t VALUES (2, '1.00', '2000.00', 8)")));
+    EXPECT_TRUE(IsErr(db.Execute("INSERT INTO t VALUES (2, '4000.00', '1.00', 7)")))
+        << "the assertion did not revive over the raised column";
+    EXPECT_FALSE(IsErr(db.Execute("INSERT INTO t VALUES (2, '1000.00', '1.00', 7)")));
+}
+
 }  // namespace
 }  // namespace kds::server

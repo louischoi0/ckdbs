@@ -194,7 +194,8 @@ Built, and what each gets:
   `DROP` overwriting its row as the transaction's (the prior image to the
   undo log), so `ROLLBACK` and mount recovery undo either. Readers are not
   isolated: the row is rewritten in place, so another session's read can
-  see the undecided column set, never a wrong value (BW-Q8 (a)).
+  see the undecided column set, never a wrong value (BW-Q8 (a)). `ALTER
+  COLUMN ... TYPE` (`alter.md` AL12) is `DROP COLUMN`'s shape.
 - The autocommit path is unchanged in behaviour: a bare `CREATE TABLE`
   commits immediately.
 

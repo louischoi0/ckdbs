@@ -1980,26 +1980,10 @@ StatusOr<BoolExpr> Parser::ParseValueList(ColumnName col, bool negated, std::uin
     return node;
 }
 
-// One column definition, `CREATE TABLE`'s and `ALTER TABLE ... ADD
-// COLUMN`'s (BW-R1): a name, a type with its arguments, then the suffixes
-// in their fixed order - nullability, `REFERENCES`, the cabin policy.
-StatusOr<ColumnDef> Parser::ParseColumnDef() {
-    const std::uint32_t at = lexer_.Peek().byte_offset;
-    auto col_name = ParseIdent();
-    if (!col_name.ok()) return col_name.status();
-    return ParseColumnDefNamed(std::move(col_name.value()), at);
-}
-
-StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
-                                                std::uint32_t name_byte_offset) {
-    if (Status s = RefuseReservedName(name, name_byte_offset, "column"); !s.ok()) return s;
-    ColumnDef col;
-    col.name_byte_offset = name_byte_offset;
-    col.name = std::move(name);
-
-    // The type, with its arguments: `DECIMAL(p, s)` takes two
-    // (docs/spec/types.md §2), `CHAR(n)` and `VARCHAR(n)` one
-    // (`instructions/v2.5.0/varchar-char-architecture.md` §3).
+// The type, with its arguments: `DECIMAL(p, s)` takes two
+// (docs/spec/types.md §2), `CHAR(n)` and `VARCHAR(n)` one
+// (`instructions/v2.5.0/varchar-char-architecture.md` §3).
+Status Parser::ParseColumnType(ColumnDef& col) {
     TypeSpec spec;
     if (Status s = ParseTypeSpec(spec); !s.ok()) return s;
     col.type_name = std::move(spec.name);
@@ -2021,6 +2005,26 @@ StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
             "; there is no default scale, because one would be a silent decision about "
             "what a stored value means");
     }
+    return Status::OK();
+}
+
+// One column definition, `CREATE TABLE`'s and `ALTER TABLE ... ADD
+// COLUMN`'s (BW-R1): a name, a type with its arguments, then the suffixes
+// in their fixed order - nullability, `REFERENCES`, the cabin policy.
+StatusOr<ColumnDef> Parser::ParseColumnDef() {
+    const std::uint32_t at = lexer_.Peek().byte_offset;
+    auto col_name = ParseIdent();
+    if (!col_name.ok()) return col_name.status();
+    return ParseColumnDefNamed(std::move(col_name.value()), at);
+}
+
+StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
+                                                std::uint32_t name_byte_offset) {
+    if (Status s = RefuseReservedName(name, name_byte_offset, "column"); !s.ok()) return s;
+    ColumnDef col;
+    col.name_byte_offset = name_byte_offset;
+    col.name = std::move(name);
+    if (Status s = ParseColumnType(col); !s.ok()) return s;
 
     // Optional nullability, directly after the type and before every
     // other suffix (docs/spec/null.md §2.3, D1): `NULL` opts a column
@@ -4405,10 +4409,11 @@ StatusOr<Statement> Parser::Parse() {
 }
 
 // `ALTER TABLE <t> RENAME TO <new> | RENAME COLUMN <old> TO <new> |
-// ADD [COLUMN] <column definition> | DROP [COLUMN] <name>`
-// (docs/spec/alter.md AL1, AL7, AL11), with `ALTER` already consumed.
+// ADD [COLUMN] <column definition> | DROP [COLUMN] <name> |
+// ALTER [COLUMN] <name> TYPE <type>`
+// (docs/spec/alter.md AL1, AL7, AL11, AL12), with `ALTER` already consumed.
 //
-// `TABLE`, `RENAME`, `ADD`, `DROP`, `COLUMN` and `TO` are ordinary identifiers
+// `TABLE`, `RENAME`, `ADD`, `DROP`, `COLUMN`, `TYPE` and `TO` are ordinary identifiers
 // matched by text, like every clause head this grammar has grown - and the
 // refusal surface is parsed *before* the accepted forms, so `MODIFY`/`SET`
 // answer at their own byte rather than with a syntax error pointing past
@@ -4463,8 +4468,42 @@ StatusOr<AlterStmt> Parser::ParseAlter() {
         ConsumeOptionalSemicolon();
         return stmt;
     }
+    // `ALTER [COLUMN] <name> TYPE <type>` (AL12), one spelling: which types
+    // a column may take is the catalog's to say.
+    if (verb.type == TokenType::kIdent && IEquals(verb.text, "ALTER")) {
+        lexer_.Next();
+        if (const Token what = lexer_.Peek();
+            what.type == TokenType::kIdent && IEquals(what.text, "COLUMN")) {
+            lexer_.Next();
+        }
+        stmt.action = AlterAction::kAlterColumnType;
+        stmt.old_column_byte_offset = lexer_.Peek().byte_offset;
+        auto column = ParseIdent();
+        if (!column.ok()) return column.status();
+        stmt.old_column = std::move(column.value());
+
+        const auto declined = [](std::string_view what, std::uint32_t byte) {
+            return Status::NotImplemented(
+                std::string(what) + " is not supported (byte " + std::to_string(byte) +
+                "); ALTER COLUMN changes a type, written `ALTER [COLUMN] <name> TYPE <type>`");
+        };
+        const Token form = lexer_.Peek();
+        if (IsWord(form, "SET") || IsWord(form, "DROP")) {
+            return declined("ALTER COLUMN ... " + std::string(form.text), form.byte_offset);
+        }
+        if (Status s = ExpectKeyword("TYPE"); !s.ok()) return s;
+        stmt.column.name = stmt.old_column;
+        stmt.column.name_byte_offset = stmt.old_column_byte_offset;
+        if (Status s = ParseColumnType(stmt.column); !s.ok()) return s;
+        if (const Token& tail = lexer_.Peek(); IsWord(tail, "USING")) {
+            return declined("ALTER COLUMN ... TYPE ... USING", tail.byte_offset);
+        }
+        ConsumeOptionalSemicolon();
+        return stmt;
+    }
     if (verb.type != TokenType::kIdent || !IEquals(verb.text, "RENAME")) {
-        return Status::InvalidArgument("expected RENAME, ADD or DROP after the table name, got '" +
+        return Status::InvalidArgument("expected RENAME, ADD, DROP or ALTER after the table "
+                                       "name, got '" +
                                         std::string(Describe(verb)) + "' at byte " +
                                         std::to_string(verb.byte_offset));
     }
