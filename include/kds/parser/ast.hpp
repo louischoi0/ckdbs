@@ -312,12 +312,11 @@ struct Condition {
     ColumnName rhs_col; // rhs_kind == kColumn
 
     // **A value written as integer arithmetic** (TMPL-AA-001-S3,
-    // `parser-v2.md` I10a): set only in a kept parse's own statement, where
-    // the expression holds a `?` hole and cannot be folded at the parse.
-    // `KeptParse` `Bind` folds it into `val` / `val_high` after filling the
-    // holes, so **no statement a reader is handed carries one** - every
-    // reader reads `val`. An expression of literals alone is folded at the
-    // parse and never stored.
+    // `parser-v2.md` I10a): set only by a parse that admits holes, where the
+    // expression holds one and cannot be folded there. `KeptParse::Of` moves
+    // it out and leaves a hole of its own in `val` / `val_high`, so **no
+    // statement a reader is handed carries one** - every reader reads `val`.
+    // An expression of literals alone is folded at the parse and never stored.
     std::shared_ptr<const Expr> val_expr;
 
     // What the kind alone gives a meaning, held once so that every condition

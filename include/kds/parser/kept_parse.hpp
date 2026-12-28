@@ -29,9 +29,13 @@
 // (`MaterializeWrite`) and an `INSERT`'s whole statement
 // (`CommandDispatcher::InsertInner`) are the kept parse's own, each hole
 // answered from the bound values where the expression is typed. What is typed
-// is a literal of the same value, type and byte as the filled copy's. Two
-// writes take the filled copy: an `INSERT ... ON CONFLICT DO UPDATE`, and one
-// whose `WHERE` arithmetic the bind folded (`BoundStatement::folded`).
+// is a literal of the same value, type and byte as the filled copy's. One
+// write takes the filled copy: an `INSERT ... ON CONFLICT DO UPDATE`.
+//
+// **A compared value written as integer arithmetic over a hole is a value of
+// its own** (TMPL-AA-001-S3): the parse keeps the expression apart and a
+// `kParam` in its place, at its operator's byte, whose ordinal follows the
+// holes'; `Bind` computes it from the holes and binds it behind them.
 //
 // **Kept only where the two can be shown to agree**, and otherwise not kept,
 // so the statement runs its substituted text exactly as before:
@@ -123,6 +127,11 @@ public:
     static std::optional<KeptParse> Of(std::string_view sql);
 
     std::uint32_t holes() const noexcept { return holes_; }
+    // The holes and, behind them, the values `Bind` computes (above): how
+    // many `BoundStatement::values` holds.
+    std::uint32_t values() const noexcept {
+        return holes_ + static_cast<std::uint32_t>(computed_.size());
+    }
 
     // The statement as parsed, its holes unfilled: for what no hole can be
     // in - the relation's name, a RETURNING clause, whose `?` keeps no parse
@@ -134,10 +143,15 @@ public:
     // its `arg_hash` is of the text with its holes, and no bind's.
     const Fingerprint& fingerprint() const noexcept { return fingerprint_; }
 
-    // Each hole's `?` byte, by hole ordinal: the byte every value bound into
-    // it carries through the compile (EA-R3), which is how a compiled chain's
-    // literal is traced back to its hole (`exec/kept_chain.hpp`).
+    // Each hole's `?` byte, by hole ordinal.
     const std::vector<std::uint32_t>& hole_offsets() const noexcept { return hole_offsets_; }
+
+    // The byte each bound value carries through the compile (EA-R3), by its
+    // ordinal: which is how a compiled chain's literal is traced back to its
+    // value (`exec/kept_chain.hpp`). A hole's own, a computed value's
+    // operator's; **0 for a hole only a computed value reads**, which stands
+    // nowhere in the statement.
+    const std::vector<std::uint32_t>& value_offsets() const noexcept { return value_offsets_; }
 
     // The exec layer's slot (above). Freed with the statement.
     mutable std::shared_ptr<KeptExtension> kept_chain;
@@ -161,11 +175,10 @@ private:
               bool leave_set_expressions = false) const;
 
     Statement statement_;
-    // Whether a compared value of it is arithmetic over a hole, which `Bind`
-    // folds (TMPL-AA-001-S3); no other bind copies the statement.
-    bool value_arithmetic_ = false;
     std::uint32_t holes_ = 0;
+    std::vector<std::shared_ptr<const Expr>> computed_;  // over the holes alone
     std::vector<std::uint32_t> hole_offsets_;
+    std::vector<std::uint32_t> value_offsets_;
     Fingerprint fingerprint_;
     // `ArgumentsOf` of the text, owned: inline literals as written, holes
     // `kUnbound`, in token order.
@@ -220,17 +233,14 @@ struct BoundStatement {
 
     // `MaterializeWrite` for an `UPDATE`, into the copy an earlier bind of the
     // same parse filled: only the holes' values are written again. Null where
-    // the statement is no `UPDATE`, or its WHERE holds arithmetic, a boolean
-    // tree (`OR`, `LIKE`, an `IN` list) or a subquery: those nodes are shared
-    // and never written twice. The answer is good until `into` is filled
+    // the statement is no `UPDATE`, or its WHERE holds a boolean tree (`OR`,
+    // `LIKE`, an `IN` list), time arithmetic or a subquery: those nodes are
+    // shared and never written twice. The answer is good until `into` is filled
     // again.
     const UpdateStmt* FillUpdate(FilledUpdate& into) const;
 
     std::shared_ptr<const KeptParse> kept;
-    std::vector<HoleValue> values;
-    // The AST with its holes filled and a compared value's arithmetic folded
-    // (TMPL-AA-001-S3), where the parse holds any; `Materialize` copies it.
-    std::optional<Statement> folded;
+    std::vector<HoleValue> values;  // `KeptParse::values()` of them
 
 private:
     // `arguments()`'s. Mutable with no lock: a bound statement is its

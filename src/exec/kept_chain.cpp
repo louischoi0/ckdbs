@@ -118,8 +118,8 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
     if (chain.plan_note.has_value() && chain.plan_note->clause == PlanNote::Clause::kDeclined) {
         return std::nullopt;
     }
-    const std::vector<std::uint32_t>& offsets = bound.kept->hole_offsets();
-    if (offsets.empty()) return std::nullopt;  // `Bind` gives one value a hole
+    const std::vector<std::uint32_t>& offsets = bound.kept->value_offsets();
+    if (offsets.empty()) return std::nullopt;  // `Bind` gives one value an offset
     const auto hole_of = [&](const parser::AstValue& v) -> int {
         if (v.byte_offset == 0) return -1;
         for (std::size_t h = 0; h < offsets.size(); ++h) {
@@ -133,7 +133,9 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
         return Fits(in_chain, tuple_key) && Fits(bound_value, tuple_key) &&
                in_chain.int_val == bound_value.int_val;
     };
-    std::vector<bool> covered(offsets.size(), false);
+    std::vector<bool> covered(offsets.size());
+    // A hole only a computed value reads (0) is covered by that value.
+    for (std::size_t h = 0; h < offsets.size(); ++h) covered[h] = offsets[h] == 0;
     std::vector<Slot> slots;
     for (std::uint32_t s = 0; s < chain.steps.size(); ++s) {
         const Step& step = chain.steps[s];

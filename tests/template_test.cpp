@@ -1094,6 +1094,11 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "INSERT INTO m_" + x + " (id, n, d, s) VALUES (9, $a, 1.5, $a); END",
             "CREATE TEMPLATE wr_" + x + " (s varchar(8)) AS "
             "UPDATE m_" + x + " SET n = $s WHERE id = 1; END",
+            // Compared values computed from the call's: refusals of the fold
+            // (a zero divisor, an overflow) in the order the text meets them.
+            "CREATE TEMPLATE cmp_" + x + " (a int64, n int64) AS "
+            "UPDATE m_" + x + " SET n = n + $n WHERE id = $a / $n; "
+            "SELECT id, n FROM m_" + x + " WHERE id BETWEEN $a / $n AND $a * $n ORDER BY id; END",
             "CREATE TEMPLATE mix_" + x + " (a int64, b int64, n int64) AS "
             "UPDATE m_" + x + " SET n = n + $n WHERE id = $a; "
             "INSERT INTO m_" + x + " (id, n, d, s) VALUES ($b, $n, 1.25, 'mix'); "
@@ -1131,6 +1136,12 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CALL del_" + x + "(3)",
             "CALL bad_" + x + "(123456789)",
             "CALL wr_" + x + "('x')",
+            "CALL cmp_" + x + "(4, 2)",
+            "CALL cmp_" + x + "(4, 0)",
+            "CALL cmp_" + x + "(9223372036854775807, 2)",
+            "CALL cmp_" + x + "(NULL, 2)",
+            "CALL cmp_" + x + "('4', 2)",
+            "CALL cmp_" + x + "(2, 1)",
             "CALL mix_" + x + "(1, 5, 2)",
             "CALL mix_" + x + "(1, 5, 2)",
             "CALL mix_" + x + "(2, 6, -1)",
@@ -1494,12 +1505,15 @@ TEST_F(TemplateTest, AWritesReturningIsTheRowAReadFinds) {
 // and a view created: a stale compiled form reads or writes
 // another column's rows here.
 TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
-    const auto registered = [&](const char* clause) {
-        Ok(std::string("CREATE TEMPLATE look (k int64, v int64) AS "
-                       "SELECT * FROM called WHERE id = $k AND a = $v") + clause + "; END");
+    // `key` and `is` are how the body writes `$k` and `$v`: the names, or
+    // arithmetic that computes them.
+    const auto registered = [&](const std::string& clause, const std::string& key = "$k",
+                                const std::string& is = "$v") {
+        Ok("CREATE TEMPLATE look (k int64, v int64) AS SELECT * FROM called WHERE id = " + key +
+           " AND a = " + is + clause + "; END");
         Ok("CREATE TEMPLATE bump (k int64, v int64) AS "
-           "UPDATE called SET b = b + 100 WHERE id = $k AND a = $v; "
-           "UPDATE called SET c = c + 1 WHERE c = $v AND id >= $k; END");
+           "UPDATE called SET b = b + 100 WHERE id = " + key + " AND a = " + is + "; "
+           "UPDATE called SET c = c + 1 WHERE c = " + is + " AND id >= " + key + "; END");
     };
     const auto both = [&](const std::string& head, const std::string& tail) {
         for (const char* t : {"called", "texts"}) Ok(head + t + tail);
@@ -1529,6 +1543,12 @@ TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
     const std::uint64_t chains = dispatcher_->kept_chains_served();
     compared("nothing");
     EXPECT_GT(dispatcher_->kept_chains_served(), chains + 5);
+    Ok("DROP TEMPLATE look");
+    Ok("DROP TEMPLATE bump");
+    registered("", "$k * 3 - $k * 2", "$v * 10 / 10");
+    const std::uint64_t computed = dispatcher_->kept_chains_served();
+    compared("computed values");
+    EXPECT_GT(dispatcher_->kept_chains_served(), computed + 5);
     both("ALTER TABLE ", " ADD COLUMN z int64 NULL");
     compared("ADD COLUMN");
     Ok("CREATE INDEX called_a ON called (a)");
@@ -1546,6 +1566,56 @@ TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
     // Another session's `SET JOIN_ORDER` is in the key: compiled, then kept.
     Ok("SET JOIN_ORDER planned");
     compared("SET JOIN_ORDER");
+}
+
+// An interval's and a bytea's value in a kept SET list and a kept INSERT is
+// each call's own.
+TEST_F(TemplateTest, AKeptWritesIntervalAndByteaAreEachCallsOwn) {
+    Ok("CREATE TABLE ib (id int64 PRIMARY KEY, o interval, p bytea(16), n int64) BTREE");
+    Ok("INSERT INTO ib VALUES (1, '1 day', '00', 0)");
+    Ok("CREATE TEMPLATE setib (o interval, p bytea(64), n int64) AS "
+       "UPDATE ib SET o = $o, p = $p, n = n + $n WHERE id = 1; "
+       "INSERT INTO ib VALUES ($n + 10, $o, $p, $n * 2); END");
+    const std::uint64_t kept = dispatcher_->kept_writes_served();
+    const std::string at = "SELECT o, p, n FROM ib WHERE id = ";
+    int n = 0;
+    int sum = 0;
+    for (const auto& [o, p] : std::vector<std::pair<std::string, std::string>>{
+             {"2 days", "0a0b"}, {"1 month", ""}, {"3 hours", "00ff00112233445566778899aabbccddeeff"},
+             {"1 day", "ff"}}) {
+        const std::string value = "'" + o + "', '" + p + "', ";
+        sum += ++n;
+        Ok("CALL setib(" + value + std::to_string(n) + ")");
+        Ok("INSERT INTO ib VALUES (" + std::to_string(100 + n) + ", " + value +
+           std::to_string(sum) + "), (" + std::to_string(200 + n) + ", " + value +
+           std::to_string(2 * n) + ")");
+        EXPECT_EQ(Local(at + "1"), Local(at + std::to_string(100 + n)));
+        EXPECT_EQ(Local(at + std::to_string(10 + n)), Local(at + std::to_string(200 + n)));
+    }
+    EXPECT_GT(dispatcher_->kept_writes_served(), kept + 5);
+}
+
+// A computed key's refusal is its own call's, and the calls around it answer
+// from what is kept.
+TEST_F(TemplateTest, AComputedKeysRefusalIsItsCallsAlone) {
+    Ok("CREATE TABLE div (id int64 PRIMARY KEY, v int64) BTREE");
+    Ok("INSERT INTO div VALUES (1, 0), (2, 0), (5, 0), (10, 0)");
+    Ok("CREATE TEMPLATE part (d int64) AS UPDATE div SET v = v + $d WHERE id = 10 / $d; "
+       "SELECT id, v FROM div WHERE id = 10 / $d; END");
+    for (const int round : {1, 2}) {
+        for (const int d : {1, 2, 5, 10}) {
+            const std::string n = std::to_string(d);
+            const std::string row = std::to_string(10 / d) + "," + std::to_string(round * d);
+            EXPECT_NE(Do("CALL part(" + n + ")").response.find("id,v\\n" + row),
+                      std::string::npos);
+            EXPECT_EQ(Local("SELECT v FROM div WHERE id = " + std::to_string(10 / d)),
+                      "v\\n" + std::to_string(round * d));
+            const std::string zero = Do("CALL part(0)").response;
+            EXPECT_NE(zero.find("division by zero"), std::string::npos) << zero;
+            const std::string none = Do("CALL part(11)").response;
+            EXPECT_EQ(none.rfind("ERR", 0), std::string::npos) << none;
+        }
+    }
 }
 
 // Two sessions' calls alternate on one core's slot: each answers its own.

@@ -591,12 +591,14 @@ whether the table holds a template's definition as the instance stands.
   value is part of a type (`ROUND(x, $p)`, a `CAST` of a bare numeric), is
   typed at every call. An `UPDATE`'s filled copy of its statement is kept
   there too, and each call writes its holes' values again, unless its
-  `WHERE` holds arithmetic, a boolean tree (`OR`, `LIKE`, an `IN` list) or a
-  subquery; an `INSERT`'s filled rows are kept the same way, but for
+  `WHERE` holds time arithmetic, a boolean tree (`OR`, `LIKE`, an `IN` list)
+  or a subquery; an `INSERT`'s filled rows are kept the same way, but for
   `ON CONFLICT DO UPDATE`. Kept under the same schema: a write's `RETURNING`
   list, which holds no value of a call, and an `UPDATE`'s compiled `WHERE`
   where it is comparisons with literals alone and each name in it is an
-  integer compared with an `int64` column. One constant - a `SUBSTRING` of an
+  integer compared with an `int64` column. A compared value computed from the
+  call's integers (I10a) is a value of the call there, as a name is.
+  One constant - a `SUBSTRING` of an
   argument, say - written in several of a statement's expressions is worked
   out once a run, by the first that reads it. A core holds the last call's
   values of a statement, strings included, until its next call or the

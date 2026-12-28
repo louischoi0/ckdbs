@@ -44,7 +44,7 @@ struct KeptWrite::Slot final : parser::KeptExtension {
 };
 
 KeptWrite::KeptWrite(const parser::BoundStatement& bound, std::uint32_t core) : bound_(bound) {
-    if (bound.folded.has_value() || core >= bound.kept->core_slots.size()) return;
+    if (core >= bound.kept->core_slots.size()) return;
     std::unique_ptr<parser::KeptExtension>& at = bound.kept->core_slots[core];
     if (at == nullptr) at = std::make_unique<Slot>();
     auto* const slot = static_cast<Slot*>(at.get());  // a slot holds nothing else
@@ -144,7 +144,7 @@ const Step* KeptWrite::KeepWhere(const catalog::TableAccess& access, Step& compi
     for (std::size_t i = 0; i < written->where.size(); ++i) {
         const parser::Condition& c = written->where[i];
         const StepPredicate& p = compiled.residual[i];
-        if (c.kind != parser::PredicateKind::kCompareValue || c.val_expr != nullptr ||
+        if (c.kind != parser::PredicateKind::kCompareValue ||
             c.rhs_kind != parser::RhsKind::kLiteral || p.rhs.kind != OperandKind::kLiteral) {
             return &compiled;
         }

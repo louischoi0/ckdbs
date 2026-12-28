@@ -86,7 +86,7 @@ public:
     RowRoom* Room() noexcept;
 
     // The slot of `core` on `bound`'s parse, held until this ends; none where
-    // the parse has no slots, or `bound` runs a filled copy (`folded`).
+    // the parse has no slots.
     KeptWrite(const parser::BoundStatement& bound, std::uint32_t core);
     ~KeptWrite();
     KeptWrite(const KeptWrite&) = delete;

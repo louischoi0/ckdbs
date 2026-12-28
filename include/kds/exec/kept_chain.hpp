@@ -47,7 +47,8 @@
 // - **A value is argument, never shape, in this chain.** Each hole's value
 //   is found by its `?` byte (`AstValue::byte_offset`, EA-R3) in the steps'
 //   key operands and their residuals' literals, every occurrence (equality
-//   propagation copies one into several steps); a hole found nowhere else
+//   propagation copies one into several steps), and a value computed from
+//   holes (`KeptParse::values`) by its operator's; a hole found nowhere else
 //   than those, an integer bound to the tuple key or to an `int64` column,
 //   and equal there to its bound value, so the compile did not transform
 //   it. A key literal with no byte (an embedded key's code) or a value
