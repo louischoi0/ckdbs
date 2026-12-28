@@ -1,6 +1,11 @@
 # When statistics are stale, and what gathers them again
 
-**Status: PENDING.** Raised 2026-11-18. `[source-read]` claims read on
+**Status: RULED IN PART, 2026-12-28; not built.** The operator: a setting
+chooses whether the engine or the user updates statistics, the engine by
+default (`instructions/v3.7.0/raft-marks-2026-12-28.md` §2). That answers
+questions 1 and 2 below. Questions 3 and 4 are PLAN-AE-002-Q12 and its R15,
+CLA's proposals. Until PLAN-AE-002 is built the tree is as described here.
+Raised 2026-11-18. `[source-read]` claims read on
 worktree `cx-plan-change-option` at `d4bda61f`. Related:
 `instructions/v3.4.0/workorder-cy-managed-statistics.md` (CY, which leaves
 this out), `instructions/v3.4.0/workorder-cx-managed-plans.md` (CX),

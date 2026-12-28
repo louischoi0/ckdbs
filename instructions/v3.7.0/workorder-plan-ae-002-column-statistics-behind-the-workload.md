@@ -9,7 +9,9 @@ access path.
 
 Written by CLA on `plan-ae-column-statistics` from `6de94af6c`
 (`origin/dev`), documents only, on the operator's word of 2026-12-28 (KST),
-given in Korean and rendered in `raft-marks-2026-12-28.md` §1. **Nothing was
+given in Korean and rendered in `raft-marks-2026-12-28.md` §1. **Amended the
+same day on the operator's word** (§2 there): who updates a statistic is a
+setting, the engine by default, and what "asynchronous" means. **Nothing was
 built for this order, no suite was run, nothing was measured and no
 `critics-developer` review was made of it.** Inside this file `S0`, `R1`,
 `Q1` are `PLAN-AE-002-S0`, `-R1`, `-Q1`.
@@ -39,10 +41,31 @@ every choice below is settled by the rank:
 3. **Freshness**: given up as readily. A statistic may be old, a gather may
    take hours, and no time to finish is promised.
 
+**What "asynchronous" means** is the operator's too (`raft-marks-2026-12-28.md`
+§2): a query's execution has nothing to do with a statistic's update, and
+**never waits for one**.
+
 A design, a review finding or a test that would make a statistic more exact
 or more recent by making a statement slower is refused on this ground.
 
-### 0.2 The two parts
+### 0.2 Who updates a statistic `[operator]`
+
+**A setting chooses, and the engine is its default**:
+
+| value | who updates |
+|---|---|
+| **`auto`** (default) | the engine, by itself, in the background |
+| `manual` | the user, by an explicit statement; the engine starts nothing |
+
+This rules on the first two questions of
+`docs/pending/statistics-staleness-and-regather.md`: the engine does gather
+on its own, on by default, and staleness is a trigger, not only a flag. It
+replaces CY-R3 ("the model changes only by an explicit act") for what the
+setting covers (Q10). **§0.1 weighs more for it**: an instance nobody has
+configured now runs gathers, so a gather the workload can feel is a
+regression of the default.
+
+### 0.3 The two parts
 
 - **A**: column statistics (CY-S2's object: NULL fraction, distinct count,
   most-common values, histogram), gathered as §0.1 says.
@@ -51,8 +74,9 @@ or more recent by making a statement slower is refused on this ground.
   chosen for `status = 'DONE'`**: IX9 reads no statistic, and this order
   leaves IX9 as it is.
 
-The engine still changes no plan by itself. It advises; a DBA or an agent
-issues the `CREATE PLAN`.
+An automatic update moves a statistic, not a captured plan: under
+`join_order = fixed`, the default, the engine still changes no plan by
+itself. It advises; a DBA or an agent issues the `CREATE PLAN`.
 
 ## 1. Survey `[source-read]`
 
@@ -75,6 +99,13 @@ issues the `CREATE PLAN`.
 - **A scan ring is specified** (EV6, `docs/spec/eviction.md` §5): a
   background bulk scan cycles in a few frames of its own. The gather does
   not use it (KG-276).
+- **A relation's written rows are already counted**, per core, for
+  `sys.relation_stats` (`inserts`, `updates`, `deletes`;
+  `docs/spec/sys-views.md` §6.2): in memory, from zero at each start,
+  bounded in relations. An automatic gather can read them; no write need
+  carry anything new.
+- **The steward already updates row priors by itself**, once a second and
+  within a page budget (PS4). It reads no column.
 - **Published objects**, their versions, lock, pending, restore, export and
   import are built for a relation (PS18 to PS22), memory-resident and kept
   across a clean shutdown only.
@@ -83,11 +114,12 @@ issues the `CREATE PLAN`.
 
 | | hypothesis | refuted when |
 |---|---|---|
-| H1 | **A gather running without end is not seen by the workload**: throughput and each type's p50 and p99 stay inside the spread of the same cell with no gather, at `cores = 1` and above | one of them leaves the spread, in the worse direction, at any cell of S1's matrix |
+| H1 | **Under the default, `auto`, the workload does not see the gathers**, nor one made to run without end: throughput and each type's p50 and p99 stay inside the spread of the same cell under `manual` with no gather, at `cores = 1` and above | one of them leaves the spread, in the worse direction, at any cell of S1's matrix |
 | H2 | Statements that read no column statistic - point reads and every write - cost the same with the feature built and unused | throughput, p50 or p99 leaves A's spread |
 | H3 | At the sample H1 allows, the estimate names the better arm wherever the arms differ by 15 % or more | one such cell of PLAN-AE-001-S1 is named wrong |
 | H4 `[quiet-wrong]` | No reply changes: under no statistic, a gathered, a stale, a partial and a deliberately false one | one differential cell differs |
 | H5 | The advice, issued as given, brings a mis-served statement to within 15 % of its best arm | one of PLAN-AE-001's shapes does not |
+| H6 | An instance with no writes gathers nothing after its first pass and writes nothing to its device for statistics | one gather, or one device write, attributed to it in an idle hour |
 
 **H1 outranks H3.** If the two cannot be met together the gather is cut down
 until H1 holds, and H3 is reported as missed.
@@ -96,13 +128,15 @@ until H1 holds, and H3 is reported as missed.
 
 **The gather** - R1 to R7 are how §0.1 is kept.
 
-- **R1 - asynchronous.** A column gather's statement is answered when the
-  request is queued, not when it is done. The work is a background task of
-  the instance; no session waits for it, its issuer's included. Its state
-  and outcome are read from a view.
+- **R1 - asynchronous** `[operator]`. A gather is a background task of the
+  instance, apart from every query's execution. No query starts one, runs a
+  part of one, or waits for one: not for a missing statistic, a stale one,
+  or one being gathered. Its state and outcome are read from a view. What
+  an explicit gather's own issuer sees is Q3.
 - **R2 - nothing on a statement's path.** `INSERT`, `UPDATE`, `DELETE` and
   every read add no counter, no sample, no latch and no branch for column
-  statistics. No modification count is kept to decide staleness.
+  statistics. Staleness is judged from the counts `sys.relation_stats`
+  already keeps; no new modification count is added.
 - **R3 - it gives way, and does not merely keep a pace.** Between slices the
   task looks at whether the engine is busy - runnable statements on its
   core, pool pressure, a backlog at the device - and while it is, it does
@@ -121,10 +155,17 @@ until H1 holds, and H3 is reported as missed.
   until its next `Fetch`, and a writer's exclusive request waits for it
   (`eviction.md` §5), so a gather that paused holding one would stop a write.
 - **R6 - age and coverage are shown, and correct nothing.** Each object
-  shows when it was gathered and what share it read. Neither triggers a
-  gather or blocks its use.
-- **R7 - off means nothing.** With no gather requested there is no task, no
-  tick and no memory for one.
+  shows when it was gathered, by whom (the engine or a user) and what share
+  it read. Neither blocks its use.
+- **R7 - `manual` means nothing runs.** Under it, with no gather requested,
+  there is no task, no tick and no memory for one.
+- **R13 - the setting** `[operator]`: §0.2's two values, `auto` the default.
+  An explicit gather is accepted under both.
+- **R14 - an automatic gather is a request like any other**: the same queue,
+  R3 to R5, one at a time. It has no right to run by an hour or an age. A
+  relation not written since its last gather is not gathered again.
+- **R15 - a lock stops the engine.** An automatic update replaces no locked
+  object, whoever made it.
 
 **The use**
 
@@ -136,7 +177,9 @@ until H1 holds, and H3 is reported as missed.
   byte as now (CY-R4).
 - **R10** **IX9 stands**: no compile picks an index, or declines one, by a
   statistic. Column statistics are read by `EstimateChain`, `ANALYZE`'s
-  estimates and `ADVISE PLAN`. A captured order does not move (CX).
+  estimates and `ADVISE PLAN`. **A captured order does not move, an
+  automatic update included** (CX); under `join_order = planned` it may,
+  which is what that value chooses.
 - **R11** `[quiet-wrong]` An object is keyed by relation, column oid and
   column generation, never by name (CY-R7), and is dropped by a change of
   the column's type (TYPE-AB-001 came after CY and is not in its design).
@@ -146,7 +189,8 @@ until H1 holds, and H3 is reported as missed.
 
 ## 4. Items (PLAN-AE-002-Q), CLA's proposals
 
-The priority of §0.1 is the operator's; every item is unmarked. **Q1, Q2 and
+The priority of §0.1 is the operator's, and **Q5 is marked**; every other item
+is unmarked. **Q1, Q2 and
 Q3 would change a mark the operator gave in CY**, on the ground that §0.1 is
 the later word; until marked, CY's stand.
 
@@ -155,27 +199,32 @@ the later word; until marked, CY's stand.
 | Q0 | Whether it is opened, and how much | (a) A and B; (b) B alone, over relation counts and constants; (c) not | by PLAN-AE-001-S4's verdict |
 | Q1 | **The bar for "no effect"**. CY-Q14 (a) allows 5 % at `cores = 1` | (a) inside the spread at every core count, with a gather running without end; (b) CY-Q14 as marked | (a): §0.1 names no allowance. A spread is what a measurement can show; "none" cannot be shown |
 | Q2 | **How much is read**. CY-Q4 (a) walks the whole relation by default | (a) sampled by default, at the smallest share PLAN-AE-001-S3 found to hold, with a cap in leaves whatever the relation's size; a whole walk only when written; (b) as marked | (a): a cap makes a gather's cost independent of the relation's size, and accuracy is what gives way. Known price: a sample's distinct count is its least reliable part |
-| Q3 | **What the statement answers**. The relation gather answers at its end | (a) a column gather answers `QUEUED` with an id, its state in `sys.statistics`; the relation form is left as it is; (b) both become asynchronous; (c) an option word | (a): (b) changes a built statement's contract, which is worth its own word |
+| Q3 | **What the statement answers**. The relation gather answers at its end | (a) a column gather answers `QUEUED` with an id, its state in `sys.statistics`; the relation form is left as it is; (b) both become asynchronous; (c) an option word | (a): (b) changes a built statement's contract, which is worth its own word. The operator's "asynchronous" is about queries and does not settle this |
 | Q4 | A gather that was cut short | (a) publish above a floor of leaves read, coverage shown; below it nothing, the old object kept; (b) always publish; (c) never | (a), the floor from PLAN-AE-001-S3 |
-| Q5 | **Who starts a gather** | (a) an explicit statement only, as CY-R3; (b) the engine as well, in the background | (a) in this order. The operator's "asynchronous" is read as how a gather runs, not who starts it; (b) is the pending item of `statistics-staleness-and-regather.md`, which the operator set aside, and R2 rules out its modification counter |
+| Q5 | **Who starts a gather** | (a) an explicit statement only; (b) a setting chooses the engine or the user, the engine by default | **(b), the operator's mark** (2026-12-28, `raft-marks-2026-12-28.md` §2). CLA had proposed (a) |
 | Q6 | Where the task runs | (a) a batch core where there is one, else the least busy at each slice; (b) core 0 | (a) if S0 finds that a task may change cores between slices, else one core chosen at the start. Not (b): core 0 carries the log and the stewards |
 | Q7 | A page not in the pool | (a) read through a small private set of frames, so the workload's pages stay; (b) skip it and sample only resident leaves; (c) as any read | (a), if `eviction.md`'s scan ring can carry it. (b) costs no device read but samples hot data only, a bias of unknown size; it is the fallback if (a) misses H1 |
 | Q8 | What the advice may propose for a skewed column | (a) `ACCESS` pins, and up to 3 `WHEN ARG(k) = <hot value>` variants before an `ELSE`; (b) one pin for the shape | (a): §0's example needs both arms in one shape |
 | Q9 | A captured compile and the literal | CY-Q18 (a): the column's average, never the literal's own frequency | (a), as marked |
+| Q10 | **What the setting covers**, and its name | (a) column statistics and a relation's published object, `statistics_update = auto \| manual`; the steward's row priors stay as built under both; (b) column statistics only; (c) the steward's priors too, stopped under `manual` | (a). Not (c): without priors the planner prices every relation at one assumed size, which nobody choosing `manual` asked for |
+| Q11 | Where it is set | (a) a boot key and an administrator's statement at run time, as `join_order`; (b) a boot key only | (a) |
+| Q12 | **When `auto` finds a statistic stale** | (a) rows written since the last gather, from the existing counts, past a share of the relation (10 %, provisional) and a floor of rows; the counts lost at a restart are read as "unknown" and wait for new writes; (b) by age | (a): (b) gathers relations nobody wrote. Known gap: an instance restarted often may gather late, which §0.1 accepts |
+| Q13 | **Which columns `auto` gathers** | (a) those an index or a foreign key names; any other on a user's request, and kept up to date from then on; (b) every column; (c) those a `WHERE` was seen to compare | (a): the arm to be judged is an index's. (c) is closer to the need but asks something of a statement's path (R2) |
+| Q14 | An object a user gathered or imported, under `auto` | (a) replaced when stale unless locked; (b) never replaced by the engine | (a) for a gathered one, (b) for an imported one, whose purpose is to hold another instance's figures. This changes CY-Q16 (a) for a relation's gathered object. The engine's versions take no place in the history of 8 that a user restores from |
 
 ## 5. Stages
 
 | | stage | lands |
 |---|---|---|
-| S0 | The census, no build: R3's signals and what each costs to read; whether a task may move between cores; the scan ring; the write and read paths shown to need no change (R2); CY's marks against §0.1, one by one | `plan-ae-002-s0-census.md` |
-| **S1** | **The gather with nothing reading it**: the queue, the task, giving way, the sample, the sketches, the cap, `CANCEL`; its result is shown and not used. **H1 and H2 are measured here, and the order stops here if H1 is refuted and a smaller sample does not bring it back** | code, cells, `plan-stats.md`, `bench/<version>/results-plan-ae-002-s1-<describe>.md` |
-| S2 | The objects: publish, lock, pending, history, export and import for a column; the clean shutdown's save; R11 | code, cells, `plan-stats.md` §9, `sys-views.md`, `manual/sql/sql.md` |
+| S0 | The census, no build: R3's signals and what each costs to read; whether a task may move between cores; the scan ring; the write and read paths shown to need no change (R2); CY's marks against §0.1 and §0.2, one by one; whether the existing row counts can be read for Q12 without a latch a record takes | `plan-ae-002-s0-census.md` |
+| **S1** | **The gather with nothing reading it**: the setting (Q5, Q10, Q11), the queue, what `auto` requests (Q12, Q13), the task, giving way, the sample, the sketches, the cap, `CANCEL`; its result is shown and not used. **H1, H2 and H6 are measured here, under `auto`, and the order stops here if H1 is refuted and a smaller sample does not bring it back** | code, cells, `plan-stats.md`, `bench/<version>/results-plan-ae-002-s1-<describe>.md` |
+| S2 | The objects: publish, lock, pending, history, export and import for a column; the clean shutdown's save; R11, R15, Q14 | code, cells, `plan-stats.md` §9, `sys-views.md`, `manual/sql/sql.md` |
 | S3 | The estimator: `EstimateChain` and `ANALYZE` read them, each estimate's source named; H4's differential over the four contract suites | code, cells, `plan-stats.md`, `parser-v2.md` I12 |
 | S4 | The advice: one relation admitted, arms priced by PLAN-AE-001-S1's crossover, Q8's text, `sys.plan_advice`; H3, H5 | code, cells, `parser-v2.md` I12, `manual/sql/sql.md` |
-| S5 | The close: H1 and H2 again on the whole; C01 to C04 with a gather running and without, for no loss | results, `known-gaps.md` KG-012, KG-209, KG-277 |
+| S5 | The close: H1 and H2 again on the whole; C01 to C04 under `auto` and under `manual`, for no loss; **`auto` ships as the default only with H1 held** | results, `README.md` ("Statistics move only when an operator moves them" is then false), `docs/pending/statistics-staleness-and-regather.md` ruled, `known-gaps.md` KG-012, KG-209, KG-277 |
 
 **S1's matrix**: point read, single-row `INSERT` and `UPDATE`, C02, each with
-no gather, one gather, and gathers requested without end; `cores = 1` and 4;
+`manual` and no gather, `auto`, and gathers requested without end; `cores = 1` and 4;
 data inside the pool and past it, the second being where a gather costs the
 most. Interleaved, under the method the operator names. The matrix is larger
 than a stage's 25 minutes: past the pool and C02 are read first, and what is
@@ -192,7 +241,9 @@ the gather's cells (`docs/rules/rules.md` §3a).
   relation, and whose arm or order is chosen wrongly **with** this order's
   statistics in place. No scenario statement has the shape (CY-S0). The
   reopening is an order of its own, `PLAN-AE-003`, under §0.1's priority.
-- No automatic gather or re-gather (Q5), no staleness trigger.
+- No automatic change of a plan: an automatic update changes statistics
+  only.
+- No gather started by a query, as a synchronous update would be.
 - No index chosen or declined by the engine from a count: that is FF-Q1's.
 - No decorrelation, no merge join, no change of a plan in mid-statement.
 - No promise of how accurate or how recent a statistic is.
@@ -205,3 +256,10 @@ Documents only, from `6de94af6c`. Nothing built or measured; the suite not
 executed; no review. §1 was read from source and specs in the writing
 session; whether R3's signals exist in a usable form and whether the scan
 ring can carry Q7 (a) were not checked, and are S0's.
+
+### Amended 2026-12-28, not opened
+
+Documents only, on `plan-ae-002-automatic-gather` from `c30163e8`
+(`origin/dev`), on the operator's word (`raft-marks-2026-12-28.md` §2): §0.2
+added, Q5 marked (b) against CLA's proposal, R1, R2, R6, R7 and R10
+rewritten to it, R13 to R15, H6 and Q10 to Q14 added.
