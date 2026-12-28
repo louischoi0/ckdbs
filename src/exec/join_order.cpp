@@ -42,6 +42,38 @@ double EqualitySelectivity(const catalog::TableAccess* access, std::uint16_t col
     return std::max(assumed, 1.0 / static_cast<double>(StateCount(*t)));
 }
 
+// The width of the tuple key window `step`'s literal bounds leave on a heap,
+// or nullopt where one end is open. A heap's window is a range of its Keystone
+// index or a residual of its walk, never a `kRange`, and its keys are as dense
+// as a btree's: priced by its width as that is, not by two range ends.
+std::optional<double> HeapKeyWindow(const catalog::TableAccess* access, const Step& step,
+                                    std::size_t slot) {
+    if (access == nullptr || !access->heap()) return std::nullopt;
+    std::optional<double> low;
+    std::optional<double> high;
+    for (const StepPredicate& pred : step.residual) {
+        if (!IsRangeEnd(pred.op) || pred.rhs.kind != OperandKind::kLiteral ||
+            pred.rhs.literal.type != parser::ValueType::kInt || !IsOwn(pred.lhs, slot) ||
+            pred.lhs.col_pos != 0) {
+            continue;
+        }
+        const auto end = static_cast<double>(pred.rhs.literal.int_val);
+        if (pred.op == parser::CompareOp::kGt || pred.op == parser::CompareOp::kGte) {
+            low = low.has_value() ? std::max(*low, end) : end;
+        } else {
+            high = high.has_value() ? std::min(*high, end) : end;
+        }
+    }
+    if (!low.has_value() || !high.has_value()) return std::nullopt;
+    return std::max(*high - *low + 1.0, 1.0);
+}
+
+// Whether an index or Cabin step's key takes a value from an outer row.
+bool KeyedByOuterRow(const Step& step) {
+    return IndexKeyFromOf(step) != nullptr ||
+           (step.cabin.has_value() && step.cabin->key_from.has_value());
+}
+
 // The block-wide reads a step's estimate needs: which written position each
 // executed slot holds, and each written position's relation and rows.
 struct Block {
@@ -106,6 +138,7 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
         return std::find(pinned.begin(), pinned.end(), col) != pinned.end();
     };
 
+    const std::optional<double> heap_window = HeapKeyWindow(access, step, slot);
     for (const StepPredicate& pred : step.residual) {
         if (pred.rhs.kind == OperandKind::kColumn) {
             // A join key: this step's column equal to an earlier one, in
@@ -153,6 +186,9 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
             pred.lhs.col_pos == 0 && IsRangeEnd(pred.op)) {
             continue;  // the walked span below is this bound's estimate
         }
+        if (heap_window.has_value() && pred.lhs.col_pos == 0 && IsRangeEnd(pred.op)) {
+            continue;  // the window's width below is
+        }
         if (pred.op == parser::CompareOp::kEq) {
             if (pred.lhs.col_pos == 0) {
                 key_equality = true;
@@ -194,6 +230,9 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
         const double width = static_cast<double>(step.range->high - step.range->low) + 1.0;
         span = std::min(relation_rows, stats::BandCentre(stats::BandOf(width)));
         own *= span / relation_rows;
+    }
+    if (heap_window.has_value()) {
+        own *= std::min(1.0, stats::BandCentre(stats::BandOf(*heap_window)) / relation_rows);
     }
     if (key_equality) own = std::min(own, 1.0);
 
@@ -251,8 +290,12 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
         case AccessKind::kIndexRange:
         case AccessKind::kCabinProbe:
             // Each entry resolved through the clustered tree; a key set
-            // enters the structure once per value.
-            e.per_execution = set_values * kDescentCost + matches * (1.0 + kDescentCost);
+            // enters the structure once per value. **A step keyed by literals
+            // reads the same entries for every outer row**: a join key on it
+            // is a residual, which narrows what it passes on and nothing it
+            // reads.
+            e.per_execution = set_values * kDescentCost +
+                              (KeyedByOuterRow(step) ? matches : own) * (1.0 + kDescentCost);
             break;
         case AccessKind::kFilterScan:
         case AccessKind::kScan: {
