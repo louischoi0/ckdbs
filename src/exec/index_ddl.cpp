@@ -513,18 +513,7 @@ StatusOr<PageId> BackfillLeaf(const Backfill& cx, catalog::TableAccess::IndexRef
                                           " is not relation oid " +
                                           std::to_string(cx.access.oid) + "'s");
             }
-            // **A heap's chain is in no `min_key` order** (DN): a growth
-            // links its page after the page that filled, anywhere in the
-            // chain, so a page past the high water says nothing of the pages
-            // after it. Its own rows are all above the high water - written
-            // after the drain, by writers that maintain the index - so it is
-            // passed over and the walk goes on.
-            if (page.min_key() > cx.high_water) {
-                if (cx.access.heap()) {
-                    return page.next_page_id();
-                }
-                return kInvalidPageId;
-            }
+            if (!cx.access.heap() && page.min_key() > cx.high_water) return kInvalidPageId;
         }
         const std::uint16_t n = page.slot_count();
         staged.reserve(n);
@@ -537,6 +526,12 @@ StatusOr<PageId> BackfillLeaf(const Backfill& cx, catalog::TableAccess::IndexRef
 
             auto tuple_key = kds::KeystoneIdOfPayload(tuple.value().payload);
             if (!tuple_key.ok()) return tuple_key.status();
+
+            // **A heap's rows are in no key order** (DN), so the walk reads
+            // its whole chain and the high water is asked of each row: one
+            // above it was written after the drain, by a writer that
+            // maintains the index.
+            if (cx.online && cx.access.heap() && tuple_key.value() > cx.high_water) continue;
 
             StagedRow row;
             row.tuple_key = tuple_key.value();

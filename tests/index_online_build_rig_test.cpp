@@ -320,7 +320,7 @@ TEST(IndexOnlineBuildRigTest, AnOnlineBuildOverAHeapIndexesEveryOlderRow) {
     ASSERT_GT(chain.size(), 100u);
     // Core 1 fills a full page near the chain's end, so its growth links
     // there, behind the backfill's cursor for most of the build.
-    d1.heap_space().SetCurrentPage(oid.value(), 1, chain[chain.size() - 5]);
+    d1.heap_space().SetFilling(oid.value(), 1, {.current = chain[chain.size() - 5]});
 
     Statement build;
     build.sql = "CREATE INDEX hv ON h (v)";

@@ -866,6 +866,31 @@ TEST_P(LockingReadFirstRowsTest, DeletedRowsAtTheWindowsHeadArePassedAndAReinser
     In(reader, "ROLLBACK");
 }
 
+// A key deleted and named again has two entries, the old one first, and a
+// heap's window is read in runs: a run that ends between the two loses the
+// row unless the key it ends on is asked whole. The head grows by a pair a
+// round, so one round's pair straddles each run's end.
+TEST_P(LockingReadFirstRowsTest, AKeyNamedAgainIsMetWhereverARunEndsBetweenItsEntries) {
+    ASSERT_EQ(Create("q").rfind("CREATED", 0), 0u);
+    std::string sql = "INSERT INTO q VALUES (0, 0)";
+    for (int id = 1; id <= 60; ++id) sql += ", (" + std::to_string(id) + ", " + std::to_string(id) + ")";
+    sql.replace(sql.find("(0, 0), "), 8, "");
+    ASSERT_EQ(Local(sql).rfind("INSERTED", 0), 0u);
+    // One entry ahead of the pairs, or every even-sized run ends after one.
+    ASSERT_EQ(Local("DELETE FROM q WHERE id = 1"), "DELETED 1");
+    for (int id = 2; id <= 60; ++id) {
+        const std::string key = std::to_string(id);
+        ASSERT_EQ(Local("DELETE FROM q WHERE id = " + key), "DELETED 1");
+        ASSERT_EQ(Local("INSERT INTO q VALUES (" + key + ", 7)").rfind("INSERTED", 0), 0u);
+        Session reader;
+        Begin(reader);
+        EXPECT_EQ(In(reader, "SELECT * FROM q ORDER BY id LIMIT 1 FOR UPDATE").response,
+                  "id,v\\n" + key + ",7");
+        In(reader, "ROLLBACK");
+        ASSERT_EQ(Local("DELETE FROM q WHERE id = " + key), "DELETED 1");
+    }
+}
+
 // The transaction's own undecided writes are judged as its own: its insert is
 // a row of the window and its deleted row is not. The last id of the space
 // ends the read, and a window past it is empty.

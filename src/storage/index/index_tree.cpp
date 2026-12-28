@@ -748,33 +748,63 @@ void PrecedingSortKey(std::span<std::byte> key) {
     }
 }
 
+namespace {
+
+// The walk rightwards from `leaf`, held: from its first entry, or, under a
+// `low`, from the first one at or above it.
+Status VisitRightwards(
+    storage::PageStore& store, storage::PageRef leaf, const IndexLayout& layout,
+    storage::PageAccess access, std::span<const std::byte> low,
+    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
+        fn) {
+    // A cyclic sibling link would otherwise be an infinite loop inside a
+    // request; the guard is a cycle check, not a length (G19).
+    storage::PageChainGuard guard("index leaf chain");
+    for (;;) {
+        const PageId current = leaf.page_id();
+        if (Status s = guard.Visit(current); !s.ok()) return s;
+        IndexLeafView view(leaf.bytes());
+        const std::uint16_t n = view.entry_count();
+        std::uint16_t i = low.empty() ? std::uint16_t{0} : view.LowerBound(low);
+        if (i < n) low = {};  // every entry from here on is above it
+        for (; i < n; ++i) {
+            auto outcome = storage::ResolveVisit(fn(current, view, i), "IndexVisit");
+            if (!outcome.ok()) return outcome.status();
+            if (outcome.value() == storage::VisitControl::kStop) return Status::OK();
+        }
+        const PageId next = view.right_sibling();
+        if (next == kInvalidPageId) return Status::OK();
+        leaf.Release();
+        auto fetched = IndexFetchLeaf(store, next, layout, access);
+        if (!fetched.ok()) return fetched.status();
+        leaf = std::move(fetched.value());
+    }
+}
+
+}  // namespace
+
 Status IndexVisitFrom(
     storage::PageStore& store, PageId first_leaf, const IndexLayout& layout,
     storage::PageAccess access,
     const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
         fn) {
-    PageId current = first_leaf;
-    // A cyclic sibling link would otherwise be an infinite loop inside a
-    // request; the guard is a cycle check, not a length (G19).
-    storage::PageChainGuard guard("index leaf chain");
-    for (;;) {
-        if (Status s = guard.Visit(current); !s.ok()) return s;
+    auto leaf = IndexFetchLeaf(store, first_leaf, layout, access);
+    if (!leaf.ok()) return leaf.status();
+    return VisitRightwards(store, std::move(leaf.value()), layout, access, /*low=*/{}, fn);
+}
 
-        auto bytes = IndexFetchLeaf(store, current, layout, access);
-        if (!bytes.ok()) return bytes.status();
-        IndexLeafView leaf(bytes.value().bytes());
-
-        const std::uint16_t n = leaf.entry_count();
-        for (std::uint16_t i = 0; i < n; ++i) {
-            auto outcome = storage::ResolveVisit(fn(current, leaf, i), "IndexVisit");
-            if (!outcome.ok()) return outcome.status();
-            if (outcome.value() == storage::VisitControl::kStop) return Status::OK();
-        }
-
-        const PageId next = leaf.right_sibling();
-        if (next == kInvalidPageId) return Status::OK();
-        current = next;
+Status IndexVisitAtOrAbove(
+    storage::PageStore& store, PageId root, const IndexLayout& layout,
+    std::span<const std::byte> low,
+    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
+        fn) {
+    if (low.size() != layout.sort_key_width()) {
+        return Status::InvalidArgument("an index visit starts at a whole sort key");
     }
+    auto descent = DescendTo(store, root, layout, low, /*leaf_for_write=*/false);
+    if (!descent.ok()) return descent.status();
+    return VisitRightwards(store, std::move(descent.value().leaf), layout,
+                           storage::PageAccess::kRead, low, fn);
 }
 
 Status IndexVisit(

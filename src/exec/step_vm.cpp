@@ -1689,25 +1689,17 @@ private:
         // there, each once, appended to `index_scratch_`.
         const auto collect = [&](std::span<const std::byte> lo,
                                  std::span<const std::byte> hi) -> Status {
-          auto first = index::IndexSeekLeaf(store_, ix->root_page_id, layout, lo);
-          if (!first.ok()) return first.status();
           NoteFetch();
           ++step_stats.pages_fetched;
           ++step_stats.index_walks;
 
-          return index::IndexVisitFrom(
-            store_, first.value(), layout, storage::PageAccess::kRead,
+          return index::IndexVisitAtOrAbove(
+            store_, ix->root_page_id, layout, lo,
             [&](PageId, index::IndexLeafView& leaf,
                 std::uint16_t at) -> StatusOr<storage::VisitControl> {
                 auto entry = leaf.Entry(at);
                 if (!entry.ok()) return entry.status();
 
-                // The descent lands on the first leaf that *could* hold the
-                // low bound, so the entries before it are skipped rather
-                // than assumed absent.
-                if (std::memcmp(entry.value().data(), lo.data(), entry_width) < 0) {
-                    return storage::VisitControl::kContinue;
-                }
                 // Past the high bound: the leaves to the right are never
                 // fetched, which is what makes a range cost its range.
                 if (std::memcmp(entry.value().data(), hi.data(), entry_width) > 0) {

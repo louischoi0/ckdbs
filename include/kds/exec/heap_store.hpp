@@ -16,6 +16,7 @@
 #include "kds/storage/heap/rowid.hpp"
 #include "kds/storage/insert_placement.hpp"
 #include "kds/storage/page_store.hpp"
+#include "kds/txn/read_view.hpp"
 
 // **A heap relation's rows** (DN, `docs/spec/heap-and-tuple.md` §3.1b): a
 // chain of `kHeapData` pages from `desc_page_id`, linked through each page's
@@ -32,8 +33,9 @@
 // slot (DN-R2's defect) is a miss, never another row.
 //
 // Concurrency: the functions take page latches through the store, one data
-// page at a time but for a growth, which holds the new page and then the
-// head (a new page is reachable by no one else, so the order cannot cycle).
+// page at a time but for a growth, which holds the pages it creates and then
+// the one page that links to them (a new page is reachable by no one else, so
+// the order cannot cycle).
 // `HeapSpace` is the instance's, under its own mutex; nothing it holds is
 // authoritative, and every hint it gives is verified under the page's
 // exclusive latch before a row is placed by it.
@@ -41,13 +43,18 @@
 namespace kds::exec {
 
 // The instance's placement hints for every heap relation (DN-Q7 (a)): the
-// page each core fills, and the slots the slot release found free. Memory
-// only - a restart forgets them, a slot release finds the free slots again,
-// and a core with no page fills the head's chain from the head.
+// page each core fills with the empty one linked after it, and the slots the
+// slot release found free. Memory only - a restart forgets them, a slot
+// release finds the free slots again, and a core with no page fills the
+// head's chain from the head.
 class HeapSpace {
 public:
-    PageId CurrentPage(std::uint64_t oid, std::uint32_t core) const;
-    void SetCurrentPage(std::uint64_t oid, std::uint32_t core, PageId page);
+    struct Filling {
+        PageId current = kInvalidPageId;
+        PageId next = kInvalidPageId;  // linked after `current`, empty until it fills
+    };
+    Filling FillingOf(std::uint64_t oid, std::uint32_t core) const;
+    void SetFilling(std::uint64_t oid, std::uint32_t core, Filling pages);
     std::optional<heap::Rowid> TakeFree(std::uint64_t oid);
     void AddFree(std::uint64_t oid, heap::Rowid rowid);
     // A relation gone: its hints and its queue entry, which name pages a
@@ -63,7 +70,7 @@ public:
 
 private:
     struct Relation {
-        std::unordered_map<std::uint32_t, PageId> current;
+        std::unordered_map<std::uint32_t, Filling> filling;
         // Encoded rowids, so a slot the release finds free again is one hint.
         std::set<std::uint64_t> free;
     };
@@ -88,6 +95,17 @@ StatusOr<btree::Location> FetchHeapRow(storage::PageStore& store,
                                        const catalog::TableAccess& access,
                                        std::uint64_t rowid, std::uint64_t tuple_key,
                                        storage::PageAccess mode = storage::PageAccess::kRead);
+
+// **Whether the slot `rowid` names holds no row for `view`** - free, retired,
+// or a tuple phase 1 finds no version of (a delete this view sees, an insert
+// it does not) - so an entry naming it is no row of a statement under that
+// view, and its key needs no descent. False where phase 1 does not settle it
+// and for a page not this heap's, which the descent answers. `page` is the
+// page last read, kept held between calls and taken only when the rowid
+// moves off it; **a caller releases it before it takes any other page or
+// waits**.
+StatusOr<bool> NoRowAt(storage::PageStore& store, const catalog::TableAccess& access,
+                       std::uint64_t rowid, const txn::ReadView& view, storage::PageRef& page);
 
 // **Where a relation's row keyed `tuple_key` is** - every relation's
 // `btree::BtreeLookup`: a btree's descent, or a heap's Keystone index
@@ -114,17 +132,24 @@ StatusOr<std::vector<std::uint64_t>> KeystoneRowids(storage::PageStore& store,
                                                     std::uint64_t tuple_key);
 
 // **A heap row's placement** (DN-Q7 (a), DN-R10): a free slot the slot
-// release left, then the page this core fills, then a new page linked on
-// after the head - each taken only where its `min_key` admits `tuple_key`
-// (invariant 3). A new page's `min_key` is `tuple_key` (DN-Q11 (a)).
+// release left, then the page this core fills, then the head, then a growth -
+// each taken only where its `min_key` admits `tuple_key` (invariant 3). A
+// page a growth creates has the lowest valid key, 1 (DN-Q11 (b)): a heap's
+// rows are in no key order, and a higher one would turn the next lower key
+// away from a page with room.
 //
-// The answer holds the page the row is on, exclusive, in `held[0]`, and
-// on a growth the head after it (`held[1]`), whose link now names the new
-// page; the caller logs under those holds and releases them. **A growth is
-// logged as a split is** (`placed.restructured()`, the new page and the
-// head as `placed.changes()`): one BTREE_SPLIT imaging both, the row
-// already on the new page, so the page and the link that reaches it replay
-// whole or not at all. Otherwise the row is one HEAP_INSERT at its slot.
+// **A core keeps an empty page linked after the one it fills**, so a growth
+// writes two pages with next to nothing on them - the empty one, which takes
+// the row, and a new empty one linked after it - and never the page that
+// filled. A core's first growth has no empty page yet: it creates both and
+// links them after the page that filled.
+//
+// The answer holds every page the insert wrote, exclusive, the row's in
+// `held[0]`; the caller logs under those holds and releases them. **A growth
+// is logged as a split is** (`placed.restructured()`, its pages as
+// `placed.changes()`): one BTREE_SPLIT imaging them, the row already on its
+// page, so a page and the link that reaches it replay whole or not at all.
+// Otherwise the row is one HEAP_INSERT at its slot.
 // `payload` is the encoded tuple, its Keystone `tuple_key`.
 struct HeapPlacement {
     storage::InsertPlacement placed;

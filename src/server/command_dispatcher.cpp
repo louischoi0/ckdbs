@@ -17489,6 +17489,12 @@ public:
     // whole - the descent answers for the key, not for an entry - so the
     // next run starts past it. The index is the key's own path, as a
     // descent's is, so `indexes = off` does not take it away.
+    //
+    // **An entry whose own slot holds no row for the statement's view is
+    // passed over at its page** (`exec::NoRowAt`): a queue's head is the rows
+    // its consumers deleted, whose entries stand until the slot release takes
+    // them, and a descent for each would find what the entry's rowid already
+    // says. Another entry of the same key is judged on its own.
     template <typename WriteAt, typename Enough>
     Status OfferWindowAscending(WriteAt&& write_at, Enough&& enough) {
         const catalog::TableAccess::IndexRef* const keystone = exec::KeystoneIndexOf(ta_);
@@ -17499,19 +17505,38 @@ public:
         std::uint64_t lo = bound_.has_value() ? bound_->lo : 0;
         const std::uint64_t hi = bound_.has_value() ? bound_->hi : kIdSpaceEnd;
         std::vector<std::uint64_t> keys;
+        std::vector<std::uint64_t> rowids;
+        std::optional<std::uint64_t> offered_key;
         for (std::size_t run = 16; lo < hi; run = std::min<std::size_t>(run * 2, 1024)) {
             auto range = exec::KeystoneIndexBounds(ta_, *keystone, lo, hi);
             if (!range.ok()) return range.status();
             keys.clear();
+            rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
             if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, *keystone,
                                                            range.value().first,
-                                                           range.value().second, keys, run - 1);
+                                                           range.value().second, keys, run - 1,
+                                                           &rowids);
                 !s.ok()) {
                 return s;
             }
+            storage::PageRef page;  // the one `NoRowAt` last read
             for (std::size_t i = 0; i < keys.size(); ++i) {
-                if (i != 0 && keys[i] == keys[i - 1]) continue;  // a stale entry beside the live one
+                if (offered_key == keys[i]) continue;  // a stale entry beside the live one
+                // `[quiet-wrong]` otherwise: the entry a full run ends on may
+                // have others of its key past the cut, which the next run
+                // starts beyond, so its key is asked whole.
+                if (i + 1 != run) {
+                    auto none =
+                        exec::NoRowAt(d_.page_store_, ta_, rowids[i], snapshot_.view, page);
+                    if (!none.ok()) return none.status();
+                    if (none.value()) {
+                        CountExamined(heap::PageView(page.bytes()));
+                        continue;
+                    }
+                }
+                page.Release();
+                offered_key = keys[i];
                 auto offered = write_at(keys[i]);
                 if (!offered.ok()) return offered.status();
                 if (offered.value() == PointWrite::kScan) {

@@ -1435,7 +1435,10 @@ or locking read of a returned row waits.
   a btree by its walk, a heap by its Keystone index, whose entries are read
   16 at first and then a run twice as long, each key offered by its descent
   once no index leaf is held (`WriteWalk::OfferWindowAscending`; `indexes =
-  off` does not take it away, as it does not a key's descent). It takes no
+  off` does not take it away, as it does not a key's descent) - but for an
+  entry whose own slot holds no row for the statement's view, passed over at
+  its page without one, unless it is the last a full run read, whose key may
+  have entries past the run that only the descent answers for. It takes no
   other index arm. **It declares no window**: each row it claims is under its own row
   unit in `U`, so a row of the window past them, and an insert into the
   window, are not held off. A row it meets under an undecided writer's

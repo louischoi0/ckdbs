@@ -191,17 +191,14 @@ TEST(IndexRaceTest, TwoCoresDividingOneIndexLeaveEveryEntryWhereAProbeFindsIt) {
             std::vector<std::byte> sort_key(layout.sort_key_width(), std::byte{0});
             const auto k = Key(key);
             std::memcpy(sort_key.data(), k.data(), k.size());
-            auto leaf = IndexSeekLeaf(*store, root, layout, sort_key);
-            ASSERT_TRUE(leaf.ok()) << leaf.status().message();
             bool found = false;
-            Status probed = IndexVisitFrom(
-                *store, leaf.value(), layout, storage::PageAccess::kRead,
+            Status probed = IndexVisitAtOrAbove(
+                *store, root, layout, sort_key,
                 [&](PageId, IndexLeafView& page,
                     std::uint16_t idx) -> StatusOr<storage::VisitControl> {
                     auto entry = page.Entry(idx);
                     if (!entry.ok()) return entry.status();
                     const std::uint32_t at = KeyOf(entry.value().subspan(0, kKeyWidth));
-                    if (at < key) return storage::VisitControl::kContinue;
                     if (at > key) return storage::VisitControl::kStop;
                     if (GetIndexTupleKey(entry.value().subspan(kKeyWidth)) == tuple_key) found = true;
                     return storage::VisitControl::kContinue;
@@ -347,18 +344,15 @@ TEST(IndexRaceTest, TwoCoresDividingOneParentLeaveEverySeparatorOverItsSubtree) 
         testing_race::ExpectIndexSeparatorsBoundTheirSubtrees(*store, final_root, layout);
         for (const auto& [key, entry_tuple_key] : placed) {
             const std::vector<std::byte> k = WideKey(key);
-            auto leaf = IndexSeekLeaf(*store, final_root, layout, WideSortKey(layout, key, 0));
-            ASSERT_TRUE(leaf.ok()) << leaf.status().message();
             bool found = false;
-            Status probed = IndexVisitFrom(
-                *store, leaf.value(), layout, storage::PageAccess::kRead,
+            Status probed = IndexVisitAtOrAbove(
+                *store, final_root, layout, WideSortKey(layout, key, 0),
                 [&](PageId, IndexLeafView& page,
                     std::uint16_t idx) -> StatusOr<storage::VisitControl> {
                     auto entry = page.Entry(idx);
                     if (!entry.ok()) return entry.status();
                     const int cmp = std::memcmp(entry.value().data(), k.data(), k.size());
-                    if (cmp < 0) return storage::VisitControl::kContinue;
-                    if (cmp > 0) return storage::VisitControl::kStop;
+                    if (cmp != 0) return storage::VisitControl::kStop;
                     if (GetIndexTupleKey(entry.value().subspan(kWideKey)) == entry_tuple_key) found = true;
                     return storage::VisitControl::kContinue;
                 });

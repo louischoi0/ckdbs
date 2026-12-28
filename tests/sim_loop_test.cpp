@@ -462,13 +462,13 @@ TEST_F(SimIntegrityCorruption, AnImplausibleUndoPtrIsAnUndoPtrFinding) {
 
 TEST_F(SimIntegrityCorruption, AnIdBelowItsPageMinKeyIsAChainOrderFinding) {
     MakeTables();
-    InsertedAt first = Insert("h", 0, "pad");
+    InsertedAt first = Insert("b", 0, "pad");
     InsertedAt victim{};
     // Grow the tree until a tuple lands on a second leaf; an ascending key
     // opens a new rightmost leaf at its own id (BD-S2), so id 1 is below it
-    // by construction.
+    // by construction. A heap page's `min_key` is 1, below every valid id.
     for (int i = 1; i < 300 && victim.page == 0; ++i) {
-        const InsertedAt at = Insert("h", i, "pad");
+        const InsertedAt at = Insert("b", i, "pad");
         if (at.page != first.page) victim = at;
     }
     ASSERT_NE(victim.page, 0u) << "the tree never grew";

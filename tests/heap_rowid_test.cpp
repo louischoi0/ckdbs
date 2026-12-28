@@ -252,6 +252,26 @@ std::size_t DataPages(sim::SimInstance& db, const std::string& table) {
     return leaves.value();
 }
 
+// A grown page admits every key (DN-Q11 (b)): keys named out of order fill
+// the pages keys named in order do. Under a `min_key` of the first row's key
+// the descending load takes a page a row.
+TEST_F(HeapRowidTest, KeysNamedInAnyOrderFillTheirPages) {
+    constexpr int kRows = 1200;
+    const auto load = [&](const std::string& table, const auto& key_of) {
+        Ok("CREATE TABLE " + table + " (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+        for (int i = 0; i < kRows; ++i) {
+            Ok("INSERT INTO " + table + " VALUES (" + std::to_string(key_of(i)) + ", 1)",
+               "INSERTED");
+        }
+        EXPECT_EQ(Rows("SELECT COUNT(*) FROM " + table).rows.at(0).at(0), std::to_string(kRows));
+        return DataPages(*db_, table);
+    };
+    const std::size_t ascending = load("up", [](int i) { return i + 1; });
+    ASSERT_GT(ascending, 4u) << "the load must grow the heap more than once";
+    EXPECT_EQ(load("down", [](int i) { return kRows - i; }), ascending);
+    EXPECT_EQ(load("districts", [](int i) { return (i * 7 % 10 + 1) * 100000 + i; }), ascending);
+}
+
 TEST_F(HeapRowidTest, ADeletedRowsSlotIsFreedAndTakenAgain) {
     Ok("CREATE TABLE h (a int64, b int64) HEAP", "CREATED");
     Ok("CREATE INDEX hb ON h (b)", "CREATED");

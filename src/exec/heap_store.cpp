@@ -13,22 +13,23 @@
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/visit.hpp"
+#include "kds/txn/visibility.hpp"
 
 namespace kds::exec {
 
 // ---- HeapSpace ------------------------------------------------------------
 
-PageId HeapSpace::CurrentPage(std::uint64_t oid, std::uint32_t core) const {
+HeapSpace::Filling HeapSpace::FillingOf(std::uint64_t oid, std::uint32_t core) const {
     std::lock_guard<std::mutex> lock(mu_);
     auto rel = relations_.find(oid);
-    if (rel == relations_.end()) return kInvalidPageId;
-    auto page = rel->second.current.find(core);
-    return page == rel->second.current.end() ? kInvalidPageId : page->second;
+    if (rel == relations_.end()) return {};
+    auto pages = rel->second.filling.find(core);
+    return pages == rel->second.filling.end() ? Filling{} : pages->second;
 }
 
-void HeapSpace::SetCurrentPage(std::uint64_t oid, std::uint32_t core, PageId page) {
+void HeapSpace::SetFilling(std::uint64_t oid, std::uint32_t core, Filling pages) {
     std::lock_guard<std::mutex> lock(mu_);
-    relations_[oid].current[core] = page;
+    relations_[oid].filling[core] = pages;
 }
 
 std::optional<heap::Rowid> HeapSpace::TakeFree(std::uint64_t oid) {
@@ -127,6 +128,24 @@ StatusOr<btree::Location> FetchHeapRow(storage::PageStore& store,
     return btree::Location{at.page_id, at.slot, std::move(ref.value())};
 }
 
+StatusOr<bool> NoRowAt(storage::PageStore& store, const catalog::TableAccess& access,
+                       std::uint64_t rowid, const txn::ReadView& view, storage::PageRef& page) {
+    const heap::Rowid at = heap::DecodeRowid(rowid);
+    if (!page.valid() || page.page_id() != at.page_id) {
+        page.Release();  // one page at a time
+        auto ref = store.GetForRead(at.page_id);
+        if (!ref.ok()) return ref.status();
+        page = std::move(ref.value());
+    }
+    if (!RequireDataPage(page.bytes(), at.page_id, access).ok()) return false;
+    auto tuple = heap::PageView(page.bytes()).ReadTuple(at.slot);
+    if (!tuple.ok()) {
+        if (tuple.status().code() == StatusCode::kNotFound) return true;
+        return tuple.status();
+    }
+    return txn::Classify(view, tuple.value()) == txn::Visibility::kNoVersion;
+}
+
 namespace {
 
 // A Keystone id as the Keystone index's key: the leading `key_width` bytes
@@ -166,18 +185,16 @@ StatusOr<std::vector<std::uint64_t>> KeystoneRowids(storage::PageStore& store,
     const index::IndexLayout layout = IndexLayoutOf(*ix);
     std::vector<std::byte> low(layout.sort_key_width(), std::byte{0});
     if (Status s = EncodeKeystoneKey(access, layout, tuple_key, low); !s.ok()) return s;
-    auto first = index::IndexSeekLeaf(store, ix->root_page_id, layout, low);
-    if (!first.ok()) return first.status();
     std::vector<std::uint64_t> rowids;
-    Status walked = index::IndexVisitFrom(
-        store, first.value(), layout, storage::PageAccess::kRead,
+    Status walked = index::IndexVisitAtOrAbove(
+        store, ix->root_page_id, layout, low,
         [&](PageId, index::IndexLeafView& leaf,
             std::uint16_t at) -> StatusOr<storage::VisitControl> {
             auto entry = leaf.Entry(at);
             if (!entry.ok()) return entry.status();
-            const int order = std::memcmp(entry.value().data(), low.data(), layout.key_width);
-            if (order < 0) return storage::VisitControl::kContinue;
-            if (order > 0) return storage::VisitControl::kStop;
+            if (std::memcmp(entry.value().data(), low.data(), layout.key_width) != 0) {
+                return storage::VisitControl::kStop;
+            }
             rowids.push_back(index::GetIndexRowid(layout, entry.value()));
             return storage::VisitControl::kContinue;
         });
@@ -257,20 +274,14 @@ StatusOr<HeapPlacement> HeapInsert(storage::PageStore& store, const catalog::Tab
         return ref;
     };
 
-    // 1. A slot the slot release freed. A hint whose page does not admit the
-    // key goes back; one no longer free is dropped.
-    std::vector<heap::Rowid> declined;
-    std::optional<HeapPlacement> placed;
-    while (!placed.has_value()) {
-        const std::optional<heap::Rowid> hint = space.TakeFree(access.oid);
-        if (!hint.has_value()) break;
+    // 1. A slot the slot release freed. A page an older build opened can
+    // refuse the key: its hint is dropped, as one no longer free is, and the
+    // next release finds the slot again.
+    while (const std::optional<heap::Rowid> hint = space.TakeFree(access.oid)) {
         auto ref = fetch(hint->page_id);
         if (!ref.ok()) return ref.status();
         heap::PageView page(ref.value().bytes());
-        if (page.min_key() > tuple_key) {
-            declined.push_back(*hint);
-            continue;
-        }
+        if (page.min_key() > tuple_key) continue;
         Status reused = page.ReuseSlot(hint->slot, payload, trx_id, /*undo_ptr=*/0);
         if (reused.code() == StatusCode::kInvalidArgument) continue;  // taken already
         if (!reused.ok()) return reused;
@@ -279,17 +290,15 @@ StatusOr<HeapPlacement> HeapInsert(storage::PageStore& store, const catalog::Tab
         out.placed.slot = hint->slot;
         out.placed.held.push_back(std::move(ref.value()));
         out.reused = true;
-        placed = std::move(out);
+        return out;
     }
-    for (const heap::Rowid& r : declined) space.AddFree(access.oid, r);
-    if (placed.has_value()) return std::move(*placed);
 
     // 2. The page this core fills, then the head. The last one that was
     // full is where a new page links on, so one core's rows are walked in
     // the order it wrote them; no order is promised (DN-D4).
-    const PageId current = space.CurrentPage(access.oid, core);
+    const HeapSpace::Filling filling = space.FillingOf(access.oid, core);
     PageId link_after = access.desc_page_id;
-    for (PageId id : {current, access.desc_page_id}) {
+    for (PageId id : {filling.current, access.desc_page_id}) {
         if (id == kInvalidPageId) continue;
         auto ref = fetch(id);
         if (!ref.ok()) return ref.status();
@@ -297,39 +306,64 @@ StatusOr<HeapPlacement> HeapInsert(storage::PageStore& store, const catalog::Tab
         auto on = PlaceOn(ref.value(), id, tuple_key, payload, trx_id);
         if (!on.ok()) return on.status();
         if (on.value().has_value()) return std::move(*on.value());
-        if (admits && id == current) {
+        if (admits && id == filling.current) {
             link_after = id;
             break;
         }
         if (id == access.desc_page_id) break;
     }
 
-    // 3. A new page, `min_key` the row's Keystone, linked on after the page
-    // that filled. The new page first - nothing else can reach it - then
-    // the page it links from.
-    auto created = store.CreateNew();
-    if (!created.ok()) return created.status();
-    const PageId new_id = created.value().first;
-    storage::PageRef new_ref = std::move(created.value().second);
-    auto formatted = heap::PageView::CreateEmptyAs(new_ref.bytes(), tuple_key,
-                                                   PageType::kHeapData, access.oid);
-    if (!formatted.ok()) return formatted.status();
-    auto slot = formatted.value().InsertTuple(payload, trx_id);
-    if (!slot.ok()) return slot.status();
+    // 3. A growth: the row goes on the empty page linked after the full one,
+    // and a new empty page is linked after that. New pages first - nothing
+    // else can reach them - then the page that links to them.
+    const auto create = [&]() -> StatusOr<std::pair<PageId, storage::PageRef>> {
+        auto created = store.CreateNew();
+        if (!created.ok()) return created.status();
+        auto formatted = heap::PageView::CreateEmptyAs(
+            created.value().second.bytes(), heap::kHeapPageMinKey, PageType::kHeapData, access.oid);
+        if (!formatted.ok()) return formatted.status();
+        return std::move(created.value());
+    };
+    const auto place = [&](PageId id, storage::PageRef ref, PageId empty,
+                           storage::PageRef empty_ref) -> StatusOr<HeapPlacement> {
+        heap::PageView view(ref.bytes());
+        auto slot = view.InsertTuple(payload, trx_id);
+        if (!slot.ok()) return slot.status();
+        heap::PageView(empty_ref.bytes()).set_next_page_id(view.next_page_id());
+        view.set_next_page_id(empty);
+        space.SetFilling(access.oid, core, {id, empty});
+        HeapPlacement out;
+        out.placed.page_id = id;
+        out.placed.slot = slot.value();
+        out.placed.Record(id);
+        out.placed.Record(empty);
+        out.placed.held.push_back(std::move(ref));
+        out.placed.held.push_back(std::move(empty_ref));
+        return out;
+    };
+
+    auto empty = create();
+    if (!empty.ok()) return empty.status();
+    if (link_after == filling.current && filling.next != kInvalidPageId) {
+        auto ref = fetch(filling.next);
+        if (!ref.ok()) return ref.status();
+        return place(filling.next, std::move(ref.value()), empty.value().first,
+                     std::move(empty.value().second));
+    }
+
+    auto first = create();
+    if (!first.ok()) return first.status();
     auto prev = fetch(link_after);
     if (!prev.ok()) return prev.status();
     heap::PageView prev_view(prev.value().bytes());
-    formatted.value().set_next_page_id(prev_view.next_page_id());
-    prev_view.set_next_page_id(new_id);
-    space.SetCurrentPage(access.oid, core, new_id);
-
-    HeapPlacement out;
-    out.placed.page_id = new_id;
-    out.placed.slot = slot.value();
-    out.placed.Record(new_id);
-    out.placed.Record(link_after);
-    out.placed.held.push_back(std::move(new_ref));
-    out.placed.held.push_back(std::move(prev.value()));
+    const PageId first_id = first.value().first;
+    heap::PageView(first.value().second.bytes()).set_next_page_id(prev_view.next_page_id());
+    auto out = place(first_id, std::move(first.value().second), empty.value().first,
+                     std::move(empty.value().second));
+    if (!out.ok()) return out.status();
+    prev_view.set_next_page_id(first_id);
+    out.value().placed.Record(link_after);
+    out.value().placed.held.push_back(std::move(prev.value()));
     return out;
 }
 
