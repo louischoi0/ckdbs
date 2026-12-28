@@ -43,9 +43,8 @@
 //   - NULL lives in the row's tail bitmap, the sole authority
 //     (docs/spec/null.md §3): EncodeRow sets the bit for a nullable column
 //     and refuses NULL into a NOT NULL one; a NULL tagged cell is filler.
-//   - kTypeValFloat cannot be declared: catalog::RowLayout::Build() refuses
-//     it (types.md TY1). DATE, TIMESTAMP and DECIMAL/DECIMAL128 are fixed
-//     width (4, 8, 8/16 bytes - row_layout.cpp).
+//   - DATE, TIMESTAMP, DECIMAL/DECIMAL128, UUID, FLOAT64 and INTERVAL are fixed
+//     width (4, 8, 8/16, 16, 8 and 16 bytes - row_layout.cpp).
 //   - Fixed-width columns (int8/16/32/64, uint64, bool, char) occupy their
 //     natural widths, each field written byte-by-byte (rules.md #5: no
 //     bitfields, no reinterpret_cast of the buffer). `varchar` occupies
@@ -91,8 +90,9 @@ struct PendingSpill {
     std::uint32_t len = 0;
 };
 
-// A value EncodeRow() actually appended to the var-heap, reported back so
-// the caller can log it. The bytes are copied rather than referenced: the
+// One slot EncodeRow() actually appended to the var-heap - a value, or one
+// chunk of a value longer than a page - reported back so the caller can log
+// it. The bytes are copied rather than referenced: the
 // caller writes the WAL record after encoding returns, by which time the
 // AstValue they came from may be gone.
 struct AppendedSpill {
@@ -114,7 +114,7 @@ struct AppendedSpill {
 // Where EncodeRow() puts a value that does not fit inline: one relation's
 // var-heap chain. `root` is TableAccess::varheap_page_id.
 //
-// `appended`, when given, collects one entry per value that spilled. It is
+// `appended`, when given, collects one entry per slot a spill took. It is
 // how the WAL ordering of spec section 5 is achievable from here: the
 // caller logs a VARHEAP_APPEND for each *before* the HEAP_INSERT or
 // HEAP_OVERWRITE whose cell points at it, in the same transaction. Without
@@ -227,6 +227,18 @@ Status DecodeAndResolve(storage::PageStore& store, const catalog::Schema& schema
 // rows than exist - the failure `docs/spec/cabin.md` §5 calls invisible.
 Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue& value);
 
+// Writes one column's value into `cell`, which is exactly that column's
+// width in the relation's fixed row (catalog::RowLayout) and zero. Nothing
+// here appends or decides a size: the size was decided by the schema. A NULL
+// is the caller's, whose bit it is.
+Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& val,
+                      std::span<std::byte> cell, const VarHeapSink& varheap);
+
+// Whether a refused conversion or encode is the value's own: mistyped or
+// malformed, out of range, or one of the two "too long to store" refusals.
+// `Corruption`, an I/O error and a full pool are the storage's.
+bool RefusesTheValue(StatusCode code) noexcept;
+
 // Whether an integer `value` fits the integer or `uint64` column `col`, by
 // the gate a row's encode applies (`EncodeOneValue`), so a compile-time check
 // of a literal and the per-row write cannot disagree about which integers
@@ -238,8 +250,29 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // family (docs/spec/types.md §3.1a) - every integer width and signedness is
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
-enum class TypeFamily : std::uint8_t { kInt, kDec, kText, kDate, kTimestamp, kBool, kOther };
+enum class TypeFamily : std::uint8_t {
+    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kOther
+};
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
+
+// The refusal of `SUM` and `AVG` over a float64 (types.md §2d), the native
+// compile's and the query layer's: a sum rounded at each step answers with
+// the order its rows were folded in, which is the plan's. `at` is the
+// refusal's byte, as its caller words one.
+Status Float64FoldNotBuilt(const std::string& label, const std::string& at);
+
+// `[quiet-wrong]` The refusal of an order between intervals (types.md §2e),
+// `what` naming the use. **Every place that puts values in an order asks for
+// it at its compile**: the comparison itself answers a bool and can refuse
+// nothing.
+Status IntervalHasNoOrder(const std::string& what, const std::string& at);
+// Whether a comparison `op` of values of `type_val` is that order. Asked before
+// the refusal's text is built: every compiled comparison asks it.
+constexpr bool OrdersIntervals(std::uint32_t type_val, parser::CompareOp op) {
+    return type_val == catalog::kTypeValInterval &&
+           (op == parser::CompareOp::kLt || op == parser::CompareOp::kLte ||
+            op == parser::CompareOp::kGt || op == parser::CompareOp::kGte);
+}
 
 // Rejects a schema that cannot carry a Keystone word: no columns at all,
 // or a first column whose declared type is not an integer one. Exposed so
@@ -270,6 +303,22 @@ StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                             const catalog::RowLayout& layout, std::uint64_t id,
                                             const std::vector<parser::AstValue>& values,
                                             const VarHeapSink& varheap = {});
+
+// `row`, an encoded tuple, given another tuple key: an `INSERT` whose first
+// key was taken keeps the row it encoded, and its spilled values with it.
+Status RekeyRow(std::span<std::byte> row, std::uint64_t id);
+
+// The most pages `value` creates in `col`'s var-heap: a chained value's chunks,
+// 1 for any other that leaves its cell, 0 for one that does not. **A row's
+// no-refuse window is opened that much larger** (`eviction.md` §3.3), since a
+// window that outgrows its share in a full pool stops the process.
+//
+// Refuses a value past the cap, as the encode does: asked of the whole row
+// before it writes, so a row's second value is not refused after its first
+// was appended.
+StatusOr<std::size_t> SpillPages(const catalog::SysColumnRow& col,
+                                 const catalog::RowLayout& layout,
+                                 const parser::AstValue& value);
 
 // One assignment `EncodeAssigned` writes: a column of the schema (never the
 // tuple key, column 0) and the value it takes.

@@ -92,6 +92,11 @@ struct Op {
         // only, so x moves no expectation; the reply is accepted or refused
         // for the state the stream left, never anything else.
         kAlterColumn,
+        // `ALTER TABLE t ALTER COLUMN v TYPE int32 | int64` (TYPE-AB-001,
+        // `alter.md` AL12), with `set_conversions` only and outside a
+        // transaction: every row's `v` rewritten through a free slot. No
+        // value moves, so no expectation does.
+        kConvertColumn,
         // **The query shapes F8 found missing** (BS-S6,
         // `instructions/v3.4.0/workorder-bs-test-hardening.md`), each read
         // answered by the oracle from whole relations: a join of `table`
@@ -192,6 +197,16 @@ public:
     // are the same; only the key a tuple-key delete names moves.
     void set_queue_deletes(bool on) noexcept { queue_deletes_ = on; }
     Workload(Rng rng, Profile profile, bool shapes = false);
+    // One name in twelve longer than a var-heap page, a chain of 2 to 5 chunks
+    // (TYPE-AA-001-S5). Off, a seed's draws are the ones it always made.
+    void set_long_values(bool on) noexcept { long_values_ = on; }
+
+    // The type of `v` changed back and forth (`Op::Kind::kConvertColumn`).
+    // Every relation then reserves three slots, so a conversion finds one
+    // beside the column cycle's `x`, and an even-numbered one is given no
+    // Cabin and no index on `v`, which would refuse every conversion of it.
+    // Off, a seed's draws are the ones it always made.
+    void set_conversions(bool on) noexcept { conversions_ = on; }
 
     // The next operation. The first calls yield the CREATE TABLEs; after
     // that the mix is seed-driven.
@@ -248,6 +263,10 @@ private:
     // One column cycle step (`Op::Kind::kAlterColumn`), outside a
     // transaction. Drawn from its own stream (`column_rng_`).
     Op AlterColumn();
+    // One conversion of `v` (`Op::Kind::kConvertColumn`), from `column_rng_`.
+    Op ConvertColumn();
+    // Whether the stream keeps `table`'s `v` free of what refuses a conversion.
+    bool KeepsConvertible(const Table& table) const;
     // One of the query shapes (BS-S6), an index only where `ddl` allows.
     // Drawn from its own stream (`query_rng_`).
     Op Query(bool ddl);
@@ -288,6 +307,8 @@ private:
     Rng column_rng_;
     bool shapes_ = false;
     bool queue_deletes_ = false;
+    bool long_values_ = false;
+    bool conversions_ = false;
     Rng query_rng_;
     Rng constraint_rng_;
     // **`READ ONLY` transactions** (CS, `txn.md` §1), with the shapes only:

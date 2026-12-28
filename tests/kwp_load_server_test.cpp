@@ -1,6 +1,7 @@
 #include "kds/server/kwp_load_server.hpp"
 
 #include <arpa/inet.h>
+#include <limits>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
 #include <sys/socket.h>
@@ -488,7 +489,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         dispatcher_
             ->Dispatch("CREATE TABLE t (id int64, a int8, b int16, c int32, d uint64, "
                        "e bool, f date, g timestamp, h decimal(10,2), i decimal(30,4), "
-                       "j char(4), k varchar, n int64 NULL)")
+                       "j char(4), k varchar, l uuid, m float64, o interval, p bytea(16), n int64 NULL)")
             .response;
     ASSERT_EQ(created.rfind("CREATED", 0), 0u) << created;
     auto access = boot_->catalog.InitTableAccess(boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "t").value());
@@ -508,7 +509,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         ASSERT_TRUE(Handshake(fd, decoder));
         const auto ready = Begin(fd, decoder, "t");
         ASSERT_TRUE(ready.has_value());
-        EXPECT_EQ(ready->second, 13u);
+        EXPECT_EQ(ready->second, 17u);
 
         // Row 1 takes an issued id, row 2 names 500, row 3 takes the next
         // issued one - above the named key, which moved the mark - and row 4
@@ -516,12 +517,27 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         // (BD). `d` is a uint64 above INT64_MAX on every row.
         parser::AstValue big = Int(-1);
         big.raw_int_text = "18446744073709551615";
+        parser::AstValue uuid;
+        uuid.type = parser::ValueType::kUuid;
+        uuid.dec_hi = 0x0011223344556677;
+        uuid.int_val = static_cast<std::int64_t>(0x8899AABBCCDDEEFFULL);
+        parser::AstValue zero;  // a client's negative zero is stored as zero
+        zero.type = parser::ValueType::kFloat;
+        zero.int_val = std::numeric_limits<std::int64_t>::min();
+        parser::AstValue interval;
+        interval.type = parser::ValueType::kInterval;
+        interval.dec_hi = -14;
+        interval.int_val = 1'500'000;
+        parser::AstValue bytea;
+        bytea.type = parser::ValueType::kBytes;
+        bytea.str_val = std::string("\0'\xff", 3) + std::string(20, '\x01');  // past its cell
         const auto row = [&](parser::AstValue tuple_key, std::int64_t tag) {
             return std::vector<parser::AstValue>{
                 std::move(tuple_key),       Int(-7),     Int(-300),       Int(70000),
                 big,                 Int(1),      Int(20454),      Int(1767225600000000),
                 Dec(-12345, 2),      DecWide(-1, -123456789, 4),
                 Str("ab"),           Str(std::string(100, 'x')),
+                uuid,                zero,       interval,         bytea,
                 tag == 0 ? Null() : Int(tag)};
         };
         const auto chunk = Chunk(ready->first, 0, schema,
@@ -544,9 +560,11 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT id, n FROM t"),
                   "id,n\\n1,NULL\\n300,4\\n500,2\\n501,3");
         EXPECT_EQ(SendAndReceiveLine(text_fd,
-                                     "SELECT a, b, c, d, e, f, g, h, i, j FROM t WHERE id = 500"),
-                  "a,b,c,d,e,f,g,h,i,j\\n-7,-300,70000,18446744073709551615,1,2026-01-01,2026-01-01 "
-                  "00:00:00,-123.45,-12345.6789,ab");
+                                     "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p FROM t WHERE id = 500"),
+                  "a,b,c,d,e,f,g,h,i,j,l,m,o,p\\n-7,-300,70000,18446744073709551615,1,2026-01-01,2026-01-01 "
+                  "00:00:00,-123.45,-12345.6789,ab,"
+                  "00112233-4455-6677-8899-aabbccddeeff,0,-1 year -2 months 1.5 seconds,0027ff"
+                  "0101010101010101010101010101010101010101");
         EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT COUNT(*) FROM t WHERE k = '" +
                                                   std::string(100, 'x') + "'"),
                   "count(*)\\n4");

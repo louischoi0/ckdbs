@@ -1,0 +1,33 @@
+2026-12-27 06:29:11 UTC
+compile and ctest processes: 1
+loadavg 2.39 2.27 2.57 3/1273 144259
+
+== write: one autocommit INSERT of N values ==
+  N     1 inline      0.326 ms (0.300 to 0.780)  log        0.3 KiB,   6.60 x the values
+  N     1 spilled     0.340 ms (0.334 to 0.395)  log       16.3 KiB,   2.06 x the values
+  N     2 inline      0.307 ms (0.270 to 0.373)  log        0.5 KiB,   5.90 x the values
+  N     2 spilled     0.437 ms (0.405 to 0.582)  log       32.6 KiB,   2.05 x the values
+  N     8 inline      0.328 ms (0.306 to 0.427)  log        1.7 KiB,   5.38 x the values
+  N     8 spilled     0.747 ms (0.564 to 0.879)  log      130.4 KiB,   2.05 x the values
+  N    32 inline      0.380 ms (0.348 to 0.490)  log        6.8 KiB,   5.44 x the values
+  N    32 spilled     2.020 ms (1.914 to 2.567)  log      521.6 KiB,   2.05 x the values
+  N   129 inline      0.515 ms (0.484 to 0.664)  log       29.1 KiB,   5.77 x the values
+  N   129 spilled     7.749 ms (7.316 to 9.484)  log     2104.4 KiB,   2.05 x the values
+  N   516 inline      1.357 ms (1.266 to 1.407)  log      115.5 KiB,   5.73 x the values
+  N   516 spilled    34.143 ms (28.918 to 42.583)  log     8416.6 KiB,   2.05 x the values
+  N  2063 inline      4.732 ms (4.517 to 5.628)  log      475.9 KiB,   5.91 x the values
+  N  2063 spilled   161.471 ms (135.944 to 186.729)  log    33669.7 KiB,   2.05 x the values
+
+== read: the N values, warm ==
+  N     1 with v     0.037 ms (0.033 to 0.071)   without     0.028 ms (0.027 to 0.030)
+  N     8 with v     0.056 ms (0.055 to 0.067)   without     0.030 ms (0.029 to 0.032)
+  N   129 with v     0.562 ms (0.544 to 0.714)   without     0.087 ms (0.058 to 0.270)
+  N   516 with v     2.247 ms (2.078 to 3.916)   without     0.338 ms (0.148 to 0.476)
+  N  2063 with v    16.191 ms (14.393 to 16.620)   without     0.739 ms (0.673 to 0.805)
+
+== transport: one literal of B bytes, refused for its size ==
+  B      8145     0.255 ms (0.095 to 0.447)  column 'v': var-heap value of 8145 bytes exceeds the 8144 a page can hold; values spanning pages are not suppo
+  B   1048576     7.729 ms (7.041 to 8.560)  column 'v': var-heap value of 1048576 bytes exceeds the 8144 a page can hold; values spanning pages are not su
+  B   2097152    16.223 ms (16.017 to 17.074)  column 'v': var-heap value of 2097152 bytes exceeds the 8144 a page can hold; values spanning pages are not su
+  B   8388608    84.365 ms (81.030 to 99.645)  column 'v': var-heap value of 8388608 bytes exceeds the 8144 a page can hold; values spanning pages are not su
+  B  15728640   114.902 ms (101.932 to 161.184)  column 'v': var-heap value of 15728640 bytes exceeds the 8144 a page can hold; values spanning pages are not s

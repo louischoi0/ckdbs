@@ -1,3 +1,4 @@
+#include "kds/base/float64.hpp"
 #include "kds/wire/row_codec.hpp"
 
 #include <cstring>
@@ -290,11 +291,7 @@ TEST(WireRowBatchTest, ATruncatedBatchIsCorruptionAndNotAPartialAnswer) {
 }
 
 TEST(WireRowBatchTest, ATypeTheEngineCannotStoreIsRefusedRatherThanGuessed) {
-    // This pinned decimal until 2026-08-07, when its wire encoding was
-    // settled (protocol.md §6) - float is what remains unstorable and
-    // unencodable, and the flip from decimal to float here is that
-    // decision landing, not the guard weakening.
-    const auto schema = SchemaOf({Column(0, "f", catalog::kTypeValFloat)});
+    const auto schema = SchemaOf({Column(0, "f", 99)});
     RowBatchWriter writer;
     EXPECT_EQ(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).code(),
               StatusCode::kUnsupported);
@@ -385,6 +382,86 @@ TEST(WireRowBatchTest, AWideDecimalRoundTripsAsSixteenBytes) {
     EXPECT_EQ(fields.value()[0].type_len, 16);
     EXPECT_EQ(catalog::DecimalPrecisionOf(fields.value()[0].type_mod), 24);
     EXPECT_EQ(catalog::DecimalScaleOf(fields.value()[0].type_mod), 2);
+}
+
+TEST(WireRowBatchTest, AFloat64IsItsEightBytesLittleEndian) {
+    const auto schema = SchemaOf({Column(0, "f", catalog::kTypeValFloat)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, 8);
+    parser::AstValue value;
+    value.type = parser::ValueType::kFloat;
+    value.int_val = Float64Bits(-2.5);
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 8u);
+    // -2.5 is C004000000000000.
+    EXPECT_EQ(std::to_integer<int>(bytes[7]), 0xC0);
+    EXPECT_EQ(std::to_integer<int>(bytes[6]), 0x04);
+    for (int i = 0; i < 6; ++i) EXPECT_EQ(std::to_integer<int>(bytes[i]), 0);
+}
+
+TEST(WireRowBatchTest, AByteaIsItsBytesUnderALengthPrefix) {
+    const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValBytea)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, -1);
+    parser::AstValue value;
+    value.type = parser::ValueType::kBytes;
+    value.str_val = std::string("\0'\xff", 3);
+    parser::AstValue text = value;
+    text.type = parser::ValueType::kStr;
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{text}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 3u);
+    EXPECT_EQ(std::to_integer<int>(bytes[0]), 0);
+    EXPECT_EQ(std::to_integer<int>(bytes[1]), '\'');
+    EXPECT_EQ(std::to_integer<int>(bytes[2]), 0xFF);
+}
+
+TEST(WireRowBatchTest, AnIntervalIsMicrosecondsThenMonthsThenFourZeroBytes) {
+    const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValInterval)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);
+    parser::AstValue value;
+    value.type = parser::ValueType::kInterval;
+    value.dec_hi = -2;
+    value.int_val = 0x0102030405060708;
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 16u);
+    const int want[16] = {8, 7, 6, 5, 4, 3, 2, 1, 0xFE, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0};
+    for (std::size_t i = 0; i < 16; ++i) EXPECT_EQ(std::to_integer<int>(bytes[i]), want[i]) << i;
+}
+
+TEST(WireRowBatchTest, AUuidIsItsSixteenBytesInTextOrder) {
+    const auto schema = SchemaOf({Column(0, "u", catalog::kTypeValUuid)});
+    EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);
+    parser::AstValue value;
+    value.type = parser::ValueType::kUuid;
+    value.dec_hi = 0x0011223344556677;
+    value.int_val = static_cast<std::int64_t>(0x8899AABBCCDDEEFFULL);
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value}).ok());
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{Int(1)}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 1);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    const auto bytes = rows.value()[0][0].bytes;
+    ASSERT_EQ(bytes.size(), 16u);
+    for (int i = 0; i < 16; ++i) {
+        EXPECT_EQ(std::to_integer<int>(bytes[static_cast<std::size_t>(i)]), 0x11 * i);
+    }
 }
 
 TEST(WireRowBatchTest, ADateAndATimestampRoundTripAsEpochIntegers) {

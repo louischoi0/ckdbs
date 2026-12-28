@@ -1647,6 +1647,37 @@ private:
     // in the lowest free slot, under the relation `X`, in the statement's
     // DDL transaction.
     DispatchOutcome HandleAddColumn(const parser::AlterStmt& stmt, Session& session);
+    // `ALTER TABLE ... ALTER COLUMN ... TYPE` (AL12): a decimal's precision
+    // raised, in the catalog alone, under `DROP COLUMN`'s `X` and transaction,
+    // or a conversion through a slot (`ConvertColumnType`).
+    DispatchOutcome HandleAlterColumnType(const parser::AlterStmt& stmt, Session& session);
+    // The conversion's head: the relation `X` for a holder of its own, the
+    // refusals, and the run handed on (`ConvertColumnRun`). Autocommit only.
+    DispatchOutcome ConvertColumnType(const parser::AlterStmt& stmt, Session& session,
+                                      catalog::Oid oid, const catalog::SysColumnRow& to);
+    enum class TypeChange : std::uint8_t {
+        kCatalogOnly,  // every stored byte already means the right thing
+        kConverted,    // every row's value by `CAST`, into a column slot
+    };
+    // How `from` becomes `to`, or why it does not, at the type's byte. What
+    // names the column is not asked here.
+    StatusOr<TypeChange> JudgeTypeChange(const parser::AlterStmt& stmt, catalog::Oid oid,
+                                         const catalog::SysColumnRow& from,
+                                         const catalog::SysColumnRow& to);
+    static Status TypeChangeMoved(const parser::AlterStmt& stmt);
+    // A dependant's answer as the statement's refusal, at the column's byte.
+    static Status TypeChangeRestricted(const parser::AlterStmt& stmt,
+                                       const StatusOr<std::optional<std::string>>& restricted);
+    // `int64`, `decimal(10,2)`: the type a column row declares.
+    std::string TypeTextOf(const catalog::SysColumnRow& row);
+    // The position a column is about to become live at, freed of what names it:
+    // a column Cabin there names no column and is dropped, its id answered;
+    // anything else refuses.
+    StatusOr<std::vector<std::uint64_t>> FreePosition(catalog::Oid oid, std::uint16_t pos);
+    // A copy of the live column `stmt.old_column` names, asked under the
+    // relation `X`; `NotFound` at its byte.
+    StatusOr<catalog::SysColumnRow> AlterTargetColumn(const parser::AlterStmt& stmt,
+                                                      catalog::Oid oid);
     // Every ALTER form's head: the relation resolved under the session's
     // view and its qualifier, a system relation refused (AL7).
     StatusOr<catalog::Oid> ResolveAlterTarget(const parser::AlterStmt& stmt, Session& session);
@@ -2172,21 +2203,29 @@ private:
                                                           std::uint64_t id,
                                                           std::span<const std::byte> encoded,
                                                           storage::InsertPlacement placed);
+    // One row's no-refuse window (`eviction.md` §3.3), its share the usual one
+    // and a frame for each page its spilled values may create
+    // (`exec::SpillPages`). An unremembered var-heap tail is found first, so a
+    // cold chain is not walked on the window's share.
+    StatusOr<storage::NoRefuseWindow> OpenRowWindow(const catalog::TableAccess& ta,
+                                                    std::size_t spill_pages);
     // **Retire first** (KEY-AA-001-S3, proof §3.6): the tombstone
     // `BtreeInsert` handed back, retired under that hold where its deleter
     // is resolved for every reader (RT1; RT2 is the hold), its values
-    // released after it - then true, the hold gone, and the caller places
-    // the row as a plain insert. False with nothing written where a reader
+    // added to `retired` for the caller to release - then true, the hold gone,
+    // and the caller places the row as a plain insert. False with nothing written where a reader
     // is still owed the deleted row, which `PlaceOverTombstone` answers.
     StatusOr<bool> RetireHandedTombstone(WriteScope& scope, const catalog::TableAccess& ta,
-                                         storage::InsertPlacement& placed);
+                                         storage::InsertPlacement& placed,
+                                         std::vector<exec::SpillRef>& retired);
     // **A heap's tombstone, retired by the `INSERT` that names its key**
     // (KEY-AA-001-Q12 (a)): OK once the slot is retired (or was by a peer);
     // `TxnConflict` while a reader is still owed the deleted row;
     // `AlreadyExists` where no retry inside the transaction can pass - its
     // own delete, or a delete above a REPEATABLE READ transaction's snapshot.
     Status FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
-                             std::uint64_t deleter, PageId page_id, std::uint16_t slot);
+                             std::uint64_t deleter, PageId page_id, std::uint16_t slot,
+                             std::vector<exec::SpillRef>& retired);
     // ON CONFLICT DO NOTHING's question (BU-Q18): is `id` placed? Takes the
     // key's row unit as a named-key insert does, waiting as it waits, and
     // keeps it only when the answer is no.
@@ -3875,6 +3914,7 @@ private:
     friend class GatherRun;
     friend class PurgeIndexRun;
     friend class PurgeColumnsRun;
+    friend class ConvertColumnRun;
     template <typename Build>
     friend class DeclarationBuildRunOf;
 

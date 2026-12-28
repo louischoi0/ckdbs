@@ -132,6 +132,8 @@ private:
     StatusOr<ColumnDef> ParseColumnDef();
     // The column definition after its name, which the caller has read.
     StatusOr<ColumnDef> ParseColumnDefNamed(std::string name, std::uint32_t name_byte_offset);
+    // A column's type with its arguments, into `col`, whose name is set.
+    Status ParseColumnType(ColumnDef& col);
     StatusOr<InsertStmt> ParseInsert();
     StatusOr<UpdateStmt> ParseUpdate();
     StatusOr<DeleteStmt> ParseDelete();
@@ -293,6 +295,9 @@ private:
     // admits in a predicate: unqualified, and not an aggregate's name -
     // which keeps the refusal it has always had there.
     bool StartsFunctionCall(const ColumnName& head);
+    // The time arithmetic a comparison's right side opens with `NOW` or
+    // `CAST`, its head read and its `(` next (`Condition::rhs_expr()`).
+    StatusOr<std::shared_ptr<const Expr>> ParseTimeExpression(const Token& head);
     // The rest of a comparison whose left side is a call.
     StatusOr<Condition> ParseFunctionComparison(Condition cond);
     // `IS [NOT] NULL`, if it is next: true and `op` set, false if not.
@@ -453,7 +458,7 @@ StatusOr<Statement> Parse(std::string_view sql);
 // (`exec/kept_chain.hpp`).
 StatusOr<AstValue> FoldValueArithmetic(const Expr& e);
 
-// Folds every `Condition::val_expr` and `val_high_expr` of `stmt` - its
+// Folds every `Condition::val_expr`, a BETWEEN's `kind_expr` too, of `stmt` - its
 // WHERE, a boolean tree's leaves, a predicate subquery's - into the value
 // beside it and clears it. False with nothing changed where there is none.
 StatusOr<bool> FoldConditionArithmetic(Statement& stmt);

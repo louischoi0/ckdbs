@@ -48,4 +48,24 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalM
     return ReleaseOutcome::kReleased;
 }
 
+StatusOr<ReleaseOutcome> ReleaseVarHeapValue(storage::PageStore& store, wal::WalManager* wal,
+                                             std::uint64_t txn_id, varheap::VarHeapPtr first,
+                                             std::uint32_t len) {
+    if (!varheap::IsChained(len)) {
+        return ReleaseVarHeapSlot(store, wal, txn_id, first.page_id, first.slot);
+    }
+    for (varheap::SpillWalk walk(first, len); !walk.done();) {
+        const varheap::VarHeapPtr chunk = walk.at();
+        {
+            // The link, under a shared hold let go before the release takes
+            // the page exclusive: a page latch is never upgraded.
+            storage::PageRef pin;
+            if (auto part = walk.Next(store, pin); !part.ok()) return part.status();
+        }
+        auto released = ReleaseVarHeapSlot(store, wal, txn_id, chunk.page_id, chunk.slot);
+        if (!released.ok()) return released.status();
+    }
+    return ReleaseOutcome::kReleased;
+}
+
 }  // namespace kds::txn

@@ -680,6 +680,26 @@ public:
     Status DropColumn(Oid table_oid, std::uint16_t pos, std::string_view name,
                       std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
 
+    // `ALTER TABLE ... ALTER COLUMN ... TYPE` for a decimal's precision
+    // raised (docs/spec/alter.md AL12): the `len` of the live column at `pos`
+    // becomes `to`'s and nothing else moves. `DropColumn`'s write - one hold
+    // of `sys.columns`' root page, the overwrite `trx_id`'s, undone by a
+    // rollback - and its contract: the caller resolved the column and asked
+    // its RESTRICT under the relation `X`. A position whose column `to` is not
+    // a raise of (`RaisesDecimalPrecision`) is `TxnConflict`.
+    Status RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const SysColumnRow& to,
+                                 std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
+
+    // The last write of a column's conversion (docs/spec/alter.md AL12): the
+    // live column at `from` flagged dropped, and the one `AddColumn` placed
+    // dropped at `to` made live under its name, its nullability and its cabin
+    // policy. `DropColumn`'s contract, both rows under one hold of
+    // `sys.columns`' root page and both `trx_id`'s, so no reader of the schema
+    // sees one without the other. Either row not as described is `TxnConflict`,
+    // and the caller rolls back.
+    Status ReplaceColumn(Oid table_oid, std::uint16_t from, std::uint16_t to,
+                         std::uint64_t trx_id, std::vector<CatalogRowChange>* changed);
+
     // `PURGE DROPPED COLUMNS` (CD-S3): `kColumnSlotClean` ORed into the
     // `sys.columns` row of each position in `positions` that is still a
     // dropped column of `table_oid` and not yet flagged, each one in-place
@@ -701,7 +721,9 @@ public:
     StatusOr<std::uint16_t> AddColumnPosition(Oid table_oid);
 
     // `ALTER TABLE ... ADD COLUMN` (BW-R4, BW-R5): `column` - its name, type,
-    // `len` and nothing else read - becomes a nullable column at `pos`, which
+    // `len` and its dropped flag, nothing else read - becomes a nullable column
+    // at `pos` (placed already dropped, it takes no name and no surface shows it:
+    // a conversion's, `ReplaceColumn`), which
     // the caller took from `AddColumnPosition` and asked its dependants of;
     // a position that is no longer the one is `TxnConflict`. A vacant slot's
     // row is inserted under `trx_id` and reported through `inserted`; a clean
@@ -794,16 +816,15 @@ public:
     StatusOr<Schema> BuildSchemaFromColumns(Oid rel_id);
 
     // Resolves a CREATE TABLE column's raw, unresolved type_name (e.g.
-    // "int64", "varchar") to its sys.types row, case-insensitively.
+    // "int64", "varchar") to its type's row, case-insensitively.
     // NotFound if no such type is registered. This is today's stand-in
     // for the not-yet-ported type registry (ast.hpp's file comment):
-    // Bootstrap() already populates sys.types with every scalar type
-    // Catalog knows about, so resolving by name against that table is a
-    // real lookup, not a guess.
+    // the scalar types Bootstrap() wrote to sys.types, and beside them the
+    // code's own (`kCodeTypes`, catalog.cpp), which no volume stores.
     StatusOr<SysTypeRow> ResolveTypeByName(std::string_view name);
 
     // The reverse lookup, for rendering a stored column's type back as a
-    // name (DESCRIBE). NotFound if no sys.types row carries this type_val.
+    // name (DESCRIBE). NotFound if neither source carries this type_val.
     StatusOr<SysTypeRow> ResolveTypeByVal(std::uint32_t type_val);
 
     // Opens a relation, caching the result. The returned pointer belongs to

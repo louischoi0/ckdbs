@@ -55,16 +55,20 @@ StatusOr<const parser::AstValue*> ValueAt(const LiveAssertion& a,
 // departed from a group no insert had used. Through the codec's one coercion
 // (`NoteCabinWrite` does the same for Cabins), so every path keys on the
 // decoded kind. A value that does not coerce refuses the row before this
-// assertion holds or reserves anything under a key no stored row could have;
-// an UPDATE's earlier assertions are unwound by the statement's abort.
+// assertion holds or reserves anything under a key no stored row could have
+// (but for what only an UPDATE's encode refuses, `known-gaps.md` KG-544); an
+// UPDATE's earlier assertions are unwound by the statement's abort.
 StatusOr<std::string> KeyFor(const LiveAssertion& a, std::span<const parser::AstValue> values,
-                             std::size_t first_col_pos) {
+                             std::size_t first_col_pos,
+                             std::span<const catalog::SysColumnRow> columns = {}) {
     std::vector<parser::AstValue> group(a.group_cols.size());
     for (std::size_t i = 0; i < a.group_cols.size(); ++i) {
         const auto value = ValueAt(a, values, first_col_pos, a.group_cols[i]);
         if (!value.ok()) return value.status();
         group[i] = *value.value();
-        if (Status s = CoerceLiteralToColumn(a.group_columns[i], group[i]); !s.ok()) {
+        const catalog::SysColumnRow& column =
+            a.group_cols[i] < columns.size() ? columns[a.group_cols[i]] : a.group_columns[i];
+        if (Status s = CoerceLiteralToColumn(column, group[i]); !s.ok()) {
             return s.WithContext("assertion \"" + a.name + "\" group column '" +
                                  a.group_col_names[i] + "'");
         }
@@ -563,7 +567,8 @@ std::uint64_t AssertionEnforcer::ReserverOnLocked(std::uint64_t assertion_id,
 Status AssertionEnforcer::AdmitInsert(catalog::Oid oid,
                                       std::span<const parser::AstValue> values,
                                       std::uint64_t writer_txn, Hold& hold,
-                                      std::uint64_t* reserver) {
+                                      std::uint64_t* reserver,
+                                      std::span<const catalog::SysColumnRow> columns) {
     if (NothingDeclared()) return Status::OK();
     const LatchGuard guard(latch_.get());
     if (unenforceable_.count(oid) != 0) return CannotEnforceRefusal();
@@ -574,7 +579,7 @@ Status AssertionEnforcer::AdmitInsert(catalog::Oid oid,
     // fails: a refused row holds nothing.
     const std::size_t before = hold.items_.size();
     const auto admit_one = [&](LiveAssertion& a) -> StatusOr<std::uint64_t> {
-        const StatusOr<std::string> key = KeyFor(a, values, /*first_col_pos=*/1);
+        const StatusOr<std::string> key = KeyFor(a, values, /*first_col_pos=*/1, columns);
         if (!key.ok()) return key.status();
         const StatusOr<std::int64_t> contribution = ContributionOf(a, values, /*first_col_pos=*/1);
         if (!contribution.ok()) return contribution.status();
@@ -760,7 +765,8 @@ Status AssertionEnforcer::AdmitAndReserveUpdate(storage::PageStore& store, wal::
                                                 std::span<const parser::AstValue> new_row,
                                                 std::uint64_t tuple_key, PageId row_page,
                                                 std::uint16_t row_slot,
-                                                std::uint64_t* reserver) {
+                                                std::uint64_t* reserver,
+                                                std::span<const catalog::SysColumnRow> columns) {
     std::optional<Status> unenforceable;
     const std::vector<std::shared_ptr<Live>> lives = [&] {
         const LatchGuard guard(latch_.get());
@@ -793,7 +799,7 @@ Status AssertionEnforcer::AdmitAndReserveUpdate(storage::PageStore& store, wal::
         LiveAssertion& a = live->a;
         const StatusOr<std::string> old_keyed = KeyFor(a, old_row, 0);
         if (!old_keyed.ok()) return old_keyed.status();
-        const StatusOr<std::string> new_keyed = KeyFor(a, new_row, 0);
+        const StatusOr<std::string> new_keyed = KeyFor(a, new_row, 0, columns);
         if (!new_keyed.ok()) return new_keyed.status();
         const std::string& old_key = old_keyed.value();
         const std::string& new_key = new_keyed.value();
@@ -881,7 +887,8 @@ Status AssertionEnforcer::ReserveDelete(storage::PageStore& store, wal::WalManag
                                         std::span<const parser::AstValue> old_row,
                                         std::uint64_t tuple_key, PageId row_page,
                                         std::uint16_t row_slot,
-                                        std::span<const parser::AstValue> rearriving) {
+                                        std::span<const parser::AstValue> rearriving,
+                                        std::span<const catalog::SysColumnRow> columns) {
     const std::vector<std::shared_ptr<Live>> lives = [&] {
         const LatchGuard guard(latch_.get());
         return OnLocked(oid);
@@ -911,7 +918,7 @@ Status AssertionEnforcer::ReserveDelete(storage::PageStore& store, wal::WalManag
             // admits.
             bool invariant = false;
             if (!rearriving.empty()) {
-                const StatusOr<std::string> again_key = KeyFor(a, rearriving, 0);
+                const StatusOr<std::string> again_key = KeyFor(a, rearriving, 0, columns);
                 if (!again_key.ok()) return again_key.status();
                 const StatusOr<std::int64_t> again = ContributionOf(a, rearriving, 0);
                 if (!again.ok()) return again.status();

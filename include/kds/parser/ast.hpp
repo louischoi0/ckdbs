@@ -65,7 +65,22 @@ namespace kds::parser {
 // `kDecimalWide` is the 16-byte decimal (`decimal(p, s)`, p 19..38, int128,
 // types.md TY2), a kind of its own so no consumer reading `int_val` can
 // silently truncate one. The value is `Int128FromHalves(dec_hi, int_val)`.
-enum class ValueType { kInt, kStr, kNull, kParam, kDecimal, kDecimalWide };
+//
+// `kUuid` is a uuid's 16 bytes in the same two halves, `dec_hi` the first
+// eight and `int_val` the last (`base/uuid.hpp`). A kind of its own, so no
+// consumer takes one for text or for a number.
+//
+// `kFloat` is a float64's bits in `int_val` (`base/float64.hpp`). A kind of
+// its own, so no consumer orders or adds the bits as the integer they are not.
+//
+// `kInterval` is an interval's microseconds in `int_val` and its months in
+// `dec_hi` (`base/interval.hpp`): two numbers no consumer may add into one.
+//
+// `kBytes` is a bytea's bytes in `str_val`. A kind of its own, so no consumer
+// takes them for text: they render as hexadecimal (`exec::FormatBytes`).
+enum class ValueType {
+    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval, kBytes
+};
 
 struct AstValue {
     ValueType type = ValueType::kNull;
@@ -84,7 +99,7 @@ struct AstValue {
 
     std::int64_t int_val = 0;  // valid when type == kInt
 
-    // kStr: the string value. kParam: the parameter's name, as written
+    // kStr: the string value. kBytes: the bytes. kParam: the parameter's name, as written
     // (nothing produces one; the unreachable arms quote it). Shared rather
     // than a second field, since a chain frame holds an AstValue per column
     // per relation and would pay for it on every scanned row.
@@ -106,11 +121,17 @@ struct AstValue {
     // `CompareValues` assert the two sides agree instead of guessing.
     std::uint8_t scale = 0;
 
-    // kDecimalWide only: the high 64 bits of the int128 unscaled value,
+    // kInt only: folded from integer arithmetic (`FoldValueArithmetic`), not
+    // written. **`1/2` is 0 here and 0.5 beside a `float64`**, so a float64
+    // takes no such value (docs/spec/types.md §2d).
+    bool computed = false;
+
+    // kDecimalWide and kUuid (its first eight bytes); for the decimal, the
+    // high 64 bits of the int128 unscaled value,
     // whose low 64 ride in `int_val` - `Int128FromHalves(dec_hi, int_val)`
     // is the value, and `int128.hpp`'s helpers are the one spelling of
-    // which half is which. 8 bytes per AstValue that only the wide kind
-    // reads, paid on the same argument `scale` was: a chain frame holds
+    // which half is which. 8 bytes per AstValue that only the two 16-byte
+    // kinds read, paid on the same argument `scale` was: a chain frame holds
     // one of these per column, and the alternative - a heap-allocated
     // wide value - would cost an allocation per wide value per row.
     std::int64_t dec_hi = 0;
@@ -298,11 +319,25 @@ struct Condition {
     // reader reads `val`. An expression of literals alone is folded at the
     // parse and never stored.
     std::shared_ptr<const Expr> val_expr;
-    std::shared_ptr<const Expr> val_high_expr;
+
+    // What the kind alone gives a meaning, held once so that every condition
+    // a statement parses, moves and drops is no larger for it. kBetween: the
+    // high bound's arithmetic, as `val_expr`. kCompareFunction: `rhs_expr()`.
+    std::shared_ptr<const Expr> kind_expr;
 
     // kCompareFunction only: the call on each side, where there is one.
     std::optional<FunctionCall> lhs_fn;
     std::optional<FunctionCall> rhs_fn;
+
+    // kCompareFunction only: a right side written as time arithmetic that
+    // names no column, `ts >= NOW() - CAST('1 day' AS interval)`
+    // (docs/spec/types.md §2e, `Parser::ParseTimeExpression`); `rhs_fn`,
+    // `rhs_col` and `val` are then unset. **The compile folds it into one
+    // literal** (`step_compiler.cpp`), so under a plain column it lowers to
+    // the bound a literal is - the one `kCompareFunction` that is a key.
+    const Expr* rhs_expr() const noexcept {
+        return kind == PredicateKind::kCompareFunction ? kind_expr.get() : nullptr;
+    }
 
     // The nested query block, for every kind but kCompareValue.
     //
@@ -1198,11 +1233,13 @@ struct PurgeStmt {
 // `ALTER TABLE <t> RENAME TO <new>`, `ALTER TABLE <t> RENAME COLUMN <old>
 // TO <new>` (docs/spec/alter.md AL1), `ALTER TABLE <t> DROP [COLUMN] <name>`
 // and `ALTER TABLE <t> ADD [COLUMN] <column definition>` (BW-R1 of
-// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`).
+// `instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`), and
+// `ALTER TABLE <t> ALTER [COLUMN] <name> TYPE <type>` (AL12).
 //
 // Every form changes catalog rows and no tuple byte: a rename a label, a
 // drop a flag on a column whose bytes stay in every row (BW-R6), an add a
-// column in a slot every row already has (BW-R2). One struct
+// column in a slot every row already has (BW-R2), a type change a decimal's
+// raised precision. One struct
 // for every form, CabinStmt's precedent: they share the resolution and
 // differ in which catalog call they reach.
 enum class AlterAction : std::uint8_t {
@@ -1210,6 +1247,7 @@ enum class AlterAction : std::uint8_t {
     kRenameColumn,
     kDropColumn,
     kAddColumn,
+    kAlterColumnType,
 };
 
 struct AlterStmt {
@@ -1219,7 +1257,7 @@ struct AlterStmt {
 
     AlterAction action = AlterAction::kRenameTable;
 
-    // RENAME COLUMN and DROP COLUMN: the column as written.
+    // RENAME COLUMN, DROP COLUMN and ALTER COLUMN: the column as written.
     std::string old_column;
     std::uint32_t old_column_byte_offset = 0;
 
@@ -1228,7 +1266,8 @@ struct AlterStmt {
     std::uint32_t new_name_byte_offset = 0;
 
     // ADD COLUMN only: the definition, in `CREATE TABLE`'s grammar, with
-    // the byte its name was written at.
+    // the byte its name was written at. ALTER COLUMN fills the name and the
+    // type alone.
     ColumnDef column;
     std::uint32_t column_byte_offset = 0;
 };

@@ -138,12 +138,15 @@ add_executable(kds_tests
     expeditor_test.cpp
     coro_test.cpp
     row_codec_test.cpp
+    added_types_test.cpp
     types_predicate_test.cpp
     types_e2e_test.cpp
     types_contract_test.cpp
     extension_contract_test.cpp
     row_layout_test.cpp
     alter_column_test.cpp
+    convert_column_crash_test.cpp
+    convert_column_rig_test.cpp
     column_name_case_test.cpp
     insert_column_list_test.cpp
     column_slot_test.cpp
@@ -227,6 +230,7 @@ add_executable(kds_tests
     cabin_older_snapshot_test.cpp
     purge_key_crash_test.cpp
     key_rebind_crash_test.cpp
+    long_value_test.cpp
     varheap_carry_crash_test.cpp
     packed_row_crash_test.cpp
     sorted_leaf_crash_test.cpp

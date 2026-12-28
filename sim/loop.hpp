@@ -179,6 +179,16 @@ struct SimConfig {
     // written against (§6.1); `ckdbs-sim` turns it on (BS-A13).
     bool shapes = false;
 
+    // Names longer than a var-heap page among the others
+    // (`Workload::set_long_values`), so a crash meets a chain part-written,
+    // part-released and whole. Off, a committed seed's plan is unmoved.
+    bool long_values = false;
+
+    // The type of `v` changed back and forth (`Workload::set_conversions`,
+    // TYPE-AB-001), so a crash and a fault meet a conversion. Off, a
+    // committed seed's plan is unmoved.
+    bool conversions = false;
+
     // **A checkpoint every this many ops** (BC-S4), the server's cadence
     // tick, so the log is recycled mid-run and the crash is recovered from a
     // log whose head is gone. By op index, never drawn from the seed: a
@@ -248,6 +258,10 @@ struct SimVerdict {
     // only if one still stands when it runs.
     std::size_t column_steps = 0;
     std::size_t columns_cleaned = 0;
+    // Conversions of `v` that answered, and the ones the relation's state
+    // refused (`SimConfig::conversions`).
+    std::size_t conversions = 0;
+    std::size_t conversions_refused = 0;
 
     // Documented-gap bookkeeping — reported, not failed (see above).
     std::size_t gated_missing_rows = 0;

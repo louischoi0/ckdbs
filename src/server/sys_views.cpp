@@ -1350,6 +1350,10 @@ parser::AstValue TypeWord(std::uint32_t type_val) {
         case catalog::kTypeValChar: return Str("char");
         case catalog::kTypeValDate: return Str("date");
         case catalog::kTypeValTimestamp: return Str("timestamp");
+        case catalog::kTypeValUuid: return Str("uuid");
+        case catalog::kTypeValFloat: return Str("float64");
+        case catalog::kTypeValInterval: return Str("interval");
+        case catalog::kTypeValBytea: return Str("bytea");
         case catalog::kTypeValDecimal:
         case catalog::kTypeValDecimalWide: return Str("decimal");
         default: return Null();

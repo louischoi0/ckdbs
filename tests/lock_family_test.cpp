@@ -3974,5 +3974,177 @@ TEST_F(CleanDroppedWaitTest, AStatementOnAnOlderSchemaWordIsWaitedFor) {
               "released");
 }
 
+// ---- TYPE-AB-001-S2: a converted column's statement on the served path -----
+//
+// 900 rows of about 430 bytes: some 50 leaves, so each pass is several slices
+// with a yield between them, and what other statements meet there is read here.
+class ConvertColumnWaitTest : public LockDeadlockTest {
+protected:
+    static constexpr std::uint64_t kPastTheBoundNs = exec::kPurgeHorizonWaitNs + 1;
+    static constexpr const char* kAlter = "ALTER TABLE tv ALTER COLUMN a TYPE int64";
+    static constexpr const char* kConverted =
+        "ALTERED COLUMN tv.a TYPE int64: 900 row(s) converted, now column 3 of 3";
+
+    void SetUp() override {
+        LockDeadlockTest::SetUp();
+        dispatcher_->set_lock_wait_fault_net_ns(10 * kPastTheBoundNs);
+        ASSERT_EQ(Local("CREATE TABLE tv (id int64 PRIMARY KEY, a int32, pad char(400)) SPARE 1")
+                      .rfind("CREATED", 0),
+                  0u);
+        for (int i = 1; i <= 900; ++i) {
+            const std::string k = std::to_string(i);
+            ASSERT_EQ(Local("INSERT INTO tv VALUES (" + k + ", " + k + ", 'p')")
+                          .rfind("INSERTED", 0),
+                      0u);
+        }
+    }
+
+    stats::CabinStore* Cabins() override { return &cabins_; }
+
+    // How many columns `sys.columns` holds for `tv`, dropped ones included.
+    std::size_t StoredColumns() {
+        auto oid = boot_->catalog.ResolveRelation("public", "tv", 0);
+        EXPECT_TRUE(oid.ok()) << oid.status().message();
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        EXPECT_TRUE(access.ok()) << access.status().message();
+        return access.value()->schema.columns.size();
+    }
+
+    stats::CabinStore cabins_;
+};
+
+TEST_F(ConvertColumnWaitTest, AWriterWaitsForTheConversionAndWritesTheNewColumn) {
+    Session b;
+    Session w;
+    Started alter = Start(kAlter, b);
+    Pump(2);
+    ASSERT_FALSE(*alter.done) << "the conversion never yielded: " << alter.out->response;
+    Started update = Start("UPDATE tv SET a = a + 5 WHERE id = 7", w);
+    // A reader is served meanwhile, in the column as it was.
+    Session r;
+    const Started read = Start("SELECT a FROM tv WHERE id = 8", r);
+    Pump(1);
+    ASSERT_TRUE(*read.done) << "a reader waited for the conversion";
+    EXPECT_EQ(read.out->response, "a\\n8");
+    ASSERT_FALSE(*alter.done);
+    int turns = 3;
+    while (!*alter.done && turns < 256) {
+        EXPECT_FALSE(*update.done) << "a writer was served between two slices: "
+                                   << update.out->response;
+        Pump(1);
+        ++turns;
+    }
+    ASSERT_TRUE(*alter.done);
+    EXPECT_GT(turns, 6) << "the two passes were not sliced";
+    EXPECT_EQ(alter.out->response, kConverted);
+    Pump();
+    ASSERT_TRUE(*update.done) << "the writer never resumed after the tail";
+    EXPECT_EQ(update.out->response, "UPDATED 1");
+    EXPECT_EQ(Local("SELECT a FROM tv WHERE id = 7"), "a\\n12");
+    EXPECT_EQ(Local("UPDATE tv SET a = a + 5000000000 WHERE id = 7"), "UPDATED 1");
+    EXPECT_EQ(Local("SELECT a FROM tv WHERE id = 7"), "a\\n5000000012");
+    EXPECT_EQ(Local("SELECT a FROM tv WHERE id = 900"), "a\\n900");
+    EXPECT_EQ(locks_->EntryCount(), 0u);
+}
+
+TEST_F(ConvertColumnWaitTest, AWriterThatCommitsMeanwhileDoesNotRefuseIt) {
+    Session w;
+    ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &w).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(dispatcher_->Dispatch("UPDATE tv SET a = 70 WHERE id = 7", &w).response, "UPDATED 1");
+    Session b;
+    Started alter = Start(kAlter, b);
+    Pump();
+    ASSERT_FALSE(*alter.done) << "converted over an undecided writer: " << alter.out->response;
+    ASSERT_EQ(dispatcher_->Dispatch("COMMIT", &w).response.rfind("COMMIT", 0), 0u);
+    Pump(256);
+    ASSERT_TRUE(*alter.done) << "never resumed after the writer's commit";
+    EXPECT_EQ(alter.out->response, kConverted);
+    EXPECT_EQ(Local("SELECT a FROM tv WHERE id = 7"), "a\\n70");
+}
+
+TEST_F(ConvertColumnWaitTest, AnOlderSnapshotAtTheBoundRefusesItRetryablyWithNoSlotTaken) {
+    Session reader;
+    ASSERT_EQ(dispatcher_->Dispatch("BEGIN ISOLATION LEVEL REPEATABLE READ", &reader)
+                  .response.rfind("BEGIN", 0),
+              0u);
+    ASSERT_EQ(dispatcher_->Dispatch("SELECT a FROM tv WHERE id = 5", &reader).response, "a\\n5");
+    ASSERT_EQ(Local("UPDATE tv SET a = 50 WHERE id = 5"), "UPDATED 1");
+
+    Session b;
+    Started alter = Start(kAlter, b);
+    Pump();
+    ASSERT_FALSE(*alter.done) << alter.out->response;
+    // The relation is given back between two attempts, so a writer is served.
+    Session w;
+    EXPECT_EQ(RunAsync("UPDATE tv SET a = 60 WHERE id = 6", w, 256).response, "UPDATED 1");
+    clock_.Advance(kPastTheBoundNs);
+    Pump(256);
+    ASSERT_TRUE(*alter.done) << "the wait outlived kPurgeHorizonWait";
+    EXPECT_EQ(alter.out->status.code(), StatusCode::kTxnConflict) << alter.out->response;
+    EXPECT_TRUE(alter.out->status.retryable()) << alter.out->response;
+    EXPECT_NE(alter.out->response.find("tuple key 5"), std::string::npos) << alter.out->response;
+    EXPECT_EQ(StoredColumns(), 3u) << "a refused conversion took the slot";
+    EXPECT_EQ(dispatcher_->Dispatch("SELECT a FROM tv WHERE id = 5", &reader).response, "a\\n5")
+        << "the older reader lost its version";
+
+    ASSERT_EQ(dispatcher_->Dispatch("COMMIT", &reader).response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(RunAsync(kAlter, b, 256).response, kConverted);
+}
+
+// [quiet-wrong]: a column Cabin takes no relation lock, so one can land while
+// the run is on. The slot's position takes none, having no name yet; one on the
+// old column stays with the old column and answers no read of the new one.
+TEST_F(ConvertColumnWaitTest, ACabinMadeWhileItRunsServesNoReadOfTheNewColumn) {
+    Session b;
+    Started alter = Start(kAlter, b);
+    int turns = 0;
+    while (!*alter.done && StoredColumns() == 3 && turns++ < 256) Pump(1);
+    ASSERT_FALSE(*alter.done) << alter.out->response;
+    auto oid = boot_->catalog.ResolveRelation("public", "tv", 0);
+    ASSERT_TRUE(oid.ok()) << oid.status().message();
+    const auto on_slot = boot_->catalog.CreateCabin(oid.value(), 3, catalog::kCabinOriginUser);
+    EXPECT_EQ(on_slot.status().code(), StatusCode::kInvalidArgument);
+    const auto on_old = boot_->catalog.CreateCabin(oid.value(), 1, catalog::kCabinOriginUser);
+    ASSERT_TRUE(on_old.ok()) << on_old.status().message();
+    Pump(256);
+    ASSERT_TRUE(*alter.done);
+    EXPECT_EQ(alter.out->response, kConverted);
+    EXPECT_FALSE(boot_->catalog.FindCabinOnColumn(oid.value(), 3).value().has_value());
+    for (int i = 0; i < 2; ++i) {
+        EXPECT_EQ(Local("SELECT id FROM tv WHERE a = 900"), "id\\n900");
+        EXPECT_EQ(Local("UPDATE tv SET a = 901 WHERE id = 900"), "UPDATED 1");
+        EXPECT_EQ(Local("SELECT id FROM tv WHERE a = 900"), "id");
+        EXPECT_EQ(Local("UPDATE tv SET a = 900 WHERE id = 900"), "UPDATED 1");
+    }
+}
+
+// Between the placing and the tail the new column is stored and on no surface;
+// a stop there leaves the old one whole and a slot PURGE DROPPED COLUMNS frees.
+TEST_F(ConvertColumnWaitTest, ACancelPastThePlacingLeavesTheColumnAndAPurgeableSlot) {
+    Session b;
+    Started alter = Start(kAlter, b);
+    int turns = 0;
+    while (!*alter.done && StoredColumns() == 3 && turns++ < 256) Pump(1);
+    ASSERT_FALSE(*alter.done) << "no slice was written with a yield after the placing: "
+                              << alter.out->response;
+    ASSERT_EQ(StoredColumns(), 4u);
+    b.RequestCancel();
+    Pump(256);
+    ASSERT_TRUE(*alter.done) << "the cancel was never read";
+    EXPECT_FALSE(alter.out->status.ok()) << alter.out->response;
+    EXPECT_NE(alter.out->response.find("PURGE DROPPED COLUMNS FROM tv"), std::string::npos)
+        << alter.out->response;
+    EXPECT_EQ(locks_->EntryCount(), 0u);
+    EXPECT_EQ(Local("SELECT id, a FROM tv WHERE id = 900"), "id,a\\n900,900");
+
+    Session again;
+    const std::string full = RunAsync(kAlter, again, 256).response;
+    EXPECT_EQ(full.rfind("ERR", 0), 0u) << "a taken slot was written over: " << full;
+    const std::string purged = RunAsync("PURGE DROPPED COLUMNS FROM tv", again, 256).response;
+    EXPECT_EQ(purged.rfind("PURGED DROPPED COLUMNS tv: 1 column(s) clean", 0), 0u) << purged;
+    EXPECT_EQ(RunAsync(kAlter, again, 256).response, kConverted);
+    EXPECT_EQ(Local("SELECT id, a FROM tv WHERE id = 900"), "id,a\\n900,900");
+}
+
 }  // namespace
 }  // namespace kds::server

@@ -84,12 +84,15 @@ protected:
         dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr, &clock_,
                             wal_.get(), Durability(), exec::Budget(),
                             /*recorder=*/nullptr, /*replay_enabled=*/false,
-                            /*access_statistics=*/false, /*cabins=*/nullptr, &*txns_);
+                            /*access_statistics=*/false, Cabins(), &*txns_);
         dispatcher_->set_locks(locks_.get());
         scheduler_.emplace(clock_, io_);
 
         ASSERT_EQ(Local("CREATE TABLE t (id int64, v int64)").rfind("CREATED", 0), 0u);
     }
+
+    // The Cabin store the dispatcher serves from; none by default.
+    virtual stats::CabinStore* Cabins() { return nullptr; }
 
     std::string Local(const std::string& sql) { return dispatcher_->Dispatch(sql).response; }
     std::string Rows() { return Local("SELECT * FROM t"); }

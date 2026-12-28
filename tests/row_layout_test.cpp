@@ -12,7 +12,7 @@
 // catalog::RowLayout - invariant 13 made computable. A relation's row size
 // is a schema constant, and these are the cases where "computable from the
 // schema alone" has to be defended: a column whose width nobody has decided
-// (float/decimal), and a schema whose row could never fit a page.
+// (one no build knows), and a schema whose row could never fit a page.
 //
 // Both refusals happen at CREATE TABLE rather than at the first INSERT,
 // which is the same argument CheckKeystoneColumn() already makes: a
@@ -139,20 +139,26 @@ TEST(RowLayoutTest, ACharColumnKeepsItsDeclaredWidth) {
 
 // ---- Refusals ------------------------------------------------------------
 
-TEST(RowLayoutTest, AFloatColumnIsUnsupported) {
-    // Float and decimal used to be refused together, for one reason: no
-    // decided width. `docs/spec/types.md` TY1 splits them. Decimal is a
-    // scaled int64 and has a width now; float stays out on the merits -
-    // IEEE comparison and aggregation semantics conflict with this
-    // engine's exactness discipline - which is a product decision rather
-    // than an undecided encoding.
+TEST(RowLayoutTest, AFloat64ColumnIsEightBytesAndAnUnknownTypeIsRefused) {
     Schema schema = SchemaOf({Col(0, "id", kTypeValInt64), Col(1, "x", kTypeValFloat)});
     auto layout = RowLayout::Build(schema, kW);
+    ASSERT_TRUE(layout.ok()) << layout.status().message();
+    EXPECT_EQ(layout.value().row_size, kKeystoneWordSize + 8);
+    schema = SchemaOf({Col(0, "id", kTypeValInt64), Col(1, "x", 99)});
+    EXPECT_FALSE(RowLayout::Build(schema, kW).ok());
+}
 
-    ASSERT_FALSE(layout.ok());
-    EXPECT_EQ(layout.status().code(), StatusCode::kUnsupported);
-    EXPECT_NE(layout.status().message().find("float"), std::string::npos)
-        << layout.status().message();
+TEST(RowLayoutTest, AByteaColumnIsACellOfItsOwnOrTheInstancesWidth) {
+    auto col = Col(1, "v", kTypeValBytea);
+    EXPECT_EQ(RowLayout::ColumnWidth(col, kW).value(), kW);
+    col.len = 100;
+    EXPECT_EQ(RowLayout::ColumnWidth(col, kW).value(), 100u);
+}
+
+TEST(RowLayoutTest, AnIntervalColumnIsSixteenBytes) {
+    auto width = RowLayout::ColumnWidth(Col(1, "v", kTypeValInterval), kW);
+    ASSERT_TRUE(width.ok()) << width.status().message();
+    EXPECT_EQ(width.value(), 16u);
 }
 
 TEST(RowLayoutTest, ADecimalColumnHasAWidthNow) {

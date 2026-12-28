@@ -136,6 +136,12 @@ inline constexpr Oid kTypeDroppedNamespace = 35;
 inline constexpr Oid kTypeView = 36;
 inline constexpr Oid kTypeDroppedView = 37;
 
+// `uuid` (docs/spec/types.md §2c). Named by the code's own type table and by
+// no `sys.types` or `sys.objects` row (`kCodeTypes`, catalog.cpp).
+inline constexpr Oid kTypeUuid = 38;
+inline constexpr Oid kTypeInterval = 39;  // §2e, the same way
+inline constexpr Oid kTypeBytea = 40;     // §2f, the same way
+
 // The one test for "this sys.objects row holds a name in a namespace's
 // relation name space" (NS6), and for its undecided-drop counterpart: every
 // name check asks these, so a third relation kind cannot be counted by one
@@ -368,6 +374,7 @@ inline constexpr Oid kAllWellKnownOids[] = {
     kTypeFloat,           kTypeDecimal,          kTypeUint64,
     kTypeDate,            kTypeTimestamp,        kTypeDecimalWide,
     kTypeDroppedTable,    kTypeDroppedNamespace, kTypeView,             kTypeDroppedView,
+    kTypeUuid,            kTypeInterval,         kTypeBytea,
     kSysTypesTable,       kSysObjectsTable,
     kSysColumnsTable,     kSysTablesTable,       kSysIndexesTable,
     kSysPatternsTable,    kSysAssertionsTable,
@@ -565,17 +572,19 @@ static_assert(kFirstUserTrxId > kBootstrapXid);
 // sys.columns/sys.types `type_val` tags for the scalar types Bootstrap()
 // registers. Placeholder values (no external format they must match) but
 // named rather than left as magic numbers now that row_codec.cpp switches
-// on them to decide on-disk encoding. kTypeValFloat is the one declared
-// type with no encoding anywhere - storage refuses it at CREATE TABLE and
-// the wire refuses it by fallthrough; kTypeValDecimal gained its storage
-// encoding at TY04 and its wire encoding on 2026-08-07 (protocol.md §6:
-// unscaled int64 LE, scale in the row description's type_mod).
+// on them to decide on-disk encoding. kTypeValFloat is `float64`
+// (docs/spec/types.md §2d; the name is the code's, `kCodeTypes`, over the
+// `float` a volume's own row still says).
 inline constexpr std::uint32_t kTypeValInt8 = 1;
 inline constexpr std::uint32_t kTypeValInt16 = 2;
 inline constexpr std::uint32_t kTypeValInt32 = 3;
 inline constexpr std::uint32_t kTypeValInt64 = 4;
 inline constexpr std::uint32_t kTypeValUint64 = 5;
 inline constexpr std::uint32_t kTypeValFloat = 6;
+// What `float` is answered, at a declaration and in a CAST alike: one
+// spelling a type.
+inline constexpr std::string_view kFloatIsFloat64 =
+    "'float' is not a type of this engine; the 8-byte binary floating-point type is float64";
 inline constexpr std::uint32_t kTypeValDecimal = 7;
 inline constexpr std::uint32_t kTypeValBool = 8;
 inline constexpr std::uint32_t kTypeValVarchar = 9;
@@ -608,6 +617,33 @@ inline constexpr std::uint32_t kTypeValTimestamp = 12;
 // exactly as the narrow type's does, and 38 fits the precision byte with
 // room to spare. 38 is the cap because 10^38 - 1 < 2^127.
 inline constexpr std::uint32_t kTypeValDecimalWide = 13;
+
+// `uuid` (docs/spec/types.md §2c): 16 bytes in text order (`base/uuid.hpp`).
+// The first type a volume can hold without a `sys.types` row for it
+// (`kCodeTypes`, catalog.cpp).
+inline constexpr std::uint32_t kTypeValUuid = 14;
+
+// `interval` (docs/spec/types.md §2e): months and microseconds, 16 bytes
+// (`base/interval.hpp`).
+inline constexpr std::uint32_t kTypeValInterval = 15;
+
+// `bytea` (docs/spec/types.md §2f): any bytes, in a varchar's cell.
+inline constexpr std::uint32_t kTypeValBytea = 16;
+
+// Whether a column of the type is a **tagged cell** (storage/tagged_cell.hpp):
+// its width is the column's or the instance's, and a value past it is a
+// var-heap spill. `char` is fixed by declaration and every other type by its
+// width, so none of those can exceed its cell or carries a tag.
+constexpr bool IsTaggedCellType(std::uint32_t type_val) noexcept {
+    return type_val == kTypeValVarchar || type_val == kTypeValBytea;
+}
+
+// Whether an index key holds only a value's first bytes, zero-padded (IX6).
+// `[quiet-wrong]` Two values may then share a key: equal keys decide nothing,
+// and the index's order is not the values'.
+constexpr bool IsPrefixKeyedType(std::uint32_t type_val) noexcept {
+    return type_val == kTypeValChar || IsTaggedCellType(type_val);
+}
 
 // `catalog::TypeModOf` (rows.hpp) spells these two numbers literally,
 // because rows.hpp is included *by* this header and cannot name them. The

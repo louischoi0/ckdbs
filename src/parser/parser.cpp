@@ -209,7 +209,8 @@ Status Parser::ParseTypeSpec(TypeSpec& out) {
     if (lexer_.Peek().type == TokenType::kLParen) {
         const std::uint32_t paren_at = lexer_.Peek().byte_offset;
         const bool takes_precision = IEquals(out.name, "DECIMAL");
-        const bool takes_width = IEquals(out.name, "CHAR") || IEquals(out.name, "VARCHAR");
+        const bool takes_width = IEquals(out.name, "CHAR") || IEquals(out.name, "VARCHAR") ||
+                                 IEquals(out.name, "BYTEA");
         if (!takes_precision && !takes_width) {
             return Status::InvalidArgument("type '" + out.name + "' takes no arguments (byte " +
                                            std::to_string(paren_at) + ")");
@@ -1346,7 +1347,7 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
         }
         lexer_.Next();
 
-        auto high = ParseBoundValue(&cond.val_high_expr);
+        auto high = ParseBoundValue(&cond.kind_expr);
         if (!high.ok()) return high.status();
         cond.val_high = std::move(high.value());
         return negate();
@@ -1403,15 +1404,79 @@ StatusOr<BoolExpr> Parser::ParseOneCondition(std::uint32_t depth) {
     return Leaf(std::move(cond), at);
 }
 
+namespace {
+bool AtArithSum(const Token& t) {
+    return t.type == TokenType::kPlus || t.type == TokenType::kMinus || IsSignedLiteral(t);
+}
+
+// Whether `e` is time arithmetic the compile folds: `NOW()`, a CAST of a
+// literal or of time arithmetic to a time type, a sign over it, and a sum or
+// a difference of it with another or with a literal. **Closed on purpose**: no
+// column, no subquery, and nothing whose type the text does not say.
+bool IsTimeArithmetic(const Expr& e) {
+    switch (e.kind) {
+        case Expr::Kind::kCall:
+            return e.op == ExprOp::kFunction && IEquals(e.function, "NOW") && e.args.empty();
+        case Expr::Kind::kUnary:
+            if (e.op == ExprOp::kCast) {
+                const std::string& to = e.cast_to.name;
+                return (IEquals(to, "timestamp") || IEquals(to, "date") ||
+                        IEquals(to, "interval")) &&
+                       (e.lhs->kind == Expr::Kind::kLiteral || IsTimeArithmetic(*e.lhs));
+            }
+            return (e.op == ExprOp::kNeg || e.op == ExprOp::kPos) && IsTimeArithmetic(*e.lhs);
+        case Expr::Kind::kBinary: {
+            if (e.op != ExprOp::kAdd && e.op != ExprOp::kSub) return false;
+            // Each side once: asked twice, a chain of n terms costs 2^n.
+            const bool l = IsTimeArithmetic(*e.lhs);
+            const bool r = IsTimeArithmetic(*e.rhs);
+            return (l || r) && (l || e.lhs->kind == Expr::Kind::kLiteral) &&
+                   (r || e.rhs->kind == Expr::Kind::kLiteral);
+        }
+        default: return false;
+    }
+}
+}  // namespace
+
+StatusOr<std::shared_ptr<const Expr>> Parser::ParseTimeExpression(const Token& head) {
+    auto first = ParseExprAfterIdent(head);
+    if (!first.ok()) return first;
+    pending_primary_ = std::move(first.value());
+    auto whole = ParseExprAdditive();
+    if (!whole.ok() || IsTimeArithmetic(*whole.value())) return whole;
+    // Read and declined, so a SELECT is the query layer's to answer.
+    return Status::NotImplemented(
+        "an expression here is time arithmetic over NOW() and CASTs to timestamp, date or "
+        "interval, naming no column (byte " + std::to_string(head.byte_offset) + ")");
+}
+
 // One token of lookahead separates a column from a value: a value literal
 // is never an identifier, and an identifier is never a value. An
 // identifier with `(` after it is a call (raft-marks-2026-10-02.md §5:
 // `ts < NOW()`), and makes the whole condition a function comparison.
 Status Parser::ParseComparisonRhs(Condition& cond) {
     if (lexer_.Peek().type == TokenType::kIdent) {
+        const Token head = lexer_.Peek();
         auto rhs = ParseColumnName();
         if (!rhs.ok()) return rhs.status();
         if (StartsFunctionCall(rhs.value())) {
+            const bool now = !rhs.value().qualified() && IEquals(head.text, "NOW");
+            bool expression = !rhs.value().qualified() && IEquals(head.text, "CAST");
+            if (now) {
+                // `NOW()` alone is the function comparison it always was.
+                Lexer after = lexer_;
+                after.Next();  // '('
+                expression = after.Next().type == TokenType::kRParen &&
+                             (AtArithSum(after.Peek()) ||
+                              after.Peek().type == TokenType::kDoubleColon);
+            }
+            if (expression) {
+                auto value = ParseTimeExpression(head);
+                if (!value.ok()) return value.status();
+                cond.kind = PredicateKind::kCompareFunction;
+                cond.kind_expr = std::move(value.value());
+                return Status::OK();
+            }
             auto call = ParseFunctionCall(std::move(rhs.value()));
             if (!call.ok()) return call.status();
             cond.kind = PredicateKind::kCompareFunction;
@@ -1432,9 +1497,6 @@ Status Parser::ParseComparisonRhs(Condition& cond) {
 // TMPL-AA-001-S3: what follows a compared value. `-5` after a value is a
 // minus and a literal the lexer fused (BJ-Q9 (a)).
 namespace {
-bool AtArithSum(const Token& t) {
-    return t.type == TokenType::kPlus || t.type == TokenType::kMinus || IsSignedLiteral(t);
-}
 bool AtArithProduct(const Token& t) {
     return t.type == TokenType::kStar || t.type == TokenType::kSlash ||
            t.type == TokenType::kPercent;
@@ -1918,26 +1980,10 @@ StatusOr<BoolExpr> Parser::ParseValueList(ColumnName col, bool negated, std::uin
     return node;
 }
 
-// One column definition, `CREATE TABLE`'s and `ALTER TABLE ... ADD
-// COLUMN`'s (BW-R1): a name, a type with its arguments, then the suffixes
-// in their fixed order - nullability, `REFERENCES`, the cabin policy.
-StatusOr<ColumnDef> Parser::ParseColumnDef() {
-    const std::uint32_t at = lexer_.Peek().byte_offset;
-    auto col_name = ParseIdent();
-    if (!col_name.ok()) return col_name.status();
-    return ParseColumnDefNamed(std::move(col_name.value()), at);
-}
-
-StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
-                                                std::uint32_t name_byte_offset) {
-    if (Status s = RefuseReservedName(name, name_byte_offset, "column"); !s.ok()) return s;
-    ColumnDef col;
-    col.name_byte_offset = name_byte_offset;
-    col.name = std::move(name);
-
-    // The type, with its arguments: `DECIMAL(p, s)` takes two
-    // (docs/spec/types.md §2), `CHAR(n)` and `VARCHAR(n)` one
-    // (`instructions/v2.5.0/varchar-char-architecture.md` §3).
+// The type, with its arguments: `DECIMAL(p, s)` takes two
+// (docs/spec/types.md §2), `CHAR(n)` and `VARCHAR(n)` one
+// (`instructions/v2.5.0/varchar-char-architecture.md` §3).
+Status Parser::ParseColumnType(ColumnDef& col) {
     TypeSpec spec;
     if (Status s = ParseTypeSpec(spec); !s.ok()) return s;
     col.type_name = std::move(spec.name);
@@ -1959,6 +2005,26 @@ StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
             "; there is no default scale, because one would be a silent decision about "
             "what a stored value means");
     }
+    return Status::OK();
+}
+
+// One column definition, `CREATE TABLE`'s and `ALTER TABLE ... ADD
+// COLUMN`'s (BW-R1): a name, a type with its arguments, then the suffixes
+// in their fixed order - nullability, `REFERENCES`, the cabin policy.
+StatusOr<ColumnDef> Parser::ParseColumnDef() {
+    const std::uint32_t at = lexer_.Peek().byte_offset;
+    auto col_name = ParseIdent();
+    if (!col_name.ok()) return col_name.status();
+    return ParseColumnDefNamed(std::move(col_name.value()), at);
+}
+
+StatusOr<ColumnDef> Parser::ParseColumnDefNamed(std::string name,
+                                                std::uint32_t name_byte_offset) {
+    if (Status s = RefuseReservedName(name, name_byte_offset, "column"); !s.ok()) return s;
+    ColumnDef col;
+    col.name_byte_offset = name_byte_offset;
+    col.name = std::move(name);
+    if (Status s = ParseColumnType(col); !s.ok()) return s;
 
     // Optional nullability, directly after the type and before every
     // other suffix (docs/spec/null.md §2.3, D1): `NULL` opts a column
@@ -4343,10 +4409,11 @@ StatusOr<Statement> Parser::Parse() {
 }
 
 // `ALTER TABLE <t> RENAME TO <new> | RENAME COLUMN <old> TO <new> |
-// ADD [COLUMN] <column definition> | DROP [COLUMN] <name>`
-// (docs/spec/alter.md AL1, AL7, AL11), with `ALTER` already consumed.
+// ADD [COLUMN] <column definition> | DROP [COLUMN] <name> |
+// ALTER [COLUMN] <name> TYPE <type>`
+// (docs/spec/alter.md AL1, AL7, AL11, AL12), with `ALTER` already consumed.
 //
-// `TABLE`, `RENAME`, `ADD`, `DROP`, `COLUMN` and `TO` are ordinary identifiers
+// `TABLE`, `RENAME`, `ADD`, `DROP`, `COLUMN`, `TYPE` and `TO` are ordinary identifiers
 // matched by text, like every clause head this grammar has grown - and the
 // refusal surface is parsed *before* the accepted forms, so `MODIFY`/`SET`
 // answer at their own byte rather than with a syntax error pointing past
@@ -4401,8 +4468,42 @@ StatusOr<AlterStmt> Parser::ParseAlter() {
         ConsumeOptionalSemicolon();
         return stmt;
     }
+    // `ALTER [COLUMN] <name> TYPE <type>` (AL12), one spelling: which types
+    // a column may take is the catalog's to say.
+    if (verb.type == TokenType::kIdent && IEquals(verb.text, "ALTER")) {
+        lexer_.Next();
+        if (const Token what = lexer_.Peek();
+            what.type == TokenType::kIdent && IEquals(what.text, "COLUMN")) {
+            lexer_.Next();
+        }
+        stmt.action = AlterAction::kAlterColumnType;
+        stmt.old_column_byte_offset = lexer_.Peek().byte_offset;
+        auto column = ParseIdent();
+        if (!column.ok()) return column.status();
+        stmt.old_column = std::move(column.value());
+
+        const auto declined = [](std::string_view what, std::uint32_t byte) {
+            return Status::NotImplemented(
+                std::string(what) + " is not supported (byte " + std::to_string(byte) +
+                "); ALTER COLUMN changes a type, written `ALTER [COLUMN] <name> TYPE <type>`");
+        };
+        const Token form = lexer_.Peek();
+        if (IsWord(form, "SET") || IsWord(form, "DROP")) {
+            return declined("ALTER COLUMN ... " + std::string(form.text), form.byte_offset);
+        }
+        if (Status s = ExpectKeyword("TYPE"); !s.ok()) return s;
+        stmt.column.name = stmt.old_column;
+        stmt.column.name_byte_offset = stmt.old_column_byte_offset;
+        if (Status s = ParseColumnType(stmt.column); !s.ok()) return s;
+        if (const Token& tail = lexer_.Peek(); IsWord(tail, "USING")) {
+            return declined("ALTER COLUMN ... TYPE ... USING", tail.byte_offset);
+        }
+        ConsumeOptionalSemicolon();
+        return stmt;
+    }
     if (verb.type != TokenType::kIdent || !IEquals(verb.text, "RENAME")) {
-        return Status::InvalidArgument("expected RENAME, ADD or DROP after the table name, got '" +
+        return Status::InvalidArgument("expected RENAME, ADD, DROP or ALTER after the table "
+                                       "name, got '" +
                                         std::string(Describe(verb)) + "' at byte " +
                                         std::to_string(verb.byte_offset));
     }
@@ -5187,6 +5288,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
     out.type = ValueType::kInt;
     out.int_val = r;
     out.raw_int_text = std::to_string(r);
+    out.computed = true;
     out.byte_offset = e.op_byte_offset;
     return out;
 }
@@ -5216,7 +5318,7 @@ private:
     }
     void Cond(Condition& c) {
         Fold(c.val_expr, c.val);
-        Fold(c.val_high_expr, c.val_high);
+        if (c.kind == PredicateKind::kBetween) Fold(c.kind_expr, c.val_high);
         if (c.subquery != nullptr && Holds(*c.subquery)) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             Select(*copy);
@@ -5238,7 +5340,8 @@ public:
                            [](const Condition& c) { return Holds(c); });
     }
     static bool Holds(const Condition& c) {
-        return c.val_expr != nullptr || c.val_high_expr != nullptr ||
+        return c.val_expr != nullptr ||
+               (c.kind == PredicateKind::kBetween && c.kind_expr != nullptr) ||
                (c.subquery != nullptr && Holds(*c.subquery)) ||
                (c.tree != nullptr && Holds(*c.tree));
     }

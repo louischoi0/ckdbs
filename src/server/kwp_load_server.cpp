@@ -10,6 +10,9 @@
 #include <cerrno>
 #include <cstring>
 
+#include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/server/sys_views.hpp"
@@ -99,15 +102,42 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
             v.type = parser::ValueType::kStr;
             v.str_val = exec::FormatDecimalWide(wire::DecodeDecimalWide(field.bytes).value(), scale);
             return v;
+        case catalog::kTypeValUuid:
+            // Any 16 bytes are a uuid, so there is nothing for a gate to refuse.
+            v.type = parser::ValueType::kUuid;
+            LoadUuid(std::span<const std::byte>(field.bytes).first<kUuidBytes>(), v.dec_hi,
+                     v.int_val);
+            return v;
+        case catalog::kTypeValInterval: {
+            const auto bytes = std::span<const std::byte>(field.bytes).first<kIntervalBytes>();
+            if (!IntervalPadIsZero(bytes)) {
+                return Status::InvalidArgument("column '" + desc.name +
+                                               "': the last four bytes of an interval must be zero");
+            }
+            v.type = parser::ValueType::kInterval;
+            LoadInterval(bytes, v.dec_hi, v.int_val);
+            return v;
+        }
+        case catalog::kTypeValFloat: {
+            // Admitted here and not at the gate alone: an index or a group
+            // key is made of this value too, and has one form of a number.
+            auto bits = exec::AdmitFloat64(Float64Of(wire::DecodeInt(field.bytes).value()));
+            if (!bits.ok()) return bits.status().WithContext("column '" + desc.name + "'");
+            v.type = parser::ValueType::kFloat;
+            v.int_val = bits.value();
+            return v;
+        }
+        case catalog::kTypeValBytea:  // any bytes: nothing for a gate to refuse
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
-            v.type = parser::ValueType::kStr;
+            v.type = desc.type_oid == catalog::kTypeValBytea ? parser::ValueType::kBytes
+                                                             : parser::ValueType::kStr;
             v.str_val.assign(reinterpret_cast<const char*>(field.bytes.data()),
                              field.bytes.size());
             return v;
         default:
-            // Unreachable through a catalog-built schema: float is refused
-            // at CREATE TABLE (types.md TY1).
+            // Unreachable through a catalog-built schema, whose every type
+            // is named above.
             return Status::Unsupported("column '" + desc.name + "': no load encoding for type " +
                                        std::to_string(desc.type_oid));
     }

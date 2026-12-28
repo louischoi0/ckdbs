@@ -129,7 +129,7 @@ entries no reader can reach and no writer can need
 > resolved. A row with no slot is owed nothing, and so is a delete-marked
 > row whose deleter every reader sees. Every other entry naming the row is
 > removed. **An entry serves an owed one** when it is byte-equal to it, or
-> differs only in a spilled covered `varchar` cell of the same length
+> differs only in a spilled covered `varchar` or `bytea` cell of the same length
 > (`SameOwedEntry`): an `UPDATE` assigning a spilled value it already held
 > moves nothing by value and appends nothing, while its cell names a new
 > spill. So spilled covered churn under one key is never purged.
@@ -415,7 +415,10 @@ per column:
 | uint64 | big-endian, no flip | 8 |
 | decimal | unscaled int64, sign bit flipped, big-endian | 8 |
 | decimal128 | unscaled int128, sign bit flipped, big-endian | 16 |
-| char / varchar | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
+| uuid | its 16 bytes as stored, no flip (`types.md` §2c) | 16 |
+| float64 | its 8 bytes big-endian, the sign bit flipped at or above zero and every bit inverted below (`types.md` §2d) | 8 |
+| interval | none: it has no order (`types.md` §2e), refused at the DDL | - |
+| char / varchar / bytea | value bytes, zero-padded, **truncated** (§6) | `kIndexStringKeyBytes` |
 
 Each column is preceded by **one discriminator byte**: `0x00` for NULL,
 `0x01` for a value. A nullable key column is refused at `CREATE INDEX`
@@ -457,7 +460,7 @@ unconditional anyway.
   and no branch, because a branch is a thing that can be wrong.
 - A **spilled** value has no inline bytes, so the write hook resolves it
   through the var-heap to take its prefix: one page fetch on the write path
-  for a long key, and never on the read path. The var-heap value is immutable
+  for a long key, one a chunk past a page, and never on the read path. The var-heap value is immutable
   per version (invariant 14), so the prefix cannot go stale.
 - A range on a truncated key is correct for the same reason and less precise
   in the same way: the walk returns a superset, the residual subtracts it.
@@ -664,7 +667,8 @@ What it deliberately does not change:
   descends by more of the key for every outer row, where the literal probe
   would filter its run. No range follows a correlated prefix.
 - **The decline rule.** The outer column must share the key column's exact
-  type descriptor (`type_val`, `len`) — the executor encodes the outer
+  type descriptor (`type_val`, `len`; a decimal's scale and not its precision)
+  — the executor encodes the outer
   row's decoded value into this column's key format, and only an identical
   descriptor makes that the encoding the index was built from. Any decline,
   at compile or per row, takes the walk and returns identical rows by the
@@ -1201,8 +1205,6 @@ Refused, each naming the reason:
   tuple key descent. A heap is admitted (`heap-and-tuple.md` §3.1b).
 - **A nullable key column** (`NotImplemented`, `docs/spec/null.md`).
 - **An index on the tuple key** — the clustered tree already is one.
-- **A `float` column** — nothing settled its encoding, so it is not
-  declarable in the first place.
 - **More than `kMaxIndexKeyColumns` key or `kMaxIndexCoveredColumns` covered
   columns.** A cap **refuses**, never truncates: a truncated index declared
   complete is a wrong answer with a right answer's shape. Same rule

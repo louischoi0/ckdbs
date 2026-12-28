@@ -569,17 +569,23 @@ TEST_F(IndexCompileTest, TheCorrelatedIndexBeatsTheCorrelatedCabin) {
     EXPECT_EQ(plan.find("CabinProbe"), std::string::npos) << plan;
 }
 
-TEST_F(IndexCompileTest, PropagationDeclinesAMatchingTypeWithADifferentLen) {
-    // decimal(10,2) and decimal(18,2) share type_val and scale - the one
-    // reachable pair that passes the column-column compare while differing
-    // in descriptor `len` (precision packs into it). The literal was
-    // coerced against one column's descriptor and must not cross to the
-    // other, so the join side keeps its unpropagated plan.
+// decimal(10,2) and decimal(18,2) share type_val and scale, so one unscaled
+// integer is the value under both (TYPE-AB-001-S1): the literal crosses, one
+// past the narrower precision included, and matches what a walk matched.
+TEST_F(IndexCompileTest, PropagationCrossesADecimalsPrecision) {
     Ok("CREATE TABLE dn (id int64, m decimal(10, 2)) BTREE");
     Ok("CREATE TABLE dw (id int64, m decimal(18, 2)) BTREE");
+    Ok("CREATE INDEX dn_m ON dn (m)");
+    Ok("CREATE INDEX dw_m ON dw (m)");
+    for (const char* v : {"'1.50'", "'-2.00'"}) Ok(std::string("INSERT INTO dn VALUES (") + v + ")");
+    for (const char* v : {"'1.50'", "'1234567890123456.00'"}) {
+        Ok(std::string("INSERT INTO dw VALUES (") + v + ")");
+    }
     const std::string sql = "SELECT dw.id FROM dw JOIN dn ON dw.m = dn.m WHERE dn.m = 1.50";
-    EXPECT_EQ(KindOf(sql), "Scan");
-    EXPECT_EQ(Plan(sql).find(" derived"), std::string::npos) << Plan(sql);
+    EXPECT_NE(Plan(sql).find(" derived"), std::string::npos) << Plan(sql);
+    EXPECT_EQ(Run(sql), "dw.id\\n1");
+    EXPECT_EQ(Run("SELECT dn.id FROM dn JOIN dw ON dn.m = dw.m WHERE dw.m = 1234567890123456.00"),
+              "dn.id");
 }
 
 TEST_F(IndexCompileTest, TheSwappedWritingGetsALookupAndAnIndexedInnerSide) {

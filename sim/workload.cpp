@@ -39,6 +39,7 @@ const char* OpKindName(Op::Kind kind) {
         case Op::Kind::kInsertNamed: return "insert-named";
         case Op::Kind::kDropTable: return "drop-table";
         case Op::Kind::kAlterColumn: return "alter-column";
+        case Op::Kind::kConvertColumn: return "convert-column";
         case Op::Kind::kSelectJoin: return "select-join";
         case Op::Kind::kSelectAggregate: return "select-aggregate";
         case Op::Kind::kSelectOrdered: return "select-ordered";
@@ -58,7 +59,7 @@ std::optional<Op::Kind> ParseOpKind(std::string_view name) {
           Op::Kind::kSelectRange, Op::Kind::kFilterScan, Op::Kind::kSync, Op::Kind::kUpdate,
           Op::Kind::kDelete, Op::Kind::kBegin, Op::Kind::kCommit, Op::Kind::kRollback,
           Op::Kind::kCreateCabin, Op::Kind::kInsertNamed, Op::Kind::kDropTable,
-          Op::Kind::kAlterColumn, Op::Kind::kSelectJoin,
+          Op::Kind::kAlterColumn, Op::Kind::kConvertColumn, Op::Kind::kSelectJoin,
           Op::Kind::kSelectAggregate, Op::Kind::kSelectOrdered, Op::Kind::kSelectSubquery,
           Op::Kind::kCreateIndex, Op::Kind::kPurgeIndex, Op::Kind::kCreateAssertion,
           Op::Kind::kInsertKeyed, Op::Kind::kMoveKey}) {
@@ -120,7 +121,9 @@ std::string Workload::NextName() {
     // the var-heap. Alphabet [a-z] only — string values render bare on the
     // wire, so a comma or a backslash in a value would make the reply
     // ambiguous, which is a protocol property, not a harness choice.
-    const std::size_t len = rng_.Chance(35)
+    const bool chained = long_values_ && rng_.Below(12) == 0;
+    const std::size_t len = chained ? 8145 + rng_.Below(30000)
+                            : rng_.Chance(35)
                                 ? 80 + rng_.Below(240)   // spilled
                                 : rng_.Below(45);        // inline, empty included
     std::string out;
@@ -398,6 +401,21 @@ Op Workload::AlterColumn() {
     return op;
 }
 
+Op Workload::ConvertColumn() {
+    const std::vector<std::size_t> live = LiveIndices();
+    const Table& table = tables_[live[column_rng_.Below(live.size())]];
+    Op op;
+    op.kind = Op::Kind::kConvertColumn;
+    op.table = table.name;
+    op.sql = "ALTER TABLE " + table.name + " ALTER COLUMN v TYPE " +
+             (column_rng_.Chance(50) ? "int32" : "int64");
+    return op;
+}
+
+bool Workload::KeepsConvertible(const Table& table) const {
+    return conversions_ && (&table - tables_.data()) % 2 == 0;
+}
+
 Op Workload::Next() {
     if (created_ < tables_.size()) {
         const Table& table = tables_[created_];
@@ -405,15 +423,17 @@ Op Workload::Next() {
         Op op;
         op.kind = Op::Kind::kCreateTable;
         op.table = table.name;
-        // One slot, for the column cycle (`AlterColumn`). On the seeds that
+        // One slot, for the column cycle (`AlterColumn`), and two more where
+        // `v` is converted (`set_conversions`). On the seeds that
         // unlink a btree's `name` is 512 bytes inline, about 14 rows a leaf,
         // so a few hundred rows make the run of leaves a queue empties
         // (BTREE-AB-001-S5; at the default width a relation of these runs
         // stays within two leaves). Those seeds' btree names never spill.
+        const std::string spare = conversions_ ? ") SPARE 3" : ") SPARE 1";
         op.sql = table.heap ? "CREATE TABLE " + table.name +
-                                  " (id int64 PRIMARY KEY, v int64, name varchar) SPARE 1 HEAP"
+                                  " (id int64 PRIMARY KEY, v int64, name varchar" + spare + " HEAP"
                             : "CREATE TABLE " + table.name + " (id int64, v int64, name varchar" +
-                                  (queue_deletes_ ? "(512)" : "") + ") SPARE 1";
+                                  (queue_deletes_ ? "(512)" : "") + spare;
         return op;
     }
     if (shapes_ && constrained_ddl_ < kConstrainedDdl && !in_txn_) return ConstrainedDdl();
@@ -463,6 +483,7 @@ Op Workload::Next() {
     if (drops_left_ != 0 && LiveIndices().size() >= 2 && drop_rng_.Chance(2)) return Drop();
 
     if (column_rng_.Chance(4)) return AlterColumn();
+    if (conversions_ && column_rng_.Chance(3)) return ConvertColumn();
 
     if (shapes_ && query_rng_.Chance(8)) return Query(/*ddl=*/true);
     if (shapes_ && constraint_rng_.Chance(12)) return ConstrainedOp();
@@ -488,14 +509,14 @@ Op Workload::Next() {
         // harness deliberately keeps in the var-heap's hands.
         const Table& table = PickTable();
         const std::string key = table.name + ".v";
-        if (cabins_.insert(key).second) {
+        if (!KeepsConvertible(table) && cabins_.insert(key).second) {
             Op op;
             op.kind = Op::Kind::kCreateCabin;
             op.table = table.name;
             op.sql = "CREATE CABIN ON " + table.name + "(v)";
             return op;
         }
-        return DataOp();  // already declared; the roll is spent, not wasted
+        return DataOp();  // declared or kept convertible; the roll is spent, not wasted
     }
     in_txn_ = true;
     txn_ops_left_ = 1 + rng_.Below(8);
@@ -544,12 +565,13 @@ Op Workload::Query(bool ddl) {
     Op op;
     op.table = a.name;
     const std::uint64_t roll = query_rng_.Below(ddl ? 5 : 4);
-    if (roll == 4 && indexed_.insert(a.name).second) {
+    const bool index = roll == 4 && !KeepsConvertible(a);  // else the aggregate read
+    if (index && indexed_.insert(a.name).second) {
         op.kind = Op::Kind::kCreateIndex;
         op.sql = "CREATE INDEX " + a.name + "_v ON " + a.name + " (v)";
         return op;
     }
-    if (roll == 4) {
+    if (index) {
         // DD: the relation has its index, so the roll purges it. No draw of
         // its own, so every generator's stream is the one it was before; the
         // op itself replaces the aggregate read this roll fell to.

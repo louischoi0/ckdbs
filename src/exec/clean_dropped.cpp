@@ -43,14 +43,17 @@ bool DroppedCellsClean(const catalog::TableAccess& access, std::span<const std::
 
 StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManager* wal,
                                         const catalog::TableAccess& access,
-                                        std::span<const std::uint16_t> targets, std::uint64_t id,
+                                        std::span<const std::uint16_t> targets, heap::Rowid at,
+                                        std::uint64_t id,
                                         FunctionRef<bool(std::uint64_t)> resolved) {
-    auto at = exec::LocateRow(store, access, id, storage::PageAccess::kWrite);
-    if (!at.ok()) {
-        if (at.status().code() == StatusCode::kNotFound) return CleanResult{};
-        return at.status();
+    auto found = access.heap() ? FetchHeapRow(store, access, heap::EncodeRowid(at), id,
+                                              storage::PageAccess::kWrite)
+                               : LocateRow(store, access, id, storage::PageAccess::kWrite);
+    if (!found.ok()) {
+        if (found.status().code() == StatusCode::kNotFound) return CleanResult{};
+        return found.status();
     }
-    btree::Location& row = at.value();
+    btree::Location& row = found.value();
     heap::PageView leaf(row.leaf.bytes());
 
     // Judged and copied under the hold, before anything is written, so a
@@ -101,8 +104,9 @@ StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManag
     // report a defect that is not there.
     std::sort(spills.begin(), spills.end());
     spills.erase(std::unique(spills.begin(), spills.end()), spills.end());
-    for (const auto& [page_id, slot] : spills) {
-        auto released = txn::ReleaseVarHeapSlot(store, wal, wal::kNoTxnId, page_id, slot);
+    for (const auto& [page_id, slot, len] : spills) {
+        auto released =
+            txn::ReleaseVarHeapValue(store, wal, wal::kNoTxnId, {page_id, slot}, len);
         // **The row is clean already** - its record is logged - so a refusal
         // here says so: its spills from this one on leak, the gap a crash
         // between the two records leaves.

@@ -112,7 +112,7 @@ private:
         Value(c.val_high);
         // A value's arithmetic (TMPL-AA-001-S3): its holes, folded at `Bind`.
         FillExpr(c.val_expr);
-        FillExpr(c.val_high_expr);
+        FillExpr(c.kind_expr);
         if (c.subquery != nullptr) {
             auto copy = std::make_shared<SelectStmt>(*c.subquery);
             const std::uint32_t before = filled_;
@@ -369,7 +369,11 @@ const UpdateStmt* BoundStatement::FillUpdate(FilledUpdate& into) const {
         const auto* written = std::get_if<UpdateStmt>(&kept->statement_);
         if (written == nullptr || kept->value_arithmetic_) return nullptr;
         for (const Condition& c : written->where) {
-            if (c.tree != nullptr || c.subquery != nullptr) return nullptr;
+            // `[quiet-wrong]` Nor one whose value is an expression: `holes`
+            // names values, and a tree's would keep the first bind's.
+            if (c.tree != nullptr || c.subquery != nullptr || c.rhs_expr() != nullptr) {
+                return nullptr;
+            }
         }
         into.stmt.emplace(kept->statement_);
         HoleWalk walk(&values, kept->holes_, nullptr, /*leave_set_expressions=*/true,

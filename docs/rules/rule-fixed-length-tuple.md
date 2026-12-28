@@ -11,7 +11,7 @@
 | V2 | Var-heap shape | **Immutable per version**: updates write a new value and swap the pointer; var-heap bytes are never rewritten or moved in place |
 | V3 | Var-heap durability | **Logged, headered, checksummed** — an ordinary authoritative page class (`kVarHeap`), not an advisory one |
 | V4 | Prefix-inline for spilled values | **No** (§9) |
-| V5 | Schema evolution | Changing a cell's width on existing data rewrites every row of the relation, so it is **`Unsupported`**: the instance constant cannot change on an existing file, and there is no `ALTER … TYPE varchar(M)` |
+| V5 | Schema evolution | **No statement changes a cell's width in place**: a row's size is its relation's constant (§2), so it would rewrite every row. The instance constant cannot change on an existing file (**`Unsupported`**); a column's width is **`NotImplemented`**, a relation rewrite nobody has built (`alter.md` AL1). `ALTER … TYPE` moves no width (`alter.md` AL12) |
 
 ## 1. Background & Rationale
 
@@ -22,8 +22,8 @@ The cost, accepted knowingly: variable-length management is **relocated, not eli
 ## 2. The Rule (normative)
 
 - A relation's tuple layout is a sequence of fixed-size cells at offsets computable from the schema alone. Row size is a per-relation constant; in-page slot addressing is arithmetic.
-- Fixed-width types (integers, bool, dates, timestamps, decimals, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
-- Every variable-width type (`TEXT`/`VARCHAR`, future blobs) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` (§4).
+- Fixed-width types (integers, bool, dates, timestamps, decimals, `uuid`, `float64`, `interval`, `char(N)`, the Keystone word, the MVCC header) occupy their natural widths.
+- Every variable-width type (`TEXT`/`VARCHAR`, `BYTEA`) occupies exactly **one tagged cell** (§3), regardless of the value stored. Its width is `kds.inline_cell_width` — the instance's, or **the column's own** when it was declared `varchar(N)` or `bytea(N)` (§4).
 - No code path may produce a tuple whose size differs from its relation's constant. This is asserted in the row codec, not policed by convention.
 - **Reserved column slots are part of the constant** (`alter.md` AL11, BW): `CREATE TABLE ... SPARE n` lays `n` 16-byte slots after the declared columns, fixed at `CREATE`, and `ALTER TABLE ... ADD COLUMN` places a column of at most 16 bytes in one, so an added or dropped column never changes the row size. A cell's span is its column's width (`RowLayout::cell_ends`), never the gap to the next offset.
 
@@ -49,11 +49,11 @@ It is the *default* a `varchar` column takes, and `varchar(N)` overrides it for 
 
 - `N` **is** that column's `kds.inline_cell_width`. Same unit (cell bytes, tag and length included), same capacity formula `N − 3`, same three tags, same spill path. **There is no second threshold and no second name for one** — a review that finds a `max_inline_char_size` or any equivalent has found a defect.
 - `N` is validated by `storage::CheckInlineCellWidth` and nothing else, so the bounds are the instance setting's: `[16, 4096]`. `varchar(8)` is therefore refused — the narrowest cell must still hold a 13-byte spilled descriptor (§3). That wart is accepted rather than patched with a second validator.
-- `N` is **not a length cap**. A value longer than `N − 3` spills; it is not refused. The only length refusal is one var-heap page (8144 bytes, §8b).
+- `N` is **not a length cap**. A value longer than `N − 3` spills; it is not refused. The only length refusal is the cap on one value (1 MiB, §8b).
 - A bare `varchar` stores `len = 0` in `sys.columns` and reads at the instance width. 0 has always meant the instance width, so a file written before the override existed mounts byte-identical; `varchar(64)` under a 64-byte instance and a bare `varchar` are the same column in every byte but that one.
 - The width rides in `SysColumnRow::len`, the field that also carries a decimal's `(p, s)` and `char`'s width (`docs/spec/types.md` §4a), so it costs no catalog format change.
 
-**V5 holds on its true reason.** `ALTER … TYPE varchar(M)` is out because changing a cell's width rewrites every row of the relation (§2's constant) — not because no per-column width exists to widen. The row codec never reads the instance width per cell: it derives every cell's span from `RowLayout::offsets` (`CellOf`/`MutableCellOf`), so a per-column width threads through nothing below `RowLayout::ColumnWidth`.
+**V5 holds on its true reason.** `ALTER … TYPE varchar(M)` over a `varchar` is refused because changing a cell's width rewrites every row of the relation (§2's constant) — not because no per-column width exists to widen. A column of another type converts to `varchar(16)` or `bytea(16)`, whose cell a reserved slot holds. The row codec never reads the instance width per cell: it derives every cell's span from `RowLayout::offsets` (`CellOf`/`MutableCellOf`), so a per-column width threads through nothing below `RowLayout::ColumnWidth`.
 
 Default: **64 bytes** `[PROPOSED]` — chosen so common OLTP strings (codes, names, references) never touch the var-heap; the counter-cost is 64 B per *undeclared* string column per row, which a declared width is the way to avoid. The default's value is §9's; the *semantics* above are confirmed regardless of the number.
 
@@ -70,7 +70,7 @@ The out-of-line value store. Its design goal is to be **boring**: the mobility p
 - **min_key pages:** strengthened — tuple addresses change only under a deliberate leaf division or compaction.
 - **MVCC (`trx_id` + `undo_ptr`):** unchanged; the undo record's old-cell image is fixed-size like everything else, and under V2 it is just the old tag+bytes-or-pointer.
 - **Trails/Waystone:** pure beneficiary — fewer epoch bumps, higher validated-hit rates; no format impact.
-- **Parser/DDL:** `varchar(N)` and `char(N)` are the only width syntax (`docs/spec/types.md` §2b); there is no `ALTER … TYPE` (V5). `TEXT` stays as-is.
+- **Parser/DDL:** `varchar(N)` and `char(N)` are the only width syntax (`docs/spec/types.md` §2b); `ALTER … TYPE` changes neither (V5). `TEXT` stays as-is.
 - **Wire protocol:** invisible, and must remain so: `TEXT` on the wire is length-prefixed bytes regardless of inline/spilled storage.
 - **Row codec/executor:** static-offset reads; only `kSpilled` branches to a var-heap fetch (one extra page touch, by design confined to oversize values).
 
@@ -87,6 +87,7 @@ All landed. The rule's other homes: `docs/spec/heap-and-tuple.md` §3.3–§3.4 
 5. **Config pinning:** superblock/configuration mismatch refuses startup with both values named; fresh bootstrap honors the configured width.
 6. **Invisibility:** wire-level golden sessions produce byte-identical results for inline vs spilled storage of the same logical value.
 7. **Advisory family unaffected:** the standing Waystone-off/dropped-trails equivalence suite passes over spilled-value workloads.
+8. **A value longer than one page:** round trips on both sides of every chunk edge and at the cap, one byte past it refused with nothing written; a crash at every record of an insert, an update and a retire of one leaves it whole or gone; a chain that is short, long or cyclic is `Corruption`.
 
 ## 8a. Implementation status — the rule in code
 
@@ -110,8 +111,8 @@ A value too long to inline spills, and storage is invisible above the codec.
 | `kVarHeap` | `PageType::kVarHeap = 10` (`include/kds/base/common.hpp`), the page format in `include/kds/storage/varheap.hpp`, `docs/spec/page.md` §5a |
 | The spill path | `storage::EncodeSpilledCell` + `varheap::ChainAppend`, driven from `EncodeRow`'s `VarHeapSink` |
 | The chain root | `sys.tables.varheap_page_id` |
-| The fetch path | `varheap::Fetch` via `exec::ResolveSpills` |
-| Tests §8.3 | `tests/varheap_test.cpp`, `tests/fixed_length_tuple_test.cpp` |
+| The fetch path | `varheap::SpillWalk` via `exec::ResolveSpills` |
+| Tests §8.3 | `tests/varheap_test.cpp`, `tests/fixed_length_tuple_test.cpp`; a long value: `tests/long_value_test.cpp`, `ckdbs-sim --long-values` |
 
 Five rules the implementation carries:
 
@@ -119,10 +120,22 @@ Five rules the implementation carries:
 - **Decode does not resolve; it reports.** `DecodeRowInto` records a spilled cell as a *pending* spill and the caller fetches afterwards through `ResolveSpills` — `parser-v2.md` I15's rule R1, no page-frame span live across a nested fetch, which the step VM's `PageSpanGuard` exists to catch. A row with nothing spilled pays nothing for the split.
 - **The tail is held as the tail.** `varheap::ChainAppend` walks the chain shared, takes the page whose link it read invalid exclusive, and reads that link again under the hold: a page another core grew the chain past in between is not the tail, and the walk continues from its link. Only the page whose link is still invalid under the exclusive hold is appended into or linked from, so two cores growing one chain at once never write two links on one page - a second link would leak the first grower's page, reachable from no walk and never appended into or freed again. The heap chain's rule, BB-R7 (`docs/spec/heap-and-tuple.md`), on the var-heap. **The walk starts at the chain's last known tail since BN-R8** (`heap-and-tuple.md` §3.4), and the re-check is the same from wherever it starts.
 - **`VARHEAP_APPEND` precedes the `HEAP_INSERT` that points at it.** A replay must never reach a cell whose pointer resolves to nothing, whereas a value with no tuple is merely unreferenced. No var-heap-specific recovery logic exists (§5).
-- **Max value is one page, 8144 bytes**, refused `NotImplemented` by `varheap::ChainAppend` (values spanning pages are not built). This is *not* the §9 cap being decided: a larger value needs a multi-page representation, and a future cap can be lower (a policy check above the layer) or higher (chaining behind the same `Append`/`Fetch` pair).
+- **A slot holds at most one page, 8144 bytes; a longer value is a chain of chunks** (TYPE-AA-001-S5), below.
 
-`float` columns are refused at `CREATE TABLE` (`catalog::RowLayout::Build`): a fixed row size has to reserve a width for every column, and `float` has no decided on-disk encoding.
+**A value longer than one page.** Each chunk is an ordinary var-heap value: 8 bytes of link - the next chunk's pointer, little-endian, page `0xFFFFFFFF` at the end - then up to 8,136 bytes of the value, every chunk but the last full. The cell is §3's `kSpilled` cell with the whole length and the first chunk's pointer, and **the length alone says which form a value is in**: past 8,144 it is a chain. A value of 8,144 bytes or fewer is stored bare, byte for byte as before chains. **The cap is 1 MiB** (129 chunks, `varheap::kMaxSpilledSize`), refused `OutOfRange` before the row writes a byte.
+
+- **The last chunk is written first**, so each is written once with its link in it and none is touched again (invariant 14).
+- **Each chunk has its own undo record and its own `VARHEAP_APPEND`**, as each spilled value has: a rollback and a loser's undo release it by its own record, and redo knows nothing of chains. No record kind and no superblock version is new. **A build that predates chains refuses one `Corruption`** at the read, naming both lengths, never a short value.
+- **A reader and a releaser walk the chain through one walk**, `varheap::SpillWalk`: every part's size checked against the cell's length, the end where the length says it is, a cycle check on the links, no page held across two parts.
+- **What holds a cell releases the whole value** (`txn::ReleaseVarHeapValue`: a retire, `PURGE DROPPED COLUMNS`), first chunk to last. A crash or a failure part-way leaks the chunks not reached.
+- **`[quiet-wrong]` A relation the mount sweeps holds no chain**: the sweep releases every slot no cell names (`varheap_sweep.hpp`), and no cell names a chunk past the first. The encoder refuses one there, and the sweep refuses to run over one.
+- **The row's no-refuse window grows by the value's chunks** (`docs/spec/eviction.md` §3.3).
+
+`float64` is 8 fixed bytes and `interval` 16 (`docs/spec/types.md` §2d, §2e).
+**`bytea` is a tagged cell** (§2f there): what this file says of a `varchar`
+column - its cell, `(N)`, the spill, the chain and the cap - it says of a
+`bytea` one.
 
 ## 9. Open Items — do not assume
 
-The decisions here are unrecorded in this file: the value of the `kds.inline_cell_width` default (64 `[PROPOSED]`); the spilled-value size cap (uncapped blobs are not obviously an OLTP feature — today's one-page limit, §8b, is the representation's and not this decision); V4's revisit (prefix-inline only if string-equality steps become a measured cost); and the purge-cadence sizing metric for var-heap headroom.
+The decisions here are unrecorded in this file: the value of the `kds.inline_cell_width` default (64 `[PROPOSED]`); whether the 1 MiB cap on one value (§8b) should move - a frame is at most 16 MiB, and a `bytea` literal is two characters a byte; V4's revisit (prefix-inline only if string-equality steps become a measured cost); and the purge-cadence sizing metric for var-heap headroom.

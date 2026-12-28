@@ -1,8 +1,11 @@
 #include "kds/wire/row_codec.hpp"
 
+#include <array>
 #include <cstring>
 #include <limits>
 
+#include "kds/base/interval.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 
 namespace kds::wire {
@@ -97,11 +100,14 @@ std::int16_t WireTypeLen(std::uint32_t type_val) noexcept {
         // storage holds (well_known.hpp's TY1/TY9 table); the decimal's
         // scale is in the description's type_mod, not in the value.
         case kTypeValTimestamp:
-        case kTypeValDecimal: return 8;
+        case kTypeValDecimal:
+        case catalog::kTypeValFloat: return 8;
         // The wide decimal: the int128 unscaled value, 16 LE bytes - the
         // "own type_oid and 16-byte width" §6's DECIMAL decision reserved.
-        case catalog::kTypeValDecimalWide: return 16;
-        // char and varchar are both variable **on the wire**, whatever they
+        case catalog::kTypeValDecimalWide:
+        case catalog::kTypeValUuid:
+        case catalog::kTypeValInterval: return 16;
+        // char, varchar and bytea are variable **on the wire**, whatever they
         // occupy in a tuple: a char column's stored width is a schema fact
         // and its value's length is not.
         default: return -1;
@@ -252,6 +258,37 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             PutLE(out, value.dec_hi, 8);
             return Status::OK();
         }
+        case catalog::kTypeValUuid: {
+            if (value.type != parser::ValueType::kUuid) {
+                return Status::InvalidArgument(
+                    "wire row codec: uuid column did not receive a uuid value");
+            }
+            std::array<std::byte, kUuidBytes> bytes{};
+            StoreUuid(bytes, value.dec_hi, value.int_val);
+            PutLE(out, static_cast<std::uint32_t>(bytes.size()), 4);
+            out.insert(out.end(), bytes.begin(), bytes.end());
+            return Status::OK();
+        }
+        case catalog::kTypeValFloat: {
+            if (value.type != parser::ValueType::kFloat) {
+                return Status::InvalidArgument(
+                    "wire row codec: float64 column did not receive a float64 value");
+            }
+            PutLE(out, static_cast<std::uint32_t>(8), 4);
+            PutLE(out, value.int_val, 8);
+            return Status::OK();
+        }
+        case catalog::kTypeValInterval: {
+            if (value.type != parser::ValueType::kInterval) {
+                return Status::InvalidArgument(
+                    "wire row codec: interval column did not receive an interval value");
+            }
+            std::array<std::byte, kIntervalBytes> bytes{};
+            StoreInterval(bytes, value.dec_hi, value.int_val);
+            PutLE(out, static_cast<std::uint32_t>(bytes.size()), 4);
+            out.insert(out.end(), bytes.begin(), bytes.end());
+            return Status::OK();
+        }
         case kTypeValUint64: {
             if (Status s = ExpectInt(value, "a uint64"); !s.ok()) return s;
             PutLE(out, static_cast<std::uint32_t>(8), 4);
@@ -281,10 +318,16 @@ Status EncodeValue(std::uint32_t type_val, std::uint32_t type_mod,
             PutField(out, value.str_val);
             return Status::OK();
         }
+        case catalog::kTypeValBytea: {
+            if (value.type != parser::ValueType::kBytes) {
+                return Status::InvalidArgument(
+                    "wire row codec: bytea column did not receive a bytea value");
+            }
+            PutField(out, value.str_val);
+            return Status::OK();
+        }
         default:
-            // Only float and unknown type_vals land here now. float is not
-            // storable - refused at CREATE TABLE, encoding unsettled - so a
-            // value of one arriving here is a defect upstream, not a gap.
+            // Only an unknown type_val lands here: a defect upstream.
             return Status::Unsupported("wire row codec: no wire encoding for type " +
                                        std::to_string(type_val));
     }

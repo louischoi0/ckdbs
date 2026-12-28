@@ -4,7 +4,9 @@
 #include <limits>
 #include <string>
 
+#include "kds/base/float64.hpp"
 #include "kds/base/int128.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/exec/row_codec.hpp"  // ValueAsUint64
 
 namespace kds::exec {
@@ -89,14 +91,15 @@ Status EncodeSignedInt(const catalog::SysColumnRow& col, const parser::AstValue&
     return Status::OK();
 }
 
-// The string arm: raw bytes, truncated to `width` and zero-padded. Both
+// The string and bytea arm: raw bytes, truncated to `width` and zero-padded. Both
 // collapses this admits are argued in the header; neither can lose a row,
 // because the read path re-checks the predicate against the base row.
 Status EncodeString(const catalog::SysColumnRow& col, const parser::AstValue& value,
                     std::uint32_t width, std::span<std::byte> out) {
-    if (value.type != parser::ValueType::kStr) {
-        return Status::InvalidArgument("index key column '" + NameOf(col) +
-                                       "' expects a string value");
+    const bool bytes = col.type_val == catalog::kTypeValBytea;
+    if (value.type != (bytes ? parser::ValueType::kBytes : parser::ValueType::kStr)) {
+        return Status::InvalidArgument("index key column '" + NameOf(col) + "' expects a " +
+                                       (bytes ? "bytea in its storage form" : "string value"));
     }
     std::fill(out.begin(), out.end(), std::byte{0});
     const std::size_t n = std::min<std::size_t>(value.str_val.size(), width);
@@ -121,8 +124,11 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
         case kTypeValTimestamp: payload = 8; break;   // int64 epoch micros
         case kTypeValDecimal: payload = 8; break;     // int64 unscaled
         case kTypeValDecimalWide: payload = 16; break;  // int128 unscaled
+        case catalog::kTypeValUuid: payload = kUuidBytes; break;
+        case kTypeValFloat: payload = 8; break;       // binary64
         // A `char(n)` is already fixed-width, so it needs no more of the
-        // key than it has bytes; a `varchar` always spends the full prefix.
+        // key than it has bytes; a `varchar` or a
+        // `bytea` always spends the full prefix.
         case kTypeValChar:
             payload = std::min<std::uint32_t>(col.len, kIndexStringKeyBytes);
             if (payload == 0) {
@@ -130,11 +136,10 @@ StatusOr<std::uint32_t> IndexKeyColumnWidth(const catalog::SysColumnRow& col) {
                                                "' has zero declared width");
             }
             break;
-        case kTypeValVarchar: payload = kIndexStringKeyBytes; break;
-        case kTypeValFloat:
-            return Status::Unsupported(
-                "index key column '" + NameOf(col) +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1)");
+        case kTypeValVarchar:
+        case catalog::kTypeValBytea: payload = kIndexStringKeyBytes; break;
+        case catalog::kTypeValInterval:
+            return IntervalHasNoOrder("index key column '" + NameOf(col) + "'", "");
         default:
             return Status::InvalidArgument("index key column '" + NameOf(col) +
                                            "' has an unrecognized type_val " +
@@ -261,8 +266,26 @@ Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstV
             return Status::OK();
         }
 
+        case catalog::kTypeValUuid:
+            if (value.type != parser::ValueType::kUuid) {
+                return Status::InvalidArgument("index key column '" + NameOf(col) +
+                                               "' expects a uuid in its storage form");
+            }
+            // The bytes themselves: `memcmp` over them is the type's order.
+            StoreUuid(payload.first<kUuidBytes>(), value.dec_hi, value.int_val);
+            return Status::OK();
+
+        case kTypeValFloat:
+            if (value.type != parser::ValueType::kFloat) {
+                return Status::InvalidArgument("index key column '" + NameOf(col) +
+                                               "' expects a float64 in its storage form");
+            }
+            PutBe(payload, SignFlipped(Float64Order(value.int_val), 8), 8);
+            return Status::OK();
+
         case kTypeValChar:
         case kTypeValVarchar:
+        case catalog::kTypeValBytea:
             return EncodeString(col, value, static_cast<std::uint32_t>(payload.size()), payload);
 
         default:

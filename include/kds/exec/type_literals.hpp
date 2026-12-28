@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -122,6 +123,46 @@ Status CheckDecimalWidePrecisionScale(std::uint32_t precision, std::uint32_t sca
 StatusOr<Int128> ParseDecimalLiteralWide(std::string_view text, std::uint8_t precision,
                                          std::uint8_t scale);
 
+// A uuid's text (docs/spec/types.md §2c) -> its two halves
+// (`base/uuid.hpp`): exactly 36 characters, `8-4-4-4-12` hexadecimal digits
+// in either case. No other spelling is read - no braces, no `urn:uuid:`, no
+// undashed form - and no version or variant is asked for.
+Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low);
+
+// An interval's text (docs/spec/types.md §2e) -> its months and its
+// microseconds (`base/interval.hpp`): `<number> <unit>` items parted by
+// blanks, in any order, each unit at most once - `year`, `month`, `day`,
+// `hour`, `minute`, `second` or its plural, in either case. A number has an
+// optional sign, and up to six decimal places on seconds alone. **A day is
+// 86,400 seconds** (TY4), so `1 day` and `24 hours` are one value; `1 month`
+// and `30 days` are two.
+Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::int64_t& micros);
+
+// A bytea's text (docs/spec/types.md §2f) -> its bytes: pairs of hexadecimal
+// digits in either case and nothing else - no `\x`, no blanks - the empty text
+// being the empty value. The refusal names the first bad character's place
+// and not the text, which may be long.
+StatusOr<std::string> ParseBytesLiteral(std::string_view text);
+
+// A timestamp moved by an interval (types.md §2e): the months first, by the
+// calendar, the day held to the target month's last; then the microseconds.
+// nullopt where the result is outside `kMinEpochMicros..kMaxEpochMicros`,
+// which is judged once, on the result.
+std::optional<std::int64_t> MoveTimestamp(std::int64_t epoch_micros, Int128 months,
+                                          Int128 micros);
+
+// **The one door a float64 comes through** (docs/spec/types.md §2d): `v` as
+// the bits a value carries, `OutOfRange` for an infinity or a NaN, a
+// negative zero as zero. `Float64Order` is an order only over what this
+// admitted.
+StatusOr<std::int64_t> AdmitFloat64(double v);
+
+// A float64's text -> its admitted bits, rounded once to the nearest double:
+// decimal digits with an optional sign, point and exponent. `inf`, `nan`,
+// hexadecimal and blanks are refused, and so is a text whose value is past
+// the type at either end - a nonzero one that would read as zero included.
+StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text);
+
 // ---- Rendering (spec §3.3) ---------------------------------------------
 //
 // The inverse of the three parsers, exact for every value they accept -
@@ -130,5 +171,20 @@ std::string FormatDate(std::int32_t epoch_day);
 std::string FormatTimestamp(std::int64_t epoch_micros);
 std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
+std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
+std::string FormatBytes(std::string_view bytes);  // hexadecimal digit pairs, lower case
+
+// Every unit that is not zero, the largest first, each with its own sign:
+// `1 year 2 months`, `-1 day`, `3 hours 0.5 seconds`; `0 seconds` for none.
+std::string FormatInterval(std::int64_t months, std::int64_t micros);
+
+// The fewest digits that read back to the same float64, and nothing for a
+// fraction it has not: `0.1`, `-2.5`, `100000`. Written with an exponent -
+// `1e+16`, `2.5e-05` - outside [1e-4, 1e16) in magnitude.
+std::string FormatFloat64(std::int64_t bits);
+// The same value as a **bare** numeric literal, for the text a bound value is
+// pasted into: never an exponent, which the lexer reads in no bare number,
+// and always a point, so it is a numeric and never an integer.
+std::string FormatFloat64Bare(std::int64_t bits);
 
 }  // namespace kds::exec

@@ -6,9 +6,11 @@
 #include <charconv>
 #include <string>
 
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/catalog.hpp"
 #include "kds/exec/extension_catalog.hpp"
 #include "kds/exec/row_codec.hpp"
+#include "kds/exec/type_literals.hpp"
 
 namespace kds::exec {
 namespace {
@@ -25,6 +27,10 @@ std::string At(std::uint32_t byte_offset) {
 //              | "s" len ":" bytes               a kStr, length-prefixed
 //              | "d" scale ":" int               a kDecimal
 //              | "w" scale ":" hi ":" lo         a kDecimalWide
+//              | "u" uuid-text                   a kUuid, always 36 bytes
+//              | "f" int                         a kFloat, its bits
+//              | "v" months ":" micros           a kInterval
+//              | "b" len ":" hex-digits          a kBytes, `len` digits
 //   predicate := conjunct { " AND " conjunct }
 //
 // Length-prefixed strings keep a literal holding " AND " from splitting a
@@ -81,6 +87,28 @@ void AppendLiteral(std::string& out, const parser::AstValue& v, bool masked) {
             out += std::to_string(v.scale) + ":" + std::to_string(v.dec_hi) + ":" +
                    std::to_string(v.int_val);
             return;
+        case parser::ValueType::kUuid:
+            out += 'u';
+            if (masked) return;
+            out += FormatUuid(v.dec_hi, v.int_val);
+            return;
+        case parser::ValueType::kFloat:
+            out += 'f';
+            if (masked) return;
+            out += std::to_string(v.int_val);
+            return;
+        case parser::ValueType::kInterval:
+            out += 'v';
+            if (masked) return;
+            out += std::to_string(v.dec_hi) + ":" + std::to_string(v.int_val);
+            return;
+        case parser::ValueType::kBytes: {
+            out += 'b';
+            if (masked) return;
+            const std::string digits = FormatBytes(v.str_val);
+            out += std::to_string(digits.size()) + ":" + digits;
+            return;
+        }
         case parser::ValueType::kNull:
         case parser::ValueType::kParam:
             // Refused at compile; never written.
@@ -251,9 +279,10 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
             break;
         }
         case parser::PredicateKind::kCompareFunction: {
-            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() ||
+            if (!cond.lhs_fn.has_value() || cond.rhs_fn.has_value() || cond.rhs_expr() != nullptr ||
                 cond.rhs_kind != parser::RhsKind::kLiteral) {
-                const std::uint32_t where = cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
+                const std::uint32_t where = cond.rhs_expr() != nullptr ? cond.rhs_expr()->byte_offset
+                                            : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
                                             : cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
                                                                       : at;
                 return not_admitted("a call compared with anything but a literal", where);
@@ -278,6 +307,7 @@ StatusOr<CabinConjunct> CompileConjunct(const parser::Condition& cond,
 
     if (out.op == parser::CompareOp::kLike) return not_admitted("LIKE", at);
     if (!TakesLiteral(out.op)) return out;
+    if (OrdersIntervals(out.type_val, out.op)) return IntervalHasNoOrder("this comparison", At(at));
 
     out.literal = cond.val;
     if (out.literal.type == parser::ValueType::kNull) {
@@ -444,6 +474,32 @@ bool ReadLiteral(Reader& r, parser::AstValue& out) {
         out.scale = static_cast<std::uint8_t>(scale);
         return true;
     }
+    if (r.Eat("u")) {
+        out.type = parser::ValueType::kUuid;
+        if (!ParseUuidLiteral(r.text.substr(r.pos, kUuidTextSize), out.dec_hi, out.int_val).ok()) {
+            return false;
+        }
+        r.pos += kUuidTextSize;
+        return true;
+    }
+    if (r.Eat("f")) {
+        out.type = parser::ValueType::kFloat;
+        return r.Number(out.int_val);
+    }
+    if (r.Eat("v")) {
+        out.type = parser::ValueType::kInterval;
+        return r.Number(out.dec_hi) && r.Eat(":") && r.Number(out.int_val);
+    }
+    if (r.Eat("b")) {
+        out.type = parser::ValueType::kBytes;
+        std::size_t len = 0;
+        if (!r.Number(len) || !r.Eat(":") || r.text.size() - r.pos < len) return false;
+        auto bytes = ParseBytesLiteral(r.text.substr(r.pos, len));
+        if (!bytes.ok()) return false;
+        out.str_val = std::move(bytes.value());
+        r.pos += len;
+        return true;
+    }
     return false;
 }
 
@@ -469,7 +525,11 @@ bool ReadConjunct(Reader& r, const catalog::Schema& schema, CabinConjunct& out) 
 // where the grammar quotes it.
 std::string QuoteLiteral(const parser::AstValue& v, std::uint32_t type_val) {
     const std::string text = FormatValue(type_val, v);
-    const bool quoted = v.type == parser::ValueType::kStr ||
+    // A float64 is quoted for its exponent, which no bare number has.
+    const bool quoted = v.type == parser::ValueType::kStr || v.type == parser::ValueType::kUuid ||
+                        v.type == parser::ValueType::kFloat ||
+                        v.type == parser::ValueType::kInterval ||
+                        v.type == parser::ValueType::kBytes ||
                         type_val == catalog::kTypeValDate || type_val == catalog::kTypeValTimestamp;
     return quoted ? "'" + text + "'" : text;
 }

@@ -10,9 +10,11 @@
 #include <gtest/gtest.h>
 
 #include "act_on_fetch_store.hpp"
+#include "kds/base/log.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/catalog_spills.hpp"
+#include "kds/exec/heap_store.hpp"
 #include "kds/server/session.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/stats/trail_recorder.hpp"
@@ -98,7 +100,7 @@ protected:
         mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr, /*visibility=*/nullptr, /*core=*/0,
                      locks_.get());
         recorder_.emplace(boot_->catalog, store_);
-        d_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
+        d_.emplace(boot_->superblock, boot_->catalog, store_, &log_,
                    /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kGroup,
                    exec::Budget(), &*recorder_, /*replay_enabled=*/true,
                    /*access_statistics=*/true, &cabins_, &*mgr_);
@@ -160,6 +162,9 @@ protected:
     std::optional<txn::TransactionManager> mgr_;
     stats::CabinStore cabins_;
     std::optional<stats::TrailRecorder> recorder_;
+    MemoryLogSink sink_;
+    ManualWallClock wall_clock_{1000};
+    Logger log_{&sink_, wall_clock_, LogLevel::kWarn};
     std::optional<CommandDispatcher> d_;
 };
 
@@ -397,7 +402,7 @@ TEST_F(RetireAtInsertTest, AVarcharCellIsReadForItsWidthWhateverFollowsIt) {
         EXPECT_TRUE(Placed(Run("INSERT INTO " + t + " VALUES (1, " + c.small + ")")));
         storage::PageRef pin;
         EXPECT_FALSE(
-            varheap::Fetch(store_, varheap::VarHeapPtr{spills[0].first, spills[0].second}, pin)
+            varheap::Fetch(store_, varheap::VarHeapPtr{spills[0].page_id, spills[0].slot}, pin)
                 .ok())
             << "the retired row's spill is released";
         EXPECT_NE(Run("SELECT * FROM " + t + " WHERE id = 2").find(c.expect), std::string::npos);
@@ -478,28 +483,52 @@ TEST_F(RetireAtInsertTest, APartlyDeletedLeafTakesKeysBelowItsLastOneDescending)
     EXPECT_TRUE(std::is_sorted(walked.begin(), walked.end()));
 }
 
-TEST_F(RetireAtInsertTest, AReleaseRefusedAfterItsRetireFailsTheInsertAndLeavesTheKeyFree) {
-    // RT3, PU6: the retire is logged before any value is released, so a
-    // release the var-heap page refuses leaves the slot retired and its
-    // value leaked - never a tombstone standing over a released value. The
-    // `INSERT` that retired it answers the refusal, and its re-run is placed.
-    Ok("CREATE TABLE t (id int64, s varchar(16)) BTREE", "CREATED");
+TEST_F(RetireAtInsertTest, AReleaseRefusedAfterItsRetireIsReportedAndTheInsertStands) {
+    // RT3: the retire is logged before any value is released, so a release the
+    // var-heap page refuses leaves the slot retired and its value leaked -
+    // never a tombstone standing over a released value. The release comes after
+    // the row is placed and its window closed (TYPE-AA-001-S5), so the refusal
+    // is the log's to tell and not the `INSERT`'s: failing it would undo a good
+    // row and give the value back to nobody.
     const std::string spilled(100, 'x');
-    Ok("INSERT INTO t VALUES (1, '" + spilled + "')", "INSERTED");
-    Ok("DELETE FROM t WHERE id = 1", "DELETED 1");
-    ASSERT_EQ(SlotOf("t", 1), 'D');
-    auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "t");
-    ASSERT_TRUE(oid.ok());
-    auto access = boot_->catalog.InitTableAccess(oid.value());
-    ASSERT_TRUE(access.ok());
-    store_.FailFetch(access.value()->varheap_page_id, 1);
+    for (const char* kind : {"BTREE", "HEAP"}) {
+        SCOPED_TRACE(kind);
+        const std::string t = std::string("t_") + kind;
+        Ok("CREATE TABLE " + t + " (id int64 PRIMARY KEY, s varchar(16)) " + kind, "CREATED");
+        Ok("INSERT INTO " + t + " VALUES (1, '" + spilled + "')", "INSERTED");
+        auto oid = boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, t);
+        ASSERT_TRUE(oid.ok());
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        ASSERT_TRUE(access.ok());
+        std::vector<exec::SpillRef> spills;
+        {
+            auto at = exec::LocateRow(store_, *access.value(), 1);
+            ASSERT_TRUE(at.ok()) << at.status().message();
+            auto tuple = heap::PageView(at.value().leaf.bytes()).ReadTuple(at.value().slot);
+            ASSERT_TRUE(tuple.ok()) << tuple.status().message();
+            ASSERT_TRUE(exec::RowSpills(*access.value(), tuple.value().payload, spills).ok());
+        }
+        ASSERT_EQ(spills.size(), 1u);
+        Ok("DELETE FROM " + t + " WHERE id = 1", "DELETED 1");
+        const std::uint64_t retired = Retired(t);
+        sink_.lines.clear();
+        store_.FailFetch(spills[0].page_id, 1);
 
-    const DispatchOutcome refused = d_->Dispatch("INSERT INTO t VALUES (1, 'a')");
-    EXPECT_EQ(refused.status.code(), StatusCode::kIoError) << refused.response;
-    EXPECT_EQ(SlotOf("t", 1), '-') << "the tombstone outlived the retire that was logged";
-
-    EXPECT_TRUE(Placed(Run("INSERT INTO t VALUES (1, 'a')")));
-    EXPECT_NE(Run("SELECT * FROM t WHERE id = 1").find("1,a"), std::string::npos);
+        EXPECT_TRUE(Placed(Run("INSERT INTO " + t + " VALUES (1, 'a')")));
+        EXPECT_EQ(std::count_if(sink_.lines.begin(), sink_.lines.end(),
+                                [](const std::string& line) {
+                                    return line.find("spilled value was not released") !=
+                                           std::string::npos;
+                                }),
+                  1);
+        if (std::string_view(kind) == "BTREE") EXPECT_EQ(Retired(t) - retired, 1u);
+        storage::PageRef pin;
+        EXPECT_TRUE(varheap::Fetch(store_, {spills[0].page_id, spills[0].slot}, pin).ok())
+            << "the refused release let the value go";
+        const std::string row = Run("SELECT * FROM " + t);
+        EXPECT_EQ(Ids(row), (std::vector<std::uint64_t>{1})) << row;
+        EXPECT_NE(row.find("1,a"), std::string::npos) << row;
+    }
 }
 
 TEST_F(RetireAtInsertTest, PurgeFromIsNoStatementAndRetiresNothing) {

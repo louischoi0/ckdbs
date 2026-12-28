@@ -1,5 +1,6 @@
 #include "kds/storage/varheap.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -102,8 +103,7 @@ StatusOr<std::uint16_t> PageAppend(std::span<std::byte, kPageSize> page,
     if (value.size() > kMaxValueSize) {
         return Status::NotImplemented("var-heap value of " + std::to_string(value.size()) +
                                     " bytes exceeds the " + std::to_string(kMaxValueSize) +
-                                    " a page can hold; values spanning pages are not supported "
-                                    "(docs/rules/rule-fixed-length-tuple.md section 9)");
+                                    " one slot can hold; a longer value is a chain of chunks");
     }
 
     VarHeapPageHeaderFields h = ReadHeader(page);
@@ -281,24 +281,15 @@ StatusOr<PageId> CreateChain(storage::PageStore& store, std::uint64_t owner_oid)
     return page_id;
 }
 
-// Peak pins (MG03): 2 - the walk holds one page at a time (each hop's
-// shared ref is dropped before the next fetch, and before the tail is
-// taken exclusive), and growth holds the old tail and the new page together
-// for the link write.
-StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
-                                        std::span<const std::byte> value,
-                                        std::uint64_t owner_oid) {
-    if (root == kInvalidPageId) {
-        return Status::InvalidArgument(
-            "this relation has no var-heap chain; it was created without a spillable column");
-    }
-    if (value.size() > kMaxValueSize) {
-        return Status::NotImplemented("var-heap value of " + std::to_string(value.size()) +
-                                    " bytes exceeds the " + std::to_string(kMaxValueSize) +
-                                    " a page can hold; values spanning pages are not supported "
-                                    "(docs/rules/rule-fixed-length-tuple.md section 9)");
-    }
+namespace {
 
+// The chain's tail, held exclusive.
+struct Tail {
+    PageId id;
+    storage::PageRef page;
+};
+
+StatusOr<Tail> HoldTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid) {
     // Walk to the tail and hold it exclusive **as** the tail. The walk reads
     // shared; the page whose link it finds invalid is then taken exclusive
     // and its link read again under that hold, because another core may
@@ -323,7 +314,6 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
         tail_id = hint;
         from_hint = true;
     }
-    storage::PageRef tail;
     CycleGuard<PageId> guard(tail_id);
     for (;;) {
         PageId next = kInvalidPageId;
@@ -348,19 +338,57 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
             if (!held.ok()) return held.status();
             next = PageNextPageId(held.value().bytes());
             if (next == kInvalidPageId) {
-                tail = std::move(held.value());
-                break;
+                return Tail{tail_id, std::move(held.value())};
             }
         }
         if (guard.Revisits(next)) return CycleRefusal(root);
         tail_id = next;
     }
+}
+
+// Written only when it moves: every append to a hot relation would otherwise
+// store the same word into a line every core reads.
+void RememberTail(storage::PageStore& store, PageId root, PageId tail) {
+    if (store.VarHeapTailHint(root) != tail) store.SetVarHeapTailHint(root, tail);
+}
+
+}  // namespace
+
+Status FindTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid) {
+    if (root == kInvalidPageId || store.VarHeapTailHint(root) != kInvalidPageId) {
+        return Status::OK();
+    }
+    auto tail = HoldTail(store, root, owner_oid);
+    if (!tail.ok()) return tail.status();
+    RememberTail(store, root, tail.value().id);
+    return Status::OK();
+}
+
+// Peak pins (MG03): 2 - the walk holds one page at a time (each hop's
+// shared ref is dropped before the next fetch, and before the tail is
+// taken exclusive), and growth holds the old tail and the new page together
+// for the link write.
+StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
+                                        std::span<const std::byte> value,
+                                        std::uint64_t owner_oid) {
+    if (root == kInvalidPageId) {
+        return Status::InvalidArgument(
+            "this relation has no var-heap chain; it was created without a spillable column");
+    }
+    if (value.size() > kMaxValueSize) {
+        return Status::NotImplemented("var-heap value of " + std::to_string(value.size()) +
+                                    " bytes exceeds the " + std::to_string(kMaxValueSize) +
+                                    " one slot can hold; a longer value is a chain of chunks");
+    }
+
+    auto held = HoldTail(store, root, owner_oid);
+    if (!held.ok()) return held.status();
+    const PageId tail_id = held.value().id;
+    storage::PageRef tail = std::move(held.value().page);
 
     auto slot = PageAppend(Fixed(tail.bytes()), value);
     if (slot.ok()) {
-        // Written only when it moves: every append to a hot relation would
-        // otherwise store the same word into a line every core reads.
-        if (store.VarHeapTailHint(root) != tail_id) store.SetVarHeapTailHint(root, tail_id);
+        RememberTail(store, root, tail_id);
         // The common case, and the one that needs no structural record: an
         // existing page took the value, and the append record describes it
         // completely.
@@ -423,6 +451,88 @@ StatusOr<std::span<const std::byte>> Fetch(storage::PageStore& store, VarHeapPtr
     std::span<std::byte, kPageSize> page = bytes.value().bytes();
     pin = std::move(bytes.value());
     return PageRead(page, ptr.slot);
+}
+
+// ---- A value longer than one page ----------------------------------------
+
+namespace {
+
+void PutLink(std::byte* p, std::uint64_t word) {
+    for (std::size_t i = 0; i < kChunkLinkSize; ++i) {
+        p[i] = static_cast<std::byte>((word >> (8 * i)) & 0xFF);
+    }
+}
+
+std::uint64_t GetLink(const std::byte* p) {
+    std::uint64_t word = 0;
+    for (std::size_t i = 0; i < kChunkLinkSize; ++i) {
+        word |= static_cast<std::uint64_t>(p[i]) << (8 * i);
+    }
+    return word;
+}
+
+std::string PtrText(VarHeapPtr ptr) {
+    return "page " + std::to_string(ptr.page_id) + " slot " + std::to_string(ptr.slot);
+}
+
+}  // namespace
+
+void BuildChunk(std::span<const std::byte> value, std::size_t index, VarHeapPtr next,
+                std::vector<std::byte>& out) {
+    const auto part = value.subspan(index * kChunkBytes);
+    const auto bytes = part.first(std::min(part.size(), kChunkBytes));
+    out.resize(kChunkLinkSize + bytes.size());
+    PutLink(out.data(), EncodePtr(next));
+    std::copy(bytes.begin(), bytes.end(), out.begin() + kChunkLinkSize);
+}
+
+StatusOr<std::span<const std::byte>> SpillWalk::Next(storage::PageStore& store,
+                                                     storage::PageRef& pin) {
+    if (len_ > kMaxSpilledSize) {
+        return Status::Corruption("the tuple's cell names a spilled value of " +
+                                  std::to_string(len_) + " bytes, past the " +
+                                  std::to_string(kMaxSpilledSize) + " one may hold");
+    }
+    auto held = Fetch(store, at_, pin);
+    if (!held.ok()) return held.status();
+    const std::span<const std::byte> bytes = held.value();
+
+    if (!IsChained(len_)) {
+        if (bytes.size() != len_) {
+            return Status::Corruption("spilled value is " + std::to_string(bytes.size()) +
+                                      " bytes in the var-heap but the tuple's cell says " +
+                                      std::to_string(len_));
+        }
+        done_ = true;
+        return bytes;
+    }
+
+    const std::size_t part = std::min(left_, kChunkBytes);
+    if (bytes.size() != kChunkLinkSize + part) {
+        return Status::Corruption("the chunk at " + PtrText(at_) + " is " +
+                                  std::to_string(bytes.size()) + " bytes where a value of " +
+                                  std::to_string(len_) + " has one of " +
+                                  std::to_string(kChunkLinkSize + part));
+    }
+    left_ -= part;
+    const VarHeapPtr next = DecodePtr(GetLink(bytes.data()));
+    const bool ends = next.page_id == kInvalidPageId;
+    if (ends != (left_ == 0)) {
+        return Status::Corruption("the chunk at " + PtrText(at_) +
+                                  (ends ? " ends its chain with " + std::to_string(left_) +
+                                              " bytes of the value unread"
+                                        : " is a value's last and links on"));
+    }
+    if (ends) {
+        done_ = true;
+    } else {
+        if (guard_.Revisits(EncodePtr(next))) {
+            return Status::Corruption("the chunks of a spilled value form a cycle at " +
+                                      PtrText(next));
+        }
+        at_ = next;
+    }
+    return bytes.subspan(kChunkLinkSize);
 }
 
 StatusOr<std::uint32_t> ChainLength(storage::PageStore& store, PageId root) {

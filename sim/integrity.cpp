@@ -334,20 +334,19 @@ private:
         }
     }
 
-    // Tagged cells (invariant 13's other half): every varchar cell must
+    // Tagged cells (invariant 13's other half): every one must
     // decode, and a spilled one is queued for post-walk resolution.
     void CollectCells(const catalog::TableAccess& access, const std::string& name,
                       PageId page_id, std::uint64_t id, std::span<const std::byte> payload) {
         const catalog::Schema& schema = access.schema;
         for (std::size_t i = 1; i < schema.columns.size(); ++i) {
-            if (schema.columns[i].type_val != catalog::kTypeValVarchar) continue;
+            if (!catalog::IsTaggedCellType(schema.columns[i].type_val)) continue;
             const std::uint32_t offset = access.layout.offsets[i];
             // The **column's** cell width, not the instance's: since
             // varchar(N) a tagged cell is as wide as its column declared,
             // and reading every cell at the instance width would walk a
             // narrow column's neighbour and report the corruption it
-            // invented. Cannot fail for a varchar - which is the only type
-            // reaching here - but a checker may not call `.value()` on an
+            // invented. Cannot fail for a tagged cell, but a checker may not call `.value()` on an
             // unchecked StatusOr, so the impossible arm skips the column.
             auto width = catalog::RowLayout::ColumnWidth(schema.columns[i],
                                                          access.layout.inline_cell_width);
@@ -474,25 +473,23 @@ private:
         for (const PendingSpillCheck& spill : pending_spills_) {
             const varheap::VarHeapPtr ptr =
                 varheap::DecodePtr(spill.ptr_word);
-            if (!chain_pages.count(ptr.page_id)) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled cell points outside the relation's own chain");
-                continue;
-            }
-            storage::PageRef value_pin;
-            auto bytes = varheap::Fetch(store_, ptr, value_pin);
-            if (!bytes.ok()) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled cell does not resolve: " + bytes.status().message());
-                continue;
-            }
-            if (bytes.value().size() != spill.declared_len) {
-                Add(CheckKind::kVarHeap, ptr.page_id,
-                    "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
-                        ": spilled length " + std::to_string(bytes.value().size()) +
-                        " != declared " + std::to_string(spill.declared_len));
+            // The whole value, its length checked by the walk, and every chunk
+            // of a long one on the relation's own chain too.
+            for (varheap::SpillWalk walk(ptr, spill.declared_len); !walk.done();) {
+                const varheap::VarHeapPtr part = walk.at();
+                if (!chain_pages.count(part.page_id)) {
+                    Add(CheckKind::kVarHeap, part.page_id,
+                        "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
+                            ": spilled cell points outside the relation's own chain");
+                    break;
+                }
+                storage::PageRef value_pin;
+                if (auto bytes = walk.Next(store_, value_pin); !bytes.ok()) {
+                    Add(CheckKind::kVarHeap, part.page_id,
+                        "relation '" + name + "' id " + std::to_string(spill.keystone_id) +
+                            ": spilled cell does not resolve: " + bytes.status().message());
+                    break;
+                }
             }
         }
     }

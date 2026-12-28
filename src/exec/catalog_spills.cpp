@@ -14,14 +14,11 @@ namespace kds::exec {
 
 Status ColumnSpills(const catalog::TableAccess& access, std::span<const std::byte> payload,
                     std::size_t col, std::vector<SpillRef>& out) {
-    // **Only a `varchar` column is a tagged cell**, which is
-    // `SchemaCanSpill`'s own rule and the reason it is the spill gate:
-    // `char` is fixed by declaration and every numeric type by its
-    // width, so neither can exceed its cell and neither carries a tag.
-    // Column 0 is the Keystone word, a raw u64. Decoding any of them as
-    // a cell reads a payload byte as a tag.
+    // **Only a tagged cell** (`IsTaggedCellType`), `SchemaCanSpill`'s own
+    // rule. Column 0 is the Keystone word, a raw u64. Decoding any other
+    // column as a cell reads a payload byte as a tag.
     if (col >= access.schema.columns.size()) return Status::OK();
-    if (access.schema.columns[col].type_val != catalog::kTypeValVarchar) return Status::OK();
+    if (!catalog::IsTaggedCellType(access.schema.columns[col].type_val)) return Status::OK();
     // Invariant 13: a payload of another length is not interpreted, and a
     // row whose references are unknown collects nothing.
     if (payload.size() != access.layout.row_size) {
@@ -41,7 +38,7 @@ Status ColumnSpills(const catalog::TableAccess& access, std::span<const std::byt
     if (!cell.ok()) return cell.status();
     if (cell.value().tag != storage::CellTag::kSpilled) return Status::OK();
     const varheap::VarHeapPtr ptr = varheap::DecodePtr(cell.value().varheap_ptr);
-    out.emplace_back(ptr.page_id, ptr.slot);
+    out.push_back(SpillRef{ptr.page_id, ptr.slot, cell.value().len});
     return Status::OK();
 }
 
@@ -54,7 +51,7 @@ Status RowSpills(const catalog::TableAccess& access, std::span<const std::byte> 
 }
 
 Status ReferencedSpills(const catalog::TableAccess& access, storage::PageStore& store,
-                        std::set<SpillRef>& out) {
+                        std::set<VarHeapSlot>& out) {
     std::vector<SpillRef> row;
     return heap::ChainVisit(
         store, access.desc_page_id, storage::PageAccess::kRead,
@@ -70,7 +67,14 @@ Status ReferencedSpills(const catalog::TableAccess& access, storage::PageStore& 
             }
             row.clear();
             if (Status s = RowSpills(access, tuple.value().payload, row); !s.ok()) return s;
-            out.insert(row.begin(), row.end());
+            for (const SpillRef& ref : row) {
+                if (varheap::IsChained(ref.len)) {
+                    return Status::Corruption("a system relation's row names a value of " +
+                                              std::to_string(ref.len) +
+                                              " bytes, longer than one var-heap page");
+                }
+                out.emplace(ref.page_id, ref.slot);
+            }
             return storage::VisitControl::kContinue;
         });
 }

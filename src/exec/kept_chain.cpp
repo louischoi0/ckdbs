@@ -87,6 +87,9 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
                                          const parser::BoundStatement& bound, Decline& why) {
     why = Decline::kShape;
     if (!chain.hoisted.empty() || chain.aggregate.has_value()) return std::nullopt;
+    // `[quiet-wrong]` A chain that read the clock holds one statement's
+    // instant, as a literal no slot rebinds (types.md §2e).
+    if (chain.determinism != DeterminismClass::kD0) return std::nullopt;
     const std::vector<std::uint32_t>& offsets = bound.kept->hole_offsets();
     if (offsets.empty()) return std::nullopt;  // `Bind` gives one value a hole
     const auto hole_of = [&](const parser::AstValue& v) -> int {

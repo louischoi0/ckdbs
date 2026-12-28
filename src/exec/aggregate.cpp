@@ -24,6 +24,10 @@ constexpr char kTagInt = '\1';
 constexpr char kTagStr = '\2';
 constexpr char kTagDecimal = '\3';
 constexpr char kTagDecimalWide = '\4';
+constexpr char kTagUuid = '\5';
+constexpr char kTagFloat = '\6';
+constexpr char kTagInterval = '\7';
+constexpr char kTagBytes = '\10';
 
 // Renders one group's key values for an error message.
 std::string DescribeGroup(const std::vector<parser::AstValue>& keys) {
@@ -167,8 +171,28 @@ Status Aggregator::EncodeValue(const parser::AstValue& value, std::string& out) 
             return Status::OK();
         }
 
+        case parser::ValueType::kInterval:
+        case parser::ValueType::kUuid: {
+            out.push_back(value.type == parser::ValueType::kUuid ? kTagUuid : kTagInterval);
+            char bytes[2 * sizeof(std::int64_t)];
+            std::memcpy(bytes, &value.dec_hi, sizeof(std::int64_t));
+            std::memcpy(bytes + sizeof(std::int64_t), &value.int_val, sizeof(std::int64_t));
+            out.append(bytes, sizeof(bytes));
+            return Status::OK();
+        }
+
+        case parser::ValueType::kFloat: {
+            // The bits are the value: no two spell one number (`AdmitFloat64`).
+            out.push_back(kTagFloat);
+            char bytes[sizeof(std::int64_t)];
+            std::memcpy(bytes, &value.int_val, sizeof(bytes));
+            out.append(bytes, sizeof(bytes));
+            return Status::OK();
+        }
+
+        case parser::ValueType::kBytes:
         case parser::ValueType::kStr: {
-            out.push_back(kTagStr);
+            out.push_back(value.type == parser::ValueType::kStr ? kTagStr : kTagBytes);
             const std::uint32_t len = static_cast<std::uint32_t>(value.str_val.size());
             char bytes[sizeof(len)];
             std::memcpy(bytes, &len, sizeof(bytes));
@@ -359,8 +383,8 @@ bool Aggregator::PrepareBytesFold(const catalog::Schema& schema, const catalog::
         if (item.ref.up != 0 || item.ref.rel_slot != rel_slot) return false;
         // The decode mask names 64 columns, as `Step::read_columns` does.
         if (item.ref.col_pos >= schema.columns.size() || item.ref.col_pos >= 64) return false;
-        // A `varchar` value may be a spill: resolving it is a var-heap fetch.
-        if (schema.columns[item.ref.col_pos].type_val == catalog::kTypeValVarchar) return false;
+        // A tagged cell's value may be a spill: resolving it is a var-heap fetch.
+        if (catalog::IsTaggedCellType(schema.columns[item.ref.col_pos].type_val)) return false;
         columns |= std::uint64_t{1} << item.ref.col_pos;
     }
     bytes_slots_.resize(schema.columns.size());
@@ -373,7 +397,7 @@ bool Aggregator::PrepareBytesFold(const catalog::Schema& schema, const catalog::
 Status Aggregator::AccumulateBytes(std::span<const std::byte> payload) {
     // The row decoder the frame's path uses, over the columns the items
     // read and nothing else; a bare `COUNT(*)` reads none and decodes none.
-    // No spill can be pending: `PrepareBytesFold` admitted no `varchar`.
+    // No spill can be pending: `PrepareBytesFold` admitted no tagged cell.
     if (bytes_columns_ != 0) {
         if (Status s = DecodeColumnsInto(*bytes_schema_, *bytes_layout_, payload, bytes_slots_,
                                          bytes_columns_, nullptr, DecodeChecks::kPayloadOnly);

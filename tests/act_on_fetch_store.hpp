@@ -58,7 +58,10 @@ public:
         refused_page_ = page_id;
         refuse_nth_ = nth;
         refused_fetches_ = 0;
+        refused_ = false;
     }
+    // Whether an armed `FailFetch` has been met.
+    bool refused() const noexcept { return refused_; }
 
 private:
     void Note(PageId page_id, char mode) {
@@ -76,6 +79,7 @@ private:
     bool Refuses(PageId page_id) {
         if (page_id != refused_page_ || ++refused_fetches_ != refuse_nth_) return false;
         refused_page_ = kInvalidPageId;  // once
+        refused_ = true;
         return true;
     }
     static Status Refusal(PageId page_id) {
@@ -86,6 +90,7 @@ private:
     PageId refused_page_ = kInvalidPageId;
     int refuse_nth_ = 0;
     int refused_fetches_ = 0;
+    bool refused_ = false;
     PageId watched_ = kInvalidPageId;
     std::string watched_modes_;
     int nth_ = 0;

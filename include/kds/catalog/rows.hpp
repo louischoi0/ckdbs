@@ -378,6 +378,16 @@ inline constexpr std::uint8_t DecimalScaleOf(std::uint32_t len) noexcept {
     return static_cast<std::uint8_t>(len & 0xFF);
 }
 
+// **Whether `to` is `from` with only its decimal precision raised**
+// (docs/spec/alter.md AL12): one type - both precisions on one side of 18 -
+// and one scale, so every stored cell already is the value under `to`. The one
+// type change that needs no row rewritten.
+constexpr bool RaisesDecimalPrecision(const SysColumnRow& from, const SysColumnRow& to) noexcept {
+    return (from.type_val == 7 || from.type_val == 13) && from.type_val == to.type_val &&
+           DecimalScaleOf(from.len) == DecimalScaleOf(to.len) &&
+           DecimalPrecisionOf(from.len) < DecimalPrecisionOf(to.len);
+}
+
 // How a column's declared type reads back to a client: `int64`, `varchar`,
 // `char(8)`, `decimal(10,2)`, `date`. `base_name` is the `sys.types` name
 // for the column's `type_val`, which the caller has already resolved.

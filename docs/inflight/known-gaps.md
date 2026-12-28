@@ -3439,8 +3439,7 @@ Written at BJ's close on `worktree-bj-expression-update`. Owned by
   `LIKE`, `EXISTS`, `IS TRUE` and `IS DISTINCT FROM`; a boolean literal
   (`TRUE`/`FALSE`); `<>` (inequality is `!=`); a correlated subquery; a
   subquery over a catalog view; the row form `SET (a, b) = (SELECT ...)`;
-  `DEFAULT`; timestamp arithmetic (there is no
-  `INTERVAL`); a negative count of places in `ROUND`/`TRUNC`; an expression
+  `DEFAULT`; a negative count of places in `ROUND`/`TRUNC`; an expression
   that reads a column or the clock assigned to a foreign-key column.
 - **KG-111. What the suite does not cover:**
   - `NOW()` carried across a parked SET (the WHERE-position cell exists; the
@@ -3510,6 +3509,39 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   re-inserts rows with spilled values grows its var-heap by one value a
   cycle. The retire (KEY-AA-001-S3) does not reach them: the tombstone it
   would have retired is no longer a slot's state.
+  **Widened by TYPE-AA-001-S5**: one value is up to 1 MiB, so a thousand
+  assignments of one row's keep 1 GiB until `DROP TABLE`.
+- **KG-542. What a value longer than a page costs and nothing bounds**
+  (TYPE-AA-001-S5, verified at the stage's commit):
+  - **Its log is about 2.05 times its bytes** (measured at S0): each append
+    that grows the var-heap chain logs the old tail as a page image for its
+    link. A record for the link alone would halve it, for every spill.
+  - **The memory bounds count rows, not bytes** (`sort_max_rows`,
+    `join_build_max_rows`), and a `SELECT` ships its batches at a slice
+    boundary, asked once a leaf, so a leaf of rows with long values is held
+    whole.
+  - **Nothing yields inside a value or between a leaf's**: a chain is read a
+    page at a time where the statement stands, and a retire releases its values
+    in one call, a record a chunk: an `INSERT` whose full leaf drops tombstones
+    or that names a deleted key, before it answers, and the driver up to 16
+    leaves or heap pages a step with no yield between (one leaf of 50 tombstones
+    of 1 MiB is 6,450 releases). A release refused there reaches the log at
+    `warn` or the driver's step, and no client.
+  - **A cold long value is read mostly on the reactor**: a statement parks for
+    at most 8 of its pages (`kMaxMissReruns`) and reads the rest, up to 121 at
+    1 MiB, where it stands. Its pages are not asked for ahead.
+  - **A tuple key `UPDATE` of a row with a long value can be refused by a tight
+    pool after its delete-mark**: its window opens at the insert half, so the
+    refusal is not re-run and inside `BEGIN` it fails the transaction. The
+    order is older than long values; the share asked grew from 64 to 193.
+  - **A cold var-heap chain can still be walked inside a row's window**, where
+    another relation's append takes the chain's tail-hint slot (1,024 hashed)
+    between the tail's find and the row's append, or the remembered tail cannot
+    be read. The walk's own pages are reclaimable, so a stop needs a pool with
+    nothing else to give; none was seen. Carrying the found tail into the append
+    would close it.
+  - **A crash between a retire's record and its releases leaks the chunks not
+    reached**, BH-R7's gap as long as the chain.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -
@@ -3926,6 +3958,27 @@ Verified on `worktree-bw-instant-add-drop-column` over `bc42a011`
   and `DROP CABIN` cannot reach it by name; `PURGE DROPPED COLUMNS` drops
   one on a dropped position and an `ADD` one on the position it takes (CD,
   verified at `0badb7d6`), so no column inherits it.
+
+- **KG-543. While a type conversion's last transaction rolls back, another
+  core can find the column missing** (TYPE-AB-001-S3, on `wf-type-ab-001` over
+  `214510929`). The transaction drops the old `sys.columns` row and names the
+  new one under one hold of the chain's root, but an abort compensates a row at
+  a time and may hold no page across them (`TransactionManager::Abort`), so a
+  schema scan between the two reads neither live. A statement compiled on it is
+  refused for an unknown column and succeeds when run again. Reached only when
+  the tail fails after its first write; reproduced by
+  `ConvertColumnFailedFetchTest`, which reads the schema at that moment. Never
+  two live columns and never a value under the wrong type.
+
+- **KG-545. Beside a type conversion on a slow drive, a reader on the same core
+  can stall for seconds** (TYPE-AB-001-S4, `cores = 1`, the build of the
+  milestone's close). With the log on the host's NVMe after back-to-back cells, a
+  point read of the relation waited once a run: 61 to 379 ms, and 2.7 to 2.8 s
+  where every value spilled. With the log on tmpfs the longest was 21 ms, and on
+  the same drive rested 5 ms (one run). A whole-relation `UPDATE` that spills
+  stalled it 0.8 s, so the stall is not the conversion's alone. That the core is
+  held by an append waiting for the log to drain is a hypothesis: `sys.ash` took
+  no sample inside a stall. Owner: `docs/spec/wal.md` (backpressure).
 
 ## Expression and predicate Cabins (AQ)
 
@@ -5579,6 +5632,18 @@ a stopped log (CL-S0) - is given back by the next one (`assertion.md` §6.2,
   at `8751ec2f` (800 open reservations against a back-to-back snapshot loop,
   killed past 80 minutes); the cell now commits each row, as the dispatcher
   does. Not measured on a server.
+- **KG-544. An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an
+  empty group.** Two values do: an over-long `char(n)`, read on `wf-type-ab-001`
+  over `7807d9c15` (the refused statement moved `sys.assertions` from 1 reserved
+  and 0 aborted to 3 and 2), and a computed NULL in a `NOT NULL` column, read in
+  the source and run by no cell. Older than TYPE-AB-001, whose S1 and S4 reviews
+  found them. `CoerceLiteralToColumn` checks neither, so `KeyFor` keys the row
+  and it is reserved before the encode refuses it; the abort takes the entries
+  back and leaves the group, as any rolled-back row's. An `INSERT` encodes
+  first. No bound reads wrong: an empty group counts no row. The cost is one
+  group a distinct refused key, in the directory and in every snapshot. Owner:
+  `docs/spec/assertion.md`.
+
 ## Decisions the revision has not taken
 
 - **KG-384. AR0's D1-D16: what is taken.** `workorder-al-m0-single-wal.md` took D3,
@@ -6199,7 +6264,11 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   (grouping, an outer join, a set operation); an `INSERT ... SELECT`'s
   read; the `SET` list of an `UPDATE` holding a subquery; an `ON CONFLICT`
   clause; a write naming a view; a plan clause that does not fit. No wrong
-  answer follows: the call is refused and rolled back. **A placeholder's
+  answer follows: the call is refused and rolled back - but **a `float64`
+  parameter or carried name bare against a decimal or a string column is
+  taken as its digits**, unasked (TYPE-AA-001-S2; `types.md` §2d), and so is a
+  `bytea` one as its hexadecimal (§2f), whose bare `LENGTH` in a statement is
+  the digits' and in a `CHECK` the bytes' (TYPE-AA-001-S4). **A placeholder's
   value could refuse a body a call would run** wherever a compile reads a
   literal's value: the stage's review found one (a decimal placeholder with
   a fraction against a column of scale 0; the placeholder is now the

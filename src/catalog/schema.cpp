@@ -162,17 +162,14 @@ bool IsIntegerTypeVal(std::uint32_t type_val) noexcept {
 
 bool SchemaCanSpill(const Schema& schema) noexcept {
     for (const auto& col : schema.columns) {
-        // varchar is the only tagged-cell type today. `char` is fixed by
-        // declaration and every numeric type by its width, so neither can
-        // ever exceed its cell.
-        if (col.type_val == kTypeValVarchar) return true;
+        if (IsTaggedCellType(col.type_val)) return true;
     }
     return false;
 }
 
 Status CheckDeclarableColumnTypes(const Schema& schema) {
     for (const auto& col : schema.columns) {
-        // A declared varchar cell width, checked at the catalog's own door
+        // A declared varchar or bytea cell width, checked at the catalog's own door
         // for the reason the decimal check below is here: the dispatcher
         // bounds it and the parser does not, so a schema built by neither -
         // a tool, a test, a future caller - is exactly what this is for.
@@ -189,7 +186,7 @@ Status CheckDeclarableColumnTypes(const Schema& schema) {
         // A varchar's `len` of 0 is not unset: it is "the instance's
         // width", which every pre-v2.5.0 column carries, so only a
         // *declared* width is checked.
-        if (col.type_val == kTypeValVarchar && col.len != 0) {
+        if (IsTaggedCellType(col.type_val) && col.len != 0) {
             if (Status s = storage::CheckInlineCellWidth(col.len); !s.ok()) {
                 return s.WithContext("column '" + std::string(NameView(col.name)) + "'");
             }

@@ -116,8 +116,8 @@ public:
     // **The same fold from a row's bytes** (`bytes_fold.hpp`, EH-S1), for the
     // global form over one relation: no GROUP BY, no DISTINCT, and every
     // argument a column of that relation whose value lies whole in the row -
-    // which is every type but `varchar`, whose value may be a spill and
-    // would need a fetch the leaf's hold forbids. `PrepareBytesFold` answers
+    // which is every type but `varchar` and `bytea`, whose value may be a
+    // spill and would need a fetch the leaf's hold forbids. `PrepareBytesFold` answers
     // whether this statement is that; `AccumulateBytes` decodes the cells
     // the items read with the row decoder the frame's path uses
     // (`DecodeColumnsInto`) and folds each through `FoldValue`, the one body

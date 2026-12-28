@@ -336,13 +336,12 @@ TEST_F(FixedLengthTupleTest, AValueTooLongToInlineSpillsAndStillRoundTrips) {
     }
 }
 
-TEST_F(FixedLengthTupleTest, AFloatColumnIsRefusedAtCreateTable) {
-    // Refused at definition time rather than at the first INSERT, and now
-    // on the merits rather than for want of a width: IEEE semantics
-    // conflict with this engine's exactness discipline (types.md TY1).
+TEST_F(FixedLengthTupleTest, FloatIsNoSpellingOfFloat64) {
+    // One spelling a type (types.md §2d), though every volume's `sys.types`
+    // holds a row named `float`: refused by name, the type's own name given.
     const std::string reply = Run("CREATE TABLE bad_float (id int64, x float)");
     EXPECT_EQ(reply.substr(0, 3), "ERR") << reply;
-    EXPECT_NE(reply.find("float"), std::string::npos) << reply;
+    EXPECT_NE(reply.find("float64"), std::string::npos) << reply;
 }
 
 TEST_F(FixedLengthTupleTest, ABareDecimalColumnIsRefusedForWantOfAScale) {

@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <limits>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -9,6 +10,9 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/exec/functions.hpp"
+#include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
 #include "kds/bootstrap/bootstrap.hpp"
 #include "kds/parser/fingerprint.hpp"
 #include "kds/sched/core_load.hpp"
@@ -865,9 +869,9 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     // statement with literals, once by a named statement's kept parse - and
     // read back both ways: the rows and every frame agree (EA-R1).
     Run("CREATE TABLE ty (id int64, a int16, b int32, c uint64, d bool, e date, f timestamp, "
-        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), n int32 NULL)");
+        "g decimal(10,2), h decimal(30,4), i varchar, j char(8), l uuid, m float64, o interval, q bytea, n int32 NULL)");
     Handshake();
-    std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo;
+    std::vector<std::byte> b_id, b_a, b_b, b_c, b_d, b_e, b_f, b_g, b_h_lo, b_m;
     std::vector<std::byte> wide(16, std::byte{0});
     // 123456789.0123 at scale 4: unscaled 1234567890123, low half first (§6).
     const std::uint64_t unscaled = 1234567890123ULL;
@@ -876,6 +880,24 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     h.type_oid = catalog::kTypeValDecimalWide;
     h.type_mod = 4;
     h.bytes = std::span<const std::byte>(wide);
+    // 16 bytes in text order, a quote (0x27) among them.
+    std::vector<std::byte> uuid_bytes(16);
+    for (int i = 0; i < 16; ++i) uuid_bytes[i] = static_cast<std::byte>(0x20 + i);
+    wire::BoundParam l;
+    l.type_oid = catalog::kTypeValUuid;
+    l.bytes = std::span<const std::byte>(uuid_bytes);
+    // Two years less a month and a half second, months in the high half.
+    std::vector<std::byte> interval_bytes(kIntervalBytes);
+    StoreInterval(std::span<std::byte>(interval_bytes).first<kIntervalBytes>(), 23, -500'000);
+    wire::BoundParam o;
+    o.type_oid = catalog::kTypeValInterval;
+    o.bytes = std::span<const std::byte>(interval_bytes);
+    // A quote, a NUL and a `?`, which no text literal carries.
+    const std::vector<std::byte> bytea_bytes = {std::byte{0x27}, std::byte{0}, std::byte{0x3f},
+                                                std::byte{0xff}};
+    wire::BoundParam q;
+    q.type_oid = catalog::kTypeValBytea;
+    q.bytes = std::span<const std::byte>(bytea_bytes);
     wire::BoundParam null_n;
     null_n.type_oid = catalog::kTypeValInt32;
     const std::vector<wire::BoundParam> params = {
@@ -890,20 +912,27 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         h,
         ea::Text(catalog::kTypeValVarchar, "text"),
         ea::Text(catalog::kTypeValChar, "chars"),
+        l,
+        // -1.5e-300, whose text has an exponent no bare number takes.
+        ea::Fixed(catalog::kTypeValFloat, b_m,
+                  static_cast<std::uint64_t>(Float64Bits(-1.5e-300)), 8),
+        o,
+        q,
     };
     Run("INSERT INTO ty VALUES (1, -3, 70000, 18446744073709551615, 1, '2026-01-27', "
-        "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', NULL)");
+        "'2026-01-27 00:00:00.123456', -12.50, 123456789.0123, 'text', 'chars', "
+        "'20212223-2425-2627-2829-2a2b2c2d2e2f', '-1.5e-300', '1 year 11 months -0.5 seconds', '27003fff', NULL)");
 
     std::vector<wire::BoundParam> with_null = params;
     with_null.push_back(null_n);
     Feed(ClientFrameType::kParse,
-         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+         Parse("ins", "INSERT INTO ty VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
     Feed(ClientFrameType::kBind, Bind("p", "ins", with_null));
     auto wrote = Feed(ClientFrameType::kExecute, Execute("p", 0));
     ASSERT_FALSE(wrote.empty());
     ASSERT_NE(wrote[0].type, static_cast<std::uint8_t>(ServerFrameType::kError))
         << ea::Answer(wrote);
-    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, n FROM ty");
+    const std::string rows = Run("SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, q, n FROM ty");
     const auto nl = rows.find("\\n");
     ASSERT_NE(nl, std::string::npos);
     const std::string body = rows.substr(nl + 2);
@@ -912,13 +941,14 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
     EXPECT_EQ(body.substr(0, split), body.substr(split + 2)) << "both rows alike: " << rows;
 
     // Each column found by its value, the text way and the kept way.
-    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j"};
+    const char* columns[] = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "l", "m", "o", "q"};
     const char* literals[] = {"-3",           "70000",
                               "18446744073709551615", "1",
                               "'2026-01-27'", "'2026-01-27 00:00:00.123456'",
                               "-12.50",       "123456789.0123",
-                              "'text'",       "'chars'"};
-    for (std::size_t k = 0; k < 10; ++k) {
+                              "'text'",       "'chars'",
+                              "'20212223-2425-2627-2829-2A2B2C2D2E2F'", "'-1.5e-300'", "'23 months -0.5 seconds'", "'27003FFF'"};
+    for (std::size_t k = 0; k < std::size(columns); ++k) {
         const std::string text =
             std::string("SELECT id FROM ty WHERE ") + columns[k] + " = " + literals[k];
         Feed(ClientFrameType::kParse, Parse("", text));
@@ -930,6 +960,118 @@ TEST_F(KwpSessionTest, EveryStorableTypeAndNullBindsAsItsTextBinds) {
         const std::string got = ea::Answer(Feed(ClientFrameType::kExecute, Execute("kp", 0)));
         EXPECT_EQ(got, want) << text;
     }
+}
+
+TEST_F(KwpSessionTest, AnIntervalParameterWhoseLastFourBytesAreNotZeroIsRefused) {
+    Run("CREATE TABLE iv (id int64 PRIMARY KEY, v interval) BTREE");
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("i", "INSERT INTO iv VALUES (1, ?)"));
+    std::vector<std::byte> bytes(kIntervalBytes, std::byte{0});
+    bytes[15] = std::byte{1};
+    wire::BoundParam v;
+    v.type_oid = catalog::kTypeValInterval;
+    v.bytes = std::span<const std::byte>(bytes);
+    const auto got = Feed(ClientFrameType::kBind, Bind("p", "i", {v}));
+    ASSERT_EQ(got.size(), 1u);
+    ASSERT_EQ(got[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    const auto err = wire::DecodeError(got[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_NE(err.value().message.find("last four bytes"), std::string::npos)
+        << err.value().message;
+    EXPECT_EQ(Run("SELECT COUNT(*) FROM iv"), "count(*)\\n0");
+}
+
+// `[quiet-wrong]` TYPE-AA-001-Q9: `NOW()` folded into a chain is one
+// execution's instant. Served again from a kept chain, a day later, it would
+// still answer the row it no longer names.
+TEST_F(KwpSessionTest, AFoldOfTheClockIsMadeAtEveryExecution) {
+    constexpr std::int64_t kDay = 86'400'000'000;
+    Run("CREATE TABLE ck (id int64 PRIMARY KEY, ts timestamp, n int64) BTREE");
+    Run("INSERT INTO ck VALUES (1, '2026-01-01 00:00:00', 0)");
+    Handshake();
+    std::vector<std::byte> store;
+    std::vector<std::byte> interval(kIntervalBytes);
+    StoreInterval(std::span<std::byte>(interval).first<kIntervalBytes>(), 0, kDay);
+    wire::BoundParam back;
+    back.type_oid = catalog::kTypeValInterval;
+    back.bytes = std::span<const std::byte>(interval);
+    const auto answer = [&](const char* stmt, bool bound_interval, std::int64_t day) {
+        const exec::ScopedStatementClockForTest clock(day * kDay + kDay / 2);
+        std::vector<wire::BoundParam> params = {ea::Fixed(catalog::kTypeValInt64, store, 1, 8)};
+        if (bound_interval) params.push_back(back);
+        std::string got = ea::Answer(Feed(ClientFrameType::kBind, Bind("p", stmt, params)));
+        got += ea::Answer(Feed(ClientFrameType::kExecute, Execute("p", 0)));
+        Feed(ClientFrameType::kSync, {});
+        return got;
+    };
+    const auto served = [&] { return dispatcher_->kept_chains_served(); };
+    Feed(ClientFrameType::kParse,
+         Parse("clock", "SELECT id FROM ck WHERE id = ? AND ts >= NOW() - CAST('1 day' AS "
+                        "interval)"));
+    Feed(ClientFrameType::kParse,
+         Parse("hole", "SELECT id FROM ck WHERE id = ? AND ts >= NOW() - CAST(? AS interval)"));
+    Feed(ClientFrameType::kParse,
+         Parse("fixed", "SELECT id FROM ck WHERE id = ? AND ts >= CAST('2026-01-01' AS date) - "
+                        "CAST('1 day' AS interval)"));
+    for (const char* stmt : {"clock", "hole"}) {
+        const bool hole = std::string_view(stmt) == "hole";
+        const std::string met = answer(stmt, hole, 20'454);  // 2026-01-01
+        EXPECT_EQ(answer(stmt, hole, 20'454), met);
+        const std::string missed = answer(stmt, hole, 20'460);
+        EXPECT_NE(missed, met) << stmt << ": six days on, the row is out of the window";
+        EXPECT_EQ(answer(stmt, hole, 20'454), met);
+    }
+    EXPECT_EQ(served(), 0u);
+    // One that reads no clock is a constant, and its chain is kept.
+    const std::string met = answer("fixed", false, 20'454);
+    EXPECT_EQ(answer("fixed", false, 20'460), met);
+    EXPECT_GT(served(), 0u);
+    // A held write folds at each execution too.
+    Feed(ClientFrameType::kParse, Parse("w", "UPDATE ck SET n = n + 1 WHERE id = ? AND ts >= "
+                                             "NOW() - CAST(? AS interval)"));
+    for (const std::int64_t day : {20'454, 20'460, 20'454, 20'460}) (void)answer("w", true, day);
+    EXPECT_EQ(Run("SELECT n FROM ck"), "n\\n2");
+}
+
+TEST_F(KwpSessionTest, AFloat64ParameterIsTheBareNumberItSpells) {
+    Run("CREATE TABLE fl (id int64 PRIMARY KEY, x float64, n int64) BTREE");
+    Run("INSERT INTO fl VALUES (1, 0.5, 7)");
+    Handshake();
+    Feed(ClientFrameType::kParse, Parse("set", "UPDATE fl SET x = x * ? WHERE id = 1"));
+    Feed(ClientFrameType::kParse, Parse("int", "SELECT id FROM fl WHERE n = ?"));
+    const auto run = [&](const char* name, double v) {
+        std::vector<std::byte> bytes;
+        const auto param = ea::Fixed(catalog::kTypeValFloat, bytes,
+                                     static_cast<std::uint64_t>(Float64Bits(v)), 8);
+        auto bound = Feed(ClientFrameType::kBind, Bind("p", name, {param}));
+        if (!bound.empty() && bound[0].type == static_cast<std::uint8_t>(ServerFrameType::kError)) {
+            Feed(ClientFrameType::kSync, {});
+            return false;
+        }
+        auto ran = Feed(ClientFrameType::kExecute, Execute("p", 0));
+        const bool ok = !ran.empty() &&
+                        ran[0].type != static_cast<std::uint8_t>(ServerFrameType::kError);
+        if (!ok) Feed(ClientFrameType::kSync, {});
+        return ok;
+    };
+    EXPECT_TRUE(run("set", 1e300));
+    EXPECT_EQ(Run("SELECT x FROM fl"), "x\\n5e+299");
+    EXPECT_TRUE(run("set", -0.0));
+    EXPECT_EQ(Run("SELECT x FROM fl WHERE x = 0"), "x\\n0") << "a negative zero is zero";
+    EXPECT_FALSE(run("set", std::numeric_limits<double>::infinity()));
+    EXPECT_FALSE(run("set", std::numeric_limits<double>::quiet_NaN()));
+    EXPECT_FALSE(run("int", 7.0)) << "a whole float64 is no integer";
+    // Bound, it is the bare number it spells: beside a decimal that decimal,
+    // and refused where the scale cannot hold it.
+    Run("CREATE TABLE fd (id int64 PRIMARY KEY, d decimal(10,2), x float64) BTREE");
+    Run("INSERT INTO fd VALUES (1, 1.00, 0)");
+    Feed(ClientFrameType::kParse, Parse("dec", "UPDATE fd SET d = d + ? WHERE id = 1"));
+    EXPECT_TRUE(run("dec", 0.5));
+    EXPECT_FALSE(run("dec", 0.125));
+    EXPECT_EQ(Run("SELECT d FROM fd"), "d\\n1.50");
+    Feed(ClientFrameType::kParse, Parse("put", "INSERT INTO fd VALUES (2, 0.0, ?)"));
+    EXPECT_TRUE(run("put", -0.0));
+    EXPECT_EQ(Run("SELECT x FROM fd WHERE id = 2"), "x\\n0");
 }
 
 TEST_F(KwpSessionTest, AKeptParseAnswersAsItsTextOverAShapeSet) {

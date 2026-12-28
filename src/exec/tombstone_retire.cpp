@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <chrono>
+#include <string>
 #include <utility>
 
 #include "kds/exec/wal_row_log.hpp"
@@ -42,11 +43,24 @@ Status RetireHeldTombstone(storage::PageStore& store, wal::WalManager* wal,
 
 Status ReleaseRetiredSpills(storage::PageStore& store, wal::WalManager* wal,
                             std::span<const SpillRef> spills) {
-    for (const auto& [page_id, slot] : spills) {
-        auto released = txn::ReleaseVarHeapSlot(store, wal, wal::kNoTxnId, page_id, slot);
-        if (!released.ok()) return released.status();
+    // Nothing names these values again, so a full pool is drained rather than
+    // left to refuse and leak them.
+    const storage::DrainOnPressure drain(store);
+    // One value's failure leaks that value, not the ones after it.
+    Status failed = Status::OK();
+    for (const SpillRef& ref : spills) {
+        auto released = txn::ReleaseVarHeapValue(store, wal, wal::kNoTxnId,
+                                                 {ref.page_id, ref.slot}, ref.len);
+        if (!failed.ok()) continue;
+        if (!released.ok()) {
+            failed = released.status();
+        } else if (released.value() == txn::ReleaseOutcome::kNothingToRelease) {
+            failed = Status::Corruption("a retired tombstone's cell names var-heap slot " +
+                                        std::to_string(ref.page_id) + ":" +
+                                        std::to_string(ref.slot) + ", which does not exist");
+        }
     }
-    return Status::OK();
+    return failed;
 }
 
 // ---- RetireQueue ----------------------------------------------------------

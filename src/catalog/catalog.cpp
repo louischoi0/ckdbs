@@ -2137,8 +2137,11 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
     auto schema = ScanSchemaFromColumns(table_oid);
     if (!schema.ok()) return schema.status();
     schema.value().spare_slots = table_row.value().spare_slots;
+    // Placed dropped (AL12's conversion), a column takes no name yet.
+    const auto placed_dropped =
+        static_cast<std::uint8_t>(column.flags & SysColumnRow::kColumnDropped);
     for (const SysColumnRow& existing : schema.value().columns) {
-        if (!existing.dropped() &&
+        if (placed_dropped == 0 && !existing.dropped() &&
             ColumnNamesCollide(NameView(existing.name), NameView(column.name))) {
             return Status::AlreadyExists("the relation already has a column named '" +
                                          std::string(NameView(existing.name)) +
@@ -2159,15 +2162,15 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
     row.rel_id = table_oid;
     row.pos = pos;
     row.notnull = false;
-    row.flags = SysColumnRow::kColumnInSlot;
+    row.flags = SysColumnRow::kColumnInSlot | placed_dropped;
     auto width = RowLayout::ColumnWidth(row, inline_cell_width_);
     if (!width.ok()) return width.status();
     if (width.value() > kColumnSlotWidth) {
         return Status::NotImplemented(
             "a column slot is " + std::to_string(kColumnSlotWidth) + " bytes and this column's " +
             "cell is " + std::to_string(width.value()) +
-            "; a string column added to a relation is varchar(16), which holds a value of any "
-            "length and spills one past 13 bytes");
+            "; a string column added to a relation is varchar(16) and a byte column bytea(16), "
+            "which hold a value of any length and spill one past 13 bytes");
     }
     // The layout the relation will have, built before anything is written:
     // the row size it computes is the one every row already has, and a
@@ -2270,6 +2273,64 @@ Status Catalog::DropColumn(Oid table_oid, std::uint16_t pos, std::string_view na
         return Status::NotFound("the relation has no column named '" + std::string(name) + "'");
     }
     BumpVersion("drop column");
+    return Status::OK();
+}
+
+Status Catalog::RaiseDecimalPrecision(Oid table_oid, std::uint16_t pos, const SysColumnRow& to,
+                                      std::uint64_t trx_id,
+                                      std::vector<CatalogRowChange>* changed) {
+    auto columns = store_.Get(kCatalogPageColumns);  // CT7, DropColumn's hold
+    if (!columns.ok()) return columns.status();
+    auto acted = RewriteColumnRow(
+        table_oid, pos,
+        [&to](const SysColumnRow& row) {
+            return !row.dropped() && RaisesDecimalPrecision(row, to);
+        },
+        [&to](SysColumnRow& row) { row.len = to.len; }, trx_id, changed);
+    if (!acted.ok()) return acted.status();
+    if (!acted.value()) {
+        return Status::TxnConflict("the column at position " + std::to_string(pos) +
+                                   " changed while its new type was judged");
+    }
+    BumpVersion("raise decimal precision");
+    return Status::OK();
+}
+
+Status Catalog::ReplaceColumn(Oid table_oid, std::uint16_t from, std::uint16_t to,
+                              std::uint64_t trx_id, std::vector<CatalogRowChange>* changed) {
+    auto columns = store_.Get(kCatalogPageColumns);  // CT7, DropColumn's hold
+    if (!columns.ok()) return columns.status();
+    SysColumnRow old{};
+    auto dropped = RewriteColumnRow(
+        table_oid, from, [](const SysColumnRow& row) { return !row.dropped(); },
+        [&old](SysColumnRow& row) {
+            old = row;
+            row.flags |= SysColumnRow::kColumnDropped;
+        },
+        trx_id, changed);
+    if (!dropped.ok()) return dropped.status();
+    StatusOr<bool> placed = false;
+    if (dropped.value()) {
+        placed = RewriteColumnRow(
+            table_oid, to,
+            [](const SysColumnRow& row) {
+                return row.dropped() && row.in_slot() && !row.slot_clean();
+            },
+            [&old](SysColumnRow& row) {
+                row.name = old.name;
+                row.notnull = old.notnull;
+                row.cabin_policy = old.cabin_policy;
+                row.flags = SysColumnRow::kColumnInSlot;
+            },
+            trx_id, changed);
+        if (!placed.ok()) return placed.status();
+    }
+    if (!placed.value()) {
+        return Status::TxnConflict("the column at position " +
+                                   std::to_string(dropped.value() ? to : from) +
+                                   " changed while its conversion ran");
+    }
+    BumpVersion("replace column");
     return Status::OK();
 }
 
@@ -2793,6 +2854,14 @@ StatusOr<Schema> Catalog::BuildSchemaFromColumns(Oid rel_id) {
 }
 
 StatusOr<Schema> Catalog::ScanSchemaFromColumns(Oid rel_id) {
+    // `[quiet-wrong]` **The root held for the whole scan** (CT7's other
+    // side): the scan drops each page before the next, so without it a scan
+    // past the root reads one of a relation's rows before a writer of two
+    // (`ReplaceColumn`) and the other after it - a schema with both columns
+    // or neither, kept by the memo. Shared, or nested in a caller's exclusive
+    // hold.
+    auto root = store_.GetForRead(kCatalogPageColumns);
+    if (!root.ok()) return root.status();
     auto rows = ScanAll<SysColumnRow>(store_, kCatalogPageColumns, nullptr, txn_);
     if (!rows.ok()) return rows.status();
 
@@ -2818,34 +2887,79 @@ StatusOr<Schema> Catalog::ScanSchemaFromColumns(Oid rel_id) {
     return schema;
 }
 
+namespace {
+
+// **The types whose names are the code's, not the volume's.** `sys.types`
+// rows are written by bootstrap alone, so a volume made before a type
+// existed has no row for it and never will: read from the rows, `uuid` is an
+// unknown type on every such volume. Bootstrap writes no row for these
+// either, so a new volume and an old one hold the same bytes, which a build
+// that predates the type reads as it always did
+// (`instructions/v3.7.0/type-aa-001-s0-census.md` §3.2). A type added from
+// here on is a row of this table.
+//
+// **Type value 6 is replaced, not added** (types.md §2d): every volume holds a
+// row naming it `float`, 4 bytes, from when nothing could be stored in it.
+// The stored row stays as it is and is not what the catalog answers.
+struct CodeType {
+    Oid oid;
+    std::string_view name;
+    std::uint32_t type_val;
+    std::uint32_t len;
+};
+constexpr CodeType kCodeTypes[] = {
+    {kTypeFloat, "float64", kTypeValFloat, 8},
+    {kTypeUuid, "uuid", kTypeValUuid, 16},
+    {kTypeInterval, "interval", kTypeValInterval, 16},
+    {kTypeBytea, "bytea", kTypeValBytea, 0},  // 0: the instance's width, as varchar's
+};
+
+}  // namespace
+
 StatusOr<const std::vector<SysTypeRow>*> Catalog::EnsureTypes() {
     if (const std::vector<SysTypeRow>* cached = cache_.FindTypes(); cached != nullptr) {
         return cached;
     }
     auto rows = ScanAll<SysTypeRow>(store_, kCatalogPageTypes, nullptr, txn_);
     if (!rows.ok()) return rows.status();
+    for (const CodeType& t : kCodeTypes) {
+        SysTypeRow row{};
+        row.oid = t.oid;
+        SetName(row.name, t.name);
+        row.type_val = t.type_val;
+        row.len = t.len;
+        const auto stored =
+            std::find_if(rows.value().begin(), rows.value().end(),
+                         [&](const SysTypeRow& r) { return r.type_val == t.type_val; });
+        if (stored != rows.value().end()) {
+            *stored = row;
+        } else {
+            rows.value().push_back(row);
+        }
+    }
     return cache_.PutTypes(std::move(rows.value()));
 }
 
 StatusOr<SysTypeRow> Catalog::ResolveTypeByName(std::string_view name) {
     // One snapshot per process, and unlike every other cached fact its
     // *misses* are authoritative: only InsertTypeRow() writes sys.types and
-    // it drops the snapshot, so "not in the snapshot" means "not in the
-    // table" and needs no rescan. That takes the page read off the CREATE
+    // it drops the snapshot, so "not in the snapshot" means "no such
+    // type" and needs no rescan. That takes the page read off the CREATE
     // TABLE error path too.
     auto types = EnsureTypes();
     if (!types.ok()) return types.status();
 
+    const auto is = [&](std::string_view row_name) {
+        return row_name.size() == name.size() &&
+               std::equal(row_name.begin(), row_name.end(), name.begin(), [](char x, char y) {
+                   return std::tolower(static_cast<unsigned char>(x)) ==
+                          std::tolower(static_cast<unsigned char>(y));
+               });
+    };
     for (const auto& row : *types.value()) {
-        std::string_view row_name = NameView(row.name);
-        if (row_name.size() == name.size() &&
-            std::equal(row_name.begin(), row_name.end(), name.begin(), [](char x, char y) {
-                return std::tolower(static_cast<unsigned char>(x)) ==
-                       std::tolower(static_cast<unsigned char>(y));
-            })) {
-            return row;
-        }
+        if (is(NameView(row.name))) return row;
     }
+    if (is("float")) return Status::Unsupported(std::string(kFloatIsFloat64));
     return Status::NotFound("unknown type '" + std::string(name) + "'");
 }
 

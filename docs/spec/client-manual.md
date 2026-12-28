@@ -283,7 +283,11 @@ client author has to know to write one.
   `kFieldFlagDiagnosticLine` in the description.
 - **No text result mode exists.** A `DATE` is an epoch day, a `TIMESTAMP`
   is microseconds, a `DECIMAL` is its unscaled integer with the scale in
-  the description. Rendering them for a human is the client's job, and
+  the description, a `UUID` is its 16 bytes in text order, a
+  `FLOAT64` its 8 IEEE 754 bytes, an `INTERVAL` its microseconds (int64) and
+  then its months (int32) in 16 - as a parameter in arithmetic, written
+  `CAST(? AS interval)`, and a `BYTEA` its bytes as they are, in a result and
+  as a parameter alike. Rendering them for a human is the client's job, and
   `tools/kwp.py`'s `render_value` is the reference for how.
 - **Pipelining and errors:** a client may send `C_PARSE`/`C_BIND`/
   `C_EXECUTE` without waiting. After any `S_ERROR` the server **discards
@@ -361,8 +365,8 @@ hold on the debug port too (Appendix A gives the text spellings).
   where the session is, so the promise needs no cross-core protocol
   (background: until v3.0.0's M3 a transaction could reach another core
   and carried its snapshot there).
-- **Money is `int64` minor units, or `decimal(p, s)`.** `float` columns are refused
-  at `CREATE TABLE`.
+- **Money is `int64` minor units, or `decimal(p, s)`, never `float64`**: it
+  holds no exact `0.1`, and `SUM` and `AVG` over it are refused.
 
 ## 3. A retry that cannot run twice: the token recipe
 

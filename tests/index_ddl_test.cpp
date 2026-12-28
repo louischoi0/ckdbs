@@ -219,15 +219,15 @@ TEST_F(IndexDdlTest, ARelationThatHasHeldRowsIsBackfilledRatherThanRefused) {
     EXPECT_EQ(testing_view::ReadViewText(shown).Find("name", "ix", "entries"), "2") << shown;
 }
 
-TEST_F(IndexDdlTest, AFloatlessTypeSetMeansEveryDeclarableColumnCanBeAKey) {
-    // Every type the engine can store has an index encoding, which is the
-    // claim types.md §1 makes about a type being four things. A column
-    // type with no order would be refused here.
+TEST_F(IndexDdlTest, EveryDeclarableColumnCanBeAKey) {
+    // Every type with an order has an index encoding, which is the claim
+    // types.md §1 makes about a type being four things. `interval` has none
+    // and is refused (tests/added_types_test.cpp).
     const std::string made = Run("CREATE TABLE t (id int64, d date, ts timestamp, "
                                  "amt decimal(10,2), wide decimal(30,4), name varchar, "
-                                 "code char, flag bool) BTREE").response;
+                                 "code char, flag bool, u uuid, f float64, b bytea) BTREE").response;
     ASSERT_EQ(made.substr(0, 3), "CRE") << made;
-    for (const char* col : {"d", "ts", "amt", "wide", "name", "code", "flag"}) {
+    for (const char* col : {"d", "ts", "amt", "wide", "name", "code", "flag", "u", "f", "b"}) {
         const std::string sql = std::string("CREATE INDEX ix_") + col + " ON t (" + col + ")";
         EXPECT_NE(Run(sql).response.find("CREATED INDEX"), std::string::npos)
             << col << ": " << Run(sql).response;

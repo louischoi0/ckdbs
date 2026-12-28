@@ -108,6 +108,41 @@ TEST(ParserAlterTest, DropWithoutAColumnNameIsInvalid) {
               StatusCode::kInvalidArgument);
 }
 
+TEST(ParserAlterTest, AlterColumnTypeTakesCreateTablesType) {
+    for (const std::string_view sql :
+         {std::string_view("ALTER TABLE t ALTER COLUMN a TYPE decimal(18, 2)"),
+          std::string_view("alter table t alter a type decimal(18,2);")}) {
+        const AlterStmt stmt = MustAlter(Parse(sql));
+        EXPECT_EQ(stmt.action, AlterAction::kAlterColumnType) << sql;
+        EXPECT_EQ(stmt.old_column, "a") << sql;
+        EXPECT_EQ(stmt.column.name, "a") << sql;
+        EXPECT_EQ(stmt.column.type_name, "decimal") << sql;
+        EXPECT_EQ(stmt.column.precision, 18u) << sql;
+        EXPECT_EQ(stmt.column.scale, 2u) << sql;
+        EXPECT_EQ(stmt.column.type_byte_offset, ByteOf(sql, "decimal")) << sql;
+    }
+    // Nothing is reserved: a column named as the grammar's own words.
+    EXPECT_EQ(MustAlter(Parse("ALTER TABLE t ALTER COLUMN type TYPE int64")).old_column, "type");
+}
+
+// One spelling (TYPE-AB-001-Q2): every other is refused at its own word.
+TEST(ParserAlterTest, AlterColumnsOtherFormsAreRefusedAtTheirByte) {
+    const auto refused = [](std::string_view sql, StatusCode code, std::string_view at) {
+        const Status s = Parse(sql).status();
+        EXPECT_EQ(s.code(), code) << sql << " -> " << s.message();
+        EXPECT_TRUE(MentionsByte(s, static_cast<std::uint32_t>(sql.rfind(at)))) << sql;
+    };
+    refused("ALTER TABLE t ALTER a SET DATA TYPE int64", StatusCode::kNotImplemented, "SET");
+    refused("ALTER TABLE t ALTER a SET NOT NULL", StatusCode::kNotImplemented, "SET");
+    refused("ALTER TABLE t ALTER a DROP NOT NULL", StatusCode::kNotImplemented, "DROP");
+    refused("ALTER TABLE t ALTER a TYPE int64 USING a + 1", StatusCode::kNotImplemented, "USING");
+    refused("ALTER TABLE t ALTER a int64", StatusCode::kInvalidArgument, "int64");
+    refused("ALTER TABLE t ALTER a TYPE decimal", StatusCode::kInvalidArgument, "decimal");
+    refused("ALTER TABLE t ALTER a TYPE int64 NULL", StatusCode::kInvalidArgument, "NULL");
+    EXPECT_EQ(Parse("ALTER TABLE t ALTER a TYPE").status().code(), StatusCode::kInvalidArgument);
+    EXPECT_EQ(Parse("ALTER TABLE t ALTER").status().code(), StatusCode::kInvalidArgument);
+}
+
 TEST(ParserAlterTest, ModifyAndSetAreNotImplemented) {
     EXPECT_EQ(Parse("ALTER TABLE t MODIFY a bigint").status().code(),
               StatusCode::kNotImplemented);

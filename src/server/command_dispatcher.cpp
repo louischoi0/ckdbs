@@ -50,6 +50,7 @@
 #include <initializer_list>
 #include <iomanip>
 #include <limits>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <set>
@@ -76,6 +77,7 @@
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
+#include "kds/exec/convert_column.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/purge_key.hpp"
@@ -3816,6 +3818,18 @@ void AppendToRefusal(DispatchOutcome& out, const std::string& suffix) {
     }
 }
 
+// The uuid a template's hole reads as at registration.
+constexpr std::string_view kPlaceholderUuid = "'00000000-0000-0000-0000-000000000000'";
+constexpr std::string_view kPlaceholderInterval = "'0 seconds'";
+constexpr std::string_view kPlaceholderBytea = "'ff'";  // refused by every type but bytea and text
+
+// The float64 a template's hole reads as at registration, a parameter's and a
+// carried name's: 39 places, which **no decimal takes** (a scale stops at 38).
+// The value a call binds is a bare number, and a decimal column would read one
+// that happens to fit; read as this, such a use is refused at `CREATE
+// TEMPLATE`, as nothing converts unasked.
+constexpr std::string_view kPlaceholderFloat64 = "0.000000000000000000000000000000000000001";
+
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
@@ -3839,11 +3853,18 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
             // a call may give the parameter a value with none. 0, since 1
             // does not fit a `decimal(p,p)`.
             return {"0", parser::TokenType::kIntLit, 0};
+        case exec::TemplateValueClass::kFloat:
+            return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case exec::TemplateValueClass::kString:
             if (typed("timestamp")) {
                 return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
             }
             if (typed("date")) return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
+            if (typed("uuid")) return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
+            if (typed("interval")) {
+                return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
+            }
+            if (typed("bytea")) return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -3880,6 +3901,10 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValVarchar:
         case catalog::kTypeValDate:
         case catalog::kTypeValTimestamp:
+        case catalog::kTypeValUuid:
+        case catalog::kTypeValFloat:
+        case catalog::kTypeValInterval:
+        case catalog::kTypeValBytea:
             return true;
         default:
             return false;
@@ -3907,7 +3932,7 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date or a timestamp (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid, an interval, a bytea or a float64 (byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -3940,6 +3965,14 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {"'2000-01-01'", parser::TokenType::kStrLit, 0};
         case catalog::kTypeValTimestamp:
             return {"'2000-01-01 00:00:00'", parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValUuid:
+            return {std::string(kPlaceholderUuid), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValInterval:
+            return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValBytea:
+            return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValFloat:
+            return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
             return {"'x'", parser::TokenType::kStrLit, 0};
         default:
@@ -3984,6 +4017,21 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValTimestamp:
             if (cell.type != ValueType::kInt) break;
             return parser::HoleValueOfString(exec::FormatTimestamp(cell.int_val));
+        case catalog::kTypeValUuid:
+            if (cell.type != ValueType::kUuid) break;
+            return parser::HoleValueOfString(exec::FormatUuid(cell.dec_hi, cell.int_val));
+        case catalog::kTypeValInterval:
+            if (cell.type != ValueType::kInterval) break;
+            return parser::HoleValueOfString(exec::FormatInterval(cell.dec_hi, cell.int_val));
+        case catalog::kTypeValBytea:
+            if (cell.type != ValueType::kBytes) break;
+            return parser::HoleValueOfString(exec::FormatBytes(cell.str_val));
+        case catalog::kTypeValFloat:
+            if (cell.type != ValueType::kFloat) break;
+            out.value.type = ValueType::kStr;
+            out.value.str_val = exec::FormatFloat64Bare(cell.int_val);
+            out.bare_numeric = true;
+            return out;
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:
             if (cell.type != ValueType::kStr) break;
@@ -4007,8 +4055,10 @@ exec::SetType ParameterSetType(const exec::TemplateParameter& parameter) {
         return parameter.type.size() >= word.size() &&
                IEquals(std::string_view(parameter.type).substr(0, word.size()), word);
     };
-    const std::string type =
-        typed_as("char") || typed_as("varchar") ? std::string("varchar") : parameter.type;
+    // Without the width, which is a column's and no expression's type.
+    const std::string type = typed_as("char") || typed_as("varchar") ? std::string("varchar")
+                             : typed_as("bytea")                     ? std::string("bytea")
+                                                                     : parameter.type;
     const std::string text = "CAST(NULL AS " + type + ")";
     parser::Parser parser(text);
     auto expr = parser.ParseExpression();
@@ -4952,10 +5002,24 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
                 std::to_string(call.value().arguments_byte) + ")"));
         }
         for (std::size_t i = 0; i < def.parameters.size(); ++i) {
-            if (Status s = exec::CheckTemplateArgument(def.parameters[i],
-                                                       call.value().arguments[i]);
-                !s.ok()) {
+            exec::TemplateArgument& argument = call.value().arguments[i];
+            if (Status s = exec::CheckTemplateArgument(def.parameters[i], argument); !s.ok()) {
                 return Refused(s);
+            }
+            // A float64 has three spellings and the body was registered over
+            // one, a bare number with a point: each call's is made that one,
+            // so `1`, `1.0` and `'1e0'` are one value to every statement and
+            // none is read as an integer or a string.
+            if (def.parameters[i].value_class == exec::TemplateValueClass::kFloat &&
+                argument.type != parser::TokenType::kNullLit) {
+                auto cell = ParameterCell(def.parameters[i], argument, kept->parameter_types[i]);
+                if (!cell.ok()) {
+                    return Refused(cell.status().WithMessage(
+                        cell.status().message() + " (byte " + std::to_string(argument.byte_offset) +
+                        ")"));
+                }
+                argument.text = exec::FormatFloat64Bare(cell.value().int_val);
+                argument.type = parser::TokenType::kNumLit;
             }
         }
         // FQ-Q6: the rank the body's most demanding statement needs, asked
@@ -7038,6 +7102,9 @@ DispatchOutcome CommandDispatcher::HandleAlter(std::string_view line,
     const auto& stmt = std::get<parser::AlterStmt>(parsed.value());
     if (stmt.action == parser::AlterAction::kDropColumn) return HandleDropColumn(stmt, session);
     if (stmt.action == parser::AlterAction::kAddColumn) return HandleAddColumn(stmt, session);
+    if (stmt.action == parser::AlterAction::kAlterColumnType) {
+        return HandleAlterColumnType(stmt, session);
+    }
     const bool rename_column = stmt.action == parser::AlterAction::kRenameColumn;
 
     auto oid = ResolveAlterTarget(stmt, session);
@@ -7281,8 +7348,13 @@ StatusOr<std::optional<std::string>> CommandDispatcher::PositionDependant(catalo
             return std::find(first, first + n, pos) != first + n;
         };
         if (names(ix.key_cols.begin(), ix.nkeys) || names(ix.covered_cols.begin(), ix.ncovered)) {
-            return std::optional<std::string>("index '" +
-                                              std::string(catalog::NameView(ix.name)) +
+            const std::string name(catalog::NameView(ix.name));
+            // No statement can drop that index.
+            if (name == catalog::PrimaryKeyIndexName(oid)) {
+                return std::optional<std::string>(
+                    "it is part of the primary key, which is declared at CREATE TABLE");
+            }
+            return std::optional<std::string>("index '" + name +
                                               "' keys or covers it; DROP INDEX first");
         }
     }
@@ -7425,15 +7497,8 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
         // the position refuses the ADD; none is reachable today.
         auto pos = catalog_.AddColumnPosition(oid.value());
         if (!pos.ok()) return refused(pos.status());
-        const std::uint16_t at[] = {pos.value()};
-        auto swept = SweepColumnCabins(oid.value(), at);
+        auto swept = FreePosition(oid.value(), pos.value());
         if (!swept.ok()) return refused(swept.status());
-        auto dependant = PositionDependant(oid.value(), pos.value());
-        if (!dependant.ok()) return refused(dependant.status());
-        if (dependant.value().has_value()) {
-            return refused(Status::InvalidArgument("position " + std::to_string(pos.value()) +
-                                                   " is still named: " + *dependant.value()));
-        }
         // DP-Q16: a view whose body names the new column's name, which the
         // column could capture from a name the body resolves elsewhere today.
         auto viewed = ViewDependant(oid.value(), std::nullopt, col.name);
@@ -7468,6 +7533,161 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
     });
 }
 
+StatusOr<std::vector<std::uint64_t>> CommandDispatcher::FreePosition(catalog::Oid oid,
+                                                                    std::uint16_t pos) {
+    const std::uint16_t at[] = {pos};
+    auto swept = SweepColumnCabins(oid, at);
+    if (!swept.ok()) return swept;
+    auto dependant = PositionDependant(oid, pos);
+    if (!dependant.ok()) return dependant.status();
+    if (dependant.value().has_value()) {
+        return Status::InvalidArgument("position " + std::to_string(pos) +
+                                       " is still named: " + *dependant.value());
+    }
+    return swept;
+}
+
+StatusOr<catalog::SysColumnRow> CommandDispatcher::AlterTargetColumn(
+    const parser::AlterStmt& stmt, catalog::Oid oid) {
+    auto access = catalog_.InitTableAccess(oid);
+    if (!access.ok()) return access.status();
+    auto found = access.value()->schema.FindColumn(stmt.old_column, stmt.old_column_byte_offset);
+    if (!found.ok()) return found.status();
+    if (found.value() == nullptr) {
+        return Status::NotFound("relation '" + stmt.table_name + "' has no column named '" +
+                                stmt.old_column + "' (byte " +
+                                std::to_string(stmt.old_column_byte_offset) + ")");
+    }
+    // A copy: the row lies in the catalog cache, which any catalog write
+    // before the caller's clears (`HandleDropColumn`'s test seam's is one).
+    return *found.value();
+}
+
+std::string CommandDispatcher::TypeTextOf(const catalog::SysColumnRow& row) {
+    auto type = catalog_.ResolveTypeByVal(row.type_val);
+    return catalog::ColumnTypeText(row, type.ok() ? catalog::NameView(type.value().name) : "?");
+}
+
+StatusOr<CommandDispatcher::TypeChange> CommandDispatcher::JudgeTypeChange(
+    const parser::AlterStmt& stmt, catalog::Oid oid, const catalog::SysColumnRow& from,
+    const catalog::SysColumnRow& to) {
+    const std::string at_type = " (byte " + std::to_string(stmt.column.type_byte_offset) + ")";
+    if (from.type_val == to.type_val && from.len == to.len) {
+        return Status::AlreadyExists("column '" + stmt.old_column + "' is already " +
+                                     TypeTextOf(from) + at_type);
+    }
+    if (catalog::RaisesDecimalPrecision(from, to)) return TypeChange::kCatalogOnly;
+
+    auto access = catalog_.InitTableAccess(oid);
+    if (!access.ok()) return access.status();
+    const catalog::TableAccess& ta = *access.value();
+    const auto pos = static_cast<std::uint16_t>(from.pos);
+    const auto refuse = [&](const std::string& why) {
+        return Status::NotImplemented("column '" + stmt.old_column + "' cannot be changed from " +
+                                      TypeTextOf(from) + " to " + TypeTextOf(to) + at_type + ": " +
+                                      why);
+    };
+    if (pos == 0) return refuse("it is the tuple key, whose type is fixed at CREATE TABLE");
+    if (ta.schema.embedded_key.contains(pos)) {
+        return refuse("it is part of the primary key, which is this relation's Keystone id and "
+                      "is fixed at CREATE TABLE");
+    }
+    // A width alone: the slot could hold some of them, and the order leaves
+    // every one out (`rule-fixed-length-tuple.md` V5).
+    if (from.type_val == to.type_val &&
+        (to.type_val == catalog::kTypeValChar || catalog::IsTaggedCellType(to.type_val))) {
+        return refuse("a cell's width is part of every row's fixed size (invariant 13)");
+    }
+    auto width = catalog::RowLayout::ColumnWidth(to, ta.layout.inline_cell_width);
+    if (!width.ok()) return width.status();
+    if (width.value() > catalog::kColumnSlotWidth) {
+        return refuse("the converted column takes a " + std::to_string(catalog::kColumnSlotWidth) +
+                      "-byte column slot and its cell is " + std::to_string(width.value()) +
+                      " bytes; varchar(16) and bytea(16) hold a value of any length");
+    }
+    auto cast = exec::PlanConversion(ta, pos, to, stmt.column);
+    if (!cast.ok()) return cast.status();
+    if (auto slot = catalog_.AddColumnPosition(oid); !slot.ok()) {
+        if (slot.status().code() != StatusCode::kNotImplemented) return slot.status();
+        return refuse(slot.status().message());
+    }
+    return TypeChange::kConverted;
+}
+
+DispatchOutcome CommandDispatcher::HandleAlterColumnType(const parser::AlterStmt& stmt,
+                                                         Session& session) {
+    // Before the `X`, as `ADD COLUMN`'s: a type that does not exist waits for
+    // nobody. `pos` 1 keeps the tuple key's own refusals out; the catalog
+    // row's position is the resolved column's.
+    catalog::SysColumnRow to{};
+    if (auto refused = ColumnRowOf(stmt.column, /*pos=*/1, to); refused.has_value()) {
+        return *refused;
+    }
+    // **Which of the two ways, asked before either's hold**: a conversion is
+    // several transactions under a holder of its own, and the catalog's one
+    // write is the session's transaction's. Read with nothing held, so it
+    // only routes: each way judges again under its `X`, and every refusal is
+    // made there.
+    if (auto oid = ResolveAlterTarget(stmt, session); oid.ok()) {
+        if (auto column = AlterTargetColumn(stmt, oid.value()); column.ok()) {
+            auto change = JudgeTypeChange(stmt, oid.value(), column.value(), to);
+            if (change.ok() && change.value() == TypeChange::kConverted) {
+                return ConvertColumnType(stmt, session, oid.value(), to);
+            }
+        }
+    }
+    return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
+        auto oid = AlterColumnRelation(stmt, session, scope);
+        if (!oid.ok()) return Refused(oid.status());
+        auto column = AlterTargetColumn(stmt, oid.value());
+        if (!column.ok()) return Refused(column.status());
+        const auto pos = static_cast<std::uint16_t>(column.value().pos);
+        auto change = JudgeTypeChange(stmt, oid.value(), column.value(), to);
+        if (!change.ok()) return Refused(change.status());
+        if (change.value() != TypeChange::kCatalogOnly) return Refused(TypeChangeMoved(stmt));
+
+        // **A view and a template, and nothing else** (AL12): their stored
+        // text is typed again under the new precision, and could stop
+        // compiling or answer a quotient of fewer places. An index, a Cabin,
+        // an assertion's key and a plan's join read a decimal's scale and
+        // never its precision.
+        auto restricted = ViewDependant(oid.value(), pos, "");
+        if (restricted.ok() && !restricted.value().has_value()) {
+            restricted = TemplateDependant(oid.value());
+        }
+        if (Status s = TypeChangeRestricted(stmt, restricted); !s.ok()) return Refused(s);
+
+        DdlScope ddl = DdlScopeFor(scope);
+        std::vector<catalog::CatalogRowChange> changed;
+        const Status raised =
+            catalog_.RaiseDecimalPrecision(oid.value(), pos, to, ddl.trx_id, &changed);
+        NoteCatalogRowChanges(ddl, changed);
+        if (!raised.ok()) {
+            return Refused(raised.WithContext("byte " +
+                                              std::to_string(stmt.old_column_byte_offset)));
+        }
+        const std::string altered =
+            stmt.table_name + "." + stmt.old_column + " TYPE " + TypeTextOf(to);
+        if (logging(LogLevel::kInfo)) log_->Info("ddl", "altered column " + altered);
+        return {"ALTERED COLUMN " + altered, false};
+    });
+}
+
+Status CommandDispatcher::TypeChangeMoved(const parser::AlterStmt& stmt) {
+    return Status::TxnConflict("relation '" + stmt.table_name +
+                               "' changed while the ALTER waited for it - retry");
+}
+
+Status CommandDispatcher::TypeChangeRestricted(
+    const parser::AlterStmt& stmt, const StatusOr<std::optional<std::string>>& restricted) {
+    if (!restricted.ok()) return restricted.status();
+    if (!restricted.value().has_value()) return Status::OK();
+    return Status::InvalidArgument("the type of column '" + stmt.old_column +
+                                   "' cannot be changed (byte " +
+                                   std::to_string(stmt.old_column_byte_offset) +
+                                   "): " + *restricted.value());
+}
+
 DispatchOutcome CommandDispatcher::HandleDropColumn(const parser::AlterStmt& stmt,
                                                     Session& session) {
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
@@ -7476,23 +7696,12 @@ DispatchOutcome CommandDispatcher::HandleDropColumn(const parser::AlterStmt& stm
 
         // Resolved under the `X`, so no dependant can arrive between the
         // restrict and the write.
+        auto column = AlterTargetColumn(stmt, oid.value());
+        if (!column.ok()) return Refused(column.status());
         auto access = catalog_.InitTableAccess(oid.value());
         if (!access.ok()) return Refused(access.status());
-        auto found =
-            access.value()->schema.FindColumn(stmt.old_column, stmt.old_column_byte_offset);
-        if (!found.ok()) return Refused(found.status());
-        const catalog::SysColumnRow* column = found.value();
         const auto at = " (byte " + std::to_string(stmt.old_column_byte_offset) + ")";
-        if (column == nullptr) {
-            const Status s = Status::NotFound("relation '" + stmt.table_name +
-                                              "' has no column named '" + stmt.old_column +
-                                              "'" + at);
-            return Refused(s);
-        }
-        // A copy, not `column->pos`: `column` points into the catalog cache,
-        // which any catalog write before the drop's clears (the test seam's
-        // `CreateCabin` is one).
-        const auto pos = static_cast<std::uint16_t>(column->pos);
+        const auto pos = static_cast<std::uint16_t>(column.value().pos);
         // Identity is the Keystone word at position 0 (invariant 11).
         if (pos == 0) {
             const Status s = Status::InvalidArgument("column '" + stmt.old_column +
@@ -8919,7 +9128,9 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     }
     auto type_row = catalog_.ResolveTypeByName(col.type_name);
     if (!type_row.ok()) {
-        return Refused(type_row.status());
+        const Status& s = type_row.status();
+        return Refused(s.WithMessage(s.message() + " (byte " +
+                                     std::to_string(col.type_byte_offset) + ")"));
     }
 
     // A cabin policy on the tuple key is refused rather than ignored.
@@ -8964,7 +9175,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     const bool takes_precision = row.type_val == catalog::kTypeValDecimal ||
                                   row.type_val == catalog::kTypeValDecimalWide;
     const bool takes_width = row.type_val == catalog::kTypeValChar ||
-                              row.type_val == catalog::kTypeValVarchar;
+                              catalog::IsTaggedCellType(row.type_val);
     if ((col.has_precision && !takes_precision) || (col.has_width && !takes_width)) {
         return DispatchOutcome{"ERR type '" + col.type_name + "' takes no arguments (byte " +
                     std::to_string(col.type_arg_byte_offset) + ")",
@@ -8986,8 +9197,8 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     // declared.
     //
     // **`decimal128(p, s)` is not a spelling this code ever sees**:
-    // the parser admits a type-argument list for `DECIMAL`, `CHAR`
-    // and `VARCHAR` only, so it is refused as taking no arguments.
+    // the parser admits a type-argument list for `DECIMAL`, `CHAR`,
+    // `VARCHAR` and `BYTEA` only, so it is refused as taking no arguments.
     // The wide type is reached by `decimal(p, s)` with p >= 19, the
     // promotion above - one type per declaration, by precision.
     if (row.type_val == catalog::kTypeValDecimal ||
@@ -9015,14 +9226,15 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         row.len = catalog::PackDecimalLen(static_cast<std::uint8_t>(col.precision),
                                           static_cast<std::uint8_t>(col.scale));
     } else if (row.type_val == catalog::kTypeValChar) {
-        // ---- char(N) / varchar(N) --------------------------------
+        // ---- char(N) / varchar(N) / bytea(N) ---------------------
         //
         // **The two say different things with one number**, and the
         // difference is the whole design:
         //
         //   char(N)     N is the cell. The value lives in exactly
         //               those bytes or is refused.
-        //   varchar(N)  N is *this column's* kds.inline_cell_width -
+        //   varchar(N)  N is *this column's* kds.inline_cell_width,
+        //   bytea(N)    both alike -
         //               a width, not a cap. It is therefore
         //               validated by the instance setting's own
         //               validator and never by a second one, which
@@ -9042,7 +9254,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         // by a bare `char`. Not refused the way a bare `decimal` is
         // - that refusal guards a silent decision about what a
         // stored value *means*, and char(1) decides nothing.
-    } else if (row.type_val == catalog::kTypeValVarchar) {
+    } else if (catalog::IsTaggedCellType(row.type_val)) {
         if (col.has_width) {
             if (Status s = storage::CheckInlineCellWidth(col.width); !s.ok()) {
                 // Through `ErrorReply` like every other refusal in
@@ -11065,25 +11277,78 @@ private:
     bool resolved_ = false;
 };
 
+// The var-heap pages a new row's body may create (`exec::SpillPages`), or the
+// refusal of a value past the cap. Asked before the row writes anything.
+StatusOr<std::size_t> RowSpillPages(const catalog::TableAccess& ta,
+                                    std::span<const parser::AstValue> body) {
+    std::size_t total = 0;
+    for (std::size_t i = 0; i < body.size() && i + 1 < ta.schema.columns.size(); ++i) {
+        const catalog::SysColumnRow& col = ta.schema.columns[i + 1];
+        if (!catalog::IsTaggedCellType(col.type_val)) continue;  // no call for a fixed cell
+        auto pages = exec::SpillPages(col, ta.layout, body[i]);
+        if (!pages.ok()) return pages.status();
+        total += pages.value();
+    }
+    return total;
+}
+
+// The values of the tombstones one `INSERT` retired, released when this dies
+// (RT3): each is added once its retire is logged, so whatever the statement
+// comes to they go. A value that could not be released leaks (BH-R7's gap) and
+// is reported, never the statement's.
+class RetiredValues {
+public:
+    RetiredValues(storage::PageStore& store, wal::WalManager* wal, Logger* log, catalog::Oid oid)
+        : store_(store), wal_(wal), log_(log), oid_(oid) {}
+    ~RetiredValues() {
+        if (spills.empty()) return;
+        if (Status s = exec::ReleaseRetiredSpills(store_, wal_, spills);
+            !s.ok() && log_ != nullptr && log_->enabled(LogLevel::kWarn)) {
+            log_->Warn("btree", "relation oid " + std::to_string(oid_) +
+                                    ": a retired tombstone's spilled value was not released: " +
+                                    s.message());
+        }
+    }
+    RetiredValues(const RetiredValues&) = delete;
+    RetiredValues& operator=(const RetiredValues&) = delete;
+
+    std::vector<exec::SpillRef> spills;
+
+private:
+    storage::PageStore& store_;
+    wal::WalManager* wal_;
+    Logger* log_;
+    catalog::Oid oid_;
+};
+
 }  // namespace
+
+StatusOr<storage::NoRefuseWindow> CommandDispatcher::OpenRowWindow(
+    const catalog::TableAccess& ta, std::size_t spill_pages) {
+    if (spill_pages > 0) {
+        if (Status s = varheap::FindTail(page_store_, ta.varheap_page_id, ta.oid); !s.ok()) {
+            return s;
+        }
+    }
+    return storage::NoRefuseWindow::Open(page_store_, storage::kWindowFrames + spill_pages);
+}
 
 StatusOr<bool> CommandDispatcher::RetireHandedTombstone(WriteScope& scope,
                                                         const catalog::TableAccess& ta,
-                                                        storage::InsertPlacement& placed) {
+                                                        storage::InsertPlacement& placed,
+                                                        std::vector<exec::SpillRef>& retired) {
     const std::uint64_t deleter = placed.tombstone->deleter;
     if (deleter == scope.txn->id() || !exec::DeleterRetirable(*txn_, deleter)) return false;
-    std::vector<exec::SpillRef> spills;
     {
         heap::PageView leaf(placed.held.front().bytes());
         if (Status s = exec::RetireHeldTombstone(page_store_, wal_, ta, leaf, placed.page_id,
-                                                 placed.slot, spills);
+                                                 placed.slot, retired);
             !s.ok()) {
             return s;
         }
     }
-    placed.held.clear();  // the hold goes before any var-heap page is fetched
+    placed.held.clear();
     stats::RelationStats::Record(core_id_, ta.oid, stats::RelationWrite::kPurge, 1);
-    if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, spills); !s.ok()) return s;
     return true;
 }
 
@@ -11147,7 +11412,8 @@ StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
 
 Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::TableAccess& ta,
                                             std::uint64_t id, std::uint64_t deleter,
-                                            PageId page_id, std::uint16_t slot) {
+                                            PageId page_id, std::uint16_t slot,
+                                            std::vector<exec::SpillRef>& retired_spills) {
     const std::string key = "tuple key " + std::to_string(id);
     // Refused at once, and not retryably: no retry inside this transaction
     // can pass, its own delete being resolved for no reader while it lives.
@@ -11180,10 +11446,10 @@ Status CommandDispatcher::FreeHeapTombstone(WriteScope& scope, const catalog::Ta
                                    "is still open; on a heap the key is free once that ends");
     }
     // RT1 holds: retired under the page's hold as the tombstone `deleter`
-    // stamped, its values released after (RT2, RT3; `exec::PurgeKey`). The
+    // stamped, its values the caller's to release (RT2, RT3; `exec::PurgeKey`). The
     // statement holds the relation's `IX` (RT4). Skipped means the slot was
     // retired or changed under a peer; the placement's own look decides.
-    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter);
+    auto retired = exec::PurgeKey(page_store_, wal_, ta, id, deleter, retired_spills);
     if (!retired.ok()) return retired.status();
     if (retired.value() == exec::PurgeOutcome::kPurged) heap_space().NoteDead(ta.oid);
     return Status::OK();
@@ -11859,7 +12125,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // row's key (`kFirstRowId`).
     std::uint64_t reserver = 0;
     exec::AssertionEnforcer::Hold admitted;
-    if (Status s = enforcer_->AdmitInsert(oid, body, WriterId(scope), admitted, &reserver);
+    if (Status s = enforcer_->AdmitInsert(oid, body, WriterId(scope), admitted, &reserver,
+                                               ta.schema.columns);
         !s.ok()) {
         if (reserver != 0) {
             NoteBlockingWriter(scope.txn, reserver, /*tuple_key=*/0, RepeatableReadWait::kCapable);
@@ -11888,7 +12155,11 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // With a manager, each spill is noted and logged at its append, under
     // its page's hold (`SpillLogFor`); `spills` then stays empty.
     std::vector<exec::AppendedSpill> spills;
+    // Once a row: a later round's key is written into the row already encoded,
+    // so its spilled values are appended once and the window's share, sized for
+    // one encode, holds.
     const auto encode = [&]() -> Status {
+        if (!encoded.empty()) return exec::RekeyRow(encoded, row_id);
         const auto log_spill = SpillLogFor(scope, oid, row_id);
         auto row = exec::EncodeRow(
             ta.schema, ta.layout, row_id, body,
@@ -11929,7 +12200,16 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // leaves-the-mutation-half-done.md`, closed; at eeb88f47 under
     // docs/inflight/bugs/). Closed when
     // this function returns, with the row's trail entry written.
-    auto window = storage::NoRefuseWindow::Open(page_store_);
+    //
+    // **What a retired tombstone's values cost is not in the window** (RT3):
+    // releasing a long value fetches a page a chunk, and a window that
+    // outgrows its share in a full pool stops the process. So they are
+    // collected in `retired_values`, declared first and so released last:
+    // after the window closes and every page hold here is gone.
+    RetiredValues retired_values(page_store_, wal_, log_, oid);
+    auto spill_pages = RowSpillPages(ta, body);
+    if (!spill_pages.ok()) return spill_pages.status();
+    auto window = OpenRowWindow(ta, spill_pages.value());
     if (!window.ok()) return window.status();
 
     std::optional<StatusOr<storage::InsertPlacement>> attempt;
@@ -11968,7 +12248,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                     return at;
                 }
                 if (retires && look == 0) {
-                    auto retired = RetireHandedTombstone(scope, ta, at.value());
+                    auto retired = RetireHandedTombstone(scope, ta, at.value(),
+                                                         retired_values.spills);
                     if (!retired.ok()) return retired.status();
                     if (retired.value()) continue;
                 }
@@ -11993,7 +12274,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             }
             const std::uint64_t deleter = tuple.value().trx_id;
             present.value().leaf.Release();  // the retire takes the page itself
-            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot);
+            if (Status s = FreeHeapTombstone(scope, ta, row_id, deleter, at_page, at_slot,
+                                             retired_values.spills);
                 !s.ok()) {
                 return s;
             }
@@ -12125,8 +12407,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // first. Its row unit serialises the two, and this placement then
         // finds the key present - which is not a reason an omitted tuple key is
         // refused for. The id is burned, its borrow given back, and another
-        // drawn; a spill the abandoned round wrote is left as any failed
-        // placement leaves one.
+        // drawn; the row keeps what it encoded, its spilled values with it.
         for (int round = 0; !at_home; ++round) {
             auto issued = catalog_.AllocateRowId(oid);
             if (!issued.ok()) return issued.status();
@@ -12137,7 +12418,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                     BorrowOrWait(scope, unit, RepeatableReadWait::kCapable)) {
                 return *held;
             }
-            spills.clear();
             if (Status s = encode(); !s.ok()) return s;
             if (after_row_id_fixed_for_test_) after_row_id_fixed_for_test_(row_id);
             attempt.emplace(place());
@@ -12232,7 +12512,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
             if (placed.value().retired > 0) {
                 stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
                                              placed.value().retired);
-                return exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
+                std::ranges::copy(retired_spills, std::back_inserter(retired_values.spills));
             }
             return Status::OK();
         }();
@@ -12362,18 +12642,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     //
     // The compaction that made this row's room dropped the leaf's resolved
     // tombstones, and the leaf's image in the record just logged is their
-    // retire. Their values go now, at `kNoTxnId`, whatever this transaction
-    // decides. A failure leaves the row placed and the rest leaked (BH-R7's
+    // retire. Their values are handed to `retired_values`, which releases them
+    // at `kNoTxnId` as this function returns, whatever this transaction decides. A failure leaves the row placed and the rest leaked (BH-R7's
     // gap), so it is logged and the statement stands.
     if (placed.value().retired > 0) {
         stats::RelationStats::Record(core_id_, oid, stats::RelationWrite::kPurge,
                                      placed.value().retired);
-        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, retired_spills);
-            !s.ok() && logging(LogLevel::kWarn)) {
-            log_->Warn("btree", "relation oid " + std::to_string(oid) +
-                                    ": a retired tombstone's spilled value was not released: " +
-                                    s.message());
-        }
+        std::ranges::copy(retired_spills, std::back_inserter(retired_values.spills));
     }
 
     // A relation growing a page is rare and structural - the closest thing
@@ -13690,8 +13965,9 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
         // Before anything reads `col`: a function conjunct has none on a
         // call's side, and the view's evaluator compares `col op val` only.
         if (cond.kind == parser::PredicateKind::kCompareFunction) {
-            const std::uint32_t at = cond.lhs_fn.has_value() ? cond.lhs_fn->byte_offset
-                                                             : cond.rhs_fn->byte_offset;
+            const std::uint32_t at = cond.lhs_fn.has_value()   ? cond.lhs_fn->byte_offset
+                                     : cond.rhs_fn.has_value() ? cond.rhs_fn->byte_offset
+                                                               : cond.rhs_expr()->byte_offset;
             const Status refused = Status::NotImplemented(
                 "a function call over a catalog view (byte " + std::to_string(at) + ")");
             return Refused(refused);
@@ -18006,6 +18282,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             }
         }
 
+        // A value past the cap is refused here: the insert's own check comes
+        // after the delete-mark.
+        if (auto pages = RowSpillPages(ta, body); !pages.ok()) return Refused(pages.status());
+
         // ---- The writes: the old key's delete-mark, then the new row ------
         {
             TupleKeyLookup found = LocateByTupleKey(ta, *old_key);
@@ -18246,13 +18526,20 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         // overwrite each fetch or create after one. A full pool refuses
         // here, with nothing of this row written; earlier rows are on the
         // trail. Closed when this row's visit returns.
-        auto window = storage::NoRefuseWindow::Open(page_store_);
+        std::size_t spill_pages = 0;
+        for (const exec::AssignedCell& cell : assigned) {
+            auto pages = exec::SpillPages(ta.schema.columns[cell.column], ta.layout, *cell.value);
+            if (!pages.ok()) return pages.status();
+            spill_pages += pages.value();
+        }
+        auto window = OpenRowWindow(ta, spill_pages);
         if (!window.ok()) return window.status();
         if (asserted) {
             std::uint64_t reserver = 0;
             if (Status s = enforcer_->AdmitAndReserveUpdate(page_store_, wal_, WriterId(scope),
                                                            ta.oid, previous, row,
-                                                           id, page_id, slot, &reserver);
+                                                           id, page_id, slot, &reserver,
+                                                           ta.schema.columns);
                 !s.ok()) {
                 // AO-S6e-c, and the INSERT site states the argument.
                 // **`tuple key = 0` although the tuple key is known**: the holder holds a
@@ -20438,13 +20725,13 @@ DispatchOutcome CommandDispatcher::HandleDelete(std::string_view line, Session& 
 namespace {
 
 // Every keyed slot of `ta`'s leaves from tuple key `from` up, live and
-// delete-marked, in key order, with its key and the page it is on: the read
+// delete-marked, in key order, with its key and where it lies: the read
 // walk `PURGE DROPPED COLUMNS` judges by. A retired slot carries no key and is passed
 // over. `heap_from` is the page a heap's walk starts at, where one that
 // stopped goes on from; a heap's first page when it is `kInvalidPageId`.
 Status VisitKeyedSlotsFrom(
     storage::PageStore& store, const catalog::TableAccess& ta, std::uint64_t from,
-    FunctionRef<StatusOr<storage::VisitControl>(PageId, std::uint64_t,
+    FunctionRef<StatusOr<storage::VisitControl>(heap::Rowid, std::uint64_t,
                                                 const heap::PageView::Tuple&)>
         visit,
     PageId heap_from = kInvalidPageId) {
@@ -20468,8 +20755,54 @@ Status VisitKeyedSlotsFrom(
             auto tuple_key = KeystoneIdOfPayload(tuple.value().payload);
             if (!tuple_key.ok()) return tuple_key.status();
             if (tuple_key.value() < from) return storage::VisitControl::kContinue;
-            return visit(id, tuple_key.value(), tuple.value());
+            return visit(heap::Rowid{id, slot}, tuple_key.value(), tuple.value());
         });
+}
+
+// Where a walk in slices goes on: a btree's tuple key, a heap's page (a
+// heap's rows are in no key order, DN).
+struct LeafCursor {
+    std::uint64_t from = catalog::kFirstRowId;
+    PageId page = kInvalidPageId;
+};
+
+// Visits the keyed rows of up to `leaves` leaves from `at`, and moves `at` to
+// where the next slice starts. False once the relation has no more. The
+// leaves counted are those that hold a keyed row at or above the slice's
+// start: a leaf of retired slots alone is read and not counted.
+StatusOr<bool> VisitLeafSlice(
+    storage::PageStore& store, const catalog::TableAccess& ta, std::uint32_t leaves,
+    LeafCursor& at,
+    FunctionRef<Status(heap::Rowid, std::uint64_t, const heap::PageView::Tuple&)> visit) {
+    std::uint32_t read = 0;
+    PageId on = kInvalidPageId;
+    bool more = false;
+    const LeafCursor start = at;
+    const Status walked = VisitKeyedSlotsFrom(
+        store, ta, start.from,
+        [&](heap::Rowid where, std::uint64_t tuple_key,
+            const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
+            if (where.page_id != on) {
+                // The slice's leaves are read and this row is on the next:
+                // where the next slice starts.
+                if (read == leaves) {
+                    if (ta.heap()) {
+                        at.page = where.page_id;
+                    } else {
+                        at.from = tuple_key;
+                    }
+                    more = true;
+                    return storage::VisitControl::kStop;
+                }
+                on = where.page_id;
+                ++read;
+            }
+            if (Status s = visit(where, tuple_key, tuple); !s.ok()) return s;
+            return storage::VisitControl::kContinue;
+        },
+        start.page);
+    if (!walked.ok()) return walked;
+    return more;
 }
 
 }  // namespace
@@ -22465,46 +22798,23 @@ private:
         }
         const std::vector<std::uint16_t> targets = exec::DroppedColumns(ta);
         dirty_.clear();
-        // The leaves counted are those that hold a keyed row at or above the
-        // slice's start: a leaf of retired slots alone is read and not
-        // counted.
-        std::uint32_t read = 0;
-        PageId at = kInvalidPageId;
-        bool more = false;
-        const Status walked = VisitKeyedSlotsFrom(
-            d_.page_store_, ta, from_,
-            [&](PageId id, std::uint64_t tuple_key,
-                const heap::PageView::Tuple& tuple) -> StatusOr<storage::VisitControl> {
-                if (id != at) {
-                    // The slice's leaves are read and this row is on the
-                    // next: where the next slice starts.
-                    if (read == leaves) {
-                        if (ta.heap()) {
-                            next_page_ = id;
-                        } else {
-                            from_ = tuple_key;
-                        }
-                        more = true;
-                        return storage::VisitControl::kStop;
-                    }
-                    at = id;
-                    ++read;
-                }
+        const auto more = VisitLeafSlice(
+            d_.page_store_, ta, leaves, next_,
+            [&](heap::Rowid at, std::uint64_t tuple_key, const heap::PageView::Tuple& tuple) {
                 if (!exec::DroppedCellsClean(ta, targets, tuple.payload)) {
-                    dirty_.push_back(tuple_key);
+                    dirty_.emplace_back(at, tuple_key);
                 }
-                return storage::VisitControl::kContinue;
-            },
-            next_page_);
-        if (!walked.ok()) return walked;
+                return Status::OK();
+            });
+        if (!more.ok()) return more.status();
 
         const auto resolved = [this](std::uint64_t trx) {
             return d_.txn_ == nullptr || d_.txn_->ResolvedForEveryReader(trx);
         };
         const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
-        for (const std::uint64_t key : dirty_) {
+        for (const auto& [at, key] : dirty_) {
             auto one =
-                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, key, resolved);
+                exec::CleanDroppedCells(d_.page_store_, d_.wal_, ta, targets, at, key, resolved);
             if (!one.ok()) return one.status();
             switch (one.value().outcome) {
                 case exec::CleanOutcome::kCleaned:
@@ -22523,7 +22833,7 @@ private:
                 case exec::CleanOutcome::kAbsent: break;
             }
         }
-        walked_ = !more;
+        walked_ = !more.value();
         return Status::OK();
     }
     bool walked() const override { return walked_; }
@@ -22632,16 +22942,336 @@ private:
     std::uint64_t holder_ = 0;
     txn::LockHoldings holdings_;
     bool fenced_ = false;
-    // Where the next slice starts: a btree's tuple key, a heap's page.
-    std::uint64_t from_ = catalog::kFirstRowId;
-    PageId next_page_ = kInvalidPageId;
+    LeafCursor next_;
     bool walked_ = false;
-    std::vector<std::uint64_t> dirty_;
+    std::vector<std::pair<heap::Rowid, std::uint64_t>> dirty_;
     std::uint64_t cleaned_ = 0;
     std::uint64_t released_ = 0;
     std::uint64_t blocked_ = 0;
     std::optional<DispatchOutcome::PurgeWait> pending_;
 };
+
+// ---- `ALTER COLUMN ... TYPE` through a slot, as a run (AL12) -----------------
+//
+// The statement is three transactions under one relation `X`
+// (`DeclarationBuildRun`'s lock, taken by the head and given back last, so no
+// write of the relation lands between the first row read and the tail's
+// commit, `[quiet-wrong]`):
+//
+//   - **a pass that only reads**: every row's writer is resolved for every
+//     reader and every value converts, or the statement is refused with
+//     nothing written. A row's writer not so resolved is waited for as
+//     `PURGE DROPPED COLUMNS` waits (`purge_wait`), the `X` given back
+//     meanwhile. The lock holder's own view is minted again at each slice
+//     (`SliceView`), or a writer that committed while this waited for the `X`
+//     would be held unresolved by this statement itself;
+//   - **the new column placed, already dropped**, by a transaction that
+//     **commits before the first row is written** (`[quiet-wrong]`): the rows'
+//     records are no transaction's, so were the column undone after them, a
+//     slot the layout calls vacant would hold their cells. Dropped, it is on
+//     no surface and `PURGE DROPPED COLUMNS` reclaims it, so nothing that
+//     stops the statement from here on needs a cleaning of its own;
+//   - **a pass that writes** each row's cell (`exec/convert_column.hpp`);
+//   - **the tail**, one transaction: the old column dropped and the new one
+//     live in its name (`Catalog::ReplaceColumn`).
+//
+// The placing and the tail ask no relation lock: the ask would wait for this
+// statement's own holder. No statement epoch is waited for: the run writes a
+// slot no layout, older or newer, reads.
+class ConvertColumnRun final : public DeclarationBuildRun {
+public:
+    static constexpr std::uint32_t kLeavesPerSlice = PagesPerSlice(Priority::kAnalytic);
+
+    ConvertColumnRun(CommandDispatcher& d, Session& session, const parser::AlterStmt& stmt)
+        : DeclarationBuildRun(d, session), table_(stmt.table_name), column_(stmt.old_column),
+          type_byte_(stmt.column.type_byte_offset) {
+        slice_.pages_per_slice = kLeavesPerSlice;
+    }
+
+    // `swept`: the Cabins the head dropped from the slot, for the reply.
+    DispatchOutcome Start(catalog::Oid oid, exec::ColumnConversion conversion,
+                          std::vector<std::uint64_t> swept) {
+        oid_ = oid;
+        swept_ = std::move(swept);
+        conversion_ = std::move(conversion);
+        type_ = d_.TypeTextOf(conversion_.to);
+        return HandOn(lock.txn != nullptr);
+    }
+
+private:
+    Status Step(std::uint32_t leaves) override {
+        // A whole run is the same slices with no yield between them, so what
+        // a slice remembers has one bound.
+        while (!walked_ && leaves > 0) {
+            const std::uint32_t slice = std::min(leaves, kLeavesPerSlice);
+            (void)SliceView();
+            if (!handed() && lock.progress.has_value()) lock.progress->Advance();
+            auto more = Slice(slice);
+            if (!more.ok()) return more.status();
+            leaves -= slice;
+            if (pending_.has_value()) {
+                walked_ = true;
+            } else if (!more.value()) {
+                if (placed_.has_value()) {
+                    walked_ = true;
+                } else if (Status s = Place(); !s.ok()) {
+                    return s;
+                }
+            }
+        }
+        return Status::OK();
+    }
+    bool walked() const override { return walked_; }
+
+    // One slice of the pass that runs: the leaves' old values copied under
+    // their shared holds, then each converted with none held. Whether the
+    // relation has more.
+    StatusOr<bool> Slice(std::uint32_t leaves) {
+        auto access = d_.catalog_.InitTableAccess(oid_);
+        if (!access.ok()) return access.status();
+        const catalog::TableAccess& ta = *access.value();
+        rows_.clear();
+        const auto more = VisitLeafSlice(
+            d_.page_store_, ta, leaves, next_,
+            [&](heap::Rowid where, std::uint64_t tuple_key,
+                const heap::PageView::Tuple& tuple) -> Status {
+                auto old = exec::ReadOldValue(ta, conversion_.from, where, tuple_key, tuple);
+                if (!old.ok()) return old.status();
+                rows_.push_back(std::move(old.value()));
+                return Status::OK();
+            });
+        if (!more.ok()) return more;
+
+        const storage::DrainOnPressure drain(d_.page_store_);  // a pass, not one row's mutation
+        const std::function<Status(const exec::AppendedSpill&)> log_spill =
+            [&](const exec::AppendedSpill& spill) {
+                return exec::LogSpill(d_.wal_, d_.page_store_, spill, wal::kNoTxnId, ta.oid);
+            };
+        const exec::VarHeapSink sink{&d_.page_store_, ta.varheap_page_id, /*appended=*/nullptr,
+                                     ta.oid, &log_spill};
+        for (exec::OldValue& old : rows_) {
+            if (!placed_.has_value() && !Resolved(old)) return more;
+            auto cell = exec::ConvertValue(d_.page_store_, conversion_, ta.layout, old,
+                                           placed_.has_value() ? &sink : nullptr);
+            if (!cell.ok()) return AtRow(old, cell.status());
+            if (!placed_.has_value()) continue;
+            if (!old.deleted) ++converted_;
+            if (cell.value().null) continue;  // the slot reads NULL already
+            if (Status s = exec::WriteConvertedCell(d_.page_store_, d_.wal_, ta, *placed_, old,
+                                                    cell.value());
+                !s.ok()) {
+                return AtRow(old, s);
+            }
+        }
+        return more;
+    }
+
+    bool Resolved(const exec::OldValue& old) {
+        if (d_.txn_ == nullptr || old.trx_id == resolved_trx_) return true;
+        if (d_.txn_->ResolvedForEveryReader(old.trx_id)) {
+            resolved_trx_ = old.trx_id;
+            return true;
+        }
+        pending_ = DispatchOutcome::PurgeWait{old.tuple_key, old.trx_id,
+                                              !d_.txn_->IsInFlight(old.trx_id)};
+        return false;
+    }
+
+    // A refusal the storage made - a full pool, a page that does not read -
+    // says nothing about the value and is at no byte of the statement.
+    Status AtRow(const exec::OldValue& old, const Status& s) const {
+        const std::string where = "tuple key " + std::to_string(old.tuple_key) + " of '" + table_ +
+                                  "." + column_ + "'";
+        if (!exec::RefusesTheValue(s.code())) {
+            return s.WithMessage("at " + where + ": " + s.message());
+        }
+        return AtByte(s.WithMessage("the value at " + where + " does not convert to " + type_ +
+                                    ": " + s.message()),
+                      type_byte_);
+    }
+
+    // The new column, in a statement frame of its own where the head's is
+    // gone (`BuildRun::Execute` says why for the tail). Its commit is not
+    // waited for: the rows' records follow its record in the one log.
+    Status Place() {
+        std::optional<std::uint16_t> at;
+        const auto place = [&](Session& active) {
+            return d_.InDdlStatement(active, [&](CommandDispatcher::WriteScope& scope)
+                                                 -> DispatchOutcome {
+                auto pos = d_.catalog_.AddColumnPosition(oid_);
+                if (!pos.ok()) return Refused(pos.status());
+                CommandDispatcher::DdlScope ddl = d_.DdlScopeFor(scope);
+                catalog::SysColumnRow row = conversion_.to;
+                catalog::SetName(row.name, column_);
+                row.flags = catalog::SysColumnRow::kColumnDropped;
+                catalog::CatalogRowRef created;
+                std::vector<catalog::CatalogRowChange> reused;
+                const Status added = d_.catalog_.AddColumn(oid_, row, pos.value(), ddl.trx_id,
+                                                           &created, &reused);
+                d_.NoteRowWritten(ddl, created);
+                d_.NoteCatalogRowChanges(ddl, reused);
+                if (!added.ok()) return Refused(added);
+                at = pos.value();
+                return DispatchOutcome{"", false};
+            });
+        };
+        DispatchOutcome out;
+        if (handed()) {
+            const CommandDispatcher::MayParkScope parking(d_, /*allowed=*/false,
+                                                          /*statement=*/0);
+            out = d_.StageStatement(&session_, [&](Session& active) {
+                d_.StampStatement(active);
+                return place(active);
+            });
+        } else {
+            out = place(session_);
+        }
+        if (!out.status.ok()) return out.status;
+        placed_ = at;
+        next_ = LeafCursor{};
+        return Status::OK();
+    }
+
+    DispatchOutcome Tail(const Status& ran) override {
+        if (!ran.ok()) return Refused(Unchanged(ran));
+        if (pending_.has_value()) {
+            DispatchOutcome out = Refused(Status::TxnConflict(
+                "the type of '" + table_ + "." + column_ + "' cannot be changed yet: at tuple key " +
+                std::to_string(pending_->tuple_key) + " " +
+                (pending_->horizon ? "a snapshot older than its writer's commit is still open"
+                                   : "its writer, transaction " + std::to_string(pending_->trx_id) +
+                                         ", has not decided") +
+                "; nothing was written"));
+            out.purge_wait = pending_;
+            return out;
+        }
+        DispatchOutcome out = d_.InDdlStatement(
+            session_, [&](CommandDispatcher::WriteScope& scope) -> DispatchOutcome {
+                // Asked again: a column Cabin takes no relation lock, so one
+                // can have landed on the position since the head
+                // (`[quiet-wrong]`: it would serve the column from a set that
+                // saw none of the converted rows).
+                auto swept = d_.FreePosition(oid_, *placed_);
+                if (!swept.ok()) return Refused(swept.status());
+                CommandDispatcher::DdlScope ddl = d_.DdlScopeFor(scope);
+                std::vector<catalog::CatalogRowChange> changed;
+                const Status replaced = d_.catalog_.ReplaceColumn(oid_, conversion_.from, *placed_,
+                                                                  ddl.trx_id, &changed);
+                d_.NoteCatalogRowChanges(ddl, changed);
+                if (!replaced.ok()) return Refused(replaced);
+                d_.access_stats_->Forget(oid_, *placed_);
+                auto access = d_.catalog_.InitTableAccess(oid_);
+                if (!access.ok()) return Refused(access.status());
+                // Where it is among the columns a statement sees: a positional
+                // row's writer must know (AL11).
+                std::size_t ordinal = 0;
+                std::size_t visible = 0;
+                for (const catalog::SysColumnRow& c : access.value()->schema.columns) {
+                    if (!c.visible()) continue;
+                    ++visible;
+                    if (c.pos <= *placed_) ++ordinal;
+                }
+                std::string reply = "ALTERED COLUMN " + table_ + "." + column_ + " TYPE " + type_ +
+                                    ": " + std::to_string(converted_) +
+                                    " row(s) converted, now column " + std::to_string(ordinal) +
+                                    " of " + std::to_string(visible);
+                swept_.insert(swept_.end(), swept.value().begin(), swept.value().end());
+                for (const std::uint64_t cabin_id : swept_) {
+                    reply += ", cabin " + std::to_string(cabin_id) + " dropped";
+                }
+                if (d_.logging(LogLevel::kInfo)) d_.log_->Info("ddl", reply);
+                return DispatchOutcome{reply, false, converted_};
+            });
+        if (!out.status.ok()) {
+            // Answered, never run again (`DispatchAsync`'s slot and pool
+            // re-runs): the run placed a column, so a second would take a
+            // second slot, or be refused for the one this took.
+            d_.slot_refused_ = false;
+            d_.pool_refused_ = false;
+            return Refused(Unchanged(out.status));
+        }
+        return out;
+    }
+
+    // What a stop leaves: the old column whole, and past the placing a slot.
+    // A commit whose outcome is unknown leaves neither known.
+    Status Unchanged(const Status& s) const {
+        if (s.code() == StatusCode::kUnknownOutcome) return s;
+        if (!placed_.has_value()) return s.WithMessage(s.message() + "; nothing was changed");
+        return s.WithMessage(s.message() + "; the column keeps its type, and PURGE DROPPED "
+                                           "COLUMNS FROM " +
+                             table_ + " frees the slot the conversion took");
+    }
+
+    std::string table_;
+    std::string column_;
+    std::string type_;
+    std::uint32_t type_byte_;
+    catalog::Oid oid_ = 0;
+    exec::ColumnConversion conversion_;
+    LeafCursor next_;
+    std::vector<std::uint64_t> swept_;
+    std::vector<exec::OldValue> rows_;
+    std::uint64_t resolved_trx_ = catalog::kBootstrapXid;
+    std::optional<DispatchOutcome::PurgeWait> pending_;
+    std::optional<std::uint16_t> placed_;  // the new column's position, once committed
+    bool walked_ = false;
+    std::uint64_t converted_ = 0;
+};
+
+DispatchOutcome CommandDispatcher::ConvertColumnType(const parser::AlterStmt& stmt,
+                                                     Session& session, catalog::Oid oid,
+                                                     const catalog::SysColumnRow& to) {
+    // Refused before anything is taken, so the transaction it meets is not
+    // poisoned - `PURGE`'s shape.
+    if (session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "changing column '" + stmt.old_column + "' to " + TypeTextOf(to) +
+            " converts every row in transactions of its own and is not implemented inside a "
+            "transaction; run it in autocommit (byte " +
+            std::to_string(stmt.column.type_byte_offset) + ")"));
+    }
+    const auto run = std::make_shared<ConvertColumnRun>(*this, session, stmt);
+    if (std::optional<Status> refused = TakeDdlBuildLock(session, oid, stmt.table_name,
+                                                         "ALTER COLUMN TYPE", run->lock);
+        refused.has_value()) {
+        return Refused(*refused);
+    }
+    // The memo made current and everything asked again under the `X`, as
+    // `AlterColumnRelation` does.
+    catalog_.Revalidate();
+    auto settled = ResolveAlterTarget(stmt, session);
+    if (!settled.ok()) return Refused(settled.status());
+    if (settled.value() != oid) return Refused(TypeChangeMoved(stmt));
+    auto column = AlterTargetColumn(stmt, oid);
+    if (!column.ok()) return Refused(column.status());
+    const auto pos = static_cast<std::uint16_t>(column.value().pos);
+    auto change = JudgeTypeChange(stmt, oid, column.value(), to);
+    if (!change.ok()) return Refused(change.status());
+    if (change.value() != TypeChange::kConverted) return Refused(TypeChangeMoved(stmt));
+
+    // `DROP COLUMN`'s dependants, the old position being dropped, and one it
+    // does not ask: an administrator's plan, whose access the column may be.
+    auto restricted = DropColumnRestriction(oid, pos);
+    if (restricted.ok() && !restricted.value().has_value()) {
+        restricted = EnabledPlanNaming(oid, "relation");
+    }
+    if (Status s = TypeChangeRestricted(stmt, restricted); !s.ok()) return Refused(s);
+    // The slot's own, before a row is read; the tail asks it again.
+    auto slot = catalog_.AddColumnPosition(oid);
+    if (!slot.ok()) return Refused(AtByte(slot.status(), stmt.column.type_byte_offset));
+    auto swept = FreePosition(oid, slot.value());
+    if (!swept.ok()) return Refused(AtByte(swept.status(), stmt.column.type_byte_offset));
+
+    auto access = catalog_.InitTableAccess(oid);
+    if (!access.ok()) return Refused(access.status());
+    catalog::SysColumnRow target = to;
+    target.notnull = column.value().notnull;
+    target.cabin_policy = column.value().cabin_policy;
+    auto conversion = exec::PlanConversion(*access.value(), pos, target, stmt.column);
+    if (!conversion.ok()) return Refused(conversion.status());
+    return run->Start(oid, std::move(conversion.value()), std::move(swept.value()));
+}
 
 DispatchOutcome CommandDispatcher::HandlePurgeDroppedColumns(const parser::PurgeStmt& stmt,
                                                               Session& session) {
@@ -22732,7 +23362,8 @@ Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::Ta
     // failure here leaves none behind.
     if (enforcer_->AnyOn(ta.oid)) {
         if (Status s = enforcer_->ReserveDelete(page_store_, wal_, WriterId(scope), ta.oid,
-                                               old_row, id, page_id, slot, rearriving);
+                                               old_row, id, page_id, slot, rearriving,
+                                               ta.schema.columns);
             !s.ok()) {
             return s;
         }

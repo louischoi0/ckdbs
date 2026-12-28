@@ -343,7 +343,7 @@ TEST_F(SetExprFunctionsTest, ASignatureThatDoesNotFitNamesTheArgument) {
     EXPECT_NE(Refusal("s = SUBSTRING(s, 'x')").find("substring needs a whole number"),
               std::string::npos);
     EXPECT_NE(Refusal("s = SUBSTRING(s, 1.5)").find("whole number"), std::string::npos);
-    EXPECT_NE(Refusal("i64 = ABS(s)").find("abs needs a number but is given varchar"),
+    EXPECT_NE(Refusal("i64 = ABS(s)").find("abs needs an integer or a decimal but is given varchar"),
               std::string::npos);
     EXPECT_NE(Refusal("i64 = LENGTH(i64)").find("length needs text"), std::string::npos);
     EXPECT_NE(Refusal("i64 = LENGTH(s)").find("is int32 but column 'i64' is int64"),
@@ -415,8 +415,9 @@ TEST_F(SetExprFunctionsTest, DateArithmeticIsDaysAndDifferences) {
               std::string::npos);
     EXPECT_NE(Refusal("dt = -dt").find("operator -"), std::string::npos);
     const std::string ts = Refusal("ts = ts + 1");
-    EXPECT_NE(ts.find("INTERVAL"), std::string::npos) << ts;
-    EXPECT_NE(Refusal("ts = dt + ts").find("INTERVAL"), std::string::npos);
+    EXPECT_NE(ts.find("cannot apply to timestamp and integer literal"), std::string::npos) << ts;
+    EXPECT_NE(Refusal("ts = dt + ts").find("cannot apply to date and timestamp"),
+              std::string::npos);
 }
 
 }  // namespace

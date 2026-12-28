@@ -59,6 +59,7 @@ import socket
 import ssl
 import struct
 import sys
+import uuid
 
 MAGIC = 0x3150574B  # 'KWP1' little-endian
 VERSION = 1
@@ -79,6 +80,7 @@ S_TXN_OK, S_ERROR, S_PONG, S_NOTICE, S_AUTH = 9, 10, 11, 12, 13
 T_INT8, T_INT16, T_INT32, T_INT64, T_UINT64 = 1, 2, 3, 4, 5
 T_FLOAT, T_DECIMAL, T_BOOL, T_VARCHAR, T_CHAR = 6, 7, 8, 9, 10
 T_DATE, T_TIMESTAMP, T_DECIMAL_WIDE = 11, 12, 13
+T_UUID, T_INTERVAL, T_BYTEA = 14, 15, 16
 
 # Field flags (wire/row_codec.hpp).
 FIELD_KEYSTONE = 0x1
@@ -290,6 +292,32 @@ def format_decimal(unscaled, scale):
     return ("-" if negative else "") + digits
 
 
+def format_float64(value):
+    """`exec::FormatFloat64`: `repr`'s digits and its choice of an exponent,
+    without the `.0` it adds to a whole number."""
+    text = repr(value)
+    return text[:-2] if text.endswith(".0") else text
+
+
+def format_interval(months, micros):
+    """`exec::FormatInterval`: every unit that is not zero, the largest
+    first, each with its own sign."""
+    out = []
+    for field, units in ((months, (("year", 12), ("month", 1))),
+                         (micros, (("day", 86_400_000_000), ("hour", 3_600_000_000),
+                                   ("minute", 60_000_000), ("second", 1_000_000)))):
+        rest = abs(field)
+        for name, size in units:
+            count, rest = divmod(rest, size)
+            text = str(count)
+            if name == "second" and rest:
+                text += "." + f"{rest:06d}".rstrip("0")
+            if text != "0":
+                out.append(("-" if field < 0 else "") + text + " " + name +
+                           ("" if text == "1" else "s"))
+    return " ".join(out) or "0 seconds"
+
+
 def decimal_scale_of(type_mod):
     """`catalog::DecimalScaleOf`: the scale is the low byte of the packed
     (p, s) word the catalog stores and `S_ROW_DESC.type_mod` carries."""
@@ -314,6 +342,17 @@ def renderer_for(field):
     if oid in (T_DECIMAL, T_DECIMAL_WIDE):
         scale = decimal_scale_of(field["type_mod"])
         return lambda raw: format_decimal(from_bytes(raw, "little", signed=True), scale)
+    if oid == T_FLOAT:
+        return lambda raw: format_float64(struct.unpack("<d", bytes(raw))[0])
+    if oid == T_UUID:
+        return lambda raw: str(uuid.UUID(bytes=bytes(raw)))
+    if oid == T_INTERVAL:
+        def render_interval(raw):
+            micros, months = struct.unpack("<qi4x", bytes(raw))
+            return format_interval(months, micros)
+        return render_interval
+    if oid == T_BYTEA:
+        return lambda raw: bytes(raw).hex()
     # varchar, char, and anything this build does not know: the bytes as
     # they came, which for an unknown type is the honest answer - the
     # length prefix is always present, so a client can carry a value it

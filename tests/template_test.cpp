@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/exec/functions.hpp"
 #include "kds/exec/admin_plans.hpp"
 #include "kds/exec/kept_write.hpp"
 #include "kds/exec/template_catalog.hpp"
@@ -2295,23 +2296,28 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
     // microseconds, the range's ends.
     const std::string columns =
         "(id int64 PRIMARY KEY, a int8, b int16, c int32, d int64, e decimal(18,2), "
-        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp) BTREE";
+        "f decimal(38,6), g char(8), h varchar(32), i date, j timestamp, l uuid, m float64, "
+        "o interval, p bytea(16)) BTREE";
     Ok("CREATE TABLE src " + columns);
     Ok("CREATE TABLE dst " + columns);
     Ok("INSERT INTO src VALUES "
        "(1, -128, -32768, -2147483648, -9223372036854775807, -0.05, "
        "-12345678901234567890123456789012.000001, 'ab', 'it is', '1900-01-01', "
-       "'1999-12-31 23:59:59.000001'), "
+       "'1999-12-31 23:59:59.000001', '123E4567-E89B-12D3-A456-426614174000', -0.1, "
+       "'1 month -0.000001 seconds', '0027FF00112233445566778899AABBCCDDEEFF'), "
        "(2, 127, 32767, 2147483647, 9223372036854775807, 9999999999999999.99, "
        "99999999999999999999999999999999.999999, 'abcdefgh', '', '2999-12-31', "
-       "'2026-12-01 00:00:00'), "
+       "'2026-12-01 00:00:00', 'ffffffff-ffff-ffff-ffff-ffffffffffff', '1.7976931348623157e308', "
+       "'-2147483648 months', ''), "
        "(3, 0, 0, 0, 0, 0.00, 0.000000, ' x', ' lead and trail ', '2000-02-29', "
-       "'2000-02-29 12:00:00.500000')");
+       "'2000-02-29 12:00:00.500000', '00000000-0000-0000-8000-000000000000', '-5e-324', "
+       "'0 seconds', '00')");
     Ok("CREATE TEMPLATE copy (k int64) AS "
-       "SELECT a, b, c, d, e, f, g, h, i, j INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j "
+       "SELECT a, b, c, d, e, f, g, h, i, j, l, m, o, p "
+       "INTO $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p "
        "FROM src WHERE id = $k FOR UPDATE; "
-       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j) "
-       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j); END");
+       "INSERT INTO dst (id, a, b, c, d, e, f, g, h, i, j, l, m, o, p) "
+       "VALUES ($k, $a, $b, $c, $d, $e, $f, $g, $h, $i, $j, $l, $m, $o, $p); END");
     for (int k = 1; k <= 3; ++k) {
         EXPECT_EQ(Do("CALL copy(" + std::to_string(k) + ")").response,
                   "CALLED copy statements=2 rows=1,1");
@@ -2320,6 +2326,110 @@ TEST_F(TemplateCarriageTest, ACarriedValueOfEveryTypeIsWrittenAsItWasRead) {
         EXPECT_FALSE(read.empty());
         EXPECT_EQ(RowsOf("SELECT * FROM dst" + where), read) << "row " << k;
     }
+}
+
+// TYPE-AA-001-Q9: a call's `NOW()` is its own, in a statement whose parse,
+// trees and plan are kept from call to call.
+TEST_F(TemplateCarriageTest, AWindowBackFromNowMovesWithTheCall) {
+    constexpr std::int64_t kDay = 86'400'000'000;
+    Ok("CREATE TABLE w (id int64 PRIMARY KEY, ts timestamp, n int64) BTREE");
+    Ok("INSERT INTO w VALUES (1, '2026-01-01 00:00:00', 0), (2, '2026-01-07 00:00:00', 0)");
+    Ok("CREATE TEMPLATE window_ (k int64, back interval) AS "
+       "UPDATE w SET n = n + 1 WHERE id = $k AND ts >= NOW() - CAST($back AS interval); "
+       "UPDATE w SET n = n + 10 WHERE ts >= NOW() - CAST($back AS interval); "
+       "SELECT id FROM w WHERE id = $k AND ts >= NOW() - CAST('1 day' AS interval); END");
+    const auto call = [&](std::int64_t day, const std::string& back) {
+        const exec::ScopedStatementClockForTest clock(day * kDay + kDay / 2);
+        return Do("CALL window_(1, '" + back + "')").response;
+    };
+    EXPECT_EQ(call(20'454, "1 day"), "id\\n1\\nCALLED window_ statements=3 rows=1,2,1");
+    EXPECT_EQ(call(20'460, "1 day"), "id\\nCALLED window_ statements=3 rows=0,1,0");
+    EXPECT_EQ(call(20'460, "1 month"), "id\\nCALLED window_ statements=3 rows=1,2,0");
+    EXPECT_EQ(call(20'454, "1 day"), "id\\n1\\nCALLED window_ statements=3 rows=1,2,1");
+    EXPECT_EQ(RowsOf("SELECT n FROM w ORDER BY id"), "33\\n40");
+    // What a call gives the parameter is an interval, or the call is refused.
+    EXPECT_FALSE(Do("CALL window_(1, 'soon')").status.ok());
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (p interval) AS UPDATE w SET n = 1 WHERE ts = $p; END")
+                     .status.ok());
+}
+
+TEST_F(TemplateCarriageTest, AFloat64IsAFloat64AtRegistrationAndAtTheCall) {
+    Ok("CREATE TABLE f (id int64 PRIMARY KEY, x float64, d decimal(38,20), n int64) BTREE");
+    Ok("INSERT INTO f VALUES (1, 0.5, 0.0, 0), (2, 1, 0.0, 0)");
+    Ok("CREATE TEMPLATE step (k int64, by_ float64) AS "
+       "CHECK ($by_ > 0.25); "
+       "SELECT x INTO $x FROM f WHERE id = $k FOR UPDATE; "
+       "UPDATE f SET x = $x * 2 + $by_ WHERE id = $k; "
+       "UPDATE f SET n = n + 1 WHERE x = $by_; "
+       "UPDATE f SET n = CAST(CAST($x AS float64) AS int64) WHERE id = 2; END");
+    // Every form the class takes, over one kept plan: a numeric, an integer,
+    // a string with an exponent.
+    EXPECT_EQ(Do("CALL step(1, 1.5)").response, "CALLED step statements=5 rows=0,1,1,0,1");
+    EXPECT_EQ(RowsOf("SELECT x FROM f WHERE id = 1"), "2.5");
+    EXPECT_EQ(Do("CALL step(1, 1)").response, "CALLED step statements=5 rows=0,1,1,1,1");
+    EXPECT_EQ(RowsOf("SELECT x FROM f WHERE id = 1"), "6");
+    EXPECT_EQ(Do("CALL step(1, '1e30')").response, "CALLED step statements=5 rows=0,1,1,1,1");
+    EXPECT_EQ(RowsOf("SELECT x FROM f WHERE id = 1"), "1e+30");
+    EXPECT_FALSE(Do("CALL step(1, 0.125)").status.ok()) << "the CHECK reads it as a float64";
+    EXPECT_FALSE(Do("CALL step(1, 'x')").status.ok());
+    EXPECT_EQ(RowsOf("SELECT x, n FROM f WHERE id = 2"), "1,6") << "refused calls wrote nothing";
+    // Where registration types a value - an expression, a WHERE - a use as
+    // another number is refused there, whatever value a call would give.
+    for (const char* body : {"UPDATE f SET d = d + $p WHERE id = 1;",
+                             "UPDATE f SET n = n + $p WHERE id = 1;",
+                             "UPDATE f SET n = 1 WHERE d = $p;", "UPDATE f SET n = 1 WHERE id = $p;"}) {
+        EXPECT_FALSE(
+            Do(std::string("CREATE TEMPLATE bad (p float64) AS ") + body + " END").status.ok())
+            << body;
+        std::string carried = body;
+        carried.replace(carried.find("$p"), 2, "$x");
+        EXPECT_FALSE(Do("CREATE TEMPLATE bad (k int64) AS SELECT x INTO $x FROM f WHERE id = $k "
+                        "FOR UPDATE; " + carried + " END").status.ok())
+            << carried;
+    }
+    // A bare value against its column is the call's row encode (KG-484): an
+    // integer column takes no float64, a decimal one the digits it can hold.
+    Ok("CREATE TEMPLATE bare_n (p float64) AS UPDATE f SET n = $p WHERE id = 1; END");
+    EXPECT_FALSE(Do("CALL bare_n(2)").status.ok());
+    Ok("CREATE TEMPLATE bare_d (p float64) AS UPDATE f SET d = $p WHERE id = 1; END");
+    Ok("CALL bare_d(0.1)");
+    EXPECT_EQ(RowsOf("SELECT d FROM f WHERE id = 1"), "0.10000000000000000000");
+    EXPECT_FALSE(Do("CALL bare_d('1e-30')").status.ok()) << "refused, never rounded";
+}
+
+TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
+    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TEMPLATE put (a uuid, n int64) AS "
+       "INSERT INTO u VALUES ($a, $n); UPDATE u SET v = v + 1 WHERE k = $a; END");
+    EXPECT_EQ(Do("CALL put('123E4567-E89B-12D3-A456-426614174000', 6)").response,
+              "CALLED put statements=2 rows=1,1");
+    EXPECT_EQ(RowsOf("SELECT * FROM u"), RowsOf("SELECT * FROM u WHERE "
+                                               "k = '123e4567-e89b-12d3-a456-426614174000'"));
+    EXPECT_FALSE(Do("CALL put('123E4567', 6)").status.ok());
+    // Typed as declared: a uuid is compared with no integer column.
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a uuid) AS "
+                    "UPDATE u SET v = 1 WHERE v = $a; END").status.ok());
+}
+
+TEST_F(TemplateCarriageTest, AByteaParameterIsAByteaAtRegistrationAndAtTheCall) {
+    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) BTREE");
+    Ok("CREATE TEMPLATE put (a bytea(64), n int64) AS CHECK (LENGTH($a) < 4 AND $a != '00'); "
+       "INSERT INTO u VALUES ($a, $n, 0.0); UPDATE u SET v = v + 1 WHERE k = $a; END");
+    EXPECT_EQ(Do("CALL put('0AFF', 6)").response, "CALLED put statements=3 rows=0,1,1");
+    EXPECT_EQ(RowsOf("SELECT k, v FROM u"), "0aff,7");
+    EXPECT_FALSE(Do("CALL put('0af', 6)").status.ok());
+    EXPECT_FALSE(Do("CALL put('00', 6)").status.ok()) << "the CHECK reads it as a bytea";
+    EXPECT_FALSE(Do("CALL put('00112233', 6)").status.ok()) << "four bytes, not eight";
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a bytea) AS "
+                    "UPDATE u SET v = 1 WHERE v = $a; END").status.ok());
+    EXPECT_FALSE(Do("CREATE TEMPLATE bad (a bytea) AS "
+                    "UPDATE u SET v = 1 WHERE d = $a; END").status.ok());
+    // In a statement the bound value is its literal, so the bytes are counted
+    // through the CAST, as template.md §2 has it.
+    Ok("CREATE TEMPLATE len (a bytea) AS UPDATE u SET v = CAST(LENGTH(CAST($a AS bytea)) AS int64) "
+       "WHERE k = $a; END");
+    Ok("CALL len('0aff')");
+    EXPECT_EQ(RowsOf("SELECT k, v FROM u"), "0aff,2");
 }
 
 TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {

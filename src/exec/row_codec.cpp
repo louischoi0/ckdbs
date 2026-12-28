@@ -1,5 +1,6 @@
 #include "kds/exec/row_codec.hpp"
 
+#include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/type_literals.hpp"
 
 #include <algorithm>
@@ -11,6 +12,9 @@
 #include <cstdint>
 #include <string>
 
+#include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/tagged_cell.hpp"
@@ -107,9 +111,153 @@ StatusOr<std::uint64_t> ParseUint64Text(const std::string& text) {
     return v;
 }
 
-// Writes one column's value into `cell`, which is exactly that column's
-// width in the relation's fixed row (catalog::RowLayout). Nothing here
-// appends or decides a size: the size was decided by the schema.
+// The halves of a value a `uuid` column takes: decoded already, or the one
+// string form. The gate and the compile-time coercion both ask here.
+Status UuidHalvesOf(const parser::AstValue& val, std::int64_t& high, std::int64_t& low) {
+    if (val.type == parser::ValueType::kStr) return ParseUuidLiteral(val.str_val, high, low);
+    if (val.type != parser::ValueType::kUuid) {
+        return Status::InvalidArgument(
+            "a uuid is written as a string, 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'");
+    }
+    high = val.dec_hi;
+    low = val.int_val;
+    return Status::OK();
+}
+
+// The two fields of a value an `interval` column takes: decoded already, or
+// the one string form. The gate and the compile-time coercion both ask here.
+Status IntervalFieldsOf(const parser::AstValue& val, std::int64_t& months, std::int64_t& micros) {
+    if (val.type == parser::ValueType::kStr) {
+        return ParseIntervalLiteral(val.str_val, months, micros);
+    }
+    if (val.type != parser::ValueType::kInterval) {
+        return Status::InvalidArgument("an interval is written as a string, '1 day 2 hours'");
+    }
+    months = val.dec_hi;
+    micros = val.int_val;
+    return Status::OK();
+}
+
+// The bits of a value a `float64` column takes: a number's text in any
+// spelling the type reads, an integer literal by its digits, or bits already
+// carried - admitted again, since a load stream's are the client's. The gate
+// and the compile-time coercion both ask here.
+StatusOr<std::int64_t> Float64BitsOf(const parser::AstValue& val) {
+    switch (val.type) {
+        case parser::ValueType::kFloat: return AdmitFloat64(Float64Of(val.int_val));
+        case parser::ValueType::kStr: return ParseFloat64Literal(val.str_val);
+        case parser::ValueType::kInt:
+            return ParseFloat64Literal(val.raw_int_text.empty() ? std::to_string(val.int_val)
+                                                                : val.raw_int_text);
+        default:
+            return Status::InvalidArgument(
+                "a float64 is written as a number, 12.5, or as a string, '1.25e-3'");
+    }
+}
+
+// The bytes of a literal a `bytea` column takes, written the one way it is.
+// The gate and the compile-time coercion both ask here.
+StatusOr<std::string> BytesOf(const parser::AstValue& val) {
+    if (val.type != parser::ValueType::kStr) {
+        return Status::InvalidArgument(
+            "a bytea is written as a string of hexadecimal digit pairs, '00ff'");
+    }
+    return ParseBytesLiteral(val.str_val);
+}
+
+Status PastTheCap(const catalog::SysColumnRow& col, std::size_t len) {
+    return Status::OutOfRange("column '" + std::string(catalog::NameView(col.name)) +
+                              "': a value of " + std::to_string(len) + " bytes is past the " +
+                              std::to_string(varheap::kMaxSpilledSize) +
+                              " bytes one value may hold");
+}
+
+// A varchar's or a bytea's value into its column's cell.
+Status EncodeTaggedCell(const catalog::SysColumnRow& col, std::string_view value,
+                        std::span<std::byte> cell, const VarHeapSink& varheap) {
+    const auto NameOf = [&col] { return std::string(catalog::NameView(col.name)); };
+    // One tagged cell of kds.inline_cell_width bytes, whatever the
+    // value's length - that is invariant 13, and it holds whether
+    // the bytes end up in the cell or in the var-heap.
+    //
+    // The length is asked first: the cell encoder words a refusal for
+    // a value that does not fit, which every spill would build to
+    // throw away. A cell of an illegal width is its refusal to give.
+    const auto width = static_cast<std::uint32_t>(cell.size());
+    if (!storage::CheckInlineCellWidth(width).ok() ||
+        value.size() <= storage::InlineCapacity(width)) {
+        Status inlined = storage::EncodeInlineCell(cell, value);
+        if (inlined.ok()) return inlined;
+        return inlined.WithContext("column '" + NameOf() + "'");
+    }
+
+    // Too long to inline: spill. The cell still occupies exactly
+    // the same bytes; only its tag changes, which is why an UPDATE
+    // crossing the boundary in either direction still cannot move
+    // the tuple.
+    if (!varheap.usable()) {
+        return Status::Unsupported(
+            "column '" + NameOf() + "': value of " +
+            std::to_string(value.size()) +
+            " bytes must spill to the var-heap, and this caller supplied no var-heap "
+            "chain to spill into");
+    }
+
+    // Asked before the first byte is written.
+    if (value.size() > varheap::kMaxSpilledSize) return PastTheCap(col, value.size());
+    // `[quiet-wrong]` **No swept relation takes a chain**: the mount's sweep
+    // releases every slot of theirs no cell names (`varheap_sweep.hpp`), and
+    // no cell names a chunk past the first. Each of their writers caps its
+    // text with words of its own; this is the one gate none can miss.
+    const bool chained = varheap::IsChained(value.size());
+    if (chained && std::ranges::find(kVarHeapCatalogRelations, varheap.owner_oid) !=
+                       std::ranges::end(kVarHeapCatalogRelations)) {
+        return Status::NotImplemented("column '" + NameOf() + "': a system relation's value of " +
+                                      std::to_string(value.size()) + " bytes exceeds the " +
+                                      std::to_string(varheap::kMaxValueSize) +
+                                      " one var-heap page holds");
+    }
+
+    const auto append = [&](std::vector<std::byte> bytes) -> StatusOr<varheap::VarHeapPtr> {
+        auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
+                                             varheap.owner_oid);
+        if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
+        varheap::ChainAppendResult& grew = appended.value();
+        AppendedSpill spill{grew.ptr, std::move(bytes), grew.created_page_id,
+                            grew.linked_page_id};
+        if (varheap.on_append != nullptr) {
+            // Under `grew`'s holds, which drop at this scope's end.
+            if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;
+        } else if (varheap.appended != nullptr) {
+            varheap.appended->push_back(std::move(spill));
+        }
+        return grew.ptr;
+    };
+
+    const auto bytes = std::as_bytes(std::span<const char>(value));
+    StatusOr<varheap::VarHeapPtr> first = varheap::VarHeapPtr{};
+    if (!chained) {
+        first = append(std::vector<std::byte>(bytes.begin(), bytes.end()));
+    } else {
+        // Last chunk first, so each is written once with its link in it. A
+        // failure part-way leaves chunks no cell names, each on the trail as
+        // any spill of a row that failed is.
+        for (std::size_t i = varheap::ChunkCount(value.size()); i-- > 0 && first.ok();) {
+            std::vector<std::byte> chunk;
+            varheap::BuildChunk(bytes, i, first.value(), chunk);
+            first = append(std::move(chunk));
+        }
+    }
+    if (!first.ok()) return first.status();
+
+    Status spilled = storage::EncodeSpilledCell(
+        cell, static_cast<std::uint32_t>(value.size()), varheap::EncodePtr(first.value()));
+    if (spilled.ok()) return spilled;
+    return spilled.WithContext("column '" + NameOf() + "'");
+}
+
+}  // namespace
+
 Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& val,
                        std::span<std::byte> cell, const VarHeapSink& varheap) {
     // **The name is built only where an error is built**: a per-column
@@ -197,7 +345,7 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             // would come back truncated, silently. Refusing here is the
             // truthfulness rule (CLAUDE.md): never accept a spelling and
             // store something other than what was written. A caller that
-            // needs arbitrary bytes wants `varchar`, which carries a
+            // needs arbitrary bytes wants `bytea`, whose cell carries a
             // length and does not interpret them.
             if (val.str_val.find('\0') != std::string::npos) {
                 return Status::InvalidArgument(
@@ -205,7 +353,7 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
                     "' is char, whose values are read back to the first NUL byte, and this "
                     "value contains one at offset " +
                     std::to_string(val.str_val.find('\0')) +
-                    "; use varchar for values with embedded NULs");
+                    "; use bytea for arbitrary bytes, or varchar for text with embedded NULs");
             }
             // Zero the whole cell before writing, for the reason
             // EncodeInlineCell() does: an overwrite must not leave the tail
@@ -216,65 +364,25 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             }
             return Status::OK();
         }
-        case kTypeValVarchar: {
+        case kTypeValVarchar:
             if (val.type != parser::ValueType::kStr) {
                 return Status::InvalidArgument("column '" + NameOf() + "' expects a string");
             }
-            // One tagged cell of kds.inline_cell_width bytes, whatever the
-            // value's length - that is invariant 13, and it holds whether
-            // the bytes end up in the cell or in the var-heap.
-            //
-            // The length is asked first: the cell encoder words a refusal for
-            // a value that does not fit, which every spill would build to
-            // throw away. A cell of an illegal width is its refusal to give.
-            const auto width = static_cast<std::uint32_t>(cell.size());
-            if (!storage::CheckInlineCellWidth(width).ok() ||
-                val.str_val.size() <= storage::InlineCapacity(width)) {
-                Status inlined = storage::EncodeInlineCell(cell, val.str_val);
-                if (inlined.ok()) return inlined;
-                return inlined.WithContext("column '" + NameOf() + "'");
+            return EncodeTaggedCell(col, val.str_val, cell, varheap);
+        case catalog::kTypeValBytea: {
+            if (val.type == parser::ValueType::kBytes) {
+                return EncodeTaggedCell(col, val.str_val, cell, varheap);
             }
-
-            // Too long to inline: spill. The cell still occupies exactly
-            // the same bytes; only its tag changes, which is why an UPDATE
-            // crossing the boundary in either direction still cannot move
-            // the tuple.
-            if (!varheap.usable()) {
-                return Status::Unsupported(
-                    "column '" + NameOf() + "': value of " +
-                    std::to_string(val.str_val.size()) +
-                    " bytes must spill to the var-heap, and this caller supplied no var-heap "
-                    "chain to spill into");
-            }
-
-            auto bytes = std::as_bytes(std::span<const char>(val.str_val));
-            auto appended = varheap::ChainAppend(*varheap.store, varheap.root, bytes,
-                                                 varheap.owner_oid);
-            if (!appended.ok()) return appended.status().WithContext("column '" + NameOf() + "'");
-            varheap::ChainAppendResult& grew = appended.value();
-
-            AppendedSpill spill{grew.ptr, std::vector<std::byte>(bytes.begin(), bytes.end()),
-                                grew.created_page_id, grew.linked_page_id};
-            if (varheap.on_append != nullptr) {
-                // Under `grew`'s holds, which drop at this scope's end.
-                if (Status s = (*varheap.on_append)(spill); !s.ok()) return s;
-            } else if (varheap.appended != nullptr) {
-                varheap.appended->push_back(std::move(spill));
-            }
-
-            Status spilled = storage::EncodeSpilledCell(
-                cell, static_cast<std::uint32_t>(val.str_val.size()), varheap::EncodePtr(grew.ptr));
-            if (spilled.ok()) return spilled;
-            return spilled.WithContext("column '" + NameOf() + "'");
+            auto bytes = BytesOf(val);
+            if (!bytes.ok()) return bytes.status().WithContext("column '" + NameOf() + "'");
+            return EncodeTaggedCell(col, bytes.value(), cell, varheap);
         }
-        case kTypeValFloat:
-            // Unreachable through a catalog-built layout: RowLayout::Build()
-            // refuses a float column at CREATE TABLE, and TY1 makes that a
-            // product decision rather than an undecided encoding. Kept as a
-            // failure rather than an assert for a hand-built schema.
-            return Status::Unsupported(
-                "column '" + NameOf() +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1)");
+        case kTypeValFloat: {
+            auto bits = Float64BitsOf(val);
+            if (!bits.ok()) return bits.status().WithContext("column '" + NameOf() + "'");
+            PutLE(cell, static_cast<std::uint64_t>(bits.value()), 8);
+            return Status::OK();
+        }
         // ---- DATE / TIMESTAMP / DECIMAL (docs/spec/types.md TY7) -------
         //
         // **This is the only gate.** Each accepts two shapes and no others:
@@ -380,11 +488,35 @@ Status EncodeOneValue(const catalog::SysColumnRow& col, const parser::AstValue& 
             PutLE(cell.subspan(8, 8), static_cast<std::uint64_t>(Int128High(unscaled)), 8);
             return Status::OK();
         }
+        case catalog::kTypeValUuid: {
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            if (Status s = UuidHalvesOf(val, high, low); !s.ok()) {
+                return s.WithContext("column '" + NameOf() + "'");
+            }
+            StoreUuid(cell.first<kUuidBytes>(), high, low);
+            return Status::OK();
+        }
+        case catalog::kTypeValInterval: {
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            if (Status s = IntervalFieldsOf(val, months, micros); !s.ok()) {
+                return s.WithContext("column '" + NameOf() + "'");
+            }
+            StoreInterval(cell.first<kIntervalBytes>(), months, micros);
+            return Status::OK();
+        }
         default:
             return Status::InvalidArgument("column '" + NameOf() + "' has an unrecognized type_val");
     }
 }
 
+bool RefusesTheValue(StatusCode code) noexcept {
+    return code == StatusCode::kInvalidArgument || code == StatusCode::kOutOfRange ||
+           code == StatusCode::kUnsupported || code == StatusCode::kNotImplemented;
+}
+
+namespace {
 
 // A layout is only meaningful for the schema it was built from. Checked at
 // every entry point rather than trusted, because the failure mode of a
@@ -497,6 +629,25 @@ void AssignBytes(std::string& out, std::span<const std::byte> bytes) {
     out.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 }
 
+constexpr bool IsSignedInt(std::uint32_t type_val) {
+    return type_val == kTypeValInt64 || type_val == kTypeValInt32 ||
+           type_val == kTypeValInt16 || type_val == kTypeValInt8;
+}
+
+// A signed integer's cell. It cannot fail, so the row decoders take it with
+// no Status a column.
+inline void DecodeSignedInt(std::uint32_t type_val, std::span<const std::byte> cell,
+                            parser::AstValue& out) {
+    const int width = IntWidthFor(type_val);
+    out.type = parser::ValueType::kInt;
+    out.int_val = SignExtend(GetLE(cell, width), width);
+    // **Left empty on purpose**: `raw_int_text` carries only a value `int_val`
+    // cannot hold, never one of a signed column, and FormatValue() renders
+    // from `int_val` when it is empty.
+    out.raw_int_text.clear();
+    out.str_val.clear();
+}
+
 }  // namespace
 
 // Decodes one column from its cell into a slot the caller already owns.
@@ -516,18 +667,9 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
         case kTypeValInt8:
         case kTypeValInt16:
         case kTypeValInt32:
-        case kTypeValInt64: {
-            int width = IntWidthFor(col.type_val);
-            std::int64_t v = SignExtend(GetLE(cell, width), width);
-            out.type = parser::ValueType::kInt;
-            out.int_val = v;
-            // **Left empty on purpose**: `raw_int_text` carries only a value
-            // `int_val` cannot hold, never one of a signed column, and
-            // FormatValue() renders from `int_val` when it is empty.
-            out.raw_int_text.clear();
-            out.str_val.clear();
+        case kTypeValInt64:
+            DecodeSignedInt(col.type_val, cell, out);
             return Status::OK();
-        }
         case kTypeValUint64: {
             std::uint64_t v = GetLE(cell, 8);
             out.type = parser::ValueType::kInt;
@@ -562,12 +704,16 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             out.raw_int_text.clear();
             return Status::OK();
         }
-        case kTypeValVarchar: {
+        case kTypeValVarchar:
+        case catalog::kTypeValBytea: {
+            // The kind is the column's here and nowhere else: `ResolveSpills`
+            // knows no column and leaves it as this set it.
+            out.type = col.type_val == kTypeValVarchar ? parser::ValueType::kStr
+                                                       : parser::ValueType::kBytes;
             // The common cell first, with no Status (tagged_cell.hpp); every
             // other one - NULL-tagged, spilled, refused - takes the full
             // decode below for its answer.
             if (std::span<const std::byte> bytes; storage::InlineCellBytes(cell, bytes)) {
-                out.type = parser::ValueType::kStr;
                 AssignBytes(out.str_val, bytes);
                 out.raw_int_text.clear();
                 return Status::OK();
@@ -596,7 +742,6 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
                         "' holds a spilled value and this caller cannot resolve one; pass a "
                         "pending-spill list and call ResolveSpills() after releasing the page");
                 }
-                out.type = parser::ValueType::kStr;
                 out.str_val.clear();
                 out.raw_int_text.clear();
                 spills->push_back(PendingSpill{column_index,
@@ -604,16 +749,16 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
                                                decoded.value().len});
                 return Status::OK();
             }
-            out.type = parser::ValueType::kStr;
             AssignBytes(out.str_val, decoded.value().bytes);
             out.raw_int_text.clear();
             return Status::OK();
         }
         case kTypeValFloat:
-            return Status::Corruption(
-                "column '" + NameOf() +
-                "' has type float, which no row this codec wrote should ever contain "
-                "(see row_codec.hpp)");
+            out.type = parser::ValueType::kFloat;
+            out.int_val = static_cast<std::int64_t>(GetLE(cell, 8));
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
         // ---- DATE / TIMESTAMP / DECIMAL -------------------------------
         //
         // **Integers out, no strings, no formatting** (TY5): rendering is
@@ -656,6 +801,18 @@ Status DecodeOneValueInto(const catalog::SysColumnRow& col, std::span<const std:
             out.str_val.clear();
             return Status::OK();
         }
+        case catalog::kTypeValUuid:
+            out.type = parser::ValueType::kUuid;
+            LoadUuid(cell.first<kUuidBytes>(), out.dec_hi, out.int_val);
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
+        case catalog::kTypeValInterval:
+            out.type = parser::ValueType::kInterval;
+            LoadInterval(cell.first<kIntervalBytes>(), out.dec_hi, out.int_val);
+            out.raw_int_text.clear();
+            out.str_val.clear();
+            return Status::OK();
         default:
             return Status::Corruption("column '" + NameOf() + "' has an unrecognized type_val");
     }
@@ -826,6 +983,61 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
         }
 
+        case catalog::kTypeValUuid: {
+            // Idempotent, as the decimals are: a write hook re-coerces a
+            // decoded row.
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            if (Status s = UuidHalvesOf(val, high, low); !s.ok()) return s;
+            val.type = parser::ValueType::kUuid;
+            val.dec_hi = high;
+            val.int_val = low;
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
+        case catalog::kTypeValInterval: {
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            if (Status s = IntervalFieldsOf(val, months, micros); !s.ok()) return s;
+            val.type = parser::ValueType::kInterval;
+            val.dec_hi = months;
+            val.int_val = micros;
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
+        case catalog::kTypeValBytea: {
+            if (val.type == parser::ValueType::kBytes) return Status::OK();
+            auto bytes = BytesOf(val);
+            if (!bytes.ok()) return bytes.status();
+            val.type = parser::ValueType::kBytes;
+            val.str_val = std::move(bytes.value());
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
+        case kTypeValFloat: {
+            // `[quiet-wrong]` A computed value was folded as integers, before
+            // any column was known: `f > 1/2` would ask `f > 0`, where a SET
+            // value and the query layer read 0.5. NotImplemented, so a SELECT
+            // is answered there.
+            if (val.computed) {
+                return Status::NotImplemented(
+                    "a float64 is compared with a value, not with integer arithmetic - write the "
+                    "result");
+            }
+            auto bits = Float64BitsOf(val);
+            if (!bits.ok()) return bits.status();
+            val.type = parser::ValueType::kFloat;
+            val.int_val = bits.value();
+            val.str_val.clear();
+            val.raw_int_text.clear();
+            return Status::OK();
+        }
+
         // **The kind the encode takes, or a refusal** (types.md §3.1a).
         // These arms compare the value as written, so a literal of another
         // kind reached CompareValues as a kind mismatch and answered false
@@ -865,7 +1077,10 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
             return Status::OK();
 
         default:
-            return Status::OK();
+            // **A refusal, never the literal as written**: passed, it is
+            // compared as another kind and answers false on every row.
+            return Status::InvalidArgument("type_val " + std::to_string(col.type_val) +
+                                           " takes no literal");
     }
 }
 
@@ -885,6 +1100,19 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
     }
 }
 
+Status Float64FoldNotBuilt(const std::string& label, const std::string& at) {
+    return Status::NotImplemented(
+        label + " over a float64 is not built" + at +
+        ": its last digits would follow the order the plan folds the rows in - CAST the value to "
+        "decimal(p, s), whose sum is exact");
+}
+
+Status IntervalHasNoOrder(const std::string& what, const std::string& at) {
+    return Status::Unsupported(
+        what + " needs an order, and an interval has none" + at +
+        ": a month is no fixed number of days, so two intervals are equal or they are not");
+}
+
 TypeFamily TypeFamilyOf(std::uint32_t type_val) {
     switch (type_val) {
         case kTypeValInt8:
@@ -899,6 +1127,10 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val) {
         case kTypeValDate: return TypeFamily::kDate;
         case kTypeValTimestamp: return TypeFamily::kTimestamp;
         case kTypeValBool: return TypeFamily::kBool;
+        case catalog::kTypeValUuid: return TypeFamily::kUuid;
+        case kTypeValFloat: return TypeFamily::kFloat;
+        case catalog::kTypeValInterval: return TypeFamily::kInterval;
+        case catalog::kTypeValBytea: return TypeFamily::kBytes;
         default: return TypeFamily::kOther;
     }
 }
@@ -917,10 +1149,11 @@ Status EncodeColumn(const catalog::Schema& schema, const catalog::RowLayout& lay
         // a tagged cell takes the kNull filler so its bytes are
         // defined rather than stale - but no reader ever consults it.
         //
-        // Branched on the layout's own null_bits - the field SetNullBit
-        // reads - not on the schema's notnull, so the writer and the
-        // layout cannot disagree about which columns have a bit.
-        if (layout.null_bits[i] == catalog::kNoNullBit) {
+        // `[quiet-wrong]` **By the column's flag and by the layout's bit**:
+        // a slot has a bit whatever its column declares (AL12), so the bit
+        // alone would store a NULL in a NOT NULL column; and a column with
+        // no bit has nowhere to say NULL.
+        if (schema.columns[i].notnull || layout.null_bits[i] == catalog::kNoNullBit) {
             return Status::InvalidArgument(
                 "column '" + std::string(catalog::NameView(schema.columns[i].name)) +
                 "' is NOT NULL and cannot take NULL (declare it NULL at CREATE TABLE to "
@@ -930,7 +1163,7 @@ Status EncodeColumn(const catalog::Schema& schema, const catalog::RowLayout& lay
                                         : std::string()));
         }
         catalog::SetNullBit(out, layout, i);
-        if (schema.columns[i].type_val == kTypeValVarchar) {
+        if (catalog::IsTaggedCellType(schema.columns[i].type_val)) {
             return storage::EncodeNullCell(MutableCellOf(layout, out, i));
         }
         return Status::OK();
@@ -942,19 +1175,14 @@ Status EncodeColumn(const catalog::Schema& schema, const catalog::RowLayout& lay
 // `INSERT` refusal does: the cell encoder knows the column and not where
 // its value was written, and this is the one place that has both.
 //
-// By code: the four a value earns - mistyped or malformed, out of range,
-// and the two "too long to store" refusals. `Corruption`, an I/O error and
-// a full pool are the storage's and are at no byte of the statement. A
-// value no token of the statement produced (a KWP load row, an `INSERT ...
-// SELECT`'s row) has `byte_offset` 0 and gets none: byte 0 is the
+// Only a refusal the value earned (`RefusesTheValue`): the storage's are at
+// no byte of the statement. A value no token of the statement produced (a
+// KWP load row, an `INSERT ... SELECT`'s row) has `byte_offset` 0 and gets none: byte 0 is the
 // statement's first token, never a value. A NULL's refusal is written with
 // its byte where it is raised (`EncodeColumn`), so a NULL is passed over.
 Status AtValue(const Status& refusal, const parser::AstValue& value) {
-    const bool the_values = refusal.code() == StatusCode::kInvalidArgument ||
-                            refusal.code() == StatusCode::kOutOfRange ||
-                            refusal.code() == StatusCode::kUnsupported ||
-                            refusal.code() == StatusCode::kNotImplemented;
-    if (!the_values || value.byte_offset == 0 || value.type == parser::ValueType::kNull) {
+    if (!RefusesTheValue(refusal.code()) || value.byte_offset == 0 ||
+        value.type == parser::ValueType::kNull) {
         return refusal;
     }
     return refusal.WithMessage(refusal.message() + " (byte " +
@@ -969,10 +1197,7 @@ Status StartRow(const catalog::Schema& schema, const catalog::RowLayout& layout,
     // The Keystone word leads every tuple (heap-and-tuple.md section 4).
     // The tuple key column is therefore *not* encoded into the body: storing it
     // twice is how the two copies come to disagree.
-    auto word = Keystone::Encode(id, /*flags=*/0, /*reserved=*/0);
-    if (!word.ok()) return word.status();
-    StoreLe64(out.data(), word.value());
-    return Status::OK();
+    return RekeyRow(out, id);
 }
 
 }  // namespace
@@ -1020,6 +1245,31 @@ StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                    std::to_string(layout.row_size));
     }
     return out;
+}
+
+Status RekeyRow(std::span<std::byte> row, std::uint64_t id) {
+    auto word = Keystone::Encode(id, /*flags=*/0, /*reserved=*/0);
+    if (!word.ok()) return word.status();
+    StoreLe64(row.data(), word.value());
+    return Status::OK();
+}
+
+StatusOr<std::size_t> SpillPages(const catalog::SysColumnRow& col,
+                                 const catalog::RowLayout& layout,
+                                 const parser::AstValue& value) {
+    if (!catalog::IsTaggedCellType(col.type_val)) return std::size_t{0};
+    std::size_t len = value.str_val.size();
+    if (value.type == parser::ValueType::kStr) {
+        // A `bytea` not yet coerced is its digit pairs.
+        if (col.type_val == catalog::kTypeValBytea) len /= 2;
+    } else if (value.type != parser::ValueType::kBytes) {
+        return std::size_t{0};
+    }
+    if (len > varheap::kMaxSpilledSize) return AtValue(PastTheCap(col, len), value);
+    if (varheap::IsChained(len)) return varheap::ChunkCount(len);
+    auto width = catalog::RowLayout::ColumnWidth(col, layout.inline_cell_width);
+    if (!width.ok()) return width.status();
+    return len > storage::InlineCapacity(width.value()) ? std::size_t{1} : std::size_t{0};
 }
 
 StatusOr<std::vector<std::byte>> EncodeAssigned(const catalog::Schema& schema,
@@ -1166,9 +1416,13 @@ Status DecodeColumnsInto(const catalog::Schema& schema, const catalog::RowLayout
             SetNullSlot(out[i]);
             continue;
         }
-        if (Status s = DecodeOneValueInto(schema.columns[i], CellOf(layout, payload, i), i, out[i],
-                                           spills);
-            !s.ok()) {
+        const catalog::SysColumnRow& col = schema.columns[i];
+        const std::span<const std::byte> cell = CellOf(layout, payload, i);
+        if (IsSignedInt(col.type_val)) {
+            DecodeSignedInt(col.type_val, cell, out[i]);
+            continue;
+        }
+        if (Status s = DecodeOneValueInto(col, cell, i, out[i], spills); !s.ok()) {
             return s;
         }
     }
@@ -1211,9 +1465,13 @@ Status DecodeRowInto(const catalog::Schema& schema, const catalog::RowLayout& la
             SetNullSlot(out[i]);
             continue;
         }
-        if (Status s = DecodeOneValueInto(schema.columns[i], CellOf(layout, payload, i), i, out[i],
-                                           spills);
-            !s.ok()) {
+        const catalog::SysColumnRow& col = schema.columns[i];
+        const std::span<const std::byte> cell = CellOf(layout, payload, i);
+        if (IsSignedInt(col.type_val)) {
+            DecodeSignedInt(col.type_val, cell, out[i]);
+            continue;
+        }
+        if (Status s = DecodeOneValueInto(col, cell, i, out[i], spills); !s.ok()) {
             return s;
         }
     }
@@ -1241,21 +1499,17 @@ Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>&
                                        std::to_string(spill.column) + " of a row with " +
                                        std::to_string(out.size()) + " column(s)");
         }
-        storage::PageRef pin;
-        auto bytes = varheap::Fetch(store, spill.ptr, pin);
-        if (!bytes.ok()) return bytes.status();
-
-        // The cell's own length and the var-heap slot's must agree. Two
-        // records of one fact, so a disagreement is corruption to report
-        // rather than a length to pick between.
-        if (bytes.value().size() != spill.len) {
-            return Status::Corruption(
-                "spilled value is " + std::to_string(bytes.value().size()) +
-                " bytes in the var-heap but the tuple's cell says " + std::to_string(spill.len));
+        // Its kind is the decode's, which knew the column.
+        std::string& value = out[spill.column].str_val;
+        value.clear();
+        for (varheap::SpillWalk walk(spill.ptr, spill.len); !walk.done();) {
+            storage::PageRef pin;
+            auto part = walk.Next(store, pin);
+            if (!part.ok()) return part.status();
+            // After the first part, which refused a length past the cap.
+            if (value.empty()) value.reserve(spill.len);
+            value.append(reinterpret_cast<const char*>(part.value().data()), part.value().size());
         }
-
-        out[spill.column].type = parser::ValueType::kStr;
-        AssignBytes(out[spill.column].str_val, bytes.value());
         out[spill.column].raw_int_text.clear();
     }
     return Status::OK();
@@ -1324,6 +1578,14 @@ std::string FormatValue(std::uint32_t type_val, const parser::AstValue& value) {
             // Carries its own scale like the narrow kind, so it too
             // ignores `type_val` and renders itself.
             return FormatDecimalWide(Int128FromHalves(value.dec_hi, value.int_val), value.scale);
+        case parser::ValueType::kUuid:
+            return FormatUuid(value.dec_hi, value.int_val);
+        case parser::ValueType::kFloat:
+            return FormatFloat64(value.int_val);
+        case parser::ValueType::kInterval:
+            return FormatInterval(value.dec_hi, value.int_val);
+        case parser::ValueType::kBytes:
+            return FormatBytes(value.str_val);
         // Rendered as written, sigil restored. No row ever holds one and
         // nothing constructs one since declared patterns were withdrawn
         // (ast.hpp); the arm stays so a plan render can never print a
@@ -1412,12 +1674,30 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
         return ApplyCompare(Int128FromHalves(lhs.dec_hi, lhs.int_val),
                             Int128FromHalves(rhs.dec_hi, rhs.int_val), op);
     }
+    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
+        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
+        return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
+    }
+    if (lhs.type == parser::ValueType::kUuid && rhs.type == parser::ValueType::kUuid) {
+        return ApplyCompare(UuidOrder(lhs.dec_hi, lhs.int_val), UuidOrder(rhs.dec_hi, rhs.int_val),
+                            op);
+    }
+    if (lhs.type == parser::ValueType::kFloat && rhs.type == parser::ValueType::kFloat) {
+        return ApplyCompare(Float64Order(lhs.int_val), Float64Order(rhs.int_val), op);
+    }
+    if (lhs.type == parser::ValueType::kInterval && rhs.type == parser::ValueType::kInterval) {
+        // An order was refused at the compile (`IntervalHasNoOrder`); one that
+        // reached here would answer by a field's sign, so it answers nothing.
+        if (op != parser::CompareOp::kEq && op != parser::CompareOp::kNeq) return false;
+        return ApplyCompare(IntervalIdentity(lhs.dec_hi, lhs.int_val),
+                            IntervalIdentity(rhs.dec_hi, rhs.int_val), op);
+    }
     // DATE and TIMESTAMP arrive as the integers they are - epoch days and
     // epoch microseconds - and took the integer arm above: that is the whole
     // reason TY5 reused kInt for them. A date column is never compared with
     // a timestamp one; the compiler refuses the pair (types.md §3.1a).
-    if (lhs.type == parser::ValueType::kStr && rhs.type == parser::ValueType::kStr) {
-        if (op == parser::CompareOp::kLike) return LikeMatch(lhs.str_val, rhs.str_val);
+    if (lhs.type == parser::ValueType::kBytes && rhs.type == parser::ValueType::kBytes) {
+        // `memcmp`, a prefix below what it begins.
         return ApplyCompare<std::string_view>(lhs.str_val, rhs.str_val, op);
     }
     return false;  // incompatible value kinds
@@ -1607,7 +1887,18 @@ StatusOr<OrderKey> OrderKeyOf(std::uint32_t type_val, const parser::AstValue& va
         case parser::ValueType::kDecimalWide:
             key.num = Int128FromHalves(value.dec_hi, value.int_val);
             return key;
+        case parser::ValueType::kUuid:
+            key.num = UuidOrder(value.dec_hi, value.int_val);
+            return key;
+        case parser::ValueType::kFloat:
+            key.num = static_cast<Int128>(Float64Order(value.int_val));
+            return key;
+        case parser::ValueType::kInterval:
+            // For the layer's groups, which ask only whether two keys are one.
+            key.num = IntervalIdentity(value.dec_hi, value.int_val);
+            return key;
         case parser::ValueType::kStr:
+        case parser::ValueType::kBytes:
             key.is_str = true;
             key.str = value.str_val;
             return key;

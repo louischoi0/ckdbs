@@ -1,0 +1,60 @@
+
+| tps | A: median (range) | B: median (range) | B / A | against A's range | p |
+|---|---|---|---|---|---|
+| point int | 153,858 (152,604 to 155,669) tps | 153,035 (151,288 to 155,515) tps | -0.5 % | inside | 0.24 |
+| point named | 195,055 (193,370 to 196,252) tps | 194,984 (191,631 to 197,855) tps | -0.0 % | inside | 0.83 |
+| point varchar | 155,191 (153,748 to 156,857) tps | 154,199 (152,812 to 157,152) tps | -0.6 % | inside | 0.25 |
+| point spilled | 151,642 (149,869 to 153,082) tps | 150,334 (148,737 to 152,287) tps | -0.9 % | inside | 0.02 |
+| index + residual | 77,671 (76,448 to 78,053) tps | 76,102 (75,260 to 77,806) tps | -2.0 % | below | 0.00 |
+| join | 95,693 (94,742 to 96,416) tps | 95,286 (94,240 to 96,333) tps | -0.4 % | inside | 0.18 |
+| group by | 23,142 (22,652 to 23,271) tps | 23,428 (23,084 to 23,542) tps | +1.2 % | above | 0.00 |
+| update int | 144,938 (142,738 to 146,375) tps | 144,147 (142,236 to 145,572) tps | -0.5 % | inside | 0.18 |
+| update varchar | 144,918 (142,426 to 145,858) tps | 144,080 (142,195 to 145,233) tps | -0.6 % | inside | 0.18 |
+| insert int | 159,210 (158,128 to 160,625) tps | 159,360 (156,358 to 161,089) tps | +0.1 % | inside | 0.99 |
+| insert varchar | 150,941 (148,822 to 152,882) tps | 150,909 (146,677 to 152,202) tps | -0.0 % | inside | 0.47 |
+| insert spilled | 121,851 (120,148 to 122,944) tps | 121,681 (120,514 to 123,340) tps | -0.1 % | inside | 0.72 |
+
+| p50 | A: median (range) | B: median (range) | B / A | against A's range | p |
+|---|---|---|---|---|---|
+| point int | 63.40 (62.60 to 64.00) µs | 63.50 (62.70 to 64.60) µs | +0.2 % | inside | 0.41 |
+| point named | 45.10 (41.00 to 45.80) µs | 45.05 (41.60 to 46.00) µs | -0.1 % | inside | 0.45 |
+| point varchar | 62.80 (59.60 to 63.70) µs | 63.35 (62.10 to 64.00) µs | +0.9 % | inside | 0.21 |
+| point spilled | 64.40 (63.50 to 64.80) µs | 64.85 (64.00 to 65.80) µs | +0.7 % | above | 0.01 |
+| index + residual | 78.50 (77.80 to 79.70) µs | 80.20 (78.00 to 81.20) µs | +2.2 % | above | 0.00 |
+| join | 63.45 (62.90 to 64.00) µs | 63.65 (63.00 to 64.40) µs | +0.3 % | inside | 0.13 |
+| group by | 302.70 (300.90 to 309.30) µs | 298.80 (297.50 to 303.30) µs | -1.3 % | below | 0.00 |
+| update int | 43.60 (42.10 to 60.20) µs | 43.40 (42.20 to 60.30) µs | -0.5 % | inside | 0.45 |
+| update varchar | 55.85 (41.60 to 65.30) µs | 60.15 (52.60 to 65.70) µs | +7.7 % | inside | 0.06 |
+| insert int | 58.35 (58.00 to 58.80) µs | 58.45 (57.60 to 59.70) µs | +0.2 % | inside | 0.81 |
+| insert varchar | 59.10 (58.60 to 60.30) µs | 59.25 (58.70 to 59.90) µs | +0.3 % | inside | 0.65 |
+| insert spilled | 70.50 (64.20 to 71.40) µs | 70.25 (63.70 to 71.70) µs | -0.4 % | inside | 0.74 |
+
+| p99 | A: median (range) | B: median (range) | B / A | against A's range | p |
+|---|---|---|---|---|---|
+| point int | 73.20 (71.40 to 74.30) µs | 73.65 (71.90 to 78.20) µs | +0.6 % | inside | 0.29 |
+| point named | 53.70 (51.90 to 56.30) µs | 53.80 (52.60 to 56.70) µs | +0.2 % | inside | 0.26 |
+| point varchar | 73.40 (70.70 to 77.20) µs | 73.60 (71.40 to 77.90) µs | +0.3 % | inside | 0.82 |
+| point spilled | 75.00 (73.20 to 79.60) µs | 76.05 (74.60 to 79.70) µs | +1.4 % | inside | 0.18 |
+| index + residual | 173.50 (166.30 to 212.10) µs | 192.65 (170.20 to 270.90) µs | +11.0 % | inside | 0.03 |
+| join | 132.65 (130.70 to 139.90) µs | 133.25 (130.60 to 139.20) µs | +0.5 % | inside | 0.66 |
+| group by | 706.15 (630.00 to 735.00) µs | 633.05 (608.30 to 711.40) µs | -10.4 % | inside | 0.00 |
+| update int | 85.40 (84.10 to 87.50) µs | 86.05 (84.80 to 87.70) µs | +0.8 % | inside | 0.18 |
+| update varchar | 83.30 (81.90 to 85.50) µs | 83.65 (82.10 to 85.20) µs | +0.4 % | inside | 0.34 |
+| insert int | 111.65 (109.60 to 112.90) µs | 111.25 (109.90 to 113.50) µs | -0.4 % | inside | 0.56 |
+| insert varchar | 109.05 (107.70 to 110.80) µs | 109.15 (108.00 to 110.20) µs | +0.1 % | inside | 0.92 |
+| insert spilled | 147.90 (139.30 to 154.30) µs | 148.80 (134.20 to 153.30) µs | +0.6 % | inside | 0.66 |
+
+| cpu_us | A: median (range) | B: median (range) | B / A | against A's range | p |
+|---|---|---|---|---|---|
+| point int | 5.20 (5.12 to 5.25) µs | 5.24 (5.14 to 5.29) µs | +0.6 % | inside | 0.26 |
+| point named | 3.85 (3.82 to 3.89) µs | 3.84 (3.77 to 3.92) µs | -0.2 % | inside | 0.65 |
+| point varchar | 5.15 (5.07 to 5.21) µs | 5.18 (5.06 to 5.23) µs | +0.7 % | inside | 0.31 |
+| point spilled | 5.30 (5.23 to 5.36) µs | 5.35 (5.28 to 5.42) µs | +1.0 % | inside | 0.03 |
+| index + residual | 11.54 (11.46 to 11.74) µs | 11.79 (11.52 to 11.94) µs | +2.2 % | above | 0.00 |
+| join | 9.11 (9.03 to 9.22) µs | 9.15 (9.05 to 9.27) µs | +0.4 % | inside | 0.17 |
+| group by | 41.84 (41.58 to 42.78) µs | 41.27 (41.10 to 41.92) µs | -1.4 % | below | 0.00 |
+| update int | 5.61 (5.55 to 5.71) µs | 5.64 (5.58 to 5.73) µs | +0.5 % | inside | 0.23 |
+| update varchar | 5.62 (5.58 to 5.72) µs | 5.65 (5.60 to 5.73) µs | +0.5 % | inside | 0.21 |
+| insert int | 5.01 (4.94 to 5.04) µs | 5.00 (4.92 to 5.11) µs | -0.2 % | inside | 0.83 |
+| insert varchar | 5.34 (5.26 to 5.44) µs | 5.34 (5.28 to 5.39) µs | +0.1 % | inside | 0.76 |
+| insert spilled | 6.91 (6.84 to 7.00) µs | 6.92 (6.81 to 7.00) µs | +0.0 % | inside | 0.62 |

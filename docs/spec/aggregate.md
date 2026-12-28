@@ -16,7 +16,7 @@ admits and nobody built. Each refusal below names its code.
 |---|---|---|
 | AG1 | Placement | **A fold outside the executor.** The dispatcher wraps the statement's `RowSink` in an `Aggregator`; the compiled chain is byte-identical to the same statement without the fold. The executor never learns aggregation exists. **Invariant: every aggregate state is mergeable** (§1) |
 | AG2 | Functions | `COUNT(*)`, `COUNT(col)`, `SUM(col)`, `MIN(col)`, `MAX(col)`, `AVG(col)`, **with `DISTINCT`** (`COUNT(DISTINCT col)`, `SUM(DISTINCT col)`, `AVG(DISTINCT col)`; `MIN`/`MAX` accept it as the standard's no-op). `AVG` answers at the argument column's declared scale, rounded half-even, so decimal columns only — an integer column is refused at compile (§3.4). `AVG(DISTINCT col)` divides the distinct sum by the distinct count over one set |
-| AG3 | SUM arithmetic | **Checked int64** (int128 for `DECIMAL128`, `types.md` §2a). Signed integer and decimal argument columns; the fold uses overflow-checked addition and an overflow is a **statement error**, never a wrapped number. `SUM` over a `uint64` column is `Unsupported` (half its range does not fit the accumulator); over `DATE`/`TIMESTAMP` it is `InvalidArgument`. Documented product constraints (§3.3) |
+| AG3 | SUM arithmetic | **Checked int64** (int128 for `DECIMAL128`, `types.md` §2a). Signed integer and decimal argument columns; the fold uses overflow-checked addition and an overflow is a **statement error**, never a wrapped number. `SUM` over a `uint64` column is `Unsupported` (half its range does not fit the accumulator); over `DATE`/`TIMESTAMP` it is `InvalidArgument`; **over a `float64` `SUM` and `AVG` are `NotImplemented`**, since a floating sum's last bits follow the fold's order and so the plan (`types.md` §2d). Documented product constraints (§3.3) |
 | AG4 | NULL semantics | **SQL standard** (§3.1): aggregates skip NULLs; `COUNT(*)` counts rows; a group with no non-NULL argument yields NULL for `SUM`/`MIN`/`MAX`/`AVG`; NULL grouping keys form one group |
 | AG5 | Strict grouping | A bare column in an aggregated select list **must appear in GROUP BY**, or the statement is refused with the column's byte position. There is no "any row" mode: an answer that depends on scan order is an answer this engine refuses to give |
 | AG6b | Order-dependent refusals | **An int64 `SUM` that overflows on a partial sum is refused in one input order and not in another** (`MAX, 1, -1` against `MAX, -1, 1`). Since CB-S2 a join's input order is the join planner's, and since CC-S3 it can move with a statistics generation as well as with the catalog (CC-Q16): the same statement over the same rows can move between an answer and an `OutOfRange` refusal. Never a wrong answer. A wider accumulator checked at `Finish` is the fix this spec owns |
@@ -70,7 +70,7 @@ recording live - and decodes a column mask, so no sub-chain anywhere in the
 chain (a hoisted `EXISTS` included) and a relation of at most 64 columns,
 since a step that decodes every column reads, and may refuse, cells the
 fold never reads - **whose every argument is a column of that relation other
-than a `varchar`**. For it the executor hands the fold the visible version's
+than a `varchar` or a `bytea`**. For it the executor hands the fold the visible version's
 payload under the leaf's hold, and the fold decodes the cells its items read
 with the row decoder the frame's path uses and folds each value through the
 one body both paths share (`Aggregator::FoldValue`). What stays as it was:
@@ -81,8 +81,8 @@ one body both paths share (`Aggregator::FoldValue`). What stays as it was:
   row, which is the row its shape checks run on; so does a payload of a
   length other than the layout's, whose decode refuses it.
 - **Nothing of the page is kept**: the values are decoded into the fold's own
-  slots inside the call, which is why a `varchar` argument - whose value may
-  be a spill behind a fetch - keeps the frame's path. `DISTINCT` keeps it too:
+  slots inside the call, which is why a `varchar` or `bytea` argument - whose
+  value may be a spill behind a fetch - keeps the frame's path. `DISTINCT` keeps it too:
   its set is work without a bound per row, taken under nobody's hold today and
   not to be taken under a leaf's. **`ANALYZE` of such a fold runs the frame's
   path**: its sink counts and caps the rows it reports, and a fold that bypassed
@@ -201,7 +201,7 @@ states the 48-bit budget: **(a)** `SUM` requires a signed integer column
 checked adder (`types.md` TY2); **(b)** `SUM` over `uint64` — the tuple key type —
 is `Unsupported`, because half its range exceeds the accumulator and a sum
 of ids is a statement nobody meant; **(c)** `SUM` over `DATE`/`TIMESTAMP`
-is `InvalidArgument` — not a value. `MIN`/`MAX` over `uint64` **are**
+is `InvalidArgument` — not a value. `MIN`/`MAX` over `interval` are `Unsupported`: it has no order (`types.md` §2e). `MIN`/`MAX` over `uint64` **are**
 exact: the item carries its catalog `type_val`, and comparison goes through
 the digit-text path `row_codec.cpp` provides for values above `INT64_MAX`.
 

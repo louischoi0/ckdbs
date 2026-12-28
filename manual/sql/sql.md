@@ -25,7 +25,8 @@ dispatcher's own commands):
 | Introspection | `SELECT ... FROM sys.<view>`; `SHOW META/TABLES/NAMESPACES/PAGE/PATTERNS/ACCESS/BUDGET/CABINS/INDEXES/FKEYS/ASSERTIONS/TRANSITIONS/CABIN_OPTIMIZER` and `DESCRIBE` as its shorter spellings |
 | Session | `PING`, `SYNC`, `STOP` |
 
-`DROP TABLE` and `ALTER TABLE` exist and are **catalog-only** (see their
+`DROP TABLE` and `ALTER TABLE` exist and are **catalog-only**, but for a
+column's type conversion, which writes every row in place (see their
 sections): a drop tombstones the oid and its pages are reclaimed after it
 commits, a rename edits a label, and `ADD`/`DROP COLUMN` change a column's
 catalog row and no stored row. The catalog is append-only apart
@@ -157,14 +158,16 @@ CREATE TABLE [<namespace>.]<name>
   an `INSERT` column list, `DROP COLUMN A`, `RENAME COLUMN A TO b`,
   `CREATE INDEX`, `CABIN`, `ASSERTION` and `TRANSITION` resolve `A` to `a`
   the same way. `SET ID = ...` on a relation whose tuple key is `id` is the
-  tuple key, and refused. A relation's own name is not covered by this.
+  tuple key. A relation's own name is not covered by this.
 
 - **`SPARE <n>` reserves `n` column slots** (0 to 64, default 0) for
   `ALTER TABLE ... ADD COLUMN` (below). Each slot is 16 bytes plus one null
   bit in every row, used or not, so the row size is fixed for the life of
   the relation and an `ADD` writes no row. A relation created without it
-  has no slot and cannot take an added column. `sys.tables` shows
-  `spare_slots` and `spare_free`. `SPARE` is an identifier, not a reserved
+  has no slot and can take neither an added column nor a converted one (`ALTER
+  COLUMN ... TYPE`), and none can be reserved later: reserve one or two on a
+  relation whose columns are likely to change, and none on one of narrow, fixed
+  rows. `sys.tables` shows `spare_slots` and `spare_free`. `SPARE` is an identifier, not a reserved
   word; a count past 64 or a second `SPARE` is refused with its byte.
 
 - **The storage clause defaults to `BTREE`**: a clustered B+ tree on the
@@ -450,16 +453,17 @@ structure of the relation reaches - a failed split's, a failed
   change is early. Isolating it needs undo records for catalog rows,
   which is not built (`docs/spec/ddl-transactional.md` §5a).
 
-### ALTER TABLE (renames built 2026-08-10, AL1-AL9; `ADD`/`DROP COLUMN` BW, v3.2.0)
+### ALTER TABLE (renames built 2026-08-10, AL1-AL9; `ADD`/`DROP COLUMN` BW, v3.2.0; `ALTER COLUMN ... TYPE` v3.7)
 
 ```sql
 ALTER TABLE <t> RENAME TO <new>
 ALTER TABLE <t> RENAME COLUMN <old> TO <new>
 ALTER TABLE <t> ADD [COLUMN] <col> <type> NULL
 ALTER TABLE <t> DROP [COLUMN] <col>
+ALTER TABLE <t> ALTER [COLUMN] <col> TYPE <type>
 ```
 
-Every form is **catalog-only**: it changes catalog rows and no stored row,
+Every form but a type conversion is **catalog-only**: it changes catalog rows and no stored row,
 so it costs the same on ten rows and on ten billion. A rename changes a
 label. Identity is the oid, so nothing dangles — foreign keys still
 enforce, indexes and Cabins still serve, all with no re-declaration.
@@ -478,9 +482,10 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     and the rows that predate it have no value, so `ADD COLUMN c int64` and
     `... NOT NULL` are refused `NOT_IMPLEMENTED`; there is no `DEFAULT`.
   - **One slot, at most 16 bytes.** Every integer, `bool`, `date`,
-    `timestamp` and `decimal(p, s)` up to 38 digits fits, as does
-    `char(N)` with N ≤ 16. A string column is `varchar(16)`, which
-    holds a value of any length: up to 13 bytes are stored in the row and a
+    `timestamp`, `uuid`, `float64`, `interval` and `decimal(p, s)` up to 38 digits fits, as does
+    `char(N)` with N ≤ 16. A string column is `varchar(16)` and a byte column
+    `bytea(16)`, which
+    hold a value of any length: up to 13 bytes are stored in the row and a
     longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
     is refused, naming the slot, and so is a bare `varchar` unless the
     instance's `kds.inline_cell_width` is 16 (it is 64 by default).
@@ -508,9 +513,38 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   - undoes it. Another session's *read* can see the undecided column set:
   a column missing from `SELECT *`, or an added one reading `NULL`, before
   the commit. It never sees a wrong value.
-- Type changes and widening answer `NOT_IMPLEMENTED` with a position: they
-  rewrite every row (invariant 13). Widening is permanently out by the
-  tagged-cell design.
+- **`ALTER COLUMN ... TYPE` raises a decimal's precision** without reading a
+  row: the scale stays, and both precisions are at most 18 or both above
+  it. It is transactional as `DROP COLUMN` is, and every stored value reads as
+  it did. Statements can change, because `(p, s)` is an expression's type:
+  `a + b` or `SET b = a` over two columns that no longer share one is refused
+  by name, and a quotient of the column has fewer decimal places (`w / 3` is
+  `0.67` over `decimal(38,2)` where it was `0.666666666666666667` over
+  `decimal(19,2)`). A view that names the column, and a template that names
+  the relation, refuse the statement; drop it first.
+- **`ALTER COLUMN ... TYPE` converts to any other type `CAST` allows, through a
+  free `SPARE` slot**, when the new type's cell is at most 16 bytes
+  (`varchar(16)` and `bytea(16)` hold a value of any length). Every value
+  becomes `CAST` of itself: a decimal's scale is rounded, not refused.
+  - **The column moves to its slot's place, usually last**, and the reply says
+    where: `ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of
+    3`. Check every `INSERT` that names no columns: its values fill the new
+    order, and the form that leaves the key out is refused from then on.
+  - It is all or nothing. A value `CAST` refuses is named by its row's key and
+    nothing is changed. A cancel or a crash leaves the column as it was, and may
+    leave a dropped column that `PURGE DROPPED COLUMNS` frees.
+  - The relation's writers, and those of a relation that references it, wait for
+    the whole statement: 0.3 to 0.7 s a million rows with the log in memory, up to
+    10 s on an NVMe drive. Readers take no lock against it, but one
+    on the same core can stall while a slow drive takes the log. An
+    undecided writer, or a snapshot older than a row's last write, is waited for
+    up to 1 s, then answered `TXN_CONFLICT`.
+  - It is refused inside `BEGIN`, and by what refuses `DROP COLUMN` and by an
+    enabled plan over the relation. The old column's slot is freed by `PURGE
+    DROPPED COLUMNS` only if it was itself in a `SPARE` slot.
+- A change with no free slot, of a text's width, or of the tuple key answers
+  `NOT_IMPLEMENTED` with a position: it would rewrite every row (invariant 13).
+  The column's own type is `ALREADY_EXISTS`.
 - **Assertions RESTRICT both renames** (and `DROP COLUMN`, above): the
   stored canon is the declaration's text, so a rename of a relation
   carrying one refuses, naming it — drop, rename, re-declare. `ADD COLUMN`
@@ -738,6 +772,12 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   more. A `CREATE ASSERTION` waits for every open write to the relation,
   and a write arriving while it builds waits for it to finish - on any
   core - so the new constraint counts every row.
+- **A volume mounted by an older server that lacks a column's type** loses
+  the assertions of that column's relation. A server from before `uuid`,
+  `float64`, `interval` or `bytea` mounts a volume that holds one and refuses the relation's statements by
+  name; back on this server, an assertion on that relation reports
+  `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
+  `CREATE ASSERTION`. No row is changed.
 
 ### CREATE TRANSITION / DROP TRANSITION (built and **enforcing**, BV, v3.2.0)
 
@@ -904,7 +944,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -931,7 +971,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date or a timestamp. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval` or a `bytea`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1110,12 +1150,16 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `int8`, `int16`, `int32`, `int64` | 1/2/4/8 bytes | a declared tuple key (the first column) must be one of the integer types |
 | `uint64` | 8 bytes | full range preserved via the literal's digit text |
 | `bool` | 1 byte | |
-| `varchar` | one tagged cell of `inline_cell_width` (64) bytes | longer values spill to the var-heap; > 8144 bytes is `NotImplemented` |
+| `varchar` | one tagged cell of `inline_cell_width` (64) bytes | longer values spill to the var-heap; at most 1 MiB, `OutOfRange` past it |
 | `varchar(N)` | one tagged cell of **N** bytes | `N` is this column's `inline_cell_width`, `16 ≤ N ≤ 4096`; a value longer than `N − 3` spills — `N` is a width, **not** a length cap |
 | `char` | 1 byte | `char` alone is `char(1)` |
 | `char(N)` | N bytes | zero-padded; a longer value is refused, and a value containing a NUL byte is refused |
 | `date` | int32, days since 1970-01-01 | literal: `'2026-08-09'` |
 | `timestamp` | int64, microseconds since the epoch, UTC | literal: `'2026-08-09 12:00:00'` |
+| `uuid` | 16 bytes, in the order the text writes them | literal: `'123e4567-e89b-12d3-a456-426614174000'`, exactly this 36-character form in either case, shown in lower case; ordered by its bytes, which is the text's order; any key but a tuple key, a foreign key's or a transition's; no function makes one |
+| `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
+| `interval` | 16 bytes: months, and microseconds | literal: `'1 day'`, `'-1 month 2 hours'`, `'2.5 seconds'`; equal or not, never ordered, so no key of any kind, no `ORDER BY`, `MIN` or `MAX` |
+| `bytea`, `bytea(N)` | one tagged cell, as `varchar`'s | any bytes; literal: hexadecimal digit pairs in quotes, `'00ff'`, shown in lower case; ordered by its bytes; any key but a tuple key, a foreign key's or a transition's |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1129,8 +1173,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   deliberate divergence from standard SQL. `N` is the number of bytes the
   column's cell occupies in every row; a value longer than `N − 3` is stored
   out of line in the var-heap rather than refused, and reads back
-  identically either way. The only length refusal is 8144 bytes, one
-  var-heap page. Choose `N` to keep your common values inline, not to
+  identically either way. The only length refusal is 1 MiB. Choose `N` to keep your common values inline, not to
   constrain what may be stored. **A wider `N` costs page space, and little
   log**: the cell occupies `N` bytes in every row on its page, but a row's
   log record leaves out its zero bytes wherever that makes the record
@@ -1142,17 +1185,68 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 - **`char(N)` pads with zeros, not spaces**, and compares byte-wise over the
   unpadded value — so `'ab'` and `'ab '` are different values. There is no
   `PAD SPACE` collation. A `char` value may not contain a NUL byte, because
-  the type reads back to the first one; use `varchar` for arbitrary bytes.
+  the type reads back to the first one; use `bytea` for arbitrary bytes.
+- **A value longer than a page (8144 bytes) is stored in pieces**, for
+  `varchar` and `bytea` alike, up to 1 MiB.
+  - Reading a row's long value reads a page for each 8 KB of it, and writing
+    one logs about twice its bytes: name the columns a query needs, not `*`.
+  - **An `UPDATE` that assigns a long value keeps the old one's space** until
+    the table is dropped; one that assigns other columns copies nothing,
+    except a tuple key's `UPDATE`, which writes the row again.
+  - A result row must fit one 16 MiB frame: a longer one is refused
+    (`RESOURCE_EXHAUSTED`).
+  - `sort_max_rows` and `join_build_max_rows` count rows, not bytes: an
+    `ORDER BY` or a join holding long values is bounded by neither.
+  - Writing a row takes 64 free buffer-pool frames, one more for each
+    value stored outside the row and one for each 8 KB of a long one, 193 for a value of 1 MiB; a pool that cannot give them refuses the statement.
 - **Widening is refused in every spelling.** `ALTER TABLE … TYPE
-  varchar(M)` would rewrite every row of the relation, since a row's size is
+  varchar(M)` over a `varchar` would rewrite every row of the relation, since a row's size is
   a schema constant (invariant 13).
-- **`float` is refused at CREATE TABLE.** The fixed-length tuple rule
-  (invariant 13) requires every column to have a decided on-disk width, and
-  nothing has settled a float encoding. The type is registered in
-  `sys.types` but `RowLayout::Build` answers `Unsupported` for it.
-  `decimal` was refused for the same reason and no longer is — the types
-  work settled its encoding.
-- No arithmetic, no expressions, no cross-scale or cross-width decimal
+- **`float64` is an approximation, and money is a `decimal`.** A literal is
+  rounded to the nearest double, and a value is shown in the fewest digits
+  that read back to it (`0.1`, `100000`, `1e+16`). A NaN, an infinity and a
+  number past the type's range are refused.
+  - **`SUM` and `AVG` over it are refused** (`NOT_IMPLEMENTED`): their last
+    digits would depend on the order the plan reads the rows in. Sum
+    `CAST(f AS decimal(p, s))`, which is exact, or let the client add.
+  - In a `SET` value it takes `+ - * /` with another `float64` or a number
+    literal, and `CAST` to and from integers, decimals and text. The cast to a
+    decimal or an integer rounds the stored value half away from zero:
+    `1.005` is stored just below 1.005 and is `1.00` at two places.
+  - **Beside a `float64`, `1/2` is 0.5** wherever an expression is read. An
+    `UPDATE`'s or `DELETE`'s `WHERE f > 1/2` is refused (`NOT_IMPLEMENTED`),
+    since a `WHERE` there computes in integers: write `f > 0.5`.
+    `CAST(1/4 AS float64)` is `0`, the integers' quotient, converted.
+  - `float` is refused, naming `float64`; there is no `real` or `double
+    precision`.
+- **`bytea` holds bytes and is no text.** Its literal is `'00ff'`: no `\x`, no
+  `0x`, no blanks, an even number of digits, `''` for no bytes. A client binds the raw bytes as
+  a parameter. `N` is its cell's width, as `varchar(N)`'s is, and the longest
+  value is 1 MiB.
+  - `LENGTH` counts its bytes; of a parameter, write `LENGTH(CAST(? AS bytea))`,
+    since a bare one is still its hexadecimal string. `||`, `LIKE` and the other text functions refuse
+    it, and it is compared with another `bytea` or a literal only.
+  - `CAST` to and from text is hexadecimal: `CAST('41' AS bytea)` is one byte,
+    0x41. Text's own bytes are not reached by a cast.
+- **`interval` is an amount of time, in months and microseconds.** Its literal
+  is a string of `<number> <unit>` items - years, months, days, hours, minutes,
+  seconds, singular or plural, each at most once, a fraction on seconds
+  only. In an expression, where no column says the type, write
+  `CAST('1 day' AS interval)`; there is no `INTERVAL '1 day'`.
+  - A timestamp or a date plus or minus an interval is a timestamp; a
+    timestamp minus a timestamp is an interval; two intervals add and
+    subtract. The timestamp or the date comes first.
+  - Months move by the calendar, before the days and hours, and a day the
+    month has not is its last: `2026-01-31` plus one month is `2026-02-28`.
+  - **Two intervals are equal or they are not.** One month is not 30 days,
+    and neither is the greater: `<`, `ORDER BY`, `MIN`, `GREATEST` and an index over
+    one are refused (`UNSUPPORTED`).
+  - `ts >= NOW() - CAST('1 day' AS interval)` in a `WHERE` is computed once, when
+    the statement starts, and uses an index on `ts` as a literal does, in a
+    `SELECT`, an `UPDATE` and a `DELETE`. The other side is the column alone:
+    an `UPDATE` or a `DELETE` refuses `ts + CAST(...) > NOW()`, and a `SELECT`
+    answers it without the index.
+- No cross-scale or cross-width decimal
   comparison (refused at compile, never rescaled — rescaling either drops
   digits or invents them).
 - Literal coercion is a **compile-time** act through one function
@@ -1213,7 +1307,8 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
 - **A `NULL` tuple key asks for an issued one** (as a KWP load row's
   does): `INSERT INTO trades VALUES (NULL, 'AMD', 1)` is the issued-key row
   at full width.
-- **After `ALTER TABLE ... ADD` or `DROP COLUMN`, every row is full width.**
+- **After `ALTER TABLE ... ADD`, `DROP COLUMN` or a type conversion, every row
+  is full width.**
   On a relation whose column set has changed, `n - 1` values are refused,
   because after an `ADD` that is the length of a row written for the old
   columns with its key named, and admitting it would put every value one
@@ -2025,14 +2120,17 @@ is one of (verified — the `PredicateKind` enum):
   - a `date`, `timestamp` or `decimal` is written as a string (`'2026-10-01'`,
     `'12.34'`); a date or timestamp also takes its epoch integer, and a
     decimal an integer, which are those types' own forms and not
-    conversions.
+    conversions;
+  - a `uuid` takes its 36-character string and nothing else;
+  - a `float64` takes a number, or a string that spells one;
+  - an `interval` takes its string, and a `bytea` its hexadecimal one.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so
@@ -3001,11 +3099,10 @@ worth anything:
   this release has not built it. Feature-detect and try again against a later
   server. Most of this section is this one: CTEs, a write through a view,
   `CREATE OR REPLACE VIEW`, a materialized view,
-  `ALTER TABLE`'s row-rewriting forms (a type change, an `ADD` with no free slot), a
-  value wider than one var-heap page.
+  and `ALTER TABLE`'s row-rewriting forms (a type change or an `ADD` with no free slot).
 - **`ERR UNSUPPORTED retryable=0 …`** — this engine's architecture cannot
   admit the form, so no later server answers it and the statement must be
-  rewritten: updating a tuple key, `float`, comparing decimals of different
+  rewritten: updating `keyidentity`, a `float` column, comparing decimals of different
   width or scale, one relation named twice in a `FROM` list without distinct
   aliases, a `$name` parameter on this protocol.
 
@@ -3081,9 +3178,9 @@ they were before the split.
   a write check to the same index.
 - **No file shrinking, and no data-moving `ALTER`.** A dropped relation's
   pages are reclaimed and reused (DT1), but the file never shrinks and no
-  `VACUUM` moves live rows. `ALTER TABLE` renames and adds or drops a
-  column in place; it never rewrites a row (AL1, BW), and `PURGE DROPPED
-  COLUMNS` rewrites only a dropped column's bytes, never a row's size. The
+  `VACUUM` moves live rows. `ALTER TABLE` renames, and adds, drops or
+  converts a column in place; it never changes a row's size or place (AL1,
+  AL12), and neither does `PURGE DROPPED COLUMNS`. The
   RESTRICT predicates (assertions, referencing fkeys) now have their
   callers in both.
 - **No `SELECT *` across a join**, no duplicate FROM bindings, no
@@ -3117,7 +3214,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | `BEGIN` inside a transaction | `ERR a transaction is already open; COMMIT or ROLLBACK first` |
 | `COMMIT`/`ROLLBACK` with none open | `ERR no transaction is open` |
 | A row that is neither `n` nor `n - 1` values long | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
-| A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
+| A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` or a type conversion changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
 | An `INSERT` column list naming no live column (unknown or dropped; matched ignoring case) | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column name in `CREATE TABLE` equal, ignoring case, to an earlier one | `InvalidArgument` — `ERR column '<name>' repeats column '<earlier>' (names are unique ignoring case) (byte <n>)` (the later name's byte; nothing is created) |
 | `ADD COLUMN` or `RENAME COLUMN` to a name equal, ignoring case, to a live column's | `AlreadyExists` — `ERR the relation already has a column named '<existing>' (names are unique ignoring case)`, with the new name's byte |
@@ -3143,11 +3240,14 @@ in §7 below now carries and which both used to reach a client as a bare
 | Anything after a complete statement (e.g. `OFFSET 5 LIMIT 10`'s reversed tail) | `ERR unexpected token '<t>' after end of statement (byte <n>)` |
 | An expression operand in an UPDATE's or DELETE's WHERE (`WHERE n + 1 = 3`, `WHERE 1 = 0`) | `NotImplemented` — `ERR NOT_IMPLEMENTED retryable=0 an expression in an UPDATE's or DELETE's WHERE is not supported - only a SELECT's WHERE reads one; this WHERE compares a column with a value (<the native refusal> (byte <n>))` |
 | Bare `decimal` | `ERR column '<c>' needs a precision and a scale - decimal(p, s) - at byte <n>; there is no default scale, ...` |
-| `float` column | `Unsupported` from the row-layout build: no decided on-disk encoding, and the type is refused rather than deferred |
+| `float` column | `Unsupported`, naming `float64`, the one spelling |
+| `SUM` or `AVG` over a `float64` | `NotImplemented` at the call's byte |
+| An order between two `interval` (`<`, `ORDER BY`, `MIN`, an index key) | `Unsupported`, naming the use |
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |
-| Value wider than one var-heap page (8144 bytes) | `NotImplemented` — a multi-page value needs a chained representation behind the same append/fetch pair, which is an open decision rather than a closed door |
+| `varchar` or `bytea` value longer than 1 MiB | `OutOfRange`, naming both lengths |
+| Result row longer than one 16 MiB frame | `ResourceExhausted`, naming both lengths |
 | Cross-scale / cross-width decimal comparison, `SUM(uint64)`, `AVG(int)` | positioned compile-time refusal |
 
 Retryability is one bit wide on purpose: `TXN_CONFLICT` is the only

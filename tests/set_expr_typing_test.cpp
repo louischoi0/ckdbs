@@ -293,8 +293,9 @@ TEST_F(SetExprTypingTest, ArithmeticOnTextBoolDateAndTimestampIsRefused) {
               std::string::npos);
     EXPECT_NE(Refusal("dt = 1 - dt").find("operator - cannot apply to"), std::string::npos);
     const std::string ts = Run("UPDATE t SET ts = ts + 1 WHERE id = 1");
-    EXPECT_NE(ts.find("INTERVAL"), std::string::npos) << ts;
-    EXPECT_NE(ts.find("UNSUPPORTED"), std::string::npos) << ts;
+    EXPECT_NE(ts.find("operator + cannot apply to timestamp and integer literal"),
+              std::string::npos)
+        << ts;
 }
 
 TEST_F(SetExprTypingTest, AnUnsignedValueHasNoNegation) {

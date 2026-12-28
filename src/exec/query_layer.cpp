@@ -344,7 +344,10 @@ bool HasRowForm(const std::string& name) {
 }
 
 bool CallsNative(const parser::Condition& c) {
-    return (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
+    // Time arithmetic stays the layer's own (types.md §3.2a): pushed, it would
+    // be folded at the compile, and one past the range refused with no row met.
+    return c.rhs_expr() == nullptr &&
+           (!c.lhs_fn.has_value() || HasRowForm(c.lhs_fn->name)) &&
            (!c.rhs_fn.has_value() || HasRowForm(c.rhs_fn->name));
 }
 
@@ -353,6 +356,18 @@ bool BoolTreeWalkable(const parser::BoolExpr& node) {
         return !node.leaf.has_subquery() && CallsNative(node.leaf);
     }
     return std::all_of(node.children.begin(), node.children.end(), BoolTreeWalkable);
+}
+
+// Whether a value of `c` was folded from arithmetic, which a float64 column
+// refuses and the layer's own typer reads (types.md §2d).
+bool HoldsComputed(const parser::Condition& c) {
+    const auto in_tree = [](const auto& self, const parser::BoolExpr& node) -> bool {
+        return HoldsComputed(node.leaf) ||
+               std::any_of(node.children.begin(), node.children.end(),
+                           [&](const parser::BoolExpr& child) { return self(self, child); });
+    };
+    return c.val.computed || c.val_high.computed ||
+           (c.tree != nullptr && in_tree(in_tree, *c.tree));
 }
 
 bool Walkable(const parser::Condition& c) {
@@ -710,6 +725,9 @@ Status Runner::CompileSetOrder(const Query& q, CompiledQuery& cq) {
                 "ORDER BY over a set operation takes an output column's name or position" +
                 At(e.byte_offset));
         }
+        if (cq.columns[*index].type.type_val == catalog::kTypeValInterval) {
+            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
+        }
         cq.sort.emplace_back(*index, item.descending);
     }
     return Status::OK();
@@ -977,11 +995,13 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
         // Which relation the term reads, if one: then its walk may carry it.
         std::optional<std::size_t> only;
         bool several = false;
+        bool reads_float = false;
         ForEachColumn(*typed.value(), [&](std::size_t index) {
             if (index >= cb.wide.size()) {
                 several = true;  // an enclosing query's column
                 return;
             }
+            reads_float |= cb.wide[index].type.type_val == catalog::kTypeValFloat;
             std::size_t s = 0;
             while (s + 1 < cb.sources.size() && cb.sources[s + 1].offset <= index) ++s;
             if (only.has_value() && *only != s) several = true;
@@ -999,7 +1019,9 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 native.AdmitConstantNullTests();
                 auto conds = native.ParseConditions();
                 if (conds.ok() &&
-                    std::all_of(conds.value().begin(), conds.value().end(), Walkable)) {
+                    std::all_of(conds.value().begin(), conds.value().end(), Walkable) &&
+                    !(reads_float && std::any_of(conds.value().begin(), conds.value().end(),
+                                                 HoldsComputed))) {
                     for (parser::Condition& c : conds.value()) s.pushed.push_back(std::move(c));
                     s.pushed_key += text.substr(begin);
                     s.pushed_key.push_back('\x1f');
@@ -1080,6 +1102,14 @@ Status Runner::CompileGrouping(const QueryBlock& b, const std::vector<parser::Or
         }
         const std::string label = std::string(parser::AggFuncText(agg.func));
         const std::uint32_t tv = arg_type.type_val;
+        if (tv == catalog::kTypeValFloat &&
+            (agg.func == AggFunc::kSum || agg.func == AggFunc::kAvg)) {
+            return Float64FoldNotBuilt(label, At(node->byte_offset));
+        }
+        if (tv == catalog::kTypeValInterval &&
+            (agg.func == AggFunc::kMin || agg.func == AggFunc::kMax)) {
+            return IntervalHasNoOrder(label, At(node->byte_offset));
+        }
         switch (agg.func) {
             case AggFunc::kCount: agg.out = Concrete(catalog::kTypeValInt64, 0); break;
             case AggFunc::kMin:
@@ -1309,6 +1339,9 @@ Status Runner::CompileBlock(const QueryBlock& b, const std::vector<parser::Order
             if (!typed.ok()) return typed.status();
             index = cb.items.size();
             cb.items.push_back(std::move(typed.value()));
+        }
+        if (cb.items[*index]->type.type_val == catalog::kTypeValInterval) {
+            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
         }
         q.sort.emplace_back(*index, o.descending);
     }

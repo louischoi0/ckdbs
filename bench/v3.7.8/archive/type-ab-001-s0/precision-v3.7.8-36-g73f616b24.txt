@@ -1,0 +1,51 @@
+2026-12-27 17:40:18 UTC
+
+== H1: one statement over the narrower and over the raised precision ==
+same    SELECT id FROM t WHERE a = '5.00'
+same    SELECT x.id FROM t x JOIN t y ON x.a = y.b
+same    SELECT id FROM t WHERE a = b
+same    SELECT id FROM t WHERE a IN (SELECT b FROM t)
+same    SELECT SUM(a) FROM t
+same    SELECT AVG(a) FROM t
+DIFFERS SELECT id + 0 FROM t WHERE a = b
+          before: [2]
+          raised: REFUSED operator = needs one type but is given decimal(18,2) and decimal(10,2) (byte 34); there is no implicit conversion (BJ-R3)
+DIFFERS SELECT a + b FROM t
+          before: [5.00; 10.00]
+          raised: REFUSED operator + cannot apply to decimal(18,2) and decimal(10,2) (byte 9); there is no implicit conversion (BJ-R3)
+DIFFERS SELECT COALESCE(a, b) FROM t
+          before: [2.00; 5.00]
+          raised: REFUSED COALESCE needs one type but is given decimal(18,2) and decimal(10,2) (byte 7); there is no implicit conversion (BJ-R3)
+DIFFERS SELECT a FROM t UNION SELECT b FROM t
+          before: [2.00; 5.00; 3.00]
+          raised: REFUSED column 1 of a set operation is decimal(18,2) on one side and decimal(10,2) on the other; there is no implicit conversion (BJ-R3), CAST one (byte 27)
+same    SELECT a / 3 FROM t
+DIFFERS SELECT 1 / d FROM t
+          before: [0.3333333333333333333333; 0.1428571428571428571429]
+          raised: [0.33333333333333333333; 0.14285714285714285714]
+DIFFERS SELECT w / 3 FROM t
+          before: [0.666666666666666667; 1.666666666666666667]
+          raised: [0.67; 1.67]
+same    SELECT a * a FROM t
+DIFFERS UPDATE t SET b = a WHERE id = 1
+          before: UPDATED 1
+          raised: REFUSED the expression is decimal(18,2) but column 'b' is decimal(10,2) (byte 22); there is no implicit conversion (BJ-R3), CAST is the only one
+DIFFERS UPDATE t SET a = a + b WHERE id = 1
+          before: UPDATED 1
+          raised: REFUSED operator + cannot apply to decimal(18,2) and decimal(10,2) (byte 24); there is no implicit conversion (BJ-R3)
+DIFFERS UPDATE t SET a = a * 99999999 WHERE id = 2
+          before: REFUSED the result of operator * is outside decimal(10,2) (byte 24) in the expression at byte 22, row id 2
+          raised: UPDATED 1
+
+== section 1.3: the four statements today, and a positional INSERT ==
+  CREATE TABLE m (id int64, x int32, y int64) BTREE SPARE 1 -> CREATED oid=4012
+  INSERT INTO m VALUES (NULL, 1, 100)              -> INSERTED oid=4012 id=1 page=139 slot=0
+  ALTER TABLE m ALTER COLUMN x TYPE int64          -> REFUSED expected RENAME, ADD or DROP after the table name, got 'ALTER' at byte 14
+  ALTER TABLE m ADD x2 int64 NOT NULL              -> REFUSED an added column must be declared NULL: the rows that predate it have no value for it, and there is no DEFAULT (byte 18)
+  ALTER TABLE m ADD x2 int64 NULL                  -> ADDED COLUMN m.x2
+  UPDATE m SET x2 = CAST(x AS int64)               -> UPDATED 1
+  ALTER TABLE m DROP x                             -> DROPPED COLUMN m.x
+  ALTER TABLE m RENAME COLUMN x2 TO x              -> RENAMED COLUMN m.x2 TO x
+  INSERT INTO m VALUES (NULL, 1, 100)              -> INSERTED oid=4012 id=2 page=139 slot=1
+  SELECT x, y FROM m                               -> [1, 100; 100, 1]
+  CREATE INDEX m_x ON m (x)                        -> REFUSED column 'x' is nullable and cannot be in an index (docs/spec/null.md D2; declare it NOT NULL or leave it unindexed) (byte 23)

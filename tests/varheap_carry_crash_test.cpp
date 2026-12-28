@@ -148,16 +148,16 @@ TEST(VarHeapCarryCrashTest, APurgeOfARowWhoseVersionsCarriedAValueReleasesIt) {
         const auto nine = SpillsOf(rig->store(), *access, 9);
         ASSERT_EQ(five.size(), 1u);
         ASSERT_EQ(nine.size(), 1u);
-        ASSERT_EQ(five[0].first, nine[0].first) << "the cell counts one page's slots";
-        const std::uint16_t live = LiveValues(rig->store(), five[0].first);
+        ASSERT_EQ(five[0].page_id, nine[0].page_id) << "the cell counts one page's slots";
+        const std::uint16_t live = LiveValues(rig->store(), five[0].page_id);
 
         Ok(d, "UPDATE t SET n = 2 WHERE id = 5");
         Ok(d, "UPDATE t SET n = 3 WHERE id = 5");
         Ok(d, "DELETE FROM t WHERE id = 5");
-        EXPECT_EQ(LiveValues(rig->store(), five[0].first), live)
+        EXPECT_EQ(LiveValues(rig->store(), five[0].page_id), live)
             << "an update or the delete released a value";
         ASSERT_EQ(testing_retire::RetireKeys(d.catalog(), rig->store(), &rig->wal(), "t", 5, 5), 1u);
-        EXPECT_EQ(LiveValues(rig->store(), five[0].first), live - 1)
+        EXPECT_EQ(LiveValues(rig->store(), five[0].page_id), live - 1)
             << "the retire did not release the shared value";
         ASSERT_TRUE(rig->Snapshot(image.path).ok());
     }

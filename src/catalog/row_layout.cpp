@@ -26,7 +26,8 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         // one. **`len == 0` is not a missing width, it is the instance's**,
         // which is what every varchar column written before `varchar(N)`
         // has always carried (docs/spec/types.md §2b).
-        case kTypeValVarchar: return col.len != 0 ? col.len : inline_cell_width;
+        case kTypeValVarchar:
+        case kTypeValBytea: return col.len != 0 ? col.len : inline_cell_width;
         // docs/spec/types.md TY1/TY2/TY4. All three are fixed-width by
         // construction, which is why they are expressible at all: a
         // relation's row size is a schema constant (invariant 13), so a
@@ -35,12 +36,9 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         case kTypeValTimestamp: return 8;   // int64 UTC micros
         case kTypeValDecimal: return 8;      // int64 unscaled, 1 <= p <= 18
         case kTypeValDecimalWide: return 16; // int128 unscaled, 19 <= p <= 38
-        case kTypeValFloat:
-            return Status::Unsupported(
-                "column '" + std::string(NameView(col.name)) +
-                "' has type float, which this engine does not store (docs/spec/types.md TY1): "
-                "IEEE comparison and aggregation semantics conflict with its exactness "
-                "discipline. Use decimal(p, s) for money and int64 for counts");
+        case kTypeValUuid: return 16;        // its bytes, in text order
+        case kTypeValFloat: return 8;        // binary64, finite
+        case kTypeValInterval: return 16;    // months and microseconds
         default:
             return Status::InvalidArgument("column '" + std::string(NameView(col.name)) +
                                             "' has an unrecognized type_val " +
@@ -133,10 +131,13 @@ StatusOr<RowLayout> RowLayout::Build(const Schema& schema, std::uint32_t inline_
             slot_region = offset;
             first_slot_bit = next_bit;
         }
-        if (!col.in_slot() || col.notnull || slots_held == schema.spare_slots ||
+        // A slot has its bit whether its column is nullable or not: a `NOT
+        // NULL` one's (AL12's conversion places it) is clear in every row,
+        // and what refuses a NULL there is `EncodeColumn`, by the flag.
+        if (!col.in_slot() || slots_held == schema.spare_slots ||
             width.value() == 0 || width.value() > kColumnSlotWidth) {
             return Status::Corruption("column '" + std::string(NameView(col.name)) +
-                                      "' is not a nullable column of 1.." +
+                                      "' is not a column of 1.." +
                                       std::to_string(kColumnSlotWidth) +
                                       " bytes in a free slot of a relation with " +
                                       std::to_string(schema.spare_slots));

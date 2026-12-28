@@ -29,13 +29,15 @@ std::size_t CabinKeyHash::operator()(const CabinKey& key) const noexcept {
 
 std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
     switch (value.type) {
-        case parser::ValueType::kInt: {
+        case parser::ValueType::kInt:
+        case parser::ValueType::kFloat: {  // its bits, one spelling a number
             CabinKey key;
             key.type = value.type;
             key.int_val = value.int_val;
             return key;
         }
-        case parser::ValueType::kStr: {
+        case parser::ValueType::kStr:
+        case parser::ValueType::kBytes: {
             CabinKey key;
             key.type = value.type;
             key.str_val = value.str_val;
@@ -63,6 +65,16 @@ std::optional<CabinKey> MakeValueKey(const parser::AstValue& value) {
             key.type = value.type;
             key.int_val = value.int_val;
             key.str_val = std::to_string(value.scale) + "," + std::to_string(value.dec_hi);
+            return key;
+        }
+        case parser::ValueType::kInterval:
+        case parser::ValueType::kUuid: {
+            // The first half (an interval's months) as its eight bytes, which allocate nothing: this
+            // keys every row of a statement's inner build, not a Cabin alone.
+            CabinKey key;
+            key.type = value.type;
+            key.int_val = value.int_val;
+            key.str_val.assign(reinterpret_cast<const char*>(&value.dec_hi), sizeof value.dec_hi);
             return key;
         }
         case parser::ValueType::kNull:

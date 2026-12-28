@@ -8,6 +8,9 @@
 #include <limits>
 #include <utility>
 
+#include "kds/base/float64.hpp"
+#include "kds/base/interval.hpp"
+#include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/parser/fingerprint.hpp"
@@ -114,6 +117,29 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
                                  static_cast<std::int64_t>(load_at(0, 8)));
             return exec::FormatDecimalWide(value, catalog::DecimalScaleOf(param.type_mod));
         }
+        case catalog::kTypeValUuid: {
+            std::int64_t high = 0;
+            std::int64_t low = 0;
+            LoadUuid(bytes.first<kUuidBytes>(), high, low);  // `want` checked the width
+            return "'" + exec::FormatUuid(high, low) + "'";
+        }
+        case catalog::kTypeValInterval: {
+            const auto field = bytes.first<kIntervalBytes>();  // `want` checked the width
+            if (!IntervalPadIsZero(field)) {
+                return Status::InvalidArgument(
+                    "C_BIND: the last four bytes of an interval parameter must be zero");
+            }
+            std::int64_t months = 0;
+            std::int64_t micros = 0;
+            LoadInterval(field, months, micros);
+            return "'" + exec::FormatInterval(months, micros) + "'";
+        }
+        case catalog::kTypeValBytea:
+            // Its literal, twice its bytes. A bound value is what its literal
+            // lexes to (`kept_parse.hpp`, EA-R1), so it is no kind of its own.
+            return "'" +
+                   exec::FormatBytes({reinterpret_cast<const char*>(bytes.data()), bytes.size()}) +
+                   "'";
         case catalog::kTypeValVarchar:
         case catalog::kTypeValChar: {
             std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
@@ -126,10 +152,11 @@ StatusOr<std::string> LiteralOf(const wire::BoundParam& param) {
             }
             return "'" + text + "'";
         }
-        case catalog::kTypeValFloat:
-            return Status::Unsupported(
-                "C_BIND: FLOAT64 is on the wire and unstorable; no column can hold one, and a "
-                "parameter of that type has nothing to be bound into (docs/spec/types.md)");
+        case catalog::kTypeValFloat: {
+            auto bits = exec::AdmitFloat64(Float64Of(signed_of(8)));
+            if (!bits.ok()) return bits.status().WithContext("C_BIND");
+            return exec::FormatFloat64Bare(bits.value());
+        }
         default:
             return Status::InvalidArgument("C_BIND: unknown parameter type " +
                                           std::to_string(param.type_oid));
@@ -337,6 +364,14 @@ Status WireResultSink::EncodeValueRow(std::span<const std::uint32_t> types,
 }
 
 Status WireResultSink::Emit(std::string_view row) {
+    // A row travels in one frame, and a client reads a longer one as a broken
+    // stream. The batch's row count is the 2 bytes beside it.
+    if (constexpr std::size_t kMost = wire::kMaxFrame - wire::kMinFrameLength - 2;
+        row.size() > kMost) {
+        return Status::ResourceExhausted(
+            "a row of " + std::to_string(row.size()) + " bytes is longer than one frame carries (" +
+            std::to_string(kMost) + "); select fewer of its columns");
+    }
     // **A capped portal's result is bounded** (DJ-S4, `kMaxPortalHeldBytes`):
     // its whole result is held until the client asks for it, so a row past
     // the bound fails the statement - which erases the portal and frees

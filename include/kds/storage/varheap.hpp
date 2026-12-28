@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "kds/base/common.hpp"
+#include "kds/base/cycle_guard.hpp"
 #include "kds/base/status.hpp"
 #include "kds/storage/page_header.hpp"
 #include "kds/storage/page_store.hpp"
@@ -162,17 +164,9 @@ static_assert(sizeof(VarHeapSlotFields) == kSlotOnDiskSize);
 
 inline constexpr std::size_t kNextPageIdOffset = kPageSize - sizeof(PageId);
 
-// The largest value a var-heap page can hold: everything between an empty
-// page's lower and upper, less the one slot it needs.
-//
-// **This is also the spilled-value size cap, and that cap is an [OPEN]
-// decision** (docs/rules/rule-fixed-length-tuple.md section 9: "uncapped blobs
-// are not obviously an OLTP feature"). Nothing here decides it. A value
-// larger than one page needs a multi-page representation, and rather than
-// invent one to answer a question nobody has settled, an oversize value is
-// refused with Unsupported. Every option stays open: a future cap can be
-// lower (a policy check above this layer) or higher (a chained
-// representation behind this same Append/Fetch pair).
+// The largest value one slot can hold: everything between an empty page's
+// lower and upper, less the one slot it needs. A longer value is a chain of
+// chunks (below).
 inline constexpr std::size_t kMaxValueSize =
     kNextPageIdOffset - (kVarHeapHeaderOffset + kHeaderSize) - kSlotOnDiskSize;
 
@@ -210,6 +204,37 @@ constexpr VarHeapPtr DecodePtr(std::uint64_t word) noexcept {
 
 static_assert(DecodePtr(EncodePtr(VarHeapPtr{0x01020304u, 0x0506})) ==
               VarHeapPtr{0x01020304u, 0x0506});
+
+// ---- A value longer than one page ----------------------------------------
+//
+// **A chain of chunks, each an ordinary value of this file**: the next
+// chunk's pointer (`EncodePtr`, little-endian; page `kInvalidPageId` ends the
+// chain), then up to `kChunkBytes` of the value. Every chunk but the last is
+// full. The last is appended first, so each is written once with its link in
+// it and none is touched again (invariant 14). The tuple's cell is the one
+// kSpilled cell there is: the whole value's length and the first chunk's
+// pointer. **The length alone says which form a value is in**
+// (`IsChained`); one of `kMaxValueSize` bytes or fewer is stored bare.
+//
+// Each chunk has its own undo record and `VARHEAP_APPEND`, as each spilled
+// value has, so a rollback, a loser's undo and redo handle a chunk as they
+// handle a value. Only a reader and a releaser walk the chain (`SpillWalk`).
+inline constexpr std::size_t kChunkLinkSize = sizeof(std::uint64_t);
+inline constexpr std::size_t kChunkBytes = kMaxValueSize - kChunkLinkSize;  // 8,136
+
+// The cap on one value: 1 MiB, 129 chunks.
+inline constexpr std::size_t kMaxSpilledSize = std::size_t{1} << 20;
+
+constexpr bool IsChained(std::size_t len) noexcept { return len > kMaxValueSize; }
+
+constexpr std::size_t ChunkCount(std::size_t len) noexcept {
+    return IsChained(len) ? (len + kChunkBytes - 1) / kChunkBytes : 1;
+}
+static_assert(ChunkCount(kMaxSpilledSize) == 129);
+
+// Chunk `index` (0 the first) of `value`, linked to `next`, into `out`.
+void BuildChunk(std::span<const std::byte> value, std::size_t index, VarHeapPtr next,
+                std::vector<std::byte>& out);
 
 // ---- Page operations -----------------------------------------------------
 
@@ -320,15 +345,23 @@ struct ChainAppendResult {
 // the tail is full, and returns the pointer to write into the tuple's cell
 // plus whatever growth it had to do (above).
 //
-// Fails with Unsupported if `value` is larger than kMaxValueSize (see
-// there - the cap is an open decision this layer refuses to make), and
-// with whatever the store reports otherwise.
+// Fails with NotImplemented if `value` is larger than kMaxValueSize - a
+// longer value is the caller's to cut (`BuildChunk`) - and with whatever the
+// store reports otherwise.
 StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
                                         std::span<const std::byte> value,
                                         std::uint64_t owner_oid);
 
-// Resolves `ptr`. Fetches exactly one page - the pointer names it directly,
-// so this is never a walk.
+// Has the store remember the chain's tail, walking to it where no append to
+// this chain is remembered. For a caller about to append inside a no-refuse
+// window: every miss there spends the window's share, and the first append
+// after a mount walks from the root. A remembered tail is normally one miss,
+// which the window's usual share covers (`eviction.md` §3.3 has the exceptions).
+Status FindTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid);
+
+// Resolves `ptr`, one slot. Fetches exactly one page - the pointer names it
+// directly, so this is never a walk. A tuple's cell is read by `SpillWalk`,
+// which knows the value's length and so its form.
 //
 // The returned span points into a page frame owned by `store`. It is valid
 // only until the caller touches the store again; every caller in the engine
@@ -339,6 +372,41 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
 // call is the whole contract.
 StatusOr<std::span<const std::byte>> Fetch(storage::PageStore& store, VarHeapPtr ptr,
                                            storage::PageRef& pin);
+
+// Reads the value a kSpilled cell names, a part at a time: one part for a
+// value of one page, one a chunk for a chained one. No page is held across
+// two parts, beyond the pin the caller chose to keep.
+//
+//     for (SpillWalk walk(ptr, len); !walk.done();) {
+//         storage::PageRef pin;
+//         auto part = walk.Next(store, pin);
+//         ...
+//     }
+//
+// The cell's length and the slots' are two records of one fact, so every
+// disagreement - a part of another size, a chain that ends early or goes on,
+// a length past the cap - is `Corruption`. A released part is `NotFound`,
+// `Fetch`'s answer. Bounded by the cell's length, and by a cycle check: a
+// chunk links only to one written before it, so no legal walk meets one twice.
+class SpillWalk {
+public:
+    SpillWalk(VarHeapPtr first, std::uint32_t len) noexcept
+        : at_(first), len_(len), left_(len), guard_(EncodePtr(first)) {}
+
+    bool done() const noexcept { return done_; }
+    // The slot `Next` reads.
+    VarHeapPtr at() const noexcept { return at_; }
+
+    // The part at `at()`, valid while `pin` is, and moves to the next.
+    StatusOr<std::span<const std::byte>> Next(storage::PageStore& store, storage::PageRef& pin);
+
+private:
+    VarHeapPtr at_;
+    std::uint32_t len_;
+    std::size_t left_;  // bytes of the value not yet read
+    bool done_ = false;
+    CycleGuard<std::uint64_t> guard_;
+};
 
 // Pages in the chain. For tests and inspection, not a hot path.
 StatusOr<std::uint32_t> ChainLength(storage::PageStore& store, PageId root);

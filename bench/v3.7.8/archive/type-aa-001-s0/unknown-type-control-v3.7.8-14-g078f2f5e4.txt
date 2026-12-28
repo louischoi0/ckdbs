@@ -1,0 +1,55 @@
+2026-12-27 06:42:20 UTC
+
+== this build writes ==
+  CREATE TABLE plain (id int64, n int64) BTREE                           -> CREATED oid=4000
+  CREATE TABLE bt (id int64, d date, v varchar, g int64) BTREE           -> CREATED oid=4003
+  CREATE TABLE hp (id int64, d date, v varchar, g int64) HEAP            -> CREATED oid=4008
+  CREATE TABLE dr (id int64, d date, v varchar) BTREE                    -> CREATED oid=4014
+  CREATE TABLE asr (id int64, d date, n int64) BTREE                     -> CREATED oid=4018
+  CREATE INDEX bt_d ON bt (d)                                            -> CREATED INDEX name=bt_d on=bt index_oid=2 root_page=149 key_width=5 entry_width=13 entries=0
+  CREATE ASSERTION two_a_day ON asr GROUP BY (d) CHECK COUNT(*) <= 2     -> CREATED ASSERTION name=two_a_day assertion_id=1 on=asr cabin_root=150 rows=0 groups=0 enforcing=1
+  INSERT INTO asr VALUES ('2026-01-01', 1), ('2026-01-01', 2)            -> INSERTED oid=4018 rows=2 first_id=1 last_id=2
+  INSERT INTO dr VALUES ('2026-01-01', 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> INSERTED oid=4014 id=1 page=144 slot=0
+  INSERT INTO plain VALUES (1), (2)                                      -> INSERTED oid=4000 rows=2 first_id=1 last_id=2
+  INSERT INTO bt VALUES ('2026-01-01', 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> INSERTED oid=4003 rows=2 first_id=1 last_id=2
+  INSERT INTO hp VALUES (1, '2026-01-01', 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> INSERTED oid=4008 rows=2 first_id=1 last_id=2
+  DELETE FROM bt WHERE id = 2                                            -> DELETED 1
+  BEGIN                                                                  -> BEGIN trx_id=4098 isolation=read committed durability=group
+  INSERT INTO bt VALUES ('2026-01-03', 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> INSERTED oid=4003 id=3 page=137 slot=2
+  UPDATE bt SET g = 77 WHERE id = 1                                      -> UPDATED 1
+  INSERT INTO plain VALUES (3)                                           -> INSERTED oid=4000 id=3 page=134 slot=2
+
+== the older build mounts the killed volume ==
+  SELECT * FROM plain                                                    -> SELECT [1, 1; 2, 2; 3, 3]
+  SELECT * FROM bt                                                       -> SELECT [1, 2026-01-01, yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy
+  SELECT id FROM bt                                                      -> SELECT [1]
+  SELECT COUNT(*) FROM bt                                                -> SELECT [1]
+  SELECT id FROM hp WHERE g = 1                                          -> SELECT [1]
+  INSERT INTO bt VALUES (5, 'c', 5)                                      -> INSERTED oid=4003 id=4 page=137 slot=3
+  UPDATE bt SET g = 9 WHERE id = 1                                       -> UPDATED 1
+  DELETE FROM bt WHERE id = 1                                            -> DELETED 1
+  DELETE FROM hp WHERE id = 1                                            -> DELETED 1
+  INSERT INTO hp VALUES (5, '2026-01-05', 'c', 5)                        -> INSERTED oid=4008 id=3 page=140 slot=2
+  UPDATE hp SET g = 9 WHERE id = 1                                       -> UPDATED 0
+  CREATE INDEX hp_g ON hp (g)                                            -> CREATED INDEX name=hp_g on=hp index_oid=3 root_page=153 key_width=9 entry_width=25 entries=0
+  CREATE INDEX bt_g ON bt (g)                                            -> CREATED INDEX name=bt_g on=bt index_oid=4 root_page=154 key_width=9 entry_width=17 entries=0
+  INSERT INTO asr VALUES ('2026-01-01', 3)                               -> REFUSED assertion "two_a_day" group (d=2026-01-01): COUNT(*) would exceed bound 2
+  DROP TABLE dr                                                          -> DROPPED TABLE dr oid=4014
+  DESCRIBE bt                                                            -> SELECT [4003, public, bt, 0, id, 4, int64, 1, 1, NULL, NULL, NULL, 1; 4003, public, bt, 1, d, 11, date, 1, 0, auto, NULL, NULL, 0; 4003, public, bt, 2, v, 9, varchar, 1, 0, auto, NULL, NULL, 0; 4003, public, bt, 3, g, 4, int64, 1,
+  INSERT INTO plain VALUES (4)                                           -> INSERTED oid=4000 id=4 page=134 slot=3
+
+== this build mounts it again ==
+  SELECT * FROM plain                                                    -> SELECT [1, 1; 2, 2; 3, 3; 4, 4]
+  SELECT id, d, g, LENGTH(v) FROM bt                                     -> SELECT [4, 1970-01-06, 5, 1]
+  SELECT id FROM bt WHERE d = '2026-01-01'                               -> SELECT []
+  SELECT id, d, g FROM hp                                                -> SELECT [2, 2026-01-02, 2; 5, 2026-01-05, 5]
+  SELECT id FROM bt WHERE v = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> SELECT []
+  SELECT id FROM hp WHERE v = 'yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy -> SELECT []
+  SELECT id, d, n FROM asr                                               -> SELECT [1, 2026-01-01, 1; 2, 2026-01-01, 2]
+  INSERT INTO asr VALUES ('2026-01-01', 3)                               -> REFUSED assertion "two_a_day" group (d=2026-01-01): COUNT(*) would exceed bound 2
+  INSERT INTO asr VALUES ('2026-01-02', 3)                               -> INSERTED oid=4018 id=3 page=147 slot=2
+  SELECT * FROM dr                                                       -> REFUSED no relation named 'dr' (byte 14)
+  DROP ASSERTION two_a_day                                               -> DROPPED ASSERTION name=two_a_day assertion_id=1
+  CREATE ASSERTION two_a_day ON asr GROUP BY (d) CHECK COUNT(*) <= 2     -> CREATED ASSERTION name=two_a_day assertion_id=2 on=asr cabin_root=156 rows=3 groups=2 enforcing=1
+  INSERT INTO asr VALUES ('2026-01-01', 4)                               -> REFUSED assertion "two_a_day" group (d=2026-01-01): COUNT(*) would exceed bound 2
+  INSERT INTO asr VALUES ('2026-01-03', 4)                               -> INSERTED oid=4018 id=4 page=147 slot=3

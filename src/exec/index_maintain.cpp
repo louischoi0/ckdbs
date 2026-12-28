@@ -324,7 +324,7 @@ bool SameOwedEntry(const catalog::TableAccess& access, const catalog::TableAcces
         const auto b = owed.subspan(at, width.value());
         at += width.value();
         if (std::memcmp(a.data(), b.data(), a.size()) == 0) continue;
-        if (column.type_val != catalog::kTypeValVarchar) return false;
+        if (!catalog::IsTaggedCellType(column.type_val)) return false;
         // DD-S0's finding: an UPDATE that assigns a spilled value it held
         // again moves nothing by value and appends nothing, while the
         // version's cell names the new spill. Two spilled cells of one
@@ -495,6 +495,9 @@ StatusOr<UniqueVerdict> CheckUniqueKey(storage::PageStore& store,
     return UniqueVerdict{};
 }
 
+// What `UniqueKeyText` shows of a key value longer than a page.
+constexpr std::size_t kLongKeyShown = 64;
+
 std::string UniqueKeyText(const catalog::TableAccess& access,
                           const catalog::TableAccess::IndexRef& ix, const UniqueKey& key) {
     std::string columns;
@@ -506,7 +509,15 @@ std::string UniqueKeyText(const catalog::TableAccess& access,
             values += ", ";
         }
         columns += catalog::NameView(col.name);
-        values += FormatValue(col.type_val, key.values[i]);
+        std::string text = FormatValue(col.type_val, key.values[i]);
+        if (varheap::IsChained(key.values[i].str_val.size())) {
+            std::size_t cut = kLongKeyShown;
+            // Never inside a UTF-8 character.
+            while (cut > 0 && (static_cast<unsigned char>(text[cut]) & 0xC0) == 0x80) --cut;
+            text.resize(cut);
+            text += "... (" + std::to_string(key.values[i].str_val.size()) + " bytes)";
+        }
+        values += text;
     }
     return "unique index '" + ix.name + "' on (" + columns + "): (" + values + ")";
 }

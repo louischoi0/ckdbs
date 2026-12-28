@@ -1,7 +1,13 @@
 #include "kds/exec/type_literals.hpp"
 
 #include <array>
+#include <charconv>
+#include <cmath>
 #include <cstdlib>
+#include <iterator>
+
+#include "kds/base/float64.hpp"
+#include "kds/base/uuid.hpp"
 
 // See type_literals.hpp for why these are free functions and why they are
 // the only gate.
@@ -365,6 +371,334 @@ std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale) {
     }
     digits.insert(digits.size() - scale, ".");
     return negative ? "-" + digits : digits;
+}
+
+
+namespace {
+
+// Where a uuid's text has its dashes.
+constexpr bool IsUuidDash(std::size_t at) {
+    return at == 8 || at == 13 || at == 18 || at == 23;
+}
+
+constexpr char kHexDigits[] = "0123456789abcdef";
+
+int HexDigit(char c) {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+}  // namespace
+
+Status ParseUuidLiteral(std::string_view text, std::int64_t& high, std::int64_t& low) {
+    std::array<std::byte, kUuidBytes> bytes{};
+    std::size_t digits = 0;
+    bool valid = text.size() == kUuidTextSize;
+    for (std::size_t at = 0; valid && at < text.size(); ++at) {
+        if (IsUuidDash(at)) {
+            valid = text[at] == '-';
+            continue;
+        }
+        const int digit = HexDigit(text[at]);
+        if (digit < 0) {
+            valid = false;
+            continue;
+        }
+        bytes[digits / 2] = static_cast<std::byte>((std::to_integer<int>(bytes[digits / 2]) << 4) |
+                                                   digit);
+        ++digits;
+    }
+    if (!valid) {
+        return BadLiteral(text, "uuid (expected 36 characters, "
+                                "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx, in hexadecimal digits)");
+    }
+    LoadUuid(bytes, high, low);
+    return Status::OK();
+}
+
+StatusOr<std::string> ParseBytesLiteral(std::string_view text) {
+    if (text.size() % 2 != 0) {
+        return Status::InvalidArgument(
+            "a bytea is written in pairs of hexadecimal digits, and this one has " +
+            std::to_string(text.size()) + " character(s)");
+    }
+    std::string out(text.size() / 2, '\0');
+    for (std::size_t at = 0; at < text.size(); at += 2) {
+        const int high = HexDigit(text[at]);
+        const int low = HexDigit(text[at + 1]);
+        if (high < 0 || low < 0) {
+            return Status::InvalidArgument(
+                "a bytea is written in pairs of hexadecimal digits, and character " +
+                std::to_string(high < 0 ? at + 1 : at + 2) + " of this one is no digit");
+        }
+        out[at / 2] = static_cast<char>((high << 4) | low);
+    }
+    return out;
+}
+
+std::string FormatBytes(std::string_view bytes) {
+    std::string out;
+    out.reserve(2 * bytes.size());
+    for (const char c : bytes) {
+        out += kHexDigits[static_cast<unsigned char>(c) >> 4];
+        out += kHexDigits[static_cast<unsigned char>(c) & 0xF];
+    }
+    return out;
+}
+
+std::string FormatUuid(std::int64_t high, std::int64_t low) {
+    std::array<std::byte, kUuidBytes> bytes{};
+    StoreUuid(bytes, high, low);
+    std::string out;
+    out.reserve(kUuidTextSize);
+    for (const std::byte b : bytes) {
+        if (IsUuidDash(out.size())) out += '-';
+        out += kHexDigits[std::to_integer<unsigned>(b) >> 4];
+        out += kHexDigits[std::to_integer<unsigned>(b) & 0xF];
+    }
+    return out;
+}
+
+namespace {
+
+// The units, largest first: what one of each adds to a field.
+struct IntervalUnit {
+    std::string_view name;
+    bool months;
+    std::int64_t size;
+};
+constexpr std::int64_t kMicrosASecond = 1'000'000;
+constexpr IntervalUnit kIntervalUnits[] = {
+    {"year", true, 12},
+    {"month", true, 1},
+    {"day", false, 86'400 * kMicrosASecond},
+    {"hour", false, 3'600 * kMicrosASecond},
+    {"minute", false, 60 * kMicrosASecond},
+    {"second", false, kMicrosASecond},
+};
+constexpr std::size_t kSecondUnit = std::size(kIntervalUnits) - 1;
+
+// The unit `word` names, singular or plural, or the table's size for none.
+std::size_t IntervalUnitOf(std::string_view word) {
+    std::string lower(word);
+    for (char& c : lower) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    std::string_view name = lower;
+    if (!name.empty() && name.back() == 's') name.remove_suffix(1);
+    std::size_t at = 0;
+    while (at < std::size(kIntervalUnits) && kIntervalUnits[at].name != name) ++at;
+    return at;
+}
+
+}  // namespace
+
+Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::int64_t& micros) {
+    const auto bad = [&] {
+        return BadLiteral(text,
+                          "interval (expected '<number> <unit>' items, each unit once: years, "
+                          "months, days, hours, minutes, seconds; e.g. '1 day 2.5 seconds')");
+    };
+    const auto too_wide = [&] {
+        return Status::OutOfRange("interval '" + std::string(text) +
+                                  "' is outside the supported range (months in an int32, "
+                                  "microseconds in an int64)");
+    };
+    Int128 total_months = 0;
+    Int128 total_micros = 0;
+    std::array<bool, std::size(kIntervalUnits)> seen{};
+    std::size_t at = 0;
+    const auto blanks = [&] {
+        const std::size_t first = at;
+        while (at < text.size() && text[at] == ' ') ++at;
+        return at > first;
+    };
+    do {
+        const bool negative = at < text.size() && text[at] == '-';
+        if (at < text.size() && (text[at] == '-' || text[at] == '+')) ++at;
+        // With a fraction, in millionths, so a second's places are whole.
+        Int128 value = 0;
+        std::size_t digits = 0;
+        bool fraction = false;
+        for (; at < text.size() && IsDigit(text[at]); ++at, ++digits) {
+            value = value * 10 + (text[at] - '0');
+            if (value > INT64_MAX) return too_wide();
+        }
+        if (digits == 0) return bad();
+        if (at < text.size() && text[at] == '.') {
+            ++at;
+            fraction = true;
+            std::size_t places = 0;
+            for (; at < text.size() && IsDigit(text[at]); ++at, ++places) {
+                if (places == 6) {
+                    return Status::InvalidArgument(
+                        "'" + std::string(text) +
+                        "' has more than 6 fractional digits; an interval carries one to six "
+                        "(microseconds)");
+                }
+                value = value * 10 + (text[at] - '0');
+            }
+            if (places == 0) return bad();
+            for (; places < 6; ++places) value *= 10;
+        }
+        if (!blanks()) return bad();
+        const std::size_t word = at;
+        while (at < text.size() && text[at] != ' ') ++at;
+        const std::size_t unit = IntervalUnitOf(text.substr(word, at - word));
+        if (unit == std::size(kIntervalUnits) || seen[unit]) return bad();
+        if (fraction && unit != kSecondUnit) {
+            return Status::InvalidArgument("'" + std::string(text) +
+                                           "' has a fraction on a unit other than seconds");
+        }
+        seen[unit] = true;
+        if (negative) value = -value;
+        const IntervalUnit& u = kIntervalUnits[unit];
+        // An int64 by at most a day's microseconds, six times over: inside Int128.
+        if (u.months) {
+            total_months += value * u.size;
+        } else {
+            total_micros += fraction ? value : value * u.size;
+        }
+    } while (blanks());
+    if (at != text.size()) return bad();
+    if (total_months < INT32_MIN || total_months > INT32_MAX || total_micros < INT64_MIN ||
+        total_micros > INT64_MAX) {
+        return too_wide();
+    }
+    months = static_cast<std::int64_t>(total_months);
+    micros = static_cast<std::int64_t>(total_micros);
+    return Status::OK();
+}
+
+std::string FormatInterval(std::int64_t months, std::int64_t micros) {
+    // Magnitudes through unsigned, so INT64_MIN does not overflow its negation.
+    const auto magnitude = [](std::int64_t v) {
+        return v < 0 ? ~static_cast<std::uint64_t>(v) + 1 : static_cast<std::uint64_t>(v);
+    };
+    std::uint64_t rest_months = magnitude(months);
+    std::uint64_t rest_micros = magnitude(micros);
+    std::string out;
+    for (std::size_t i = 0; i < std::size(kIntervalUnits); ++i) {
+        const IntervalUnit& u = kIntervalUnits[i];
+        std::uint64_t& rest = u.months ? rest_months : rest_micros;
+        const std::uint64_t count = rest / static_cast<std::uint64_t>(u.size);
+        rest %= static_cast<std::uint64_t>(u.size);
+        const bool fraction = i == kSecondUnit && rest != 0;
+        if (count == 0 && !fraction) continue;
+        if (!out.empty()) out += ' ';
+        if ((u.months ? months : micros) < 0) out += '-';
+        out += std::to_string(count);
+        if (fraction) {
+            std::string places = Pad(static_cast<int>(rest), 6);
+            while (places.back() == '0') places.pop_back();
+            out += '.' + places;
+        }
+        out += ' ';
+        out += u.name;
+        if (count != 1 || fraction) out += 's';
+    }
+    return out.empty() ? "0 seconds" : out;
+}
+
+std::optional<std::int64_t> MoveTimestamp(std::int64_t epoch_micros, Int128 months,
+                                          Int128 micros) {
+    constexpr std::int64_t kMicrosADay = 86'400 * kMicrosASecond;
+    const std::int64_t day = FloorEpochDay(epoch_micros);
+    Int128 moved = epoch_micros;
+    if (months != 0) {
+        int y = 0;
+        unsigned m = 0, d = 0;
+        CivilFromDays(static_cast<std::int32_t>(day), y, m, d);
+        const Int128 month_no = static_cast<Int128>(y) * 12 + (m - 1) + months;
+        // A year no calendar arithmetic below can hold. The microseconds could
+        // bring it back only from within an int64 of them, 292,471 years.
+        constexpr int kYears = 400'000;
+        if (month_no < -static_cast<Int128>(kYears) * 12 ||
+            month_no > static_cast<Int128>(kYears) * 12) {
+            return std::nullopt;
+        }
+        const int no = static_cast<int>(month_no);
+        const int year = no >= 0 ? no / 12 : (no - 11) / 12;
+        const int month = no - year * 12 + 1;
+        const int last = DaysInMonth(year, month);
+        const unsigned held = d < static_cast<unsigned>(last) ? d : static_cast<unsigned>(last);
+        moved = static_cast<Int128>(DaysFromCivil(year, static_cast<unsigned>(month), held)) *
+                    kMicrosADay +
+                (epoch_micros - day * kMicrosADay);
+    }
+    moved += micros;
+    if (moved < kMinEpochMicros || moved > kMaxEpochMicros) return std::nullopt;
+    return static_cast<std::int64_t>(moved);
+}
+
+StatusOr<std::int64_t> AdmitFloat64(double v) {
+    if (!std::isfinite(v)) {
+        return Status::OutOfRange("a float64 is a finite number: no infinity and no NaN");
+    }
+    return Float64Bits(v == 0 ? 0.0 : v);  // -0 is 0
+}
+
+StatusOr<std::int64_t> ParseFloat64Literal(std::string_view text) {
+    // The shape is judged here and the value by `from_chars`, which rounds
+    // once and reads no locale, but also takes `inf` and `nan`.
+    std::string_view rest = text;
+    if (!rest.empty() && rest.front() == '+') rest.remove_prefix(1);  // `from_chars` takes no '+'
+    std::size_t at = !rest.empty() && rest.front() == '-' && rest.size() == text.size() ? 1 : 0;
+    std::size_t digits = 0;
+    bool nonzero = false;
+    const auto run = [&] {
+        for (; at < rest.size() && IsDigit(rest[at]); ++at, ++digits) nonzero |= rest[at] != '0';
+    };
+    run();
+    if (at < rest.size() && rest[at] == '.') {
+        ++at;
+        run();
+    }
+    bool valid = digits > 0;
+    if (valid && at < rest.size() && (rest[at] == 'e' || rest[at] == 'E')) {
+        ++at;
+        if (at < rest.size() && (rest[at] == '+' || rest[at] == '-')) ++at;
+        const std::size_t first = at;
+        while (at < rest.size() && IsDigit(rest[at])) ++at;
+        valid = at > first;
+    }
+    if (!valid || at != rest.size()) {
+        return BadLiteral(text, "float64 (expected a finite decimal number, e.g. '-12.5' or '1e-3')");
+    }
+    double v = 0;
+    const auto read = std::from_chars(rest.data(), rest.data() + rest.size(), v);
+    if (read.ec != std::errc() || (v == 0 && nonzero)) {
+        return Status::OutOfRange("'" + std::string(text) +
+                                  "' is outside the range of a float64 (magnitudes from 5e-324 to "
+                                  "1.7976931348623157e+308, and zero)");
+    }
+    return AdmitFloat64(v);
+}
+
+namespace {
+
+std::string Float64Text(double v, std::chars_format format) {
+    // 344 is the longest: a sign, `0.`, 323 zeros and 17 digits.
+    std::array<char, 400> buffer;
+    const auto end = std::to_chars(buffer.data(), buffer.data() + buffer.size(), v, format).ptr;
+    return std::string(buffer.data(), end);
+}
+
+}  // namespace
+
+std::string FormatFloat64(std::int64_t bits) {
+    const double v = Float64Of(bits);
+    const double magnitude = std::fabs(v);
+    const bool plain = v == 0 || (magnitude >= 1e-4 && magnitude < 1e16);
+    return Float64Text(v, plain ? std::chars_format::fixed : std::chars_format::scientific);
+}
+
+std::string FormatFloat64Bare(std::int64_t bits) {
+    std::string text = Float64Text(Float64Of(bits), std::chars_format::fixed);
+    if (text.find('.') == std::string::npos) text += ".0";
+    return text;
 }
 
 }  // namespace kds::exec

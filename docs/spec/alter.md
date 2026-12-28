@@ -1,40 +1,46 @@
-# ALTER TABLE — catalog-only mutations
+# ALTER TABLE — mutations that resize and move no row
 
-Decisions AL1-AL11. `ALTER TABLE` changes catalog facts and no tuple bytes;
+Decisions AL1-AL12. `ALTER TABLE` changes catalog facts and no tuple bytes,
+but for the slot a type conversion fills (AL12);
 a form outside that class is refused at the earliest layer that knows the
 byte. AL11 (`ADD`/`DROP COLUMN`) is BW's
 (`instructions/v3.3.0/workorder-bw-instant-add-drop-column.md`); cleaning a
 dropped column and reusing its slot are CD's
-(`instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`), and the one data rewrite
-here is that clean, of bytes no statement can read. `DROP TABLE` is its own feature (`docs/spec/drop-table.md`) and shares
+(`instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`). The data
+rewrites here are two, each of bytes no statement can read: that clean, and
+the slot a type conversion fills (AL12). `DROP TABLE` is its own feature (`docs/spec/drop-table.md`) and shares
 AL4's RESTRICT predicate.
 
 ## 1. AL1 — The class: mutations that change catalog facts and no tuple bytes
 
-Four statements:
+Five statements:
 
     ALTER TABLE <t> RENAME TO <new>
     ALTER TABLE <t> RENAME COLUMN <old> TO <new>
     ALTER TABLE <t> ADD [COLUMN] <column definition>     (AL11)
     ALTER TABLE <t> DROP [COLUMN] <name>                  (AL11)
+    ALTER TABLE <t> ALTER [COLUMN] <name> TYPE <type>     (AL12)
 
 `ADD` and `DROP COLUMN` stay inside the class because the row size never
 moves: an added column takes a slot every row already has, and a dropped
-column keeps its bytes (AL11). Everything else spelled under `ALTER TABLE`
+column keeps its bytes (AL11). A type conversion is admitted on the same
+ground, and is the one form that writes rows: it fills a slot no statement
+can read yet, in place (AL12). Everything else spelled under `ALTER TABLE`
 is understood and declined with a position and the reason. The
 row-rewriting forms answer **`NotImplemented`**, not `Unsupported`: they
 cost a relation rewrite this engine does not do, and `Unsupported` is
 reserved for what the architecture forbids (`include/kds/base/status.hpp`,
 `docs/spec/protocol.md` §11).
 
-- **Column type changes, and an `ADD` with no free slot.** Invariant 13
+- **Column type changes but AL12's two, and an `ADD` with no free slot.** Invariant 13
   makes a relation's row size a schema constant; changing it means every
   existing tuple *is* `Corruption` by the codec's own rule. Doing it right
   is a relation rewrite — a mover, page allocation, and the reader-horizon
   question — and no mover exists (`heap-and-tuple.md` §7.1); it is not a
   catalog edit. Refused, not
   deferred-and-half-done.
-- **Widening (`ALTER ... TYPE varchar(n)` / `char(n)` in any spelling).**
+- **Another width of the same text type (`ALTER ... TYPE varchar(n)` over a
+  `varchar`, `char(n)` over a `char`).**
   Refused for the same reason: a cell's width is part of the row-size
   constant (invariant 13; `rule-fixed-length-tuple.md` §4 gives
   `varchar(N)` its per-column width), so changing it rewrites every tuple
@@ -192,8 +198,8 @@ patternable leading word — every corpus line for it carries `-` hashes.
 
 Refusals, each with a byte: a missing or non-identifier name is
 `InvalidArgument`; `MODIFY`/`SET` after the table name is `NotImplemented`
-with AL1's reason, and any verb but `RENAME`, `ADD` and `DROP` there is
-`InvalidArgument` ("expected RENAME, ADD or DROP"); `ADD` and `DROP` take
+with AL1's reason, and any verb but `RENAME`, `ADD`, `DROP` and `ALTER` there
+is `InvalidArgument` ("expected RENAME, ADD, DROP or ALTER"); `ADD` and `DROP` take
 `COLUMN` optionally, and `ADD`'s definition is `CREATE TABLE`'s column
 grammar (`Parser::ParseColumnDef`); `RENAME` to a name the catalog's field
 cannot hold - 64 bytes and over - is `InvalidArgument` and to an
@@ -271,7 +277,8 @@ present `0`.
 position, in the lowest free slot, its `sys.columns` row flagged
 `kColumnInSlot`.
 - It must be declared `NULL` (`null.md` §2.3's default is `NOT NULL`, and
-  the rows that predate it hold no value); there is no `DEFAULT`.
+  the rows that predate it hold no value); there is no `DEFAULT`. A slot
+  column is `NOT NULL` only where a conversion proved every row (AL12).
 - Its cell is at most 16 bytes - every fixed-width type, `char(N <= 16)`,
   and `varchar(16)`, which holds any length and spills past 13 bytes; a
   wider cell is `NotImplemented` naming the slot, never narrowed.
@@ -306,7 +313,8 @@ in every tuple.
   transaction, which alone can pass the `X`; its slot is reused only once
   `PURGE DROPPED COLUMNS` has flagged it clean.
 - Refused: the tuple key, and a column an index keys or covers, a foreign key
-  names, a Transition governs or a Cabin is on - each named - and every
+  names, a Transition governs or a Cabin is on - each named, an indexed
+  primary key as the key and not by its index's name - and every
   column of a relation an assertion is declared on (AL4's predicate).
 
 **A heap's hidden Keystone** (`heap-and-tuple.md` §3.1b) is flagged
@@ -372,7 +380,10 @@ contract (EZ-Q4 (a)): isolating readers from an open column change is a
 catalog-MVCC item of its own, and no order builds it.
 
 **`PURGE DROPPED COLUMNS FROM <t>`** (CD, `instructions/v3.4.0/workorder-cd-dropped-column-cleaning.md`)
-cleans every dropped column of the relation in place and flags it.
+cleans every dropped column of the relation in place and flags it. A dirty
+row is found again by its key on a btree, and on a heap at the slot the walk
+read it from `[quiet-wrong]`: a delete-marked slot can have lost its index
+entry, and one passed over would stay dirty under the flag.
 - Autocommit, admin, under the relation's `IX`: readers and writers go on;
   a column DDL waits. **It is a run** (FA-S3,
   `command_dispatcher.cpp`'s `PurgeColumnsRun`): a head that waits for the
@@ -450,3 +461,92 @@ clean and a reuse.
 
 **What is not built.** Resizing rows after a drop, so a declared column's
 dropped bytes and a `SPARE 0` relation's are never reusable - `known-gaps.md`.
+
+## 12. AL12 — `ALTER COLUMN ... TYPE`
+
+`ALTER TABLE <t> ALTER [COLUMN] <c> TYPE <type>` is the one spelling: `SET
+DATA TYPE`, `USING` and `MODIFY` are `NotImplemented` at their byte. Two
+changes are made: a decimal's precision raised in the catalog (§12.1), and a
+conversion through a free slot (§12.2). **What neither covers is
+`NotImplemented` at the type's byte**, but a pair of types `CAST` does not
+admit, which is `CAST`'s own `InvalidArgument`; the column's own type is
+`AlreadyExists` there.
+
+### 12.1 A decimal's precision raised
+
+`decimal(p, s)` to `decimal(p2, s)`, `p2 > p`, both precisions at most 18 or
+both above it (`catalog::RaisesDecimalPrecision`). Every stored cell already is
+the value under the new type, so `len` on the column's `sys.columns` row is
+overwritten and no row is read.
+
+- **Atomicity and isolation are `DROP COLUMN`'s** (AL11): the relation `X`
+  before the write, the prior image to the undo log, so `ROLLBACK` and mount
+  recovery undo it. Readers are not isolated.
+- **It moves what an expression is typed as** (`types.md` §3.2b), never a
+  stored value: a query-layer or `SET` operator over the column and one of the
+  old type is refused by name, and a quotient of the column has fewer decimal
+  places. A native comparison, join or aggregate reads the scale alone.
+- **A view that names the column and a template that names the relation
+  RESTRICT it**: their stored text would be typed again. **An index, a Cabin,
+  an assertion and a plan do not**: none reads a precision. A join between the
+  raised column and one of the old type keeps its probe (`parser-v2.md` §5,
+  `index.md`), and an assertion's key is coerced by the column as the statement
+  resolved it.
+
+### 12.2 A conversion through a slot
+
+Every other pair of types `CAST` admits, where the relation has a free slot
+(vacant, or dropped and clean) and the new type's cell is at most a slot's 16
+bytes. Each row's value becomes `CAST` of what it held; a pair or a value
+`CAST` refuses is refused in `CAST`'s words, and no second conversion table
+exists. `CAST` rounds a scale and does not refuse it. A `varchar`'s or
+`bytea`'s width is its cell's, not a cap: a longer value spills. A `char(n)`
+refuses one.
+
+    ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of 3
+
+- **The column ends where its slot is, and the reply says where**: a column's
+  position is its display order and its layout's. An `INSERT` without a column
+  list fills the columns in the new order, and AL11's positional rule holds from
+  then on: the row that leaves its key out is refused where the relation
+  declares its key. It keeps its name, its nullability
+  (a converted `NOT NULL` column refuses NULL) and its Cabin policy.
+- **Four steps under one relation `X`** (`ConvertColumnRun`): a pass that only
+  reads, proving every row's writer resolved for every reader and every value
+  convertible; the new column **placed dropped**, in a transaction that commits
+  before a row is written `[quiet-wrong]`; a pass that writes each row's cell
+  in place, header kept and no version made, **at the page and slot it was read
+  from and never by its key** `[quiet-wrong]` (a heap's delete-marked slot can
+  have lost its index entry and its key be another row's); and one transaction that drops the
+  old column and gives the new one its name. The passes yield between slices;
+  the relation's writers, and those of a relation that references it (D9(a)'s
+  `IS`), wait for the whole statement; its readers wait for no lock of it, but
+  share its core with its log writes (`known-gaps.md` KG-545).
+- **All or nothing.** A refusal in the reading pass names the row's tuple key
+  and changes nothing. A stop past the placing - a cancel, a crash - leaves the
+  old column whole and a dropped column on the slot, which `PURGE DROPPED
+  COLUMNS` frees. A delete-marked row's value refuses nothing.
+- **A schema scan reads the last transaction's two rows as one**
+  (`Catalog::ReplaceColumn` holds `sys.columns`' root over both). **Its rollback
+  does not**: while the pair is put back, another core's scan can find no
+  column of that name, and refuses the statement by name (`known-gaps.md`
+  KG-543). It never finds two, and no cell is read under the wrong type.
+- **An older build refuses the relation** by name where a converted column is
+  `NOT NULL`, and reads no row of it.
+- **Two waits come before a slot is taken.** An open writer, an open child
+  writer and a positioned reader hold off the `X`, waited for as a rename waits
+  (AL4a) and refused `TxnConflict` by the relation. A row an older snapshot
+  still reads past is waited for up to `kPurgeHorizonWaitNs` with the `X` given
+  back meanwhile, then refused `TxnConflict` by its key.
+- **Refused inside an explicit transaction**, which stays usable: the statement
+  is several transactions.
+- **What `DROP COLUMN` RESTRICTs on refuses it by name, and an administrator's
+  enabled plan over the relation does too.** Nothing is rebuilt.
+- **A Cabin left on the slot's position is dropped**, before the first row is
+  read and again in the last transaction `[quiet-wrong]`: it would answer for
+  the converted column from a set that saw none of its rows. One created on the old
+  column while the statement runs takes no relation lock: it stays on the
+  dropped position, read by nothing, until `PURGE DROPPED COLUMNS`.
+- A width changed within one text type, the type of the tuple key or of a
+  column embedded in it, and a relation with no free slot are
+  `NotImplemented`.

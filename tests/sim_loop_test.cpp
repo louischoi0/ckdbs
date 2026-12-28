@@ -216,6 +216,48 @@ TEST(SimLoop, ALongRunRollsASegmentAndStillRecoversEveryAcknowledgedRow) {
     EXPECT_GT(verdict.segments_recycled, 0u) << "the run never left its first segment";
 }
 
+// Names of several var-heap chunks (TYPE-AA-001-S5), crashed at a seed-drawn
+// op and reconciled whole; the integrity walk follows every chain.
+TEST(SimLoop, ValuesLongerThanAPageSurviveACrashWhole) {
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        SimConfig config;
+        config.seed = seed;
+        config.ops = 600;
+        config.mode = SimMode::kCrash;
+        config.power_cut = PowerCut::kLog;
+        config.iterations = 2;
+        config.long_values = true;
+        const SimVerdict verdict = RunSimulation(config);
+        EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+        EXPECT_EQ(verdict.gated_missing_rows, 0u);
+    }
+}
+
+// The type of a column changed back and forth (TYPE-AB-001-S3), its values read
+// whole after each and reconciled after the crash. Fault-free, and with the
+// devices failing under the statement among the others.
+TEST(SimLoop, AColumnsTypeChangedLosesNoValueUnderACrash) {
+    for (const FaultProfile faults : {FaultProfile::kNone, FaultProfile::kIo}) {
+        std::size_t done = 0;
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 700;
+            config.mode = SimMode::kCrash;
+            config.power_cut = PowerCut::kLog;
+            config.faults = faults;
+            config.iterations = 2;
+            config.conversions = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            EXPECT_EQ(verdict.gated_missing_rows, 0u);
+            done += verdict.conversions;
+        }
+        EXPECT_GT(done, 10u) << "the stream hardly converts under "
+                             << FaultProfileName(faults);
+    }
+}
+
 // A clean shutdown has to publish an anchor, or the next mount re-reads
 // everything the last run wrote.
 //
