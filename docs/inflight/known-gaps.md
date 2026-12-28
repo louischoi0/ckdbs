@@ -2841,6 +2841,16 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
+- **KG-547. Three fault-net cells prove nothing in a Release build on a fast
+  host, and fail there.** `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehind{AnAutocommitBuild,ACreateAssertion,ACreateTransition}OnCoreZero`
+  ask that a writer wait past a 20 ms net behind a build. On the ukjin host in
+  `build-release` the build ends inside the net, and the cells fail on their
+  own check of that premise ("the build ended inside one net"); no writer is
+  refused. Verified at `5a86ddd51`, 10 runs of 10 each. The last two fail 10 of
+  10 at `v3.7.9` as well; the first passes there and fails since the index work
+  of `d1256a23a` or a later commit of that branch (the cell takes about 44 ms
+  against 67). The Debug build, the push gate's, passes all three. What is
+  missing: a build held past the net by the rig, not by its row count.
 - **KG-097. A cancel is observed only where a walk - a `SELECT`'s or a write's -
   or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE
   INDEX`) yields, or at the next frame** (a write's since DT, verified at
