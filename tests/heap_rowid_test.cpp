@@ -409,6 +409,69 @@ TEST_F(HeapRowidTest, ARolledBackInsertAloneQueuesItsRelation) {
     EXPECT_EQ(counts.freed + counts.named, 20u);
 }
 
+// A release reads its relation whole, and the queued relations take their
+// steps in turn: a small one's slots do not wait for a large one's job.
+TEST_F(HeapRowidTest, ASmallRelationsReleaseDoesNotWaitForALargeOnes) {
+    Ok("CREATE TABLE big (id int64 PRIMARY KEY, v varchar(1000)) HEAP", "CREATED");
+    Ok("CREATE TABLE small (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    for (int i = 1; i <= 400; ++i) {
+        Ok("INSERT INTO big VALUES (" + std::to_string(i) + ", 'x')", "INSERTED");
+    }
+    for (int i = 1; i <= 20; ++i) {
+        Ok("INSERT INTO small VALUES (" + std::to_string(i) + ", 0)", "INSERTED");
+    }
+    ReleaseAll(*db_);
+    Ok("DELETE FROM big WHERE id = 5", "DELETED");
+    Ok("DELETE FROM big WHERE id = 6", "DELETED");
+    Ok("DELETE FROM small WHERE id = 5", "DELETED");
+    // A page a step: big's job alone is over fifty.
+    int steps = 0;
+    for (; steps < 1000; ++steps) {
+        auto owed = db_->dispatcher().StepHeapRelease(1);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        ASSERT_TRUE(owed.value());
+        if (db_->dispatcher().last_heap_release().freed == 1) break;
+    }
+    EXPECT_LT(steps, 30);
+    Ok("INSERT INTO small VALUES (21, 0)", "INSERTED");
+    ReleaseAll(*db_);
+    EXPECT_EQ(db_->dispatcher().last_heap_release().freed, 2u) << "big's own slots";
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM small").rows.at(0).at(0), "20");
+}
+
+// Two jobs live at once: one relation dropped between its steps, the other
+// deleted from again during its own job. The drop ends its job alone, and
+// both deletes' slots are freed.
+TEST_F(HeapRowidTest, ADropAndADeleteBetweenTwoLiveReleasesStepsAreBothHonoured) {
+    for (const std::string name : {"gone", "kept"}) {
+        Ok("CREATE TABLE " + name + " (id int64 PRIMARY KEY, v varchar(1000)) HEAP", "CREATED");
+        for (int i = 1; i <= 200; ++i) {
+            Ok("INSERT INTO " + name + " VALUES (" + std::to_string(i) + ", 'x')", "INSERTED");
+        }
+    }
+    ReleaseAll(*db_);
+    Ok("DELETE FROM gone WHERE id = 5", "DELETED");
+    Ok("DELETE FROM kept WHERE id = 5", "DELETED");
+    for (int step = 0; step < 6; ++step) {
+        auto owed = db_->dispatcher().StepHeapRelease(1);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        ASSERT_TRUE(owed.value());
+    }
+    Ok("DROP TABLE gone", "DROPPED");
+    // On a page its job has passed, and not its leaf's first entry (KG-401).
+    Ok("DELETE FROM kept WHERE id = 3", "DELETED");
+    Ok("DELETE FROM kept WHERE id = 4", "DELETED");
+    for (int step = 0; step < 5000; ++step) {
+        auto owed = db_->dispatcher().StepHeapRelease(1);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+        ASSERT_TRUE(owed.value());
+        if (db_->dispatcher().last_heap_release().freed == 1) break;
+    }
+    EXPECT_EQ(db_->dispatcher().last_heap_release().freed, 1u) << "the slot of row 5";
+    EXPECT_EQ(ReleaseAll(*db_).freed, 2u) << "the slots of rows 3 and 4";
+    EXPECT_EQ(Rows("SELECT COUNT(*) FROM kept").rows.at(0).at(0), "197");
+}
+
 TEST(HeapRowidCrashTest, AReleasedAndReusedSlotReplays) {
     auto created = sim::SimInstance::Create(WithLocks());
     ASSERT_TRUE(created.ok()) << created.status().message();

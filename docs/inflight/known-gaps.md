@@ -3245,17 +3245,6 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   wherever a test runs through the server's configuration. What is missing: kind 45 in those counts, and a golden pin of a
   delta log. Kind 45's round trip, its refusals and its redo equivalence
   are `tests/wal_update_row_test.cpp`'s.
-- **KG-541. A read of `sys.relation_stats` walks a heap's page chain on its
-  session's core in one piece.** Verified on `goal-1798104020786-r1`, cut
-  from `fcfd9af48`: the view calls `BtreeLeafCount` for each relation
-  (`src/server/sys_views.cpp`). A btree's leaves are counted off its level-1
-  nodes since goal run G1798104032323; before it the call read every leaf,
-  and held one core 10.93 s at 10 warehouses and about 110 s at 100. A
-  heap has no node over its pages, so its chain is still read whole with no
-  yield. **The perf archive's harness reads the view at the window's two
-  ends**, so a cell with a large heap still carries that read. What is
-  missing: a heap's page count that is kept, or a view that yields. Cost
-  only; no answer is wrong.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,
@@ -5798,7 +5787,8 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   slots, never their free space.
 - **KG-401. The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
   each job walks the relation and every index, so a large heap frees its
-  slots long after a delete; its candidate set is uncapped; a slot pinned by
+  slots long after a delete, and longer by the number of relations owed, which
+  step in turn; each job's candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
 - **KG-403. A placement hint declined for its `min_key` is fetched again per

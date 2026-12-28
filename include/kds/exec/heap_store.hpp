@@ -63,7 +63,7 @@ public:
 
     // **The slot release's queue** (DN-R2): a relation a delete or a
     // taken-back insert left a slot to release in. Noted by the writer,
-    // taken by the release's driver, one relation at a time; a relation
+    // taken by the release's driver, one job a relation; a relation
     // noted twice before it is taken is queued once.
     void NoteDead(std::uint64_t oid);
     std::optional<std::uint64_t> TakeDead();

@@ -12993,29 +12993,46 @@ Status CommandDispatcher::VisitRelation(
 
 StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
     if (locks_ == nullptr) return false;  // no fence to judge under (DD-R8)
-    if (!heap_release_.has_value()) {
-        const std::optional<std::uint64_t> next = heap_space().TakeDead();
-        if (!next.has_value()) return false;
-        heap_release_.emplace(static_cast<catalog::Oid>(*next));
+    // One queued relation is admitted a step, and has one job at a time: noted
+    // again while its job runs, it is queued again for when that ends.
+    if (const std::optional<std::uint64_t> next = heap_space().TakeDead()) {
+        const auto oid = static_cast<catalog::Oid>(*next);
+        if (std::ranges::any_of(heap_releases_, [oid](const exec::HeapSlotRelease& job) {
+                return job.rel_oid() == oid;
+            })) {
+            heap_space().NoteDead(*next);
+        } else {
+            heap_releases_.emplace_back(oid);
+        }
     }
+    if (heap_releases_.empty()) return false;
+    exec::HeapSlotRelease job = std::move(heap_releases_.front());
+    heap_releases_.pop_front();
+
     const std::uint64_t holder = NextReadHolder();
     txn::LockHoldings holdings;
     const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
-    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(heap_release_->rel_oid()),
+    auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(job.rel_oid()),
                                    txn::LockMode::kIntentionExclusive, holdings);
-    if (!took.ok()) return took.status();
-    if (!took.value()) return true;  // a DDL holds the relation: asked again next tick
+    if (!took.ok() || !took.value()) {  // a DDL holds the relation: asked again at its next turn
+        heap_releases_.push_back(std::move(job));
+        if (!took.ok()) return took.status();
+        return true;
+    }
     exec::HeapReleaseContext cx{page_store_, catalog_, txn_, wal_, *locks_, holder,
                                 holdings, heap_space()};
     const storage::DrainOnPressure drain(page_store_);
-    const Status stepped = heap_release_->Step(cx, budget);
-    if (!stepped.ok() || heap_release_->done()) {
-        last_heap_release_ = heap_release_->counts();
-        // A failed job is queued again whole: its slots stay retired, which
-        // is the state before it ran, and the tick logs the refusal.
-        if (!stepped.ok()) heap_space().NoteDead(heap_release_->rel_oid());
-        heap_release_.reset();
-        if (!stepped.ok()) return stepped;
+    const Status stepped = job.Step(cx, budget);
+    if (stepped.ok() && !job.done()) {
+        heap_releases_.push_back(std::move(job));
+        return true;
+    }
+    last_heap_release_ = job.counts();
+    // A failed job is queued again whole: its slots stay retired, which is
+    // the state before it ran, and the tick logs the refusal.
+    if (!stepped.ok()) {
+        heap_space().NoteDead(job.rel_oid());
+        return stepped;
     }
     return true;
 }

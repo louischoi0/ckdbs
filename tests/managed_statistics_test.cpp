@@ -355,9 +355,9 @@ TEST_F(StatisticsStatementTest, AGatherOverAHeapCountsItsDataPages) {
     ASSERT_EQ(reply.rfind("GATHERED STATISTICS relation=h version=1 ", 0), 0u) << reply;
     EXPECT_EQ(Field(reply, "rows"), "2990");
     EXPECT_GT(std::stoull(Field(reply, "leaves")), 1u);
-    // And `sys.relation_stats` counts the same pages, where it answered NULL.
+    // `sys.relation_stats` reads no page of a heap to count them.
     const std::string shown = Run("SELECT leaves FROM sys.relation_stats WHERE name = 'h'");
-    EXPECT_EQ(shown, "leaves\\n" + Field(reply, "leaves")) << shown;
+    EXPECT_EQ(shown, "leaves\\nNULL") << shown;
 }
 
 TEST_F(StatisticsStatementTest, ASlicedGatherYieldsBetweenSlicesAndCountsTheSame) {

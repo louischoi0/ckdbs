@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -2668,8 +2669,12 @@ public:
     // (`HeapSpace::NoteDead`), `budget` pages or leaves of its job
     // (`exec::HeapSlotRelease`) under the relation's `IX` as a read holder,
     // never waiting. Core 0's `system` task calls it on a tick; a test calls
-    // it until it answers false. Returns whether a job is still owed - the
-    // running one or one queued. A refused `IX` skips the step.
+    // it until it answers false. Returns whether a job is still owed - a
+    // running one or one queued. **The queued relations' jobs take their
+    // steps in turn**: a job reads its relation and its indexes whole, and a
+    // small relation whose rows come and go would otherwise keep its dead
+    // slots, and the entries naming them, for as long as a large one's job
+    // runs. A refused `IX` skips the job's turn.
     StatusOr<bool> StepHeapRelease(std::uint32_t budget);
     // The last finished job's counts, for a test and `ANALYZE`-free checks.
     const exec::HeapReleaseCounts& last_heap_release() const noexcept {
@@ -3945,7 +3950,7 @@ private:
     bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
     sched::UnitStamps* unit_stamps_ = nullptr;
     std::function<void()> retire_seam_for_test_;
-    std::optional<exec::HeapSlotRelease> heap_release_;
+    std::deque<exec::HeapSlotRelease> heap_releases_;  // front: the next step's
     exec::HeapReleaseCounts last_heap_release_;
     std::optional<exec::IndexPurgeDriver> index_purge_;
     bool count_key_updates_ = false;
