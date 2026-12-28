@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
     }
     if (config.cores == 0 || config.cores > 16 || config.sessions == 0) return 2;
     std::uint64_t failed = 0, crashed = 0, open = 0, every_core_open = 0, bodies_taken = 0,
-                  bounded = 0, leaves_freed = 0, reclaimed = 0, torn = 0,
+                  bounded = 0, leaves_freed = 0, reclaimed = 0, heads = 0, torn = 0,
                   reused = 0, rebound = 0, compared = 0, delivered = 0;
     const std::uint64_t first = config.seed;
     for (std::uint64_t seed = first; seed < first + seeds; ++seed) {
@@ -125,6 +125,7 @@ int main(int argc, char** argv) {
         bounded += r.bounded_landings;
         leaves_freed += r.leaves_freed;
         reclaimed += r.relations_reclaimed;
+        heads += r.head_entries_purged;
         torn += r.torn_pages;
         reused += r.slots_reused;
         rebound += r.keys_rebound;
@@ -148,7 +149,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu "
-                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu torn_pages=%llu",
+                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu head_entries_purged=%llu torn_pages=%llu",
                 static_cast<unsigned long long>(seeds), static_cast<unsigned long long>(failed),
                 static_cast<unsigned long long>(crashed), static_cast<unsigned long long>(open),
                 static_cast<unsigned long long>(every_core_open),
@@ -156,6 +157,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(bounded),
                 static_cast<unsigned long long>(leaves_freed),
                 static_cast<unsigned long long>(reclaimed),
+                static_cast<unsigned long long>(heads),
                 static_cast<unsigned long long>(torn));
     if (config.heap) {
         std::printf(" slots_reused=%llu keys_rebound=%llu reads_compared=%llu rows_delivered=%llu",

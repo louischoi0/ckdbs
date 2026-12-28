@@ -242,6 +242,10 @@ Status McInstance::ReclaimTick() {
     const CurrentCoreGuard as(0);
     auto stepped = cores_[0]->dispatcher().StepTombstoneRetire(16);
     if (!stepped.ok()) return stepped.status();
+    heap_space_->SetDeadRun(options_.heap_dead_run);
+    auto purged = cores_[0]->dispatcher().PurgeDeadHeapKeys();
+    if (!purged.ok()) return purged.status();
+    head_entries_purged_ += purged.value();
     // One page or leaf a step, so a job lies across many of the schedule's.
     if (++reclaim_ticks_ % options_.heap_release_every == 0) {
         auto released = cores_[0]->dispatcher().StepHeapRelease(1);

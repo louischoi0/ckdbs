@@ -2776,9 +2776,15 @@ Status Expeditor::Start() {
     // **The heap slot release** (DN-R2; DD-S4's driver, ruled into DN-S2 on
     // 2026-11-21): one bounded step per tick on core 0's `system` group, a
     // predicate and a return when no heap is queued - `analytic`'s slice of
-    // pages or leaves, behind OLTP as `PURGE INDEX`'s slices are.
+    // pages or leaves, behind OLTP as `PURGE INDEX`'s slices are. Before it,
+    // the Keystone entries of at most `HeapSpace::kDeadRunsATick` runs of
+    // deleted keys.
     constexpr sched::MonoTimeNs kHeapReleaseIntervalNs = 50'000'000;  // 50 ms, the reclaim's
     scheduler.SubmitEvery(kHeapReleaseIntervalNs, [this] {
+        auto purged = dispatcher_->PurgeDeadHeapKeys();
+        if (!purged.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("heap", "heap dead key purge failed: " + purged.status().message());
+        }
         auto stepped = dispatcher_->StepHeapRelease(PagesPerSlice(Priority::kAnalytic));
         if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("heap", "heap slot release step failed: " + stepped.status().message());

@@ -66,7 +66,40 @@ public:
     // taken by the release's driver, one job a relation; a relation
     // noted twice before it is taken is queued once.
     void NoteDead(std::uint64_t oid);
+    // A `DELETE`'s: its relation queued as above, and its key noted below.
+    void NoteDead(std::uint64_t oid, std::uint64_t key);
     std::optional<std::uint64_t> TakeDead();
+
+    // **The deleted keys whose Keystone entries go ahead of that release**
+    // (`PurgeKeystoneEntries`): a queue's consumers delete at the head of a
+    // window every one of them reads, and the release, which walks the whole
+    // relation, leaves those entries in the way for a whole pass. Noted by
+    // the `DELETE` with its relation, taken by the same driver a **run** at
+    // a time: `dead_run` keys of one relation inside `kDeadRunSpan` ids, so a
+    // few leaves are rewritten for many entries. Scattered deletes make no
+    // run and are left to the release. A note is a hint: past `kMaxDeadKeys`
+    // it is dropped, and one whose entry the release already took stands
+    // until then and costs a look. `TakeDeadRuns` is the driver's alone,
+    // called once a tick, and hands out `kDeadRunsATick` at most; a key is
+    // put in a run a turn of `kDeadKeyTurn` ticks after it was noted at the
+    // earliest, and handed out once.
+    struct DeadKey {
+        std::uint64_t oid = 0;
+        std::uint64_t key = 0;
+        auto operator<=>(const DeadKey&) const = default;
+    };
+    struct DeadRun {
+        std::uint64_t oid = 0;
+        std::vector<std::uint64_t> keys;  // ascending, each once
+    };
+    static constexpr std::size_t kMaxDeadKeys = std::size_t{1} << 14;
+    static constexpr std::uint32_t kDeadKeyTurn = 4;  // 200 ms of the 50 ms tick
+    static constexpr std::size_t kDeadRun = 64;     
+    static constexpr std::uint64_t kDeadRunSpan = 1024;
+    static constexpr std::size_t kDeadRunsATick = 4;
+    std::vector<DeadRun> TakeDeadRuns();
+    // A harness's, on the driver's thread: every noted key is a run at 1.
+    void SetDeadRun(std::size_t keys) noexcept { dead_run_ = keys; }
 
 private:
     struct Relation {
@@ -80,6 +113,12 @@ private:
     // relation re-queued every tick does not starve the others.
     std::set<std::uint64_t> dead_set_;
     std::deque<std::uint64_t> dead_;
+    std::vector<DeadKey> dead_keys_;  // this turn's
+    // The driver's own, outside `mu_`: `TakeDeadRuns` alone touches them.
+    std::size_t dead_run_ = kDeadRun;
+    std::vector<DeadKey> aged_dead_keys_;  // older ones in no run yet, sorted
+    std::deque<DeadRun> dead_runs_;
+    std::uint32_t dead_key_ticks_ = 0;
 };
 
 // The heap's Keystone index (`kIndexFlagKeystone`), or nullptr on any other

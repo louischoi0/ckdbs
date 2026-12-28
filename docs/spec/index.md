@@ -98,7 +98,8 @@ Two rules ride along, and both are load-bearing rather than tidy:
   a page, and a read-time skip until a purge takes it out (§2.2): an
   administrator's `PURGE INDEX`, the unasked driver where
   `index_purge_driver` is on (§2.3), and on a heap its slot release for the
-  rows it deleted (`heap-and-tuple.md` §3.1b). With the driver off nothing
+  rows it deleted, a run of deleted keys' Keystone entries ahead of it
+  (`heap-and-tuple.md` §3.1b). With the driver off nothing
   unasked purges a btree's indexes, nor a moved key's entry on either kind.
 
 ### 2.1 Failure on the write path
@@ -263,8 +264,9 @@ rowid, and resolving it fetches the rowid's page (IX1,
 > **IX1b - on a heap, a rowid an entry names is the key's row only while
 > its slot is live; a delete-marked slot falls to the Keystone index.** A
 > heap's key is bound by its Keystone index, not by the slot. The slot
-> release's purge removes a tombstone's Keystone entry once every reader
-> is past its delete (IX2a), whether or not that job retired the slot, and
+> release's purge, and the purge of a run of deleted keys ahead of it,
+> remove a tombstone's Keystone entry once every reader is past its delete
+> (IX2a), whether or not the slot is retired, and
 > the key named again is then placed in another slot while the tombstone
 > still carries the key. Two entries of one index can so carry the same
 > `(key, tuple key)` under two rowids, and a probe keeps one entry a tuple

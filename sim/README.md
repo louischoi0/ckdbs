@@ -24,8 +24,9 @@ tombstone can lose its index entries to a job that did not retire it. The verdic
 `slots_reused` counts rows placed where an earlier one was.
 
 After each op that answered, the loop steps what core 0's tick steps
-(`SimInstance::ReclaimStep`): the dropped-relation reclaim, the heap slot
-release, the tombstone retire's driver (`heap-and-tuple.md` §4.1e; a seed
+(`SimInstance::ReclaimStep`): the dropped-relation reclaim, the purge of
+deleted heap keys' entries ahead of the slot release (runs of 1 or 3 keys by the
+seed; the verdict's `head_entries_purged`), the heap slot release, the tombstone retire's driver (`heap-and-tuple.md` §4.1e; a seed
 with a lock table only) and, where the seed runs one, the unasked index
 purge. The rows the driver retired are the verdict's
 `unasked_retired_rows`.

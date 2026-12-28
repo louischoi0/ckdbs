@@ -12991,6 +12991,35 @@ Status CommandDispatcher::VisitRelation(
     return WalkBtreeLeaves(access.desc_page_id, page_access, fn, cursor, bound, slice, probe);
 }
 
+StatusOr<std::uint64_t> CommandDispatcher::PurgeDeadHeapKeys() {
+    if (locks_ == nullptr) return std::uint64_t{0};
+    exec::IndexPurgeAttempt attempt;
+    for (const exec::HeapSpace::DeadRun& run : heap_space().TakeDeadRuns()) {
+        const std::uint64_t holder = NextReadHolder();
+        txn::LockHoldings holdings;
+        const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(run.oid),
+                                       txn::LockMode::kIntentionExclusive, holdings);
+        if (!took.ok()) return took.status();
+        if (!took.value()) continue;  // a DDL holds the relation: the release's to take
+        // The memo made current under the `IX`, as the release's step makes it.
+        catalog_.Revalidate();
+        auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(run.oid));
+        if (!access.ok()) {
+            if (access.status().code() == StatusCode::kNotFound) continue;  // dropped
+            return access.status();
+        }
+        const storage::DrainOnPressure drain(page_store_);
+        if (Status s = exec::PurgeKeystoneEntries(page_store_, catalog_, *access.value(), txn_,
+                                                  wal_, *locks_, holder, holdings, run.keys,
+                                                  attempt);
+            !s.ok()) {
+            return s;
+        }
+    }
+    return attempt.removed;
+}
+
 StatusOr<bool> CommandDispatcher::StepHeapRelease(std::uint32_t budget) {
     if (locks_ == nullptr) return false;  // no fence to judge under (DD-R8)
     // One queued relation is admitted a step, and has one job at a time: noted
@@ -23663,7 +23692,7 @@ Status CommandDispatcher::DeleteMarkClaimed(WriteScope& scope, const catalog::Ta
     // is noted once a leaf this statement deletes on, and the driver
     // visits that leaf whole.
     if (ta.heap()) {
-        heap_space().NoteDead(ta.oid);
+        heap_space().NoteDead(ta.oid, id);
     } else if (page_id != noted_leaf) {
         retire_queue().Add(ta.oid, id);
         noted_leaf = page_id;

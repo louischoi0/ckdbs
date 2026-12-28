@@ -2676,6 +2676,11 @@ public:
     // slots, and the entries naming them, for as long as a large one's job
     // runs. A refused `IX` skips the job's turn.
     StatusOr<bool> StepHeapRelease(std::uint32_t budget);
+    // The same tick's first half: the Keystone entries of the runs of heap
+    // keys `DELETE`s left (`exec::HeapSpace::TakeDeadRuns`), removed where no
+    // reader is owed them, so a window read at a queue's head does not wait
+    // for the whole release. Returns the entries removed.
+    StatusOr<std::uint64_t> PurgeDeadHeapKeys();
     // The last finished job's counts, for a test and `ANALYZE`-free checks.
     const exec::HeapReleaseCounts& last_heap_release() const noexcept {
         return last_heap_release_;

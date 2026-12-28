@@ -260,6 +260,11 @@ void SimInstance::Recycle(wal::Lsn durable_redo_start) {
 Status SimInstance::ReclaimStep() {
     // The heap slot release too, as core 0's tick steps it beside the
     // reclaim (DN-R2): its frees and reuses run under the harness's crashes.
+    // Beside it, every tick, the runs of deleted keys' entries.
+    dispatcher_->heap_space().SetDeadRun(options_.heap_dead_run);
+    auto purged = dispatcher_->PurgeDeadHeapKeys();
+    if (!purged.ok()) return purged.status();
+    head_entries_purged_ += purged.value();
     if (++reclaim_steps_ % options_.heap_release_every == 0) {
         if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
     }

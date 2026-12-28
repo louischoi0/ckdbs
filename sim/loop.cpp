@@ -115,6 +115,9 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     if (unasked_retired_rows != 0) {
         out += " unasked_retired_rows=" + std::to_string(unasked_retired_rows);
     }
+    if (head_entries_purged != 0) {
+        out += " head_entries_purged=" + std::to_string(head_entries_purged);
+    }
     if (config.seed % 8 == 3) {
         out += " unlinked=" + std::to_string(leaves_unlinked) +
                " freed=" + std::to_string(leaves_freed);
@@ -1550,6 +1553,7 @@ SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggl
     if (config.heap) {
         constexpr std::array<std::uint32_t, 3> kReleaseEvery{1, 4, 12};
         options.heap_release_every = kReleaseEvery[config.seed / 3 % kReleaseEvery.size()];
+        options.heap_dead_run = config.seed % 2 == 0 ? 1 : 3;
     }
     // DW: the unasked index purge on half of those, so the other half keeps
     // a lock table with nothing purging unasked.
@@ -1705,7 +1709,14 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         // step after every op, so a mount's reclaim runs while the stream
         // creates - freed ids reused before the clear - and a crash the seed
         // places can land in the middle of it.
-        if (op_ok && !it.instance.log_stopped()) (void)it.instance.ReclaimStep();
+        if (op_ok && !it.instance.log_stopped()) {
+            const Status stepped = it.instance.ReclaimStep();
+            // A refusal is the next step's to retry; damage is not.
+            if (stepped.code() == StatusCode::kCorruption && !it.faults_on()) {
+                Fail(it, "the tick after op " + std::to_string(i) + ": " + stepped.message());
+                return false;
+            }
+        }
         if (it.faults_on()) {
             const std::uint64_t fired =
                 InjectionsFired(it.instance.page_device(), it.instance.log_device());
@@ -1875,6 +1886,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         verdict.recycles = it.instance.recycles();
         verdict.unasked_purged_entries = it.instance.unasked_purged_entries();
         verdict.unasked_retired_rows = it.instance.unasked_retired_rows();
+        verdict.head_entries_purged = it.instance.head_entries_purged();
         verdict.leaves_unlinked = it.instance.leaves_unlinked();
         verdict.leaves_freed = it.instance.leaves_freed();
         verdict.segments_recycled = it.instance.segments_recycled();
@@ -2032,6 +2044,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     recycles += other.recycles;
     unasked_purged_entries += other.unasked_purged_entries;
     unasked_retired_rows += other.unasked_retired_rows;
+    head_entries_purged += other.head_entries_purged;
     leaves_unlinked += other.leaves_unlinked;
     leaves_freed += other.leaves_freed;
     segments_recycled += other.segments_recycled;

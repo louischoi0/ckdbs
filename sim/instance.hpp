@@ -122,6 +122,11 @@ struct SimInstanceOptions {
     // purged by a job that did not retire it.
     std::uint32_t heap_release_every = 1;
 
+    // **The deleted heap keys that make a run** (`HeapSpace::SetDeadRun`):
+    // the tick's purge ahead of the slot release, one key at a time by
+    // default; at `HeapSpace::kDeadRun` a seed's deletes mostly make none.
+    std::size_t heap_dead_run = 1;
+
     // **The unasked index purge** (DW): the dispatcher's driver, with a floor
     // of one write, offered and stepped beside the reclaim's step as core 0's
     // tick does both - so its passes run, and are crashed, under the harness.
@@ -254,6 +259,8 @@ public:
     // Tombstones the retire's driver took over the instance's life
     // (KEY-AA-001): the driver's own, not an `INSERT`'s.
     std::uint64_t unasked_retired_rows() const noexcept { return unasked_retired_rows_; }
+    // Deleted heap keys' entries purged ahead of the slot release.
+    std::uint64_t head_entries_purged() const noexcept { return head_entries_purged_; }
     // BTREE-AB-001 F3: leaves unlinked and freed, across boots.
     std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
@@ -358,6 +365,7 @@ private:
     std::uint64_t unasked_purged_entries_ = 0;
     std::uint64_t reclaim_steps_ = 0;  // `heap_release_every`'s count
     std::uint64_t unasked_retired_rows_ = 0;
+    std::uint64_t head_entries_purged_ = 0;
     std::uint64_t leaves_unlinked_ = 0;
     std::uint64_t leaves_freed_ = 0;
     // This boot's retire queue counts already added to the two above.

@@ -1197,7 +1197,10 @@ struct Run {
         options.checkpoint_skip_log_percent = config.checkpoint_skip_log_percent;
         options.pool_bodies = config.pool_bodies;
         options.reclaim = config.churn || config.heap;
-        if (config.heap) options.heap_release_every = std::uint32_t{1} << (config.seed / 4 % 4 * 2);
+        if (config.heap) {
+            options.heap_release_every = std::uint32_t{1} << (config.seed / 4 % 4 * 2);
+            options.heap_dead_run = config.seed % 2 == 0 ? 1 : 3;
+        }
         auto made = McInstance::Create(options);
         if (!made.ok()) return Fail("create: " + made.status().message());
         McInstance& in = *made.value();
@@ -1257,6 +1260,7 @@ struct Run {
         r.bounded_landings = in.BoundedLandings();  // phase 1's
         r.leaves_freed = in.LeavesFreed();
         r.relations_reclaimed = in.RelationsReclaimed();
+        r.head_entries_purged = in.HeadEntriesPurged();
         if (!r.ok) return;
         if (!ended) {
             const std::uint32_t cores = config.mount_cores != 0 ? config.mount_cores : config.cores;

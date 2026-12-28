@@ -61,6 +61,53 @@ std::optional<std::uint64_t> HeapSpace::TakeDead() {
     return oid;
 }
 
+void HeapSpace::NoteDead(std::uint64_t oid, std::uint64_t key) {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (dead_set_.insert(oid).second) dead_.push_back(oid);
+    if (dead_keys_.size() < kMaxDeadKeys) dead_keys_.push_back(DeadKey{oid, key});
+}
+
+std::vector<HeapSpace::DeadRun> HeapSpace::TakeDeadRuns() {
+    if (++dead_key_ticks_ >= kDeadKeyTurn) {
+        dead_key_ticks_ = 0;
+        // Taken out alone under the mutex, which every core's placement and
+        // `DELETE` take; the grouping below is the driver's own.
+        std::vector<DeadKey> noted;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            noted.swap(dead_keys_);
+        }
+        // The aged keys' runs first, then this turn's keys aged for the next.
+        std::vector<DeadKey> rest;
+        for (std::size_t i = 0; i < aged_dead_keys_.size();) {
+            const std::size_t last = i + dead_run_ - 1;
+            const DeadKey& first = aged_dead_keys_[i];
+            if (last >= aged_dead_keys_.size() || aged_dead_keys_[last].oid != first.oid ||
+                aged_dead_keys_[last].key - first.key >= kDeadRunSpan) {
+                rest.push_back(aged_dead_keys_[i++]);
+                continue;
+            }
+            DeadRun run{first.oid, {}};
+            for (; i <= last; ++i) run.keys.push_back(aged_dead_keys_[i].key);
+            dead_runs_.push_back(std::move(run));
+        }
+        // Full of keys that make no run, or runs the ticks do not keep up
+        // with: dropped whole, the release's to take.
+        if (rest.size() + noted.size() > kMaxDeadKeys) rest.clear();
+        if (dead_runs_.size() * dead_run_ > kMaxDeadKeys) dead_runs_.clear();
+        rest.insert(rest.end(), noted.begin(), noted.end());
+        std::ranges::sort(rest);
+        rest.erase(std::ranges::unique(rest).begin(), rest.end());
+        aged_dead_keys_ = std::move(rest);
+    }
+    std::vector<DeadRun> out;
+    while (!dead_runs_.empty() && out.size() < kDeadRunsATick) {
+        out.push_back(std::move(dead_runs_.front()));
+        dead_runs_.pop_front();
+    }
+    return out;
+}
+
 void HeapSpace::Forget(std::uint64_t oid) {
     std::lock_guard<std::mutex> lock(mu_);
     relations_.erase(oid);

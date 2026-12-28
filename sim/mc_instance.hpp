@@ -101,6 +101,11 @@ struct McOptions {
     // The heap slot release stepped at one `ReclaimTick` in this many, so a
     // job lies across the sessions' statements.
     std::uint32_t heap_release_every = 1;
+
+    // **The deleted heap keys that make a run** (`HeapSpace::SetDeadRun`):
+    // the tick's purge ahead of the slot release, one key at a time by
+    // default; at `HeapSpace::kDeadRun` a seed's deletes mostly make none.
+    std::size_t heap_dead_run = 1;
 };
 
 // The instance's checkpoint anchor with its runs counted: every run of any
@@ -169,6 +174,7 @@ public:
     // and dropped relations it reclaimed whole.
     std::uint64_t LeavesFreed() const noexcept { return leaves_freed_; }
     std::uint64_t RelationsReclaimed() const noexcept { return relations_reclaimed_; }
+    std::uint64_t HeadEntriesPurged() const noexcept { return head_entries_purged_; }
 
     // ---- Crash and mount --------------------------------------------------
     // Both devices revert to their last-synced image; the stack is torn down.
@@ -255,6 +261,7 @@ private:
     std::vector<std::uint64_t> quiet_stamps_;  // `NoteQuiet`'s, one a core
     std::uint64_t leaves_freed_ = 0;
     std::uint64_t relations_reclaimed_ = 0;
+    std::uint64_t head_entries_purged_ = 0;
     // Last, so they die first: every runtime borrows everything above.
     std::vector<std::unique_ptr<server::CoreRuntime>> cores_;
 };
