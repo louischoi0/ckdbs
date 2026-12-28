@@ -58,6 +58,14 @@ VerifiedTuple VerifyTupleAt(storage::PageStore& store, PageId page_id, std::uint
         return out;
     }
 
+    // On a heap the slot carrying a key is not thereby the key's row: a
+    // tombstone keeps its key after its Keystone entry is purged, and the
+    // key named again is placed in another slot (the header's own section).
+    if (type == static_cast<std::uint8_t>(PageType::kHeapData) && tuple.value().deleted) {
+        out.outcome = VerifyOutcome::kHeapTombstone;
+        return out;
+    }
+
     out.outcome = VerifyOutcome::kOk;
     out.ref = std::move(bytes.value());
     out.page = heap::PageView(out.ref.bytes());

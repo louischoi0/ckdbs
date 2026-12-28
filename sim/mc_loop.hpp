@@ -67,6 +67,15 @@ struct McConfig {
     // frees and later statements take again. The verdict then reads `fill`
     // and every such table against what was acknowledged.
     bool churn = false;
+    // **Every relation a heap** with a named `int64 PRIMARY KEY`, and one more
+    // session a core (four at least) over TPC-C's shapes: `ord`, whose keys
+    // are deleted and named again and which an index is probed for; `q`, a
+    // queue read in key order and deleted from; `cust`, updated by key under
+    // contention and probed by a three-column index. A `REPEATABLE READ READ
+    // ONLY` transaction reads each by scan, by key and by index and holds the
+    // three to one another, and the verdict holds the tables to the
+    // acknowledged transactions. The slot release runs on core 0's tick.
+    bool heap = false;
     // Every cut keeps a subset of the unsynced page writes, and tears about
     // half of the logged pages among them (`McInstance::CrashCut`).
     bool tear = false;
@@ -98,7 +107,15 @@ struct McResult {
     // `McConfig::churn`'s reach before the cut: leaves and relations freed.
     std::uint64_t leaves_freed = 0;
     std::uint64_t relations_reclaimed = 0;
+    std::uint64_t head_entries_purged = 0;  // deleted heap keys' entries, ahead of the release
     std::uint64_t torn_pages = 0;  // `McConfig::tear`'s, at the cut
+    // `McConfig::heap`'s reach, both phases: rows of `ord` placed in a slot
+    // another held before, deleted keys of it named again, and snapshots
+    // whose reads were compared.
+    std::uint64_t slots_reused = 0;
+    std::uint64_t keys_rebound = 0;
+    std::uint64_t reads_compared = 0;
+    std::uint64_t rows_delivered = 0;  // taken from `q`, each by one transaction
 };
 
 McResult RunMc(const McConfig& config);

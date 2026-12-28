@@ -110,7 +110,7 @@ private:
     void Cond(Condition& c) {
         Value(c.val);
         Value(c.val_high);
-        // A value's arithmetic (TMPL-AA-001-S3): its holes, folded at `Bind`.
+        // The probe walk's alone: `ArithmeticLift` leaves no `val_expr`.
         FillExpr(c.val_expr);
         FillExpr(c.kind_expr);
         if (c.subquery != nullptr) {
@@ -200,6 +200,51 @@ private:
     std::uint32_t filled_ = 0;
 };
 
+// Moves each compared value's arithmetic (`Condition::val_expr`, a BETWEEN's
+// `kind_expr`) out of a fresh parse, in the order a fold of it would meet a
+// refusal, and leaves a hole at its operator's byte in its place.
+class ArithmeticLift {
+public:
+    ArithmeticLift(std::uint32_t holes, std::vector<std::shared_ptr<const Expr>>* out)
+        : holes_(holes), out_(*out) {}
+
+    void Where(std::vector<Condition>& where) {
+        for (Condition& c : where) Cond(c);
+    }
+
+private:
+    void Lift(std::shared_ptr<const Expr>& expr, AstValue& into) {
+        if (expr == nullptr) return;
+        into = AstValue{};
+        into.type = ValueType::kParam;
+        into.str_val = "?";
+        into.int_val = holes_ + static_cast<std::int64_t>(out_.size());
+        into.byte_offset = expr->op_byte_offset;
+        out_.push_back(std::move(expr));
+    }
+    void Cond(Condition& c) {
+        Lift(c.val_expr, c.val);
+        if (c.kind == PredicateKind::kBetween) Lift(c.kind_expr, c.val_high);
+        if (c.subquery != nullptr) {
+            auto copy = std::make_shared<SelectStmt>(*c.subquery);
+            Where(copy->where);
+            c.subquery = std::move(copy);
+        }
+        if (c.tree != nullptr) {
+            auto copy = std::make_shared<BoolExpr>(*c.tree);
+            Tree(*copy);
+            c.tree = std::move(copy);
+        }
+    }
+    void Tree(BoolExpr& t) {
+        Cond(t.leaf);
+        for (BoolExpr& child : t.children) Tree(child);
+    }
+
+    const std::uint32_t holes_;
+    std::vector<std::shared_ptr<const Expr>>& out_;
+};
+
 }  // namespace
 
 StatusOr<HoleValue> HoleValueOfLiteral(std::string_view literal) {
@@ -264,7 +309,6 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     KeptParse kept;
     kept.statement_ = std::move(parsed.value());
     kept.holes_ = parser.holes_read();
-    kept.value_arithmetic_ = HoldsConditionArithmetic(kept.statement_);
     kept.fingerprint_ = *fingerprint;
     for (const StatementArgument& arg : ArgumentsOf(sql)) {
         kept.arguments_.emplace_back(arg.kind, std::string(arg.text));
@@ -274,12 +318,23 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     HoleWalk probe(nullptr, kept.holes_, &kept.hole_offsets_);
     probe.Walk(kept.statement_);
     if (!probe.all_reached()) return std::nullopt;
+    // A compared value's arithmetic becomes a value `Bind` computes, and a
+    // second probe records where each value then stands.
+    ArithmeticLift lift(kept.holes_, &kept.computed_);
+    std::visit(
+        [&](auto& s) {
+            if constexpr (requires { s.where; }) lift.Where(s.where);
+        },
+        kept.statement_);
+    kept.value_offsets_.assign(kept.holes_ + kept.computed_.size(), 0);
+    HoleWalk standing(nullptr, kept.values(), &kept.value_offsets_);
+    standing.Walk(kept.statement_);
     return kept;
 }
 
 bool KeptParse::Fill(Statement& stmt, const std::vector<HoleValue>* values,
                      bool leave_set_expressions) const {
-    HoleWalk walk(values, holes_, nullptr, leave_set_expressions);
+    HoleWalk walk(values, this->values(), nullptr, leave_set_expressions);
     walk.Walk(stmt);
     return walk.all_reached();
 }
@@ -295,17 +350,15 @@ StatusOr<std::shared_ptr<const BoundStatement>> Bind(std::shared_ptr<const KeptP
     // Built in place and never moved: `arguments()` views `values`.
     auto bound = std::make_shared<BoundStatement>(BoundStatement::Key{});
     bound->text = std::move(text);
-    // **A compared value's arithmetic is folded here, once** (TMPL-AA-001-S3):
-    // the holes filled, then every `val_expr` folded into its value, so the
-    // statement `Materialize` hands out carries none - what `Parse()` of the
-    // substituted text answers, which folds at the parse (EA-R1). A fold's
-    // refusal is the bind's, as it is that text's parse's.
-    if (kept->value_arithmetic_) {
-        Statement filled = kept->statement_;
-        (void)kept->Fill(filled, &values);
-        auto folded = FoldConditionArithmetic(filled);
-        if (!folded.ok()) return folded.status();
-        if (folded.value()) bound->folded = std::move(filled);
+    // **A compared value's arithmetic is computed here, once**
+    // (TMPL-AA-001-S3), and is a bound value from here on - what `Parse()` of
+    // the substituted text answers, which folds at the parse (EA-R1). A
+    // fold's refusal is the bind's, as it is that text's parse's.
+    values.reserve(kept->values());
+    for (const std::shared_ptr<const Expr>& expr : kept->computed_) {
+        auto value = FoldValueArithmetic(*expr, &values);
+        if (!value.ok()) return value.status();
+        values.push_back({std::move(value.value()), false});
     }
     bound->values = std::move(values);
     bound->kept = std::move(kept);
@@ -342,7 +395,6 @@ Fingerprint BoundStatement::fingerprint() const {
 }
 
 Statement BoundStatement::Materialize() const {
-    if (folded.has_value()) return *folded;
     Statement stmt = kept->statement_;
     // Every hole was reached when the parse was kept, and the walk is the
     // same walk, so this fill cannot miss one.
@@ -351,7 +403,6 @@ Statement BoundStatement::Materialize() const {
 }
 
 Statement BoundStatement::MaterializeWrite() const {
-    if (folded.has_value()) return *folded;  // filled whole at the bind
     Statement stmt = kept->statement_;
     (void)kept->Fill(stmt, &values, /*leave_set_expressions=*/true);
     if (auto* update = std::get_if<UpdateStmt>(&stmt)) update->expr_holes = &values;
@@ -367,7 +418,7 @@ const UpdateStmt* BoundStatement::FillUpdate(FilledUpdate& into) const {
         }
     } else {
         const auto* written = std::get_if<UpdateStmt>(&kept->statement_);
-        if (written == nullptr || kept->value_arithmetic_) return nullptr;
+        if (written == nullptr) return nullptr;
         for (const Condition& c : written->where) {
             // `[quiet-wrong]` Nor one whose value is an expression: `holes`
             // names values, and a tree's would keep the first bind's.
@@ -376,7 +427,7 @@ const UpdateStmt* BoundStatement::FillUpdate(FilledUpdate& into) const {
             }
         }
         into.stmt.emplace(kept->statement_);
-        HoleWalk walk(&values, kept->holes_, nullptr, /*leave_set_expressions=*/true,
+        HoleWalk walk(&values, kept->values(), nullptr, /*leave_set_expressions=*/true,
                       &into.holes);
         walk.Walk(*into.stmt);
     }

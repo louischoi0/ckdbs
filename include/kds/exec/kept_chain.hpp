@@ -17,7 +17,10 @@
 // build, sub-chain, function or boolean residual and no outer-row key, over
 // relations whose Keystone is issued - keeps its chain on its kept parse
 // (`parser::KeptParse::kept_chain`). A later execution with other values
-// takes a copy with each hole's literal replaced, instead of a compile.
+// takes a copy with each hole's literal replaced, instead of a compile. **A
+// template body's `SELECT` keeps one a core** (`KeptParse::core_slots`), under
+// the same rules: every session's call of it on that core binds the same
+// parse, and what differs between two of them is in `Key` or is a value.
 //
 // **Why the copy answers what a compile would** `[quiet-wrong]` (EU-R1):
 //
@@ -27,18 +30,25 @@
 //   `single` path), a block of descents alone before the captured table and
 //   the statistics (the descent skip). The administrator's plan is asked
 //   first only while one is enabled, and a chain is neither kept nor served
-//   then. The catalog is the schema word's and this core's catalog
-//   version's (`Key`): every DDL moves the word before its `X` is released
-//   (`catalog.md` CT2) and the version at its own catalog write, the one a
-//   catalog with no instance words moves; the session's namespace and the
-//   budgets are in `Key`, and no chain is kept or served under a minted
-//   view, while a view exists in the instance, or for `ANALYZE`. The clock
-//   is read by a compile that folds `NOW()` (`types.md` §3.2a), and such a
-//   chain is not kept: `StepChain::determinism` is not `kD0`.
+//   then. A statement's own `PLAN` clause is its text's, the same at every
+//   execution; over one relation it is resolved from the catalog and held to
+//   its pin by the ladder alone, no order chosen and no statistics read, so
+//   such a chain is kept with the note its compile left. A clause that was
+//   declined, which another value may meet, keeps none, nor does one over a
+//   join, whose other sources read the statistics. The catalog is the schema
+//   word's and this core's catalog version's (`Key`): every DDL moves the
+//   word before its `X` is released (`catalog.md` CT2) and the version at its
+//   own catalog write, the one a catalog with no instance words moves; the
+//   session's namespace and the budgets are in `Key`, and no chain is kept or
+//   served under a minted view, while a view exists in the instance, or for
+//   `ANALYZE`. The clock is read by a compile that folds `NOW()`
+//   (`types.md` §3.2a), and such a chain is not kept:
+//   `StepChain::determinism` is not `kD0`.
 // - **A value is argument, never shape, in this chain.** Each hole's value
 //   is found by its `?` byte (`AstValue::byte_offset`, EA-R3) in the steps'
 //   key operands and their residuals' literals, every occurrence (equality
-//   propagation copies one into several steps); a hole found nowhere else
+//   propagation copies one into several steps), and a value computed from
+//   holes (`KeptParse::values`) by its operator's; a hole found nowhere else
 //   than those, an integer bound to the tuple key or to an `int64` column,
 //   and equal there to its bound value, so the compile did not transform
 //   it. A key literal with no byte (an embedded key's code) or a value
@@ -53,8 +63,9 @@
 //
 // **Protocol**: no lock and no atomic of its own. The slot belongs to one
 // named statement of one session, which runs one statement at a time on one
-// core (`kept_parse.hpp`); the schema word is read with the catalog's own
-// acquire load.
+// core (`kept_parse.hpp`), or to one core, whose thread alone reads and
+// writes it; nothing between its read and the copy taken from it suspends.
+// The schema word is read with the catalog's own acquire load.
 
 namespace kds::exec::kept_chain {
 
@@ -84,8 +95,8 @@ struct Key {
 // through a recorder, and keeps what it compiled if the catalog's state did
 // not move under the compile.
 StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::BoundStatement* bound,
-                                   bool keepable, Key key, PositionSink& declare,
-                                   FunctionRef<void()> discard_binding,
+                                   std::uint32_t core, bool keepable, Key key,
+                                   PositionSink& declare, FunctionRef<void()> discard_binding,
                                    FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
                                    std::uint64_t& served);
 

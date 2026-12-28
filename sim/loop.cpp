@@ -94,6 +94,7 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
                std::to_string(named_duplicate) + "/" + std::to_string(named_exhausted) +
                "(placed/dup/exhausted) rebound=" + std::to_string(named_rebound);
     }
+    if (config.heap) out += " slots_reused=" + std::to_string(slots_reused);
     if (column_steps != 0) {
         out += " column_steps=" + std::to_string(column_steps) +
                " columns_cleaned=" + std::to_string(columns_cleaned);
@@ -113,6 +114,9 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     }
     if (unasked_retired_rows != 0) {
         out += " unasked_retired_rows=" + std::to_string(unasked_retired_rows);
+    }
+    if (head_entries_purged != 0) {
+        out += " head_entries_purged=" + std::to_string(head_entries_purged);
     }
     if (config.seed % 8 == 3) {
         out += " unlinked=" + std::to_string(leaves_unlinked) +
@@ -237,6 +241,9 @@ struct Iteration {
     // COMMIT.
     std::map<std::uint64_t, std::vector<std::pair<PageId, std::uint64_t>>> ledger;
     std::vector<std::uint64_t> txn_drop_oids;
+
+    // Where each INSERT was answered (`SimVerdict::slots_reused`).
+    std::set<std::string> placed_at;
 
     // The page a power loss tore, which the restart may refuse.
     std::optional<PageId> torn_page;
@@ -406,8 +413,12 @@ bool CheckDerived(Iteration& it, const Op& op, const std::string& reply, std::si
         }
         case Op::Kind::kSelectOrdered: {
             std::vector<std::pair<std::int64_t, std::uint64_t>> by;
-            for (const auto& [id, row] : *a) by.emplace_back(row.v, id);
+            for (const auto& [id, row] : *a) {
+                if (op.lo == 3 && id < op.hi) continue;
+                by.emplace_back(row.v, id);
+            }
             std::sort(by.begin(), by.end(), [&op](const auto& l, const auto& r) {
+                if (op.lo == 3) return l.second < r.second;
                 if (op.lo == 1) return l.second > r.second;  // id DESC
                 if (l.first != r.first) return l.first > r.first;
                 return op.lo == 2 ? l.second > r.second : l.second < r.second;
@@ -842,6 +853,13 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
         }
     }
 
+    if (it.config.heap && reply.rfind("INSERTED", 0) == 0) {
+        const std::size_t at = reply.find("page=");
+        if (at != std::string::npos && !it.placed_at.insert(op.table + reply.substr(at)).second) {
+            ++it.verdict.slots_reused;
+        }
+    }
+
     if (op.kind == Op::Kind::kInsertNamed) return CheckNamedInsert(it, op, reply, op_index);
     if (op.kind == Op::Kind::kInsertKeyed || op.kind == Op::Kind::kMoveKey) {
         return CheckKeyedWrite(it, op, reply, op_index);
@@ -1007,6 +1025,18 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
             if (!CheckRead(it, op, reply, it.oracle.ExpectFilter(op.table, op.v),
                            /*ordered=*/false, op_index)) {
                 return false;
+            }
+            if (op.sql.ends_with(" ORDER BY name") && !IsErr(reply)) {
+                std::string last;
+                for (const std::string& row : RowsOf(reply)) {  // `kReadColumns`
+                    const std::string name = row.substr(row.find(',', row.find(',') + 1) + 1);
+                    if (name < last) {
+                        Fail(it, "op " + std::to_string(op_index) + " [" + op.sql +
+                                     "]: rows out of order: " + reply.substr(0, 400));
+                        return false;
+                    }
+                    last = name;
+                }
             }
             break;
         case Op::Kind::kInsertNamed:
@@ -1518,7 +1548,13 @@ SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggl
     // DD: a lock table on one seed in four, so a `PURGE INDEX` the workload
     // draws runs - and is crashed under - instead of being refused for want
     // of one; the other three keep the shape every earlier corpus ran.
-    options.lock_table = config.seed % 4 == 3;
+    // `--heap` has one on every seed: a heap's slot release runs under one only.
+    options.lock_table = config.heap || config.seed % 4 == 3;
+    if (config.heap) {
+        constexpr std::array<std::uint32_t, 3> kReleaseEvery{1, 4, 12};
+        options.heap_release_every = kReleaseEvery[config.seed / 3 % kReleaseEvery.size()];
+        options.heap_dead_run = config.seed % 2 == 0 ? 1 : 3;
+    }
     // DW: the unasked index purge on half of those, so the other half keeps
     // a lock table with nothing purging unasked.
     options.index_purge_driver = config.seed % 8 == 7;
@@ -1546,6 +1582,7 @@ SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggl
 // plan is the plan it was.
 void CutPower(Iteration& it, std::string_view at = {}) {
     const SimConfig& config = it.config;
+    it.placed_at.clear();  // a placement the cut lost is no slot released
     const bool power_lost = it.instance.page_device().power_lost();
     if (config.power_cut == PowerCut::kNone && !power_lost) {
         it.instance.Crash();
@@ -1672,7 +1709,14 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         // step after every op, so a mount's reclaim runs while the stream
         // creates - freed ids reused before the clear - and a crash the seed
         // places can land in the middle of it.
-        if (op_ok && !it.instance.log_stopped()) (void)it.instance.ReclaimStep();
+        if (op_ok && !it.instance.log_stopped()) {
+            const Status stepped = it.instance.ReclaimStep();
+            // A refusal is the next step's to retry; damage is not.
+            if (stepped.code() == StatusCode::kCorruption && !it.faults_on()) {
+                Fail(it, "the tick after op " + std::to_string(i) + ": " + stepped.message());
+                return false;
+            }
+        }
         if (it.faults_on()) {
             const std::uint64_t fired =
                 InjectionsFired(it.instance.page_device(), it.instance.log_device());
@@ -1842,6 +1886,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         verdict.recycles = it.instance.recycles();
         verdict.unasked_purged_entries = it.instance.unasked_purged_entries();
         verdict.unasked_retired_rows = it.instance.unasked_retired_rows();
+        verdict.head_entries_purged = it.instance.head_entries_purged();
         verdict.leaves_unlinked = it.instance.leaves_unlinked();
         verdict.leaves_freed = it.instance.leaves_freed();
         verdict.segments_recycled = it.instance.segments_recycled();
@@ -1999,6 +2044,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     recycles += other.recycles;
     unasked_purged_entries += other.unasked_purged_entries;
     unasked_retired_rows += other.unasked_retired_rows;
+    head_entries_purged += other.head_entries_purged;
     leaves_unlinked += other.leaves_unlinked;
     leaves_freed += other.leaves_freed;
     segments_recycled += other.segments_recycled;
@@ -2011,6 +2057,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     fail_stops += other.fail_stops;
     mounts_refused += other.mounts_refused;
     derived_reads += other.derived_reads;
+    slots_reused += other.slots_reused;
     constraint_refusals += other.constraint_refusals;
     constraint_admissions += other.constraint_admissions;
     keyed_placed += other.keyed_placed;
@@ -2059,7 +2106,9 @@ SimPlan BuildPlan(const SimConfig& config, std::size_t iteration) {
     const FaultSchedule faults(iteration_rng.Fork("faults"), config.ops, config.faults,
                                config.fault_rate);
     Workload workload(iteration_rng.Fork("workload"), config.profile, config.shapes);
-    workload.set_queue_deletes(config.seed % 8 == 3);  // the seeds that unlink
+    // The seeds that unlink; under `--heap` every odd one.
+    workload.set_queue_deletes(config.heap ? config.seed % 2 == 1 : config.seed % 8 == 3);
+    workload.set_heap(config.heap);
     workload.set_long_values(config.long_values);
     workload.set_conversions(config.conversions);
 
@@ -2113,7 +2162,8 @@ bool ScanAgreesWithOracle(SimInstance& instance, const Oracle& oracle, std::stri
 // by what the statement *is*, not by patching strings that happened to
 // differ:
 //
-//   **Queries and mutations — byte for byte.** Every SELECT, every
+//   **Queries and mutations — byte for byte**, a read in no promised order
+//   (no `ORDER BY`: a heap's walk is its pages') by its rows. Every SELECT, every
 //   `UPDATED <n>` / `DELETED <n>`, every transaction reply. This is the
 //   invariant: no advisory feature may change an answer.
 //
@@ -2146,6 +2196,8 @@ bool SameOutcome(const Op& op, const std::string& bare, const std::string& full)
         // Rows in no promised order (no `ORDER BY`, CB-S2): the same rows.
         case Op::Kind::kSelectJoin:
         case Op::Kind::kSelectAggregate:
+        case Op::Kind::kSelectRange:
+        case Op::Kind::kFilterScan:
         case Op::Kind::kSelectSubquery: {
             if (IsErr(bare) || IsErr(full)) return bare == full;
             std::vector<std::string> a = RowsOf(bare);

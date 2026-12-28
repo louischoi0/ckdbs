@@ -66,6 +66,22 @@
 // no reader reaches a freed page there (BF-R8's mount-time argument). The
 // header bytes are already in hand, so it costs a branch.
 //
+// ---- A heap's delete-marked slot (`heap-and-tuple.md` §3.1b, §4.1d) -------
+//
+// **On a `kHeapData` page a delete-marked slot is a miss.** A btree's key
+// has one position, so the slot carrying a key is the key's row, deleted or
+// not. A heap's key is bound by its Keystone index, not by the slot: the
+// slot release's index purge removes a tombstone's entry once every reader
+// is past its delete (`index.md` IX2a) whether or not that job retired the
+// slot, and an `INSERT` naming the key then meets no entry, retires nothing
+// and is placed by space. The tombstone still carries the key until a later
+// job retires it, so a location recorded at it would validate and read "the
+// key's row, deleted" while the key's live row sits in another slot - a
+// committed row missed (sim seed 1000000015779). The descent a miss falls
+// to asks the index, which is the authority; a reader still owed the
+// deleted row finds it there too. The slot's flag is in the tuple already
+// read, so it costs a branch.
+//
 // ---- What this deliberately does not check -------------------------------
 //
 // **Visibility.** MVCC is applied by the code that decodes the tuple,
@@ -95,6 +111,9 @@ enum class VerifyOutcome : std::uint8_t {
     // The page is not a row page of the expected relation (BF-R10): freed
     // and reused, or never one. Checked before the epoch.
     kNotThisRelation,
+    // A heap data page's slot carries the key and is delete-marked: the
+    // key's row may be in another slot, which only the Keystone index says.
+    kHeapTombstone,
 };
 
 struct VerifiedTuple {

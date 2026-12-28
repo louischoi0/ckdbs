@@ -246,5 +246,120 @@ TEST_F(HeapConsumersTest, AnOrderedIndexWalkOverAHeapMatchesTheSort) {
     EXPECT_EQ(walked_desc.rows, sorted_desc.rows);
 }
 
+// A heap's tombstone can outlive its Keystone index entry: a `DELETE` that
+// lands after the slot release's collect has passed its page is not retired
+// by that job, and the job's index purge then removes its entry (IX2a: a
+// delete-marked row every reader is past is owed none). The key named again
+// then meets no entry, retires nothing and is placed in another slot, while
+// the tombstone still carries the key - so a trail recorded at the
+// tombstone's rowid must read as a miss, not as the key's row deleted
+// (invariant 8; `ckdbs-sim` seed 1000000015779, profile `colliding`).
+TEST(HeapConsumersWaystoneTest, ATrailNamingADeletedKeysTombstoneIsAMiss) {
+    sim::SimInstance::Options options;
+    options.lock_table = true;
+    options.waystone = true;
+    auto created = sim::SimInstance::Create(options);
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    const auto ok = [&](const std::string& sql, const char* prefix) {
+        const std::string reply = db.Execute(sql);
+        EXPECT_EQ(reply.rfind(prefix, 0), 0u) << sql << " -> " << reply;
+    };
+    const std::string point = "SELECT v FROM p WHERE id = 5";
+    const auto in_transaction = [&] {
+        ok("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", "BEGIN");
+        const auto rows = testing_view::ReadViewText(db.Execute(point)).rows;
+        ok("COMMIT", "COMMIT");
+        return rows;
+    };
+    ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    // Key 1 holds the Keystone index leaf's position 0, which no purge
+    // removes (DD-Q3 (a)); keys 5 and 7 sort after it.
+    for (const int key : {1, 5, 7}) {
+        ok("INSERT INTO p VALUES (" + std::to_string(key) + ", 4)", "INSERTED");
+    }
+    ok("WAYSTONE ON " + point, "OK WAYSTONE ON");
+    const std::vector<std::vector<std::string>> first{{"4"}};
+    for (int i = 0; i < 3; ++i) EXPECT_EQ(in_transaction(), first);  // recorded, then replayed
+    EXPECT_NE(db.Execute("ANALYZE " + point).find("replays=1"), std::string::npos)
+        << "the cell reads nothing unless the trail replays";
+
+    // One release job: its collect passes the page before key 5's DELETE,
+    // and its purge runs after it.
+    ok("DELETE FROM p WHERE id = 7", "DELETED 1");
+    auto owed = db.dispatcher().StepHeapRelease(16);
+    ASSERT_TRUE(owed.ok()) << owed.status().message();
+    ok("DELETE FROM p WHERE id = 5", "DELETED 1");
+    for (int i = 0; i < 64 && db.dispatcher().last_heap_release().retired == 0; ++i) {
+        owed = db.dispatcher().StepHeapRelease(16);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+    }
+    ASSERT_EQ(db.dispatcher().last_heap_release().retired, 1u)
+        << "the job retired key 7's tombstone alone";
+    ASSERT_EQ(db.dispatcher().last_heap_release().removed, 2u)
+        << "and purged the Keystone entries of keys 5 and 7";
+    EXPECT_TRUE(in_transaction().empty());
+
+    ok("INSERT INTO p VALUES (5, 9)", "INSERTED");
+    const std::vector<std::vector<std::string>> again{{"9"}};
+    EXPECT_EQ(in_transaction(), again) << "read at the tombstone the trail names";
+    EXPECT_EQ(testing_view::ReadViewText(db.Execute(point)).rows, again);
+}
+
+// The same state read through a secondary index (`index.md` IX1b): the
+// tombstone's entry and the re-inserted row's entry both carry `(v, key)`,
+// the probe keeps one entry a tuple key, and the one it keeps may name the
+// tombstone's rowid. A delete-marked slot whose Keystone entry is purged is
+// not the key's row, so the probe falls to the Keystone index - by an
+// unordered probe, an ordered walk, an `UPDATE` and a `DELETE` alike.
+TEST(HeapConsumersIndexTest, AnEntryNamingADeletedKeysTombstoneFallsToTheKeystoneIndex) {
+    sim::SimInstance::Options options;
+    options.lock_table = true;
+    auto created = sim::SimInstance::Create(options);
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    const auto ok = [&](const std::string& sql, const char* prefix) {
+        const std::string reply = db.Execute(sql);
+        EXPECT_EQ(reply.rfind(prefix, 0), 0u) << sql << " -> " << reply;
+    };
+    const auto rows = [&](const std::string& sql) {
+        return testing_view::ReadViewText(db.Execute(sql)).rows;
+    };
+    ok("CREATE TABLE p (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    ok("CREATE INDEX pv ON p (v)", "CREATED");
+    ok("INSERT INTO p VALUES (1, 9)", "INSERTED");
+    ok("INSERT INTO p VALUES (5, 4)", "INSERTED");
+    ok("INSERT INTO p VALUES (7, 9)", "INSERTED");
+
+    // One release job: its collect passes the page before key 5's DELETE,
+    // and its purge runs after it.
+    ok("DELETE FROM p WHERE id = 7", "DELETED 1");
+    auto owed = db.dispatcher().StepHeapRelease(16);
+    ASSERT_TRUE(owed.ok()) << owed.status().message();
+    ok("DELETE FROM p WHERE id = 5", "DELETED 1");
+    for (int i = 0; i < 64 && db.dispatcher().last_heap_release().retired == 0; ++i) {
+        owed = db.dispatcher().StepHeapRelease(16);
+        ASSERT_TRUE(owed.ok()) << owed.status().message();
+    }
+    ASSERT_EQ(db.dispatcher().last_heap_release().retired, 1u)
+        << "the job retired key 7's tombstone alone";
+    EXPECT_TRUE(rows("SELECT id FROM p WHERE v = 4").empty());
+
+    ok("INSERT INTO p VALUES (5, 4)", "INSERTED");
+    const std::vector<std::vector<std::string>> by_key{{"4"}};
+    const std::vector<std::vector<std::string>> by_value{{"5"}};
+    EXPECT_EQ(rows("SELECT v FROM p WHERE id = 5"), by_key);
+    EXPECT_EQ(rows("SELECT id FROM p WHERE v = 4"), by_value)
+        << "read at the tombstone the index entry names";
+    EXPECT_EQ(rows("SELECT id FROM p WHERE v = 4 ORDER BY v LIMIT 1"), by_value);
+    ok("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", "BEGIN");
+    EXPECT_EQ(rows("SELECT id FROM p WHERE v = 4"), by_value);
+    ok("COMMIT", "COMMIT");
+    ok("UPDATE p SET v = 6 WHERE v = 4", "UPDATED 1");
+    EXPECT_EQ(rows("SELECT id FROM p WHERE v = 6"), by_value);
+    ok("DELETE FROM p WHERE v = 6", "DELETED 1");
+    EXPECT_TRUE(rows("SELECT id FROM p WHERE id = 5").empty());
+}
+
 }  // namespace
 }  // namespace kds::server

@@ -446,8 +446,9 @@ whatever the statement beside them decides, a retire being no
 transaction's (PU6). A heap's
 slot release is not counted here. The budget columns are exact, through `BudgetOf`; `height` reads
 the clustered tree's root, and `leaves` counts the children of its level-1
-nodes, reading no leaf (a heap's pages are walked along their chain,
-`known-gaps.md` KG-541); `est_rows` and `generation` are the join
+nodes, reading no leaf - NULL on a heap, which has no node over its pages:
+`GATHER STATISTICS ... PENDING` counts them, in slices, moving no plan
+(`sys.statistics.leaves`); `est_rows` and `generation` are the join
 planner's published prior (`plan-stats.md` §6). **The bound, 4096 relations
 per core, counts every relation a core has written since the instance
 started, dropped ones included** (BO-Q15 (b)): past it, that core's writes
@@ -1135,7 +1136,7 @@ each is the engine as built.
   leaves above height 1 scaled by the prior's leaf count, so clustered
   deletes read 0 or many times their number; a seed that read no leaf
   keeps the estimate before it. `leaf_divisions` counts no append, so says
-  nothing of growth (`leaves` does); a division is counted under the
+  nothing of growth (`leaves` does, on a btree); a division is counted under the
   divided leaf's exclusive hold, a core's first division of any tree
   allocating there (unmeasured).
 - **`SHOW BUDGET` and the budget columns** read the issue mark (KG-446,

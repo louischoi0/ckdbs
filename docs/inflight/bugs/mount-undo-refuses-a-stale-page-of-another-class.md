@@ -1,6 +1,6 @@
 # A loser's undo record can name a page reused for another class, and the mount refuses it
 
-**What is wrong.** Read from source, not reproduced. A page is freed, taken
+**What is wrong.** A page is freed, taken
 again and formatted by a record that the crash cuts off the log, while the
 `UNDO_WRITE` that names it is durable. The device can still hold the page as
 its former owner left it. Undo then finds a page of another class or
@@ -38,4 +38,17 @@ cannot read as another class, as `CompensateOnLeaf` states for the leaves:
 no page a placement could be on is freed before its transaction's end is
 durable. For a dropped relation's pages that argument is not written.
 
-**Verified at** `4cf42311c` (source-read).
+**A run that refuses so**, deterministically, by the harness's `--heap` corpus:
+
+```
+ckdbs-sim-mc --heap --seed 347 --cores 8 --sessions 8 --txns 6 --churn --tear --mount-cores 0
+mount: recovery of core 0: undo: undo: row id 567 is no longer at page 209 slot 0 (found 8)
+```
+
+One seed of 2,880 over 48 configurations. The refusal is this file's; that the
+page went the way described above is not read off it: the run reclaims eight
+dropped relations before its cut, and the page's former owner was not looked at.
+
+**Verified at** `4cf42311c` (source-read), and run over the engine of
+`cc95f5729` (`v3.7.8-22-gcc95f5729`) with two cures of `PURGE DROPPED COLUMNS`, which touch
+neither recovery nor a page's free.

@@ -2841,6 +2841,16 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
+- **KG-547. Three fault-net cells prove nothing in a Release build on a fast
+  host, and fail there.** `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehind{AnAutocommitBuild,ACreateAssertion,ACreateTransition}OnCoreZero`
+  ask that a writer wait past a 20 ms net behind a build. On the ukjin host in
+  `build-release` the build ends inside the net, and the cells fail on their
+  own check of that premise ("the build ended inside one net"); no writer is
+  refused. Verified at `5a86ddd51`, 10 runs of 10 each. The last two fail 10 of
+  10 at `v3.7.9` as well; the first passes there and fails since the index work
+  of `d1256a23a` or a later commit of that branch (the cell takes about 44 ms
+  against 67). The Debug build, the push gate's, passes all three. What is
+  missing: a build held past the net by the rig, not by its row count.
 - **KG-097. A cancel is observed only where a walk - a `SELECT`'s or a write's -
   or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE
   INDEX`) yields, or at the next frame** (a write's since DT, verified at
@@ -3245,17 +3255,6 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   wherever a test runs through the server's configuration. What is missing: kind 45 in those counts, and a golden pin of a
   delta log. Kind 45's round trip, its refusals and its redo equivalence
   are `tests/wal_update_row_test.cpp`'s.
-- **KG-541. A read of `sys.relation_stats` walks a heap's page chain on its
-  session's core in one piece.** Verified on `goal-1798104020786-r1`, cut
-  from `fcfd9af48`: the view calls `BtreeLeafCount` for each relation
-  (`src/server/sys_views.cpp`). A btree's leaves are counted off its level-1
-  nodes since goal run G1798104032323; before it the call read every leaf,
-  and held one core 10.93 s at 10 warehouses and about 110 s at 100. A
-  heap has no node over its pages, so its chain is still read whole with no
-  yield. **The perf archive's harness reads the view at the window's two
-  ends**, so a cell with a large heap still carries that read. What is
-  missing: a heap's page count that is kept, or a view that yields. Cost
-  only; no answer is wrong.
 - **KG-527. The WAL writer's kicks of a core with nothing made durable
   carry about 5 % of C02's throughput, and why is not read.** Verified on
   `wf-sched-aa-001` at `f0e785e96` (SCHED-AA-001-S2,
@@ -4927,14 +4926,15 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   `BoundStatement::Materialize` copies the kept AST and fills its holes
   for every execution of a named statement: 0.10 to 0.68 µs a call, 4.4 %
   to 11.3 % of a call's server CPU in scenario 5 at one core (update 11.3 %,
-  delete 6.5 %, insert 5.9 %, select 4.4 %), a served P3-K chain included,
-  since the dispatch still reads the statement. **Narrowed at `5810b65b2`**:
+  delete 6.5 %, insert 5.9 %, select 4.4 %). **A `SELECT` served its kept
+  chain copies none** (`SelectBody` reads its relations and its clause off
+  the kept parse); one that compiles still does. **Narrowed at `5810b65b2`**:
   an `UPDATE`'s SET expressions and an `INSERT` without `ON CONFLICT DO
   UPDATE` are read from the kept parse in place, and a template's `UPDATE`
   fills the copy its core made before (`BoundStatement::FillUpdate`), but
   for one with arithmetic, a boolean tree or a subquery in its `WHERE`;
   every other form is still copied, and the figures above are from before
-  both. Not cut in EU (EU-Q9 (a)):
+  all three. Not cut in EU (EU-Q9 (a)):
   a cut is EA's structure and its obligation EA-R1's (`[quiet-wrong]`).
   Owned by `instructions/v3.5.0/workorder-ea-prepared-statement-reuse.md`.
 
@@ -5799,13 +5799,22 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   slots, never their free space.
 - **KG-401. The release is slow and walks whole.** 16 pages or leaves a 50 ms tick:
   each job walks the relation and every index, so a large heap frees its
-  slots long after a delete; its candidate set is uncapped; a slot pinned by
+  slots long after a delete, and longer by the number of relations owed, which
+  step in turn; each job's candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
-- **KG-403. A placement hint declined for its `min_key` is fetched again per
-  insert.** On a declared-Keystone heap with low named keys, `HeapInsert`
-  fetches every free-slot hint exclusive and puts it back, O(hints) an
-  insert.
+- **KG-546. A queue on a heap reads more index leaves the longer it runs.** A
+  statement that takes the first rows of a key window (`ORDER BY <key> LIMIT n
+  FOR UPDATE`) walks the Keystone index from the window's low key. A purge
+  keeps each leaf's first entry (DD-Q3 (a)) and frees no leaf, so every leaf
+  the queue has consumed costs the walk one index page and one heap page,
+  until a `REINDEX`. Read at `329c8e12d` in one loose C02 cell of TPC-C
+  with every table a heap, two profiles of 10 s, 275 s apart: the walk went
+  from 4.0 % to 21.4 % of the server's CPU, about 1.1 to 9.7 million cycles a
+  Delivery (estimate: CPU share over the deliveries of the cell's series).
+  Cost only; no answer is wrong. What is missing: an index leaf that can be
+  emptied and unlinked, which reopens DD-Q3 and DD-R4 (`[quiet-wrong]`, the
+  operator's).
 - **KG-404. The retire's `[quiet-wrong]` horizon premise is load-bearing on every heap
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
@@ -6165,10 +6174,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   compile is 12.6 % to 21.9 % for a point read, an index read and a join on
   a key, and 7.7 % for a keyed update - over FQ-Q4's 5 % line - and 4.4 %
   and 4.1 % for an index update and a keyed delete, under it; an `INSERT`'s
-  has no separable entry. None is kept. **A body's point read pays a
-  compile a named statement does not**: EU's kept chain is one session's
-  slot on a parse (`exec/kept_chain.hpp`), a template's parse is every
-  core's, and the dispatcher keeps no chain while a call runs.
+  has no separable entry. **Kept since, once a core** (`template.md` §6): a
+  point read's chain and a keyed update's `WHERE`. An index read, a join
+  other than of descents alone and a `DELETE` still compile at every call.
 - **KG-491. What carriage and the guard do not take** (GB-S2, `wf-gb`,
   verified at the stage's commit; `template.md` §4a; TMPL-AA-001 on
   `tmpl-aa-001-delivery-as-one-call`). **Since TMPL-AA-001** a body carries

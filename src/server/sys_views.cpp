@@ -929,7 +929,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::RelationStatsView() {
         const catalog::KeystoneBudget budget = catalog::BudgetOf(row.value().next_id);
         parser::AstValue height = Null();
         parser::AstValue leaves = Null();
-        // A heap (DN) is one level of data pages, which the leaf walk counts.
+        // A heap (DN) is one level of data pages with no node over them, so
+        // its `leaves` is NULL: a count would read the relation whole, on
+        // this core and in one piece. `GATHER STATISTICS ... PENDING`
+        // counts them, in slices.
         if (row.value().clustered_type == catalog::ClusteredType::kBtree ||
             row.value().clustered_type == catalog::ClusteredType::kHeap) {
             auto root = CurrentRootOf(row.value());
@@ -937,8 +940,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::RelationStatsView() {
             if (auto h = btree::BtreeHeight(page_store_, root.value()); h.ok()) {
                 height = Int(h.value());
             }
-            if (auto l = btree::BtreeLeafCount(page_store_, root.value()); l.ok()) {
-                leaves = Int(l.value());
+            if (row.value().clustered_type == catalog::ClusteredType::kBtree) {
+                if (auto l = btree::BtreeLeafCount(page_store_, root.value()); l.ok()) {
+                    leaves = Int(l.value());
+                }
             }
         }
         // Parts per million of the capacity, floored, in integers: the

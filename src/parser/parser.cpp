@@ -3,6 +3,7 @@
 
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/schema.hpp"  // kMaxSpareSlots (BW-R1)
+#include "kds/parser/kept_parse.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1537,7 +1538,7 @@ StatusOr<AstValue> Parser::ParseBoundValue(std::shared_ptr<const Expr>* expr) {
         return stand_in;
     }
     *expr = sum.value();
-    AstValue placeholder;  // read by no one: `Bind` replaces it
+    AstValue placeholder;  // read by no one: `KeptParse::Of` replaces it
     placeholder.type = ValueType::kInt;
     placeholder.byte_offset = root.op_byte_offset;
     return placeholder;
@@ -5215,10 +5216,12 @@ StatusOr<ViewStmt> Parser::ParseView() {
 
 // ---- TMPL-AA-001-S3: a compared value's integer arithmetic ------------------
 
-StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
+StatusOr<AstValue> FoldValueArithmetic(const Expr& e, const std::vector<HoleValue>* holes) {
     const auto at = [](std::uint32_t byte) { return " (byte " + std::to_string(byte) + ")"; };
     if (e.kind == Expr::Kind::kLiteral) {
-        const AstValue& v = e.literal;
+        const bool filled = e.literal.type == ValueType::kParam && holes != nullptr;
+        const AstValue& v =
+            filled ? (*holes)[static_cast<std::size_t>(e.literal.int_val)].value : e.literal;
         if (v.type != ValueType::kInt) {
             return Status::NotImplemented(
                 std::string("arithmetic in a compared value is over integers, and this operand "
@@ -5227,11 +5230,11 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
                  : v.type == ValueType::kParam ? "an unbound '?'"
                                                : "not an integer") +
                 "; a SELECT whose WHERE needs more is answered by the query layer" +
-                at(v.byte_offset));
+                at(e.literal.byte_offset));
         }
         if (IntLiteralWrapped(v)) {
             return Status::OutOfRange("integer literal " + v.raw_int_text +
-                                      " is outside int64" + at(v.byte_offset));
+                                      " is outside int64" + at(e.literal.byte_offset));
         }
         return v;
     }
@@ -5239,7 +5242,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
         return Status::NotImplemented("a compared value's arithmetic is + - * / % and a unary "
                                       "minus" + at(e.byte_offset));
     }
-    auto lhs = FoldValueArithmetic(*e.lhs);
+    auto lhs = FoldValueArithmetic(*e.lhs, holes);
     if (!lhs.ok()) return lhs.status();
     const std::int64_t a = lhs.value().int_val;
     std::int64_t r = 0;
@@ -5255,7 +5258,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
             return Status::Corruption("a binary arithmetic node with no right operand" +
                                       at(e.op_byte_offset));
         }
-        auto rhs = FoldValueArithmetic(*e.rhs);
+        auto rhs = FoldValueArithmetic(*e.rhs, holes);
         if (!rhs.ok()) return rhs.status();
         const std::int64_t b = rhs.value().int_val;
         switch (e.op) {
@@ -5291,99 +5294,6 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
     out.computed = true;
     out.byte_offset = e.op_byte_offset;
     return out;
-}
-
-namespace {
-class ArithmeticFold {
-public:
-    bool changed = false;
-    Status status;
-
-    void Where(std::vector<Condition>& where) {
-        for (Condition& c : where) Cond(c);
-    }
-    void Select(SelectStmt& s) { Where(s.where); }
-
-private:
-    void Fold(std::shared_ptr<const Expr>& expr, AstValue& into) {
-        if (expr == nullptr || !status.ok()) return;
-        auto value = FoldValueArithmetic(*expr);
-        if (!value.ok()) {
-            status = value.status();
-            return;
-        }
-        into = std::move(value.value());
-        expr.reset();
-        changed = true;
-    }
-    void Cond(Condition& c) {
-        Fold(c.val_expr, c.val);
-        if (c.kind == PredicateKind::kBetween) Fold(c.kind_expr, c.val_high);
-        if (c.subquery != nullptr && Holds(*c.subquery)) {
-            auto copy = std::make_shared<SelectStmt>(*c.subquery);
-            Select(*copy);
-            c.subquery = std::move(copy);
-        }
-        if (c.tree != nullptr && Holds(*c.tree)) {
-            auto copy = std::make_shared<BoolExpr>(*c.tree);
-            Tree(*copy);
-            c.tree = std::move(copy);
-        }
-    }
-    void Tree(BoolExpr& t) {
-        Cond(t.leaf);
-        for (BoolExpr& child : t.children) Tree(child);
-    }
-public:
-    static bool Holds(const std::vector<Condition>& where) {
-        return std::any_of(where.begin(), where.end(),
-                           [](const Condition& c) { return Holds(c); });
-    }
-    static bool Holds(const Condition& c) {
-        return c.val_expr != nullptr ||
-               (c.kind == PredicateKind::kBetween && c.kind_expr != nullptr) ||
-               (c.subquery != nullptr && Holds(*c.subquery)) ||
-               (c.tree != nullptr && Holds(*c.tree));
-    }
-    static bool Holds(const SelectStmt& s) {
-        return std::any_of(s.where.begin(), s.where.end(),
-                           [](const Condition& c) { return Holds(c); });
-    }
-    static bool Holds(const BoolExpr& t) {
-        return Holds(t.leaf) || std::any_of(t.children.begin(), t.children.end(),
-                                            [](const BoolExpr& c) { return Holds(c); });
-    }
-};
-}  // namespace
-
-bool HoldsConditionArithmetic(const Statement& stmt) {
-    return std::visit(
-        [](const auto& s) {
-            using T = std::decay_t<decltype(s)>;
-            if constexpr (std::is_same_v<T, SelectStmt> || std::is_same_v<T, UpdateStmt> ||
-                          std::is_same_v<T, DeleteStmt>) {
-                return ArithmeticFold::Holds(s.where);
-            } else {
-                return false;
-            }
-        },
-        stmt);
-}
-
-StatusOr<bool> FoldConditionArithmetic(Statement& stmt) {
-    ArithmeticFold fold;
-    std::visit(
-        [&](auto& s) {
-            using T = std::decay_t<decltype(s)>;
-            if constexpr (std::is_same_v<T, SelectStmt>) {
-                fold.Select(s);
-            } else if constexpr (std::is_same_v<T, UpdateStmt> || std::is_same_v<T, DeleteStmt>) {
-                fold.Where(s.where);
-            }
-        },
-        stmt);
-    if (!fold.status.ok()) return fold.status;
-    return fold.changed;
 }
 
 }  // namespace kds::parser

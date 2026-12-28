@@ -29,10 +29,12 @@ using catalog::kTypeValVarchar;
 // order (protocol.md D5).
 template <typename T>
 void PutLE(std::vector<std::byte>& out, T value, int width) {
-    auto u = static_cast<std::uint64_t>(value);
-    for (int i = 0; i < width; ++i) {
-        out.push_back(static_cast<std::byte>((u >> (8 * i)) & 0xFF));
+    const auto u = static_cast<std::uint64_t>(value);
+    std::array<std::byte, 8> bytes{};
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        bytes[i] = static_cast<std::byte>((u >> (8 * i)) & 0xFF);
     }
+    out.insert(out.end(), bytes.begin(), bytes.begin() + width);
 }
 
 std::uint64_t LoadLE(std::span<const std::byte> bytes) noexcept {

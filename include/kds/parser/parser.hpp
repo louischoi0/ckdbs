@@ -23,6 +23,8 @@
 
 namespace kds::parser {
 
+struct HoleValue;  // kept_parse.hpp
+
 class Parser {
 public:
     explicit Parser(std::string_view sql) noexcept : sql_(sql), lexer_(sql) {}
@@ -453,16 +455,11 @@ StatusOr<Statement> Parse(std::string_view sql);
 // A leaf that is no integer literal (a string, a numeric, `NULL`, an unfilled
 // hole) is refused `NotImplemented` at its byte; an overflow `OutOfRange` and
 // a division by zero `InvalidArgument`, each at its operator's byte. The
-// answer is an integer literal standing at the root operator's byte - never
-// a hole's, so a kept chain finds no hole of it as a key and keeps nothing
-// (`exec/kept_chain.hpp`).
-StatusOr<AstValue> FoldValueArithmetic(const Expr& e);
-
-// Folds every `Condition::val_expr`, a BETWEEN's `kind_expr` too, of `stmt` - its
-// WHERE, a boolean tree's leaves, a predicate subquery's - into the value
-// beside it and clears it. False with nothing changed where there is none.
-StatusOr<bool> FoldConditionArithmetic(Statement& stmt);
-// Whether `stmt` holds such a value - a kept parse's, with a hole in it.
-bool HoldsConditionArithmetic(const Statement& stmt);
+// answer is an integer literal standing at the root operator's byte, never
+// a hole's.
+// `holes` answers a `?` operand by its ordinal (`KeptParse`); its refusals
+// name the `?`'s byte.
+StatusOr<AstValue> FoldValueArithmetic(const Expr& e,
+                                       const std::vector<HoleValue>* holes = nullptr);
 
 }  // namespace kds::parser

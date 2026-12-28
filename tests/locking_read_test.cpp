@@ -757,23 +757,31 @@ TEST_F(LockingReadTest, AnIndexBuildWaitsForTheHolder) {
 
 // ---- TMPL-AA-001-S1: a window's first rows (I11a) ---------------------------
 
-class LockingReadFirstRowsTest : public LockingReadTest {
+// Over a btree and over a heap: one contract, the window met by the btree's
+// walk or through the heap's Keystone index.
+class LockingReadFirstRowsTest : public LockingReadTest,
+                                 public ::testing::WithParamInterface<const char*> {
 protected:
     void SetUp() override {
         LockingReadTest::SetUp();
-        ASSERT_EQ(Local("CREATE TABLE b (id int64 PRIMARY KEY, v int64) BTREE").rfind("CREATED", 0),
-                  0u);
-        ASSERT_EQ(Local("INSERT INTO b VALUES (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)")
+        ASSERT_EQ(Create("b").rfind("CREATED", 0), 0u);
+        // Out of key order, so a heap's page order is not the key's.
+        ASSERT_EQ(Local("INSERT INTO b VALUES (4, 40), (2, 20), (5, 50), (3, 30), (1, 10)")
                       .rfind("INSERTED", 0),
                   0u);
-        ASSERT_EQ(
-            Local("CREATE TABLE h (id int64 PRIMARY KEY, v int64) HEAP").rfind("CREATED", 0), 0u);
+    }
+    std::string Create(const std::string& name) {
+        return Local("CREATE TABLE " + name + " (id int64 PRIMARY KEY, v int64) " + GetParam());
     }
     static constexpr const char* kFirst =
         "SELECT id FROM b WHERE id >= 2 AND id <= 4 ORDER BY id LIMIT 1 FOR UPDATE";
 };
 
-TEST_F(LockingReadFirstRowsTest, TheWindowsFirstRowsAreClaimedAndNoOther) {
+INSTANTIATE_TEST_SUITE_P(BtreeAndHeap, LockingReadFirstRowsTest,
+                         ::testing::Values("BTREE", "HEAP"),
+                         [](const auto& info) { return std::string(info.param); });
+
+TEST_P(LockingReadFirstRowsTest, TheWindowsFirstRowsAreClaimedAndNoOther) {
     Session reader;
     Begin(reader);
     ASSERT_EQ(In(reader, kFirst).response, "id\\n2");
@@ -802,9 +810,8 @@ TEST_F(LockingReadFirstRowsTest, TheWindowsFirstRowsAreClaimedAndNoOther) {
     In(more, "ROLLBACK");
 }
 
-TEST_F(LockingReadFirstRowsTest, AWindowOverManyLeavesIsTakenInKeyOrderFromItsLowBound) {
-    ASSERT_EQ(Local("CREATE TABLE m (id int64 PRIMARY KEY, v int64) BTREE").rfind("CREATED", 0),
-              0u);
+TEST_P(LockingReadFirstRowsTest, AWindowOverManyLeavesIsTakenInKeyOrderFromItsLowBound) {
+    ASSERT_EQ(Create("m").rfind("CREATED", 0), 0u);
     for (int base = 1; base <= 2000; base += 200) {
         std::string sql = "INSERT INTO m VALUES ";
         for (int id = base; id < base + 200; ++id) {
@@ -826,9 +833,115 @@ TEST_F(LockingReadFirstRowsTest, AWindowOverManyLeavesIsTakenInKeyOrderFromItsLo
     In(reader, "ROLLBACK");
 }
 
+// The window's head is deleted rows - more than one run of a heap's index
+// entries - and one key deleted and named again: the first rows are the live
+// ones, the named-again row once and as its new version.
+TEST_P(LockingReadFirstRowsTest, DeletedRowsAtTheWindowsHeadArePassedAndAReinsertedKeyIsMetOnce) {
+    ASSERT_EQ(Create("d").rfind("CREATED", 0), 0u);
+    std::string sql = "INSERT INTO d VALUES (200, 200)";
+    for (int id = 100; id >= 1; --id) sql += ", (" + std::to_string(id) + ", " + std::to_string(id) + ")";
+    ASSERT_EQ(Local(sql).rfind("INSERTED", 0), 0u);
+    // A reader older than the deletes keeps their slots from being released.
+    Session old;
+    Begin(old, "BEGIN ISOLATION LEVEL REPEATABLE READ");
+    ASSERT_EQ(In(old, "SELECT v FROM d WHERE id = 1").response, "v\\n1");
+    ASSERT_EQ(Local("DELETE FROM d WHERE id >= 1 AND id <= 90"), "DELETED 90");
+
+    Session reader;
+    Begin(reader);
+    EXPECT_EQ(In(reader, "SELECT * FROM d WHERE id < 150 ORDER BY id LIMIT 2 FOR UPDATE").response,
+              "id,v\\n91,91\\n92,92");
+    // Past the live rows of the window there is nothing, and the row outside
+    // it is not taken.
+    EXPECT_EQ(In(reader, "SELECT id FROM d WHERE id > 98 AND id < 150 ORDER BY id LIMIT 9 FOR UPDATE")
+                  .response,
+              "id\\n99\\n100");
+    In(reader, "ROLLBACK");
+    In(old, "ROLLBACK");
+
+    ASSERT_EQ(Local("INSERT INTO d VALUES (50, 5050)").rfind("INSERTED", 0), 0u);
+    Begin(reader);
+    EXPECT_EQ(In(reader, "SELECT * FROM d ORDER BY id LIMIT 2 FOR UPDATE").response,
+              "id,v\\n50,5050\\n91,91");
+    In(reader, "ROLLBACK");
+}
+
+// A key deleted and named again has two entries, the old one first, and a
+// heap's window is read in runs: a run that ends between the two loses the
+// row unless the key it ends on is asked whole. The head grows by a pair a
+// round, so one round's pair straddles each run's end.
+TEST_P(LockingReadFirstRowsTest, AKeyNamedAgainIsMetWhereverARunEndsBetweenItsEntries) {
+    ASSERT_EQ(Create("q").rfind("CREATED", 0), 0u);
+    std::string sql = "INSERT INTO q VALUES (0, 0)";
+    for (int id = 1; id <= 60; ++id) sql += ", (" + std::to_string(id) + ", " + std::to_string(id) + ")";
+    sql.replace(sql.find("(0, 0), "), 8, "");
+    ASSERT_EQ(Local(sql).rfind("INSERTED", 0), 0u);
+    // One entry ahead of the pairs, or every even-sized run ends after one.
+    ASSERT_EQ(Local("DELETE FROM q WHERE id = 1"), "DELETED 1");
+    for (int id = 2; id <= 60; ++id) {
+        const std::string key = std::to_string(id);
+        ASSERT_EQ(Local("DELETE FROM q WHERE id = " + key), "DELETED 1");
+        ASSERT_EQ(Local("INSERT INTO q VALUES (" + key + ", 7)").rfind("INSERTED", 0), 0u);
+        Session reader;
+        Begin(reader);
+        EXPECT_EQ(In(reader, "SELECT * FROM q ORDER BY id LIMIT 1 FOR UPDATE").response,
+                  "id,v\\n" + key + ",7");
+        In(reader, "ROLLBACK");
+        ASSERT_EQ(Local("DELETE FROM q WHERE id = " + key), "DELETED 1");
+    }
+}
+
+// The transaction's own undecided writes are judged as its own: its insert is
+// a row of the window and its deleted row is not. The last id of the space
+// ends the read, and a window past it is empty.
+TEST_P(LockingReadFirstRowsTest, TheWindowHoldsTheTransactionsOwnWritesAndTheLastId) {
+    Session s;
+    Begin(s);
+    ASSERT_EQ(In(s, "DELETE FROM b WHERE id = 1").response, "DELETED 1");
+    ASSERT_EQ(In(s, "UPDATE b SET v = 21 WHERE id = 2").response, "UPDATED 1");
+    ASSERT_EQ(In(s, "INSERT INTO b VALUES (281474976710655, 7), (6, 60)").response.rfind("INSERTED", 0),
+              0u);
+    EXPECT_EQ(In(s, "SELECT * FROM b ORDER BY id LIMIT 1 FOR UPDATE").response, "id,v\\n2,21");
+    EXPECT_EQ(In(s, "SELECT id FROM b WHERE id > 4 ORDER BY id LIMIT 9 FOR UPDATE").response,
+              "id\\n5\\n6\\n281474976710655");
+    EXPECT_EQ(In(s, "SELECT id FROM b WHERE id > 281474976710655 ORDER BY id LIMIT 1 FOR UPDATE")
+                  .response,
+              "id");
+    In(s, "ROLLBACK");
+}
+
+// Under `REPEATABLE READ` a row committed into the window after the view is
+// not of it, and a row of it changed since is refused, never passed over.
+TEST_P(LockingReadFirstRowsTest, UnderRepeatableReadTheWindowIsTheViewsAndAChangedRowIsRefused) {
+    ASSERT_EQ(Local("DELETE FROM b WHERE id = 1"), "DELETED 1");
+    Session s;
+    Begin(s, "BEGIN ISOLATION LEVEL REPEATABLE READ");
+    ASSERT_EQ(In(s, "SELECT COUNT(*) FROM b").rows_returned, 1u);
+    ASSERT_EQ(Local("INSERT INTO b VALUES (6, 60)").rfind("INSERTED", 0), 0u);
+    EXPECT_EQ(In(s, "SELECT id FROM b WHERE id >= 5 ORDER BY id LIMIT 2 FOR UPDATE").response,
+              "id\\n5");
+    ASSERT_EQ(Local("DELETE FROM b WHERE id = 2"), "DELETED 1");
+    const DispatchOutcome out = In(s, "SELECT id FROM b ORDER BY id LIMIT 1 FOR UPDATE");
+    EXPECT_EQ(StatusFromErrorReply(out.response).code(), StatusCode::kTxnConflict) << out.response;
+    In(s, "ROLLBACK");
+}
+
+// A heap declaring no key: its tuple key is the hidden `keyidentity`.
+TEST_F(LockingReadTest, AHiddenKeystoneHeapsFirstRowsAreTakenByKeyidentity) {
+    ASSERT_EQ(Local("CREATE TABLE hk (k int64, v int64) HEAP").rfind("CREATED", 0), 0u);
+    ASSERT_EQ(Local("INSERT INTO hk VALUES (9, 1), (8, 2), (7, 3)").rfind("INSERTED", 0), 0u);
+    Session s;
+    Begin(s);
+    EXPECT_EQ(In(s, "SELECT k FROM hk WHERE v >= 2 ORDER BY keyidentity LIMIT 1 FOR UPDATE").response,
+              "k\\n8");
+    ExpectRefusedAtFor(s, "SELECT k FROM hk ORDER BY k LIMIT 1 FOR UPDATE",
+                       StatusCode::kNotImplemented, "the tuple key alone");
+    In(s, "ROLLBACK");
+}
+
 // A run that parked on its second row is run again whole: the rows are the
 // first two of the window as it stands at the re-run.
-TEST_F(LockingReadFirstRowsTest, ARunParkedOnItsSecondRowAnswersTheFirstTwoAtItsReRun) {
+TEST_P(LockingReadFirstRowsTest, ARunParkedOnItsSecondRowAnswersTheFirstTwoAtItsReRun) {
     Session holder;
     Begin(holder);
     ASSERT_EQ(In(holder, "DELETE FROM b WHERE id = 3").response, "DELETED 1");
@@ -844,13 +957,12 @@ TEST_F(LockingReadFirstRowsTest, ARunParkedOnItsSecondRowAnswersTheFirstTwoAtIts
     In(reader, "ROLLBACK");
 }
 
-TEST_F(LockingReadFirstRowsTest, AnOrderedFormOverAnythingButABtreesTupleKeyIsRefusedAtFor) {
+TEST_P(LockingReadFirstRowsTest, AnOrderedFormOverAnythingButTheTupleKeyIsRefusedAtFor) {
     Session s;
     Begin(s);
     const std::pair<const char*, const char*> shapes[] = {
         {"SELECT * FROM b ORDER BY v LIMIT 1 FOR UPDATE", "the tuple key alone"},
         {"SELECT * FROM b ORDER BY t.id LIMIT 1 FOR UPDATE", "the tuple key alone"},
-        {"SELECT * FROM h ORDER BY id LIMIT 1 FOR UPDATE", "over a heap"},
         {"SELECT * FROM b WHERE v IN (SELECT v FROM t) ORDER BY id LIMIT 1 FOR UPDATE",
          "a subquery in its WHERE"},
     };
@@ -864,7 +976,7 @@ TEST_F(LockingReadFirstRowsTest, AnOrderedFormOverAnythingButABtreesTupleKeyIsRe
 // H2 (`tmpl-aa-001-s0-census.md` §4): a second claim of the window's first
 // row waits for the first's decide; at a commit that deleted the row its
 // re-run claims the next, at a rollback the row itself. Nobody is refused.
-TEST_F(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowWaitsAndTakesTheNextAfterADelete) {
+TEST_P(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowWaitsAndTakesTheNextAfterADelete) {
     Session first;
     Begin(first);
     ASSERT_EQ(In(first, kFirst).response, "id\\n2");
@@ -884,7 +996,7 @@ TEST_F(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowWaitsAndTakesTheNextAf
     In(second, "ROLLBACK");
 }
 
-TEST_F(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowTakesItAfterTheHoldersRollback) {
+TEST_P(LockingReadFirstRowsTest, ASecondClaimOfTheFirstRowTakesItAfterTheHoldersRollback) {
     Session first;
     Begin(first);
     ASSERT_EQ(In(first, kFirst).response, "id\\n2");
