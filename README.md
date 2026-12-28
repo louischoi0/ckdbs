@@ -7,6 +7,8 @@
   </a>
 </p>
 
+<h1 align="center">KDBS - A database for modern software</h1>
+
 <h3 align="center">An OLTP engine for short transactions:<br>fast, correct, and with plans that never change behind your back.</h3>
 
 <p align="center">
@@ -26,16 +28,43 @@
 
 ---
 
-**KDBS** is a userspace relational database engine written in C++20, built for one kind of work: **short, keyed transactions** — read a balance, debit it, write a ledger row, commit — run at high rate and never wrong. Ledgers, order books, payments, inventory and e-commerce checkouts are the workloads it is shaped around.
+Databases are among the oldest and most studied fields in computer science. General-purpose systems such as MySQL, SQL Server and Oracle carry decades of that work, and much of their design was shaped by large, monolithic services. Serving every kind of workload also takes layers of abstraction that a single small service rarely uses, but still pays for.
 
-It is deliberately narrow. What a general-purpose database spends on breadth, KDBS spends on four things:
+**KDBS** is a relational OLTP database that starts again from how software is built today: many small services, each running a few short transactions at a high rate, with queries written by developers and, more and more, by AI agents. It is a userspace engine written in C++20, built for **short, keyed transactions** — read a balance, debit it, write a ledger row, commit. Ledgers, payments, orders and inventory are the workloads it is shaped around.
 
-| | |
-|---|---|
-| **Short transactions, fast** | A transaction runs whole on its session's core over one write-ahead log with group commit; a templated transaction is one round trip. |
-| **Correct, or refused** | Snapshot reads, durability the caller chooses, and rules on the data enforced by the engine on every write. A statement that cannot be answered correctly is refused, by name and byte. |
-| **Templated transactions** | A whole transaction registered once, checked and planned at registration, and called by name. |
-| **Deterministic plans, managed as data** | The engine never changes a statement's plan on its own. A plan is an object in the catalog — created, versioned by variant, altered, owned, audited and dropped — like a row. |
+## The concept
+
+**1. Only what the work needs, fast and correct.** KDBS concentrates on reads, writes and transactions. Triggers and stored procedures are left out on purpose; a service's logic is written as [templated transactions](#templated-transactions). There are two isolation levels, `READ COMMITTED` (the default) and `REPEATABLE READ`.
+
+**2. Small transactions, predictable operation.** A templated transaction makes a whole transaction behave like one query: one network round trip, committed or rolled back as a unit. A `CHECK` that does not hold rolls the call back.
+
+**3. A plan is an object you manage.** Many databases spend real effort searching for a plan. KDBS takes the view that whoever writes the query knows the data best, so the author can state the plan: join order, how each table is read, and whether a join builds its inner side. A plan is [created, altered and dropped by name](#plans-are-managed-objects), like a table, by a developer, a DBA or an AI agent granted the `plan` capability.
+
+**4. Deterministic by design.** The engine [never changes a plan behind your back](#the-engine-does-not-change-your-plan). `ADVISE PLAN` shows a better join order when the engine sees one, and nothing changes until you apply it. An optimization that helps most cases but can hurt a rare one is not adopted.
+
+**5. SQL, extended where rules belong.** Rules about the data are declared in the schema, and the engine enforces them on every write.
+
+```sql
+-- ASSERTION, a limit per group: no flight is booked past 180 seats.
+CREATE ASSERTION seat_cap ON bookings GROUP BY (flight_no) CHECK COUNT(*) <= 180;
+
+-- TRANSITION, the legal state changes: an order moves NEW -> CHECKED -> FINALIZED.
+CREATE TRANSITION order_status ON orders(status)
+  ON INSERT ('NEW')
+  ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
+```
+
+**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and vector search are not a good fit.
+
+**7. A light structure.** Each core runs one pinned worker thread, and a transaction stays on one thread from `BEGIN` to `COMMIT`, which keeps context switches low.
+
+## Performance
+
+In an internal benchmark, KDBS reached **up to 3.7 times PostgreSQL 17's throughput** on C02, a high-contention scenario modelled on TPC-C (1 warehouse, 16 terminals): 174,297 against 46,931 new orders a minute, the means of two 10-minute runs each on the same host. Three other scenarios measured in the same series read 1.3 to 1.9 times. The workload is not an audited TPC-C result and cannot be compared with published ones. Conditions and every run are in the [report](bench/v3.7.5/results-goal-g1798258275713-four-scenarios.md); more cases are in the [benchmark archive](https://db-perf-archive.devio.sh/).
+
+## Where this is going
+
+KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that is designed but not yet built.
 
 ## Built for short transactions
 
@@ -120,17 +149,7 @@ Statistics are managed the same way: a relation's statistics object has a publis
 
 Fast is worthless if it is wrong. Every reader in KDBS is a commit-LSN snapshot; a commit whose log write was appended but whose sync failed is reported `UNKNOWN_OUTCOME`, never as success; and recovery at mount replays the log and heals a torn page from its logged image. The storage, log, recovery and statement paths run under a deterministic crash-simulation harness, reconciled against an oracle.
 
-Rules the data must obey are declared in the schema and enforced by the engine on every write, whoever writes — a service, a script or an agent:
-
-```sql
--- No flight is sold past 180 seats.
-CREATE ASSERTION seat_cap ON bookings GROUP BY (flight_no) CHECK COUNT(*) <= 180;
-
--- An order is finalized only after it was checked.
-CREATE TRANSITION order_status ON orders(status)
-  ON INSERT ('NEW')
-  ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
-```
+Rules the data must obey are declared in the schema and enforced by the engine on every write, whoever writes — a service, a script or an agent. [The concept](#the-concept) shows an assertion and a transition.
 
 Group bounds (`CREATE ASSERTION`), legal state changes (`CREATE TRANSITION`), foreign keys, unique indexes, and one live row per tuple key at a time are all enforced in the engine. Refusals are built to be acted on: one caused by a token names that token's byte position, and every refusal says whether the statement was wrong (`InvalidArgument`), understood but not built (`NotImplemented`), or outside what the architecture admits (`Unsupported`).
 

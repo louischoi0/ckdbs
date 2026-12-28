@@ -1,0 +1,211 @@
+# Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
+
+Status: **WRITTEN 2026-12-28, not opened.** New letters in `KEY`
+(`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
+(`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
+(`instructions/v3.0.0/workorder-bk-keystone-48.md`).
+
+Written by CLA on `key-ab-001-bounded-key-52` from `2b45d3ac`
+(`origin/dev`), documents only, on the operator's words of 2026-12-28 (KST),
+given in Korean and rendered in `raft-marks-2026-12-28.md` §3. **Nothing was
+built for this order, no suite was run, nothing was measured and no
+`critics-developer` review was made of it.** Inside this file `S0`, `R1`,
+`Q1` are `KEY-AB-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[source-read]` at `2b45d3ac`; `[measured]` with its results file;
+`[design]` CLA's proposal, unbuilt; `[operator]` the operator's word;
+`[quiet-wrong]` where a wrong choice turns a correct answer into a wrong one
+with no error.
+
+Related: `docs/spec/heap-and-tuple.md` §3.1b, §3.1c, §4;
+`docs/rules/keystoneid-invariant.md` K4; `docs/spec/index.md` IX5;
+`manual/sql/sql.md` (`CREATE TABLE`).
+
+## 0. What KEY-AB-001 is
+
+A btree stores its rows in the order of the Keystone id. A primary key whose
+columns fit the id is stored in its own order; a wider one is scattered by a
+hash (DR's F2). The operator requires that **a btree keep the order of its
+primary key, whatever the number of columns** `[operator]`.
+
+CLA first described a tree sorted by the key's bytes, which would give that
+to every key and change the identity under every index, lock, log record and
+foreign key. The operator chose the bounded form instead:
+
+1. **The user may bound a key column in the declaration**, so that `int32`
+   and `int64` columns take only the bits they need.
+2. **The Keystone id grows from 48 to 52 bits**, out of the word's reserved
+   field.
+3. **A btree admits only a primary key inside that range.**
+4. **A wider key is a heap's**, and the manual says so.
+
+```sql
+CREATE TABLE order_line (
+  w_id int32, d_id int32, o_id int64, ol_number int32, ...,
+  PRIMARY KEY (w_id BITS 12, d_id BITS 4, o_id BITS 26, ol_number BITS 6)
+) BTREE;                                                     -- 48 of 52 bits
+```
+
+What it gives up, by choice: an unbounded `int64`, a string or a decimal in a
+btree's primary key. Which values fit is the user's to know in advance.
+
+## 1. Survey
+
+### 1.1 The word `[source-read]`
+
+- The Keystone word is `id:48 | flags:8 | reserved:8`, bytes 0-5, 6 and 7
+  (`include/kds/storage/keystone.hpp`). `flags` and `reserved` are written 0
+  and read by nothing. **The four bits above the id are `flags`', not
+  `reserved`'s**, so taking them from `reserved` moves `flags` up by four:
+  `id:52 | flags:8 | reserved:4`. BK took eight bits the same way.
+- Most of the tree reads `kKeystoneIdBits` or `kMaxKeystoneId`. **Four places
+  do not follow the constant by themselves**:
+  - a Waystone trail's packed key, a 16-bit step id above the id, asserts
+    `16 + kKeystoneIdBits <= 64` (`include/kds/exec/trail_replay.hpp`). At
+    52 it does not compile, which is the good case;
+  - `kMaxTupleKey`, a literal `1 << 48` (`src/exec/kept_chain.cpp:15`).
+    Left alone it is a quiet decline, or worse `[quiet-wrong]`;
+  - `kHashedKeyIssuedBase`, `1 << 47` (`include/kds/catalog/rows.hpp`), F2's;
+  - `Keystone::Encode` takes `reserved` as a whole byte and says it always
+    fits; at four bits it does not.
+- **Three 48s are not the id's and stay**: `kMaxTxnId`, `kMaxTrxId`, and a
+  heap's rowid (32-bit page, 16-bit slot).
+- A btree page's `min_key`, a separator, an index entry's tuple key, a lock
+  key and an undo record's are eight zero-extended bytes already.
+
+### 1.2 The key `[source-read]`
+
+- **Embedded today**: up to four of `int8`, `int16`, `int32`, `date`, `bool`,
+  48 bits together, each at its type's whole width
+  (`include/kds/exec/embedded_key.hpp`; `catalog::KeyEmbeds`). An `int64`
+  beside another column never embeds.
+- **Four is two limits**: `kMaxEmbeddedKeyColumns`, four bytes in
+  `sys.tables`' row, and `kMaxIndexKeyColumns`, an array of four in
+  `sys.indexes`' (`include/kds/catalog/rows.hpp`). The second also bounds
+  every secondary index, and a heap's primary key.
+- `sys.tables`' row holds 64 retired bytes, written 0 and never read
+  (`kRetiredNameOffset`).
+- The id is the code plus 1, so a key that fills every bit has one
+  combination that is refused.
+- A value that does not encode leaves a read to the ladder's other arms
+  (§3.1c): with bounds this becomes a common case (R6).
+- **A volume mounts under one superblock version only**
+  (`kSuperBlockVersion = 44`), and a backup restores under its own. A
+  version moved is every existing volume reloaded.
+
+### 1.3 What was measured before `[measured]`
+
+- A 100-row range by the key, btree: 45.8 µs and 3 pages in key order,
+  137.4 µs and 101 pages through F2's emulation
+  (`bench/v3.5.0/results-dr-s0-premise-v3.5.0-114-ge9df68d02.md`, M9).
+- F2's insert was 23 % to 27 % dearer than an issued key's with the same
+  index, its data file 26 % to 28 % larger (DR §1.8).
+- **The perf archive's schema gains nothing**: its clients already pack the
+  key into one `int64` by hand (`ol_key = o_key * 100 + n`,
+  `instructions/v3.6.0/tmpl-ab-001-s0-census-c-archive.md`). That arithmetic
+  is what this order moves into the engine.
+
+### 1.4 What it takes back
+
+**DR-Q2 and DR-R10 are the operator's marks of 2026-11-23**: a btree carries
+a primary key of several types and columns, a range over it served. This
+order narrows them, on the later word: a btree carries such a key inside 52
+bits, and the hashed form goes (R4).
+
+## 2. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 | A relation whose key is one `int64` first column costs what it did: point read, insert, update, range | throughput, p50 or p99 leaves A's spread |
+| H2 | A bounded key reads, ranges and inserts as today's embedded key of the same width does | as H1, against an embedded key |
+| H3 `[quiet-wrong]` | Id order is key order, and one key is one id, for every column count from 1 to 8, every bound and the edges of each | one differential cell differs from the same rows in a heap |
+| H4 `[quiet-wrong]` | No reader of an id drops its top four bits | one id at or above 2^48 is not found, or found as another, by any access kind, lock, rollback, recovery, Cabin, trail, foreign key or index |
+| H5 | An order's lines read by the leading columns touch the pages a hand-packed `int64` key touches | more pages are read for the same rows |
+
+## 3. Rules
+
+- **R1 - the word** is `id:52 | flags:8 | reserved:4`. The id is 1 to
+  2^52 - 1; the other fields are written 0. K4's budget is 2^52 a relation.
+- **R2 - the declaration.** `BITS <n>` after a column's name in the key's
+  list, on an integer column: the column holds 0 to 2^n - 1 as a key. A
+  column without it counts its type's whole width, as today. **The sum is at
+  most 52**, over at most **eight** columns `[operator]`. Fixed for the
+  relation's life; the catalog keeps each column's bits and refuses a row
+  whose sum or bounds it could not have written.
+- **R3 - a value outside its bound is refused**, `OutOfRange`, naming the
+  column, its bound and the value's byte, on every path that places a row:
+  `INSERT`, a key `UPDATE`, `ON CONFLICT`, bulk load, a template, a type
+  conversion. Never truncated, wrapped or masked `[quiet-wrong]`.
+- **R4 - a btree's declared primary key is the Keystone or embedded, and
+  nothing else** `[operator]`. A key that is neither is refused at
+  `CREATE TABLE`, before anything is made, at the key's byte. **The refusal
+  tells the user what to do**: the bits the key needs, that a btree has 52,
+  `BITS` where a column could take it, and `HEAP`. F2 is then made by
+  nothing.
+- **R5 - a heap is as it was**, but for eight key columns: any indexable
+  type, no bound, the unique index the authority. `BITS` on a heap is Q5.
+- **R6** `[quiet-wrong]` **A read's constant outside a bound names no row and
+  is not a refusal.** An equality with it answers nothing, a range is cut to
+  the bound (`BETWEEN 5 AND 999` on `BITS 4` is 5 to 15), a join key outside
+  it matches nothing, `!=` and `NOT IN` keep every row. None of them may turn
+  the read into a walk where the bound settles it.
+- **R7 - the fast path is not touched**: no test, load or branch is added to
+  a statement on a relation whose key is one `int64` first column (DR-R9).
+- **R8 - one superblock move for the whole order**, landed with its first
+  format change. A volume of an older version is refused by name, never read
+  as the new one.
+
+## 4. Items (KEY-AB-001-Q), CLA's proposals
+
+§0's four points, the eight columns and "in the key's order" are the
+operator's. Every item below is unmarked.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether and when it is opened | (a) now; (b) after the TPC-C work in hand | the operator's. The archive's scenarios gain nothing (§1.3), and every volume must be reloaded |
+| Q1 | The spelling | (a) `BITS n` in the key's list; (b) `BITS n` on the column; (c) a range of values, `BETWEEN 0 AND 4095`, the bits derived | (a), the form shown to the operator. (c) reads better and wastes bits that are not a power of two; it can be added later over the same catalog form |
+| Q2 | Negative values under `BITS` | (a) refused: 0 to 2^n - 1; (b) a signed form | (a): keys are counts and codes. A column that needs its sign is declared without `BITS` |
+| Q3 | **`CREATE TABLE` with a wide key and no storage clause**, which means `BTREE` today | (a) refused as R4 says; (b) made a `HEAP`, the reply saying so | (a): a table whose kind depends on its key's width surprises later. The price: a `varchar PRIMARY KEY` with no clause, accepted today, is refused |
+| Q4 | F2's code | (a) deleted with R4: no volume that holds such a relation mounts (R8); (b) kept unreachable | (a) |
+| Q5 | `BITS` on a heap | (a) refused `Unsupported`: a heap has nothing to bound; (b) accepted and enforced as a check | (a) |
+| Q6 | A single `int64` first column | (a) as today, 1 to 2^52 - 1, no `BITS`; (b) `BITS` admitted there too | (a): it is the Keystone itself, issued when omitted, and R7 protects it |
+| Q7 | Secondary indexes of up to eight columns | (a) yes, the limit is one constant; (b) a primary key only | (a) |
+| Q8 | A trail's packed key (§1.1) | (a) the step id given 12 bits, a chain past 4,095 steps recording no trail; (b) a two-word key | (a), if S0 shows no chain can pass it |
+| Q9 | Existing volumes | (a) refused at mount, reloaded by the user; (b) a converting mount | (a), as at superblock 41. S0 states the steps a user takes |
+
+## 5. Stages
+
+| | stage | lands |
+|---|---|---|
+| S0 | The census and the proof, no build: every reader and writer of an id and each literal 48 (H4); the encoding's order and uniqueness over bounds (H3), the reserved combination included; every table in tests, tools, drivers and extensions that declares a wide key on a btree (R4 breaks each); Q8, Q9 | `key-ab-001-s0-census.md` |
+| S1 | The word and the catalog, one superblock move: 52 bits, the four places of §1.1, eight key columns in both rows, each column's bits | code, cells at ids from 2^48 to 2^52 - 1 for every structure of H4, `keystoneid-invariant.md`, `heap-and-tuple.md` §4 |
+| S2 | The declaration and the encoder: `BITS`, R3 on every path, R6's reads, the range, the key's `UPDATE`, `ON CONFLICT`, the join; `DESCRIBE` and `sys.columns` show the bits | code, H3's differential against a heap, `heap-and-tuple.md` §3.1c, `manual/sql/sql.md` |
+| S3 | The btree's limit: R4's refusal and its text, F2 removed, the tables S0 found moved to `HEAP` or bounded | code, cells, the same texts |
+| S4 | The manual whole: the choice between `BTREE` and `HEAP` by key, how to choose `BITS`, what happens when a bound is outgrown, 2^48 to 2^52 wherever it is named; `README.md`'s terminology line | `manual/sql/sql.md`, `README.md` |
+| S5 | The close: H1, H2, H5; C01 and C02 for no loss | `bench/<version>/results-key-ab-001-close-<describe>.md`, `known-gaps.md` |
+
+The full suite and a `critics-developer` review stand at each stage that
+lands code.
+
+**In the manual already**, landed with this order because it is true of the
+tree today: a key that does not embed is better on a `HEAP`. S3 turns the
+advice into the rule.
+
+## 6. What KEY-AB-001 does not do
+
+- No tree sorted by a wide key's bytes, and no Keystone wider than its word.
+- No bound changed after `CREATE TABLE`: a relation that outgrows one is
+  made again with a wider one. The manual says to leave room.
+- No reference by a primary key's own value: a child holds the parent's
+  Keystone id, as today.
+- No string, decimal, uuid or timestamp in a btree's primary key.
+- No automatic choice of bits from the data.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-28
+
+Documents only, from `2b45d3ac`. Nothing built or measured; the suite not
+executed; no review. §1.1's four places come from a search for the constants
+and for literal 48s in `src/` and `include/`; a site that spells the width
+another way is S0's to find.

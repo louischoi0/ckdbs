@@ -186,6 +186,22 @@ CREATE TABLE [<namespace>.]<name>
 
   - **Recommended: one `int64` first column.** It is the only form with no
     second structure and none of the limits below.
+  - **For a key that is neither the tuple key nor embedded, declare the
+    table `HEAP`** - one wider than 48 bits together, or holding a string, a
+    decimal or an `int64` beside another column:
+
+    ```
+    CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
+                           PRIMARY KEY (carrier, tracking)) HEAP;
+    ```
+
+    A `BTREE` is worth choosing for the order it stores rows in, and it
+    stores them in the key's order only where the key is the tuple key or
+    embedded. A wider key is accepted on a `BTREE`, its rows scattered by a
+    hash: a range of the key then reads a page a row, and an insert lands
+    anywhere in the relation. **`BTREE` is what a table with no storage
+    clause is**, so write `HEAP` out. Where a narrower type holds the
+    values (`int32` or `int16` for `int64`), a key may embed after all.
   - **A key that is a unique index** may change: `UPDATE t SET <key
     column> = ...` moves the key and the row stays the same row. A value
     is free the moment no live row holds it - after a `DELETE`, or a move
