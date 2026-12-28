@@ -5793,10 +5793,18 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   step in turn; each job's candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
-- **KG-403. A placement hint declined for its `min_key` is fetched again per
-  insert.** On a declared-Keystone heap with low named keys, `HeapInsert`
-  fetches every free-slot hint exclusive and puts it back, O(hints) an
-  insert.
+- **KG-546. A queue on a heap reads more index leaves the longer it runs.** A
+  statement that takes the first rows of a key window (`ORDER BY <key> LIMIT n
+  FOR UPDATE`) walks the Keystone index from the window's low key. A purge
+  keeps each leaf's first entry (DD-Q3 (a)) and frees no leaf, so every leaf
+  the queue has consumed costs the walk one index page and one heap page,
+  until a `REINDEX`. Read at `329c8e12d` in one loose C02 cell of TPC-C
+  with every table a heap, two profiles of 10 s, 275 s apart: the walk went
+  from 4.0 % to 21.4 % of the server's CPU, about 1.1 to 9.7 million cycles a
+  Delivery (estimate: CPU share over the deliveries of the cell's series).
+  Cost only; no answer is wrong. What is missing: an index leaf that can be
+  emptied and unlinked, which reopens DD-Q3 and DD-R4 (`[quiet-wrong]`, the
+  operator's).
 - **KG-404. The retire's `[quiet-wrong]` horizon premise is load-bearing on every heap
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
