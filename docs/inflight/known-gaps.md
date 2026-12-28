@@ -4786,7 +4786,9 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   CY-S3 not built), so selectivity is still the three constants of
   `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
-  is published. Owned by `plan-stats.md` §9.
+  is published. Owned by `plan-stats.md` §9. Orders written 2026-12-28, not
+  opened: `PLAN-AE-001` measures the premise, `PLAN-AE-002` would build the
+  column half.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
