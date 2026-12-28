@@ -1,0 +1,148 @@
+# Work order PLAN-AE-001 - what a skewed column costs a plan: the index against the walk, and a join's order, read before any column statistic is built
+
+Status: **WRITTEN 2026-12-28, not opened.** New letters in `PLAN`
+(`docs/rules/rule-document-ids.md` rule 2.3). Exploratory: it measures and
+builds nothing in the engine. PLAN-AE-002, written the same day, is the
+build it decides on.
+
+Written by CLA on `plan-ae-column-statistics` from `6de94af6c`
+(`origin/dev`), documents only, on the operator's word of 2026-12-28 (KST),
+given in Korean and rendered in `raft-marks-2026-12-28.md` §1. **Nothing was
+built for this order, no suite was run, nothing was measured and no
+`critics-developer` review was made of it.** Inside this file `S0`, `R1`,
+`Q1` are `PLAN-AE-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[source-read]` at `6de94af6c`; `[measured]` with its results file;
+`[design]` CLA's proposal, unbuilt; `[assumed]` unverified; `[operator]` the
+operator's word.
+
+Related: `instructions/v3.4.0/workorder-cy-managed-statistics.md` (CY: S0's
+gate, S2 and S3's design), `instructions/v3.5.0/workorder-ff-planner-inputs.md`
+(FF), `docs/spec/index.md` §9 (IX9), `docs/spec/plan-stats.md`,
+`docs/spec/parser-v2.md` I12.
+
+## 0. What PLAN-AE-001 is
+
+The engine does not know how a column's values are distributed. CY-S0 asked
+in November whether that costs a scenario statement anything, found that it
+did not, and the operator took the gate as not passed "for now" (W13). **Two
+things were outside that reading**: every scenario column was uniform, and
+only join orders were compared, never the arm that reads one relation.
+
+This order reads both, and a third thing the operator's word makes
+necessary: **how rough an estimate can be and still choose rightly**. If a
+small, old sample chooses as well as an exact count, the gathering can be
+made as light as PLAN-AE-002's priority asks.
+
+## 1. Survey
+
+### 1.1 What the code does `[source-read]`
+
+- **Selectivity is three constants**: 0.01 for an equality, 0.3 for one end
+  of a range, 0.5 for the rest (`include/kds/exec/join_order.hpp`,
+  `kEqualitySelectivity` and the two after it). `EstimateChain`'s conjunct
+  loop prices by operator and column, not by the literal's value.
+- **They reach a join's order only.** Which index a step takes, and whether
+  it takes one, is `f(shape, catalog)`: the longest usable key prefix, then
+  the lowest oid (IX9). An index stands ahead of a walk however unselective
+  its key (KG-209). **So a column statistic alone changes no index choice.**
+- **`ADVISE PLAN` refuses a statement over one relation** `Unsupported`, and
+  its proposal is an order with no `ACCESS` pin (`HandleAdvisePlan`,
+  `parser-v2.md` I12).
+- **Either arm can be forced today, with no build**: a statement's own
+  clause, `PLAN (ACCESS t SCAN)` or `PLAN (ACCESS t INDEX <name>)`
+  (`manual/sql/sql.md`).
+
+### 1.2 What was measured before `[measured]`
+
+| what | reading | where |
+|---|---|---|
+| join order, 5 scenario joins at 3 sizes, **uniform columns** | no forced order beat the planner's by 15 % in any of 15 cells; the constants were 0.08x to 12.5x of the truth | `bench/v3.4.12/results-cy-s0-premise-v3.4.12-18-ge0cd5a93.md` |
+| a 200-row range | 11 % slower with the index than without | `docs/spec/index.md` §9 |
+| an equality returning about 1/16 of `books` | 164.6 µs indexed, 148.5 µs not; not attributed | KG-012 |
+| a write by an index arm | level at 1 row in 10, 11.2 % slower at 1 in 2, at 100,000 rows | KG-325 |
+
+CY-S0's figures are server CPU as well as p50, and older than the rule of
+2026-12-04 that judges by throughput, p50 and p99 (`bench/README.md`). They
+are quoted, never pooled with this order's.
+
+### 1.3 What CY-S0 left owed
+
+Its log names two cases a reopening would rest on: a skewed column, and the
+first compile with relation priors and no posterior - the one `fixed`
+captures and keeps.
+
+## 2. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 | On a skewed column, one shape's hot value is served better by the walk and its rare value by the index, so no single arm is right for the shape | one arm is best, or within the spread of best, at every value in every cell |
+| H2 | The crossover, as a share of the relation's rows, moves little enough with row count that one priced rule finds it | the share at which the arms cross differs by more than 3x across the row counts read |
+| H3 | Under `fixed`, a first compile with priors alone captures a join order on a skewed column that a true frequency would not have chosen, and it is slower | every captured order is within the spread of the best forced order |
+| H4 | **A rough estimate chooses as well as an exact one**: a sample of at most 1 % of the leaves names the same arm as the true count everywhere but near the crossover | it names the wrong arm at a cell where the arms differ by 15 % or more |
+| H5 | **An old estimate chooses as well as a new one**: a distribution gathered before the relation doubled, its skew kept, names the same arms | as H4 |
+
+H4 and H5 are what lets accuracy and freshness give way in PLAN-AE-002. If
+either is refuted, the refusal is reported to the operator before that order
+is opened; the priority itself is not re-argued here.
+
+## 3. Rules
+
+- **R1** No engine change, no setting, no new statistic. Arms are forced by
+  the statement's `PLAN` clause, orders by `join_order` or that clause.
+- **R2** The estimate of H4 and H5 is computed **outside the server**, by a
+  kept script over the generated data. It stands in for a gather and is
+  stated as one that was not run in the engine.
+- **R3** Leaves are sampled, not rows, since that is what a gather would
+  read. The data is laid out twice: the skewed column scattered over the
+  tuple key, and clustered along it, where a leaf sample is at its worst.
+- **R4** The bar is throughput, p50 and p99 (`bench/README.md`, "What a
+  change is judged by"); server CPU is reported beside them and decides
+  nothing.
+- **R5** The perf archive is read first; a case it holds is not measured
+  again (`CLAUDE.md`).
+- **R6** Every arm's reply is compared with the other's. A difference is a
+  bug, filed and reported, and stops the stage `[quiet-wrong]`.
+
+## 4. Items (PLAN-AE-001-Q), CLA's proposals
+
+Every item is unmarked.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether and when it is opened | (a) now; (b) after the TPC-C work in hand | the operator's. A single-key transaction gains almost nothing from this, so CLA sees no harm in (b) |
+| Q1 | **The gate that opens PLAN-AE-002** | (a) one shape, on a distribution a KDS application plausibly has, where the arm or order taken today is 15 % or more worse at p50 than the one a true frequency would choose, in each of 3 interleaved pairs, with p99 and throughput no better; (b) build regardless; (c) a scenario statement only | (a): CY-Q15's 15 % kept, its metric moved to today's bar. (c) is what CY-S0 already answered |
+| Q2 | Which distributions | (a) a status column (95 / 4 / 1 %), a Zipf column (s = 1), and a uniform one as control; (b) (a) and a real data set the operator names | (a), and (b) where one is named: the first two are CLA's idea of an OLTP column, not evidence that one exists |
+| Q3 | Sizes and cores | (a) 10,000, 100,000 and 1,000,000 rows, in memory, `cores = 1`; one cell past the pool | (a): the widest that fits the stage's 25 minutes; what is cut is stated |
+| Q4 | The method (`DEV-...`) | asked when S1 opens | `DEV-ASIS` is enough for reads held in memory, where no device is read; the cell past the pool needs a gated or fixed one |
+
+## 5. Stages
+
+| | stage | lands |
+|---|---|---|
+| S0 | The census, no run: the archive's and `bench/`'s readings of an indexed read against a walk; which statements of the scenarios and of C01 to C04 have an indexed, non-unique equality or range; that the `PLAN` clause forces each arm (`ANALYZE`, `arm=plan`); the data generator and the sampling script | `plan-ae-001-s0-census.md`, the scripts |
+| S1 | One relation: index against walk over the share of rows matched (0.01 % to 95 %), Q2's columns, Q3's sizes, a narrow and a wide row, a btree and a heap, with and without `LIMIT 10`. H1, H2 | `bench/<version>/results-plan-ae-001-s1-<describe>.md` |
+| S2 | Joins: a two- and a three-relation join filtered on the skewed column, every order forced, against the order a fresh server captures with priors and no posterior, first on a hot and first on a rare value. H3, and CY-S0's owed case | `...-s2-...` |
+| S3 | The estimate: samples of 0.1, 1, 5 and 100 % of leaves, taken before and after the relation doubles, each put through S1's crossover; the arm named against the best arm measured. H4, H5. Offline, no load on a server | `...-s3-...`, with the smallest sample that held |
+| S4 | The verdict against Q1, put to the operator: open PLAN-AE-002 whole, its advice alone, or neither | this file §7, `known-gaps.md` KG-012, KG-209, KG-277 |
+
+S1 to S3 land results and no code, so the suite is not owed; each results
+file gets a review of its arithmetic from the raw output, as CY-S0's did.
+
+## 6. What PLAN-AE-001 does not do
+
+- It opens neither CY-S2 nor FF. **It takes over from FF** the part of FF-S0
+  that sweeps selectivity for a read, and gives FF-Q2 its evidence; an
+  engine that itself declines an index by a count stays FF-Q1's.
+- It measures no correlated pair of columns (CY-S3; PLAN-AE-002 §6).
+- It measures no write's arm: KG-325 holds that reading.
+- It does not measure a gather's effect on a running workload. No column
+  gather exists to measure; that is PLAN-AE-002's first gate.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-28
+
+Documents only, from `6de94af6c`. Nothing built or measured; the suite not
+executed; no review. §1.1 was read from source and specs in the writing
+session. The perf archive was not read.
