@@ -188,3 +188,5 @@ compared only with each other was taken after it, `arms.py` now checking the
 data's own counts, and that edit was run but not reviewed again. Not taken:
 naming the index that ran, each predicate having one. **Suite: not
 executed**, no build input changed. Overhead: not measured, nothing built.
+**Not offered to `dev`**: rule 2b takes a stage whose suite is green and rule 3
+names an unrun one, so the close carries it (`rule-dev-branch.md`).
