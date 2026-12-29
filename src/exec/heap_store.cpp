@@ -7,6 +7,7 @@
 
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/index_maintain.hpp"
+#include "kds/exec/tombstone_retire.hpp"
 #include "kds/storage/heap/heap_page.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/index/index_tree.hpp"
@@ -108,6 +109,56 @@ std::vector<HeapSpace::DeadRun> HeapSpace::TakeDeadRuns() {
     return out;
 }
 
+HeapSpace::Window HeapSpace::EnterWindow(std::uint64_t oid, std::uint64_t lo) {
+    std::lock_guard<std::mutex> lock(mu_);
+    Relation& rel = relations_[oid];
+    rel.windowed = true;
+    auto head = rel.dead_heads.upper_bound(lo);
+    if (head == rel.dead_heads.begin() || (--head)->second <= lo) return {lo, rel.inserts};
+    return {head->second, rel.inserts};
+}
+
+void HeapSpace::PassDead(std::uint64_t oid, std::uint64_t lo, std::uint64_t to,
+                         std::uint64_t inserts) {
+    if (to <= lo) return;
+    std::lock_guard<std::mutex> lock(mu_);
+    auto at = relations_.find(oid);
+    if (at == relations_.end()) return;
+    Relation& rel = at->second;
+    if (!rel.windowed || rel.inserts - inserts > rel.recent.size()) return;
+    for (std::uint64_t n = inserts; n < rel.inserts; ++n) {
+        const std::uint64_t key = rel.recent[n % rel.recent.size()];
+        if (key >= lo && key < to) return;
+    }
+    if (rel.dead_heads.size() >= kMaxDeadHeads) rel.dead_heads.clear();
+    // One range out of this one and every one it meets.
+    auto next = rel.dead_heads.upper_bound(lo);
+    if (next != rel.dead_heads.begin() && std::prev(next)->second >= lo) {
+        --next;
+        lo = next->first;
+    }
+    while (next != rel.dead_heads.end() && next->first <= to) {
+        to = std::max(to, next->second);
+        next = rel.dead_heads.erase(next);
+    }
+    rel.dead_heads.emplace_hint(next, lo, to);
+}
+
+void HeapSpace::NoteInserted(std::uint64_t oid, std::uint64_t key) {
+    std::lock_guard<std::mutex> lock(mu_);
+    auto at = relations_.find(oid);
+    if (at == relations_.end() || !at->second.windowed) return;
+    Relation& rel = at->second;
+    rel.recent[rel.inserts++ % rel.recent.size()] = key;
+    auto head = rel.dead_heads.upper_bound(key);
+    if (head == rel.dead_heads.begin() || (--head)->second <= key) return;
+    if (head->first == key) {
+        rel.dead_heads.erase(head);
+    } else {
+        head->second = key;
+    }
+}
+
 void HeapSpace::Forget(std::uint64_t oid) {
     std::lock_guard<std::mutex> lock(mu_);
     relations_.erase(oid);
@@ -175,8 +226,9 @@ StatusOr<btree::Location> FetchHeapRow(storage::PageStore& store,
     return btree::Location{at.page_id, at.slot, std::move(ref.value())};
 }
 
-StatusOr<bool> NoRowAt(storage::PageStore& store, const catalog::TableAccess& access,
-                       std::uint64_t rowid, const txn::ReadView& view, storage::PageRef& page) {
+StatusOr<RowAt> ReadRowAt(storage::PageStore& store, const catalog::TableAccess& access,
+                          std::uint64_t rowid, const txn::ReadView& view,
+                          const txn::TransactionManager* txns, storage::PageRef& page) {
     const heap::Rowid at = heap::DecodeRowid(rowid);
     if (!page.valid() || page.page_id() != at.page_id) {
         page.Release();  // one page at a time
@@ -184,13 +236,17 @@ StatusOr<bool> NoRowAt(storage::PageStore& store, const catalog::TableAccess& ac
         if (!ref.ok()) return ref.status();
         page = std::move(ref.value());
     }
-    if (!RequireDataPage(page.bytes(), at.page_id, access).ok()) return false;
+    if (!RequireDataPage(page.bytes(), at.page_id, access).ok()) return RowAt::kRow;
     auto tuple = heap::PageView(page.bytes()).ReadTuple(at.slot);
     if (!tuple.ok()) {
-        if (tuple.status().code() == StatusCode::kNotFound) return true;
+        if (tuple.status().code() == StatusCode::kNotFound) return RowAt::kNever;
         return tuple.status();
     }
-    return txn::Classify(view, tuple.value()) == txn::Visibility::kNoVersion;
+    if (txn::Classify(view, tuple.value()) != txn::Visibility::kNoVersion) return RowAt::kRow;
+    return tuple.value().deleted && txns != nullptr &&
+                   DeleterRetirable(*txns, tuple.value().trx_id)
+               ? RowAt::kNever
+               : RowAt::kNone;
 }
 
 namespace {
@@ -258,12 +314,27 @@ StatusOr<btree::Location> LocateRow(storage::PageStore& store,
         return btree::BtreeLookup(store, access.desc_page_id, tuple_key, mode,
                                   access.anchor_page_id);
     }
+    if (access.rowid_hints == nullptr) {
+        access.rowid_hints = std::make_shared<heap::RowidHints>();
+    } else if (auto hint = access.rowid_hints->Find(tuple_key); hint.has_value()) {
+        // Anything but the undeleted row is the index's to say.
+        // `[quiet-wrong]` otherwise: a deleted tuple the slot release took
+        // the entries of keeps its key in its slot until the slot is retired,
+        // and the key's next row can stand elsewhere by then.
+        auto row = FetchHeapRow(store, access, *hint, tuple_key, mode);
+        if (row.ok()) {
+            const btree::Location& at = row.value();
+            auto tuple = heap::PageView(at.leaf.bytes()).ReadTuple(at.slot);
+            if (tuple.ok() && !tuple.value().deleted) return row;
+        }
+    }
     // Collected before any data page is fetched, so no data page is taken
     // under an index leaf's span.
     auto rowids = KeystoneRowids(store, access, tuple_key);
     if (!rowids.ok()) return rowids.status();
     for (std::uint64_t rowid : rowids.value()) {
         auto row = FetchHeapRow(store, access, rowid, tuple_key, mode);
+        if (row.ok()) access.rowid_hints->Set(tuple_key, rowid);
         if (row.ok() || row.status().code() != StatusCode::kNotFound) return row;
     }
     return Status::NotFound("no row keyed " + std::to_string(tuple_key));

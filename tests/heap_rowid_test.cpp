@@ -606,6 +606,193 @@ TEST_F(HeapRowidTest, OnlyARunOfDeletedKeysGoesAheadOfTheRelease) {
     EXPECT_EQ(Rows("SELECT v FROM q WHERE id = 7").rows.at(0).at(0), "9");
 }
 
+// A locking window's walk starts past the keys the walks before it found owed
+// to nobody, and never past a row: not one inserted into that range, nor one
+// an open delete, a rolled-back one or an older snapshot still owes a reader.
+TEST_F(HeapRowidTest, AQueuesDeadHeadIsCrossedOnceAndHidesNoRow) {
+    Ok("CREATE TABLE q (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    for (int i = 101; i <= 400; ++i) {
+        Ok("INSERT INTO q VALUES (" + std::to_string(i) + ", 0)", "INSERTED");
+    }
+    const auto named = db_->catalog().FindTableOidByName(catalog::kNamespacePublic, "q");
+    ASSERT_TRUE(named.ok()) << named.status().message();
+    const std::uint64_t oid = named.value();
+    const auto head = [&] { return db_->dispatcher().heap_space().EnterWindow(oid, 1).from; };
+    // The window's first key, in a transaction of its own or the open one.
+    const auto first = [&](const std::string& low = "1", bool open = false) {
+        if (!open) Ok("BEGIN", "BEGIN");
+        const auto rows = Rows("SELECT id FROM q WHERE id >= " + low +
+                               " AND id <= 100000 ORDER BY id LIMIT 1 FOR UPDATE").rows;
+        if (!open) Ok("COMMIT", "COMMIT");
+        return rows.empty() ? std::string("none") : rows.at(0).at(0);
+    };
+    const auto remove = [&](const std::string& which) {
+        Ok("DELETE FROM q WHERE " + which, "DELETED");
+    };
+    EXPECT_EQ(first(), "101");
+    EXPECT_EQ(head(), 101u) << "the gap below the first row";
+    remove("id < 300");
+    EXPECT_EQ(first(), "300");
+    EXPECT_EQ(head(), 300u);
+    EXPECT_EQ(first(), "300");
+
+    // Into the head: at its low end, inside it, at a key it held.
+    for (const std::string id : {"299", "150", "2", "1"}) {
+        Ok("INSERT INTO q VALUES (" + id + ", 1)", "INSERTED");
+        EXPECT_EQ(first(), id);
+    }
+    EXPECT_EQ(first("2"), "2");
+    EXPECT_EQ(first("3"), "150");
+    remove("id < 300");
+    EXPECT_EQ(first(), "300");
+    EXPECT_EQ(head(), 300u);
+
+    // An open delete's row stops the head, and stands if it is rolled back.
+    Ok("BEGIN", "BEGIN");
+    remove("id = 300");
+    EXPECT_EQ(first("1", /*open=*/true), "301") << "to the transaction that deleted it";
+    EXPECT_EQ(head(), 300u);
+    Ok("ROLLBACK", "ROLLBACK");
+    EXPECT_EQ(first(), "300");
+
+    // An older snapshot's rows stop it until the snapshot ends.
+    Session reader;
+    CommandDispatcher& d = db_->dispatcher();
+    ASSERT_EQ(d.Dispatch("BEGIN ISOLATION LEVEL REPEATABLE READ", &reader).response.rfind("BEGIN", 0),
+              0u);
+    ASSERT_NE(d.Dispatch("SELECT v FROM q WHERE id = 310", &reader).response.find("0"),
+              std::string::npos);
+    remove("id <= 310");
+    EXPECT_EQ(first(), "311");
+    EXPECT_EQ(head(), 300u);
+    ASSERT_EQ(d.Dispatch("COMMIT", &reader).response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(first(), "311");
+    EXPECT_EQ(head(), 311u);
+
+    // An insert into the head that is rolled back: the head is cut at it, and
+    // the next walk crosses what it left.
+    Ok("BEGIN", "BEGIN");
+    Ok("INSERT INTO q VALUES (150, 1)", "INSERTED");
+    EXPECT_EQ(first("1", /*open=*/true), "150");
+    Ok("ROLLBACK", "ROLLBACK");
+    EXPECT_EQ(first(), "311");
+    EXPECT_EQ(first(), "311");
+
+    // The slots freed and used again, and the whole queue consumed.
+    ReleaseAll(*db_);
+    remove("id > 0");
+    EXPECT_EQ(first(), "none");
+    ReleaseAll(*db_);
+    Ok("INSERT INTO q VALUES (305, 2)", "INSERTED");
+    EXPECT_EQ(first(), "305");
+}
+
+// A key's dead entry and its live row's can lie on both sides of the cut a
+// window's run ends on (16 entries, then 32), wherever the queue's head puts
+// them.
+TEST_F(HeapRowidTest, AWindowFindsTheRowWhoseKeysEntriesItsRunCuts) {
+    for (int dead = 11; dead <= 50; ++dead) {
+        const std::string q = "q" + std::to_string(dead), key = std::to_string(dead + 1);
+        Ok("CREATE TABLE " + q + " (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+        for (int i = 1; i <= dead + 2; ++i) {
+            Ok("INSERT INTO " + q + " VALUES (" + std::to_string(i) + ", 0)", "INSERTED");
+        }
+        Ok("DELETE FROM " + q + " WHERE id <= " + key, "DELETED");
+        Ok("INSERT INTO " + q + " VALUES (" + key + ", 9)", "INSERTED");
+        for (int again = 0; again < 2; ++again) {
+            Ok("BEGIN", "BEGIN");
+            const auto rows = Rows("SELECT v FROM " + q +
+                                   " WHERE id >= 1 ORDER BY id LIMIT 1 FOR UPDATE").rows;
+            Ok("COMMIT", "COMMIT");
+            ASSERT_EQ(rows.size(), 1u) << dead;
+            EXPECT_EQ(rows.at(0).at(0), "9") << dead << " dead keys below, window " << again;
+        }
+    }
+}
+
+// A deleted row's tuple keeps its key in its slot after the release took its
+// index entry, and the key's next row is placed elsewhere: a core that located
+// the first one is not answered by it.
+TEST_F(HeapRowidTest, AHintAtADeadTupleDoesNotHideTheKeysNextRow) {
+    Ok("CREATE TABLE t (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    for (int steps = 0; steps <= 6; ++steps) {
+        const std::string id = std::to_string(steps + 1), at = " WHERE id = " + id;
+        Ok("INSERT INTO t VALUES (" + id + ", 1), (" + id + "00, 1)", "INSERTED");
+        ASSERT_EQ(Sorted("SELECT v FROM t" + at), std::vector<std::string>{"1"});  // the hint
+        Ok("DELETE FROM t" + at, "DELETED");
+        for (int i = 0; i < steps; ++i) {
+            ASSERT_TRUE(db_->dispatcher().StepHeapRelease(16).ok());
+        }
+        Ok("INSERT INTO t VALUES (" + id + ", 2)", "INSERTED");
+        EXPECT_EQ(Sorted("SELECT v FROM t" + at), std::vector<std::string>{"2"})
+            << steps << " release steps after the delete";
+        Ok("UPDATE t SET v = 3" + at, "UPDATED");
+        EXPECT_EQ(Sorted("SELECT v FROM t" + at), std::vector<std::string>{"3"});
+        Refused("INSERT INTO t VALUES (" + id + ", 4)", "already");
+    }
+    // The core that placed the next row knew no hint, and this one's is the
+    // tombstone, whose entry is gone and whose slot still holds it.
+    Ok("CREATE TABLE u (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    Ok("INSERT INTO u VALUES (1, 1), (2, 1), (3, 1)", "INSERTED");
+    ASSERT_EQ(Sorted("SELECT v FROM u WHERE id = 2"), std::vector<std::string>{"1"});
+    const auto oid = db_->catalog().FindTableOidByName(catalog::kNamespacePublic, "u");
+    ASSERT_TRUE(oid.ok());
+    auto access = db_->catalog().InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok());
+    const std::shared_ptr<heap::RowidHints> stale = std::move(access.value()->rowid_hints);
+    ASSERT_NE(stale, nullptr);
+    ASSERT_TRUE(stale->Find(2).has_value());
+    db_->dispatcher().heap_space().SetDeadRun(1);
+    Ok("DELETE FROM u WHERE id = 2", "DELETED");
+    std::uint64_t purged = 0;
+    for (int i = 0; i < 16; ++i) {
+        auto one = db_->dispatcher().PurgeDeadHeapKeys();
+        ASSERT_TRUE(one.ok()) << one.status().message();
+        purged += one.value();
+    }
+    ASSERT_EQ(purged, 1u);
+    Ok("INSERT INTO u VALUES (2, 7)", "INSERTED");
+    access = db_->catalog().InitTableAccess(oid.value());
+    ASSERT_TRUE(access.ok());
+    access.value()->rowid_hints = stale;
+    EXPECT_EQ(Sorted("SELECT v FROM u WHERE id = 2"), std::vector<std::string>{"7"});
+}
+
+// The heap space's own rules: an insert noted while a walk is under way
+// refuses its range, ranges that meet become one, and an insert cuts one.
+TEST(HeapSpaceTest, ADeadHeadYieldsToAnInsertNotedBesideTheWalk) {
+    exec::HeapSpace space;
+    space.NoteInserted(7, 5);  // no window yet: nothing to tell
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 1u);
+    auto w = space.EnterWindow(7, 1);
+    space.NoteInserted(7, 20);
+    space.PassDead(7, 1, 30, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 1u) << "20 is inside";
+    space.PassDead(7, 1, 20, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 20u) << "20 is just past it";
+    w = space.EnterWindow(7, 50);
+    space.PassDead(7, 50, 60, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 49).from, 49u);
+    EXPECT_EQ(space.EnterWindow(7, 59).from, 60u);
+    space.PassDead(7, 10, 50, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 60u) << "one range of the three";
+    space.NoteInserted(7, 40);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 40u);
+    EXPECT_EQ(space.EnterWindow(7, 45).from, 45u);
+    space.NoteInserted(7, 1);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 1u);
+    // More inserts than are remembered: nothing can be told apart.
+    w = space.EnterWindow(7, 1);
+    space.NoteInserted(7, 20);
+    for (std::uint64_t k = 1000; k < 1200; ++k) space.NoteInserted(7, k);
+    space.PassDead(7, 1, 30, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 1u);
+    // A relation gone leaves no range to a walk that ends late.
+    space.Forget(7);
+    space.PassDead(7, 1, 30, w.inserts);
+    EXPECT_EQ(space.EnterWindow(7, 1).from, 1u);
+}
+
 TEST(HeapRowidCrashTest, AReleasedAndReusedSlotReplays) {
     auto created = sim::SimInstance::Create(WithLocks());
     ASSERT_TRUE(created.ok()) << created.status().message();

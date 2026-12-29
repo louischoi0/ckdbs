@@ -529,6 +529,7 @@ private:
             auto core = CoreRuntime::Open(config, *device_, clock_, /*log=*/nullptr);
             if (!core.ok()) return core.status();
             cores_[id] = std::move(core.value());
+            cores_[id]->dispatcher().SetHeapSpace(&heap_space_);
             // Core 0's dispatcher alone stamps an unlink, as `Expeditor`'s.
             if (id == 0 && unit_stamps_.has_value()) {
                 cores_[id]->dispatcher().SetUnitStamps(&*unit_stamps_);
@@ -561,6 +562,7 @@ private:
     std::optional<sched::WakerTable> wakers_;
     std::optional<sched::SimWakerTable> sim_;
     stats::CabinStore cabins_;
+    exec::HeapSpace heap_space_;
     std::unique_ptr<txn::LockTable> locks_;
     catalog::InstanceWords words_;                 // CT6: one set for both cores
     wal::InMemoryCheckpointAnchor peer_anchor_;    // AT-S8: page 0's stand-in

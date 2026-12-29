@@ -168,6 +168,8 @@ Status SimInstance::Boot() {
                         options_.access_statistics,
                         cabin_store_ ? &*cabin_store_ : nullptr, &*txn_);
     if (locks_ != nullptr) dispatcher_->set_locks(locks_.get());
+    // The instance's one dispatcher, so its own heap space is the instance's.
+    dispatcher_->SetHeapSpace(&dispatcher_->heap_space());
     if (options_.unlink_emptied_leaves) {
         dispatcher_->SetUnlinkEmptiedLeaves(true);
         dispatcher_->SetUnitStamps(&*unit_stamps_);

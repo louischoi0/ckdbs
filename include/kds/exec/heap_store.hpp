@@ -1,7 +1,9 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -36,9 +38,14 @@
 // page at a time but for a growth, which holds the pages it creates and then
 // the one page that links to them (a new page is reachable by no one else, so
 // the order cannot cycle).
-// `HeapSpace` is the instance's, under its own mutex; nothing it holds is
-// authoritative, and every hint it gives is verified under the page's
-// exclusive latch before a row is placed by it.
+// `HeapSpace` is the instance's, under its own mutex. Its placement hints are
+// verified under the page's exclusive latch before a row is placed by them;
+// its **dead heads** are not verified and are authoritative while they stand
+// (`EnterWindow`).
+
+namespace kds::txn {
+class TransactionManager;
+}  // namespace kds::txn
 
 namespace kds::exec {
 
@@ -98,6 +105,35 @@ public:
     static constexpr std::uint64_t kDeadRunSpan = 1024;
     static constexpr std::size_t kDeadRunsATick = 4;
     std::vector<DeadRun> TakeDeadRuns();
+
+    // **Dead heads** (`[quiet-wrong]`): key ranges of a relation in which no
+    // row is owed to any reader, present or future, so a locking window's walk
+    // starts past one and never reads the index leaves a queue consumed, which
+    // are not freed (KG-546). Memory only, learned from the walks themselves:
+    //
+    //  - a walk asks `EnterWindow` **before** it reads the index, and hands
+    //    back in `PassDead` the range it crossed, every entry of which it read
+    //    as `RowAt::kNever`;
+    //  - an `INSERT` calls `NoteInserted` **after** its Keystone entry is in
+    //    the index and before its statement ends. A range holding the key is
+    //    cut below it.
+    //
+    // Why no row is missed: `RowAt::kNever` is lasting, a dead slot being
+    // filled by an `INSERT` alone. So only an insert into a range can falsify
+    // it. One noted before the walk entered has its entry in the index the
+    // walk reads. One noted after it entered and before `PassDead` is in
+    // `recent`, and the range is refused, as it is once `recent` has turned
+    // over. One noted later cuts the range, and until then its row is its own
+    // open statement's, which no other statement may see or wait for.
+    struct Window {
+        std::uint64_t from = 0;  // the first key the walk owes a look
+        std::uint64_t inserts = 0;
+    };
+    Window EnterWindow(std::uint64_t oid, std::uint64_t lo);
+    void PassDead(std::uint64_t oid, std::uint64_t lo, std::uint64_t to, std::uint64_t inserts);
+    void NoteInserted(std::uint64_t oid, std::uint64_t key);
+    static constexpr std::size_t kMaxDeadHeads = 4096;  // a relation's; past it, all forgotten
+
     // A harness's, on the driver's thread: every noted key is a run at 1.
     void SetDeadRun(std::size_t keys) noexcept { dead_run_ = keys; }
 
@@ -106,6 +142,13 @@ private:
         std::unordered_map<std::uint32_t, Filling> filling;
         // Encoded rowids, so a slot the release finds free again is one hint.
         std::set<std::uint64_t> free;
+        // The dead heads, first key to one past the last, disjoint. Inserts
+        // are noted from the first `EnterWindow` on: `recent` holds the last
+        // ones' keys, the n-th at n modulo its size.
+        bool windowed = false;
+        std::map<std::uint64_t, std::uint64_t> dead_heads;
+        std::uint64_t inserts = 0;
+        std::array<std::uint64_t, 128> recent{};
     };
     mutable std::mutex mu_;
     std::unordered_map<std::uint64_t, Relation> relations_;
@@ -135,16 +178,20 @@ StatusOr<btree::Location> FetchHeapRow(storage::PageStore& store,
                                        std::uint64_t rowid, std::uint64_t tuple_key,
                                        storage::PageAccess mode = storage::PageAccess::kRead);
 
-// **Whether the slot `rowid` names holds no row for `view`** - free, retired,
-// or a tuple phase 1 finds no version of (a delete this view sees, an insert
-// it does not) - so an entry naming it is no row of a statement under that
-// view, and its key needs no descent. False where phase 1 does not settle it
-// and for a page not this heap's, which the descent answers. `page` is the
-// page last read, kept held between calls and taken only when the rowid
-// moves off it; **a caller releases it before it takes any other page or
-// waits**.
-StatusOr<bool> NoRowAt(storage::PageStore& store, const catalog::TableAccess& access,
-                       std::uint64_t rowid, const txn::ReadView& view, storage::PageRef& page);
+// **What the slot an entry names holds for `view`**: `kNever` where it holds no
+// row for any reader, present or future - free, retired, or deleted by a
+// transaction every reader is past (`DeleterRetirable`; never with no
+// `txns`); `kNone` where phase 1 finds no version of its tuple for `view` (a
+// delete this view sees, an insert it does not); else `kRow`, a page not this
+// heap's and a tuple phase 1 does not settle among them, which the descent
+// answers. An entry read as either of the first two is no row of a statement
+// under `view`, and its key needs no descent. `page` is the page last read,
+// kept held between calls and taken only when the rowid moves off it; **a
+// caller releases it before it takes any other page or waits**.
+enum class RowAt : std::uint8_t { kRow, kNone, kNever };
+StatusOr<RowAt> ReadRowAt(storage::PageStore& store, const catalog::TableAccess& access,
+                          std::uint64_t rowid, const txn::ReadView& view,
+                          const txn::TransactionManager* txns, storage::PageRef& page);
 
 // **Where a relation's row keyed `tuple_key` is** - every relation's
 // `btree::BtreeLookup`: a btree's descent, or a heap's Keystone index
