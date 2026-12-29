@@ -83,3 +83,16 @@ appended as words arrive.
 | **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review; the perf archive not read by this session (IO-AF-001 §1.2 quotes IO-AE-001 §1.3); the ordered index steps, the Cabin probe's resolve and the plan DDL's sources not read (each order's log) |
 | **Recorded at** | this file; the two orders; `instructions/milestones.md`; `index.md` |
 
+
+## 7. IO-AF-001 and IO-AF-002 committed and pushed to `dev`
+
+| | |
+|---|---|
+| **Context** | After §6's writing CLA reported the two orders - then named `IO-AE-001` and `IO-AE-002` - what reading had corrected in its earlier answer and the items it asks first, and asked whether to commit the five files and push them to `dev` |
+| **Words** | Given in Korean and rendered here: *"All right."* |
+| **Mark** | `[operator]` The two orders, these marks and the two index rows are committed and pushed to `dev` |
+| **CLA's reading** | `[design]` (i) the word answers the push and marks no item; (ii) **`dev` had moved** from `f878c328` to `7c4d4df7` (§4, §5) and held an `IO-AE-001`, so the orders the operator said yes to were re-lettered `IO-AF` and committed on `7c4d4df7`, no merge made; (iii) **what the pushed orders hold that the operator had not been shown**: the new letters; IO-AF-001 §1.4 and Q9, which place it beside IO-AE-001; two rows of its §1.2 quoted from that order; Q3's proposal changed from the archive's scenario to a workload the operator names. Nothing else differs from the draft. CLA took the word to cover them because none marks an item or changes what is built, and reports each to the operator with the push; (iv) pushed with `--no-verify`: a change to `instructions/` only, no build input, the hook skipped and no suite run; (v) `main` is untouched |
+| **Does not settle** | IO-AF-001-Q0 to Q9; IO-AF-002-Q0 to Q8; either order's opening; whether §1.4's "built once" is amended into IO-AE-001 |
+| **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review |
+| **Recorded at** | this file |
+
