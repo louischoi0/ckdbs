@@ -129,6 +129,7 @@ each is the operator's to change.
 | Q2 | (a): the three columns, and a fourth of stated shares that places the crossover (`plan-ae-001-s0-census.md` §4). No real data set was named |
 | Q3 | (a), cut to what S1's 25 minutes hold |
 | Q4 | `DEV-ASIS` for every S1 cell, held to cells that read no device: each block records the server's device bytes read, and a cell with any is not compared. The cell past the pool is served by the operating system's page cache (the data file is not opened `O_DIRECT`) and is stated as that; a cell that reads the drive needs a gated or fixed method, and is cut to S1's budget (runner run 1798541624487) |
+| Q4, for S2 | `DEV-ASIS` again, on Q4's terms: joins held in memory, each block's device bytes recorded, a cell with any not compared (runner run 1798553475310) |
 | H4's bound | "at most 1 % of the leaves" is read as "or one leaf, where that is more": at 10,000 rows one leaf of 91 is already 1.1 % (runner run 1798538358929) |
 
 ## 5. Stages
@@ -219,4 +220,36 @@ Review (`critics-developer`, twice: the main run, then the top-up and the
 corrected file): no fault in the driver affecting a figure and no verdict changed;
 12 and 12 findings on the text, all taken. The second round's corrections were not
 reviewed again. **Suite: not executed**, no build input changed. Overhead: not
+measured, nothing built. **Not offered to `dev`**, as S0.
+
+### S2 landed 2026-12-29
+
+[measured] `bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`, raw
+output in `bench/v3.7.9/archive/plan-ae-001-s2/`; on `wf-plan-ae-001` at
+`c848e5ab5` (`v3.7.9-55-gc848e5ab5`), `DEV-ASIS`, two index designs, up to
+1,000,000 rows, three rounds, 128 captures, every reply that of the generated data.
+
+- [verified] **H3, where the indexes give the orders a choice** (join key and filter
+  column in one index): the order captured on priors alone loses to the best order at
+  10 of 53 cells, 1.2 to 11 times without a `LIMIT` and to 226 with one. The engine's
+  model given the true share repairs all ten, and loses 1.2 times at one other.
+- [refuted] **H3 with one index a column**: the captured order is the best of those
+  timed at all 53 cells. What loses there is the index `t` is entered by: §8a's
+  precedence of a literal's index costs 1.2 to 88 times, the uniform control included.
+- **One order serves every value.** CY-S0's owed case is worse once the shape's first
+  run is folded (up to 1 s): the first value's count fixes the order, and another value
+  then runs up to 53 times (hot after rare) or 147 times (rare after hot) slower. A
+  column statistic under `fixed` would do the same.
+- For S4: a statistic pays only with a plan that reads the value; the capture's use of
+  the posterior and §8a's precedence are put there with their costs, neither decided.
+- **Cut**: a Transition on the column, a heap, clustered rows, a join key with no
+  index, a late capture at 1,000,000 rows. About 20 minutes of the 25, a tenth of the
+  lock waits counted.
+
+Review (`critics-developer`): the figures recomputed and right; two claims wrong and
+corrected - the model replica had run without the engine's priors (105 of 106 cells,
+not all), and a recommendation to turn §8a round had missed what it costs a rare
+value - and nine smaller ones taken. The corrections were not reviewed again. Not
+taken: merging the two scripts' verdicts and remount helpers, S1's driver being the
+record of its run. **Suite: not executed**, no build input changed. Overhead: not
 measured, nothing built. **Not offered to `dev`**, as S0.

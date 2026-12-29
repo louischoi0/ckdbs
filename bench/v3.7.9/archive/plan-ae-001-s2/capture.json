@@ -1,0 +1,6729 @@
+{
+ "started": "2026-12-29 15:06:17 UTC",
+ "sessions": 4,
+ "relations": {},
+ "not_run": [],
+ "captures": [
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:92682,1:92682 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1024,1:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:92682,1:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1024,1:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.610049 est=2:1,0:839,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.608361 est=2:1,0:83886,1:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.610049 est=2:1,0:839,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.609887 est=2:1,0:927,1:8 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11585,1:11585 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11,1:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11585,1:128 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.610049 est=2:1,0:839,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.60848 est=2:1,0:10486,1:128 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.610049 est=2:1,0:839,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.744155 est=2:1,0:10,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-100k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.557464 est=1:8192,0:92682 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1024,1:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00601107 est=1:82,0:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.0855576 est=1:82,0:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0647494 est=2:1,1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00405591 est=2:1,1:82,0:1024 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0647494 est=2:1,1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.058933 est=2:1,1:82,0:8 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.874335 est=1:8192,0:11585 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11,1:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.0122346 est=1:82,0:128 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:11,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0647494 est=2:1,1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00834876 est=2:1,1:82,0:128 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0647494 est=2:1,1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.744155 est=2:1,0:10,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:927,1:927 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-100k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "92682",
+    "c": "8192",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.0939872 est=1:82,0:9 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:8192,1:8192 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:91,1:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:8192,1:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:91,1:2 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.627567 est=2:1,0:74,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.608537 est=2:1,0:7415,1:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.627567 est=2:1,0:74,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.625749 est=2:1,0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1448,1:1448 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1448,1:16 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.627567 est=2:1,0:74,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.609435 est=2:1,0:1311,1:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.627567 est=2:1,0:74,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gtc",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1,2:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tcg",
+     [
+      "IndexProbe",
+      "Probe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tcg",
+     [
+      "IndexProbe",
+      "Probe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "single-10k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:91,1:2 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.576185 est=1:1024,0:8192 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:91,1:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00643111 est=1:10,0:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.122986 est=1:10,0:2 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.108759 est=2:1,1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 st=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00449996 est=2:1,1:10,0:91 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.108759 est=2:1,1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 st=3",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.0987998 est=2:1,1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.874077 est=1:1024,0:1448 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "Scan",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.0125256 est=1:10,0:16 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.108759 est=2:1,1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 zp=1",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.00942268 est=2:1,1:10,0:11 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.108759 est=2:1,1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "3",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "gct",
+     [
+      "FilterScan",
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j3 zp=1000",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000,2:10 capture=deferred",
+    "order": "tcg"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": "91"
+   },
+   "lines": [
+    "planned order=written gen=2 switch=1 est=0:1,1:1,2:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "3",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tcg",
+     [
+      "IndexProbe",
+      "Probe",
+      "Probe"
+     ]
+    ],
+    "1000": [
+     "planned order=captured",
+     "tcg",
+     [
+      "IndexProbe",
+      "Probe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j1 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:1000 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=written gen=1 switch=1 est=0:82,1:82 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "tc",
+     [
+      "IndexProbe",
+      "Probe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=1 L10",
+   "first": "hot",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "soon",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=1 switch=0.135271 est=1:10,0:1 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "1",
+    "relations": "2",
+    "posteriors": "0"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  },
+  {
+   "relation": "pair-10k",
+   "cell": "j2 st=3 L10",
+   "first": "rare",
+   "when": "late",
+   "before": {
+    "generation": "0",
+    "relations": "0",
+    "posteriors": "0"
+   },
+   "blind": {
+    "planned": "planned order=written gen=0 switch=1 est=0:1000,1:10 capture=deferred",
+    "order": "tc"
+   },
+   "then": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "priors": {
+    "t": "8192",
+    "c": "1024",
+    "g": null
+   },
+   "lines": [
+    "planned order=planned gen=2 switch=0.122986 est=1:10,0:2 capture=first",
+    "planned order=captured"
+   ],
+   "after": {
+    "generation": "2",
+    "relations": "2",
+    "posteriors": "1"
+   },
+   "captured": {
+    "1": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ],
+    "3": [
+     "planned order=captured",
+     "ct",
+     [
+      "IndexProbe",
+      "IndexProbe"
+     ]
+    ]
+   }
+  }
+ ],
+ "ended": "2026-12-29 15:09:35 UTC"
+}
