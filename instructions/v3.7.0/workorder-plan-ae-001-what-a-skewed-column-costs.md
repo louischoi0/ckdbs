@@ -106,7 +106,7 @@ is opened; the priority itself is not re-argued here.
 
 ## 4. Items (PLAN-AE-001-Q), CLA's proposals
 
-Q0 to Q3 are marked in §4a; Q4 is marked when S1 opens.
+Q0 to Q4 are marked in §4a, Q4 as S1 opened.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -128,6 +128,7 @@ each is the operator's to change.
 | Q1 | (a): 15 % at p50, in each of 3 interleaved pairs, p99 and throughput no better |
 | Q2 | (a): the three columns, and a fourth of stated shares that places the crossover (`plan-ae-001-s0-census.md` §4). No real data set was named |
 | Q3 | (a), cut to what S1's 25 minutes hold |
+| Q4 | `DEV-ASIS` for every S1 cell, held to cells that read no device: each block records the server's device bytes read, and a cell with any is not compared. The cell past the pool is served by the operating system's page cache (the data file is not opened `O_DIRECT`) and is stated as that; a cell that reads the drive needs a gated or fixed method, and is cut to S1's budget (runner run 1798541624487) |
 | H4's bound | "at most 1 % of the leaves" is read as "or one leaf, where that is more": at 10,000 rows one leaf of 91 is already 1.1 % (runner run 1798538358929) |
 
 ## 5. Stages
@@ -190,3 +191,32 @@ naming the index that ran, each predicate having one. **Suite: not
 executed**, no build input changed. Overhead: not measured, nothing built.
 **Not offered to `dev`**: rule 2b takes a stage whose suite is green and rule 3
 names an unrun one, so the close carries it (`rule-dev-branch.md`).
+
+### S1 landed 2026-12-29
+
+[measured] `bench/v3.7.9/results-plan-ae-001-s1-v3.7.9-54-g6fbb56436.md`, raw
+output in `bench/v3.7.9/archive/plan-ae-001-s1/`; on `wf-plan-ae-001` at
+`6fbb56436` (`v3.7.9-54-g6fbb56436`), `DEV-ASIS`, eleven relations, three rounds,
+every reply that of the generated data.
+
+- [verified] **H1.** `st = 1` (95 %) is 2.7 to 4.5 times slower by the index the
+  engine takes, `st = 3` (1 %) 2.3 to 5.5 times faster by it, at p50, with p99 and
+  throughput agreeing.
+- [verified] **H2 without a `LIMIT`**: the arms cross at 6.0 to 6.3 % of the rows
+  at 10,000 rows and 3.5 to 4.0 % at 1,000,000.
+- [refuted] **H2 under `LIMIT 10`**: 1.2 to 1.3 % against 0.13 to 0.15 %, past its
+  3x. A price that counts rows still names the arm on scattered data; on
+  clustered data it fails, 6 cells of 24, for what no frequency holds.
+- **The `LIMIT 10` loss needs no skew** (the uniform control loses 2.6 times): the
+  index arm collects every entry first. For S4: time `ORDER BY id LIMIT 10`, whose
+  walk stops (IX8c), before weighing a statistic for these shapes.
+- Q1's gate is S4's to read; S1 gives it its first shape.
+- **Cut**: a cell that reads the drive (Q4). About 30 minutes of the 25, a tenth of
+  the lock waits counted; one top-up attempt measured nothing, its relation name
+  being stale.
+
+Review (`critics-developer`, twice: the main run, then the top-up and the
+corrected file): no fault in the driver affecting a figure and no verdict changed;
+12 and 12 findings on the text, all taken. The second round's corrections were not
+reviewed again. **Suite: not executed**, no build input changed. Overhead: not
+measured, nothing built. **Not offered to `dev`**, as S0.
