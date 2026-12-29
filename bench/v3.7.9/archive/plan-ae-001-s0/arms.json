@@ -1,0 +1,974 @@
+{
+ "rows": 10000,
+ "host": {
+  "loadavg": "3.11 3.86 3.41",
+  "cc1plus": "0"
+ },
+ "cells": [
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=9500 pages=9501 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=9500 matched=9500 sel=100% pages=9501 index_scanned=9500 index_resolved=9500",
+    "DB time 2.40 ms = CPU 2.40"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=9500 sel=95% pages=91",
+    "DB time 0.46 ms = CPU 0.46"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=9500 pages=9501 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=9500 matched=9500 sel=100% pages=9501 index_scanned=9500 index_resolved=9500",
+    "DB time 2.03 ms = CPU 2.03"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.13 ms = CPU 0.13"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=100 sel=1% pages=91",
+    "DB time 0.15 ms = CPU 0.15"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x9edb36450cc01001 fetch_id=0xbeb4df45ab0c0eaf",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.07 ms = CPU 0.07"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot-limit",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=9500 index_resolved=10",
+    "DB time 0.48 ms = CPU 0.48"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot-limit",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10 matched=10 sel=100% pages=1",
+    "DB time 0.04 ms = CPU 0.04"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-hot-limit",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=9500 index_resolved=10",
+    "DB time 0.44 ms = CPU 0.44"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare-limit",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=100 index_resolved=10",
+    "DB time 0.03 ms = CPU 0.03"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare-limit",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=765 pages=7 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=765 matched=10 sel=1% pages=7",
+    "DB time 0.02 ms = CPU 0.02"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-rare-limit",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x677998465fbf00ca fetch_id=0x1ef3955ad68d26e0",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_st (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=100 index_resolved=10",
+    "DB time 0.02 ms = CPU 0.02"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-zipf-top",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=1336 pages=1337 opens=1 pattern_id=0x76a4f1fc8ca9ead8 fetch_id=0x7c970b7c44b70ff6",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_zp (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=1336 matched=1336 sel=100% pages=1337 index_scanned=1336 index_resolved=1336",
+    "DB time 0.33 ms = CPU 0.33"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-zipf-top",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x76a4f1fc8ca9ead8 fetch_id=0x7c970b7c44b70ff6",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=1336 sel=13% pages=91",
+    "DB time 0.18 ms = CPU 0.18"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-zipf-top",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=1336 pages=1337 opens=1 pattern_id=0x76a4f1fc8ca9ead8 fetch_id=0x7c970b7c44b70ff6",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_zp (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=1336 matched=1336 sel=100% pages=1337 index_scanned=1336 index_resolved=1336",
+    "DB time 0.32 ms = CPU 0.32"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-uniform",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x829ea814862d3cb5 fetch_id=0xc5c20d75949f0c9b",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_btree",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_un (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.04 ms = CPU 0.04"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-uniform",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x829ea814862d3cb5 fetch_id=0xc5c20d75949f0c9b",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=100 sel=1% pages=91",
+    "DB time 0.13 ms = CPU 0.13"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "eq-uniform",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x829ea814862d3cb5 fetch_id=0xc5c20d75949f0c9b",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree arm=plan",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_un (PROBE))",
+    "step 0 IndexProbe t_btree opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.05 ms = CPU 0.05"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder",
+   "arm": "none",
+   "took": "IndexRange",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=144 pages=145 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexRange t_btree",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_ld (RANGE))",
+    "step 0 IndexRange t_btree opens=1 examined=144 matched=144 sel=100% pages=145 index_scanned=144 index_resolved=144",
+    "DB time 0.09 ms = CPU 0.09"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=144 sel=1% pages=91",
+    "DB time 0.17 ms = CPU 0.17"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder",
+   "arm": "index",
+   "took": "IndexRange",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=144 pages=145 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexRange t_btree arm=plan",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_ld (RANGE))",
+    "step 0 IndexRange t_btree opens=1 examined=144 matched=144 sel=100% pages=145 index_scanned=144 index_resolved=144",
+    "DB time 0.06 ms = CPU 0.06"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder-wide",
+   "arm": "none",
+   "took": "IndexRange",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=9556 pages=9557 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexRange t_btree",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_ld (RANGE))",
+    "step 0 IndexRange t_btree opens=1 examined=9556 matched=9556 sel=100% pages=9557 index_scanned=9556 index_resolved=9556",
+    "DB time 2.26 ms = CPU 2.26"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder-wide",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_btree arm=plan",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree SCAN)",
+    "step 0 Scan t_btree opens=1 examined=10000 matched=9556 sel=95% pages=91",
+    "DB time 0.50 ms = CPU 0.50"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "range-ladder-wide",
+   "arm": "index",
+   "took": "IndexRange",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=9556 pages=9557 opens=1 pattern_id=0x367cf97ccf3a68c7 fetch_id=0xc7010e2c75bf6135",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexRange t_btree arm=plan",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_btree INDEX t_btree_ld (RANGE))",
+    "step 0 IndexRange t_btree opens=1 examined=9556 matched=9556 sel=100% pages=9557 index_scanned=9556 index_resolved=9556",
+    "DB time 2.40 ms = CPU 2.40"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "join",
+   "arm": "s-x",
+   "took": "s-x",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=2 examined=101 pages=102 opens=2 pattern_id=0xc8240d6d9750d7ea fetch_id=0x10cd9209cd244c01",
+    "class=JoinSelect steps=2 hoisted=0 reordered=1",
+    "planned order=clause",
+    "step 1 Lookup small AS s key=3",
+    "  filter 0:0.0 = 3 derived",
+    "step 0 IndexProbe t_btree AS x",
+    "  filter 0:1.1 = 0:0.0",
+    "  filter 0:1.1 = 3",
+    "project x.id=0:1.0, s.name=0:0.1",
+    "plan_clause=PLAN (ORDER (s, x) ACCESS s TUPLE_KEY (POINT), x INDEX t_btree_st (PROBE))",
+    "step 1 Lookup small AS s opens=1 examined=1 matched=1 sel=100% pages=1",
+    "step 0 IndexProbe t_btree AS x opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.16 ms = CPU 0.16"
+   ]
+  },
+  {
+   "kind": "BTREE",
+   "shape": "join",
+   "arm": "x-s",
+   "took": "x-s",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=2 examined=200 pages=201 opens=101 pattern_id=0xc8240d6d9750d7ea fetch_id=0x10cd9209cd244c01",
+    "class=JoinSelect steps=2 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_btree AS x",
+    "  filter 0:0.1 = 3",
+    "step 1 Probe small AS s key=0:0.1",
+    "  filter 0:0.1 = 0:1.0",
+    "  filter 0:1.0 = 3 derived",
+    "project x.id=0:0.0, s.name=0:1.1",
+    "plan_clause=PLAN (ORDER (x, s) ACCESS x INDEX t_btree_st (PROBE), s TUPLE_KEY (POINT))",
+    "step 0 IndexProbe t_btree AS x opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "step 1 Probe small AS s opens=100 examined=100 matched=100 sel=100% pages=100 memo_hits=99",
+    "DB time 0.07 ms = CPU 0.07"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=9500 pages=9501 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=9500 matched=9500 sel=100% pages=9501 index_scanned=9500 index_resolved=9500",
+    "DB time 1.67 ms = CPU 1.67"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=9500 sel=95% pages=91",
+    "DB time 0.48 ms = CPU 0.48"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 9500,
+   "analyze": [
+    "analyze rows=9500 class=JoinSelect steps=1 examined=9500 pages=9501 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=9500 matched=9500 sel=100% pages=9501 index_scanned=9500 index_resolved=9500",
+    "DB time 1.57 ms = CPU 1.57"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.10 ms = CPU 0.10"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=100 sel=1% pages=91",
+    "DB time 0.18 ms = CPU 0.18"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x42399a8fd842257e fetch_id=0x7d46fc4ec5bf0738",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.07 ms = CPU 0.07"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot-limit",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=9500 index_resolved=10",
+    "DB time 0.74 ms = CPU 0.74"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot-limit",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10 matched=10 sel=100% pages=1",
+    "DB time 0.03 ms = CPU 0.03"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-hot-limit",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.1 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=9500 index_resolved=10",
+    "DB time 0.75 ms = CPU 0.75"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare-limit",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=100 index_resolved=10",
+    "DB time 0.05 ms = CPU 0.05"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare-limit",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=765 pages=7 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=765 matched=10 sel=1% pages=7",
+    "DB time 0.03 ms = CPU 0.03"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-rare-limit",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 10,
+   "analyze": [
+    "analyze rows=10 class=JoinSelect steps=1 examined=10 pages=11 opens=1 pattern_id=0x62b8c494c6a6363b fetch_id=0xd94df39ca63314ed",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.1 = 3",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "quota limit=10",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_st (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=100 index_resolved=10",
+    "DB time 0.02 ms = CPU 0.02"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-zipf-top",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=1336 pages=1337 opens=1 pattern_id=0xef9f0e54f33be977 fetch_id=0x7f4b189bb84229e9",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_zp (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=1336 matched=1336 sel=100% pages=1337 index_scanned=1336 index_resolved=1336",
+    "DB time 0.26 ms = CPU 0.26"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-zipf-top",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0xef9f0e54f33be977 fetch_id=0x7f4b189bb84229e9",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=1336 sel=13% pages=91",
+    "DB time 0.18 ms = CPU 0.18"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-zipf-top",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 1336,
+   "analyze": [
+    "analyze rows=1336 class=JoinSelect steps=1 examined=1336 pages=1337 opens=1 pattern_id=0xef9f0e54f33be977 fetch_id=0x7f4b189bb84229e9",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.2 = 1",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_zp (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=1336 matched=1336 sel=100% pages=1337 index_scanned=1336 index_resolved=1336",
+    "DB time 0.32 ms = CPU 0.32"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-uniform",
+   "arm": "none",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x210dc47eac46cefe fetch_id=0x3e39e260dd3a1dc8",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexProbe t_heap",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_un (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.11 ms = CPU 0.11"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-uniform",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0x210dc47eac46cefe fetch_id=0x3e39e260dd3a1dc8",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=100 sel=1% pages=91",
+    "DB time 0.16 ms = CPU 0.16"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "eq-uniform",
+   "arm": "index",
+   "took": "IndexProbe",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=1 examined=100 pages=101 opens=1 pattern_id=0x210dc47eac46cefe fetch_id=0x3e39e260dd3a1dc8",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap arm=plan",
+    "  filter 0:0.3 = 50",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_un (PROBE))",
+    "step 0 IndexProbe t_heap opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.04 ms = CPU 0.04"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder",
+   "arm": "none",
+   "took": "IndexRange",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=144 pages=145 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexRange t_heap",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_ld (RANGE))",
+    "step 0 IndexRange t_heap opens=1 examined=144 matched=144 sel=100% pages=145 index_scanned=144 index_resolved=144",
+    "DB time 0.04 ms = CPU 0.04"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=144 sel=1% pages=91",
+    "DB time 0.16 ms = CPU 0.16"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder",
+   "arm": "index",
+   "took": "IndexRange",
+   "returned": 144,
+   "analyze": [
+    "analyze rows=144 class=JoinSelect steps=1 examined=144 pages=145 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexRange t_heap arm=plan",
+    "  filter 0:0.4 >= 1",
+    "  filter 0:0.4 <= 5",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_ld (RANGE))",
+    "step 0 IndexRange t_heap opens=1 examined=144 matched=144 sel=100% pages=145 index_scanned=144 index_resolved=144",
+    "DB time 0.04 ms = CPU 0.04"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder-wide",
+   "arm": "none",
+   "took": "IndexRange",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=9556 pages=9557 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "step 0 IndexRange t_heap",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_ld (RANGE))",
+    "step 0 IndexRange t_heap opens=1 examined=9556 matched=9556 sel=100% pages=9557 index_scanned=9556 index_resolved=9556",
+    "DB time 1.72 ms = CPU 1.72"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder-wide",
+   "arm": "scan",
+   "took": "Scan",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=10000 pages=91 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 Scan t_heap arm=plan",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap SCAN)",
+    "step 0 Scan t_heap opens=1 examined=10000 matched=9556 sel=95% pages=91",
+    "DB time 0.50 ms = CPU 0.50"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "range-ladder-wide",
+   "arm": "index",
+   "took": "IndexRange",
+   "returned": 9556,
+   "analyze": [
+    "analyze rows=9556 class=JoinSelect steps=1 examined=9556 pages=9557 opens=1 pattern_id=0xa4e3037204b02e88 fetch_id=0x98d2e9c2ace4cb3a",
+    "class=JoinSelect steps=1 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexRange t_heap arm=plan",
+    "  filter 0:0.4 >= 7",
+    "  filter 0:0.4 <= 9",
+    "project id=0:0.0, st=0:0.1, v=0:0.5",
+    "plan_clause=PLAN (ACCESS t_heap INDEX t_heap_ld (RANGE))",
+    "step 0 IndexRange t_heap opens=1 examined=9556 matched=9556 sel=100% pages=9557 index_scanned=9556 index_resolved=9556",
+    "DB time 1.89 ms = CPU 1.89"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "join",
+   "arm": "s-x",
+   "took": "s-x",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=2 examined=101 pages=102 opens=2 pattern_id=0x62eb083dca04ed6b fetch_id=0xaa940b02fb0b6ffe",
+    "class=JoinSelect steps=2 hoisted=0 reordered=1",
+    "planned order=clause",
+    "step 1 Lookup small AS s key=3",
+    "  filter 0:0.0 = 3 derived",
+    "step 0 IndexProbe t_heap AS x",
+    "  filter 0:1.1 = 0:0.0",
+    "  filter 0:1.1 = 3",
+    "project x.id=0:1.0, s.name=0:0.1",
+    "plan_clause=PLAN (ORDER (s, x) ACCESS s TUPLE_KEY (POINT), x INDEX t_heap_st (PROBE))",
+    "step 1 Lookup small AS s opens=1 examined=1 matched=1 sel=100% pages=1",
+    "step 0 IndexProbe t_heap AS x opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "DB time 0.16 ms = CPU 0.16"
+   ]
+  },
+  {
+   "kind": "HEAP",
+   "shape": "join",
+   "arm": "x-s",
+   "took": "x-s",
+   "returned": 100,
+   "analyze": [
+    "analyze rows=100 class=JoinSelect steps=2 examined=200 pages=201 opens=101 pattern_id=0x62eb083dca04ed6b fetch_id=0xaa940b02fb0b6ffe",
+    "class=JoinSelect steps=2 hoisted=0",
+    "planned order=clause",
+    "step 0 IndexProbe t_heap AS x",
+    "  filter 0:0.1 = 3",
+    "step 1 Probe small AS s key=0:0.1",
+    "  filter 0:0.1 = 0:1.0",
+    "  filter 0:1.0 = 3 derived",
+    "project x.id=0:0.0, s.name=0:1.1",
+    "plan_clause=PLAN (ORDER (x, s) ACCESS x INDEX t_heap_st (PROBE), s TUPLE_KEY (POINT))",
+    "step 0 IndexProbe t_heap AS x opens=1 examined=100 matched=100 sel=100% pages=101 index_scanned=100 index_resolved=100",
+    "step 1 Probe small AS s opens=100 examined=100 matched=100 sel=100% pages=100 memo_hits=99",
+    "DB time 0.09 ms = CPU 0.09"
+   ]
+  }
+ ],
+ "load_s_BTREE": 0.05,
+ "rows_per_leaf_BTREE": 109.9,
+ "load_s_HEAP": 0.06,
+ "rows_per_leaf_HEAP": 109.9,
+ "misses": []
+}

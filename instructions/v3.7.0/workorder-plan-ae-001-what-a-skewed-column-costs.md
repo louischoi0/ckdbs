@@ -1,7 +1,7 @@
 # Work order PLAN-AE-001 - what a skewed column costs a plan: the index against the walk, and a join's order, read before any column statistic is built
 
-Status: **WRITTEN 2026-12-28, not opened.** New letters in `PLAN`
-(`docs/rules/rule-document-ids.md` rule 2.3). Exploratory: it measures and
+Status: **OPEN since 2026-12-29** (§4a; written 2026-12-28). New letters in
+`PLAN` (`docs/rules/rule-document-ids.md` rule 2.3). Exploratory: it measures and
 builds nothing in the engine. PLAN-AE-002, written the same day, is the
 build it decides on.
 
@@ -106,7 +106,7 @@ is opened; the priority itself is not re-argued here.
 
 ## 4. Items (PLAN-AE-001-Q), CLA's proposals
 
-Every item is unmarked.
+Q0 to Q3 are marked in §4a; Q4 is marked when S1 opens.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -115,6 +115,20 @@ Every item is unmarked.
 | Q2 | Which distributions | (a) a status column (95 / 4 / 1 %), a Zipf column (s = 1), and a uniform one as control; (b) (a) and a real data set the operator names | (a), and (b) where one is named: the first two are CLA's idea of an OLTP column, not evidence that one exists |
 | Q3 | Sizes and cores | (a) 10,000, 100,000 and 1,000,000 rows, in memory, `cores = 1`; one cell past the pool | (a): the widest that fits the stage's 25 minutes; what is cut is stated |
 | Q4 | The method (`DEV-...`) | asked when S1 opens | `DEV-ASIS` is enough for reads held in memory, where no device is read; the cell past the pool needs a gated or fixed one |
+
+## 4a. Marks
+
+Each is **CLA's proposal, adopted under auto gate (runner run
+1798531062799, or the run its row names)**, 2026-12-29; none is the operator's word on the item, and
+each is the operator's to change.
+
+| | adopted |
+|---|---|
+| Q0 | (a), opened now: the runner was given the order to run |
+| Q1 | (a): 15 % at p50, in each of 3 interleaved pairs, p99 and throughput no better |
+| Q2 | (a): the three columns, and a fourth of stated shares that places the crossover (`plan-ae-001-s0-census.md` §4). No real data set was named |
+| Q3 | (a), cut to what S1's 25 minutes hold |
+| H4's bound | "at most 1 % of the leaves" is read as "or one leaf, where that is more": at 10,000 rows one leaf of 91 is already 1.1 % (runner run 1798538358929) |
 
 ## 5. Stages
 
@@ -146,3 +160,31 @@ file gets a review of its arithmetic from the raw output, as CY-S0's did.
 Documents only, from `6de94af6c`. Nothing built or measured; the suite not
 executed; no review. §1.1 was read from source and specs in the writing
 session. The perf archive was not read.
+
+### S0 landed 2026-12-29
+
+[verified] The `PLAN` clause forces each arm: 8 shapes on a btree and a heap,
+both arms, `arm=plan` and nothing declined, each reply's count that of the
+generated data, both orders of a join; at `f878c3287`
+(`v3.7.9-52-gf878c3287`), 10,000 rows, `cores = 1`. Nothing was timed.
+`plan-ae-001-s0-census.md`; raw output in
+`bench/v3.7.9/archive/plan-ae-001-s0/`.
+
+- No kept reading sets an index against a walk on a skewed column, and no
+  scenario statement filters one at a share near a walk's.
+- The index arm collects a value's every entry under a `LIMIT 10`: 9,500
+  read for 10 rows, against 10 examined by the walk. H1's likeliest witness.
+- [hypothesis] H4 is at risk on clustered data: a 1 % sample of leaves never
+  saw a 1 % value in 90 % of trials. S3 decides.
+- §1.1 is corrected by census §5 (a Transition raises the equality's 0.01; a
+  closed tuple key range is priced by its span). §5's "no run" is read as "no
+  timing": the clause check ran a server.
+- Beyond the stage: five examples of `manual/sql/sql.md` used an alias
+  without `AS`, which the grammar refuses, and were corrected.
+
+Review (`critics-developer`): no fault in the scripts' logic; seven wrong or
+overstated claims of the census, all corrected; its point that replies were
+compared only with each other was taken after it, `arms.py` now checking the
+data's own counts, and that edit was run but not reviewed again. Not taken:
+naming the index that ran, each predicate having one. **Suite: not
+executed**, no build input changed. Overhead: not measured, nothing built.

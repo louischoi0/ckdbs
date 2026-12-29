@@ -1804,7 +1804,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
 
   ```
   CREATE PLAN p_loans FOR
-    SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+    SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
     WHERE u.id BETWEEN 100 AND 164
   VARIANT narrow WHEN ARG(2) - ARG(1) <= 64 ORDER (u, l)
   VARIANT wide ELSE ORDER (l, u);
@@ -1940,7 +1940,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
 
     ```
     ADVISE PLAN FOR
-      SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+      SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
       WHERE u.id BETWEEN 100 AND 164;
     ```
 
@@ -2018,7 +2018,7 @@ is one of (verified — the `PredicateKind` enum):
   words:
 
   ```
-  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
   WHERE u.id BETWEEN 100 AND 164
   PLAN (ORDER (u, l) ACCESS l INDEX loans_user_idx BUILD l OFF);
 
@@ -2537,8 +2537,8 @@ a tuple key lookup or probe also pays a hash miss, and a share of a
 `sys.patterns` rescan after each catalog change.
 
 ```sql
-WAYSTONE ON  SELECT o.id, l.qty FROM orders o JOIN lines l ON l.id = o.line_id WHERE o.region = 'EU'
-WAYSTONE OFF SELECT o.id, l.qty FROM orders o JOIN lines l ON l.id = o.line_id WHERE o.region = 'EU'
+WAYSTONE ON  SELECT o.id, l.qty FROM orders AS o JOIN lines AS l ON l.id = o.line_id WHERE o.region = 'EU'
+WAYSTONE OFF SELECT o.id, l.qty FROM orders AS o JOIN lines AS l ON l.id = o.line_id WHERE o.region = 'EU'
 WAYSTONE OFF 12345678901234567890
 WAYSTONE OFF 0xab54a98ceb1f0ad2
 ```
