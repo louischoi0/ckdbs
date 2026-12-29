@@ -40,3 +40,17 @@ appended as words arrive.
 | **Does not settle** | Q0 to Q5, Q7 to Q11; the order's opening |
 | **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review |
 | **Recorded at** | this file |
+
+
+## 4. IO-AE-001 written: a statement that warms a key's pages ahead, for the agent
+
+| | |
+|---|---|
+| **Context** | In a claude.ai session. The operator proposed a statement; CLA answered from the tree at `f878c328`, by reading only: CN-1 already names the lever (`WARM rel WHERE id IN (...)`) and leaves its verb open (§8 item 2); the disk queue's warm read exists and leaves a page in the operating system's cache, not the pool; nothing prefetches. CLA proposed a form - answered at acceptance, a hint, no lock and no view, budgeted, counted - a standalone statement first with a template's declaration to follow on the same path, and a measurement of the ceiling before any build, and offered to write it so |
+| **Words** | Given in Korean and rendered here: *"How about supporting a statement that, as an asynchronous command, puts the pages for a particular key into the pool ahead of time? It would be offered as an optimization API for kdbs's AI agent."*; then *"Write the milestone in the proposed direction."* |
+| **Mark** | `[operator]` **IO-AE-001 is written.** The statement, that it is asynchronous, and that it is for the agent are the operator's. Nothing else is marked: no item, no opening, no push |
+| **CLA's reading** | `[design]` (i) `IO-AE-001`, one order, in `IO` (`page.md` §12's read path), new letters; (ii) "the proposed direction" is read as the order of work - the ceiling measured with no build, a gate, the standalone verb, the template's declaration left to a follow-up - and **not** as adopting the items: every one is unmarked, R4 and H5 being `[quiet-wrong]`; (iii) "asynchronous" is read as answered before any page is asked for (R2) |
+| **Changed since the session's answers** | `[design]` Four things CLA said before the order was written, corrected by reading: (i) the task's group is `maintenance`; no `background` group exists (`sched.md` §4); (ii) "a permission on the relation" does not exist - authorization is by statement class (Q3); (iii) the perf archive already prices the ceiling at the four scenarios, and it is small: at C03 a read costs a transaction 87 to 94 µs of 6.0 to 6.8 ms, 1.3 to 1.5 %, and under 0.1 % at C01 and C02 (order §1.3, `db-perf-archive` `0c0af0b`). CLA had said the gain would be where data exceeds memory without that figure; the gate is therefore read at a cell of known keys on a cold device, not at a scenario (Q1, Q2); (iv) a plain `SELECT` sent ahead already does part of this, so S1 measures with it and builds nothing |
+| **Does not settle** | IO-AE-001-Q0 to Q9; a push to `dev` |
+| **Not done** | nothing built; the suite not executed; no cell measured (§1.3 is read from the archive's raw files by a script not kept); no `critics-developer` review; a local commit on `io-ae-001-a-key-warmed-ahead`, no push |
+| **Recorded at** | this file; the order; `instructions/milestones.md`; `index.md` |

@@ -1,0 +1,258 @@
+# Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
+
+Status: **WRITTEN 2026-12-29, not opened.** New letters in `IO`
+(`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
+gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
+only on Q1.
+
+Written by CLA in a claude.ai session on `io-ae-001-a-key-warmed-ahead` from
+`f878c328` (`origin/dev`), documents only, on the operator's words of
+2026-12-29 (KST), given in Korean and rendered in `raft-marks-2026-12-29.md`
+§4. **Nothing was built for this order, no suite was run, no cell was
+measured and no `critics-developer` review was made of it.** §1.3 is read
+from the perf archive's raw files, by a script the session did not keep. Inside
+this file `S0`, `R1`, `Q1` are `IO-AE-001-S0`, `-R1`, `-Q1`.
+
+Tags: `[operator]` the operator's word; `[source-read]` read in the tree at
+`f878c328`; `[measured]` quoted, with its file; `[design]` CLA's proposal,
+unbuilt; `[assumed]` unverified.
+
+Related: `docs/conceptnotes/cn1-agent-operable-optimization-surface.md`
+(CN-1: R1 to R6, §5's `WARM` row, §7's gate, §8 items 2, 3 and 5);
+`docs/spec/page.md` §12; `docs/spec/eviction.md` EV1, EV7, §7;
+`docs/spec/sched.md` §4; `docs/spec/protocol.md` §10 (roles);
+`include/kds/sched/disk_queue.hpp`; `include/kds/storage/miss_refusal.hpp`;
+`include/kds/storage/page_store.hpp` (`FetchHeat`);
+`instructions/v3.4.0/workorder-de-page-read-off-the-reactor.md` (DE);
+`instructions/v3.5.0/workorder-dt-write-path-yield.md` (DT, §7's Census B
+and C); `instructions/v3.6.0/workorder-io-aa-001-completion-queue.md`;
+`instructions/v3.6.0/workorder-io-ab-001-data-file-direct.md`;
+`instructions/v3.6.0/workorder-txn-ab-001-call-claims-its-keyed-rows-at-its-head.md`;
+`docs/inflight/known-gaps.md`
+KG-089, KG-093, KG-462.
+
+## 0. What IO-AE-001 is
+
+`[operator]` A statement, sent as an asynchronous command, that loads the
+pages of a named key into the pool ahead of the statement that will use
+them. It is offered as an optimization API to the AI agent that operates a
+kdbs instance.
+
+`[design]` CN-1 named this lever in September - `WARM rel WHERE id IN
+(...)`, "no residency-priority verb exists" - and left two things open:
+whether the agent's observation is a dedicated verb or its own `SELECT`
+(§8 item 2), and a measurement before anything is built (§7). This order is
+the dedicated verb, behind that measurement.
+
+**What a `SELECT` sent ahead already does, and what it does not.** A plain
+`SELECT` by tuple key leaves its pages resident, and its descent parks
+rather than stops its core (DE). Four things separate it from the lever the
+operator describes:
+
+1. it is answered after the read, not before;
+2. it reads one refused page a run, is run again from its head, and after
+   eight refusals reads the rest on the reactor (KG-093);
+3. it takes a view and reads the row;
+4. nothing bounds it and nothing counts whether the pages it left were
+   used.
+
+S1 measures the ceiling with that `SELECT`, with no build. The verb is
+built only if the ceiling is worth it (Q1) and only for what the `SELECT`
+cannot do (H3).
+
+## 1. Survey
+
+### 1.1 What the code does `[source-read]`
+
+- **There is no prefetch.** "There is no prefetch and no read coalescing"
+  (`page.md` §12); eviction's non-goals leave it to "the scan/executor
+  layer" (`eviction.md` §7).
+- **A miss is a blocking `pread` on the reactor for every caller but
+  three**: a top-level plain `SELECT`'s head run inline, its outermost walk,
+  and its outermost reverse walk (`page.md` §12, KG-462). **A write's miss
+  always stops its core** (KG-089): DT measured it and built nothing.
+- **The seam a warm needs exists.** `DiskQueue::SubmitWarm(page_id, core)`
+  reads a page off the reactor and drops the bytes; what it leaves is the
+  page in the operating system's cache, where `ReadPageNoWait` finds it
+  (`disk_queue.hpp`, `page_device.hpp`). It has three call sites, all in
+  `command_dispatcher.cpp`.
+- **A full ring reads where it is asked.** With every slot of a core in
+  flight, B-ring "makes the read where it is asked ... the asker's core
+  waits for the device" (`ring_disk_queue.hpp`); depth 32 a core,
+  `[PROPOSED]`. B-thread has 4 threads and one queue, first come first
+  served (`thread_disk_queue.hpp`), `[provisional]`. **Neither tells one
+  asker's request from another's.**
+- **The refusal arm is a statement's**, set by the dispatcher around a body
+  "that writes no page and has handed no row on" (`miss_refusal.hpp`).
+- **Heat is the fetch's**: `kWarm` enters a fault at usage 1 and bumps a
+  hit; `kScan` enters at 0 and bumps a hit; `kRing` enters at 0 and never
+  bumps (`page_store.hpp`). The cap is 5. No value enters at 1 and leaves a
+  hit alone.
+- **Groups are `foreground`, `maintenance` and `system`**, engine-defined;
+  "adding one is a design change" (`sched.md` §4).
+- **Authorization is by statement class**: three ranks and one capability,
+  `+plan`; "unclassified commands require admin" (`protocol.md` §10). There
+  is no agent role and no grant on a relation.
+- **The path rests on the operating system's cache** and would leave nothing
+  behind under `O_DIRECT` (KG-093); IO-AB-001, written and not opened, is
+  the order that opens the data file direct.
+
+### 1.2 What was measured before `[measured]`
+
+| what | reading | where |
+|---|---|---|
+| a cold point `UPDATE`, device probe p50 47 µs, `cores = 1` | the reactor held 87 to 91 µs a read, 27 to 28 % of the core at 2,000 writes a second; co-located p95 from 0.40 ms to 1.5 to 2.0 ms, p99 unmoved | `bench/v3.5.0/results-dt-s0-premise-v3.4.17-150-g60dc593af.md`, KG-089 |
+| a miss answered by the operating system's cache | 3.5 µs | DM, quoted in IO-AB-001 §0 |
+| a parked miss under B-ring against B-thread | parks 34 to 44 % less, 8 to 12 µs more CPU on the asking core | `bench/v3.6.5/results-io-aa-001-s4-v3.6.5-47-g765451c59.md` |
+| four reader threads against one ring, standalone | about 31,000 against 54,000 to 117,000 8 KiB reads a second | `bench/v3.6.5/results-io-aa-001-s1-v3.6.5-44-gecd79c56b.md` |
+
+### 1.3 What the perf archive already holds `[measured]`
+
+`db-perf-archive` at `0c0af0b`, config `KDS-v3.7.6-AB` (`762948f50`, 8
+reactors, `disk_queue = ring`, `buffer_pool_frames = 131072`, templates
+`only-dlw`), three reps a scenario, 600 s each. Read from each rep's
+`raw/<n>/collect.json`: `sys.wait_stats`' instance rows for `io.page_read`
+and `io.var_heap_read`, end less start, and `pool_would_wait`; transactions
+from `driver.json`. **Derived in the writing session by a script that was
+not kept; S0 derives it again with one that is.**
+
+| scenario | reads a transaction | read time a transaction | share of a transaction's mean time | parked reads a rep |
+|---|---|---|---|---|
+| C01 baseline | 0.61 to 0.62 | 2.4 to 3.0 µs | 0.07 to 0.08 % | 4,404 to 5,032 |
+| C02 high contention | 0.00 to 0.01 | 0.1 to 0.2 µs | 0.01 % or less | 243 to 398 |
+| **C03 memory exceeded** | **2.76 to 2.77** | **87 to 94 µs** | **1.32 to 1.45 %** | 39,117 to 44,225 |
+| C04 single terminal | 0.07 to 0.08 | 4.2 to 5.2 µs | 0.66 to 0.75 % | 2,655 to 2,789 |
+
+- "Mean time" is terminals x 600 s over transactions: 6.0 to 6.8 ms at C03.
+- A read's mean at C03 is 31 to 34 µs, at C01 3.9 to 4.9 µs: at C01 the
+  operating system's cache answers, at C03 it answers most.
+- The time includes the parks, which stop no core; it is an upper reading
+  of what stopped one.
+- **So an oracle that removed every read at C03 gives back at most 1.3 to
+  1.5 % of a transaction's own time.** What a stopped core cost the
+  sessions beside it is not in these rows; DT's cell is the one reading of
+  it.
+- The driver already sends reads ahead of its `CALL`s (8,113,534 beside
+  1,525,745 calls in C03's first rep, `driver.json`'s `pre_reads`). Which
+  pages those leave resident for the call is S0's.
+
+**This is why the gate is not read at a scenario** (Q1): CN-1 §6 ranks
+uniform-random OLTP "weak" and says a concept that claims it "will not
+measure well and should not be claimed".
+
+## 2. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 | Where a write's pages are cold on the device and its key is known ahead, a read sent ahead moves throughput, p50 or p99 of the writer or of the sessions on its core | no arm of S1 leaves the spread in 3 interleaved pairs |
+| H2 | The gain needs lead time: it falls to nothing as the gap between the ask and the use falls under one device read | the gain is the same at every gap, or present at none |
+| H3 | A key set of cold keys asked by `SELECT` is read one page a run and stops its core past eight; asked all at once and never on the reactor, it is resident sooner and stops nothing | the `SELECT` arm of S1 reaches the same residency in the same time with no `io.page_read` on the reactor |
+| H4 | A wrong ask costs a bounded amount: `WARM` of keys nobody uses, at the budget's rate, leaves C01's and C02's throughput, p50 and p99 inside the spread | any leaves it |
+| H5 `[quiet-wrong]` | No statement's answer depends on a `WARM`: every reply of the simulator's schedules is byte-equal with and without warms interleaved, a dropped relation and a split under a warm included | one reply differs |
+| H6 | A `WARM` never stops a core: no `io.page_read` or `sysio.*` is booked on a reactor's stack for one, with the queue full and with it empty | one is booked |
+| H7 | An instance nobody sends `WARM` to costs what it did | C01 or C02 leaves the spread against the opening commit |
+
+## 3. Rules `[design]`
+
+- **R1 - the statement.**
+  `WARM <relation> WHERE <tuple key equality or key set>`: the `WHERE` forms
+  a `SELECT` compiles to a `Lookup` step, a key set included
+  (`parser-v2.md` §1, I10). Literals or bound parameters. A dispatcher
+  verb: no word reserved, no fingerprint version moved. Any other `WHERE`,
+  a heap relation, a view and an index are refused `NotImplemented` at the
+  byte of the offending token.
+- **R2 - answered at acceptance.** The reply leaves after the parse, the
+  bind and the role check, and before any page is asked for. It carries no
+  row and no count: not how many keys exist, not how many pages were
+  resident. A `WARM` that names a relation that does not exist is refused;
+  one that names a key that does not exist is not.
+- **R3 - a hint, and droppable whole.** Nothing waits for a warm and
+  nothing reads its outcome. Any warm may be dropped at any point - at the
+  budget, at a full queue, at a DDL on its relation, at `STOP` - and a drop
+  is counted, never an error (CN-1 R6-1).
+- **R4 - result-neutral `[quiet-wrong]`.** A warm takes no view, no row
+  lock and no advisory unit, reads no row, and writes no page, no log
+  record and no statistic a plan reads. A page it brings in is published
+  by the store's own fetch and by nothing else: no second publisher of a
+  page is added, under the operating system's cache today or under
+  IO-AB-001.
+- **R5 - never on the reactor.** A warm's fetch is always one that may be
+  refused. A refused page goes to the disk queue only if the queue takes it
+  without reading in place; else the key is dropped. A warm is never run
+  again past a bound and then read where it stands, as a `SELECT` is.
+- **R6 - holds nothing across a park.** No pin, no latch, no relation hold.
+  Each pass takes what a `SELECT`'s descent takes and gives it back before
+  it waits (AR2).
+- **R7 - all of a statement's reads are asked together.** Every key's
+  first refused page is submitted before the task waits for any.
+- **R8 - no heat a foreground fetch did not give.** A page a warm faults in
+  enters as an ordinary miss does, at usage 1; a page it finds resident is
+  left as it is. Repeating a `WARM` holds no page (EV3, EV7).
+- **R9 - budgeted.** One instance-wide bound on warm pages in flight,
+  `[provisional]` until S4 prices it, and a bound on keys a statement.
+  Past either, the rest is dropped and counted (CN-1 R3, D-G).
+- **R10 - behind the foreground.** The task runs in `maintenance`; no group
+  is added. A foreground statement's parked read is never queued behind a
+  warm's: how, on each backend, is S0's to read and S3's to build.
+- **R11 - observable by SQL.** `SHOW META` `warm_*`: statements, keys
+  asked, keys resident already, pages read, keys dropped by cause, and
+  pages a warm brought in that a foreground fetch hit before the sweep took
+  them against those it took untouched (CN-1 R5).
+- **R12 - the contract names the pool, never the path.** The manual says
+  "resident in the pool, on a best effort". The operating system's cache is
+  how, today.
+- **R13 - the bar** is throughput, p50 and p99 (`bench/README.md`); CPU is
+  reported and decides nothing. The archive is read first (`CLAUDE.md`).
+
+## 4. Items (IO-AE-001-Q), CLA's proposals
+
+Every item is unmarked.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether and when it is opened | (a) now; (b) after the TPC-C work in hand | the operator's. §1.3 says the scenarios gain little, so CLA sees no harm in (b) |
+| Q1 | **The gate that opens S3** | (a) one cell of S1 where a read sent ahead improves throughput or p99 by 5 % or more in each of 3 interleaved pairs, p50 no worse; (b) GB's bar, 1 %; (c) build regardless; (d) a scenario of the archive only | (a), `[provisional]`. (d) is answered by §1.3. The bar's value is the operator's |
+| Q2 | Which workload the gate is read at | (a) a batch of known keys over a relation several times the pool, written by tuple key, the device answering; (b) (a) and one the operator names | (a), and (b) where one is named: (a) is CN-1 §6's first row as CLA imagines it, not evidence that an application has it |
+| Q3 | Who may send it | (a) any rank that may `SELECT`; (b) `readwrite`; (c) a capability beside the rank, `+warm`, as `+plan` is | (a): it changes nothing a reader could not change with a `SELECT`. An agent role (CN-1 R4) is not built here |
+| Q4 | Inside an explicit transaction | (a) accepted, takes nothing of the transaction's and is not undone with it; (b) refused | (a). In a failed transaction it is refused as every statement is |
+| Q5 | The group | (a) `maintenance`; (b) a fourth group | (a) |
+| Q6 | Heat `[design]` | (a) R8; (b) enters at 0, as a scan's | (a): at 0 the sweep may take the page before its user arrives. S4 reads both |
+| Q7 | A spilled value's page and the undo chain | (a) not warmed; (b) the value's page too | (a): both need the row read, which R4 forbids |
+| Q8 | The method (`DEV-...`) | asked when S1 opens | a cell where the device answers needs `DEV-GATED` or `DEV-FIXED` |
+| Q9 | Whether CN-1 §8 items 2 and 3 are answered by this order's close | (a) yes; (b) left open | (a), at the close and not before |
+
+## 5. Stages
+
+| | stage | lands |
+|---|---|---|
+| S0 | The census, no run: §1.3 by a kept script, with reads split by statement shape (`sys.statement_stats`); which pages the archive driver's pre-reads leave for its `CALL`; what a `SELECT`'s descent holds at its park (R6); each backend's order of service and what a refusing submit needs (R5, R10); whether a frame has room for R11's mark; the routing token and `RequiredRole`; DT's Census B and C re-read; the cells and scripts of S1 | `io-ae-001-s0-census.md`, the scripts |
+| S1 | The ceiling, **no build**: a writer by tuple key over a relation several times the pool, the device answering; arm A nothing sent ahead, arm B a second connection's `SELECT` of the same keys sent ahead at a gap of 0, 1, 10 and 100 device reads, arm C the same with half the keys wrong. `cores = 1` and 4; key sets of 1, 8 and 64. H1, H2, and H3's `SELECT` half | `bench/<version>/results-io-ae-001-s1-<describe>.md` |
+| S2 | The verdict against Q1, put to the operator: build, or close narrow at the measurement | this file §7; CN-1 §7 |
+| S3 | The build: the verb, its task, the refusing submit, R8's heat, R9's budget, R11's counters. Simulator schedules for H5 and H6 before the server's | code, `tests/`, `docs/spec/page.md` §12 |
+| S4 | `WARM` against arm B and arm A in S1's cells; the budget priced; Q6's two heats; H4 and H7 at C01 and C02 | `...-s4-...` |
+| S5 | The close: `page.md` §12, `eviction.md`, `protocol.md` §10, `sys-views.md`, `manual/sql/`, `kds.conf.sample`, CN-1 §5 and §8, `known-gaps.md` | the closing commit |
+
+Tag groups, fixed here: S0 to S2 (documents and results, no tag owed), S3
+to S5.
+
+## 6. What IO-AE-001 does not do
+
+- **No template declaration.** A `CALL` that warms its parameter-keyed rows
+  at its head, beside TXN-AB-001's claim, is the follow-up (`IO-AE-002`,
+  not written). It reuses S3's task and adds no round trip.
+- No secondary index, no heap relation, no range, no walk.
+- No pin and no residency priority (CN-1 §5's "the pin must be a
+  priority"): R8 gives a page what a miss gives it and no more.
+- No `EXPLAIN` of a `WARM` (CN-1 R6-2), no agent role, no rate limit by
+  role: the instance has no identity finer than a rank.
+- It does not make a write's miss park. That is DT's unbuilt half and stays
+  KG-089's; a warm removes the miss where its key was known, and nowhere
+  else.
+- It does not open the data file direct. Under IO-AB-001 the second pass's
+  copy from the operating system's cache has nothing to copy; R12 keeps the
+  statement's meaning, and that order states where a warm's read lands.
+- It claims nothing at C01 to C04.
+
+## 7. Stage log (CLA, appended as stages land)
+
+Nothing has landed.
