@@ -1,6 +1,8 @@
 # Work order HA-AA-001 - a warm standby: a second instance that replays the primary's archived log without end, and opens on the operator's word
 
-Status: **WRITTEN 2026-12-26, not opened.** New category `HA`, new letters
+Status: **OPEN 2026-12-28 (KST), S0 only.** S0 is done on `wf-ha-aa-001`
+and not landed; **H2 is refuted as written, so the order stops at S0** (Q0)
+until the operator marks §4a. Written 2026-12-26. New category `HA`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). **It takes over the standby arm
 of EJ** (`instructions/v3.5.0/workorder-ej-change-feed-and-standby.md`,
@@ -283,6 +285,34 @@ Every item is unmarked.
 | Q8 | Which order follows | (a) HA-AB, the log's tail shipped as it becomes durable (EJ's H2 without the wait): the loss from seconds to the network's delay; (b) HA-AC, a commit that waits for the second copy - a new durability class, the operator's to name (EJ-Q6); (c) HA-AD, `READ ONLY` sessions on a standby (§1.3 item 5); (d) HA-AE, what decides a failover, fences the old primary and redirects clients | (a), written on the operator's word |
 | Q9 | A single instance's own availability: a torn page 0 or map page refusing the mount, the open defects of §1.3 item 7, the replay range above one core (KG-034) | (a) outside this order, each its own file's; the close names them as what limits a promotion; (b) a second `HA` order written now | (a) |
 
+## 4a. Where the items stand after S0
+
+**No item is marked.** S0 was opened and its method chosen by CLA under auto
+gate (runner run 1798403517820); the operator turned the auto gate off on
+2026-12-28 (KST), before any other item was adopted. What follows is CLA's
+proposal, waiting. `census` is `ha-aa-001-s0-census.md`.
+
+| item | CLA proposes | S0's reading |
+|---|---|---|
+| **Q0** | go on to S1 to S3, with Q5 as amended below | H2 is refuted as written, so (a)'s own words stop here; H1 and H3 are not |
+| Q1 | (a) | - |
+| Q2 | (a) | - |
+| Q3 | (a) the whole file | 90 GiB a day (the order's 92 is an arithmetic error), and only for an instance that writes little; (b) changes four readers (census §5) |
+| Q4 | (a) | - |
+| **Q5** `[quiet-wrong]` | (a) amended: page 0's anchor, computed from the standby's own state and not from a replayed pair, with the transaction-id ceiling in the same image; no new field, no superblock move | the pair does not carry the fields above one core (census §2.1, §2.2) |
+| Q6 | (a) | - |
+| Q7 | (a) one core, provisional until S4's lag | H3 is not refuted; the figure is indicative (census §3) |
+| Q8, Q9 | (a), (a) | - |
+
+Two questions the items do not name, both S1's:
+
+- **A page torn by a power cut on the standby itself**: CLA proposes that the
+  standby refuses by name and is seeded again (census §2.3 (a)).
+- **What stops a standby's volume from being started as an ordinary server**
+  `[quiet-wrong]`: CLA proposes a marker file beside the data file (census §2.4).
+
+**The method of S2's and S4's runs** is the operator's to name when each opens.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, then **S3 to S5**. A superblock
@@ -324,3 +354,20 @@ reads and measures them; §2.2's 92 GiB a day is arithmetic (64 MiB a seal,
 1,440 seals a day), not a measurement. The category row, the register's
 row, the series index's row, the day's raft marks and one sentence in
 EJ's status header are in the same commit.
+
+### S0 - the census and the premise, 2026-12-27 and 2026-12-28
+
+On `wf-ha-aa-001` from `e28aad680` (`v3.7.8-53-ge28aad680`), no engine code.
+
+- [refuted] H2 as written; H1 and H3 are not refuted, H3 on an indicative
+  figure (census §0; `bench/v3.7.8/results-ha-aa-001-s0-v3.7.8-53-ge28aad680.md`).
+- Reviewed by `critics-developer`, 11 findings and 3 cuts, all applied. The
+  heaviest: the restart point as first drafted lost the transaction-id ceiling
+  and an assertion condition, and named a redo start no scan accepts.
+- **Suite: not executed in S0.** No build input changed: `src`, `include`,
+  `tests`, `sim`, `contrib`, `cmake`, `scripts` and `CMakeLists.txt` equal
+  `777f23c4f`'s, whose full suite read 0 failed of 6,451 (2 skipped, 2
+  disabled; TYPE-AB-001-S4). `tools/` gains one driver.
+- Overhead not measured; measured at the milestone's close.
+- Budget: about 14 of 25 minutes, building included.
+- Not landed: the merge into `dev` waits for the operator's word.
