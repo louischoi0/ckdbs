@@ -443,11 +443,6 @@ re-read sixteen**; the others are as true as the commit each names.
   summary line still calls a relation a heap with no index; no measurement
   reads that text. Owner: `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`.
 
-- **KG-476. `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed
-  once under `ctest -j4`** (on `wf-ed` at `fad0b5fb9`, ED-S2's suite; no
-  output kept): it passed 200 of 200 alone and on `--rerun-failed`, and
-  ED's change touches no checkpoint code. A timing-sensitive cell under
-  load; not diagnosed.
 - **KG-509. The bench host's one device slows after a burst of writes, a
   cell can leave it slow for the next, and no harness but GE's probes it.**
   On `wf-ge` at `3ddad5856`, 2026-12-02
