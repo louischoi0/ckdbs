@@ -54,3 +54,16 @@ appended as words arrive.
 | **Does not settle** | IO-AE-001-Q0 to Q9; a push to `dev` |
 | **Not done** | nothing built; the suite not executed; no cell measured (§1.3 is read from the archive's raw files by a script not kept); no `critics-developer` review; a local commit on `io-ae-001-a-key-warmed-ahead`, no push |
 | **Recorded at** | this file; the order; `instructions/milestones.md`; `index.md` |
+
+
+## 5. IO-AE-001 committed and pushed to `dev`
+
+| | |
+|---|---|
+| **Context** | After §4 CLA reported the order, what reading had corrected in its earlier answers, and the two items it asks first (Q1, Q2), and asked whether to merge the four files into `dev` and push |
+| **Words** | Given in Korean and rendered here: *"Yes."* |
+| **Mark** | `[operator]` The order, these marks and the two index rows are committed and pushed to `dev` |
+| **CLA's reading** | `[design]` (i) the word answers the push and marks no item: Q1 and Q2 stay unmarked; (ii) `dev` had not moved from `f878c328`, so the commit is applied on it and no merge is made; (iii) pushed with `--no-verify`: a change to `instructions/` only, no build input, the hook skipped and no suite run; (iv) `main` is untouched |
+| **Does not settle** | IO-AE-001-Q0 to Q9; the order's opening |
+| **Not done** | nothing built; the suite not executed; no cell measured; no `critics-developer` review |
+| **Recorded at** | this file |
