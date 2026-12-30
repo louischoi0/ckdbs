@@ -430,3 +430,7 @@ write's walk by a drawn tuple key range. `parser-v2.md` §5, `template.md` §4,
   range and a drawn index differently (`index.md` §9a).
 - `scripts/bs/difftest.py` not executed: no PostgreSQL twin at hand.
 - Overhead not measured; measured at the milestone's close.
+- Offered to `dev` (rule 2b), **in the local `dev` only**: `9ee783832` merged as
+  `fc23d27f0` over `ac405bf1a`, the merge's tree being the stage commit's. The push of
+  the work branch was refused on this host, so neither it nor `dev` was
+  pushed: `origin` stands at S2, and the push is owed.
