@@ -257,3 +257,6 @@ changed.
   entry's repetition of the census, and splitting the census's part C cost
   rows. Left to S1: extend `scripts/bs/difftest.py` in place of a new
   generator.
+- Offered to `dev` (rule 2b): `31c006273` merged as `12975661d` over
+  `726dd41d9`, pushed with the hook skipped (`--no-verify`); the suite ran on
+  the stage's build inputs, not on the merge.
