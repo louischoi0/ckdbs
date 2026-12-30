@@ -51,6 +51,10 @@
 
 namespace kds::exec {
 
+// Whether a range over the type is priced by a histogram (CY-Q6 (a)): bytes
+// share prefixes, and an interval compares by `=` alone.
+bool HasHistogram(std::uint32_t type_val) noexcept;
+
 class ColumnGather {
 public:
     static constexpr std::size_t kSampleLeaves = 200;  // the sample and the floor (Q2, Q4)
@@ -84,6 +88,8 @@ public:
     std::size_t leaves_read() const noexcept { return pages_.size(); }
     double leaves() const noexcept { return leaves_; }
     double rows() const noexcept { return rows_; }
+    // Whether the next `StepPages` is the first, which binds the columns.
+    bool unbound() const noexcept { return columns_.empty(); }
     // Whether every leaf the tree is estimated to have was read: its counts are
     // taken for the relation's.
     bool whole() const noexcept { return static_cast<double>(pages_.size()) >= leaves_; }

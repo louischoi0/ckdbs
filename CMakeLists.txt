@@ -197,6 +197,7 @@ add_library(kds
     src/exec/kept_write.cpp
     src/exec/join_order.cpp
     src/exec/column_gather.cpp
+    src/exec/statistics_document.cpp
     src/exec/plan_memo.cpp
     src/exec/admin_plans.cpp
     src/exec/plan_advice.cpp

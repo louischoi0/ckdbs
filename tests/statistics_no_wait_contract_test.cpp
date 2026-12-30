@@ -480,6 +480,31 @@ TEST(StatisticsNoWaitContract, AccessShapesAreRecordedForgottenAndReadAtOnce) {
     EXPECT_EQ(store.Dropped(), 0u);
 }
 
+// What a gather's end asks of the relations' store (PLAN-AE-002-S2): the lock
+// state its publish is made under and the relation's own refresh, both tried.
+TEST(StatisticsNoWaitContract, TheColumnGathersEndReturnsUnderTheRelationStoresHeldLatch) {
+    PlanStats plan(1);
+    ManagedStatistics& managed = plan.managed();
+    RelationStatistic stat;
+    stat.rows = 10;
+    ASSERT_TRUE(managed.Store(7, stat, /*pending=*/false, /*force=*/false).ok());
+    RelationStats::Record(0, 7, RelationWrite::kInsert, 5000);
+    stat.rows = 5010;
+    EXPECT_TRUE(ReturnsUnderTheHold(managed.LatchForTest(), [&] {
+        bool ran = false;
+        EXPECT_FALSE(managed.TryWithLockState(7, [&](bool) { ran = true; }));
+        EXPECT_FALSE(ran);
+        plan.RefreshRelation(7, stat);
+    }));
+    EXPECT_EQ(managed.Slots()[0].published->rows, 10u) << "left to the next gather";
+    // The planner's install held: the object moves and the republish is owed.
+    EXPECT_TRUE(ReturnsUnderTheHold(plan.InstallLatchForTest(),
+                                    [&] { plan.RefreshRelation(7, stat); }));
+    EXPECT_EQ(managed.Slots()[0].published->rows, 5010u);
+    EXPECT_EQ(managed.Slots()[0].published->origin, StatisticsOrigin::kEngine);
+    RelationStats::ResetForTest();
+}
+
 // The column gather's store (PLAN-AE-002-S1): what a reactor's tick calls and
 // a drop's forget return under a held latch, having taken nothing, and what
 // the forget could not do is done at the next hold.
@@ -512,7 +537,10 @@ TEST(StatisticsNoWaitContract, TheColumnGathersTickAndADropReturnUnderTheStoresH
     ASSERT_EQ(store.Results().size(), 1u);
     EXPECT_TRUE(store.idle());
 
-    EXPECT_TRUE(ReturnsUnderTheHold(store.LatchForTest(), [&] { store.Forget(7); }));
+    EXPECT_TRUE(ReturnsUnderTheHold(store.LatchForTest(), [&] {
+        store.TryPrune(7, {});
+        store.Forget(7);
+    }));
     ASSERT_TRUE(store.TryRequestIdle(asked, 0));  // the next holder
     EXPECT_TRUE(store.Results().empty());
     EXPECT_EQ(store.bytes(), 0u);

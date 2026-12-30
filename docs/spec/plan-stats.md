@@ -287,10 +287,10 @@ and `...PutTheSmallRelationFirstAndBuildTheLarge`).
 
 **PS14 - where.** `sys.statistics` (oid 160), a catalog relation with a
 fixed root at page 17 (superblock 36), **unlogged by CR6** (`crosscore.md`
-CC13), its one relation since DA: its content is only a statistic. One
-fixed-offset row a relation (`catalog::SysStatisticsRow`, 19 bytes: the
-relation's oid, the band, the kind) and one closing row counting the
-relation rows. A mount empties the chain, so the row's layout can change
+CC13), its one relation since DA: its content is only a statistic. Fixed-offset
+rows of one size (`catalog::SysStatisticsRow`, 256 bytes): one a relation (its
+oid, the band, the kind), those of PS24 and PS32, and one closing row counting
+the rest. A mount empties the chain, so the row's layout can change
 with no migration: a row of another size reads as a chain that is not
 whole.
 
@@ -356,20 +356,23 @@ a statistic, and no SQL statement reads the relation yet.
 `instructions/v3.4.0/workorder-cy-managed-statistics.md`, CY-Q24..Q30 adopted
 on the operator's standing go-ahead of 2026-11-18. **A relation's statistics
 object**: what an operator - a DBA or an agent, by the same statements -
-gathers, locks, publishes, restores, exports and imports. Column and
-column-group statistics are not built (CY-S2 and CY-S3, the operator's ruling
-W13): a column list, `ALL COLUMNS`, `GROUP` and `SAMPLE` are refused
-`NotImplemented`.
+gathers, locks, publishes, restores, exports and imports. The same acts over
+columns are §10's (PS32); column-group statistics (CY-S3) and a sample's size
+are not built: `GROUP` and `SAMPLE` are refused `NotImplemented`.
 
 **PS18 - the object.** Per relation (`stats::ManagedStatistics`, one store for
 the instance, latched): a **published** version the planner reads, a
 **pending** version it does not, the **replaced** versions (the last 8,
 CY-Q12 (a)), a **lock**, and a version counter that only grows (CY-R6) -
 `DELETE STATISTICS` keeps the lock and the counter. A version holds the
-relation's live rows and its leaves, its origin (`gathered` or `imported`)
-and the instant it was made. Nothing but an operator's statement changes it
-(CY-R3): the steward's sampled prior (PS1) sits beside it and never enters
-it.
+relation's live rows and its leaves, its origin (`gathered`, `imported` or
+`engine`) and the instant it was made. An operator's statement changes it
+(CY-R3), **and the engine one thing alone**: under `statistics_update = auto`,
+its gather of the relation's columns (§10) replaces a published version that is
+stale by PS26's measure with its own estimate of the rows and leaves. It
+replaces no imported version and no locked one, makes none where there is none,
+and does not gather a relation for this alone. A version the engine made enters no history. The
+steward's sampled prior (PS1) sits beside the object and never enters it.
 
 **PS19 - what the planner reads.** A published version's band outranks the
 steward's prior while it exists (CY-Q16 (a)): `PlanStatsSnapshot::
@@ -422,7 +425,8 @@ could not take an act back: none is logged), a catalog relation refused
 
 **A lock** refuses every act that would change the published object without
 `FORCE` - `GATHER` and `IMPORT` without `PENDING`, `PUBLISH`, `RESTORE`,
-`DELETE` - with `InvalidArgument` (CY-Q28 (a)).
+`DELETE` - with `InvalidArgument` (CY-Q28 (a)). **It covers the relation's columns
+too** (PS32), and stops the engine (R15).
 
 **PS22 - the document** (CY-Q9 (a), CY-Q29 (a)). One line, versioned in its
 first words: `KDS-STATISTICS 1 RELATION rows=<n> leaves=<n> origin=<o>
@@ -440,9 +444,9 @@ the replaced versions, oldest first.
 **PS24 - across a stop and a drop.** The managed store rides PS15-PS16's
 chain: a clean shutdown writes a slot row (lock, counter) and a version row
 for each published, pending and replaced version beside the priors, one
-closing mark counting them all (`SysStatisticsRow`, 56 bytes; no superblock
+closing mark counting them all (no superblock
 moves - a mount empties the chain, so a row of the older size reads as a
-chain not whole); a replaced version's row carries its place in the history
+chain not whole, and that one mount starts with no statistic); a replaced version's row carries its place in the history
 in `count`, oldest 0, since a chain keeps no row order and the history is in
 replacement order, not version order; the next mount loads them before any
 compile. A crash or a
@@ -450,14 +454,12 @@ restore keeps none (W15). A committed `DROP TABLE` forgets the relation's
 objects and refuses every later act on its oid; `DROP COLUMN` touches
 nothing, a relation object naming no column.
 
-**What it does not do.** Nothing here is about a column (§10). No relation
-object is gathered again on its own (item 4,
-`docs/pending/statistics-staleness-and-regather.md`).
+**What it does not do.** Nothing here is about a column (§10).
 `ADVISE PLAN ... USING PENDING` is not built (CY-Q30 (a)). A gather is not
 moved to a batch core, and its page reads come through the pool
 (`known-gaps.md`).
 
-## 10. Column statistics, gathered behind the workload (PLAN-AE-002-S1)
+## 10. Column statistics, gathered behind the workload (PLAN-AE-002)
 
 **Shown, and read by no plan.** `sys.column_statistics` shows a result; nothing
 that compiles or runs a statement reads one. PS9 and PS10 are unchanged.
@@ -467,9 +469,9 @@ not affect the engine's performance; that comes before a statistic's accuracy,
 and before its freshness. Each choice below is settled by that rank: a gather may
 be coarse, late or missing.
 
-**PS25 - the object.** Per column (`stats::ColumnStatistic`, one store for the
+**PS25 - a version.** Of one column (`stats::ColumnStatistic`, one store for the
 instance), keyed by the relation's oid and the column's oid and generation, never
-by name or position: the sample's coverage (leaves read of the leaves
+by name or position (its object is PS32's): the sample's coverage (leaves read of the leaves
 estimated), its live rows, its NULLs, its values kept in the var-heap (counted and not read), the
 relation's rows and the column's distinct values, estimated, up to 100 common
 values with their counts, and a histogram of up to 100 equal-depth buckets over
@@ -483,11 +485,12 @@ admin):
 
 - **`auto`, the default**: the engine asks by itself. Once a second core 0 looks at
   four relations at the most, and asks for one gather where none runs or waits and
-  the instance is quiet (PS28). It wants the columns a secondary index or a foreign key names,
-  and any column gathered before; the Keystone needs none. A relation is due where
-  one of them has no statistic, or where the rows written to it since the last
-  gather, by the counts `sys.relation_stats` shows, are a tenth of its estimated rows
-  and at least 1000. **At least 10 minutes lie between two such gathers of one relation**, failed ones
+  the instance is quiet (PS28). It wants the columns a secondary index or a foreign key names
+  that have no published statistic, and every column whose published one is stale: the rows
+  written to the relation since, by the counts `sys.relation_stats` shows, are a tenth of its
+  estimated rows and at least 1000. The Keystone needs none. **It asks for no locked column, for
+  none whose published statistic was imported, and for nothing of a locked relation.** The counts
+  begin again at a start, so a statistic kept across one waits for new writes. **At least 10 minutes lie between two such gathers of one relation**, failed ones
   included, and a relation whose last gather failed is due again only by new writes. A relation nobody writes is gathered once.
 - **`manual`**: a user's `GATHER` alone. The engine's queued gathers are
   dropped, its running one ends at the next tick, and a user's go on.
@@ -495,7 +498,8 @@ admin):
 **PS27 - a request is answered at once.** `GATHER STATISTICS ON t (a, b)` or `ON t
 ALL COLUMNS` queues the gather and answers `QUEUED GATHER id=<n> relation=<t>
 columns=<n>`; the relation form (PS20) is as it was. `CANCEL GATHER <id>` takes a
-queued one, or ends the running one at its core's next tick. Admin, and refused
+queued one, or ends the running one at its core's next tick. `PENDING` stores the
+result beside the published version, and `FORCE` publishes over a lock (PS32). Admin, and refused
 inside a transaction as PS21's are. One gather runs in the instance at a time; 64 may
 wait, and past that a request is refused `ResourceExhausted`. With
 `wal_drain_interval_us = 0` a gather of columns is refused `NotImplemented`: that
@@ -544,7 +548,8 @@ the next statement of that core run twice. Then the values are sorted and counte
 off the copies in steps of 128, with nothing held. Memory: the copies, 1.6 MiB,
 and one column's values at a time. Rows are read as they lie, an undecided version included, as PS1 does.
 
-**PS30 - the views.** `sys.column_statistics`, a row a column, and
+**PS30 - the views.** `sys.column_statistics`, a row a version, its `state`
+`published`, `pending`, `replaced`, or `none` for a locked column that holds nothing, and
 `sys.statistics_gathers`, a row a gather: the last 64 finished with why one
 published nothing, the running one, and the queue. `sys.meta`'s `column_statistics`
 section carries the setting, the gathers, the steps and their time, and the looks
@@ -553,10 +558,53 @@ that gave way by what they found.
 **PS31 - what a drop, a change of columns and a stop do.** A committed `DROP
 TABLE` forgets the relation's results and waits for nothing. A gather whose
 relation was dropped or whose columns changed ends `failed`, nothing published.
-**Results are held in memory alone** and are gone at every stop, clean or not; 16 MiB is their ceiling,
-past which a gather publishes nothing.
+**A version is a statistic of one column definition** `[quiet-wrong]`: a column
+whose type has moved, by the catalog alone (`alter.md` AL12) or through a slot, has none until
+it is gathered again, and a slot taken again under the same name has none of the
+column before it. Every reader and every act asks that of the version
+(`ColumnStatistic::Describes`), so an `ALTER` tells the store nothing and
+a rolled-back one costs nothing. What no column answers to is let go at the relation's next gather, or
+at a clean stop. 16 MiB is the ceiling of the store, every version counted, past which a
+gather publishes nothing and an `IMPORT` or a `RESTORE` is refused `ResourceExhausted`.
 
-**What it does not do.** No plan reads a column statistic. `LOCK STATISTICS` does not stop a gather of
-columns, and the engine's own gather does not ask it; `PENDING`, `FORCE`, versions,
-history, export and import are of a relation's object only. No column group, no
+**PS32 - a column's object** (`stats::ColumnObject`) is what a relation's is (PS18): a
+published version, a pending one, the last 8 replaced ones, a lock, and a version
+counter that only grows. PS21's statements take `(a, b)` or `ALL COLUMNS` after the
+relation, with the same options:
+
+| over columns | does |
+|---|---|
+| `GATHER` | PS27; `PENDING` and `FORCE` as for a relation |
+| `PUBLISH`, `DISCARD PENDING`, `DELETE` | on each column named, or refused whole with nothing done; under `ALL COLUMNS`, on those that have something to act on, refused as one of them would be where none has |
+| `LOCK`, `UNLOCK` | the column's own lock. It stands through a precision raised in the catalog; a type conversion makes another column, which no lock is on |
+| `RESTORE ... TO VERSION n`, `IMPORT ... FROM '<document>'` | one column |
+| `EXPORT` | one column, or `ALL COLUMNS`: the published versions' documents, a `SELECT` over `sys.column_statistics` |
+
+- **A lock is the column's or its relation's**, and stops the acts PS21 names. One
+  placed while a gather runs holds: the gather's end asks again under the latch a
+  `LOCK` takes, publishes what is not locked, and says in its `detail` how many it
+  left; where it left every one it ends `failed`.
+- **The engine's gather replaces a gathered version and never an imported or a locked
+  one**, an `IMPORT` made while it runs included. The user's version it replaces enters the history; its own
+  never does, so eight engine updates push out nothing a user can restore.
+- **Kept as PS24's**: a clean shutdown writes the store beside the relations'
+  objects, as one stream of bytes cut into numbered rows (left out, and logged, where it
+  finds no room, the relations' written all the same), and the next mount
+  reads it back; a stream that does not read whole gives none, and a crash or a
+  restore keeps none. The mount reads it with the priors, before the listener, since the
+  mount empties the chain whole (PS16).
+
+**PS33 - a column's document.** `KDS-STATISTICS 1 COLUMN type=<t> rows=<x> distinct=<x>
+leaves=<x> leaves_read=<n> rows_read=<n> nulls=<n> spilled=<n> common=<v>=<n>,...
+bounds=<v>,... origin=<o> version=<n> made_at=<us> relation=<ns.t> column=<c>`
+(`exec/statistics_document.hpp`). A value is written as a reply renders it, with a space, `%`,
+`,`, `=` and every byte outside printable ASCII as `%` and two lower-case
+hexadecimal digits. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
+other figures, and passes `origin` to `column` by. It refuses at its byte
+another type than the column's, an estimate of 2^63 or more, a value the type does not take, common values out of order or
+twice, bounds that descend or are of a type with no histogram, a longer list than a gather makes,
+and parts that are more than `rows_read`. **A document may still be false**: a statistic
+decides nothing but a price.
+
+**What it does not do.** No plan reads a column statistic. No column group, no
 `SAMPLE`, no walk of every leaf, no expression.

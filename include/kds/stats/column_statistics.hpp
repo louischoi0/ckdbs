@@ -5,9 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -16,26 +18,41 @@
 #include "kds/base/latch.hpp"
 #include "kds/base/status.hpp"
 #include "kds/catalog/oid.hpp"
+#include "kds/catalog/rows.hpp"
 #include "kds/parser/ast.hpp"
+#include "kds/stats/managed_statistics.hpp"
 
-// **Column statistics, and the requests that gather them** (PLAN-AE-002-S1;
-// `docs/spec/plan-stats.md` §10; work order `instructions/v3.7.0/
+// **Column statistics, and the requests that gather them** (PLAN-AE-002-S1,
+// -S2; `docs/spec/plan-stats.md` §10; work order `instructions/v3.7.0/
 // workorder-plan-ae-002-column-statistics-behind-the-workload.md`). One store
 // for the instance: what is asked for, what was gathered, and which core the
 // one gather in progress runs on. The gather is `exec::ColumnGather`; the
 // slices that drive it are `CommandDispatcher::TickColumnGather`'s.
 //
-// **Shown and not used** (S1): `sys.column_statistics` reads a result, and
-// nothing that plans or runs a statement does.
+// **A column's object is what a relation's is** (`managed_statistics.hpp`): a
+// published version, a pending one, the replaced versions (the last eight, the
+// engine's own never among them, Q14), a lock and a version counter that only
+// grows. **A version speaks for one column definition** (R11,
+// `[quiet-wrong]`): keyed by the column's oid and generation and carrying its
+// type, it is no statistic of a column whose type has moved (`Describes`),
+// which every reader and every act asks; nothing else has to be told of an
+// `ALTER`. Memory during a run; a clean shutdown writes the store beside the
+// relations' (`Export`) and the next mount reads it back (`Load`).
+//
+// **Shown and not used**: `sys.column_statistics` reads a version, and nothing
+// that plans or runs a statement does.
 //
 // ---- The latch protocol --------------------------------------------------
 //
-// One latch over the queue, the finished requests and the results. A
-// `GATHER`, a `CANCEL GATHER` and a view's copy take it; **a reactor's tick
+// One latch over the queue, the finished requests and the objects. A
+// statistics statement and a view's copy take it; **a reactor's tick
 // only tries it** (`docs/rules/rules.md` §3a) and leaves a busy one to its
 // next turn, and so does a relation's drop, whose oid is then kept in
 // `owed_forgets_` for the next holder. Nothing is read, sorted or decoded
-// under it. It is a leaf: nothing holding it asks for another latch.
+// under it. It is a leaf: nothing holding it asks for another latch. What
+// publishes over a version or takes one away is called under the relation
+// store's latch, which its `relation_locked` was read under
+// (`ManagedStatistics::WithLockState`).
 //
 // **What a core reads with no latch**: `assigned_`, one acquire load a tick -
 // the whole of what an instance with nothing to gather pays (R7) - and the
@@ -58,12 +75,15 @@ struct ColumnKey {
     friend auto operator<=>(const ColumnKey&, const ColumnKey&) = default;
 };
 
-// One column's statistic, off a sample of the relation's leaves.
+// One version of one column's statistic, off a sample of the relation's leaves.
 struct ColumnStatistic {
     ColumnKey column;
+    // The type its values are of, as `SysColumnRow` spells one.
     std::uint32_t type_val = 0;
-    std::uint64_t gather_id = 0;
-    bool by_engine = false;
+    std::uint32_t type_len = 0;
+    std::uint64_t version = 0;    // only grows, per column (CY-R6)
+    std::uint64_t gather_id = 0;  // 0 for an imported one
+    StatisticsOrigin origin = StatisticsOrigin::kGathered;  // who made it (R6)
     std::int64_t made_us = 0;
     // The sample's coverage (R6): leaves read of the leaves estimated.
     std::uint64_t leaves_read = 0;
@@ -88,7 +108,28 @@ struct ColumnStatistic {
     // ascending; empty for a type with no range to price (CY-Q6).
     std::vector<parser::AstValue> bounds;
 
+    std::size_t bytes = 0;  // `Bytes()` as it was stored
     std::size_t Bytes() const noexcept;
+    // Whether this is a statistic of `row` as it is defined now (R11).
+    bool Describes(const catalog::SysColumnRow& row) const noexcept {
+        return !row.dropped() && column == ColumnKey{row.oid, row.generation} &&
+               type_val == row.type_val && type_len == row.len;
+    }
+};
+using ColumnVersion = std::shared_ptr<const ColumnStatistic>;
+
+// A column's object, as the views and the shutdown read it.
+struct ColumnObject {
+    catalog::Oid relation = 0;
+    ColumnKey column;
+    ColumnVersion published;
+    ColumnVersion pending;
+    std::deque<ColumnVersion> history;  // oldest first
+    bool locked = false;
+    std::uint64_t last_version = 0;
+    // The relation's counted writes the published version is taken to know of:
+    // a gather's as it began, any other's as it was put there.
+    std::uint64_t writes_at = 0;
 };
 
 struct GatherRequest {
@@ -96,6 +137,8 @@ struct GatherRequest {
     catalog::Oid relation = 0;
     std::vector<ColumnKey> columns;
     bool by_engine = false;
+    bool pending = false;  // stored beside the published version, not over it
+    bool force = false;    // over a lock
     std::int64_t requested_us = 0;
 };
 
@@ -122,12 +165,12 @@ struct GatherRecord {
 
 // What the engine's own look at a relation needs of its last gather (Q12).
 struct GatheredRelation {
-    std::vector<ColumnKey> columns;
-    std::uint64_t writes_at = 0;     // the relation's counted writes as it began
-    double rows = 0;                 // estimated
-    std::uint64_t ended_ns = 0;      // the last try's end, published or not
-    bool published = false;
-    bool failed = false;             // the last try: due again by new writes alone
+    std::uint64_t writes_at = 0;  // the relation's counted writes as it began
+    double rows = 0;              // estimated
+    std::uint64_t ended_ns = 0;   // the last try's end, published or not; 0 for none
+    bool failed = false;          // the last try: due again by new writes alone
+    // The relation's objects, for the look; the store keeps none here.
+    std::vector<ColumnObject> columns;
 };
 
 class ColumnStatistics {
@@ -187,24 +230,67 @@ public:
     }
     // The running gather's end: its record, its results where it published,
     // and `next_core` for what is queued behind it. False where the latch was
-    // met: nothing was taken, and the caller asks again.
+    // met: nothing was taken, and the caller asks again. A locked column is
+    // passed by unless the request says `FORCE` or `PENDING`, and an imported
+    // one by the engine's gather (R15, Q14).
     bool Finish(GatherRecord& record, std::vector<ColumnStatistic>& results,
-                const GatheredRelation& relation, std::uint32_t next_core);
+                const GatheredRelation& relation, std::uint32_t next_core,
+                bool relation_locked = false);
+    // What the relation no longer has goes: called under its `IS`, so no
+    // `ALTER` is in the middle. Tried, and left to the next gather.
+    void TryPrune(catalog::Oid relation, std::span<const catalog::SysColumnRow> columns);
+
+    // ---- An operator's acts (S2) ------------------------------------------------
+    //
+    // Each over `columns` whole or refused with nothing done, `bad` then the
+    // place of the column at fault; `any`, `ALL COLUMNS`' reading, passes by
+    // the ones with nothing to act on and is refused only where every one is.
+    // Answers how many were acted on.
+    enum class Act : std::uint8_t { kPublish, kDiscardPending, kLock, kUnlock, kDelete };
+    StatusOr<std::size_t> Do(Act act, catalog::Oid relation,
+                             std::span<const catalog::SysColumnRow> columns, bool any, bool force,
+                             bool relation_locked, std::size_t& bad);
+    // An `IMPORT`'s version, numbered here.
+    StatusOr<std::uint64_t> Store(catalog::Oid relation, ColumnStatistic stat, bool pending,
+                                  bool force, bool relation_locked);
+    // A replaced version, or the published one, published again as a new one.
+    StatusOr<std::uint64_t> Restore(catalog::Oid relation, const catalog::SysColumnRow& column,
+                                    std::uint64_t version, bool force, bool relation_locked);
+    // The lock's refusal for a gather about to be queued; OK with `force`.
+    Status CheckPublishable(catalog::Oid relation, std::span<const catalog::SysColumnRow> columns,
+                            bool force, bool relation_locked, std::size_t& bad) const;
+
+    // ---- Across a clean shutdown (`plan-stats.md` PS15, PS16) ---------------------
+    //
+    // The store as rows of `sys.statistics`: one stream of bytes, numbered
+    // pieces of it a row (`SysStatisticsRow::piece`). `columns` answers a
+    // relation's columns now, nullopt for one that is gone: what they no
+    // longer have is not written. No statement and no gather is running.
+    using ColumnsOf = std::function<std::optional<std::vector<catalog::SysColumnRow>>(
+        catalog::Oid)>;
+    std::vector<catalog::SysStatisticsRow> Export(const ColumnsOf& columns) const;
+    // Replaces the store by what a mount's rows hold, every other kind of row
+    // passed by. False, and an empty store, where the stream does not read whole.
+    bool Load(std::span<const catalog::SysStatisticsRow> rows);
 
     // ---- The engine's look (Q12) ----------------------------------------------
 
-    // False where the latch was met. `out` is empty for a relation never tried.
+    // False where the latch was met. `out` is empty for a relation never tried
+    // and holding no object.
     bool TryGathered(catalog::Oid relation, std::optional<GatheredRelation>& out) const;
 
     // ---- Readers and DDL ----------------------------------------------------
 
     // A relation's drop (DL-Q19): waits for nothing.
     void Forget(catalog::Oid relation) noexcept;
+    // Every published version.
     struct Row {
         catalog::Oid relation = 0;
-        std::shared_ptr<const ColumnStatistic> statistic;
+        ColumnVersion statistic;
     };
     std::vector<Row> Results() const;
+    // Every object, by relation and column.
+    std::vector<ColumnObject> Objects() const;
     // Finished ones oldest first, then the running one, then the queue.
     std::vector<GatherRecord> Gathers() const;
 
@@ -236,12 +322,24 @@ private:
     void ForgetLocked(catalog::Oid relation);
     void DrainForgetsLocked();
     GatherRequest& EnqueueLocked(GatherRequest request, std::uint32_t core);
+    using Key = std::pair<catalog::Oid, ColumnKey>;
+    // A copy of the object to change, a new one where there is none.
+    ColumnObject CopyLocked(catalog::Oid relation, const ColumnKey& column) const;
+    // `version` becomes the published one of `object`, the version it replaces
+    // entering the history unless the engine made it (Q14).
+    static void Publish(ColumnObject& object, ColumnVersion version, std::uint64_t writes_at);
+    static ColumnVersion Numbered(ColumnObject& object, ColumnStatistic stat);
+    static std::size_t BytesOf(const ColumnObject& object) noexcept;
+    // Puts `changed` in place of what the store holds, or refuses with nothing
+    // done where that would pass the ceiling. What it replaces is left in
+    // `changed`, to be freed after the latch.
+    Status PutLocked(std::vector<ColumnObject>& changed);
 
     mutable Latch latch_{LatchKind::kStatsRing};
     std::deque<GatherRequest> queue_;
     std::optional<GatherRecord> running_;
     std::deque<GatherRecord> finished_;
-    std::map<std::pair<catalog::Oid, ColumnKey>, std::shared_ptr<const ColumnStatistic>> results_;
+    std::map<Key, ColumnObject> objects_;
     std::map<catalog::Oid, GatheredRelation> relations_;
     std::uint64_t next_id_ = 1;
 

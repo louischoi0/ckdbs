@@ -699,6 +699,12 @@ void PlanStats::ForgetRelation(catalog::Oid oid) noexcept {
     }
 }
 
+void PlanStats::RefreshRelation(catalog::Oid oid, const RelationStatistic& stat) {
+    if (managed_.TryRefresh(oid, stat).value_or(false) && !RepublishManaged(/*wait=*/false)) {
+        republish_owed_.store(true, std::memory_order_relaxed);
+    }
+}
+
 void PlanStats::ApplyOwedForgets() {
     // The steward's: every drop's forget that met a held latch. One that
     // meets it again goes back on the queue for the next step.
@@ -923,6 +929,7 @@ void PlanStats::LoadStatistics(std::span<const catalog::SysStatisticsRow> rows) 
             priors.emplace_back(row.rel_oid, row.band);
             continue;
         }
+        if (row.kind == catalog::kStatisticsColumns) continue;  // the column store's
         StatisticsSlotView& slot = slots[row.rel_oid];
         slot.oid = row.rel_oid;
         if (row.kind == catalog::kStatisticsSlot) {
@@ -931,10 +938,10 @@ void PlanStats::LoadStatistics(std::span<const catalog::SysStatisticsRow> rows) 
             continue;
         }
         if (row.kind != catalog::kStatisticsVersion) continue;
-        const auto origin = static_cast<StatisticsOrigin>(row.origin);
-        if (origin != StatisticsOrigin::kGathered && origin != StatisticsOrigin::kImported) {
+        if (!IsStatisticsOrigin(row.origin)) {
             continue;  // an origin this build does not know prices nothing
         }
+        const auto origin = static_cast<StatisticsOrigin>(row.origin);
         RelationStatistic stat;
         stat.version = row.version;
         stat.origin = origin;

@@ -49,13 +49,11 @@ struct ReleaseHeldPage {
     }
 };
 
-// Whether a range over the type is priced by a histogram (CY-Q6 (a)): bytes
-// share prefixes, and an interval compares by `=` alone.
-bool HasHistogram(std::uint32_t type_val) {
+}  // namespace
+
+bool HasHistogram(std::uint32_t type_val) noexcept {
     return !catalog::IsPrefixKeyedType(type_val) && type_val != catalog::kTypeValInterval;
 }
-
-}  // namespace
 
 ColumnGather::ColumnGather(catalog::Oid relation, std::vector<stats::ColumnKey> columns)
     : relation_(relation), asked_(std::move(columns)) {}
@@ -490,6 +488,7 @@ Status ColumnGather::CloseColumn() {
     stats::ColumnStatistic out;
     out.column = column.key;
     out.type_val = schema_.columns[column.pos].type_val;
+    out.type_len = schema_.columns[column.pos].len;
     out.leaves_read = pages_.size();
     out.leaves = leaves_;
     out.rows_read = rows_read_;

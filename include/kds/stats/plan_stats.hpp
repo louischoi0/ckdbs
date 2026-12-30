@@ -215,6 +215,12 @@ public:
     // republished - where one is held: a relation's drop and the steward.
     bool RepublishManaged(bool wait = true);
 
+    // The engine's estimate of a relation its gather has sampled
+    // (`ManagedStatistics::TryRefresh`), from a reactor's tick: what is busy is
+    // left, the store's latch to the next gather and the republish to the
+    // steward's next step.
+    void RefreshRelation(catalog::Oid oid, const RelationStatistic& stat);
+
     // A relation dropped: its managed object goes, and the planner is
     // republished where a published one went. **Waits for nothing**
     // (`rules.md` §3a; DL-Q19): a DDL is not a statistics statement. Every

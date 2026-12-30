@@ -4813,8 +4813,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   order for every later value, up to 147 times slower for another one
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
   capture leaves that count out is the operator's. `PLAN-AE-002` builds the column half; open, its
-  gather landed (2026-12-30) and its reader is S3's. Until its S2 the results are gone
-  at every stop, and `LOCK STATISTICS` does not stop the engine's own gather.
+  gather landed (2026-12-30) and its reader is S3's.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the

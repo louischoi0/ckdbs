@@ -1,7 +1,7 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
 Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
-2026-12-28; S0 and S1 landed (§7). Its gate was read as met on 2026-12-30
+2026-12-28; S0 to S2 landed (§7). Its gate was read as met on 2026-12-30
 (PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
 `CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
@@ -251,6 +251,23 @@ operator's to change. "Census" is `plan-ae-002-s0-census.md`.
 | Q3's place of the state | **two views of their own**, `sys.column_statistics` and `sys.statistics_gathers`, where Q3 said `sys.statistics`: that view is a row a relation and its columns are a published contract |
 | Results in S1 | memory alone, gone at every stop; R15's lock, `PENDING`, versions and the shutdown's save are S2's |
 
+**Adopted as S2 was built**, 2026-12-30, each **CLA's proposal, adopted under auto gate (runner run
+1798638117965, carried on by run 1798639121408)**, none the operator's word:
+
+| | adopted |
+|---|---|
+| A relation's lock | covers its columns: `LOCK STATISTICS ON t` stops every act on a column's published version and the engine's gather (R15). A column has a lock of its own beside it |
+| R11 `[quiet-wrong]` | a version carries its column's type and is a statistic of no other: every reader and act asks (`ColumnStatistic::Describes`). No `ALTER` calls the store, so a rolled-back one loses nothing |
+| Q14, in the history | a user's version the engine replaces enters it; the engine's own never does |
+| Q10, the relation's object | the engine replaces a **gathered, stale, unlocked** one with its sample's estimate, as it publishes that relation's columns. It makes none where there is none, the steward's prior pricing that relation already and more freshly, and gathers no relation for this alone |
+| Q12 | staleness is judged a column, from the act that published its version |
+| `origin = engine` | a third origin for both kinds of object, in place of S1's `gathered_by` |
+| The views | `sys.column_statistics` is a row a version by `state`, the history with it, where a relation's history is a view of its own |
+| The document | text a reader can edit, `KDS-STATISTICS 1 COLUMN`, naming the type; another type's is refused |
+| One column a statement | `RESTORE` and `IMPORT`, a version number and a document being one column's; `EXPORT` one, or `ALL COLUMNS` |
+| CY-Q23 | the mount reads the columns' objects with the priors and not after the listener opens: it empties the chain whole (PS16), and decoding is the smaller part |
+| The saved form | `SysStatisticsRow` grows from 56 to 256 bytes for a piece of a byte stream. No superblock moves; the first mount after an upgrade finds a chain it does not read and starts with no statistic, once |
+
 ## 5. Stages
 
 
@@ -386,3 +403,27 @@ Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on `253b203e0`'s sources: **6,51
 earlier runs in the stage: 2 failed, then 0. **Not offered to `dev`**: the run's instruction merges at the close.
 Results: `bench/v3.7.10/results-plan-ae-002-s1-v3.7.10-12-g253b203e0.md`. **Over the 25-minute budget**, about 60 by estimate, of the
 milestone's 80.
+
+### S2 landed 2026-12-30: the objects
+
+[implemented] On `wf-plan-ae-002`, from `1366a4582` (`v3.7.10-13-g1366a4582`), in the commit that adds this entry. Contract:
+`docs/spec/plan-stats.md` PS18, PS21, PS25 to PS27 and PS30 to PS33. What was adopted: §4a.
+
+- **Built**: for a column, `PENDING`, `FORCE`, `PUBLISH`, `DISCARD PENDING`, `LOCK`, `UNLOCK`, `RESTORE`, `DELETE`, `EXPORT` and
+  `IMPORT`; the last 8 replaced versions; the clean shutdown's save and the mount's load; R11, R15 and Q14.
+- **Nothing was added to a statement's path** (R2). What a gather's end asks more is asked by trying: the relation store's latch, around the publish.
+- **No plan reads a column statistic yet.** S3's.
+- **What S1 left to it is done**: a lock stops the engine; what no column answers to is let go at the relation's next gather or a clean stop.
+- **Known**: an act that holds the relation store's latch as its relation is dropped can leave an object of a dead oid, which costs its bytes
+  until a clean stop and is shown nowhere. A link from the steward to this store would close it; not taken, for that little.
+
+Review (`critics-developer`): a first run was cut off with its session and had changed nothing; the second found and fixed six
+defects, the heaviest an out-of-bounds read reached by an `IMPORT` whose `common` has no `=`, and a version counter lost at a clean stop
+after a `DELETE`. Of its open findings, three were taken: a columns' save that finds no room no longer costs the relations theirs, `UNLOCK
+... ALL COLUMNS` says what is missing, and what a type change does to a lock is stated. Rejected: the steward's link
+(above); removing `Results()`, which the cells read; six reference aliases in one handler, style alone. **What was changed after
+it was not reviewed again.** The save's second try has no cell: nothing in the rig refuses a page there.
+
+Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,524 passed, 0 failed**, 2 skipped, 2 disabled, 366 s.
+**Overhead: not measured; measured at the milestone's close**, the shutdown's and the mount's added time with it.
+**Not offered to `dev`**: the run's instruction merges at the close.

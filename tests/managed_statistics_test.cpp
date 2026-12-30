@@ -379,7 +379,6 @@ TEST_F(StatisticsStatementTest, ASlicedGatherYieldsBetweenSlicesAndCountsTheSame
 
 TEST_F(StatisticsStatementTest, EachStatementsRefusalsNameTheirByte) {
     // A gather of columns is `column_statistics_test.cpp`'s.
-    EXPECT_EQ(Refusal("LOCK STATISTICS ON t (v)").code(), StatusCode::kNotImplemented);
     EXPECT_EQ(Refusal("GATHER STATISTICS ON t GROUP (id, v)").code(), StatusCode::kNotImplemented);
     EXPECT_EQ(Refusal("GATHER STATISTICS ON nosuch").code(), StatusCode::kNotFound);
     EXPECT_EQ(Refusal("GATHER STATISTICS ON sys.tables").code(), StatusCode::kUnsupported);
@@ -517,6 +516,12 @@ TEST(ManagedStatisticsMountTest, ACleanStopKeepsTheObjectsAndACrashKeepsNone) {
         ASSERT_EQ(Reply(db, "GATHER STATISTICS ON t").rfind("GATHERED", 0), 0u);
         ASSERT_EQ(Reply(db, "GATHER STATISTICS ON t PENDING").rfind("GATHERED", 0), 0u);
         ASSERT_EQ(Reply(db, "LOCK STATISTICS ON t").rfind("LOCKED", 0), 0u);
+        // A column's object rides the same chain (PLAN-AE-002-S2).
+        ASSERT_EQ(Reply(db, "IMPORT STATISTICS ON t (v) FROM 'KDS-STATISTICS 1 COLUMN type=int64 "
+                            "rows=3 distinct=3 rows_read=3 common=2=1' FORCE")
+                      .rfind("IMPORTED", 0),
+                  0u);
+        ASSERT_EQ(Reply(db, "LOCK STATISTICS ON t (v)").rfind("LOCKED", 0), 0u);
         reclaim_census::CrashImage(live.path, crashed.path);
         db.WriteRelationPriors();
         reclaim_census::CleanShutdownCheckpoint(db);
@@ -530,6 +535,10 @@ TEST(ManagedStatisticsMountTest, ACleanStopKeepsTheObjectsAndACrashKeepsNone) {
             Reply(db, "SELECT name, state, origin, version, rows, locked FROM sys.statistics");
         EXPECT_NE(view.find("t,published,gathered,1,3,1"), std::string::npos) << view;
         EXPECT_NE(view.find("t,pending,gathered,2,3,1"), std::string::npos) << view;
+        const std::string columns = Reply(
+            db, "SELECT name, column, state, origin, version, locked, common_values "
+                "FROM sys.column_statistics");
+        EXPECT_NE(columns.find("t,v,published,imported,1,1,2=1"), std::string::npos) << columns;
         // The counter came back: the next version is newer than both.
         const std::string next = Reply(db, "GATHER STATISTICS ON t FORCE");
         EXPECT_EQ(next.rfind("GATHERED STATISTICS relation=t version=3 ", 0), 0u) << next;
@@ -544,6 +553,7 @@ TEST(ManagedStatisticsMountTest, ACleanStopKeepsTheObjectsAndACrashKeepsNone) {
         Expeditor& db = *mounted.value();
         CurrentCoreGuard as(0);
         EXPECT_TRUE(db.plan_stats().managed().Slots().empty()) << "a crash keeps none (W15)";
+        EXPECT_TRUE(db.dispatcher().column_statistics().Objects().empty());
         reclaim_census::CleanShutdownCheckpoint(db);
     }
 }

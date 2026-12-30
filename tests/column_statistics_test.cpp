@@ -19,6 +19,7 @@
 
 #include "frame_budget_override.hpp"
 #include "kds/exec/column_gather.hpp"
+#include "kds/exec/statistics_document.hpp"
 #include "kds/sched/checkpoint_census.hpp"
 #include "kds/sched/core_load.hpp"
 #include "kds/sched/disk_queue.hpp"
@@ -200,10 +201,10 @@ TEST_F(ColumnGatherTest, ARelationReadWholeIsCountedExactly) {
     EXPECT_EQ(Of("s", "day")->distinct, 9.0);
 
     const std::string view = Local(
-        "SELECT name, column, gathered_by, rows, nulls, distinct_values, common, buckets "
+        "SELECT name, column, origin, rows, nulls, distinct_values, common, buckets "
         "FROM sys.column_statistics");
-    EXPECT_NE(view.find("s,id,user,280,0,280,0,100"), std::string::npos) << view;
-    EXPECT_NE(view.find("s,n,user,280,28,7,7,0"), std::string::npos) << view;
+    EXPECT_NE(view.find("s,id,gathered,280,0,280,0,100"), std::string::npos) << view;
+    EXPECT_NE(view.find("s,n,gathered,280,28,7,7,0"), std::string::npos) << view;
 }
 
 TEST_F(ColumnGatherTest, TwoHundredLeavesOfALargeRelationEstimateTheWhole) {
@@ -558,7 +559,7 @@ TEST_F(ColumnGatherTest, UnderAutoTheEngineGathersWhatAnIndexNamesAndAgainOnceEn
     EXPECT_TRUE(done.request.by_engine);
     EXPECT_EQ(done.request.relation, OidOf("o"));
     ASSERT_NE(Of("o", "k"), nullptr);
-    EXPECT_TRUE(Of("o", "k")->by_engine);
+    EXPECT_EQ(Of("o", "k")->origin, stats::StatisticsOrigin::kEngine);
     EXPECT_EQ(Of("o", "free"), nullptr) << "no key names it, and nobody gathered it (Q13)";
     EXPECT_EQ(Of("o", "id"), nullptr) << "the Keystone needs none";
 
@@ -696,6 +697,75 @@ TEST(ColumnStatisticsStoreTest, ACancelAnsweredAfterTheLastStepStillPublishesNot
     EXPECT_EQ(store.Gathers().back().state, GatherState::kCancelled);
 }
 
+TEST_F(ColumnGatherTest, WhatAShutdownWritesLoadsBackWholeOrNotAtAll) {
+    Fill("t", 1, 600, [](int i) { return std::to_string(i); });
+    Ok("GATHER STATISTICS ON t ALL COLUMNS");
+    (void)Settle();
+    Ok("GATHER STATISTICS ON t (v)");
+    (void)Settle();
+    Ok("GATHER STATISTICS ON t (v) PENDING");
+    (void)Settle();
+    Ok("LOCK STATISTICS ON t (v)");
+    const auto schema = [&](catalog::Oid oid) -> std::optional<std::vector<catalog::SysColumnRow>> {
+        auto access = boot_->catalog.InitTableAccess(oid);
+        if (!access.ok()) return std::nullopt;
+        return access.value()->schema.columns;
+    };
+    const auto text = [&](const stats::ColumnStatistics& from) {
+        std::string all;
+        for (const stats::ColumnObject& o : from.Objects()) {
+            all += std::to_string(o.column.oid) + (o.locked ? " locked " : " ") +
+                   std::to_string(o.last_version) + "\n";
+            const auto add = [&](const stats::ColumnVersion& v) {
+                if (v == nullptr) return;
+                all += exec::ColumnStatisticsDocument("r", "c", std::to_string(v->type_len), *v) +
+                       " gather=" + std::to_string(v->gather_id) + "\n";
+            };
+            add(o.published);
+            add(o.pending);
+            for (const auto& v : o.history) add(v);
+        }
+        return all;
+    };
+    std::vector<catalog::SysStatisticsRow> rows = store().Export(schema);
+    ASSERT_GT(rows.size(), 10u);
+    // A chain keeps no row order, and other kinds lie between.
+    std::reverse(rows.begin(), rows.end());
+    catalog::SysStatisticsRow prior{};
+    prior.kind = catalog::kStatisticsRelation;
+    rows.insert(rows.begin() + 3, prior);
+    stats::ColumnStatistics loaded;
+    ASSERT_TRUE(loaded.Load(rows));
+    EXPECT_EQ(text(loaded), text(store()));
+    EXPECT_EQ(loaded.bytes(), store().bytes());
+    stats::GatherRequest next;
+    next.relation = OidOf("t");
+    auto id = loaded.Request(next, 0);
+    ASSERT_TRUE(id.ok());
+    EXPECT_GT(id.value(), 3u) << "an id an object names is not given again";
+
+    // A piece short, a piece twice, a byte cut off: none of it is believed.
+    std::vector<catalog::SysStatisticsRow> torn = rows;
+    torn.pop_back();
+    EXPECT_FALSE(loaded.Load(torn));
+    EXPECT_TRUE(loaded.Objects().empty());
+    EXPECT_EQ(loaded.bytes(), 0u);
+    torn = rows;
+    torn.front() = torn[1];
+    EXPECT_FALSE(loaded.Load(torn));
+    torn = rows;
+    for (auto& row : torn) row.rows -= row.kind == catalog::kStatisticsColumns;
+    EXPECT_FALSE(loaded.Load(torn));
+    // A deleted column's counter goes out too: its versions only grow.
+    Ok("DELETE STATISTICS ON t (v) FORCE");
+    Ok("UNLOCK STATISTICS ON t (v)");
+    ASSERT_TRUE(loaded.Load(store().Export(schema)));
+    EXPECT_EQ(text(loaded), text(store()));
+    // A build that wrote none, and a relation gone since.
+    EXPECT_TRUE(loaded.Load({}));
+    EXPECT_TRUE(store().Export([](catalog::Oid) { return std::nullopt; }).empty());
+}
+
 TEST_F(ColumnGatherTest, EachRefusalNamesItsByteAndQueuesNothing) {
     const auto at = [&](const std::string& sql, StatusCode code, const std::string& byte) {
         const Status s = Refusal(sql);
@@ -708,10 +778,21 @@ TEST_F(ColumnGatherTest, EachRefusalNamesItsByteAndQueuesNothing) {
     at("GATHER STATISTICS ON t (, v)", StatusCode::kInvalidArgument, "24");
     at("GATHER STATISTICS ON t (v,)", StatusCode::kInvalidArgument, "26");
     at("GATHER STATISTICS ON t (v", StatusCode::kInvalidArgument, "25");
-    at("GATHER STATISTICS ON t (v) PENDING", StatusCode::kNotImplemented, "27");
+    at("GATHER STATISTICS ON t (v) SAMPLE 5", StatusCode::kNotImplemented, "27");
+    at("GATHER STATISTICS ON t (v) TWICE", StatusCode::kInvalidArgument, "27");
+    at("GATHER STATISTICS ON t (v) PENDING PENDING", StatusCode::kInvalidArgument, "35");
     at("GATHER STATISTICS ON t ALL ROWS", StatusCode::kInvalidArgument, "27");
     at("GATHER STATISTICS ON t SAMPLE 5", StatusCode::kNotImplemented, "23");
-    at("LOCK STATISTICS ON t (v)", StatusCode::kNotImplemented, "21");
+    at("LOCK STATISTICS ON t (v) FORCE", StatusCode::kInvalidArgument, "25");
+    at("LOCK STATISTICS ON t (id, nope)", StatusCode::kNotFound, "26");
+    at("UNLOCK STATISTICS ON t (v)", StatusCode::kInvalidArgument, "24");
+    at("UNLOCK STATISTICS ON t ALL COLUMNS", StatusCode::kInvalidArgument, "23");
+    at("PUBLISH STATISTICS ON t (id, v)", StatusCode::kNotFound, "25");
+    at("DELETE STATISTICS ON t ALL COLUMNS", StatusCode::kNotFound, "23");
+    at("RESTORE STATISTICS ON t (id, v) TO VERSION 1", StatusCode::kNotImplemented, "29");
+    at("RESTORE STATISTICS ON t ALL COLUMNS TO VERSION 1", StatusCode::kNotImplemented, "24");
+    at("RESTORE STATISTICS ON t (v) TO VERSION 1", StatusCode::kNotFound, "25");
+    at("EXPORT STATISTICS ON t (id, v)", StatusCode::kNotImplemented, "28");
     at("SET STATISTICS_UPDATE sometimes", StatusCode::kInvalidArgument, "22");
     at("SET STATISTICS_UPDATE", StatusCode::kInvalidArgument, "21");
     EXPECT_TRUE(store().idle());
@@ -735,6 +816,287 @@ TEST_F(ColumnGatherTest, EachRefusalNamesItsByteAndQueuesNothing) {
         EXPECT_EQ(dispatcher_->Dispatch(sql, &writer).response.rfind("ERR permission", 0), 0u)
             << sql;
     }
+}
+
+// ---- The objects (S2) -----------------------------------------------------------------------
+
+TEST_F(ColumnGatherTest, APendingVersionIsStoredBesideThePublishedOneUntilItIsPublished) {
+    Fill("t", 1, 500, [](int i) { return std::to_string(i % 5); });
+    Ok("GATHER STATISTICS ON t (v)");
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    Fill("t", 501, 1000, [](int) { return "77"; });
+    Ok("GATHER STATISTICS ON t (v) PENDING");
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    EXPECT_EQ(Of("t", "v")->rows, 500.0) << "the published one did not move";
+    const std::string both = Local(
+        "SELECT state, origin, version, rows FROM sys.column_statistics");
+    EXPECT_NE(both.find("published,gathered,1,500"), std::string::npos) << both;
+    EXPECT_NE(both.find("pending,gathered,2,1000"), std::string::npos) << both;
+
+    EXPECT_EQ(Local("PUBLISH STATISTICS ON t (v)"), "PUBLISHED STATISTICS relation=t columns=1");
+    EXPECT_EQ(Of("t", "v")->rows, 1000.0);
+    const std::string after = Local("SELECT state, version FROM sys.column_statistics");
+    EXPECT_NE(after.find("published,2"), std::string::npos) << after;
+    EXPECT_NE(after.find("replaced,1"), std::string::npos) << after;
+    EXPECT_EQ(Refusal("PUBLISH STATISTICS ON t (v)").code(), StatusCode::kNotFound);
+
+    EXPECT_EQ(Local("RESTORE STATISTICS ON t (v) TO VERSION 1"),
+              "RESTORED STATISTICS relation=t column=v version=3 state=published");
+    EXPECT_EQ(Of("t", "v")->rows, 500.0);
+    Ok("GATHER STATISTICS ON t (v) PENDING");
+    (void)Settle();
+    EXPECT_EQ(Local("DISCARD PENDING STATISTICS ON t ALL COLUMNS"),
+              "DISCARDED PENDING STATISTICS relation=t columns=1");
+    EXPECT_EQ(Local("DELETE STATISTICS ON t (v)"), "DELETED STATISTICS relation=t columns=1");
+    EXPECT_TRUE(store().Results().empty());
+    EXPECT_EQ(store().bytes(), 0u);
+    Ok("GATHER STATISTICS ON t (v)");
+    (void)Settle();
+    EXPECT_EQ(Of("t", "v")->version, 5u) << "versions only grow, a delete included";
+}
+
+TEST_F(ColumnGatherTest, ALockOfTheColumnOrOfItsRelationStopsEveryActWithoutForce) {
+    Fill("t", 1, 300, [](int i) { return std::to_string(i % 5); });
+    Ok("GATHER STATISTICS ON t (v) PENDING");
+    (void)Settle();
+    for (const auto& [lock, unlock] :
+         {std::pair<std::string, std::string>{"LOCK STATISTICS ON t (v)",
+                                              "UNLOCK STATISTICS ON t (v)"},
+          {"LOCK STATISTICS ON t", "UNLOCK STATISTICS ON t"}}) {
+        Ok(lock);
+        for (const std::string sql :
+             {"GATHER STATISTICS ON t (v)", "PUBLISH STATISTICS ON t (v)",
+              "DELETE STATISTICS ON t (v)"}) {
+            const Status s = Refusal(sql);
+            EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << sql;
+            EXPECT_NE(s.message().find("locked"), std::string::npos) << s.message();
+        }
+        // Placed while the gather runs: its end asks again.
+        Ok(unlock);
+        Ok("GATHER STATISTICS ON t (v)");
+        RunSteps(2);
+        Ok(lock);
+        const GatherRecord off = Settle();
+        EXPECT_EQ(off.state, GatherState::kFailed);
+        EXPECT_NE(off.detail.find("locked"), std::string::npos) << off.detail;
+        EXPECT_TRUE(store().Results().empty());
+        // `PENDING` and `FORCE` are its two ways past.
+        Ok("GATHER STATISTICS ON t (v) PENDING");
+        EXPECT_EQ(Settle().state, GatherState::kPublished);
+        Ok("GATHER STATISTICS ON t (v) FORCE");
+        EXPECT_EQ(Settle().state, GatherState::kPublished);
+        EXPECT_EQ(store().Results().size(), 1u);
+        Ok("DELETE STATISTICS ON t (v) FORCE");
+        Ok("GATHER STATISTICS ON t (v) PENDING");
+        (void)Settle();
+        Ok(unlock);
+    }
+    Ok("LOCK STATISTICS ON t (id)");
+    const std::string view =
+        Local("SELECT column, state, locked FROM sys.column_statistics WHERE locked = 1");
+    EXPECT_NE(view.find("id,none,1"), std::string::npos) << view;
+}
+
+TEST_F(ColumnGatherTest, UnderAutoAStaleGatheredObjectIsReplacedAndALockedOrImportedOneIsNot) {
+    Ok("CREATE TABLE o (id int64, a int64, b int64, c int64) BTREE");
+    for (const std::string c : {"a", "b", "c"}) Ok("CREATE INDEX o_" + c + " ON o (" + c + ")");
+    Fill("o", 1, 2000, [](int i) { return std::to_string(i % 9) + ", 1, 1"; });
+    Ok("GATHER STATISTICS ON o ALL COLUMNS");
+    (void)Settle();
+    Ok("GATHER STATISTICS ON o");
+    Ok("LOCK STATISTICS ON o (b)");
+    Ok("IMPORT STATISTICS ON o (c) FROM 'KDS-STATISTICS 1 COLUMN type=int64 rows=5 distinct=5 "
+       "rows_read=5'");
+    store().set_update(StatisticsUpdate::kAuto);
+    const auto offer = [&](int times) {
+        for (int i = 0; i < times && store().idle(); ++i) {
+            clock_.Advance(1000 * kMs);
+            (void)wal_->DrainOnce();
+            scheduler_->RunOnce();
+            dispatcher_->OfferColumnGather(*scheduler_);
+        }
+        return !store().idle();
+    };
+    EXPECT_FALSE(offer(1500)) << "each is known, and nothing was written since";
+    Fill("o", 2001, 4000, [](int) { return "5, 5, 5"; });
+    ASSERT_TRUE(offer(1500));
+    const GatherRecord done = Settle();
+    ASSERT_EQ(done.state, GatherState::kPublished) << done.detail;
+    EXPECT_EQ(done.request.columns.size(), 2u) << "`id`, once gathered, and `a`";
+    EXPECT_EQ(Of("o", "a")->origin, stats::StatisticsOrigin::kEngine);
+    EXPECT_EQ(Of("o", "a")->rows, 4000.0);
+    EXPECT_EQ(Of("o", "b")->origin, stats::StatisticsOrigin::kGathered);
+    EXPECT_EQ(Of("o", "b")->rows, 2000.0);
+    EXPECT_EQ(Of("o", "c")->origin, stats::StatisticsOrigin::kImported);
+    // The user's version is one a RESTORE can take; the relation's own object
+    // went with it, by estimate.
+    const auto slot = [&] {
+        for (const auto& s : plan_.managed().Slots()) {
+            if (s.oid == OidOf("o")) return s;
+        }
+        return stats::StatisticsSlotView{};
+    };
+    ASSERT_TRUE(slot().published.has_value());
+    EXPECT_EQ(slot().published->origin, stats::StatisticsOrigin::kEngine);
+    EXPECT_EQ(slot().published->rows, 4000u);
+    EXPECT_EQ(slot().history.size(), 1u);
+    const auto history = [&](const std::string& column) {
+        for (const stats::ColumnObject& o : store().Objects()) {
+            if (o.published == Of("o", column)) return o.history.size();
+        }
+        return std::size_t{99};
+    };
+    EXPECT_EQ(history("a"), 1u);
+
+    // The engine's own is replaced and never enters the history (Q14).
+    Fill("o", 4001, 6000, [](int) { return "6, 5, 5"; });
+    ASSERT_TRUE(offer(1500));
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    EXPECT_EQ(Of("o", "a")->rows, 6000.0);
+    EXPECT_EQ(history("a"), 1u);
+    EXPECT_EQ(slot().history.size(), 1u);
+
+    // A locked relation asks for nothing at all.
+    Ok("LOCK STATISTICS ON o");
+    Fill("o", 6001, 9000, [](int) { return "6, 5, 5"; });
+    EXPECT_FALSE(offer(1500));
+}
+
+TEST_F(ColumnGatherTest, AStatisticIsNoneOfAColumnWhoseTypeOrSlotHasChanged) {
+    // R11 `[quiet-wrong]`.
+    Ok("CREATE TABLE y (id int64, d decimal(8,2), k int64 NULL) BTREE SPARE 1");
+    Ok("ALTER TABLE y ADD COLUMN n int64 NULL");
+    Fill("y", 1, 200, [](int i) { return std::to_string(i % 5) + ".25, 1, 7"; });
+    Ok("GATHER STATISTICS ON y ALL COLUMNS");
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    const auto columns = [&] { return Local("SELECT column, state FROM sys.column_statistics"); };
+    ASSERT_NE(columns().find("\\nd,published"), std::string::npos) << columns();
+
+    // The precision raised in the catalog alone: the oid and generation stand.
+    Ok("ALTER TABLE y ALTER COLUMN d TYPE decimal(12,2)");
+    EXPECT_EQ(columns().find("\\nd,published"), std::string::npos) << columns();
+    EXPECT_EQ(Refusal("RESTORE STATISTICS ON y (d) TO VERSION 1").code(), StatusCode::kNotFound);
+
+    // A slot dropped and taken again under the same name.
+    Ok("ALTER TABLE y DROP COLUMN n");
+    EXPECT_EQ(columns().find("n,published"), std::string::npos) << columns();
+    Ok("PURGE DROPPED COLUMNS FROM y");
+    Ok("ALTER TABLE y ADD COLUMN n int64 NULL");
+    EXPECT_EQ(columns().find("n,published"), std::string::npos) << columns();
+    EXPECT_NE(columns().find("k,published"), std::string::npos) << columns();
+
+    // The next gather of the relation lets go what is no column's any more.
+    const std::size_t before = store().bytes();
+    Ok("GATHER STATISTICS ON y (k)");
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    std::size_t objects = 0;
+    for (const stats::ColumnObject& o : store().Objects()) {
+        objects += o.relation == OidOf("y") && (o.published != nullptr || o.pending != nullptr);
+    }
+    EXPECT_EQ(objects, 2u) << "`id` and `k`";
+    EXPECT_LT(store().bytes(), before + Of("y", "k")->bytes);
+}
+
+TEST_F(ColumnGatherTest, AnExportOfEveryTypeImportsBackToTheSameStatistic) {
+    Ok("CREATE TABLE e (id int64, i8 int8, u uint64, c char(8), w varchar(32), d decimal(8,2), "
+       "x decimal(38,2), f float64, b bool, day date, at timestamp, g uuid, iv interval, "
+       "by bytea, n int32 NULL) BTREE");
+    const char* const texts[] = {"a b", "50%", "x=1,y=2", "semi;%25", "", "\xc3\xa9"};
+    Fill("e", 1, 240, [&](int i) {
+        const std::string two = std::to_string(10 + i % 80);
+        return std::to_string(i % 120 - 60) + ", " +
+               (i % 3 == 0 ? "18446744073709551615" : std::to_string(i)) + ", 'c" + two + "', '" +
+               texts[i % 6] + "', -" + two + ".25, 12345678901234567890" + two + ".50, " + two +
+               ".125, " + std::to_string(i % 2) + ", '19" + two + "-02-03', '20" + two +
+               "-02-03 04:05:06.000007', '00000000-0000-0000-0000-0000000000" + two + "', '" +
+               std::to_string(i % 7) + " days', '00ff" + two + "', " +
+               (i % 4 == 0 ? "NULL" : std::to_string(i));
+    });
+    Ok("GATHER STATISTICS ON e ALL COLUMNS");
+    ASSERT_EQ(Settle().state, GatherState::kPublished);
+    std::size_t compared = 0;
+    for (const stats::ColumnStatistics::Row& row : store().Results()) {
+        if (row.relation != OidOf("e")) continue;
+        auto access = boot_->catalog.InitTableAccess(row.relation);
+        ASSERT_TRUE(access.ok());
+        const catalog::SysColumnRow* column = nullptr;
+        for (const auto& c : access.value()->schema.columns) {
+            if (row.statistic->Describes(c)) column = &c;
+        }
+        ASSERT_NE(column, nullptr);
+        const std::string name(catalog::NameView(column->name));
+        const std::string document =
+            exec::ColumnStatisticsDocument("public.e", name, "ty", *row.statistic);
+        std::size_t bad = 0;
+        auto back = exec::ParseColumnStatistics(document, *column, "ty", bad);
+        ASSERT_TRUE(back.ok()) << name << ": " << back.status().message() << " at " << bad << " of "
+                               << document;
+        EXPECT_EQ(back.value().origin, stats::StatisticsOrigin::kImported);
+        // The same text again: every figure and every value came through.
+        stats::ColumnStatistic same = back.value();
+        same.origin = row.statistic->origin;
+        same.version = row.statistic->version;
+        same.made_us = row.statistic->made_us;
+        EXPECT_EQ(exec::ColumnStatisticsDocument("public.e", name, "ty", same), document);
+        ++compared;
+    }
+    EXPECT_EQ(compared, 15u);
+
+    // By the statements: out of one relation and into another.
+    const std::string out = Local("EXPORT STATISTICS ON e (w)");
+    std::string document = out.substr(out.find("KDS-STATISTICS"));
+    document = document.substr(0, document.find_last_not_of("\\n\r\"") + 1);
+    EXPECT_NE(document.find(" COLUMN type=varchar(32) "), std::string::npos) << out;
+    Ok("CREATE TABLE e2 (id int64, w varchar(32), n int64) BTREE");
+    EXPECT_EQ(Local("IMPORT STATISTICS ON e2 (w) FROM '" + document + "'"),
+              "IMPORTED STATISTICS relation=e2 column=w version=1 state=published");
+    ASSERT_NE(Of("e2", "w"), nullptr);
+    EXPECT_EQ(Of("e2", "w")->common.size(), Of("e", "w")->common.size());
+    EXPECT_EQ(Refusal("IMPORT STATISTICS ON e2 (n) FROM '" + document + "'").code(),
+              StatusCode::kInvalidArgument)
+        << "another type's values";
+}
+
+TEST_F(ColumnGatherTest, ADocumentIsRefusedAtItsByteAndStoresNothing) {
+    const std::string head = "IMPORT STATISTICS ON t (v) FROM '";  // the document is at byte 33
+    const std::string doc = "KDS-STATISTICS 1 COLUMN type=int64 rows=9 distinct=3 rows_read=9";
+    const auto at = [&](const std::string& document, StatusCode code, const std::string& word,
+                        bool last = false) {
+        const Status s = Refusal(head + document + "'");
+        EXPECT_EQ(s.code(), code) << document << " -> " << s.message();
+        const std::size_t byte =
+            head.size() + (word.empty() ? document.size()
+                                         : last         ? document.rfind(word)
+                                                        : document.find(word));
+        EXPECT_NE(s.message().find("(byte " + std::to_string(byte) + ")"), std::string::npos)
+            << document << " -> " << s.message();
+    };
+    const auto bad = StatusCode::kInvalidArgument;
+    at("KDS-STATISTICS 1 RELATION rows=1", bad, "RELATION");
+    at("KDS-STATISTICS 2 COLUMN", StatusCode::kNotImplemented, "2");
+    at("KDS-STATISTICS 1 COLUMN type=int64 rows=9 rows_read=9", bad, "");
+    at("KDS-STATISTICS 1 COLUMN type=int32 rows=9", bad, "type");
+    at("KDS-STATISTICS 1 COLUMN type=int64 rows=nan", bad, "rows");
+    at("KDS-STATISTICS 1 COLUMN type=int64 rows=-1", bad, "rows");
+    at(doc + " shape=1", bad, "shape");
+    at(doc + " nulls=9 spilled=1", bad, "");
+    at(doc + " common=4=5,x=2", bad, "x=2");
+    at(doc + " common=4=5,3=6", bad, "3=6");
+    at(doc + " common=4=5,4=1", bad, "4=1");
+    at(doc + " bounds=1,2,%4", bad, "%4");
+    at(doc + " bounds=7,8,6", bad, "6", /*last=*/true);
+    at(doc + " bounds=8", bad, "bounds");
+    at(doc + " common", bad, "", false);  // no `=`: its end is the document's
+    at(doc + " bounds", bad, "", false);
+    at("KDS-STATISTICS 1 COLUMN type=int64 rows=1e300", bad, "rows");
+    EXPECT_TRUE(store().Results().empty());
+    Ok("CREATE TABLE c4 (id int64, c char(4)) BTREE");
+    EXPECT_EQ(Refusal("IMPORT STATISTICS ON c4 (c) FROM 'KDS-STATISTICS 1 COLUMN type=char(4) "
+                      "rows=9 distinct=3 rows_read=9 common=abcde=2'")
+                  .code(),
+              StatusCode::kOutOfRange);
+    EXPECT_EQ(Refusal("IMPORT STATISTICS ON t FROM '" + doc + "'").code(), bad)
+        << "a column's document into a relation";
 }
 
 // ---- A page that would be waited for ---------------------------------------------------------

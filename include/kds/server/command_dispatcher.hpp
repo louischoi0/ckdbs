@@ -481,12 +481,24 @@ struct DispatchOutcome {
 // surface, can be pinned by a test that owns no socket and no dispatcher.
 std::string ErrorReply(const Status& status);
 
-// **A relation's statistics export document** (CY-S4, `plan-stats.md` §9):
-// one line, `KDS-STATISTICS 1 RELATION rows=<n> ...`, of a managed version -
-// or, with `stat` null, of the steward's observed prior of `observed_rows` -
-// naming the relation as `label`. `IMPORT STATISTICS` reads it back.
-std::string StatisticsDocument(std::string_view label, const stats::RelationStatistic* stat,
-                               std::uint64_t observed_rows);
+// One statistics statement's act, past its relation (`HandleStatistics`).
+struct StatisticsAct {
+    std::string verb;  // upper case, `DISCARD PENDING` whole
+    catalog::Oid relation = 0;
+    std::string label;  // as written
+    // The columns it names, `all` for `ALL COLUMNS`, and the byte of each.
+    std::vector<catalog::SysColumnRow> columns;
+    std::vector<std::size_t> column_at;
+    bool all = false;
+    bool pending = false;
+    bool force = false;
+    std::optional<std::uint64_t> to_version;
+    std::optional<std::string> document;
+    std::size_t document_at = 0;  // the opening quote
+    // Each document character's byte past `document_at`: an escaped `''` is
+    // two bytes and one character.
+    std::vector<std::size_t> document_bytes;
+};
 
 // **The inverse**, for the paths that hold a rendered `ERR` line and need
 // the *code* back: the KWP session and the KWP load server, as the fallback
@@ -1992,11 +2004,22 @@ private:
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
     // Admin-classed, autocommit only.
     DispatchOutcome HandleStatistics(std::string_view line, Session& session);
-    // `GATHER STATISTICS ON t (a, b) | ALL COLUMNS` past its relation: queued
-    // and answered at once (PLAN-AE-002, Q3 (a)). `options` is the line from
-    // the list on.
-    DispatchOutcome HandleGatherColumns(std::string_view line, std::string_view options,
-                                        catalog::Oid relation, const std::string& label);
+    // Its `(a, b)` or `ALL COLUMNS`, into `act`; `options` is left past it.
+    // Answers a refusal, or nothing.
+    std::optional<DispatchOutcome> ReadStatisticsColumns(std::string_view line,
+                                                         std::string_view& options,
+                                                         catalog::Oid relation,
+                                                         StatisticsAct& act);
+    // The same verbs over columns (PLAN-AE-002-S2). `GATHER` is queued and
+    // answered at once (Q3 (a)). `written` is the relation as the line has it.
+    DispatchOutcome HandleColumnStatistics(std::string_view line, std::string_view written,
+                                           const StatisticsAct& act, Session& session);
+    // `EXPORT`: the `document`s of `sys.<view>`'s rows for the relation where
+    // each of `where` holds.
+    DispatchOutcome ExportStatisticsDocument(
+        std::string_view view, const StatisticsAct& act,
+        std::vector<std::pair<std::string, parser::AstValue>> where, std::size_t byte,
+        Session& session);
     DispatchOutcome HandleCancelGather(std::string_view line, std::string_view rest);
     // A committed `DROP TABLE`: the relation's managed statistics and their
     // history, and every later store for its oid (CY-S4).
@@ -2984,10 +3007,9 @@ public:
     static constexpr std::uint64_t kGatherBusyRestNs = 10'000'000;
     // No step in this long and the gather ends, nothing published (R4).
     static constexpr std::uint64_t kGatherNoQuietNs = 600'000'000'000;
-    // The least gap between two of the engine's gathers of one relation, and
-    // the writes that make one stale: a tenth of its rows, and this many (Q12).
+    // The least gap between two of the engine's gathers of one relation; what
+    // makes a statistic stale is `stats::IsStale` (Q12).
     static constexpr std::uint64_t kGatherGapNs = 600'000'000'000;
-    static constexpr std::uint64_t kGatherStaleRows = 1000;
 
     // The instance's connection cap and its counts (DJ-S1,
     // `connection_limits.hpp`), for `sys.meta`'s `connections` section and

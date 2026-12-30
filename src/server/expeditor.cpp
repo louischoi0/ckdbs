@@ -1789,6 +1789,12 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // before any statement compiles, so the run's first planned compile is
     // not blind.
     expeditor->plan_stats_->LoadStatistics(carried_statistics);
+    if (!expeditor->column_statistics_.Load(carried_statistics) &&
+        expeditor->logger_->enabled(LogLevel::kWarn)) {
+        expeditor->logger_->Warn("plan_stats",
+                                 "the column statistics of the last shutdown did not read whole, "
+                                 "and none is kept");
+    }
     // PHY04: the decision core and its executor, only where a Cabin can
     // exist at all. The cadence task registers in Serve() beside the
     // checkpointer's.
@@ -1976,10 +1982,29 @@ void PinToCpu(pthread_t thread, std::uint32_t core_id, std::uint32_t cpu, Logger
 
 void Expeditor::WriteRelationPriors() {
     if (!plan_stats_.has_value() || !database_.has_value()) return;
-    if (Status s = database_->catalog.WriteStatisticsAtShutdown(plan_stats_->ExportStatistics());
-        !s.ok()) {
+    std::vector<catalog::SysStatisticsRow> rows = plan_stats_->ExportStatistics();
+    // The columns' objects beside them (PLAN-AE-002-S2), what a drop or an
+    // `ALTER` took from under one left out.
+    const std::vector<catalog::SysStatisticsRow> columns = column_statistics_.Export(
+        [this](catalog::Oid oid) -> std::optional<std::vector<catalog::SysColumnRow>> {
+            auto access = database_->catalog.InitTableAccess(oid);
+            if (!access.ok()) return std::nullopt;
+            return access.value()->schema.columns;
+        });
+    const std::size_t relations = rows.size();
+    rows.insert(rows.end(), columns.begin(), columns.end());
+    Status s = database_->catalog.WriteStatisticsAtShutdown(rows);
+    if (!s.ok() && !columns.empty()) {
+        // The columns' part can be megabytes: where it found no room, the
+        // relations' rows are not lost with it. The write starts over on an
+        // emptied chain.
+        logger_->Error("plan_stats", "the column statistics were not written: " + s.message());
+        rows.resize(relations);
+        s = database_->catalog.WriteStatisticsAtShutdown(rows);
+    }
+    if (!s.ok()) {
         logger_->Error("plan_stats",
-                       "the relation priors were not written, so the next mount plans blind "
+                       "the planner's statistics were not written, so the next mount plans blind "
                        "until it observes: " +
                            s.message());
     }

@@ -2652,9 +2652,11 @@ two keys and `waystone_opted`, how many shapes are opted now.
 
 The join planner prices a relation's size from a sampled estimate the engine
 keeps by itself. A **relation's statistics object** is the operator's own
-count, which the planner reads in its place while it is published. Nothing
-gathers one on its own: every change below is a statement you run. (A
-column's statistics are another thing, below: the engine gathers those.)
+count, which the planner reads in its place while it is published. The
+engine makes none on its own, and changes one only in one case: under
+`statistics_update = auto`, the default, a gathered one that has gone stale is replaced
+by the engine's estimate (`origin` reads `engine`) when it gathers the table's columns. Lock
+the table's statistics to keep yours. (A column's statistics are the next section's.)
 
 ```sql
 GATHER STATISTICS ON loans;                 -- count every leaf; published at once
@@ -2673,9 +2675,8 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
 - **Admin only, autocommit only.** Each statement is refused inside `BEGIN`
   (`NOT_IMPLEMENTED`): none is logged, so a `ROLLBACK` could not undo it. A
   `sys` relation is refused `UNSUPPORTED`.
-- **Relations only**, but for `GATHER` with a list or `ALL COLUMNS`, which is the
-  next section's. Every other statement with columns, `GROUP` and `SAMPLE` are
-  refused `NOT_IMPLEMENTED`.
+- **With a column list or `ALL COLUMNS`** each statement is about columns, the
+  next section's. `GROUP` and `SAMPLE` are refused `NOT_IMPLEMENTED`.
 - **`GATHER`** reads every leaf of the relation's tree and counts the live
   rows and the leaves. It does not hold a snapshot, so the count is of a
   table that may change while it is read. It gives its core away every 16
@@ -2685,9 +2686,10 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
   state=published|pending`.
 - **A lock** stops every statement that would change the published version -
   `GATHER` and `IMPORT` without `PENDING`, `PUBLISH`, `RESTORE`, `DELETE` -
-  until `FORCE` is written. A pending `GATHER` is allowed.
+  until `FORCE` is written. A pending `GATHER` is allowed. It covers the
+  table's columns too, and stops the engine's own updates.
 - **Versions only grow**, `DELETE STATISTICS` included. The last 8 replaced
-  versions are kept for `RESTORE`.
+  versions are kept for `RESTORE`; one the engine made is not.
 - **The document** is one line: `KDS-STATISTICS 1 RELATION rows=<n>
   leaves=<n> origin=<o> version=<n> made_at=<us> relation=<ns.t>`. `IMPORT`
   needs `rows=`, takes `leaves=`, and refuses a field it does not know.
@@ -2702,7 +2704,7 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
   change when statistics do; a shape captured after the publish is priced
   from them.
 
-### GATHER STATISTICS of columns, CANCEL GATHER, SET STATISTICS_UPDATE (built 2026-12-30, PLAN-AE-002-S1)
+### GATHER STATISTICS of columns, CANCEL GATHER, SET STATISTICS_UPDATE (built 2026-12-30, PLAN-AE-002)
 
 ```sql
 GATHER STATISTICS ON loans (status, branch_id);   -- QUEUED GATHER id=7 relation=loans columns=2
@@ -2711,6 +2713,16 @@ CANCEL GATHER 7;                                  -- queued or running
 SET STATISTICS_UPDATE = manual;                   -- or auto, the default
 SELECT * FROM sys.statistics_gathers;             -- what is queued, running and finished
 SELECT name, column, rows, distinct_values, common_values FROM sys.column_statistics;
+
+GATHER STATISTICS ON loans (status) PENDING;      -- stored beside the published one
+PUBLISH STATISTICS ON loans (status);
+LOCK STATISTICS ON loans (status, branch_id);     -- the engine leaves them, and so does GATHER ...
+GATHER STATISTICS ON loans (status) FORCE;        -- ... unless FORCE is written
+UNLOCK STATISTICS ON loans ALL COLUMNS;
+RESTORE STATISTICS ON loans (status) TO VERSION 3;
+DELETE STATISTICS ON loans (status);
+EXPORT STATISTICS ON loans (status);              -- one row: a KDS-STATISTICS 1 COLUMN document
+IMPORT STATISTICS ON loans_copy (status) FROM 'KDS-STATISTICS 1 COLUMN type=varchar(16) rows=120000 distinct=3 rows_read=9000 common=DONE=8100,OPEN=700,LATE=200';
 ```
 
 - **The statistics are shown and no plan reads them yet.**
@@ -2725,8 +2737,17 @@ SELECT name, column, rows, distinct_values, common_values FROM sys.column_statis
   index or a foreign key names, and those gathered before, once and again after a tenth
   of the table's rows (at least 1000) were written, at most once in 10 minutes a table.
 - **Admin only, autocommit only.** Up to 64 gathers may wait.
-- **Held in memory**: a restart empties them. `LOCK`, `PENDING`, `FORCE`, `EXPORT` and
-  `IMPORT` are of a table's object only.
+- **`PUBLISH`, `DISCARD PENDING`, `LOCK`, `UNLOCK`, `RESTORE`, `DELETE`, `EXPORT` and
+  `IMPORT`** work as on a table, a version and a lock to each column. A list is
+  done whole or refused; `ALL COLUMNS` passes by the columns with nothing to act on.
+  `RESTORE` and `IMPORT` take one column, `EXPORT` one or `ALL COLUMNS`.
+- **The engine replaces what a user gathered once it is stale**, and keeps the
+  replaced version for `RESTORE`. It never replaces an imported or a locked one.
+- **A column whose type is changed has no statistics** until it is gathered again.
+- **The document** names the column's type, and `IMPORT` refuses another type's. In a
+  value a space, `%`, `,` and `=` are written `%20`, `%25`, `%2c` and `%3d`. `sys.column_statistics`
+  carries it as `document`, a row for each version by its `state`.
+- **Kept across a clean shutdown only**, as a table's.
 - Refused `NOT_IMPLEMENTED` where the server runs with
   `wal_drain_interval_us = 0`.
 
