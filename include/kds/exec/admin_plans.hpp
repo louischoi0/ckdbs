@@ -88,7 +88,8 @@ inline constexpr std::size_t kMaxPlanVariants = 16;
 // ladder is held to for that relation's step, or - `forbid` - the one it
 // is kept from. The classes are the ladder's own ranks
 // (`step_compiler.cpp`, section 4): the tuple key (a lookup, a probe, a key
-// set, a range), a secondary index (`index` naming which, or any), a Cabin
+// set, a range), a secondary index (`index` naming which, or any -
+// an index union is met by the unnamed one alone), a Cabin
 // (every Cabin arm), and the walk (a filter scan or a bare scan, with or
 // without the statement-local build). `kLadder` is no pin.
 //
@@ -183,7 +184,8 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
         case AccessKind::kProbe:
         case AccessKind::kRange: return ArmPin::Arm::kTupleKey;
         case AccessKind::kIndexProbe:
-        case AccessKind::kIndexRange: return ArmPin::Arm::kIndex;
+        case AccessKind::kIndexRange:
+        case AccessKind::kIndexUnion: return ArmPin::Arm::kIndex;
         case AccessKind::kCabinProbe: return ArmPin::Arm::kCabin;
         case AccessKind::kFilterScan:
         case AccessKind::kScan: return ArmPin::Arm::kScan;
@@ -193,8 +195,8 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
 
 // **The form of the arm a step took** (FO-S2): what a pinned form is met by
 // and what `ANALYZE`'s `plan_clause=` prints - one function, so the printed
-// line always reads back as a pin the same step meets. `kAny` for a Cabin
-// or a walk, which have no forms.
+// line always reads back as a pin the same step meets. `kAny` for a Cabin,
+// a walk or an index union, which have no forms.
 inline ArmPin::Form FormOf(const Step& step) noexcept {
     const bool ordered = step.emit_order == EmitOrder::kIndexKeyForward ||
                          step.emit_order == EmitOrder::kIndexKeyBackward;
@@ -208,7 +210,8 @@ inline ArmPin::Form FormOf(const Step& step) noexcept {
             return ordered ? ArmPin::Form::kOrdered : ArmPin::Form::kIndexRange;
         case AccessKind::kCabinProbe:
         case AccessKind::kFilterScan:
-        case AccessKind::kScan: return ArmPin::Form::kAny;
+        case AccessKind::kScan:
+        case AccessKind::kIndexUnion: return ArmPin::Form::kAny;
     }
     return ArmPin::Form::kAny;
 }

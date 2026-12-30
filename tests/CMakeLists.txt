@@ -194,6 +194,7 @@ add_executable(kds_tests
     where_constant_null_write_test.cpp
     where_empty_test.cpp
     where_common_test.cpp
+    index_union_test.cpp
     where_negation_test.cpp
     where_value_list_test.cpp
     key_set_test.cpp

@@ -252,6 +252,27 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
     if (step.arm_pinned) os << " arm=plan";
     os << '\n';
 
+    // An index union's branches (PLAN-AD-001), in written order: what each
+    // one's tuple keys are collected from.
+    for (std::size_t b = 0; b < UnionBranchesOf(step).size(); ++b) {
+        const UnionBranch& branch = UnionBranchesOf(step)[b];
+        os << Indent(depth + 1) << "branch " << b;
+        if (!branch.keys.empty()) {
+            os << " tuple_keys=" << branch.keys.size();
+        } else if (branch.range.has_value()) {
+            os << " tuple_key_range=[" << branch.range->low << ", " << branch.range->high << ']';
+        } else if (branch.index.has_value()) {
+            const IndexProbe& index = *branch.index;
+            os << (index.ranged ? " index_range" : " index_probe") << " index=" << index.index_oid;
+            if (!branch.bounds.empty()) {
+                os << " values=" << branch.bounds.size() / (2 * std::size_t{index.entry_width});
+            }
+        } else {
+            os << " empty";  // these values name no row
+        }
+        os << '\n';
+    }
+
     for (const StepPredicate& pred : step.residual) {
         // `derived` marks a conjunct equality propagation or an `OR`'s common
         // one added (docs/spec/parser-v2.md §5): without it, ANALYZE would print a filter
@@ -320,6 +341,7 @@ const char* AccessKindName(AccessKind kind) noexcept {
         case AccessKind::kCabinProbe: return "CabinProbe";
         case AccessKind::kIndexProbe: return "IndexProbe";
         case AccessKind::kIndexRange: return "IndexRange";
+        case AccessKind::kIndexUnion: return "IndexUnion";
     }
     return "?";
 }
@@ -617,6 +639,18 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
             os << " inner_built=" << counters.inner_builds;
             if (counters.build_rows > 0) os << " build_rows=" << counters.build_rows;
             if (counters.build_probes > 0) os << " build_probes=" << counters.build_probes;
+        }
+        // An index union (PLAN-AD-001): whether it declined - its reads
+        // passed `kMaxUnionReads`, or an index was off or gone - and what
+        // each branch read, the reads a decline dropped included.
+        if (step.kind == AccessKind::kIndexUnion) {
+            if (stats.union_declined) os << " union_declined=1";
+            for (std::size_t b = 0; b < stats.union_branches.size(); ++b) {
+                const UnionBranchStats& branch = stats.union_branches[b];
+                os << "\n  branch " << b << " reads=" << branch.reads
+                   << " index_scanned=" << branch.entries_scanned
+                   << " resolved=" << branch.rows_resolved;
+            }
         }
         return true;
     });

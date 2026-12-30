@@ -173,7 +173,8 @@ struct StepStats {
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
     // (CU), and none where the step fell back to a walk of its relation -
-    // which `relation_opens` cannot tell from a use. Printed nowhere;
+    // which `relation_opens` cannot tell from a use - but for an index
+    // union's, which read its indexes before it declined. Printed nowhere;
     // `sys.indexes`' `probes` and `ranges` are folded from it (DF-S3).
     std::uint64_t index_walks = 0;
 
@@ -225,6 +226,16 @@ struct StepStats {
     StepStats& operator+=(const StepStats& other) noexcept;
 };
 
+// What one branch of an index union did (PLAN-AD-001): what it read of
+// `kMaxUnionReads`, and of its index - the entries, the walks between a pair
+// of bounds - and the rows resolved for a key it was the first to find.
+struct UnionBranchStats {
+    std::uint64_t reads = 0;
+    std::uint64_t entries_scanned = 0;
+    std::uint64_t index_walks = 0;
+    std::uint64_t rows_resolved = 0;
+};
+
 // What an execution did, per step.
 //
 // Indexed by `Step::step_id`, which is global across the whole statement:
@@ -240,6 +251,12 @@ struct ExecStats {
     // or a sink's stop. A stopped run's counts describe a prefix, so the
     // join planner's statistics fold nothing from it (plan-stats.md PS2).
     bool stopped = false;
+
+    // The branches of the statement's index union - one step at most, the
+    // outermost block's driving one - and whether it declined to the walk.
+    // Not on `StepStats`, which every step of every statement pays for.
+    std::vector<UnionBranchStats> union_branches;
+    bool union_declined = false;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and
@@ -346,8 +363,9 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // a nested-loop join's inner work under one outer page is not sliced. **The
 // outermost index step yields too** (FA-S1), between two of the descents
 // that resolve its rows, counted by `descents_per_slice()`; its collection
-// of the range's entries is read whole first. **A slice ends at its time
-// too** (FA-S2, `SlicePolicy::clock`).
+// of the range's entries is read whole first - but an index union's, which
+// yields between two walks and between two leaves (`index.md` §8b). **A slice
+// ends at its time too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):
 // `cancel`, when set, is the session's flag, taken there - before the yield

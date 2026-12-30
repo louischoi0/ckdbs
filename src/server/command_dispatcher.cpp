@@ -15776,6 +15776,18 @@ void CommandDispatcher::RecordIndexUse(const exec::StepChain& chain,
     // reads an index this core read before adds through the pointer it kept
     // - no latch, no lookup, no clock.
     exec::ForEachStep(chain, [&](const exec::Step& step) {
+        // An index union's, a use a branch's index (PLAN-AD-001-R7), read
+        // before it declined or not.
+        const auto branches = exec::UnionBranchesOf(step);
+        for (std::size_t b = 0; b < branches.size() && b < stats.union_branches.size(); ++b) {
+            const exec::UnionBranchStats& read = stats.union_branches[b];
+            if (!branches[b].index.has_value() || read.index_walks == 0) continue;
+            if (stats::IndexUse* const use = IndexUseOf(branches[b].index->index_oid);
+                use != nullptr) {
+                use->Add(branches[b].index->ranged, read.index_walks, read.entries_scanned,
+                         read.rows_resolved, static_cast<std::uint64_t>(statement_head_ns_));
+            }
+        }
         if (!step.index.has_value() || step.step_id >= stats.steps.size()) return true;
         const exec::StepStats& counts = stats.steps[step.step_id];
         // A step the run never reached - an outer step kept no row - and one

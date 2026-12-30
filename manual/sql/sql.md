@@ -2093,7 +2093,8 @@ is one of (verified — the `PredicateKind` enum):
   is `a`. It stays a `NOT` over `BETWEEN`, `LIKE` and a subquery. A group
   that still holds `OR` or `NOT` is a filter on the rows something
   else found and **never a key, an index range or a Cabin probe**, but for
-  a value list (below) and **what every branch of an `OR` holds**:
+  a value list (below), **an `OR` whose every branch has an index or the key**
+  (below) and **what every branch of an `OR` holds**:
   `(v = 5 AND k = 0) OR (v = 5 AND k = 1)` is found by `v = 5`, in a
   `SELECT`, an `UPDATE` and a `DELETE`, and may give a join its key, where
   no other condition gives the relation an index or a bounded range. `ANALYZE`
@@ -2143,11 +2144,26 @@ is one of (verified — the `PredicateKind` enum):
   is asked by list only where the statement would otherwise walk the whole
   relation: any other Cabin form the statement matches, and a two-sided
   tuple key range, keep it. The shape is
-  exact - one `OR` whose every term is `<that column> = <literal>`. An
-  `OR` that mixes columns, holds any other comparison or
-  is nested in another `OR` or `AND` (`id IN (1, 2) OR id = 3`) is a
-  filter, and so is a list on a column with no such structure: each walks
-  the relation. **A write by a list of tuple keys descends once per value
+  exact - one `OR` whose every term is `<that column> = <literal>`. A list
+  on a column with no such structure is a filter and walks the relation.
+  **An `OR` across columns reads each branch by its own index**
+  (PLAN-AD-001), in a `SELECT`: with an index on `email` and one on
+  `phone`, `WHERE email = 'a@b' OR phone = '555' OR id = 7` reads the two
+  indexes and the key and no other row, each row once. Every branch needs a
+  structure: `=`, a list or a range with both ends given, on the tuple key or
+  on an index's leading columns (a table created `HEAP` has no range on its
+  tuple key here); a branch may hold more conditions beside it (`owner = 2
+  AND note LIKE 'x%'`). One branch without one, more than 8 branches or a
+  subquery in the `OR` walks the relation, as does an `OR` on a joined table
+  read after the first, or inside a subquery. It is taken only where nothing
+  else in the `WHERE` gives the table a key or an index, and past 4,096
+  entries read it gives up and walks. `ANALYZE` shows `IndexUnion` with a line
+  a branch, and `union_declined=1` where it gave up; `PLAN (ACCESS t SCAN)`
+  keeps a statement off it. Where the branches match many rows and a `LIMIT`
+  wants few, the walk can be the faster. A template registered before
+  this version keeps its walk until `ALTER TEMPLATE ... REPLAN`. An `UPDATE`,
+  a `DELETE` and a `SELECT ... FOR UPDATE` with such a `WHERE` walk.
+  **A write by a list of tuple keys descends once per value
   since CU-S3**: `UPDATE t SET ... WHERE id IN (1, 7, 42)` and `DELETE FROM
   t WHERE id = 1 OR id = 7` write the rows they name without walking the
   relation, in key order, each row locked as it is written. **Other

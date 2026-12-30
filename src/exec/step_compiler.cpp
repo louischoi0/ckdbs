@@ -1338,14 +1338,10 @@ std::optional<std::uint64_t> TupleKeyBound(const Operand& operand) {
     return static_cast<std::uint64_t>(operand.literal.int_val);
 }
 
-// The first boolean conjunct at or after `from` that is a value list on
-// `col_pos` (CU; `KeySet`, step_chain.hpp): its root an `OR` and its every
-// leaf `<this step's column> = <literal>`, which is what `col IN (...)` and
-// a flat `col = a OR col = b` both lower to. An `OR` across columns, one
-// holding a leaf that is not such an equality, and one nested under another
-// node are not the shape and stay a residual only.
-std::optional<std::uint32_t> ListConjunctOn(const Step& step, std::uint16_t slot,
-                                            std::uint16_t col_pos, std::size_t from) {
+// Whether `pred` is a value list on `col_pos` (CU; `KeySet`, step_chain.hpp):
+// its root an `OR` and its every leaf `<this step's column> = <literal>`,
+// which is what `col IN (...)` and a flat `col = a OR col = b` both lower to.
+bool IsListOn(const BoolPredicate& pred, std::uint16_t slot, std::uint16_t col_pos) {
     const auto names_the_column = [slot, col_pos](const BoolPredicate& leaf) {
         return leaf.op == BoolPredicate::Op::kCompare &&
                leaf.compare.op == parser::CompareOp::kEq &&
@@ -1353,14 +1349,25 @@ std::optional<std::uint32_t> ListConjunctOn(const Step& step, std::uint16_t slot
                leaf.compare.rhs.literal.type != parser::ValueType::kParam &&
                IsOwnColumn(leaf.compare.lhs, slot) && leaf.compare.lhs.col_pos == col_pos;
     };
+    return pred.op == BoolPredicate::Op::kOr &&
+           pred.children.size() <= (std::size_t{1} << kKeySetLeafBits) &&
+           !pred.children.empty() &&  // FALSE is no list (`NamesNoRow`)
+           std::all_of(pred.children.begin(), pred.children.end(), names_the_column);
+}
+
+// `IsListOn` some column of this step.
+bool IsValueList(const BoolPredicate& pred, std::uint16_t slot) {
+    return !pred.children.empty() && IsListOn(pred, slot, pred.children[0].compare.lhs.col_pos);
+}
+
+// The first boolean conjunct at or after `from` that is a value list on
+// `col_pos`. An `OR` across columns, one holding a leaf that is not such an
+// equality, and one nested under another node are not the shape: the index
+// union reads those (`UnionOf`), and nothing else does.
+std::optional<std::uint32_t> ListConjunctOn(const Step& step, std::uint16_t slot,
+                                            std::uint16_t col_pos, std::size_t from) {
     for (std::size_t c = from; c < step.bool_residual.size(); ++c) {
-        const BoolPredicate& pred = step.bool_residual[c];
-        if (pred.op == BoolPredicate::Op::kOr &&
-            pred.children.size() <= (std::size_t{1} << kKeySetLeafBits) &&
-            !pred.children.empty() &&  // FALSE is no list (`NamesNoRow`)
-            std::all_of(pred.children.begin(), pred.children.end(), names_the_column)) {
-            return static_cast<std::uint32_t>(c);
-        }
+        if (IsListOn(step.bool_residual[c], slot, col_pos)) return static_cast<std::uint32_t>(c);
     }
     return std::nullopt;
 }
@@ -1695,7 +1702,7 @@ std::optional<Operand> EqualitySourceOn(const Scope& scope, const catalog::Table
 // operand a key column, in key order (`EqualitySourceOn`), at least one an
 // outer column, or nullopt. Every column pinned, the id is one key's
 // (`exec::EmbeddedKeyId`), computed per outer row by the executor
-// (`Step::from_row`'s `embedded`).
+// (`Step::boxed`'s `embedded`).
 std::optional<std::vector<Operand>> EmbeddedProbeOnStep(const Scope& scope,
                                                         const catalog::TableAccess& access,
                                                         const Step& step, std::uint16_t slot) {
@@ -1914,6 +1921,216 @@ std::optional<IndexChoice> IndexProbeOf(const catalog::TableAccess& access, cons
         best = std::move(choice);
     }
     return best;
+}
+
+// ---- The index union (PLAN-AD-001, docs/spec/index.md §8b) -----------------
+//
+// An `OR` across columns, each of whose branches has a structure of its own.
+// **Which branches have one is the shape's, and whether a branch names any row
+// is the bind's**: a structure is asked for by the operators alone, and the
+// values decide only what is collected from it - else a template registered
+// over its placeholders would be planned for them, and one statement would
+// change arm from call to call. The one exception is a value a key encoder
+// refuses, which declines the union as it declines a list (CU-Q11).
+
+// The conjuncts of one branch that an arm can read, onto `out`: its
+// comparisons with a literal and its value lists. Any other - a function, a
+// `LIKE`, a nested `OR` - is the residual's to judge, and the branch then
+// collects more rows than it admits.
+void AddBranchConjuncts(const BoolPredicate& node, std::uint16_t slot, Step& out) {
+    using Op = BoolPredicate::Op;
+    if (node.op == Op::kCompare) {
+        if (node.compare.rhs.kind == OperandKind::kLiteral && IsOwnColumn(node.compare.lhs, slot)) {
+            out.residual.push_back(node.compare);
+        }
+    } else if (node.op == Op::kAnd) {
+        for (const BoolPredicate& child : node.children) AddBranchConjuncts(child, slot, out);
+    } else if (IsValueList(node, slot)) {
+        out.bool_residual.push_back(node);
+    }
+}
+
+// The branches of the `OR` at `root`: an `OR` directly under it is the root's
+// own, unless it is a value list, which is one branch.
+void AddBranches(const BoolPredicate& root, std::uint16_t slot,
+                 std::vector<const BoolPredicate*>& out) {
+    for (const BoolPredicate& child : root.children) {
+        if (child.op == BoolPredicate::Op::kOr && !IsValueList(child, slot)) {
+            AddBranches(child, slot, out);
+        } else {
+            out.push_back(&child);
+        }
+    }
+}
+
+// What a literal compared with the tuple key names, or nullopt where that is
+// not known: coercion leaves an integer there, or a NULL.
+std::optional<std::int64_t> KeyLiteral(const Operand& rhs) {
+    if (rhs.literal.type != parser::ValueType::kInt || parser::IntLiteralWrapped(rhs.literal)) {
+        return std::nullopt;
+    }
+    return rhs.literal.int_val;
+}
+
+// The structure `node`'s rows are collected from, or nullopt where it has
+// none: the read ladder's own arms in its own order, asked of the branch's
+// conjuncts and the step's top-level ones, but for a tuple key range open at
+// an end, which bounds nothing. The top-level ones come first, so the branch's
+// bound is the one `BoundsOnColumn` keeps.
+//
+// `tuple_key` is whether the plan's pin leaves a branch that class.
+std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, const Step& step,
+                                         std::uint16_t slot, const BoolPredicate& node,
+                                         bool tuple_key) {
+    using parser::CompareOp;
+    Step only;
+    only.residual = step.residual;
+    for (const BoolPredicate& pred : step.bool_residual) {
+        if (IsValueList(pred, slot)) only.bool_residual.push_back(pred);
+    }
+    AddBranchConjuncts(node, slot, only);
+
+    const auto on_column = [&](const StepPredicate& pred, std::uint16_t col) {
+        return pred.rhs.kind == OperandKind::kLiteral &&
+               pred.rhs.literal.type != parser::ValueType::kParam &&
+               IsOwnColumn(pred.lhs, slot) && pred.lhs.col_pos == col;
+    };
+    const auto compared = [&](std::uint16_t col, CompareOp op) {
+        return std::any_of(only.residual.begin(), only.residual.end(), [&](const auto& pred) {
+            return pred.op == op && on_column(pred, col);
+        });
+    };
+    const auto ranged = [&](std::uint16_t col, BoundEnds ends) {
+        const bool strict = ends == BoundEnds::kStrict;
+        return (compared(col, CompareOp::kGte) || (strict && compared(col, CompareOp::kGt))) &&
+               (compared(col, CompareOp::kLte) || (strict && compared(col, CompareOp::kLt)));
+    };
+    const auto listed = [&](std::uint16_t col) {
+        return ListConjunctOn(only, slot, col, 0).has_value();
+    };
+    // Whether the branch admits no row at these values, whatever the data.
+    const auto is_null = [](const BoolPredicate& leaf) {
+        return leaf.compare.rhs.literal.type == parser::ValueType::kNull;
+    };
+    const bool never =
+        EmptyBy(only).has_value() ||
+        std::any_of(only.bool_residual.begin(), only.bool_residual.end(), [&](const auto& list) {
+            return std::all_of(list.children.begin(), list.children.end(), is_null);
+        });
+
+    UnionBranch out;
+    const auto add_key = [&out](std::int64_t key) {
+        if (key >= 1 && static_cast<std::uint64_t>(key) <= kMaxKeystoneId) {
+            out.keys.push_back(static_cast<std::uint64_t>(key));
+        }
+    };
+    if (tuple_key && compared(0, CompareOp::kEq)) {
+        for (const StepPredicate& pred : only.residual) {
+            if (never || pred.op != CompareOp::kEq || !on_column(pred, 0)) continue;
+            const auto key = KeyLiteral(pred.rhs);
+            if (!key.has_value()) return std::nullopt;
+            add_key(*key);
+            break;  // another equality names this key, or `never` stands
+        }
+        return out;
+    }
+    if (tuple_key && listed(0)) {
+        const BoolPredicate& list = only.bool_residual[*ListConjunctOn(only, slot, 0, 0)];
+        for (const BoolPredicate& leaf : list.children) {
+            if (never || is_null(leaf)) continue;
+            const auto key = KeyLiteral(leaf.compare.rhs);
+            if (!key.has_value()) return std::nullopt;
+            add_key(*key);
+        }
+        return out;
+    }
+
+    // The tuple key's window, over a btree's leaves: a heap's is a range of
+    // its Keystone index, below.
+    const auto by_key_range = [&]() -> std::optional<UnionBranch> {
+        if (never) return out;
+        std::int64_t low = 1;
+        std::int64_t high = static_cast<std::int64_t>(kMaxKeystoneId);
+        for (const StepPredicate& pred : only.residual) {
+            if (!on_column(pred, 0) || !(IsLowBound(pred.op) || IsHighBound(pred.op))) continue;
+            auto end = KeyLiteral(pred.rhs);
+            if (!end.has_value()) return std::nullopt;
+            // Held inside the key space first, so a strict end cannot wrap.
+            end = std::clamp<std::int64_t>(*end, 0, static_cast<std::int64_t>(kMaxKeystoneId) + 1);
+            if (IsLowBound(pred.op)) {
+                low = std::max(low, *end + (IsStrict(pred.op) ? 1 : 0));
+            } else {
+                high = std::min(high, *end - (IsStrict(pred.op) ? 1 : 0));
+            }
+        }
+        if (low <= high) {
+            out.range = RangeBounds{static_cast<std::uint64_t>(low), static_cast<std::uint64_t>(high)};
+        }
+        return out;
+    };
+    const auto enters_an_index = [&](BoundEnds ends) {
+        return std::any_of(access.indexes.begin(), access.indexes.end(), [&](const auto& ix) {
+            const std::uint16_t lead = ix.leading_column();
+            return !ix.building &&
+                   (compared(lead, CompareOp::kEq) || listed(lead) || ranged(lead, ends));
+        });
+    };
+    const auto by_index = [&](BoundEnds ends) -> std::optional<UnionBranch> {
+        if (never) return out;
+        auto choice = IndexProbeOf(access, only, slot, /*with_lists=*/true, /*only=*/{}, ends);
+        if (!choice.has_value()) return std::nullopt;  // a value no index encodes
+        out.index = std::move(choice->probe);
+        if (choice->set.has_value()) out.bounds = std::move(choice->set->bounds);
+        return out;
+    };
+
+    const bool key_window = tuple_key && !access.heap();
+    const catalog::EmbeddedKeyColumns& embedded = access.schema.embedded_key;
+    if (key_window && ranged(0, BoundEnds::kInclusive)) return by_key_range();
+    if (key_window && !embedded.empty() &&
+        (compared(embedded[0], CompareOp::kEq) || ranged(embedded[0], BoundEnds::kInclusive))) {
+        if (never) return out;
+        const auto window = EmbeddedKeyWindowOnStep(access, only, slot);
+        if (!window.has_value()) return std::nullopt;
+        if (window->lo == window->hi) {
+            out.keys.push_back(window->lo);
+        } else {
+            out.range = RangeBounds{window->lo, window->hi};
+        }
+        return out;
+    }
+    if (enters_an_index(BoundEnds::kInclusive)) return by_index(BoundEnds::kInclusive);
+    if (key_window && ranged(0, BoundEnds::kStrict)) return by_key_range();
+    if (enters_an_index(BoundEnds::kStrict)) return by_index(BoundEnds::kStrict);
+    return std::nullopt;
+}
+
+// The branches of the first `OR` on the step whose **every** branch has a
+// structure, or none: a branch without one asks for the walk, and then the
+// walk answers the others too.
+std::vector<UnionBranch> UnionOf(const catalog::TableAccess& access, const Step& step,
+                                 std::uint16_t slot, bool tuple_key) {
+    std::vector<UnionBranch> out;
+    for (const BoolPredicate& tree : step.bool_residual) {
+        // A value list no arm took has none here, and a tree that reads a
+        // sub-chain is not asked (PLAN-AD-001-S0 §4.1).
+        if (tree.op != BoolPredicate::Op::kOr || tree.reads_sub_chain || IsValueList(tree, slot)) {
+            continue;
+        }
+        std::vector<const BoolPredicate*> branches;
+        AddBranches(tree, slot, branches);
+        if (branches.size() > kMaxUnionBranches) continue;
+        for (const BoolPredicate* branch : branches) {
+            auto arm = UnionBranchOf(access, step, slot, *branch, tuple_key);
+            if (!arm.has_value()) {
+                out.clear();
+                break;
+            }
+            out.push_back(std::move(*arm));
+        }
+        if (!out.empty()) return out;
+    }
+    return out;
 }
 
 // **Whether sort keys on slot 0 are an embedded primary key's order**
@@ -2223,7 +2440,7 @@ std::optional<CabinSetChoice> CabinSetOf(const catalog::TableAccess& access, con
 //    chain opens). A reference to this step or a later one has no value
 //    when the descent happens; same rule as the tuple-key-probe arm.
 // A correlated index probe: the probe, and its prefix's correlated columns
-// (`Step::from_row`).
+// (`Step::boxed`).
 struct CorrelatedIndexProbe {
     IndexProbe probe;
     std::vector<IndexKeyFrom> from;
@@ -2641,6 +2858,12 @@ std::optional<BuildKey> BuildAnnotationOf(bool inner_build, const ArmPin& pin, c
 // deduplicated. This is the statistics key (stats/access_stats.hpp).
 std::vector<std::uint16_t> AccessColumnsOf(const Step& step, std::uint16_t slot) {
     std::vector<std::uint16_t> out;
+    const auto add_entered = [&out](const IndexProbe& index) {
+        const auto pinned = std::min<std::size_t>(index.eq_prefix + (index.ranged ? 1 : 0),
+                                                  index.key_cols.size());
+        out.insert(out.end(), index.key_cols.begin(),
+                   index.key_cols.begin() + static_cast<std::ptrdiff_t>(pinned));
+    };
     switch (step.kind) {
         case AccessKind::kLookup:
         case AccessKind::kProbe:
@@ -2656,13 +2879,7 @@ std::vector<std::uint16_t> AccessColumnsOf(const Step& step, std::uint16_t slot)
             // the kind - reporting them would merge this shape with the
             // filter scan below and lose the distinction the statistics
             // exist to draw.
-            if (step.index.has_value()) {
-                const std::size_t pinned = static_cast<std::size_t>(step.index->eq_prefix) +
-                                           (step.index->ranged ? 1 : 0);
-                for (std::size_t i = 0; i < pinned && i < step.index->key_cols.size(); ++i) {
-                    out.push_back(step.index->key_cols[i]);
-                }
-            }
+            if (step.index.has_value()) add_entered(*step.index);
             break;
         case AccessKind::kCabinProbe:
             // The cabined column alone, not every filtered column: the
@@ -2689,6 +2906,13 @@ std::vector<std::uint16_t> AccessColumnsOf(const Step& step, std::uint16_t slot)
             // Nothing steered it. A bare walk is one shape however many
             // non-equality conjuncts it happens to carry.
             return out;
+        case AccessKind::kIndexUnion:
+            // Every column a branch was entered by.
+            for (const UnionBranch& branch : UnionBranchesOf(step)) {
+                if (!branch.keys.empty() || branch.range.has_value()) out.push_back(0);
+                if (branch.index.has_value()) add_entered(*branch.index);
+            }
+            break;
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -4715,7 +4939,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                                       : std::nullopt;
             if (embedded_probe.has_value()) {
                 step.kind = AccessKind::kProbe;
-                step.from_row.emplace().embedded = std::move(*embedded_probe);
+                step.boxed.emplace().embedded = std::move(*embedded_probe);
             } else if (inclusive_range) {
                 step.kind = AccessKind::kRange;
                 step.range = key_range->bounds;
@@ -4765,12 +4989,12 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 // The correlated form, after the literal one for the reason
                 // its comment gives, and ahead of the Cabin per spec §9's
                 // ordering: an index is complete for every key value.
-                // `Step::from_row` is the single authority - the plan
+                // `Step::boxed` is the single authority - the plan
                 // printer renders it, and `Step::key` keeps its two-kind
                 // contract untouched.
                 step.kind = AccessKind::kIndexProbe;
                 step.index = std::move(cx->probe);
-                step.from_row.emplace().index = std::move(cx->from);
+                step.boxed.emplace().index = std::move(cx->from);
             } else if (auto probe = cabin ? CabinProbeOf(rel, step, slot, gate) : std::nullopt;
                        probe.has_value()) {
                 // Ahead of kFilterScan, and only ahead of it: a cabined
@@ -4907,6 +5131,25 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         const ArmPin& pin = scope.relations[i].pin != nullptr ? *scope.relations[i].pin : kNoPin;
         const bool index = pin.Admits(ArmPin::Arm::kIndex);
         const catalog::TableAccess& rel = *scope.relations[i].access;
+
+        // ---- The index union (PLAN-AD-001) -------------------------------
+        //
+        // Below every arm of the ladder, the drawn conjuncts' included, and
+        // only for a step that would walk its relation whole. On the
+        // outermost block's driving step alone: any other step is opened once
+        // an outer row and would collect again at each, and an uncorrelated
+        // `EXISTS` stops at its first row, which a collection made first
+        // delays. A pin that names an index asks for that index's own arm.
+        if (i == 0 && scope.parent == nullptr && index && pin.name.empty() &&
+            !step.bool_residual.empty() &&
+            (step.kind == AccessKind::kFilterScan ||
+             (step.kind == AccessKind::kScan && !step.build.has_value()))) {
+            const bool tuple_key = !(pin.forbid && pin.arm == ArmPin::Arm::kTupleKey);
+            if (auto branches = UnionOf(rel, step, slot, tuple_key); !branches.empty()) {
+                step.kind = AccessKind::kIndexUnion;
+                step.boxed.emplace().branches = std::move(branches);
+            }
+        }
 
         // ---- The ordered index walk (CV O1) ------------------------------
         //
@@ -5087,6 +5330,8 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // The step reads its leaves from the high end down
     // (`EmitOrder::kTupleKeyBackward`), so the order is the walk's and the
     // LIMIT stops it; tuple keys are unique, so CV-Q4's tie rule is vacuous.
+    // An index union resolves its keys from the high end instead, and its
+    // decline is that same walk `[quiet-wrong]`.
     // A build keeps the sort: `RunStep` dispatches a build before it reads
     // the order, so that test is load-bearing. A key set or a Cabin arm is
     // another kind and keeps it too; an index probe pinned whole is section
@@ -5121,7 +5366,8 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         Step& driver = chain.steps[0];
         const bool walked = driver.kind == AccessKind::kScan ||
                             driver.kind == AccessKind::kFilterScan ||
-                            driver.kind == AccessKind::kRange;
+                            driver.kind == AccessKind::kRange ||
+                            driver.kind == AccessKind::kIndexUnion;
         if (walked && !driver.build.has_value()) {
             driver.emit_order = EmitOrder::kTupleKeyBackward;
             chain.sort_keys.clear();

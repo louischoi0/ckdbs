@@ -143,7 +143,7 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
         if (step.key_set.has_value() || step.range.has_value() || step.cabin.has_value() ||
             step.index.has_value() || step.build.has_value() || !step.sub_chains.empty() ||
             !step.fn_residual.empty() || !step.bool_residual.empty() ||
-            step.from_row.has_value()) {
+            step.boxed.has_value()) {
             return std::nullopt;
         }
         auto access = catalog.InitTableAccess(step.rel_oid);

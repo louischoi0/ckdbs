@@ -502,7 +502,9 @@ reads no clock, and shown as the wall instant that long before the read -
 and is NULL for an index no read has used and on an instance with no
 clock. **A walk is counted where the index is
 read**: an index step under another step counts once per row of the outer,
-a value list once per value (`index.md` IX8b), and a step that names an
+a value list once per value (`index.md` IX8b), an index union once for each
+branch's index (IX18) - one that then declined past its bound included, having
+read it - and a step that names an
 index and walks its relation instead - the `indexes` key off, the index
 dropped under a compiled chain, a correlated probe that could not key -
 counts nothing. **A write's collection through an index is a use of it**

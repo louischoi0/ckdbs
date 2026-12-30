@@ -640,7 +640,7 @@ engine made it, or by a user's act.
 | a range | the listed values inside it and the histogram's part of it, a bucket cut evenly |
 | two ends on one column | the window between them, priced once and not as a product |
 | `!=`, `IN`, `NOT IN`, `IS [NOT] NULL` | from the same figures; a column's NULLs are left out once however many conjuncts read it |
-| `OR`, `AND`, `NOT` groups | an `OR` a sum, an `AND` independent; priced only where every leaf is; a leaf drawn into the flat list (`parser-v2.md` §5) is priced there and is 1 here |
+| `OR`, `AND`, `NOT` groups | an `OR` a sum, an `AND` independent; priced by statistics only where every leaf is; an `OR` across columns whose branches each hold a comparison with a literal is otherwise the sum of its branches, each by its statistic or its constant, `1 / rows` for `=` on the tuple key and its width for a window on it (PLAN-AD-001-S1); a leaf drawn into the flat list (`parser-v2.md` §5) is priced there and is 1 here |
 
 **The constant is kept** (1/100 for `=`, 3/10 for a range) where the statistic does not say: no
 statistic; the tuple key column, which has arms and prices of its own; a value outside everything the sample saw, by the histogram's ends or by a list that

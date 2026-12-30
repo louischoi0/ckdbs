@@ -221,6 +221,51 @@ TEST_F(WalkSliceRigTest, ASplitBetweenTwoSlicesMissesAndRepeatsNoRow) {
     EXPECT_EQ(ids, expected) << "the walk read under its own view and walked every row once";
 }
 
+// PLAN-AD-001-S1: an index union yields while it collects and while it
+// resolves, and a decline is the walk that yields. The writer runs in its
+// first suspension, inside the first branch's list: it moves the second
+// branch's rows to a value the first has read, and deletes rows not reached.
+TEST_F(WalkSliceRigTest, AnIndexUnionYieldsAndAnswersUnderItsOwnView) {
+    ASSERT_EQ(d().Dispatch("CREATE TABLE u (id int64, v int64, w int64) BTREE").response.rfind("ERR", 0),
+              std::string::npos);
+    std::string rows[2];
+    std::string list;
+    for (int id = 1; id <= kRows; ++id) {
+        const std::string i = std::to_string(id);
+        std::string& half = rows[id > 800];
+        half += (half.empty() ? "(" : ", (") + i + ", " + i + ", " + (id > 1500 ? "7)" : "0)");
+        if (id <= 900) list += (id == 1 ? "" : ", ") + i;
+    }
+    for (const std::string& sql : {"INSERT INTO u VALUES " + rows[0], "INSERT INTO u VALUES " + rows[1],
+                                   std::string("CREATE INDEX u_v ON u (v)"),
+                                   std::string("CREATE INDEX u_w ON u (w)")}) {
+        const std::string reply = d().Dispatch(sql).response;
+        ASSERT_EQ(reply.rfind("ERR", 0), std::string::npos) << reply;
+    }
+    SliceTheReadWalkFiner();
+    const std::string held = "SELECT id FROM u WHERE v IN (" + list + ") OR w = 7";
+    // A read more than its allowance: the list twice over, and every key.
+    const std::string past = held + " OR id BETWEEN 1 AND 1600 OR v BETWEEN 1 AND 1600";
+    Script walk{&long_, {held}};
+    Script writer{&other_, {"UPDATE u SET v = 1, w = 0 WHERE id BETWEEN 1501 AND 1600",
+                            "DELETE FROM u WHERE id BETWEEN 801 AND 900"}};
+    std::atomic<bool> walk_running{false};
+    writer.after = [&] { walk_running.store(walk.done.load() == 0); };
+    RunBoth(walk, writer);
+
+    ASSERT_TRUE(walk_running.load()) << "the union ended before the writer: nothing yielded";
+    std::vector<std::int64_t> expected;
+    for (int id = 1; id <= kRows; ++id) {
+        if (id <= 900 || id > 1500) expected.push_back(id);
+    }
+    EXPECT_EQ(Ids(walk.outs[0].response), expected);
+
+    rig_->Stop();
+    ASSERT_NE(d().Dispatch("ANALYZE " + held).response.find("IndexUnion"), std::string::npos);
+    ASSERT_NE(d().Dispatch("ANALYZE " + past).response.find("union_declined=1"), std::string::npos);
+    EXPECT_EQ(Ids(d().Dispatch(past).response).size(), 1500u);
+}
+
 // BTREE-AB-001 F1: with `pass_emptied_leaves` on, a leaf every slot of which
 // is retired is passed whole - and still counted toward the slice, so the
 // walk yields across a run of them and resumes at the leaf it named. Rows
