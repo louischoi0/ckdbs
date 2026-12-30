@@ -1,0 +1,725 @@
+[
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1311.3,
+    "p25": 1385.3,
+    "p50": 1415.5,
+    "p95": 1619.3,
+    "p99": 1646.5,
+    "p99.9": 1646.5
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1205.2,
+    "p25": 1329.0,
+    "p50": 1362.9,
+    "p95": 1533.0,
+    "p99": 1550.9,
+    "p99.9": 1550.9
+   }
+  },
+  "rows": 4158,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=4160 matched=4160 sel=100% pages=4162 index_scanned=4400 index_resolved=4160",
+   "branch 0 reads=2201 index_scanned=2200 resolved=2200",
+   "branch 1 reads=2201 index_scanned=2200 resolved=1960"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 2/1317 1186680",
+   "builds": "0",
+   "at": "21:46:39"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1462.0,
+    "p25": 1487.8,
+    "p50": 1525.0,
+    "p95": 1717.1,
+    "p99": 1754.1,
+    "p99.9": 1754.1
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1255.6,
+    "p25": 1301.1,
+    "p50": 1329.4,
+    "p95": 1501.6,
+    "p99": 1546.0,
+    "p99.9": 1546.0
+   }
+  },
+  "rows": 4673,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=4683 matched=4683 sel=100% pages=4685 index_scanned=5000 index_resolved=4683",
+   "branch 0 reads=2501 index_scanned=2500 resolved=2500",
+   "branch 1 reads=2501 index_scanned=2500 resolved=2183"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 2/1317 1186681",
+   "builds": "0",
+   "at": "21:46:39"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1891.2,
+    "p25": 1902.0,
+    "p50": 1931.5,
+    "p95": 2080.4,
+    "p99": 2126.6,
+    "p99.9": 2126.6
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1500.1,
+    "p25": 1584.7,
+    "p50": 1604.5,
+    "p95": 1650.6,
+    "p99": 1692.8,
+    "p99.9": 1692.8
+   }
+  },
+  "rows": 20000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=20000 sel=100% pages=161 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1317 1186682",
+   "builds": "0",
+   "at": "21:46:39"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1664.0,
+    "p25": 1720.5,
+    "p50": 1742.1,
+    "p95": 1874.9,
+    "p99": 1963.2,
+    "p99.9": 1963.2
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1353.0,
+    "p25": 1443.7,
+    "p50": 1467.9,
+    "p95": 1506.5,
+    "p99": 1525.0,
+    "p99.9": 1525.0
+   }
+  },
+  "rows": 20000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=20000 sel=100% pages=226 union_declined=1",
+   "branch 0 reads=8193 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1317 1186683",
+   "builds": "0",
+   "at": "21:46:39"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1812.0,
+    "p25": 1862.4,
+    "p50": 1891.9,
+    "p95": 2092.5,
+    "p99": 2136.4,
+    "p99.9": 2136.4
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1466.9,
+    "p25": 1569.4,
+    "p50": 1584.6,
+    "p95": 1695.0,
+    "p99": 1725.1,
+    "p99.9": 1725.1
+   }
+  },
+  "rows": 11998,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=11998 sel=59% pages=162 index_scanned=8190 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=4192 index_scanned=4190 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1317 1186684",
+   "builds": "0",
+   "at": "21:46:39"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1852.4,
+    "p25": 1937.2,
+    "p50": 1962.7,
+    "p95": 2169.1,
+    "p99": 2314.3,
+    "p99.9": 2314.3
+   },
+   "walk": {
+    "n": 27,
+    "p0": 10191.0,
+    "p25": 10386.3,
+    "p50": 10607.4,
+    "p95": 11089.4,
+    "p99": 11129.5,
+    "p99.9": 11129.5
+   }
+  },
+  "rows": 4371,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=4378 matched=4378 sel=100% pages=4380 index_scanned=4400 index_resolved=4378",
+   "branch 0 reads=2201 index_scanned=2200 resolved=2200",
+   "branch 1 reads=2201 index_scanned=2200 resolved=2178"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1318 1186751",
+   "builds": "0",
+   "at": "21:46:41"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 12436.5,
+    "p25": 12636.1,
+    "p50": 12883.1,
+    "p95": 13291.1,
+    "p99": 14019.4,
+    "p99.9": 14019.4
+   },
+   "walk": {
+    "n": 27,
+    "p0": 11959.7,
+    "p25": 12310.9,
+    "p50": 12553.3,
+    "p95": 12910.2,
+    "p99": 13843.6,
+    "p99.9": 13843.6
+   }
+  },
+  "rows": 46877,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=46872 sel=23% pages=1601 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1317 1186753",
+   "builds": "0",
+   "at": "21:46:42"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 15151.3,
+    "p25": 15249.4,
+    "p50": 15315.4,
+    "p95": 15469.0,
+    "p99": 15484.0,
+    "p99.9": 15484.0
+   },
+   "walk": {
+    "n": 27,
+    "p0": 14882.3,
+    "p25": 14956.5,
+    "p50": 14990.7,
+    "p95": 15100.7,
+    "p99": 15251.9,
+    "p99.9": 15251.9
+   }
+  },
+  "rows": 200000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=200000 sel=100% pages=1601 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.65 2.23 2.39 1/1317 1186756",
+   "builds": "0",
+   "at": "21:46:42"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 13492.8,
+    "p25": 13590.5,
+    "p50": 13682.5,
+    "p95": 13828.8,
+    "p99": 13829.2,
+    "p99.9": 13829.2
+   },
+   "walk": {
+    "n": 27,
+    "p0": 13256.0,
+    "p25": 13364.8,
+    "p50": 13392.8,
+    "p95": 13561.4,
+    "p99": 13609.6,
+    "p99.9": 13609.6
+   }
+  },
+  "rows": 200000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=200000 sel=100% pages=1666 union_declined=1",
+   "branch 0 reads=8193 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1318 1186760",
+   "builds": "0",
+   "at": "21:46:43"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 14415.1,
+    "p25": 14508.5,
+    "p50": 14561.2,
+    "p95": 14770.7,
+    "p99": 14845.4,
+    "p99.9": 14845.4
+   },
+   "walk": {
+    "n": 27,
+    "p0": 14237.0,
+    "p25": 14296.3,
+    "p50": 14342.8,
+    "p95": 14607.6,
+    "p99": 14611.8,
+    "p99.9": 14611.8
+   }
+  },
+  "rows": 102011,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=102011 sel=51% pages=1602 index_scanned=8190 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=4192 index_scanned=4190 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1317 1186763",
+   "builds": "0",
+   "at": "21:46:44"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "common, collected",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 271.1,
+    "p25": 374.3,
+    "p50": 389.0,
+    "p95": 577.5,
+    "p99": 589.4,
+    "p99.9": 589.4
+   },
+   "walk": {
+    "n": 45,
+    "p0": 23.2,
+    "p25": 95.5,
+    "p50": 198.3,
+    "p95": 257.8,
+    "p99": 349.1,
+    "p99.9": 349.1
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=3 index_scanned=4000 index_resolved=1",
+   "branch 0 reads=2001 index_scanned=2000 resolved=1",
+   "branch 1 reads=2001 index_scanned=2000 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1318 1186773",
+   "builds": "0",
+   "at": "21:46:44"
+  },
+  "arm": "-",
+  "kind": "common, collected"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "common, declined",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 316.0,
+    "p25": 319.0,
+    "p50": 322.5,
+    "p95": 406.6,
+    "p99": 437.9,
+    "p99.9": 437.9
+   },
+   "walk": {
+    "n": 45,
+    "p0": 17.7,
+    "p25": 18.4,
+    "p50": 19.9,
+    "p95": 62.1,
+    "p99": 223.7,
+    "p99.9": 223.7
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1318 1186774",
+   "builds": "0",
+   "at": "21:46:44"
+  },
+  "arm": "-",
+  "kind": "common, declined"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "rare, row at the end",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 19.3,
+    "p25": 78.4,
+    "p50": 210.6,
+    "p95": 327.4,
+    "p99": 337.2,
+    "p99.9": 337.2
+   },
+   "walk": {
+    "n": 45,
+    "p0": 7896.6,
+    "p25": 7942.4,
+    "p50": 7991.7,
+    "p95": 8214.9,
+    "p99": 8338.5,
+    "p99.9": 8338.5
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=3 index_scanned=2 index_resolved=1",
+   "branch 0 reads=2 index_scanned=1 resolved=0",
+   "branch 1 reads=2 index_scanned=1 resolved=1",
+   "branch 2 reads=1 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1318 1186775",
+   "builds": "0",
+   "at": "21:46:45"
+  },
+  "arm": "-",
+  "kind": "rare, row at the end"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "rare, no row",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 31.7,
+    "p25": 54.6,
+    "p50": 94.4,
+    "p95": 302.1,
+    "p99": 322.1,
+    "p99.9": 322.1
+   },
+   "walk": {
+    "n": 45,
+    "p0": 7059.4,
+    "p25": 7111.7,
+    "p50": 7131.5,
+    "p95": 7254.9,
+    "p99": 7336.4,
+    "p99.9": 7336.4
+   }
+  },
+  "rows": 0,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=0 matched=0 pages=2 index_resolved=1",
+   "branch 0 reads=1 index_scanned=0 resolved=0",
+   "branch 1 reads=1 index_scanned=0 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.51 2.21 2.38 1/1318 1186777",
+   "builds": "0",
+   "at": "21:46:45"
+  },
+  "arm": "-",
+  "kind": "rare, no row"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 2574.6,
+    "p25": 2703.9,
+    "p50": 2764.6,
+    "p95": 3272.1,
+    "p99": 3286.7,
+    "p99.9": 3286.7
+   },
+   "walk": {
+    "n": 27,
+    "p0": 41566.9,
+    "p25": 43383.0,
+    "p50": 43765.8,
+    "p95": 47048.5,
+    "p99": 47201.7,
+    "p99.9": 47201.7
+   }
+  },
+  "rows": 4394,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=4395 matched=4395 sel=100% pages=4397 index_scanned=4400 index_resolved=4395",
+   "branch 0 reads=2201 index_scanned=2200 resolved=2200",
+   "branch 1 reads=2201 index_scanned=2200 resolved=2195"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.37 1/1315 1186928",
+   "builds": "0",
+   "at": "21:46:51"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 51850.5,
+    "p25": 53605.9,
+    "p50": 54996.2,
+    "p95": 55885.8,
+    "p99": 56930.9,
+    "p99.9": 56930.9
+   },
+   "walk": {
+    "n": 27,
+    "p0": 51463.4,
+    "p25": 53449.6,
+    "p50": 54576.7,
+    "p95": 55518.3,
+    "p99": 56382.3,
+    "p99.9": 56382.3
+   }
+  },
+  "rows": 234373,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=234388 sel=23% pages=8001 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.36 1/1312 1186936",
+   "builds": "0",
+   "at": "21:46:55"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 73956.1,
+    "p25": 74123.3,
+    "p50": 74297.0,
+    "p95": 74707.4,
+    "p99": 74982.7,
+    "p99.9": 74982.7
+   },
+   "walk": {
+    "n": 27,
+    "p0": 73571.4,
+    "p25": 73799.4,
+    "p50": 73992.6,
+    "p95": 75082.9,
+    "p99": 75085.7,
+    "p99.9": 75085.7
+   }
+  },
+  "rows": 1000000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=1000000 sel=100% pages=8001 index_scanned=8191 union_declined=1",
+   "branch 0 reads=8193 index_scanned=8191 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.26 2.17 2.36 1/1316 1187030",
+   "builds": "0",
+   "at": "21:46:59"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 66657.3,
+    "p25": 66817.5,
+    "p50": 66949.4,
+    "p95": 67206.8,
+    "p99": 67780.0,
+    "p99.9": 67780.0
+   },
+   "walk": {
+    "n": 27,
+    "p0": 66289.3,
+    "p25": 66518.7,
+    "p50": 66613.9,
+    "p95": 66951.5,
+    "p99": 67039.4,
+    "p99.9": 67039.4
+   }
+  },
+  "rows": 1000000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=1000000 sel=100% pages=8066 union_declined=1",
+   "branch 0 reads=8193 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.26 2.17 2.36 2/1317 1187087",
+   "builds": "0",
+   "at": "21:47:03"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 65583.4,
+    "p25": 65846.1,
+    "p50": 65962.1,
+    "p95": 66670.9,
+    "p99": 67883.5,
+    "p99.9": 67883.5
+   },
+   "walk": {
+    "n": 27,
+    "p0": 65136.2,
+    "p25": 65311.7,
+    "p50": 65444.1,
+    "p95": 65744.7,
+    "p99": 65926.9,
+    "p99.9": 65926.9
+   }
+  },
+  "rows": 502002,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=502002 sel=50% pages=8002 index_scanned=8190 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=4192 index_scanned=4190 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.16 2.15 2.35 1/1317 1187096",
+   "builds": "0",
+   "at": "21:47:06"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ }
+]

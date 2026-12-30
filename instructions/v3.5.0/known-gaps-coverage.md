@@ -685,6 +685,7 @@ order, whose own text says what it does with it.
 | KG-543 | Column slots and `ADD`/`DROP COLUMN` (BW) | While a type conversion's last transaction rolls back, another core can find the column missing | - | - | state | `docs/spec/alter.md` | `214510929` | added at TYPE-AB-001's close; its entry landed with S3 |
 | KG-544 | Assertion reservations (CK, CL) | An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an empty group | - | - | fix | `docs/spec/assertion.md` | `7807d9c15` (one of its two values) | added at TYPE-AB-001's close |
 | KG-545 | Column slots and `ADD`/`DROP COLUMN` (BW) | Beside a type conversion on a slow drive, a reader on the same core can stall for seconds | - | - | fix | `docs/spec/wal.md` | TYPE-AB-001-S4's build | added at TYPE-AB-001's close |
+| KG-550 | Key sets (CU) | An index union on pages in no cache costs up to twice its walk and holds its core | - | - | fix | `docs/spec/index.md` | `8535cc11f` | added at PLAN-AD-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 
