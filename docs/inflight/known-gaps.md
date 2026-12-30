@@ -4395,7 +4395,10 @@ Verified at FO-S1 on `wf-fo`.
     length (`index.md` §8a), 1.2 to 88 times slower where each column has an
     index of its own, the joined relation is filtered too and the value is on
     1 % of the rows or more.
-  A plan's pin or a `WHEN` variant is the remedy without a build.
+  A plan's pin or a `WHEN` variant is the remedy without a build, and
+  `ADVISE PLAN` proposes it for one relation without a `LIMIT` since
+  PLAN-AE-002-S4 (`plan-stats.md` §12); the ladder is as it was. No advice pins
+  an arm in a join, the third case above, or weighs a second index.
 
 ## The `sys` views and the statistics stores (BO)
 
@@ -4812,7 +4815,8 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   filter. Under `fixed` the first value's count, once folded, also fixes the
   order for every later value, up to 147 times slower for another one
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
-  capture leaves that count out is the operator's. The arm is `PLAN-AE-002-S4`'s, as advice.
+  capture leaves that count out is the operator's. The arm, and a join's order by
+  value, are advised since PLAN-AE-002-S4 (`plan-stats.md` §12) and applied by nobody but a plan.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
@@ -4972,7 +4976,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   Cabin and leaves the scan: someone - a DBA, an agent - has to issue
   `CREATE PLAN ... ACCESS <relation> CABIN (<column>)` for each shape that
   should read through it, and nothing proposes that plan (`ADVISE PLAN`,
-  CX-S7, proposes an order alone). An unnamed Cabin is probed by no statement's step, so it
+  CX-S7, proposes an order, or one relation's walk). An unnamed Cabin is probed by no statement's step, so it
   observes no value, HEAL never fires for it, and an EXTEND - which a
   foreign key reverse check's misses on a child's Cabin can still
   trigger - finds nothing sighted to seed; it holds

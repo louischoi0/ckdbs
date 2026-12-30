@@ -27,6 +27,7 @@
 #include "kds/exec/join_order.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
+#include "kds/exec/plan_printer.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_vm.hpp"
 #include "kds/exec/view_absorb.hpp"
@@ -3245,6 +3246,114 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                                  const txn::ReadView* view, bool inner_build,
                                  PositionSink* declare);
 
+// A relation's rows as its columns' samples estimated them, for an advice on a
+// relation with no prior: nothing seeds one before a join over it has run
+// (PS4), and the constant would price a hundred rows as a hundred thousand.
+std::optional<double> RowsByColumn(const stats::PlanStatsSnapshot& snapshot,
+                                   const catalog::TableAccess& access) {
+    for (const catalog::SysColumnRow& column : access.schema.columns) {
+        if (const auto* s = snapshot.Column(access.oid, column); s != nullptr) return s->rows;
+    }
+    return std::nullopt;
+}
+
+// **The arms of a statement over one relation** (PLAN-AE-002-S4): the ladder's
+// own chain, the walk's and the plan in force's, each compiled by `pinned`
+// through the full ladder and priced off one snapshot, into `plan.arms`.
+// Nothing here runs a chain or changes the one returned.
+void AdviseArms(const PlanOptions& plan, const catalog::TableAccess& access,
+                const StepChain& ladder,
+                FunctionRef<StatusOr<StepChain>(const std::vector<ArmPin>&)> pinned) {
+    ArmAdvice& out = *plan.arms;
+    const std::shared_ptr<const stats::PlanStatsSnapshot> snapshot =
+        plan.statistics != nullptr ? plan.statistics->Pin() : nullptr;
+    double rows = kAssumedRelationRows;
+    CostInputs inputs;
+    bool by_column = false;
+    if (snapshot != nullptr) {
+        out.generation = snapshot->generation();
+        std::optional<double> known = snapshot->RelationRows(access.oid);
+        if (!known.has_value()) {
+            known = RowsByColumn(*snapshot, access);
+            by_column = known.has_value();
+        }
+        if (known.has_value()) {
+            rows = std::max(*known, 1.0);
+            inputs.known_rows = 1;
+        }
+    }
+    const catalog::TableAccess* const relation = &access;
+    inputs.limits = plan;
+    inputs.written_sorted = ladder.sorted();
+    inputs.base_step_id = ladder.steps.front().step_id;
+    inputs.written_access = std::span(&relation, 1);
+    inputs.written_rows = std::span(&rows, 1);
+    inputs.columns = snapshot.get();
+    const auto price = [&](const StepChain& chain) {
+        std::optional<ArmPrice> arm = PriceArm(chain, inputs);
+        if (arm.has_value() && by_column && (arm->priced & kPricedByPrior) != 0) {
+            arm->priced = static_cast<std::uint8_t>((arm->priced & ~kPricedByPrior) | kPricedByStat);
+        }
+        return arm;
+    };
+    // The chain one pin leaves this statement, or the refusal that would have
+    // it run unpinned.
+    const auto under = [&](const std::vector<ArmPin>& pins) -> StatusOr<StepChain> {
+        auto chain = pinned(pins);
+        if (chain.ok() &&
+            !AddedSortCannotRefuse(chain.value(), ladder.sorted(), plan.sort_max_rows)) {
+            return Status::Unsupported("it would add a sort no LIMIT bounds");
+        }
+        return chain;
+    };
+
+    std::optional<ArmPrice> own = price(ladder);
+    if (ArmClassOf(ladder.steps.front().kind) == ArmPin::Arm::kIndex) {
+        out.index = own;
+    } else if (ArmClassOf(ladder.steps.front().kind) == ArmPin::Arm::kScan) {
+        out.walk = own;
+    }
+    out.in_force = own;
+    if (plan.advise_pins != nullptr) {
+        if (auto chain = under(*plan.advise_pins); chain.ok()) out.in_force = price(chain.value());
+    }
+    if (out.walk.has_value()) {
+        out.why = "no index serves the statement, so there is one arm";
+        return;
+    }
+    if (!out.index.has_value()) {
+        out.why = std::string("the engine reads the relation by ") +
+                  AccessKindName(ladder.steps.front().kind) +
+                  ", which is not weighed against a walk";
+        return;
+    }
+    ArmPin scan;
+    scan.arm = ArmPin::Arm::kScan;
+    auto walk = under({scan});
+    if (!walk.ok()) {
+        out.why = "the walk cannot take the index's place: " + std::string(walk.status().message());
+        return;
+    }
+    // An arm its LIMIT stops costs what lies before the last row it wants,
+    // which no count of values says (PLAN-AE-001-S1's clustered cells).
+    if (ladder.limit.has_value() && (!ladder.sorted() || !walk.value().sorted())) {
+        out.why = "a LIMIT an arm stops at is priced by where the matches lie, which no "
+                  "statistic holds";
+        return;
+    }
+    out.walk = price(walk.value());
+    const IndexProbe& index = *ladder.steps.front().index;
+    if (index.eq_prefix == 1 && !index.ranged && !ladder.steps.front().key_set.has_value()) {
+        out.entry_column = index.key_cols.front();
+    }
+    // R12: from a constant alone nothing is proposed.
+    if ((out.index->priced & kPricedByConst) != 0 || (out.index->priced & kPricedByStat) == 0) {
+        out.why = "no statistic prices the index's rows: a constant or a bound does";
+        return;
+    }
+    out.walk_wins = out.index->price >= kWalkAdviceMargin * out.walk->price;
+}
+
 StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::SelectStmt& written_stmt,
                                  const Scope* parent, std::uint32_t& next_step_id,
                                  std::uint32_t depth, const txn::ReadView* view,
@@ -3380,7 +3489,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
             "(byte " + std::to_string(clause->byte_offset) + ")");
     }
     const bool single_planned = single && plan != nullptr &&
-                                (clause != nullptr ||
+                                (clause != nullptr || plan->arms != nullptr ||
                                  (plan->admin != nullptr && plan->admin->any_single() &&
                                   plan->fetch_id != 0)) &&
                                 !HasSubqueryPredicate(stmt);
@@ -3662,6 +3771,11 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
             return chain;
         }
     }
+    if (single && plan->arms != nullptr) [[unlikely]] {
+        AdviseArms(*plan, *scope.relations.front().access, best.value(),
+                   [&](const std::vector<ArmPin>& pins) { return compile_order(written, &pins); });
+        return best;
+    }
     // `join_order = written` with no plan for the shape, or a statement over
     // one relation without one: the written order, as a compile handed no
     // options gives it.
@@ -3774,6 +3888,9 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         written_access.push_back(relation.access);
         std::optional<double> prior;
         if (snapshot != nullptr) prior = snapshot->RelationRows(relation.access->oid);
+        if (!prior.has_value() && snapshot != nullptr && plan->advise_binding.has_value()) {
+            prior = RowsByColumn(*snapshot, *relation.access);
+        }
         if (prior.has_value()) {
             inputs.informed = true;
             if (written_rows.size() < 64) inputs.known_rows |= std::uint64_t{1} << written_rows.size();
@@ -3787,13 +3904,19 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     inputs.base_step_id = base_step_id;
     inputs.written_access = written_access;
     inputs.written_rows = written_rows;
-    if (snapshot != nullptr && key.has_value()) inputs.posterior = snapshot->Find(*key);
+    if (snapshot != nullptr && key.has_value() && !plan->advise_binding.has_value()) {
+        inputs.posterior = snapshot->Find(*key);
+    }
     if (inputs.posterior != nullptr) inputs.informed = true;
     // The columns' statistics off the same snapshot (PLAN-AE-002-S3). Under
     // `fixed` the answer runs for every binding of the shape, so it is priced
     // for the average one and not for the first (CY-Q18).
     inputs.columns = snapshot.get();
     inputs.average_binding = captured != nullptr;
+    if (plan->advise_binding.has_value()) {
+        inputs.average_binding = plan->advise_binding->average;
+        inputs.literal_columns = plan->advise_binding->but;
+    }
     if (!inputs.informed) inputs.informed = ComparesAStatisticsColumn(best.value(), inputs);
     // Once a published fact prices the block an order must beat the
     // written one by `kStatsSwitchMargin`, so a band's movement within its

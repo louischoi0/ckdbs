@@ -492,5 +492,229 @@ TEST_F(ColumnEstimateTest, AStatisticOfAColumnNobodyComparesInformsNothing) {
     EXPECT_EQ(cost(), blind);
 }
 
+// ---- The advice (PLAN-AE-002-S4; plan-stats.md §12) --------------------------------------
+
+class PlanAdviceTest : public ColumnEstimateTest {
+protected:
+    // A status column of a relation of 100,000 rows, as its statistic says:
+    // `st` 1 on 95 %, 2 on 4 %, 3 on 1 %, `kind` `hot` on 90 % and `rare`.
+    void SetUp() override {
+        ColumnEstimateTest::SetUp();
+        dispatcher_->set_plan_stats(&stats_);
+        stats_.set_columns(&dispatcher_->column_statistics());
+        Ok("CREATE TABLE t (id int64, st int64, kind varchar(16), v int64) BTREE");
+        for (int i = 0; i < 40; ++i) {
+            Ok("INSERT INTO t VALUES (" + std::to_string(i == 0 ? 3 : i < 3 ? 2 : 1) + ", '" +
+               (i % 10 == 0 ? "rare" : "hot") + "', " + std::to_string(i) + ")");
+        }
+        Ok("CREATE INDEX t_st ON t (st)");
+        Ok("CREATE INDEX t_kind ON t (kind)");
+    }
+    void Statistic(const std::string& column, const std::string& type, const std::string& common,
+                   int distinct) {
+        Ok("IMPORT STATISTICS ON t (" + column + ") FROM 'KDS-STATISTICS 1 COLUMN type=" + type +
+           " rows=100000 distinct=" + std::to_string(distinct) +
+           " leaves=900 leaves_read=200 rows_read=10000 common=" + common + "'");
+    }
+    void Skewed() { Statistic("st", "int64", "1=9500,2=400,3=100", 3); }
+    std::string Advise(const std::string& sql) { return Run("ADVISE PLAN FOR " + sql); }
+    static std::string PlanOf(const std::string& reply) {
+        const std::size_t at = reply.find(" plan=CREATE PLAN ");
+        return at == std::string::npos ? "" : reply.substr(at + 6);
+    }
+    static std::string VariantsOf(const std::string& reply) {
+        const std::string plan = PlanOf(reply);
+        const std::size_t at = plan.find(" VARIANT ");
+        return at == std::string::npos ? "" : plan.substr(at + 1);
+    }
+};
+
+#define EXPECT_HAS(text, part) EXPECT_NE((text).find(part), std::string::npos) << (text)
+#define EXPECT_HAS_NOT(text, part) EXPECT_EQ((text).find(part), std::string::npos) << (text)
+
+TEST_F(PlanAdviceTest, AHotValueIsAdvisedTheWalkAndEveryOtherKeepsTheIndex) {
+    Skewed();
+    const std::string sql = "SELECT id, v FROM t WHERE st = ";
+    const std::string hot = Advise(sql + "1");
+    EXPECT_HAS(hot, " in_force=written searched=0 cost_ratio=0.");
+    EXPECT_HAS(hot, " arms=(INDEX t_st rows=95000 price=30224 src=stat, SCAN rows=100000 "
+                    "price=7486 src=stat)");
+    EXPECT_HAS(hot, " statistics=(t.st origin=imported version=1 age_s=");
+    EXPECT_HAS(hot, " leaves=200/900)");
+    EXPECT_EQ(VariantsOf(hot),
+              "VARIANT value1 WHEN ARG(1) = 1 ORDER (t) ACCESS t SCAN VARIANT advised ELSE ORDER (t)");
+    // The rare value's advice is the same plan, and nothing to gain itself.
+    const std::string rare = Advise(sql + "3");
+    EXPECT_HAS(rare, " cost_ratio=1.000 ");
+    EXPECT_EQ(VariantsOf(rare), VariantsOf(hot));
+
+    // One row for the shape, no literal of the example beside the rule's.
+    const std::string view = Run("SELECT arms, statistics, proposal FROM sys.plan_advice");
+    EXPECT_HAS(view, "INDEX t_st rows=1000 ");
+    EXPECT_HAS(view, "t.st origin=imported");
+    EXPECT_HAS(view, "st = ? VARIANT value1 WHEN ARG(1) = 1 ");
+
+    // Nothing applied; issued as given, each value takes its arm, same rows.
+    EXPECT_HAS(Run("ANALYZE " + sql + "1"), "IndexProbe");
+    const std::string before = Run(sql + "1 ORDER BY id");
+    Ok(PlanOf(hot));
+    EXPECT_HAS(Run("ANALYZE " + sql + "1"), "/value1");
+    EXPECT_HAS_NOT(Run("ANALYZE " + sql + "1"), "IndexProbe");
+    EXPECT_HAS(Run("ANALYZE " + sql + "2"), "IndexProbe");
+    EXPECT_EQ(Run(sql + "1 ORDER BY id"), before);
+    // And it is then the plan in force, at the advice's own price.
+    const std::string adopted = Advise(sql + "1");
+    EXPECT_HAS(adopted, " in_force=admin:advised_");
+    EXPECT_HAS(adopted, "/value1 searched=0 cost_ratio=1.000 ");
+}
+
+TEST_F(PlanAdviceTest, TheClauseAStatementCarriesIsThePlanPriced) {
+    Skewed();
+    const std::string forced = Advise("SELECT id FROM t WHERE st = 3 PLAN (ACCESS t SCAN)");
+    EXPECT_HAS(forced, " in_force=clause searched=0 cost_ratio=0.2");
+    EXPECT_HAS_NOT(PlanOf(forced), "PLAN (");
+}
+
+TEST_F(PlanAdviceTest, AStringIsNamedAsAStatementWritesItAndItsArgumentIsCounted) {
+    Statistic("kind", "varchar(16)", "hot=9000,ra%27re=990", 3);
+    const std::string advice =
+        Advise("SELECT id FROM t WHERE v > 5 AND (kind = 'hot') AND id != 7");
+    EXPECT_HAS(VariantsOf(advice), "VARIANT value1 WHEN ARG(2) = 'hot' ORDER (t) ACCESS t SCAN ");
+    // A quote no literal can hold is a value no rule can name.
+    EXPECT_HAS_NOT(VariantsOf(advice), "value2");
+    Ok(PlanOf(advice));
+    EXPECT_HAS(Run("ANALYZE SELECT id FROM t WHERE v > 9 AND (kind = 'hot') AND id != 8"),
+               "/value1");
+}
+
+// Q8: three values at most; past them the index stands for the rest, unless
+// they are the whole column, whose one arm is then the walk.
+TEST_F(PlanAdviceTest, ThreeValuesAreNamedAndAColumnOfHotValuesAloneIsWalked) {
+    Statistic("st", "int64", "1=2500,2=2400,3=2300,4=2200,5=600", 5);
+    const std::string some = Advise("SELECT id FROM t WHERE st = 4");
+    EXPECT_EQ(VariantsOf(some),
+              "VARIANT value1 WHEN ARG(1) = 4 ORDER (t) ACCESS t SCAN "
+              "VARIANT value2 WHEN ARG(1) = 1 ORDER (t) ACCESS t SCAN "
+              "VARIANT value3 WHEN ARG(1) = 2 ORDER (t) ACCESS t SCAN "
+              "VARIANT advised ELSE ORDER (t)");
+    EXPECT_HAS(some, " why=the walk is cheaper for 4 values, of which the plan names 3 ");
+    Ok("DELETE STATISTICS ON t (st)");
+    Statistic("st", "int64", "1=2500,2=2500,3=2500,4=2500", 4);
+    EXPECT_EQ(VariantsOf(Advise("SELECT id FROM t WHERE st = 4")),
+              "VARIANT advised ELSE ORDER (t) ACCESS t SCAN");
+}
+
+// R12: what only a constant prices is shown so and advised nothing; nor is
+// what no count of values can tell.
+TEST_F(PlanAdviceTest, WhatNoStatisticPricesIsAdvisedNothing) {
+    const auto none = [&](const std::string& sql, const std::string& why) {
+        const std::string reply = Advise(sql);
+        EXPECT_EQ(reply.rfind("ADVISED PLAN ", 0), 0u) << reply;
+        EXPECT_HAS(reply, " why=" + why);
+        EXPECT_EQ(PlanOf(reply), "") << reply;
+        EXPECT_HAS(reply, " cost_ratio=1.000 ");
+    };
+    const std::string blind = "SELECT id FROM t WHERE st = 1";
+    EXPECT_HAS(Advise(blind), " arms=(INDEX t_st rows=1000 price=332 src=const, SCAN rows=100000 ");
+    none(blind, "no statistic prices the index's rows");
+    Skewed();
+    none("SELECT id FROM t WHERE st = 77", "no statistic prices the index's rows");
+    none(blind + " LIMIT 10", "a LIMIT an arm stops at");
+    none(blind + " ORDER BY id LIMIT 10", "a LIMIT an arm stops at");
+    none("SELECT id FROM t WHERE id = 5", "the engine reads the relation by Lookup");
+    none("SELECT id FROM t WHERE v = 5", "no index serves the statement");
+    none("SELECT id FROM t WHERE st = 1 AND id IN (SELECT id FROM t WHERE v = 1)",
+         "a plan for this statement is not implemented");
+    // A sort holds every row whatever the LIMIT, so both arms read to the end.
+    EXPECT_HAS(VariantsOf(Advise(blind + " ORDER BY v LIMIT 10")), "ACCESS t SCAN");
+    // A list or a range has no one value for a rule to name.
+    const std::string range = Advise("SELECT id FROM t WHERE st IN (1, 2)");
+    EXPECT_HAS(range, " arms=(INDEX t_st rows=99000 ");
+    EXPECT_HAS(range, " why=the walk is cheaper for these values and no rule");
+    EXPECT_EQ(PlanOf(range), "") << range;
+    // Two equalities on two columns: the index's own is the one priced.
+    EXPECT_HAS(Advise("SELECT id FROM t WHERE st = 1 AND v = 3"), "INDEX t_st rows=95000 ");
+}
+
+TEST_F(PlanAdviceTest, AColumnWithNoHotValueIsAdvisedNothing) {
+    Statistic("st", "int64", "1=100,2=100,3=100", 100);
+    const std::string reply = Advise("SELECT id FROM t WHERE st = 1");
+    EXPECT_HAS(reply, " why=the index stands for every value listed");
+    EXPECT_EQ(PlanOf(reply), "") << reply;
+}
+
+// A join whose one order cannot serve every value: the value written and the
+// commonest have their own order, the rest the average binding's.
+TEST_F(PlanAdviceTest, AJoinsOrderIsAdvisedByValueOnlyWhereAValueMovesIt) {
+    Ok("CREATE TABLE c (id int64, rg int64, w int64) BTREE");
+    Ok("CREATE TABLE o (id int64, cu int64, zp int64) BTREE");
+    Ok("CREATE INDEX c_rg ON c (rg)");
+    Ok("CREATE INDEX o_cu_zp ON o (cu, zp)");
+    Ok("CREATE INDEX o_zp ON o (zp)");
+    for (int i = 1; i <= 20; ++i) {
+        Ok("INSERT INTO c VALUES (" + std::to_string(i % 5) + ", 1)");
+        Ok("INSERT INTO o VALUES (" + std::to_string(i) + ", " + std::to_string(i % 4) + ")");
+    }
+    const auto import = [&](const std::string& on, const std::string& figures) {
+        Ok("IMPORT STATISTICS ON " + on + " FROM 'KDS-STATISTICS 1 COLUMN type=int64 " + figures +
+           "'");
+    };
+    import("c (rg)", "rows=10000 distinct=100 rows_read=1000 common=1=10,2=10,3=10");
+    import("o (cu)", "rows=100000 distinct=10000 rows_read=1000");
+    import("o (zp)", "rows=100000 distinct=30 rows_read=100000 common=1=60000,2=30000,3=12,4=10 "
+                     "bounds=5,30");
+    const std::string sql = "SELECT o.id, c.w FROM o JOIN c ON o.cu = c.id WHERE o.zp = ";
+    const std::string rare = Advise(sql + "3 AND c.rg = 1");
+    EXPECT_HAS(rare, " searched=1 ");
+    EXPECT_HAS(rare, " order=(o, c) ");
+    EXPECT_EQ(VariantsOf(rare),
+              "VARIANT value1 WHEN ARG(1) = 3 ORDER (o, c) VARIANT advised ELSE ORDER (c, o)");
+    const std::string hot = Advise(sql + "1 AND c.rg = 1");
+    EXPECT_HAS(hot, " order=(c, o) ");
+    // Its own order is the `ELSE`'s; a listed value that wants another has it.
+    EXPECT_EQ(VariantsOf(hot), VariantsOf(rare));
+    EXPECT_HAS(hot, " statistics=(o.zp origin=imported");
+    // A list decides this one, and no rule names a list: `c.rg` alone would
+    // send the values 1 and 2 there too.
+    const std::string list =
+        Advise("SELECT o.id, c.w FROM o JOIN c ON o.cu = c.id WHERE o.zp IN (3, 4) AND c.rg = 1");
+    EXPECT_HAS(list, " order=(o, c) ");
+    EXPECT_HAS(list, " why=this statement's own order is not in the plan");
+    EXPECT_EQ(VariantsOf(list), "VARIANT advised ELSE ORDER (c, o)");
+    // Issued, the rows stay.
+    const std::string before = Run(sql + "3 AND c.rg = 1 ORDER BY o.id");
+    Ok(PlanOf(rare));
+    EXPECT_HAS(Run("ANALYZE " + sql + "3 AND c.rg = 1"), "/value1");
+    EXPECT_EQ(Run(sql + "3 AND c.rg = 1 ORDER BY o.id"), before);
+}
+
+TEST_F(PlanAdviceTest, ACommentBeforeTheClauseLeavesThePlanIssuable) {
+    Skewed();
+    const std::string advice =
+        Advise("SELECT id FROM t WHERE st = 1 -- why\n PLAN (ACCESS t INDEX t_st)");
+    EXPECT_HAS(advice, " in_force=clause ");
+    EXPECT_HAS_NOT(PlanOf(advice), "--");
+    Ok(PlanOf(advice));
+}
+
+// A rule compares 64 signed bits: a `uint64` past them is priced and not named.
+TEST_F(PlanAdviceTest, AUint64PastTheSignedRangeIsNamedByNoRule) {
+    Ok("CREATE TABLE u (id int64, c uint64) BTREE");
+    Ok("CREATE INDEX u_c ON u (c)");
+    const auto import = [&](const std::string& common) {
+        Ok("IMPORT STATISTICS ON u (c) FROM 'KDS-STATISTICS 1 COLUMN type=uint64 rows=100000 "
+           "distinct=2 leaves=900 leaves_read=200 rows_read=10000 common=" + common + "'");
+    };
+    import("18446744073709551611=9000,1=1000");
+    for (const std::string value : {"18446744073709551611", "1"}) {
+        const std::string advice = Advise("SELECT id FROM u WHERE c = " + value);
+        EXPECT_HAS(advice, " why=the walk is cheaper for these values and no rule");
+        EXPECT_EQ(PlanOf(advice), "") << advice;
+    }
+    import("9223372036854775807=9000,1=1000");
+    EXPECT_HAS(VariantsOf(Advise("SELECT id FROM u WHERE c = 1")),
+               "VARIANT value2 WHEN ARG(1) = 9223372036854775807 ");
+}
+
 }  // namespace
 }  // namespace kds::server

@@ -465,7 +465,7 @@ moved to a batch core, and its page reads come through the pool
 
 ## 10. Column statistics, gathered behind the workload (PLAN-AE-002)
 
-**Read by the join planner's price alone** (§11), and shown by `sys.column_statistics`.
+**Read by the join planner's price (§11) and `ADVISE PLAN` (§12) alone**, and shown by `sys.column_statistics`.
 PS9 and PS10 hold of a column's statistic as of every fact here.
 
 **The priority, the operator's** (2026-12-28): gathering is asynchronous and must
@@ -667,9 +667,59 @@ later one moves it. `planned`, and `ADVISE PLAN`, price the literal written.
 
 **PS39 - what a step was priced by** is on `ANALYZE`'s `planned` line, `src=` (§6).
 
-**What it does not do.** A statistic picks no access arm: the ladder is by rank (KG-209). It
+**What it does not do.** A statistic picks no access arm: the ladder is by rank (KG-209), and
+§12's advice says where another arm is the cheaper. It
 knows nothing of two columns together, prices two range ends inside an `OR` as independent
 and not as a window, and a `PENDING` version's effect on a plan is
 shown nowhere (KG-277). A stale statistic is used until the next one, and the price it
 gives is as wrong as it is stale. A core that compiles nothing keeps the
 snapshot it last read, and with it versions the store has replaced, outside PS31's ceiling.
+
+## 12. What an advice makes of it (PLAN-AE-002-S4)
+
+`ADVISE PLAN` is the one reader that turns a column's statistic into a proposal about
+an arm, or about one value of a shape. **It applies nothing** (CX-R5), and no
+compile that runs reads what is below. The statement's surface is `parser-v2.md` I12's.
+
+**PS40 - one relation: the ladder's index against the walk** (`exec::PriceArm`). The
+prices are PLAN-AE-001-S1's fit, in microseconds of one host's relation in memory: the walk
+`15.5 + 0.012 x rows`, the index `14.4 + 0.252 x entries`, and `0.066` a row returned on
+either. **They rank and do not predict**: they cross at 4.8 % of the rows, and the
+arms were measured to cross at 3.5 to 7.7 % by the relation's size, width and kind. The entries are the
+rows the conjuncts the index is entered by keep, priced by §11. The walk is
+proposed only where the index costs 1.25 times it or more, past 6.4 % of the rows,
+`[provisional]` as the prices are. The relation's rows are its prior's, else its columns'
+samples' (PS4 seeds no prior for a relation no join reads).
+
+Nothing is proposed, and the reply says why, where:
+
+- the ladder's arm is not a secondary index's: one arm, or a tuple key's or a Cabin's, which is not weighed;
+- a statistic does not price the entries, a constant or a catalog bound doing it (R12);
+- a `LIMIT` stops an arm early: its cost is where the matches lie, which no count of values holds;
+- the walk cannot take the index's place, as where it would add a sort no `LIMIT` bounds;
+- the index is entered by anything but one equality to one literal (a list, a range, two
+  columns): no rule of values says for which others the answer holds.
+
+**PS41 - which values a proposal names.** The values the walk wins for, the example's first and then
+the commonest the statistic lists, three at most, each a `WHEN ARG(k) = <value>` variant with `ACCESS <t> SCAN`; the `ELSE`
+pins nothing. Where more than three win, the reply counts them; where they are every value of the
+column, the plan is one `ELSE` that walks, a value never seen walking with them. A value is named only where a rule can spell it: an integer or a string, with no
+quote or control character in it, compared to a literal of the statement's own text (none through a view). A
+`uint64` column that lists or compares a value past 2^63 - 1 is named none of: a rule compares signed 64 bits.
+
+**PS42 - a join is advised by value too.** One order serves every binding of a shape and the
+order one value wants may cost another a hundred times more
+(`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`). Where the statement compares a
+column that has a statistic to a literal a rule can name, the `ELSE` is the order of the average
+binding (PS38) and a value whose own order differs gets a variant: the example's and the
+commonest, three at most, of the first such column a value moves the order for. The example
+runs the order advised for it, by a variant of all the values a rule can name where no single one
+gives it; where those do not decide it, a range or a list beside them doing so, the plan leaves it out and `why=` says so. **Such an advice reads no posterior**: one is keyed by the shape and counts whichever value ran last (PS2).
+The next compile does read it, and under `fixed` averages the literals, so against `searched` or `uncaptured` it may run
+another order and the ratio of 1 prices nothing.
+A relation with no prior is priced by its columns' samples' rows here, and here alone.
+
+**What it does not do.** It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
+precedence stands there), prices no device read, and takes two columns as independent. A by-value price of a literal
+is not carried to the column it is joined to, which stays at its average. A join's advice searches once more for each value it
+tries, three a named equality, with no bound but the statement's equalities and no yield.

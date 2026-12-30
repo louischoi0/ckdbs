@@ -1442,6 +1442,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlanAdviceView() {
                   {"cost_ratio", kStr},
                   {"generation", kInt},
                   {"advised_at", kTimestamp},
+                  {"arms", kStr},
+                  {"statistics", kStr},
                   {"proposal", kStr}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
@@ -1461,6 +1463,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::PlanAdviceView() {
                              Bool(advice.searched), Str(order),
                              Str(exec::RatioText(advice.cost_ratio)),
                              Int(advice.generation), Timestamp(advice.advised_at_us),
+                             advice.arms.empty() ? Null() : Str(advice.arms),
+                             advice.statistics.empty() ? Null() : Str(advice.statistics),
                              advice.proposal.empty() ? Null() : Str(advice.proposal)});
     }
     return view;

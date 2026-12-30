@@ -1,7 +1,7 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
 Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
-2026-12-28; S0 to S3 landed (§7). Its gate was read as met on 2026-12-30
+2026-12-28; S0 to S4 landed (§7). Its gate was read as met on 2026-12-30
 (PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
 `CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
@@ -283,6 +283,23 @@ operator's to change. "Census" is `plan-ae-002-s0-census.md`.
 | The sources' names | `const`, `bound`, `prior`, `stat`, `obs`, a set joined by `+`: CY had four, without `prior` |
 | The tuple key column | reads no statistic; and a column statistic's `rows` is no relation's prior |
 
+**Adopted as S4 was built**, 2026-12-30, each **CLA's proposal, adopted under auto gate (runner run
+1798642228370)**, none the operator's word:
+
+| | adopted |
+|---|---|
+| The arms priced | the index the ladder takes against the walk. A second index and a Cabin are not weighed, and no arm is pinned in a join |
+| The prices `[provisional]` | PLAN-AE-001-S1's fit, constants of the code: they rank, and are printed with no unit |
+| The margin `[provisional]` | the walk is proposed at 1.25 times the index's price, past 6.4 % of the rows, where the prices cross at 4.8 %: the arms were measured to cross at 3.5 to 7.7 % |
+| R12 | `src=const` is shown for the arm and for the column, a catalog bound counting as one, and proposes no pin |
+| `LIMIT` | a plan is proposed where the arms read to their end. An early stop is priced by nobody (PLAN-AE-001's proposal) |
+| Q8 | the example's value first, then the commonest, up to 3, each a `WHEN` variant that walks; the `ELSE` unpinned; every value of a column of more than 3 hot ones: one `ELSE` that walks |
+| Which literals | integers of 64 signed bits and strings, of one equality of the statement's own text; a range or a list gets its prices and no plan |
+| Joins, by value | the `ELSE` is the average binding's order, a value that wants another has a variant, and **such an advice reads no posterior**, one counting whichever value ran last. Where a range or a list decides the example's order, the plan leaves that order out and says so |
+| A relation with no prior | takes its rows from its columns' samples, in the advice alone. Without it an order of up to 12 times the best was named |
+| `sys.plan_advice` | `arms` and `statistics`, text, before `proposal` |
+| S4's method | `DEV-ASIS`: reads, in memory, nothing written between them. The joins are not timed again: the order advised is looked up among PLAN-AE-001-S2's p50s |
+
 ## 5. Stages
 
 
@@ -467,4 +484,32 @@ not reviewed again.** One run of its own aborted at `IndexWriteLockTest` in a pr
 it passes 6 of 6, and `ctest` runs each cell in a process of its own. Not verified at the base commit.
 
 Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,543 passed, 0 failed**, 2 skipped, 2 disabled, 361 s.
+**Overhead: not measured; measured at the milestone's close.** **Not offered to `dev`**: the run's instruction merges at the close.
+
+### S4 landed 2026-12-30: the advice
+
+[implemented] On `wf-plan-ae-002`, from `00e702183`, in the commit that adds this entry. Contract: `docs/spec/plan-stats.md`
+§12 (PS40 to PS42), `parser-v2.md` I12, `manual/sql/sql.md`. What was adopted: §4a. Figures:
+`bench/v3.7.10/results-plan-ae-002-s4-v3.7.10-15-g00e702183.md`.
+
+- **Built**: `ADVISE PLAN` takes one relation, prices the ladder's index against the walk, and names up to three hot values that walk
+  before an unpinned `ELSE`; a join's order is advised by value; `arms=`, `statistics=`, and the same two in `sys.plan_advice`. It applies nothing, and no
+  compile that runs reads any of it.
+- **H3: not refuted.** The faster arm is named in all 118 cells of 126 whose arms lie 15 % apart; a join's advised order is within 15 % of the best
+  in 104 of 106. The prices were fitted on this host and these relations: it checks the sample and the code, not the prices elsewhere.
+- **H5: not refuted for one relation**, 32 mis-served cells at 0.98 to 1.02 of the walk once the plan was issued, 1.2 to 3.6 times faster.
+  **Refuted for a join whose loss is an arm**: up to 232 times stays where the join key and the filter have an index each, no arm being pinned in a join.
+- **Found by the rig**: with no prior, each joined relation was assumed 100,000 rows and orders 12 times the best were named. The advice
+  takes the rows from the columns' samples.
+- **One join the advice makes worse**: `pair-100k`, `j1`, `zp = 1`, 1.22 times, the cost model's known error.
+- **For the operator**: whether a join's advice should pin an arm, which would reach the cells H5 is refuted in.
+
+Review (`critics-developer`): no compile that runs moves, no reply changes. It fixed two proposals, a `uint64` past 2^63 - 1 named by a negative
+number and a plan text cut inside a comment, with a cell each, and one statement of the spec. Its first open finding was taken: a join's rule of all named values
+could pin what a list beside them decides, and is now proposed only where the named values decide the order, with a cell. **That fix was not reviewed again.** Stated in
+the spec and not changed: a join's searches have no bound but the statement's equalities, and a literal's price is not carried across a join. Rejected:
+two equalities on one column naming either, which matches nothing or repeats itself; splitting the handler in two and sharing the count of
+`ARG(k)` with the parser, moves of code that change nothing.
+
+Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,552 passed, 0 failed**, 2 skipped, 2 disabled, 366 s.
 **Overhead: not measured; measured at the milestone's close.** **Not offered to `dev`**: the run's instruction merges at the close.

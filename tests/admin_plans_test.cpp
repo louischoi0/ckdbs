@@ -844,8 +844,10 @@ TEST_F(AdminPlanTest, AdviceUnderEveryJoinOrderAndWhatItCannotAdvise) {
     EXPECT_NE(point.find(" order=(results, models) "), std::string::npos) << point;
 
     // CX-Q33 (a), and the example's rules.
-    EXPECT_EQ(CodeOf("ADVISE PLAN FOR SELECT pnl FROM results WHERE pnl > 5"),
-              StatusCode::kUnsupported);
+    // One relation has an arm and no order (PLAN-AE-002-S4).
+    EXPECT_NE(Run("ADVISE PLAN FOR SELECT pnl FROM results WHERE pnl > 5")
+                  .find(" order=(results) arms=(SCAN "),
+              std::string::npos);
     EXPECT_EQ(CodeOf("ADVISE PLAN FOR " + Where("?")), StatusCode::kNotImplemented);
     EXPECT_EQ(CodeOf("ADVISE PLAN FOR INSERT INTO models VALUES (99)"),
               StatusCode::kInvalidArgument);

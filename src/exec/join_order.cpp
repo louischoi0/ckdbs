@@ -6,9 +6,12 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include "kds/exec/admin_plans.hpp"
 #include "kds/exec/column_estimate.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/transition.hpp"
@@ -113,6 +116,14 @@ struct Block {
         if (access == nullptr || ref.col_pos >= access->schema.columns.size()) return nullptr;
         return in.columns->Column(access->oid, access->schema.columns[ref.col_pos]);
     }
+    // Whether `ref`'s comparisons are priced for its average binding.
+    bool Averaged(const ColumnRef& ref) const {
+        if (!in.average_binding || in.literal_columns.empty()) return in.average_binding;
+        return ref.up > 0 || ref.rel_slot >= chain.steps.size() ||
+               std::find(in.literal_columns.begin(), in.literal_columns.end(),
+                         std::pair{WrittenOf(ref.rel_slot), ref.col_pos}) ==
+                   in.literal_columns.end();
+    }
     // Whether `end`, a literal range end, and one on `other`, an earlier
     // column it is joined to, are one fact: equality propagation wrote the one
     // off the other, so the rows that reach this step satisfy it already.
@@ -146,7 +157,7 @@ std::optional<TruthShare> StatisticShare(const Block& block, const StepPredicate
     if (pred.rhs.kind != OperandKind::kLiteral) return std::nullopt;
     const stats::ColumnStatistic* s = block.StatisticOf(pred.lhs);
     if (s == nullptr) return std::nullopt;
-    return CompareShare(*s, pred.op, pred.rhs.literal, block.in.average_binding);
+    return CompareShare(*s, pred.op, pred.rhs.literal, block.Averaged(pred.lhs));
 }
 
 // A conjunct holding `OR` or `NOT`, priced only where a statistic prices every
@@ -209,7 +220,8 @@ void AddEnd(std::vector<Window>& windows, const stats::ColumnStatistic* statisti
 
 // What a window keeps. An end the statistic cannot price takes the constant,
 // alone (CY-Q17).
-double WindowSelectivity(const Window& w, bool average, std::uint8_t& priced) {
+double WindowSelectivity(const Block& block, const Window& w, std::uint8_t& priced) {
+    const bool average = block.Averaged((w.low != nullptr ? w.low : w.high)->lhs);
     if (w.low != nullptr && w.high != nullptr) {
         if (const auto both = WindowShare(*w.statistic, *w.low, *w.high, average)) {
             priced |= kPricedByStat;
@@ -426,7 +438,7 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
     }
     for (const Window& w : windows) {
         const std::uint8_t before = std::exchange(own_priced, 0);
-        own *= std::clamp(WindowSelectivity(w, in.average_binding, own_priced),
+        own *= std::clamp(WindowSelectivity(block, w, own_priced),
                           1.0 / relation_rows, 1.0);
         if ((own_priced & kPricedByStat) != 0) {
             leaves_nulls_out(w.col, NullShare(*w.statistic));
@@ -519,7 +531,7 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
     }
     for (const Window& w : crossed) {
         std::uint8_t by = 0;
-        double kept = std::max(WindowSelectivity(w, in.average_binding, by), 1.0 / relation_rows);
+        double kept = std::max(WindowSelectivity(block, w, by), 1.0 / relation_rows);
         // The NULLs it leaves out are given back above.
         if ((by & kPricedByStat) != 0) kept /= std::max(1 - NullShare(*w.statistic), kept);
         join_selectivity.push_back(1 / std::min(kept, 1.0));
@@ -690,6 +702,57 @@ ChainEstimate EstimateChain(const StepChain& chain, const CostInputs& in) {
     // part is paid for that fraction of the reply.
     const double fraction = wanted.has_value() ? std::min(1.0, *wanted / out.rows) : 1.0;
     out.cost = once + per_row * fraction;
+    return out;
+}
+
+std::optional<ArmPrice> PriceArm(const StepChain& chain, const CostInputs& in) {
+    if (chain.steps.size() != 1 || in.written_access.empty() || in.written_rows.empty()) {
+        return std::nullopt;
+    }
+    const Step& step = chain.steps.front();
+    std::vector<std::uint8_t> sources;
+    CostInputs priced = in;
+    priced.step_sources = &sources;
+    const double returned = EstimateChain(chain, priced).rows * kReturnedRowPrice;
+    if (ArmClassOf(step.kind) == ArmPin::Arm::kScan) {
+        const Block block{chain, in};
+        return ArmPrice{std::string(ArmName(ArmPin::Arm::kScan)), in.written_rows.front(),
+                        kWalkFixedPrice + in.written_rows.front() * kWalkedRowPrice + returned,
+                        block.RowsSource(0)};
+    }
+    if (ArmClassOf(step.kind) != ArmPin::Arm::kIndex || !step.index.has_value() ||
+        KeyedByOuterRow(step)) {
+        return std::nullopt;
+    }
+    // The entries are the rows its key's own conjuncts keep: the same chain
+    // with no other conjunct.
+    const IndexProbe& index = *step.index;
+    const auto entered = std::span(index.key_cols)
+                             .first(std::min<std::size_t>(index.eq_prefix + (index.ranged ? 1 : 0),
+                                                          index.key_cols.size()));
+    StepChain keyed = chain;
+    Step& key = keyed.steps.front();
+    std::erase_if(key.residual, [&](const StepPredicate& pred) {
+        return pred.rhs.kind != OperandKind::kLiteral ||
+               (pred.op != parser::CompareOp::kEq && !IsRangeEnd(pred.op)) ||
+               std::find(entered.begin(), entered.end(), pred.lhs.col_pos) == entered.end();
+    });
+    key.fn_residual.clear();
+    if (key.key_set.has_value()) {
+        key.bool_residual = {step.bool_residual[step.key_set->conjunct]};
+        key.key_set->conjunct = 0;
+    } else {
+        key.bool_residual.clear();
+    }
+    const double entries = EstimateChain(keyed, priced).rows;
+    ArmPrice out;
+    out.name = ArmName(ArmPin::Arm::kIndex);
+    for (const catalog::TableAccess::IndexRef& ix : in.written_access.front()->indexes) {
+        if (ix.index_oid == index.index_oid) out.name += " " + ix.name;
+    }
+    out.rows = entries;
+    out.price = kIndexFixedPrice + entries * kIndexEntryPrice + returned;
+    out.priced = sources.front();
     return out;
 }
 

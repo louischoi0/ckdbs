@@ -1950,10 +1950,39 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     you run the `CREATE PLAN` it gives you; a statement has one plan, so if
     it already has one of yours, `DROP PLAN` that first. Each statement shape's latest
     advice is in `SELECT * FROM sys.plan_advice` until the server
-    restarts. A statement over one table has no join order and is
-    refused. Where the engine would not reorder a join at all, the reply
+    restarts. Where the engine would not reorder a join at all, the reply
     says why (`why=`), and for a join with a subquery in its `WHERE` -
     which `CREATE PLAN` does not take - it gives no `CREATE PLAN` text.
+  - **Over one table, the advice is how the table is read.** The engine
+    always takes an index that serves the statement, even for a value most
+    rows have, where reading the whole table is faster. `ADVISE PLAN`
+    prices both from the column's statistic and proposes the walk for
+    the values it is cheaper for, the rest keeping the index:
+
+    ```
+    ADVISE PLAN FOR SELECT id, v FROM orders WHERE status = 1;
+
+    ADVISED PLAN fetch_id=... in_force=written searched=0 cost_ratio=0.248 generation=12
+      order=(orders)
+      arms=(INDEX orders_status rows=95000 price=30224 src=stat, SCAN rows=100000 price=7486 src=stat)
+      statistics=(orders.status origin=engine version=3 age_s=840 leaves=200/901)
+      plan=CREATE PLAN advised_... FOR SELECT id, v FROM orders WHERE status = 1
+        VARIANT value1 WHEN ARG(1) = 1 ORDER (orders) ACCESS orders SCAN
+        VARIANT advised ELSE ORDER (orders)
+    ```
+
+    `rows` is what each access would read, `price` a figure to compare the
+    two by and not a time, `src` what the rows were estimated from, and
+    `statistics` how old the column's statistic is and how much of the
+    table it read. Without one (`src=const`) nothing is proposed: `GATHER
+    STATISTICS ON orders (status)` first. At most three values are named,
+    integers and strings only. Nothing is proposed where a `LIMIT` lets a
+    read stop early, or for a range or a value list (put `PLAN (ACCESS
+    orders SCAN)` in the statement if `why=` says the walk is cheaper).
+    Whether another index would do better is not weighed.
+  - **A join is advised by value too** where a column it compares has a
+    statistic: a value that wants an order of its own gets a `WHEN` variant,
+    and the `ELSE` is the order for the average value.
   - `ALTER PLAN <name> DISABLE` stops using a plan without removing it;
     `ENABLE` uses it again. `ALTER PLAN <name> REPLACE VARIANT <v> WHEN
     <rule> ORDER (...)` (or `... ELSE ORDER (...)`) changes one variant.

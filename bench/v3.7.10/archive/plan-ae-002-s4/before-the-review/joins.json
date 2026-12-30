@@ -1,0 +1,1395 @@
+{
+ "started": "2026-12-30 15:04:34 UTC",
+ "one": {},
+ "joins": {
+  "single-100k": {
+   "j1 st=1": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 49347.06,
+     "tc": 49253.66,
+     "tc+scan": 29746.19,
+     "ct+cu": 38946.05
+    },
+    "cut": {
+     "ct": 950010000
+    }
+   },
+   "j1 st=3": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 701.41,
+     "tc+scan": 1581.63,
+     "ct+cu": 30836.31,
+     "none": 701.37
+    },
+    "cut": {
+     "ct": 10010000
+    }
+   },
+   "j1 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 5416.45,
+     "ct+cu": 32191.48,
+     "none": 7429.14,
+     "tc": 7368.75
+    },
+    "cut": {
+     "ct": 133600000
+    }
+   },
+   "j1 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 1251.22,
+     "ct+cu": 30538.82,
+     "none": 21.85,
+     "tc": 23.66,
+     "ct": 28892.78
+    },
+    "cut": {}
+   },
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 41199.52,
+     "tc": 41258.45,
+     "tc+scan": 22202.96,
+     "ct+cu": 521.11
+    },
+    "cut": {
+     "ct": 9510000
+    }
+   },
+   "j2 st=2": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 2 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 2076.34,
+     "tc": 2090.66,
+     "ct": 93230.23,
+     "tc+scan": 2220.65,
+     "ct+cu": 424.38
+    },
+    "cut": {}
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 613.91,
+     "ct": 23067.82,
+     "tc+scan": 1501.95,
+     "ct+cu": 421.88,
+     "none": 609.85
+    },
+    "cut": {}
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct": 284596.26,
+     "tc+scan": 4428.9,
+     "ct+cu": 441.31,
+     "none": 6285.25,
+     "tc": 6300.36
+    },
+    "cut": {}
+   },
+   "j2 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 10 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 1569.24,
+     "ct+cu": 418.14,
+     "none": 790.02,
+     "tc": 783.4,
+     "ct": 31421.99
+    },
+    "cut": {}
+   },
+   "j2 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 100 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct+cu": 414.52,
+     "none": 73.61,
+     "tc": 74.73,
+     "ct": 2916.63,
+     "tc+scan": 1276.62
+    },
+    "cut": {}
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 21.24,
+     "tc": 23.07,
+     "ct": 385.89,
+     "tc+scan": 1240.32,
+     "ct+cu": 409.59
+    },
+    "cut": {}
+   },
+   "j2 un=50": {
+    "advice": "ADVISED PLAN fetch_id=18108963783489781766 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.un origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_18108963783489781766 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.un = 50 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 615.2,
+     "ct": 23300.3,
+     "tc+scan": 1490.15,
+     "ct+cu": 420.24,
+     "none": 607.84
+    },
+    "cut": {}
+   },
+   "j3 st=1": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gtc": 43631.59,
+     "tcg+scan": 36387.72,
+     "gct+cu": 524.2,
+     "none": 43407.78,
+     "tcg": 55294.56
+    },
+    "cut": {
+     "tgc": 9595000,
+     "ctg": 950010000,
+     "cgt": 9510000,
+     "gct": 9500100
+    }
+   },
+   "j3 st=2": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 2 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gtc": 2178.55,
+     "tcg+scan": 2817.73,
+     "gct+cu": 425.85,
+     "none": 2183.5,
+     "tcg": 2692.29,
+     "tgc": 6925.66,
+     "cgt": 93019.27,
+     "gct": 91855.01
+    },
+    "cut": {
+     "ctg": 40010000
+    }
+   },
+   "j3 st=3": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 3 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "tcg+scan": 1657.61,
+     "gct+cu": 426.19,
+     "none": 640.59,
+     "tcg": 766.96,
+     "tgc": 1873.44,
+     "cgt": 24307.15,
+     "gct": 22880.54,
+     "gtc": 646.88
+    },
+    "cut": {
+     "ctg": 10010000
+    }
+   },
+   "j3 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct+cu": 450.38,
+     "none": 6647.08,
+     "tcg": 8267.53,
+     "tgc": 22499.35,
+     "cgt": 277134.01,
+     "gct": 275000.89,
+     "gtc": 6615.22,
+     "tcg+scan": 6399.74
+    },
+    "cut": {
+     "ctg": 133600000
+    }
+   },
+   "j3 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 10 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "none": 830.15,
+     "tcg": 1052.61,
+     "tgc": 2474.2,
+     "cgt": 32351.7,
+     "gct": 31019.15,
+     "gtc": 841.51,
+     "tcg+scan": 1788.66,
+     "gct+cu": 425.34
+    },
+    "cut": {
+     "ctg": 13370000
+    }
+   },
+   "j3 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 100 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct+cu": 425.44,
+     "none": 79.83,
+     "tcg": 96.06,
+     "tgc": 332.8,
+     "ctg": 307401.28,
+     "cgt": 4312.44,
+     "gct": 2865.31,
+     "gtc": 81.16,
+     "tcg+scan": 1308.52
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "none": 25.62,
+     "tcg": 26.65,
+     "tgc": 41.32,
+     "ctg": 28813.3,
+     "cgt": 1862.9,
+     "gct": 396.8,
+     "gtc": 26.56,
+     "tcg+scan": 1251.79,
+     "gct+cu": 420.81
+    },
+    "cut": {}
+   },
+   "j3 un=50": {
+    "advice": "ADVISED PLAN fetch_id=12178188955928985106 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.un origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_12178188955928985106 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.un = 50 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "cgt": 24655.65,
+     "gct": 23418.24,
+     "gtc": 639.32,
+     "tcg+scan": 1658.86,
+     "gct+cu": 422.39,
+     "none": 639.84,
+     "tcg": 774.9,
+     "tgc": 1879.94
+    },
+    "cut": {
+     "ctg": 10010000
+    }
+   },
+   "j1 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 4737.1,
+     "tc": 4754.22,
+     "tc+scan": 20.5,
+     "ct+cu": 21.73
+    },
+    "cut": {
+     "ct": 950010000
+    }
+   },
+   "j1 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 66.82,
+     "tc+scan": 35.31,
+     "ct+cu": 385.25,
+     "none": 64.99
+    },
+    "cut": {
+     "ct": 10010000
+    }
+   },
+   "j2 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 371.06,
+     "ct+cu": 26.02,
+     "none": 5035.42,
+     "tc": 5032.01
+    },
+    "cut": {
+     "ct": 9510000
+    }
+   },
+   "j2 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 1278.2,
+     "ct+cu": 328.07,
+     "none": 510.24,
+     "tc": 517.41,
+     "ct": 22636.5
+    },
+    "cut": {}
+   }
+  },
+  "pair-100k": {
+   "j1 st=1": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 VARIANT value1 WHEN ARG(1) = 2 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 3 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 46755.36,
+     "tc": 46902.97,
+     "ct": 35625.59,
+     "tc+scan": 29921.66
+    },
+    "cut": {}
+   },
+   "j1 st=3": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 VARIANT value1 WHEN ARG(1) = 3 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 2 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc": 679.54,
+     "ct": 3844.01,
+     "tc+scan": 1601.67,
+     "none": 678.64
+    },
+    "cut": {}
+   },
+   "j1 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "ct",
+    "p50": {
+     "ct": 8547.83,
+     "tc+scan": 5487.66,
+     "none": 7021.48,
+     "tc": 7012.77
+    },
+    "cut": {}
+   },
+   "j1 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 1243.3,
+     "none": 21.68,
+     "tc": 23.45,
+     "ct": 3393.59
+    },
+    "cut": {}
+   },
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 508.01,
+     "tc": 38847.45,
+     "ct": 515.08,
+     "tc+scan": 22209.42
+    },
+    "cut": {}
+   },
+   "j2 st=2": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 2 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc": 1983.58,
+     "ct": 85.43,
+     "tc+scan": 2212.82,
+     "none": 84.2
+    },
+    "cut": {}
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "ct": 74.01,
+     "tc+scan": 1503.02,
+     "none": 73.19,
+     "tc": 586.44
+    },
+    "cut": {}
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 4429.95,
+     "none": 111.98,
+     "tc": 5909.67,
+     "ct": 115.16
+    },
+    "cut": {}
+   },
+   "j2 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 10 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 75.05,
+     "tc": 760.11,
+     "ct": 76.93,
+     "tc+scan": 1594.41
+    },
+    "cut": {}
+   },
+   "j2 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 100 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 100 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc": 71.35,
+     "ct": 69.56,
+     "tc+scan": 1278.74,
+     "none": 68.63
+    },
+    "cut": {}
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "ct": 68.97,
+     "tc+scan": 1238.38,
+     "none": 68.55,
+     "tc": 22.93
+    },
+    "cut": {}
+   },
+   "j2 un=50": {
+    "advice": "ADVISED PLAN fetch_id=18108963783489781766 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.un origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_18108963783489781766 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.un = 50 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 1501.63,
+     "none": 73.61,
+     "tc": 586.69,
+     "ct": 74.7
+    },
+    "cut": {}
+   },
+   "j3 st=1": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "gtc": 40898.7,
+     "tcg+scan": 35982.1,
+     "none": 518.75,
+     "tcg": 53430.37,
+     "ctg": 38174.76,
+     "cgt": 2010.76,
+     "gct": 521.51
+    },
+    "cut": {
+     "tgc": 9595000
+    }
+   },
+   "j3 st=2": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 2 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "gct": 88.78,
+     "gtc": 2077.13,
+     "tcg+scan": 2820.53,
+     "none": 86.96,
+     "tcg": 2606.14,
+     "tgc": 6857.39,
+     "ctg": 5386.81,
+     "cgt": 1679.34
+    },
+    "cut": {}
+   },
+   "j3 st=3": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 3 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "gtc": 609.47,
+     "tcg+scan": 1637.18,
+     "none": 73.69,
+     "tcg": 748.19,
+     "tgc": 1851.46,
+     "ctg": 3930.22,
+     "cgt": 1666.13,
+     "gct": 75.47
+    },
+    "cut": {}
+   },
+   "j3 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "tcg+scan": 6358.24,
+     "none": 116.51,
+     "tcg": 7986.78,
+     "tgc": 22100.3,
+     "ctg": 9258.18,
+     "cgt": 1713.25,
+     "gct": 118.69,
+     "gtc": 6212.11
+    },
+    "cut": {}
+   },
+   "j3 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 10 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "none": 76.62,
+     "tcg": 1012.27,
+     "tgc": 2431.26,
+     "ctg": 4156.17,
+     "cgt": 1656.2,
+     "gct": 78.61,
+     "gtc": 800.31,
+     "tcg+scan": 1781.59
+    },
+    "cut": {}
+   },
+   "j3 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 100 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 100 ORDER (g, t, c) VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gtc",
+    "p50": {
+     "tcg": 94.26,
+     "tgc": 334.92,
+     "ctg": 3486.68,
+     "cgt": 1657.56,
+     "gct": 73.53,
+     "gtc": 77.83,
+     "tcg+scan": 1302.05,
+     "none": 72.14
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (g, t, c) VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gtc",
+    "p50": {
+     "tgc": 41.05,
+     "ctg": 3402.66,
+     "cgt": 1644.63,
+     "gct": 72.94,
+     "gtc": 26.32,
+     "tcg+scan": 1254.75,
+     "none": 70.82,
+     "tcg": 26.38
+    },
+    "cut": {}
+   },
+   "j3 un=50": {
+    "advice": "ADVISED PLAN fetch_id=12178188955928985106 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.un origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_12178188955928985106 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.un = 50 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "ctg": 3987.7,
+     "cgt": 1660.05,
+     "gct": 77.86,
+     "gtc": 616.51,
+     "tcg+scan": 1647.23,
+     "none": 75.6,
+     "tcg": 749.65,
+     "tgc": 1860.18
+    },
+    "cut": {}
+   },
+   "j1 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 LIMIT 10 VARIANT value1 WHEN ARG(1) = 2 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 3 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 4709.25,
+     "tc": 4746.52,
+     "ct": 21.22,
+     "tc+scan": 20.56
+    },
+    "cut": {}
+   },
+   "j1 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 LIMIT 10 VARIANT value1 WHEN ARG(1) = 3 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 2 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc": 66.1,
+     "ct": 49.67,
+     "tc+scan": 35.19,
+     "none": 63.89
+    },
+    "cut": {}
+   },
+   "j2 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "ct": 26.19,
+     "tc+scan": 383.13,
+     "none": 25.36,
+     "tc": 5038.09
+    },
+    "cut": {}
+   },
+   "j2 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/901, t.cu origin=gathered version=1 age_s=10 leaves=200/901, c.id origin=gathered version=1 age_s=1 leaves=61/61, c.rg origin=gathered version=1 age_s=1 leaves=61/61) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 1272.36,
+     "none": 71.32,
+     "tc": 511.03,
+     "ct": 72.43
+    },
+    "cut": {}
+   }
+  },
+  "single-10k": {
+   "j1 st=1": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 4203.02,
+     "tc": 4186.02,
+     "tc+scan": 2938.64,
+     "ct+cu": 3125.8
+    },
+    "cut": {
+     "ct": 9501000
+    }
+   },
+   "j1 st=3": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 61.02,
+     "ct": 17952.41,
+     "tc+scan": 161.21,
+     "ct+cu": 2290.13,
+     "none": 59.48
+    },
+    "cut": {}
+   },
+   "j1 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct": 231636.81,
+     "tc+scan": 640.85,
+     "ct+cu": 2435.47,
+     "none": 735.04,
+     "tc": 734.18
+    },
+    "cut": {}
+   },
+   "j1 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 126.15,
+     "ct+cu": 2276.97,
+     "none": 15.7,
+     "tc": 17.37,
+     "ct": 465.9
+    },
+    "cut": {}
+   },
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct+cu": 48.19,
+     "none": 3439.98,
+     "tc": 3446.02,
+     "ct": 15383.91,
+     "tc+scan": 2234.74
+    },
+    "cut": {}
+   },
+   "j2 st=2": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 2 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 168.97,
+     "tc": 169.72,
+     "ct": 876.68,
+     "tc+scan": 305.25,
+     "ct+cu": 38.48
+    },
+    "cut": {}
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 53.15,
+     "ct": 227.88,
+     "tc+scan": 149.23,
+     "ct+cu": 38.24,
+     "none": 51.37
+    },
+    "cut": {}
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct": 2537.52,
+     "tc+scan": 520.1,
+     "ct+cu": 39.54,
+     "none": 618.6,
+     "tc": 625.73
+    },
+    "cut": {}
+   },
+   "j2 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 10 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 158.18,
+     "ct+cu": 38.23,
+     "none": 64.17,
+     "tc": 65.96,
+     "ct": 362.15
+    },
+    "cut": {}
+   },
+   "j2 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 100 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct+cu": 38.23,
+     "none": 20.69,
+     "tc": 22.39,
+     "ct": 42.55,
+     "tc+scan": 130.58
+    },
+    "cut": {}
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 16.22,
+     "tc": 18.1,
+     "ct": 23.35,
+     "tc+scan": 126.73,
+     "ct+cu": 37.66
+    },
+    "cut": {}
+   },
+   "j2 un=50": {
+    "advice": "ADVISED PLAN fetch_id=18108963783489781766 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.un origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_18108963783489781766 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.un = 50 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 52.84,
+     "ct": 228.05,
+     "tc+scan": 149.41,
+     "ct+cu": 37.58,
+     "none": 50.91
+    },
+    "cut": {}
+   },
+   "j3 st=1": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct": 15410.46,
+     "gtc": 3626.53,
+     "tcg+scan": 3580.19,
+     "gct+cu": 51.9,
+     "none": 3620.09,
+     "tcg": 4857.5,
+     "tgc": 14842.2,
+     "cgt": 15563.04
+    },
+    "cut": {
+     "ctg": 9501000
+    }
+   },
+   "j3 st=2": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 2 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "cgt": 1068.79,
+     "gct": 880.88,
+     "gtc": 187.74,
+     "tcg+scan": 367.2,
+     "gct+cu": 41.74,
+     "none": 187.42,
+     "tcg": 324.69,
+     "tgc": 759.77,
+     "ctg": 70561.75
+    },
+    "cut": {}
+   },
+   "j3 st=3": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 3 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct": 251.14,
+     "gtc": 59.22,
+     "tcg+scan": 167.15,
+     "gct+cu": 41.58,
+     "none": 57.65,
+     "tcg": 69.43,
+     "tgc": 189.87,
+     "ctg": 17950.32,
+     "cgt": 458.04
+    },
+    "cut": {}
+   },
+   "j3 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gtc": 660.86,
+     "tcg+scan": 727.04,
+     "gct+cu": 43.35,
+     "none": 661.78,
+     "tcg": 847.76,
+     "tgc": 2281.42,
+     "ctg": 231520.16,
+     "cgt": 2695.88,
+     "gct": 2569.91
+    },
+    "cut": {}
+   },
+   "j3 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 10 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "tcg+scan": 181.51,
+     "gct+cu": 41.53,
+     "none": 71.18,
+     "tcg": 87.67,
+     "tgc": 255.18,
+     "ctg": 23812.68,
+     "cgt": 522.8,
+     "gct": 367.37,
+     "gtc": 72.32
+    },
+    "cut": {}
+   },
+   "j3 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 100 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct+cu": 40.97,
+     "none": 24.78,
+     "tcg": 25.79,
+     "tgc": 40.38,
+     "ctg": 2298.5,
+     "cgt": 205.53,
+     "gct": 46.24,
+     "gtc": 25.89,
+     "tcg+scan": 134.12
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c, g) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (t, c, g) VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "tcg",
+    "p50": {
+     "none": 20.15,
+     "tcg": 19.95,
+     "tgc": 21.25,
+     "ctg": 463.8,
+     "cgt": 183.5,
+     "gct": 26.84,
+     "gtc": 21.18,
+     "tcg+scan": 128.25,
+     "gct+cu": 40.91
+    },
+    "cut": {}
+   },
+   "j3 un=50": {
+    "advice": "ADVISED PLAN fetch_id=12178188955928985106 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.un origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_12178188955928985106 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.un = 50 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "tcg": 69.62,
+     "tgc": 186.85,
+     "ctg": 17900.19,
+     "cgt": 454.54,
+     "gct": 291.49,
+     "gtc": 58.86,
+     "tcg+scan": 169.48,
+     "gct+cu": 41.69,
+     "none": 57.42
+    },
+    "cut": {}
+   },
+   "j1 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 470.2,
+     "tc": 476.91,
+     "tc+scan": 20.4,
+     "ct+cu": 21.56
+    },
+    "cut": {
+     "ct": 9501000
+    }
+   },
+   "j1 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 25.26,
+     "ct": 2035.91,
+     "tc+scan": 29.01,
+     "ct+cu": 326.71,
+     "none": 23.49
+    },
+    "cut": {}
+   },
+   "j2 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct": 1685.02,
+     "tc+scan": 180.09,
+     "ct+cu": 22.54,
+     "none": 699.91,
+     "tc": 703.24
+    },
+    "cut": {}
+   },
+   "j2 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 149.34,
+     "ct+cu": 38.23,
+     "none": 51.32,
+     "tc": 52.93,
+     "ct": 235.85
+    },
+    "cut": {}
+   }
+  },
+  "pair-10k": {
+   "j1 st=1": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 VARIANT value1 WHEN ARG(1) = 2 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 3 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 4320.7,
+     "tc": 4324.29,
+     "ct": 3137.62,
+     "tc+scan": 2800.51
+    },
+    "cut": {}
+   },
+   "j1 st=3": {
+    "advice": "ADVISED PLAN fetch_id=6785371264682194706 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_6785371264682194706 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 VARIANT value1 WHEN ARG(1) = 3 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 2 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc": 62.46,
+     "ct": 424.57,
+     "tc+scan": 155.47,
+     "none": 60.55
+    },
+    "cut": {}
+   },
+   "j1 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "ct",
+    "p50": {
+     "ct": 832.11,
+     "tc+scan": 620.04,
+     "none": 754.72,
+     "tc": 758.58
+    },
+    "cut": {}
+   },
+   "j1 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=12760024834797236307 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12760024834797236307 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 124.73,
+     "none": 15.75,
+     "tc": 17.5,
+     "ct": 387.53
+    },
+    "cut": {}
+   },
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 46.44,
+     "tc": 3583.88,
+     "ct": 47.31,
+     "tc+scan": 2082.22
+    },
+    "cut": {}
+   },
+   "j2 st=2": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 2 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc": 178.27,
+     "ct": 23.45,
+     "tc+scan": 222.86,
+     "none": 22.6
+    },
+    "cut": {}
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "ct": 23.36,
+     "tc+scan": 146.95,
+     "none": 22.56,
+     "tc": 54.39
+    },
+    "cut": {}
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT value2 WHEN ARG(1) = 2 ORDER (c, t) VARIANT value3 WHEN ARG(1) = 3 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 495.64,
+     "none": 25.72,
+     "tc": 644.66,
+     "ct": 26.6
+    },
+    "cut": {}
+   },
+   "j2 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 10 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 10 ORDER (c, t) VARIANT value2 WHEN ARG(1) = 1 ORDER (c, t) VARIANT value3 WHEN ARG(1) = 2 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "ct",
+    "p50": {
+     "none": 22.71,
+     "tc": 67.62,
+     "ct": 23.59,
+     "tc+scan": 154.23
+    },
+    "cut": {}
+   },
+   "j2 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 100 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT value2 WHEN ARG(1) = 2 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 22.49,
+     "ct": 22.85,
+     "tc+scan": 128.02,
+     "none": 21.97
+    },
+    "cut": {}
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1 ORDER (c, t) VARIANT value2 WHEN ARG(1) = 2 ORDER (c, t) VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "ct": 22.72,
+     "tc+scan": 125.06,
+     "none": 21.96,
+     "tc": 18.11
+    },
+    "cut": {}
+   },
+   "j2 un=50": {
+    "advice": "ADVISED PLAN fetch_id=18108963783489781766 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.un origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_18108963783489781766 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.un = 50 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 146.76,
+     "none": 22.2,
+     "tc": 54.66,
+     "ct": 23.07
+    },
+    "cut": {}
+   },
+   "j3 st=1": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 1 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "cgt": 209.08,
+     "gct": 50.64,
+     "gtc": 3777.31,
+     "tcg+scan": 3493.37,
+     "none": 48.94,
+     "tcg": 5014.34,
+     "tgc": 15001.68,
+     "ctg": 3363.96
+    },
+    "cut": {}
+   },
+   "j3 st=2": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 2 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "gct": 26.75,
+     "gtc": 198.79,
+     "tcg+scan": 371.64,
+     "none": 25.73,
+     "tcg": 332.1,
+     "tgc": 770.57,
+     "ctg": 566.24,
+     "cgt": 172.63
+    },
+    "cut": {}
+   },
+   "j3 st=3": {
+    "advice": "ADVISED PLAN fetch_id=17450133708692816786 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_17450133708692816786 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.st = 3 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "gtc": 60.56,
+     "tcg+scan": 166.96,
+     "none": 25.32,
+     "tcg": 71.1,
+     "tgc": 192.34,
+     "ctg": 442.36,
+     "cgt": 172.7,
+     "gct": 26.28
+    },
+    "cut": {}
+   },
+   "j3 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 1 ORDER (g, c, t) VARIANT value2 WHEN ARG(1) = 2 ORDER (g, c, t) VARIANT value3 WHEN ARG(1) = 3 ORDER (g, c, t) VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gct",
+    "p50": {
+     "tcg+scan": 708.27,
+     "none": 28.67,
+     "tcg": 856.87,
+     "tgc": 2286.66,
+     "ctg": 911.53,
+     "cgt": 186.64,
+     "gct": 29.69,
+     "gtc": 674.11
+    },
+    "cut": {}
+   },
+   "j3 zp=10": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 10 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 10 ORDER (g, c, t) VARIANT value2 WHEN ARG(1) = 1 ORDER (g, c, t) VARIANT value3 WHEN ARG(1) = 2 ORDER (g, c, t) VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gct",
+    "p50": {
+     "none": 25.26,
+     "tcg": 89.28,
+     "tgc": 323.09,
+     "ctg": 453.43,
+     "cgt": 172.0,
+     "gct": 26.38,
+     "gtc": 74.19,
+     "tcg+scan": 183.02
+    },
+    "cut": {}
+   },
+   "j3 zp=100": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 100 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 100 ORDER (g, c, t) VARIANT value2 WHEN ARG(1) = 1 ORDER (g, c, t) VARIANT value3 WHEN ARG(1) = 2 ORDER (g, c, t) VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gct",
+    "p50": {
+     "tcg": 25.91,
+     "tgc": 40.48,
+     "ctg": 400.38,
+     "cgt": 170.71,
+     "gct": 25.99,
+     "gtc": 25.99,
+     "tcg+scan": 132.29,
+     "none": 24.8
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c, g) statistics=(t.zp origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (t, c, g) VARIANT value2 WHEN ARG(1) = 1 ORDER (g, c, t) VARIANT value3 WHEN ARG(1) = 2 ORDER (g, c, t) VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "tcg",
+    "p50": {
+     "tgc": 21.37,
+     "ctg": 396.3,
+     "cgt": 171.74,
+     "gct": 25.91,
+     "gtc": 21.29,
+     "tcg+scan": 127.63,
+     "none": 24.77,
+     "tcg": 19.97
+    },
+    "cut": {}
+   },
+   "j3 un=50": {
+    "advice": "ADVISED PLAN fetch_id=12178188955928985106 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, c, t) statistics=(t.un origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_12178188955928985106 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.un = 50 AND g.nm = 7 VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gct",
+    "p50": {
+     "ctg": 447.87,
+     "cgt": 173.07,
+     "gct": 27.05,
+     "gtc": 60.59,
+     "tcg+scan": 168.0,
+     "none": 25.55,
+     "tcg": 70.66,
+     "tgc": 188.94
+    },
+    "cut": {}
+   },
+   "j1 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 LIMIT 10 VARIANT value1 WHEN ARG(1) = 2 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 3 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 471.82,
+     "tc": 476.7,
+     "ct": 21.07,
+     "tc+scan": 20.49
+    },
+    "cut": {}
+   },
+   "j1 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=12947568018289575927 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_12947568018289575927 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 LIMIT 10 VARIANT value1 WHEN ARG(1) = 3 ORDER (t, c) VARIANT value2 WHEN ARG(1) = 2 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc": 25.29,
+     "ct": 49.05,
+     "tc+scan": 28.46,
+     "none": 23.62
+    },
+    "cut": {}
+   },
+   "j2 st=1 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "ct": 22.14,
+     "tc+scan": 165.49,
+     "none": 21.22,
+     "tc": 705.78
+    },
+    "cut": {}
+   },
+   "j2 st=3 L10": {
+    "advice": "ADVISED PLAN fetch_id=10756670955593492603 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=1 leaves=91/91, t.cu origin=gathered version=1 age_s=1 leaves=91/91, c.id origin=gathered version=1 age_s=1 leaves=7/7, c.rg origin=gathered version=1 age_s=1 leaves=7/7) plan=CREATE PLAN advised_10756670955593492603 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 LIMIT 10 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc+scan": 146.62,
+     "none": 22.59,
+     "tc": 54.63,
+     "ct": 23.55
+    },
+    "cut": {}
+   }
+  },
+  "single-1m": {
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=10 leaves=200/9010, t.cu origin=gathered version=1 age_s=10 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "none": 423241.03,
+     "tc": 425141.82,
+     "tc+scan": 249869.61,
+     "ct+cu": 5781.65
+    },
+    "cut": {
+     "ct": 950100000
+    }
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.st origin=gathered version=1 age_s=11 leaves=200/9010, t.cu origin=gathered version=1 age_s=11 leaves=200/9010, c.id origin=gathered version=1 age_s=2 leaves=200/603, c.rg origin=gathered version=1 age_s=2 leaves=200/603) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc": 6152.99,
+     "tc+scan": 15725.75,
+     "ct+cu": 4954.27,
+     "none": 6162.53
+    },
+    "cut": {
+     "ct": 10100000
+    }
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=11 leaves=200/9010, t.cu origin=gathered version=1 age_s=11 leaves=200/9010, c.id origin=gathered version=1 age_s=2 leaves=200/603, c.rg origin=gathered version=1 age_s=2 leaves=200/603) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 49419.49,
+     "ct+cu": 5221.06,
+     "none": 69622.58,
+     "tc": 70410.66
+    },
+    "cut": {
+     "ct": 133692000
+    }
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=11 leaves=200/9010, t.cu origin=gathered version=1 age_s=11 leaves=200/9010, c.id origin=gathered version=1 age_s=2 leaves=200/603, c.rg origin=gathered version=1 age_s=2 leaves=200/603) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT advised ELSE ORDER (t, c)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 12446.4,
+     "ct+cu": 4808.17,
+     "none": 74.01,
+     "tc": 74.84,
+     "ct": 28206.62
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=4 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=11 leaves=200/9010, t.cu origin=gathered version=1 age_s=11 leaves=200/9010, c.id origin=gathered version=1 age_s=2 leaves=200/603, c.rg origin=gathered version=1 age_s=2 leaves=200/603, g.id origin=gathered version=1 age_s=2 leaves=1/1, g.nm origin=gathered version=1 age_s=2 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT advised ELSE ORDER (g, t, c)",
+    "order": "gtc",
+    "p50": {
+     "gct": 27761.06,
+     "gtc": 80.9,
+     "tcg+scan": 12503.62,
+     "gct+cu": 4832.46,
+     "none": 80.06,
+     "tcg": 96.48,
+     "tgc": 330.2,
+     "cgt": 42827.65
+    },
+    "cut": {
+     "ctg": 13500000
+    }
+   }
+  },
+  "pair-1m": {
+   "j2 st=1": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=2 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=13 leaves=200/9010, t.cu origin=gathered version=1 age_s=13 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 1 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "none": 5530.75,
+     "tc": 425130.58,
+     "ct": 5588.0,
+     "tc+scan": 269444.41
+    },
+    "cut": {}
+   },
+   "j2 st=3": {
+    "advice": "ADVISED PLAN fetch_id=15753372637142249662 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.st origin=gathered version=1 age_s=13 leaves=200/9010, t.cu origin=gathered version=1 age_s=13 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603) plan=CREATE PLAN advised_15753372637142249662 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.st = 3 AND c.rg = 7 VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "tc": 6199.86,
+     "ct": 888.82,
+     "tc+scan": 15888.7,
+     "none": 890.5
+    },
+    "cut": {}
+   },
+   "j2 zp=1": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(c, t) statistics=(t.zp origin=gathered version=1 age_s=13 leaves=200/9010, t.cu origin=gathered version=1 age_s=13 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1 AND ARG(2) = 7 ORDER (c, t) VARIANT value2 WHEN ARG(2) = 7 ORDER (t, c) VARIANT value3 WHEN ARG(2) = 58 ORDER (t, c) VARIANT value4 WHEN ARG(2) = 6 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "ct",
+    "p50": {
+     "ct": 1521.36,
+     "tc+scan": 52041.37,
+     "none": 1497.73,
+     "tc": 69976.81
+    },
+    "cut": {}
+   },
+   "j2 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=2807503744623663575 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(t, c) statistics=(t.zp origin=gathered version=1 age_s=13 leaves=200/9010, t.cu origin=gathered version=1 age_s=13 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603) plan=CREATE PLAN advised_2807503744623663575 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id WHERE t.zp = 1000 AND c.rg = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (t, c) VARIANT advised ELSE ORDER (c, t)",
+    "order": "tc",
+    "p50": {
+     "tc+scan": 12503.71,
+     "none": 840.18,
+     "tc": 76.66,
+     "ct": 842.63
+    },
+    "cut": {}
+   },
+   "j3 zp=1000": {
+    "advice": "ADVISED PLAN fetch_id=7591743212133854111 in_force=uncaptured searched=1 cost_ratio=1.000 generation=3 order=(g, t, c) statistics=(t.zp origin=gathered version=1 age_s=13 leaves=200/9010, t.cu origin=gathered version=1 age_s=13 leaves=200/9010, c.id origin=gathered version=1 age_s=1 leaves=200/603, c.rg origin=gathered version=1 age_s=1 leaves=200/603, g.id origin=gathered version=1 age_s=1 leaves=1/1, g.nm origin=gathered version=1 age_s=1 leaves=1/1) plan=CREATE PLAN advised_7591743212133854111 FOR SELECT t.id, t.v, c.v FROM t JOIN c ON t.cu = c.id JOIN g ON c.rg = g.id WHERE t.zp = 1000 AND g.nm = 7 VARIANT value1 WHEN ARG(1) = 1000 ORDER (g, t, c) VARIANT advised ELSE ORDER (g, c, t)",
+    "order": "gtc",
+    "p50": {
+     "cgt": 15590.31,
+     "gct": 834.24,
+     "gtc": 82.77,
+     "tcg+scan": 12566.19,
+     "none": 836.69,
+     "tcg": 97.25,
+     "tgc": 335.32,
+     "ctg": 32307.15
+    },
+    "cut": {}
+   }
+  }
+ },
+ "ended": "2026-12-30 15:07:04 UTC"
+}

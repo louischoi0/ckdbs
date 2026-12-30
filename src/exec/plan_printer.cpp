@@ -54,7 +54,8 @@ namespace {
 // compares against the statement they typed.
 using parser::CompareOpName;
 
-// `prior+stat`: what an estimate was made of (`PricedBy`).
+}  // namespace
+
 std::string PricedByNames(std::uint8_t priced) {
     std::string out;
     for (const auto& [bit, name] : {std::pair{kPricedByConst, "const"},
@@ -68,6 +69,8 @@ std::string PricedByNames(std::uint8_t priced) {
     }
     return out;
 }
+
+namespace {
 
 const char* PredicateKindName(parser::PredicateKind kind) noexcept {
     switch (kind) {
