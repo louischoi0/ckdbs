@@ -1,0 +1,9362 @@
+[
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994711",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 1.59,
+  "cpu_us": 2.744,
+  "process_cpu_us": 6.36407975,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 35.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994712",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 1.61975,
+  "cpu_us": 2.802,
+  "process_cpu_us": 6.39027875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.4,
+    "p50": 12.5,
+    "p95": 13.2,
+    "p99": 14.0,
+    "p99.9": 18.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994713",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 1.6515,
+  "cpu_us": 2.86425,
+  "process_cpu_us": 6.5142515,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 15.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 2/1325 994714",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.1955,
+  "cpu_us": 5.79025,
+  "process_cpu_us": 9.53027,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.6,
+    "p99.9": 28.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994715",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.30325,
+  "cpu_us": 5.84475,
+  "process_cpu_us": 9.612127000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.8,
+    "p99": 17.7,
+    "p99.9": 29.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994717",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.238,
+  "cpu_us": 5.7395,
+  "process_cpu_us": 9.546494749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.7,
+    "p50": 15.8,
+    "p95": 16.8,
+    "p99": 18.4,
+    "p99.9": 25.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 2/1325 994719",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.9115,
+  "cpu_us": 4.6105,
+  "process_cpu_us": 8.51962825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.3,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 16.9,
+    "p99.9": 21.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994720",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.846,
+  "cpu_us": 4.479,
+  "process_cpu_us": 8.41507125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 15.9,
+    "p99.9": 57.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994721",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 2.8435,
+  "cpu_us": 4.6,
+  "process_cpu_us": 8.49884125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.3,
+    "p50": 14.4,
+    "p95": 15.3,
+    "p99": 16.2,
+    "p99.9": 65.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994722",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 4.82075,
+  "cpu_us": 6.19525,
+  "process_cpu_us": 10.648983249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.8,
+    "p50": 17.0,
+    "p95": 17.6,
+    "p99": 18.2,
+    "p99.9": 47.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994723",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 4.6685,
+  "cpu_us": 6.062,
+  "process_cpu_us": 10.451125249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.5,
+    "p50": 16.6,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 22.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994724",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 4.92125,
+  "cpu_us": 6.36025,
+  "process_cpu_us": 10.804407999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.8,
+    "p99": 18.6,
+    "p99.9": 29.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 2/1325 994725",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 3.35025,
+  "cpu_us": 5.083,
+  "process_cpu_us": 9.30554875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.4,
+    "p50": 15.5,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 21.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994726",
+   "builds": "0",
+   "at": "19:43:25"
+  },
+  "compile_us": 3.4455,
+  "cpu_us": 5.192,
+  "process_cpu_us": 9.504812,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 21.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994727",
+   "builds": "0",
+   "at": "19:43:26"
+  },
+  "compile_us": 3.33675,
+  "cpu_us": 5.0705,
+  "process_cpu_us": 9.353245000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.5,
+    "p99": 17.3,
+    "p99.9": 22.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994728",
+   "builds": "0",
+   "at": "19:43:26"
+  },
+  "compile_us": 3.9235,
+  "cpu_us": 5.7855,
+  "process_cpu_us": 10.16215125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.9,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.1,
+    "p99": 17.8,
+    "p99.9": 24.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994729",
+   "builds": "0",
+   "at": "19:43:26"
+  },
+  "compile_us": 3.85,
+  "cpu_us": 5.725,
+  "process_cpu_us": 10.044979,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 31.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994730",
+   "builds": "0",
+   "at": "19:43:26"
+  },
+  "compile_us": 3.76675,
+  "cpu_us": 5.719,
+  "process_cpu_us": 9.99315725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.1,
+    "p50": 16.2,
+    "p95": 17.1,
+    "p99": 17.9,
+    "p99.9": 21.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.79 2.00 2.75 1/1325 994732",
+   "builds": "0",
+   "at": "19:43:26"
+  },
+  "compile_us": 4.223,
+  "cpu_us": 10.0415,
+  "process_cpu_us": 32.42193375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 126.0,
+    "p25": 177.2,
+    "p50": 273.1,
+    "p95": 2181.6,
+    "p99": 3665.4,
+    "p99.9": 15195.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 1.99 2.74 1/1329 994743",
+   "builds": "0",
+   "at": "19:43:28"
+  },
+  "compile_us": 7.08475,
+  "cpu_us": 16.587,
+  "process_cpu_us": 45.50791575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 122.1,
+    "p25": 159.2,
+    "p50": 310.5,
+    "p95": 3400.8,
+    "p99": 4382.3,
+    "p99.9": 6128.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 1.99 2.74 1/1328 994798",
+   "builds": "0",
+   "at": "19:43:31"
+  },
+  "compile_us": 1.78075,
+  "cpu_us": 4.2575,
+  "process_cpu_us": 11.39397,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 119.9,
+    "p25": 128.1,
+    "p50": 129.2,
+    "p95": 246.0,
+    "p99": 319.0,
+    "p99.9": 572.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 2/1328 994800",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.61375,
+  "cpu_us": 5.15925,
+  "process_cpu_us": 9.052462,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.1,
+    "p99": 16.9,
+    "p99.9": 30.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994801",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.735,
+  "cpu_us": 5.313,
+  "process_cpu_us": 9.273511000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.3,
+    "p99": 16.8,
+    "p99.9": 33.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994802",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.6145,
+  "cpu_us": 5.17725,
+  "process_cpu_us": 9.21341575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.2,
+    "p50": 15.3,
+    "p95": 16.2,
+    "p99": 18.0,
+    "p99.9": 21.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994803",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 3.1745,
+  "cpu_us": 4.57175,
+  "process_cpu_us": 8.5646575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.4,
+    "p50": 14.6,
+    "p95": 15.2,
+    "p99": 16.0,
+    "p99.9": 23.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994804",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.99175,
+  "cpu_us": 4.29425,
+  "process_cpu_us": 8.3977685,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 14.9,
+    "p99": 15.7,
+    "p99.9": 25.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994806",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.9525,
+  "cpu_us": 4.279,
+  "process_cpu_us": 8.353185250000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 14.0,
+    "p50": 14.1,
+    "p95": 15.0,
+    "p99": 15.5,
+    "p99.9": 27.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994807",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 4.213,
+  "cpu_us": 5.63675,
+  "process_cpu_us": 10.073692,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 16.0,
+    "p95": 16.5,
+    "p99": 17.2,
+    "p99.9": 66.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994809",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 4.178,
+  "cpu_us": 5.61975,
+  "process_cpu_us": 10.028180749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.6,
+    "p99": 17.4,
+    "p99.9": 29.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 0,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994810",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 4.6835,
+  "cpu_us": 6.1825,
+  "process_cpu_us": 10.5184195,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.3,
+    "p99": 17.8,
+    "p99.9": 32.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994811",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 1.66,
+  "cpu_us": 2.90675,
+  "process_cpu_us": 6.766667,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.3,
+    "p99": 13.9,
+    "p99.9": 24.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994812",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 1.70975,
+  "cpu_us": 3.0105,
+  "process_cpu_us": 6.9309175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.7,
+    "p25": 13.0,
+    "p50": 13.1,
+    "p95": 13.8,
+    "p99": 15.7,
+    "p99.9": 48.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994813",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 1.628,
+  "cpu_us": 2.8835,
+  "process_cpu_us": 6.6853637500000005,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.4,
+    "p50": 12.6,
+    "p95": 13.3,
+    "p99": 14.0,
+    "p99.9": 49.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994814",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.36225,
+  "cpu_us": 6.27825,
+  "process_cpu_us": 10.380775250000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.5,
+    "p99": 18.8,
+    "p99.9": 57.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994815",
+   "builds": "0",
+   "at": "19:43:32"
+  },
+  "compile_us": 2.24025,
+  "cpu_us": 6.01575,
+  "process_cpu_us": 9.960188,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.9,
+    "p99": 18.0,
+    "p99.9": 19.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994816",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 2.261,
+  "cpu_us": 6.09225,
+  "process_cpu_us": 10.071565,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.9,
+    "p99": 18.1,
+    "p99.9": 19.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 2/1328 994817",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 2.873,
+  "cpu_us": 4.5915,
+  "process_cpu_us": 8.7015995,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.3,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 15.9,
+    "p99.9": 26.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994818",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 2.86875,
+  "cpu_us": 4.6235,
+  "process_cpu_us": 8.746357249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.3,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 15.7,
+    "p99.9": 28.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994819",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 2.95875,
+  "cpu_us": 4.81825,
+  "process_cpu_us": 9.0544235,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 14.9,
+    "p50": 15.0,
+    "p95": 15.8,
+    "p99": 16.6,
+    "p99.9": 30.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994820",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 4.7925,
+  "cpu_us": 6.2685,
+  "process_cpu_us": 11.026602500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.7,
+    "p50": 16.9,
+    "p95": 17.8,
+    "p99": 18.3,
+    "p99.9": 60.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994822",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 4.963,
+  "cpu_us": 6.482,
+  "process_cpu_us": 11.29412775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.8,
+    "p25": 17.4,
+    "p50": 17.5,
+    "p95": 18.2,
+    "p99": 19.2,
+    "p99.9": 31.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994823",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 4.7595,
+  "cpu_us": 6.22675,
+  "process_cpu_us": 10.841728499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.1,
+    "p25": 16.7,
+    "p50": 16.8,
+    "p95": 17.7,
+    "p99": 18.2,
+    "p99.9": 22.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994825",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.68575,
+  "cpu_us": 5.60825,
+  "process_cpu_us": 10.30793125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.2,
+    "p99": 18.0,
+    "p99.9": 69.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 2/1328 994826",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.51575,
+  "cpu_us": 5.359,
+  "process_cpu_us": 9.83612375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.7,
+    "p99": 17.4,
+    "p99.9": 65.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994827",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.51675,
+  "cpu_us": 5.4185,
+  "process_cpu_us": 9.922196,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.7,
+    "p50": 15.8,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 21.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994828",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.83375,
+  "cpu_us": 5.81575,
+  "process_cpu_us": 10.3264555,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.6,
+    "p99.9": 21.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994829",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.8605,
+  "cpu_us": 5.83475,
+  "process_cpu_us": 10.425713750000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.7,
+    "p99.9": 31.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994830",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 4.03125,
+  "cpu_us": 6.12,
+  "process_cpu_us": 10.82676025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.2,
+    "p25": 16.8,
+    "p50": 17.0,
+    "p95": 18.0,
+    "p99": 18.6,
+    "p99.9": 78.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 1/1328 994831",
+   "builds": "0",
+   "at": "19:43:33"
+  },
+  "compile_us": 3.78925,
+  "cpu_us": 9.4425,
+  "process_cpu_us": 31.538563999999997,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 121.3,
+    "p25": 145.5,
+    "p50": 161.1,
+    "p95": 389.1,
+    "p99": 13385.5,
+    "p99.9": 13705.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 1.97 2.73 2/1330 994838",
+   "builds": "0",
+   "at": "19:43:35"
+  },
+  "compile_us": 3.91525,
+  "cpu_us": 9.86975,
+  "process_cpu_us": 32.59741575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 123.6,
+    "p25": 145.4,
+    "p50": 164.0,
+    "p95": 387.0,
+    "p99": 13561.0,
+    "p99.9": 15654.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1329 994917",
+   "builds": "0",
+   "at": "19:43:37"
+  },
+  "compile_us": 4.114,
+  "cpu_us": 10.3965,
+  "process_cpu_us": 34.43331425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 126.1,
+    "p25": 147.1,
+    "p50": 164.1,
+    "p95": 408.4,
+    "p99": 15491.7,
+    "p99.9": 16544.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994922",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 2.76525,
+  "cpu_us": 5.37475,
+  "process_cpu_us": 9.234535,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.4,
+    "p50": 15.5,
+    "p95": 16.4,
+    "p99": 17.1,
+    "p99.9": 55.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994923",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 2.57175,
+  "cpu_us": 5.0465,
+  "process_cpu_us": 8.80062775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.9,
+    "p50": 15.0,
+    "p95": 15.8,
+    "p99": 16.5,
+    "p99.9": 30.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994924",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 2.62825,
+  "cpu_us": 5.1925,
+  "process_cpu_us": 9.0102045,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.0,
+    "p50": 15.1,
+    "p95": 16.0,
+    "p99": 16.8,
+    "p99.9": 57.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994926",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 2.948,
+  "cpu_us": 4.2275,
+  "process_cpu_us": 8.03783925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.7,
+    "p99": 15.2,
+    "p99.9": 20.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994927",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 2.9915,
+  "cpu_us": 4.28625,
+  "process_cpu_us": 8.1142725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.8,
+    "p99": 15.4,
+    "p99.9": 26.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994928",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 3.17575,
+  "cpu_us": 4.57325,
+  "process_cpu_us": 8.502164,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.4,
+    "p99": 16.1,
+    "p99.9": 35.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994929",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 4.20325,
+  "cpu_us": 5.617,
+  "process_cpu_us": 9.78287375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.3,
+    "p99": 17.0,
+    "p99.9": 20.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994930",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 4.74125,
+  "cpu_us": 6.24025,
+  "process_cpu_us": 10.480478999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.1,
+    "p25": 16.5,
+    "p50": 16.6,
+    "p95": 17.4,
+    "p99": 19.5,
+    "p99.9": 82.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 1,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994931",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 4.14725,
+  "cpu_us": 5.56875,
+  "process_cpu_us": 9.70050225,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 19.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994932",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 1.676,
+  "cpu_us": 2.93925,
+  "process_cpu_us": 6.5521535,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.3,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.3,
+    "p99": 13.9,
+    "p99.9": 24.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994933",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 1.61775,
+  "cpu_us": 2.834,
+  "process_cpu_us": 6.394301250000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.4,
+    "p50": 12.5,
+    "p95": 13.2,
+    "p99": 13.8,
+    "p99.9": 24.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994935",
+   "builds": "0",
+   "at": "19:43:39"
+  },
+  "compile_us": 1.64775,
+  "cpu_us": 2.9015,
+  "process_cpu_us": 6.560376,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.4,
+    "p25": 12.8,
+    "p50": 12.9,
+    "p95": 13.6,
+    "p99": 14.6,
+    "p99.9": 16.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 2/1327 994936",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.25125,
+  "cpu_us": 6.028,
+  "process_cpu_us": 9.75581725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.9,
+    "p99": 18.0,
+    "p99.9": 21.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994937",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.272,
+  "cpu_us": 6.11725,
+  "process_cpu_us": 9.94564025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 16.1,
+    "p50": 16.3,
+    "p95": 17.3,
+    "p99": 18.9,
+    "p99.9": 25.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994938",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.31775,
+  "cpu_us": 6.16375,
+  "process_cpu_us": 9.90856975,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 17.1,
+    "p99": 18.3,
+    "p99.9": 24.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 2/1327 994939",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.87875,
+  "cpu_us": 4.66225,
+  "process_cpu_us": 8.61563325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.2,
+    "p25": 14.6,
+    "p50": 14.7,
+    "p95": 15.5,
+    "p99": 16.5,
+    "p99.9": 29.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994940",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.92675,
+  "cpu_us": 4.75325,
+  "process_cpu_us": 8.6536265,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.4,
+    "p99": 16.0,
+    "p99.9": 68.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994942",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 2.8765,
+  "cpu_us": 4.6145,
+  "process_cpu_us": 8.480592249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 15.9,
+    "p99.9": 27.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994943",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 4.906,
+  "cpu_us": 6.38875,
+  "process_cpu_us": 10.8324675,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 17.0,
+    "p50": 17.1,
+    "p95": 17.8,
+    "p99": 18.4,
+    "p99.9": 47.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 2/1327 994944",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 4.81925,
+  "cpu_us": 6.26075,
+  "process_cpu_us": 10.677346,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.7,
+    "p50": 16.9,
+    "p95": 17.6,
+    "p99": 18.2,
+    "p99.9": 34.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994945",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 4.78875,
+  "cpu_us": 6.26775,
+  "process_cpu_us": 10.781083500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.9,
+    "p50": 17.1,
+    "p95": 17.9,
+    "p99": 18.8,
+    "p99.9": 45.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994946",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 3.49375,
+  "cpu_us": 5.307,
+  "process_cpu_us": 9.540709999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 29.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994947",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 3.5005,
+  "cpu_us": 5.31725,
+  "process_cpu_us": 9.64829025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.9,
+    "p50": 16.0,
+    "p95": 16.8,
+    "p99": 17.8,
+    "p99.9": 34.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994948",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 3.56,
+  "cpu_us": 5.4085,
+  "process_cpu_us": 9.680597,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 30.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994949",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 3.85575,
+  "cpu_us": 5.819,
+  "process_cpu_us": 10.20101625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.2,
+    "p99": 17.9,
+    "p99.9": 63.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994951",
+   "builds": "0",
+   "at": "19:43:40"
+  },
+  "compile_us": 3.94625,
+  "cpu_us": 5.942,
+  "process_cpu_us": 10.31928925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.6,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 30.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994952",
+   "builds": "0",
+   "at": "19:43:41"
+  },
+  "compile_us": 3.86425,
+  "cpu_us": 5.87825,
+  "process_cpu_us": 10.16063725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.7,
+    "p99.9": 32.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.39 1.95 2.72 1/1327 994953",
+   "builds": "0",
+   "at": "19:43:41"
+  },
+  "compile_us": 3.64175,
+  "cpu_us": 8.88475,
+  "process_cpu_us": 29.510145,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 120.9,
+    "p25": 143.2,
+    "p50": 154.4,
+    "p95": 377.0,
+    "p99": 12168.4,
+    "p99.9": 13525.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.76 2.04 2.75 2/1327 995004",
+   "builds": "0",
+   "at": "19:43:42"
+  },
+  "compile_us": 3.25025,
+  "cpu_us": 7.8045,
+  "process_cpu_us": 26.623942749999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 120.5,
+    "p25": 130.8,
+    "p50": 153.5,
+    "p95": 411.4,
+    "p99": 10663.3,
+    "p99.9": 13937.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.76 2.04 2.75 1/1327 995008",
+   "builds": "0",
+   "at": "19:43:44"
+  },
+  "compile_us": 7.20025,
+  "cpu_us": 17.56875,
+  "process_cpu_us": 59.721540999999995,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 123.8,
+    "p25": 177.4,
+    "p50": 244.4,
+    "p95": 882.1,
+    "p99": 11252.3,
+    "p99.9": 12504.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995088",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 2.589,
+  "cpu_us": 5.09875,
+  "process_cpu_us": 8.847937,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.8,
+    "p50": 14.9,
+    "p95": 15.9,
+    "p99": 16.5,
+    "p99.9": 32.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995089",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 2.56625,
+  "cpu_us": 5.032,
+  "process_cpu_us": 8.83677525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.0,
+    "p99": 16.5,
+    "p99.9": 20.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995090",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 2.69775,
+  "cpu_us": 5.25375,
+  "process_cpu_us": 9.033565249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.1,
+    "p99": 17.0,
+    "p99.9": 19.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995091",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 3.00375,
+  "cpu_us": 4.26175,
+  "process_cpu_us": 8.18978325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 14.8,
+    "p99": 15.5,
+    "p99.9": 72.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995092",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 3.1495,
+  "cpu_us": 4.49425,
+  "process_cpu_us": 8.348162,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 14.9,
+    "p99": 15.5,
+    "p99.9": 62.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995093",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 2.97475,
+  "cpu_us": 4.28175,
+  "process_cpu_us": 8.088965,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.9,
+    "p99": 15.7,
+    "p99.9": 20.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995094",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 4.54225,
+  "cpu_us": 5.9645,
+  "process_cpu_us": 10.098878500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.6,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 29.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 2/1326 995095",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 4.175,
+  "cpu_us": 5.56775,
+  "process_cpu_us": 9.70552775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.4,
+    "p99": 17.1,
+    "p99.9": 28.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 2,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 2/1326 995097",
+   "builds": "0",
+   "at": "19:43:47"
+  },
+  "compile_us": 4.16675,
+  "cpu_us": 5.5345,
+  "process_cpu_us": 9.743891750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.7,
+    "p50": 15.8,
+    "p95": 16.6,
+    "p99": 17.2,
+    "p99.9": 29.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995098",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 1.60525,
+  "cpu_us": 2.80875,
+  "process_cpu_us": 6.44876,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.3,
+    "p25": 12.7,
+    "p50": 12.8,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 26.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995099",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 1.6065,
+  "cpu_us": 2.756,
+  "process_cpu_us": 6.32065725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 11.3,
+    "p25": 12.4,
+    "p50": 12.5,
+    "p95": 13.2,
+    "p99": 13.8,
+    "p99.9": 18.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995100",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 1.66125,
+  "cpu_us": 2.92975,
+  "process_cpu_us": 6.576695,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.3,
+    "p25": 12.7,
+    "p50": 12.8,
+    "p95": 13.4,
+    "p99": 14.1,
+    "p99.9": 24.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 2/1326 995101",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.20925,
+  "cpu_us": 5.804,
+  "process_cpu_us": 9.564536749999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 17.9,
+    "p99.9": 27.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995102",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.35125,
+  "cpu_us": 6.176,
+  "process_cpu_us": 9.991567499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.3,
+    "p99": 18.3,
+    "p99.9": 65.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995103",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.252,
+  "cpu_us": 5.99075,
+  "process_cpu_us": 9.79753725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.2,
+    "p99": 18.6,
+    "p99.9": 33.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995105",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.92975,
+  "cpu_us": 4.73075,
+  "process_cpu_us": 8.642777749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.2,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.4,
+    "p99": 16.2,
+    "p99.9": 29.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995106",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.86125,
+  "cpu_us": 4.56875,
+  "process_cpu_us": 8.482816249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.6,
+    "p50": 14.7,
+    "p95": 15.4,
+    "p99": 15.9,
+    "p99.9": 29.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1326 995107",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 2.80425,
+  "cpu_us": 4.48525,
+  "process_cpu_us": 8.36870425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.4,
+    "p95": 15.2,
+    "p99": 15.8,
+    "p99.9": 28.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995108",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 4.7795,
+  "cpu_us": 6.20225,
+  "process_cpu_us": 10.64901875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.6,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.7,
+    "p99": 18.4,
+    "p99.9": 29.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995109",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 4.68525,
+  "cpu_us": 6.048,
+  "process_cpu_us": 10.4098005,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.5,
+    "p50": 16.6,
+    "p95": 17.3,
+    "p99": 17.8,
+    "p99.9": 20.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995110",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 4.988,
+  "cpu_us": 6.49525,
+  "process_cpu_us": 10.9711195,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.6,
+    "p25": 17.0,
+    "p50": 17.1,
+    "p95": 17.8,
+    "p99": 18.5,
+    "p99.9": 76.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995111",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 3.322,
+  "cpu_us": 5.033,
+  "process_cpu_us": 9.2526235,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 20.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 2/1325 995113",
+   "builds": "0",
+   "at": "19:43:48"
+  },
+  "compile_us": 3.5455,
+  "cpu_us": 5.3445,
+  "process_cpu_us": 9.62726625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.7,
+    "p50": 15.8,
+    "p95": 16.7,
+    "p99": 17.2,
+    "p99.9": 27.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995114",
+   "builds": "0",
+   "at": "19:43:49"
+  },
+  "compile_us": 3.47925,
+  "cpu_us": 5.30375,
+  "process_cpu_us": 9.603302750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 16.0,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 63.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995115",
+   "builds": "0",
+   "at": "19:43:49"
+  },
+  "compile_us": 3.93875,
+  "cpu_us": 5.947,
+  "process_cpu_us": 10.2924935,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 21.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995116",
+   "builds": "0",
+   "at": "19:43:49"
+  },
+  "compile_us": 3.83725,
+  "cpu_us": 5.807,
+  "process_cpu_us": 10.157853999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.3,
+    "p99": 17.8,
+    "p99.9": 35.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995117",
+   "builds": "0",
+   "at": "19:43:49"
+  },
+  "compile_us": 3.76075,
+  "cpu_us": 5.6345,
+  "process_cpu_us": 9.904236999999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 17.0,
+    "p99": 17.6,
+    "p99.9": 30.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.70 2.04 2.74 1/1325 995118",
+   "builds": "0",
+   "at": "19:43:49"
+  },
+  "compile_us": 6.9855,
+  "cpu_us": 16.57475,
+  "process_cpu_us": 58.98518575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.2,
+    "p25": 176.9,
+    "p50": 262.0,
+    "p95": 1090.8,
+    "p99": 12457.9,
+    "p99.9": 13816.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 3/1325 995127",
+   "builds": "0",
+   "at": "19:43:52"
+  },
+  "compile_us": 2.77225,
+  "cpu_us": 6.6825,
+  "process_cpu_us": 21.68002475,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.9,
+    "p25": 147.9,
+    "p50": 240.7,
+    "p95": 1085.1,
+    "p99": 2299.2,
+    "p99.9": 3661.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995176",
+   "builds": "0",
+   "at": "19:43:54"
+  },
+  "compile_us": 2.8775,
+  "cpu_us": 6.86575,
+  "process_cpu_us": 22.1229345,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 126.5,
+    "p25": 150.1,
+    "p50": 246.6,
+    "p95": 1054.5,
+    "p99": 2362.4,
+    "p99.9": 2757.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995181",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 2.55575,
+  "cpu_us": 4.97075,
+  "process_cpu_us": 8.74420525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.2,
+    "p25": 14.7,
+    "p50": 14.9,
+    "p95": 15.8,
+    "p99": 16.4,
+    "p99.9": 30.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995182",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 2.6515,
+  "cpu_us": 5.10825,
+  "process_cpu_us": 8.92643025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.0,
+    "p50": 15.1,
+    "p95": 15.9,
+    "p99": 16.5,
+    "p99.9": 29.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 2/1325 995183",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 2.53575,
+  "cpu_us": 4.992,
+  "process_cpu_us": 8.804780500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.0,
+    "p50": 15.1,
+    "p95": 16.1,
+    "p99": 17.2,
+    "p99.9": 35.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995184",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 3.10225,
+  "cpu_us": 4.3965,
+  "process_cpu_us": 8.2404385,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 14.9,
+    "p99": 15.4,
+    "p99.9": 26.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995185",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 2.979,
+  "cpu_us": 4.2285,
+  "process_cpu_us": 8.137368,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 14.9,
+    "p99": 15.8,
+    "p99.9": 32.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995186",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 2.97325,
+  "cpu_us": 4.2525,
+  "process_cpu_us": 8.129158,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.4,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.9,
+    "p99": 15.6,
+    "p99.9": 57.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995187",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 4.16,
+  "cpu_us": 5.49125,
+  "process_cpu_us": 9.69377825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.5,
+    "p99": 17.3,
+    "p99.9": 21.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995189",
+   "builds": "0",
+   "at": "19:43:55"
+  },
+  "compile_us": 4.13425,
+  "cpu_us": 5.46675,
+  "process_cpu_us": 9.60424725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.3,
+    "p99": 16.8,
+    "p99.9": 28.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 3,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995190",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 4.614,
+  "cpu_us": 6.0195,
+  "process_cpu_us": 10.228652749999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.0,
+    "p50": 16.2,
+    "p95": 16.9,
+    "p99": 17.6,
+    "p99.9": 70.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995191",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 1.60925,
+  "cpu_us": 2.7675,
+  "process_cpu_us": 6.378278,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.4,
+    "p50": 12.5,
+    "p95": 13.2,
+    "p99": 13.9,
+    "p99.9": 29.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995192",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 1.6545,
+  "cpu_us": 2.841,
+  "process_cpu_us": 6.524171999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.4,
+    "p25": 12.8,
+    "p50": 12.9,
+    "p95": 13.5,
+    "p99": 14.2,
+    "p99.9": 18.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995193",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 1.58825,
+  "cpu_us": 2.754,
+  "process_cpu_us": 6.31178475,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 11.9,
+    "p25": 12.3,
+    "p50": 12.5,
+    "p95": 13.3,
+    "p99": 14.0,
+    "p99.9": 23.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995194",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.339,
+  "cpu_us": 5.9405,
+  "process_cpu_us": 9.788073500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 17.1,
+    "p99": 18.2,
+    "p99.9": 60.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995195",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.2465,
+  "cpu_us": 5.77875,
+  "process_cpu_us": 9.513076,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 17.7,
+    "p99.9": 21.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995197",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.223,
+  "cpu_us": 5.77975,
+  "process_cpu_us": 9.55457475,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.8,
+    "p99": 17.9,
+    "p99.9": 24.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995198",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.80025,
+  "cpu_us": 4.44975,
+  "process_cpu_us": 8.30812525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.1,
+    "p99": 15.7,
+    "p99.9": 24.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995199",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.821,
+  "cpu_us": 4.46875,
+  "process_cpu_us": 8.377169,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.1,
+    "p99": 15.7,
+    "p99.9": 26.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995200",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 2.91,
+  "cpu_us": 4.66575,
+  "process_cpu_us": 8.602636500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.7,
+    "p50": 14.8,
+    "p95": 15.6,
+    "p99": 16.3,
+    "p99.9": 29.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 1/1325 995201",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 4.7215,
+  "cpu_us": 6.08675,
+  "process_cpu_us": 10.487673000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.2,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 18.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.64 2.04 2.74 2/1325 995202",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 4.924,
+  "cpu_us": 6.323,
+  "process_cpu_us": 10.801374,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.7,
+    "p25": 17.1,
+    "p50": 17.2,
+    "p95": 17.7,
+    "p99": 18.5,
+    "p99.9": 42.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995203",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 4.742,
+  "cpu_us": 6.11575,
+  "process_cpu_us": 10.5010965,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.1,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.5,
+    "p99": 18.1,
+    "p99.9": 58.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995204",
+   "builds": "0",
+   "at": "19:43:56"
+  },
+  "compile_us": 3.435,
+  "cpu_us": 5.18575,
+  "process_cpu_us": 9.4981335,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.7,
+    "p99": 17.4,
+    "p99.9": 21.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995206",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 3.32175,
+  "cpu_us": 5.03075,
+  "process_cpu_us": 9.247644000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.2,
+    "p99": 16.9,
+    "p99.9": 28.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995207",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 3.327,
+  "cpu_us": 5.0645,
+  "process_cpu_us": 9.32008575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.3,
+    "p99": 17.0,
+    "p99.9": 29.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 2/1325 995208",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 3.773,
+  "cpu_us": 5.626,
+  "process_cpu_us": 9.901776750000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.6,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 16.9,
+    "p99": 17.4,
+    "p99.9": 29.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995209",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 3.802,
+  "cpu_us": 5.6185,
+  "process_cpu_us": 9.92594725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 49.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995210",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 3.911,
+  "cpu_us": 5.83275,
+  "process_cpu_us": 10.2220075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.5,
+    "p50": 16.7,
+    "p95": 17.5,
+    "p99": 18.1,
+    "p99.9": 19.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1325 995211",
+   "builds": "0",
+   "at": "19:43:57"
+  },
+  "compile_us": 7.2965,
+  "cpu_us": 17.345,
+  "process_cpu_us": 60.1109715,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 125.7,
+    "p25": 176.3,
+    "p50": 260.2,
+    "p95": 862.1,
+    "p99": 12572.0,
+    "p99.9": 13225.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.51 2.02 2.73 1/1326 995295",
+   "builds": "0",
+   "at": "19:44:00"
+  },
+  "compile_us": 6.6075,
+  "cpu_us": 15.68225,
+  "process_cpu_us": 54.491592,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 116.7,
+    "p25": 171.2,
+    "p50": 237.1,
+    "p95": 3197.8,
+    "p99": 12596.7,
+    "p99.9": 13705.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.47 2.02 2.72 3/1327 995349",
+   "builds": "0",
+   "at": "19:44:04"
+  },
+  "compile_us": 4.8515,
+  "cpu_us": 11.5295,
+  "process_cpu_us": 37.473355000000005,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 118.7,
+    "p25": 214.5,
+    "p50": 294.8,
+    "p95": 2349.8,
+    "p99": 2742.7,
+    "p99.9": 13849.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.47 2.02 2.72 1/1328 995365",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 2.67075,
+  "cpu_us": 5.245,
+  "process_cpu_us": 9.078417499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.4,
+    "p99": 17.2,
+    "p99.9": 48.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.47 2.02 2.72 1/1328 995366",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 2.51825,
+  "cpu_us": 5.015,
+  "process_cpu_us": 8.75145875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.8,
+    "p50": 15.0,
+    "p95": 15.8,
+    "p99": 16.3,
+    "p99.9": 28.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.47 2.02 2.72 1/1328 995367",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 2.56525,
+  "cpu_us": 5.097,
+  "process_cpu_us": 8.874155,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 14.9,
+    "p50": 15.0,
+    "p95": 15.9,
+    "p99": 16.5,
+    "p99.9": 20.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.47 2.02 2.72 1/1327 995368",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 2.93775,
+  "cpu_us": 4.17175,
+  "process_cpu_us": 7.9896265,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.4,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.7,
+    "p99": 15.4,
+    "p99.9": 16.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995369",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 2.9595,
+  "cpu_us": 4.20225,
+  "process_cpu_us": 8.0370305,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.7,
+    "p99": 15.2,
+    "p99.9": 26.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995370",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 3.12125,
+  "cpu_us": 4.43775,
+  "process_cpu_us": 8.30283525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 16.0,
+    "p99.9": 29.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995372",
+   "builds": "0",
+   "at": "19:44:06"
+  },
+  "compile_us": 4.2075,
+  "cpu_us": 5.565,
+  "process_cpu_us": 9.68787275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 20.3,
+    "p99.9": 32.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995373",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 4.598,
+  "cpu_us": 5.98625,
+  "process_cpu_us": 10.20672525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.9,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.1,
+    "p99": 17.8,
+    "p99.9": 81.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 4,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995374",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 4.11775,
+  "cpu_us": 5.4595,
+  "process_cpu_us": 9.59062825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 28.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 2/1327 995375",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 1.637,
+  "cpu_us": 2.814,
+  "process_cpu_us": 6.41473625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.1,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.3,
+    "p99": 14.1,
+    "p99.9": 22.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995376",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 1.59125,
+  "cpu_us": 2.74625,
+  "process_cpu_us": 6.313471,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.3,
+    "p50": 12.4,
+    "p95": 13.1,
+    "p99": 13.7,
+    "p99.9": 28.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995377",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 1.64325,
+  "cpu_us": 2.84875,
+  "process_cpu_us": 6.529522,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.3,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.5,
+    "p99": 17.7,
+    "p99.9": 27.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995378",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.23425,
+  "cpu_us": 5.6965,
+  "process_cpu_us": 9.449489999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.6,
+    "p99": 17.6,
+    "p99.9": 19.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995380",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.22625,
+  "cpu_us": 5.67475,
+  "process_cpu_us": 9.475527,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.7,
+    "p50": 15.8,
+    "p95": 16.7,
+    "p99": 17.7,
+    "p99.9": 28.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995381",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.3165,
+  "cpu_us": 5.81475,
+  "process_cpu_us": 9.57819525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.8,
+    "p99": 17.8,
+    "p99.9": 28.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 2/1327 995382",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.817,
+  "cpu_us": 4.46225,
+  "process_cpu_us": 8.3758365,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 16.0,
+    "p99.9": 30.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995383",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.8605,
+  "cpu_us": 4.53675,
+  "process_cpu_us": 8.399558,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.3,
+    "p50": 14.4,
+    "p95": 15.2,
+    "p99": 15.8,
+    "p99.9": 20.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995384",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 2.83275,
+  "cpu_us": 4.47275,
+  "process_cpu_us": 8.327219999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.2,
+    "p99": 15.8,
+    "p99.9": 27.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995385",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 4.8795,
+  "cpu_us": 6.271,
+  "process_cpu_us": 10.667421749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.4,
+    "p25": 16.8,
+    "p50": 17.0,
+    "p95": 17.6,
+    "p99": 18.3,
+    "p99.9": 24.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995386",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 4.75575,
+  "cpu_us": 6.12175,
+  "process_cpu_us": 10.48457575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.2,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.4,
+    "p99": 18.0,
+    "p99.9": 21.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995388",
+   "builds": "0",
+   "at": "19:44:07"
+  },
+  "compile_us": 4.7235,
+  "cpu_us": 6.10925,
+  "process_cpu_us": 10.528604,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.4,
+    "p25": 16.8,
+    "p50": 16.9,
+    "p95": 17.7,
+    "p99": 18.2,
+    "p99.9": 20.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995389",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.5915,
+  "cpu_us": 5.42075,
+  "process_cpu_us": 9.3185845,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.4,
+    "p50": 15.6,
+    "p95": 20.2,
+    "p99": 21.3,
+    "p99.9": 25.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995390",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.34825,
+  "cpu_us": 5.07575,
+  "process_cpu_us": 9.38546925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 28.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995391",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.4155,
+  "cpu_us": 5.1785,
+  "process_cpu_us": 9.43968875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.3,
+    "p99.9": 21.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995392",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.79,
+  "cpu_us": 5.61175,
+  "process_cpu_us": 9.917226000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.7,
+    "p99.9": 21.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995393",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.90975,
+  "cpu_us": 5.7765,
+  "process_cpu_us": 10.0838055,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.2,
+    "p99": 17.7,
+    "p99.9": 20.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 2/1327 995395",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 3.8535,
+  "cpu_us": 5.743,
+  "process_cpu_us": 9.94482425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.4,
+    "p99": 20.5,
+    "p99.9": 26.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 1/1327 995396",
+   "builds": "0",
+   "at": "19:44:08"
+  },
+  "compile_us": 7.16075,
+  "cpu_us": 16.98275,
+  "process_cpu_us": 58.59152575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 117.8,
+    "p25": 176.7,
+    "p50": 269.5,
+    "p95": 833.6,
+    "p99": 12480.4,
+    "p99.9": 13240.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.43 2.02 2.72 2/1329 995481",
+   "builds": "0",
+   "at": "19:44:11"
+  },
+  "compile_us": 6.743,
+  "cpu_us": 16.04975,
+  "process_cpu_us": 54.390398,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 121.6,
+    "p25": 173.5,
+    "p50": 247.1,
+    "p95": 860.5,
+    "p99": 11395.2,
+    "p99.9": 13620.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.40 2.02 2.72 2/1328 995537",
+   "builds": "0",
+   "at": "19:44:15"
+  },
+  "compile_us": 5.94475,
+  "cpu_us": 14.026,
+  "process_cpu_us": 45.228916,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 118.4,
+    "p25": 218.3,
+    "p50": 312.6,
+    "p95": 2443.4,
+    "p99": 5003.7,
+    "p99.9": 16119.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 2/1328 995544",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.679,
+  "cpu_us": 5.284,
+  "process_cpu_us": 8.85987075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.8,
+    "p50": 15.0,
+    "p95": 19.2,
+    "p99": 20.1,
+    "p99.9": 50.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995545",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.593,
+  "cpu_us": 5.1265,
+  "process_cpu_us": 8.980628000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.0,
+    "p99": 16.8,
+    "p99.9": 69.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995546",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.642,
+  "cpu_us": 5.1935,
+  "process_cpu_us": 8.96140725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.0,
+    "p50": 15.2,
+    "p95": 16.0,
+    "p99": 16.8,
+    "p99.9": 24.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995547",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.96925,
+  "cpu_us": 4.22025,
+  "process_cpu_us": 8.10645175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.3,
+    "p95": 15.0,
+    "p99": 15.5,
+    "p99.9": 21.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995548",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 3.13225,
+  "cpu_us": 4.42775,
+  "process_cpu_us": 8.283763,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.3,
+    "p95": 14.9,
+    "p99": 15.6,
+    "p99.9": 57.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995549",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.96525,
+  "cpu_us": 4.2605,
+  "process_cpu_us": 8.022575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 15.1,
+    "p99": 18.1,
+    "p99.9": 21.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995551",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 4.5585,
+  "cpu_us": 5.9285,
+  "process_cpu_us": 10.0797745,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 16.8,
+    "p99": 17.5,
+    "p99.9": 19.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995552",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 4.20625,
+  "cpu_us": 5.55625,
+  "process_cpu_us": 9.65778925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 19.9,
+    "p99.9": 32.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 5,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995553",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 4.16775,
+  "cpu_us": 5.54925,
+  "process_cpu_us": 9.7349685,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.5,
+    "p99": 17.2,
+    "p99.9": 19.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995554",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 1.5925,
+  "cpu_us": 2.7375,
+  "process_cpu_us": 6.352894,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.3,
+    "p99": 13.9,
+    "p99.9": 22.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995555",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 1.61675,
+  "cpu_us": 2.75725,
+  "process_cpu_us": 6.315707000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.4,
+    "p50": 12.5,
+    "p95": 13.1,
+    "p99": 13.7,
+    "p99.9": 22.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995556",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 1.6505,
+  "cpu_us": 2.85975,
+  "process_cpu_us": 6.45544625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 11.9,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.5,
+    "p99": 15.0,
+    "p99.9": 19.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 3/1328 995557",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.2165,
+  "cpu_us": 5.598,
+  "process_cpu_us": 9.349832249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.4,
+    "p50": 15.5,
+    "p95": 16.5,
+    "p99": 17.4,
+    "p99.9": 19.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995558",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.34675,
+  "cpu_us": 5.843,
+  "process_cpu_us": 9.51884775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 17.2,
+    "p99": 20.2,
+    "p99.9": 26.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 2/1328 995560",
+   "builds": "0",
+   "at": "19:44:18"
+  },
+  "compile_us": 2.232,
+  "cpu_us": 5.6385,
+  "process_cpu_us": 9.4450235,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.7,
+    "p99": 17.6,
+    "p99.9": 20.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 2/1328 995561",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 2.9545,
+  "cpu_us": 4.6865,
+  "process_cpu_us": 8.56443125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.6,
+    "p95": 15.6,
+    "p99": 18.8,
+    "p99.9": 27.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995562",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 2.8335,
+  "cpu_us": 4.4545,
+  "process_cpu_us": 8.37143425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.3,
+    "p99": 16.1,
+    "p99.9": 27.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995563",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 2.80175,
+  "cpu_us": 4.455,
+  "process_cpu_us": 8.3288715,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.1,
+    "p99": 15.7,
+    "p99.9": 27.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995564",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 4.79025,
+  "cpu_us": 6.1695,
+  "process_cpu_us": 10.628711,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.4,
+    "p25": 16.8,
+    "p50": 16.9,
+    "p95": 17.6,
+    "p99": 18.2,
+    "p99.9": 72.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995565",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 4.73425,
+  "cpu_us": 6.10325,
+  "process_cpu_us": 10.50779025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.4,
+    "p99": 18.0,
+    "p99.9": 63.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995567",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 4.92825,
+  "cpu_us": 6.35425,
+  "process_cpu_us": 10.7865905,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.7,
+    "p99": 18.3,
+    "p99.9": 22.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1328 995568",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.343,
+  "cpu_us": 5.0635,
+  "process_cpu_us": 9.32137875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.4,
+    "p50": 15.5,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 64.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1329 995570",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.44525,
+  "cpu_us": 5.205,
+  "process_cpu_us": 9.4632895,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 28.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1329 995571",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.37125,
+  "cpu_us": 5.10375,
+  "process_cpu_us": 9.38258175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.3,
+    "p99.9": 43.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1329 995572",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.9645,
+  "cpu_us": 5.84975,
+  "process_cpu_us": 10.15459825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.4,
+    "p99": 20.8,
+    "p99.9": 67.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 2/1342 995586",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.86725,
+  "cpu_us": 5.82175,
+  "process_cpu_us": 10.16480675,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.3,
+    "p50": 16.5,
+    "p95": 17.4,
+    "p99": 18.5,
+    "p99.9": 125.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 4/1364 995647",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 3.80775,
+  "cpu_us": 5.68975,
+  "process_cpu_us": 9.93662275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.1,
+    "p99": 17.8,
+    "p99.9": 32.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.28 2.00 2.71 1/1329 995650",
+   "builds": "0",
+   "at": "19:44:19"
+  },
+  "compile_us": 7.80475,
+  "cpu_us": 18.5195,
+  "process_cpu_us": 63.84049925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 117.0,
+    "p25": 192.7,
+    "p50": 308.4,
+    "p95": 863.3,
+    "p99": 12240.0,
+    "p99.9": 12951.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.18 1.98 2.70 1/1330 995660",
+   "builds": "0",
+   "at": "19:44:23"
+  },
+  "compile_us": 6.84625,
+  "cpu_us": 16.3715,
+  "process_cpu_us": 58.961515,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 118.0,
+    "p25": 180.6,
+    "p50": 263.7,
+    "p95": 4009.9,
+    "p99": 11200.1,
+    "p99.9": 13269.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1331 995717",
+   "builds": "0",
+   "at": "19:44:27"
+  },
+  "compile_us": 5.966,
+  "cpu_us": 14.11125,
+  "process_cpu_us": 45.77505975,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 122.6,
+    "p25": 203.8,
+    "p50": 310.6,
+    "p95": 2312.2,
+    "p99": 12806.2,
+    "p99.9": 13867.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995729",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.5525,
+  "cpu_us": 5.0595,
+  "process_cpu_us": 8.823557000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.9,
+    "p50": 15.0,
+    "p95": 15.8,
+    "p99": 16.6,
+    "p99.9": 44.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 2/1335 995730",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.69925,
+  "cpu_us": 5.26425,
+  "process_cpu_us": 9.026558999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.3,
+    "p99": 19.5,
+    "p99.9": 21.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995731",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.532,
+  "cpu_us": 4.94775,
+  "process_cpu_us": 8.765491749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.0,
+    "p50": 15.1,
+    "p95": 16.0,
+    "p99": 16.6,
+    "p99.9": 30.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995732",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 3.1415,
+  "cpu_us": 4.43025,
+  "process_cpu_us": 8.22857025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 15.2,
+    "p99": 18.6,
+    "p99.9": 21.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 4/1335 995733",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 3.01525,
+  "cpu_us": 4.2965,
+  "process_cpu_us": 8.23060025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 14.9,
+    "p99": 15.6,
+    "p99.9": 78.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995734",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.95925,
+  "cpu_us": 4.22975,
+  "process_cpu_us": 8.081433,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.1,
+    "p95": 14.9,
+    "p99": 16.0,
+    "p99.9": 19.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995735",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 4.2075,
+  "cpu_us": 5.554,
+  "process_cpu_us": 9.7959075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.4,
+    "p99": 17.2,
+    "p99.9": 59.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995737",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 4.18675,
+  "cpu_us": 5.54725,
+  "process_cpu_us": 9.728517,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.4,
+    "p99": 17.1,
+    "p99.9": 89.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 6,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995738",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 4.60075,
+  "cpu_us": 6.00975,
+  "process_cpu_us": 10.15510375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.0,
+    "p99": 20.5,
+    "p99.9": 28.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995739",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 1.6155,
+  "cpu_us": 2.77175,
+  "process_cpu_us": 6.3601192499999994,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.3,
+    "p50": 12.4,
+    "p95": 13.1,
+    "p99": 13.8,
+    "p99.9": 16.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995740",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 1.648,
+  "cpu_us": 2.8325,
+  "process_cpu_us": 6.4919785,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.4,
+    "p25": 12.7,
+    "p50": 12.8,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 25.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 3/1335 995741",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 1.591,
+  "cpu_us": 2.757,
+  "process_cpu_us": 6.3140925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 11.9,
+    "p25": 12.3,
+    "p50": 12.5,
+    "p95": 13.1,
+    "p99": 13.6,
+    "p99.9": 18.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 2/1353 995767",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.34,
+  "cpu_us": 5.75725,
+  "process_cpu_us": 9.600825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 17.0,
+    "p99": 19.3,
+    "p99.9": 50.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 2/1335 995816",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.23875,
+  "cpu_us": 5.62375,
+  "process_cpu_us": 9.378762,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.5,
+    "p99": 17.9,
+    "p99.9": 29.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995817",
+   "builds": "0",
+   "at": "19:44:30"
+  },
+  "compile_us": 2.24,
+  "cpu_us": 5.64525,
+  "process_cpu_us": 9.424272499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.5,
+    "p99": 17.5,
+    "p99.9": 43.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995819",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 2.811,
+  "cpu_us": 4.40975,
+  "process_cpu_us": 8.261728499999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 15.0,
+    "p99": 15.9,
+    "p99.9": 26.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995820",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 2.8175,
+  "cpu_us": 4.45725,
+  "process_cpu_us": 8.32688025,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.1,
+    "p50": 14.3,
+    "p95": 15.1,
+    "p99": 15.8,
+    "p99.9": 19.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995821",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 2.895,
+  "cpu_us": 4.626,
+  "process_cpu_us": 8.53782,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.2,
+    "p25": 14.6,
+    "p50": 14.7,
+    "p95": 15.5,
+    "p99": 16.4,
+    "p99.9": 30.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 2/1335 995822",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 4.741,
+  "cpu_us": 6.118,
+  "process_cpu_us": 10.52150825,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.1,
+    "p25": 16.5,
+    "p50": 16.6,
+    "p95": 17.5,
+    "p99": 18.2,
+    "p99.9": 25.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995823",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 4.923,
+  "cpu_us": 6.3285,
+  "process_cpu_us": 10.811406000000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.7,
+    "p25": 17.1,
+    "p50": 17.2,
+    "p95": 17.9,
+    "p99": 18.4,
+    "p99.9": 40.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995824",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 4.72675,
+  "cpu_us": 6.106,
+  "process_cpu_us": 10.47306425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.5,
+    "p50": 16.7,
+    "p95": 17.5,
+    "p99": 18.1,
+    "p99.9": 20.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995826",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.445,
+  "cpu_us": 5.213,
+  "process_cpu_us": 9.51907725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.7,
+    "p99": 17.3,
+    "p99.9": 32.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995827",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.3125,
+  "cpu_us": 5.01175,
+  "process_cpu_us": 9.21348525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 30.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995828",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.3355,
+  "cpu_us": 5.087,
+  "process_cpu_us": 9.330864,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.4,
+    "p99": 17.1,
+    "p99.9": 30.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995829",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.7925,
+  "cpu_us": 5.61725,
+  "process_cpu_us": 9.85923525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 21.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.17 1.98 2.69 1/1335 995830",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.80875,
+  "cpu_us": 5.608,
+  "process_cpu_us": 9.892770500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 15.9,
+    "p50": 16.0,
+    "p95": 16.8,
+    "p99": 17.6,
+    "p99.9": 33.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1335 995831",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 3.8935,
+  "cpu_us": 5.7765,
+  "process_cpu_us": 10.123547,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.3,
+    "p99": 18.0,
+    "p99.9": 21.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 2/1335 995832",
+   "builds": "0",
+   "at": "19:44:31"
+  },
+  "compile_us": 7.49225,
+  "cpu_us": 17.79475,
+  "process_cpu_us": 61.745533,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 129.4,
+    "p25": 186.6,
+    "p50": 287.5,
+    "p95": 876.4,
+    "p99": 12444.1,
+    "p99.9": 13258.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1337 995842",
+   "builds": "0",
+   "at": "19:44:35"
+  },
+  "compile_us": 7.2585,
+  "cpu_us": 17.275,
+  "process_cpu_us": 59.04413625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.2,
+    "p25": 185.4,
+    "p50": 269.3,
+    "p95": 817.4,
+    "p99": 11171.8,
+    "p99.9": 12933.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1332 995894",
+   "builds": "0",
+   "at": "19:44:38"
+  },
+  "compile_us": 5.595,
+  "cpu_us": 13.312,
+  "process_cpu_us": 45.404535,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 118.3,
+    "p25": 177.3,
+    "p50": 281.0,
+    "p95": 2051.8,
+    "p99": 12992.8,
+    "p99.9": 13846.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995900",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 2.65175,
+  "cpu_us": 5.139,
+  "process_cpu_us": 8.97923625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.3,
+    "p99": 16.9,
+    "p99.9": 31.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995901",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 2.51075,
+  "cpu_us": 4.863,
+  "process_cpu_us": 8.61260525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.7,
+    "p50": 14.9,
+    "p95": 15.6,
+    "p99": 16.2,
+    "p99.9": 18.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995903",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 2.6125,
+  "cpu_us": 5.03975,
+  "process_cpu_us": 8.76832375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.8,
+    "p50": 14.9,
+    "p95": 16.1,
+    "p99": 19.2,
+    "p99.9": 22.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995904",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 2.93875,
+  "cpu_us": 4.189,
+  "process_cpu_us": 8.00251725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.8,
+    "p99": 15.4,
+    "p99.9": 18.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995905",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 2.967,
+  "cpu_us": 4.238,
+  "process_cpu_us": 8.030828,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.5,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 15.0,
+    "p99": 18.2,
+    "p99.9": 26.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995906",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 3.12225,
+  "cpu_us": 4.448,
+  "process_cpu_us": 8.33592075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 15.8,
+    "p99.9": 21.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1330 995907",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 4.24775,
+  "cpu_us": 5.62275,
+  "process_cpu_us": 9.76600625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 20.3,
+    "p99.9": 118.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.68 1/1347 995936",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 4.597,
+  "cpu_us": 6.0255,
+  "process_cpu_us": 10.232280000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.3,
+    "p99": 18.3,
+    "p99.9": 41.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 7,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995986",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 4.16275,
+  "cpu_us": 5.5485,
+  "process_cpu_us": 9.673052499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.4,
+    "p99.9": 39.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995987",
+   "builds": "0",
+   "at": "19:44:41"
+  },
+  "compile_us": 1.649,
+  "cpu_us": 2.8475,
+  "process_cpu_us": 6.45150525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.1,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.4,
+    "p99": 13.9,
+    "p99.9": 17.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995989",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 1.5855,
+  "cpu_us": 2.73925,
+  "process_cpu_us": 6.2958635,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.3,
+    "p50": 12.4,
+    "p95": 13.1,
+    "p99": 13.8,
+    "p99.9": 22.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 2/1330 995990",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 1.61225,
+  "cpu_us": 2.7885,
+  "process_cpu_us": 6.4022325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.0,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.4,
+    "p99": 13.9,
+    "p99.9": 17.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995991",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.244,
+  "cpu_us": 5.60325,
+  "process_cpu_us": 9.331899,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.3,
+    "p50": 15.5,
+    "p95": 16.5,
+    "p99": 17.5,
+    "p99.9": 25.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995992",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.22575,
+  "cpu_us": 5.5585,
+  "process_cpu_us": 9.363373,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.6,
+    "p99": 17.5,
+    "p99.9": 19.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995993",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.32425,
+  "cpu_us": 5.6945,
+  "process_cpu_us": 9.45124225,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.4,
+    "p50": 15.6,
+    "p95": 16.6,
+    "p99": 17.5,
+    "p99.9": 61.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995994",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.814,
+  "cpu_us": 4.45625,
+  "process_cpu_us": 8.371338750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 15.9,
+    "p99.9": 28.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 3/1330 995996",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.872,
+  "cpu_us": 4.56225,
+  "process_cpu_us": 8.416188,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.3,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 15.7,
+    "p99.9": 18.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995997",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 2.83775,
+  "cpu_us": 4.4885,
+  "process_cpu_us": 8.34244425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.2,
+    "p99": 15.8,
+    "p99.9": 19.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 2/1330 995998",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 4.87925,
+  "cpu_us": 6.26675,
+  "process_cpu_us": 10.679514999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.8,
+    "p50": 16.9,
+    "p95": 17.6,
+    "p99": 18.1,
+    "p99.9": 28.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 995999",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 4.865,
+  "cpu_us": 6.2525,
+  "process_cpu_us": 10.598071749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.6,
+    "p50": 16.8,
+    "p95": 17.8,
+    "p99": 21.1,
+    "p99.9": 78.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996000",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 4.73675,
+  "cpu_us": 6.1275,
+  "process_cpu_us": 10.570649999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.8,
+    "p50": 16.9,
+    "p95": 17.7,
+    "p99": 18.4,
+    "p99.9": 32.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996001",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 3.396,
+  "cpu_us": 5.12675,
+  "process_cpu_us": 9.28350175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.4,
+    "p50": 15.5,
+    "p95": 16.6,
+    "p99": 19.8,
+    "p99.9": 31.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996002",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 3.3685,
+  "cpu_us": 5.09,
+  "process_cpu_us": 9.386362499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.5,
+    "p99": 17.1,
+    "p99.9": 66.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 2/1330 996003",
+   "builds": "0",
+   "at": "19:44:42"
+  },
+  "compile_us": 3.43725,
+  "cpu_us": 5.21825,
+  "process_cpu_us": 9.469798500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.8,
+    "p99.9": 29.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996005",
+   "builds": "0",
+   "at": "19:44:43"
+  },
+  "compile_us": 3.79475,
+  "cpu_us": 5.6375,
+  "process_cpu_us": 9.95606475,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.7,
+    "p99.9": 20.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996006",
+   "builds": "0",
+   "at": "19:44:43"
+  },
+  "compile_us": 3.90625,
+  "cpu_us": 5.77825,
+  "process_cpu_us": 10.104051250000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.7,
+    "p25": 16.1,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.6,
+    "p99.9": 79.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996007",
+   "builds": "0",
+   "at": "19:44:43"
+  },
+  "compile_us": 3.863,
+  "cpu_us": 5.7535,
+  "process_cpu_us": 9.9542995,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 17.3,
+    "p99": 21.0,
+    "p99.9": 24.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1330 996008",
+   "builds": "0",
+   "at": "19:44:43"
+  },
+  "compile_us": 3.527,
+  "cpu_us": 8.40725,
+  "process_cpu_us": 28.2405485,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 117.8,
+    "p25": 143.6,
+    "p50": 157.1,
+    "p95": 361.5,
+    "p99": 10860.3,
+    "p99.9": 11201.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 2/1329 996012",
+   "builds": "0",
+   "at": "19:44:44"
+  },
+  "compile_us": 3.51525,
+  "cpu_us": 8.423,
+  "process_cpu_us": 28.270951750000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 125.2,
+    "p25": 142.9,
+    "p50": 153.1,
+    "p95": 354.0,
+    "p99": 10873.1,
+    "p99.9": 11256.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.99 1.95 2.67 1/1329 996016",
+   "builds": "0",
+   "at": "19:44:46"
+  },
+  "compile_us": 3.531,
+  "cpu_us": 8.734,
+  "process_cpu_us": 29.378466,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.1,
+    "p25": 145.4,
+    "p50": 159.0,
+    "p95": 356.1,
+    "p99": 10962.0,
+    "p99.9": 12331.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1329 996020",
+   "builds": "0",
+   "at": "19:44:47"
+  },
+  "compile_us": 2.54725,
+  "cpu_us": 5.0325,
+  "process_cpu_us": 8.98967225,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.8,
+    "p50": 14.9,
+    "p95": 15.8,
+    "p99": 16.6,
+    "p99.9": 21.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 3/1331 996023",
+   "builds": "0",
+   "at": "19:44:47"
+  },
+  "compile_us": 2.657,
+  "cpu_us": 5.208,
+  "process_cpu_us": 9.361197,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.6,
+    "p25": 15.1,
+    "p50": 15.3,
+    "p95": 16.3,
+    "p99": 40.0,
+    "p99.9": 62.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996070",
+   "builds": "0",
+   "at": "19:44:47"
+  },
+  "compile_us": 2.6495,
+  "cpu_us": 5.0455,
+  "process_cpu_us": 9.0280595,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.8,
+    "p50": 14.9,
+    "p95": 15.8,
+    "p99": 17.3,
+    "p99.9": 24.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996071",
+   "builds": "0",
+   "at": "19:44:47"
+  },
+  "compile_us": 2.9665,
+  "cpu_us": 4.21025,
+  "process_cpu_us": 8.30475425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 14.9,
+    "p99": 15.4,
+    "p99.9": 28.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996072",
+   "builds": "0",
+   "at": "19:44:47"
+  },
+  "compile_us": 3.09325,
+  "cpu_us": 4.36475,
+  "process_cpu_us": 8.3725325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.0,
+    "p50": 14.2,
+    "p95": 14.8,
+    "p99": 15.4,
+    "p99.9": 18.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996074",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.97,
+  "cpu_us": 4.25275,
+  "process_cpu_us": 8.29141525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 13.9,
+    "p50": 14.0,
+    "p95": 14.9,
+    "p99": 15.6,
+    "p99.9": 18.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996075",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 4.5515,
+  "cpu_us": 5.91375,
+  "process_cpu_us": 10.25472775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 16.7,
+    "p99": 17.4,
+    "p99.9": 30.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996076",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 4.176,
+  "cpu_us": 5.523,
+  "process_cpu_us": 9.89233075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.3,
+    "p99": 17.1,
+    "p99.9": 49.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 8,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996077",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 4.17775,
+  "cpu_us": 5.552,
+  "process_cpu_us": 9.9575885,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.6,
+    "p99": 17.2,
+    "p99.9": 19.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996078",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 1.59575,
+  "cpu_us": 2.7395,
+  "process_cpu_us": 6.572970000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.3,
+    "p99": 14.0,
+    "p99.9": 27.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996079",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 1.62175,
+  "cpu_us": 2.77475,
+  "process_cpu_us": 6.56962125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 11.9,
+    "p25": 12.3,
+    "p50": 12.5,
+    "p95": 13.2,
+    "p99": 13.9,
+    "p99.9": 27.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996081",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 1.65525,
+  "cpu_us": 2.86925,
+  "process_cpu_us": 6.714105249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.1,
+    "p25": 12.5,
+    "p50": 12.6,
+    "p95": 13.3,
+    "p99": 14.0,
+    "p99.9": 45.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996082",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.22775,
+  "cpu_us": 5.519,
+  "process_cpu_us": 9.49518925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.2,
+    "p50": 15.3,
+    "p95": 16.4,
+    "p99": 17.2,
+    "p99.9": 59.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996083",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.326,
+  "cpu_us": 5.68025,
+  "process_cpu_us": 9.6550355,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.4,
+    "p50": 15.6,
+    "p95": 16.6,
+    "p99": 17.4,
+    "p99.9": 44.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996084",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.25075,
+  "cpu_us": 5.61025,
+  "process_cpu_us": 9.63646125,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 17.7,
+    "p99.9": 64.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996085",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.94275,
+  "cpu_us": 4.65675,
+  "process_cpu_us": 8.7784365,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 16.0,
+    "p99.9": 58.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996086",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.851,
+  "cpu_us": 4.526,
+  "process_cpu_us": 8.671833249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.1,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.3,
+    "p99": 15.9,
+    "p99.9": 57.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 2/1330 996087",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 2.81025,
+  "cpu_us": 4.49475,
+  "process_cpu_us": 8.585132750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.7,
+    "p25": 14.1,
+    "p50": 14.3,
+    "p95": 15.2,
+    "p99": 15.7,
+    "p99.9": 40.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996088",
+   "builds": "0",
+   "at": "19:44:48"
+  },
+  "compile_us": 4.77725,
+  "cpu_us": 6.13775,
+  "process_cpu_us": 10.8774105,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.7,
+    "p99": 18.8,
+    "p99.9": 77.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996090",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 4.69025,
+  "cpu_us": 6.05625,
+  "process_cpu_us": 10.653856750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.5,
+    "p50": 16.6,
+    "p95": 17.4,
+    "p99": 18.1,
+    "p99.9": 24.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 2/1330 996091",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 4.964,
+  "cpu_us": 6.4145,
+  "process_cpu_us": 11.0491625,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.6,
+    "p25": 16.9,
+    "p50": 17.1,
+    "p95": 31.0,
+    "p99": 99.5,
+    "p99.9": 2030.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996092",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.3545,
+  "cpu_us": 5.0815,
+  "process_cpu_us": 9.55051225,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.3,
+    "p99": 17.0,
+    "p99.9": 71.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996093",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.447,
+  "cpu_us": 5.2235,
+  "process_cpu_us": 9.71652375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.2,
+    "p99.9": 28.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996094",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.36375,
+  "cpu_us": 5.11525,
+  "process_cpu_us": 9.60158175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.6,
+    "p99": 17.4,
+    "p99.9": 21.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996095",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.919,
+  "cpu_us": 5.7895,
+  "process_cpu_us": 10.34227525,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.1,
+    "p99": 17.9,
+    "p99.9": 34.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996097",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.85875,
+  "cpu_us": 5.77175,
+  "process_cpu_us": 10.320678749999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.2,
+    "p99": 18.1,
+    "p99.9": 36.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1331 996099",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.762,
+  "cpu_us": 5.632,
+  "process_cpu_us": 10.105047500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.9,
+    "p50": 16.0,
+    "p95": 16.9,
+    "p99": 17.5,
+    "p99.9": 30.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1331 996100",
+   "builds": "0",
+   "at": "19:44:49"
+  },
+  "compile_us": 3.426,
+  "cpu_us": 8.5635,
+  "process_cpu_us": 28.74222375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.9,
+    "p25": 143.8,
+    "p50": 153.3,
+    "p95": 363.4,
+    "p99": 10896.4,
+    "p99.9": 11206.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "2.00 1.95 2.67 1/1330 996104",
+   "builds": "0",
+   "at": "19:44:51"
+  },
+  "compile_us": 3.5185,
+  "cpu_us": 8.77475,
+  "process_cpu_us": 29.446921500000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.9,
+    "p25": 145.0,
+    "p50": 157.9,
+    "p95": 355.7,
+    "p99": 10987.5,
+    "p99.9": 12138.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996108",
+   "builds": "0",
+   "at": "19:44:52"
+  },
+  "compile_us": 3.42925,
+  "cpu_us": 8.79375,
+  "process_cpu_us": 28.391912,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 125.7,
+    "p25": 140.2,
+    "p50": 154.7,
+    "p95": 365.2,
+    "p99": 12962.5,
+    "p99.9": 13723.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 2/1330 996184",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 2.63475,
+  "cpu_us": 5.201,
+  "process_cpu_us": 9.05456425,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 15.0,
+    "p50": 15.2,
+    "p95": 16.1,
+    "p99": 16.8,
+    "p99.9": 70.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996185",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 2.73725,
+  "cpu_us": 5.30125,
+  "process_cpu_us": 9.1489575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.2,
+    "p50": 15.3,
+    "p95": 16.1,
+    "p99": 16.6,
+    "p99.9": 19.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996186",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 2.60325,
+  "cpu_us": 5.13825,
+  "process_cpu_us": 9.02611875,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.3,
+    "p50": 15.4,
+    "p95": 16.3,
+    "p99": 17.0,
+    "p99.9": 20.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996187",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 3.15125,
+  "cpu_us": 4.517,
+  "process_cpu_us": 8.42116175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.3,
+    "p50": 14.4,
+    "p95": 15.0,
+    "p99": 15.7,
+    "p99.9": 18.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 2/1330 996188",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 3.0025,
+  "cpu_us": 4.31575,
+  "process_cpu_us": 8.30166225,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.9,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.2,
+    "p99": 16.1,
+    "p99.9": 22.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996190",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 2.974,
+  "cpu_us": 4.31225,
+  "process_cpu_us": 8.2330185,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.1,
+    "p50": 14.2,
+    "p95": 15.1,
+    "p99": 15.7,
+    "p99.9": 31.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 2/1330 996191",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 4.168,
+  "cpu_us": 5.59575,
+  "process_cpu_us": 9.909497,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.1,
+    "p95": 16.7,
+    "p99": 17.3,
+    "p99.9": 19.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996192",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 4.169,
+  "cpu_us": 5.61125,
+  "process_cpu_us": 9.87938725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.3,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.5,
+    "p99": 17.2,
+    "p99.9": 30.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 9,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996193",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 4.69025,
+  "cpu_us": 6.17925,
+  "process_cpu_us": 10.3820115,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.9,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.2,
+    "p99": 17.7,
+    "p99.9": 19.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996194",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 1.66575,
+  "cpu_us": 2.92,
+  "process_cpu_us": 6.62186275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.1,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.4,
+    "p99": 13.9,
+    "p99.9": 24.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996195",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 1.725,
+  "cpu_us": 3.02525,
+  "process_cpu_us": 6.79917475,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.6,
+    "p25": 13.0,
+    "p50": 13.1,
+    "p95": 13.8,
+    "p99": 14.6,
+    "p99.9": 27.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996196",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 1.634,
+  "cpu_us": 2.8935,
+  "process_cpu_us": 6.56498675,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 24.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996197",
+   "builds": "0",
+   "at": "19:44:54"
+  },
+  "compile_us": 2.35475,
+  "cpu_us": 5.84025,
+  "process_cpu_us": 9.6899885,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 16.9,
+    "p99": 17.9,
+    "p99.9": 29.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996199",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 2.2485,
+  "cpu_us": 5.6735,
+  "process_cpu_us": 9.5122465,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.5,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 17.6,
+    "p99.9": 27.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996200",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 2.266,
+  "cpu_us": 5.742,
+  "process_cpu_us": 9.589385,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.9,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.7,
+    "p99": 17.6,
+    "p99.9": 20.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996202",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 2.908,
+  "cpu_us": 4.67675,
+  "process_cpu_us": 8.68357675,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.4,
+    "p99": 16.2,
+    "p99.9": 69.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996203",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 2.8895,
+  "cpu_us": 4.68775,
+  "process_cpu_us": 8.677468000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.5,
+    "p50": 14.6,
+    "p95": 15.5,
+    "p99": 16.2,
+    "p99.9": 35.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996204",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 2.965,
+  "cpu_us": 4.81075,
+  "process_cpu_us": 8.77643075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.8,
+    "p50": 15.0,
+    "p95": 15.8,
+    "p99": 16.5,
+    "p99.9": 20.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996205",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 4.77425,
+  "cpu_us": 6.24675,
+  "process_cpu_us": 10.774901,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.5,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.7,
+    "p99": 18.4,
+    "p99.9": 29.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996207",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 4.969,
+  "cpu_us": 6.478,
+  "process_cpu_us": 11.0124975,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.9,
+    "p25": 17.3,
+    "p50": 17.4,
+    "p95": 18.1,
+    "p99": 18.7,
+    "p99.9": 23.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996208",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 4.81025,
+  "cpu_us": 6.30225,
+  "process_cpu_us": 10.8519275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.3,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.9,
+    "p99": 18.5,
+    "p99.9": 80.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996209",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 3.645,
+  "cpu_us": 5.551,
+  "process_cpu_us": 9.93023675,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.2,
+    "p50": 16.3,
+    "p95": 17.0,
+    "p99": 17.8,
+    "p99.9": 31.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996210",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 3.52,
+  "cpu_us": 5.352,
+  "process_cpu_us": 9.67596075,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.8,
+    "p99": 17.4,
+    "p99.9": 36.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996211",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 3.53975,
+  "cpu_us": 5.42025,
+  "process_cpu_us": 9.77583775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.8,
+    "p99": 17.5,
+    "p99.9": 43.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996212",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 3.862,
+  "cpu_us": 5.85125,
+  "process_cpu_us": 10.239751,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.8,
+    "p25": 16.3,
+    "p50": 16.5,
+    "p95": 17.2,
+    "p99": 17.8,
+    "p99.9": 31.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996213",
+   "builds": "0",
+   "at": "19:44:55"
+  },
+  "compile_us": 3.89275,
+  "cpu_us": 5.89175,
+  "process_cpu_us": 10.32245725,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.9,
+    "p25": 16.3,
+    "p50": 16.4,
+    "p95": 17.2,
+    "p99": 17.7,
+    "p99.9": 75.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996215",
+   "builds": "0",
+   "at": "19:44:56"
+  },
+  "compile_us": 3.99225,
+  "cpu_us": 6.04025,
+  "process_cpu_us": 10.5079585,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.4,
+    "p25": 16.8,
+    "p50": 16.9,
+    "p95": 17.7,
+    "p99": 18.2,
+    "p99.9": 31.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.91 1.94 2.66 1/1330 996216",
+   "builds": "0",
+   "at": "19:44:56"
+  },
+  "compile_us": 3.42825,
+  "cpu_us": 8.23075,
+  "process_cpu_us": 27.80631375,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 127.5,
+    "p25": 143.1,
+    "p50": 154.0,
+    "p95": 355.4,
+    "p99": 10682.8,
+    "p99.9": 11303.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996220",
+   "builds": "0",
+   "at": "19:44:57"
+  },
+  "compile_us": 3.38525,
+  "cpu_us": 8.097,
+  "process_cpu_us": 27.26469175,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 117.4,
+    "p25": 141.7,
+    "p50": 152.2,
+    "p95": 355.7,
+    "p99": 10902.4,
+    "p99.9": 11448.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996267",
+   "builds": "0",
+   "at": "19:44:58"
+  },
+  "compile_us": 3.50075,
+  "cpu_us": 8.511,
+  "process_cpu_us": 28.295666,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 122.9,
+    "p25": 143.7,
+    "p50": 154.3,
+    "p95": 371.7,
+    "p99": 10799.7,
+    "p99.9": 11325.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996271",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 2.74825,
+  "cpu_us": 5.35775,
+  "process_cpu_us": 9.349184,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.1,
+    "p25": 15.6,
+    "p50": 15.7,
+    "p95": 16.6,
+    "p99": 17.2,
+    "p99.9": 36.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996273",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 2.5855,
+  "cpu_us": 5.09025,
+  "process_cpu_us": 8.8574115,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.4,
+    "p25": 14.9,
+    "p50": 15.1,
+    "p95": 15.9,
+    "p99": 16.5,
+    "p99.9": 18.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996274",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 2.6535,
+  "cpu_us": 5.21725,
+  "process_cpu_us": 8.971311,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.5,
+    "p25": 15.0,
+    "p50": 15.1,
+    "p95": 16.2,
+    "p99": 19.4,
+    "p99.9": 30.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996275",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 2.95925,
+  "cpu_us": 4.2425,
+  "process_cpu_us": 8.08660775,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.6,
+    "p25": 14.0,
+    "p50": 14.1,
+    "p95": 14.9,
+    "p99": 15.5,
+    "p99.9": 17.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996276",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 3.0,
+  "cpu_us": 4.33475,
+  "process_cpu_us": 8.134248249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.8,
+    "p25": 14.0,
+    "p50": 14.1,
+    "p95": 15.1,
+    "p99": 18.4,
+    "p99.9": 23.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996277",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 3.17825,
+  "cpu_us": 4.57425,
+  "process_cpu_us": 8.576257250000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.2,
+    "p25": 14.7,
+    "p50": 14.8,
+    "p95": 15.5,
+    "p99": 16.1,
+    "p99.9": 19.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996278",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 4.23525,
+  "cpu_us": 5.66725,
+  "process_cpu_us": 9.817289500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.7,
+    "p99": 20.0,
+    "p99.9": 28.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996279",
+   "builds": "0",
+   "at": "19:45:00"
+  },
+  "compile_us": 4.70675,
+  "cpu_us": 6.18725,
+  "process_cpu_us": 10.550313249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.2,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.4,
+    "p99": 18.0,
+    "p99.9": 49.9
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 10,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 2/1330 996281",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 4.15175,
+  "cpu_us": 5.58775,
+  "process_cpu_us": 9.762178250000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.2,
+    "p25": 15.6,
+    "p50": 15.8,
+    "p95": 16.6,
+    "p99": 17.2,
+    "p99.9": 20.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "point",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996282",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 1.698,
+  "cpu_us": 2.987,
+  "process_cpu_us": 6.740758,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.5,
+    "p25": 12.8,
+    "p50": 12.9,
+    "p95": 13.7,
+    "p99": 14.3,
+    "p99.9": 23.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "point",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996283",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 1.66,
+  "cpu_us": 2.92375,
+  "process_cpu_us": 6.59031325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.2,
+    "p25": 12.6,
+    "p50": 12.7,
+    "p95": 13.3,
+    "p99": 13.8,
+    "p99.9": 30.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "point",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996284",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 1.665,
+  "cpu_us": 2.93125,
+  "process_cpu_us": 6.6524357499999995,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 12.4,
+    "p25": 12.8,
+    "p50": 12.9,
+    "p95": 13.7,
+    "p99": 15.2,
+    "p99.9": 25.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "range",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996285",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.2615,
+  "cpu_us": 5.67775,
+  "process_cpu_us": 9.450638499999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.5,
+    "p50": 15.6,
+    "p95": 16.5,
+    "p99": 17.4,
+    "p99.9": 28.1
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "range",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996286",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.25775,
+  "cpu_us": 5.69925,
+  "process_cpu_us": 9.52187275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.8,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 16.8,
+    "p99": 17.7,
+    "p99.9": 28.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "range",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 2/1330 996287",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.372,
+  "cpu_us": 5.88875,
+  "process_cpu_us": 9.801127000000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.0,
+    "p25": 15.7,
+    "p50": 15.9,
+    "p95": 17.0,
+    "p99": 17.9,
+    "p99.9": 76.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "index",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996289",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.885,
+  "cpu_us": 4.668,
+  "process_cpu_us": 8.647098249999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.6,
+    "p50": 14.8,
+    "p95": 15.5,
+    "p99": 16.2,
+    "p99.9": 52.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "index",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996290",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.946,
+  "cpu_us": 4.782,
+  "process_cpu_us": 8.79165925,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.3,
+    "p25": 14.7,
+    "p50": 14.8,
+    "p95": 15.6,
+    "p99": 16.2,
+    "p99.9": 34.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "index",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996291",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 2.8705,
+  "cpu_us": 4.63475,
+  "process_cpu_us": 8.51452325,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.0,
+    "p25": 14.4,
+    "p50": 14.5,
+    "p95": 15.3,
+    "p99": 15.9,
+    "p99.9": 28.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "eight",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996292",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 4.95,
+  "cpu_us": 6.4535,
+  "process_cpu_us": 10.990661,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.7,
+    "p25": 17.1,
+    "p50": 17.2,
+    "p95": 18.0,
+    "p99": 18.7,
+    "p99.9": 21.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "eight",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.92 1.94 2.65 1/1330 996293",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 4.85525,
+  "cpu_us": 6.31675,
+  "process_cpu_us": 10.730084999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.4,
+    "p25": 16.9,
+    "p50": 17.0,
+    "p95": 17.9,
+    "p99": 21.2,
+    "p99.9": 22.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "eight",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996294",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 4.76175,
+  "cpu_us": 6.2335,
+  "process_cpu_us": 10.770684,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.6,
+    "p25": 17.0,
+    "p50": 17.1,
+    "p95": 17.8,
+    "p99": 18.3,
+    "p99.9": 30.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "join",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996295",
+   "builds": "0",
+   "at": "19:45:01"
+  },
+  "compile_us": 3.5555,
+  "cpu_us": 5.42175,
+  "process_cpu_us": 9.63074275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.9,
+    "p99": 20.1,
+    "p99.9": 29.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "join",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996297",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.518,
+  "cpu_us": 5.36,
+  "process_cpu_us": 9.699819999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 15.9,
+    "p50": 16.1,
+    "p95": 16.9,
+    "p99": 18.2,
+    "p99.9": 33.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "join",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996298",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.619,
+  "cpu_us": 5.514,
+  "process_cpu_us": 9.930901250000002,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.5,
+    "p25": 16.0,
+    "p50": 16.2,
+    "p95": 17.0,
+    "p99": 17.6,
+    "p99.9": 22.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "exists",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 2/1331 996301",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.843,
+  "cpu_us": 5.83325,
+  "process_cpu_us": 10.232902,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.0,
+    "p25": 16.4,
+    "p50": 16.6,
+    "p95": 17.3,
+    "p99": 17.9,
+    "p99.9": 22.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "exists",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996302",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.9855,
+  "cpu_us": 6.056,
+  "process_cpu_us": 10.487191999999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 16.1,
+    "p25": 16.6,
+    "p50": 16.7,
+    "p95": 17.7,
+    "p99": 18.3,
+    "p99.9": 24.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "exists",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996303",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.91475,
+  "cpu_us": 5.97475,
+  "process_cpu_us": 10.274167499999999,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.9,
+    "p25": 16.4,
+    "p50": 16.5,
+    "p95": 17.6,
+    "p99": 20.8,
+    "p99.9": 30.8
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "update",
+  "arm": "new",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1330 996304",
+   "builds": "0",
+   "at": "19:45:02"
+  },
+  "compile_us": 3.51025,
+  "cpu_us": 8.3885,
+  "process_cpu_us": 28.046388,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 126.8,
+    "p25": 143.9,
+    "p50": 156.6,
+    "p95": 358.1,
+    "p99": 10755.1,
+    "p99.9": 11216.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "update",
+  "arm": "base",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1346 996380",
+   "builds": "0",
+   "at": "19:45:03"
+  },
+  "compile_us": 3.5055,
+  "cpu_us": 8.41025,
+  "process_cpu_us": 28.242461749999997,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 126.1,
+    "p25": 143.6,
+    "p50": 155.7,
+    "p95": 354.7,
+    "p99": 10904.1,
+    "p99.9": 11285.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "update",
+  "arm": "base2",
+  "kind": "in H6",
+  "host": {
+   "loadavg": "1.85 1.92 2.64 1/1332 996386",
+   "builds": "0",
+   "at": "19:45:05"
+  },
+  "compile_us": 3.76825,
+  "cpu_us": 9.043,
+  "process_cpu_us": 30.787543499999998,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 123.9,
+    "p25": 148.1,
+    "p50": 163.5,
+    "p95": 372.8,
+    "p99": 12456.9,
+    "p99.9": 13601.0
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "list",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996400",
+   "builds": "0",
+   "at": "19:45:06"
+  },
+  "compile_us": 2.609,
+  "cpu_us": 5.1655,
+  "process_cpu_us": 9.02227275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.1,
+    "p50": 15.2,
+    "p95": 16.1,
+    "p99": 16.7,
+    "p99.9": 25.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "list",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996401",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 2.56625,
+  "cpu_us": 5.0415,
+  "process_cpu_us": 8.858792750000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.1,
+    "p50": 15.3,
+    "p95": 16.0,
+    "p99": 16.6,
+    "p99.9": 34.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "list",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996402",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 2.74975,
+  "cpu_us": 5.333,
+  "process_cpu_us": 9.1549565,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 14.7,
+    "p25": 15.1,
+    "p50": 15.3,
+    "p95": 16.2,
+    "p99": 17.1,
+    "p99.9": 65.3
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996403",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 2.9805,
+  "cpu_us": 4.23475,
+  "process_cpu_us": 8.15520575,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.1,
+    "p50": 14.3,
+    "p95": 14.9,
+    "p99": 15.7,
+    "p99.9": 34.4
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996404",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 3.13275,
+  "cpu_us": 4.47725,
+  "process_cpu_us": 8.3111315,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.0,
+    "p99": 15.7,
+    "p99.9": 52.5
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996405",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 2.9885,
+  "cpu_us": 4.34125,
+  "process_cpu_us": 8.307750500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 13.8,
+    "p25": 14.2,
+    "p50": 14.3,
+    "p95": 15.1,
+    "p99": 15.6,
+    "p99.9": 26.7
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or-common",
+  "arm": "new",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996406",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 4.6165,
+  "cpu_us": 6.0495,
+  "process_cpu_us": 10.19486275,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.6,
+    "p25": 16.1,
+    "p50": 16.2,
+    "p95": 17.0,
+    "p99": 17.6,
+    "p99.9": 21.2
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or-common",
+  "arm": "base",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996409",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 4.212,
+  "cpu_us": 5.66175,
+  "process_cpu_us": 9.9661665,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.6,
+    "p99": 17.3,
+    "p99.9": 60.6
+   }
+  }
+ },
+ {
+  "part": "compile",
+  "round": 11,
+  "config": "or-common",
+  "arm": "base2",
+  "kind": "outside",
+  "host": {
+   "loadavg": "1.78 1.91 2.64 1/1329 996410",
+   "builds": "0",
+   "at": "19:45:07"
+  },
+  "compile_us": 4.17075,
+  "cpu_us": 5.54375,
+  "process_cpu_us": 9.738941500000001,
+  "lat": {
+   "stmt": {
+    "n": 4000,
+    "p0": 15.4,
+    "p25": 15.8,
+    "p50": 15.9,
+    "p95": 16.6,
+    "p99": 17.4,
+    "p99.9": 31.5
+   }
+  }
+ }
+]

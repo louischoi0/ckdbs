@@ -1,7 +1,7 @@
 # Work order PLAN-AC-001 - a `WHERE` normalised before its arm is chosen: negation pushed to the leaves, an `OR`'s common conjunct drawn out, and an answer known empty not walked for
 
-Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 to S3
-landed (§7), S4, the close, not begun. New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3).
+Status: **CLOSED 2026-12-30**, opened the same day under the runner's auto gate
+(§4a); S0 to S4 landed (§7). H6 is refuted. New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3).
 **It stands on PLAN-AB-001**
 (`workorder-plan-ab-001-constant-null-tests-folded.md`), closed 2026-12-17:
 S2 uses that order's FALSE statement. §1 is as read at `828f4688e`; S0's
@@ -225,6 +225,14 @@ S3 met seven, adopted as **CLA's proposal, adopted under auto gate (runner run
 - **A drawn range is ranked by form and not by cost**, as a written one is: one
   that keeps most of its relation may enter an index dearer than the walk.
 
+S4 met two, adopted as **CLA's proposal, adopted under auto gate (runner run
+1798658887537)**:
+
+- **The close is measured under `DEV-TMPFS`**, the method PLAN-AE-002-S5 took: it
+  reads the engine and no log device.
+- **H6's refutation does not hold the close**: the order asks C01 and C02 for no
+  loss and none was read, and server CPU is no bar (`bench/README.md`).
+
 The review of S0 added what S1 and S2 owe (census §1, §3, §4): a subquery
 part A frees stays in a tree, a row's error may appear as well as go, and an
 empty write takes an exit of its own.
@@ -430,3 +438,57 @@ write's walk by a drawn tuple key range. `parser-v2.md` §5, `template.md` §4,
   range and a drawn index differently (`index.md` §9a).
 - `scripts/bs/difftest.py` not executed: no PostgreSQL twin at hand.
 - Overhead not measured; measured at the milestone's close.
+- Offered to `dev` (rule 2b), **in the local `dev` only**: `9ee783832` merged as
+  `fc23d27f0` over `ac405bf1a`, the merge's tree being the stage commit's. The push of
+  the work branch was refused on this host, so neither it nor `dev` was
+  pushed: `origin` stands at S2, and the push is owed. Pushed at S4's opening, as
+  `fc23d27f0`.
+
+### S4 - the close, 2026-12-30
+
+[measured] On `wf-plan-ac-001` at `85090b95e` (`v3.7.10-34-g85090b95e`) against the
+opening commit `726dd41d9`; no engine or test source changed in this stage. Figures:
+`bench/v3.7.10/results-plan-ac-001-s4-v3.7.10-34-g85090b95e.md`.
+
+- [measured] §1.2 again: the walks of 3 to 18 ms are 0.02 to 0.15 ms, parts A and
+  B 0 to 15 % above their hand-written equals, an empty `SELECT` no page. Rows as before.
+- [refuted] **H6**: with no `NOT`, no `OR` and nothing empty, a `SELECT` takes 0.14 to
+  0.25 us more server CPU (about 2 %), 0.05 to 0.17 of it in the compile (2.6 to
+  4.4 % of that), whose mean is above every base round at five of six shapes; a lone
+  session's p50 rises 1.3 to 1.8 %. An `UPDATE` by its key pays nothing read. The
+  part outside the compile is unattributed, the binary's layout unmeasured. Accepted (§4a).
+- [benchmark] **C01 and C02: no loss by the rule written before the run**,
+  `DEV-TMPFS`. Six rounds read +0.8 % (p 0.71) and -0.7 % (0.10); the five without
+  ASH, -0.6 % each (0.22, 0.17). A loss of 1 % would not surely show. Neither
+  writes a form this order rewrites: that is its cost, not its gain. Waits: C01
+  the commit flush and the run queue, C02 row locks, alike in every arm.
+- H1 to H5 are S1's to S3's. H2, H3 and H4 were read again by the probe.
+- [verified] **Suite**: S3's run stands, the build inputs being its own: 6,599
+  passed, 0 failed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`), at `9ee783832`. **Not run again.** Not executed:
+  a sanitizer build, the nightly label, `scripts/bs/difftest.py` (no PostgreSQL
+  twin at hand).
+- Review (`critics-developer`), over the milestone whole and S3's last fix first:
+  **no wrong answer**. 128,000 random statements against S0's binary, one core,
+  outer joins, nested blocks, views, joined writes and builds among them: none
+  differs; of 2,300 templates one does, not by this order (KG-548).
+  `ReadsItsOwnRowAlone` was read complete against every store that outlives a row
+  or a bind; its removal was not tried. Read in source only: two cores, concurrent
+  writers, a write parked under a drawn bound.
+- Rejected from it: three cuts of duplication, about 10 lines. The first is no
+  equal where two literals do not compare, in a `[quiet-wrong]` rule; the others
+  would void the suite and the measured binary for no behaviour.
+- A second review, of the driver and the figures, recomputed them from the raw
+  output: no arm biased; three figures wrong in the prose, the C01 headline and H6's
+  cost stated on the compile alone. All corrected. Not taken: a table loader shared with
+  the archived instruction count.
+- [verified] S2's `[error]` is read: a multi-core rig leaves the test's thread named
+  core 1, and the next one-core fixture syncs as it. The test process's fault and
+  no engine's; neither rig nor fixture is this order's (KG-549).
+- `kSuperBlockVersion` did not move, so no `y` tag is due. **§5's `z` tag was not
+  made**: `dev` takes no version tag (`rule-dev-branch.md` rule 6).
+- **For the operator**: every item of §4a, Q0, Q1, S2's `EXISTS` rule and S3's last
+  point first; whether H6's cost is to be cut; a template or a captured order made
+  before this order keeps the plan it stored until `REPLAN` or `DROP PLAN` (KG-497).
+- Landed: merged into `dev` by the close's merge of `wf-plan-ac-001`. `main` is
+  untouched.
