@@ -4811,8 +4811,8 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   filter. Under `fixed` the first value's count, once folded, also fixes the
   order for every later value, up to 147 times slower for another one
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
-  capture leaves that count out is the operator's. `PLAN-AE-002` would build the column half; written, not
-  opened, the opening the operator's.
+  capture leaves that count out is the operator's. `PLAN-AE-002` builds the column half; open, only its
+  census landed (2026-12-30).
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the

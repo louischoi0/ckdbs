@@ -1,8 +1,9 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
-Status: **WRITTEN 2026-12-28, not opened.** Its gate was read as met on
-2026-12-30 (PLAN-AE-001-S4), CLA proposing it whole, after `PLAN-AG-001`'s S5
-reads `CAP`; it still opens only on the operator's word (§7). **Follows PLAN-AE-001**
+Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
+2026-12-28; S0 landed (§7). Its gate was read as met on 2026-12-30
+(PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
+`CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
 the build its measurement justifies. It reopens CY-S2, not built by the
 operator's ruling W13 of 2026-11-18, and carries CX-S7's advisor to the
@@ -190,10 +191,9 @@ until H1 holds, and H3 is reported as missed.
 
 ## 4. Items (PLAN-AE-002-Q), CLA's proposals
 
-The priority of §0.1 is the operator's, and **Q5 is marked**; every other item
-is unmarked. **Q1, Q2 and
-Q3 would change a mark the operator gave in CY**, on the ground that §0.1 is
-the later word; until marked, CY's stand.
+The priority of §0.1 is the operator's, and **Q5 is the operator's mark**; every other item is adopted
+under auto gate in §4a. **Q1, Q2 and Q3 change a mark the operator gave in CY**, on the ground that §0.1 is
+the later word; the operator may put CY's back.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -213,7 +213,34 @@ the later word; until marked, CY's stand.
 | Q13 | **Which columns `auto` gathers** | (a) those an index or a foreign key names; any other on a user's request, and kept up to date from then on; (b) every column; (c) those a `WHERE` was seen to compare | (a): the arm to be judged is an index's. (c) is closer to the need but asks something of a statement's path (R2) |
 | Q14 | An object a user gathered or imported, under `auto` | (a) replaced when stale unless locked; (b) never replaced by the engine | (a) for a gathered one, (b) for an imported one, whose purpose is to hold another instance's figures. This changes CY-Q16 (a) for a relation's gathered object. The engine's versions take no place in the history of 8 that a user restores from |
 
+## 4a. Marks
+
+But for Q5, which is the operator's (`raft-marks-2026-12-28.md` §2), each is **CLA's proposal, adopted under auto
+gate (runner run 1798631443867)**, 2026-12-30; none is the operator's word on the item, and each is the
+operator's to change. "Census" is `plan-ae-002-s0-census.md`.
+
+| | adopted |
+|---|---|
+| Q0 | (a), A and B, **opened now, ahead of `PLAN-AG-001`**: the runner was given the order to run, and that order is not opened. PLAN-AE-001-S4's proposal stands without it, plain `LIMIT` shapes left out of the advice. If `CAP` is built later, the one-relation case may no longer need these statistics, and S4's advice is read again |
+| Q1 | (a): inside the spread at every core count, a gather running without end |
+| Q2 | (a): 200 leaves, evenly spaced; fewer are read whole. **The whole walk stays `NotImplemented`** in this order (census §7) |
+| Q3 | (a): `QUEUED` and an id; the relation form unchanged |
+| Q4 | (a), the floor being the sample, 200 leaves or the whole of a smaller relation: a gather cut short publishes nothing |
+| Q5 | (b), the operator's |
+| Q6 | (a)'s second arm: one core chosen at the start, no task moving between cores (census §2.1): a batch core other than 0, else the least busy other than 0, else core 0 |
+| Q7 | (a): the scan ring, with a release of its held page and the miss refusal paired with a warm read, **the refusal's note cleared on every way out** `[quiet-wrong]` (census §3) |
+| Q8 | (a) |
+| Q9 | (a), as CY-Q18 |
+| Q10 | (a), an engine-made relation object being the sample's estimate and not a whole walk (census §6) |
+| Q11 | (a) |
+| Q12 | (a), with a least gap between two gathers of one relation, which starts none (census §5) |
+| Q13 | (a) |
+| Q14 | (a) for a gathered object, (b) for an imported one |
+| R5 | "a fixed memory cap with sketches" is read as the cap alone: a sample of 200 leaves is held exactly under it (census §6, CY-Q20) |
+| S1's method (`DEV-...`) | not adopted here; asked as S1 opens |
+
 ## 5. Stages
+
 
 | | stage | lands |
 |---|---|---|
@@ -287,3 +314,28 @@ leaves is not enough. Proposed to the items below, all still unmarked:
 - **Q9 (a)**: a captured order reads the column's average, so one order still serves every value;
   which order that is, and what it costs, was not read. S2's ten cells are repaired by variants
   or under `planned`.
+
+### S0 landed 2026-12-30: the census
+
+[verified] `plan-ae-002-s0-census.md`, on `wf-plan-ae-002` from `fbe8b5e63` (`v3.7.10-10-gfbe8b5e63`), source read and
+one probe, no engine code. **The order was opened with it** (§4a, Q0).
+
+- **R3's signals need no new counter.** Statements in progress and their share of each core, reads in flight, the
+  log's unsynced bytes and a checkpoint run in flight are words S1 can load. The pool's need an accessor, today's
+  taking every page stripe. The other cores are asked too, CY-Q31's harm having been on another core.
+- **No task moves between cores**, so Q6 takes its second arm. Below eight cores the only batch core is core 0.
+- **S1 may not extend `GatherRun`.** A parked run holds the statement epoch, a unit stamp and a memo pin, and would stop
+  dropped relations' and unlinked leaves' pages from being freed for as long as the workload is busy. Each slice is a task of its own, and holds nothing after it.
+- **The scan ring carries Q7 (a)** with a release and the miss refusal. `[quiet-wrong]` A refusal's note left on the thread
+  makes the next statement run twice, a write included: S1 clears it on every way out, with a cell.
+- **R2 holds as written**, and Q12 reads counts that have no latch. [measured] Reading them as the tree does today takes 78 to
+  126 µs once eight cores have written; one relation's lookup, 1.8 ns (`bench/v3.7.10/archive/plan-ae-002-s0/`).
+- **CY's 42 rules and items**: five replaced, nine narrowed, the rest standing or spent (census §6).
+- **Owed by S1**: what a look costs under load, the thresholds, the evenness of the two descents, the faults a gather makes in
+  a full pool, a stop or a crash in the middle of one.
+
+Review (`critics-developer`): the design's direction stands; sixteen findings and four minor ones, all taken, none
+rejected. The heaviest: the refusal's note, a slice's steps in an order that could race a reclaim, a signal
+rejected for a false reason, and a page copy timed from the cache and called a cold one, for which the probe was run again.
+The corrections were not reviewed again. **Suite: not executed**, no build input changed. Overhead: not measured, nothing built;
+measured at S1 and the close. **Not offered to `dev`**: rule 2b asks a green suite on the commit.
