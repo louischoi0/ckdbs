@@ -13125,6 +13125,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         }
         return take_back(s);
     }
+    // `[quiet-wrong]` left out: a dead head over this key would hide the row
+    // from the next locking window (`HeapSpace::EnterWindow`).
+    if (heap_rel) heap_space().NoteInserted(ta.oid, row_id);
 
     // ---- The reservation (docs/spec/assertion.md §6.2 step 3) -----------
     //
@@ -18066,16 +18069,18 @@ public:
     // short run at a time and each key offered by the point arm once the
     // run's leaf holds are gone. The runs double from 16 entries, so a
     // window whose first row stands reads one leaf and one whose head is
-    // tombstones stays linear. A key the last run cut short was offered
-    // whole - the descent answers for the key, not for an entry - so the
-    // next run starts past it. The index is the key's own path, as a
+    // tombstones stays linear. The index is the key's own path, as a
     // descent's is, so `indexes = off` does not take it away.
     //
     // **An entry whose own slot holds no row for the statement's view is
-    // passed over at its page** (`exec::NoRowAt`): a queue's head is the rows
+    // passed over at its page** (`exec::ReadRowAt`): a queue's head is the rows
     // its consumers deleted, whose entries stand until the slot release takes
     // them, and a descent for each would find what the entry's rowid already
     // says. Another entry of the same key is judged on its own.
+    //
+    // **The dead head is crossed once** (`exec::HeapSpace::EnterWindow`): the
+    // entries from the window's low key that no reader is owed are handed to
+    // the heap space, and the next window starts past them.
     template <typename WriteAt, typename Enough>
     Status OfferWindowAscending(WriteAt&& write_at, Enough&& enough) {
         const catalog::TableAccess::IndexRef* const keystone = exec::KeystoneIndexOf(ta_);
@@ -18083,38 +18088,90 @@ public:
             return Status::Corruption("heap relation oid " + std::to_string(ta_.oid) +
                                       " has no Keystone index");
         }
-        std::uint64_t lo = bound_.has_value() ? bound_->lo : 0;
+        const std::uint64_t low = bound_.has_value() ? bound_->lo : 0;
         const std::uint64_t hi = bound_.has_value() ? bound_->hi : kIdSpaceEnd;
+        // The instance's heap space alone: every core's inserts note there.
+        exec::HeapSpace* const heads = d_.heap_space_;
+        const exec::HeapSpace::Window window =
+            heads != nullptr ? heads->EnterWindow(ta_.oid, low) : exec::HeapSpace::Window{low, 0};
+        // From `from` and below `dead_to` no entry is owed to any reader; it
+        // stops at the first key some reader may be owed. Handed over a run
+        // of entries at a time, each under a count taken before its index
+        // read, so the inserts beside a long head refuse one run's part of it
+        // and not the whole.
+        std::uint64_t from = low;
+        std::uint64_t dead_to = window.from;
+        std::uint64_t inserts = window.inserts;
+        bool dead = heads != nullptr;
+        const Status walked = WalkWindow(
+            *keystone, window.from, hi, write_at, enough,
+            [&](std::uint64_t next) {
+                if (!dead || next == window.from) return;
+                heads->PassDead(ta_.oid, from, next, inserts);
+                from = dead_to = next;
+                inserts = heads->EnterWindow(ta_.oid, next).inserts;
+            },
+            [&](std::uint64_t key, exec::RowAt at) {
+                if (!dead) return;
+                dead_to = key;
+                dead = at == exec::RowAt::kNever;
+            });
+        if (walked.ok() && dead_to > window.from) {
+            heads->PassDead(ta_.oid, from, dead_to, inserts);
+        }
+        return walked;
+    }
+
+    // `OfferWindowAscending`'s walk from `lo`; `starting(key)` hears each
+    // index read's first key before it, every entry below it judged, and
+    // `judged(key, at)` each entry in key order with what its slot holds.
+    template <typename WriteAt, typename Enough, typename Starting, typename Judged>
+    Status WalkWindow(const catalog::TableAccess::IndexRef& keystone, std::uint64_t lo,
+                      std::uint64_t hi, WriteAt&& write_at, Enough&& enough, Starting&& starting,
+                      Judged&& judged) {
         std::vector<std::uint64_t> keys;
         std::vector<std::uint64_t> rowids;
         std::optional<std::uint64_t> offered_key;
         for (std::size_t run = 16; lo < hi; run = std::min<std::size_t>(run * 2, 1024)) {
-            auto range = exec::KeystoneIndexBounds(ta_, *keystone, lo, hi);
+            starting(lo);
+            auto range = exec::KeystoneIndexBounds(ta_, keystone, lo, hi);
             if (!range.ok()) return range.status();
             keys.clear();
             rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
-            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, *keystone,
+            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
                                                            range.value().first,
                                                            range.value().second, keys, run - 1,
                                                            &rowids);
                 !s.ok()) {
                 return s;
             }
-            storage::PageRef page;  // the one `NoRowAt` last read
+            const bool full = keys.size() == run;
+            // `[quiet-wrong]` otherwise: the key a full run ends on may have
+            // entries past the cut. The next run reads it whole; a run of one
+            // key alone asks that key's descent, which answers for all of them.
+            const bool one_key = full && keys.front() == keys.back();
+            if (full && !one_key) {
+                const std::uint64_t cut = keys.back();
+                while (keys.back() == cut) keys.pop_back();
+                lo = cut;
+            } else if (full) {
+                lo = keys.back() + 1;
+            }
+            storage::PageRef page;  // the one `ReadRowAt` last read
             for (std::size_t i = 0; i < keys.size(); ++i) {
                 if (offered_key == keys[i]) continue;  // a stale entry beside the live one
-                // `[quiet-wrong]` otherwise: the entry a full run ends on may
-                // have others of its key past the cut, which the next run
-                // starts beyond, so its key is asked whole.
-                if (i + 1 != run) {
-                    auto none =
-                        exec::NoRowAt(d_.page_store_, ta_, rowids[i], snapshot_.view, page);
-                    if (!none.ok()) return none.status();
-                    if (none.value()) {
-                        CountExamined(heap::PageView(page.bytes()));
-                        continue;
-                    }
+                exec::RowAt at = exec::RowAt::kRow;
+                if (!one_key) {
+                    auto read = exec::ReadRowAt(d_.page_store_, ta_, rowids[i], snapshot_.view,
+                                                d_.txn_, page);
+                    if (!read.ok()) return read.status();
+                    at = read.value();
+                }
+                judged(keys[i], at);
+                if (at != exec::RowAt::kRow) {
+                    CountExamined(heap::PageView(page.bytes()));
+                    continue;
                 }
                 page.Release();
                 offered_key = keys[i];
@@ -18127,8 +18184,7 @@ public:
                 }
                 if (parked_on_row || enough()) return Status::OK();
             }
-            if (keys.size() < run) return Status::OK();
-            lo = keys.back() + 1;
+            if (!full) return Status::OK();
         }
         return Status::OK();
     }

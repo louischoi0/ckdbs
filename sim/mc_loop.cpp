@@ -622,8 +622,9 @@ sched::Coro RunOrders(server::CommandDispatcher& d, McSession& s, World& w, Orde
         const bool delivery = pick >= 80;
         OrderEffect effect;
         bool ok = true;
+        const bool repeatable = whole && rng.Chance(25);
         if (whole) {
-            co_await send(rng.Chance(25) ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN");
+            co_await send(repeatable ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN");
             if (!Is(out.response, "BEGIN")) wrong("BEGIN -> " + out.response);
         }
         if (!delivery) {
@@ -720,12 +721,36 @@ sched::Coro RunOrders(server::CommandDispatcher& d, McSession& s, World& w, Orde
         }
         if (delivery && ok) {
             // The oldest queued row found, then claimed by its key and deleted.
-            const std::string oldest =
-                std::string(kReadQ) + " WHERE id >= " + n(1 + rng.Below(3)) + " ORDER BY id LIMIT 1";
+            // Half the time the read claims it: its first row is then no later
+            // than any that stood committed and undeleted all through it.
+            const std::uint64_t lo = 1 + rng.Below(3);
+            const bool window = rng.Chance(50);
+            const std::string oldest = std::string(kReadQ) + " WHERE id >= " + n(lo) +
+                                       " ORDER BY id LIMIT 1" + (window ? " FOR UPDATE" : "");
+            const auto standing = [&] {
+                std::map<std::uint64_t, std::uint64_t> rows;  // stamp -> key
+                for (const auto& [row, k] : o.acked.queued) {
+                    if (k >= lo && o.acked.taken.count(row) == 0) rows.emplace(row, k);
+                }
+                for (const auto& [session, e] : o.in_flight) {
+                    for (const std::uint64_t row : e.taken) rows.erase(row);
+                }
+                return rows;
+            };
+            const auto before = standing();
             co_await send(oldest);
             ok = !Err(out.response);
             if (!ok) refused(oldest);
             const std::vector<std::string> found = Rows(out.response);
+            if (ok && window && !repeatable) {
+                for (const auto& [row, k] : standing()) {
+                    if (before.count(row) != 0 &&
+                        (found.empty() || k < static_cast<std::uint64_t>(Column(found[0], 0)))) {
+                        wrong(oldest + " -> " + out.response + ", past the row " + n(row) +
+                              " queued at " + n(k));
+                    }
+                }
+            }
             if (ok && !found.empty()) {
                 const std::string where = " WHERE id = " + n(Column(found[0], 0));
                 co_await send(kReadQ + where + " FOR UPDATE");
