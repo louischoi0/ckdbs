@@ -1,10 +1,11 @@
 # Work order PLAN-AD-001 - an `OR` across columns served by several indexes: each branch's tuple keys collected, made distinct and sorted, then resolved once
 
-Status: **WRITTEN 2026-12-17, not opened.** New letters in `PLAN`
-(`docs/rules/rule-document-ids.md` rule 2.3). It continues the set CU built
+Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 landed (§7).
+New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3). It continues the set CU built
 for one column (`instructions/v3.4.0/workorder-cu-key-set-access.md`) and
 needs neither PLAN-AB-001 nor PLAN-AC-001, whose rewrites bring more
-statements to it (§1.3).
+statements to it (§1.3); both are closed. §1 is as read at `8d02f30cf`; S0's
+census (`plan-ad-001-s0-census.md`) adds what it leaves unsaid.
 
 Written by CLA on `plan-ad-001-or-by-several-indexes` from `8d02f30cf`
 (`origin/dev`, `v3.7.5-6-g8d02f30cf`), documents only, on the operator's
@@ -132,7 +133,8 @@ PLAN-AC-001 and the outer join for that reason.
 
 ## 4. Items (PLAN-AD-001-Q), CLA's proposals
 
-The method of §0 is the operator's; every item below is unmarked.
+The method of §0 is the operator's; every item below is unmarked by the
+operator, and what CLA adopted under the auto gate is §4a.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -145,6 +147,40 @@ The method of §0 is the operator's; every item below is unmarked.
 | Q6 | Writes and `FOR UPDATE` | (a) in this order, at S2; (b) a follow-up | (a): the collection, the cap and the point write stand already |
 | Q7 | Plans and pins | (a) `ACCESS <relation> INDEX <name>` pins one index and so declines the union, a captured plan prints a form that reads back, and no syntax to pin a union is added; (b) a syntax for it | (a), after S0 reads what `plan_clause=` must print |
 | Q8 | The most branches a union takes | (a) 8, provisional; more walks; (b) the value list's bound | (a): each branch is a descent and a pair of bounds, and no statement with more is known |
+
+## 4a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1798661287390)**, 2026-12-30, and is the
+operator's to reverse. **Q0 was reserved to the operator in §4 itself**: it is
+the one to read first.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | (a): opened, PLAN-AC-001 being closed | - |
+| Q1 | (a) | a btree's tuple key range is collected off its leaves (census §4.2); a strict end counts as an end |
+| Q2 | (a): `kIndexUnion`, appended | no kind is stored but in memory; every switch and reader is named (census §1) |
+| Q3 | (a): 4,096 entries over all branches, provisional | about 0.18 ms collected and dropped (census §5) |
+| Q4 | (a) | the outermost block's driving step, or that of a block run once (census §4.5); the planner prices the `OR` by its branches (§4.3) |
+| Q5 | (a) | H3 is read without a `LIMIT`; the loss under one is bounded by the cap and printed; a descending one keeps its dropped sort, and its decline is the reverse walk (census §4.4) |
+| Q6 | (a) | - |
+| Q7 | (a) | `plan_clause=` prints `ACCESS <relation> INDEX`, which is grammar and reads back (census §2) |
+| Q8 | (a) | a list is one branch and keeps its own bound |
+
+S0 met five choices the items do not name, adopted on the same terms:
+
+- **An `OR` under the root `OR` is the root's, and a list is one branch.** A
+  conjunct of a branch that no arm reads - a function, a `LIKE`, a nested `OR`
+  - leaves the branch the arm its other conjuncts give. **This amends §6's
+  last sentence and R1's "a comparison or an `AND` of them".** A tree that reads a sub-chain declines (census §4.1).
+- **A btree range's keys are its leaves' slots, live and delete-marked**
+  `[quiet-wrong]` (census §4.2).
+- **The arm is the shape's and a branch's emptiness the bind's**: R1's branch
+  that names no row still needs a structure (census §4.5).
+- **The cap counts what is read**, a descent that finds nothing included
+  (census §4.5).
+- **H1's "in its order" is a btree's**; on a heap, whose walk is in no key's
+  order, the rows are compared, and the bytes under `ORDER BY` (census §3.1).
 
 ## 5. Stages
 
@@ -178,3 +214,34 @@ Four stages: one `z` tag at the close. The full suite and a
 Documents only, from `8d02f30cf`. Nothing built; the suite not executed; no
 review. §1.1 was read from source in the writing session; §1.2 is one probe
 without the lock; what is said of PostgreSQL and Oracle was not checked.
+
+### S0 - the census, 2026-12-30
+
+[verified] On `wf-plan-ad-001` from `fd629d68f`: `plan-ad-001-s0-census.md` and
+the kept probe (`bench/v3.7.10/archive/plan-ad-001-s0/`). No engine code
+changed.
+
+- [verified] Q2's condition: no access kind is stored outside memory.
+- [verified] Q7's condition: the unnamed `INDEX` pin is grammar and is met
+  today where one index serves.
+- [measured] The heap's two questions: its walk is in page order and no sort
+  rests on it; two entries of one tuple key with two rowids occur, and either
+  finds the row.
+- [refuted] H3 as worded, by arithmetic on two measured figures and no union
+  run: under a `LIMIT 1` the walk is 1 page and 0.021 ms, a branch's collection
+  0.902 ms. It is read without one (§4a, Q5).
+- [measured] §1.2 again, under `mlock measure`: 7.363 ms against 0.022 and
+  0.019 ms for its branches.
+- The form was found in no driver's statement; no application's was at hand.
+- Two dry runs of the probe at 2,000 rows ran outside the lock, beside this
+  stage's own build and suite; their times are used nowhere.
+- Review (`critics-developer`): figures and citations hold and no kind is
+  persisted; four of the census's rules would have built a slower or a
+  value-dependent arm (the reverse walk lost at a decline, a template fixed to
+  `SCAN` by its placeholders, a correlated sub-block collecting once an outer
+  row, the drawn conjunct's probe displaced). All 18 findings applied.
+- Overhead not measured; measured at the milestone's close.
+- [verified] Full suite, Debug, `-j4`, `-LE bs-nightly`, under `mlock build`, at
+  `fd629d68f`'s build inputs (this stage changes documents and a bench script
+  only): 6,599 passed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`), 0 failed, 381.81 s.
