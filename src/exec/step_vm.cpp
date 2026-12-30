@@ -1641,14 +1641,13 @@ private:
             high = &corr_high_;
         }
 
-        StepStats& step_stats = stats_.For(step.step_id);
         index_scratch_.clear();
         index_rowids_.clear();
         seen_tuple_keys_.clear();
-        filtered_tuple_keys_.clear();
 
         const auto collect = [&](std::span<const std::byte> lo, std::span<const std::byte> hi) {
-            return CollectBetween(step, access, *ix, layout, lo, hi, /*reads=*/nullptr);
+            return CollectBetween(step, probe.entry_tests, access, *ix, layout, lo, hi,
+                                  /*reads=*/nullptr);
         };
         if (set == nullptr) {
             if (Status walked = collect(*low, *high); !walked.ok()) co_return walked;
@@ -1677,9 +1676,6 @@ private:
                 }
             }
         }
-        // Descents avoided: the rows every one of whose entries failed.
-        step_stats.index_entries_filtered += filtered_tuple_keys_.size();
-
         // **Sorted, and this is a correctness property rather than a
         // locality one.** The walk collects tuple keys in *index key* order; a scan
         // of the same relation emits them in tuple key order. Without this sort,
@@ -1803,12 +1799,14 @@ private:
     }
 
     // Phase 1 between one pair of bounds of one index: the tuple keys of the
-    // entries there, each once, appended to `index_scratch_`.
+    // entries there that `tests` and the covering filter keep, each once,
+    // appended to `index_scratch_`.
     //
     // `reads` is an index union's allowance (`kMaxUnionReads`), null for a
     // step over one index, which has none: every entry read takes one, and
     // the visit ends where it is spent.
-    Status CollectBetween(const Step& step, const catalog::TableAccess& access,
+    Status CollectBetween(const Step& step, std::span<const EntryTest> tests,
+                          const catalog::TableAccess& access,
                           const catalog::TableAccess::IndexRef& ix,
                           const index::IndexLayout& layout, std::span<const std::byte> lo,
                           std::span<const std::byte> hi, std::size_t* reads) {
@@ -1830,7 +1828,14 @@ private:
                     return storage::VisitControl::kStop;
                 }
                 if (reads != nullptr && !TakeUnionRead(*reads)) return storage::VisitControl::kStop;
-                ++step_stats.index_entries_scanned;
+
+                // **An entry judges itself, never its row** (AT-S22,
+                // index.md §7): the tuple key is claimed only once an entry
+                // passes, so a stale entry that fails cannot drop a row
+                // whose other entry would pass.
+                auto kept = EntryKept(step, tests, access, ix, layout, entry.value(), step_stats);
+                if (!kept.ok()) return kept.status();
+                if (!kept.value()) return storage::VisitControl::kContinue;
 
                 // **Duplicates are expected, not damage.** Maintenance is
                 // append-only, so a key round trip (v -> v' -> v) leaves two
@@ -1838,28 +1843,7 @@ private:
                 // emit its row twice.
                 const std::uint64_t tuple_key =
                     index::GetIndexTupleKey(entry.value().subspan(ix.key_width));
-
-                // The covering filter (§7). A row this entry's own values
-                // already disqualify never costs a base descent - which is
-                // the whole of what covering buys, since visibility still
-                // requires the tuple.
-                //
-                // **An entry judges itself, never its row** (AT-S22,
-                // index.md §7): the tuple key is claimed only once an entry
-                // passes, so a stale entry that fails cannot drop a row
-                // whose other entry would pass.
-                if (layout.covered_width > 0) {
-                    if (seen_tuple_keys_.contains(tuple_key)) return storage::VisitControl::kContinue;
-                    auto kept = CoveredRowSurvives(step, access, ix,
-                                                   entry.value().subspan(layout.covered_offset()));
-                    if (!kept.ok()) return kept.status();
-                    if (!kept.value()) {
-                        filtered_tuple_keys_.insert(tuple_key);
-                        return storage::VisitControl::kContinue;
-                    }
-                    filtered_tuple_keys_.erase(tuple_key);  // an earlier entry failed; this one keeps the row
-                    seen_tuple_keys_.insert(tuple_key);
-                } else if (!seen_tuple_keys_.insert(tuple_key).second) {
+                if (!seen_tuple_keys_.insert(tuple_key).second) {
                     return storage::VisitControl::kContinue;
                 }
 
@@ -1942,7 +1926,8 @@ private:
                                            : bounds.subspan(2 * i * width, width);
             const auto hi = bounds.empty() ? std::span<const std::byte>(branch.index->high)
                                            : bounds.subspan((2 * i + 1) * width, width);
-            if (Status s = CollectBetween(step, access, *ix, LayoutOf(*ix), lo, hi, &reads);
+            if (Status s = CollectBetween(step, branch.index->entry_tests, access, *ix,
+                                          LayoutOf(*ix), lo, hi, &reads);
                 !s.ok()) {
                 co_return s;
             }
@@ -2029,7 +2014,6 @@ private:
         index_scratch_.clear();
         index_rowids_.clear();
         seen_tuple_keys_.clear();
-        filtered_tuple_keys_.clear();
 
         std::size_t reads = kMaxUnionReads + 1;  // `TakeUnionRead`
         for (std::size_t b = 0; collected && b < branches.size(); ++b) {
@@ -2062,9 +2046,6 @@ private:
             if (backward) co_return co_await RunReverseWalkStep(steps, index, step, access);
             co_return co_await RunWalkStep(steps, index, step, access);
         }
-        stats_.For(step.step_id).index_entries_filtered += static_cast<std::uint64_t>(
-            std::count_if(filtered_tuple_keys_.begin(), filtered_tuple_keys_.end(),
-                          [this](std::uint64_t key) { return !seen_tuple_keys_.contains(key); }));
 
         std::sort(index_scratch_.begin(), index_scratch_.end());
         if (backward) std::reverse(index_scratch_.begin(), index_scratch_.end());
@@ -2476,13 +2457,19 @@ private:
         }
     }
 
-    // One entry within an ordered run's or a stream's bounds, counted;
-    // whether the covering filter's verdict on it is not no (§7).
-    StatusOr<bool> EntryKept(const Step& step, const catalog::TableAccess& access,
+    // One entry within a step's bounds, counted: false where its own bytes say
+    // that its row version fails (§7) - its key's by `tests`, then its covered
+    // columns' - and so no descent is owed for it.
+    StatusOr<bool> EntryKept(const Step& step, std::span<const EntryTest> tests,
+                             const catalog::TableAccess& access,
                              const catalog::TableAccess::IndexRef& ix,
-                             const index::IndexLayout& layout, std::span<const std::byte> e) {
-        StepStats& step_stats = stats_.For(step.step_id);
+                             const index::IndexLayout& layout, std::span<const std::byte> e,
+                             StepStats& step_stats) {
         ++step_stats.index_entries_scanned;
+        if (!EntryPasses(tests, e)) {
+            ++step_stats.index_entries_filtered;
+            return false;
+        }
         // A heap's entry carries its rowid before the covered bytes (IX1).
         if (layout.covered_width == 0) return true;
         auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
@@ -2494,7 +2481,8 @@ private:
     Status CollectEntry(const Step& step, const catalog::TableAccess& access,
                         const catalog::TableAccess::IndexRef& ix, std::span<const std::byte> e,
                         std::vector<std::byte>& batch) {
-        auto kept = EntryKept(step, access, ix, IndexLayoutOf(ix), e);
+        auto kept = EntryKept(step, step.index->entry_tests, access, ix, IndexLayoutOf(ix), e,
+                              stats_.For(step.step_id));
         if (!kept.ok()) return kept.status();
         if (kept.value()) batch.insert(batch.end(), e.begin(), e.end());
         return Status::OK();
@@ -2540,7 +2528,8 @@ private:
                            const catalog::TableAccess::IndexRef& ix,
                            const index::IndexLayout& layout, std::span<const std::byte> e,
                            Stream& stream) {
-        auto kept = EntryKept(step, access, ix, layout, e);
+        auto kept = EntryKept(step, step.index->entry_tests, access, ix, layout, e,
+                              stats_.For(step.step_id));
         if (!kept.ok()) return kept.status();
         if (!kept.value()) return Status::OK();
         const std::uint64_t tuple_key = index::GetIndexTupleKey(e.subspan(ix.key_width));
@@ -4090,10 +4079,6 @@ private:
     // each tuple key, which phase 2 fetches instead of descending.
     std::unordered_map<std::uint64_t, std::uint64_t> index_rowids_;
     parser::AstValue covered_scratch_;
-    // The tuple keys every entry of which the covering filter has rejected so far:
-    // a tuple key leaves when a later entry keeps its row, so what remains after
-    // the walk is the descents avoided.
-    std::unordered_set<std::uint64_t> filtered_tuple_keys_;
 
     // A correlated index probe's per-row bounds (Step::boxed): the
     // compile-time padding templates with the outer row's value encoded into

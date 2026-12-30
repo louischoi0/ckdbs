@@ -156,18 +156,12 @@ struct StepStats {
     // The gap between them is what the layer actually saved, and it has two
     // sources the third counter separates: a duplicate tuple key (maintenance is
     // append-only, so a key round trip leaves two entries naming one row)
-    // and `index_entries_filtered`, a row a **covered** column already
-    // disqualified.
-    //
-    // That last one is the only number that prices covering, and it prices
-    // it honestly: a covered column saves a base *descent*, never a base
-    // read, because visibility still requires the tuple (spec §7). So
-    // `index_entries_filtered` counts descents avoided and nothing else -
-    // one per row **every** entry of which the filter rejected (AT-S22: a
-    // row one entry rejects and another passes is resolved, and counts
-    // nothing here); a step that resolves as it reads (IX8c, IX8d) cannot
-    // know that and counts one per entry rejected - and if it is zero, a
-    // COVERING clause bought exactly the write cost it added.
+    // and `index_entries_filtered`, the entries whose own bytes - a key
+    // column past the bounds, or a covered one - failed a conjunct (spec §7).
+    // **One per entry, on every step**: a row whose stale entry fails and
+    // whose current one passes is resolved and counts one here (AT-S22), so
+    // it is the descents avoided but for such rows. A saved *descent*, never
+    // a saved base read: visibility still requires the tuple.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;

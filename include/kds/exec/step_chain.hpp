@@ -12,6 +12,7 @@
 #include "kds/base/status.hpp"
 #include "kds/catalog/oid.hpp"
 #include "kds/exec/functions.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/stats/plan_key.hpp"
 
@@ -392,10 +393,13 @@ struct IndexProbe {
     std::vector<std::byte> low;
     std::vector<std::byte> high;
 
-    // The index's key columns in declared order, and its covered columns.
-    // Carried for the access statistics and for IX11's entry-side filtering.
+    // The index's key columns in declared order.
     std::vector<std::uint16_t> key_cols;
-    std::vector<std::uint16_t> covered_cols;
+
+    // The conjuncts on key columns that the bounds do not hold already, each
+    // asked of an entry before its row is fetched (index.md §7). A union
+    // branch's are its own conjuncts' and the step's.
+    std::vector<EntryTest> entry_tests;
 
     // The correlated form (docs/spec/index.md §8a) is `Step::index_key_from`,
     // held on the step's cold side so this struct, which sits among the hot

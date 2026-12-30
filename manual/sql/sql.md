@@ -627,6 +627,13 @@ DROP INDEX ix_owner;
 - Maintenance is append-only; DELETE does not touch an index; there is no
   index-only scan (no visibility witness exists outside the tuple), so
   `COVERING` buys avoided base descents, nothing more.
+- **A key column past the ones a query enters by still filters.** On
+  `(a, b, c)`, `WHERE a = 1 AND c = 3` reads the entries of `a = 1` and fetches
+  only the rows whose entry holds `c = 3`; any of `=`, `!=`, `<`, `<=`, `>`, `>=`
+  with a literal does, in a `SELECT`, an `UPDATE` and a `DELETE`. `ANALYZE`
+  counts the entries dropped so, or by a covered column of a `SELECT`, as
+  `index_filtered`. A string key is indexed by its first 32 bytes, so a value
+  equal in those is fetched and compared there.
 - **A plain `CREATE INDEX` outside a transaction builds online** (CI):
   writes to the relation keep running while it fills, on any core,
   and each maintains the new index itself. It first waits for the writes

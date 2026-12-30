@@ -9,6 +9,7 @@
 
 #include "kds/base/status.hpp"
 #include "kds/catalog/catalog.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_store.hpp"
@@ -245,14 +246,18 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
 // once `named` holds more than `limit` keys**, so a caller that will not
 // use a longer collection pays for no more of it, and tells by `named`'s
 // size. `rowids`, where given, takes each entry's rowid beside its key; the
-// index is then a heap's. **Called holding no page**, and it returns holding
-// none.
+// index is then a heap's. An entry `tests` rejects (`EntryPasses`) is counted
+// into `dropped` and not named, **and still counts to `limit`**, which bounds
+// what is read; the two are given together. **Called holding no page**, and it
+// returns holding none.
 Status AppendIndexRangeTupleKeys(storage::PageStore& store,
                                  const catalog::TableAccess::IndexRef& ix,
                                  std::span<const std::byte> low, std::span<const std::byte> high,
                                  std::vector<std::uint64_t>& named,
                                  std::size_t limit = static_cast<std::size_t>(-1),
-                                 std::vector<std::uint64_t>* rowids = nullptr);
+                                 std::vector<std::uint64_t>* rowids = nullptr,
+                                 std::span<const EntryTest> tests = {},
+                                 std::size_t* dropped = nullptr);
 
 // ---- Unique indexes (BX, `instructions/v3.3.0/workorder-bx-unique-index.md`)
 //

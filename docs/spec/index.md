@@ -491,7 +491,7 @@ often a probe pays a base descent it did not have to.
 
 ---
 
-## 7. Covering, and why there is no index-only scan
+## 7. What an entry decides, and why there is no index-only scan
 
 Covered columns are stored in the entry after the tuple key, as their **inline cell
 bytes verbatim** — tag included, so a spilled covered value stores its spill
@@ -516,13 +516,35 @@ statement: **residual predicates on covered columns are evaluated from the
 entry**, so a row that will not survive the filter never costs a tuple key descent.
 On a probe returning 10 rows from 10,000 entries, that is the whole cost.
 
-`ANALYZE` prices it directly: `index_filtered` counts descents the covered
-columns avoided, and nothing else. If it is zero, a `COVERING` clause bought
-exactly the write cost it added.
+> **IX7a — a conjunct on a key column that the bounds do not hold is asked of the
+> entry too (PLAN-AG-001).** Over an index on `(a, b, c)`, `a = 1 AND c = 3`
+> enters by `a` and drops the entries whose `c` is not 3, each a descent saved.
+
+It is any of `=`, `!=`, `<`, `<=`, `>` and `>=` between a key column and a literal,
+encoded at the compile (`IndexProbe::entry_tests`) and compared with the entry's
+bytes by `memcmp`, which orders them as the values (§5): no value is decoded and
+no page read. A range's strict end is one, its bounds holding the equal entries.
+Every reader of entries asks it: the collection, its value lists and correlated
+form (§8a), the ordered run (IX8c), the step that stops (IX8d), an index union's
+branch and a write's collection (§9a). Three rules are correctness statements
+`[quiet-wrong]`:
+
+- **A string or `bytea` key's equal bytes decide nothing**, `!=` and an inclusive
+  end included: the values may differ past the cut or in the padding (§6). Unequal
+  bytes decide every comparison.
+- **What is not a comparison with a literal the key encoder takes is no test**: a
+  value list, a `LIKE`, an `OR`, another relation's column, an integer wider than its
+  column. The residual, which holds every conjunct still, decides the row.
+- **An entry judges itself, never its row**, below.
+
+`ANALYZE` prices both: `index_filtered` counts the entries whose own key or covered
+bytes failed a conjunct, a descent saved each but for a stale entry whose row
+another entry kept. Where no conjunct stands on a key column past the bounds and it
+is zero, a `COVERING` clause bought exactly the write cost it added.
 
 **An entry judges itself, never its row** (AT-S22). Maintenance is
 append-only (a purge, §2.2, removes only what no reader reaches), so a row can own several entries, and a stale one can be walked
-first: its key moved with a covered column, or an update of a covered column
+first: a tested key column moved, or an update of a covered column
 alone appended an entry with the same `(key, tuple key)`, which sorts before the
 older one whenever its covered bytes do. So the probe claims a tuple key for its dedup only once one of its entries
 passes the filter, and keeps the row when **any** entry does. That is still a
@@ -530,10 +552,9 @@ superset - every version that wrote a key or covered value has an entry
 carrying it, the version a snapshot sees among them, and the base read's
 residual and visibility decide the row - where claiming the tuple key at the first
 entry dropped a row whose stale entry failed and whose current one would have
-passed. `index_filtered` counts a row once, and only if every one of its
-entries failed.
+passed.
 
-The entry-side test is **conservative by construction**: it answers "drop
+The covered columns' test is **conservative by construction**: it answers "drop
 this row" only when a residual predicate the entry's own values can decide
 says so. A predicate on an uncovered column, an operand that is not a
 literal, or a **spilled** covered value all keep the row and let the base
@@ -588,7 +609,7 @@ so the descents walk the tree forwards instead of jumping.
 > no divide moves an entry left and no maintenance removes one, so a divide
 > on another core between two leaves neither skips an entry nor repeats
 > one. Within one pass, a leaf that adds nothing - its entries past what
-> was read, or all filtered by the covering filter - is followed by its
+> was read, or all dropped by their own bytes (§7) - is followed by its
 > right sibling, as any index walk follows it. It yields at a leaf boundary
 > every `pages_per_slice` leaves while it is the statement's outermost
 > walk, holding no page.
@@ -763,9 +784,9 @@ Four things are correctness statements `[quiet-wrong]`:
   entry of one and the live entry of another name, is resolved once. The
   residual holds the `OR` whole and passes a row whichever branch found it, so
   two sets would emit it twice.
-- **A covering entry is judged by the conjuncts beside the `OR` alone** (§7),
-  never by a branch's: a row that fails there by one entry is kept if any entry
-  of any branch passes.
+- **An entry's key is judged by its branch's conjuncts and those beside the `OR`,
+  its covered bytes by those beside the `OR` alone** (§7): a row that fails there
+  by one entry is kept if any entry of any branch passes.
 - **A key range's leaf gives its live and its delete-marked slots alike**: a row
   deleted since may be the version the statement's view sees, and the
   visibility check of the resolve decides it.
@@ -1055,7 +1076,10 @@ it nothing is written from it and the next arm in rank answers: a heap's
 Keystone range, a btree's bounded walk, or the walk. The bound is on
 entries, which is what lets the read stop; a held row's resume reads its
 collection whole, a pause's resume reads none, and a statement run again
-whole counts its use of the index again.
+whole counts its use of the index again. **An entry its own key drops (IX7a)
+counts to the bound and to the index's use**: it was read, and it saves a descent
+and no lock, a write judging a row before it claims it. A write asks no covered
+column.
 
 **An `OR` whose every branch has a structure is collected by each** (§8b,
 PLAN-AD-001-S2; `exec::WriteUnionOf`, `CommandDispatcher::UnionArmKeys`): the

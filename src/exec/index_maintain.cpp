@@ -410,7 +410,8 @@ Status AppendIndexRangeTupleKeys(storage::PageStore& store,
                                  const catalog::TableAccess::IndexRef& ix,
                                  std::span<const std::byte> low, std::span<const std::byte> high,
                                  std::vector<std::uint64_t>& named, std::size_t limit,
-                                 std::vector<std::uint64_t>* rowids) {
+                                 std::vector<std::uint64_t>* rowids,
+                                 std::span<const EntryTest> tests, std::size_t* dropped) {
     const index::IndexLayout layout = IndexLayoutOf(ix);
     const std::size_t width = layout.sort_key_width();
     if (low.size() != width || high.size() != width) {
@@ -428,12 +429,16 @@ Status AppendIndexRangeTupleKeys(storage::PageStore& store,
             if (std::memcmp(entry.value().data(), high.data(), width) > 0) {
                 return storage::VisitControl::kStop;
             }
-            named.push_back(index::GetIndexTupleKey(entry.value().subspan(ix.key_width)));
-            if (rowids != nullptr) {
-                rowids->push_back(index::GetIndexRowid(layout, entry.value()));
+            if (!EntryPasses(tests, entry.value())) {
+                ++*dropped;
+            } else {
+                named.push_back(index::GetIndexTupleKey(entry.value().subspan(ix.key_width)));
+                if (rowids != nullptr) {
+                    rowids->push_back(index::GetIndexRowid(layout, entry.value()));
+                }
             }
-            return named.size() > limit ? storage::VisitControl::kStop
-                                        : storage::VisitControl::kContinue;
+            const std::size_t read = named.size() + (dropped != nullptr ? *dropped : 0);
+            return read > limit ? storage::VisitControl::kStop : storage::VisitControl::kContinue;
         });
 }
 

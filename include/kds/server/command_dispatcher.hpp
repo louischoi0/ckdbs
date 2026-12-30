@@ -3175,15 +3175,15 @@ private:
     stats::IndexUse* IndexUseOf(catalog::Oid index_oid);
     // **The tuple keys a write collects through an index before it writes
     // a row** (DU; DR-S3a): the entries of `ix` between each pair of
-    // `ranges`' bounds (`exec::AppendIndexRangeTupleKeys`), less the keys
-    // outside `bound` where one is given, ascending and distinct - a
+    // `ranges`' bounds (`exec::AppendIndexRangeTupleKeys`), less the entries
+    // `tests` reject and the keys outside `bound` where one is given, ascending and distinct - a
     // superset of the rows the statement can write. `first` says the
     // statement's first collection, not a resume's. Then:
     //
     // - **A collection of more than `max_locks_per_txn` entries is not
     //   written from** (DU-Q2 (a)): nullopt, its read stopped one entry past
-    //   the cap, and the caller's walk answers as it did before DU. The
-    //   bound is on the first collection alone: a resume is of a key loop
+    //   the cap, a rejected entry counted, and the caller's walk answers as
+    //   it did before DU. The bound is on the first collection alone: a resume is of a key loop
     //   that was inside it (`WalkCursor::walked`).
     // - It is one use of the index (DR-Q23), a range's with `ranged` and a
     //   probe's otherwise, counted where the collection is written from:
@@ -3192,8 +3192,8 @@ private:
     // Called holding no page.
     using IndexRange = std::pair<std::span<const std::byte>, std::span<const std::byte>>;
     StatusOr<std::optional<std::vector<std::uint64_t>>> CollectWriteKeys(
-        const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-        const WalkBound* bound, bool first);
+        const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges,
+        std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first);
     // The tuple keys a write's whole unique key names (DR-S3a): the key's
     // run, by `CollectWriteKeys`.
     StatusOr<std::optional<std::vector<std::uint64_t>>> UniqueKeyRun(

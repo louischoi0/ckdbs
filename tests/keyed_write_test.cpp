@@ -1241,6 +1241,16 @@ TEST(KeyedWriteSameRowsTest, EveryIndexedWriteLeavesWhatItsWalkLeaves) {
         twin.Same(update, "v > 100 AND (id = 33 OR id = 34 OR owner = 77)", all);
         twin.Same(std::string("UPDATE ") + relation + " SET owner = owner + 1 WHERE ",
                   "owner = 6 OR owner BETWEEN 7 AND 8 OR id = 9", all);
+        // A conjunct on a key column past the bounds, dropped by its entry
+        // (PLAN-AG-001-S2): by every comparison, beside a list, in a branch.
+        for (const char* where :
+             {"grp = 2 AND owner != 6", "grp = 1 AND owner > 4", "grp = 1 AND owner <= 3",
+              "grp IN (0, 1) AND owner < 3", "grp = 2 AND owner > 2 AND owner < 7 AND owner != 5",
+              "grp = 1 AND owner > 4 OR id = 14", "grp = 0 AND owner != 3 OR grp = 1 AND owner > 7"}) {
+            twin.Same(update, where, all);
+        }
+        twin.Same(std::string("UPDATE ") + relation + " SET owner = owner + 1 WHERE ",
+                  "grp = 1 AND owner > 7", all);
         twin.Same(remove, "id = 50 OR owner = 5 AND grp = 2", all);
         twin.Same(remove, "owner = 9", all);
         twin.Same(remove, "owner IN (0, 4) AND grp = 1", all);
@@ -1601,6 +1611,37 @@ TEST_F(IndexWriteCapTest, ACollectionPastTheCapIsAnsweredByTheWalk) {
                   "UPDATED 2")
             << name;
         EXPECT_EQ(Local(use), unused) << name << ": eight entries are past a cap of six";
+    }
+}
+
+// An entry its own key drops (PLAN-AG-001-S2) is read all the same: it counts
+// to the cap and to the index's use, and its row is not descended for.
+TEST_F(IndexWriteCapTest, ADroppedEntryCountsToTheCap) {
+    for (const char* form : {"BTREE", "HEAP"}) {
+        Local("DROP TABLE c");
+        ASSERT_EQ(Local(std::string("CREATE TABLE c (id int64 PRIMARY KEY, owner int64, k int64, "
+                                    "v int64) ") + form).rfind("CREATED", 0), 0u);
+        ASSERT_EQ(Local("CREATE INDEX c_ok ON c (owner, k)").rfind("CREATED", 0), 0u);
+        for (int id = 1; id <= 11; ++id) {
+            Local("INSERT INTO c VALUES (" + std::to_string(id) + ", " + (id <= 7 ? "1" : "2") +
+                  ", " + std::to_string(id) + ", 0)");
+        }
+        const std::string use =
+            "SELECT entries_scanned, rows_resolved FROM sys.indexes WHERE name = 'c_ok'";
+        // Seven entries for owner 1, past a cap of six; two of them pass.
+        EXPECT_NE(Local("ANALYZE UPDATE c SET v = 1 WHERE owner = 1 AND k > 5").find("past_cap=c_ok"),
+                  std::string::npos);
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n0,0");
+        EXPECT_NE(Local("ANALYZE UPDATE c SET v = 1 WHERE owner = 1 AND k > 5 OR id = 9")
+                      .find("past_cap="),
+                  std::string::npos);
+        // Four for owner 2, one of which passes.
+        EXPECT_EQ(Local("UPDATE c SET v = 2 WHERE owner = 2 AND k > 10"), "UPDATED 1");
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n4,1");
+        EXPECT_EQ(Local("UPDATE c SET v = 3 WHERE owner = 2 AND k > 10 OR id = 9"), "UPDATED 2");
+        EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n8,2");
+        EXPECT_EQ(Local("SELECT id, v FROM c WHERE v > 0 ORDER BY id"),
+                  "id,v\\n6,1\\n7,1\\n9,3\\n11,3");
     }
 }
 

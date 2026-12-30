@@ -1,6 +1,8 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <cstring>
 #include <span>
 
 #include "kds/base/status.hpp"
@@ -121,5 +123,45 @@ StatusOr<std::uint32_t> IndexKeyWidth(std::span<const catalog::SysColumnRow> key
 //   NotImplemented   a NULL (unreachable: see kIndexKeyNull)
 Status EncodeIndexKeyColumn(const catalog::SysColumnRow& col, const parser::AstValue& value,
                             std::span<std::byte> out);
+
+// The widest encoded key column: the discriminator and a string's prefix.
+inline constexpr std::size_t kMaxIndexKeyColumnBytes =
+    kIndexKeyDiscriminatorSize + kIndexStringKeyBytes;
+
+// **One conjunct an entry decides by its key** (docs/spec/index.md §7): a key
+// column against a literal, kept as the literal's encoding and where in the
+// entry the column's stands, so the comparison is one `memcmp`.
+struct EntryTest {
+    std::uint16_t at = 0;
+    std::uint16_t width = 0;
+    parser::CompareOp op = parser::CompareOp::kEq;  // one of the six orderings
+    // A string or bytea column, cut and zero-padded: unequal bytes decide any
+    // comparison and equal bytes none `[quiet-wrong]`, since the values may
+    // differ past the cut or in the padding.
+    bool cut = false;
+    std::array<std::byte, kMaxIndexKeyColumnBytes> bytes{};
+};
+
+// Whether no test says that a row version with `entry`'s key fails. **It
+// judges the entry and never its row** `[quiet-wrong]` (AT-S22): another entry
+// of the same tuple key may pass.
+inline bool EntryPasses(std::span<const EntryTest> tests, std::span<const std::byte> entry) {
+    for (const EntryTest& test : tests) {
+        const int order = std::memcmp(entry.data() + test.at, test.bytes.data(), test.width);
+        if (order == 0 && test.cut) continue;
+        bool holds = true;
+        switch (test.op) {
+            case parser::CompareOp::kEq: holds = order == 0; break;
+            case parser::CompareOp::kNeq: holds = order != 0; break;
+            case parser::CompareOp::kLt: holds = order < 0; break;
+            case parser::CompareOp::kLte: holds = order <= 0; break;
+            case parser::CompareOp::kGt: holds = order > 0; break;
+            case parser::CompareOp::kGte: holds = order >= 0; break;
+            default: break;  // never built: decides nothing
+        }
+        if (!holds) return false;
+    }
+    return true;
+}
 
 }  // namespace kds::exec

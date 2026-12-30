@@ -15887,19 +15887,21 @@ std::size_t CommandDispatcher::WriteCollectionCap(bool first) const {
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
-    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-    const WalkBound* bound, bool first) {
+    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges,
+    std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first) {
     const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
+    std::size_t dropped = 0;
     for (const IndexRange& range : ranges) {
         if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
-                                                       keys, cap);
+                                                       keys, cap, /*rowids=*/nullptr, tests,
+                                                       &dropped);
             !s.ok()) {
             return s;
         }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        if (keys.size() + dropped > cap) return std::optional<std::vector<std::uint64_t>>{};
     }
-    const std::uint64_t entries = keys.size();
+    const std::uint64_t entries = keys.size() + dropped;
     // A key outside the statement's tuple key window is a row its WHERE
     // declines (`WalkBound`), so its descent is not made.
     if (bound != nullptr) {
@@ -15935,7 +15937,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UniqueKey
     std::copy(by_key.key.begin(), by_key.key.end(), low.begin());
     std::copy(by_key.key.begin(), by_key.key.end(), high.begin());
     const IndexRange range{low, high};
-    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1),
+    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1), /*tests=*/{},
                             /*ranged=*/false, /*bound=*/nullptr, first);
 }
 
@@ -15945,8 +15947,8 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::KeystoneW
     auto bounds = exec::KeystoneIndexBounds(ta, keystone, bound.lo, bound.hi);
     if (!bounds.ok()) return bounds.status();
     const IndexRange range{bounds.value().first, bounds.value().second};
-    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*ranged=*/true,
-                            /*bound=*/nullptr, first);
+    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*tests=*/{},
+                            /*ranged=*/true, /*bound=*/nullptr, first);
 }
 
 namespace {
@@ -15979,7 +15981,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::IndexArmK
     std::span<const std::byte> bounds;
     if (arm.set.has_value()) bounds = arm.set->bounds;
     return CollectWriteKeys(*arm.index, IndexRangesOf(*arm.index, arm.probe, bounds),
-                            arm.probe.ranged, bound, first);
+                            arm.probe.entry_tests, arm.probe.ranged, bound, first);
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmKeys(
@@ -15995,9 +15997,11 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
     };
     std::array<Read, exec::kMaxUnionBranches> reads{};
     std::vector<std::uint64_t> keys;
+    std::size_t dropped = 0;  // entries a branch's own tests rejected: read, not named
     for (std::size_t b = 0; b < branches.size(); ++b) {
         const exec::UnionBranch& branch = branches[b];
         const std::size_t before = keys.size();
+        const std::size_t dropped_before = dropped;
         keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
         if (branch.range.has_value()) {
             // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
@@ -16015,8 +16019,8 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
                     auto key = KeystoneIdOfPayload(payload.value());
                     if (!key.ok()) return key.status();
                     keys.push_back(key.value());
-                    return keys.size() > cap ? storage::VisitControl::kStop
-                                             : storage::VisitControl::kContinue;
+                    return keys.size() + dropped > cap ? storage::VisitControl::kStop
+                                                       : storage::VisitControl::kContinue;
                 },
                 /*cursor=*/nullptr, &window);
             if (!read.ok()) return read;
@@ -16026,17 +16030,20 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
             if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
             const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
             for (const auto& [low, high] : ranges) {
-                if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, *reads[b].index, low,
-                                                               high, keys, cap);
+                if (Status s = exec::AppendIndexRangeTupleKeys(
+                        page_store_, *reads[b].index, low, high, keys, cap, /*rowids=*/nullptr,
+                        branch.index->entry_tests, &dropped);
                     !s.ok()) {
                     return s;
                 }
-                if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+                if (keys.size() + dropped > cap) {
+                    return std::optional<std::vector<std::uint64_t>>{};
+                }
             }
             reads[b].walks = ranges.size();
-            reads[b].entries = keys.size() - before;
+            reads[b].entries = keys.size() - before + (dropped - dropped_before);
         }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        if (keys.size() + dropped > cap) return std::optional<std::vector<std::uint64_t>>{};
         // Each key carries its branch below it through the sort.
         for (std::size_t k = before; k < keys.size(); ++k) {
             if (keys[k] > kMaxKeystoneId) {

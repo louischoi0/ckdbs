@@ -354,8 +354,9 @@ TEST_F(IndexUnionTest, ACoveringFilterReadsNoBranch) {
     const std::string sql = "SELECT id FROM t WHERE k > 5 AND (c = 1 OR v IN (10, 60, 110))";
     const std::string plan = Plan(sql);
     EXPECT_TRUE(Unions(sql)) << plan;
-    // Row 1 fails by `c`'s entry and is resolved by `v`'s: filtered by none.
-    EXPECT_FALSE(Has(plan, "index_filtered=")) << plan;
+    // Row 1 fails by `c`'s entry and is resolved by `v`'s.
+    EXPECT_TRUE(Has(plan, "index_filtered=1")) << plan;
+    EXPECT_TRUE(Has(plan, "index_resolved=3")) << plan;
     const std::string filtered = Plan("SELECT id FROM t WHERE k > 5 AND (c = 1 OR v = 70)");
     EXPECT_TRUE(Has(filtered, "index_filtered=1")) << filtered;
     EXPECT_EQ(Run(sql), "id\\n6\\n11");
@@ -466,6 +467,44 @@ TEST_F(IndexUnionModelTest, ItAnswersAsTheModel) {
             ASSERT_EQ(Local(sql), Model::Ids(tree)) << placement << sql;
         }
         EXPECT_GT(unions, 150) << placement;
+        Ok("DROP TABLE d");
+        Ok("DROP TABLE e");
+    }
+}
+
+// PLAN-AG-001-S2, against the same truth: a composite index's second column,
+// of each type, tested on the entry by the collection, the ordered run, the
+// step that stops and a write's collection.
+TEST_F(IndexUnionModelTest, AnEntrysTestAnswersAsTheModel) {
+    for (const char* placement : {"BTREE", "HEAP"}) {
+        Model model(6170);
+        Load(model, placement);
+        for (std::size_t c = 0; c < kTypes.size() * 2; c += 2) {
+            if (!kTypes[c / 2].ordered) continue;
+            const std::string column = Model::Column(c);
+            Ok("CREATE INDEX d_two ON d (mark, " + column + ")");
+            int filtered = 0;
+            for (int tries = 0, asked = 0; asked < 60 && tries < 20000; ++tries) {
+                const Model::Tree tree = model.OnOneColumn("").tree;
+                if (tree.text.rfind(column + " ", 0) != 0) continue;
+                ++asked;
+                const std::string where = "mark = 0 AND " + tree.text;
+                const std::string sql = "SELECT id FROM d WHERE " + where;
+                const std::string want = Model::Ids(tree);
+                filtered += Has(Local("ANALYZE " + sql), "index_filtered=");
+                ASSERT_EQ(Local(sql + " ORDER BY id"), want) << placement << sql;
+                ASSERT_EQ(Sorted(Local(sql + " ORDER BY " + column + " LIMIT 100")), Sorted(want))
+                    << placement << sql;
+                ASSERT_EQ(Local("SELECT id FROM e WHERE id = 1 AND EXISTS (" + sql + ")"),
+                          Model::Count(tree) > 0 ? "id\\n1" : "id")
+                    << placement << sql;
+                ASSERT_EQ(Local("UPDATE d SET mark = 0 WHERE " + where),
+                          "UPDATED " + std::to_string(Model::Count(tree)))
+                    << placement << sql;
+            }
+            EXPECT_GT(filtered, 10) << placement << " " << kTypes[c / 2].name;
+            Ok("DROP INDEX d_two");
+        }
         Ok("DROP TABLE d");
         Ok("DROP TABLE e");
     }

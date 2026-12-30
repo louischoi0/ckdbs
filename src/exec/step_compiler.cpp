@@ -1734,12 +1734,64 @@ IndexProbe ProbeOverIndex(const catalog::TableAccess::IndexRef& ix) {
     probe.key_width = ix.key_width;
     probe.entry_width = ix.entry_width;
     probe.key_cols.assign(ix.keys().begin(), ix.keys().end());
-    probe.covered_cols.assign(ix.covered().begin(), ix.covered().end());
     // A bound is a whole sort key: the entry, covered bytes included
     // (index_page.hpp).
     probe.low.assign(ix.entry_width, std::byte{0x00});
     probe.high.assign(ix.entry_width, std::byte{0xFF});
     return probe;
+}
+
+// The tests an entry of `probe`'s index is put to (`IndexProbe::entry_tests`):
+// each conjunct of `step` that compares a key column with a literal, less
+// those the bounds hold already. Asked once of the probe a step ends with, over
+// all its conjuncts. A literal the key encoder refuses is no test: the residual
+// judges it.
+std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const Step& step,
+                                    std::uint16_t slot, const IndexProbe& probe) {
+    using parser::CompareOp;
+    std::vector<EntryTest> tests;
+    for (const StepPredicate& pred : step.residual) {
+        if (pred.rhs.kind != OperandKind::kLiteral || !IsOwnColumn(pred.lhs, slot) ||
+            pred.op > CompareOp::kGte || pred.rhs.literal.type == parser::ValueType::kParam) {
+            continue;
+        }
+        const auto key = std::find(probe.key_cols.begin(), probe.key_cols.end(), pred.lhs.col_pos);
+        const auto nth = static_cast<std::size_t>(key - probe.key_cols.begin());
+        if (key == probe.key_cols.end() || (nth < probe.eq_prefix && pred.op == CompareOp::kEq)) {
+            continue;
+        }
+        EntryTest test;
+        test.op = pred.op;
+        std::size_t at = 0;
+        bool known = true;
+        for (std::size_t i = 0; i <= nth && known; ++i) {
+            at += test.width;
+            const auto width = IndexKeyColumnWidth(access.schema.columns[probe.key_cols[i]]);
+            known = width.ok() && width.value() <= test.bytes.size() &&
+                    at + width.value() <= probe.key_width;
+            if (known) test.width = static_cast<std::uint16_t>(width.value());
+        }
+        const catalog::SysColumnRow& col = access.schema.columns[pred.lhs.col_pos];
+        if (!known || !EncodeIndexKeyColumn(col, pred.rhs.literal,
+                                            std::span<std::byte>(test.bytes).first(test.width))
+                           .ok()) {
+            continue;
+        }
+        test.at = static_cast<std::uint16_t>(at);
+        test.cut = col.type_val == catalog::kTypeValChar ||
+                   col.type_val == catalog::kTypeValVarchar ||
+                   col.type_val == catalog::kTypeValBytea;
+        // The range's own ends: a strict one still drops its equal entries,
+        // unless equal bytes decide nothing.
+        const auto held_by = [&](const std::vector<std::byte>& bound) {
+            return std::memcmp(bound.data() + at, test.bytes.data(), test.width) == 0;
+        };
+        const bool low = pred.op == CompareOp::kGte || (pred.op == CompareOp::kGt && test.cut);
+        const bool high = pred.op == CompareOp::kLte || (pred.op == CompareOp::kLt && test.cut);
+        if ((low && held_by(probe.low)) || (high && held_by(probe.high))) continue;
+        tests.push_back(test);
+    }
+    return tests;
 }
 
 // An index probe and, where a value list stands as one of its prefix
@@ -2082,6 +2134,7 @@ std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, con
         auto choice = IndexProbeOf(access, only, slot, /*with_lists=*/true, /*only=*/{}, ends);
         if (!choice.has_value()) return std::nullopt;  // a value no index encodes
         out.index = std::move(choice->probe);
+        out.index->entry_tests = EntryTestsOf(access, only, slot, *out.index);
         if (choice->set.has_value()) out.bounds = std::move(choice->set->bounds);
         return out;
     };
@@ -3719,6 +3772,7 @@ std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
     WriteIndexArm arm;
     arm.index = &*index;
     arm.probe = std::move(choice->probe);
+    arm.probe.entry_tests = EntryTestsOf(access, where, /*slot=*/0, arm.probe);
     arm.set = std::move(choice->set);
     return arm;
 }
@@ -5275,6 +5329,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         // layer would otherwise re-walk the residual per statement to answer
         // a question that was settled at compile time.
         step.access_columns = AccessColumnsOf(step, slot);
+        if (step.index.has_value()) {
+            step.index->entry_tests = EntryTestsOf(rel, step, slot, *step.index);
+        }
     }
 
     // ---- 5. Projection, or the fold --------------------------------------

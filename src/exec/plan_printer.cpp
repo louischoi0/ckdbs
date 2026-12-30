@@ -604,9 +604,8 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
 
         // The index's three numbers (docs/spec/index.md §7). The gap between
         // `index_scanned` and `index_resolved` is what the layer saved, and
-        // `index_filtered` is the part of that gap a COVERING clause bought -
-        // the only honest price for one, since a covered column saves a
-        // base *descent* and never a base read.
+        // `index_filtered` is the entries of it whose own key or covered
+        // bytes failed a conjunct.
         if (counters.index_entries_scanned > 0) {
             os << " index_scanned=" << counters.index_entries_scanned;
         }
