@@ -91,7 +91,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
-            "join_order",  "disk_queue",
+            "join_order",  "statistics_update", "disk_queue",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -482,6 +482,17 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 "join_order must be 'planned', 'fixed' or 'written', not '" + v.value() + "'");
         }
         join_order = *parsed;
+    }
+    if (file.Has("statistics_update")) {
+        auto v = file.GetString("statistics_update");
+        if (!v.ok()) return v.status();
+        const std::optional<stats::StatisticsUpdate> parsed =
+            stats::ParseStatisticsUpdate(v.value());
+        if (!parsed.has_value()) {
+            return Status::InvalidArgument("statistics_update must be 'auto' or 'manual', not '" +
+                                           v.value() + "'");
+        }
+        statistics_update = *parsed;
     }
     if (file.Has("disk_queue")) {
         auto v = file.GetString("disk_queue");
@@ -1763,6 +1774,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // folds a note, so there is no collector and no core is handed one.
     expeditor->cabin_optimizer_on_.store(expeditor->config_.cabin_optimizer);
     expeditor->join_order_.store(expeditor->config_.join_order);
+    expeditor->column_statistics_.set_update(expeditor->config_.statistics_update);
     if (expeditor->cabin_store_ && expeditor->config_.cabin_optimizer_snapshot_interval_ms > 0) {
         expeditor->optimizer_signals_.emplace(&expeditor->clock_,
                                               expeditor->config_.decay_half_life_ns,
@@ -1901,6 +1913,7 @@ OptimizerSurface Expeditor::Optimizer() {
     surface.plan_advices = &plan_advices_;
     surface.index_stats = &index_stats_;
     surface.access_stats = &*access_stats_;
+    surface.column_statistics = &column_statistics_;
     surface.cabin_optimizer_on = &cabin_optimizer_on_;
     if (cabin_controller_) surface.view_board = &cabin_view_board_;
     return surface;
@@ -2832,12 +2845,15 @@ Status Expeditor::Start() {
     // bounded step a second on core 0's `system` group - merge the cores'
     // parts, fold, seed priors within a 16-page budget, publish on a change.
     constexpr sched::MonoTimeNs kPlanStatsTickNs = 1'000'000'000;  // 1 s
-    scheduler.SubmitEvery(kPlanStatsTickNs, [this] {
+    scheduler.SubmitEvery(kPlanStatsTickNs, [this, &scheduler] {
         if (Status s = plan_stats_->StewardStep(database_->catalog, *store_,
                                                 static_cast<std::uint64_t>(clock_.Now()));
             !s.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("plan_stats", "steward step failed: " + s.message());
         }
+        // The engine's own gathers of column statistics (PLAN-AE-002, R14)
+        // ride this tick: one load under `statistics_update = manual`.
+        dispatcher_->OfferColumnGather(scheduler);
     });
     // **Its early step for wanted priors** (PS4a, ER-S1): one relaxed
     // exchange a tick unless a planned run met a relation with no prior, so a
@@ -2934,10 +2950,17 @@ Status Expeditor::Start() {
     scheduler.SetPostTaskHook(drain);
 
     if (config_.wal_drain_interval_ns > 0) {
-        scheduler.SubmitEvery(config_.wal_drain_interval_ns, drain);
+        // The column gather's tick rides it on every core (PLAN-AE-002): one
+        // load where the core has none.
+        scheduler.SubmitEvery(config_.wal_drain_interval_ns, [this, drain, &scheduler] {
+            (void)drain();
+            dispatcher_->TickColumnGather(scheduler);
+        });
+        column_statistics_.set_driven(true);
     } else {
         logger_->Warn("wal", "drain cadence disabled; relaxed commits stay unsynced "
-                             "until checkpoint or shutdown");
+                             "until checkpoint or shutdown, and no column statistic is "
+                             "gathered");
     }
 
     logger_->Info("expeditor", "listening on " + config_.listen_address + ":" +

@@ -450,8 +450,113 @@ restore keeps none (W15). A committed `DROP TABLE` forgets the relation's
 objects and refuses every later act on its oid; `DROP COLUMN` touches
 nothing, a relation object naming no column.
 
-**What it does not do.** No column statistics (W13). Nothing gathers again on
-its own (item 4, `docs/pending/statistics-staleness-and-regather.md`).
+**What it does not do.** Nothing here is about a column (§10). No relation
+object is gathered again on its own (item 4,
+`docs/pending/statistics-staleness-and-regather.md`).
 `ADVISE PLAN ... USING PENDING` is not built (CY-Q30 (a)). A gather is not
 moved to a batch core, and its page reads come through the pool
 (`known-gaps.md`).
+
+## 10. Column statistics, gathered behind the workload (PLAN-AE-002-S1)
+
+**Shown, and read by no plan.** `sys.column_statistics` shows a result; nothing
+that compiles or runs a statement reads one. PS9 and PS10 are unchanged.
+
+**The priority, the operator's** (2026-12-28): gathering is asynchronous and must
+not affect the engine's performance; that comes before a statistic's accuracy,
+and before its freshness. Each choice below is settled by that rank: a gather may
+be coarse, late or missing.
+
+**PS25 - the object.** Per column (`stats::ColumnStatistic`, one store for the
+instance), keyed by the relation's oid and the column's oid and generation, never
+by name or position: the sample's coverage (leaves read of the leaves
+estimated), its live rows, its NULLs, its values kept in the var-heap (counted and not read), the
+relation's rows and the column's distinct values, estimated, up to 100 common
+values with their counts, and a histogram of up to 100 equal-depth buckets over
+the values the list leaves out. `varchar`, `bytea`, `char(N)` and `interval` have
+no histogram. **Every value is listed where the sample holds 100 or fewer.** The
+distinct count is the counted one for a relation read whole and Duj1's estimate otherwise,
+the least reliable of the figures.
+
+**PS26 - who asks** (`statistics_update`, boot key and `SET STATISTICS_UPDATE`,
+admin):
+
+- **`auto`, the default**: the engine asks by itself. Once a second core 0 looks at
+  four relations at the most, and asks for one gather where none runs or waits and
+  the instance is quiet (PS28). It wants the columns a secondary index or a foreign key names,
+  and any column gathered before; the Keystone needs none. A relation is due where
+  one of them has no statistic, or where the rows written to it since the last
+  gather, by the counts `sys.relation_stats` shows, are a tenth of its estimated rows
+  and at least 1000. **At least 10 minutes lie between two such gathers of one relation**, failed ones
+  included, and a relation whose last gather failed is due again only by new writes. A relation nobody writes is gathered once.
+- **`manual`**: a user's `GATHER` alone. The engine's queued gathers are
+  dropped, its running one ends at the next tick, and a user's go on.
+
+**PS27 - a request is answered at once.** `GATHER STATISTICS ON t (a, b)` or `ON t
+ALL COLUMNS` queues the gather and answers `QUEUED GATHER id=<n> relation=<t>
+columns=<n>`; the relation form (PS20) is as it was. `CANCEL GATHER <id>` takes a
+queued one, or ends the running one at its core's next tick. Admin, and refused
+inside a transaction as PS21's are. One gather runs in the instance at a time; 64 may
+wait, and past that a request is refused `ResourceExhausted`. With
+`wal_drain_interval_us = 0` a gather of columns is refused `NotImplemented`: that
+tick is what drives one.
+
+**PS28 - a gather gives way, and no statement waits for one.** The log drain's
+tick on each core asks one word - is a gather assigned to this core - and returns
+where none is, which is what an instance with nothing to gather pays. Where one
+is, the tick looks whether the instance is quiet (`server::GatherLook`), and **no
+step runs** where any of these holds:
+
+| found | which is |
+|---|---|
+| `statements` | a statement in progress, a parked one included, on any core |
+| `share` | statements had more than a tenth of some core over its last 50 ms window |
+| `stale` | another core has published no window for longer than the placer's bound: it is in a hold |
+| `reads` | a page read off a reactor is in flight |
+| `log` | the log holds bytes no sync has covered |
+| `checkpoint` | a checkpoint run is in flight |
+| `pool` | the pool was swept inline, or refused a frame, since the last look |
+
+Each is a word the engine already keeps for another reader, so no statement counts
+anything for a gather. **A step holds nothing once it returns**: it is a
+`maintenance` task of its own that takes the relation's `IS` by trying, resolves
+the relation, does one descent, copies one leaf, and gives all of it back; a DDL's
+`X` therefore waits for at most one step, and a `X` already held costs the gather its
+turn. **After a step comes a rest of 200 times what it took**, 2 ms at the least and
+1 s at the most: at most half a per cent of one core below that ceiling. A busy look is
+followed by the next 10 ms later. A gather that has got nowhere for 10 minutes, kept off by a busy
+instance or refused the relation, a frame or a page at every step, ends `no_quiet_time` with nothing published. The thresholds
+are `[provisional]`.
+
+The core is chosen as the gather starts and kept: a batch core other than 0, else the
+least busy other than 0, else core 0.
+
+**PS29 - the sample.** 200 leaves, evenly spaced over the tree's own shape, and a
+smaller relation read whole (`exec::ColumnGather`). Five descents learn the shape,
+the root's last child weighed by the leaves under it. A heap's data pages are in no
+order, so its Keystone index is descended and the entry reached names the page.
+Fewer are published for no relation that has more: a gather cut short publishes nothing. The
+pages come through the scan ring of 8 frames (`eviction.md` §5). **A page the device would be
+waited for is never waited for**: the read is refused, handed to the disk queue
+and the step taken again. `[quiet-wrong]` The refusal's note is cleared on every way
+out of a step (`storage::MissRefusalScope`): left on the thread, it would make
+the next statement of that core run twice. Then the values are sorted and counted
+off the copies in steps of 128, with nothing held. Memory: the copies, 1.6 MiB,
+and one column's values at a time. Rows are read as they lie, an undecided version included, as PS1 does.
+
+**PS30 - the views.** `sys.column_statistics`, a row a column, and
+`sys.statistics_gathers`, a row a gather: the last 64 finished with why one
+published nothing, the running one, and the queue. `sys.meta`'s `column_statistics`
+section carries the setting, the gathers, the steps and their time, and the looks
+that gave way by what they found.
+
+**PS31 - what a drop, a change of columns and a stop do.** A committed `DROP
+TABLE` forgets the relation's results and waits for nothing. A gather whose
+relation was dropped or whose columns changed ends `failed`, nothing published.
+**Results are held in memory alone** and are gone at every stop, clean or not; 16 MiB is their ceiling,
+past which a gather publishes nothing.
+
+**What it does not do.** No plan reads a column statistic. `LOCK STATISTICS` does not stop a gather of
+columns, and the engine's own gather does not ask it; `PENDING`, `FORCE`, versions,
+history, export and import are of a relation's object only. No column group, no
+`SAMPLE`, no walk of every leaf, no expression.

@@ -95,6 +95,8 @@ constexpr SysViewSpec kViews[] = {
     {"lever_log"},
     {"statistics"},
     {"statistics_history"},
+    {"column_statistics"},
+    {"statistics_gathers"},
     {"cabin_optimizer"},
     {"lock_waits"},
     {"statement_stats"},
@@ -344,6 +346,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "lever_log") return LeverLogView();
     if (n == "statistics") return StatisticsView();
     if (n == "statistics_history") return StatisticsHistoryView();
+    if (n == "column_statistics") return ColumnStatisticsView();
+    if (n == "statistics_gathers") return StatisticsGathersView();
     if (n == "cabin_optimizer") return CabinOptimizerView(byte);
     if (n == "lock_waits") return LockWaitsView();
     if (n == "statement_stats") return StatementStatsView();
@@ -1575,6 +1579,100 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatisticsHistoryView() {
                                  Str(stats::StatisticsOriginName(stat.origin)), Int(stat.rows),
                                  Int(stat.leaves), Timestamp(stat.made_us)});
         }
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::ColumnStatisticsView() {
+    exec::CatalogView view;
+    // **What the gathers found, a row a column** (PLAN-AE-002-S1,
+    // `plan-stats.md` §10): shown, and read by no plan. `leaves_read` of
+    // `leaves` is the sample's coverage; `rows_read`, `nulls`, `spilled` and
+    // each common value's count are of the sample, `rows` and `distinct` the
+    // relation's estimates. The two lists are text, last as values with
+    // spaces. A column gone since its gather has no row here.
+    Define(view, {{"relation_oid", kInt},
+                  {"namespace", kStr},
+                  {"name", kStr},
+                  {"column", kStr},
+                  {"gather_id", kInt},
+                  {"gathered_by", kStr},
+                  {"made_at", kTimestamp},
+                  {"leaves_read", kInt},
+                  {"leaves", kInt},
+                  {"rows_read", kInt},
+                  {"rows", kInt},
+                  {"nulls", kInt},
+                  {"spilled", kInt},
+                  {"distinct_values", kInt},
+                  {"common", kInt},
+                  {"buckets", kInt},
+                  {"common_values", kStr},
+                  {"histogram", kStr}});
+    auto labels = RelationLabels::Read(catalog_, nullptr);
+    if (!labels.ok()) return labels.status();
+    const auto whole = [](double v) { return Int(static_cast<std::uint64_t>(std::llround(v))); };
+    for (const stats::ColumnStatistics::Row& row : column_statistics_->Results()) {
+        auto access = catalog_.InitTableAccess(row.relation);
+        if (!access.ok()) continue;  // dropped since
+        const stats::ColumnStatistic& s = *row.statistic;
+        const catalog::SysColumnRow* column = nullptr;
+        for (const catalog::SysColumnRow& c : access.value()->schema.columns) {
+            if (c.oid == s.column.oid && c.generation == s.column.generation && !c.dropped()) {
+                column = &c;
+            }
+        }
+        if (column == nullptr) continue;
+        std::string common;
+        for (const stats::ColumnStatistic::Common& c : s.common) {
+            if (!common.empty()) common += ", ";
+            common += exec::FormatValue(s.type_val, c.value) + "=" + std::to_string(c.rows);
+        }
+        std::string bounds;
+        for (const parser::AstValue& b : s.bounds) {
+            if (!bounds.empty()) bounds += ", ";
+            bounds += exec::FormatValue(s.type_val, b);
+        }
+        view.rows.push_back(
+            {Int(row.relation), labels.value().Namespace(row.relation),
+             labels.value().Name(row.relation), Str(catalog::NameView(column->name)),
+             Int(s.gather_id), Str(s.by_engine ? "engine" : "user"), Timestamp(s.made_us),
+             Int(s.leaves_read), whole(s.leaves), Int(s.rows_read), whole(s.rows), Int(s.nulls),
+             Int(s.spilled), whole(s.distinct), Int(s.common.size()),
+             Int(s.bounds.empty() ? 0 : s.bounds.size() - 1), Str(common), Str(bounds)});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::StatisticsGathersView() {
+    exec::CatalogView view;
+    // **The gathers of columns** (PLAN-AE-002-S1): the last finished, oldest
+    // first, the one running, then the queue in order. `detail` says why one
+    // published nothing.
+    Define(view, {{"gather_id", kInt},
+                  {"relation_oid", kInt},
+                  {"namespace", kStr},
+                  {"name", kStr},
+                  {"columns", kInt},
+                  {"requested_by", kStr},
+                  {"state", kStr},
+                  {"core", kInt},
+                  {"leaves_read", kInt},
+                  {"steps", kInt},
+                  {"requested_at", kTimestamp},
+                  {"finished_at", kTimestamp},
+                  {"detail", kStr}});
+    auto labels = RelationLabels::Read(catalog_, nullptr);
+    if (!labels.ok()) return labels.status();
+    for (const stats::GatherRecord& g : column_statistics_->Gathers()) {
+        const stats::GatherRequest& r = g.request;
+        view.rows.push_back(
+            {Int(r.id), Int(r.relation), labels.value().Namespace(r.relation),
+             labels.value().Name(r.relation), Int(r.columns.size()),
+             Str(r.by_engine ? "engine" : "user"), Str(stats::GatherStateName(g.state)),
+             g.core.has_value() ? Int(*g.core) : Null(), Int(g.leaves_read), Int(g.slices),
+             Timestamp(r.requested_us), g.finished_us != 0 ? Timestamp(g.finished_us) : Null(),
+             g.detail.empty() ? Null() : Str(g.detail)});
     }
     return view;
 }

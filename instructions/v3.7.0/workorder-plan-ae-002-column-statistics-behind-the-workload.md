@@ -237,7 +237,19 @@ operator's to change. "Census" is `plan-ae-002-s0-census.md`.
 | Q13 | (a) |
 | Q14 | (a) for a gathered object, (b) for an imported one |
 | R5 | "a fixed memory cap with sketches" is read as the cap alone: a sample of 200 leaves is held exactly under it (census §6, CY-Q20) |
-| S1's method (`DEV-...`) | not adopted here; asked as S1 opens |
+| S1's method (`DEV-...`) | not adopted here; adopted as S1 opened, below |
+
+**Adopted as S1 was built**, 2026-12-30, each **CLA's proposal, adopted under auto gate (runner run
+1798632098116)**, none the operator's word:
+
+| | adopted |
+|---|---|
+| S1's method | **`DEV-TMPFS`**: the log on tmpfs, the data file on the host's NVMe. A smoke on the NVMe alone read write cells falling with their place in the run. Syncs end at once under it, so the look finds the log quiet most often and a gather has the most chances to step: the harshest arm for H1's CPU, latch and pool cost. **It cannot read contention for a log device**; a gather writes nothing and syncs nothing, its reads are of the data file |
+| The step | a one-poll `maintenance` task of its own that keeps nothing (census's finding on `GatherRun`), started by the log drain's tick; with `wal_drain_interval_us = 0` a gather of columns is refused `NotImplemented` |
+| The thresholds `[provisional]` | a tenth of a core over 50 ms is busy; a busy look is followed by the next 10 ms later; a rest of 200 times a step, 2 ms to 1 s; 10 minutes without progress ends a gather |
+| `auto`'s pace `[provisional]` | 4 relations a second, 100 microseconds a tick; due at a tenth of the rows and at least 1000; 10 minutes between two gathers of a relation; a failed one due again only by new writes |
+| Q3's place of the state | **two views of their own**, `sys.column_statistics` and `sys.statistics_gathers`, where Q3 said `sys.statistics`: that view is a row a relation and its columns are a published contract |
+| Results in S1 | memory alone, gone at every stop; R15's lock, `PENDING`, versions and the shutdown's save are S2's |
 
 ## 5. Stages
 

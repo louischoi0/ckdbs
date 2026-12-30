@@ -378,8 +378,9 @@ TEST_F(StatisticsStatementTest, ASlicedGatherYieldsBetweenSlicesAndCountsTheSame
 }
 
 TEST_F(StatisticsStatementTest, EachStatementsRefusalsNameTheirByte) {
-    EXPECT_EQ(Refusal("GATHER STATISTICS ON t (v)").code(), StatusCode::kNotImplemented);
-    EXPECT_EQ(Refusal("GATHER STATISTICS ON t ALL COLUMNS").code(), StatusCode::kNotImplemented);
+    // A gather of columns is `column_statistics_test.cpp`'s.
+    EXPECT_EQ(Refusal("LOCK STATISTICS ON t (v)").code(), StatusCode::kNotImplemented);
+    EXPECT_EQ(Refusal("GATHER STATISTICS ON t GROUP (id, v)").code(), StatusCode::kNotImplemented);
     EXPECT_EQ(Refusal("GATHER STATISTICS ON nosuch").code(), StatusCode::kNotFound);
     EXPECT_EQ(Refusal("GATHER STATISTICS ON sys.tables").code(), StatusCode::kUnsupported);
     const Status bad = Refusal("GATHER STATISTICS ON t SOON");

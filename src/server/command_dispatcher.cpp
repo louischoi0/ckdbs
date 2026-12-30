@@ -2305,10 +2305,12 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PRIORITY")) return HandleSetPriority(line, sub_rest, session);
         if (IEquals(sub, "CABIN_OPTIMIZER")) return HandleSetCabinOptimizer(sub_rest);
         if (IEquals(sub, "JOIN_ORDER")) return HandleSetJoinOrder(line, sub_rest);
+        if (IEquals(sub, "STATISTICS_UPDATE")) return HandleSetStatisticsUpdate(line, sub_rest);
         if (IEquals(sub, "ASH")) return HandleSetAsh(line, sub_rest);
         if (IEquals(sub, "MAX_CONNECTIONS")) return HandleSetMaxConnections(line, sub_rest);
         return {"ERR unknown SET target; SET ISOLATION LEVEL, SET DURABILITY, SET PRIORITY, "
-                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET ASH and SET MAX_CONNECTIONS are "
+                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET STATISTICS_UPDATE, SET ASH and "
+                "SET MAX_CONNECTIONS are "
                 "supported",
                 false};
     }
@@ -2528,6 +2530,10 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             (IEquals(cmd, "DISCARD") && IEquals(second, "PENDING")) ||
             IEquals(cmd, "GATHER")) {
             return HandleStatistics(Trim(line), session);
+        }
+        // Unclassified in `RequiredRole` too.
+        if (IEquals(cmd, "CANCEL") && IEquals(second, "GATHER")) {
+            return HandleCancelGather(Trim(line), SplitFirstToken(rest).second);
         }
     }
     if (IEquals(cmd, "DELETE")) {
@@ -2860,6 +2866,29 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        // (FR-S2).
        << " holder_plans=" << admin_plans_->holder_plans();
 
+    // The column statistics' gathers (PLAN-AE-002-S1): the setting, what was
+    // asked for and published, the steps, and the looks that found the
+    // instance busy, by what they found.
+    section("column_statistics");
+    {
+        const stats::ColumnStatistics::Counters& c = column_statistics_->counters();
+        const auto n = [](const std::atomic<std::uint64_t>& v) {
+            return v.load(std::memory_order_relaxed);
+        };
+        os << " statistics_update=" << stats::StatisticsUpdateName(column_statistics_->update())
+           << " gathers_requested=" << n(c.requested)
+           << " gathers_requested_by_engine=" << n(c.requested_by_engine)
+           << " gathers_published=" << n(c.published) << " gather_steps=" << n(c.slices)
+           << " gather_step_us=" << n(c.slice_ns) / 1000
+           << " gather_step_us_max=" << n(c.slice_ns_max) / 1000
+           << " gather_leaves=" << n(c.leaves) << " gather_warm_reads=" << n(c.warm_reads)
+           << " gather_looks=" << n(c.looks);
+        for (std::size_t i = 0; i < c.gave_way.size(); ++i) {
+            os << " gather_gave_way_" << GatherLook::Name(static_cast<GatherLook::Found>(i + 1))
+               << "=" << n(c.gave_way[i]);
+        }
+        os << " column_statistics_bytes=" << column_statistics_->bytes();
+    }
     // **The Cabin store's instance-wide half** (cabin.md §6a), which `SHOW
     // CABINS`' header printed and no `sys.cabins` row can carry: a walk
     // declines to bank a set while its view could still be contradicted,
@@ -3643,6 +3672,39 @@ DispatchOutcome CommandDispatcher::HandleSetJoinOrder(std::string_view line,
     }
     set_join_order(*parsed);
     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
+}
+
+DispatchOutcome CommandDispatcher::HandleSetStatisticsUpdate(std::string_view line,
+                                                             std::string_view rest) {
+    // PLAN-AE-002 R13: `SET STATISTICS_UPDATE [=] auto | manual`, the run-time
+    // half of the `statistics_update` key. Admin (`RequiredRole`). It flips
+    // the instance's one value; a restart reads the boot key again. Turned to
+    // `manual`, the engine's own gather ends at its core's next tick and its
+    // queued ones are dropped; a user's stay.
+    auto [value, extra] = SplitFirstToken(Trim(rest));
+    if (IEquals(value, "=")) std::tie(value, extra) = SplitFirstToken(Trim(extra));
+    while (!value.empty() && value.back() == ';') value.remove_suffix(1);
+    const auto refuse = [&](const std::string& message, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(
+            Status::InvalidArgument(message + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (value.empty() || !Trim(extra).empty()) {
+        return refuse("SET STATISTICS_UPDATE takes exactly one value: auto or manual",
+                      Trim(extra));
+    }
+    std::string lowered(value);
+    for (char& c : lowered) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::optional<stats::StatisticsUpdate> parsed = stats::ParseStatisticsUpdate(lowered);
+    if (!parsed.has_value()) {
+        return refuse("SET STATISTICS_UPDATE takes auto or manual, not '" + std::string(value) +
+                          "'",
+                      value);
+    }
+    column_statistics_->set_update(*parsed);
+    return {"OK statistics_update=" + lowered, false};
 }
 
 DispatchOutcome CommandDispatcher::HandleSetMaxConnections(std::string_view line,
@@ -6434,6 +6496,7 @@ void CommandDispatcher::EndOptInsNaming(catalog::Oid oid) {
 }
 
 void CommandDispatcher::ForgetRelationStatistics(catalog::Oid oid) {
+    column_statistics_->Forget(oid);  // tries, and never waits
     if (plan_stats_ == nullptr) return;
     // A DDL's forget, not a statistics statement: it waits for neither the
     // store's latch nor an install (`rules.md` §3a; DL-Q19).
@@ -6497,14 +6560,17 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
         return refuse(Status::InvalidArgument(spelled + " STATISTICS ON takes a relation"),
                       written);
     }
-    // W13: column and column-group statistics (CY-S2, CY-S3) are not built.
-    if (const std::string_view first = SplitFirstToken(options).first;
-        !options.empty() && (options.front() == '(' || IEquals(first, "ALL") ||
-                             IEquals(first, "GROUP") || IEquals(first, "SAMPLE"))) {
+    // A gather of columns is `HandleGatherColumns`' (PLAN-AE-002-S1). Every
+    // other verb over columns, a column group (CY-S3) and a sample's size are
+    // not built.
+    const std::string_view first_option = SplitFirstToken(options).first;
+    const bool names_columns =
+        !options.empty() && (options.front() == '(' || IEquals(first_option, "ALL"));
+    if ((names_columns && spelled != "GATHER") || IEquals(first_option, "GROUP") ||
+        IEquals(first_option, "SAMPLE")) {
         return refuse(Status::NotImplemented(
-                          "column and column-group statistics are not built (CY-S2 and CY-S3, "
-                          "the operator's ruling of 2026-11-18); a relation's statistics "
-                          "object is"),
+                          "only GATHER STATISTICS takes columns, as a list or ALL COLUMNS; "
+                          "column-group statistics and a sample's size are not built"),
                       options);
     }
     const std::size_t dot = written.find('.');
@@ -6525,6 +6591,7 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
                       written);
     }
     const std::string label(written);
+    if (names_columns) return HandleGatherColumns(line, options, oid.value(), label);
 
     // ---- The options: each verb's words, each at most once ------------------
     bool pending = false;
@@ -6706,6 +6773,389 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
     where_int("relation_oid", oid.value());
     where_int("used", 1);
     return HandleCatalogView(stmt, session);
+}
+
+// ---- Column statistics behind the workload (PLAN-AE-002-S1) --------------------
+
+namespace {
+
+// A refusal naming the byte of `line` that `at` begins at, or its end.
+DispatchOutcome RefusedAt(std::string_view line, const Status& s, std::string_view at) {
+    const std::size_t byte =
+        at.empty() ? line.size() : static_cast<std::size_t>(at.data() - line.data());
+    return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+}
+
+}  // namespace
+
+DispatchOutcome CommandDispatcher::HandleGatherColumns(std::string_view line,
+                                                       std::string_view options,
+                                                       catalog::Oid relation,
+                                                       const std::string& label) {
+    if (!column_statistics_->driven()) {
+        return RefusedAt(line, Status::NotImplemented(
+                          "a gather of columns runs on the log drain's tick, and this instance "
+                          "has none (wal_drain_interval_us = 0)"),
+                      line);
+    }
+    auto access = catalog_.InitTableAccess(relation);
+    if (!access.ok()) return Refused(access.status());
+    const catalog::Schema& schema = access.value()->schema;
+    stats::GatherRequest request;
+    request.relation = relation;
+    std::string_view tail;
+    if (options.front() != '(') {
+        const auto [all, r] = SplitFirstToken(options);
+        const auto [word, r2] = SplitFirstToken(r);
+        if (!IEquals(word, "COLUMNS")) {
+            return RefusedAt(line, Status::InvalidArgument("GATHER STATISTICS takes ALL COLUMNS"), word);
+        }
+        tail = Trim(r2);
+        for (const catalog::SysColumnRow& column : schema.columns) {
+            if (!column.dropped() && !column.hidden()) {
+                request.columns.push_back({column.oid, column.generation});
+            }
+        }
+    } else {
+        const std::size_t close = options.find(')');
+        if (close == std::string_view::npos) {
+            return RefusedAt(line, Status::InvalidArgument("the column list is not closed"), {});
+        }
+        tail = Trim(options.substr(close + 1));
+        std::string_view list = options.substr(1, close - 1);
+        for (;;) {
+            const std::size_t comma = list.find(',');
+            const std::string_view written = Trim(list.substr(0, comma));
+            if (written.empty() || !parser::IsIdentifier(written)) {
+                return RefusedAt(line, Status::InvalidArgument("'" + std::string(written) +
+                                                      "' is not a column name"),
+                              written.empty() ? line.substr(static_cast<std::size_t>(
+                                                    list.data() - line.data()) +
+                                                    std::min(comma, list.size()))
+                                              : written);
+            }
+            auto column = schema.FindColumn(
+                written, static_cast<std::uint32_t>(written.data() - line.data()));
+            if (!column.ok()) return Refused(column.status());  // it names its byte
+            if (column.value() == nullptr) {
+                return RefusedAt(line, Status::NotFound("'" + label + "' has no column '" +
+                                               std::string(written) + "'"),
+                              written);
+            }
+            const stats::ColumnKey key{column.value()->oid, column.value()->generation};
+            if (std::find(request.columns.begin(), request.columns.end(), key) !=
+                request.columns.end()) {
+                return RefusedAt(line, Status::InvalidArgument("column '" + std::string(written) +
+                                                      "' is named twice"),
+                              written);
+            }
+            request.columns.push_back(key);
+            if (comma == std::string_view::npos) break;
+            list = list.substr(comma + 1);
+        }
+    }
+    if (!tail.empty()) {
+        return RefusedAt(line, Status::NotImplemented("a gather of columns takes no option"), tail);
+    }
+    request.requested_us = exec::StatementContextNow().now_us;
+    const std::size_t columns = request.columns.size();
+    auto id = column_statistics_->Request(
+        std::move(request), ChooseGatherCore(sched::CoreLoad::Cores(), NowNs()));
+    if (!id.ok()) return RefusedAt(line, id.status(), line);
+    return {"QUEUED GATHER id=" + std::to_string(id.value()) + " relation=" + label +
+                " columns=" + std::to_string(columns),
+            false};
+}
+
+DispatchOutcome CommandDispatcher::HandleCancelGather(std::string_view line,
+                                                      std::string_view rest) {
+    auto [word, extra] = SplitFirstToken(Trim(rest));
+    while (!word.empty() && word.back() == ';') word.remove_suffix(1);
+    std::uint64_t id = 0;
+    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), id);
+    if (word.empty() || error != std::errc() || end != word.data() + word.size()) {
+        return RefusedAt(line, Status::InvalidArgument("CANCEL GATHER takes a gather's id"), word);
+    }
+    if (!Trim(extra).empty()) {
+        return RefusedAt(line, Status::InvalidArgument("CANCEL GATHER takes one id"), Trim(extra));
+    }
+    if (Status s = column_statistics_->Cancel(id, exec::StatementContextNow().now_us); !s.ok()) {
+        return RefusedAt(line, s, word);
+    }
+    return {"CANCELLED GATHER id=" + std::to_string(id), false};
+}
+
+void CommandDispatcher::EndColumnGather(ColumnGatherRun& run, stats::GatherState state,
+                                        std::string detail) {
+    run.ended = true;
+    run.warm.reset();
+    run.record.state = state;
+    run.record.detail = std::move(detail);
+    run.record.leaves_read = run.gather.leaves_read();
+    run.record.leaves = run.gather.leaves();
+    run.record.finished_us = exec::StatementContextNow().now_us;
+    if (state != stats::GatherState::kPublished) return;
+    run.results = run.gather.TakeResults();
+    for (stats::ColumnStatistic& s : run.results) {
+        s.gather_id = run.record.request.id;
+        s.by_engine = run.record.request.by_engine;
+        s.made_us = run.record.finished_us;
+    }
+}
+
+void CommandDispatcher::TickColumnGather(sched::Scheduler& scheduler) {
+    stats::ColumnStatistics& store = *column_statistics_;
+    if (!store.AssignedTo(core_id_)) return;
+    const std::uint64_t now = scheduler.clock().Now();
+    if (gather_run_ == nullptr) {
+        stats::GatherRequest request;
+        if (!store.Take(core_id_, exec::StatementContextNow().now_us, request)) return;
+        gather_run_ = std::make_unique<ColumnGatherRun>(std::move(request), core_id_);
+        gather_run_->writes_at =
+            stats::RelationStats::Written(gather_run_->record.request.relation);
+        gather_run_->advanced_ns = now;
+        gather_look_ = GatherLook{};
+        gather_look_.SeePool(page_store_);
+    }
+    ColumnGatherRun& run = *gather_run_;
+    if (run.step_queued) return;
+    const stats::GatherRequest& request = run.record.request;
+    if (!run.ended) {
+        if (store.cancelled(request.id)) {
+            EndColumnGather(run, stats::GatherState::kCancelled, "");
+        } else if (request.by_engine && store.update() == stats::StatisticsUpdate::kManual) {
+            EndColumnGather(run, stats::GatherState::kCancelled, "statistics_update is manual");
+        }
+    }
+    if (run.ended) {
+        stats::GatheredRelation gathered;
+        gathered.writes_at = run.writes_at;
+        gathered.rows = run.gather.rows();
+        gathered.ended_ns = now;
+        // A `false` is a busy latch: asked again at the next tick.
+        if (store.Finish(run.record, run.results, gathered,
+                         ChooseGatherCore(sched::CoreLoad::Cores(), now))) {
+            gather_run_.reset();
+        }
+        return;
+    }
+    if (now < run.next_ns) return;
+    if (run.warm.has_value()) {
+        if (!run.warm->done()) return;
+        run.warm.reset();
+    }
+    stats::ColumnStatistics::Counters& counters = store.counters();
+    counters.looks.fetch_add(1, std::memory_order_relaxed);
+    const GatherLook::Found found =
+        gather_look_.Look(scheduler, disk_queue_, wal_, page_store_);
+    if (found != GatherLook::Found::kQuiet) {
+        counters.gave_way[static_cast<std::size_t>(found) - 1].fetch_add(
+            1, std::memory_order_relaxed);
+    }
+    // Asked on a quiet look too: a step that is refused the relation, a frame
+    // or its page every time gets nowhere, and the queue waits behind it.
+    if (now - run.advanced_ns > kGatherNoQuietNs) {
+        EndColumnGather(run, stats::GatherState::kNoQuietTime,
+                        found == GatherLook::Found::kQuiet
+                            ? "every step was refused the relation, a frame or a page"
+                            : std::string("the instance stayed busy; last: ") +
+                                  GatherLook::Name(found));
+        return;
+    }
+    if (found != GatherLook::Found::kQuiet) {
+        run.next_ns = now + kGatherBusyRestNs;
+        return;
+    }
+    run.step_queued = true;
+    // A unit (`Task::unit`): the step holds page ids while it descends, and an
+    // unlinked leaf's free waits for it.
+    scheduler.Submit(std::make_unique<sched::FunctionTask>(
+        sched::SchedulingGroup::kMaintenance, [this, &scheduler] {
+            StepColumnGather(scheduler);
+            return sched::PollResult::kDone;
+        }));
+}
+
+void CommandDispatcher::StepColumnGather(const sched::Scheduler& scheduler) {
+    if (gather_run_ == nullptr) return;
+    ColumnGatherRun& run = *gather_run_;
+    run.step_queued = false;
+    const std::uint64_t start = scheduler.clock().Now();
+    const std::size_t leaves = run.gather.leaves_read();
+    bool advanced = true;
+    const Status stepped =
+        run.gather.reads_pages() ? StepGatherPages(run, advanced) : run.gather.StepFold();
+    const std::uint64_t end = scheduler.clock().Now();
+    const std::uint64_t took = end > start ? end - start : 0;
+    run.next_ns = end + std::clamp(took * kGatherRest, kGatherRestFloorNs, kGatherRestCeilingNs);
+    if (advanced) run.advanced_ns = end;
+    gather_look_.SeePool(page_store_);
+
+    ++run.record.slices;
+    stats::ColumnStatistics::Counters& counters = column_statistics_->counters();
+    counters.slices.fetch_add(1, std::memory_order_relaxed);
+    counters.slice_ns.fetch_add(took, std::memory_order_relaxed);
+    counters.leaves.fetch_add(run.gather.leaves_read() - leaves, std::memory_order_relaxed);
+    // One gather runs in the instance, so this word has one writer at a time.
+    if (took > counters.slice_ns_max.load(std::memory_order_relaxed)) {
+        counters.slice_ns_max.store(took, std::memory_order_relaxed);
+    }
+    column_statistics_->Progress(run.gather.leaves_read(), run.record.slices);
+
+    if (!stepped.ok()) {
+        EndColumnGather(run, stats::GatherState::kFailed, stepped.message());
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("statistics", "gather " + std::to_string(run.record.request.id) +
+                                         " published nothing: " + stepped.message());
+        }
+    } else if (run.gather.done()) {
+        EndColumnGather(run, stats::GatherState::kPublished, "");
+    }
+}
+
+Status CommandDispatcher::StepGatherPages(ColumnGatherRun& run, bool& advanced) {
+    // The census's order (§2.2): the epoch and the revalidation, the relation's
+    // `IS`, the relation by oid, and only then its pages; all given back here.
+    const StatementEpochScope epoch(*this);
+    const catalog::Oid relation = run.record.request.relation;
+    const std::uint64_t holder = NextReadHolder();
+    txn::LockHoldings holdings;
+    std::optional<ReleaseAtScopeEnd> give_back;
+    if (locks_ != nullptr) {
+        give_back.emplace(*locks_, holder, holdings);
+        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(relation),
+                                       txn::LockMode::kIntentionShared, holdings);
+        if (!took.ok()) return took.status();
+        if (!took.value()) {  // a DDL holds the relation: asked again later
+            advanced = false;
+            return Status::OK();
+        }
+    }
+    // No statement of this reactor may read what this step's refusals note:
+    // the miss refusal's `[quiet-wrong]`, the pool's a needless re-run.
+    const bool pool_noted = storage::PoolRefusalNoted();
+    Status stepped;
+    PageId missed = kInvalidPageId;
+    auto access = catalog_.InitTableAccess(relation);
+    if (access.ok()) {
+        const storage::MissRefusalScope refusal(disk_queue_ != nullptr);
+        stepped = run.gather.StepPages(page_store_, *access.value());
+        missed = refusal.refused();
+    } else {
+        stepped = access.status();
+    }
+    if (!pool_noted) storage::ClearPoolRefusal();
+    if (missed != kInvalidPageId) {
+        run.warm = disk_queue_->SubmitWarm(missed, core_id_);
+        column_statistics_->counters().warm_reads.fetch_add(1, std::memory_order_relaxed);
+        advanced = false;
+        return Status::OK();
+    }
+    if (stepped.code() == StatusCode::kResourceExhausted) {  // no frame for it now
+        advanced = false;
+        return Status::OK();
+    }
+    return stepped;
+}
+
+std::optional<stats::GatherRequest> CommandDispatcher::StaleColumns(catalog::Oid relation,
+                                                                    std::uint64_t now_ns) {
+    auto access = catalog_.InitTableAccess(relation);
+    if (!access.ok() || access.value()->clustered_type == catalog::ClusteredType::kCatalogChain) {
+        return std::nullopt;
+    }
+    const catalog::TableAccess& ta = *access.value();
+    std::optional<stats::GatheredRelation> last;
+    if (!column_statistics_->TryGathered(relation, last)) return std::nullopt;
+    if (last.has_value() && now_ns - last->ended_ns < kGatherGapNs) return std::nullopt;
+
+    // Q13 (a): the columns an index or a foreign key names, and any column
+    // gathered before. The Keystone is unique and needs none.
+    stats::GatherRequest request;
+    const auto want = [&](const stats::ColumnKey& key) {
+        if (std::find(request.columns.begin(), request.columns.end(), key) ==
+            request.columns.end()) {
+            request.columns.push_back(key);
+        }
+    };
+    const auto want_at = [&](std::uint16_t pos) {
+        if (pos == 0 || pos >= ta.schema.columns.size()) return;
+        const catalog::SysColumnRow& column = ta.schema.columns[pos];
+        if (!column.dropped()) want({column.oid, column.generation});
+    };
+    for (const catalog::TableAccess::IndexRef& index : ta.indexes) {
+        if (index.keystone) continue;
+        for (const std::uint16_t pos : index.keys()) want_at(pos);
+    }
+    for (const catalog::ForeignKeyRef& key : ta.fkeys_out) want_at(key.column_no);
+    if (last.has_value() && (last->published || last->failed)) {
+        const bool all_known =
+            last->failed ||
+            std::all_of(request.columns.begin(), request.columns.end(), [&](const auto& key) {
+                return std::find(last->columns.begin(), last->columns.end(), key) !=
+                       last->columns.end();
+            });
+        const std::uint64_t written = stats::RelationStats::Written(relation);
+        const std::uint64_t since = written - std::min(written, last->writes_at);
+        const auto share = static_cast<std::uint64_t>(last->rows / 10);
+        if (all_known && since < std::max(kGatherStaleRows, share)) return std::nullopt;
+        for (const catalog::SysColumnRow& column : ta.schema.columns) {
+            const stats::ColumnKey key{column.oid, column.generation};
+            if (!column.dropped() && std::find(last->columns.begin(), last->columns.end(), key) !=
+                                         last->columns.end()) {
+                want(key);
+            }
+        }
+    }
+    if (request.columns.empty()) return std::nullopt;
+    request.relation = relation;
+    request.by_engine = true;
+    return request;
+}
+
+void CommandDispatcher::OfferColumnGather(const sched::Scheduler& scheduler) {
+    stats::ColumnStatistics& store = *column_statistics_;
+    if (store.update() != stats::StatisticsUpdate::kAuto || !store.idle() || !store.driven()) {
+        return;
+    }
+    if (offer_look_.Look(scheduler, disk_queue_, wal_, page_store_) !=
+        GatherLook::Found::kQuiet) {
+        return;
+    }
+    // Relations asked a tick, and the least time a round of them all takes.
+    constexpr std::size_t kRelationsATick = 4;
+    constexpr std::uint64_t kRoundNs = 30'000'000'000;
+    // One relation the memo does not hold costs a walk of the catalog's
+    // chains: past this no other is asked in the same hold.
+    constexpr std::uint64_t kOfferHoldNs = 100'000;
+    const std::uint64_t now = scheduler.clock().Now();
+    // On core 0's reactor, as the reclaim is, so no epoch is needed
+    // (`statement_epoch.hpp`); a tick is no statement boundary.
+    catalog_.Revalidate();
+    if (offer_next_ >= offer_relations_.size()) {
+        if (offer_round_ns_ != 0 && now - offer_round_ns_ < kRoundNs) return;
+        offer_round_ns_ = now;
+        offer_relations_.clear();
+        offer_next_ = 0;
+        auto tables = catalog_.ListTables();
+        if (!tables.ok()) return;
+        for (const catalog::SysObjectRow& object : tables.value()) {
+            if (object.oid >= catalog::kUserOidStart) offer_relations_.push_back(object.oid);
+        }
+        return;  // the list alone this tick
+    }
+    for (std::size_t n = 0; n < kRelationsATick && offer_next_ < offer_relations_.size(); ++n) {
+        std::optional<stats::GatherRequest> request =
+            StaleColumns(offer_relations_[offer_next_++], now);
+        if (!request.has_value()) {
+            if (scheduler.clock().Now() - now > kOfferHoldNs) return;
+            continue;
+        }
+        request->requested_us = exec::StatementContextNow().now_us;
+        (void)store.TryRequestIdle(std::move(*request),
+                                   ChooseGatherCore(sched::CoreLoad::Cores(), now));
+        return;
+    }
 }
 
 sched::Coro CommandDispatcher::CompleteBuild(std::string_view line, DispatchOutcome* out) {

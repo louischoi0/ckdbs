@@ -87,4 +87,22 @@ inline void ClearMissRefusal() noexcept {
     detail::g_miss_refusal_page = kInvalidPageId;
 }
 
+// **The arm for one step that is no statement** (PLAN-AE-002-S1), dropped
+// with its note on every way out `[quiet-wrong]`: a note left on the thread is
+// obeyed by the next statement's end, which discards that statement's outcome
+// and runs it again - an `INSERT` twice. `refused()` is read inside the scope.
+class MissRefusalScope {
+public:
+    explicit MissRefusalScope(bool arm) noexcept {
+        ClearMissRefusal();
+        if (arm) ArmMissRefusal();
+    }
+    ~MissRefusalScope() { ClearMissRefusal(); }
+    MissRefusalScope(const MissRefusalScope&) = delete;
+    MissRefusalScope& operator=(const MissRefusalScope&) = delete;
+
+    // The page a fetch was refused for, or `kInvalidPageId`.
+    PageId refused() const noexcept { return MissRefusalPage(); }
+};
+
 }  // namespace kds::storage

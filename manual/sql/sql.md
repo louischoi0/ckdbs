@@ -2653,7 +2653,8 @@ two keys and `waystone_opted`, how many shapes are opted now.
 The join planner prices a relation's size from a sampled estimate the engine
 keeps by itself. A **relation's statistics object** is the operator's own
 count, which the planner reads in its place while it is published. Nothing
-gathers one on its own: every change below is a statement you run.
+gathers one on its own: every change below is a statement you run. (A
+column's statistics are another thing, below: the engine gathers those.)
 
 ```sql
 GATHER STATISTICS ON loans;                 -- count every leaf; published at once
@@ -2672,9 +2673,9 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
 - **Admin only, autocommit only.** Each statement is refused inside `BEGIN`
   (`NOT_IMPLEMENTED`): none is logged, so a `ROLLBACK` could not undo it. A
   `sys` relation is refused `UNSUPPORTED`.
-- **Relations only.** `GATHER STATISTICS ON t (col)`, `ALL COLUMNS`, `GROUP`
-  and `SAMPLE` are refused `NOT_IMPLEMENTED`: column statistics are not
-  built.
+- **Relations only**, but for `GATHER` with a list or `ALL COLUMNS`, which is the
+  next section's. Every other statement with columns, `GROUP` and `SAMPLE` are
+  refused `NOT_IMPLEMENTED`.
 - **`GATHER`** reads every leaf of the relation's tree and counts the live
   rows and the leaves. It does not hold a snapshot, so the count is of a
   table that may change while it is read. It gives its core away every 16
@@ -2700,6 +2701,34 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
 - Under `join_order = fixed` (the default) a plan already captured does not
   change when statistics do; a shape captured after the publish is priced
   from them.
+
+### GATHER STATISTICS of columns, CANCEL GATHER, SET STATISTICS_UPDATE (built 2026-12-30, PLAN-AE-002-S1)
+
+```sql
+GATHER STATISTICS ON loans (status, branch_id);   -- QUEUED GATHER id=7 relation=loans columns=2
+GATHER STATISTICS ON loans ALL COLUMNS;
+CANCEL GATHER 7;                                  -- queued or running
+SET STATISTICS_UPDATE = manual;                   -- or auto, the default
+SELECT * FROM sys.statistics_gathers;             -- what is queued, running and finished
+SELECT name, column, rows, distinct_values, common_values FROM sys.column_statistics;
+```
+
+- **The statistics are shown and no plan reads them yet.**
+- **The statement answers at once** and the gather runs later, one page at a
+  time, only while the instance is quiet. It may take long, or end
+  `no_quiet_time` with nothing published after 10 minutes with no quiet
+  moment. No statement waits for one.
+- **It reads a sample**: 200 pages spread evenly over the table, or all of a smaller
+  one. The counts of NULLs and of common values are the sample's; the rows and the distinct
+  values are estimates for the table, the distinct count the less reliable.
+- **Under `auto` nobody has to ask.** The engine gathers the columns an
+  index or a foreign key names, and those gathered before, once and again after a tenth
+  of the table's rows (at least 1000) were written, at most once in 10 minutes a table.
+- **Admin only, autocommit only.** Up to 64 gathers may wait.
+- **Held in memory**: a restart empties them. `LOCK`, `PENDING`, `FORCE`, `EXPORT` and
+  `IMPORT` are of a table's object only.
+- Refused `NOT_IMPLEMENTED` where the server runs with
+  `wal_drain_interval_us = 0`.
 
 ---
 

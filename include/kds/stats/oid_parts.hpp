@@ -63,6 +63,16 @@ public:
         return merged;
     }
 
+    // `fn(const V&)` on each part's counts for one oid; a part that holds
+    // none is passed by.
+    template <typename Fn>
+    void ForEachPart(catalog::Oid oid, Fn&& fn) const {
+        if (oid == 0) return;
+        for (const Part& part : parts_) {
+            if (const V* counts = part.Peek(oid); counts != nullptr) fn(*counts);
+        }
+    }
+
     // New oids no part could take, over every core.
     std::uint64_t Dropped() const noexcept {
         std::uint64_t total = 0;

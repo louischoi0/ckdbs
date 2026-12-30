@@ -4800,9 +4800,10 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the paced branch - every gather fixture has no clock - so it is covered by
   CY-S5's measurement alone. Owned by `plan-stats.md` §9.
 
-- **KG-277. No column or column-group statistics** (the operator's W13, CY-S2 and
-  CY-S3 not built), so selectivity is still the three constants of
-  `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
+- **KG-277. No plan reads a column statistic, and there is no column-group one**:
+  columns are gathered and shown since PLAN-AE-002-S1 (`plan-stats.md` §10), and
+  selectivity is still the three constants of `exec/join_order.hpp`; CY-S3 is
+  not built; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
   is published. Owned by `plan-stats.md` §9. `PLAN-AE-001` measured
   the premise (2026-12-30): a skewed column does cost a plan, one shape
@@ -4811,8 +4812,9 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   filter. Under `fixed` the first value's count, once folded, also fixes the
   order for every later value, up to 147 times slower for another one
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
-  capture leaves that count out is the operator's. `PLAN-AE-002` builds the column half; open, only its
-  census landed (2026-12-30).
+  capture leaves that count out is the operator's. `PLAN-AE-002` builds the column half; open, its
+  gather landed (2026-12-30) and its reader is S3's. Until its S2 the results are gone
+  at every stop, and `LOCK STATISTICS` does not stop the engine's own gather.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the

@@ -33,11 +33,13 @@
 #include "kds/exec/embedded_key.hpp"
 #include "kds/exec/admin_plans.hpp"
 #include "kds/exec/plan_advice.hpp"
+#include "kds/exec/column_gather.hpp"
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/plan_catalog.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/stats/column_statistics.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/exec/fk_check.hpp"
 #include "kds/exec/index_maintain.hpp"
@@ -62,6 +64,7 @@
 #include "kds/sched/coro.hpp"
 
 
+#include "kds/server/gather_look.hpp"
 #include "kds/server/connection_limits.hpp"
 #include "kds/server/result_sink.hpp"
 #include "kds/server/sys_views.hpp"
@@ -566,6 +569,10 @@ struct OptimizerSurface {
     // The instance's access statistics (`stats/access_stats.hpp`, DA). A
     // null leaves the dispatcher's own.
     stats::AccessStats* access_stats = nullptr;
+    // The instance's column statistics and `statistics_update`
+    // (`stats/column_statistics.hpp`, PLAN-AE-002). A null leaves the
+    // dispatcher's own.
+    stats::ColumnStatistics* column_statistics = nullptr;
     std::atomic<bool>* cabin_optimizer_on = nullptr;
     // The controller and its executor are not here: they are the tick's
     // alone, and a core that held a pointer to them could read them.
@@ -1832,6 +1839,7 @@ private:
                                            DdlBuildLock& out);
     DispatchOutcome HandleSetCabinOptimizer(std::string_view rest);
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
+    DispatchOutcome HandleSetStatisticsUpdate(std::string_view line, std::string_view rest);
     DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
     // `DROP PLANS OF <user>` (FR-S3): an administrator's lapse of every plan
@@ -1984,6 +1992,12 @@ private:
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
     // Admin-classed, autocommit only.
     DispatchOutcome HandleStatistics(std::string_view line, Session& session);
+    // `GATHER STATISTICS ON t (a, b) | ALL COLUMNS` past its relation: queued
+    // and answered at once (PLAN-AE-002, Q3 (a)). `options` is the line from
+    // the list on.
+    DispatchOutcome HandleGatherColumns(std::string_view line, std::string_view options,
+                                        catalog::Oid relation, const std::string& label);
+    DispatchOutcome HandleCancelGather(std::string_view line, std::string_view rest);
     // A committed `DROP TABLE`: the relation's managed statistics and their
     // history, and every later store for its oid (CY-S4).
     void ForgetRelationStatistics(catalog::Oid oid);
@@ -2947,6 +2961,34 @@ public:
     // where a surface handed them, its own otherwise (DA-R6).
     stats::AccessStats& access_stats() noexcept { return *access_stats_; }
 
+    // ---- Column statistics gathered behind the workload (PLAN-AE-002-S1;
+    // `docs/spec/plan-stats.md` §10) ----------------------------------------
+    //
+    // **One load and a return where this core has no gather** (R7): what the
+    // core's log-drain tick calls. Where it has one, it looks whether the
+    // instance is quiet and submits at most one step, a `maintenance` task of
+    // its own that holds nothing once it returns; no statement starts a step,
+    // runs one or waits for one (R1).
+    void TickColumnGather(sched::Scheduler& scheduler);
+    // **What the engine asks for by itself** (R14, Q12, Q13), core 0's once a
+    // second under `statistics_update = auto`: at most one request, and only
+    // where none runs or waits and the instance is quiet.
+    void OfferColumnGather(const sched::Scheduler& scheduler);
+    stats::ColumnStatistics& column_statistics() noexcept { return *column_statistics_; }
+    // A step's rest: this many times what it took, so a gather has at most
+    // half a per cent of its core, and never under the floor (CY-Q31's 2 ms).
+    static constexpr std::uint64_t kGatherRest = 200;
+    static constexpr std::uint64_t kGatherRestFloorNs = 2'000'000;
+    static constexpr std::uint64_t kGatherRestCeilingNs = 1'000'000'000;
+    // The next look after one that found the instance busy.
+    static constexpr std::uint64_t kGatherBusyRestNs = 10'000'000;
+    // No step in this long and the gather ends, nothing published (R4).
+    static constexpr std::uint64_t kGatherNoQuietNs = 600'000'000'000;
+    // The least gap between two of the engine's gathers of one relation, and
+    // the writes that make one stale: a tenth of its rows, and this many (Q12).
+    static constexpr std::uint64_t kGatherGapNs = 600'000'000'000;
+    static constexpr std::uint64_t kGatherStaleRows = 1000;
+
     // The instance's connection cap and its counts (DJ-S1,
     // `connection_limits.hpp`), for `sys.meta`'s `connections` section and
     // `SET MAX_CONNECTIONS` (FB-S4), and null on a dispatcher no instance is
@@ -2971,6 +3013,7 @@ public:
             index_use_cache_ = {};  // pointers into the store it replaces
         }
         if (surface.access_stats != nullptr) access_stats_ = surface.access_stats;
+        if (surface.column_statistics != nullptr) column_statistics_ = surface.column_statistics;
         if (surface.cabin_optimizer_on != nullptr) cabin_optimizer_on_ = surface.cabin_optimizer_on;
         cabin_view_board_ = surface.view_board;
     }
@@ -3398,6 +3441,8 @@ private:
     StatusOr<exec::CatalogView> LeverLogView();
     StatusOr<exec::CatalogView> StatisticsView();
     StatusOr<exec::CatalogView> StatisticsHistoryView();
+    StatusOr<exec::CatalogView> ColumnStatisticsView();
+    StatusOr<exec::CatalogView> StatisticsGathersView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);
     StatusOr<exec::CatalogView> LockWaitsView();
     StatusOr<exec::CatalogView> StatementStatsView();
@@ -3836,6 +3881,39 @@ private:
     // instance's replaces it.
     stats::AccessStats own_access_stats_;
     stats::AccessStats* access_stats_ = &own_access_stats_;
+
+    // The instance's column statistics, or this dispatcher's own; and the
+    // gather this core runs, touched by its reactor alone: a gather never
+    // moves between cores, so it lives where it runs.
+    struct ColumnGatherRun {
+        ColumnGatherRun(stats::GatherRequest request, std::uint32_t core)
+            : gather(request.relation, request.columns) {
+            record.request = std::move(request);
+            record.core = core;
+        }
+        exec::ColumnGather gather;
+        stats::GatherRecord record;
+        std::vector<stats::ColumnStatistic> results;
+        std::uint64_t writes_at = 0;
+        std::uint64_t next_ns = 0;      // no step before this
+        std::uint64_t advanced_ns = 0;  // when a step last got somewhere
+        std::optional<sched::DiskQueue::Ticket> warm;
+        bool step_queued = false;
+        bool ended = false;  // its record is whole, and waits for the store
+    };
+    void StepColumnGather(const sched::Scheduler& scheduler);
+    Status StepGatherPages(ColumnGatherRun& run, bool& advanced);
+    void EndColumnGather(ColumnGatherRun& run, stats::GatherState state, std::string detail);
+    std::optional<stats::GatherRequest> StaleColumns(catalog::Oid relation, std::uint64_t now_ns);
+    stats::ColumnStatistics own_column_statistics_;
+    stats::ColumnStatistics* column_statistics_ = &own_column_statistics_;
+    std::unique_ptr<ColumnGatherRun> gather_run_;
+    GatherLook gather_look_;
+    // Core 0's walk of the relations, one list a round.
+    GatherLook offer_look_;
+    std::vector<catalog::Oid> offer_relations_;
+    std::size_t offer_next_ = 0;
+    std::uint64_t offer_round_ns_ = 0;
     // **This core's counts of the indexes it last read through**, direct
     // mapped by oid: a pointer into `index_stats_`'s part of this core, which
     // holds for the store's life (`stats/index_stats.hpp`), so a repeated
