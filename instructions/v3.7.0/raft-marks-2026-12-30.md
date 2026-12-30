@@ -52,3 +52,16 @@ appended as words arrive.
 | **Does not settle** | every other item of the three orders; any opening |
 | **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review; pushed with `--no-verify`: `instructions/` only, no build input, the hook skipped and no suite run; `main` is untouched |
 | **Recorded at** | this file; the three orders; `instructions/milestones.md`; `index.md` |
+
+## 5. PLAN-AG-001 written: an index step that reads what the statement needs
+
+| | |
+|---|---|
+| **Context** | In a claude.ai session. The operator asked which further read paths could be offered. CLA read the tree at `e945e5c71` and answered with seven - a cap with a fall to the walk, a skip scan, a walk that stops, an index read by group, two indexes intersected, a join's keys gathered, pages passed over by kept bounds - and one change that is no option, a key column tested on the entry; it recommended the order: the entry's test, the cap, the skip scan, the walk that stops |
+| **Words** | Given in Korean and rendered here: *"Under the concept that as many read and write paths as possible are offered as plan options and an AI agent optimizes by combining these options (on statistics or on domain knowledge), what further read paths would be worth offering? For example skip_scan, bitmap and so on"*; then *"Write the milestone"*; then, of the sentence on an index over `(a, b, c)` whose `c` is not tested on the entry, *"What is this saying?"*, which CLA answered with an example and the probe's figures |
+| **Mark** | `[operator]` **PLAN-AG-001 is written.** The concept of the first words is recorded as the operator's (the order's §0). Nothing else is marked: no opening and no item |
+| **CLA's reading** | `[design]` (i) "the milestone" is the four changes CLA had recommended starting with, in one order, since all four are one step of the executor; the other paths are named in its §7 and are not written; (ii) the question on the entry's test is a question and marks nothing |
+| **Corrected** | `[design]` CLA had put the walk that stops last, as an option that might change which rows a `LIMIT` returns. Over an index pinned whole it changes neither the rows nor their order, and PLAN-AE-001-S1 (on `wf-plan-ae-001`, not on `dev`) had already read what its absence costs: 4,754 against 17 µs. It is now S1, and no option |
+| **Does not settle** | PLAN-AG-001-Q0 to Q11; the five paths of its §7 |
+| **Not done** | nothing built in the engine; the suite not executed; no `critics-developer` review; one probe, on no named method; not pushed when this was written |
+| **Recorded at** | this file; the order; `bench/v3.7.9/archive/plan-ag-001/`; `instructions/milestones.md`; `index.md` |
