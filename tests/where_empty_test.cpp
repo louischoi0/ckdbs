@@ -162,9 +162,12 @@ TEST_F(WhereEmptyTest, WhatIsReadForTheForms) {
     Walked(t + "n IS NULL");
     Walked(t + "id IS NOT NULL");
     Walked(t + "id >= 5 AND id <= 5");
+    // Of an `OR`, what its branches share (part B) and no more.
+    Empty(t + "v = NULL OR v = NULL", {"NULL"});
+    Empty(t + "v = 7 AND (v = 8 AND n = 1 OR n = 2 AND v = 8)", {"7", "8"});
     // Not read: an `OR`'s branches, a `!=`, a range no integer lies in, a NULL
     // under a `NOT` that stays, two columns.
-    Walked(t + "v = NULL OR v = NULL");
+    Walked(t + "v = NULL OR n = NULL");
     Walked(t + "v = 10 AND v != 10");
     Walked(t + "v > 10 AND v < 11");
     Walked(t + "NOT (n BETWEEN NULL AND 0)");

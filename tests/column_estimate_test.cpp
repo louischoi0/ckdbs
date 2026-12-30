@@ -220,6 +220,35 @@ TEST_F(ColumnEstimateTest, ALiteralOutsideWhatWasSeenTakesTheConstant) {
                 300 * exec::kRangeEndSelectivity, 3);
 }
 
+// PLAN-AC-001-S3: what an `OR`'s branches share is priced once, in the flat
+// list, and the tree for the rest.
+TEST_F(ColumnEstimateTest, AnOrsCommonConjunctIsCountedOnce) {
+    Ok("CREATE TABLE m (id int64, a int64, b int64) BTREE");
+    Ok("CREATE TABLE q (id int64, c int64) BTREE");
+    for (int i = 0; i < 400; ++i) {
+        Ok("INSERT INTO m VALUES (" + std::to_string(i % 10) + ", " + std::to_string(i / 10 % 10) +
+           ")");
+        Ok("INSERT INTO q VALUES (" + std::to_string(i % 10) + ")");
+    }
+    Publish();
+    for (const char* where : {"(a = 3 AND b = 1) OR (a = 3 AND b = 2)",
+                              "(a >= 5 AND b = 1) OR (b = 2 AND a >= 5)", "a = 3 OR a = 3",
+                              "(a = 3 AND b = 1) OR (b = 2 AND a = 3 AND b < 5) OR a = 3",
+                              // Held flat already, by the text or by the first of two.
+                              "a = 3 AND ((a = 3 AND b = 1) OR (a = 3 AND b = 2))",
+                              "((a = 3 AND b = 1) OR (a = 3 AND b = 2)) AND "
+                              "((a = 3 AND b < 5) OR (a = 3 AND b >= 5))"}) {
+        const double count = Count("m", where);
+        EXPECT_NEAR(Estimate(std::string("SELECT id FROM m WHERE ") + where, 400), count,
+                    count * 0.3)
+            << where;
+    }
+    // A tree of both relations, its common conjunct at the first's step.
+    EXPECT_NEAR(Estimate("SELECT m.id FROM m JOIN q ON m.id = q.id WHERE "
+                         "(m.a = 3 AND q.c = 3) OR (m.a = 3 AND q.c = 4)", 400),
+                400 * 0.1 * 0.2, 1);
+}
+
 TEST_F(ColumnEstimateTest, NoShareIsUnderARow) {
     Ok("CREATE TABLE z (id int64, a int64 NULL, b int64) BTREE");
     for (int i = 0; i < 500; ++i) Ok("INSERT INTO z VALUES (3, " + std::to_string(i) + ")");

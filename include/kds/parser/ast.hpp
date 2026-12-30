@@ -121,9 +121,10 @@ struct AstValue {
     // `CompareValues` assert the two sides agree instead of guessing.
     std::uint8_t scale = 0;
 
-    // kInt only: folded from integer arithmetic (`FoldValueArithmetic`), not
-    // written. **`1/2` is 0 here and 0.5 beside a `float64`**, so a float64
-    // takes no such value (docs/spec/types.md §2d).
+    // Computed from the statement's values, not written: by integer arithmetic
+    // (`FoldValueArithmetic`) or time arithmetic. **`1/2` is 0 here and 0.5
+    // beside a `float64`**, so a float64 takes no such value
+    // (docs/spec/types.md §2d).
     bool computed = false;
 
     // kDecimalWide and kUuid (its first eight bytes); for the decimal, the

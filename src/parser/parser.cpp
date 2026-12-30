@@ -1554,6 +1554,7 @@ StatusOr<AstValue> Parser::ParseBoundValue(std::shared_ptr<const Expr>* expr) {
         stand_in.type = ValueType::kInt;
         stand_in.int_val = 1;
         stand_in.raw_int_text = "1";
+        stand_in.computed = true;
         stand_in.byte_offset = root.op_byte_offset;
         return stand_in;
     }

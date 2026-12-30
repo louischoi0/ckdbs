@@ -173,7 +173,11 @@ std::optional<TruthShare> StatisticShare(const Block& block, const StepPredicate
 // a row one leaf is NULL for where another is not: `c IS NULL OR c = 3`.
 std::optional<TruthShare> StatisticShare(const Block& block, const BoolPredicate& pred) {
     using Op = BoolPredicate::Op;
-    if (pred.op == Op::kCompare) return StatisticShare(block, pred.compare);
+    if (pred.op == Op::kCompare) {
+        // Drawn into the flat list and priced there: this prices the rest.
+        if (pred.compare.drawn) return TruthShare{1.0, 0};
+        return StatisticShare(block, pred.compare);
+    }
     if (pred.op == Op::kFunction || pred.op == Op::kSubChain || pred.children.empty()) {
         return std::nullopt;
     }

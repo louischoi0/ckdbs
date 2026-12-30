@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "kds/catalog/well_known.hpp"
 #include "kds/parser/ast.hpp"
@@ -76,6 +77,13 @@ enum class DeterminismClass : std::uint8_t { kD0 = 0, kD1 = 1, kD2 = 2 };
 
 DeterminismClass ClassOf(Purity purity) noexcept;
 
+// Where a template's name stands in the text its registration compiles: the
+// byte of the literal in its place.
+struct TemplateNameAt {
+    std::uint32_t byte = 0;
+    std::uint16_t name = 0;
+};
+
 // The statement's own constants a function may read. Taken once per statement,
 // so `NOW()` is one value however many times a statement calls it and however
 // many rows it filters. **Once per statement, not once per compile**: a write
@@ -90,6 +98,10 @@ DeterminismClass ClassOf(Purity purity) noexcept;
 struct StatementContext {
     std::int64_t now_us = 0;  // microseconds since the epoch, UTC (types.md TY4)
     catalog::Oid default_namespace = catalog::kNamespacePublic;
+    // Set by a template's registration alone, for the compile: its literals
+    // stand in for the calls' values, so two are one value only where they are
+    // one name (`SameLiteral`, step_compiler.cpp) `[quiet-wrong]`.
+    const std::vector<TemplateNameAt>* template_names = nullptr;
 };
 
 // The context of a statement starting now: the wall clock, UTC.

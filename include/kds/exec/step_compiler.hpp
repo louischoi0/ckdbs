@@ -262,6 +262,16 @@ std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
 // it from `WriteEmbeddedWindowOf`.)
 bool WriteRangeOutranksIndex(const catalog::TableAccess& access, const Step& where);
 
+// The tuple keys, both ends inclusive, of a WHERE one of whose bounds on the
+// tuple key was drawn from an `OR` (PLAN-AC-001-S3): what the walk is bounded
+// by beside the window of its parsed list, which holds no such bound. nullopt
+// where none was drawn.
+std::optional<RangeBounds> DrawnKeyRangeOf(const Step& where);
+
+// `where` less its drawn conjuncts, whose arms a write tries first
+// (`StepPredicate::drawn`); nullopt where it has none.
+std::optional<Step> WithoutDrawn(const Step& where);
+
 // **The select list of a statement over one relation, as `Compile` resolves
 // a chain's**: each written column's reference, heading, type and type mod,
 // by the same code (`Compile`'s step 5), so a row rendered from it is the
