@@ -130,6 +130,7 @@ each is the operator's to change.
 | Q3 | (a), cut to what S1's 25 minutes hold |
 | Q4 | `DEV-ASIS` for every S1 cell, held to cells that read no device: each block records the server's device bytes read, and a cell with any is not compared. The cell past the pool is served by the operating system's page cache (the data file is not opened `O_DIRECT`) and is stated as that; a cell that reads the drive needs a gated or fixed method, and is cut to S1's budget (runner run 1798541624487) |
 | Q4, for S2 | `DEV-ASIS` again, on Q4's terms: joins held in memory, each block's device bytes recorded, a cell with any not compared (runner run 1798553475310) |
+| S4, the verdict | **Q1's gate is met, and PLAN-AE-002 is proposed whole, after PLAN-AG-001's S3 is read** (§7, S4). It is not opened by this mark: its header asks the operator's word, and §2 asks that H4's refutation be reported first (runner run 1798630061031) |
 | H4's bound | "at most 1 % of the leaves" is read as "or one leaf, where that is more": at 10,000 rows one leaf of 91 is already 1.1 % (runner run 1798538358929) |
 
 ## 5. Stages
@@ -286,3 +287,64 @@ recommendation of 100 spaced leaves that rested on the random ones' figures, now
 checked against every cell. The corrections were not reviewed again. **Suite: not
 executed**, no build input changed. Overhead: not measured, nothing built. **Not offered
 to `dev`**, as S0.
+
+### S4 landed 2026-12-30: the verdict
+
+[measured] `bench/v3.7.9/results-plan-ae-001-s4-v3.7.9-58-g909786a7b.md`, raw output in
+`bench/v3.7.9/archive/plan-ae-001-s4/`; on `wf-plan-ae-001` at `909786a7b`
+(`v3.7.9-58-g909786a7b`), `DEV-ASIS`, 55 cells, three rounds, every reply that of the
+generated data. The timing S1 asked for, 102 s.
+
+**Reported to the operator before PLAN-AE-002 is opened, as §2 requires: H4 is refuted.**
+A sample of 1 % of the leaves does not choose as well as an exact count (S3: 20 of 168
+scattered cells and 7 of 17 clustered ones named wrong in more than 5 % of trials). 200
+evenly spaced leaves did, at every counted cell.
+
+**1. Q1's gate is met.** `WHERE st = 1` with no `LIMIT`, on the 95 / 4 / 1 % column: the
+index the engine takes is 2.7 to 4.5 times slower at p50 than the walk in every round, p99
+and throughput agreeing (S1). S2 adds ten join cells of 53, 1.2 to 11 times without a
+`LIMIT`. "A distribution an application plausibly has" is Q2's assumption: no real data set
+was named, and S0 found no scenario statement that filters at such a share.
+
+**2. How much of the loss is a column statistic's to repair.**
+
+| loss | size | what repairs it |
+|---|---|---|
+| a plain `LIMIT` on one relation | the largest: to 2,140 times; the uniform control 1.1 times at 10,000 rows, 2.7 to 36 at more | **no statistic**: a walk that stops, 14 to 20 µs at all 55 cells (S4). `PLAN-AG-001`, change A |
+| one relation, no `LIMIT`: **the gate's shape** | 1.2 to 4.5 times | a frequency and a plan that reads the value; **or `PLAN-AG-001`'s change C, `CAP n`**: one pin for every value, its `n` from the row count, unmeasured |
+| a join, one index on both columns | 1.2 to 11 times | a frequency, in a variant or under `planned`. Under `fixed`, PLAN-AE-002-Q9 (a) gives one order for every value, not priced here |
+| a join, one index a column | 1.2 to 88 times | `index.md` §8a's precedence and a frequency together (S2) |
+
+**3. The verdict, CLA's proposal: open PLAN-AE-002 whole, after `PLAN-AG-001`'s S3 (`CAP`) is
+read** (§4a; adopted under auto gate as the proposal put to the operator, the order itself
+**not opened**).
+
+- **Not its advice alone, as the engine stands.** Relation counts and the constants price every
+  value of a column alike, so an advice from them cannot tell `st = 1` from `st = 3`. With `CAP`
+  built it could: a bound drawn from the row count serves both.
+- **Not neither**: the gate is met by its own terms. Of S3's 101 counted cells without a `LIMIT`
+  today's arm is the worse one at 35; a random sample of 1 % of the leaves leaves 6 past 15 %
+  in expectation, one of 5 % leaves 1.
+- **`PLAN-AG-001` first**: its change A removes the largest losses with no estimate to be wrong,
+  on clustered data too, where the exact count errs; and its C may take the gate's own shape. If
+  C holds its H5, what is left for a statistic is joins, and Q1's gate is read again on
+  S2's ten cells before PLAN-AE-002 is opened.
+- **`PLAN-AG-001` is itself not opened.** If it is not to be, this proposal stands without it,
+  plain `LIMIT` shapes still left out.
+- **Trade-off**: waiting leaves the losses of the table in place. A single-key transaction gains
+  nothing either way (Q0), and PLAN-AE-002's default, `auto`, puts a gather on every instance.
+- **Meanwhile, with no build**: `ORDER BY id` beside a `LIMIT`; a stored plan with a
+  `WHEN ARG(k) = <hot value>` variant, or the statement's own `PLAN` clause.
+
+What it changes in PLAN-AE-002 is proposed there (its §7), unmarked.
+
+**4. Left to the operator, neither decided**: whether a capture leaves out the posterior's
+counts (`parser-v2.md` I12, `plan-stats.md` PS9, PS12), and `index.md` §8a's precedence. S2
+holds the cost of each side.
+
+Review (`critics-developer`): the figures recomputed from the raw output by separate code, no fault
+in the driver, the gate met. Twelve findings on the text and the reasoning, all taken. The
+heaviest: the first verdict left out `CAP`, counted `LIMIT` losses it had given to
+`PLAN-AG-001`, and read `fixed` against PLAN-AE-002-Q9. The corrections were not reviewed again.
+**Suite: not executed**, no build input changed. Overhead: not measured, nothing built. **Not
+offered to `dev`**, as S0.

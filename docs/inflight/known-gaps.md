@@ -176,7 +176,10 @@ re-read sixteen**; the others are as true as the commit each names.
   shape returns about a sixteenth of `books`; whether the index should
   have been declined for it is the access ladder's question. To check:
   `ANALYZE` of the statement in both modes, and the planner's priced
-  arms. Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
+  arms. PLAN-AE-001-S1 (`6fbb56436`) does not settle it: `books` held 2,000
+  rows, and S1 read 10,000 and more, where the share at which a walk
+  overtakes the index rises as the rows fall, to 6.0-6.3 % at 10,000.
+  Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
 - **KG-013. DH's close measured five cells and one recovery round; the controls
@@ -4376,7 +4379,19 @@ Verified at FO-S1 on `wf-fo`.
 - **KG-209. Which kind serves a step is still chosen by rank, not by statistics.**
   An index is taken ahead of a walk however unselective its key
   (`index.md` IX9's crossover); CC-Q1 (a) put statistics into the order
-  only. Owned by `index.md` §9.
+  only. Owned by `index.md` §9. Measured by PLAN-AE-001 (`6fbb56436` to
+  `909786a7b`, `bench/v3.7.9/results-plan-ae-001-s*`), in memory, `cores = 1`:
+  - **no `LIMIT`**: the walk is the faster above 3.5 to 6.3 % of a narrow
+    btree's rows, and a value on 95 % runs 2.7 to 4.5 times slower by the
+    index;
+  - **a plain `LIMIT`**: the index collects every entry first, up to 2,100
+    times slower than the same statement with `ORDER BY id`, whose walk
+    stops (IX8c). No statistic is needed; `PLAN-AG-001` would give a plain
+    `LIMIT` that walk;
+  - **a join**: a literal's index outranks the join key's at equal prefix
+    length (`index.md` §8a), 1.2 to 88 times slower where each column has an
+    index of its own and the value is on 1 % of the rows or more.
+  A plan's pin or a `WHEN` variant is the remedy without a build.
 
 ## The `sys` views and the statistics stores (BO)
 
@@ -4785,9 +4800,12 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   CY-S3 not built), so selectivity is still the three constants of
   `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
-  is published. Owned by `plan-stats.md` §9. Orders written 2026-12-28, not
-  opened: `PLAN-AE-001` measures the premise, `PLAN-AE-002` would build the
-  column half.
+  is published. Owned by `plan-stats.md` §9. `PLAN-AE-001` measured
+  the premise (2026-12-30): a skewed column does cost a plan, one shape
+  wanting two arms, and a join's captured order losing at 10 of 53 cells, 1.2
+  to 11 times without a `LIMIT`, where one index holds the join key and the
+  filter. `PLAN-AE-002` would build the column half; written, not
+  opened, the opening the operator's.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
