@@ -5219,8 +5219,9 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   own for** UPDATE's unique-key round (BX-R4) under a list beside a
   conjunct, which is the bare list's loop and has that cell.
 - **KG-318. The shape is exact.** `id IN (1, 2) OR id = 3`,
-  `(id = 1 OR id = 2) OR id = 3` and a list under `NOT` or mixed with
-  another column are not keyed and walk. A client that wants the set
+  `(id = 1 OR id = 2) OR id = 3` and a list mixed with
+  another column are not keyed and walk. A `NOT` is read first
+  (`parser-v2.md` I10): `NOT (id NOT IN (1, 2))` is the list and is keyed. A client that wants the set
   writes one flat list.
 - **KG-319. A set is taken at every relation size** (CU-Q3 (a)), and on a small
   relation the walk it replaces is cheaper. Measured at the close
@@ -6258,6 +6259,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   moment**: registered over empty relations it is priced on the model's
   constants, and nothing derives it again when a prior is published, an
   index is created or `join_order` moves - `REPLAN` is the operator's.
+  **Nor when a build reads the text better**: a template registered before
+  PLAN-AC-001-S1 with `NOT (v != $a)` keeps the walk it stored, and a
+  captured join order likewise until `DROP PLAN`.
   **A derived `SELECT` plan is searched with a placeholder in each hole**
   (`0`, an empty string, a date), so an arm a call's value would choose
   otherwise is not the one stored; the clause is not `STRICT`, so a value

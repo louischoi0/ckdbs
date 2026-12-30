@@ -55,8 +55,9 @@ than a relation:
   Cabin's counters where no store runs, a relation's name for an oid the
   catalog no longer lists - never a 0 that reads as one.
 - **Refused:** aggregation (AG12: a view's rows come from no step chain), a
-  join, a subquery predicate, a boolean conjunct (`OR`, `NOT`, an `IN`
-  list, `LIKE`, `NotImplemented`), a function call (`NotImplemented`), a
+  join, a subquery predicate, a boolean conjunct (`OR`, an `IN`
+  list, `LIKE`, a `NOT` that leaves one, `parser-v2.md` I10;
+  `NotImplemented`), a function call (`NotImplemented`), a
   column-to-column comparison, and `ANALYZE` over a view. A panel that needs
   counts reads the rows and counts them (`tools/ash_panel.py`). A form only the
   query layer reads (`parser-v2.md` I19: a value expression, an alias,

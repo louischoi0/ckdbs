@@ -315,6 +315,8 @@ const char* const kExtra[] = {
     "SELECT * FROM t WHERE id IN (1, 2, 3) AND v NOT IN ('a', 'b')",
     "SELECT * FROM t WHERE v BETWEEN 3 AND 9 AND w NOT BETWEEN 1.5 AND 2.5",
     "SELECT * FROM t WHERE name LIKE 'ab%' OR (v = 1 AND NOT w = 2)",
+    "SELECT * FROM t WHERE NOT (v < 5 OR v > 9 OR name LIKE 'ab%') AND w = 3",
+    "UPDATE t SET v = 1 WHERE NOT (id != 7 OR w IN (3, 4))",
     "SELECT * FROM a JOIN b ON a.x = b.y WHERE a.id = 10 AND b.v < 3",
     "SELECT * FROM t WHERE v IN (SELECT w FROM u WHERE z = 4)",
     "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = 2)",

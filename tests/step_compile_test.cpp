@@ -1608,7 +1608,7 @@ TEST_F(StepCompileTest, AskingOneLeafFirstNeverChangesAConjunctsAnswer) {
     frame.Open(schemas, nullptr);
 
     const StepChain list = MustCompile("SELECT * FROM acct WHERE id = 2 OR id = 5 OR id = 9");
-    const StepChain negated = MustCompile("SELECT * FROM acct WHERE NOT (id = 2 OR id = 5)");
+    const StepChain negated = MustCompile("SELECT * FROM acct WHERE NOT (id BETWEEN 2 AND 5)");
     ASSERT_EQ(list.steps[0].bool_residual.size(), 1u);
     ASSERT_EQ(negated.steps[0].bool_residual.size(), 1u);
 

@@ -1867,8 +1867,9 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     the tables before it in the order - an `=` between one of its columns
     other than its tuple key and a column of the same type - and not where
     the `WHERE` also compares one of the inner table's unindexed columns
-    with `=` to a constant, or holds a condition on the inner table written
-    with `OR`, `NOT (...)`, an `IN` list, `LIKE` or `NOT BETWEEN`, or
+    with `=` to a constant, or holds a condition on the inner table with
+    an `OR` left in it once its `NOT`s are read ("What `OR` and `NOT` cost",
+    WHERE below), an `IN` list, `LIKE` or `NOT BETWEEN`, or
     calling `DATE()` or `NOW()`; `CREATE PLAN` refuses it otherwise, and
     refuses it beside an `ACCESS` pin that names a key, an index or a
     Cabin. The in-memory copy is still bounded by `join_build_max_rows`:
@@ -2086,9 +2087,13 @@ is one of (verified — the `PredicateKind` enum):
 - **What `OR` and `NOT` cost and what they cannot hold.** A top-level
   `AND` - with or without parentheses - is executed exactly as it always
   was, so `WHERE id = 5 AND (a = 1 OR b = 2)` is still a keyed descent on
-  `id`. A group holding `OR` or `NOT` is a filter on the rows something
-  else found and **never a key, an index range or a Cabin probe**:
-  `WHERE id = 1 OR id = 2` walks the relation. It is three-valued like
+  `id`. **A `NOT` is read as the condition it means**, before a plan is
+  chosen (PLAN-AC-001): `NOT (v < 20 OR v > 40)` is `v >= 20 AND v <= 40`
+  and uses an index on `v`, `NOT (id != 3)` is `id = 3`, and `NOT NOT a`
+  is `a`. It stays a `NOT` over `BETWEEN`, `LIKE` and a subquery. A group
+  that still holds `OR` or `NOT` is a filter on the rows something
+  else found and **never a key, an index range or a Cabin probe**, but for
+  a value list (below). It is three-valued like
   every comparison: `NOT (a = 1)` does not keep a row whose `a` is NULL,
   and `a = 1 OR a != 1` does not either. A subquery predicate under `OR`
   or `NOT` is answered since BU-S3, in the same three-valued logic - `NOT
@@ -2126,7 +2131,7 @@ is one of (verified — the `PredicateKind` enum):
   relation: any other Cabin form the statement matches, and a two-sided
   tuple key range, keep it. The shape is
   exact - one `OR` whose every term is `<that column> = <literal>`. An
-  `OR` that mixes columns, holds any other comparison, sits under `NOT` or
+  `OR` that mixes columns, holds any other comparison or
   is nested in another `OR` or `AND` (`id IN (1, 2) OR id = 3`) is a
   filter, and so is a list on a column with no such structure: each walks
   the relation. **A write by a list of tuple keys descends once per value
@@ -3148,8 +3153,9 @@ view its `BEGIN` took.
 `SELECT ... FROM sys.<view>` admits a projection, `*`, a qualified column,
 `WHERE column op literal` and `column BETWEEN literal AND literal`,
 `ORDER BY` and `LIMIT`/`OFFSET`. A view is not
-aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/`NOT`/
-`IN`/`LIKE`, a function call and a column-to-column comparison over one are
+aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/
+`IN`/`LIKE`, a `NOT` that does not come to plain comparisons (`NOT (name !=
+'t')` does), a function call and a column-to-column comparison over one are
 refused. Each column is typed (`uint64`, `varchar` or `timestamp`), and a
 `WHERE` literal must fit it: `name = 5`, `oid = 'x'`, a negative integer
 and one past 2^64 - 1 are refused with the literal's byte, before any row is

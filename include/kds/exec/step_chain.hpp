@@ -508,7 +508,7 @@ void ForEachColumn(const FunctionPredicate& pred, Fn&& fn) {
 
 // ---- The boolean conjunct (BU-S1) -----------------------------------------
 //
-// A conjunct holding `OR` or `NOT`: `a = 1 OR b = 2`, `NOT (c > 3)`
+// A conjunct holding `OR` or `NOT`: `a = 1 OR b = 2`, `NOT (c LIKE 'x%')`
 // (workorder-bu-basic-query-surface.md). **A residual kind of its own, for
 // the function conjunct's reason** (above): its comparisons are
 // `StepPredicate`s, and a reader that took one for a conjunct of the

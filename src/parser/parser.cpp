@@ -33,6 +33,26 @@ CompareOp MirroredOp(CompareOp op) {
     }
 }
 
+// The comparison true exactly where `op` is false and unknown exactly where it
+// is (PLAN-AC-001-R1) `[quiet-wrong]`; nullopt where there is none. It rests on
+// every type's values standing in one order (types.md), a function's result
+// being a value its declared type could store; `interval`, which has no order,
+// is compared by `=` and `!=` alone.
+std::optional<CompareOp> OppositeOp(CompareOp op) {
+    switch (op) {
+        case CompareOp::kEq: return CompareOp::kNeq;
+        case CompareOp::kNeq: return CompareOp::kEq;
+        case CompareOp::kLt: return CompareOp::kGte;
+        case CompareOp::kLte: return CompareOp::kGt;
+        case CompareOp::kGt: return CompareOp::kLte;
+        case CompareOp::kGte: return CompareOp::kLt;
+        case CompareOp::kIsNull: return CompareOp::kIsNotNull;
+        case CompareOp::kIsNotNull: return CompareOp::kIsNull;
+        case CompareOp::kLike: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 BoolExpr Leaf(Condition cond, std::uint32_t at) {
     BoolExpr leaf;
     leaf.byte_offset = at;
@@ -1754,13 +1774,18 @@ Status CheckGroupSizes(const BoolExpr& node) {
 // conjunct and an `AND` - parenthesized or not - is flattened, so a WHERE
 // written without `OR` or `NOT` lowers exactly as it did before BU and keeps
 // every access path (BU-R5). Anything else is one `kBoolTree` conjunct.
-void Flatten(BoolExpr&& node, std::vector<Condition>& out) {
+//
+// `freed` marks a tree a written `NOT` stood over (`FlattenNegated`): its
+// subquery leaves stay one-leaf trees, since a flat subquery may be hoisted
+// and is asked before any tree (PLAN-AC-001-R2).
+void Flatten(BoolExpr&& node, std::vector<Condition>& out, bool freed = false) {
     if (node.op == BoolExpr::Op::kLeaf) {
         // `LIKE` is never a flat conjunct: every reader of a flat comparison
         // - keys, ranges, the scan kernel - would have to learn an operator
         // none of them can use, so it is a one-leaf boolean conjunct instead
         // (BU-S2).
-        if (node.leaf.kind == PredicateKind::kCompareValue && node.leaf.op == CompareOp::kLike) {
+        if ((node.leaf.kind == PredicateKind::kCompareValue && node.leaf.op == CompareOp::kLike) ||
+            (freed && node.leaf.has_subquery())) {
             out.push_back(TreeCondition(std::move(node)));
             return;
         }
@@ -1768,17 +1793,63 @@ void Flatten(BoolExpr&& node, std::vector<Condition>& out) {
         return;
     }
     if (node.op == BoolExpr::Op::kAnd) {
-        for (BoolExpr& child : node.children) Flatten(std::move(child), out);
+        for (BoolExpr& child : node.children) Flatten(std::move(child), out, freed);
         return;
     }
     out.push_back(TreeCondition(std::move(node)));
 }
 
-// A WHERE as its conjunct list, for a grammar that admits no constant.
-Status Conjuncts(BoolExpr&& tree, std::vector<Condition>& out) {
-    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
-    Flatten(std::move(tree), out);
-    return Status::OK();
+// The operator under which this leaf is its own `NOT`; nullopt for a `BETWEEN`,
+// a `LIKE` and a subquery, which keep the `NOT` above them.
+std::optional<CompareOp> NegatedOp(const Condition& leaf) {
+    if (leaf.kind != PredicateKind::kCompareValue &&
+        leaf.kind != PredicateKind::kCompareFunction) {
+        return std::nullopt;
+    }
+    return OppositeOp(leaf.op);
+}
+
+// **Negation pushed to the leaves** (PLAN-AC-001-R1) `[quiet-wrong]`: `node`,
+// or its `NOT` where `negate`, rewritten in place with no `NOT` but above a
+// leaf that keeps one. Each step holds in three-valued logic, and the leaves
+// keep their written order. `at` is the outermost written `NOT`'s byte, once
+// one is met: every node beneath takes it, so a refusal of what is left a tree
+// names the byte it named when the `NOT` was the tree.
+void PushNegations(BoolExpr& node, bool negate = false,
+                   std::optional<std::uint32_t> at = std::nullopt) {
+    if (node.op == BoolExpr::Op::kNot) {
+        if (!at.has_value()) at = node.byte_offset;
+        BoolExpr operand = std::move(node.children.front());
+        node = std::move(operand);
+        PushNegations(node, !negate, at);
+        return;
+    }
+    if (at.has_value()) node.byte_offset = *at;
+    if (node.op == BoolExpr::Op::kLeaf) {
+        if (!negate) return;
+        if (const std::optional<CompareOp> op = NegatedOp(node.leaf); op.has_value()) {
+            node.leaf.op = *op;
+        } else {
+            node = Not(std::move(node), *at);
+        }
+        return;
+    }
+    if (negate) {
+        node.op = node.op == BoolExpr::Op::kAnd ? BoolExpr::Op::kOr : BoolExpr::Op::kAnd;
+    }
+    for (BoolExpr& child : node.children) PushNegations(child, negate, at);
+}
+
+// A statement's WHERE as its conjunct list: `Flatten` over each top-level
+// conjunct with its negations pushed.
+void FlattenNegated(BoolExpr&& node, std::vector<Condition>& out) {
+    if (node.op == BoolExpr::Op::kAnd) {
+        for (BoolExpr& child : node.children) FlattenNegated(std::move(child), out);
+        return;
+    }
+    const bool freed = node.op == BoolExpr::Op::kNot;
+    PushNegations(node);
+    Flatten(std::move(node), out, freed);
 }
 
 // **The constants of a WHERE folded out of it** (PLAN-AB-001-R1)
@@ -1813,7 +1884,7 @@ std::optional<bool> FoldConstants(BoolExpr& node, std::vector<Condition>& droppe
         }
     }
     if (decided) {
-        for (BoolExpr& child : open) Flatten(std::move(child), dropped);
+        for (BoolExpr& child : open) FlattenNegated(std::move(child), dropped);
         return deciding;
     }
     if (open.empty()) return !deciding;
@@ -1847,16 +1918,13 @@ StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
 StatusOr<std::vector<Condition>> Parser::FoldedConjuncts(BoolExpr&& tree, std::size_t tests_before,
                                                          std::vector<Condition>& dropped) const {
     std::vector<Condition> conds;
-    if (null_tests_.size() == tests_before) {
-        if (Status s = Conjuncts(std::move(tree), conds); !s.ok()) return s;
-        return conds;
-    }
+    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
     // A test read since is this block's or a nested one's, already folded
     // there: the fold finds no constant then and leaves the tree as it is.
-    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
-    const std::optional<bool> truth = FoldConstants(tree, dropped);
+    const std::optional<bool> truth =
+        null_tests_.size() == tests_before ? std::nullopt : FoldConstants(tree, dropped);
     if (!truth.has_value()) {
-        Flatten(std::move(tree), conds);
+        FlattenNegated(std::move(tree), conds);
     } else if (!*truth) {
         Condition never;
         never.kind = PredicateKind::kFalse;
@@ -2353,7 +2421,9 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         lexer_ = start;
         auto tree = ParseBoolChain(/*depth=*/0, /*is_or=*/true);
         if (!tree.ok()) return tree.status();
-        if (Status s = Conjuncts(std::move(tree.value()), stmt.predicate); !s.ok()) return s;
+        // As written, no negation pushed: a tree is refused by name.
+        if (Status s = CheckGroupSizes(tree.value()); !s.ok()) return s;
+        Flatten(std::move(tree.value()), stmt.predicate);
         stmt.shape = catalog::kCabinShapePredicate;
         stmt.column_name.clear();
     }
