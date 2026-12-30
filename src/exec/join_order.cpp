@@ -49,21 +49,18 @@ double EqualitySelectivity(const catalog::TableAccess* access, std::uint16_t col
     return std::max(assumed, bound);
 }
 
-// The width of the tuple key window `step`'s literal bounds leave on a heap,
-// or nullopt where one end is open. A heap's window is a range of its Keystone
-// index or a residual of its walk, never a `kRange`, and its keys are as dense
-// as a btree's: priced by its width as that is, not by two range ends.
-std::optional<double> HeapKeyWindow(const catalog::TableAccess* access, const Step& step,
-                                    std::size_t slot) {
-    if (access == nullptr || !access->heap()) return std::nullopt;
+// The window literal range ends leave on the tuple key.
+struct KeyWindow {
     std::optional<double> low;
     std::optional<double> high;
-    for (const StepPredicate& pred : step.residual) {
-        if (!IsRangeEnd(pred.op) || pred.rhs.kind != OperandKind::kLiteral ||
-            pred.rhs.literal.type != parser::ValueType::kInt || !IsOwn(pred.lhs, slot) ||
-            pred.lhs.col_pos != 0) {
-            continue;
-        }
+
+    static bool Takes(const StepPredicate& pred, std::size_t slot) {
+        return IsRangeEnd(pred.op) && pred.rhs.kind == OperandKind::kLiteral &&
+               pred.rhs.literal.type == parser::ValueType::kInt && IsOwn(pred.lhs, slot) &&
+               pred.lhs.col_pos == 0;
+    }
+    void Add(const StepPredicate& pred, std::size_t slot) {
+        if (!Takes(pred, slot)) return;
         const auto end = static_cast<double>(pred.rhs.literal.int_val);
         if (pred.op == parser::CompareOp::kGt || pred.op == parser::CompareOp::kGte) {
             low = low.has_value() ? std::max(*low, end) : end;
@@ -71,8 +68,23 @@ std::optional<double> HeapKeyWindow(const catalog::TableAccess* access, const St
             high = high.has_value() ? std::min(*high, end) : end;
         }
     }
-    if (!low.has_value() || !high.has_value()) return std::nullopt;
-    return std::max(*high - *low + 1.0, 1.0);
+    // Its keys, assumed dense; nullopt where an end is open.
+    std::optional<double> width() const {
+        if (!low.has_value() || !high.has_value()) return std::nullopt;
+        return std::max(*high - *low + 1.0, 1.0);
+    }
+};
+
+// The width of the tuple key window `step`'s literal bounds leave on a heap,
+// or nullopt where one end is open. A heap's window is a range of its Keystone
+// index or a residual of its walk, never a `kRange`, and its keys are as dense
+// as a btree's: priced by its width as that is, not by two range ends.
+std::optional<double> HeapKeyWindow(const catalog::TableAccess* access, const Step& step,
+                                    std::size_t slot) {
+    if (access == nullptr || !access->heap()) return std::nullopt;
+    KeyWindow window;
+    for (const StepPredicate& pred : step.residual) window.Add(pred, slot);
+    return window.width();
 }
 
 // Whether an index or Cabin step's key takes a value from an outer row.
@@ -200,6 +212,78 @@ std::optional<TruthShare> StatisticShare(const Block& block, const BoolPredicate
         all.null = std::min(all.null, 1 - all.matched);
     }
     if (pred.op == Op::kNot) all.matched = 1 - all.null - all.matched;
+    return all;
+}
+
+// Whether `pred` is `<own column> = <literal>`.
+bool IsLiteralEquality(const BoolPredicate& pred, std::size_t slot) {
+    return pred.op == BoolPredicate::Op::kCompare &&
+           pred.compare.op == parser::CompareOp::kEq &&
+           pred.compare.rhs.kind == OperandKind::kLiteral && IsOwn(pred.compare.lhs, slot);
+}
+
+// **What an `OR` keeps where no statistic prices it whole** (PLAN-AD-001-S0
+// §4.3): the sum of its branches, each by a statistic where one speaks and by
+// a comparison's own constant where none does - or nullopt where a branch has
+// no comparison to price, and the caller's constant stands for the tree.
+// Without it `v = 5 OR id = 7` keeps half its relation, and a join gives up
+// the driver a union reads two rows of. Asked wherever such an `OR` stands,
+// so one join has one size whichever step it falls to.
+std::optional<double> BranchShare(const Block& block, std::size_t slot, const BoolPredicate& pred,
+                                  double relation_rows, std::uint8_t& priced) {
+    using Op = BoolPredicate::Op;
+    if (const auto share = StatisticShare(block, pred)) {
+        priced |= kPricedByStat;
+        return share->matched;
+    }
+    if (pred.op == Op::kCompare) {
+        const StepPredicate& cmp = pred.compare;
+        if (cmp.rhs.kind != OperandKind::kLiteral || !IsOwn(cmp.lhs, slot)) return std::nullopt;
+        if (cmp.op == parser::CompareOp::kEq) {
+            if (cmp.lhs.col_pos == 0) {
+                priced |= kPricedByBound;
+                return 1.0 / relation_rows;
+            }
+            return EqualitySelectivity(block.AccessAt(block.WrittenOf(slot)), cmp.lhs.col_pos,
+                                       kEqualitySelectivity, priced);
+        }
+        if (!IsRangeEnd(cmp.op)) return std::nullopt;
+        priced |= kPricedByConst;
+        return kRangeEndSelectivity;
+    }
+    if (pred.op == Op::kOr && !pred.children.empty()) {
+        double sum = 0;
+        for (const BoolPredicate& child : pred.children) {
+            const auto one = BranchShare(block, slot, child, relation_rows, priced);
+            if (!one.has_value()) return std::nullopt;
+            sum += *one;
+        }
+        return std::min(sum, 1.0);
+    }
+    if (pred.op != Op::kAnd) return std::nullopt;
+    // An `AND`: its priced conjuncts' product, the others keeping every row;
+    // two ends on the tuple key are its window's width, as a `kRange`'s are.
+    std::optional<double> all;
+    KeyWindow window;
+    for (const BoolPredicate& child : pred.children) {
+        if (child.op == Op::kCompare) window.Add(child.compare, slot);
+    }
+    const std::optional<double> width = window.width();
+    if (width.has_value()) {
+        priced |= kPricedByBound;
+        all = std::min(1.0, *width / relation_rows);
+    }
+    for (const BoolPredicate& child : pred.children) {
+        if (width.has_value() && child.op == Op::kCompare &&
+            KeyWindow::Takes(child.compare, slot)) {
+            continue;
+        }
+        std::uint8_t by = 0;
+        if (const auto one = BranchShare(block, slot, child, relation_rows, by)) {
+            all = all.value_or(1.0) * *one;
+            priced |= by;
+        }
+    }
     return all;
 }
 
@@ -467,12 +551,28 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
         });
         if (one && col.has_value()) leaves_nulls_out(*col, null);
     };
+    // A value list keeps its constant here: one a structure serves is priced
+    // by its values, below.
+    const auto or_share = [&](const BoolPredicate& pred, std::uint8_t& by) -> std::optional<double> {
+        const auto same_column = [&](const BoolPredicate& leaf) {
+            return IsLiteralEquality(leaf, slot) &&
+                   leaf.compare.lhs == pred.children.front().compare.lhs;
+        };
+        if (pred.op != BoolPredicate::Op::kOr ||
+            std::all_of(pred.children.begin(), pred.children.end(), same_column)) {
+            return std::nullopt;
+        }
+        return BranchShare(block, slot, pred, relation_rows, by);
+    };
     for (std::size_t i = 0; i < step.fn_residual.size(); ++i) keep_constant(kOtherSelectivity);
     for (std::size_t i = 0; i < step.bool_residual.size(); ++i) {
         if (step.key_set.has_value() && step.key_set->conjunct == i) continue;
         if (const auto share = StatisticShare(block, step.bool_residual[i])) {
             keep(share->matched);
             note_conjunct(step.bool_residual[i], share->null);
+        } else if (std::uint8_t by = 0; const auto sum = or_share(step.bool_residual[i], by)) {
+            own_priced |= by;
+            own *= std::clamp(*sum, 1.0 / relation_rows, 1.0);
         } else {
             keep_constant(kOtherSelectivity);
         }
@@ -624,6 +724,15 @@ StepEstimate Estimate(const Block& block, std::size_t slot) {
             // reads.
             e.per_execution = set_values * kDescentCost +
                               (KeyedByOuterRow(step) ? matches : own) * (1.0 + kDescentCost);
+            break;
+        case AccessKind::kIndexUnion:
+            // The branches' entries, near enough: what the step's conjuncts
+            // together keep. Past its cap it is a walk and what it read.
+            e.per_execution =
+                own <= static_cast<double>(kMaxUnionReads)
+                    ? static_cast<double>(UnionBranchesOf(step).size()) * kDescentCost +
+                          own * (1.0 + kDescentCost)
+                    : relation_rows + static_cast<double>(kMaxUnionReads);
             break;
         case AccessKind::kFilterScan:
         case AccessKind::kScan: {

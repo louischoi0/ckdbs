@@ -206,8 +206,7 @@ TEST_F(ColumnEstimateTest, ALiteralOutsideWhatWasSeenTakesTheConstant) {
     for (const char* where : {
              "few = 77", "many = 9000", "many = -1", "many > 9000", "many < 9000",
              "many BETWEEN 7000 AND 9000", "few = NULL",
-             "few IN (1, 77)",       // one value nobody saw, and so the whole list
-             "(few = 1 OR id = 3)",  // the tuple key has no statistic
+             "few IN (1, 77)",  // one value nobody saw, and so the whole list
          }) {
         const std::string sql = std::string("SELECT id FROM o WHERE ") + where;
         std::vector<std::uint8_t> sources;
@@ -218,6 +217,23 @@ TEST_F(ColumnEstimateTest, ALiteralOutsideWhatWasSeenTakesTheConstant) {
     // One end inside and one out: each by what can price it.
     EXPECT_NEAR(Estimate("SELECT id FROM o WHERE many >= 300 AND many < 9000", 600),
                 300 * exec::kRangeEndSelectivity, 3);
+}
+
+// PLAN-AD-001-S1: an `OR` no statistic prices whole is the sum of its
+// branches, each by its statistic, its key or its constant.
+TEST_F(ColumnEstimateTest, AnOrAcrossColumnsIsTheSumOfItsBranches) {
+    Ok("CREATE TABLE o (id int64, few int64, many int64) BTREE");
+    for (int i = 0; i < 600; ++i) {
+        Ok("INSERT INTO o VALUES (" + std::to_string(i % 5) + ", " + std::to_string(i) + ")");
+    }
+    Publish();
+    std::vector<std::uint8_t> sources;
+    EXPECT_NEAR(Estimate("SELECT id FROM o WHERE few = 1 OR id = 3", 600, true, false, &sources),
+                121, 1);
+    EXPECT_TRUE(sources[0] & exec::kPricedByStat);
+    EXPECT_NEAR(Estimate("SELECT id FROM o WHERE id BETWEEN 10 AND 39 OR id = 3", 600), 31, 0.5);
+    // No statistic at all: 1/100 of the rows, and the key's one.
+    EXPECT_NEAR(Estimate("SELECT id FROM o WHERE few = 1 OR id = 3", 600, /*with=*/false), 7, 0.5);
 }
 
 // PLAN-AC-001-S3: what an `OR`'s branches share is priced once, in the flat
