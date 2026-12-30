@@ -4393,7 +4393,8 @@ Verified at FO-S1 on `wf-fo`.
     `LIMIT` that walk;
   - **a join**: a literal's index outranks the join key's at equal prefix
     length (`index.md` §8a), 1.2 to 88 times slower where each column has an
-    index of its own and the value is on 1 % of the rows or more.
+    index of its own, the joined relation is filtered too and the value is on
+    1 % of the rows or more.
   A plan's pin or a `WHEN` variant is the remedy without a build.
 
 ## The `sys` views and the statistics stores (BO)
@@ -4807,7 +4808,10 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the premise (2026-12-30): a skewed column does cost a plan, one shape
   wanting two arms, and a join's captured order losing at 10 of 53 cells, 1.2
   to 11 times without a `LIMIT`, where one index holds the join key and the
-  filter. `PLAN-AE-002` would build the column half; written, not
+  filter. Under `fixed` the first value's count, once folded, also fixes the
+  order for every later value, up to 147 times slower for another one
+  (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
+  capture leaves that count out is the operator's. `PLAN-AE-002` would build the column half; written, not
   opened, the opening the operator's.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every

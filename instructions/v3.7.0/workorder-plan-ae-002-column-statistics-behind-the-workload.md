@@ -1,8 +1,8 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
 Status: **WRITTEN 2026-12-28, not opened.** Its gate was read as met on
-2026-12-30 (PLAN-AE-001-S4), CLA proposing it whole, after `PLAN-AG-001`'s S3
-is read; it still opens only on the operator's word (§7). **Follows PLAN-AE-001**
+2026-12-30 (PLAN-AE-001-S4), CLA proposing it whole, after `PLAN-AG-001`'s S5
+reads `CAP`; it still opens only on the operator's word (§7). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
 the build its measurement justifies. It reopens CY-S2, not built by the
 operator's ruling W13 of 2026-11-18, and carries CX-S7's advisor to the
@@ -268,7 +268,7 @@ rewritten to it, R13 to R15, H6 and Q10 to Q14 added.
 ### PLAN-AE-001's verdict received 2026-12-30, not opened
 
 Documents only, on `wf-plan-ae-001`. **The gate is met and CLA proposes Q0 (a), after
-`PLAN-AG-001`'s S3, `CAP`, is read** (PLAN-AE-001 §7, S4): `CAP` may serve the
+`PLAN-AG-001`'s S5 reads `CAP`** (PLAN-AE-001 §7, S4): `CAP` may serve the
 one-relation case without a column statistic, which would leave this order the joins. H4 of that order is refuted: 1 % of the
 leaves is not enough. Proposed to the items below, all still unmarked:
 
@@ -282,6 +282,8 @@ leaves is not enough. Proposed to the items below, all still unmarked:
   out, the exact count itself naming an arm 7 and 23 times slower than today's on clustered data.
 - **Q8 (a) is needed unless `CAP` is built**: one shape wants both arms (H1 there), so one
   uncapped pin is wrong for a value.
+- **R12**: were `CAP` built, amended so that a `CAP` pin may be proposed from a constant; an
+  uncapped pin still may not.
 - **Q9 (a)**: a captured order reads the column's average, so one order still serves every value;
   which order that is, and what it costs, was not read. S2's ten cells are repaired by variants
   or under `planned`.

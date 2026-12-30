@@ -1,6 +1,6 @@
 # Work order PLAN-AE-001 - what a skewed column costs a plan: the index against the walk, and a join's order, read before any column statistic is built
 
-Status: **OPEN since 2026-12-29** (§4a; written 2026-12-28). New letters in
+Status: **CLOSED 2026-12-30** (§7; opened 2026-12-29, §4a; written 2026-12-28). New letters in
 `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3). Exploratory: it measures and
 builds nothing in the engine. PLAN-AE-002, written the same day, is the
 build it decides on.
@@ -130,7 +130,7 @@ each is the operator's to change.
 | Q3 | (a), cut to what S1's 25 minutes hold |
 | Q4 | `DEV-ASIS` for every S1 cell, held to cells that read no device: each block records the server's device bytes read, and a cell with any is not compared. The cell past the pool is served by the operating system's page cache (the data file is not opened `O_DIRECT`) and is stated as that; a cell that reads the drive needs a gated or fixed method, and is cut to S1's budget (runner run 1798541624487) |
 | Q4, for S2 | `DEV-ASIS` again, on Q4's terms: joins held in memory, each block's device bytes recorded, a cell with any not compared (runner run 1798553475310) |
-| S4, the verdict | **Q1's gate is met, and PLAN-AE-002 is proposed whole, after PLAN-AG-001's S3 is read** (§7, S4). It is not opened by this mark: its header asks the operator's word, and §2 asks that H4's refutation be reported first (runner run 1798630061031) |
+| S4, the verdict | **Q1's gate is met, and PLAN-AE-002 is proposed whole, after PLAN-AG-001's S5 reads `CAP`** (§7, S4; the stage corrected from S3 at the close). It is not opened by this mark: its header asks the operator's word, and §2 asks that H4's refutation be reported first (runner run 1798630061031) |
 | H4's bound | "at most 1 % of the leaves" is read as "or one leaf, where that is more": at 10,000 rows one leaf of 91 is already 1.1 % (runner run 1798538358929) |
 
 ## 5. Stages
@@ -236,7 +236,9 @@ output in `bench/v3.7.9/archive/plan-ae-001-s2/`; on `wf-plan-ae-001` at
   model given the true share repairs all ten, and loses 1.2 times at one other.
 - [refuted] **H3 with one index a column**: the captured order is the best of those
   timed at all 53 cells. What loses there is the index `t` is entered by: §8a's
-  precedence of a literal's index costs 1.2 to 88 times, the uniform control included.
+  precedence of a literal's index costs 1.2 to 88 times where the joined relation is
+  filtered too (`j2`, `j3`), the uniform control included; in `j1` it is the better entry
+  for a rare value.
 - **One order serves every value.** CY-S0's owed case is worse once the shape's first
   run is folded (up to 1 s): the first value's count fixes the order, and another value
   then runs up to 53 times (hot after rare) or 147 times (rare after hot) slower. A
@@ -313,15 +315,15 @@ was named, and S0 found no scenario statement that filters at such a share.
 | a plain `LIMIT` on one relation | the largest: to 2,140 times; the uniform control 1.1 times at 10,000 rows, 2.7 to 36 at more | **no statistic**: a walk that stops, 14 to 20 µs at all 55 cells (S4). `PLAN-AG-001`, change A |
 | one relation, no `LIMIT`: **the gate's shape** | 1.2 to 4.5 times | a frequency and a plan that reads the value; **or `PLAN-AG-001`'s change C, `CAP n`**: one pin for every value, its `n` from the row count, unmeasured |
 | a join, one index on both columns | 1.2 to 11 times | a frequency, in a variant or under `planned`. Under `fixed`, PLAN-AE-002-Q9 (a) gives one order for every value, not priced here |
-| a join, one index a column | 1.2 to 88 times | `index.md` §8a's precedence and a frequency together (S2) |
+| a join, one index a column, the joined relation filtered too | 1.2 to 88 times | `index.md` §8a's precedence and a frequency together (S2) |
 
-**3. The verdict, CLA's proposal: open PLAN-AE-002 whole, after `PLAN-AG-001`'s S3 (`CAP`) is
-read** (§4a; adopted under auto gate as the proposal put to the operator, the order itself
+**3. The verdict, CLA's proposal: open PLAN-AE-002 whole, after `PLAN-AG-001`'s S5 reads
+`CAP`** (its H5; `CAP` is built at its S3, on a further word of the operator by its Q0 (a)) (§4a; adopted under auto gate as the proposal put to the operator, the order itself
 **not opened**).
 
 - **Not its advice alone, as the engine stands.** Relation counts and the constants price every
   value of a column alike, so an advice from them cannot tell `st = 1` from `st = 3`. With `CAP`
-  built it could: a bound drawn from the row count serves both.
+  built, and PLAN-AE-002-R12 amended to admit a `CAP` pin priced by a constant, it could: a bound drawn from the row count serves both.
 - **Not neither**: the gate is met by its own terms. Of S3's 101 counted cells without a `LIMIT`
   today's arm is the worse one at 35; a random sample of 1 % of the leaves leaves 6 past 15 %
   in expectation, one of 5 % leaves 1.
@@ -348,3 +350,38 @@ heaviest: the first verdict left out `CAP`, counted `LIMIT` losses it had given 
 `PLAN-AG-001`, and read `fixed` against PLAN-AE-002-Q9. The corrections were not reviewed again.
 **Suite: not executed**, no build input changed. Overhead: not measured, nothing built. **Not
 offered to `dev`**, as S0.
+
+### The close, 2026-12-30
+
+On `wf-plan-ae-001`, `origin/dev` at `84c967649` merged in as `85bb97ade`
+(`v3.7.9-69-g85bb97ade`). One conflict, `instructions/milestones.md`: both sides had added
+rows, and all are kept. `PLAN-AG-001`'s file came with the merge, and S4 was read against
+it: `CAP`'s reading is its S5's, not its S3's, corrected in S4's entry.
+
+- **The hypotheses**: H1 holds; H5 holds for samples of the same number of leaves, the skew
+  kept by construction and a doubled clustered relation's `LIMIT` cells not read; H2 holds without a `LIMIT` and is refuted under one; H3
+  holds where one index carries both columns and is refuted with one index a column; H4 is
+  refuted, 200 evenly spaced leaves being what held.
+- **The gate (Q1) is met.** Proposed and not opened: PLAN-AE-002 whole, after `PLAN-AG-001`'s S5
+  reads `CAP` (S4).
+- **Left to the operator, neither decided**: whether a capture leaves out the posterior's counts,
+  and `index.md` §8a's precedence (S4, 4).
+- [verified] The full suite at `85bb97ade` (Debug, `-j4`), the first of this milestone: 0 failed of
+  6,491, 2 of them skipped, 2 more disabled. Only documents changed after it. Not executed: a
+  sanitizer build, the nightly label.
+- **Overhead: not measured, and none is owed.** The branch changes no build input: beside
+  documents it adds nine Python scripts under `tools/`.
+- [verified] `critics-developer`, over the branch whole: the headline figures of S1 to S4
+  recomputed from the raw output by separate code and right, no verdict changed, no row lost by
+  the merge. Eight findings on the text, all applied, none rejected: the stage that reads `CAP`;
+  a condition missing from KG-209's join line; H5's limits; PLAN-AE-002-R12 against an advised
+  `CAP`; one order for every value, now in KG-277; this list's gaps; an alias in `README.md`;
+  stale status lines. The corrections were not reviewed again. It did not read S0's census, S2's
+  model replica or the wait tables.
+- **Left owed**: a cell that reads the drive, a real data set, a Transition on the column, a join
+  over a heap, on clustered rows or with no index on its key, a late capture at 1,000,000 rows,
+  S2's orders under a sampled share, a statistic that keeps only the commonest values, a skew
+  that drifts, a doubled clustered relation under a `LIMIT`.
+- `kSuperBlockVersion` did not move, so no `y` tag is due. **No `z` tag was made**: `dev` takes
+  no version tag (`rule-dev-branch.md` rule 6), and nothing the engine enforces changed.
+- Landed: merged into `dev` by the close's merge of `wf-plan-ae-001`. `main` is untouched.

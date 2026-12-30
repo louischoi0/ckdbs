@@ -20,7 +20,7 @@ Related: `docs/spec/index.md` §7, §8, §9; `docs/spec/parser-v2.md` I12;
 `manual/sql/sql.md` (CREATE PLAN, the `PLAN` clause);
 `workorder-plan-ad-001-an-or-served-by-several-indexes.md` (the same
 collection, and a cap of its own); `workorder-plan-ae-001-what-a-skewed-column-costs.md`
-(open on `wf-plan-ae-001`); `instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md`;
+(closed 2026-12-30); `instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md`;
 `instructions/v3.5.0/workorder-ff-planner-inputs.md` (FF-Q1);
 `docs/inflight/known-gaps.md` KG-012, KG-209, KG-345.
 
@@ -109,7 +109,7 @@ change would read; both replies were checked equal.
 find them, up to one more descent a value (§2.4).
 
 **PLAN-AE-001-S1 has measured A's and C's case** on the operator's host
-(`wf-plan-ae-001` at `b9c0391ed`, not on `dev`,
+(`wf-plan-ae-001` at `b9c0391ed`,
 `bench/v3.7.9/results-plan-ae-001-s1-v3.7.9-54-g6fbb56436.md`), at 100,000 rows:
 
 - **`LIMIT 10` on a value of 95 %: 4,754 µs by the index, 17 µs by the walk.**
