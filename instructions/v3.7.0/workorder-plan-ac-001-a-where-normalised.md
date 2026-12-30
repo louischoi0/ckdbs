@@ -1,10 +1,11 @@
 # Work order PLAN-AC-001 - a `WHERE` normalised before its arm is chosen: negation pushed to the leaves, an `OR`'s common conjunct drawn out, and an answer known empty not walked for
 
-Status: **WRITTEN 2026-12-17, not opened.** New letters in `PLAN`
-(`docs/rules/rule-document-ids.md` rule 2.3). **It stands on PLAN-AB-001**
-(`workorder-plan-ab-001-constant-null-tests-folded.md`, written, not
-opened): S2 uses that order's constant leaf and its FALSE statement, and is
-not started before `PLAN-AB-001-S1` lands.
+Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 landed
+(§7). New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3).
+**It stands on PLAN-AB-001**
+(`workorder-plan-ab-001-constant-null-tests-folded.md`), closed 2026-12-17:
+S2 uses that order's FALSE statement. §1 is as read at `828f4688e`; S0's
+census (`plan-ac-001-s0-census.md`) corrects it where the tree has moved.
 
 Written by CLA on `plan-ac-001-where-normalised` from `828f4688e`
 (`origin/dev`, `v3.7.5-5-g828f4688e`), documents only, on the operator's
@@ -138,7 +139,8 @@ one expected to be common `[assumed]`.
 
 ## 4. Items (PLAN-AC-001-Q), CLA's proposals
 
-All unmarked. That the three are one order is the operator's.
+All unmarked by the operator; what CLA adopted under the auto gate is §4a.
+That the three are one order is the operator's.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -151,6 +153,42 @@ All unmarked. That the three are one order is the operator's.
 | Q6 | Which contradictions part C reads | (a) an equality with an equality, an equality with a bound, a low bound with a high, on one column of one step, propagated conjuncts included; (b) inverted ranges only; (c) value lists against bounds too | (a) |
 | Q7 | What `ANALYZE` shows | (a) `derived` on part B's conjunct, and one line naming the bytes that make a statement empty; (b) nothing new | (a) |
 | Q8 | `AnInvertedRangeStaysAPlainScan` | (a) kept: under R6 the chain is still a scan, and a cell beside it asserts 0 pages; (b) rewritten | (a) |
+
+## 4a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1798650658844)**, 2026-12-30, and is the
+operator's to reverse. **Q0 was reserved to the operator in §4 itself**, and
+Q1 amends a standing rule: they are the two to read first.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | (a): opened, PLAN-AB-001 being closed | - |
+| Q1 `[quiet-wrong]` | (a): `parser-v2.md` §5 amended for part C | amended with S2's code, not before |
+| Q2 | (a): in the parser | between the size cap and `Flatten`, and not where `CREATE CABIN` parses (census §1) |
+| Q3 | (a): in the compile, before equality propagation | a drawn literal then crosses a join's equality |
+| Q4 | (a) | - |
+| Q5 `[quiet-wrong]` | (a) | every store tells the binds apart or checks itself but a template's, which S3 answers by a rule and not by (b) (census §2.1) |
+| Q6 | (a) | flat conjuncts alone; an `OR`'s branches are not read |
+| Q7 | (a) | - |
+| Q8 | (a) | - |
+
+S0 met four choices the items do not name, adopted on the same terms:
+
+- **A `BETWEEN` under a `NOT` keeps its `NOT`**, as R2 has a `LIKE` keep it.
+- **At a template's registration a name equals only itself** `[quiet-wrong]`:
+  part B draws `$a` with `$a`, never with `$b`, a literal or a value computed
+  from a name, and part C is not asked. Every integer parameter's placeholder
+  is `1`. S3 and S2 build it.
+- **An emptiness the bind decides is a fact of its own beside
+  `StepChain::reads_nothing`**, so `CREATE PLAN`, `ADVISE PLAN` and `WAYSTONE
+  ON` keep taking a contradictory example (census §3). S2 builds it.
+- **The query layer's own terms are not judged by part C**: H4 is read for
+  native statements.
+
+The review of S0 added what S1 and S2 owe (census §1, §3, §4): a subquery
+part A frees stays in a tree, a row's error may appear as well as go, and an
+empty write takes an exit of its own.
 
 ## 5. Stages
 
@@ -189,3 +227,33 @@ last: it alone adds an arm's choice that a bind can move.
 Documents only, from `828f4688e`. Nothing built; the suite not executed; no
 review. §1.1 was read from source in the writing session; §1.2 is one probe
 without the lock.
+
+### S0 - the census, 2026-12-30
+
+[verified] On `wf-plan-ac-001` from `726dd41d9`: `plan-ac-001-s0-census.md` and
+the kept probe (`bench/v3.7.10/archive/plan-ac-001-s0/`). No engine code
+changed.
+
+- [refuted] H5 as worded, for one store: a template's stored plan and its
+  one-row proof are made at registration, where `$a` and `$b` are both `1`.
+  §4a's rule answers it, in S3. Every other store holds.
+- [verified] Q5's condition: a value already moves an arm, and `PLAN STRICT`
+  answers `PLAN_UNMET` for the bind that cannot meet it.
+- [refuted] §1.1's "`float` is refused at `CREATE TABLE`": `float64` is a type
+  since. Its values have one order, so R1 stands.
+- [measured] §1.2 again, under `mlock measure`: part A 8.563 ms against 0.048
+  ms, part B 7.698 ms against 0.330 ms, `k = NULL` 5.508 ms and 1,429 pages for
+  no row.
+- [source-read] An `UPDATE` under an inverted tuple key range fetches no page
+  today (`WriteWalk::Visit`).
+- The forms were found in no driver's statement; no application's was at hand.
+- Overhead not measured; measured at the milestone's close.
+- [verified] Full suite, Debug, `-j4`, under `mlock build`, at `726dd41d9`'s
+  build inputs (this stage changes documents and a bench script only): 6,556
+  passed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`), 0 failed, 378.82 s.
+- Review (`critics-developer`): 7 findings, applied to the census, the marks
+  and the register. Not applied, being of length alone: shortening this
+  entry's repetition of the census, and splitting the census's part C cost
+  rows. Left to S1: extend `scripts/bs/difftest.py` in place of a new
+  generator.
