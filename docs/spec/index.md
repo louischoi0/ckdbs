@@ -923,7 +923,7 @@ Two rules that keep every existing proof standing:
   by it, a named index or an index form is not, and `NOT TUPLE_KEY` leaves it
   only to an `OR` with no branch on the tuple key; `ANALYZE`'s `plan_clause=`
   prints `ACCESS <table> INDEX`. A pin so written names no index, so it restricts
-  no `DROP INDEX`.
+  no `DROP INDEX`. A write takes it by the same rules (§9a).
 
 The compiler asks the relation's cached index list (`TableAccess::IndexOn`,
 §12), which answers for an index's **leading** key column only — exactly the
@@ -992,7 +992,7 @@ correctness statement:
 equality, a list on it, a unique key named whole, a btree's two-sided
 tuple key range and an embedded key's window; before a one-sided or strict
 bound on the tuple key and any bound on a heap, which then drop the
-collected keys outside them. A bound or an equality an `OR`'s branches
+collected keys outside them; and an `OR`'s branches last (below). A bound or an equality an `OR`'s branches
 share is asked after the written conjuncts (`parser-v2.md` §5): its index is
 entered where they enter none and give no tuple key window of both ends, and
 before a tuple key range the branches share as well, where a read takes that
@@ -1007,6 +1007,27 @@ Keystone range, a btree's bounded walk, or the walk. The bound is on
 entries, which is what lets the read stop; a held row's resume reads its
 collection whole, a pause's resume reads none, and a statement run again
 whole counts its use of the index again.
+
+**An `OR` whose every branch has a structure is collected by each** (§8b,
+PLAN-AD-001-S2; `exec::WriteUnionOf`, `CommandDispatcher::UnionArmKeys`): the
+branches' tuple keys into one ascending, distinct collection `[quiet-wrong]`,
+written as one index's is - the three properties above, the pause that takes its
+collection with it and the held row's resume that collects every branch again are
+this arm's too. It is a read's union but for four things:
+
+- **a range needs both ends inclusive**, as every range arm of a write does;
+- **the bound is DU-Q2's**, over the branches together: past `max_locks_per_txn`
+  entries, leaf slots and tuple keys asked for, nothing is written from it and
+  the walk answers;
+- **it stands last and replaces a walk of the whole relation alone**: not a
+  btree's bounded walk, not a heap's Keystone range, which every bound on the
+  tuple key beside the `OR` is, and not after an index's collection past the
+  bound;
+- **a locking read of a window's first rows** (`ORDER BY <tuple key> LIMIT n`)
+  does not ask it: it claims `n` rows and stops, where a collection comes first.
+
+It declares no window, so each row written takes its row unit, in key order. A
+`WHERE` holding a subquery walks. The pins it meets are the read's (IX9).
 
 **What it costs where it does not pay.** The arm is taken by rank, never
 by a count, as a read's is (IX9): a write of more than about 1 row in 9

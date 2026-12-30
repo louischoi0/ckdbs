@@ -174,6 +174,12 @@ TEST_F(IndexUnionTest, EveryBranchByItsOwnStructure) {
     }
     EXPECT_TRUE(Has(Plan("SELECT id FROM t WHERE x = 7 AND (w = 1 OR id = 5)"),
                     "branch 0 reads=2 index_scanned=1"));
+    // A heap's range on the tuple key is its Keystone index's.
+    Ok("DROP TABLE t");
+    Small("HEAP");
+    const std::string heap = "SELECT id FROM t WHERE v = 50 OR id BETWEEN 9 AND 11";
+    EXPECT_TRUE(Has(Plan(heap), "branch 1 index_range index=")) << Plan(heap);
+    SameAsItsWalk(heap + " ORDER BY id");
 }
 
 TEST_F(IndexUnionTest, OneBranchWithoutAStructureWalks) {
@@ -493,6 +499,150 @@ TEST_F(IndexUnionTest, AWriterBetweenTwoCollectionsLosesNoRow) {
         }
         Ok("DROP TABLE t");
     }
+}
+
+// ---- H5: a write by the union leaves what its walk leaves ---------------------
+
+// Random writes and locking reads while the rows move, each run by the union
+// and by its walk in a transaction taken back, then once more and kept: the
+// reply, the rows, the row units held, and what the indexes answer after.
+TEST_F(IndexUnionTest, AWriteLeavesWhatItsWalkLeaves) {
+    for (const char* placement : {"BTREE", "HEAP"}) {
+        std::mt19937 rng(20261231);
+        const auto pick = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+        const auto num = [&](int n) { return std::to_string(pick(n)); };
+        Small(placement);
+        const std::string inserted = Run("INSERT INTO t VALUES (15, 0, 0, 0, 0, 's0', 0, NULL)");
+        const auto oid = static_cast<catalog::Oid>(
+            std::stoull(inserted.substr(inserted.find("oid=") + 4)));
+        const auto branch = [&]() -> std::string {
+            switch (pick(8)) {
+                case 0: return "id = " + num(16);
+                case 1: return "id IN (" + num(16) + ", " + num(16) + ")";
+                case 2: return "id BETWEEN " + num(16) + " AND " + num(16);
+                case 3: return "v IN (" + num(16) + "0, " + num(16) + "0)";
+                case 4: return "v BETWEEN " + num(16) + "0 AND " + num(16) + "0";
+                case 5: return "w = " + num(3) + " AND x < " + num(16);
+                case 6: return "s = 's" + num(5) + "' AND k > " + num(12);
+                default: return "c = " + num(5);
+            }
+        };
+        // What a run of `sql` answers, leaves and holds.
+        const auto outcome = [&](const std::string& sql, bool keep) {
+            Session s;
+            In(s, "BEGIN");
+            std::string out = In(s, sql);
+            EXPECT_NE(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+            const txn::LockHoldings& held = s.transaction()->borrows();
+            out += "\nheld " + std::to_string(held.size());
+            for (std::uint64_t id = 0; id <= 20; ++id) {
+                const txn::LockKey unit = txn::LockKey::Tuple(oid, id);
+                if (!held.Holds(unit)) continue;
+                out += " " + std::to_string(id) +
+                       (held.HoldsAt(unit, txn::LockMode::kExclusive) ? "X" : "U");
+            }
+            out += "\n" + In(s, "SELECT * FROM t ORDER BY id PLAN STRICT (ACCESS t SCAN)");
+            In(s, keep ? "COMMIT" : "ROLLBACK");
+            return out;
+        };
+        int unions = 0;
+        int wrote = 0;
+        for (int round = 0; round < 400; ++round) {
+            std::string where = "(" + branch() + ") OR (" + branch() + ")";
+            if (pick(3) == 0) where += " OR (" + branch() + ")";
+            if (pick(4) == 0) where = "k != " + num(16) + " AND (" + where + ")";
+            const std::string sets[] = {
+                "v = v + 10", "s = 's" + num(5) + "'", "w = " + num(3) + ", x = x + 1",
+                "c = " + num(5) + ", k = k + 1"};
+            const int form = pick(8);
+            const std::string head = form == 0   ? "DELETE FROM t WHERE "
+                                     : form == 1 ? "SELECT id, v FROM t WHERE "
+                                                 : "UPDATE t SET " + sets[pick(4)] + " WHERE ";
+            const std::string sql = head + where;
+            if (form == 1) {  // a locking read takes no plan (I11a)
+                const std::string want = Run("SELECT id, v FROM t WHERE " + where +
+                                             " ORDER BY id PLAN STRICT (ACCESS t SCAN)");
+                Session s;
+                In(s, "BEGIN");
+                ASSERT_EQ(In(s, sql + " FOR UPDATE"), want) << placement << sql;
+                In(s, "ROLLBACK");
+                continue;
+            }
+            const std::string plan = outcome("ANALYZE " + sql, /*keep=*/false);
+            unions += Has(plan, "write IndexUnion t");
+            const std::string walked = outcome(sql + " PLAN STRICT (ACCESS t SCAN)", false);
+            ASSERT_EQ(outcome(sql, true), walked) << placement << sql;
+            wrote += !Has(walked, "ED 0");
+            // The indexes the kept run maintained.
+            for (const std::string& read :
+                 {"v IN (" + num(16) + "0, " + num(16) + "0)", "s = 's" + num(5) + "'",
+                  "w = " + num(3), "c = " + num(5)}) {
+                SameAsItsWalk("SELECT * FROM t WHERE " + read + " ORDER BY id");
+            }
+            if (HasFatalFailure()) return;
+            for (int i = 0; i < 2; ++i) Run(Row(1 + pick(15)));  // refused where a row stands
+        }
+        EXPECT_GT(unions, 250) << placement;
+        EXPECT_GT(wrote, 200) << placement;
+        Ok("DROP TABLE t");
+    }
+}
+
+// A writer that commits between two branches' collections moves its row from the
+// branch not yet read to the one already read: the statement's view still sees
+// the version the second branch names, so the row is met there and refused
+// first-updater-wins, as the walk refuses it, and never passed over.
+TEST_F(IndexUnionTest, AWriterBetweenTwoCollectionsOfAWriteIsMet) {
+    for (const char* placement : {"BTREE", "HEAP"}) {
+        for (const std::string head : {"UPDATE t SET k = 77", "DELETE FROM t"}) {
+            Small(placement);
+            const std::string root = Run("SELECT root_page FROM sys.indexes WHERE name = 't_s'");
+            const PageId second = static_cast<PageId>(std::stoul(root.substr(root.find("\\n") + 2)));
+            const std::string before = Run("SELECT * FROM t WHERE id != 6 ORDER BY id");
+            Session writer;
+            std::string wrote;
+            store_.BeforeNextRead(second, [&] {
+                wrote = off_->Dispatch("UPDATE t SET v = 990, s = 's9' WHERE id = 6", &writer).response;
+            });
+            const std::string reply = Run(head + " WHERE v = 990 OR s = 's2'");
+            EXPECT_FALSE(store_.pending()) << "the second branch was never read";
+            EXPECT_EQ(wrote, "UPDATED 1");
+            EXPECT_EQ(reply.rfind("ERR TXN_CONFLICT", 0), 0u) << placement << head << " -> " << reply;
+            EXPECT_EQ(Run("SELECT * FROM t WHERE id != 6 ORDER BY id"), before) << reply;
+            Ok("DROP TABLE t");
+        }
+    }
+}
+
+// A key range's delete-marked slots are a write's too: the row deleted since is
+// one the statement's view sees, and is refused as the walk refuses it.
+TEST_F(IndexUnionTest, AWriteMeetsARowDeletedSinceInsideItsKeyRange) {
+    for (const char* placement : {"BTREE", "HEAP"}) {
+        for (const std::string plan : {"", " PLAN STRICT (ACCESS t SCAN)"}) {
+            Small(placement);
+            Session s;
+            In(s, "BEGIN ISOLATION LEVEL REPEATABLE READ");
+            In(s, "SELECT id FROM t WHERE id = 1");
+            EXPECT_EQ(Run("DELETE FROM t WHERE id = 10"), "DELETED 1");
+            const std::string reply =
+                In(s, "UPDATE t SET k = 77 WHERE v = 50 OR id BETWEEN 9 AND 11" + plan);
+            EXPECT_EQ(reply.rfind("ERR TXN_CONFLICT", 0), 0u) << placement << plan << reply;
+            In(s, "ROLLBACK");
+            Ok("DROP TABLE t");
+        }
+    }
+}
+
+// R7 on a write: a use a branch's index, and the row two name is the first's.
+TEST_F(IndexUnionTest, AWritesBranchesCountTheirUses) {
+    Small();
+    const auto uses = [&](const std::string& name) {
+        return Run("SELECT probes, ranges, entries_scanned, rows_resolved FROM sys.indexes WHERE "
+                   "name = '" + name + "'");
+    };
+    EXPECT_EQ(Run("UPDATE t SET k = 0 WHERE v BETWEEN 50 AND 60 OR s = 's1' OR id = 7"), "UPDATED 5");
+    EXPECT_TRUE(Has(uses("t_v"), "\\n0,1,2,2")) << uses("t_v");
+    EXPECT_TRUE(Has(uses("t_s"), "\\n1,0,3,2")) << uses("t_s");
 }
 
 // ---- The cap (R5) and the other declines -------------------------------------

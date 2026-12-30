@@ -1978,10 +1978,12 @@ std::optional<std::int64_t> KeyLiteral(const Operand& rhs) {
 // an end, which bounds nothing. The top-level ones come first, so the branch's
 // bound is the one `BoundsOnColumn` keeps.
 //
-// `tuple_key` is whether the plan's pin leaves a branch that class.
+// `tuple_key` is whether the plan's pin leaves a branch that class, `widest`
+// the loosest range end that counts as one: a read's `kStrict`, a write's
+// `kInclusive` (EB-Q9 (a)).
 std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, const Step& step,
                                          std::uint16_t slot, const BoolPredicate& node,
-                                         bool tuple_key) {
+                                         bool tuple_key, BoundEnds widest) {
     using parser::CompareOp;
     Step only;
     only.residual = step.residual;
@@ -2100,6 +2102,7 @@ std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, con
         return out;
     }
     if (enters_an_index(BoundEnds::kInclusive)) return by_index(BoundEnds::kInclusive);
+    if (widest == BoundEnds::kInclusive) return std::nullopt;
     if (key_window && ranged(0, BoundEnds::kStrict)) return by_key_range();
     if (enters_an_index(BoundEnds::kStrict)) return by_index(BoundEnds::kStrict);
     return std::nullopt;
@@ -2109,7 +2112,7 @@ std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, con
 // structure, or none: a branch without one asks for the walk, and then the
 // walk answers the others too.
 std::vector<UnionBranch> UnionOf(const catalog::TableAccess& access, const Step& step,
-                                 std::uint16_t slot, bool tuple_key) {
+                                 std::uint16_t slot, bool tuple_key, BoundEnds widest) {
     std::vector<UnionBranch> out;
     for (const BoolPredicate& tree : step.bool_residual) {
         // A value list no arm took has none here, and a tree that reads a
@@ -2121,7 +2124,7 @@ std::vector<UnionBranch> UnionOf(const catalog::TableAccess& access, const Step&
         AddBranches(tree, slot, branches);
         if (branches.size() > kMaxUnionBranches) continue;
         for (const BoolPredicate* branch : branches) {
-            auto arm = UnionBranchOf(access, step, slot, *branch, tuple_key);
+            auto arm = UnionBranchOf(access, step, slot, *branch, tuple_key, widest);
             if (!arm.has_value()) {
                 out.clear();
                 break;
@@ -3687,6 +3690,12 @@ std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
     return arm;
 }
 
+std::vector<UnionBranch> WriteUnionOf(const catalog::TableAccess& access, const Step& where,
+                                      bool tuple_key) {
+    if (!where.sub_chains.empty()) return {};
+    return UnionOf(access, where, /*slot=*/0, tuple_key, BoundEnds::kInclusive);
+}
+
 bool WriteRangeOutranksIndex(const catalog::TableAccess& access, const Step& where) {
     if (access.heap()) return false;
     const std::optional<TupleKeyRange> range = TupleKeyRangeOf(where, /*slot=*/0);
@@ -5145,7 +5154,8 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
             (step.kind == AccessKind::kFilterScan ||
              (step.kind == AccessKind::kScan && !step.build.has_value()))) {
             const bool tuple_key = !(pin.forbid && pin.arm == ArmPin::Arm::kTupleKey);
-            if (auto branches = UnionOf(rel, step, slot, tuple_key); !branches.empty()) {
+            if (auto branches = UnionOf(rel, step, slot, tuple_key, BoundEnds::kStrict);
+                !branches.empty()) {
                 step.kind = AccessKind::kIndexUnion;
                 step.boxed.emplace().branches = std::move(branches);
             }

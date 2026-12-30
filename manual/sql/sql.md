@@ -1469,6 +1469,9 @@ UPDATE accounts SET balance = 99.00 WHERE id = 42;
     the index is read for the rows, then each is written by its key;
   - any other bound on the key - one-sided or strict, `id > 5000`, and
     every bound on a `HEAP` table - where no index stands;
+  - an `OR` whose every branch has one of these for itself, `owner = 7 OR
+    id = 42`: each branch's rows are read by its own, then each row is
+    written once (WHERE, below);
   - otherwise the whole table is read.
 
   This is the order a `SELECT` with the same `WHERE` chooses in, but for a
@@ -1606,8 +1609,8 @@ and executes. It arrived with the transaction work (T01-T14). Semantics:
 - No column list, nothing to assign; the WHERE is UPDATE's (above), which
   nests subqueries exactly as SELECT's does and takes no expression operand.
   An empty WHERE marks every row. Its rows are found as UPDATE's are - by
-  key, by a range of the key, through an index - and `ANALYZE DELETE ...`
-  shows how.
+  key, by a range of the key, through an index, by an `OR`'s branches - and
+  `ANALYZE DELETE ...` shows how.
 - DELETE deliberately does not touch Cabins or secondary indexes (removal is
   forbidden — an older snapshot may still match), and has no assertion
   check (upper bounds only make DELETE check-free), though it does write the
@@ -2147,12 +2150,12 @@ is one of (verified — the `PredicateKind` enum):
   exact - one `OR` whose every term is `<that column> = <literal>`. A list
   on a column with no such structure is a filter and walks the relation.
   **An `OR` across columns reads each branch by its own index**
-  (PLAN-AD-001), in a `SELECT`: with an index on `email` and one on
+  (PLAN-AD-001): with an index on `email` and one on
   `phone`, `WHERE email = 'a@b' OR phone = '555' OR id = 7` reads the two
   indexes and the key and no other row, each row once. Every branch needs a
   structure: `=`, a list or a range with both ends given, on the tuple key or
-  on an index's leading columns (a table created `HEAP` has no range on its
-  tuple key here); a branch may hold more conditions beside it (`owner = 2
+  on an index's leading columns (on a table created `HEAP` a range on the
+  tuple key is read through the key's own index); a branch may hold more conditions beside it (`owner = 2
   AND note LIKE 'x%'`). One branch without one, more than 8 branches or a
   subquery in the `OR` walks the relation, as does an `OR` on a joined table
   read after the first, or inside a subquery. It is taken only where nothing
@@ -2162,7 +2165,9 @@ is one of (verified — the `PredicateKind` enum):
   keeps a statement off it. Where the branches match many rows and a `LIMIT`
   wants few, the walk can be the faster. A template registered before
   this version keeps its walk until `ALTER TEMPLATE ... REPLAN`. An `UPDATE`,
-  a `DELETE` and a `SELECT ... FOR UPDATE` with such a `WHERE` walk.
+  a `DELETE` and a `SELECT ... FOR UPDATE` with such a `WHERE` find their rows
+  the same way, but that a range needs both ends inclusive (`BETWEEN`) and that
+  they give up past 65,536 entries (`max_locks_per_txn`).
   **A write by a list of tuple keys descends once per value
   since CU-S3**: `UPDATE t SET ... WHERE id IN (1, 7, 42)` and `DELETE FROM
   t WHERE id = 1 OR id = 7` write the rows they name without walking the
@@ -2493,7 +2498,8 @@ lose one of the two writes, and nothing refuses either.
   of them is refused naming deadlock - lock in one order, lowest key first.
 - **Cost.** The rows are found as an `UPDATE` with the same `WHERE` finds
   them (UPDATE, above): by the key or a list of keys, by a range of the
-  key, through an index its `WHERE` enters. **Any other predicate walks
+  key, through an index its `WHERE` enters, by each branch of an `OR` that
+  has a way in on every one. **Any other predicate walks
   the whole relation without yielding its core**, and a range on the tuple
   key also fences every key of the range against inserts until the
   decide. On a `HEAP` relation the
@@ -2566,10 +2572,14 @@ tested, by every arm it took - and the pages those rows were on.
   an index - `keys` is how many rows the index named and the statement
   then looked at, which can be more than it wrote; `key_set=<n>` for a
   list. On a `HEAP` table a range of the key reads `index=$keystone_<oid>`.
+- `write IndexUnion <table> branches=<...> keys=<n>`: an `OR` read by each
+  branch's own way in - an index by its name, `tuple_key`, `tuple_key_range`,
+  or `empty` for a branch no row can pass.
 - `write Scan <table>`: the whole table.
 - `past_cap=<index>` at the end of the line says that index named more
   than `max_locks_per_txn` entries and was not written from; the line
-  names what answered instead.
+  names what answered instead. `past_cap=union` says it of an `OR`'s branches
+  together.
 - `arm=plan`, and a third line `planned plan=<name>/<variant>`, where an
   administrator's plan chose; `plan_declined=1` where the plan's pin did
   not fit this statement and it ran as if unpinned.

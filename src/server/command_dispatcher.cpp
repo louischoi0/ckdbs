@@ -15878,15 +15878,18 @@ stats::IndexUse* CommandDispatcher::IndexUseOf(catalog::Oid index_oid) {
     return slot.counts;
 }
 
-StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
-    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-    const WalkBound* bound, bool first) {
+std::size_t CommandDispatcher::WriteCollectionCap(bool first) const {
     // **Past the cap the statement's first collection is not written from**
     // (DU-Q2 (a)), so its read stops one entry past it. A resume reads
     // whole: it has rows written behind its cursor.
-    const std::size_t cap =
-        !first ? static_cast<std::size_t>(-1)
-               : locks_ != nullptr ? locks_->max_locks_per_txn() : txn::kMaxLocksPerTxnDefault;
+    if (!first) return static_cast<std::size_t>(-1);
+    return locks_ != nullptr ? locks_->max_locks_per_txn() : txn::kMaxLocksPerTxnDefault;
+}
+
+StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
+    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
+    const WalkBound* bound, bool first) {
+    const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
     for (const IndexRange& range : ranges) {
         if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
@@ -15946,21 +15949,129 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::KeystoneW
                             /*bound=*/nullptr, first);
 }
 
+namespace {
+
+// The entry ranges `probe` reads of `ix`: its own, or one a value where a list
+// fills a prefix column - `bounds`, whole entries, a low and a high a value
+// (`KeySet::bounds`).
+std::vector<std::pair<std::span<const std::byte>, std::span<const std::byte>>> IndexRangesOf(
+    const catalog::TableAccess::IndexRef& ix, const exec::IndexProbe& probe,
+    std::span<const std::byte> bounds) {
+    if (bounds.empty()) return {{probe.low, probe.high}};
+    const std::size_t width = ix.entry_width;
+    std::vector<std::pair<std::span<const std::byte>, std::span<const std::byte>>> ranges;
+    for (std::size_t at = 0; at < bounds.size(); at += 2 * width) {
+        ranges.emplace_back(bounds.subspan(at, width), bounds.subspan(at + width, width));
+    }
+    return ranges;
+}
+
+const catalog::TableAccess::IndexRef* IndexByOid(const catalog::TableAccess& ta,
+                                                 catalog::Oid oid) {
+    const auto at = std::ranges::find(ta.indexes, oid, &catalog::TableAccess::IndexRef::index_oid);
+    return at == ta.indexes.end() ? nullptr : &*at;
+}
+
+}  // namespace
+
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::IndexArmKeys(
     const exec::WriteIndexArm& arm, const WalkBound* bound, bool first) {
-    const std::size_t width = arm.index->entry_width;
-    std::vector<IndexRange> ranges;
-    if (arm.set.has_value()) {
-        // Whole entries of this index, a low and a high a value (`KeySet`).
-        const std::span<const std::byte> bounds(arm.set->bounds);
-        for (std::size_t i = 0; i < arm.set->items.size(); ++i) {
-            ranges.emplace_back(bounds.subspan(2 * i * width, width),
-                                bounds.subspan((2 * i + 1) * width, width));
+    std::span<const std::byte> bounds;
+    if (arm.set.has_value()) bounds = arm.set->bounds;
+    return CollectWriteKeys(*arm.index, IndexRangesOf(*arm.index, arm.probe, bounds),
+                            arm.probe.ranged, bound, first);
+}
+
+StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmKeys(
+    const catalog::TableAccess& ta, std::span<const exec::UnionBranch> branches,
+    const WalkBound* bound, bool first) {
+    const std::size_t cap = WriteCollectionCap(first);
+    // What each branch read, for its index's use.
+    struct Read {
+        const catalog::TableAccess::IndexRef* index = nullptr;
+        std::uint64_t walks = 0;
+        std::uint64_t entries = 0;
+        std::uint64_t rows = 0;
+    };
+    std::array<Read, exec::kMaxUnionBranches> reads{};
+    std::vector<std::uint64_t> keys;
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+        const exec::UnionBranch& branch = branches[b];
+        const std::size_t before = keys.size();
+        keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
+        if (branch.range.has_value()) {
+            // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
+            // deleted since may be the version this statement's view sees, and
+            // the point arm judges it as the walk would. No leaf is held
+            // across two.
+            const WalkBound window{branch.range->low, branch.range->high + 1};
+            Status read = VisitRelation(
+                ta, storage::PageAccess::kRead,
+                [&](PageId, heap::PageView& page,
+                    std::uint16_t slot) -> StatusOr<storage::VisitControl> {
+                    auto payload = page.PayloadAt(slot, page.slot_count());
+                    if (!payload.ok()) return storage::VisitControl::kContinue;  // retired
+                    // Refused as the walk refuses it, not passed over (`Judge`).
+                    auto key = KeystoneIdOfPayload(payload.value());
+                    if (!key.ok()) return key.status();
+                    keys.push_back(key.value());
+                    return keys.size() > cap ? storage::VisitControl::kStop
+                                             : storage::VisitControl::kContinue;
+                },
+                /*cursor=*/nullptr, &window);
+            if (!read.ok()) return read;
         }
-    } else {
-        ranges.emplace_back(arm.probe.low, arm.probe.high);
+        if (branch.index.has_value()) {
+            reads[b].index = IndexByOid(ta, branch.index->index_oid);
+            if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
+            const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
+            for (const auto& [low, high] : ranges) {
+                if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, *reads[b].index, low,
+                                                               high, keys, cap);
+                    !s.ok()) {
+                    return s;
+                }
+                if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+            }
+            reads[b].walks = ranges.size();
+            reads[b].entries = keys.size() - before;
+        }
+        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        // Each key carries its branch below it through the sort.
+        for (std::size_t k = before; k < keys.size(); ++k) {
+            if (keys[k] > kMaxKeystoneId) {
+                return Status::Corruption("an index entry names a tuple key wider than 48 bits");
+            }
+            keys[k] = (keys[k] << exec::kUnionBranchBits) | b;
+        }
     }
-    return CollectWriteKeys(*arm.index, ranges, arm.probe.ranged, bound, first);
+    if (bound != nullptr) {  // `CollectWriteKeys`' reason
+        std::erase_if(keys, [bound](std::uint64_t packed) {
+            const std::uint64_t key = packed >> exec::kUnionBranchBits;
+            return key < bound->lo || key >= bound->hi;
+        });
+    }
+    std::sort(keys.begin(), keys.end());
+    const auto key_of = [](std::uint64_t packed) { return packed >> exec::kUnionBranchBits; };
+    keys.erase(std::unique(keys.begin(), keys.end(),
+                           [&](std::uint64_t a, std::uint64_t b) { return key_of(a) == key_of(b); }),
+               keys.end());
+    for (std::uint64_t& key : keys) {
+        ++reads[key & ((std::uint64_t{1} << exec::kUnionBranchBits) - 1)].rows;
+        key = key_of(key);
+    }
+    if (first) {  // one use a statement, as `CollectWriteKeys` counts it
+        const StatisticsRecordScope recording("sys.indexes' usage");
+        for (std::size_t b = 0; b < branches.size(); ++b) {
+            if (reads[b].index == nullptr) continue;
+            if (stats::IndexUse* const use = IndexUseOf(reads[b].index->index_oid);
+                use != nullptr) {
+                use->Add(branches[b].index->ranged, reads[b].walks, reads[b].entries,
+                         reads[b].rows, static_cast<std::uint64_t>(statement_head_ns_));
+            }
+        }
+    }
+    return std::optional{std::move(keys)};
 }
 
 void CommandDispatcher::RecordPlanStats(const exec::StepChain& chain,
@@ -17973,9 +18084,10 @@ public:
     // **The key arms, in their order, in one copy** for UPDATE, DELETE and
     // the locking read (CU-S3, DR-S3a, DU): a list on the tuple key; a
     // unique key named whole; a heap's tuple key window, through its
-    // Keystone index; an index the WHERE enters. nullopt where no arm
-    // answered - none fits, or a collection was past its bound - and the
-    // walk does, inside the statement's bound. Else what the loop answered:
+    // Keystone index; an index the WHERE enters; the structures of an `OR`'s
+    // branches. nullopt where no arm answered - none fits, or a collection
+    // was past its bound - and the walk does, inside the statement's bound.
+    // Else what the loop answered:
     // true when every key was offered or is absent, false for the walk to
     // answer - `parked_on_row` says a held row, with `cursor` at its key.
     //
@@ -18031,8 +18143,9 @@ public:
                 Admits(Kind::kIndexProbe) ? exec::WriteIndexKeyOf(ta_, predicates_)
                                           : std::nullopt;
             by_key.has_value() && AdmitsIndex(*by_key->index)) {
-            auto done = WriteCollected(Kind::kIndexProbe, *by_key->index,
-                                       d_.UniqueKeyRun(*by_key, first), cursor, write_at);
+            auto done = WriteCollected(Kind::kIndexProbe, by_key->index->name,
+                                       OfIndex{*by_key->index}, d_.UniqueKeyRun(*by_key, first),
+                                       cursor, write_at);
             if (!done.ok() || done.value().has_value()) return done;
         }
         // An empty window names no row: no arm, and the walk visits nothing.
@@ -18049,7 +18162,7 @@ public:
             const catalog::TableAccess::IndexRef* const keystone =
                 bound != nullptr && d_.indexes_enabled_ ? exec::KeystoneIndexOf(ta_) : nullptr;
             if (keystone == nullptr || !AdmitsIndex(*keystone)) return std::optional<bool>{};
-            return WriteCollected(Kind::kIndexRange, *keystone,
+            return WriteCollected(Kind::kIndexRange, keystone->name, OfIndex{*keystone},
                                   d_.KeystoneWindowKeys(ta_, *keystone, *bound, first), cursor,
                                   write_at);
         };
@@ -18079,11 +18192,16 @@ public:
                 arm = exec::WriteIndexArmOf(ta_, predicates_, only);
             }
             if (arm.has_value()) {
-                auto done = WriteCollected(arm->probe.ranged ? Kind::kIndexRange
-                                                              : Kind::kIndexProbe,
-                                           *arm->index, d_.IndexArmKeys(*arm, bound, first),
-                                           cursor, write_at,
-                                           arm->set.has_value() ? arm->set->items.size() : 0);
+                auto done = WriteCollected(
+                    arm->probe.ranged ? Kind::kIndexRange : Kind::kIndexProbe, arm->index->name,
+                    OfIndex{*arm->index, arm->set.has_value() ? arm->set->items.size() : 0},
+                    d_.IndexArmKeys(*arm, bound, first), cursor, write_at);
+                if (!done.ok() || done.value().has_value()) return done;
+            } else if (const std::vector<exec::UnionBranch> branches = UnionBranches();
+                       !branches.empty()) {
+                auto done = WriteCollected(
+                    Kind::kIndexUnion, "union", [&] { return OfUnion(branches); },
+                    d_.UnionArmKeys(ta_, branches, bound, first), cursor, write_at);
                 if (!done.ok() || done.value().has_value()) return done;
             }
         }
@@ -18218,24 +18336,21 @@ public:
     // One collection through the point arm (`WriteKeys`' contract, a
     // resume's included); nullopt where the collection declined, for the
     // next arm or the walk - past DU-Q2's bound, the one reason a collection
-    // has. `kind` and `ix` are what `ANALYZE` names it by.
-    template <typename WriteAt>
+    // has. `kind`, `name` and `source`, the text built only where an `ANALYZE`
+    // asked, are what it names the collection by.
+    template <typename Source, typename WriteAt>
     StatusOr<std::optional<bool>> WriteCollected(
-        exec::AccessKind kind, const catalog::TableAccess::IndexRef& ix,
+        exec::AccessKind kind, std::string_view name, Source&& source,
         StatusOr<std::optional<std::vector<std::uint64_t>>> keys, WalkCursor& cursor,
-        WriteAt&& write_at, std::size_t key_set = 0) {
+        WriteAt&& write_at) {
         if (!keys.ok()) return keys.status();
         if (!keys.value().has_value()) {
             if (d_.write_analysis_.has_value()) {
-                d_.write_analysis_->declined += " past_cap=" + ix.name;
+                d_.write_analysis_->declined += " past_cap=" + std::string(name);
             }
             return std::optional<bool>{};
         }
-        Note(kind, [&] {
-            return " index=" + ix.name +
-                   (key_set != 0 ? " key_set=" + std::to_string(key_set) : std::string()) +
-                   " keys=" + std::to_string(keys.value()->size());
-        });
+        Note(kind, [&] { return source() + " keys=" + std::to_string(keys.value()->size()); });
         auto done = WriteKeys(*keys.value(), cursor, write_at);
         if (!done.ok()) return done.status();
         // DT: a loop stopped at a slice boundary hands its collection to
@@ -18280,7 +18395,8 @@ public:
     // (`pin_declined()`), as a read's is (CX-R2). The classes are the read
     // ladder's: the tuple key (a key, a list, a btree's bounded walk), an
     // index (a unique key, an index the WHERE enters, a heap's Keystone
-    // range) and the walk, whole, which `SCAN` holds a write to.
+    // range, an `OR`'s branches) and the walk, whole, which `SCAN` holds a
+    // write to.
     void BoundBy(const TupleKeyWindow& folded, const exec::ArmPin* pin = nullptr) {
         if (!predicates_.sub_chains.empty()) {
             pin_declined_ = pin != nullptr;
@@ -18609,6 +18725,7 @@ private:
                 }
                 if (!d_.indexes_enabled_) return false;
                 if (exec::WriteIndexArmOf(ta_, predicates_, pin_->name).has_value()) return true;
+                if (!UnionBranches().empty()) return true;
                 const catalog::TableAccess::IndexRef* const keystone =
                     window ? exec::KeystoneIndexOf(ta_) : nullptr;
                 return keystone != nullptr && AdmitsIndex(*keystone);
@@ -18618,6 +18735,45 @@ private:
             case Arm::kLadder: return false;
         }
         return false;
+    }
+
+    // **The union arm's branches** (PLAN-AD-001-S2, `docs/spec/index.md` §9a),
+    // empty where it does not stand: it replaces a walk of the whole relation
+    // and nothing else, so not a btree's bounded walk nor a heap's Keystone
+    // range, and a pin that names an index asks for that index's own arm. A
+    // pin to the index class leaves a branch the tuple key; one that forbids
+    // the tuple key does not.
+    std::vector<exec::UnionBranch> UnionBranches() const {
+        if (bound_.has_value() && (ta_.heap() || Admits(exec::AccessKind::kRange))) return {};
+        if (pin_ != nullptr && !pin_->name.empty()) return {};
+        const bool tuple_key = pin_ == nullptr || !pin_->forbid ||
+                               pin_->arm != exec::ArmPin::Arm::kTupleKey;
+        return exec::WriteUnionOf(ta_, predicates_, tuple_key);
+    }
+
+    // `WriteCollected`'s `source` for one index, and for a union: each
+    // branch's structure in written order.
+    struct OfIndex {
+        const catalog::TableAccess::IndexRef& ix;
+        std::size_t key_set = 0;
+        std::string operator()() const {
+            return " index=" + ix.name +
+                   (key_set != 0 ? " key_set=" + std::to_string(key_set) : std::string());
+        }
+    };
+    std::string OfUnion(std::span<const exec::UnionBranch> branches) const {
+        std::string out;
+        for (const exec::UnionBranch& branch : branches) {
+            out += out.empty() ? " branches=" : ",";
+            if (branch.index.has_value()) {
+                out += IndexByOid(ta_, branch.index->index_oid)->name;
+            } else {
+                out += branch.range.has_value() ? "tuple_key_range"
+                       : branch.keys.empty()    ? "empty"
+                                                : "tuple_key";
+            }
+        }
+        return out;
     }
 
     // The arm in hand, for `ANALYZE` of a write (`CommandDispatcher::
@@ -19748,11 +19904,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     WalkCursor walk_cursor = resume_from;
 
     // **A list on the tuple key, a unique key named whole, a heap's tuple
-    // key window and an index the WHERE enters are the point arm once per
-    // key** (CU-S3, DR-S3a, DU; `WriteWalk::WriteByKeys`), under what the
-    // walk of the same WHERE takes: `DeclaredWriteBorrow` reads no bound
-    // off a list or off an index's columns, so each row written takes its
-    // row unit, unless a bound on the tuple key beside it declared a window
+    // key window, an index the WHERE enters and an `OR`'s branches are the
+    // point arm once per key** (CU-S3, DR-S3a, DU, PLAN-AD-001;
+    // `WriteWalk::WriteByKeys`), under what the walk of the same WHERE
+    // takes: `DeclaredWriteBorrow` reads no bound off a list, an index's
+    // columns or an `OR`'s branches, so each row written takes its row unit, unless a bound on the tuple key beside it declared a window
     // above. Asked after a single key's descent declined, too (CU-S3b): a
     // list beside the key answers by its own descents, and the walk only
     // where they decline as well.

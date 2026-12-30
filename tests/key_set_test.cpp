@@ -227,10 +227,13 @@ TEST_F(KeySetTest, OfTwoListsTheFirstIsTheSetAndTheOtherFilters) {
 
 // ---- CU-R1: the same rows as the walk ---------------------------------------
 
-// The same list, no longer the shape: in parentheses, with one of its leaves
-// written again beside it. A scan with the same answer.
+// The same list, no longer the shape: in parentheses, beside a comparison no
+// row passes and no structure reads - `leaf`'s column with itself. A scan with
+// the same answer: a disjunct on an indexed column would be a branch of an
+// index union (PLAN-AD-001).
 std::string Walked(const std::string& list, const std::string& leaf) {
-    return "((" + list + ") OR " + leaf + ")";
+    const std::string column = leaf.substr(0, leaf.find(' '));
+    return "((" + list + ") OR " + column + " != " + column + ")";
 }
 
 TEST_F(KeySetTest, EveryStatementAnswersAsTheWalkOfItsListDoes) {
@@ -245,7 +248,7 @@ TEST_F(KeySetTest, EveryStatementAnswersAsTheWalkOfItsListDoes) {
     const std::vector<Case> cases = {
         {"SELECT * FROM t WHERE ", "id IN (9, 2, 5, 7, 400)", "id = 9", ""},
         {"SELECT * FROM t WHERE ", "id IN (9, 2, 5)", "id = 9", " AND v > 20"},
-        {"SELECT * FROM t WHERE ", "id IN (9, 2, 5)", "id = 9", " AND (g = 0 OR name = 'n2')"},
+        {"SELECT * FROM t WHERE ", "id IN (9, 2, 5)", "id = 9", " AND (g = 0 OR name != 'n5')"},
         {"SELECT name, v FROM t WHERE ", "id = 12 OR id = 1 OR id = 6", "id = 1", " ORDER BY id"},
         {"SELECT * FROM t WHERE ", "id IN (9, 2, 5, 11)", "id = 9", " ORDER BY id DESC"},
         {"SELECT * FROM t WHERE ", "id IN (9, 2, 5, 11)", "id = 9", " ORDER BY v DESC LIMIT 2"},
@@ -284,6 +287,7 @@ TEST_F(KeySetTest, EveryStatementAnswersAsTheWalkOfItsListDoes) {
         const std::string walked = std::string(c.head) + Walked(c.list, c.leaf) + c.tail;
         EXPECT_TRUE(Has(Plan(keyed), "key_set=")) << keyed << ": " << Plan(keyed);
         EXPECT_FALSE(Has(Plan(walked), "key_set=")) << walked << ": " << Plan(walked);
+        EXPECT_FALSE(Has(Plan(walked), "IndexUnion")) << walked << ": " << Plan(walked);
         const std::string reply = Run(keyed);
         EXPECT_NE(reply.rfind("ERR", 0), 0u) << keyed << " -> " << reply;
         EXPECT_EQ(reply, Run(walked)) << keyed;

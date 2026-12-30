@@ -1333,6 +1333,7 @@ nothing and takes a row unit per row it writes, in ascending tuple key
 order, the rows found by one descent per tuple key the index names. The
 units are the walk's - the same row function asks them, of a row that has
 qualified - and a row the index named and the `WHERE` declined takes none.
+An `OR` read by its branches' structures (PLAN-AD-001) is the same.
 **A window bounds what its statement reads as well as what it declares**,
 unless a plan's pin leaves its arm out (`parser-v2.md` I12): a btree's
 walk visits the window's leaves and no others, and a heap's rows in the
@@ -1427,8 +1428,9 @@ or locking read of a returned row waits.
   It reaches rows as an `UPDATE` does: an equality or a list on the tuple
   key descends, a unique key named whole descends by its run (DR-S3a), a
   bound on the tuple key bounds the walk, an index the `WHERE` enters is
-  read for its rows (DU), and every other predicate walks the whole
-  relation without yielding its core (`known-gaps.md`, Locks).
+  read for its rows (DU), an `OR` whose every branch has a structure is read
+  by each (PLAN-AD-001), and every other predicate walks the whole relation
+  without yielding its core (`known-gaps.md`, Locks).
 - **A window's first rows** (TMPL-AA-001-S1; `parser-v2.md` I11a). `ORDER
   BY <tuple key> LIMIT <n>` takes the point key where the `WHERE` pins one,
   else meets the tuple key's bound ascending and stops at its `n`th claim:

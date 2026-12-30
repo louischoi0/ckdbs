@@ -2535,12 +2535,13 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   `bf289a82`). A walked `UPDATE` or `DELETE` gives it back every 64
   leaves, and one that finds its rows by keys - a list on the tuple key,
   a unique key named whole, an index its `WHERE` enters, a heap's tuple
-  key window (DU) - every 64 descents, 16 for an `analytic` session (DT,
+  key window (DU), an `OR`'s branches (PLAN-AD-001) - every 64 descents, 16 for an `analytic` session (DT,
   verified at the merge of DT and DU; `sched.md` §3). Nothing else running
   gives its core back:
-  - **the collection of a write found through an index**: its index range
-    is read whole, to `max_locks_per_txn` entries, before the first row is
-    written and inside one hold;
+  - **the collection of a write found through an index**: its index range -
+    or each branch of an `OR` in turn, a btree's leaves over a tuple key range
+    among them - is read whole, to `max_locks_per_txn` entries, before the
+    first row is written and inside one hold;
   - an `INSERT`, of one row or of many (`VALUES` lists, `INSERT ...
     SELECT`): it has no resume path;
   - a write by one key;
@@ -5460,7 +5461,8 @@ the order is `instructions/v3.4.0/workorder-dc-select-for-update.md`.
   pins it.
 - **KG-348. A locking read finds its rows by the write's arms and no others**
   (DC-Q0 (a); DU): the tuple key, a list on it, a unique key named whole,
-  a bound on the tuple key, an index its `WHERE` enters. Any other
+  a bound on the tuple key, an index its `WHERE` enters, an `OR` whose
+  every branch has one of these (PLAN-AD-001-S2). Any other
   predicate - a Cabin's column, a `WHERE` holding a subquery - walks the
   whole relation, and every arm runs without yielding its core and
   without reading the cancel flag: the write walk's gaps ("A write found
