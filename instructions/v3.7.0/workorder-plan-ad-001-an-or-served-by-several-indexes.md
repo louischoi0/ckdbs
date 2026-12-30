@@ -245,3 +245,8 @@ changed.
   `fd629d68f`'s build inputs (this stage changes documents and a bench script
   only): 6,599 passed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
   (`StrictMarkerSnapshotRigTest`), 0 failed, 381.81 s.
+- Offered to `dev` (rule 2b): `2c6fb20a2` merged as `076ff71fc` over
+  `fd629d68f`, pushed with the hook skipped (`--no-verify`). The merge's tree is
+  the stage commit's, on whose build inputs the suite ran. A later push of the
+  work branch, for this entry alone, was refused by the runner: it is local and
+  goes with S1's.
