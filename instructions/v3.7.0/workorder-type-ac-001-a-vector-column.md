@@ -4,8 +4,10 @@ Status: **WRITTEN 2026-12-30, not opened.** Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
-the next order (`PLAN`'s, unwritten); an approximate index is gated behind
-that one's figures and may never be written.
+PLAN-AF-001 (`workorder-plan-af-001-the-nearest-rows-by-distance.md`), written
+after it the same day; an approximate index is gated behind that one's figures
+and may never be written. **Amended 2026-12-30** where a call may stand and what
+the query layer costs (§1.2, §2.3, R8, Q8; §7).
 
 Written by CLA in a claude.ai session on `vheap-type-ac-orders` from
 `909ea42e2` (`origin/dev`, `v3.7.9-56-g909ea42e2`), documents and two probes
@@ -82,7 +84,13 @@ close (Q9).
 - **`ORDER BY` a distance is answered by the query layer, which holds every
   row its `WHERE` kept** (`manual/sql/sql.md:2190`), and what bounds it counts
   rows, not bytes (`:1214`): 1,048,576 rows of 768 dimensions are 3.2 GB
-  `[design: arithmetic]`. The next order's subject.
+  `[design: arithmetic]`. **It also holds its core to the end**: a layer walk
+  is run where it stands and takes no yield
+  (`src/server/command_dispatcher.cpp:15949`, `:16253`), and reads a cold page
+  on the reactor (`docs/spec/page.md:187`). PLAN-AF-001's subject.
+- **A native `WHERE` call takes columns and no constant** (I10,
+  `src/parser/parser.cpp:1664`), so a distance to a given vector is the
+  layer's in a `SELECT` and refused in an `UPDATE` or a `DELETE`.
 
 ### 1.3 What each place costs `[design: arithmetic]`
 
@@ -201,9 +209,12 @@ fastest the CPU has is chosen once at start, as the checksum's is
 
 A sum that leaves the finite is `OutOfRange`, never an infinity that sorts.
 
-They are called in a native `WHERE` comparison, a select list, a `SET` value
-and an `ORDER BY`; the last is the query layer's until the next order, and
-the manual says what that holds in memory.
+They are called in a select list, a `SET` value, an `ORDER BY` and a `WHERE`
+comparison. **With a constant argument, which is every search, all but the
+`SET` value are the query layer's until PLAN-AF-001**, and an `UPDATE`'s or a
+`DELETE`'s `WHERE` refuses it until then; between two columns a native `WHERE`
+takes one now. The manual says what the layer holds: every row the `WHERE`
+kept, in memory, and its core until the search ends.
 
 ### 2.4 Hypotheses
 
@@ -241,8 +252,9 @@ the manual says what that holds in memory.
   mounts unchanged; an older build refuses a statement on a relation with a
   vector by name, as census §3.1 measured of an unknown type.
 - **R7.** One spelling: no dialect's type name, function name or operator.
-- **R8.** A walk that reads vectors yields by the pages it read, the
-  var-heap's among them: today's slice counts the outer walk's.
+- **R8.** A native walk that reads vectors yields by the pages it read, the
+  var-heap's among them: today's slice counts the outer walk's. The query
+  layer's walk yields nowhere (§1.2), and this order does not change that.
 - **R9.** A statement that names no vector pays nothing.
 - The standing rules, as TYPE-AA-001's order lists them.
 
@@ -260,7 +272,7 @@ M1 to M5 are marked (§0). Every item below is unmarked.
 | Q5 `[quiet-wrong]` | How a bound vector is carried | (a) as the literal it spells, EA-R1's rule, exact since the digits read back; (b) by its bytes, a hole of its own kind, which EA-R1 would have to admit | (a), held to H5 |
 | Q6 | The elements | (a) `float32` alone, four bits of `len` kept for another; (b) `float16` as well | (a) |
 | Q7 | `=` and `!=` | (a) answered; (b) refused | (a) |
-| Q8 | `ORDER BY` a distance until the next order | (a) answered by the query layer, its memory stated; (b) refused `NotImplemented` until the top-N is built | (a) |
+| Q8 | A search by distance until PLAN-AF-001 | (a) answered by the query layer, its memory and its hold on the core stated; (b) refused `NotImplemented` until the native form is built | (a), for a search of few rows; (b) is the safer one beside an OLTP load |
 | Q9 | The README's sentence | (a) corrected at this order's close, to M1's scope; (b) at the next order's | (b): a search the engine recommends is that order's |
 | Q10 | The boundary's bar (M2) | (a) the largest of 64, 128, 256 and 384 at which a keyed read and another column's `UPDATE` lose at most 10 % of their throughput against the out-of-row form `[provisional]`; (b) another figure | (a) |
 
@@ -301,3 +313,12 @@ in the writing session; the census's nine sites were taken from its text at
 operator before M5 was given, was fused and is not kept: its figures are not
 this order's. Not read: the kept parse's handling of a long hole, the load
 stream's value path, and the typer's descriptor for a type with a parameter.
+
+### Amended 2026-12-30
+
+Found by reading for PLAN-AF-001, at `bd079c23e`; `[design]` CLA's, no item
+marked by it. The order as first written had two things wrong: it said a
+distance is called in a native `WHERE`, where a native call takes no constant;
+and it gave the query layer's cost as memory alone, where its walk also holds
+the core to its end. §1.2, §2.3, R8 and Q8 say so now. Q8's proposal is
+unchanged and its other option is stated more strongly.

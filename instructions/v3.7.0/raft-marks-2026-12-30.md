@@ -27,3 +27,16 @@ appended as words arrive.
 | **Does not settle** | VHEAP-AA-001-Q0 to Q8; TYPE-AC-001-Q0 to Q10; either order's opening |
 | **Not done** | nothing built; the suite not executed; no `critics-developer` review; pushed with `--no-verify`: `docs/`, `instructions/` and `bench/` only, no build input, the hook skipped and no suite run; `main` is untouched |
 | **Recorded at** | this file; the two orders; `docs/rules/rule-document-ids.md` §4; `instructions/milestones.md`; `index.md`; `instructions/v3.5.0/workorder-fc-space-given-back.md`; `instructions/v3.5.0/known-gaps-coverage.md`; `docs/inflight/known-gaps.md` KG-117 |
+
+## 3. PLAN-AF-001 written, TYPE-AC-001 amended, and both pushed to `dev`
+
+| | |
+|---|---|
+| **Context** | After §2's push CLA reported the two orders, listed four matters to confirm - VHEAP-AA-001-Q2 and Q3, TYPE-AC-001-Q3, the first consumer - and asked one question: whether to write the exact search, PLAN-AF-001, next and push it to `dev` |
+| **Words** | Given in Korean and rendered here: *"Yes."* |
+| **Mark** | `[operator]` **PLAN-AF-001 is written** and pushed to `dev`. Nothing else is marked: no opening and no item |
+| **CLA's reading** | `[design]` (i) the word answers the question and **not** the four matters listed before it, which stay open: two of them are `[quiet-wrong]` or bear on lost space, and none was asked as a yes or no; (ii) the amendment of TYPE-AC-001 corrects what CLA had written and marks nothing; it is pushed with the order that found it |
+| **Corrected** | `[design]` CLA had told the operator that a search keeps every row in memory until this order. It also holds its core until it ends, and reads cold vectors on the reactor: the query layer's walk takes no yield. And a distance to a constant is refused in an `UPDATE`'s or a `DELETE`'s `WHERE` until this order, where TYPE-AC-001 had said a native `WHERE` takes it |
+| **Does not settle** | PLAN-AF-001-Q0 to Q9; the four matters above |
+| **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review; pushed with `--no-verify`: `instructions/` only, no build input, the hook skipped and no suite run; `main` is untouched |
+| **Recorded at** | this file; the two orders; `instructions/milestones.md`; `index.md` |
