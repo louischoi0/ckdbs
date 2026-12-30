@@ -6243,6 +6243,16 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   integer, and the call's value is a bare numeric (the stage's review).
   CN-11's O10 (control flow) is
   unmarked.
+- **KG-548. A template whose `SELECT` compares a NULL argument answers or refuses by
+  whether a plan was stored** (PLAN-AC-001-S4's review, one template of 2,300).
+  `SELECT x.id FROM h AS x JOIN h AS u ON x.k = u.id WHERE x.z >= 2 AND x.k >= $a + 1
+  AND x.k < $b`, called with `$a` NULL, read `NOT_IMPLEMENTED ... this operand is
+  NULL` on the server at `726dd41d9`, which had stored a plan, and no rows on the
+  one at `85090b95e`, which had stored none. On a fresh server the two binaries
+  answer alike, so it is not that order's. Inferred, unverified: the servers' statistics
+  differed at `CREATE TEMPLATE`, and the query layer does not take the call's
+  stored clause. A refusal, never a wrong row. The check is one template
+  registered with and without a stored plan in one build.
 - **KG-497. What a template's stored plan does not cover** (GB-S3, `wf-gb`,
   verified at the stage's commit; `template.md` §4b). A statement's plan is
   fixed at `CREATE TEMPLATE` and moved only by `ALTER TEMPLATE ... REPLAN`.
@@ -6434,6 +6444,17 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   holder's `ALTER PLAN` at a crash or reads an unreadable holder's row; and
   `tools/fr_agent_proof.py`, which carries the gate, SCRAM and the config
   to a live server, is run by hand and is in no suite.
+
+## The test process
+
+- **KG-549. A multi-core rig leaves its thread named another core** (verified at
+  `85090b95e`). `CurrentCore()` is a thread's own, and after `TemplateCarriageRigTest`
+  the test's main thread reads 1. A one-core fixture run next in the same process
+  (`kds_tests --gtest_filter='TemplateCarriageRigTest.TwoCalls*:ConstantNullWriteTest.False*'`)
+  aborts on `WalManager`'s "core 1 ran core 0's owning sync". `ctest` runs each cell
+  in a process of its own and passes. No engine code is at fault: `Scheduler::RunOnce`
+  names the thread it runs on, and the rig drives its reactors by hand. A fixture that calls `SetCurrentCore(0)`, as
+  `checkpoint_roll_park_test.cpp` does, would not meet it.
 
 ## Extensions (FP)
 
