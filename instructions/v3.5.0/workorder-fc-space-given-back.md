@@ -67,7 +67,7 @@ before anything is built; `state` - moved to the owning spec as a fact;
 | KG-079 | 1266 | Page reclamation | A refused reclaim stays pending | fix | FC-S1 |
 | KG-081 | 1272 | Page reclamation | BF-R10's per-page owner checks inside a descent, a chain walk and a var-heap fetch are not built | mark | FC-S1 |
 | KG-084 | 1289 | Page reclamation | A `REINDEX` on a relation whose anchor is full is refused | fix | FC-S1 |
-| KG-117 | 1812 | The read and update paths (BN) | A spilled value an UPDATE re-assigns is still never released | fix | FC-S2 |
+| KG-117 | 1812 | The read and update paths (BN) | A spilled value an UPDATE re-assigns is still never released | fix | VHEAP-AA-001 (moved 2026-12-30) |
 | KG-144 | 2045 | Backup and restore (BR) | A restore leaks | fix | FC-S1 |
 | KG-160 | 2169 | Column slots and `ADD`/`DROP COLUMN` (BW) | Rows are never resized after a `DROP COLUMN` | mark | FC-S5 |
 | KG-361 | 3755 | The online index build (CI) | A build holds every core's undo for its length | fix | FC-S2 |
@@ -115,7 +115,7 @@ before anything is built; `state` - moved to the owning spec as a fact;
 |---|---|---|---|---|
 | FC-Q0 | Is FC opened, and with what scope? | S0's churn census first; stages in the order of the bytes each leaves | (b) the index purge driver's default alone | - |
 | FC-Q1 | A sweep of unreached pages (KG-074, KG-075, KG-144). | the operator's: DV-Q7 (a) built none. FC proposes a sweep at a mount that asks, after the census, for the classes DV-S0 measured as leaking | (b) left counted | - |
-| FC-Q2 | The deferred release of a superseded spilled value (KG-117). | built to `heap-and-tuple.md` §3.4's stated rule | (b) left | - |
+| FC-Q2 | The deferred release of a superseded spilled value (KG-117). | built to `heap-and-tuple.md` §3.4's stated rule | (b) left | **moved to VHEAP-AA-001** (operator, 2026-12-30) |
 | FC-Q3 | `index_purge_driver` on by default (KG-406, KG-413, KG-438, KG-452). | the operator's, after S0 prices it at the CRUD weights: its cost where it works is KG-414 | - | - |
 | FC-Q4 | An engine-internal purge of a btree's deleted rows, and the keyed tombstone it owes (KG-059, KG-422). | the operator's: it is K1's second exception or the tombstone's design | - | - |
 | FC-Q5 | Rows resized after `DROP COLUMN` (KG-160). | named and not built: a `REBUILD` is its own order | (b) built | - |
@@ -126,7 +126,7 @@ before anything is built; `state` - moved to the owning spec as a fact;
 |---|---|---|---|
 | **FC-S0** | the census: a churn workload at the CRUD weights run to a steady state, the volume's bytes by class from `sys.volume_census` and the space views | all of §1 | bytes per class per million operations; the ranking |
 | **FC-S1** | pages no root reaches, a restore's leaks, the reclaim's own gates | KG-035, KG-074, KG-075, KG-076, KG-077, KG-078, KG-079, KG-081, KG-084, KG-144, KG-363 | FC-Q1 marked; what is swept shown by the census |
-| **FC-S2** | values and undo held | KG-117, KG-361 | the release built; a build's hold on undo measured |
+| **FC-S2** | undo held | KG-361 | a build's hold on undo measured |
 | **FC-S3** | `PURGE`'s bounds | KG-059, KG-060, KG-402, KG-407, KG-409 | what wakes its wait; FC-Q4 marked |
 | **FC-S4** | the index purge: its driver, its pacing, what it never removes | KG-406, KG-408, KG-410, KG-413, KG-414, KG-415, KG-416, KG-417, KG-418, KG-419, KG-420, KG-421, KG-422, KG-423, KG-438, KG-452 | FC-Q3 marked; the pass backs off under an old view |
 | **FC-S5** | the heap's release and a dropped column's bytes | KG-160, KG-400, KG-401 | FC-Q5 marked |
@@ -153,3 +153,11 @@ FA-S3 (a pass that is a run).
 ## 7. Stage log (CLA, appended as stages land)
 
 Nothing has landed.
+
+### KG-117 moved out, 2026-12-30
+
+`[operator]` KG-117 is a milestone of its own
+(`instructions/v3.7.0/raft-marks-2026-12-30.md` §1, §2):
+`instructions/v3.7.0/workorder-vheap-aa-001-superseded-values-given-back.md`.
+§1's row, FC-Q2 and FC-S2 say so. This order keeps its other 36 entries and is
+still not opened.

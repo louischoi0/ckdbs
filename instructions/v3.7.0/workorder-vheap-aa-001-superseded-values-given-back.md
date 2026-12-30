@@ -1,0 +1,269 @@
+# Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
+
+Status: **WRITTEN 2026-12-30, not opened.** New category `VHEAP`, new letters
+(`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
+added by the commit that adds this file). `001` follows no order. It takes
+KG-117 over from FC (`instructions/v3.5.0/workorder-fc-space-given-back.md`,
+FC-S2 and FC-Q2), which keeps KG-361. **It stands before TYPE-AC-001**, the
+vector type, on the operator's word.
+
+Written by CLA in a claude.ai session on `vheap-type-ac-orders` from
+`909ea42e2` (`origin/dev`, `v3.7.9-56-g909ea42e2`), documents only, on the
+operator's words of 2026-12-30 (KST), given in Korean and rendered in
+`raft-marks-2026-12-30.md` §1 and §2. **Nothing was built for this order, no
+suite was run, nothing was measured and no `critics-developer` review was
+made of it.** Inside this file `S0`, `R1`, `Q1`, `H1` are
+`VHEAP-AA-001-S0`, `-R1`, `-Q1` and this order's `H1`.
+
+Tags: `[source-read]` read by CLA at `909ea42e2` with `path:line`;
+`[measured]` quoted, with its file; `[design]` CLA's proposal, unbuilt;
+`[assumed]` unverified; `[operator]` the operator's word; `[quiet-wrong]` a
+rule whose breach is a wrong answer with no error.
+
+Related: `docs/spec/heap-and-tuple.md` §3.4, §4.1d (IO-8), §4.1e;
+`docs/rules/rule-fixed-length-tuple.md` §5, §8b; `docs/spec/txn.md` §4.1, §6;
+`docs/inflight/known-gaps.md` KG-117, KG-542;
+`instructions/v3.6.0/btree-ab-001-s2-proof.md` §5 (the grace this order
+reuses); `instructions/v3.7.0/type-aa-001-s0-census.md` §4.4, §5.2.
+
+## 0. What VHEAP-AA-001 is
+
+`[operator]` The space an assigned value leaves behind (KG-117) is a
+milestone of its own, ahead of the vector type (`raft-marks-2026-12-30.md`
+§1, Q4 (b)).
+
+`[design]` Two things are missing, and the first alone gives no byte back:
+
+- **the release**: a spilled value an `UPDATE` replaced is never released;
+- **the reuse**: a released slot's bytes, and a page of nothing but released
+  slots, are used by nothing until `DROP TABLE`.
+
+A relation whose vectors are written again whole keeps one copy of them a
+pass. At 768 `float32` a value is 3,072 bytes and two fit a page, so one pass
+over a million rows is 500,000 pages, 4.1 GB `[design: arithmetic]`. Every
+`varchar` and `bytea` that spills pays the same way today.
+
+## 1. The tree as read `[source-read]`
+
+### 1.1 What replaces a value, and what is lost
+
+- **An `UPDATE` encodes only the cells it assigns** and carries every other
+  as it stands (`exec::EncodeAssigned`, `src/exec/row_codec.cpp:1275`; its
+  one caller, `src/server/command_dispatcher.cpp:18814`). An assigned value
+  that spills is a fresh append, `SET a = b` included: the value is
+  resolved and encoded again, no pointer is copied.
+- **So the newest version that names a replaced value is the before-image of
+  the `UPDATE` that assigned its column.** `heap-and-tuple.md` §3.4's rule -
+  released "only once the newest version naming it is reclaimed" - becomes
+  one question about one transaction: is that `UPDATE`'s writer committed and
+  past every reader. A rollback puts the old pointer back, and then nothing
+  is owed.
+- **An `INSERT` over a tombstone** keeps the tombstone's values named by its
+  undo record alone (IO-8); they are counted and dropped
+  (`src/server/command_dispatcher.cpp:11395`). The same question answers
+  them, asked of the inserting transaction.
+- What does release today: a rollback, a loser's undo at mount, the retire of
+  a tombstone, and `PURGE DROPPED COLUMNS` (`src/txn/varheap_release.cpp`,
+  whose header names "the deferred-release drain" as the caller still to
+  come: `include/kds/txn/varheap_release.hpp:17`).
+
+### 1.2 What a release leaves
+
+- `PageRelease` zeroes the slot's offset and writes no value byte. **The
+  slot's length is kept** (`include/kds/storage/varheap.hpp:147`), and values
+  are packed from the page's tail in slot order
+  (`src/storage/varheap.cpp:116`), so a released slot's extent can still be
+  computed from the lengths up to it.
+- **Nothing uses it.** An append goes to the chain's tail alone; a page every
+  slot of which is released "could be reformatted in place" and "nothing
+  reformats such a page today" (`include/kds/storage/varheap.hpp:59`,
+  `PageLiveSlots` at `:297`).
+- A chain is singly linked from a root fixed at `CREATE TABLE`, walked whole
+  by `DROP TABLE`'s reclaim (`src/server/page_reclaim.cpp:427`) and the
+  volume census (`src/server/volume_census.cpp:133`).
+
+### 1.3 What already exists to build on
+
+- **The judgment**: `ResolvedForEveryReader`
+  (`src/txn/manager.cpp:930`). **`[quiet-wrong]` It answers true for a
+  rolled-back id below the floor** (`src/exec/index_ddl.cpp:311`), so it is
+  asked only of a transaction known to have committed.
+- **The DDL exemption**: the undo purge keeps its pages while any DDL is
+  open, whose build reads versions only its id holds
+  (`src/txn/manager.cpp:971`).
+- **The grace**: `sched::UnitStamps`. A stamp taken now is past once every
+  task and every transaction begun before it has ended
+  (`include/kds/sched/unit_stamps.hpp:27`). An aborting transaction keeps its
+  stamp until after its `TXN_ABORT` is appended (`src/txn/manager.cpp`,
+  `Abort`: the append, then `EndStamp`).
+- **The driver's shape**: core 0's 50 ms `system` step, bounded, over an
+  in-memory queue (`include/kds/exec/tombstone_retire.hpp`,
+  `heap-and-tuple.md` §4.1e).
+- **Who holds a value's pointer outside its row**: an index entry's covered
+  cell, which no reader follows (`docs/spec/index.md` §7;
+  `src/exec/step_vm.cpp:1928`) and `SameOwedEntry` compares by bytes, then by
+  length (`src/exec/index_maintain.cpp:312`). S0 completes this list.
+
+### 1.4 Why a reused slot is a sharper hazard than a released one
+
+A late reader of a released slot meets `NotFound`, an error. A late reader of
+a **reused** slot meets another value, and the one check that could notice -
+the value's length against its cell's - passes whenever the two are the same
+length, **which every pair of values of one vector column is**
+`[quiet-wrong]`. The release and the reuse therefore wait on a grace, not on
+the horizon alone.
+
+And **redo's append onto a released slot is a no-op**
+(`src/storage/varheap.cpp:169`): a slot filled again under `VARHEAP_APPEND`
+(16) would be lost at the next recovery with no error. A page set back to
+empty has no such slot.
+
+### 1.5 Measured
+
+Nothing, by this order. Read from TYPE-AA-001-S0's census §5.2: a long
+value's append logs 2.05 times its bytes, and the space of one `INSERT` of
+1 MiB is 129 pages.
+
+## 2. The design `[design]`
+
+### 2.1 A value owed
+
+A write that replaces a spilled cell, or places a row over a tombstone, notes
+the `SpillRef`s it leaves on its transaction, under the hold it already has.
+At the commit they go to the relation's **owed queue** with the
+transaction's id; at a rollback they are dropped. A relation with no tagged
+column (`SchemaCanSpill`) reaches none of it.
+
+### 2.2 The release
+
+The driver takes owed values whose writer is resolved for every reader, with
+no DDL open; takes one stamp for the batch; and, a step later or more, once
+the stamp is past, releases each with `VARHEAP_RELEASE` at `kNoTxnId` through
+`ReleaseVarHeapValue`, as the retire does.
+
+### 2.3 The page set back
+
+A page that is not its chain's tail and holds no live slot is noted. After a
+second stamp is past, it is asked again under its exclusive hold, formatted
+empty **with its chain link kept**, logged as a page image at `kNoTxnId`, and
+put on the relation's **reuse list**. An append asks the list before the
+tail, and trusts a listed page no more than the tail's hint is trusted today:
+its type and its owner are checked under the hold, and a dropped relation's
+list is forgotten `[quiet-wrong]`. An image and an ordinary append are records every build since images
+exist replays: **no record kind, no superblock move**.
+
+### 2.4 After a mount
+
+Both lists are memory. What was owed when the instance stopped is leaked, and
+counted while it runs. A page already empty is found again by a walk of the
+relation's chain, once a mount, started by the first append that would grow
+the chain and paced as the driver's step is.
+
+### 2.5 A slot filled again, behind a gate
+
+Where pages stay half dead, a released slot can be filled by a value of
+**exactly its length**, at the extent §1.2 computes. It needs a record kind of
+its own (§1.4), which an older build refuses at redo. Built only if S0's and
+S3's figures ask for it (Q6).
+
+### 2.6 Hypotheses
+
+- **H1.** The set of holders of a value's pointer is closed: its versions,
+  the tasks that copied one, a transaction's trail, a loser's undo at mount,
+  and an entry's covered cell nobody follows.
+- **H2.** One grace after the resolve covers every task that copied the
+  pointer: a task could read it only before the overwrite, or from a version
+  the resolve has passed.
+- **H3.** A pass that assigns every row's value empties whole pages, so §2.3
+  alone brings a relation rewritten in passes to a plateau of two copies.
+- **H4.** A relation updated at random leaves half-dead pages, and how much
+  §2.3 leaves behind is a figure S3 can read.
+- **H5.** A release costs a read of the value's page and, on its first write
+  since a checkpoint, that page's image in the log; for incompressible bytes
+  the image is a page.
+- **H6.** A relation with no spill pays nothing.
+
+## 3. Rules
+
+- **R1 `[quiet-wrong]`. A value is released only when no live version names
+  it**: its replacing transaction committed, is resolved for every reader,
+  and no DDL that reads older versions is open. A rolled-back transaction
+  owes nothing.
+- **R2 `[quiet-wrong]`. No slot's bytes are given to another value while any
+  task or transaction that could hold its pointer lives.** The grace is
+  `UnitStamps`, taken after R1 holds.
+- **R3 `[quiet-wrong]`. A rollback's releases are final before a page is set
+  back.** A crash between a rollback's release and its `TXN_ABORT` makes the
+  transaction a loser again, and its undo releases the slot a second time:
+  the slot must by then hold no one else's value. The page's stamp is past
+  only once the abort record is appended, and the page's image follows it in
+  the one log.
+- **R4. The tail is never set back**, and no page leaves its chain: the root
+  stays DDL's, and `DROP TABLE` finds what it found.
+- **R5. A value's bytes are never moved or rewritten while it lives**
+  (invariant 14). A page set back holds no live value.
+- **R6. A lost note costs space, never an answer.** Every loss is counted: a
+  full queue, a restart, a refused release.
+- **R7. No statement waits for the driver**, and the driver waits for no
+  statement: its steps are bounded and it asks nothing it must park for
+  (`rules.md` §3a's shape).
+- **R8. A relation that cannot spill pays one test it already makes**, and at
+  one core nothing new is latched.
+- **R9.** Every shared structure this adds is a row of `rules.md` §3's table
+  before it is code.
+
+## 4. Items for the operator (VHEAP-AA-001-Q), CLA's proposals
+
+Every item is unmarked but the order's place, which is the operator's (§0).
+
+| | item | options | CLA proposes |
+|---|---|---|---|
+| Q0 | Is the order opened, and how far | (a) S0 to S4 and S6, S5 by Q6; (b) the release alone (S0 to S2), which gives no space back; (c) not opened | (a) |
+| Q1 | The category | (a) `VHEAP`, the var-heap: a value's lifetime, its release, its page's use; (b) `SPACE`, with FC's other entries to follow | (a) |
+| Q2 `[quiet-wrong]` | When a value may go | (a) resolved for every reader, no DDL open, then the grace, for release and reuse alike; (b) released at the resolve, the grace before reuse only: a late reader is answered `NotFound` | (a) |
+| Q3 | What was owed at a crash or a stop | (a) leaked and counted; a statement that sweeps one relation is `VHEAP-AA-002`'s, on the operator's word; (b) carried in the checkpoint's begin record as pending leaves are; (c) swept at mount, a walk of every relation that spills | (a) |
+| Q4 | Pages already empty, after a mount | (a) found by one paced walk a relation, started by the first append that would grow its chain; (b) not found again until `DROP TABLE` | (a) |
+| Q5 | An emptied page | (a) stays in its relation's chain for its next append; (b) unlinked and freed to the store, which needs its predecessor and so a walk | (a) |
+| Q6 | A single slot filled again at its exact length | (a) built only where S3's random-update cell keeps more than 30 % of the chain's value bytes dead at its plateau `[provisional]`; one new record kind; (b) built regardless; (c) never | (a) |
+| Q7 | A switch | (a) one boot key for the driver, on by default from the close; (b) none, as the retire has none | (a) |
+| Q8 | What volumes already hold | (a) values lost before this build stay lost until `DROP TABLE`, and the manual says so; (b) the sweep of Q3 brought into this order | (a) |
+
+## 5. Stages
+
+Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
+
+| stage | what | ends in |
+|---|---|---|
+| **S0** | The census, no engine code: every holder and reader of a var-heap pointer (H1), with what each does on a value gone; every site that replaces a spilled cell; what a release costs in reads and log, read from the retire that already does it (H5); FC's and the perf archive's figures first | `vheap-aa-001-s0-census.md`; a verdict on H1 and H5 |
+| **S1** | The proof, on paper: R1 to R3 against each holder of S0's list, each crash point between a release, its transaction's end, a page set back and the append after it | `vheap-aa-001-s1-proof.md`, reviewed before S2 |
+| **S2** | §2.1 and §2.2: owed at the write, queued at the commit, released by the driver; IO-8's values with them; the counters | the suite; the sim with a crash at every record; the two-core rig with a late reader held |
+| **S3** | §2.3: the page set back and used again; H3's and H4's cells: a relation rewritten whole ten times, and one updated at random | the suite; the two plateaus `[measured]`; Q6's reading |
+| **S4** | §2.4: the walk after a mount | the suite; a crash between any two of its steps |
+| **S5** | §2.5, only if Q6 opens it: the record kind, its redo and what an older build answers | the suite and the sim corpus |
+| **S6** | The close: `heap-and-tuple.md` §3.4 and §4.1d, `rule-fixed-length-tuple.md` §5, `txn.md` §4.1 and §6, `rules.md` §3, `sys-views.md`, `manual/`, KG-117 struck or narrowed, KG-542 restated; the overhead A/B: C01 to C04 with no spilled column, and one update cell with one | the operator's word on landing; the tag |
+
+The gates: S2 to S6 pass the full suite; R1, R2 and R3 have a cell each that
+fails when its rule is removed. The space bar is H3's: **no growth of the
+chain from the third whole rewrite to the tenth**. The overhead bar is
+`bench/README.md`'s: throughput, p50 and p99, server CPU beside them and no
+bar. The method is asked of the operator when S3 opens.
+
+## 6. What VHEAP-AA-001 does not do
+
+- It does not shorten a chain or give a page to another relation (Q5).
+- It does not halve a growing append's log (the link's page image): KG-542's
+  first entry stays, and a record for the link is its own small order.
+- It does not move a value, compact a page or change invariant 14.
+- It does not recover what a volume already lost (Q8), nor a crash's gap
+  between a retire's record and its releases (BH-R7).
+- It takes none of FC's other entries.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-30
+
+Documents only, from `909ea42e2`. Nothing built, run or measured; no review.
+§1 was read from source and specs in the writing session. Not read: the
+commit path's `EndStamp` beside its record, `heap_release.cpp`'s own releases,
+the kept write path and the captured plans as holders of a pointer, and the
+Cabin builders beyond their use of `ResolveSpills`. H1 rests on S0.

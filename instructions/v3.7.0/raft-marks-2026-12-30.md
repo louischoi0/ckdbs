@@ -1,0 +1,29 @@
+# Raft marks - 2026-12-30
+
+The operator's words of 2026-12-30 (KST), recorded in English. Sections are
+appended as words arrive.
+
+## 1. A vector type and vector search: the scope, and five items marked
+
+| | |
+|---|---|
+| **Context** | In a claude.ai session. The operator asked for a first plan of a vector type and vector search. CLA read the tree at `909ea42e2` and wrote a plan outside it, with nine items: an exact search over rows a condition has narrowed, first; an approximate index only behind a measurement. CLA named what stood against it: `README.md` principle 6 calls vector search not a good fit, no consumer was confirmed, a distance in an `ORDER BY` holds every row, and KG-117 leaves an assigned value's space until `DROP TABLE`. The operator asked about KG-117 and Q7, and changed Q2 and Q3 |
+| **Words** | Given in Korean and rendered here: *"A first draft of a plan for a vector type and vector search"*; *"Q2: should it not be a mix, var-heap or in the record, by the dimension?"*; *"The cap on the dimension is 4096"*; *"Explain KG-117"*; *"Explain Q7"*; then, to CLA's four questions (Q2 as amended, KG-117 a milestone of its own and first, Q7 (a), and Q1 with its consumer), *"1, yes. 2, yes. 3, yes. 4, a"*; *"Q7: what about having two vector types, and applying (a) or (b) by the type?"*; then *"Then settle Q7 on (a), and complete it from writing the preliminary milestone to writing the main one."* |
+| **Mark** | `[operator]` The plan's items: **Q1 (a)** - in scope as a conditioned search over vectors that belong to OLTP rows, and no wider; **Q2 (c)** - in the row or in the var-heap by the dimension, the declaration able to say otherwise, the boundary 128 until measured; **Q3** - the cap is 4,096; **Q4 (b)** - KG-117 a milestone of its own, ahead of the type; **Q7 (a)** `[quiet-wrong]` - a distance is the same bits on every CPU, and there is one vector type |
+| **CLA's reading** | `[design]` (i) "4, a" answers Q1's scope; the first consumer it was asked with is **not named** and stays open; (ii) the 128 is CLA's provisional figure, accepted with Q2 and held to a measurement; (iii) two types by Q7 were asked about and not taken: the stored bytes would be the same, and CLA measured no speed that (a) gives up at 32 lanes on one x86-64 host |
+| **Corrected in the session** | `[design]` (i) CLA first proposed KG-117's cure inside the type's order; releasing a value gives no byte back while no page is used again, so it is two builds and an order of its own; (ii) CLA first described (a) as 16 lanes; 32 read faster; (iii) the figures shown before the last word were of a fused kernel; the order's are not fused, which read no slower beyond some 8 ns on AVX-512 and gives the same bits down to the scalar (TYPE-AC-001 §1.4) |
+| **Does not settle** | the plan's Q5, Q6, Q8 and Q9; the first consumer; the top-N by distance and its order; any approximate index |
+| **Not done** | nothing built; the suite not executed; no `critics-developer` review |
+| **Recorded at** | this file; TYPE-AC-001 §0 (M1 to M5); VHEAP-AA-001 §0 |
+
+## 2. VHEAP-AA-001 and TYPE-AC-001 written, and pushed to `dev`
+
+| | |
+|---|---|
+| **Context** | After §1's four answers, and again after Q7's last question, CLA asked whether to write two orders - KG-117's, ahead, and `TYPE-AC-001` - and push them to `dev` |
+| **Words** | The last of §1's: *"Then settle Q7 on (a), and complete it from writing the preliminary milestone to writing the main one."* |
+| **Mark** | `[operator]` **VHEAP-AA-001 and TYPE-AC-001 are written**, in that order. Nothing else is marked: no opening, and no item of either order beyond §1's |
+| **CLA's reading** | `[design]` (i) the word answers the question it followed, so it covers the push to `dev`; (ii) "the main one" is TYPE-AC-001, the order the question named; **the search's own order (a top-N by distance) is not written** and is the next word's; (iii) a new category, `VHEAP`, since none covers a value's lifetime outside its row; (iv) KG-117 leaves FC-S2 and FC-Q2, FC keeping its other 36 entries; the FC order and the coverage map say so |
+| **Does not settle** | VHEAP-AA-001-Q0 to Q8; TYPE-AC-001-Q0 to Q10; either order's opening |
+| **Not done** | nothing built; the suite not executed; no `critics-developer` review; pushed with `--no-verify`: `docs/`, `instructions/` and `bench/` only, no build input, the hook skipped and no suite run; `main` is untouched |
+| **Recorded at** | this file; the two orders; `docs/rules/rule-document-ids.md` §4; `instructions/milestones.md`; `index.md`; `instructions/v3.5.0/workorder-fc-space-given-back.md`; `instructions/v3.5.0/known-gaps-coverage.md`; `docs/inflight/known-gaps.md` KG-117 |
