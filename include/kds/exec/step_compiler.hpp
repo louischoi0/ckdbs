@@ -253,6 +253,16 @@ struct WriteIndexArm {
 std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
                                              const Step& where, std::string_view only = {});
 
+// **The branches of an `OR` a write finds its rows through** (PLAN-AD-001-S2;
+// `UnionBranch`): the read's own choice for the same WHERE, but that a range
+// needs both ends inclusive, as every write arm's does (EB-Q9 (a)). Empty
+// where no `OR` has a structure on every branch, and where the WHERE holds a
+// subquery (`WriteKeyOf`'s reason). `tuple_key` false leaves no branch the
+// tuple key's class, which a plan's pin forbids. The caller asks it last, for
+// a statement that would walk its relation whole.
+std::vector<UnionBranch> WriteUnionOf(const catalog::TableAccess& access, const Step& where,
+                                      bool tuple_key);
+
 // **Whether the WHERE's tuple key range outranks its index arm** (DU-S2),
 // by the read ladder's own rule (`Compile`, section 4): on a btree, a
 // tuple key range with both ends, neither strict, is taken before any

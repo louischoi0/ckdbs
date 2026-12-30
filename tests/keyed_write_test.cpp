@@ -39,9 +39,10 @@ namespace kds::server {
 namespace {
 
 // The same predicate, no longer a shape any arm reads: in parentheses, with
-// one disjunct that adds no row. A group holding `OR` is one boolean
-// conjunct - never a key, a bound or an index's (`parser-v2.md` I10) - so
-// the statement walks its whole relation and answers as it did before DU.
+// one disjunct that adds no row **on a column no structure enters**. A group
+// holding `OR` is one boolean conjunct - never a key, a bound or an index's
+// (`parser-v2.md` I10), and an index union's only where every branch has a
+// structure (PLAN-AD-001) - so the statement walks its whole relation.
 std::string Walked(const std::string& predicate, const std::string& no_row) {
     return "((" + predicate + ") OR " + no_row + ")";
 }
@@ -182,7 +183,7 @@ TEST_F(BoundedWriteHoldTest, ABtreeWriteOverATupleKeyBoundHoldsTheLeavesOfItsWin
     // What still walks every leaf: the same bound where no arm reads it, and
     // a bound beside a subquery (DU-Q5 (a),
     // docs/pending/keyed-write-beside-a-subquery.md).
-    EXPECT_EQ(Leaves(w, "UPDATE w SET v = 9 WHERE " + Walked("id >= 40 AND id <= 41", "id = 40"),
+    EXPECT_EQ(Leaves(w, "UPDATE w SET v = 9 WHERE " + Walked("id >= 40 AND id <= 41", "v < 0"),
                    "UPDATED 2"),
               every_leaf);
     EXPECT_EQ(Leaves(w,
@@ -241,7 +242,7 @@ TEST_F(BoundedWriteHoldTest, AHeapWriteOverATupleKeyBoundHoldsThePagesItsRowsAre
     // A deleted row's Keystone entry stays until its slot is released: the collection
     // names it, the point arm finds it delete-marked and writes nothing.
     EXPECT_LE(Held(hp, "UPDATE hp SET v = v + 1 WHERE id BETWEEN 599 AND 602", "UPDATED 2"), 2u);
-    EXPECT_EQ(Leaves(hp, "UPDATE hp SET v = 9 WHERE " + Walked("id >= 40 AND id <= 41", "id = 40"),
+    EXPECT_EQ(Leaves(hp, "UPDATE hp SET v = 9 WHERE " + Walked("id >= 40 AND id <= 41", "v < 0"),
                    "UPDATED 2"),
               every_page);
     EXPECT_EQ(Run("SELECT id, v FROM hp WHERE v > 0 ORDER BY id"),
@@ -640,6 +641,66 @@ TEST_F(IndexWriteHoldTest, ABtreeWriteByAnIndexedColumnHoldsOnlyItsRowsLeaves) {
               every_page_);
 }
 
+// An `OR` each of whose branches has a structure holds its rows' leaves alone,
+// and `ANALYZE` names each branch's (PLAN-AD-001-S2).
+TEST_F(IndexWriteHoldTest, AnOrWithAStructureOnEveryBranchHoldsOnlyItsRowsLeaves) {
+    for (const char* storage : {"BTREE", "HEAP"}) {
+        Open(/*indexes=*/true);
+        LoadIndexed(storage);
+        EXPECT_LE(Held(x_, "UPDATE x SET v = v + 1 WHERE owner = 7 OR id = 5", "UPDATED 5"), 5u);
+        EXPECT_LE(Held(x_, "UPDATE x SET v = v + 1 WHERE owner IN (7, 8) OR grp = 0 AND owner = 9",
+                       "UPDATED 12"),
+                  12u);
+        EXPECT_LE(Held(x_, "DELETE FROM x WHERE owner = 9 OR id BETWEEN 100 AND 101", "DELETED 6"),
+                  6u);
+        EXPECT_EQ(Held(x_, "UPDATE x SET v = v + 1 WHERE owner = 4242 OR id = -1", "UPDATED 0"), 0u);
+        EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner IN (7, 8) OR id IN (5, 7) OR "
+                      "id = -1 OR grp = 2 AND owner BETWEEN 5 AND 8"),
+                  "analyze rows=12 class=Update\\nwrite IndexUnion x "
+                  "branches=x_owner,tuple_key,empty,x_grp_owner keys=12")
+            << storage;
+        // A heap's range on the tuple key is its Keystone index's.
+        const std::string ranged =
+            Arm("ANALYZE DELETE FROM x WHERE owner = 11 OR id BETWEEN 200 AND 201");
+        EXPECT_NE(ranged.find(std::string(storage) == "HEAP" ? "branches=x_owner,$keystone_"
+                                                            : "branches=x_owner,tuple_key_range keys=6"),
+                  std::string::npos)
+            << ranged;
+        // One branch with none, a strict end among them (EB-Q9 (a)), walks; and
+        // so does a WHERE holding a subquery.
+        for (const char* where :
+             {"owner = 13 OR v < 0", "owner = 13 OR id > 9000", "owner = 13 OR id > 9000 AND id < 9003",
+              "owner = 13 OR owner > 900 AND owner < 903",
+              "(owner = 13 OR id = 13) AND EXISTS (SELECT id FROM x WHERE id = 1)"}) {
+            EXPECT_EQ(Leaves(x_, std::string("UPDATE x SET v = 9 WHERE ") + where, "UPDATED 4"),
+                      every_page_)
+                << storage << where;
+        }
+        EXPECT_EQ(Run("SELECT id, v FROM x WHERE owner = 7 ORDER BY id"),
+                  "id,v\\n7,3\\n307,3\\n607,3\\n907,3");
+    }
+    Open(/*indexes=*/false);
+    LoadIndexed("BTREE");
+    EXPECT_EQ(Leaves(x_, "UPDATE x SET v = 9 WHERE owner = 13 OR id = 5", "UPDATED 5"), every_page_);
+}
+
+// It ranks below every other arm, and a bound on the tuple key beside it is a
+// bounded walk's.
+TEST_F(IndexWriteHoldTest, TheUnionRanksLast) {
+    LoadIndexed("BTREE");
+    const auto arm = [&](const std::string& where) {
+        const std::string out = Arm("ANALYZE UPDATE x SET v = v WHERE " + where);
+        const std::size_t at = out.find("\\nwrite ") + 8;
+        return out.substr(at, out.find(' ', at) - at);
+    };
+    EXPECT_EQ(arm("owner = 7 OR id = 5"), "IndexUnion");
+    EXPECT_EQ(arm("id = 5 AND (owner = 7 OR id = 5)"), "Lookup");
+    EXPECT_EQ(arm("id IN (5, 7) AND (owner = 7 OR id = 5)"), "Lookup");
+    EXPECT_EQ(arm("id > 600 AND (owner = 7 OR id = 5)"), "Range");
+    EXPECT_EQ(arm("tag = 'nobody' AND (owner = 7 OR id = 5)"), "IndexProbe");
+    EXPECT_EQ(arm("(owner = 7 AND v = 0) OR (owner = 7 AND grp = 2)"), "IndexProbe");
+}
+
 // With both ends of a tuple key range written, the range is the arm, as it
 // is a read's: the walk is bounded and the index is not read.
 TEST_F(IndexWriteHoldTest, ATwoSidedTupleKeyRangeOutranksTheIndex) {
@@ -935,6 +996,33 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
               "planned plan=w_n/a plan_declined=1");
 }
 
+// The pins a union meets are the read's (`ThePinsItMeetsAndDeclines`).
+TEST_F(WritePlanTest, ThePinsAUnionMeetsAndDeclines) {
+    LoadIndexed("BTREE");
+    const auto arm = [&](const std::string& where, const std::string& access) {
+        const std::string out = Run("ANALYZE UPDATE x SET v = v WHERE " + where +
+                                    " PLAN STRICT (ACCESS x " + access + ")");
+        const std::size_t at = out.find("\\nwrite ");
+        return at == std::string::npos ? "unmet"
+                                       : out.substr(at + 8, out.find(' ', at + 8) - at - 8);
+    };
+    const std::string either = "owner = 7 OR id = 5";
+    EXPECT_EQ(arm(either, "INDEX"), "IndexUnion");
+    EXPECT_EQ(arm(either, "NOT CABIN"), "IndexUnion");
+    EXPECT_EQ(arm(either, "INDEX x_owner"), "unmet");
+    EXPECT_EQ(arm(either, "TUPLE_KEY"), "unmet");
+    EXPECT_EQ(arm(either, "SCAN"), "Scan");
+    EXPECT_EQ(arm(either, "NOT INDEX"), "Scan");
+    EXPECT_EQ(arm(either, "NOT TUPLE_KEY"), "Scan");  // `id = 5` needs the class
+    EXPECT_EQ(arm("owner = 7 OR tag = 'nobody'", "NOT TUPLE_KEY"), "IndexUnion");
+    // The pin takes the bounded walk away, and the bound still drops the keys
+    // outside it.
+    EXPECT_EQ(arm("id > 300 AND (owner = 7 OR id = 5)", "INDEX"), "IndexUnion");
+    EXPECT_EQ(Run("UPDATE x SET v = v + 1 WHERE id > 300 AND (owner = 7 OR id = 5) "
+                  "PLAN STRICT (ACCESS x INDEX)"),
+              "UPDATED 3");
+}
+
 TEST_F(WritePlanTest, APlanAWriteCannotRunIsRefusedWhenItIsMade) {
     LoadIndexed("BTREE");
     const std::string by_owner = "FOR DELETE FROM x WHERE owner = 9 VARIANT a ELSE ORDER (x) ";
@@ -1143,6 +1231,17 @@ TEST(KeyedWriteSameRowsTest, EveryIndexedWriteLeavesWhatItsWalkLeaves) {
         twin.Same(std::string("UPDATE ") + relation + " SET owner = 2 WHERE ", "owner = 2", all);
         twin.Same(std::string("UPDATE ") + relation + " SET grp = 2, v = v + 1 WHERE ",
                   "grp = 0 AND owner = 0", all);
+        // An `OR` whose every branch has a structure (PLAN-AD-001-S2): a row
+        // two branches name, one a stale entry names, a moved key.
+        twin.Same(update, "owner = 3 OR id = 14", all);
+        twin.Same(update, "owner = 3 OR id = 13 OR owner IN (4, 5)", all);
+        twin.Same(update, "id BETWEEN 40 AND 60 OR grp = 1 AND code = 5004", all);
+        twin.Same(update, "owner = 5 AND v > 100 OR tag = 'a-tag-longer-than-its-indexed-prefix-2'",
+                  all);
+        twin.Same(update, "v > 100 AND (id = 33 OR id = 34 OR owner = 77)", all);
+        twin.Same(std::string("UPDATE ") + relation + " SET owner = owner + 1 WHERE ",
+                  "owner = 6 OR owner BETWEEN 7 AND 8 OR id = 9", all);
+        twin.Same(remove, "id = 50 OR owner = 5 AND grp = 2", all);
         twin.Same(remove, "owner = 9", all);
         twin.Same(remove, "owner IN (0, 4) AND grp = 1", all);
         twin.Same(remove, "grp = 2 AND owner = 6", all);
@@ -1223,6 +1322,36 @@ TEST_F(IndexWriteLockTest, AnIndexedWriteTakesTheRowUnitsOfTheRowsItWrites) {
     }
 }
 
+// So does a union's write and its locking read (PLAN-AD-001-S2): one unit a row,
+// though two branches name it, and none for a row an entry named and the WHERE
+// declined.
+TEST_F(IndexWriteLockTest, AUnionTakesTheRowUnitsOfTheRowsItWrites) {
+    for (const auto& [name, oid] : {std::pair<std::string, catalog::Oid>{"b", b_}, {"h", h_}}) {
+        // id 4 leaves owner 1: its entry under 1 stays (IX2).
+        ASSERT_EQ(Local("UPDATE " + name + " SET owner = 7 WHERE id = 4"), "UPDATED 1");
+        const std::string where = " WHERE owner = 1 OR id IN (5, 7) OR id = 99";
+        for (const bool reads : {false, true}) {
+            Session s;
+            ASSERT_EQ(In(s, "BEGIN").rfind("BEGIN", 0), 0u);
+            if (reads) {
+                EXPECT_EQ(In(s, "SELECT id FROM " + name + where + " FOR UPDATE"),
+                          "id\\n1\\n5\\n7\\n10")
+                    << name;
+            } else {
+                EXPECT_EQ(In(s, "UPDATE " + name + " SET v = v + 1" + where), "UPDATED 4") << name;
+            }
+            const txn::LockHoldings& held = s.transaction()->borrows();
+            for (const std::uint64_t id : {1, 5, 7, 10}) {
+                EXPECT_TRUE(held.HoldsAt(txn::LockKey::Tuple(oid, id), txn::LockMode::kUpdate))
+                    << name << " id " << id;
+            }
+            EXPECT_EQ(held.size(), 5u) << name;  // and the relation's intention
+            ASSERT_EQ(In(s, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
+            EXPECT_EQ(locks_->EntryCount(), 0u) << name;
+        }
+    }
+}
+
 // A locking read is the write's row walk (DC-R3), so it finds its rows
 // through the index too: each claimed once, though two entries name it, and
 // returned in key order - on a relation and through a one-relation view.
@@ -1284,6 +1413,34 @@ TEST_F(IndexWriteLockTest, AnIndexedWriteParkedOnAHeldRowResumesAtIt) {
         EXPECT_EQ(write.out->response, "UPDATED 4") << name;
         EXPECT_EQ(Local("SELECT id, owner, v FROM " + name + " WHERE v > 0 ORDER BY id"),
                   "id,owner,v\\n1,4,100\\n4,4,100\\n7,4,100\\n10,4,100")
+            << name;
+        EXPECT_EQ(locks_->EntryCount(), 0u) << name;
+    }
+}
+
+// The same of a union, whose resume collects every branch again: the rows it
+// wrote below the park are named by the key they moved to, a branch of the
+// statement's own, and are not written twice.
+TEST_F(IndexWriteLockTest, AUnionParkedOnAHeldRowResumesAtIt) {
+    for (const char* relation : {"b", "h"}) {
+        const std::string name = relation;
+        Session holder;
+        ASSERT_EQ(In(holder, "BEGIN").rfind("BEGIN", 0), 0u);
+        ASSERT_EQ(In(holder, "UPDATE " + name + " SET v = 50 WHERE id = 7"), "UPDATED 1");
+        // owner = 1: ids 1, 4, 7, 10; owner = 2: ids 2, 5, 8, 11.
+        Session writer;
+        Started write = Start("UPDATE " + name + " SET owner = owner + 1, v = v + 100 WHERE "
+                              "owner = 1 OR owner = 2 AND id > 4 OR id = 12",
+                              writer);
+        Pump();
+        ASSERT_FALSE(*write.done) << name << ": " << write.out->response;
+        ASSERT_EQ(In(holder, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
+        Pump();
+        ASSERT_TRUE(*write.done) << name;
+        EXPECT_EQ(write.out->response, "UPDATED 8") << name;
+        EXPECT_EQ(Local("SELECT id, owner, v FROM " + name + " WHERE v > 0 ORDER BY id"),
+                  "id,owner,v\\n1,2,100\\n4,2,100\\n5,3,100\\n7,2,100\\n8,3,100\\n10,2,100"
+                  "\\n11,3,100\\n12,1,100")
             << name;
         EXPECT_EQ(locks_->EntryCount(), 0u) << name;
     }
@@ -1368,9 +1525,13 @@ TEST_F(IndexWriteLockTest, AnalyzeOfAWriteIsRefusedAndParkedAsTheWriteIs) {
 // resumes by place and has none for a key loop's cursor: the statement is
 // refused and taken back whole, never answered a count short of its rows.
 TEST_F(IndexWriteLockTest, AWriteResumedUnderAnotherArmIsTheWalkOrARefusal) {
-    for (const char* relation : {"b", "h"}) {
-        const std::string name = relation;
-        const std::string write_sql = "UPDATE " + name + " SET v = v + 100 WHERE owner = 1";
+    // By one index, and by a union of the same rows.
+    for (const auto& [name, where] : {std::pair<std::string, std::string>{"b", "owner = 1"},
+                                      {"h", "owner = 1"},
+                                      {"b", "owner = 1 OR id = 7"},
+                                      {"h", "owner = 1 OR id = 7"}}) {
+        ASSERT_NE(Local("UPDATE " + name + " SET v = 0 WHERE v > 0").rfind("ERR", 0), 0u);
+        const std::string write_sql = "UPDATE " + name + " SET v = v + 100 WHERE " + where;
         Session holder;
         ASSERT_EQ(In(holder, "BEGIN").rfind("BEGIN", 0), 0u);
         ASSERT_EQ(In(holder, "UPDATE " + name + " SET v = 50 WHERE id = 7"), "UPDATED 1");
@@ -1440,6 +1601,79 @@ TEST_F(IndexWriteCapTest, ACollectionPastTheCapIsAnsweredByTheWalk) {
                   "UPDATED 2")
             << name;
         EXPECT_EQ(Local(use), unused) << name << ": eight entries are past a cap of six";
+    }
+}
+
+// A union's cap is over its branches together: a tuple key asked for, an entry
+// and a leaf's slot are one each.
+TEST_F(IndexWriteCapTest, AUnionPastTheCapIsAnsweredByTheWalk) {
+    for (const char* relation : {"b", "h"}) {
+        const std::string name = relation;
+        const std::string use =
+            "SELECT probes, rows_resolved FROM sys.indexes WHERE name = '" + name + "_owner'";
+        const auto arm = [&](const std::string& where) {
+            const std::string out = Local("ANALYZE UPDATE " + name + " SET v = v + 1 WHERE " + where);
+            return out.substr(0, out.find("\\nexamined"));
+        };
+        // Four entries and two keys: six. A key more is one too many.
+        EXPECT_EQ(arm("owner = 1 OR id IN (2, 4)"),
+                  "analyze rows=5 class=Update\\nwrite IndexUnion " + name + " branches=" + name +
+                      "_owner,tuple_key keys=5");
+        const std::string used = Local(use);
+        EXPECT_NE(used.find("\\n1,4"), std::string::npos) << used;
+        // The rows written stay inside the cap, which their units count to too.
+        const std::string few = " AND id != 5 AND id != 6 AND id != 8 AND id != 11";
+        for (const char* where : {"(owner = 1 OR id IN (2, 4, 5))", "(id IN (2, 4, 5) OR owner = 1)",
+                                  "(owner = 1 OR id BETWEEN 5 AND 7)",
+                                  "(owner = 1 OR owner = 2 AND id < 12)"}) {
+            const std::string out = arm(where + few);
+            EXPECT_NE(out.find("\\nwrite Scan " + name + " past_cap=union"), std::string::npos)
+                << where << out;
+        }
+        EXPECT_EQ(Local(use), used) << name << ": a collection the walk answered for was counted";
+        EXPECT_EQ(Local("SELECT id, v FROM " + name + " ORDER BY id"),
+                  "id,v\\n1,5\\n2,4\\n3,0\\n4,5\\n5,0\\n6,0\\n7,5\\n8,0\\n9,0\\n10,5"
+                  "\\n11,0\\n12,0")
+            << name;
+
+        // Parked in that walk it resumes there; parked in the union, in it.
+        for (const std::string& where :
+             {"(owner = 1 OR owner = 2 AND id < 12)" + few, std::string("owner = 1 OR id IN (2, 4)")}) {
+            Session holder;
+            ASSERT_EQ(In(holder, "BEGIN").rfind("BEGIN", 0), 0u);
+            ASSERT_EQ(In(holder, "UPDATE " + name + " SET v = 50 WHERE id = 7"), "UPDATED 1");
+            Session writer;
+            Started write = Start("UPDATE " + name + " SET v = v + 100 WHERE " + where, writer);
+            Pump();
+            ASSERT_FALSE(*write.done) << name << where << ": " << write.out->response;
+            ASSERT_EQ(In(holder, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
+            Pump();
+            ASSERT_TRUE(*write.done) << name << where;
+            EXPECT_EQ(write.out->response, "UPDATED 5") << name << where;
+            EXPECT_EQ(locks_->EntryCount(), 0u) << name;
+        }
+        EXPECT_EQ(Local("SELECT id, v FROM " + name + " WHERE v > 100 ORDER BY id"),
+                  "id,v\\n1,205\\n2,204\\n4,205\\n7,205\\n10,205")
+            << name;
+
+        // A resume's collection has no cap: the three rows written before the
+        // park left three entries more under the other branch, seven in all.
+        // On a heap no walk could take the statement up.
+        Session holder;
+        ASSERT_EQ(In(holder, "BEGIN").rfind("BEGIN", 0), 0u);
+        ASSERT_EQ(In(holder, "UPDATE " + name + " SET v = 50 WHERE id = 10"), "UPDATED 1");
+        Session writer;
+        Started write = Start("UPDATE " + name + " SET owner = 4 WHERE owner = 1 OR owner = 4 AND "
+                              "id < 12", writer);
+        Pump();
+        ASSERT_FALSE(*write.done) << name << ": " << write.out->response;
+        ASSERT_EQ(In(holder, "ROLLBACK").rfind("ROLLBACK", 0), 0u);
+        Pump();
+        ASSERT_TRUE(*write.done) << name;
+        EXPECT_EQ(write.out->response, "UPDATED 4") << name;
+        EXPECT_EQ(Local("SELECT id FROM " + name + " WHERE owner = 4 ORDER BY id"),
+                  "id\\n1\\n4\\n7\\n10")
+            << name;
     }
 }
 

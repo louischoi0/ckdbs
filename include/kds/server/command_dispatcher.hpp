@@ -3210,6 +3210,18 @@ private:
     // value - inside `bound`, where the statement has one.
     StatusOr<std::optional<std::vector<std::uint64_t>>> IndexArmKeys(
         const exec::WriteIndexArm& arm, const WalkBound* bound, bool first);
+    // The rows an `OR`'s branches name for a write's WHERE (PLAN-AD-001-S2;
+    // `exec::WriteUnionOf`): `CollectWriteKeys`' contract over every branch
+    // together `[quiet-wrong]` - one ascending, distinct collection, so a row
+    // two branches name is offered once - with one bound on what is read,
+    // an entry, a leaf's slot and a tuple key asked for being one each. Each
+    // branch's index counts its use; a key two branches name is the first's.
+    // nullopt too where a branch's index is not the relation's.
+    StatusOr<std::optional<std::vector<std::uint64_t>>> UnionArmKeys(
+        const catalog::TableAccess& ta, std::span<const exec::UnionBranch> branches,
+        const WalkBound* bound, bool first);
+    // The most a write's first collection reads (DU-Q2); a resume's, no bound.
+    std::size_t WriteCollectionCap(bool first) const;
     void RecordExecution(const std::optional<StatementIdentity>& identity,
                          exec::TrailCollector* trail, const exec::StepChain& chain,
                          const exec::ExecStats& stats);

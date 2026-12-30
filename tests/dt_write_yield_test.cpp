@@ -227,6 +227,35 @@ TEST_F(WriteYieldTest, AKeyLoopGivesItsCoreBackBetweenTwoDescents) {
     }
 }
 
+TEST_F(WriteYieldTest, AUnionsKeyLoopTakesItsCollectionAcrossItsPauses) {
+    // PLAN-AD-001-S2. The statement moves every row it finds onto a key its
+    // other branch reads, so a loop that collected again and started over
+    // would write a row twice.
+    Make("n", 100);
+    for (const std::string table : {"nh", "nb"}) {
+        ASSERT_EQ(Local("CREATE INDEX " + table + "_v ON " + table + " (v)").rfind("CREATED", 0), 0u);
+        Session w;
+        Analytic(w);
+        const std::uint64_t before = dispatcher_->write_walk_pauses();
+        Started walk = Start("ANALYZE UPDATE " + table +
+                             " SET v = v + 1 WHERE v = 0 OR v = 1 OR id BETWEEN 1 AND 3", w);
+        Pump(1);
+        ASSERT_FALSE(*walk.done) << table;
+        TurnsToFinish(walk);
+        EXPECT_NE(walk.out->response.find("write IndexUnion " + table), std::string::npos)
+            << walk.out->response;
+        EXPECT_NE(walk.out->response.find("rows=100 "), std::string::npos) << walk.out->response;
+        EXPECT_EQ(dispatcher_->write_walk_pauses() - before, 6u)
+            << table << ": a hundred descents in slices of sixteen";
+        // One read of each index branch, whatever the pauses.
+        EXPECT_EQ(Local("SELECT probes, entries_scanned FROM sys.indexes WHERE name = '" + table +
+                        "_v'"),
+                  "probes,entries_scanned\\n2,100");
+        EXPECT_EQ(Count(table, "v = 1"), 100) << table;
+        EXPECT_EQ(locks_->EntryCount(), 0u) << table;
+    }
+}
+
 TEST_F(WriteYieldTest, APausedWalkThatClaimedNoRowStillHoldsItsRelation) {
     // DT-R7. `v < 0` matches nothing, so the walk claims no row - and a walk
     // that held nothing across its pause would resume by key into whatever

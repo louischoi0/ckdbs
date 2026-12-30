@@ -510,7 +510,8 @@ dropped under a compiled chain, a correlated probe that could not key -
 counts nothing. **A write's collection through an index is a use of it**
 (DU, `index.md` §9a): counted by the dispatcher where the statement first
 collects and writes from what it read - not at a resume, and not where the
-collection was past its bound and the walk answered.
+collection was past its bound and the walk answered. A union's (IX18) is a use
+of each branch's index, a row two branches name being the first's.
 
 **A run is folded when it completes.** A stopped run (a `LIMIT`) folds the
 prefix it ran; an `ANALYZE` runs its statement, and that run is a use like

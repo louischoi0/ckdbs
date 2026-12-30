@@ -1,6 +1,6 @@
 # Work order PLAN-AD-001 - an `OR` across columns served by several indexes: each branch's tuple keys collected, made distinct and sorted, then resolved once
 
-Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 and S1 landed (§7).
+Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 to S2 landed (§7).
 New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3). It continues the set CU built
 for one column (`instructions/v3.4.0/workorder-cu-key-set-access.md`) and
 needs neither PLAN-AB-001 nor PLAN-AC-001, whose rewrites bring more
@@ -197,6 +197,19 @@ S1 met four more, each **CLA's proposal, adopted under auto gate (runner run
   whether or not a union serves it, so one join has one size; a value list on
   one column keeps its constant.
 
+S2 met three more, each **CLA's proposal, adopted under auto gate (runner run
+1798665028192)**, 2026-12-30:
+
+- **A write's cap counts entries, leaf slots and tuple keys asked for**, and not
+  a pair of bounds that finds nothing, as DU's one-index collection counts: the
+  write's cap is DU-Q2's and not Q3's.
+- **An index's collection past the cap is answered by the walk, not by a union
+  beside it** (R6): a top-level conjunct had an arm, which the union ranks below.
+- **A locking read of a window's first rows does not ask for the union**
+  (`ORDER BY <tuple key> LIMIT n ... FOR UPDATE`): it stops at its `n`th claim,
+  where a collection comes first. Q5 decided a `SELECT`'s `LIMIT`; a claim is
+  also a lock.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -303,3 +316,44 @@ PS35, `sys-views.md` §6.2b, `manual/sql/sql.md`.
 - Offered to `dev` (rule 2b): `379dc91de` merged as `388f429ef` over
   `076ff71fc`, pushed with the hook skipped (`--no-verify`). The merge's tree is
   the stage commit's, on whose build inputs the suite ran.
+
+### S2 - writes and the locking read, 2026-12-30
+
+[implemented] On `wf-plan-ad-001` from `2b6ce0f84`: `exec::WriteUnionOf`
+(`src/exec/step_compiler.cpp`), `CommandDispatcher::UnionArmKeys` and
+`WriteWalk::UnionBranches` (`src/server/command_dispatcher.cpp`): the last arm of
+`WriteByKeys`, which `UPDATE`, `DELETE` and `SELECT ... FOR UPDATE` share.
+`ANALYZE` prints `write IndexUnion <table> branches=... keys=<n>`. Specs:
+`index.md` §9a, `parser-v2.md` I10 and I12, `txn.md` §5, `sys-views.md` §6.2b,
+`sched.md` §3, `manual/sql/sql.md`; `known-gaps.md` KG-087 and KG-348.
+
+- [verified] H5, on both placements: 400 random statements over moving rows, each
+  run by the union and by its walk (`PLAN STRICT (ACCESS t SCAN)`) in a
+  transaction, leave one reply, one set of rows and one set of row units, and
+  every index then answers as the walk does; a locking read returns its walk's
+  rows (`tests/index_union_test.cpp`). A writer that commits between two
+  branches' collections is met, refused `TXN_CONFLICT`. Parks, pauses, the cap,
+  pins, a plan altered under a park: `tests/keyed_write_test.cpp`,
+  `tests/dt_write_yield_test.cpp`.
+- [error] S1 had left cells comparing a list with "its walk" where that walk was
+  written `(list) OR <one of its leaves>`, a union since S1. `key_set_test`'s
+  comparator now adds a comparison no structure reads; two of
+  `keyed_write_test`'s cells were changed the same way. S1's own differentials
+  pin their walk by `SCAN` and were not affected.
+- [error] `manual/sql/sql.md` said since S1 that a `HEAP` table has no range on
+  its tuple key in a union: its Keystone index serves one. Corrected, with a cell.
+- Review (`critics-developer`): no row written twice, missed or wrongly refused.
+  Applied: a leaf slot whose key cannot be read is refused `Corruption` as the
+  walk refuses it (no cell injects it); cells for a resume past the cap and for a
+  delete-marked slot in a write's key range, each failing under its mutant; a
+  loop shortened. Not applied: `CollectWriteKeys` folded into `UnionArmKeys` as a
+  union of one branch, which charges every indexed write for the branch bits and
+  is not to be done before S3 reads H4; one lookup of an index by its oid in
+  place of four, which reaches files outside this stage.
+- The write's collection does not yield, as DU's does not; its bound is 65,536.
+- Sanitizer builds not executed. Overhead not measured; measured at the
+  milestone's close.
+- [verified] Full suite, Debug, `-j4`, `-LE bs-nightly`, under `mlock build`, on
+  the build inputs of this stage's commit: 6,632 passed, 2 skipped
+  (`CatalogPageCeilingTest`), 2 disabled (`StrictMarkerSnapshotRigTest`), 0
+  failed, 367.19 s.
