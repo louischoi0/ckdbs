@@ -320,6 +320,33 @@ const std::vector<std::string>& Queries() {
         "SELECT id, sym FROM b WHERE sym = 's1' ORDER BY id DESC LIMIT 3",
         "SELECT id, sym FROM b WHERE sym = 's1' AND qty > 1 ORDER BY id LIMIT 2",
 
+        // ---- A step that stops (PLAN-AG-001, §8's IX8d) -----------------------
+        //
+        // A `LIMIT` over an index pinned whole, and a sub-chain that ends at a
+        // row over any probe or range: entries are resolved as they are read.
+        // The moved key, the key that came back, the covered column's move and
+        // the deleted row are each an entry more than the row it names.
+        "SELECT id, qty FROM b WHERE owner = 0 LIMIT 3",
+        "SELECT id, qty FROM b WHERE owner = 0 AND qty = 7 LIMIT 3",
+        "SELECT id, qty FROM b WHERE owner = 3 AND qty < 0 LIMIT 3",
+        "SELECT id, sym FROM b WHERE sym = 's1' LIMIT 4 OFFSET 2",
+        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i WHERE i.owner = o.id AND i.qty = 3)",
+        "SELECT o.id FROM b AS o WHERE NOT EXISTS (SELECT * FROM b AS i WHERE i.owner = o.id)",
+        "SELECT o.id FROM b AS o WHERE NOT EXISTS "
+        "(SELECT * FROM b AS i WHERE i.owner = o.qty AND i.qty = o.owner)",
+        "SELECT o.id FROM b AS o WHERE o.qty IN (SELECT i.qty FROM b AS i WHERE i.owner = o.owner "
+        "AND i.id > o.id)",
+        "SELECT o.id FROM b AS o WHERE o.qty NOT IN (SELECT i.qty FROM b AS i "
+        "WHERE i.owner = o.owner AND i.id > o.id)",
+        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i "
+        "WHERE i.owner BETWEEN 1 AND 3 AND i.qty = o.qty AND i.id > o.id)",
+        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i WHERE i.sym = o.sym "
+        "AND i.id > o.id)",
+        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i JOIN b AS j ON j.owner = i.qty "
+        "WHERE i.owner = o.id AND j.id > 30)",
+        "SELECT id FROM b WHERE EXISTS (SELECT * FROM b AS i WHERE i.owner = 9)",
+        "SELECT id FROM b WHERE NOT EXISTS (SELECT * FROM b AS i WHERE i.owner = 42)",
+
         // ---- An open or a strict end (EB-S1) ---------------------------------
         //
         // A strict two-sided window is an index range at the last rank, each
@@ -640,8 +667,11 @@ TEST(IndexContractTest, AFilledQuotaStopsResolvingIndexEntries) {
     Instance db(/*indexes=*/true);
     LoadMaintained(db);
 
-    const std::string full = db.Run("ANALYZE SELECT id FROM b WHERE owner = 1");
-    const std::string limited = db.Run("ANALYZE SELECT id FROM b WHERE owner = 1 LIMIT 1");
+    // Over a range: an index pinned whole stops its collection too
+    // (`AStepThatStopsReadsWhatItNeeds`).
+    const std::string full = db.Run("ANALYZE SELECT id FROM b WHERE owner BETWEEN 1 AND 3");
+    const std::string limited =
+        db.Run("ANALYZE SELECT id FROM b WHERE owner BETWEEN 1 AND 3 LIMIT 1");
 
     ASSERT_GE(MeterOf(full, "index_resolved"), 2u)
         << "the fixture must multi-match to prove anything";
@@ -1126,6 +1156,198 @@ TEST(IndexContractTest, TwoIndexStepsInOneChainDoNotShareOnePhaseTwoBuffer) {
         "SELECT a.id, c.id FROM b AS a JOIN b AS c ON a.qty = c.qty "
         "WHERE a.owner = 1 AND c.owner = 2";
     EXPECT_EQ(on.Run(sql), off.Run(sql));
+}
+
+// ---- PLAN-AG-001: a step that stops reads what it needs --------------------
+
+// `m`: 3,000 rows, 1,000 to a `g`, so a run spans several leaves and several
+// passes; `n`: eight rows naming the last `v` of each `g`; `o`: ids 0..11.
+void LoadStream(Instance& db, const std::string& form, bool indexes) {
+    db.Ok("CREATE TABLE m (id int64 PRIMARY KEY, g int64, k int64, v int64, c int64) " + form);
+    db.Ok("CREATE TABLE n (id int64 PRIMARY KEY, a int64) " + form);
+    db.Ok("CREATE TABLE o (id int64 PRIMARY KEY, x int64) " + form);
+    if (indexes) {
+        db.Ok("CREATE INDEX m_g ON m (g) COVERING (c)");
+        db.Ok("CREATE INDEX m_gk ON m (g, k)");
+        db.Ok("CREATE UNIQUE INDEX m_v ON m (v)");
+        db.Ok("CREATE INDEX n_a ON n (a)");
+    }
+    for (int from = 1; from <= 3000; from += 500) {
+        std::string sql = "INSERT INTO m (id, g, k, v, c) VALUES ";
+        for (int i = from; i < from + 500; ++i) {
+            sql += (i == from ? "(" : ", (") + std::to_string(i) + ", " + std::to_string(i % 3) +
+                   ", " + std::to_string(i % 50) + ", " + std::to_string(i) + ", 0)";
+        }
+        db.Ok(sql);
+    }
+    for (int i = 1; i <= 8; ++i) {
+        db.Ok("INSERT INTO n (id, a) VALUES (" + std::to_string(i) + ", " +
+              std::to_string(2992 + i) + ")");
+    }
+    for (int i = 1; i <= 12; ++i) {
+        db.Ok("INSERT INTO o (id, x) VALUES (" + std::to_string(i) + ", " +
+              std::to_string(i - 1) + ")");
+    }
+    // A covered column moved, a key that left and came back, a key that left,
+    // a key deleted and one placed again.
+    db.Ok("UPDATE m SET c = 1 WHERE id = 1");
+    db.Ok("UPDATE m SET c = 2 WHERE id = 1");
+    db.Ok("UPDATE m SET g = 7 WHERE id = 4");
+    db.Ok("UPDATE m SET g = 1 WHERE id = 4");
+    db.Ok("UPDATE m SET g = 2 WHERE id = 7");
+    db.Ok("DELETE FROM m WHERE id = 10");
+    db.Ok("DELETE FROM m WHERE id = 13");
+    db.Ok("INSERT INTO m (id, g, k, v, c) VALUES (13, 1, 5, 5000, 0)");
+}
+
+const std::vector<std::string>& StreamQueries() {
+    static const std::vector<std::string> kQueries = {
+        "SELECT id, c FROM m WHERE g = 1 LIMIT 1",
+        "SELECT id, c FROM m WHERE g = 1 LIMIT 5",
+        "SELECT id FROM m WHERE g = 1 LIMIT 40 OFFSET 700",
+        "SELECT id FROM m WHERE g = 1 LIMIT 5000",
+        "SELECT id FROM m WHERE g = 1 AND v > 2900 LIMIT 5",
+        "SELECT id FROM m WHERE g = 1 AND c = 2 LIMIT 5",
+        "SELECT id FROM m WHERE g = 1 AND c = 1 LIMIT 5",
+        "SELECT id FROM m WHERE g = 7 LIMIT 5",
+        "SELECT id FROM m WHERE g = 1 AND k = 5 LIMIT 7",
+        "SELECT m.id, n.id FROM m JOIN n ON n.a = m.v WHERE m.g = 1 LIMIT 2",
+        // Sub-chains: found in the first pass, in a later one, never.
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x AND m.v > 2990)",
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x AND m.v < 0)",
+        "SELECT id FROM o WHERE NOT EXISTS (SELECT * FROM m WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE NOT EXISTS (SELECT * FROM m WHERE m.g = o.x AND m.v > 2990)",
+        "SELECT id FROM o WHERE 2999 IN (SELECT v FROM m WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE x IN (SELECT g FROM m WHERE m.g = o.x AND m.v > 2990)",
+        "SELECT id FROM o WHERE x NOT IN (SELECT g FROM m WHERE m.g = o.x AND m.v > 2990)",
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g BETWEEN 1 AND 2 AND m.k = o.x "
+        "AND m.v > 2900)",
+        // Two index steps in one sub-chain, the first over several passes: the
+        // second one's bounds must not become the first one's (its own row's).
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m JOIN n ON n.a = m.v WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE NOT EXISTS "
+        "(SELECT * FROM m JOIN n ON n.a = m.v WHERE m.g = o.x AND n.a > 2999)",
+    };
+    return kQueries;
+}
+
+TEST(IndexContractTest, AStepThatStopsAnswersAsTheWalk) {
+    for (const std::string form : {"BTREE", "HEAP"}) {
+        Instance on(/*indexes=*/true);
+        Instance off(/*indexes=*/false);
+        Instance plain(/*indexes=*/true);
+        LoadStream(on, form, /*indexes=*/true);
+        LoadStream(off, form, /*indexes=*/true);
+        LoadStream(plain, form, /*indexes=*/false);
+        for (const std::string& sql : StreamQueries()) {
+            const bool paged = sql.find(" LIMIT ") != std::string::npos;
+            const std::string got = on.Run(sql);
+            if (form == "BTREE" || !paged) {
+                EXPECT_EQ(got, off.Run(sql)) << form << ", indexes = off: " << sql;
+                EXPECT_EQ(got, plain.Run(sql)) << form << ", no index: " << sql;
+            }
+            if (paged) {
+                // A heap's walk is in page order, so a `LIMIT` there is held to
+                // the collection's own reply, which a pinned `PROBE` keeps.
+                const std::string pin = " PLAN STRICT (ACCESS m INDEX " +
+                                        std::string(sql.find("k = 5") != std::string::npos
+                                                        ? "m_gk"
+                                                        : "m_g") +
+                                        " (PROBE))";
+                EXPECT_EQ(got, on.Run(sql + pin)) << form << ", the collection: " << sql;
+            }
+        }
+        // The same after the indexes are gone.
+        for (const char* name : {"m_g", "m_gk", "m_v", "n_a"}) {
+            on.Ok(std::string("DROP INDEX ") + name);
+        }
+        for (const std::string& sql : StreamQueries()) {
+            EXPECT_EQ(on.Run(sql), plain.Run(sql)) << form << ", dropped: " << sql;
+        }
+    }
+}
+
+TEST(IndexContractTest, AStepThatStopsReadsWhatItNeeds) {
+    Instance db(/*indexes=*/true);
+    LoadStream(db, "BTREE", /*indexes=*/true);
+    const auto scanned = [&](const std::string& sql) {
+        const std::string plan = db.Run("ANALYZE " + sql);
+        return MeterOf(plan.substr(plan.find("order=index_asc")), "index_scanned");
+    };
+    // What the first pass holds: the rows asked for, or eight.
+    EXPECT_EQ(scanned("SELECT id FROM m WHERE g = 0 LIMIT 5"), 8u);
+    EXPECT_EQ(scanned("SELECT id FROM m WHERE g = 0 LIMIT 40"), 40u);
+    // Three outer rows find a run and nine do not.
+    EXPECT_LE(scanned("SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x)"), 30u);
+    // Read whole, each entry once, where no row passes.
+    EXPECT_EQ(scanned("SELECT id FROM m WHERE g = 0 AND v < 0 LIMIT 5"), 1000u);
+    // The steps left to the collection: a partial prefix, a range, a value
+    // list, a unique index, an aggregate, no LIMIT, a scalar subquery.
+    for (const std::string sql : {
+             "SELECT id FROM m WHERE g BETWEEN 1 AND 2 LIMIT 5",
+             "SELECT id FROM m WHERE g IN (1, 2) LIMIT 5",
+             "SELECT id FROM m WHERE v = 9 LIMIT 5",
+             "SELECT id FROM m WHERE g = 1",
+             "SELECT COUNT(*) FROM m WHERE g = 1",
+             "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.v = o.x)",
+             "SELECT id FROM o WHERE x = (SELECT k FROM m WHERE m.g = o.x AND m.v = 9)",
+         }) {
+        EXPECT_EQ(db.Run("ANALYZE " + sql).find("order=index"), std::string::npos) << sql;
+    }
+}
+
+TEST(IndexContractTest, APinnedFormIsHonouredWhereAStepStops) {
+    Instance db(/*indexes=*/true);
+    LoadStream(db, "BTREE", /*indexes=*/true);
+    const std::string sql = "SELECT id FROM m WHERE g = 1 LIMIT 5";
+    EXPECT_NE(db.Run("ANALYZE " + sql).find("INDEX m_g (ORDERED)"), std::string::npos);
+    const std::string probe = sql + " PLAN STRICT (ACCESS m INDEX m_g (PROBE))";
+    const std::string ordered = sql + " PLAN STRICT (ACCESS m INDEX m_g (ORDERED))";
+    EXPECT_EQ(db.Run("ANALYZE " + probe).find("order=index"), std::string::npos);
+    EXPECT_NE(db.Run("ANALYZE " + ordered).find("order=index_asc"), std::string::npos);
+    EXPECT_EQ(db.Run(probe), db.Run(sql));
+    EXPECT_EQ(db.Run(ordered), db.Run(sql));
+}
+
+// `UPDATE ... FROM` reads a second row, which is its refusal (BU-Q16): one row
+// two entries name must not read as two, and two rows must.
+TEST(IndexContractTest, AnUpdateFromCountsRowsAndNotEntries) {
+    Instance db(/*indexes=*/true);
+    LoadStream(db, "BTREE", /*indexes=*/true);
+    db.Ok("UPDATE m SET g = 100 WHERE id = 1");
+    db.Ok("UPDATE m SET c = 5 WHERE id = 1");
+    db.Ok("UPDATE m SET c = 6 WHERE id = 1");
+    db.Ok("UPDATE o SET x = 100 WHERE id = 2");
+    EXPECT_EQ(db.Run("UPDATE o SET x = 200 FROM m WHERE m.g = o.x AND o.id = 2").substr(0, 7),
+              "UPDATED");
+    EXPECT_EQ(db.Run("SELECT x FROM o WHERE id = 2"),
+              db.Run("SELECT x FROM o WHERE x = 200"));
+    EXPECT_EQ(db.Run("UPDATE o SET x = 300 FROM m WHERE m.g = o.x AND o.id = 3").substr(0, 3),
+              "ERR");
+}
+
+// A view older than the moves finds its rows through the entries they left.
+TEST(IndexContractTest, AStepThatStopsUnderAnOlderView) {
+    Instance db(/*indexes=*/true);
+    LoadStream(db, "BTREE", /*indexes=*/true);
+    const std::vector<std::string> sqls = {
+        "SELECT id, c FROM m WHERE g = 1 LIMIT 5",
+        "SELECT id FROM m WHERE g = 1 AND v > 2900 LIMIT 50",
+        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE NOT EXISTS (SELECT * FROM m WHERE m.g = o.x AND m.v > 2990)"};
+    Session reader;
+    ASSERT_EQ(db.Run(reader, "BEGIN ISOLATION LEVEL REPEATABLE READ").substr(0, 5), "BEGIN");
+    std::vector<std::string> before;
+    for (const std::string& sql : sqls) before.push_back(db.Run(reader, sql));
+    db.Ok("UPDATE m SET g = 8 WHERE id < 20 AND g = 1");
+    db.Ok("UPDATE m SET c = 9 WHERE id > 2900 AND g = 1");
+    db.Ok("DELETE FROM m WHERE v > 2985");
+    for (std::size_t i = 0; i < sqls.size(); ++i) {
+        EXPECT_EQ(db.Run(reader, sqls[i]), before[i]) << sqls[i];
+        EXPECT_NE(db.Run(sqls[i]), before[i]) << sqls[i] << ": the writes changed nothing";
+    }
+    ASSERT_EQ(db.Run(reader, "COMMIT").substr(0, 6), "COMMIT");
 }
 
 }  // namespace

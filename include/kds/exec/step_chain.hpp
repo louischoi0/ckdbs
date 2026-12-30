@@ -233,6 +233,13 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
 //   kIndexKeyBackward  the same from the high end down, ties by descending
 //                      tuple key (CV-Q4 (a)): `ORDER BY` those keys `DESC`
 //                      (O3)
+//   kIndexKeyStream    entries resolved as they are read, a bounded batch at
+//                      a time, where a few rows end the step
+//                      (PLAN-AG-001, `index.md` IX8d): a `LIMIT` with no
+//                      `ORDER BY` over an index pinned whole, or a sub-chain
+//                      that stops at a row. **No sort rests on it**: the rows
+//                      are the collection's, each tuple key resolved once,
+//                      and its decline is the plain walk
 //
 // Ascending tuple key order needs no annotation: every kind
 // `EmitsTupleKeyOrder` lists already emits it.
@@ -241,9 +248,11 @@ enum class EmitOrder : std::uint8_t {
     kTupleKeyBackward,
     kIndexKeyForward,
     kIndexKeyBackward,
+    kIndexKeyStream,
 };
 
-// Whether a step walks its index in its order for an elided `ORDER BY`.
+// Whether a step walks its index in its order for an elided `ORDER BY`: the
+// orders that owe CV-R2's key check. A stream owes none.
 constexpr bool IsIndexOrder(EmitOrder order) noexcept {
     return order == EmitOrder::kIndexKeyForward || order == EmitOrder::kIndexKeyBackward;
 }
@@ -946,9 +955,8 @@ struct Step {
     ColdBox<Boxed> boxed;
 
     // The order this step emits in where a statement's `ORDER BY` rests on
-    // it (CV, `parser-v2.md` I11): set by the compiler on the driving step
-    // only, and only where it dropped the chain's `sort_keys` for it.
-    // `kAny` is every other step, which runs as it always has.
+    // it (CV, `parser-v2.md` I11), or `kIndexKeyStream`: set by the compiler
+    // on a chain's driving step only. `kAny` is every other step.
     EmitOrder emit_order = EmitOrder::kAny;
 };
 
@@ -1266,10 +1274,11 @@ struct StepChain {
     // ---- The pagination tail (docs/spec/parser-v2.md I11, workplan V09) ------
     //
     // `LIMIT n` / `OFFSET m`, copied from the AST and read only by the
-    // dispatcher's emission quota - no execute path looks at either,
-    // exactly as `aggregate` above, and for AG1's reason: the quota is a
-    // sink decorator, so the steps, kinds and residuals of a limited
-    // statement are its unlimited twin's, bit for bit.
+    // dispatcher's emission quota, exactly as `aggregate` above, and for AG1's
+    // reason: the quota is a sink decorator, so the steps, kinds and residuals
+    // of a limited statement are its unlimited twin's, bit for bit. The
+    // executor reads them for one cost: how much a `kIndexKeyStream` step
+    // collects before it resolves.
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
 

@@ -2315,6 +2315,24 @@ bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
     return chosen != access.indexes.end() && !chosen->unique;
 }
 
+// **Whether a sub-chain that stops at a row reads its driving step as a
+// stream** (PLAN-AG-001, `EmitOrder::kIndexKeyStream`): any index probe or
+// range, correlated or not, since no order leaves a sub-chain. Not a value
+// list's, which is one walk a value; nor a probe that names one row - a unique
+// index pinned whole, or a hashed key's home - which the collection reads as
+// cheaply.
+bool StreamsInASubChain(const catalog::TableAccess& access, const Step& step) {
+    if ((step.kind != AccessKind::kIndexProbe && step.kind != AccessKind::kIndexRange) ||
+        !step.index.has_value() || step.key_set.has_value() || step.index->home != 0) {
+        return false;
+    }
+    if (step.index->ranged || step.index->eq_prefix != step.index->key_cols.size()) return true;
+    return std::none_of(access.indexes.begin(), access.indexes.end(),
+                        [&](const catalog::TableAccess::IndexRef& ix) {
+                            return ix.index_oid == step.index->index_oid && ix.unique;
+                        });
+}
+
 // **Which Cabins a step's Cabin ranks may take** (CX-S3b, CX-Q6 (a)). A
 // Cabin the cabin optimizer made - `auto` origin, one the engine creates
 // and drops on its own judgement - is no input to a plan unless an
@@ -3185,6 +3203,19 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
     sub.hoisted = std::move(inner.value().hoisted);
     sub.reads_nothing = inner.value().reads_nothing;
     sub.empty = inner.value().empty;
+    // The kinds that stop at a row: not `UPDATE ... FROM`'s, which reads for a
+    // second one, nor a scalar's, which does too.
+    const bool stops = cond.kind == parser::PredicateKind::kInSubquery ||
+                       cond.kind == parser::PredicateKind::kNotInSubquery ||
+                       cond.kind == parser::PredicateKind::kNotExists ||
+                       (cond.kind == parser::PredicateKind::kExists && !cond.at_most_one);
+    if (stops && !sub.steps.empty() && sub.steps[0].index.has_value()) {
+        auto access = catalog.InitTableAccess(sub.steps[0].rel_oid);
+        if (!access.ok()) return access.status();
+        if (StreamsInASubChain(*access.value(), sub.steps[0])) {
+            sub.steps[0].emit_order = EmitOrder::kIndexKeyStream;
+        }
+    }
 
     if (tests_a_column) {
         // IN and the scalar form read a value out of the sub-chain, so it
@@ -5187,6 +5218,17 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                        PinsItsIndexWhole(rel, step)) {
                 step.emit_order = walk_order;
             }
+        }
+        // **No order asked for, and a `LIMIT`** (PLAN-AG-001): over an index
+        // pinned whole the entries are in tuple key order (IX4b), so a stream
+        // emits what the collection would and the `LIMIT` stops it. Over a
+        // partial prefix or a range it would let out other rows, so there the
+        // collection stays. A pinned `PROBE` keeps it too.
+        if (i == 0 && scope.parent == nullptr && index && stmt.limit.has_value() &&
+            stmt.order_by.empty() && !stmt.aggregated() &&
+            (pin.form == ArmPin::Form::kAny || pin.form == ArmPin::Form::kOrdered) &&
+            PinsItsIndexWhole(rel, step)) {
+            step.emit_order = EmitOrder::kIndexKeyStream;
         }
 
         // FO-S2: a form is met only by its arm of the class (`ArmPin::Form`).

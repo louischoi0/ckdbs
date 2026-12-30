@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include "kds/exec/embedded_key.hpp"
 #include <optional>
 #include <unordered_set>
@@ -290,6 +291,12 @@ public:
 
     // The session's cancel, taken at the slice boundary (§10).
     Status TakeCancel() const { return slice_->TakeCancel(); }
+
+    // The rows that end the statement, `OFFSET` with its `LIMIT`: what a
+    // stream's first pass collects (`RunOrderedIndexStep`), within the bounds.
+    void SetStreamBatch(std::uint64_t rows) noexcept {
+        stream_batch_ = std::clamp<std::uint64_t>(rows, kFirstStreamBatch, kMaxStreamRoom);
+    }
 
     // Whether the walk this runner drives stopped before its end.
     bool stopped() const noexcept { return stopped_; }
@@ -1564,7 +1571,9 @@ private:
         if (step.emit_order == EmitOrder::kIndexKeyBackward) {
             co_return co_await RunReverseOrderedIndexStep(steps, index, step, access);
         }
-        if (step.emit_order == EmitOrder::kIndexKeyForward) {
+        // A stream takes the same run (PLAN-AG-001).
+        if (step.emit_order == EmitOrder::kIndexKeyForward ||
+            step.emit_order == EmitOrder::kIndexKeyStream) {
             co_return co_await RunOrderedIndexStep(steps, index, step, access);
         }
         // Any reason to decline - `indexes = off` among them - takes the
@@ -1619,65 +1628,14 @@ private:
         }
 
         // The correlated form (index.md §8a): the bounds are built
-        // here, per outer row - the padding templates copied, the frame
-        // value encoded once into the leading width. Every decline takes
-        // the walk, per this function's opening rule.
+        // here, per outer row. Every decline takes the walk, per this
+        // function's opening rule.
         const std::vector<std::byte>* low = &probe.low;
         const std::vector<std::byte>* high = &probe.high;
-        if (const std::vector<IndexKeyFrom>* key_from = IndexKeyFromOf(step)) {
-            // The live index's prefix columns must be the ones the compiler
-            // chose: each value is encoded into *that* column's key format
-            // at *that* column's offset, and a different column would narrow
-            // the range to one the residual never bound - a lost row, where
-            // the stale cases above merely walk. Unreachable while index
-            // oids are never reissued; guarded because this is the one
-            // decline whose absence would be a wrong answer rather than an
-            // error.
-            const std::size_t prefix = probe.eq_prefix;
-            if (ix->nkeys < prefix || probe.key_cols.size() < prefix ||
-                !std::equal(probe.key_cols.begin(),
-                            probe.key_cols.begin() + static_cast<std::ptrdiff_t>(prefix),
-                            ix->keys().begin())) {
-                co_return co_await RunWalkStep(steps, index, step, access);
-            }
-            corr_low_.assign(probe.low.begin(), probe.low.end());
-            corr_high_.assign(probe.high.begin(), probe.high.end());
-            std::size_t offset = 0;
-            std::size_t next = 0;  // the next `key_from` entry, in key order
-            for (std::size_t i = 0; i < prefix; ++i) {
-                const catalog::SysColumnRow& col = access.schema.columns[ix->keys()[i]];
-                auto width = IndexKeyColumnWidth(col);
-                if (!width.ok() || offset + width.value() > ix->key_width) {
-                    co_return co_await RunWalkStep(steps, index, step, access);
-                }
-                if (next < key_from->size() && (*key_from)[next].at == i) {
-                    const ColumnRef& from = (*key_from)[next++].from;
-                    if (!frame_.CanResolve(from)) {
-                        co_return Status::Corruption(
-                            "a correlated index probe references a column the frame cannot "
-                            "resolve");
-                    }
-                    const parser::AstValue& value = frame_.Get(from);
-                    // A frame never holds a param at execute; refused rather
-                    // than encoded if one ever appears, per KeyFromOperand's
-                    // discipline.
-                    if (value.type == parser::ValueType::kParam) {
-                        co_return co_await RunWalkStep(steps, index, step, access);
-                    }
-                    const std::span<std::byte> at =
-                        std::span<std::byte>(corr_low_).subspan(offset, width.value());
-                    if (!EncodeIndexKeyColumn(col, value, at).ok()) {
-                        co_return co_await RunWalkStep(steps, index, step, access);
-                    }
-                    // The equality's two bounds share these bytes; only the
-                    // padding tails differ, so the encode happens once.
-                    std::memcpy(corr_high_.data() + offset, at.data(), width.value());
-                }
-                offset += width.value();
-            }
-            if (next != key_from->size()) {
-                co_return co_await RunWalkStep(steps, index, step, access);
-            }
+        if (IndexKeyFromOf(step) != nullptr) {
+            auto built = BuildCorrelatedBounds(step, access, *ix, corr_low_, corr_high_);
+            if (!built.ok()) co_return built.status();
+            if (!built.value()) co_return co_await RunWalkStep(steps, index, step, access);
             low = &corr_low_;
             high = &corr_high_;
         }
@@ -1774,7 +1732,9 @@ private:
                 key_set_leaf_ = static_cast<std::uint32_t>(
                     collected & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
             }
-            if (Status s = ResolveCollected(steps, index, step, access, tuple_key, rowids); !s.ok()) {
+            if (Status s = ResolveCollected(steps, index, step, access, tuple_key,
+                                            RowidOf(rowids, tuple_key));
+                !s.ok()) {
                 co_return s;
             }
         }
@@ -1783,6 +1743,62 @@ private:
         rowids.clear();
         rowids.swap(index_rowids_);
         co_return Status::OK();
+    }
+
+    // A correlated index probe's bounds for the outer row in the frame
+    // (index.md §8a), into `low` and `high`: the padding templates copied, each
+    // frame value encoded once into its column's width. False where the step
+    // must decline to the walk.
+    StatusOr<bool> BuildCorrelatedBounds(const Step& step, const catalog::TableAccess& access,
+                                         const catalog::TableAccess::IndexRef& ix,
+                                         std::vector<std::byte>& low,
+                                         std::vector<std::byte>& high) {
+        const IndexProbe& probe = *step.index;
+        const std::vector<IndexKeyFrom>& key_from = *IndexKeyFromOf(step);
+        // The live index's prefix columns must be the ones the compiler
+        // chose: each value is encoded into *that* column's key format
+        // at *that* column's offset, and a different column would narrow
+        // the range to one the residual never bound - a lost row, where
+        // the stale cases of `LiveIndexOf` merely walk. Unreachable while
+        // index oids are never reissued; guarded because this is the one
+        // decline whose absence would be a wrong answer rather than an
+        // error.
+        const std::size_t prefix = probe.eq_prefix;
+        if (ix.nkeys < prefix || probe.key_cols.size() < prefix ||
+            !std::equal(probe.key_cols.begin(),
+                        probe.key_cols.begin() + static_cast<std::ptrdiff_t>(prefix),
+                        ix.keys().begin())) {
+            return false;
+        }
+        low.assign(probe.low.begin(), probe.low.end());
+        high.assign(probe.high.begin(), probe.high.end());
+        std::size_t offset = 0;
+        std::size_t next = 0;  // the next `key_from` entry, in key order
+        for (std::size_t i = 0; i < prefix; ++i) {
+            const catalog::SysColumnRow& col = access.schema.columns[ix.keys()[i]];
+            auto width = IndexKeyColumnWidth(col);
+            if (!width.ok() || offset + width.value() > ix.key_width) return false;
+            if (next < key_from.size() && key_from[next].at == i) {
+                const ColumnRef& from = key_from[next++].from;
+                if (!frame_.CanResolve(from)) {
+                    return Status::Corruption(
+                        "a correlated index probe references a column the frame cannot resolve");
+                }
+                const parser::AstValue& value = frame_.Get(from);
+                // A frame never holds a param at execute; refused rather
+                // than encoded if one ever appears, per KeyFromOperand's
+                // discipline.
+                if (value.type == parser::ValueType::kParam) return false;
+                const std::span<std::byte> at =
+                    std::span<std::byte>(low).subspan(offset, width.value());
+                if (!EncodeIndexKeyColumn(col, value, at).ok()) return false;
+                // The equality's two bounds share these bytes; only the
+                // padding tails differ, so the encode happens once.
+                std::memcpy(high.data() + offset, at.data(), width.value());
+            }
+            offset += width.value();
+        }
+        return next == key_from.size();
     }
 
     // Phase 1 between one pair of bounds of one index: the tuple keys of the
@@ -1854,11 +1870,19 @@ private:
             });
     }
 
+    // The rowid the entry that claimed `tuple_key` carries, or 0 (a btree).
+    static std::uint64_t RowidOf(const std::unordered_map<std::uint64_t, std::uint64_t>& rowids,
+                                 std::uint64_t tuple_key) {
+        const auto named = rowids.find(tuple_key);
+        return named != rowids.end() ? named->second : 0;
+    }
+
     // Phase 2 for one collected tuple key: its row, resolved and handed to
     // `AcceptTupleAt`. A key that names no row now is a skip, never an error.
+    // `rowid` 0: none named, as `ResolveIndexedRow` has it.
     Status ResolveCollected(const std::vector<Step>& steps, std::size_t index, const Step& step,
                             const catalog::TableAccess& access, std::uint64_t tuple_key,
-                            const std::unordered_map<std::uint64_t, std::uint64_t>& rowids) {
+                            std::uint64_t rowid) {
         StepStats& step_stats = stats_.For(step.step_id);
         NoteFetch();
         ++step_stats.pages_fetched;
@@ -1868,9 +1892,7 @@ private:
         // report work not done - the exact number the quota exists to
         // save, and the one ANALYZE prices covering with.
         ++step_stats.index_rows_resolved;
-        const auto named = rowids.find(tuple_key);
-        auto found =
-            ResolveIndexedRow(access, tuple_key, named != rowids.end() ? named->second : 0);
+        auto found = ResolveIndexedRow(access, tuple_key, rowid);
         if (!found.ok()) {
             // Dangling: the tuple key names no row now. A committed key names
             // another row only after its row was deleted (K1); a rolled-back or
@@ -2060,7 +2082,7 @@ private:
             }
             ++counts[packed & ((std::uint64_t{1} << kUnionBranchBits) - 1)].rows_resolved;
             if (Status s = ResolveCollected(steps, index, step, access, packed >> kUnionBranchBits,
-                                            rowids);
+                                            RowidOf(rowids, packed >> kUnionBranchBits));
                 !s.ok()) {
                 co_return s;
             }
@@ -2208,10 +2230,28 @@ private:
     // in the tree before the walk began, and one above the leaf's last was
     // already to its right when the leaf was read. It yields at the bottom of
     // its leaf loop, holding no page, counting every leaf it reads (CV-R4).
+    //
+    // **A stream** (`EmitOrder::kIndexKeyStream`, PLAN-AG-001) is this run
+    // with no sort resting on it, and differs in three ways:
+    //  - **a pass collects at most `room` entries, over as many leaves as that
+    //    takes**: it starts at what ends the step and grows, since a leaf holds
+    //    hundreds and one row may be enough. A pass cut there resumes from the
+    //    last entry it read, not the leaf's last, and does not take the end
+    //    from the leaf's missing sibling `[quiet-wrong]`;
+    //  - **no key check, and each tuple key is resolved once**, the
+    //    collection's own rule (IX2, IX8a): a row is judged by its visible
+    //    version and the residual, whichever entry named it;
+    //  - **its bounds may be an outer row's**, and are this frame's: a deeper
+    //    step writes over `corr_high_` between two passes `[quiet-wrong]`.
+    // Its decline is the plain walk, as the collection's is.
     sched::Coro RunOrderedIndexStep(const std::vector<Step>& steps, std::size_t index,
                                     const Step& step, const catalog::TableAccess& access) {
+        const bool streams = step.emit_order == EmitOrder::kIndexKeyStream;
         const catalog::TableAccess::IndexRef* ix = LiveIndexOf(step, access);
-        if (ix == nullptr) co_return co_await RunOrderedDecline(steps, index, step, access);
+        if (ix == nullptr) {
+            if (streams) co_return co_await RunWalkStep(steps, index, step, access);
+            co_return co_await RunOrderedDecline(steps, index, step, access);
+        }
         const IndexProbe& probe = *step.index;
         const index::IndexLayout layout = LayoutOf(*ix);
         const std::size_t entry_width = ix->entry_width;
@@ -2220,10 +2260,23 @@ private:
 
         std::unordered_set<std::uint64_t> emitted;
         std::vector<std::byte> batch;
+        Stream stream;
+        stream.pinned = !probe.ranged && probe.eq_prefix == probe.key_cols.size();
         // The low bound, then the last entry read. No entry equals the low
         // bound - its tuple key and padding are zero, a tuple key never is -
         // so an entry equal to `from` is always one already read.
-        std::vector<std::byte> from(probe.low);
+        std::vector<std::byte> from;
+        std::vector<std::byte> outer_high;
+        std::span<const std::byte> high(probe.high);
+        if (IndexKeyFromOf(step) != nullptr) {
+            auto built = BuildCorrelatedBounds(step, access, *ix, from, outer_high);
+            if (!built.ok()) co_return built.status();
+            if (!built.value()) co_return co_await RunWalkStep(steps, index, step, access);
+            high = outer_high;
+        } else {
+            from = probe.low;
+        }
+        std::size_t room = streams ? stream_batch_ : std::numeric_limits<std::size_t>::max();
         for (;;) {
             batch.clear();
             bool end = false;
@@ -2250,6 +2303,8 @@ private:
                     index::IndexLeafView leaf(held.value().bytes());
                     const std::uint16_t n = leaf.entry_count();
                     const std::uint16_t start = leaf.LowerBound(from);
+                    std::uint16_t read = n;  // one past the last entry read
+                    bool full = false;
                     for (std::uint16_t at = start; at < n; ++at) {
                         auto entry = leaf.Entry(at);
                         if (!entry.ok()) co_return entry.status();
@@ -2258,11 +2313,21 @@ private:
                             continue;  // read already: entries are unique
                         }
                         moved = true;
-                        if (std::memcmp(e.data(), probe.high.data(), entry_width) > 0) {
+                        if (std::memcmp(e.data(), high.data(), entry_width) > 0) {
                             end = true;
                             break;
                         }
-                        if (Status s = CollectEntry(step, access, *ix, e, batch); !s.ok()) {
+                        // After the high bound, so a run that ends where the
+                        // batch fills costs no second descent.
+                        if (stream.rows.size() >= room) {
+                            read = at;
+                            full = true;
+                            break;
+                        }
+                        if (Status s = streams
+                                           ? CollectStreamed(step, access, *ix, layout, e, stream)
+                                           : CollectEntry(step, access, *ix, e, batch);
+                            !s.ok()) {
                             co_return s;
                         }
                     }
@@ -2272,13 +2337,13 @@ private:
                     // whose entries all sort below `from`, and taking its
                     // last would move `from` back over entries already read
                     // (CV-R3) or below the low bound.
-                    if (!end && start < n) {
-                        auto last = leaf.Entry(static_cast<std::uint16_t>(n - 1));
+                    if (!end && start < read) {
+                        auto last = leaf.Entry(static_cast<std::uint16_t>(read - 1));
                         if (!last.ok()) co_return last.status();
                         from.assign(last.value().begin(), last.value().end());
                     }
                     const PageId right = leaf.right_sibling();
-                    if (right == kInvalidPageId) end = true;
+                    if (right == kInvalidPageId && !full) end = true;
                     // A slice due ends the pass too, once the pass has
                     // moved: `from` is set, so the next seek resumes past
                     // what this leaf held - by re-reading this leaf, a read
@@ -2287,14 +2352,33 @@ private:
                     // leaves still counted, and yields at the bottom.
                     const bool slice_due = outermost && slice_ != nullptr &&
                                            SliceSpent(slice_->pages_per_slice) && moved;
-                    if (end || !batch.empty() || slice_due) break;
+                    if (end || full || slice_due || !batch.empty()) break;
                     cur = right;
                 }
             }
+            // A stream's pass is the collection's phase 2 over the entries read
+            // so far, yielding between two descents as that does. Over an index
+            // pinned whole the rows are in tuple key order already, the order a
+            // `LIMIT` lets out `[quiet-wrong]`; elsewhere only a sub-chain
+            // reads them and no order leaves, so they are sorted into it for
+            // the collection's locality.
+            if (streams && !stream.pinned) std::sort(stream.rows.begin(), stream.rows.end());
+            for (const auto& [tuple_key, rowid] : stream.rows) {
+                if (stopped_) break;
+                if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
+                    if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
+                }
+                if (Status s = ResolveCollected(steps, index, step, access, tuple_key, rowid);
+                    !s.ok()) {
+                    co_return s;
+                }
+            }
+            stream.rows.clear();
             if (Status s = ResolveBatch(steps, index, step, access, *ix, batch, emitted); !s.ok()) {
                 co_return s;
             }
             if (stopped_ || end) co_return Status::OK();
+            if (streams) room = std::max(room, std::min(room * kStreamGrowth, kMaxStreamRoom));
             if (outermost && slice_ != nullptr && slice_pages_ >= slice_->pages_per_slice) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
@@ -2422,6 +2506,46 @@ private:
             if (!matched.ok()) return matched.status();
             if (matched.value()) emitted.insert(tuple_key);
         }
+        return Status::OK();
+    }
+
+    // What a stream holds between its passes: the rows read and not yet
+    // resolved, and the tuple keys it is done with. Over an index pinned whole
+    // the entries are in tuple key order (IX4b), so there the last key is
+    // enough and `seen` stays empty.
+    struct Stream {
+        bool pinned = false;
+        std::vector<std::pair<std::uint64_t, std::uint64_t>> rows;  // tuple key, rowid or 0
+        std::unordered_set<std::uint64_t> seen;
+        std::uint64_t last = 0;  // no tuple key is 0
+    };
+
+    // One entry within a stream's bounds, counted, and its row appended unless
+    // the covering filter drops the entry or an earlier one claimed the row:
+    // `CollectBetween`'s rule, an entry judging itself and never its row.
+    Status CollectStreamed(const Step& step, const catalog::TableAccess& access,
+                           const catalog::TableAccess::IndexRef& ix,
+                           const index::IndexLayout& layout, std::span<const std::byte> e,
+                           Stream& stream) {
+        StepStats& step_stats = stats_.For(step.step_id);
+        ++step_stats.index_entries_scanned;
+        if (layout.covered_width > 0) {
+            auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
+            if (!kept.ok()) return kept.status();
+            if (!kept.value()) {
+                ++step_stats.index_entries_filtered;
+                return Status::OK();
+            }
+        }
+        const std::uint64_t tuple_key = index::GetIndexTupleKey(e.subspan(ix.key_width));
+        if (stream.pinned) {
+            if (tuple_key == stream.last) return Status::OK();
+            stream.last = tuple_key;
+        } else if (!stream.seen.insert(tuple_key).second) {
+            return Status::OK();
+        }
+        stream.rows.emplace_back(tuple_key,
+                                 layout.rowid_width != 0 ? index::GetIndexRowid(layout, e) : 0);
         return Status::OK();
     }
 
@@ -3990,6 +4114,15 @@ private:
     using OrderedRecord = std::pair<std::vector<std::byte>, std::uint64_t>;
     std::vector<OrderedRecord>* ordered_collect_ = nullptr;
 
+    // A stream's first pass, in entries. Provisional (PLAN-AG-001-S1): eight
+    // entries are read in a tenth of a descent's time.
+    static constexpr std::size_t kFirstStreamBatch = 8;
+    // Each pass is one more descent and a batch is sorted by itself, so a run
+    // no row ends has few of them, up to a bounded collection.
+    static constexpr std::size_t kStreamGrowth = 8;
+    static constexpr std::size_t kMaxStreamRoom = 4096;
+    std::size_t stream_batch_ = kFirstStreamBatch;
+
     std::vector<Bound> bound_;
     std::vector<const catalog::Schema*> schemas_;
     ChainFrame frame_;
@@ -4230,6 +4363,10 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
                        trail, replay, cabins, snapshot, indexes);
     runner.SetSlice(slice);
     runner.SetBytesFold(fold);
+    if (chain.limit.has_value()) {
+        const std::uint64_t past = std::numeric_limits<std::uint64_t>::max() - chain.offset;
+        runner.SetStreamBatch(chain.offset + std::min(*chain.limit, past));
+    }
 
     // Hoisted sub-chains run **once**, before the outer chain opens. An
     // uncorrelated subquery's answer is the same for every outer row by

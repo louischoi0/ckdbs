@@ -432,6 +432,7 @@ TEST_F(OrderedIndexWalkTest, AJoinKeepsTheOrderedDriversOrder) {
 // exec_chain_test.cpp.
 TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
     LoadEvents();
+    Run("CREATE INDEX ev_user ON ev (user_id)");  // the equality's own: the lowest oid
     Run("CREATE INDEX ev_at ON ev (created_at)");
     Run("CREATE INDEX ev_user_at ON ev (user_id, created_at)");
     const auto created_at = [](std::uint64_t id) { return (id * 389) % 1000 / 7; };
@@ -489,6 +490,9 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
          exec::EmitOrder::kIndexKeyForward, [](int i) { return i % 31 != 0 && i % 3 != 0; }},
         {"SELECT id FROM ev ORDER BY created_at DESC LIMIT 5000",
          exec::EmitOrder::kIndexKeyBackward, [](int) { return true; }},
+        // No order asked for: a stream, in tuple key order (PLAN-AG-001).
+        {"SELECT id FROM ev WHERE user_id = 3 LIMIT 5000", exec::EmitOrder::kIndexKeyStream,
+         [](int i) { return i % 31 != 0 && i % 3 != 0; }},
     };
     for (const auto& one : cases) {
         const bool descending = one.order == exec::EmitOrder::kIndexKeyBackward;
@@ -498,9 +502,11 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
         for (int i = 1; i <= 930; ++i) {
             if (one.admits(i)) want.push_back(static_cast<std::uint64_t>(i));
         }
-        std::stable_sort(want.begin(), want.end(), [&](std::uint64_t a, std::uint64_t b) {
-            return created_at(a) < created_at(b);
-        });
+        if (one.order != exec::EmitOrder::kIndexKeyStream) {
+            std::stable_sort(want.begin(), want.end(), [&](std::uint64_t a, std::uint64_t b) {
+                return created_at(a) < created_at(b);
+            });
+        }
         if (descending) std::reverse(want.begin(), want.end());
 
         const Walked wide = walk_at(one.sql, 64, one.order);

@@ -198,8 +198,8 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
 // line always reads back as a pin the same step meets. `kAny` for a Cabin,
 // a walk or an index union, which have no forms.
 inline ArmPin::Form FormOf(const Step& step) noexcept {
-    const bool ordered = step.emit_order == EmitOrder::kIndexKeyForward ||
-                         step.emit_order == EmitOrder::kIndexKeyBackward;
+    const bool ordered = IsIndexOrder(step.emit_order) ||
+                         step.emit_order == EmitOrder::kIndexKeyStream;
     switch (step.kind) {
         case AccessKind::kLookup:
             return step.key_set.has_value() ? ArmPin::Form::kSet : ArmPin::Form::kPoint;
