@@ -248,11 +248,13 @@ enum class PredicateKind : std::uint8_t {
 
     // A boolean combination holding `OR` or `NOT` (BU-S1,
     // workorder-bu-basic-query-surface.md): `a = 1 OR b = 2`,
-    // `NOT (c > 3)`. `tree` holds it; `col`, `op` and `val` are unset.
+    // `NOT (c LIKE 'x%')`. `tree` holds it; `col`, `op` and `val` are unset.
     //
     // **One conjunct of the top-level AND-list, and never a key** (BU-R5).
     // The parser flattens every top-level AND - parenthesized or not - into
-    // ordinary conjuncts, so only a group containing `OR` or `NOT` becomes
+    // ordinary conjuncts, and pushes a `NOT` to the leaves first
+    // (PLAN-AC-001-R1): `NOT (c > 3 OR d = 1)` is the two conjuncts `c <= 3`
+    // and `d != 1`. So only an `OR`, or a leaf that keeps its `NOT`, becomes
     // one of these, and every reader that acts on a `kCompareValue` passes
     // it by, as it passes a `kCompareFunction`. It lowers to
     // `Step::bool_residual` (step_chain.hpp).
@@ -369,7 +371,8 @@ inline bool IsFalse(const std::vector<Condition>& where) {
 // A WHERE's boolean structure as written (BU-S1). A leaf is one ordinary
 // condition; `kAnd`/`kOr` have two or more children, `kNot` exactly one.
 // What reaches a statement is not this tree but the flat AND-list
-// `Parser::ParseOptionalWhere` makes of it (see `PredicateKind::kBoolTree`).
+// `Parser::ParseOptionalWhere` makes of it, its negations pushed to the leaves
+// (see `PredicateKind::kBoolTree`).
 struct BoolExpr {
     enum class Op : std::uint8_t { kLeaf, kAnd, kOr, kNot };
     Op op = Op::kLeaf;

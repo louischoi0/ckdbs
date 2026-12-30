@@ -14588,8 +14588,9 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
             return Refused(refused);
         }
         if (cond.rhs_kind == parser::RhsKind::kColumn) {
-            return {"ERR a column-to-column comparison over a catalog view is not "
-                    "supported", false};
+            return Refused(Status::NotImplemented(
+                "a column-to-column comparison over a catalog view (byte " +
+                std::to_string(cond.col.byte_offset) + ")"));
         }
         auto at = ResolveViewColumn(rows, stmt, cond.col);
         if (!at.ok()) return Refused(at.status());

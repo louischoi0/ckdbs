@@ -151,6 +151,9 @@ class Gen:
             choices += [
                 f"({r.choice(choices)} OR {r.choice(choices)})",
                 f"NOT ({r.choice(choices)})",
+                # Negation pushed to the leaves (PLAN-AC-001-S1).
+                f"NOT ({r.choice(choices)} OR {r.choice(choices)})",
+                f"NOT ({r.choice(choices)} AND NOT ({r.choice(choices)} OR {r.choice(choices)}))",
                 f"{p}a IN ({', '.join(str(r.randint(0, 9)) for _ in range(3))})",
                 f"{p}a NOT IN ({r.randint(0, 9)}, {r.randint(0, 9)})",
                 f"{p}s LIKE '{r.choice(['a', 'b', 'z'])}%'",
