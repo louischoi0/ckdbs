@@ -3,8 +3,8 @@
 Status: **WRITTEN 2026-12-30, not opened, gated on TYPE-AC-001's close.** New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
-**its close is what says whether an approximate index is worth an order at
-all**.
+**its close gives the figures by which the operator judges whether an
+approximate index is worth an order at all**.
 
 Written by CLA in a claude.ai session on `plan-af-001-top-n-by-distance` from
 `bd079c23e` (`origin/dev`, `v3.7.9-57-gbd079c23e`), documents only, on the
@@ -192,18 +192,19 @@ statement's own snapshot keeps a gathered pointer good across the park
 
 ## 4. Items for the operator (PLAN-AF-001-Q), CLA's proposals
 
-Every item is unmarked.
+Q3 (a) and Q7 are the operator's of 2026-12-30 (`raft-marks-2026-12-30.md` §4).
+Every other item is unmarked.
 
 | | item | options | CLA proposes |
 |---|---|---|---|
 | Q0 | Is the order opened, and how far | (a) once TYPE-AC-001 has closed: S0 to S3 and S5, S4 by Q4; (b) S0 alone; (c) not opened | (a) |
 | Q1 | What the native path takes | (a) the three distances alone; (b) every immutable function with a row form, `DATE(ts)` among them | (a): (b) moves statements nobody has asked to move |
 | Q2 `[quiet-wrong]` | Ties | (a) the tuple key, ascending; (b) arrival, as every other sort | (a) |
-| Q3 `[quiet-wrong]` | A NULL vector under `ORDER BY inner_product(...) DESC` | (a) the engine's rule stands, NULLs largest, so **such rows come first**; the manual says so and shows `AND embedding IS NOT NULL`; (b) a NULL distance is last in either direction, an exception to `null.md` D3 | (a), said plainly in the manual |
+| Q3 `[quiet-wrong]` | A NULL vector under `ORDER BY inner_product(...) DESC` | (a) the engine's rule stands, NULLs largest, so **such rows come first**; the manual says so and shows `AND embedding IS NOT NULL`; (b) a NULL distance is last in either direction, an exception to `null.md` D3 | (a), said plainly in the manual. **Marked (a)** (operator, 2026-12-30) |
 | Q4 | The gate of S4, the cold search | (a) built if, at 1,000 candidates off the device, a point read on the same core has a p99 more than twice its p99 beside a resident search `[provisional]`; (b) built regardless; (c) left to IO-AF-001 | (a) |
 | Q5 | No `WHERE`, or one that keeps most rows | (a) answered, as any scan is, under `max_rows_touched` and `statement_ceiling_ms`; (b) refused past a count of candidates | (a) |
 | Q6 | No `LIMIT` | (a) answered up to `sort_max_rows`, holding keys and rendered rows and no vector the answer does not name; (b) refused | (a) |
-| Q7 | The first consumer and its p99 | the operator's: how many candidates a search has, and the time it may take | none: S5 reports the largest candidate count under 1, 5 and 10 ms at p99, and the bar is read off that |
+| Q7 | The first consumer and its p99 | **answered by the operator, 2026-12-30: there is none** - a vector is a column a client uses as any other (TYPE-AC-001-M6) | no p99 bar: S5 reports the largest candidate count under 1, 5 and 10 ms at p99, resident and cold, and the manual carries the figures |
 | Q8 | The README's sentence (TYPE-AC-001-Q9 (b)) | (a) corrected at this close, to the scope of M1; (b) left | (a) |
 | Q9 | A `CALL`'s statement ordered by a distance | (a) outside: a body's window is by tuple key (`template.md`); (b) inside | (a) |
 
@@ -218,7 +219,7 @@ Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
 | **S2** | The run (§2.3): the heap over a computed key, R1's and R2's cells over every arm, R4's oracle, `ANALYZE` | the suite; the index, Cabin and Waystone contract suites |
 | **S3** | The slice (§2.4) and the same grid as S0's; Q4's reading | `[measured]`: H2, H4, the gate's verdict |
 | **S4** | §2.5, only if Q4 opens it | the suite; the sim with a crash and a cancel in the park; S3's cold cells again |
-| **S5** | The close: `parser-v2.md` I10, I11 and I19, `page.md` §12, `sched.md` §3, `manual/sql/sql.md`, the README by Q8, `known-gaps.md`; C02 beside a stream of searches, and the overhead A/B on C01 to C04 | the operator's word on landing; the tag; **a recommendation, with its figures, on whether an approximate index is worth an order** |
+| **S5** | The close: `parser-v2.md` I10, I11 and I19, `page.md` §12, `sched.md` §3, `manual/sql/sql.md`, the README by Q8, `known-gaps.md`; C02 beside a stream of searches, and the overhead A/B on C01 to C04 | the operator's word on landing; the tag; **the figures an approximate index would be judged by, and CLA's recommendation: the operator decides, no threshold does** |
 
 A cell is judged by throughput, p50 and p99, server CPU beside them and no
 bar; the last run of a repeated cell collects its waits through ASH. The
@@ -247,3 +248,9 @@ files. Two of these readings corrected TYPE-AC-001, amended the same day (its
 §7). Not read: the typer's path for a parameter inside a call, the reverse and
 ordered index walks beside a computed key, how a key set's step counts its
 slice, and a join whose driving step is not the vector's.
+
+### Q3 and Q7 marked, 2026-12-30
+
+`[operator]` Q3 (a); Q7 answered: no first consumer, so no p99 bar
+(`raft-marks-2026-12-30.md` §4). S5's row says what stands in its place. Q4's
+gate is a neighbour's p99 and does not rest on Q7.

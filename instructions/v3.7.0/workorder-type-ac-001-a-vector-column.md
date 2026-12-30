@@ -30,7 +30,7 @@ type is known by its number); `docs/spec/extension.md`; `docs/spec/protocol.md`
 
 ## 0. What TYPE-AC-001 is
 
-`[operator]` Marked on 2026-12-30 (`raft-marks-2026-12-30.md` §1, §2):
+`[operator]` Marked on 2026-12-30 (`raft-marks-2026-12-30.md` §1, §2, §4):
 
 | | marked |
 |---|---|
@@ -39,14 +39,16 @@ type is known by its number); `docs/spec/extension.md`; `docs/spec/protocol.md`
 | M3 | **The dimension's cap: 4,096** |
 | M4 | **KG-117 is its own milestone, first** |
 | M5 | **`[quiet-wrong]` A distance is the same bits whatever the CPU** |
+| M6 | **A vector is a column a client uses as it uses any other**: no one workload is its consumer |
 
 `[design]` This order builds the type and the distances. A statement it
 serves is `WHERE tenant_id = 7`, some hundreds or thousands of rows, and a
 distance over them; it adds no structure that finds a near vector.
 
-**The first consumer is not named.** M1 bounds what is built; which workload
-reads it is still the operator's to say, and the next order's p99 bar waits
-for it (Q0).
+**No workload is named, and none is owed** (M6). So the surface takes no
+exception of its own where another column's rule already answers - a NULL's
+place in an order, a search the query layer answers - and what a search costs
+is a figure the manual gives, not a bar one workload set.
 
 **The README says the opposite today**: "vector search are not a good fit"
 (`README.md:57`). It is corrected when there is something to describe, at the
@@ -260,19 +262,20 @@ kept, in memory, and its core until the search ends.
 
 ## 4. Items for the operator (TYPE-AC-001-Q), CLA's proposals
 
-M1 to M5 are marked (§0). Every item below is unmarked.
+M1 to M6 are marked (§0), and Q3 (a) and Q8 (a)
+(`raft-marks-2026-12-30.md` §4). Every other item below is unmarked.
 
 | | item | options | CLA proposes |
 |---|---|---|---|
 | Q0 | Is the order opened, and when | (a) S0 and S1 at once, S2 on once VHEAP-AA-001 has closed; (b) all of it after VHEAP-AA-001; (c) not opened | (b), M4 as given; S0 alone may run beside it |
 | Q1 | How a declaration names its place | (a) `IN ROW` and `OUT OF ROW`; (b) another spelling | (a) |
 | Q2 | A distance's spelling | (a) three functions; (b) operators as well, `<->` among them | (a) |
-| Q3 `[quiet-wrong]` | `cosine_distance` with a vector of zeros, which has no direction | (a) the statement refused `InvalidArgument`; (b) NULL, the row then last with no word said; (c) a zero vector refused at the store | (a) |
+| Q3 `[quiet-wrong]` | `cosine_distance` with a vector of zeros, which has no direction | (a) the statement refused `InvalidArgument`; (b) NULL, the row then last with no word said; (c) a zero vector refused at the store | (a). **Marked (a)** (operator, 2026-12-30) |
 | Q4 `[quiet-wrong]` | The specification under M5 | (a) 32 lanes, no fused multiply-add; (b) 32 lanes, fused: a CPU without the instruction pays a software one; (c) another lane count, if S0's AArch64 reading asks for it | (a) |
 | Q5 `[quiet-wrong]` | How a bound vector is carried | (a) as the literal it spells, EA-R1's rule, exact since the digits read back; (b) by its bytes, a hole of its own kind, which EA-R1 would have to admit | (a), held to H5 |
 | Q6 | The elements | (a) `float32` alone, four bits of `len` kept for another; (b) `float16` as well | (a) |
 | Q7 | `=` and `!=` | (a) answered; (b) refused | (a) |
-| Q8 | A search by distance until PLAN-AF-001 | (a) answered by the query layer, its memory and its hold on the core stated; (b) refused `NotImplemented` until the native form is built | (a), for a search of few rows; (b) is the safer one beside an OLTP load |
+| Q8 | A search by distance until PLAN-AF-001 | (a) answered by the query layer, its memory and its hold on the core stated; (b) refused `NotImplemented` until the native form is built | (a), for a search of few rows; (b) is the safer one beside an OLTP load. **Marked (a)** (operator, 2026-12-30) |
 | Q9 | The README's sentence | (a) corrected at this order's close, to M1's scope; (b) at the next order's | (b): a search the engine recommends is that order's |
 | Q10 | The boundary's bar (M2) | (a) the largest of 64, 128, 256 and 384 at which a keyed read and another column's `UPDATE` lose at most 10 % of their throughput against the out-of-row form `[provisional]`; (b) another figure | (a) |
 
@@ -322,3 +325,9 @@ distance is called in a native `WHERE`, where a native call takes no constant;
 and it gave the query layer's cost as memory alone, where its walk also holds
 the core to its end. §1.2, §2.3, R8 and Q8 say so now. Q8's proposal is
 unchanged and its other option is stated more strongly.
+
+### M6, Q3 and Q8 marked, 2026-12-30
+
+`[operator]` A vector is a column like any other, with no first consumer (M6);
+Q3 (a) and Q8 (a) (`raft-marks-2026-12-30.md` §4). §0's open question is
+closed by M6.

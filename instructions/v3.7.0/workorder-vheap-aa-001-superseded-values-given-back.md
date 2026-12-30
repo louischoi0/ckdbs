@@ -214,14 +214,15 @@ S3's figures ask for it (Q6).
 
 ## 4. Items for the operator (VHEAP-AA-001-Q), CLA's proposals
 
-Every item is unmarked but the order's place, which is the operator's (§0).
+**Marked by the operator on 2026-12-30** (`raft-marks-2026-12-30.md` §1, §4):
+the order's place (§0), Q2 (a) and Q3 (a). Every other item is unmarked.
 
 | | item | options | CLA proposes |
 |---|---|---|---|
 | Q0 | Is the order opened, and how far | (a) S0 to S4 and S6, S5 by Q6; (b) the release alone (S0 to S2), which gives no space back; (c) not opened | (a) |
 | Q1 | The category | (a) `VHEAP`, the var-heap: a value's lifetime, its release, its page's use; (b) `SPACE`, with FC's other entries to follow | (a) |
-| Q2 `[quiet-wrong]` | When a value may go | (a) resolved for every reader, no DDL open, then the grace, for release and reuse alike; (b) released at the resolve, the grace before reuse only: a late reader is answered `NotFound` | (a) |
-| Q3 | What was owed at a crash or a stop | (a) leaked and counted; a statement that sweeps one relation is `VHEAP-AA-002`'s, on the operator's word; (b) carried in the checkpoint's begin record as pending leaves are; (c) swept at mount, a walk of every relation that spills | (a) |
+| Q2 `[quiet-wrong]` | When a value may go | (a) resolved for every reader, no DDL open, then the grace, for release and reuse alike; (b) released at the resolve, the grace before reuse only: a late reader is answered `NotFound` | (a). **Marked (a)** (operator, 2026-12-30) |
+| Q3 | What was owed at a crash or a stop | (a) leaked and counted; a statement that sweeps one relation is `VHEAP-AA-002`'s, on the operator's word; (b) carried in the checkpoint's begin record as pending leaves are; (c) swept at mount, a walk of every relation that spills | (a). **Marked (a)** (operator, 2026-12-30) |
 | Q4 | Pages already empty, after a mount | (a) found by one paced walk a relation, started by the first append that would grow its chain; (b) not found again until `DROP TABLE` | (a) |
 | Q5 | An emptied page | (a) stays in its relation's chain for its next append; (b) unlinked and freed to the store, which needs its predecessor and so a walk | (a) |
 | Q6 | A single slot filled again at its exact length | (a) built only where S3's random-update cell keeps more than 30 % of the chain's value bytes dead at its plateau `[provisional]`; one new record kind; (b) built regardless; (c) never | (a) |
@@ -267,3 +268,8 @@ Documents only, from `909ea42e2`. Nothing built, run or measured; no review.
 commit path's `EndStamp` beside its record, `heap_release.cpp`'s own releases,
 the kept write path and the captured plans as holders of a pointer, and the
 Cabin builders beyond their use of `ResolveSpills`. H1 rests on S0.
+
+### Q2 and Q3 marked, 2026-12-30
+
+`[operator]` Q2 (a) and Q3 (a) (`raft-marks-2026-12-30.md` §4). Nothing in the
+design moves: §2.2 to §2.4 were written on both.

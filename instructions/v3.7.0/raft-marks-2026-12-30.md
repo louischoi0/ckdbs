@@ -40,3 +40,15 @@ appended as words arrive.
 | **Does not settle** | PLAN-AF-001-Q0 to Q9; the four matters above |
 | **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review; pushed with `--no-verify`: `instructions/` only, no build input, the hook skipped and no suite run; `main` is untouched |
 | **Recorded at** | this file; the two orders; `instructions/milestones.md`; `index.md` |
+
+## 4. No first consumer: a vector is a column like any other; five items marked
+
+| | |
+|---|---|
+| **Context** | CLA put five items with its proposals and asked for a yes to all of them, and asked what the first consumer is: which work searches how many candidates in what time. The operator asked what a first consumer means and said what a vector is. CLA explained the term, read the answer as "no named consumer, a general column type", said what that changes - no p99 bar, figures in the manual instead, an approximate index judged by the operator and not by a threshold, no exception where another column's rule answers - restated the five items and asked whether to record all of it, amend the orders and push to `dev` |
+| **Words** | Given in Korean and rendered here: *"What does a first consumer mean? It is just a surface a client can use, like any other column."*; then *"Yes."* |
+| **Mark** | `[operator]` **TYPE-AC-001-M6**: a vector is a column a client uses as any other, and no workload is its consumer; PLAN-AF-001-Q7 is answered by it. **VHEAP-AA-001-Q2 (a)** `[quiet-wrong]` - release and reuse both wait for the grace; **VHEAP-AA-001-Q3 (a)** - what was owed at a stop is leaked and counted; **TYPE-AC-001-Q3 (a)** `[quiet-wrong]` - the cosine distance of a zero vector refuses the statement; **TYPE-AC-001-Q8 (a)** - a search by distance is the query layer's until PLAN-AF-001, its memory and its hold on the core stated; **PLAN-AF-001-Q3 (a)** `[quiet-wrong]` - a NULL vector sorts as any NULL, first under `inner_product(...) DESC`, and the manual says so. The commit and the push to `dev` |
+| **CLA's reading** | `[design]` (i) M6 bounds nothing M1 opened: the scope stays a conditioned search over OLTP rows' vectors, and M6 says who may use it; (ii) **the guideline that no structure is built without a confirmed consumer is met by the operator's word for the type and the exact search, and is not thereby met for an approximate index**, which stays its own decision |
+| **Does not settle** | every other item of the three orders; any opening |
+| **Not done** | nothing built; the suite not executed; nothing measured; no `critics-developer` review; pushed with `--no-verify`: `instructions/` only, no build input, the hook skipped and no suite run; `main` is untouched |
+| **Recorded at** | this file; the three orders; `instructions/milestones.md`; `index.md` |
