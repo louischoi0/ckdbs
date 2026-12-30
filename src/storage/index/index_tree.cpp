@@ -622,6 +622,14 @@ StatusOr<IndexInsertResult> IndexInsert(storage::PageStore& store, PageId root,
 // prove: no caller treats one leaf's silence as the index's.
 StatusOr<PageId> IndexSeekLeaf(storage::PageStore& store, PageId root, const IndexLayout& layout,
                                std::span<const std::byte> sort_key) {
+    auto leaf = IndexSeekLeafHeld(store, root, layout, sort_key);
+    if (!leaf.ok()) return leaf.status();
+    return leaf.value().page_id();
+}
+
+StatusOr<storage::PageRef> IndexSeekLeafHeld(storage::PageStore& store, PageId root,
+                                             const IndexLayout& layout,
+                                             std::span<const std::byte> sort_key) {
     if (sort_key.size() != layout.sort_key_width()) {
         return Status::InvalidArgument("index seek expects a " +
                                        std::to_string(layout.sort_key_width()) +
@@ -631,7 +639,7 @@ StatusOr<PageId> IndexSeekLeaf(storage::PageStore& store, PageId root, const Ind
     }
     auto descent = DescendTo(store, root, layout, sort_key, /*leaf_for_write=*/false);
     if (!descent.ok()) return descent.status();
-    return descent.value().path[descent.value().depth];
+    return std::move(descent.value().leaf);
 }
 
 StatusOr<storage::PageRef> IndexFetchLeaf(storage::PageStore& store, PageId leaf_id,

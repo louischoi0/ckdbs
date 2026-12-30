@@ -660,6 +660,12 @@ private:
             co_return co_await RunCabinStep(steps, index, step, access);
         }
         if (step.kind == AccessKind::kIndexProbe || step.kind == AccessKind::kIndexRange) {
+            // An ordered run or a stream (`EmitOrder`): any order but the
+            // reverse, entered here so an inner run opens one frame fewer.
+            if (step.emit_order != EmitOrder::kAny &&
+                step.emit_order != EmitOrder::kIndexKeyBackward) {
+                co_return co_await RunOrderedIndexStep(steps, index, step, access);
+            }
             co_return co_await RunIndexStep(steps, index, step, access);
         }
         if (step.kind == AccessKind::kIndexUnion) {
@@ -1571,10 +1577,6 @@ private:
         if (step.emit_order == EmitOrder::kIndexKeyBackward) {
             co_return co_await RunReverseOrderedIndexStep(steps, index, step, access);
         }
-        // A stream takes the same run (PLAN-AG-001).
-        if (step.emit_order != EmitOrder::kAny) {
-            co_return co_await RunOrderedIndexStep(steps, index, step, access);
-        }
         // Any reason to decline - `indexes = off` among them - takes the
         // walk the step would have compiled to had the index not existed,
         // and returns the identical rows, because the equalities are still
@@ -2286,10 +2288,8 @@ private:
             bool end = false;
             {
                 NoteFetch();
-                auto first = index::IndexSeekLeaf(store_, ix->root_page_id, layout, from);
-                if (!first.ok()) co_return first.status();
+                auto held = index::IndexSeekLeafHeld(store_, ix->root_page_id, layout, from);
                 ++step_stats.index_walks;
-                PageId cur = first.value();
                 storage::PageChainGuard guard("ordered index walk");
                 // Whether this pass has read an entry past the previous
                 // pass's `from`: the seek re-reads the leaf that pass ended
@@ -2299,10 +2299,8 @@ private:
                 // Leaf by leaf until one holds an entry for the batch or the
                 // range ends: a seek lands at or left of the leaf it wants.
                 for (;;) {
-                    if (Status s = guard.Visit(cur); !s.ok()) co_return s;
-                    auto held = index::IndexFetchLeaf(store_, cur, layout, storage::PageAccess::kRead);
                     if (!held.ok()) co_return held.status();
-                    NoteFetch();
+                    if (Status s = guard.Visit(held.value().page_id()); !s.ok()) co_return s;
                     ++step_stats.pages_fetched;
                     index::IndexLeafView leaf(held.value().bytes());
                     const std::uint16_t n = leaf.entry_count();
@@ -2357,7 +2355,10 @@ private:
                     const bool slice_due =
                         outermost && slice_ != nullptr && SliceSpent(units) && moved;
                     if (end || full || slice_due || !batch.empty()) break;
-                    cur = right;
+                    // Let go before the next is taken: one leaf held at a time.
+                    held.value() = storage::PageRef();
+                    NoteFetch();
+                    held = index::IndexFetchLeaf(store_, right, layout, storage::PageAccess::kRead);
                 }
             }
             // A stream's pass is the collection's phase 2 over the entries read
@@ -2382,7 +2383,11 @@ private:
                 co_return s;
             }
             if (stopped_ || end) co_return Status::OK();
-            if (streams) room = std::min(room * kStreamGrowth, kMaxStreamRoom);
+            if (streams) {
+                room = stream.pinned || room == kFirstStreamBatch
+                           ? std::min(room * kStreamGrowth, kMaxStreamRoom)
+                           : std::numeric_limits<std::size_t>::max();
+            }
             if (outermost && slice_ != nullptr && slice_pages_ >= units) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
@@ -4118,8 +4123,10 @@ private:
     // A stream's first pass, in entries. Provisional (PLAN-AG-001-S1): eight
     // entries are read in a tenth of a descent's time.
     static constexpr std::size_t kFirstStreamBatch = 8;
-    // Each pass is one more descent and a batch is sorted by itself, so a run
-    // no row ends has few of them, up to a bounded collection.
+    // Each pass is one more descent, so a run no row ends has few of them.
+    // **Off an index pinned whole the third pass is the rest**: its entries are
+    // in no order the relation is read in, so more passes would read its pages
+    // once a pass, where the collection sorts one batch and reads them once.
     static constexpr std::size_t kStreamGrowth = 8;
     static constexpr std::size_t kMaxStreamRoom = 4096;
     std::size_t stream_batch_ = kFirstStreamBatch;

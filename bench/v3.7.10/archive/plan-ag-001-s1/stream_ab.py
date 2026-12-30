@@ -2,7 +2,7 @@
 """PLAN-AG-001-S1's A/B: the index step's collection against its stream.
 
   stream_ab.py --old <kds_server> --new <kds_server> --dir <new disk directory>
-               [--rows N] [--loads 3] [--pairs 3] [--block-s 0.1]
+               [--rows N] [--only TEXT] [--loads 3] [--pairs 3] [--block-s 0.1]
 
 Loads S0's probe data into each binary's own server, both on CPU 2, the client
 on CPU 4; the one not being timed is stopped (SIGSTOP). Each pair times one
@@ -61,6 +61,7 @@ def main():
     ap.add_argument("--pairs", type=int, default=3)
     ap.add_argument("--block-s", type=float, default=0.1)
     ap.add_argument("--loads", type=int, default=3)
+    ap.add_argument("--only", default="", help="cells whose label holds this")
     a = ap.parse_args()
     os.sched_setaffinity(0, {4})
     os.makedirs(a.dir)
@@ -79,6 +80,9 @@ def run(a, directory, verbose):
             probe.load(up[name][1], a.rows)
             os.kill(up[name][0].pid, signal.SIGSTOP)
         for ddl, cells in CELLS:
+            cells = [cell for cell in cells if a.only in cell[0]]
+            if not cells:
+                continue
             print("\n" + ddl)
             replies = {}
             for name, (p, c) in up.items():

@@ -642,7 +642,8 @@ alone.
 
 **A pass is bounded**: it collects `OFFSET + LIMIT` rows, or eight where that
 is fewer, over as many leaves as that takes, and resolves them holding no page;
-each later pass takes eight times as many, to 4,096. A pass cut by its bound
+each later pass takes eight times as many, to 4,096 - off an index pinned
+whole, 64 and then the rest, as the collection would. A pass cut by its bound
 resumes from the last entry it read, not the leaf's last. The outermost step
 yields as the ordered run does between leaves, and as the collection does
 between descents.
