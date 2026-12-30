@@ -53,6 +53,9 @@ CONFIGS = (("past-1c", 1, 2048), ("past-4c", 4, 4096), ("in-4c", 4, 65536))
 KINDS = (("light", 5), ("paced", 5), ("read", 3), ("update", 3), ("insert", 3))
 
 
+PAUSING = ("light", "paced", "updates")  # 4 sessions, 10 ms between statements; `updates` is S5's
+
+
 class Server:
     def __init__(self, binary, base, work, cores, frames, extra="", new=True, update="manual"):
         self.dir = work
@@ -146,7 +149,7 @@ def session(kind, k, cpu, rows, seconds, gate, pipe):
             return
         took = time.perf_counter() - at
         out[what].append(took)
-        if kind in ("light", "paced") and took > 1.4e-3:
+        if kind in PAUSING and took > 1.4e-3:
             out["slow"].append((at, took))
 
     one("read")
@@ -156,8 +159,8 @@ def session(kind, k, cpu, rows, seconds, gate, pipe):
     end = start + seconds
     n = 0
     while time.perf_counter() < end:
-        if kind in ("light", "paced"):
-            one("update" if kind == "light" and n % 10 == 9 else "read")
+        if kind in PAUSING:
+            one("update" if kind == "updates" or kind == "light" and n % 10 == 9 else "read")
             time.sleep(0.010)
         else:
             one(kind)
@@ -173,7 +176,7 @@ def cell(server, arm, kind, cores, rows, seconds, sampled):
                 server.conn.execute("GATHER STATISTICS ON t ALL COLUMNS")
             except Exception:
                 break
-    sessions = 4 if kind in ("light", "paced") else 8 * cores
+    sessions = 4 if kind in PAUSING else 8 * cores
     ctx = multiprocessing.get_context("fork")
     gate, kids = ctx.Barrier(sessions + 1), []
     for k in range(sessions):

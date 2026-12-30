@@ -179,6 +179,10 @@ re-read sixteen**; the others are as true as the commit each names.
   arms. PLAN-AE-001-S1 (`6fbb56436`) does not settle it: `books` held 2,000
   rows, and S1 read 10,000 and more, where the share at which a walk
   overtakes the index rises as the rows fall, to 6.0-6.3 % at 10,000.
+  Since PLAN-AE-002-S4 `ADVISE PLAN` prices both arms of such a statement from
+  the column's statistic (`plan-stats.md` §12); by its prices it would propose
+  nothing here, the index at 1.13 times the walk where it asks 1.25, and the
+  ladder still takes the index.
   Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
@@ -4802,6 +4806,9 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
   capture leaves that count out is the operator's. The arm, and a join's order by
   value, are advised since PLAN-AE-002-S4 (`plan-stats.md` §12) and applied by nobody but a plan.
+  **An instance that is never quiet gets no column statistic**: a gather runs only
+  beside sessions that pause (PS28), which is the operator's rank and not a defect;
+  its figures are then the constants of before.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the

@@ -652,7 +652,8 @@ each side's NULLs, where both sides are known - by a statistic, or by being the 
 distinct values are its relation's rows. A key join (one side the tuple key) loses the other
 side's NULLs. Otherwise, a side with values left in the var-heap included, it is `1 / max(rows)`, as it was.
 A range on one side is written on the other too (`parser-v2.md` §5): it narrows what
-each side reads, and the join once.
+each side reads, and the join once, as one bound written on both does; two different bounds of one kind on the two
+sides, one derived from a third column included, are taken as independent, and the estimate is low.
 
 **PS37 - what outranks what.** A measured `card(T)` replaces the estimate of a
 prefix a run has measured, statistics or none (`parser-v2.md` I12). A statistic replaces a transition's bound

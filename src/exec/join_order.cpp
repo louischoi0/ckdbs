@@ -125,13 +125,19 @@ struct Block {
                    in.literal_columns.end();
     }
     // Whether `end`, a literal range end, and one on `other`, an earlier
-    // column it is joined to, are one fact: equality propagation wrote the one
-    // off the other, so the rows that reach this step satisfy it already.
+    // column it is joined to, are one fact: the same bound, whether equality
+    // propagation or the statement wrote the second, so the rows that reach
+    // this step satisfy it already.
     bool Crossed(const StepPredicate& end, const ColumnRef& other) const {
+        const catalog::TableAccess* access = AccessAt(WrittenOf(end.lhs.rel_slot));
+        if (access == nullptr || end.lhs.col_pos >= access->schema.columns.size()) return false;
+        const std::uint32_t type_val = access->schema.columns[end.lhs.col_pos].type_val;
         const std::vector<StepPredicate>& earlier = chain.steps[other.rel_slot].residual;
         return std::any_of(earlier.begin(), earlier.end(), [&](const StepPredicate& pred) {
             return pred.lhs == other && pred.op == end.op &&
-                   pred.rhs.kind == OperandKind::kLiteral && (pred.derived || end.derived);
+                   pred.rhs.kind == OperandKind::kLiteral &&
+                   CompareValues(type_val, pred.rhs.literal, end.rhs.literal,
+                                 parser::CompareOp::kEq);
         });
     }
     // The NULL share of an earlier step's column among the rows that reach

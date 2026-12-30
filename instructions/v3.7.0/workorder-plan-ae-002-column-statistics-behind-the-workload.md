@@ -1,7 +1,7 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
-Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
-2026-12-28; S0 to S4 landed (§7). Its gate was read as met on 2026-12-30
+Status: **CLOSED 2026-12-30**, opened the same day under the runner's auto gate (§4a), written
+2026-12-28; S0 to S5 landed (§7). Its gate was read as met on 2026-12-30
 (PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
 `CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
@@ -23,7 +23,7 @@ Tags: as PLAN-AE-001's.
 Related: `instructions/v3.4.0/workorder-cy-managed-statistics.md` (CY-S2's
 design, CY-R1 to R10, its marks), `docs/spec/plan-stats.md` §9,
 `docs/rules/rules.md` §3a, `docs/spec/parser-v2.md` I12, `docs/spec/index.md`
-IX9, `docs/pending/statistics-staleness-and-regather.md`.
+IX9, `docs/pending/statistics-staleness-and-regather.md` (ruled and deleted at S5; held at `d38234a28`).
 
 ## 0. What PLAN-AE-002 is
 
@@ -300,6 +300,16 @@ operator's to change. "Census" is `plan-ae-002-s0-census.md`.
 | `sys.plan_advice` | `arms` and `statistics`, text, before `proposal` |
 | S4's method | `DEV-ASIS`: reads, in memory, nothing written between them. The joins are not timed again: the order advised is looked up among PLAN-AE-001-S2's p50s |
 
+**Adopted at S5, the close**, 2026-12-30, each **CLA's proposal, adopted under auto gate (runner run
+1798645598107)**, none the operator's word:
+
+| | adopted |
+|---|---|
+| The default | **`statistics_update = auto` ships**, H1 not refuted on the whole (§7, S5) |
+| S5's method | `DEV-TMPFS`, as S1; the A/B is `origin/dev` as merged in against the merged tree, which is the milestone's own difference |
+| The budget | exceeded, for the repeats that decide H1 and H2: a miss was not to be reported as a pass, and §0.1 puts this measurement before the rest |
+| `docs/pending/statistics-staleness-and-regather.md` | deleted, as that directory asks of a ruled question: 1 and 2 are the operator's (`raft-marks-2026-12-28.md` §2), 3 and 4 are Q12 and R15, CLA's. Last held at `d38234a28` |
+
 ## 5. Stages
 
 
@@ -513,3 +523,38 @@ two equalities on one column naming either, which matches nothing or repeats its
 
 Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,552 passed, 0 failed**, 2 skipped, 2 disabled, 366 s.
 **Overhead: not measured; measured at the milestone's close.** **Not offered to `dev`**: the run's instruction merges at the close.
+
+### S5 landed 2026-12-30: the close
+
+[measured] On `wf-plan-ae-002`: `origin/dev` (`2e183c7e2`) taken in at `1b03cdd81` with no conflict, then the commit that adds
+this entry. Figures: `bench/v3.7.10/results-plan-ae-002-s5-v3.7.10-24-g1b03cdd81.md`. What was adopted: §4a.
+
+- **H1: not refuted, and `auto` ships as the default.** Beside sessions that pause, 3,600 updates a cell: p99 1,985 µs under `auto`, 1,994 under
+  gathers without end, 2,017 under `manual`, 1,993 without the feature.
+- **H2: refuted once by its rule, and not repeated.** The update p99 of `past-4c` light read +36 % (p 0.032) under `manual` in one run, and `auto` +31 %
+  against `manual` (0.006) two runs later. Most of the stalls behind it are the data drive's: without the drive one a cell in every arm, and no difference for `manual`.
+  The runs pooled still lean worse at that one figure; the last, another mix of 20 times the updates, does not, and would miss a loss under 8 to 10 %.
+- **C01 to C04**: no loss found. `auto` against the engine without the milestone, on one volume: +0.2 %, +0.8 %, -1.9 % (C03, whose rounds
+  would hide some 20 %); C04 +5.1 % on two volumes. **No gather steps there and no plan there reads a statistic**: this says the feature costs them nothing, not that it helps them.
+- **Overhead: that A/B**; server CPU -1.1, -1.0 and -0.4 %.
+- **A stop and a mount**: nothing measurable for a workload's statistics; an estimated 28 and 3 ms for a store at its ceiling.
+- **H3 and H5 are S4's, H4 S3's, H6 S1's, held over 40 s and not an hour.** H5 stands refuted for a join whose loss is an arm.
+
+Review (`critics-developer`), over the milestone whole: no defect that changes a reply or makes a statement wait. It found one wrong price, taken: a bound
+written on both sides of a join was counted twice, 4 rows estimated for 40, now once, with a cell; two different bounds stay independent, and
+the spec says so. A second reading, of that fix and of these documents, recomputed the figures from the raw output and found three false statements
+and six too strong or stale, all corrected; one corner of the fix, a bound derived from a third column, is stated in PS36 and not built, an estimate alone moving with it. Of the first's findings on the close's driver, all were taken: a false mount time, a store with no control, an unbalanced rotation, refusals not printed.
+**CLA's correction of that rotation brought an error of its own**, two arms twice a round where there are four, found after the runs and stated in the
+results with the contrasts read inside shared rounds. None rejected.
+
+Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,556 passed, 0 failed**, 2 skipped, 2 disabled; also green on the
+merge before the review's fix. Not executed: a sanitizer build, the nightly label.
+
+**Over the budget**: some 58 minutes measured where a stage has 25, and the milestone's 80 passed.
+
+- `kSuperBlockVersion` did not move, so no `y` tag is due. **No `z` tag was made**: `dev` takes no version tag (`rule-dev-branch.md` rule 6).
+- **For the operator**: whether a join's advice should pin an arm (S4); whether `CREATE PLAN ... AS SEARCHED` should price its example's literals (S3);
+  whether a capture leaves the first value's folded count out (KG-277); every item of §4a but Q5.
+- **Left owed**: an accuracy read on a real workload, a plan timed under `planned` as its statistics move, a log on a real device, an hour idle, the
+  prices of PS40 on another host.
+- Landed: merged into `dev` by the close's merge of `wf-plan-ae-002`. `main` is untouched.

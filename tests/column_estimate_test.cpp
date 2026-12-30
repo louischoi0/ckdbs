@@ -325,9 +325,10 @@ TEST_F(ColumnEstimateTest, ARangeThatCrossesAJoinNarrowsItOnce) {
         const std::string forward = "SELECT p.id FROM " + p + " AS p JOIN " + c + " AS c ON ";
         const std::string backward = "SELECT p.id FROM " + c + " AS c JOIN " + p + " AS p ON ";
         for (const std::string& from : {forward, backward}) {
-            // Written on either side, a window or one end.
+            // Written on either side or on both, a window or one end.
             for (const char* where : {"c.tag = p.code WHERE p.code < 41",
                                       "c.tag = p.code WHERE c.tag < 41",
+                                      "c.tag = p.code WHERE p.code < 41 AND c.tag < 41",
                                       "c.tag = p.code WHERE c.tag > 100 AND p.code <= 140"}) {
                 EXPECT_NEAR(Estimate(from + where, 400), 40, 4) << from << where;
             }
