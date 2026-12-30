@@ -99,6 +99,13 @@ public:
     // it, from the Fetch that returned the span until the next one; a
     // ring's span is not a PageRef, so no destructor enforces this.
     virtual StatusOr<std::span<std::byte, kPageSize>> Fetch(PageId page_id) = 0;
+
+    // Lets go of what the last `Fetch` returned - its pin and, on
+    // DevicePageStore's ring, its shared page latch - and ends its span, for a
+    // reader that pauses before its next `Fetch` (PLAN-AE-002-S1): without it
+    // a writer of that page waits out the pause. The ring's other frames stay
+    // its own. Nothing where nothing is held.
+    virtual void Release() noexcept = 0;
 };
 
 // Frames one ring holds (`kds.scan_ring_frames`, spec §6). `[PROPOSED]`
@@ -535,6 +542,13 @@ public:
     };
     virtual PoolCounters pool_counters() const { return {}; }
 
+    // How often a caller found the pool's reserve gone: the batches swept
+    // inline and the reservations refused (`batches_inline`, `refused`). Two
+    // relaxed loads and no latch, where `pool_counters()` takes the whole
+    // structure latch: what a task that gives way asks each time it looks
+    // (`server/gather_look.hpp`).
+    virtual std::uint64_t pressure_events() const noexcept { return 0; }
+
     // **The page classes no record describes** (DB-Q2 (a),
     // `DevicePageStore`'s "The write fetch's image"): a store that logs an
     // image at the write fetch skips a page whose `owner_oid` or id is
@@ -861,6 +875,7 @@ public:
         last_ = std::move(page.value());
         return last_.bytes();
     }
+    void Release() noexcept override { last_ = PageRef(); }
 
 private:
     PageStore& store_;

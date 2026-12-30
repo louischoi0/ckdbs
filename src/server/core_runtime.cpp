@@ -452,6 +452,7 @@ void CoreRuntime::BeginTurns() {
                                 [this] {
                                     (void)txn_manager_->MaybeBurnIdleBlock();
                                     txn_manager_->CarveAheadIfLow();
+                                    dispatcher_->TickColumnGather(*scheduler_);
                                 });
     }
 

@@ -179,6 +179,10 @@ re-read sixteen**; the others are as true as the commit each names.
   arms. PLAN-AE-001-S1 (`6fbb56436`) does not settle it: `books` held 2,000
   rows, and S1 read 10,000 and more, where the share at which a walk
   overtakes the index rises as the rows fall, to 6.0-6.3 % at 10,000.
+  Since PLAN-AE-002-S4 `ADVISE PLAN` prices both arms of such a statement from
+  the column's statistic (`plan-stats.md` §12); by its prices it would propose
+  nothing here, the index at 1.13 times the walk where it asks 1.25, and the
+  ladder still takes the index.
   Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
@@ -4380,7 +4384,10 @@ Verified at FO-S1 on `wf-fo`.
     length (`index.md` §8a), 1.2 to 88 times slower where each column has an
     index of its own, the joined relation is filtered too and the value is on
     1 % of the rows or more.
-  A plan's pin or a `WHEN` variant is the remedy without a build.
+  A plan's pin or a `WHEN` variant is the remedy without a build, and
+  `ADVISE PLAN` proposes it for one relation without a `LIMIT` since
+  PLAN-AE-002-S4 (`plan-stats.md` §12); the ladder is as it was. No advice pins
+  an arm in a join, the third case above, or weighs a second index.
 
 ## The `sys` views and the statistics stores (BO)
 
@@ -4785,9 +4792,10 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the paced branch - every gather fixture has no clock - so it is covered by
   CY-S5's measurement alone. Owned by `plan-stats.md` §9.
 
-- **KG-277. No column or column-group statistics** (the operator's W13, CY-S2 and
-  CY-S3 not built), so selectivity is still the three constants of
-  `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
+- **KG-277. A column statistic orders a join and picks no arm, and there is no
+  column-group one**: `exec::EstimateChain` prices by columns since PLAN-AE-002-S3
+  (`plan-stats.md` §11), two columns as independent, and the access ladder is still
+  by rank (KG-209); CY-S3 is not built; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
   is published. Owned by `plan-stats.md` §9. `PLAN-AE-001` measured
   the premise (2026-12-30): a skewed column does cost a plan, one shape
@@ -4796,8 +4804,11 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   filter. Under `fixed` the first value's count, once folded, also fixes the
   order for every later value, up to 147 times slower for another one
   (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
-  capture leaves that count out is the operator's. `PLAN-AE-002` would build the column half; written, not
-  opened, the opening the operator's.
+  capture leaves that count out is the operator's. The arm, and a join's order by
+  value, are advised since PLAN-AE-002-S4 (`plan-stats.md` §12) and applied by nobody but a plan.
+  **An instance that is never quiet gets no column statistic**: a gather runs only
+  beside sessions that pause (PS28), which is the operator's rank and not a defect;
+  its figures are then the constants of before.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
@@ -4957,7 +4968,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   Cabin and leaves the scan: someone - a DBA, an agent - has to issue
   `CREATE PLAN ... ACCESS <relation> CABIN (<column>)` for each shape that
   should read through it, and nothing proposes that plan (`ADVISE PLAN`,
-  CX-S7, proposes an order alone). An unnamed Cabin is probed by no statement's step, so it
+  CX-S7, proposes an order, or one relation's walk). An unnamed Cabin is probed by no statement's step, so it
   observes no value, HEAL never fires for it, and an EXTEND - which a
   foreign key reverse check's misses on a child's Cabin can still
   trigger - finds nothing sighted to seed; it holds

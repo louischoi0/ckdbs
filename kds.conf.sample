@@ -778,6 +778,17 @@ call_yields_to_durable_commit = on
 # map over is the one the order puts on the inner side.
 join_order = fixed
 
+# Who gathers column statistics (docs/spec/plan-stats.md section 10).
+#
+#   auto    The engine by itself, for the columns an index or a foreign key
+#           names, one page at a time and only while the instance is quiet.
+#   manual  A user's `GATHER STATISTICS ON t (a, b)` alone.
+#
+# No plan reads them yet; `sys.column_statistics` shows them. `SET
+# STATISTICS_UPDATE <value>` (admin) changes it for the run; a restart reads
+# this key again.
+statistics_update = auto
+
 # How much one Cabin may hold: distinct observed values, and entries per
 # value. `[PROPOSED]` - docs/spec/cabin.md section 8 leaves the budget open,
 # so these are configurable rather than compiled in, and nothing depends on

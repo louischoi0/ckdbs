@@ -1,0 +1,14 @@
+WORSE auto manual past-1c paced read tps 374.3 vs 374.8 376.3 steps 1147
+WORSE auto manual past-1c paced read p50 501.4 vs 446.2 488.1 steps 1147
+WORSE auto manual past-4c light update p50 1082.5 vs 1026.7 1067.7 steps 288
+WORSE auto manual c02-4c c02 stock_level p99 1107.0 vs 1057.0 1093.0 steps 0
+auto vs manual comparisons 45 worse outside 4 better outside 12
+WORSE endless manual past-1c update update p99 519.4 vs 344.7 422.6 steps 0
+WORSE endless manual past-1c insert insert p50 63.6 vs 63.2 63.5 steps 0
+WORSE endless manual past-4c light update p50 1073.5 vs 1026.7 1067.7 steps 1143
+endless vs manual comparisons 45 worse outside 3 better outside 5
+WORSE manual base past-1c paced read p99 840.3 vs 691.8 777.6 steps 0
+WORSE manual base past-1c update update tps 47623.8 vs 48728.2 53703.4 steps 0
+WORSE manual base past-4c light read p50 844.3 vs 764.2 831.1 steps 0
+WORSE manual base past-4c light update p99 4398.3 vs 2353.0 3628.0 steps 0
+manual vs base comparisons 45 worse outside 4 better outside 11

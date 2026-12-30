@@ -2100,6 +2100,9 @@ public:
     }
 
     PoolCounters pool_counters() const override;
+    std::uint64_t pressure_events() const noexcept override {
+        return batches_inline_.Load() + refused_.Load();
+    }
 
     Status BeginNoRefuseWindow(std::size_t frames) override;
     void EndNoRefuseWindow() noexcept override;

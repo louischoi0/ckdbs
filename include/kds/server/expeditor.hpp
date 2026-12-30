@@ -657,6 +657,13 @@ public:
         // statement wrote. `SET JOIN_ORDER` changes it for the run.
         exec::JoinOrder join_order = exec::JoinOrder::kFixed;
 
+        // **`statistics_update`** (PLAN-AE-002, R13): who gathers column
+        // statistics. `auto` (the default, the operator's word of
+        // 2026-12-28): the engine, by itself, behind the workload; `manual`:
+        // a user's `GATHER` alone. `SET STATISTICS_UPDATE` changes it for the
+        // run.
+        stats::StatisticsUpdate statistics_update = stats::StatisticsUpdate::kAuto;
+
         // **`disk_queue`** (IO-AA-001-S3, R4): the disk seam's backend,
         // chosen once at `Start`. `thread` (the default) is B-thread;
         // `ring` is B-ring where the kernel admits it, and B-thread, said at
@@ -1040,6 +1047,10 @@ private:
     // The join planner's statistics, one store for the instance
     // (docs/spec/plan-stats.md); its steward runs on core 0's tick.
     std::optional<stats::PlanStats> plan_stats_;
+    // The instance's column statistics and their gathers' queue
+    // (`stats/column_statistics.hpp`, PLAN-AE-002); the gather itself is its
+    // core's dispatcher's. Holds nothing of the store's.
+    stats::ColumnStatistics column_statistics_;
 
     std::optional<stats::CabinStore> cabin_store_;
 

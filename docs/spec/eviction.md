@@ -309,9 +309,14 @@ Bulk sequential readers declare ring mode on their scan handle:
   size, plus one frame for the length of a `Fetch` that faults.
 - Foreground point reads that hit a page currently held by the ring use it
   in place (it is a normal frame; only its lifecycle differs).
-- The one consumer, as the tree has it: the Cabin optimizer's build walk
+- **`Release` ends the span before the next `Fetch`** (PLAN-AE-002-S1): the
+  pin and the latch go and the ring's other frames stay its own. A consumer that
+  pauses between two fetches calls it; without it a writer of the page waits
+  out the pause.
+- The consumers, as the tree has them: the Cabin optimizer's build walk
   (`src/exec/cabin_optimizer_exec.cpp`, where PO4 makes ring routing
-  structural).
+  structural) and the column gather's steps (`src/exec/column_gather.cpp`,
+  a ring of 8, `plan-stats.md` PS29).
 - A ring-mode dirty write is not expected in v1 (scans are read paths); a
   writer that needs ring mode must go through the standard dirty
   protocol — the ring never bypasses flush-before-evict.

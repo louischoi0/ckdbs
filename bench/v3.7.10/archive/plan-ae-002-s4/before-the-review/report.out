@@ -1,0 +1,236 @@
+== one relation: p50 in us; `named` is the cheaper arm by price, `pin` what the plan runs the value by
+n10k       st=1      95.000% none    2217.0 index    2226.6 scan     782.8 apart   2.84 best scan  named scan   planned 821 vs scan 787 = 1.04
+n10k       st=2       4.000% none     113.2 index     115.2 scan     160.0 apart   1.39 best index named index 
+n10k       st=3       1.000% none      37.5 index      39.3 scan     134.5 apart   3.42 best index named index 
+n10k       ld=1       0.010% none      13.2 index      15.0 scan     123.9 apart   8.25 best index named index 
+n10k       ld=2       0.030% none      13.8 index      15.6 scan     124.2 apart   7.96 best index named index 
+n10k       ld=3       0.100% none      15.8 index      17.3 scan     124.7 apart   7.19 best index named index 
+n10k       ld=4       0.300% none      20.6 index      22.2 scan     126.6 apart   5.71 best index named index 
+n10k       ld=5       1.000% none      37.3 index      39.0 scan     132.6 apart   3.40 best index named index 
+n10k       ld=6       3.000% none      87.5 index      89.4 scan     148.3 apart   1.66 best index named index 
+n10k       ld=7      10.000% none     356.1 index     355.0 scan     203.7 apart   1.74 best scan  named scan   planned 214 vs scan 215 = 1.00
+n10k       ld=8      30.000% none     831.2 index     832.4 scan     358.7 apart   2.32 best scan  named scan   planned 355 vs scan 358 = 0.99
+n10k       ld=9      55.560% none    1387.3 index    1386.4 scan     607.7 apart   2.28 best scan  named scan   planned 605 vs scan 527 = 1.15
+n10k       zp=1      13.360% none     443.0 index     442.8 scan     318.8 apart   1.39 best scan  named scan   planned 247 vs scan 322 = 0.77
+n10k       zp=2       6.680% none     192.5 index     192.7 scan     182.6 apart   1.06 best scan  named scan  
+n10k       zp=3       4.450% none     122.8 index     124.4 scan     164.7 apart   1.32 best index named index 
+n10k       zp=4       3.340% none      96.3 index      98.2 scan     152.2 apart   1.55 best index named index 
+n10k       zp=5       2.670% none      79.4 index      81.0 scan     145.8 apart   1.80 best index named index 
+n10k       zp=10      1.340% none      46.0 index      47.8 scan     136.5 apart   2.85 best index named index 
+n10k       zp=100     0.130% none      16.5 index      18.2 scan     125.0 apart   6.86 best index named index 
+n10k       zp=1000    0.010% none      13.2 index      15.0 scan     123.8 apart   8.27 best index named index 
+n10k       un=50      1.000% none      37.5 index      39.0 scan     133.4 apart   3.42 best index named index 
+n100k      st=1      95.000% none   24594.8 index   24739.8 scan    6682.1 apart   3.70 best scan  named scan   planned 6745 vs scan 6704 = 1.01
+n100k      st=2       4.000% none    1312.5 index    1324.7 scan    1457.8 apart   1.10 best index named index 
+n100k      st=3       1.000% none     413.7 index     418.0 scan    1341.5 apart   3.21 best index named index 
+n100k      ld=1       0.010% none      16.4 index      18.1 scan    1253.3 apart  69.44 best index named index 
+n100k      ld=2       0.030% none      22.0 index      23.9 scan    1267.7 apart  53.11 best index named index 
+n100k      ld=3       0.100% none      40.6 index      42.5 scan    1279.6 apart  30.08 best index named index 
+n100k      ld=4       0.300% none      99.6 index      98.7 scan    1293.5 apart  13.10 best index named index 
+n100k      ld=5       1.000% none     420.9 index     420.2 scan    1356.4 apart   3.23 best index named index 
+n100k      ld=6       3.000% none    1050.0 index    1055.3 scan    1469.1 apart   1.39 best index named index 
+n100k      ld=7      10.000% none    2919.4 index    2924.3 scan    1972.9 apart   1.48 best scan  named scan   planned 1969 vs scan 1968 = 1.00
+n100k      ld=8      30.000% none    8031.1 index    8055.7 scan    3322.8 apart   2.42 best scan  named scan   planned 3316 vs scan 3322 = 1.00
+n100k      ld=9      55.560% none   14425.6 index   14375.6 scan    4908.7 apart   2.93 best scan  named scan   planned 4865 vs scan 4881 = 1.00
+n100k      zp=1      13.359% none    3806.3 index    3811.9 scan    2172.5 apart   1.75 best scan  named scan   planned 2164 vs scan 2181 = 0.99
+n100k      zp=2       6.680% none    2059.9 index    2068.4 scan    1726.9 apart   1.20 best scan  named scan   planned 1707 vs scan 1723 = 0.99
+n100k      zp=3       4.453% none    1433.5 index    1416.8 scan    1566.9 apart   1.11 best index named index 
+n100k      zp=4       3.340% none    1158.1 index    1158.7 scan    1499.2 apart   1.29 best index named index 
+n100k      zp=5       2.672% none     962.9 index     971.0 scan    1446.7 apart   1.49 best index named index 
+n100k      zp=10      1.336% none     539.6 index     544.0 scan    1377.6 apart   2.53 best index named index 
+n100k      zp=100     0.134% none      50.6 index      52.2 scan    1268.4 apart  24.28 best index named index 
+n100k      zp=1000    0.013% none      17.2 index      18.9 scan    1249.0 apart  65.94 best index named index 
+n100k      un=50      1.000% none     423.9 index     420.8 scan    1349.7 apart   3.21 best index named index 
+clustered  st=1      95.000% none   27486.7 index   27446.7 scan    6579.1 apart   4.17 best scan  named scan   planned 6597 vs scan 6660 = 0.99
+clustered  st=2       4.000% none    1239.5 index    1251.4 scan    1486.3 apart   1.19 best index named index 
+clustered  st=3       1.000% none     388.7 index     397.2 scan    1318.7 apart   3.32 best index named index 
+clustered  ld=1       0.010% none      16.5 index      18.2 scan    1260.0 apart  69.38 best index named index 
+clustered  ld=2       0.030% none      22.2 index      24.0 scan    1257.9 apart  52.41 best index named index 
+clustered  ld=3       0.100% none      42.4 index      43.8 scan    1262.6 apart  28.85 best index named index 
+clustered  ld=4       0.300% none      99.7 index     101.5 scan    1277.4 apart  12.58 best index named index 
+clustered  ld=5       1.000% none     391.0 index     396.4 scan    1316.9 apart   3.32 best index named index 
+clustered  ld=6       3.000% none     983.4 index     972.1 scan    1439.1 apart   1.48 best index named index 
+clustered  ld=7      10.000% none    2895.2 index    2879.3 scan    1836.0 apart   1.57 best scan  named scan   planned 1834 vs scan 1841 = 1.00
+clustered  ld=8      30.000% none    8447.8 index    8472.0 scan    2949.9 apart   2.87 best scan  named scan   planned 2954 vs scan 2953 = 1.00
+clustered  ld=9      55.560% none   15579.8 index   15602.3 scan    4362.2 apart   3.58 best scan  named scan   planned 4337 vs scan 4361 = 0.99
+clustered  zp=1      13.359% none    3827.0 index    3853.6 scan    2037.5 apart   1.89 best scan  named scan   planned 2024 vs scan 2015 = 1.00
+clustered  zp=2       6.680% none    2000.8 index    1996.4 scan    1607.9 apart   1.24 best scan  named scan   planned 1615 vs scan 1615 = 1.00
+clustered  zp=3       4.453% none    1368.1 index    1316.8 scan    1481.0 apart   1.12 best index named index 
+clustered  zp=4       3.340% none    1062.4 index    1068.9 scan    1426.2 apart   1.33 best index named index 
+clustered  zp=5       2.672% none     888.5 index     886.8 scan    1378.0 apart   1.55 best index named index 
+clustered  zp=10      1.336% none     496.2 index     497.1 scan    1340.0 apart   2.70 best index named index 
+clustered  zp=100     0.134% none      52.2 index      53.9 scan    1262.4 apart  23.42 best index named index 
+clustered  zp=1000    0.013% none      17.4 index      19.1 scan    1254.8 apart  65.73 best index named index 
+clustered  un=50      1.000% none     401.9 index     399.0 scan    1320.8 apart   3.31 best index named index 
+heap       st=1      95.000% none   19755.2 index   19848.8 scan    6656.6 apart   2.98 best scan  named scan   planned 6683 vs scan 6660 = 1.00
+heap       st=2       4.000% none    1045.4 index    1062.5 scan    1477.8 apart   1.39 best index named index 
+heap       st=3       1.000% none     315.2 index     332.9 scan    1358.5 apart   4.08 best index named index 
+heap       ld=1       0.010% none      15.7 index      17.4 scan    1279.0 apart  73.34 best index named index 
+heap       ld=2       0.030% none      19.9 index      21.5 scan    1277.6 apart  59.31 best index named index 
+heap       ld=3       0.100% none      34.5 index      36.3 scan    1279.9 apart  35.24 best index named index 
+heap       ld=4       0.300% none      80.9 index      82.9 scan    1301.1 apart  15.69 best index named index 
+heap       ld=5       1.000% none     328.9 index     322.5 scan    1366.8 apart   4.24 best index named index 
+heap       ld=6       3.000% none     807.4 index     812.4 scan    1479.4 apart   1.82 best index named index 
+heap       ld=7      10.000% none    2383.2 index    2386.5 scan    1981.9 apart   1.20 best scan  named scan   planned 1962 vs scan 1994 = 0.98
+heap       ld=8      30.000% none    6617.1 index    6642.3 scan    3358.7 apart   1.98 best scan  named scan   planned 3361 vs scan 3367 = 1.00
+heap       ld=9      55.560% none   11757.8 index   11742.5 scan    4881.2 apart   2.41 best scan  named scan   planned 4918 vs scan 4893 = 1.01
+heap       zp=1      13.359% none    3132.2 index    3153.0 scan    2187.8 apart   1.44 best scan  named scan   planned 2186 vs scan 2191 = 1.00
+heap       zp=2       6.680% none    1662.4 index    1671.2 scan    1729.5 apart   1.03 best index named scan  
+heap       zp=3       4.453% none    1151.1 index    1141.8 scan    1580.0 apart   1.38 best index named index 
+heap       zp=4       3.340% none     884.6 index     888.7 scan    1504.2 apart   1.69 best index named index 
+heap       zp=5       2.672% none     743.9 index     739.9 scan    1446.3 apart   1.95 best index named index 
+heap       zp=10      1.336% none     412.7 index     413.4 scan    1380.9 apart   3.34 best index named index 
+heap       zp=100     0.134% none      43.1 index      44.4 scan    1289.0 apart  29.01 best index named index 
+heap       zp=1000    0.013% none      16.4 index      18.0 scan    1265.9 apart  70.49 best index named index 
+heap       un=50      1.000% none     330.4 index     329.0 scan    1355.5 apart   4.12 best index named index 
+wide       st=1      95.000% none   25281.2 index   25275.8 scan    7267.8 apart   3.48 best scan  named scan   planned 7118 vs scan 7073 = 1.01
+wide       st=2       4.000% none    1412.3 index    1417.5 scan    1850.5 apart   1.31 best index named index 
+wide       st=3       1.000% none     438.8 index     434.9 scan    1680.7 apart   3.86 best index named index 
+wide       ld=1       0.010% none      16.6 index      18.1 scan    1670.6 apart  92.20 best index named index 
+wide       ld=2       0.030% none      21.9 index      23.7 scan    1665.4 apart  70.21 best index named index 
+wide       ld=3       0.100% none      41.0 index      42.4 scan    1671.6 apart  39.42 best index named index 
+wide       ld=4       0.300% none      98.5 index      99.5 scan    1698.5 apart  17.08 best index named index 
+wide       ld=5       1.000% none     435.1 index     443.3 scan    1771.5 apart   4.00 best index named index 
+wide       ld=6       3.000% none    1114.5 index    1105.3 scan    1915.2 apart   1.73 best index named index 
+wide       ld=7      10.000% none    3124.5 index    3136.2 scan    2455.6 apart   1.28 best scan  named scan   planned 2432 vs scan 2453 = 0.99
+wide       ld=8      30.000% none    8617.6 index    8614.3 scan    3813.5 apart   2.26 best scan  named scan   planned 3822 vs scan 3807 = 1.00
+wide       ld=9      55.560% none   15392.2 index   15347.9 scan    5325.7 apart   2.88 best scan  named scan   planned 5318 vs scan 5344 = 1.00
+wide       zp=1      13.359% none    4047.9 index    4061.3 scan    2556.6 apart   1.59 best scan  named scan   planned 2573 vs scan 2549 = 1.01
+wide       zp=2       6.680% none    2215.8 index    2213.8 scan    2133.6 apart   1.04 best scan  named scan  
+wide       zp=3       4.453% none    1489.6 index    1497.3 scan    1992.8 apart   1.33 best index named index 
+wide       zp=4       3.340% none    1216.8 index    1227.1 scan    1885.3 apart   1.54 best index named index 
+wide       zp=5       2.672% none    1015.3 index    1025.6 scan    1848.6 apart   1.80 best index named index 
+wide       zp=10      1.336% none     566.5 index     573.1 scan    1764.0 apart   3.08 best index named index 
+wide       zp=100     0.134% none      51.0 index      52.5 scan    1627.4 apart  30.99 best index named index 
+wide       zp=1000    0.013% none      17.3 index      19.1 scan    1601.9 apart  83.83 best index named index 
+wide       un=50      1.000% none     429.8 index     435.6 scan    1746.2 apart   4.01 best index named index 
+n1m        st=1      95.000% none  244635.1 index  243054.2 scan   66612.5 apart   3.65 best scan  named scan   planned 66746 vs scan 66770 = 1.00
+n1m        st=2       4.000% none   15113.8 index   15030.1 scan   15490.4 apart   1.03 best index named index 
+n1m        st=3       1.000% none    3833.5 index    3814.3 scan   13392.4 apart   3.51 best index named index 
+n1m        ld=1       0.010% none      45.1 index      44.5 scan   12702.4 apart 285.32 best index named index 
+n1m        ld=2       0.030% none     105.2 index     104.1 scan   12718.9 apart 122.23 best index named index 
+n1m        ld=3       0.100% none     504.4 index     491.3 scan   12802.2 apart  26.06 best index named index 
+n1m        ld=4       0.300% none    1277.3 index    1269.3 scan   13006.4 apart  10.25 best index named index 
+n1m        ld=5       1.000% none    3824.8 index    3871.9 scan   13487.9 apart   3.48 best index named index 
+n1m        ld=6       3.000% none   11927.9 index   11883.3 scan   14937.9 apart   1.26 best index named index 
+n1m        ld=7      10.000% none   33838.9 index   33750.7 scan   19800.9 apart   1.70 best scan  named scan   planned 19637 vs scan 19809 = 0.99
+n1m        ld=8      30.000% none   88355.1 index   88363.9 scan   33613.1 apart   2.63 best scan  named scan   planned 33639 vs scan 33779 = 1.00
+n1m        ld=9      55.560% none  152799.4 index  152561.2 scan   49298.8 apart   3.09 best scan  named scan   planned 49375 vs scan 49219 = 1.00
+n1m        zp=1      13.359% none   43085.3 index   43035.5 scan   21963.1 apart   1.96 best scan  named scan   planned 21994 vs scan 21995 = 1.00
+n1m        zp=2       6.680% none   23712.8 index   23389.7 scan   17379.6 apart   1.35 best scan  named scan   planned 17416 vs scan 17451 = 1.00
+n1m        zp=3       4.453% none   16917.1 index   16820.1 scan   15811.4 apart   1.06 best scan  named index 
+n1m        zp=4       3.340% none   12956.7 index   12900.9 scan   15007.9 apart   1.16 best index named index 
+n1m        zp=5       2.672% none   10882.4 index   10771.9 scan   14611.4 apart   1.36 best index named index 
+n1m        zp=10      1.336% none    5420.6 index    5211.9 scan   13658.4 apart   2.62 best index named index 
+n1m        zp=100     0.134% none     635.8 index     624.5 scan   12728.1 apart  20.38 best index named index 
+n1m        zp=1000    0.013% none      55.6 index      55.7 scan   13015.6 apart 233.76 best index named index 
+n1m        un=50      1.000% none    3790.7 index    3840.1 scan   13501.7 apart   3.52 best index named index 
+== joins: S2's p50 of the order advised, over its best order and its best arm
+== one relation: p50 in us; `named` is the cheaper arm by price, `pin` what the plan runs the value by
+== joins: S2's p50 of the order advised, over its best order and its best arm
+single-100k  j1 st=1        advised tc   best tc   49254 / 49254 = 1.00; best arm 1.66; captured 1.00
+single-100k  j1 st=3        advised tc   best tc   701 / 701 = 1.00; best arm 1.00; captured 1.00
+single-100k  j1 zp=1        advised tc   best tc   7369 / 7369 = 1.00; best arm 1.36; captured 1.01
+single-100k  j1 zp=1000     advised tc   best tc   24 / 24 = 1.00; best arm 1.08; captured 0.92
+single-100k  j2 st=1        advised tc   best tc   41258 / 41258 = 1.00; best arm 79.17; captured 1.00
+single-100k  j2 st=2        advised tc   best tc   2091 / 2091 = 1.00; best arm 4.93; captured 0.99
+single-100k  j2 st=3        advised tc   best tc   614 / 614 = 1.00; best arm 1.46; captured 0.99
+single-100k  j2 zp=1        advised tc   best tc   6300 / 6300 = 1.00; best arm 14.28; captured 1.00
+single-100k  j2 zp=10       advised tc   best tc   783 / 783 = 1.00; best arm 1.87; captured 1.01
+single-100k  j2 zp=100      advised tc   best tc   75 / 75 = 1.00; best arm 1.02; captured 0.99
+single-100k  j2 zp=1000     advised tc   best tc   23 / 23 = 1.00; best arm 1.09; captured 0.92
+single-100k  j2 un=50       advised tc   best tc   615 / 615 = 1.00; best arm 1.46; captured 0.99
+single-100k  j3 st=1        advised gtc  best gtc  43632 / 43632 = 1.00; best arm 83.23; captured 0.99
+single-100k  j3 st=2        advised gtc  best gtc  2179 / 2179 = 1.00; best arm 5.12; captured 1.00
+single-100k  j3 st=3        advised gtc  best gtc  647 / 647 = 1.00; best arm 1.52; captured 0.99
+single-100k  j3 zp=1        advised gtc  best gtc  6615 / 6615 = 1.00; best arm 14.69; captured 1.00
+single-100k  j3 zp=10       advised gtc  best gtc  842 / 842 = 1.00; best arm 1.98; captured 0.99
+single-100k  j3 zp=100      advised gtc  best gtc  81 / 81 = 1.00; best arm 1.02; captured 0.98
+single-100k  j3 zp=1000     advised gtc  best gtc  27 / 27 = 1.00; best arm 1.04; captured 0.96
+single-100k  j3 un=50       advised gtc  best gtc  639 / 639 = 1.00; best arm 1.51; captured 1.00
+single-100k  j1 st=1 L10    advised tc   best tc   4754 / 4754 = 1.00; best arm 231.91; captured 1.00
+single-100k  j1 st=3 L10    advised tc   best tc   67 / 67 = 1.00; best arm 1.89; captured 0.97
+single-100k  j2 st=1 L10    advised tc   best tc   5032 / 5032 = 1.00; best arm 193.39; captured 1.00
+single-100k  j2 st=3 L10    advised tc   best tc   517 / 517 = 1.00; best arm 1.58; captured 0.99
+pair-100k    j1 st=1        advised ct   best ct   35626 / 35626 = 1.00; best arm 1.19; captured 1.31
+pair-100k    j1 st=3        advised tc   best tc   680 / 680 = 1.00; best arm 1.00; captured 1.00
+pair-100k    j1 zp=1        advised ct   best tc   8548 / 7013 = 1.22; best arm 1.56; captured 1.00  WRONG
+pair-100k    j1 zp=1000     advised tc   best tc   23 / 23 = 1.00; best arm 1.08; captured 0.92
+pair-100k    j2 st=1        advised ct   best ct   515 / 515 = 1.00; best arm 1.01; captured 0.99
+pair-100k    j2 st=2        advised ct   best ct   85 / 85 = 1.00; best arm 1.01; captured 0.99
+pair-100k    j2 st=3        advised ct   best ct   74 / 74 = 1.00; best arm 1.01; captured 0.99
+pair-100k    j2 zp=1        advised ct   best ct   115 / 115 = 1.00; best arm 1.03; captured 0.97
+pair-100k    j2 zp=10       advised ct   best ct   77 / 77 = 1.00; best arm 1.03; captured 0.98
+pair-100k    j2 zp=100      advised tc   best ct   71 / 70 = 1.03; best arm 1.04; captured 0.99
+pair-100k    j2 zp=1000     advised tc   best tc   23 / 23 = 1.00; best arm 1.00; captured 2.99
+pair-100k    j2 un=50       advised ct   best ct   75 / 75 = 1.00; best arm 1.01; captured 0.99
+pair-100k    j3 st=1        advised gct  best gct  522 / 522 = 1.00; best arm 1.01; captured 0.99
+pair-100k    j3 st=2        advised gct  best gct  89 / 89 = 1.00; best arm 1.02; captured 0.98
+pair-100k    j3 st=3        advised gct  best gct  75 / 75 = 1.00; best arm 1.02; captured 0.98
+pair-100k    j3 zp=1        advised gct  best gct  119 / 119 = 1.00; best arm 1.02; captured 0.98
+pair-100k    j3 zp=10       advised gct  best gct  79 / 79 = 1.00; best arm 1.03; captured 0.97
+pair-100k    j3 zp=100      advised gtc  best gct  78 / 74 = 1.06; best arm 1.08; captured 0.98
+pair-100k    j3 zp=1000     advised gtc  best gtc  26 / 26 = 1.00; best arm 1.00; captured 2.69
+pair-100k    j3 un=50       advised gct  best gct  78 / 78 = 1.00; best arm 1.03; captured 0.97
+pair-100k    j1 st=1 L10    advised ct   best ct   21 / 21 = 1.00; best arm 1.03; captured 221.93
+pair-100k    j1 st=3 L10    advised tc   best ct   66 / 50 = 1.33; best arm 1.88; captured 1.29  WRONG
+pair-100k    j2 st=1 L10    advised ct   best ct   26 / 26 = 1.00; best arm 1.03; captured 0.97
+pair-100k    j2 st=3 L10    advised ct   best ct   72 / 72 = 1.00; best arm 1.02; captured 0.98
+single-10k   j1 st=1        advised tc   best tc   4186 / 4186 = 1.00; best arm 1.42; captured 1.00
+single-10k   j1 st=3        advised tc   best tc   61 / 61 = 1.00; best arm 1.03; captured 0.97
+single-10k   j1 zp=1        advised tc   best tc   734 / 734 = 1.00; best arm 1.15; captured 1.00
+single-10k   j1 zp=1000     advised tc   best tc   17 / 17 = 1.00; best arm 1.11; captured 0.90
+single-10k   j2 st=1        advised tc   best tc   3446 / 3446 = 1.00; best arm 71.51; captured 1.00
+single-10k   j2 st=2        advised tc   best tc   170 / 170 = 1.00; best arm 4.41; captured 1.00
+single-10k   j2 st=3        advised tc   best tc   53 / 53 = 1.00; best arm 1.39; captured 0.97
+single-10k   j2 zp=1        advised tc   best tc   626 / 626 = 1.00; best arm 15.83; captured 0.99
+single-10k   j2 zp=10       advised tc   best tc   66 / 66 = 1.00; best arm 1.73; captured 0.97
+single-10k   j2 zp=100      advised tc   best tc   22 / 22 = 1.00; best arm 1.08; captured 0.92
+single-10k   j2 zp=1000     advised tc   best tc   18 / 18 = 1.00; best arm 1.12; captured 0.90
+single-10k   j2 un=50       advised tc   best tc   53 / 53 = 1.00; best arm 1.41; captured 0.96
+single-10k   j3 st=1        advised gtc  best gtc  3627 / 3627 = 1.00; best arm 69.88; captured 1.00
+single-10k   j3 st=2        advised gtc  best gtc  188 / 188 = 1.00; best arm 4.50; captured 1.00
+single-10k   j3 st=3        advised gtc  best gtc  59 / 59 = 1.00; best arm 1.42; captured 0.97
+single-10k   j3 zp=1        advised gtc  best gtc  661 / 661 = 1.00; best arm 15.24; captured 1.00
+single-10k   j3 zp=10       advised gtc  best gtc  72 / 72 = 1.00; best arm 1.74; captured 0.98
+single-10k   j3 zp=100      advised gtc  best tcg  26 / 26 = 1.00; best arm 1.04; captured 0.96
+single-10k   j3 zp=1000     advised tcg  best tcg  20 / 20 = 1.00; best arm 1.00; captured 1.01
+single-10k   j3 un=50       advised gtc  best gtc  59 / 59 = 1.00; best arm 1.41; captured 0.98
+single-10k   j1 st=1 L10    advised tc   best tc   477 / 477 = 1.00; best arm 23.38; captured 0.99
+single-10k   j1 st=3 L10    advised tc   best tc   25 / 25 = 1.00; best arm 1.08; captured 0.93
+single-10k   j2 st=1 L10    advised tc   best tc   703 / 703 = 1.00; best arm 31.20; captured 1.00
+single-10k   j2 st=3 L10    advised tc   best tc   53 / 53 = 1.00; best arm 1.38; captured 0.97
+pair-10k     j1 st=1        advised ct   best ct   3138 / 3138 = 1.00; best arm 1.12; captured 1.38
+pair-10k     j1 st=3        advised tc   best tc   62 / 62 = 1.00; best arm 1.03; captured 0.97
+pair-10k     j1 zp=1        advised ct   best tc   832 / 759 = 1.10; best arm 1.34; captured 0.99
+pair-10k     j1 zp=1000     advised tc   best tc   18 / 18 = 1.00; best arm 1.11; captured 0.90
+pair-10k     j2 st=1        advised ct   best ct   47 / 47 = 1.00; best arm 1.02; captured 0.98
+pair-10k     j2 st=2        advised ct   best ct   23 / 23 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j2 st=3        advised ct   best ct   23 / 23 = 1.00; best arm 1.04; captured 0.97
+pair-10k     j2 zp=1        advised ct   best ct   27 / 27 = 1.00; best arm 1.03; captured 0.97
+pair-10k     j2 zp=10       advised ct   best ct   24 / 24 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j2 zp=100      advised tc   best tc   22 / 22 = 1.00; best arm 1.02; captured 0.98
+pair-10k     j2 zp=1000     advised tc   best tc   18 / 18 = 1.00; best arm 1.00; captured 1.21
+pair-10k     j2 un=50       advised ct   best ct   23 / 23 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j3 st=1        advised gct  best gct  51 / 51 = 1.00; best arm 1.03; captured 0.97
+pair-10k     j3 st=2        advised gct  best gct  27 / 27 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j3 st=3        advised gct  best gct  26 / 26 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j3 zp=1        advised gct  best gct  30 / 30 = 1.00; best arm 1.04; captured 0.97
+pair-10k     j3 zp=10       advised gct  best gct  26 / 26 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j3 zp=100      advised gct  best tcg  26 / 26 = 1.00; best arm 1.05; captured 0.96
+pair-10k     j3 zp=1000     advised tcg  best tcg  20 / 20 = 1.00; best arm 1.00; captured 1.24
+pair-10k     j3 un=50       advised gct  best gct  27 / 27 = 1.00; best arm 1.06; captured 0.94
+pair-10k     j1 st=1 L10    advised ct   best ct   21 / 21 = 1.00; best arm 1.03; captured 22.39
+pair-10k     j1 st=3 L10    advised tc   best tc   25 / 25 = 1.00; best arm 1.07; captured 0.93
+pair-10k     j2 st=1 L10    advised ct   best ct   22 / 22 = 1.00; best arm 1.04; captured 0.96
+pair-10k     j2 st=3 L10    advised ct   best ct   24 / 24 = 1.00; best arm 1.04; captured 0.96
+single-1m    j2 st=1        advised tc   best tc   425142 / 425142 = 1.00; best arm 73.53; captured 1.00
+single-1m    j2 st=3        advised tc   best tc   6153 / 6153 = 1.00; best arm 1.24; captured 1.00
+single-1m    j2 zp=1        advised tc   best tc   70411 / 70411 = 1.00; best arm 13.49; captured 0.99
+single-1m    j2 zp=1000     advised tc   best tc   75 / 75 = 1.00; best arm 1.01; captured 0.99
+single-1m    j3 zp=1000     advised gtc  best gtc  81 / 81 = 1.00; best arm 1.01; captured 0.99
+pair-1m      j2 st=1        advised ct   best ct   5588 / 5588 = 1.00; best arm 1.01; captured 0.99
+pair-1m      j2 st=3        advised ct   best ct   889 / 889 = 1.00; best arm 1.00; captured 1.00
+pair-1m      j2 zp=1        advised ct   best ct   1521 / 1521 = 1.00; best arm 1.02; captured 0.98
+pair-1m      j2 zp=1000     advised tc   best tc   77 / 77 = 1.00; best arm 1.00; captured 10.96
+pair-1m      j3 zp=1000     advised gtc  best gtc  83 / 83 = 1.00; best arm 1.00; captured 10.11

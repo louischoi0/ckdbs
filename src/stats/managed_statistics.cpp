@@ -4,6 +4,7 @@
 #include <string>
 
 #include "kds/stats/plan_stats.hpp"
+#include "kds/stats/relation_stats.hpp"
 
 namespace kds::stats {
 
@@ -19,8 +20,16 @@ const char* StatisticsOriginName(StatisticsOrigin origin) noexcept {
             return "gathered";
         case StatisticsOrigin::kImported:
             return "imported";
+        case StatisticsOrigin::kEngine:
+            return "engine";
     }
     return "unknown";
+}
+
+bool IsStale(std::uint64_t written, std::uint64_t writes_at, double rows) noexcept {
+    constexpr std::uint64_t kStaleRows = 1000;
+    const std::uint64_t since = written - std::min(written, writes_at);
+    return since >= std::max(kStaleRows, static_cast<std::uint64_t>(rows / 10));
 }
 
 Status ManagedStatistics::CheckUnlocked(const Slot& slot, bool force) const {
@@ -31,23 +40,44 @@ Status ManagedStatistics::CheckUnlocked(const Slot& slot, bool force) const {
         "the relation's statistics are locked; UNLOCK STATISTICS, or write FORCE");
 }
 
-void ManagedStatistics::Publish(Slot& slot, const RelationStatistic& stat, bool fresh) {
+void ManagedStatistics::Publish(catalog::Oid oid, Slot& slot, const RelationStatistic& stat,
+                                bool fresh) {
     const double rows = std::max(static_cast<double>(stat.rows), 1.0);
-    if (slot.published.has_value()) {
+    if (slot.published.has_value() && slot.published->origin != StatisticsOrigin::kEngine) {
         slot.history.push_back(*slot.published);
         while (slot.history.size() > kHistoryVersions) slot.history.pop_front();
     }
     // CY-Q19 (a), PS19: a gather over a published gather moves its band with
-    // CC's hysteresis, so a re-gather that moves the count by a few percent
-    // publishes nothing new to the planner; anything else takes its band.
+    // CC's hysteresis, the engine's among them, so a re-gather that moves the
+    // count by a few percent publishes nothing new to the planner; anything
+    // else takes its band.
     bool banded = slot.published.has_value() &&
-                  slot.published->origin == StatisticsOrigin::kGathered && !fresh;
+                  slot.published->origin != StatisticsOrigin::kImported && !fresh;
     if (banded) {
         (void)PlanStats::Reband(slot.band, banded, rows);
     } else {
         slot.band = BandOf(rows);
     }
     slot.published = stat;
+    slot.writes_at = RelationStats::Written(oid);
+}
+
+std::optional<bool> ManagedStatistics::TryRefresh(catalog::Oid oid, RelationStatistic stat) {
+    const LatchGuard hold(&latch_, std::try_to_lock);
+    if (!hold.owns()) return std::nullopt;
+    const auto it = slots_.find(oid);
+    if (it == slots_.end()) return false;
+    Slot& slot = it->second;
+    if (slot.locked || !slot.published.has_value() ||
+        slot.published->origin == StatisticsOrigin::kImported ||
+        !IsStale(RelationStats::Written(oid), slot.writes_at,
+                 static_cast<double>(slot.published->rows))) {
+        return false;
+    }
+    stat.origin = StatisticsOrigin::kEngine;
+    stat.version = ++slot.last_version;
+    Publish(oid, slot, stat, /*fresh=*/false);
+    return true;
 }
 
 StatusOr<RelationStatistic> ManagedStatistics::Store(catalog::Oid oid, RelationStatistic stat,
@@ -64,7 +94,7 @@ StatusOr<RelationStatistic> ManagedStatistics::Store(catalog::Oid oid, RelationS
     if (pending) {
         slot.pending = stat;
     } else {
-        Publish(slot, stat, /*fresh=*/stat.origin == StatisticsOrigin::kImported);
+        Publish(oid, slot, stat, /*fresh=*/stat.origin == StatisticsOrigin::kImported);
     }
     return stat;
 }
@@ -79,7 +109,7 @@ StatusOr<RelationStatistic> ManagedStatistics::PublishPending(catalog::Oid oid, 
     if (Status s = CheckUnlocked(slot, force); !s.ok()) return s;
     const RelationStatistic stat = *slot.pending;
     slot.pending.reset();
-    Publish(slot, stat, /*fresh=*/stat.origin == StatisticsOrigin::kImported);
+    Publish(oid, slot, stat, /*fresh=*/stat.origin == StatisticsOrigin::kImported);
     return stat;
 }
 
@@ -117,7 +147,7 @@ StatusOr<RelationStatistic> ManagedStatistics::Restore(catalog::Oid oid, std::ui
     if (Status s = CheckUnlocked(slot, force); !s.ok()) return s;
     RelationStatistic again = *found;  // copied: the publish moves the history
     again.version = ++slot.last_version;
-    Publish(slot, again, /*fresh=*/true);
+    Publish(oid, slot, again, /*fresh=*/true);
     return again;
 }
 
@@ -231,6 +261,7 @@ void ManagedStatistics::Load(std::vector<StatisticsSlotView> slots) {
             slot.band = BandOf(std::max(static_cast<double>(view.published->rows), 1.0));
         }
         slot.published = view.published;
+        slot.writes_at = RelationStats::Written(view.oid);
         slot.pending = view.pending;
         slot.history.assign(view.history.begin(), view.history.end());
         while (slot.history.size() > kHistoryVersions) slot.history.pop_front();

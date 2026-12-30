@@ -20,9 +20,12 @@
 // pending one it does not, the replaced versions (the last
 // `kHistoryVersions`), a lock, and the counter that numbers versions.
 //
-// **Only an explicit act changes it** (CY-R3): nothing here gathers on its
-// own, and the steward's sampled priors (PS1) are not in it - they sit beside
-// it in `PlanStats` and price a relation nobody gathered (CY-Q16 (a)).
+// **An explicit act changes it** (CY-R3), **and the engine one thing alone**
+// (PLAN-AE-002, Q14): under `statistics_update = auto` its gather of the
+// relation's columns replaces a gathered version that has gone stale, never
+// an imported or a locked one, and makes none where there is none
+// (`TryRefresh`). The steward's sampled priors (PS1) are not in it - they sit
+// beside it in `PlanStats` and price a relation nobody gathered (CY-Q16 (a)).
 //
 // Memory during a run and unlogged (W14): the shutdown tail writes it into
 // `sys.statistics` (PS15) and the next mount reads it back (PS16), so a crash
@@ -32,17 +35,28 @@
 //
 // One latch over the whole store. Every act is an operator's statement, the
 // mount's load or the shutdown's export, so nothing here is on a statement's
-// path but those: a compile reads the published bands only through the
-// `PlanStatsSnapshot` its `PlanStats` built from them (`PublishedBands`).
+// path but those and the engine's gather, whose tick only tries it: a compile
+// reads the published bands only through the `PlanStatsSnapshot` its
+// `PlanStats` built from them (`PublishedBands`). **A relation's lock covers
+// its columns' objects** (`stats/column_statistics.hpp`), so an act on those
+// runs under this latch and takes that store's inside it (`WithLockState`),
+// never the reverse.
 
 namespace kds::stats {
 
 enum class StatisticsOrigin : std::uint8_t {
     kGathered = 1,  // a `GATHER`'s walk
     kImported = 2,  // an `IMPORT`'s document
+    kEngine = 3,    // the engine's own sample, `statistics_update = auto`
 };
+// Whether `v` is one of them, for what is read off a page or a document.
+constexpr bool IsStatisticsOrigin(std::uint8_t v) noexcept { return v >= 1 && v <= 3; }
 
 const char* StatisticsOriginName(StatisticsOrigin origin) noexcept;
+
+// **Whether a statistic is stale** (Q12): the rows written since, a tenth of
+// the relation's and at least a thousand.
+bool IsStale(std::uint64_t written, std::uint64_t writes_at, double rows) noexcept;
 
 // One version of a relation object: rows and leaves (CY-Q26 (a)).
 struct RelationStatistic {
@@ -103,6 +117,29 @@ public:
     // (CY-Q28 (a)); OK on an unlocked slot or with `force`.
     Status CheckPublishable(catalog::Oid oid, bool force) const;
 
+    // `act(locked)` with the store held, so that no `LOCK` is answered between
+    // the look and what the act publishes. `NotFound` for a dropped relation.
+    template <typename Act>
+    Status WithLockState(catalog::Oid oid, Act&& act) const {
+        const LatchGuard hold(&latch_);
+        if (forgotten_.count(oid) != 0) return Status::NotFound("the relation was dropped");
+        return act(LockedLocked(oid));
+    }
+    // The same for a reactor's tick: false, and `act` not run, where the
+    // latch is held. A dropped relation's is run; what it stores its own
+    // store forgets.
+    template <typename Act>
+    bool TryWithLockState(catalog::Oid oid, Act&& act) const {
+        const LatchGuard hold(&latch_, std::try_to_lock);
+        if (!hold.owns()) return false;
+        act(LockedLocked(oid));
+        return true;
+    }
+    // The engine's estimate of a relation it has just sampled, over a
+    // gathered version gone stale (Q14 (a)); anything else is left as it is.
+    // Answers whether it published; nullopt where the latch is held.
+    std::optional<bool> TryRefresh(catalog::Oid oid, RelationStatistic stat);
+
     // The planner's input: every published version's band, by oid. A gather
     // publishing over a gather keeps CC's hysteresis (PS5); an import, a
     // restore and a mount publish fresh (CY-Q19 (a)).
@@ -129,12 +166,20 @@ private:
         std::deque<RelationStatistic> history;
         bool locked = false;
         std::uint64_t last_version = 0;
+        // The relation's counted writes as the published version was put
+        // there (`RelationStats::Written`); a mount's begin again.
+        std::uint64_t writes_at = 0;
     };
 
+    bool LockedLocked(catalog::Oid oid) const {
+        const auto it = slots_.find(oid);
+        return it != slots_.end() && it->second.locked;
+    }
     Status CheckUnlocked(const Slot& slot, bool force) const;
     // Publishes `stat` over the slot's published version, which enters the
-    // history. `fresh`: an import's, a restore's - no hysteresis carried.
-    void Publish(Slot& slot, const RelationStatistic& stat, bool fresh);
+    // history unless the engine made it (Q14). `fresh`: an import's, a
+    // restore's - no hysteresis carried.
+    void Publish(catalog::Oid oid, Slot& slot, const RelationStatistic& stat, bool fresh);
 
     mutable Latch latch_{LatchKind::kStatsRing};
     std::map<catalog::Oid, Slot> slots_;

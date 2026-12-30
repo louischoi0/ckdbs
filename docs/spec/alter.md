@@ -487,6 +487,8 @@ overwritten and no row is read.
 - **Atomicity and isolation are `DROP COLUMN`'s** (AL11): the relation `X`
   before the write, the prior image to the undo log, so `ROLLBACK` and mount
   recovery undo it. Readers are not isolated.
+- **The column's statistics are no longer its own** (`plan-stats.md` PS31): it
+  has none until it is gathered again. So too after a conversion.
 - **It moves what an expression is typed as** (`types.md` §3.2b), never a
   stored value: a query-layer or `SET` operator over the column and one of the
   old type is refused by name, and a quotient of the column has fewer decimal

@@ -95,6 +95,15 @@ public:
     void Capture(const std::vector<std::string>& sqls) {
         testing_plan::CapturePlans(*dispatcher_, plan_stats_, boot_->catalog, store_, sqls);
     }
+    // Every column's statistic as `model` says (PLAN-AE-002-S3), planned at
+    // each compile or captured; `sqls` must read one.
+    void Model(testing_plan::ColumnModel model, bool captured,
+               const std::vector<std::string>& sqls) {
+        dispatcher_->set_join_order(exec::JoinOrder::kPlanned);
+        testing_plan::PublishColumns(*dispatcher_, plan_stats_, boot_->catalog, store_, model);
+        EXPECT_GT(testing_plan::PricedByAStatistic(*dispatcher_, sqls), 0u);
+        if (captured) dispatcher_->set_join_order(exec::JoinOrder::kFixed);
+    }
 
 private:
     storage::InMemoryPageStore store_{kFirstUserPageId};
@@ -544,6 +553,41 @@ TEST(IndexContractTest, EveryConfigurationReturnsTheSameRowsUnderCapturedPlans) 
         EXPECT_EQ(Unordered(backfilled.Run(sql), sql), expected) << "backfilled index: " << sql;
         EXPECT_EQ(Unordered(ignored.Run(sql), sql), expected) << "indexes = off: " << sql;
         EXPECT_EQ(Unordered(rebuilt.Run(sql), sql), expected) << "rebuilt index: " << sql;
+    }
+}
+
+// PLAN-AE-002-S3, H4 `[quiet-wrong]`: no reply moves with what the columns'
+// statistics say - gathered, half of them, or false in either direction - nor
+// once every write of the write set has made them stale.
+TEST(IndexContractTest, EveryColumnStatisticReturnsTheSameRowsAndAStaleOneToo) {
+    using testing_reply::Unordered;
+    for (const testing_plan::ColumnModel model : testing_plan::kColumnModels) {
+        for (const bool captured : {false, true}) {
+            SCOPED_TRACE("model " + std::to_string(static_cast<int>(model)) + " captured " +
+                         std::to_string(captured));
+            Instance maintained(/*indexes=*/true);
+            Instance ignored(/*indexes=*/false);
+            Instance plain(/*indexes=*/true);
+            LoadMaintained(maintained);
+            LoadMaintained(ignored);
+            LoadPlain(plain);
+            maintained.Model(model, captured, Queries());
+            ignored.Model(model, captured, Queries());
+            const auto compare = [&](const char* when) {
+                for (const std::string& sql : Queries()) {
+                    const std::string expected = Unordered(plain.Run(sql), sql);
+                    EXPECT_EQ(Unordered(maintained.Run(sql), sql), expected) << when << ": " << sql;
+                    EXPECT_EQ(Unordered(ignored.Run(sql), sql), expected) << when << ": " << sql;
+                }
+            };
+            compare("as gathered");
+            for (const std::string& sql : Writes()) {
+                const std::string expected = plain.Run(sql);
+                EXPECT_EQ(maintained.Run(sql), expected) << sql;
+                EXPECT_EQ(ignored.Run(sql), expected) << sql;
+            }
+            compare("stale");
+        }
     }
 }
 

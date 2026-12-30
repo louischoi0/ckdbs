@@ -453,6 +453,15 @@ TEST(ExpeditorConfigTest, TheIndexPurgeDriverIsOffByDefaultAndABooleanKey) {
     EXPECT_FALSE(config.ApplyFile(WithPool("index_purge_driver = sometimes\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, StatisticsUpdateIsAutoUnlessTheFileSaysManual) {
+    Expeditor::Config config;
+    EXPECT_EQ(config.statistics_update, stats::StatisticsUpdate::kAuto);
+    ASSERT_TRUE(config.ApplyFile(WithPool("statistics_update = manual\n")).ok());
+    EXPECT_EQ(config.statistics_update, stats::StatisticsUpdate::kManual);
+    EXPECT_EQ(config.ApplyFile(WithPool("statistics_update = never\n")).code(),
+              StatusCode::kInvalidArgument);
+}
+
 TEST(ExpeditorConfigTest, TheJoinOrderIsOneOfThreeValuesAndFixedByDefault) {
     // CX-S0: `fixed` by default, `planned` and `written` by name, and a
     // fourth word refuses the file rather than reading as any of them.
