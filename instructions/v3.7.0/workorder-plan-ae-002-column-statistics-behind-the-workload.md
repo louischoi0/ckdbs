@@ -1,7 +1,7 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
 Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
-2026-12-28; S0 to S2 landed (§7). Its gate was read as met on 2026-12-30
+2026-12-28; S0 to S3 landed (§7). Its gate was read as met on 2026-12-30
 (PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
 `CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
@@ -268,6 +268,21 @@ operator's to change. "Census" is `plan-ae-002-s0-census.md`.
 | CY-Q23 | the mount reads the columns' objects with the priors and not after the listener opens: it empties the chain whole (PS16), and decoding is the smaller part |
 | The saved form | `SysStatisticsRow` grows from 56 to 256 bytes for a piece of a byte stream. No superblock moves; the first mount after an upgrade finds a chain it does not read and starts with no statistic, once |
 
+**Adopted as S3 was built**, 2026-12-30, each **CLA's proposal, adopted under auto gate (runner run
+1798639844240)**, none the operator's word:
+
+| | adopted |
+|---|---|
+| How a compile gets a version | in the planner's snapshot, under its generation: no new latch, and the order memo's key covers it. The steward installs a gather's within a second; an operator's act installs its own at once |
+| CY-R9, CY-Q19: a band | **none on a column's estimate, a departure.** A literal's share cannot be held by a hysteresis computed at publish, and rounding alone adds error. At least 10 minutes lie between two engine gathers of a relation and the 10 % switch margin stands. The cost: each published version moves the generation, and `planned`'s memos miss once |
+| CY-Q17, extended | a value never seen takes the constant beside a list that is the whole column too, not only outside a histogram |
+| Values left in the var-heap | a column that has any prices its listed values alone |
+| CY-Q18 under `fixed` | equality by the column's average, a two-ended range by the average window of its width, a one-ended range by the constant; every compile under `fixed` that searches, the deferred ones included. A capture does not wait for a column statistic |
+| A join key | containment, only where both sides are known, by a statistic or by being the tuple key; else as before |
+| Rank | a measured `card(T)` over a statistic, a statistic over a transition's bound |
+| The sources' names | `const`, `bound`, `prior`, `stat`, `obs`, a set joined by `+`: CY had four, without `prior` |
+| The tuple key column | reads no statistic; and a column statistic's `rows` is no relation's prior |
+
 ## 5. Stages
 
 
@@ -427,3 +442,29 @@ it was not reviewed again.** The save's second try has no cell: nothing in the r
 Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,524 passed, 0 failed**, 2 skipped, 2 disabled, 366 s.
 **Overhead: not measured; measured at the milestone's close**, the shutdown's and the mount's added time with it.
 **Not offered to `dev`**: the run's instruction merges at the close.
+
+### S3 landed 2026-12-30: the estimator
+
+[implemented] On `wf-plan-ae-002`, from `4f93202c0`, in the commit that adds this entry. Contract: `docs/spec/plan-stats.md`
+§11 (PS34 to PS39), §6's `src=`, `parser-v2.md` I12. What was adopted: §4a.
+
+- **Built**: `exec::EstimateChain` prices literals, value lists, `OR` and `NOT` groups, windows, NULLs and join keys by the published
+  column statistics; `ANALYZE` names each step's sources. No arm is chosen by one (KG-209), and no statement takes a latch it did not.
+- **H4: not refuted.** In the four contract suites, replies are byte for byte the same with no statistic, a gathered one, a partial one and two false ones,
+  stale after writes, under `planned` and under a captured order.
+- **An estimate against a count**: eight types, three shapes, sixteen predicates each, and joins from both sides. No accuracy was read on a real
+  workload, and no plan was timed: that is S5's.
+- **Left as approximations**: a `NOT` over `IS NULL`, two range ends inside an `OR`, a price kept by the 10 % margin where only constants spoke.
+- **For the operator**: `CREATE PLAN ... AS SEARCHED` prices the literals of its example, though its order then serves every binding.
+  CY-Q18 names captures alone.
+
+Review (`critics-developer`): no path by which a statistic changes a reply or makes a statement wait. It fixed six wrong prices, the heaviest a
+join on spilled values priced as every pair (40,000 rows for 200), and made the average window cheaper to compute. Its first open finding was taken:
+a range that crosses a join by propagation was counted twice, 10 rows estimated for 100, now once, with a cell. Also taken: three
+statements of the spec, and one helper inlined. Rejected: a new generation only where a figure differs, since a version is replaced after a tenth of the rows
+were written or by an act, and an unchanged one costs one search a shape; sharing a cell helper of three suites. **The crossed range's fix was
+not reviewed again.** One run of its own aborted at `IndexWriteLockTest` in a process holding many suites ("core 1 ran core 0's owning sync"); alone
+it passes 6 of 6, and `ctest` runs each cell in a process of its own. Not verified at the base commit.
+
+Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on the sources of this commit: **6,543 passed, 0 failed**, 2 skipped, 2 disabled, 361 s.
+**Overhead: not measured; measured at the milestone's close.** **Not offered to `dev`**: the run's instruction merges at the close.

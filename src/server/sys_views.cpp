@@ -1587,7 +1587,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatisticsHistoryView() {
 StatusOr<exec::CatalogView> CommandDispatcher::ColumnStatisticsView() {
     exec::CatalogView view;
     // **The columns' statistics, a row a version** (PLAN-AE-002,
-    // `plan-stats.md` §10): shown, and read by no plan. `state` is
+    // `plan-stats.md` §10). `state` is
     // `published`, `pending`, `replaced` (the history, oldest first) or `none`
     // for a locked column that holds nothing. `leaves_read` of `leaves` is the
     // sample's coverage; `rows_read`, `nulls`, `spilled` and each common

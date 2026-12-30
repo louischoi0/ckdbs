@@ -505,6 +505,35 @@ TEST(StatisticsNoWaitContract, TheColumnGathersEndReturnsUnderTheRelationStoresH
     RelationStats::ResetForTest();
 }
 
+// The planner's snapshot over the columns' store (PLAN-AE-002-S3): a compile's
+// pin asks nothing of the store, and an install that may not wait leaves a
+// held one to the steward's next step.
+TEST(StatisticsNoWaitContract, APinAndATriedInstallReturnUnderTheColumnStoresHeldLatch) {
+    PlanStats plan(1);
+    ColumnStatistics columns;
+    plan.set_columns(&columns);
+    PlanStatsSource source(&plan);
+    ColumnStatistic stat;
+    stat.column = {70, 0};
+    stat.rows_read = 5;
+    ASSERT_TRUE(columns.Store(7, stat, false, false, false).ok());
+    ASSERT_TRUE(plan.RepublishManaged());
+    const std::uint64_t generation = plan.generation();
+    stat.rows_read = 6;
+    ASSERT_TRUE(columns.Store(7, stat, false, false, false).ok());
+    catalog::SysColumnRow row{};
+    row.oid = 70;
+    EXPECT_TRUE(ReturnsUnderTheHold(columns.LatchForTest(), [&] {
+        EXPECT_FALSE(plan.RepublishManaged(/*wait=*/false));
+        const auto pinned = source.Pin();
+        ASSERT_NE(pinned->Column(7, row), nullptr);
+        EXPECT_EQ(pinned->Column(7, row)->rows_read, 5u);
+    }));
+    EXPECT_EQ(plan.generation(), generation);
+    ASSERT_TRUE(plan.RepublishManaged(/*wait=*/false));
+    EXPECT_EQ(source.Pin()->Column(7, row)->rows_read, 6u);
+}
+
 // The column gather's store (PLAN-AE-002-S1): what a reactor's tick calls and
 // a drop's forget return under a held latch, having taken nothing, and what
 // the forget could not do is done at the next hold.

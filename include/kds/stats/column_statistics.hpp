@@ -39,8 +39,9 @@
 // `ALTER`. Memory during a run; a clean shutdown writes the store beside the
 // relations' (`Export`) and the next mount reads it back (`Load`).
 //
-// **Shown and not used**: `sys.column_statistics` reads a version, and nothing
-// that plans or runs a statement does.
+// **Who reads a version**: `sys.column_statistics`, and the join planner's cost
+// model off the snapshot `PlanStats` publishes (`Published`; S3), never off
+// this store. Nothing that runs a statement reads one.
 //
 // ---- The latch protocol --------------------------------------------------
 //
@@ -289,6 +290,15 @@ public:
         ColumnVersion statistic;
     };
     std::vector<Row> Results() const;
+    // How many times the published versions have changed, any of them: one load
+    // tells the planner's steward whether its snapshot has them.
+    std::uint64_t published_moves() const noexcept {
+        return published_moves_.load(std::memory_order_acquire);
+    }
+    // The published versions, by relation and column, and the count they stand
+    // at. Tried with `wait` false: false, and `out` untouched, where the latch
+    // was met.
+    bool Published(bool wait, std::vector<Row>* out, std::uint64_t* moves) const;
     // Every object, by relation and column.
     std::vector<ColumnObject> Objects() const;
     // Finished ones oldest first, then the running one, then the queue.
@@ -334,6 +344,9 @@ private:
     // done where that would pass the ceiling. What it replaces is left in
     // `changed`, to be freed after the latch.
     Status PutLocked(std::vector<ColumnObject>& changed);
+    void PublishedMovedLocked() noexcept {
+        published_moves_.fetch_add(1, std::memory_order_release);
+    }
 
     mutable Latch latch_{LatchKind::kStatsRing};
     std::deque<GatherRequest> queue_;
@@ -350,6 +363,7 @@ private:
     std::atomic<std::uint64_t> running_leaves_{0};
     std::atomic<std::uint64_t> running_slices_{0};
     std::atomic<std::size_t> bytes_{0};
+    std::atomic<std::uint64_t> published_moves_{0};
     // Drops that met the latch held; one past the array costs its relation's
     // rows until the stop, which no reader can name.
     std::array<std::atomic<catalog::Oid>, 16> owed_forgets_{};

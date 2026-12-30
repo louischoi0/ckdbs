@@ -3774,8 +3774,12 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         written_access.push_back(relation.access);
         std::optional<double> prior;
         if (snapshot != nullptr) prior = snapshot->RelationRows(relation.access->oid);
-        if (prior.has_value()) inputs.informed = true;
-        else every_prior = false;
+        if (prior.has_value()) {
+            inputs.informed = true;
+            if (written_rows.size() < 64) inputs.known_rows |= std::uint64_t{1} << written_rows.size();
+        } else {
+            every_prior = false;
+        }
         written_rows.push_back(prior.has_value() ? std::max(*prior, 1.0) : kAssumedRelationRows);
     }
     inputs.limits = *plan;
@@ -3785,6 +3789,12 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     inputs.written_rows = written_rows;
     if (snapshot != nullptr && key.has_value()) inputs.posterior = snapshot->Find(*key);
     if (inputs.posterior != nullptr) inputs.informed = true;
+    // The columns' statistics off the same snapshot (PLAN-AE-002-S3). Under
+    // `fixed` the answer runs for every binding of the shape, so it is priced
+    // for the average one and not for the first (CY-Q18).
+    inputs.columns = snapshot.get();
+    inputs.average_binding = captured != nullptr;
+    if (!inputs.informed) inputs.informed = ComparesAStatisticsColumn(best.value(), inputs);
     // Once a published fact prices the block an order must beat the
     // written one by `kStatsSwitchMargin`, so a band's movement within its
     // noise does not move a plan (CC-Q8).
@@ -3931,9 +3941,11 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
     note.generation = snapshot != nullptr ? snapshot->generation() : 0;
     note.source = source;
     inputs.step_rows = &note.estimated_rows;
+    inputs.step_sources = &note.estimate_sources;
     const double chosen_cost = EstimateChain(chosen, inputs).cost;
     note.cost_ratio = reordered && written_cost > 0 ? chosen_cost / written_cost : 1.0;
     inputs.step_rows = nullptr;
+    inputs.step_sources = nullptr;
     // ---- `ADVISE PLAN` (CX-S7, CX-Q32): the answer against the plan in force
     //
     // The order and pins this statement's next compile would run, through

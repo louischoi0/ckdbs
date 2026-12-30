@@ -1795,6 +1795,12 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                  "the column statistics of the last shutdown did not read whole, "
                                  "and none is kept");
     }
+    // The planner's snapshot carries the columns' versions from here on, the
+    // kept ones before any statement compiles (PLAN-AE-002-S3).
+    expeditor->plan_stats_->set_columns(&expeditor->column_statistics_);
+    if (expeditor->column_statistics_.published_moves() != 0) {
+        expeditor->plan_stats_->RepublishManaged();
+    }
     // PHY04: the decision core and its executor, only where a Cabin can
     // exist at all. The cadence task registers in Serve() beside the
     // checkpointer's.

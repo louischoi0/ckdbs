@@ -90,6 +90,15 @@ public:
     void Capture(const std::vector<std::string>& sqls) {
         testing_plan::CapturePlans(*dispatcher_, plan_stats_, boot_->catalog, store_, sqls);
     }
+    // Every column's statistic as `model` says (PLAN-AE-002-S3), planned at
+    // each compile or captured; `sqls` must read one.
+    void Model(testing_plan::ColumnModel model, bool captured,
+               const std::vector<std::string>& sqls) {
+        dispatcher_->set_join_order(exec::JoinOrder::kPlanned);
+        testing_plan::PublishColumns(*dispatcher_, plan_stats_, boot_->catalog, store_, model);
+        EXPECT_GT(testing_plan::PricedByAStatistic(*dispatcher_, sqls), 0u);
+        if (captured) dispatcher_->set_join_order(exec::JoinOrder::kFixed);
+    }
 
 private:
     storage::InMemoryPageStore store_{kFirstUserPageId};
@@ -309,6 +318,31 @@ TEST(CabinContractTest, ServingFromACabinUnderCapturedPlansChangesNoReply) {
     DeclareCabins(db);
     db.Capture(Queries());
     ExpectSame(RunAll(db, 4), Reference(), "cabins serving, plans captured");
+}
+
+// PLAN-AE-002-S3, H4 `[quiet-wrong]`: and whatever the columns' statistics say,
+// true, partial, false or gone stale.
+TEST(CabinContractTest, ServingFromACabinUnderAnyColumnStatisticChangesNoReply) {
+    for (const testing_plan::ColumnModel model : testing_plan::kColumnModels) {
+        for (const bool captured : {false, true}) {
+            const std::string what = "model " + std::to_string(static_cast<int>(model)) +
+                                     (captured ? " captured" : " planned");
+            Instance db(/*cabins=*/true);
+            Instance plain(/*cabins=*/false);
+            Load(db);
+            Load(plain);
+            DeclareCabins(db);
+            db.Model(model, captured, Queries());
+            ExpectSame(RunAll(db, 4), RunAll(plain, 4), what.c_str());
+            for (const char* sql : {"UPDATE b SET sym = 'zzz' WHERE qty > 50",
+                                    "UPDATE h SET sym = 'ccc' WHERE qty < 40",
+                                    "INSERT INTO b VALUES ('new', 900)",
+                                    "DELETE FROM h WHERE qty = 60"}) {
+                EXPECT_EQ(db.Run(sql), plain.Run(sql)) << sql;
+            }
+            ExpectSame(RunAll(db, 4), RunAll(plain, 4), (what + ", stale").c_str());
+        }
+    }
 }
 
 TEST(CabinContractTest, DroppingACabinMidRunChangesNoReply) {

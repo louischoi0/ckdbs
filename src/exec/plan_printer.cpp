@@ -54,6 +54,21 @@ namespace {
 // compares against the statement they typed.
 using parser::CompareOpName;
 
+// `prior+stat`: what an estimate was made of (`PricedBy`).
+std::string PricedByNames(std::uint8_t priced) {
+    std::string out;
+    for (const auto& [bit, name] : {std::pair{kPricedByConst, "const"},
+                                    std::pair{kPricedByBound, "bound"},
+                                    std::pair{kPricedByPrior, "prior"},
+                                    std::pair{kPricedByStat, "stat"},
+                                    std::pair{kPricedByObs, "obs"}}) {
+        if ((priced & bit) == 0) continue;
+        if (!out.empty()) out += '+';
+        out += name;
+    }
+    return out;
+}
+
 const char* PredicateKindName(parser::PredicateKind kind) noexcept {
     switch (kind) {
         case parser::PredicateKind::kCompareValue: return "compare";
@@ -351,6 +366,12 @@ std::string FormatPlan(const StepChain& chain) {
                 const double rows = std::min(std::max(note.estimated_rows[i], 0.0), kMaxPrinted);
                 os << (i == 0 ? "" : ",") << chain.steps[i].step_id << ':'
                    << static_cast<std::uint64_t>(rows + 0.5);
+            }
+            os << " src=";
+            for (std::size_t i = 0; i < note.estimate_sources.size() && i < chain.steps.size();
+                 ++i) {
+                os << (i == 0 ? "" : ",") << chain.steps[i].step_id << ':'
+                   << PricedByNames(note.estimate_sources[i]);
             }
             if (!capture.empty()) os << " capture=" << capture;
         };

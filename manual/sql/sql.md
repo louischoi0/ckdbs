@@ -2725,7 +2725,13 @@ EXPORT STATISTICS ON loans (status);              -- one row: a KDS-STATISTICS 1
 IMPORT STATISTICS ON loans_copy (status) FROM 'KDS-STATISTICS 1 COLUMN type=varchar(16) rows=120000 distinct=3 rows_read=9000 common=DONE=8100,OPEN=700,LATE=200';
 ```
 
-- **The statistics are shown and no plan reads them yet.**
+- **They choose the order of a join's relations and nothing else**: which rows a
+  statement returns, and which index it uses for a relation, do not depend on them. Under
+  `join_order = planned` the value written is priced; under `fixed`, the default, a
+  captured order is priced for the column's average value and stays as captured.
+  `ANALYZE` names what each relation's estimate came from on its `planned` line, `src=`: `stat` is
+  a column statistic, `const` a constant, `prior` the tables' sizes, `bound` a
+  transition's states, `obs` a count from an earlier run.
 - **The statement answers at once** and the gather runs later, one page at a
   time, only while the instance is quiet. It may take long, or end
   `no_quiet_time` with nothing published after 10 minutes with no quiet

@@ -1,7 +1,7 @@
 # Plan statistics (spec)
 
 Status: **built since CC-S2** (`instructions/v3.3.0/workorder-cc-plan-statistics.md`),
-**read by the join planner since CC-S3** (`exec::EstimateChain`). Related: `docs/spec/parser-v2.md` I12
+**read by the join planner since CC-S3** (`exec::EstimateChain`), its columns since PLAN-AE-002-S3 (§11). Related: `docs/spec/parser-v2.md` I12
 (the planner and its contract), `include/kds/exec/join_order.hpp` (the cost
 model that reads these facts), `include/kds/stats/statement_stats.hpp` (the
 per-core part protocol adopted here).
@@ -196,7 +196,11 @@ line: `planned order=written|planned|memo gen=<g> switch=<r> est=<id>:<rows>,...
 - whether an order other than the written one was taken, the snapshot
 generation its prices read (0: none published), the chosen cost over the
 written order's, and each executed step's estimated rows labelled by its
-step id (its written position), in executed order. Under `join_order =
+step id (its written position), in executed order. ` src=<id>:<by>,...` follows, in the
+same order: what priced each step's conjuncts and join keys, joined by `+` where several did - `const`
+a constant, `bound` what the catalog holds it to (a key, a key's range, a unique index, a
+transition's states), `prior` the relations' rows, `stat` a column
+statistic, and `obs` a measured `card(T)` in place of the estimate. Under `join_order =
 fixed` the line ends ` capture=first` or ` capture=deferred` for a searched
 block, and a block that was not searched prints `planned order=captured` or
 `planned order=written capture=unkeyed|over_ceiling|declined` and nothing
@@ -247,7 +251,7 @@ core's `plan_memo_hits` and `plan_memo_misses`.
 ## 7. Rules
 
 - **PS9 - one reader.** Only `exec::EstimateChain` reads a published fact
-  for a plan, and it clamps every rows value at 1; a fact chooses among a
+  for a plan, a column's statistic included (§11), and it clamps every rows value at 1; a fact chooses among a
   block's orders and nothing else. The compile pins the snapshot only for
   a block it searches, after the tuple key chain's skip. The fold's wanted
   check, `SHOW META` and `sys.relation_stats` read the snapshot for
@@ -461,8 +465,8 @@ moved to a batch core, and its page reads come through the pool
 
 ## 10. Column statistics, gathered behind the workload (PLAN-AE-002)
 
-**Shown, and read by no plan.** `sys.column_statistics` shows a result; nothing
-that compiles or runs a statement reads one. PS9 and PS10 are unchanged.
+**Read by the join planner's price alone** (§11), and shown by `sys.column_statistics`.
+PS9 and PS10 hold of a column's statistic as of every fact here.
 
 **The priority, the operator's** (2026-12-28): gathering is asynchronous and must
 not affect the engine's performance; that comes before a statistic's accuracy,
@@ -606,5 +610,66 @@ twice, bounds that descend or are of a type with no histogram, a longer list tha
 and parts that are more than `rows_read`. **A document may still be false**: a statistic
 decides nothing but a price.
 
-**What it does not do.** No plan reads a column statistic. No column group, no
-`SAMPLE`, no walk of every leaf, no expression.
+**What it does not do.** No column group, no `SAMPLE`, no walk of every leaf, no expression.
+
+## 11. What a column statistic does to a price (PLAN-AE-002-S3)
+
+`exec::EstimateChain` prices a conjunct or a join key by a column's published
+statistic where the column has one that answers, and by what it used before
+everywhere else. **It chooses among a block's orders and nothing else** (PS9): no
+arm's rank, no row, no refusal. A block with no column statistic is priced as
+it was before this section, and a one-relation `SELECT` is not searched at all.
+
+**PS34 - how a version reaches a compile.** The snapshot carries every published
+version beside the priors, under the same generation (PS5a), so a compile takes no
+new latch and the order memo's key covers it (PS6). A gather's end tells the
+planner nothing: the steward's next step, within a second, sees that the published
+versions moved and installs them. An operator's `PUBLISH`, `DELETE`, `RESTORE` or `IMPORT`
+installs them before its reply. The mount installs what it read back. PS31's rule holds at each
+read: a version is a statistic of the column it was gathered for and no other `[quiet-wrong]`.
+**A statistic's figures are used as published, in no band** (PS5's are the
+priors'): a version moves only at a gather, at least 10 minutes from the last where the
+engine made it, or by a user's act.
+
+**PS35 - a comparison with a literal**, `r` being the sample's rows, `L` the common values:
+
+| conjunct | share of the relation |
+|---|---|
+| `= v`, `v` in `L` | its count over `r` |
+| `= v`, `v` not in `L` | the rows left over, by the distinct values left over |
+| a range | the listed values inside it and the histogram's part of it, a bucket cut evenly |
+| two ends on one column | the window between them, priced once and not as a product |
+| `!=`, `IN`, `NOT IN`, `IS [NOT] NULL` | from the same figures; a column's NULLs are left out once however many conjuncts read it |
+| `OR`, `AND`, `NOT` groups | an `OR` a sum, an `AND` independent; priced only where every leaf is |
+
+**The constant is kept** (1/100 for `=`, 3/10 for a range) where the statistic does not say: no
+statistic; the tuple key column, which has arms and prices of its own; a value outside everything the sample saw, by the histogram's ends or by a list that
+is the whole column; an unlisted value where the sample left values in the var-heap; a range over a type with
+no histogram; `LIKE`; a function's result; `= NULL`. The columns of two conjuncts are taken as independent.
+
+**PS36 - a join key** is priced `1 / max(distinct values of the two sides)`, less
+each side's NULLs, where both sides are known - by a statistic, or by being the tuple key, whose
+distinct values are its relation's rows. A key join (one side the tuple key) loses the other
+side's NULLs. Otherwise, a side with values left in the var-heap included, it is `1 / max(rows)`, as it was.
+A range on one side is written on the other too (`parser-v2.md` §5): it narrows what
+each side reads, and the join once.
+
+**PS37 - what outranks what.** A measured `card(T)` replaces the estimate of a
+prefix a run has measured, statistics or none (`parser-v2.md` I12). A statistic replaces a transition's bound
+on the states a column can hold. Every step's rows stay at 1 or more, so no false statistic makes
+a block free.
+
+**PS38 - a captured order is priced by the average binding** (CY-Q18). Under
+`join_order = fixed` one order serves every literal, so a compile that may capture reads the column and
+not the value: `=` is a column's average value, a two-ended range the average window of its
+width, a one-ended range the constant. A capture waits for the priors and not for a column statistic, and no
+later one moves it. `planned`, and `ADVISE PLAN`, price the literal written.
+
+**PS39 - what a step was priced by** is on `ANALYZE`'s `planned` line, `src=` (§6).
+
+**What it does not do.** A statistic picks no access arm: the ladder is by rank (KG-209). It
+knows nothing of two columns together, prices two range ends inside an `OR` as independent
+and not as a window, and a `PENDING` version's effect on a plan is
+shown nowhere (KG-277). A stale statistic is used until the next one, and the price it
+gives is as wrong as it is stale. A core that compiles nothing keeps the
+snapshot it last read, and with it versions the store has replaced, outside PS31's ceiling.

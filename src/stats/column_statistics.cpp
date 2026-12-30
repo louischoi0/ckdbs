@@ -120,9 +120,13 @@ Status ColumnStatistics::PutLocked(std::vector<ColumnObject>& changed) {
         return Status::ResourceExhausted("the column statistics would pass their ceiling of " +
                                          std::to_string(kMaxBytes >> 20) + " MiB");
     }
+    bool moved = false;
     for (ColumnObject& object : changed) {
-        std::swap(objects_[{object.relation, object.column}], object);
+        ColumnObject& held_now = objects_[{object.relation, object.column}];
+        moved = moved || held_now.published != object.published;
+        std::swap(held_now, object);
     }
+    if (moved) PublishedMovedLocked();
     bytes_.store(bytes, std::memory_order_relaxed);
     return Status::OK();
 }
@@ -263,6 +267,7 @@ void ColumnStatistics::TryPrune(catalog::Oid relation,
     LatchGuard hold(&latch_, std::try_to_lock);
     if (!hold.owns()) return;
     std::size_t bytes = bytes_.load(std::memory_order_relaxed);
+    bool moved = false;
     auto it = objects_.lower_bound({relation, ColumnKey{}});
     while (it != objects_.end() && it->first.first == relation) {
         ColumnObject& object = it->second;
@@ -270,14 +275,17 @@ void ColumnStatistics::TryPrune(catalog::Oid relation,
         bytes -= BytesOf(object);
         gone.push_back(object);
         if (row == nullptr) {
+            moved = moved || object.published != nullptr;
             it = objects_.erase(it);
             continue;
         }
         KeepWhatDescribes(object, *row);
+        moved = moved || object.published != gone.back().published;
         bytes += BytesOf(object);
         ++it;
     }
     bytes_.store(bytes, std::memory_order_relaxed);
+    if (moved) PublishedMovedLocked();
 }
 
 // ---- The requests ----------------------------------------------------------------
@@ -449,12 +457,15 @@ void ColumnStatistics::AddFinishedLocked(GatherRecord record) {
 void ColumnStatistics::ForgetLocked(catalog::Oid relation) {
     relations_.erase(relation);
     std::size_t bytes = bytes_.load(std::memory_order_relaxed);
+    bool moved = false;
     auto it = objects_.lower_bound({relation, ColumnKey{}});
     while (it != objects_.end() && it->first.first == relation) {
         bytes -= BytesOf(it->second);
+        moved = moved || it->second.published != nullptr;
         it = objects_.erase(it);
     }
     bytes_.store(bytes, std::memory_order_relaxed);
+    if (moved) PublishedMovedLocked();
 }
 
 void ColumnStatistics::DrainForgetsLocked() {
@@ -483,12 +494,21 @@ void ColumnStatistics::Forget(catalog::Oid relation) noexcept {
 }
 
 std::vector<ColumnStatistics::Row> ColumnStatistics::Results() const {
-    LatchGuard hold(&latch_);
     std::vector<Row> rows;
-    for (const auto& [key, object] : objects_) {
-        if (object.published != nullptr) rows.push_back({key.first, object.published});
-    }
+    std::uint64_t moves = 0;
+    (void)Published(/*wait=*/true, &rows, &moves);
     return rows;
+}
+
+bool ColumnStatistics::Published(bool wait, std::vector<Row>* out, std::uint64_t* moves) const {
+    LatchGuard hold = wait ? LatchGuard(&latch_) : LatchGuard(&latch_, std::try_to_lock);
+    if (!hold.owns()) return false;
+    out->clear();
+    for (const auto& [key, object] : objects_) {
+        if (object.published != nullptr) out->push_back({key.first, object.published});
+    }
+    *moves = published_moves_.load(std::memory_order_relaxed);
+    return true;
 }
 
 std::vector<ColumnObject> ColumnStatistics::Objects() const {
@@ -753,6 +773,7 @@ bool ColumnStatistics::Load(std::span<const catalog::SysStatisticsRow> rows) {
         last_gather = 0;
     }
     LatchGuard hold(&latch_);
+    if (!loaded.empty() || !objects_.empty()) PublishedMovedLocked();
     objects_ = std::move(loaded);
     bytes_.store(bytes, std::memory_order_relaxed);
     next_id_ = std::max(next_id_, last_gather + 1);  // an object's gather stays its own

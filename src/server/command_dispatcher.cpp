@@ -6868,6 +6868,8 @@ DispatchOutcome CommandDispatcher::HandleColumnStatistics(std::string_view line,
             !s.ok()) {
             return refused(s);
         }
+        // Asked outside the hold: an install takes the stores' latches itself.
+        if (!act.pending) plan_stats_->RepublishManaged();
         const std::string tag = act.verb == "IMPORT" ? "IMPORTED" : "RESTORED";
         if (logging(LogLevel::kInfo)) {
             log_->Info("statistics", tag + " " + act.label + "." + name + " version " +
@@ -6904,6 +6906,7 @@ DispatchOutcome CommandDispatcher::HandleColumnStatistics(std::string_view line,
         !s.ok()) {
         return refused(s);
     }
+    plan_stats_->RepublishManaged();  // nothing where no published version moved
     if (logging(LogLevel::kInfo)) {
         log_->Info("statistics", std::string(spelled->reply) + " of " + std::to_string(acted) +
                                      " column(s) of " + act.label);

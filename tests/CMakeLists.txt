@@ -132,6 +132,7 @@ add_executable(kds_tests
     plan_clause_test.cpp
     plan_stats_test.cpp
     managed_statistics_test.cpp
+    column_estimate_test.cpp
     column_statistics_test.cpp
     index_contract_test.cpp
     superblock_test.cpp

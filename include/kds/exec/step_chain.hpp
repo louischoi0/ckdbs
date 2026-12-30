@@ -1044,6 +1044,18 @@ constexpr std::string_view PlanSourceName(PlanSource source) noexcept {
     return "?";
 }
 
+// **What an estimate was made of** (CY-S2; plan-stats.md §6), a bit each, for a
+// step's own rows may take the relation's count from one and a conjunct's
+// share from another. Named apart so that a reader sees where only a constant
+// spoke.
+enum PricedBy : std::uint8_t {
+    kPricedByConst = 1,   // a constant of join_order.hpp
+    kPricedByBound = 2,   // the catalog's: a key, a key's span, a unique index, a Transition
+    kPricedByPrior = 4,   // the relation's published rows
+    kPricedByStat = 8,    // a column's statistic
+    kPricedByObs = 16,    // a measured join subset (PS2)
+};
+
 // What the join planner says of a planned block (CC-S3): where its order
 // came from and, for a block priced at this compile, the rows it estimated
 // each executed slot passes on, the statistics generation the estimates
@@ -1054,6 +1066,8 @@ constexpr std::string_view PlanSourceName(PlanSource source) noexcept {
 struct PlanNote {
     PlanSource source = PlanSource::kSearched;
     std::vector<double> estimated_rows;
+    // What priced each of them: a set of `PricedBy` (PLAN-AE-002-S3).
+    std::vector<std::uint8_t> estimate_sources;
     std::uint64_t generation = 0;
     double cost_ratio = 1.0;
     // `ADVISE PLAN` (CX-S7): the search's answer's cost over the plan in
