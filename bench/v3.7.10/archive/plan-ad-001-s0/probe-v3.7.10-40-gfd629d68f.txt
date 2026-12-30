@@ -1,0 +1,621 @@
+loadavg 4.15 4.79 3.89 1/1309 1045833
+loaded 200000 rows in 0.8 s
+
+== cost ==
+OR     SELECT id FROM t WHERE v = 5000 OR id = 7
+           7.363 ms (7.351 to 7.535), 2 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool (0:0.1 = 5000 OR 0:0.0 = 7)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=2 sel=0% pages=1600
+               DB time 7.59 ms = CPU 7.59
+branch SELECT id FROM t WHERE v = 5000
+           0.022 ms (0.022 to 0.039), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE id = 7
+           0.019 ms (0.018 to 0.023), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v = 5000 OR w = 5000
+           6.767 ms (6.725 to 6.955), 2 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool (0:0.1 = 5000 OR 0:0.2 = 5000)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=2 sel=0% pages=1600
+               DB time 6.72 ms = CPU 6.72
+branch SELECT id FROM t WHERE v = 5000
+           0.020 ms (0.019 to 0.026), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE w = 5000
+           0.019 ms (0.019 to 0.023), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.2 = 5000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_w (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v IN (5000, 5001, 5002) OR id = 7
+           9.203 ms (9.138 to 9.295), 4 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 = 5000 OR 0:0.1 = 5001 OR 0:0.1 = 5002) OR 0:0.0 = 7)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=4 sel=0% pages=1600
+               DB time 9.18 ms = CPU 9.18
+branch SELECT id FROM t WHERE v IN (5000, 5001, 5002)
+           0.027 ms (0.024 to 0.032), 3 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t key_set=3
+               filter bool (0:0.1 = 5000 OR 0:0.1 = 5001 OR 0:0.1 = 5002)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=3 matched=3 sel=100% pages=6 index_scanned=3 index_resolved=3
+               DB time 0.02 ms = CPU 0.02
+branch SELECT id FROM t WHERE id = 7
+           0.018 ms (0.018 to 0.022), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v BETWEEN 5000 AND 5010 OR id BETWEEN 7 AND 17
+           10.083 ms (10.056 to 10.160), 22 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 >= 5000 AND 0:0.1 <= 5010) OR (0:0.0 >= 7 AND 0:0.0 <= 17))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=22 sel=0% pages=1600
+               DB time 10.03 ms = CPU 10.03
+branch SELECT id FROM t WHERE v BETWEEN 5000 AND 5010
+           0.027 ms (0.026 to 0.033), 11 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 5000
+               filter 0:0.1 <= 5010
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=11 matched=11 sel=100% pages=12 index_scanned=11 index_resolved=11
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE id BETWEEN 7 AND 17
+           0.024 ms (0.024 to 0.029), 11 rows
+               SELECT
+               class=RangeSelect steps=1 hoisted=0
+               step 0 Range t range=[7, 17]
+               filter 0:0.0 >= 7
+               filter 0:0.0 <= 17
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (RANGE))
+               step 0 Range t opens=1 examined=125 matched=11 sel=8% pages=2 range_stopped_early=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE (v = 5000 AND k = 0) OR id = 7
+           8.279 ms (8.259 to 8.301), 2 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 = 5000 AND 0:0.3 = 0) OR 0:0.0 = 7)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=2 sel=0% pages=1600
+               DB time 8.24 ms = CPU 8.24
+branch SELECT id FROM t WHERE (v = 5000 AND k = 0)
+           0.023 ms (0.021 to 0.028), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               filter 0:0.3 = 0
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE id = 7
+           0.018 ms (0.018 to 0.021), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v = 5000 OR k = 5
+           7.188 ms (7.108 to 7.221), 2001 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool (0:0.1 = 5000 OR 0:0.3 = 5)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=2001 sel=1% pages=1600
+               DB time 6.82 ms = CPU 6.82
+branch SELECT id FROM t WHERE v = 5000
+           0.020 ms (0.019 to 0.026), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE k = 5
+           2.736 ms (2.719 to 3.922), 2000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 FilterScan t
+               filter 0:0.3 = 5
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 FilterScan t opens=1 examined=200000 matched=2000 sel=1% pages=1600
+               DB time 2.32 ms = CPU 2.32
+OR     SELECT id FROM t WHERE v > 0 OR id = 7
+           61.179 ms (46.248 to 64.635), 200000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool (0:0.1 > 0 OR 0:0.0 = 7)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=200000 sel=100% pages=1600
+               DB time 11.12 ms = CPU 11.12
+branch SELECT id FROM t WHERE v > 0
+           60.891 ms (44.490 to 65.764), 200000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter 0:0.1 > 0
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=200000 sel=100% pages=1600
+               DB time 8.33 ms = CPU 8.33
+branch SELECT id FROM t WHERE id = 7
+           0.023 ms (0.018 to 0.033), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v BETWEEN 1 AND 2000 OR w BETWEEN 1 AND 2000
+           10.327 ms (10.216 to 10.508), 3715 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 >= 1 AND 0:0.1 <= 2000) OR (0:0.2 >= 1 AND 0:0.2 <= 2000))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=3715 sel=1% pages=1600
+               DB time 9.45 ms = CPU 9.45
+branch SELECT id FROM t WHERE v BETWEEN 1 AND 2000
+           1.308 ms (1.241 to 1.421), 2000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 1
+               filter 0:0.1 <= 2000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=2000 matched=2000 sel=100% pages=2001 index_scanned=2000 index_resolved=2000
+               DB time 0.62 ms = CPU 0.62
+branch SELECT id FROM t WHERE w BETWEEN 1 AND 2000
+           1.345 ms (1.295 to 1.417), 2000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.2 >= 1
+               filter 0:0.2 <= 2000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_w (RANGE))
+               step 0 IndexRange t opens=1 examined=2000 matched=2000 sel=100% pages=2001 index_scanned=2000 index_resolved=2000
+               DB time 0.65 ms = CPU 0.65
+OR     SELECT id FROM t WHERE v BETWEEN 1 AND 20000 OR w BETWEEN 1 AND 20000
+           12.135 ms (11.865 to 12.317), 37143 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 >= 1 AND 0:0.1 <= 20000) OR (0:0.2 >= 1 AND 0:0.2 <= 20000))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=37143 sel=18% pages=1600
+               DB time 9.82 ms = CPU 9.82
+branch SELECT id FROM t WHERE v BETWEEN 1 AND 20000
+           7.370 ms (7.317 to 7.455), 20000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 1
+               filter 0:0.1 <= 20000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=20000 matched=20000 sel=100% pages=20001 index_scanned=20000 index_resolved=20000
+               DB time 5.73 ms = CPU 5.73
+branch SELECT id FROM t WHERE w BETWEEN 1 AND 20000
+           7.912 ms (7.812 to 9.637), 20000 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.2 >= 1
+               filter 0:0.2 <= 20000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_w (RANGE))
+               step 0 IndexRange t opens=1 examined=20000 matched=20000 sel=100% pages=20001 index_scanned=20000 index_resolved=20000
+               DB time 6.37 ms = CPU 6.37
+OR     SELECT id FROM t WHERE v BETWEEN 1 AND 20000 OR id = 7 LIMIT 1
+           0.021 ms (0.020 to 0.201), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 >= 1 AND 0:0.1 <= 20000) OR 0:0.0 = 7)
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE v BETWEEN 1 AND 20000 LIMIT 1
+           0.902 ms (0.882 to 0.939), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 1
+               filter 0:0.1 <= 20000
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=20000 index_resolved=1
+               DB time 0.80 ms = CPU 0.80
+branch SELECT id FROM t WHERE id = 7 LIMIT 1
+           0.053 ms (0.036 to 0.059), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v = 199999 OR w = 199999 LIMIT 1
+           5.022 ms (4.974 to 5.167), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool (0:0.1 = 199999 OR 0:0.2 = 199999)
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=142857 matched=1 sel=0% pages=1143
+               DB time 4.82 ms = CPU 4.82
+branch SELECT id FROM t WHERE v = 199999 LIMIT 1
+           0.021 ms (0.020 to 0.214), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 199999
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE w = 199999 LIMIT 1
+           0.019 ms (0.019 to 0.021), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.2 = 199999
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t INDEX t_by_w (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT id FROM t WHERE v = 199999 OR id = 7 ORDER BY id DESC LIMIT 1
+           0.020 ms (0.019 to 0.021), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t order=tuple_key_desc
+               filter bool (0:0.1 = 199999 OR 0:0.0 = 7)
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=2 matched=1 sel=50% pages=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE v = 199999 ORDER BY id DESC LIMIT 1
+           0.019 ms (0.019 to 0.021), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t order=index_desc
+               filter 0:0.1 = 199999
+               project id=0:0.0
+               quota limit=1
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (ORDERED))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT id FROM t WHERE id = 7 ORDER BY id DESC LIMIT 1
+           0.059 ms (0.048 to 0.326), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               project id=0:0.0
+               sort 0:0.0 desc
+               quota limit=1
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     SELECT t.id, u.id FROM t JOIN u ON u.id = t.k WHERE t.v = 5000 OR t.id = 7
+           7.299 ms (7.193 to 7.472), 1 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0
+               planned order=captured
+               step 0 Scan t
+               filter bool (0:0.1 = 5000 OR 0:0.0 = 7)
+               step 1 Probe u key=0:0.3
+               filter 0:1.0 = 0:0.3
+               project t.id=0:0.0, u.id=0:1.0
+               plan_clause=PLAN (ORDER (t, u) ACCESS t SCAN, u TUPLE_KEY (POINT))
+               step 0 Scan t opens=1 examined=200000 matched=2 sel=0% pages=1600
+               step 1 Probe u opens=2 examined=1 matched=1 sel=100% pages=2
+               DB time 7.20 ms = CPU 7.20
+branch SELECT t.id, u.id FROM t JOIN u ON u.id = t.k WHERE t.v = 5000
+           0.022 ms (0.021 to 0.028), 0 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0
+               planned order=captured
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               step 1 Probe u key=0:0.3
+               filter 0:1.0 = 0:0.3
+               project t.id=0:0.0, u.id=0:1.0
+               plan_clause=PLAN (ORDER (t, u) ACCESS t INDEX t_by_v (PROBE), u TUPLE_KEY (POINT))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               step 1 Probe u opens=1 examined=0 matched=0 pages=1
+               DB time 0.01 ms = CPU 0.01
+branch SELECT t.id, u.id FROM t JOIN u ON u.id = t.k WHERE t.id = 7
+           0.021 ms (0.020 to 0.023), 1 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0
+               step 0 Lookup t key=7
+               filter 0:0.0 = 7
+               step 1 Probe u key=0:0.3
+               filter 0:1.0 = 0:0.3
+               project t.id=0:0.0, u.id=0:1.0
+               plan_clause=PLAN (ORDER (t, u) ACCESS t TUPLE_KEY (POINT), u TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               step 1 Probe u opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.01 ms = CPU 0.01
+OR     UPDATE t SET n = 1 WHERE v = 5000 OR id = 7
+           12.678 ms (12.484 to 13.113), 2 rows
+branch UPDATE t SET n = 1 WHERE v = 5000
+           0.523 ms (0.375 to 0.559), 1 rows
+branch UPDATE t SET n = 1 WHERE id = 7
+           0.329 ms (0.214 to 0.384), 1 rows
+OR     SELECT id FROM t WHERE v = 5000 OR id = 7 FOR UPDATE
+           11.561 ms (11.453 to 11.708), 2 rows
+branch SELECT id FROM t WHERE v = 5000 FOR UPDATE
+           0.020 ms (0.019 to 0.024), 1 rows
+branch SELECT id FROM t WHERE id = 7 FOR UPDATE
+           0.019 ms (0.018 to 0.021), 1 rows
+
+== answers, s ==
+as written
+   SELECT id FROM s WHERE v = 50 OR id = 7
+   -> 2 rows (5) (7) | SELECT
+every row, walked
+   SELECT id FROM s
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+its order asked
+   SELECT id FROM s WHERE v = 50 OR id = 7 ORDER BY id
+   -> 2 rows (5) (7) | SELECT
+its reverse
+   SELECT id FROM s WHERE v = 50 OR id = 7 ORDER BY id DESC LIMIT 5
+   -> 2 rows (7) (5) | SELECT
+a list beside a key
+   ANALYZE SELECT id FROM s WHERE v IN (10, 20) OR id = 7
+   -> 8 rows (analyze rows=3 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0x30e0b63c5e78374e fetch_id=0x537cd255ba856972) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan s) (  filter bool ((0:0.1 = 10 OR 0:0.1 = 20) OR 0:0.0 = 7)) (project id=0:0.0) (plan_clause=PLAN (ACCESS s SCAN)) (step 0 Scan s opens=1 examined=10 matched=3 sel=30% pages=1) (DB time 0.02 ms = CPU 0.02) | SELECT
+a group in a branch
+   ANALYZE SELECT id FROM s WHERE (v = 10 AND (w = 1 OR w = 2)) OR id = 7
+   -> 8 rows (analyze rows=2 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0xe830e424178015a0 fetch_id=0x8c87a1146c18284) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan s) (  filter bool ((0:0.1 = 10 AND (0:0.2 = 1 OR 0:0.2 = 2)) OR 0:0.0 = 7)) (project id=0:0.0) (plan_clause=PLAN (ACCESS s SCAN)) (step 0 Scan s opens=1 examined=10 matched=2 sel=20% pages=1) (DB time 0.02 ms = CPU 0.02) | SELECT
+one OR in another
+   ANALYZE SELECT id FROM s WHERE v = 10 OR (w = 1 OR id = 7)
+   -> 8 rows (analyze rows=4 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0x7941e5a51f6c55f1 fetch_id=0x1bdcf2c73548011d) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan s) (  filter bool (0:0.1 = 10 OR (0:0.2 = 1 OR 0:0.0 = 7))) (project id=0:0.0) (plan_clause=PLAN (ACCESS s SCAN)) (step 0 Scan s opens=1 examined=10 matched=4 sel=40% pages=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+a plain index's plan
+   ANALYZE SELECT id FROM s WHERE v = 50
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x96edfb2bba1a9299 fetch_id=0x485efd1073bdb0cd) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe s) (  filter 0:0.1 = 50) (project id=0:0.0) (plan_clause=PLAN (ACCESS s INDEX s_by_v (PROBE))) (step 0 IndexProbe s opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+pinned to any index
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s INDEX)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned arm INDEX (byte 40)
+pinned to one index
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s INDEX s_by_v)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned arm INDEX s_by_v (byte 40)
+pinned to a form
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s INDEX (PROBE))
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned form PROBE (byte 40)
+pinned to the key
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s TUPLE_KEY)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned arm TUPLE_KEY (byte 40)
+pinned to the walk
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s SCAN)
+   -> 2 rows (5) (7) | SELECT
+no index admitted
+   SELECT id FROM s WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS s NOT INDEX)
+   -> 2 rows (5) (7) | SELECT
+any index, one column
+   SELECT id FROM s WHERE v = 50 PLAN STRICT (ACCESS s INDEX)
+   -> 1 rows (5) | SELECT
+advised
+   ADVISE PLAN FOR SELECT id FROM s WHERE v = 50 OR id = 7
+   -> 0 rows  | ADVISED PLAN fetch_id=1199605210260362107 in_force=written searched=0 cost_ratio=1.000 generation=1 order=(s) arms=(SCAN rows=100000 price=4516 src=const) why=no index serves the statement, so there is one arm
+a template
+   CREATE TEMPLATE o_s (a int64, b int64) AS SELECT id FROM s WHERE v = $a OR id = $b; END
+   -> 0 rows  | CREATED TEMPLATE name=o_s statements=1 parameters=2
+its stored plan
+   SELECT name, plans FROM sys.templates WHERE name = 'o_s'
+   -> 1 rows (o_s, 1 registration PLAN (ACCESS s SCAN)) | SELECT
+its call
+   CALL o_s (50, 7)
+   -> 2 rows (5) (7) | CALLED o_s statements=1 rows=2
+its call, a key that is none
+   CALL o_s (50, -7)
+   -> 1 rows (5) | CALLED o_s statements=1 rows=1
+key 3 deleted
+   DELETE FROM s WHERE id = 3
+   -> 0 rows  | DELETED 1
+key 3 again
+   INSERT INTO s (id, v, w) VALUES (3, 30, 0)
+   -> 0 rows  | INSERTED oid=4009 id=3 page=3068 slot=3
+by its index
+   SELECT id FROM s WHERE v = 30
+   -> 1 rows (3) | SELECT
+its entries
+   ANALYZE SELECT id FROM s WHERE v = 30
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x96edfb2bba1a9299 fetch_id=0x485efd1073bdb0cd) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe s) (  filter 0:0.1 = 30) (project id=0:0.0) (plan_clause=PLAN (ACCESS s INDEX s_by_v (PROBE))) (step 0 IndexProbe s opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+the walk's order
+   SELECT id FROM s
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+an index range's order
+   SELECT id FROM s WHERE v BETWEEN 10 AND 100
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+v moved
+   UPDATE s SET v = 51 WHERE id = 5
+   -> 0 rows  | UPDATED 1
+v back
+   UPDATE s SET v = 50 WHERE id = 5
+   -> 0 rows  | UPDATED 1
+its entries
+   ANALYZE SELECT id FROM s WHERE v = 50
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x96edfb2bba1a9299 fetch_id=0x485efd1073bdb0cd) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe s) (  filter 0:0.1 = 50) (project id=0:0.0) (plan_clause=PLAN (ACCESS s INDEX s_by_v (PROBE))) (step 0 IndexProbe s opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+indexes' use
+   SELECT * FROM sys.indexes WHERE name = 's_by_v'
+   -> 1 rows (3, s_by_v, 4009, public, s, v, NULL, 3070, 9, 17, 1, 11, 0, 5, 1, 15, 15, 2026-12-30 20:17:44.495994, 0) | SELECT
+
+== answers, h ==
+as written
+   SELECT id FROM h WHERE v = 50 OR id = 7
+   -> 2 rows (5) (7) | SELECT
+every row, walked
+   SELECT id FROM h
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+its order asked
+   SELECT id FROM h WHERE v = 50 OR id = 7 ORDER BY id
+   -> 2 rows (5) (7) | SELECT
+its reverse
+   SELECT id FROM h WHERE v = 50 OR id = 7 ORDER BY id DESC LIMIT 5
+   -> 2 rows (7) (5) | SELECT
+a list beside a key
+   ANALYZE SELECT id FROM h WHERE v IN (10, 20) OR id = 7
+   -> 8 rows (analyze rows=3 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0x667408b41f162db3 fetch_id=0xe6d94f5b8bd4cf7) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan h) (  filter bool ((0:0.1 = 10 OR 0:0.1 = 20) OR 0:0.0 = 7)) (project id=0:0.0) (plan_clause=PLAN (ACCESS h SCAN)) (step 0 Scan h opens=1 examined=10 matched=3 sel=30% pages=1) (DB time 0.02 ms = CPU 0.02) | SELECT
+a group in a branch
+   ANALYZE SELECT id FROM h WHERE (v = 10 AND (w = 1 OR w = 2)) OR id = 7
+   -> 8 rows (analyze rows=2 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0xf9cbce4f8477a57b fetch_id=0xca498db3875fe30f) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan h) (  filter bool ((0:0.1 = 10 AND (0:0.2 = 1 OR 0:0.2 = 2)) OR 0:0.0 = 7)) (project id=0:0.0) (plan_clause=PLAN (ACCESS h SCAN)) (step 0 Scan h opens=1 examined=10 matched=2 sel=20% pages=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+one OR in another
+   ANALYZE SELECT id FROM h WHERE v = 10 OR (w = 1 OR id = 7)
+   -> 8 rows (analyze rows=4 class=JoinSelect steps=1 examined=10 pages=1 opens=1 pattern_id=0xcb5ba806bf245c02 fetch_id=0x10a835947452c4ae) (class=JoinSelect steps=1 hoisted=0) (step 0 Scan h) (  filter bool (0:0.1 = 10 OR (0:0.2 = 1 OR 0:0.0 = 7))) (project id=0:0.0) (plan_clause=PLAN (ACCESS h SCAN)) (step 0 Scan h opens=1 examined=10 matched=4 sel=40% pages=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+a plain index's plan
+   ANALYZE SELECT id FROM h WHERE v = 50
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x1aac7d6c787d30f4 fetch_id=0x5d6a0b0a8b24dee8) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe h) (  filter 0:0.1 = 50) (project id=0:0.0) (plan_clause=PLAN (ACCESS h INDEX h_by_v (PROBE))) (step 0 IndexProbe h opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1) (DB time 0.13 ms = CPU 0.13) | SELECT
+pinned to any index
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h INDEX)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 'h' cannot take the pinned arm INDEX (byte 40)
+pinned to one index
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h INDEX h_by_v)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 'h' cannot take the pinned arm INDEX h_by_v (byte 40)
+pinned to a form
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h INDEX (PROBE))
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 'h' cannot take the pinned form PROBE (byte 40)
+pinned to the key
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h TUPLE_KEY)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 'h' cannot take the pinned arm TUPLE_KEY (byte 40)
+pinned to the walk
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h SCAN)
+   -> 2 rows (5) (7) | SELECT
+no index admitted
+   SELECT id FROM h WHERE v = 50 OR id = 7 PLAN STRICT (ACCESS h NOT INDEX)
+   -> 2 rows (5) (7) | SELECT
+any index, one column
+   SELECT id FROM h WHERE v = 50 PLAN STRICT (ACCESS h INDEX)
+   -> 1 rows (5) | SELECT
+advised
+   ADVISE PLAN FOR SELECT id FROM h WHERE v = 50 OR id = 7
+   -> 0 rows  | ADVISED PLAN fetch_id=14689011615046821538 in_force=written searched=0 cost_ratio=1.000 generation=1 order=(h) arms=(SCAN rows=100000 price=4516 src=const) why=no index serves the statement, so there is one arm
+a template
+   CREATE TEMPLATE o_h (a int64, b int64) AS SELECT id FROM h WHERE v = $a OR id = $b; END
+   -> 0 rows  | CREATED TEMPLATE name=o_h statements=1 parameters=2
+its stored plan
+   SELECT name, plans FROM sys.templates WHERE name = 'o_h'
+   -> 1 rows (o_h, 1 registration PLAN (ACCESS h SCAN)) | SELECT
+its call
+   CALL o_h (50, 7)
+   -> 2 rows (5) (7) | CALLED o_h statements=1 rows=2
+its call, a key that is none
+   CALL o_h (50, -7)
+   -> 1 rows (5) | CALLED o_h statements=1 rows=1
+key 3 deleted
+   DELETE FROM h WHERE id = 3
+   -> 0 rows  | DELETED 1
+key 3 again
+   INSERT INTO h (id, v, w) VALUES (3, 30, 0)
+   -> 0 rows  | INSERTED oid=4013 id=3 page=3072 slot=10
+by its index
+   SELECT id FROM h WHERE v = 30
+   -> 1 rows (3) | SELECT
+its entries
+   ANALYZE SELECT id FROM h WHERE v = 30
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x1aac7d6c787d30f4 fetch_id=0x5d6a0b0a8b24dee8) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe h) (  filter 0:0.1 = 30) (project id=0:0.0) (plan_clause=PLAN (ACCESS h INDEX h_by_v (PROBE))) (step 0 IndexProbe h opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=2 index_resolved=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+the walk's order
+   SELECT id FROM h
+   -> 10 rows (1) (2) (4) (5) (6) (7) (8) (9) | SELECT
+an index range's order
+   SELECT id FROM h WHERE v BETWEEN 10 AND 100
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+v moved
+   UPDATE h SET v = 51 WHERE id = 5
+   -> 0 rows  | UPDATED 1
+v back
+   UPDATE h SET v = 50 WHERE id = 5
+   -> 0 rows  | UPDATED 1
+its entries
+   ANALYZE SELECT id FROM h WHERE v = 50
+   -> 8 rows (analyze rows=1 class=JoinSelect steps=1 examined=1 pages=2 opens=1 pattern_id=0x1aac7d6c787d30f4 fetch_id=0x5d6a0b0a8b24dee8) (class=JoinSelect steps=1 hoisted=0) (step 0 IndexProbe h) (  filter 0:0.1 = 50) (project id=0:0.0) (plan_clause=PLAN (ACCESS h INDEX h_by_v (PROBE))) (step 0 IndexProbe h opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1) (DB time 0.01 ms = CPU 0.01) | SELECT
+indexes' use
+   SELECT * FROM sys.indexes WHERE name = 'h_by_v'
+   -> 1 rows (6, h_by_v, 4013, public, h, v, NULL, 3075, 9, 25, 1, 12, 0, 5, 1, 18, 15, 2026-12-30 20:17:44.499554, 0) | SELECT
+
+loadavg 3.90 4.72 3.88 1/1312 1045845
