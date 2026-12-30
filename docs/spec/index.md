@@ -905,7 +905,11 @@ correctness statement:
 equality, a list on it, a unique key named whole, a btree's two-sided
 tuple key range and an embedded key's window; before a one-sided or strict
 bound on the tuple key and any bound on a heap, which then drop the
-collected keys outside them. **A heap's tuple key window is a range of its
+collected keys outside them. A bound or an equality an `OR`'s branches
+share is asked after the written conjuncts (`parser-v2.md` §5): its index is
+entered where they enter none and give no tuple key window of both ends, and
+before a tuple key range the branches share as well, where a read takes that
+range first. **A heap's tuple key window is a range of its
 Keystone index** by the same collection, for every window shape, where a
 read ranges a heap's Keystone only for `>=` with `<=`.
 

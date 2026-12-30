@@ -18044,9 +18044,12 @@ public:
         // **The read ladder's rank** (DU-S2; `exec::WriteRangeOutranksIndex`):
         // a btree's two-sided tuple key range and an embedded key's window
         // are taken before an index - and a btree's window is its walk's
-        // (`Visit`).
+        // (`Visit`). **A drawn conjunct is asked last**, as a read's is
+        // (`exec::StepPredicate::drawn`): of the index arm where the written
+        // conjuncts name none and no window of both ends.
+        const exec::Step& written = written_.has_value() ? *written_ : predicates_;
         if (Admits(Kind::kRange) &&
-            (embedded_window_ || exec::WriteRangeOutranksIndex(ta_, predicates_))) {
+            (embedded_window_ || exec::WriteRangeOutranksIndex(ta_, written))) {
             return std::optional<bool>{};
         }
         // **An index the WHERE enters** (DU-S2, DU-S3; `exec::WriteIndexArmOf`):
@@ -18057,9 +18060,13 @@ public:
         // `indexes = off` takes the arm away, as it takes a read's
         // (`index.md` section 12.3).
         if (d_.indexes_enabled_ && Admits(Kind::kIndexProbe)) {
-            if (const std::optional<exec::WriteIndexArm> arm = exec::WriteIndexArmOf(
-                    ta_, predicates_, pin_ != nullptr ? std::string_view(pin_->name) : "");
-                arm.has_value()) {
+            const std::string_view only = pin_ != nullptr ? std::string_view(pin_->name) : "";
+            std::optional<exec::WriteIndexArm> arm = exec::WriteIndexArmOf(ta_, written, only);
+            if (!arm.has_value() && written_.has_value() &&
+                !(written_window_ && Admits(Kind::kRange))) {
+                arm = exec::WriteIndexArmOf(ta_, predicates_, only);
+            }
+            if (arm.has_value()) {
                 auto done = WriteCollected(arm->probe.ranged ? Kind::kIndexRange
                                                               : Kind::kIndexProbe,
                                            *arm->index, d_.IndexArmKeys(*arm, bound, first),
@@ -18247,8 +18254,9 @@ public:
     // **The tuple keys the walk visits** (DU-S1; `WalkBound`), read off the
     // statement once: `folded` is its WHERE's tuple key window
     // (`FoldTupleKeyWindow`), met with the ids an embedded primary key's
-    // conjuncts name. **A WHERE holding a subquery is not bounded** (DU-Q5
-    // (a)): its collection pass and its write walk stay whole until
+    // conjuncts name and with what an `OR`'s branches share. **A WHERE
+    // holding a subquery is not bounded** (DU-Q5 (a)): its collection pass
+    // and its write walk stay whole until
     // `docs/pending/keyed-write-beside-a-subquery.md` is ruled on.
     //
     // **`pin`, where an administrator's plan gave the statement one, is
@@ -18274,13 +18282,22 @@ public:
         }
         const std::optional<exec::EmbeddedKeyWindow> embedded =
             exec::WriteEmbeddedWindowOf(ta_, predicates_);
+        written_ = exec::WithoutDrawn(predicates_);
+        written_window_ = folded.lo > 0 && folded.hi < kIdSpaceEnd;
         if (embedded.has_value()) {
             bound.lo = std::max(bound.lo, embedded->lo);
             bound.hi = std::min(bound.hi, embedded->hi + 1);  // inclusive; an id is 48 bits
             bounded = true;
         }
+        if (const auto drawn = exec::DrawnKeyRangeOf(predicates_); drawn.has_value()) {
+            bound.lo = std::max(bound.lo, drawn->low);
+            bound.hi = std::min(bound.hi, drawn->high + 1);
+            bounded = true;
+        }
         if (bounded) bound_ = bound;
-        embedded_window_ = embedded.has_value();
+        embedded_window_ =
+            embedded.has_value() &&
+            (!written_.has_value() || exec::WriteEmbeddedWindowOf(ta_, *written_).has_value());
         if (pin != nullptr) {
             pin_ = pin;
             if (!PinIsMet()) {
@@ -18609,6 +18626,10 @@ private:
     // An embedded primary key's conjuncts gave the bound: its window ranks
     // above an index, as a read's does.
     bool embedded_window_ = false;
+    // The WHERE less what was drawn from its `OR`s, where anything was, and
+    // whether its written tuple key window has both ends (`BoundBy`).
+    std::optional<exec::Step> written_;
+    bool written_window_ = false;
     // The statement's plan's pin, once settled met (`BoundBy`); null for
     // none, and for one declined.
     const exec::ArmPin* pin_ = nullptr;
@@ -22171,7 +22192,16 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     const exec::TemplateStatement& statement,
     std::span<const exec::TemplateArgument> placeholders, Session& session, ReadBorrow& borrow,
     std::vector<exec::SetType>& carried_types, TemplateCompileNote* note) {
-    const exec::StatementContext context = StatementContextFor(session);
+    exec::StatementContext context = StatementContextFor(session);
+    // Part B of a WHERE's normalising asks which literals are one value in
+    // every call (PLAN-AC-001-S3).
+    std::vector<exec::TemplateNameAt> names;
+    for (const exec::TemplateStatement::Hole& hole : statement.holes) {
+        // A name's literal stands one space past its hole.
+        names.push_back({exec::TemplateBoundByteOfText(statement, placeholders, hole.at) + 1,
+                         hole.parameter});
+    }
+    context.template_names = &names;
     const bool carries = !statement.into.empty();
     // A byte of the stored source as a byte of `bound`, which is what a
     // refusal here names.
@@ -22207,12 +22237,9 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     const std::vector<parser::Parser::NullTest>& tests = parser.null_tests();
     const auto tested =
         std::find_if(tests.begin(), tests.end(), [&](const parser::Parser::NullTest& test) {
-            return std::any_of(statement.holes.begin(), statement.holes.end(),
-                               [&](const exec::TemplateStatement::Hole& hole) {
-                                   // A name stands one space past its hole.
-                                   return exec::TemplateBoundByteOfText(statement, placeholders,
-                                                                        hole.at) + 1 == test.byte;
-                               });
+            return std::any_of(
+                names.begin(), names.end(),
+                [&](const exec::TemplateNameAt& name) { return name.byte == test.byte; });
         });
     const bool tests_a_name = tested != tests.end();
     // `what` names one row whatever the call's arguments: proved here, it

@@ -253,8 +253,8 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
     os << '\n';
 
     for (const StepPredicate& pred : step.residual) {
-        // `derived` marks a conjunct equality propagation added
-        // (docs/spec/parser-v2.md §5): without it, ANALYZE would print a filter
+        // `derived` marks a conjunct equality propagation or an `OR`'s common
+        // one added (docs/spec/parser-v2.md §5): without it, ANALYZE would print a filter
         // the reader cannot find in the statement they wrote.
         os << Indent(depth + 1) << "filter " << FormatPredicate(pred)
            << (pred.derived ? " derived" : "") << '\n';

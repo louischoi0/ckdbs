@@ -338,6 +338,7 @@ StatusOr<parser::AstValue> FoldTimeExpression(const Scope& scope, const parser::
         *mark = true;
     }
     value.value().byte_offset = expr.byte_offset;
+    value.value().computed = true;
     return value;
 }
 
@@ -515,6 +516,7 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
             pred.rhs.literal = *bound;
             pred.byte_offset = cond.col.lens != 0 ? cond.col.byte_offset : bound->byte_offset;
             if (Status s = CoercePredicate(scope, pred, cond.col.byte_offset); !s.ok()) return s;
+            pred.rhs.literal.byte_offset = pred.byte_offset;
             out.push_back(std::move(pred));
         }
         return Status::OK();
@@ -558,6 +560,9 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
     if (cond.op != parser::CompareOp::kLike) {
         if (Status s = CoercePredicate(scope, pred, cond.col.byte_offset); !s.ok()) return s;
     }
+    // A view's literal stands at a byte of the view's text, which may be a
+    // template name's in this one (`SameLiteral`).
+    if (cond.col.lens != 0) pred.rhs.literal.byte_offset = pred.byte_offset;
     out.push_back(std::move(pred));
     return Status::OK();
 }
@@ -1037,6 +1042,29 @@ bool SameDescriptor(const catalog::SysColumnRow& a, const catalog::SysColumnRow&
     return a.len == b.len;
 }
 
+bool IsLowBound(parser::CompareOp op) {
+    return op == parser::CompareOp::kGt || op == parser::CompareOp::kGte;
+}
+bool IsHighBound(parser::CompareOp op) {
+    return op == parser::CompareOp::kLt || op == parser::CompareOp::kLte;
+}
+bool IsStrict(parser::CompareOp op) {
+    return op == parser::CompareOp::kLt || op == parser::CompareOp::kGt;
+}
+
+// An equality or a bound against a literal: what `Excludes` reads.
+bool HoldsToLiteral(const StepPredicate& pred) {
+    return pred.rhs.kind == OperandKind::kLiteral &&
+           (pred.op == parser::CompareOp::kEq || IsLowBound(pred.op) || IsHighBound(pred.op));
+}
+
+// `a <op> b` between two literals coerced to one column, which carry all that
+// `CompareValues` reads (a type matters to it only where the kinds differ, and
+// it answers no then).
+bool Literals(const StepPredicate& a, const StepPredicate& b, parser::CompareOp op) {
+    return CompareValues(/*type_val=*/0, a.rhs.literal, b.rhs.literal, op);
+}
+
 // ---- Equality propagation (docs/spec/parser-v2.md §5) -------------------------
 //
 // From `A = B` - two columns of this chain - and `B = <literal>`, append
@@ -1103,12 +1131,6 @@ void PropagateEqualities(const Scope& scope, std::vector<StepPredicate>& predica
     // stronger conjunct.
     using Kind = bool (*)(parser::CompareOp);
     const Kind is_equality = [](parser::CompareOp op) { return op == parser::CompareOp::kEq; };
-    const Kind is_lower = [](parser::CompareOp op) {
-        return op == parser::CompareOp::kGt || op == parser::CompareOp::kGte;
-    };
-    const Kind is_upper = [](parser::CompareOp op) {
-        return op == parser::CompareOp::kLt || op == parser::CompareOp::kLte;
-    };
     const auto literal_on = [&predicates](const ColumnRef& ref, Kind kind, std::size_t end) {
         return std::any_of(predicates.begin(), predicates.begin() + static_cast<std::ptrdiff_t>(end),
                            [&](const StepPredicate& p) {
@@ -1116,7 +1138,7 @@ void PropagateEqualities(const Scope& scope, std::vector<StepPredicate>& predica
                                       kind(p.op);
                            });
     };
-    for (const Kind kind : {is_equality, is_lower, is_upper}) {
+    for (const Kind kind : {is_equality, Kind{IsLowBound}, Kind{IsHighBound}}) {
         for (const std::vector<ColumnRef>& cls : classes) {
             for (const ColumnRef& member : cls) {
                 // Written conjuncts and those derived so far, so a member
@@ -1146,6 +1168,159 @@ void PropagateEqualities(const Scope& scope, std::vector<StepPredicate>& predica
             }
         }
     }
+}
+
+// ---- An `OR`'s common conjunct (PLAN-AC-001-S3, docs/spec/parser-v2.md §5) ----
+//
+// `(v = 5 AND k = 0) OR (v = 5 AND k = 1)` keeps only rows of `v = 5`, so
+// `v = 5` is appended to the flat list, `derived`, and the tree stays whole
+// beside it: what is drawn is implied, so it opens an arm and changes no row.
+
+// The most conjuncts one tree gives. It bounds the search, candidates times
+// leaves, as well as what each row is asked.
+constexpr std::size_t kMaxDrawnConjuncts = 64;
+
+using TemplateNames = std::vector<TemplateNameAt>;
+
+// Whether two coerced literals are one value in **every** execution of what is
+// compiled `[quiet-wrong]`. At a template's registration (`names` set) a value
+// stands in for the calls': a name equals itself alone, and a value computed,
+// from a name or not, equals nothing.
+bool SameLiteral(const parser::AstValue& a, const parser::AstValue& b, const TemplateNames* names) {
+    if (names != nullptr) {
+        const auto name_of = [names](const parser::AstValue& v) -> std::optional<std::uint16_t> {
+            for (const TemplateNameAt& at : *names) {
+                if (at.byte == v.byte_offset) return at.name;
+            }
+            return std::nullopt;
+        };
+        const auto name = name_of(a);
+        const auto other = name_of(b);
+        if (name.has_value() || other.has_value()) return name == other;
+        if (a.computed || b.computed) return false;
+    }
+    if (a.type == parser::ValueType::kNull || b.type == parser::ValueType::kNull) {
+        return a.type == b.type;
+    }
+    return CompareValues(/*type_val=*/0, a, b, parser::CompareOp::kEq);
+}
+
+// A comparison with a literal, a null test, or an equality of two columns. A
+// `LIKE` is evaluated inside a boolean conjunct alone.
+bool IsDrawable(const StepPredicate& pred) {
+    return pred.rhs.kind == OperandKind::kLiteral ? pred.op != parser::CompareOp::kLike
+                                                  : pred.op == parser::CompareOp::kEq;
+}
+
+// Whether two `IsDrawable` comparisons are one.
+bool SameComparison(const StepPredicate& a, const StepPredicate& b, const TemplateNames* names) {
+    if (a.op != b.op || a.rhs.kind != b.rhs.kind) return false;
+    if (a.rhs.kind == OperandKind::kColumn) {
+        return (a.lhs == b.lhs && a.rhs.column == b.rhs.column) ||
+               (a.lhs == b.rhs.column && a.rhs.column == b.lhs);
+    }
+    return a.lhs == b.lhs &&
+           (parser::IsNullTest(a.op) || SameLiteral(a.rhs.literal, b.rhs.literal, names));
+}
+
+// The comparisons true wherever `node` is: an `AND`'s are its children's, an
+// `OR`'s those every branch has.
+std::vector<const StepPredicate*> ImpliedBy(const BoolPredicate& node, const TemplateNames* names) {
+    using Op = BoolPredicate::Op;
+    std::vector<const StepPredicate*> out;
+    if (node.op == Op::kCompare && IsDrawable(node.compare)) {
+        out.push_back(&node.compare);
+    } else if (node.op == Op::kAnd) {
+        for (const BoolPredicate& child : node.children) {
+            const auto more = ImpliedBy(child, names);
+            out.insert(out.end(), more.begin(), more.end());
+        }
+    } else if (node.op == Op::kOr && !node.children.empty()) {
+        out = ImpliedBy(node.children.front(), names);
+        if (out.size() > kMaxDrawnConjuncts) {
+            // The equalities, which name a row, before what is cut.
+            std::stable_partition(out.begin(), out.end(), [](const StepPredicate* pred) {
+                return pred->op == parser::CompareOp::kEq;
+            });
+            out.resize(kMaxDrawnConjuncts);
+        }
+        // Most `OR`s end here at their second branch.
+        for (std::size_t i = 1; i < node.children.size() && !out.empty(); ++i) {
+            const auto branch = ImpliedBy(node.children[i], names);
+            std::erase_if(out, [&](const StepPredicate* pred) {
+                return std::none_of(branch.begin(), branch.end(), [&](const StepPredicate* other) {
+                    return SameComparison(*pred, *other, names);
+                });
+            });
+        }
+    }
+    return out;
+}
+
+// Whether `held` leaves `pred` nothing to add: the same comparison, or on the
+// same column an equality that passes it or a bound as tight. **A looser bound
+// drawn last would displace the written one** (`BoundsOnColumn`).
+bool LeavesNothingTo(const StepPredicate& held, const StepPredicate& pred,
+                     const TemplateNames* names) {
+    if (SameComparison(held, pred, names)) return true;
+    if (!(held.lhs == pred.lhs) || !HoldsToLiteral(held) || !HoldsToLiteral(pred)) return false;
+    if (held.op == parser::CompareOp::kEq) return Literals(held, pred, pred.op);
+    const bool low = IsLowBound(held.op);
+    if (!(low ? IsLowBound(pred.op) : IsHighBound(pred.op))) return false;
+    return Literals(held, pred, low ? parser::CompareOp::kGt : parser::CompareOp::kLt) ||
+           (Literals(held, pred, parser::CompareOp::kEq) &&
+            (IsStrict(held.op) || !IsStrict(pred.op)));
+}
+
+void MarkDrawn(BoolPredicate& node, const StepPredicate& drawn, const TemplateNames* names) {
+    if (node.op == BoolPredicate::Op::kCompare) {
+        node.compare.drawn = node.compare.drawn || SameComparison(node.compare, drawn, names);
+    }
+    for (BoolPredicate& child : node.children) MarkDrawn(child, drawn, names);
+}
+
+// Appends to `flat` what `tree`, an `OR`, gives it.
+void DrawCommon(BoolPredicate& tree, std::vector<StepPredicate>& flat, const TemplateNames* names) {
+    if (tree.op != BoolPredicate::Op::kOr) return;
+    for (const StepPredicate* leaf : ImpliedBy(tree, names)) {
+        StepPredicate drawn = *leaf;
+        drawn.derived = true;
+        drawn.drawn = true;
+        MarkDrawn(tree, drawn, names);
+        if (std::none_of(flat.begin(), flat.end(), [&](const StepPredicate& held) {
+                return LeavesNothingTo(held, drawn, names);
+            })) {
+            flat.push_back(std::move(drawn));
+        }
+    }
+}
+
+// **A drawn conjunct opens an arm where the step has none** (PLAN-AC-001-S3):
+// the ladder ranks arms by their form and not by what they read, so one asked
+// of every conjunct at once would give a written index probe up for a drawn
+// range. Taken off `step`, to be asked after the rest: all but an equality of
+// the tuple key, whose one row no arm is better than.
+std::vector<StepPredicate> TakeDrawn(Step& step, std::uint16_t slot) {
+    const auto waits = [slot](const StepPredicate& pred) {
+        const auto is_key = [slot](const ColumnRef& ref) {
+            return IsOwnColumn(ref, slot) && IsTupleKey(ref);
+        };
+        return pred.drawn &&
+               !(pred.op == parser::CompareOp::kEq &&
+                 (is_key(pred.lhs) ||
+                  (pred.rhs.kind == OperandKind::kColumn && is_key(pred.rhs.column))));
+    };
+    std::vector<StepPredicate> out;
+    if (std::none_of(step.residual.begin(), step.residual.end(), waits)) return out;
+    std::copy_if(step.residual.begin(), step.residual.end(), std::back_inserter(out), waits);
+    std::erase_if(step.residual, waits);
+    return out;
+}
+
+// Whether nothing bounds what the step reads at both ends.
+bool WalksItsRelation(const Step& step) {
+    return (step.kind == AccessKind::kScan && !step.build.has_value()) ||
+           step.kind == AccessKind::kFilterScan || step.range_open;
 }
 
 // A non-negative integer literal, as a tuple key bound. Anything else - a string,
@@ -2388,6 +2563,13 @@ std::optional<IndexChoice> LiteralIndexChoiceOf(const Scope& scope,
     return choice;
 }
 
+// Whether `pred` reads the step's own row alone, and so has one answer for
+// every outer row: what a build's map may be bucketed under `[quiet-wrong]`.
+bool ReadsItsOwnRowAlone(const StepPredicate& pred, std::uint16_t slot) {
+    return IsOwnColumn(pred.lhs, slot) &&
+           (pred.rhs.kind != OperandKind::kColumn || IsOwnColumn(pred.rhs.column, slot));
+}
+
 // The walked-join annotation (docs/spec/join-inner-build.md §5, workplan
 // JB1), or nullopt. Still `f(shape, catalog)` - the residual and two schema
 // descriptors are all it reads - and declining is never a wrong answer,
@@ -2420,10 +2602,7 @@ std::optional<BuildKey> BuildKeyOf(const Scope& scope, const catalog::TableAcces
     std::optional<BuildKey> out;
     for (std::size_t i = 0; i < step.residual.size(); ++i) {
         const StepPredicate& pred = step.residual[i];
-        if (IsOwnColumn(pred.lhs, slot) &&
-            (pred.rhs.kind != OperandKind::kColumn || IsOwnColumn(pred.rhs.column, slot))) {
-            continue;  // the same answer for every outer row: safe to bucket on
-        }
+        if (ReadsItsOwnRowAlone(pred, slot)) continue;
         const auto eq = CorrelatedEqualityOf(pred, slot);
         if (out.has_value() || !eq.has_value() || IsTupleKey(eq->own) || i > kMaxResidualPos ||
             !SameDescriptor(access.schema.columns[eq->own.col_pos], ColumnAt(scope, eq->other))) {
@@ -3072,6 +3251,9 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
 
         if (Status s = LowerComparison(scope, cond, out.residual); !s.ok()) return s;
     }
+    for (BoolPredicate& tree : out.bool_residual) {
+        DrawCommon(tree, out.residual, scope.context.template_names);
+    }
     // **The mask the caller keeps** (OPT-001). UPDATE and DELETE need every
     // column of a *matching* row, not of a rejected one, so the dispatcher
     // decodes this mask, tests the predicate, and completes the row only
@@ -3096,29 +3278,6 @@ bool NamesNoRow(const Step& where) {
 }
 
 namespace {
-
-bool IsLowBound(parser::CompareOp op) {
-    return op == parser::CompareOp::kGt || op == parser::CompareOp::kGte;
-}
-bool IsHighBound(parser::CompareOp op) {
-    return op == parser::CompareOp::kLt || op == parser::CompareOp::kLte;
-}
-bool IsStrict(parser::CompareOp op) {
-    return op == parser::CompareOp::kLt || op == parser::CompareOp::kGt;
-}
-
-// An equality or a bound against a literal: what `Excludes` reads.
-bool HoldsToLiteral(const StepPredicate& pred) {
-    return pred.rhs.kind == OperandKind::kLiteral &&
-           (pred.op == parser::CompareOp::kEq || IsLowBound(pred.op) || IsHighBound(pred.op));
-}
-
-// `a <op> b` between two literals coerced to one column, which carry all that
-// `CompareValues` reads (a type matters to it only where the kinds differ, and
-// it answers no then).
-bool Literals(const StepPredicate& a, const StepPredicate& b, parser::CompareOp op) {
-    return CompareValues(/*type_val=*/0, a.rhs.literal, b.rhs.literal, op);
-}
 
 // Whether no value passes both, two `HoldsToLiteral` conjuncts of one column.
 bool Excludes(const StepPredicate& a, const StepPredicate& b) {
@@ -3308,6 +3467,27 @@ bool WriteRangeOutranksIndex(const catalog::TableAccess& access, const Step& whe
     if (access.heap()) return false;
     const std::optional<TupleKeyRange> range = TupleKeyRangeOf(where, /*slot=*/0);
     return range.has_value() && !range->strict;
+}
+
+std::optional<RangeBounds> DrawnKeyRangeOf(const Step& where) {
+    if (std::none_of(where.residual.begin(), where.residual.end(), [](const StepPredicate& pred) {
+            return pred.drawn && IsOwnColumn(pred.lhs, /*slot=*/0) && IsTupleKey(pred.lhs);
+        })) {
+        return std::nullopt;
+    }
+    const std::optional<TupleKeyRange> range = TupleKeyRangeOf(where, /*slot=*/0,
+                                                               /*open_ends=*/true);
+    return range.has_value() ? std::optional(range->bounds) : std::nullopt;
+}
+
+std::optional<Step> WithoutDrawn(const Step& where) {
+    if (std::none_of(where.residual.begin(), where.residual.end(),
+                     [](const StepPredicate& pred) { return pred.drawn; })) {
+        return std::nullopt;
+    }
+    Step out = where;
+    std::erase_if(out.residual, [](const StepPredicate& pred) { return pred.drawn; });
+    return out;
 }
 
 StatusOr<SelectList> CompileSelectList(const catalog::TableAccess& access,
@@ -4297,6 +4477,18 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // whole flat list - ON and WHERE conjuncts alike - and what it appends
     // must go through the same placement as everything written.
     PropagateEqualities(scope, predicates);
+    // Then what the `OR`s give, and the closure again over it, so a drawn
+    // literal crosses a join and a drawn equality is one. In this order, so a
+    // drawn bound never takes the place of a tighter one a join carries over.
+    const std::size_t settled = predicates.size();
+    for (BoolConjunct& conjunct : lowered.bool_conjuncts) {
+        DrawCommon(conjunct.pred, predicates, ContextOf(scope).template_names);
+    }
+    if (predicates.size() != settled) {
+        PropagateEqualities(scope, predicates);
+        // What a drawn conjunct carried across is as it is (`TakeDrawn`).
+        for (std::size_t i = settled; i < predicates.size(); ++i) predicates[i].drawn = true;
+    }
 
     // ---- 3. Attach each conjunct to the step that makes it evaluable -----
     for (const StepPredicate& pred : predicates) {
@@ -4314,9 +4506,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     }
     // A boolean conjunct likewise. Equality propagation above read only
     // `predicates`, the top-level conjuncts, so nothing under an `OR` or a
-    // `NOT` was ever a source for it (BU-R5). One reading a sub-chain
-    // (BU-S3) waits for it too, by the rule the sub-chains below are placed
-    // by - and never hoists it.
+    // `NOT` was ever a source for it (BU-R5) but what `DrawCommon` gave. One
+    // reading a sub-chain (BU-S3) waits for it too, by the rule the sub-chains
+    // below are placed by - and never hoists it.
     for (BoolConjunct& conjunct : lowered.bool_conjuncts) {
         std::uint16_t ready_at = 0;
         ForEachColumn(conjunct.pred, [&](const ColumnRef& ref) {
@@ -4399,9 +4591,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     //
     // The driving step's `ORDER BY`, where an index could hold it (CV O1).
     const std::optional<DriverOrder> driver_order = DriverOrderOf(scope, stmt);
-    for (std::size_t i = 0; i < chain.steps.size(); ++i) {
+    static const ArmPin kNoPin;
+    const auto choose_arm = [&](std::size_t i) {
         Step& step = chain.steps[i];
-        static const ArmPin kNoPin;
         const ArmPin& pin = scope.relations[i].pin != nullptr ? *scope.relations[i].pin : kNoPin;
         const bool tuple_key = pin.Admits(ArmPin::Arm::kTupleKey);
         const bool index = pin.Admits(ArmPin::Arm::kIndex);
@@ -4686,6 +4878,35 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 }
             }
         }
+    };
+    for (std::size_t i = 0; i < chain.steps.size(); ++i) {
+        Step& step = chain.steps[i];
+        const auto slot = static_cast<std::uint16_t>(i);
+        std::vector<StepPredicate> drawn = TakeDrawn(step, slot);
+        choose_arm(i);
+        if (!drawn.empty()) {
+            const bool walks = WalksItsRelation(step);
+            // `[quiet-wrong]` A build's map serves every outer row, so what
+            // reads one - an earlier step's or an enclosing block's, on either
+            // side - does not come back beside its key (`BuildKeyOf`). The
+            // `OR` it was drawn from decides it.
+            if (step.build.has_value()) {
+                std::erase_if(drawn, [slot](const StepPredicate& pred) {
+                    return !ReadsItsOwnRowAlone(pred, slot);
+                });
+            }
+            step.residual.insert(step.residual.end(), std::make_move_iterator(drawn.begin()),
+                                 std::make_move_iterator(drawn.end()));
+            if (walks) {
+                step.kind = AccessKind::kScan;
+                step.range.reset();
+                step.range_open = false;
+                choose_arm(i);
+            }
+        }
+        const ArmPin& pin = scope.relations[i].pin != nullptr ? *scope.relations[i].pin : kNoPin;
+        const bool index = pin.Admits(ArmPin::Arm::kIndex);
+        const catalog::TableAccess& rel = *scope.relations[i].access;
 
         // ---- The ordered index walk (CV O1) ------------------------------
         //

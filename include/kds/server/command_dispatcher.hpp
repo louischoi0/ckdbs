@@ -1340,8 +1340,9 @@ private:
     // superset of the keys of every row the statement's WHERE can pass, so
     // a row outside it is one the walk would have visited and declined.
     // Read off the statement, never off a row: the window its conjuncts
-    // fold to (`FoldTupleKeyWindow`, one-sided bounds included) and the ids
-    // an embedded primary key's conjuncts name (`exec::WriteEmbeddedWindowOf`).
+    // fold to (`FoldTupleKeyWindow`, one-sided bounds included), the ids an
+    // embedded primary key's conjuncts name (`exec::WriteEmbeddedWindowOf`)
+    // and the bounds an `OR`'s branches share (`exec::DrawnKeyRangeOf`).
     // **It bounds what is read and declares nothing**: the unit a write
     // declares is `DeclaredWriteBorrow`'s, unchanged.
     struct WalkBound {

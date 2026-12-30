@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include "lock_family_fixture.hpp"
+#include "where_constant_null_trees.hpp"
 
 namespace kds::server {
 
@@ -175,6 +176,41 @@ public:
         }
         out.empty |= std::none_of(place.begin(), place.end(), [](bool open) { return open; });
         return out;
+    }
+
+    // Trees under one `AND` or `OR`.
+    static Tree Join(bool is_or, const std::vector<Tree>& trees) {
+        Tree out;
+        for (const Tree& tree : trees) {
+            out.text += (out.text.empty() ? "(" : is_or ? " OR (" : " AND (") + tree.text + ")";
+            if (out.truth.empty()) out.truth = tree.truth;
+            for (std::size_t r = 0; r < out.truth.size(); ++r) {
+                out.truth[r] = is_or ? std::max(out.truth[r], tree.truth[r])
+                                     : std::min(out.truth[r], tree.truth[r]);
+            }
+        }
+        return out;
+    }
+
+    // An `OR` of two or three branches with conjuncts in common, each branch
+    // holding them at its own place, and at times a flat conjunct of the same
+    // columns beside it: what part B reads.
+    Tree Shared(const std::string& p) {
+        const Tree common = Pick(4) == 0 ? Leaf(p) : OnOneColumn(p).tree;
+        std::vector<Tree> branches;
+        for (int more = 2 + Pick(2); more > 0; --more) {
+            const Tree own = Any(p, 2);
+            switch (Pick(4)) {
+                case 0: branches.push_back(Join(false, {common, own})); break;
+                case 1: branches.push_back(Join(false, {own, common})); break;
+                case 2: branches.push_back(common); break;
+                default:  // in common to an `OR` inside the branch
+                    branches.push_back(Join(true, {Join(false, {common, own}),
+                                                   Join(false, {Any(p, 1), common})}));
+            }
+        }
+        const Tree tree = Join(true, branches);
+        return Pick(3) == 0 ? Join(false, {OnOneColumn(p).tree, tree}) : tree;
     }
 
     static std::string Ids(const Tree& tree) {

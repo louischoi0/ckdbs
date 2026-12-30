@@ -2093,7 +2093,12 @@ is one of (verified — the `PredicateKind` enum):
   is `a`. It stays a `NOT` over `BETWEEN`, `LIKE` and a subquery. A group
   that still holds `OR` or `NOT` is a filter on the rows something
   else found and **never a key, an index range or a Cabin probe**, but for
-  a value list (below). It is three-valued like
+  a value list (below) and **what every branch of an `OR` holds**:
+  `(v = 5 AND k = 0) OR (v = 5 AND k = 1)` is found by `v = 5`, in a
+  `SELECT`, an `UPDATE` and a `DELETE`, and may give a join its key, where
+  no other condition gives the relation an index or a bounded range. `ANALYZE`
+  marks that condition `derived`. The column, the operator and the value must
+  be the same in each branch; `v = 1 OR v > 5` gives nothing. It is three-valued like
   every comparison: `NOT (a = 1)` does not keep a row whose `a` is NULL,
   and `a = 1 OR a != 1` does not either. A subquery predicate under `OR`
   or `NOT` is answered since BU-S3, in the same three-valued logic - `NOT
@@ -2109,7 +2114,8 @@ is one of (verified — the `PredicateKind` enum):
   `k = 1 AND k = 2`. A `SELECT` answers its heading, an aggregate its one
   row, an `UPDATE` or a `DELETE` 0 rows with no row or range locked. Values
   bound into the statement count, and each execution is judged by its own.
-  Not seen, and walked to the same answer: a contradiction inside an `OR`,
+  Not seen, and walked to the same answer: a contradiction of an `OR`'s
+  branches (`v = 1 AND (v = 2 OR v = 3)`),
   `v = 1 AND v != 1`, `v > 5 AND v < 6`.
 - Subqueries are **predicate-position only**, correlated included, nested to
   at most `kMaxSubqueryDepth = 4` below the outermost block. The fifth level

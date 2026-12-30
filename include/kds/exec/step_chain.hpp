@@ -446,15 +446,21 @@ struct StepPredicate {
     parser::CompareOp op = parser::CompareOp::kEq;
     Operand rhs;
 
-    // True for a conjunct the compiler derived by equality propagation
-    // (docs/spec/parser-v2.md §5) rather than one the client wrote. Execution
-    // ignores it; the consumer is diagnostic truthfulness - ANALYZE marks
-    // the line, so a plan never shows a predicate the client cannot find in
-    // their text.
+    // True for a conjunct the compiler derived, by equality propagation or
+    // from an `OR`'s branches (docs/spec/parser-v2.md §5), rather than one the
+    // client wrote. Execution ignores it; the consumer is diagnostic
+    // truthfulness - ANALYZE marks the line, so a plan never shows a predicate
+    // the client cannot find in their text.
     bool derived = false;
 
     // `IS NULL` on a `NOT NULL` column: true of no row (`EmptyBy`).
     bool never = false;
+
+    // Of a flat conjunct: an `OR`'s branches gave it, or it was carried from
+    // one they gave, and it opens an arm only where the written ones open none
+    // (`TakeDrawn`, step_compiler.cpp). Of a boolean conjunct's leaf: the flat
+    // conjuncts imply it, so the join planner prices it there alone.
+    bool drawn = false;
 
     // Where a report of this conjunct points: its literal, an `IS [NOT] NULL`'s
     // column, or the view reference that spliced it in.
@@ -529,8 +535,10 @@ void ForEachColumn(const FunctionPredicate& pred, Fn&& fn) {
 // `StepPredicate`s, and a reader that took one for a conjunct of the
 // statement would key, bound or probe on a comparison the `OR` makes
 // optional (BU-R5). So it lives in `Step::bool_residual`, which no key,
-// bound, index, Cabin, join-key or build reader walks, and is evaluated
-// beside `fn_residual` at the same two sites.
+// bound, index, Cabin, join-key or build reader walks - but for a value list
+// (CU) and for what every branch of an `OR` holds, which `DrawCommon`
+// (step_compiler.cpp) copies out - and is evaluated beside `fn_residual` at
+// the same two sites.
 //
 // **Three-valued, collapsed once, at the root** (BU-R4): a comparison with
 // a NULL operand is unknown inside the tree, `NOT unknown` is unknown, and
