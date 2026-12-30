@@ -166,6 +166,7 @@ TEST_F(BoundedWriteHoldTest, ABtreeWriteOverATupleKeyBoundHoldsTheLeavesOfItsWin
     EXPECT_LE(Held(w, "UPDATE w SET v = v + 1 WHERE id > 5000", "UPDATED 0"), 1u);
     // An empty window names no row, and no leaf is fetched for it.
     EXPECT_EQ(Held(w, "UPDATE w SET v = v + 1 WHERE id > 40 AND id < 35", "UPDATED 0"), 0u);
+    EXPECT_EQ(Held(w, "UPDATE w SET v = v + 1 WHERE id > 40 AND id < 41", "UPDATED 0"), 0u);
     EXPECT_LE(Held(w, "DELETE FROM w WHERE id BETWEEN 600 AND 601", "DELETED 2"), 2u);
     // A window whose rows the rest of the WHERE refuses: its leaves are
     // looked at and none is taken (DT), and the look ends the walk at the
@@ -235,6 +236,7 @@ TEST_F(BoundedWriteHoldTest, AHeapWriteOverATupleKeyBoundHoldsThePagesItsRowsAre
     EXPECT_LE(Held(hp, "UPDATE hp SET v = v + 1 WHERE id >= 1199", "UPDATED 2"), 2u);
     EXPECT_EQ(Held(hp, "UPDATE hp SET v = v + 1 WHERE id > 5000", "UPDATED 0"), 0u);
     EXPECT_EQ(Held(hp, "UPDATE hp SET v = v + 1 WHERE id > 40 AND id < 35", "UPDATED 0"), 0u);
+    EXPECT_EQ(Held(hp, "UPDATE hp SET v = v + 1 WHERE id > 40 AND id < 41", "UPDATED 0"), 0u);
     EXPECT_LE(Held(hp, "DELETE FROM hp WHERE id BETWEEN 600 AND 601", "DELETED 2"), 2u);
     // A deleted row's Keystone entry stays until its slot is released: the collection
     // names it, the point arm finds it delete-marked and writes nothing.

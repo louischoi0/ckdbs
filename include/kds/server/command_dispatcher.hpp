@@ -3396,6 +3396,9 @@ private:
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);
+    // `ANALYZE`'s arm of a write its WHERE's values leave no row
+    // (`exec::EmptyBy`): none.
+    void NoteEmptyWrite(const catalog::TableAccess& ta, const exec::EmptyConjuncts& empty);
 
     // **A scalar subquery in an UPDATE's SET value** (BJ-S7, BJ-Q6): run once,
     // before the walk, through the SELECT path under the session's view, and

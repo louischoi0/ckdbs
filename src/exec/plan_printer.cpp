@@ -121,7 +121,7 @@ std::string FormatPredicate(const StepPredicate& pred) {
     // would read `IS NULL NULL` - a plan describing a predicate nobody
     // wrote, on the surface whose whole job is showing what will run.
     const std::string head = FormatColumnRef(pred.lhs) + " " + CompareOpName(pred.op);
-    if (pred.op == parser::CompareOp::kIsNull || pred.op == parser::CompareOp::kIsNotNull) {
+    if (parser::IsNullTest(pred.op)) {
         return head;
     }
     return head + " " + FormatOperand(pred.rhs);
@@ -143,7 +143,7 @@ std::string FormatFunctionSide(const FunctionSide& side) {
 // shows one where a key or bound could be read off it.
 std::string FormatFunctionPredicate(const FunctionPredicate& pred) {
     const std::string head = FormatFunctionSide(pred.lhs) + " " + CompareOpName(pred.op);
-    if (pred.op == parser::CompareOp::kIsNull || pred.op == parser::CompareOp::kIsNotNull) {
+    if (parser::IsNullTest(pred.op)) {
         return head;
     }
     return head + " " + FormatFunctionSide(pred.rhs);
@@ -290,6 +290,7 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
     // and runs per row.
     os << (sub.correlated ? " [correlated]" : " [uncorrelated]");
     if (sub.reads_nothing) os << " reads_nothing=1";  // as the statement's own line
+    os << FormatEmpty(sub.empty);
     os << '\n';
 
     // Hoisted first, the execution order: they run before this sub-chain's
@@ -301,6 +302,13 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
 }
 
 }  // namespace
+
+std::string FormatEmpty(const std::optional<EmptyConjuncts>& empty) {
+    if (!empty.has_value()) return {};
+    std::string out = " empty=" + std::to_string(empty->first);
+    if (empty->second != empty->first) out += "," + std::to_string(empty->second);
+    return out;
+}
 
 const char* AccessKindName(AccessKind kind) noexcept {
     switch (kind) {
@@ -339,6 +347,7 @@ std::string FormatPlan(const StepChain& chain) {
     if (reordered) os << " reordered=1";
     // The steps below are described and none is opened (PLAN-AB-001-R5).
     if (chain.reads_nothing) os << " reads_nothing=1";
+    os << FormatEmpty(chain.empty);
     os << '\n';
     // A searched block's choice (CC-S3): each executed slot's estimated
     // rows, the statistics generation they read and the chosen cost over

@@ -15759,7 +15759,7 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         const exec::ExecStats& stats) {
     // A run that opened nothing observed nothing: zero rows a step would be
     // folded as the shape's cardinalities (PLAN-AB-001-R5).
-    if (chain.reads_nothing) return;
+    if (chain.opens_nothing()) return;
     RecordTrail(identity, trail);
     RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);
@@ -16348,6 +16348,12 @@ void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
         write_analysis_->plan =
             "planned plan=" + statement_plan_label_ + (declined ? " plan_declined=1" : "");
     }
+}
+
+void CommandDispatcher::NoteEmptyWrite(const catalog::TableAccess& ta,
+                                       const exec::EmptyConjuncts& empty) {
+    if (!write_analysis_.has_value()) return;
+    write_analysis_->arm = "Nothing " + RelationNameOf(ta.oid) + exec::FormatEmpty(empty);
 }
 
 DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& session,
@@ -18824,9 +18830,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // No view is minted here since AY-S5: each check mints its own after
     // it holds the parent row (`ResolveForeignKeyParents`).
     //
-    // A WHERE that names no row (PLAN-AB-001-R5) has no row to check, so no
-    // parent is locked or waited on for it.
-    const bool no_row = exec::NamesNoRow(predicates);
+    // A WHERE that names no row, whatever its values (PLAN-AB-001-R5) or by
+    // them (PLAN-AC-001-R6), has no row to check, so no parent is locked or
+    // waited on for it.
+    const std::optional<exec::EmptyConjuncts> empty = exec::EmptyBy(predicates);
+    const bool no_row = empty.has_value() || exec::NamesNoRow(predicates);
     exec::FkParentVerdicts fk_held;
     if (!fk_assignments.empty() && !no_row) {
         // ---- The extraction pass (foreign-keys.md §2a, AH-R1) -----------
@@ -18892,6 +18900,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
         if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
+    }
+    // Its values leave it no row (PLAN-AC-001): no window is declared, no arm
+    // tried and no page fetched. After the plan's clause, which is held to its
+    // pin whatever the values say.
+    if (empty.has_value()) {
+        NoteEmptyWrite(ta, *empty);
+        return {"UPDATED " + std::to_string(updated), false, updated};
     }
     // ---- A key UPDATE (KEY-AA-001-S5; `heap-and-tuple.md` §4.1f) ----------
     //
@@ -19873,8 +19888,11 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // window's `U` stands for a unit on every row in it, and these claim
     // `n` of them - each under its own row unit - so a row of the window
     // past them, or an insert into it, is not held off.
+    // Nor does a WHERE its values leave no row (PLAN-AC-001), as an UPDATE's.
+    const bool empty = exec::EmptyBy(predicates.value()).has_value();
     const std::optional<txn::LockKey> declared =
-        first_rows.has_value() ? std::nullopt : DeclaredWriteBorrow(ta, where_on_relation);
+        first_rows.has_value() || empty ? std::nullopt
+                                        : DeclaredWriteBorrow(ta, where_on_relation);
     walk.BoundBy(FoldTupleKeyWindow(ta, where_on_relation));  // DU-S1, as UPDATE's
     if (declared.has_value()) {
         // `kFutile` and `U`: `UpdateParsed`'s site states both arguments.
@@ -19911,8 +19929,8 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     };
 
     // Whether an arm answered for every row, so the walk is not owed.
-    // `LIMIT 0` claims nothing and asks nothing.
-    bool answered = first_rows == std::uint64_t{0};
+    // `LIMIT 0` claims nothing and asks nothing, as an empty WHERE.
+    bool answered = first_rows == std::uint64_t{0} || empty;
     WalkCursor cursor;
     if (std::optional<std::uint64_t> key = walk.PointKey(); !answered && key.has_value()) {
         StatusOr<PointWrite> at = claim_at(*key);
@@ -24717,6 +24735,11 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
     if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
     NoteWritePlan(plan, walk.pin_declined());
+    // `UpdateParsed`'s site states the argument.
+    if (const auto empty = exec::EmptyBy(predicates.value()); empty.has_value()) {
+        NoteEmptyWrite(ta, *empty);
+        return {"DELETED " + std::to_string(deleted), false, deleted};
+    }
     if (declared.has_value()) {
         // `kFutile`, and `UpdateParsed`'s site states the argument.
         if (std::optional<Status> held =

@@ -335,6 +335,7 @@ const std::vector<std::string>& Queries() {
         "SELECT id FROM b WHERE sym > 's0' AND sym < 's2'",
         "SELECT id FROM b WHERE sym >= 's1' AND sym < 's2'",
         "SELECT id FROM b WHERE owner > 4 AND owner < 4",
+        "SELECT id FROM b WHERE owner > 4 AND owner < 5",  // walked: the order is read as dense
         "SELECT id, owner FROM b WHERE owner >= 2 ORDER BY owner, id LIMIT 9",
         "SELECT id, owner FROM b WHERE owner > 1 ORDER BY owner, id LIMIT 30",
         "SELECT id, owner, qty FROM b WHERE owner > 1 ORDER BY owner, qty, id LIMIT 7 OFFSET 2",

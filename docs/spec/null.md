@@ -154,7 +154,8 @@ belongs to the doc named.
 
 - **Three-valued comparison.** `exec::CompareValues()` answers
   true/false/unknown, and every predicate site says what it does with
-  unknown. `WHERE` keeps only true, so `col = NULL` matches nothing, ever;
+  unknown. `WHERE` keeps only true, so `col = NULL` matches nothing, ever,
+  and a block holding it reads nothing (`parser-v2.md` §5);
   under `OR` and `NOT` (BU-S1) the unknown is carried in Kleene logic to
   the conjunct's root and collapsed there, so `NOT (col = 1)` is unknown,
   not true, where `col` is NULL (`parser-v2.md` I16); a subquery predicate

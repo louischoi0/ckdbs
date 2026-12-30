@@ -255,6 +255,8 @@ std::optional<StepChain> Serve(const parser::BoundStatement& bound, const Place&
         target.int_val = value.int_val;
         target.raw_int_text = value.raw_int_text;
     }
+    // `[quiet-wrong]` The kept chain's is another bind's.
+    chain.empty = EmptyBy(chain);
     return chain;
 }
 

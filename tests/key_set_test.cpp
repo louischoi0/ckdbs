@@ -947,8 +947,10 @@ TEST_F(KeySetWriteHoldTest, AKeyOrAListBesideOtherConjunctsHoldsOnlyItsLeaves) {
     EXPECT_EQ(Held("UPDATE w SET v = 1 WHERE id IN (3, 5, 6) AND v = 8", "UPDATED 1"), 1u);
     // Wherever the key's conjunct is written, and beside a bound on the key.
     EXPECT_EQ(Held("UPDATE w SET v = 9 WHERE v = 1 AND id < 100 AND id = 5", "UPDATED 1"), 1u);
-    // Two keys: the first is descended to, and the other excludes its row.
-    EXPECT_EQ(Held("UPDATE w SET v = 2 WHERE id = 10 AND id = 11", "UPDATED 0"), 1u);
+    // The key is descended to, and another conjunct on it excludes its row; two
+    // keys no row can have are not (PLAN-AC-001).
+    EXPECT_EQ(Held("UPDATE w SET v = 2 WHERE id = 10 AND id != 10", "UPDATED 0"), 1u);
+    EXPECT_EQ(Held("UPDATE w SET v = 2 WHERE id = 10 AND id = 11", "UPDATED 0"), 0u);
     // Two lists: one drives the descents and the other filters.
     EXPECT_EQ(Held("UPDATE w SET v = 2 WHERE id IN (15, 16) AND id IN (16, 17)", "UPDATED 1"),
               1u);

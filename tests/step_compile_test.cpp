@@ -224,6 +224,21 @@ TEST_F(StepCompileTest, AnInvertedRangeStaysAPlainScan) {
     EXPECT_FALSE(chain.steps[0].range.has_value());
 }
 
+TEST_F(StepCompileTest, AContradictionChangesNoStepAndMarksTheChain) {
+    // PLAN-AC-001-R6: the steps are the pattern's, the emptiness the bind's.
+    const std::string sql = "SELECT * FROM acct WHERE id BETWEEN 20 AND 10";
+    const StepChain chain = MustCompile(sql);
+    ASSERT_TRUE(chain.empty.has_value());
+    EXPECT_EQ(chain.empty->first, sql.find("20"));
+    EXPECT_EQ(chain.empty->second, sql.find("10"));
+    EXPECT_FALSE(chain.reads_nothing);
+    EXPECT_EQ(chain.steps[0].kind, AccessKind::kScan);
+    const StepChain keyed = MustCompile("SELECT * FROM acct WHERE id = 1 AND id = 2");
+    EXPECT_TRUE(keyed.empty.has_value());
+    EXPECT_EQ(keyed.steps[0].kind, AccessKind::kLookup);
+    EXPECT_FALSE(MustCompile("SELECT * FROM acct WHERE id = 1 AND id = 1").empty.has_value());
+}
+
 TEST_F(StepCompileTest, AJoinOntoATupleKeyCompilesToProbe) {
     // The shape the whole execution model is built for: the second step
     // descends to exactly one row per outer row.

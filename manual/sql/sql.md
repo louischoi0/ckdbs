@@ -2104,6 +2104,13 @@ is one of (verified — the `PredicateKind` enum):
   answers `NOT_IMPLEMENTED` with its byte; a tree nested deeper than 64 levels or holding more than
   4,096 conditions answers `UNSUPPORTED`. `NOT EXISTS (...)` and
   `col NOT IN (SELECT ...)` are the forms above and keep their meaning.
+- **A `WHERE` that no row can pass reads nothing** (PLAN-AC-001): `v = NULL`,
+  `id IS NULL` on a `NOT NULL` column, `id >= 9 AND id <= 1`,
+  `k = 1 AND k = 2`. A `SELECT` answers its heading, an aggregate its one
+  row, an `UPDATE` or a `DELETE` 0 rows with no row or range locked. Values
+  bound into the statement count, and each execution is judged by its own.
+  Not seen, and walked to the same answer: a contradiction inside an `OR`,
+  `v = 1 AND v != 1`, `v > 5 AND v < 6`.
 - Subqueries are **predicate-position only**, correlated included, nested to
   at most `kMaxSubqueryDepth = 4` below the outermost block. The fifth level
   is refused with a position.
@@ -2507,6 +2514,12 @@ null_tests=31:false` is the test whose literal stands at byte 31, and its
 truth; several are separated by commas. Where they make the whole `WHERE`
 false, a `SELECT` shows `reads_nothing=1` with no `plan_clause`, and a write
 `range=empty`.
+
+A `WHERE` whose values no row can pass shows `empty=` on the plan's first line
+and the bytes of the conditions that say so: `empty=29,41` for the two bounds
+of `SELECT id FROM t WHERE id >= 9 AND id <= 1`, one byte for `v = NULL`. The
+steps are printed as planned and none is opened. A write shows
+`write Nothing <table> empty=...`.
 
 **`ANALYZE UPDATE ...` and `ANALYZE DELETE ...` run the write and report how
 it found its rows** (DU). The statement is the write it is - it needs the
