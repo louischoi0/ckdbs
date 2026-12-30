@@ -432,7 +432,9 @@ inline constexpr std::size_t kMaxUnionBranches = 8;
 // The most a union reads before its first row - an entry, a leaf's slot, a
 // pair of bounds or a tuple key asked for, one each. Past it the collection is
 // dropped and the step walks, so a wide branch costs a bounded collection
-// beside the walk it would have been. Provisional (PLAN-AD-001-Q3).
+// beside the walk it would have been. Set by the smallest relation it has to
+// suit: at 8,192 a statement past it cost 1.2 times its walk of 20,000 rows
+// (docs/spec/index.md §8b).
 inline constexpr std::size_t kMaxUnionReads = 4096;
 // The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
 // the union's sort.

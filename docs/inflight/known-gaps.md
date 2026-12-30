@@ -5282,6 +5282,20 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   `max_rows` over a set-driven statement; and whether a recorded trail
   holds no entry for a set step, which is pinned only through
   `IsTrailReplayable(const Step&)` and the absence of `replays=`.
+- **KG-550. An index union on pages in no cache costs up to twice its walk and
+  holds its core** (verified at `8535cc11f`; owner `docs/spec/index.md` §8b). Each
+  tuple key it resolves misses a page and waits for it where it is read, as any
+  index step's resolve does, where the kernel reads ahead for the walk it stands
+  for, and the walk parks at the disk queue. Measured on the host's NVMe
+  (`bench/v3.7.10/results-plan-ad-001-s3-v3.7.10-46-g8535cc11f.md`): 4,000 scattered
+  keys of 1,000,000 rows take 147 ms against the walk's 73, and a point read
+  beside it on the core reads a p99 of 4.7 ms against 1.1, its longest 19.5 ms, its
+  session completing an eighth of the reads. The loss begins near 500 keys on 200,000 rows and 2,000 on 1,000,000, under the cap
+  of 4,096, which the resident case set and which bounds the loss: a relation of
+  several million cold rows walks for longer (estimate). A statement is kept off the union by
+  `PLAN (ACCESS t SCAN)`. Two cures, for every index step: a
+  resolve that parks frees the core, and the statement's own time needs its misses
+  issued together.
 
 ## A write found by a key (DU)
 

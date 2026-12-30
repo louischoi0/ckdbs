@@ -750,11 +750,23 @@ is the one it owed: in tuple key order on a btree, from the high end where the
 sort was dropped for it. A heap's walk is in no key's order, so a heap's
 union without an `ORDER BY` and its decline answer the same rows in two orders. It
 declines where `indexes` is off, where one branch's index was dropped or
-redefined, and **past 4,096 reads over all branches** (`kMaxUnionReads`;
-provisional, PLAN-AD-001-Q3): an entry, a leaf, a leaf's slot, a named key and a
-walk's descent are a read each. So the most a union loses to the walk is what
-it collected and dropped. A `LIMIT` stops the resolves and never the
-collection.
+redefined, and **past 4,096 reads over all branches** (`kMaxUnionReads`): an
+entry, a leaf, a leaf's slot, a named key and a walk's descent are a read each.
+So the most a declined union loses to the walk is what it collected and dropped.
+A `LIMIT` stops the resolves and never the collection.
+
+**Where it does not pay** (measured,
+`bench/v3.7.10/results-plan-ad-001-s3-v3.7.10-46-g8535cc11f.md`). In the pool a
+union costs more than its walk past about 1 row in 5 to 6.5 of the relation. The cap
+is a constant, so it is about right at 20,000 rows and below the crossover on a
+larger relation, which then walks where the union would win. At 8,192 a statement
+that passed it cost 1.204 times its walk of 20,000 rows, over the 1.2 it was held
+to; at 4,096, 1.12. **On pages in no cache a union under the cap can cost twice its
+walk**, from about 500 scattered keys of 200,000 rows and 2,000 of 1,000,000, a miss
+being waited for one at a time (`known-gaps.md` KG-550); the cap bounds that cost, so
+a relation of several million rows walks for longer than a union can take
+(estimate). A `LIMIT` that common values fill at once is reached later by up to the
+collection's cost, some 0.3 ms.
 
 **It yields as the walk it stands for does**: between two walks of a list,
 between two leaves of a key range and between two resolves, holding no page. A

@@ -1,6 +1,7 @@
 # Work order PLAN-AD-001 - an `OR` across columns served by several indexes: each branch's tuple keys collected, made distinct and sorted, then resolved once
 
-Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a); S0 to S2 landed (§7).
+Status: **CLOSED 2026-12-30**, opened the same day under the runner's auto gate
+(§4a); S0 to S3 landed (§7). H4 is refuted by its letter, at one shape.
 New letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3). It continues the set CU built
 for one column (`instructions/v3.4.0/workorder-cu-key-set-access.md`) and
 needs neither PLAN-AB-001 nor PLAN-AC-001, whose rewrites bring more
@@ -210,6 +211,19 @@ S2 met three more, each **CLA's proposal, adopted under auto gate (runner run
   where a collection comes first. Q5 decided a `SELECT`'s `LIMIT`; a claim is
   also a lock.
 
+S3 met four more, each **CLA's proposal, adopted under auto gate (runner run
+1798666725760)**, 2026-12-30:
+
+- **Q3's constant stays 4,096**, no longer provisional. By the rule written before
+  the run it was 8,192, the larger relations bearing 32,768; an amendment asked H3
+  of the candidate, which read 1.204 on 20,000 rows against 1.2. The price: a
+  statement naming 8,000 of 1,000,000 rows walks 45 ms where the union takes 4.7.
+- **The loss on cold pages is accepted and written (KG-550)**: up to 2.2 times the
+  walk, which is what the statement cost before this order.
+- **Q5's answer stands**: `LIMIT 1` loses at most 0.32 ms on common values and gains
+  7 to 8 on rare ones. Q8's 8 branches were not read and stay provisional.
+- **The method is `DEV-TMPFS`**, as PLAN-AC-001-S4's; the operator names it by rule.
+
 ## 5. Stages
 
 | | stage | lands |
@@ -360,3 +374,46 @@ PS35, `sys-views.md` §6.2b, `manual/sql/sql.md`.
 - Offered to `dev` (rule 2b): `9b078ff72` merged as `15eb24b8d` over
   `388f429ef`, pushed with the hook skipped (`--no-verify`). The merge's tree is
   the stage commit's, on whose build inputs the suite ran.
+
+### S3 - the reading and the close, 2026-12-30
+
+[benchmark] On `wf-plan-ad-001` from `8535cc11f` (`v3.7.10-46-g8535cc11f`), against
+the opening commit `fd629d68f`; the engine's one change is the comment on the cap.
+Figures: `bench/v3.7.10/results-plan-ad-001-s3-v3.7.10-46-g8535cc11f.md`.
+
+- [measured] §1.2 again: 9.547 ms is 0.027, against 0.020 and 0.018 for its branches.
+- [verified] **H2**: a union of narrow branches is 0.61 to 0.91 of their sum.
+- [measured] **The crossover** is 1 row in 5 to 6.5 in the pool; not reached at 1 in
+  7.8 on 1,000,000 rows. **The cap stays 4,096** (§4a).
+- [verified] **H3 at the three sizes measured**: a declined statement is at worst 1.12
+  of its walk (20,000 rows). By estimate it fails under some 10,000 rows, by 0.16 ms.
+- [refuted] **H4 by its letter**: an `UPDATE` by its key compiles 0.06 us slower
+  (+4.0 %, above every base round), where no line of this order runs; the six
+  `SELECT`s read 2 to 5 % faster, as unexplained. Consistent with the binary's
+  layout, which was not measured. No chain of theirs moved.
+- [measured] **Past the page cache the union costs up to 2.2 times its walk**, and
+  leaves a session beside it on the core an eighth of the reads (KG-550).
+- [benchmark] **C01 and C02: no loss by the rule written before the run**,
+  `DEV-TMPFS`: +0.2 % (p 0.54) and +0.1 % (0.56) over six rounds; the five without ASH
+  lean -0.85 % (0.11) and -0.23 % (0.36). A loss of 1 % would not surely show, and
+  PLAN-AC-001-S4 leaned -0.6 % the same way; the two together are unmeasured. Waits: C01 the
+  commit flush and the run queue, C02 row locks, alike in every arm.
+- H1 and H5 are S1's and S2's.
+- Review (`critics-developer`), of the driver, the figures and the texts, recomputed
+  from the raw output: no arm biased, the cap's decision stands. Applied: the manual
+  sent a reader to the walk on the very tables where the union wins; KG-550 named a
+  cure for half of its gap; H3 claimed wider than measured; the crossover's far end, a
+  headline that joined two cells, and smaller figures. Not applied: the header's
+  "it has to suit" to "measured", which would void the suite for a word.
+- [verified] Full suite, Debug, `-j4`, `-LE bs-nightly`, under `mlock build`, on the build
+  inputs of this stage's commit: 6,632 passed, 2 skipped (`CatalogPageCeilingTest`), 2
+  disabled (`StrictMarkerSnapshotRigTest`), 0 failed, 368.12 s.
+- Not executed: a sanitizer build, the nightly label, C03 and C04, a `HEAP` relation's
+  crossover.
+- `kSuperBlockVersion` did not move, so no `y` tag is due. **§5's `z` tag was not
+  made**: `dev` takes no version tag (`rule-dev-branch.md` rule 6).
+- **For the operator**: Q0 first, then every item of §4a, S3's cap and KG-550 before the
+  rest. A template or a captured order made before this order keeps the walk it stored
+  until `REPLAN` or `DROP PLAN`.
+- Landed: merged into `dev` by the close's merge of `wf-plan-ad-001`. `main` is
+  untouched.
