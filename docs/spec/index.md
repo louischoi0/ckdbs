@@ -640,13 +640,14 @@ it would be other rows, so under a `LIMIT` those keep the collection.** In a
 sub-chain no order leaves; a pass's rows are sorted by tuple key for locality
 alone.
 
-**A pass is bounded**: it collects `OFFSET + LIMIT` rows, or eight where that
-is fewer, over as many leaves as that takes, and resolves them holding no page;
-each later pass takes eight times as many, to 4,096 - off an index pinned
-whole, 64 and then the rest, as the collection would. A pass cut by its bound
-resumes from the last entry it read, not the leaf's last. The outermost step
-yields as the ordered run does between leaves, and as the collection does
-between descents.
+**A pass is bounded**: the first collects `OFFSET + LIMIT` rows, eight where
+that is fewer and 4,096 where it is more, over as many leaves as that takes,
+and resolves them holding no page; each later pass takes eight times as
+many, to 4,096 - where the index is not pinned whole, 64 and then the rest,
+as the collection would. A pass cut by its bound resumes from the last entry
+it read, not the leaf's last. The outermost step's slice counts its leaves
+and its descents together, to the collection's `descents_per_slice()`; one
+spent on leaves ends the pass, and the yield follows with no page held.
 
 **Its decline is the plain walk**, on a heap too, which is what the collection
 declines to. **What keeps the collection**: a value list (one walk a value), a

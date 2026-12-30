@@ -166,8 +166,8 @@ struct StepStats {
     // one per row **every** entry of which the filter rejected (AT-S22: a
     // row one entry rejects and another passes is resolved, and counts
     // nothing here); a step that resolves as it reads (IX8c, IX8d) cannot
-    // know that and counts one per entry rejected - and if it is zero, a COVERING clause bought exactly
-    // the write cost it added.
+    // know that and counts one per entry rejected - and if it is zero, a
+    // COVERING clause bought exactly the write cost it added.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;

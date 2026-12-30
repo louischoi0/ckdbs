@@ -2234,7 +2234,7 @@ private:
     //
     // **A stream** (`EmitOrder::kIndexKeyStream`, PLAN-AG-001) is this run
     // with no sort resting on it, and differs in three ways:
-    //  - **a pass collects at most `room` entries, over as many leaves as that
+    //  - **a pass collects at most `room` rows, over as many leaves as that
     //    takes**: it starts at what ends the step and grows, since a leaf holds
     //    hundreds and one row may be enough. A pass cut there resumes from the
     //    last entry it read, not the leaf's last, and does not take the end
@@ -4120,13 +4120,14 @@ private:
     using OrderedRecord = std::pair<std::vector<std::byte>, std::uint64_t>;
     std::vector<OrderedRecord>* ordered_collect_ = nullptr;
 
-    // A stream's first pass, in entries. Provisional (PLAN-AG-001-S1): eight
+    // A stream's first pass, in rows. Provisional (PLAN-AG-001-S1): eight
     // entries are read in a tenth of a descent's time.
     static constexpr std::size_t kFirstStreamBatch = 8;
     // Each pass is one more descent, so a run no row ends has few of them.
-    // **Off an index pinned whole the third pass is the rest**: its entries are
-    // in no order the relation is read in, so more passes would read its pages
-    // once a pass, where the collection sorts one batch and reads them once.
+    // **Where the index is not pinned whole the third pass is the rest**: its
+    // entries are in no order the relation is read in, so more passes would
+    // read its pages once a pass, where the collection sorts one batch and
+    // reads them once.
     static constexpr std::size_t kStreamGrowth = 8;
     static constexpr std::size_t kMaxStreamRoom = 4096;
     std::size_t stream_batch_ = kFirstStreamBatch;

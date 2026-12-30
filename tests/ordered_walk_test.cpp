@@ -441,6 +441,7 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
     struct Walked {
         std::vector<std::uint64_t> ids;
         std::uint64_t leaves = 0;
+        std::uint64_t passes = 0;
     };
     const auto walk_at = [&](const std::string& sql, std::uint32_t pages_per_slice,
                              exec::EmitOrder order,
@@ -479,6 +480,7 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
         }
         EXPECT_TRUE(walk.result().ok()) << sql << ": " << walk.result().message();
         out.leaves = stats.Total().pages_fetched;
+        out.passes = stats.Total().index_walks;
         return out;
     };
 
@@ -522,26 +524,32 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
     }
 
     // A writer at every boundary of a stream, whose entries land inside the
-    // run and divide its leaves (H1): each row that was there is still
+    // run between its first pass and the next (H1): each row that was there is still
     // answered once and in its place. The view here sees every write, so the
     // rows the writer moved in are left out of the comparison.
     int moved = 0;
     int next = 3;
-    const Walked under = walk_at(cases[3].sql, 1, exec::EmitOrder::kIndexKeyStream, [&] {
-        for (int k = 0; k < 12 && next <= 930; next += 3) {
+    // The first pass is the LIMIT's 100 rows, a boundary every 16 of them.
+    const std::string few = "SELECT id FROM ev WHERE user_id = 3 AND created_at < 20 LIMIT 100";
+    const auto passes_it = [&](int i) {
+        return cases[3].admits(i) && created_at(static_cast<std::uint64_t>(i)) < 20;
+    };
+    const Walked under = walk_at(few, 1, exec::EmitOrder::kIndexKeyStream, [&] {
+        for (int k = 0; k < 40 && next <= 930; next += 3) {
             Run("UPDATE ev SET user_id = 3 WHERE id = " + std::to_string(next));
             ++moved;
             ++k;
         }
     });
     EXPECT_GT(moved, 200) << "the writer had no boundary to write at";
+    EXPECT_GT(under.passes, 1u) << "the run was collected before the writer wrote";
     std::vector<std::uint64_t> kept;
     std::vector<std::uint64_t> there;
     for (const std::uint64_t id : under.ids) {
-        if (cases[3].admits(static_cast<int>(id))) kept.push_back(id);
+        if (passes_it(static_cast<int>(id))) kept.push_back(id);
     }
     for (int i = 1; i <= 930; ++i) {
-        if (cases[3].admits(i)) there.push_back(static_cast<std::uint64_t>(i));
+        if (passes_it(i)) there.push_back(static_cast<std::uint64_t>(i));
     }
     EXPECT_EQ(kept, there);
     EXPECT_TRUE(std::is_sorted(under.ids.begin(), under.ids.end()));
