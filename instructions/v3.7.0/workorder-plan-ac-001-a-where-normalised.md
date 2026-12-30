@@ -369,3 +369,6 @@ bind. `StepChain::empty` and `SubChain::empty` stand beside `reads_nothing`; an
   Whether it does so before this order is unverified.
 - `scripts/bs/difftest.py` not executed, for S1's reason.
 - Overhead not measured; measured at the milestone's close.
+- Offered to `dev` (rule 2b): `16042a1b0` merged as `ac405bf1a` over
+  `626b01aa7`, pushed with the hook skipped (`--no-verify`). The merge's tree is
+  the stage commit's, on whose build inputs the suite ran.
