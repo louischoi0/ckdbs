@@ -163,6 +163,20 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
 // Whether `where`, a step of `CompileWhere`'s, is FALSE whatever the row.
 bool NamesNoRow(const Step& where);
 
+// **The conjuncts of `step` no row passes together, as its literals stand**
+// (PLAN-AC-001 part C, `parser-v2.md` §5) `[quiet-wrong]`: a comparison with
+// NULL; `IS NULL` on a `NOT NULL` column; an equality, a low and a high bound
+// on one column, two of which exclude one another by `CompareValues`; and a
+// flat `EXISTS` of a block that is empty by these. nullopt where none is seen,
+// which does not say a row passes: no `OR`, `!=`, `LIKE`, function or pair of
+// columns is read.
+//
+// A question about one bind's values: asked at each execution, never of a
+// shape (a template's registration, a plan's example).
+std::optional<EmptyConjuncts> EmptyBy(const Step& step);
+// A block's: any step's, or a hoisted `EXISTS`'s.
+std::optional<EmptyConjuncts> EmptyBy(const StepChain& chain);
+
 // **Where a write descends instead of walking** (CU-S3, CU-S3b), read off
 // `CompileWhere`'s step by the rules a read's step is keyed by: a conjunct
 // `<tuple key> = <literal>` names one key (`WriteKeyOf`), and a value list

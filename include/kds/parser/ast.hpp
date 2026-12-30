@@ -269,6 +269,11 @@ enum class PredicateKind : std::uint8_t {
     kFalse,
 };
 
+// `IS [NOT] NULL`: the operators that take no right side and are never unknown.
+constexpr bool IsNullTest(CompareOp op) noexcept {
+    return op == CompareOp::kIsNull || op == CompareOp::kIsNotNull;
+}
+
 // What sits on the right of a comparison.
 //
 // `kColumn` is what makes a **correlated** subquery expressible at all:

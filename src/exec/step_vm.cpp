@@ -537,7 +537,7 @@ public:
         // The empty case is tested here and not left to the helper: this
         // runs once per outer row of a correlated subquery, and building a
         // `StatusOr` to say "nothing hoisted" measured +35 ns a row.
-        bool opens = !sub.reads_nothing;
+        bool opens = !sub.reads_nothing && !sub.empty.has_value();
         if (opens && !sub.hoisted.empty()) {
             auto all = HoistedAllTrue(sub.hoisted);
             if (!all.ok()) return all.status();
@@ -4010,7 +4010,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     // construction rather than by reviewing every call site.
     counters.For(MaxStepId(chain));
     counters.stopped = false;  // a reused scratch carries the last run's
-    if (chain.reads_nothing) co_return Status::OK();
+    if (chain.opens_nothing()) co_return Status::OK();
 
     // One mutable budget for this statement: the caller's limits and
     // knobs, the spend counter at zero. `Fresh()` owns what survives the

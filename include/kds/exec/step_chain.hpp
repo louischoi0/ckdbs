@@ -452,6 +452,21 @@ struct StepPredicate {
     // the line, so a plan never shows a predicate the client cannot find in
     // their text.
     bool derived = false;
+
+    // `IS NULL` on a `NOT NULL` column: true of no row (`EmptyBy`).
+    bool never = false;
+
+    // Where a report of this conjunct points: its literal, an `IS [NOT] NULL`'s
+    // column, or the view reference that spliced it in.
+    std::uint32_t byte_offset = 0;
+};
+
+// The conjuncts that leave a block no row, by their bytes in the statement
+// (`EmptyBy`, step_compiler.hpp): two that exclude one another, or one alone,
+// named twice.
+struct EmptyConjuncts {
+    std::uint32_t first = 0;
+    std::uint32_t second = 0;
 };
 
 // ---- The function conjunct (AP-S4) ---------------------------------------
@@ -653,6 +668,8 @@ struct SubChain {
     // `StepChain::reads_nothing` of the nested block: neither list above
     // runs, and the sub-chain answers as one whose steps met no row.
     bool reads_nothing = false;
+    // `StepChain::empty` of the nested block, to the same effect.
+    std::optional<EmptyConjuncts> empty;
 
     // False when every reference inside resolves within the sub-chain.
     bool correlated = false;
@@ -1119,6 +1136,14 @@ struct StepChain {
     // an observation of no relation, so nothing is recorded of it. The steps
     // stand for what describes them: the projection, the fold, `ANALYZE`.
     bool reads_nothing = false;
+
+    // The conjuncts that leave this statement no row, where they do
+    // (PLAN-AC-001-R6): the executor opens nothing, as above.
+    // **Unlike `reads_nothing` this is one bind's fact** `[quiet-wrong]`: the
+    // steps are compiled as they are without it, whoever asks for the shape's
+    // plan does not ask it, and a chain rebound is judged again (`EmptyBy`).
+    std::optional<EmptyConjuncts> empty;
+    bool opens_nothing() const noexcept { return reads_nothing || empty.has_value(); }
 
     // In execution order: the join planner's (CB-S2), or the written order
     // - steps[0] the FROM relation, steps[i] the i-th JOIN - where it kept

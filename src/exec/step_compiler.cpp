@@ -431,7 +431,7 @@ StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
         out.lhs.plain.kind = OperandKind::kColumn;
         out.lhs.plain.column = ref.value();
     }
-    if (cond.op == parser::CompareOp::kIsNull || cond.op == parser::CompareOp::kIsNotNull) {
+    if (parser::IsNullTest(cond.op)) {
         return out;
     }
 
@@ -513,6 +513,7 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
             pred.op = op;
             pred.rhs.kind = OperandKind::kLiteral;
             pred.rhs.literal = *bound;
+            pred.byte_offset = cond.col.lens != 0 ? cond.col.byte_offset : bound->byte_offset;
             if (Status s = CoercePredicate(scope, pred, cond.col.byte_offset); !s.ok()) return s;
             out.push_back(std::move(pred));
         }
@@ -548,6 +549,10 @@ Status LowerComparison(const Scope& scope, const parser::Condition& cond,
         pred.rhs.kind = OperandKind::kLiteral;
         pred.rhs.literal = cond.val;
     }
+    pred.never = cond.op == parser::CompareOp::kIsNull && ColumnAt(scope, pred.lhs).notnull;
+    const bool names_a_value = pred.rhs.kind == OperandKind::kLiteral && !parser::IsNullTest(cond.op);
+    pred.byte_offset = names_a_value && cond.col.lens == 0 ? pred.rhs.literal.byte_offset
+                                                           : cond.col.byte_offset;
     // A LIKE pattern is not a value of the column - `char(2) LIKE 'a%b'` is a
     // fair question - so it is not coerced to it; the parser took a string.
     if (cond.op != parser::CompareOp::kLike) {
@@ -1131,6 +1136,7 @@ void PropagateEqualities(const Scope& scope, std::vector<StepPredicate>& predica
                     derived.op = p.op;
                     derived.rhs = p.rhs;
                     derived.derived = true;
+                    derived.byte_offset = p.byte_offset;
                     // Constructed whole before the push_back invalidates
                     // `p`, and the break keeps anything dangling from being
                     // read.
@@ -1291,8 +1297,9 @@ std::optional<TupleKeyRange> TupleKeyRangeOf(const Step& step, std::uint16_t slo
     if (!low.has_value()) low = 1;
     if (!high.has_value()) high = kMaxKeystoneId;
     // An inverted range is legal to write and matches nothing. Left as a
-    // plain scan: the residual returns the correct empty answer, and a
-    // range walk would have to special-case it anyway.
+    // plain scan, the shape's arm: the residual returns the correct empty
+    // answer where the scan is run (`id > 5 AND id < 6`), and a block whose
+    // ends exclude one another is not opened (`EmptyBy`).
     if (*low > *high) return std::nullopt;
     return TupleKeyRange{RangeBounds{*low, *high}, low_strict || high_strict, open};
 }
@@ -2771,6 +2778,7 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
     // SubChain keeps the sub-chains it hoisted, or they never run.
     sub.hoisted = std::move(inner.value().hoisted);
     sub.reads_nothing = inner.value().reads_nothing;
+    sub.empty = inner.value().empty;
 
     if (tests_a_column) {
         // IN and the scalar form read a value out of the sub-chain, so it
@@ -3085,6 +3093,120 @@ bool NamesNoRow(const Step& where) {
                        [](const BoolPredicate& pred) {
                            return pred.op == BoolPredicate::Op::kOr && pred.children.empty();
                        });
+}
+
+namespace {
+
+bool IsLowBound(parser::CompareOp op) {
+    return op == parser::CompareOp::kGt || op == parser::CompareOp::kGte;
+}
+bool IsHighBound(parser::CompareOp op) {
+    return op == parser::CompareOp::kLt || op == parser::CompareOp::kLte;
+}
+bool IsStrict(parser::CompareOp op) {
+    return op == parser::CompareOp::kLt || op == parser::CompareOp::kGt;
+}
+
+// An equality or a bound against a literal: what `Excludes` reads.
+bool HoldsToLiteral(const StepPredicate& pred) {
+    return pred.rhs.kind == OperandKind::kLiteral &&
+           (pred.op == parser::CompareOp::kEq || IsLowBound(pred.op) || IsHighBound(pred.op));
+}
+
+// `a <op> b` between two literals coerced to one column, which carry all that
+// `CompareValues` reads (a type matters to it only where the kinds differ, and
+// it answers no then).
+bool Literals(const StepPredicate& a, const StepPredicate& b, parser::CompareOp op) {
+    return CompareValues(/*type_val=*/0, a.rhs.literal, b.rhs.literal, op);
+}
+
+// Whether no value passes both, two `HoldsToLiteral` conjuncts of one column.
+bool Excludes(const StepPredicate& a, const StepPredicate& b) {
+    using parser::CompareOp;
+    if (a.op == CompareOp::kEq) {
+        // The one value `a` admits, asked `b`; two literals no operator
+        // relates say nothing.
+        return !Literals(a, b, b.op) &&
+               (Literals(a, b, CompareOp::kEq) || Literals(a, b, CompareOp::kNeq));
+    }
+    if (b.op == CompareOp::kEq || IsHighBound(a.op)) {
+        return (b.op == CompareOp::kEq || IsLowBound(b.op)) && Excludes(b, a);
+    }
+    if (!IsHighBound(b.op)) return false;
+    return Literals(a, b, IsStrict(a.op) || IsStrict(b.op) ? CompareOp::kGte : CompareOp::kGt);
+}
+
+// Of flat sub-chains, the first `EXISTS` whose block is empty.
+std::optional<EmptyConjuncts> EmptyExistsIn(const std::vector<SubChain>& subs) {
+    for (const SubChain& sub : subs) {
+        if (!sub.in_tree && sub.kind == parser::PredicateKind::kExists && sub.empty.has_value()) {
+            return sub.empty;
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<EmptyConjuncts> EmptyBy(const Step& step) {
+    // Asked at every execution: a step with one such conjunct a column, which
+    // is most, allocates nothing and makes no comparison.
+    bool twice = false;
+    const std::vector<StepPredicate>& residual = step.residual;
+    for (std::size_t i = 0; i < residual.size(); ++i) {
+        const StepPredicate& pred = residual[i];
+        if (pred.never || (pred.rhs.kind == OperandKind::kLiteral && !parser::IsNullTest(pred.op) &&
+                           pred.rhs.literal.type == parser::ValueType::kNull)) {
+            return EmptyConjuncts{pred.byte_offset, pred.byte_offset};
+        }
+        // Ends at the first pair, so it is quadratic in the columns alone.
+        for (std::size_t j = 0; j < i && !twice && HoldsToLiteral(pred); ++j) {
+            twice = residual[j].lhs == pred.lhs && HoldsToLiteral(residual[j]);
+        }
+    }
+    if (auto empty = EmptyExistsIn(step.sub_chains); empty.has_value()) return empty;
+    if (!twice) return std::nullopt;
+
+    // Each column's equality and tightest bounds so far: a conjunct excludes
+    // an earlier one if and only if it excludes one of these.
+    struct Held {
+        const StepPredicate* equal = nullptr;
+        const StepPredicate* low = nullptr;
+        const StepPredicate* high = nullptr;
+    };
+    std::vector<std::pair<ColumnRef, Held>> columns;
+    for (const StepPredicate& pred : residual) {
+        if (!HoldsToLiteral(pred)) continue;
+        auto at = std::find_if(columns.begin(), columns.end(),
+                               [&](const auto& column) { return column.first == pred.lhs; });
+        if (at == columns.end()) at = columns.insert(at, {pred.lhs, Held{}});
+        Held& held = at->second;
+        for (const StepPredicate* other : {held.equal, held.low, held.high}) {
+            if (other != nullptr && Excludes(*other, pred)) {
+                return EmptyConjuncts{other->byte_offset, pred.byte_offset};
+            }
+        }
+        if (pred.op == parser::CompareOp::kEq) {
+            held.equal = &pred;
+            continue;
+        }
+        const bool low = IsLowBound(pred.op);
+        const StepPredicate*& end = low ? held.low : held.high;
+        if (end == nullptr || Literals(pred, *end, low ? parser::CompareOp::kGt
+                                                       : parser::CompareOp::kLt) ||
+            (IsStrict(pred.op) && Literals(pred, *end, parser::CompareOp::kEq))) {
+            end = &pred;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<EmptyConjuncts> EmptyBy(const StepChain& chain) {
+    // Step by step: the conjuncts of one column are all placed at one step.
+    for (const Step& step : chain.steps) {
+        if (auto empty = EmptyBy(step); empty.has_value()) return empty;
+    }
+    return EmptyExistsIn(chain.hoisted);
 }
 
 std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, const Step& where) {
@@ -4233,6 +4355,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         ready_at = std::max(ready_at, DeepestReferenceIntoThisChain(sub.steps, /*from_depth=*/1));
         chain.steps[ready_at].sub_chains.push_back(std::move(sub));
     }
+    chain.empty = EmptyBy(chain);
 
     // ---- 3a. What each step must decode before it can filter ------------
     //
