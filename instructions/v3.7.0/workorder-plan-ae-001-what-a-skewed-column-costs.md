@@ -253,3 +253,36 @@ value - and nine smaller ones taken. The corrections were not reviewed again. No
 taken: merging the two scripts' verdicts and remount helpers, S1's driver being the
 record of its run. **Suite: not executed**, no build input changed. Overhead: not
 measured, nothing built. **Not offered to `dev`**, as S0.
+
+### S3 landed 2026-12-30
+
+[measured] `bench/v3.7.9/results-plan-ae-001-s3-v3.7.9-57-gbc0958618.md`, raw output in
+`bench/v3.7.9/archive/plan-ae-001-s3/`; on `wf-plan-ae-001` at `bc0958618`
+(`v3.7.9-57-gbc0958618`), offline, 2,000 trials a sample size, 185 cells of S1. The rules,
+an unseen value's meaning among them, were committed before the first run.
+
+- [refuted] **H4 as written.** At 1 % of the leaves 20 of 168 scattered cells and 7 of 17
+  clustered ones name the worse arm in more than 5 % of trials, one of them 2.5 times
+  slower in 19 %. **By §2 this is reported to the operator before PLAN-AE-002 is
+  opened**; S4 carries it.
+- **The smallest sample that held is a count of leaves, not a share: 200, evenly
+  spaced**, at every counted cell and layout. Random leaves need 400 of 901 on clustered data.
+- [verified] **H5, for leaves of the same number**: age adds no error while the skew is
+  kept, which the data keeps by construction. A row count as old as the sample needs about
+  twice the leaves under a `LIMIT`.
+- Rough beats nothing: today's arm is the worse one at 88 of the 185 cells; a 1 % sample
+  leaves 15 past 15 % in expectation, a 5 % one 3.
+- For S4, CLA's `[design]`: size a gather in leaves, advise the walk only clear of the
+  crossing, leave plain `LIMIT` shapes out, the exact count itself misnaming two of them
+  on clustered data by 7 and 23 times.
+- **Not read**: a statistic that keeps only the commonest values, S2's join orders under a
+  sampled share, a skew that drifts, a doubled clustered relation under a `LIMIT`. About 6
+  minutes of the 25, a tenth of a 45-minute lock wait counted; a first run was cut off with
+  its session before any output.
+
+Review (`critics-developer`): the figures recomputed, some by separate code, no fault in the script
+and both verdicts standing; sixteen findings on the text, all taken, the heaviest a
+recommendation of 100 spaced leaves that rested on the random ones' figures, now 200 and
+checked against every cell. The corrections were not reviewed again. **Suite: not
+executed**, no build input changed. Overhead: not measured, nothing built. **Not offered
+to `dev`**, as S0.
