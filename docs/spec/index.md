@@ -563,7 +563,8 @@ direction wrong is the difference between a lost row and a wasted descent.
   several indexes among them (§8b). Search-class too.
 
 > **IX8a — an index step emits its rows in tuple key order** - every index
-> step but one an elided `ORDER BY` rests on (IX8c).
+> step but one an elided `ORDER BY` rests on (IX8c), and one in a sub-chain
+> that stops at a row, whose order nothing reads (IX8d).
 
 The walk collects tuple keys in *index key* order; a scan of the same relation emits
 them in tuple key order. Without a sort between the two phases, creating an index
@@ -621,6 +622,36 @@ Two checks at each entry are a correctness statement `[quiet-wrong]`
 would emit tuple key order. So the walk collects each matching row's
 encoded key and tuple key, sorts them into the index's order and resolves
 the rows in it, holding every match as IX8a's collection does.
+
+> **IX8d — an index step a few rows can end resolves its entries as it reads
+> them (PLAN-AG-001).** `EmitOrder::kIndexKeyStream`: the driving step of
+> a statement with a `LIMIT`, no `ORDER BY` and no aggregate, over an index
+> its equalities pin whole; and the first step of an `EXISTS`, `NOT EXISTS`,
+> `IN` or `NOT IN` sub-chain, over any probe or range, correlated (§8a) or
+> not.
+
+**The rows are the collection's** `[quiet-wrong]`: the entries between the
+same bounds, each tuple key resolved once in the run, each row judged by its
+visible version and the residual. So it makes no key check (IX8c): a row is
+not placed by its entry. Over an index pinned whole every entry has the same
+key bytes, so entry order is tuple key order (IX4b), and what a `LIMIT` lets
+out is byte for byte what IX8a's sort would. **Over a partial prefix or a range
+it would be other rows, so under a `LIMIT` those keep the collection.** In a
+sub-chain no order leaves; a pass's rows are sorted by tuple key for locality
+alone.
+
+**A pass is bounded**: it collects `OFFSET + LIMIT` rows, or eight where that
+is fewer, over as many leaves as that takes, and resolves them holding no page;
+each later pass takes eight times as many, to 4,096. A pass cut by its bound
+resumes from the last entry it read, not the leaf's last. The outermost step
+yields as the ordered run does between leaves, and as the collection does
+between descents.
+
+**Its decline is the plain walk**, on a heap too, which is what the collection
+declines to. **What keeps the collection**: a value list (one walk a value), a
+unique index pinned whole and a hashed key's home (one row), a scalar subquery
+and `UPDATE ... FROM` (each reads for a second row), and a step a plan pins to
+`INDEX (PROBE)`. `ANALYZE` prints `order=index_asc` and the form `ORDERED`.
 
 > **IX8b — a value list on a prefix column is served by one walk per value
 > into one seen set (CU-S2).**
@@ -921,6 +952,10 @@ Two rules that keep every existing proof standing:
   statement pinned to an index form other than `ORDERED` keeps its probe
   and its sort. An index pinned in part, a range and a key set keep IX8a's
   collection and the sort (KG-343).
+
+- **A `LIMIT` with no `ORDER BY` over an index pinned whole**, and a sub-chain
+  that stops at a row, keep the ladder's index and read it as IX8d has it
+  (PLAN-AG-001). No arm is chosen by it.
 
 - **An index union is asked last** (IX18): after the ladder and what an `OR`'s
   branches all hold (`parser-v2.md` §5), and only of a step still a bare walk or

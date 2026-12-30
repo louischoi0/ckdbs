@@ -2069,8 +2069,8 @@ is one of (verified — the `PredicateKind` enum):
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
   `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
   the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
-  RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
-  LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
+  RANGE | ORDERED)` (the last, the walk in index order that a `LIMIT` stops,
+  with no sort where there is an `ORDER BY`); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
   statement with a clause otherwise does not.
 
@@ -2391,6 +2391,15 @@ some `n` rows of the reply. Write `ORDER BY` for a defined slice.
   `order=index_asc`) on the step and no `sort` line. An index the `WHERE`
   fixes only in part, a range on the index and an `IN` list are not served
   this way.
+- **A `LIMIT` with no `ORDER BY` stops the read too, when your `WHERE` fixes
+  every column of a non-unique index by equality**: `SELECT * FROM orders
+  WHERE status = 1 LIMIT 10` reads about ten index entries, however many
+  orders hold that status. It returns the rows it returned before, and
+  `ANALYZE` shows `order=index_asc` on the step. A template registered before
+  this version stored the form `(PROBE)` for such a statement and still reads
+  every entry until `ALTER TEMPLATE ... REPLAN`. `EXISTS`, `NOT EXISTS`, `IN`
+  and `NOT IN` over a subquery stop in the same way, over an index fixed in
+  part or by a range as well.
 - Every other order is an output sort, which is not free; see the two
   notes below.
 - **That order holds on every `BTREE` page, at any number of cores.** A

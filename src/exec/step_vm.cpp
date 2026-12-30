@@ -1572,8 +1572,7 @@ private:
             co_return co_await RunReverseOrderedIndexStep(steps, index, step, access);
         }
         // A stream takes the same run (PLAN-AG-001).
-        if (step.emit_order == EmitOrder::kIndexKeyForward ||
-            step.emit_order == EmitOrder::kIndexKeyStream) {
+        if (step.emit_order != EmitOrder::kAny) {
             co_return co_await RunOrderedIndexStep(steps, index, step, access);
         }
         // Any reason to decline - `indexes = off` among them - takes the
@@ -2257,6 +2256,11 @@ private:
         const std::size_t entry_width = ix->entry_width;
         StepStats& step_stats = stats_.For(step.step_id);
         const bool outermost = index == 0 && parent_ == nullptr;
+        // A stream's slice counts its descents beside its leaves, so it is the
+        // collection's; an ordered run's rows are not counted.
+        const std::uint32_t units = slice_ == nullptr ? 0
+                                    : streams         ? slice_->descents_per_slice()
+                                                      : slice_->pages_per_slice;
 
         std::unordered_set<std::uint64_t> emitted;
         std::vector<std::byte> batch;
@@ -2350,8 +2354,8 @@ private:
                     // counted like any other. A pass that has read nothing
                     // past the last one's `from` steps right first, its
                     // leaves still counted, and yields at the bottom.
-                    const bool slice_due = outermost && slice_ != nullptr &&
-                                           SliceSpent(slice_->pages_per_slice) && moved;
+                    const bool slice_due =
+                        outermost && slice_ != nullptr && SliceSpent(units) && moved;
                     if (end || full || slice_due || !batch.empty()) break;
                     cur = right;
                 }
@@ -2365,7 +2369,7 @@ private:
             if (streams && !stream.pinned) std::sort(stream.rows.begin(), stream.rows.end());
             for (const auto& [tuple_key, rowid] : stream.rows) {
                 if (stopped_) break;
-                if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
+                if (outermost && slice_ != nullptr && SliceSpent(units)) {
                     if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 }
                 if (Status s = ResolveCollected(steps, index, step, access, tuple_key, rowid);
@@ -2378,8 +2382,8 @@ private:
                 co_return s;
             }
             if (stopped_ || end) co_return Status::OK();
-            if (streams) room = std::max(room, std::min(room * kStreamGrowth, kMaxStreamRoom));
-            if (outermost && slice_ != nullptr && slice_pages_ >= slice_->pages_per_slice) {
+            if (streams) room = std::min(room * kStreamGrowth, kMaxStreamRoom);
+            if (outermost && slice_ != nullptr && slice_pages_ >= units) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
@@ -2467,23 +2471,27 @@ private:
         }
     }
 
-    // One entry within an ordered run's bounds, counted, and appended to the
-    // batch unless the covering filter's verdict on it is no (§7).
-    Status CollectEntry(const Step& step, const catalog::TableAccess& access,
-                        const catalog::TableAccess::IndexRef& ix, std::span<const std::byte> e,
-                        std::vector<std::byte>& batch) {
+    // One entry within an ordered run's or a stream's bounds, counted;
+    // whether the covering filter's verdict on it is not no (§7).
+    StatusOr<bool> EntryKept(const Step& step, const catalog::TableAccess& access,
+                             const catalog::TableAccess::IndexRef& ix,
+                             const index::IndexLayout& layout, std::span<const std::byte> e) {
         StepStats& step_stats = stats_.For(step.step_id);
         ++step_stats.index_entries_scanned;
         // A heap's entry carries its rowid before the covered bytes (IX1).
-        if (const index::IndexLayout layout = IndexLayoutOf(ix); layout.covered_width > 0) {
-            auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
-            if (!kept.ok()) return kept.status();
-            if (!kept.value()) {
-                ++step_stats.index_entries_filtered;
-                return Status::OK();
-            }
-        }
-        batch.insert(batch.end(), e.begin(), e.end());
+        if (layout.covered_width == 0) return true;
+        auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
+        if (kept.ok() && !kept.value()) ++step_stats.index_entries_filtered;
+        return kept;
+    }
+
+    // An ordered run's entry, appended to the batch if it is kept.
+    Status CollectEntry(const Step& step, const catalog::TableAccess& access,
+                        const catalog::TableAccess::IndexRef& ix, std::span<const std::byte> e,
+                        std::vector<std::byte>& batch) {
+        auto kept = EntryKept(step, access, ix, IndexLayoutOf(ix), e);
+        if (!kept.ok()) return kept.status();
+        if (kept.value()) batch.insert(batch.end(), e.begin(), e.end());
         return Status::OK();
     }
 
@@ -2527,16 +2535,9 @@ private:
                            const catalog::TableAccess::IndexRef& ix,
                            const index::IndexLayout& layout, std::span<const std::byte> e,
                            Stream& stream) {
-        StepStats& step_stats = stats_.For(step.step_id);
-        ++step_stats.index_entries_scanned;
-        if (layout.covered_width > 0) {
-            auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
-            if (!kept.ok()) return kept.status();
-            if (!kept.value()) {
-                ++step_stats.index_entries_filtered;
-                return Status::OK();
-            }
-        }
+        auto kept = EntryKept(step, access, ix, layout, e);
+        if (!kept.ok()) return kept.status();
+        if (!kept.value()) return Status::OK();
         const std::uint64_t tuple_key = index::GetIndexTupleKey(e.subspan(ix.key_width));
         if (stream.pinned) {
             if (tuple_key == stream.last) return Status::OK();

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <variant>
@@ -442,7 +443,8 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
         std::uint64_t leaves = 0;
     };
     const auto walk_at = [&](const std::string& sql, std::uint32_t pages_per_slice,
-                             exec::EmitOrder order) -> Walked {
+                             exec::EmitOrder order,
+                             std::function<void()> at_boundary = {}) -> Walked {
         Walked out;
         auto parsed = parser::Parse(sql);
         EXPECT_TRUE(parsed.ok()) << sql;
@@ -454,6 +456,7 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
         exec::ExecStats stats;
         exec::SlicePolicy policy;
         policy.pages_per_slice = pages_per_slice;
+        policy.at_boundary = std::move(at_boundary);
         const exec::StepChain& c = chain.value();
         const exec::Budget budget;  // the walk refers to it and to the sink until it ends
         const exec::RowSink row_sink = [&](const exec::ChainFrame& frame) -> StatusOr<storage::VisitControl> {
@@ -517,6 +520,31 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
                 << one.sql << " at " << pages << " page(s) a slice";
         }
     }
+
+    // A writer at every boundary of a stream, whose entries land inside the
+    // run and divide its leaves (H1): each row that was there is still
+    // answered once and in its place. The view here sees every write, so the
+    // rows the writer moved in are left out of the comparison.
+    int moved = 0;
+    int next = 3;
+    const Walked under = walk_at(cases[3].sql, 1, exec::EmitOrder::kIndexKeyStream, [&] {
+        for (int k = 0; k < 12 && next <= 930; next += 3) {
+            Run("UPDATE ev SET user_id = 3 WHERE id = " + std::to_string(next));
+            ++moved;
+            ++k;
+        }
+    });
+    EXPECT_GT(moved, 200) << "the writer had no boundary to write at";
+    std::vector<std::uint64_t> kept;
+    std::vector<std::uint64_t> there;
+    for (const std::uint64_t id : under.ids) {
+        if (cases[3].admits(static_cast<int>(id))) kept.push_back(id);
+    }
+    for (int i = 1; i <= 930; ++i) {
+        if (cases[3].admits(i)) there.push_back(static_cast<std::uint64_t>(i));
+    }
+    EXPECT_EQ(kept, there);
+    EXPECT_TRUE(std::is_sorted(under.ids.begin(), under.ids.end()));
 }
 
 

@@ -178,7 +178,9 @@ another form leaves the pin unmet (declined, or `PLAN_UNMET` under
 pins its index whole under `ORDER BY <tuple key>` alone is taken only where
 the pin names no form or `ORDERED`, so `INDEX (PROBE)` on such a statement -
 met by the probe before PLAN-AA-001 - stays met; CV's ordered walk takes no
-heed of a form. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
+heed of a form. **The same holds of a `LIMIT` with no `ORDER BY`** over an index
+pinned whole (PLAN-AG-001, `index.md` IX8d): it reads as `ORDERED`, and
+`INDEX (PROBE)` keeps the collection, with the same reply. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
 order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no
 Waystone trail - and `TRAIL ON` admits the shape's trail, refused

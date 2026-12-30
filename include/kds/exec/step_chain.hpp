@@ -1276,9 +1276,10 @@ struct StepChain {
     // `LIMIT n` / `OFFSET m`, copied from the AST and read only by the
     // dispatcher's emission quota, exactly as `aggregate` above, and for AG1's
     // reason: the quota is a sink decorator, so the steps, kinds and residuals
-    // of a limited statement are its unlimited twin's, bit for bit. The
-    // executor reads them for one cost: how much a `kIndexKeyStream` step
-    // collects before it resolves.
+    // of a limited statement are its unlimited twin's. Its driving step's
+    // `emit_order` may not be: a `LIMIT` is what a `kIndexKeyStream` step
+    // stops for, and the executor reads the two for how much one collects
+    // before it resolves.
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
 

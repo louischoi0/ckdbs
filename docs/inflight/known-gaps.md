@@ -4377,10 +4377,9 @@ Verified at FO-S1 on `wf-fo`.
   - **no `LIMIT`**: the walk is the faster above 3.5 to 6.3 % of a narrow
     btree's rows, and a value on 95 % runs 2.7 to 4.5 times slower by the
     index;
-  - **a plain `LIMIT`**: the index collects every entry first, up to 2,100
-    times slower than the same statement with `ORDER BY id`, whose walk
-    stops (IX8c). No statistic is needed; `PLAN-AG-001` would give a plain
-    `LIMIT` that walk;
+  - **a plain `LIMIT`**: closed over an index pinned whole by PLAN-AG-001-S1,
+    whose step stops (`index.md` IX8d). Over a partial prefix or a range the
+    index still collects every entry first;
   - **a join**: a literal's index outranks the join key's at equal prefix
     length (`index.md` §8a), 1.2 to 88 times slower where each column has an
     index of its own, the joined relation is filtered too and the value is on

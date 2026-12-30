@@ -165,7 +165,8 @@ struct StepStats {
     // `index_entries_filtered` counts descents avoided and nothing else -
     // one per row **every** entry of which the filter rejected (AT-S22: a
     // row one entry rejects and another passes is resolved, and counts
-    // nothing here) - and if it is zero, a COVERING clause bought exactly
+    // nothing here); a step that resolves as it reads (IX8c, IX8d) cannot
+    // know that and counts one per entry rejected - and if it is zero, a COVERING clause bought exactly
     // the write cost it added.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
@@ -364,7 +365,8 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // outermost index step yields too** (FA-S1), between two of the descents
 // that resolve its rows, counted by `descents_per_slice()`; its collection
 // of the range's entries is read whole first - but an index union's, which
-// yields between two walks and between two leaves (`index.md` §8b). **A slice
+// yields between two walks and between two leaves (`index.md` §8b), and a
+// step's a few rows can end, which collects by passes (IX8d). **A slice
 // ends at its time too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):

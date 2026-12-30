@@ -2292,6 +2292,14 @@ std::optional<IndexProbe> OrderedIndexChoiceOf(const catalog::TableAccess& acces
     return std::nullopt;
 }
 
+// Whether the index `step` enters is unique.
+bool UniqueIndexOf(const catalog::TableAccess& access, const Step& step) {
+    return std::any_of(access.indexes.begin(), access.indexes.end(),
+                       [&](const catalog::TableAccess::IndexRef& ix) {
+                           return ix.index_oid == step.index->index_oid && ix.unique;
+                       });
+}
+
 // **Whether the ladder's probe pins its index whole** (PLAN-AA-001): a plain
 // index probe whose equalities pin every key column of its index - no range,
 // no key set, no correlated key, not a unique index nor a hashed key's home
@@ -2309,10 +2317,7 @@ bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
         step.index->eq_prefix != step.index->key_cols.size()) {
         return false;
     }
-    const auto chosen = std::find_if(
-        access.indexes.begin(), access.indexes.end(),
-        [&](const catalog::TableAccess::IndexRef& ix) { return ix.index_oid == step.index->index_oid; });
-    return chosen != access.indexes.end() && !chosen->unique;
+    return !UniqueIndexOf(access, step);
 }
 
 // **Whether a sub-chain that stops at a row reads its driving step as a
@@ -2327,10 +2332,7 @@ bool StreamsInASubChain(const catalog::TableAccess& access, const Step& step) {
         return false;
     }
     if (step.index->ranged || step.index->eq_prefix != step.index->key_cols.size()) return true;
-    return std::none_of(access.indexes.begin(), access.indexes.end(),
-                        [&](const catalog::TableAccess::IndexRef& ix) {
-                            return ix.index_oid == step.index->index_oid && ix.unique;
-                        });
+    return !UniqueIndexOf(access, step);
 }
 
 // **Which Cabins a step's Cabin ranks may take** (CX-S3b, CX-Q6 (a)). A

@@ -342,7 +342,7 @@ const std::vector<std::string>& Queries() {
         "WHERE i.owner BETWEEN 1 AND 3 AND i.qty = o.qty AND i.id > o.id)",
         "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i WHERE i.sym = o.sym "
         "AND i.id > o.id)",
-        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT * FROM b AS i JOIN b AS j ON j.owner = i.qty "
+        "SELECT o.id FROM b AS o WHERE EXISTS (SELECT i.id FROM b AS i JOIN b AS j ON j.owner = i.qty "
         "WHERE i.owner = o.id AND j.id > 30)",
         "SELECT id FROM b WHERE EXISTS (SELECT * FROM b AS i WHERE i.owner = 9)",
         "SELECT id FROM b WHERE NOT EXISTS (SELECT * FROM b AS i WHERE i.owner = 42)",
@@ -1195,6 +1195,7 @@ void LoadStream(Instance& db, const std::string& form, bool indexes) {
     db.Ok("UPDATE m SET g = 7 WHERE id = 4");
     db.Ok("UPDATE m SET g = 1 WHERE id = 4");
     db.Ok("UPDATE m SET g = 2 WHERE id = 7");
+    db.Ok("UPDATE m SET c = 2994 WHERE id = 2999");  // the one `c` that `n` names
     db.Ok("DELETE FROM m WHERE id = 10");
     db.Ok("DELETE FROM m WHERE id = 13");
     db.Ok("INSERT INTO m (id, g, k, v, c) VALUES (13, 1, 5, 5000, 0)");
@@ -1225,9 +1226,11 @@ const std::vector<std::string>& StreamQueries() {
         "AND m.v > 2900)",
         // Two index steps in one sub-chain, the first over several passes: the
         // second one's bounds must not become the first one's (its own row's).
-        "SELECT id FROM o WHERE EXISTS (SELECT * FROM m JOIN n ON n.a = m.v WHERE m.g = o.x)",
+        "SELECT id FROM o WHERE EXISTS (SELECT m.id FROM m JOIN n ON n.a = m.v WHERE m.g = o.x)",
+        // Here the second one's bound (`c`, 0) is below the first one's (`g`).
+        "SELECT id FROM o WHERE EXISTS (SELECT m.id FROM m JOIN n ON n.a = m.c WHERE m.g = o.x)",
         "SELECT id FROM o WHERE NOT EXISTS "
-        "(SELECT * FROM m JOIN n ON n.a = m.v WHERE m.g = o.x AND n.a > 2999)",
+        "(SELECT m.id FROM m JOIN n ON n.a = m.v WHERE m.g = o.x AND n.a > 2999)",
     };
     return kQueries;
 }
@@ -1280,6 +1283,10 @@ TEST(IndexContractTest, AStepThatStopsReadsWhatItNeeds) {
     EXPECT_EQ(scanned("SELECT id FROM m WHERE g = 0 LIMIT 40"), 40u);
     // Three outer rows find a run and nine do not.
     EXPECT_LE(scanned("SELECT id FROM o WHERE EXISTS (SELECT * FROM m WHERE m.g = o.x)"), 30u);
+    // A join inside the sub-chain is the native chain's, and streams.
+    EXPECT_GT(scanned("SELECT id FROM o WHERE EXISTS "
+                      "(SELECT m.id FROM m JOIN n ON n.a = m.v WHERE m.g = o.x)"),
+              72u);  // past the first pass: 8, then 64
     // Read whole, each entry once, where no row passes.
     EXPECT_EQ(scanned("SELECT id FROM m WHERE g = 0 AND v < 0 LIMIT 5"), 1000u);
     // The steps left to the collection: a partial prefix, a range, a value
