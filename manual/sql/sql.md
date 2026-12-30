@@ -186,6 +186,22 @@ CREATE TABLE [<namespace>.]<name>
 
   - **Recommended: one `int64` first column.** It is the only form with no
     second structure and none of the limits below.
+  - **For a key that is neither the tuple key nor embedded, declare the
+    table `HEAP`** - one wider than 48 bits together, or holding a string, a
+    decimal or an `int64` beside another column:
+
+    ```
+    CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
+                           PRIMARY KEY (carrier, tracking)) HEAP;
+    ```
+
+    A `BTREE` is worth choosing for the order it stores rows in, and it
+    stores them in the key's order only where the key is the tuple key or
+    embedded. A wider key is accepted on a `BTREE`, its rows scattered by a
+    hash: a range of the key then reads a page a row, and an insert lands
+    anywhere in the relation. **`BTREE` is what a table with no storage
+    clause is**, so write `HEAP` out. Where a narrower type holds the
+    values (`int32` or `int16` for `int64`), a key may embed after all.
   - **A key that is a unique index** may change: `UPDATE t SET <key
     column> = ...` moves the key and the row stays the same row. A value
     is free the moment no live row holds it - after a `DELETE`, or a move
@@ -975,7 +991,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
-  <btree> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
+  <table> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
   second call that meets the same row waits for the first to finish, then
   takes the next.
 - **`INTO $a, ... OPTIONAL`** (a locking read or an `UPDATE`) binds nothing
@@ -2423,14 +2439,14 @@ lose one of the two writes, and nothing refuses either.
   One transaction holds at most 65,536 row claims; a read that needs more
   is refused `RESOURCE_EXHAUSTED` (a range or a `WHERE`-less read takes one).
 - **The first rows of a key range** (TMPL-AA-001, v3.6):
-  `SELECT ... FROM <btree table> WHERE <key range> ORDER BY <key> LIMIT n
+  `SELECT ... FROM <table> WHERE <key range> ORDER BY <key> LIMIT n
   FOR UPDATE` claims and returns the range's first `n` rows in key order,
   and only those: a row of the range past them, and an insert into the
   range, are not held (but a row a run that waited claimed first stays
   held until you decide). A second transaction's same statement waits for the
   first's decide and then takes what is left - the next row once the first
-  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a `BTREE`
-  table named directly is taken; with no `WHERE` the range is the table.
+  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a
+  table named directly, `BTREE` or `HEAP`, is taken; with no `WHERE` the range is the table.
 - **Refused by name, at the byte**: a join, an aggregate or `GROUP BY`,
   any other `ORDER BY` or `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
   list, a set operation, a clause inside a subquery or an `INSERT`'s

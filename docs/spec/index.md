@@ -98,7 +98,8 @@ Two rules ride along, and both are load-bearing rather than tidy:
   a page, and a read-time skip until a purge takes it out (§2.2): an
   administrator's `PURGE INDEX`, the unasked driver where
   `index_purge_driver` is on (§2.3), and on a heap its slot release for the
-  rows it deleted (`heap-and-tuple.md` §3.1b). With the driver off nothing
+  rows it deleted, a run of deleted keys' Keystone entries ahead of it
+  (`heap-and-tuple.md` §3.1b). With the driver off nothing
   unasked purges a btree's indexes, nor a moved key's entry on either kind.
 
 ### 2.1 Failure on the write path
@@ -259,6 +260,25 @@ An entry's payload is the tuple key, and resolving one costs one descent of
 the clustered tree. On a heap the entry carries the row's Keystone and its
 rowid, and resolving it fetches the rowid's page (IX1,
 `heap-and-tuple.md` §3.1b).
+
+> **IX1b - on a heap, a rowid an entry names is the key's row only while
+> its slot is live; a delete-marked slot falls to the Keystone index.** A
+> heap's key is bound by its Keystone index, not by the slot. The slot
+> release's purge, and the purge of a run of deleted keys ahead of it,
+> remove a tombstone's Keystone entry once every reader is past its delete
+> (IX2a), whether or not the slot is retired, and
+> the key named again is then placed in another slot while the tombstone
+> still carries the key. Two entries of one index can so carry the same
+> `(key, tuple key)` under two rowids, and a probe keeps one entry a tuple
+> key. So a resolve that finds its rowid's slot delete-marked drops the
+> page and asks the Keystone index (`LocateRow`), which answers that same
+> slot while any reader may still need the deleted row - its entry is
+> purged only after the last one - the key's row where it is placed now,
+> or no row. Visibility is then decided as for any row (IX2). A Waystone
+> trail and a Cabin's location hint follow the same rule in
+> `exec::VerifyTupleAt` (`exec/tuple_verify.hpp`). The flag is read off
+> the tuple already fetched: one branch
+> (`step_vm.cpp` `ResolveIndexedRow`; `tests/heap_rowid_consumers_test.cpp`).
 
 Three consequences of the entry format:
 

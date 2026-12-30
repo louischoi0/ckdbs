@@ -60,6 +60,29 @@ struct Kept final : parser::KeptExtension {
     mutable std::uint32_t skipped = 0;
 };
 
+// Where a statement's chain is kept (the header): `core`'s slot of a
+// template's parse, else the parse's own. Either holds nothing but a `Kept`.
+class Place {
+public:
+    Place(const parser::KeptParse& parse, std::uint32_t core) noexcept
+        : parse_(parse), cores_(parse.core_slots.empty() ? nullptr : &parse.core_slots[core]) {}
+    const Kept* get() const noexcept {
+        return static_cast<const Kept*>(cores_ != nullptr ? cores_->get()
+                                                          : parse_.kept_chain.get());
+    }
+    void Set(std::unique_ptr<Kept> kept) const {
+        if (cores_ != nullptr) {
+            *cores_ = std::move(kept);
+        } else {
+            parse_.kept_chain = std::move(kept);
+        }
+    }
+
+private:
+    const parser::KeptParse& parse_;
+    std::unique_ptr<parser::KeptExtension>* cores_;
+};
+
 // Shape declines in a row, under one catalog state, before the shape check
 // is skipped. A value out of its slot's class is no shape decline, but a
 // value can still change the shape (a negative tuple key compiles a walk),
@@ -90,8 +113,13 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
     // `[quiet-wrong]` A chain that read the clock holds one statement's
     // instant, as a literal no slot rebinds (types.md §2e).
     if (chain.determinism != DeterminismClass::kD0) return std::nullopt;
-    const std::vector<std::uint32_t>& offsets = bound.kept->hole_offsets();
-    if (offsets.empty()) return std::nullopt;  // `Bind` gives one value a hole
+    // A declined `PLAN` clause may be met by another value: a predicate
+    // Cabin's arm is.
+    if (chain.plan_note.has_value() && chain.plan_note->clause == PlanNote::Clause::kDeclined) {
+        return std::nullopt;
+    }
+    const std::vector<std::uint32_t>& offsets = bound.kept->value_offsets();
+    if (offsets.empty()) return std::nullopt;  // `Bind` gives one value an offset
     const auto hole_of = [&](const parser::AstValue& v) -> int {
         if (v.byte_offset == 0) return -1;
         for (std::size_t h = 0; h < offsets.size(); ++h) {
@@ -105,7 +133,9 @@ std::optional<std::vector<Slot>> SlotsOf(catalog::Catalog& catalog, const StepCh
         return Fits(in_chain, tuple_key) && Fits(bound_value, tuple_key) &&
                in_chain.int_val == bound_value.int_val;
     };
-    std::vector<bool> covered(offsets.size(), false);
+    std::vector<bool> covered(offsets.size());
+    // A hole only a computed value reads (0) is covered by that value.
+    for (std::size_t h = 0; h < offsets.size(); ++h) covered[h] = offsets[h] == 0;
     std::vector<Slot> slots;
     for (std::uint32_t s = 0; s < chain.steps.size(); ++s) {
         const Step& step = chain.steps[s];
@@ -173,26 +203,26 @@ void ReadCatalogState(const catalog::Catalog& catalog, Key& key) noexcept {
 // Keeps `chain`, compiled from `bound` under `key` with `recorder`'s
 // declarations, where its shape admits it. A value out of class leaves the
 // slot as it was (a kept chain stays kept); a shape counts a decline.
-void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const Key& key,
-          const StepChain& chain, const Recorder& recorder) {
+void Keep(const parser::BoundStatement& bound, const Place& place, catalog::Catalog& catalog,
+          const Key& key, const StepChain& chain, const Recorder& recorder) {
     Decline why = Decline::kShape;
     auto slots = SlotsOf(catalog, chain, bound, why);
     if (!slots.has_value()) {
         if (why == Decline::kValue) return;
-        const auto* prior = static_cast<const Kept*>(bound.kept->kept_chain.get());
-        auto declined = std::make_shared<Kept>();
+        const Kept* const prior = place.get();
+        auto declined = std::make_unique<Kept>();
         declined->key = key;
         declined->declines =
             prior != nullptr && prior->declines != 0 && prior->key == key ? prior->declines + 1 : 1;
-        bound.kept->kept_chain = std::move(declined);
+        place.Set(std::move(declined));
         return;
     }
-    auto kept = std::make_shared<Kept>();
+    auto kept = std::make_unique<Kept>();
     kept->key = key;
     kept->chain = chain;
     kept->slots = std::move(*slots);
     kept->declarations = recorder.declarations();
-    bound.kept->kept_chain = std::move(kept);
+    place.Set(std::move(kept));
 }
 
 // This execution's chain from the kept one, its declarations made into
@@ -200,10 +230,9 @@ void Keep(const parser::BoundStatement& bound, catalog::Catalog& catalog, const 
 // slot, or `key` (its catalog state read after the declarations) differs -
 // the last clears the slot. A nullopt may follow the declarations, whose
 // binding the caller then discards.
-std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Catalog& catalog,
-                               Key key, PositionSink& declare) {
-    // The slot holds nothing but a `Kept` (`Keep`).
-    const auto* kept = static_cast<const Kept*>(bound.kept->kept_chain.get());
+std::optional<StepChain> Serve(const parser::BoundStatement& bound, const Place& place,
+                               catalog::Catalog& catalog, Key key, PositionSink& declare) {
+    const Kept* const kept = place.get();
     if (kept == nullptr || kept->declines != 0) return std::nullopt;
     for (const Slot& slot : kept->slots) {
         if (!Fits(bound.values[slot.hole].value, slot.tuple_key)) return std::nullopt;
@@ -213,7 +242,7 @@ std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Cat
     }
     ReadCatalogState(catalog, key);
     if (!(key == kept->key)) {
-        bound.kept->kept_chain.reset();
+        place.Set(nullptr);
         return std::nullopt;
     }
     StepChain chain = kept->chain;
@@ -232,24 +261,28 @@ std::optional<StepChain> Serve(const parser::BoundStatement& bound, catalog::Cat
 }  // namespace
 
 StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::BoundStatement* bound,
-                                   bool keepable, Key key, PositionSink& declare,
-                                   FunctionRef<void()> discard_binding,
+                                   std::uint32_t core, bool keepable, Key key,
+                                   PositionSink& declare, FunctionRef<void()> discard_binding,
                                    FunctionRef<StatusOr<StepChain>(PositionSink*)> compile,
                                    std::uint64_t& served) {
     if (!keepable || bound == nullptr) return compile(&declare);
+    if (!bound->kept->core_slots.empty() && core >= bound->kept->core_slots.size()) {
+        return compile(&declare);
+    }
+    const Place place(*bound->kept, core);
     // A shape declined `kDeclinesBeforeSkip` times in a row under this
     // catalog state compiles as any statement does, but for one execution
     // in `kSkipLapse` (EU-Q11 (b)), which checks the shape again - a run of
     // sentinel values or the statistics may have been what declined it. A
     // moved catalog lifts the skip at once (`Keep` counts afresh).
-    if (const auto* slot = static_cast<const Kept*>(bound->kept->kept_chain.get());
+    if (const Kept* const slot = place.get();
         slot != nullptr && slot->declines >= kDeclinesBeforeSkip &&
         ++slot->skipped % kSkipLapse != 0) {
         Key now = key;
         ReadCatalogState(catalog, now);
         if (now == slot->key) return compile(&declare);
     }
-    if (auto kept = Serve(*bound, catalog, key, declare); kept.has_value()) {
+    if (auto kept = Serve(*bound, place, catalog, key, declare); kept.has_value()) {
         ++served;
         return std::move(*kept);
     }
@@ -264,7 +297,7 @@ StatusOr<StepChain> CompileOrServe(catalog::Catalog& catalog, const parser::Boun
     if (compiled.ok()) {
         Key after = key;
         ReadCatalogState(catalog, after);
-        if (after == key) Keep(*bound, catalog, key, compiled.value(), recorder);
+        if (after == key) Keep(*bound, place, catalog, key, compiled.value(), recorder);
     }
     return compiled;
 }

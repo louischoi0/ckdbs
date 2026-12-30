@@ -1,0 +1,27 @@
+host: Intel(R) Xeon(R) Processor @ 2.60GHz, 2 CPUs, a cloud VM, not quieted
+g++ (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+g++ -O3 -ffp-contract=off dist_probe.cpp
+2026-12-30 01:36 UTC
+run 1
+scalar      median  534.0 ns  min  523.3 ns  bits differing from scalar 0 of 256
+sse2        median  121.7 ns  min  119.0 ns  bits differing from scalar 0 of 256
+avx2        median   86.7 ns  min   81.0 ns  bits differing from scalar 0 of 256
+avx512      median   96.5 ns  min   92.8 ns  bits differing from scalar 0 of 256
+avx2 fma    median   96.5 ns  min   93.1 ns  bits differing from scalar 46 of 256
+avx512 fma  median   89.1 ns  min   79.3 ns  bits differing from scalar 46 of 256
+run 2
+scalar      median  534.1 ns  min  523.4 ns  bits differing from scalar 0 of 256
+sse2        median  114.0 ns  min  110.3 ns  bits differing from scalar 0 of 256
+avx2        median   86.9 ns  min   82.0 ns  bits differing from scalar 0 of 256
+avx512      median   95.4 ns  min   89.4 ns  bits differing from scalar 0 of 256
+avx2 fma    median   94.5 ns  min   84.1 ns  bits differing from scalar 46 of 256
+avx512 fma  median   86.7 ns  min   80.2 ns  bits differing from scalar 46 of 256
+run 3
+scalar      median  531.5 ns  min  522.9 ns  bits differing from scalar 0 of 256
+sse2        median  115.7 ns  min  110.6 ns  bits differing from scalar 0 of 256
+avx2        median   88.3 ns  min   77.6 ns  bits differing from scalar 0 of 256
+avx512      median   97.2 ns  min   92.7 ns  bits differing from scalar 0 of 256
+avx2 fma    median   96.9 ns  min   80.4 ns  bits differing from scalar 46 of 256
+avx512 fma  median   89.2 ns  min   80.9 ns  bits differing from scalar 46 of 256
+python3 fold_order_probe.py
+8 lanes against 16: values that differ 0.522; queries whose first 10 differ 0 of 20, first 1,000 17 of 20

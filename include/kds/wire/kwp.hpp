@@ -307,6 +307,19 @@ struct DecodedFrame {
 std::vector<std::byte> EncodeFrame(std::uint8_t type, std::uint8_t flags,
                                     std::span<const std::byte> payload);
 
+// The same frame, appended to `out`. `write(out)` appends the payload
+// itself, so nothing is built to be copied; the header is patched after it.
+void PatchFrameHeader(std::vector<std::byte>& out, std::size_t at, std::uint8_t type,
+                      std::uint8_t flags);
+template <typename WritePayload>
+void AppendFrame(std::vector<std::byte>& out, std::uint8_t type, std::uint8_t flags,
+                 WritePayload&& write) {
+    const std::size_t at = out.size();
+    out.resize(at + kFrameHeaderSize);
+    write(out);
+    PatchFrameHeader(out, at, type, flags);
+}
+
 // Accumulates arbitrary byte chunks from a stream (TCP has no message
 // boundaries - a chunk may split a frame anywhere, including mid-header)
 // and yields complete frames as they close. Not thread-safe; one decoder

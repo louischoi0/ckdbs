@@ -251,6 +251,16 @@ Status IndexVisitFrom(
     const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
         fn);
 
+// `IndexVisitFrom` over the entries at or above `low`, a whole sort key,
+// read shared: the descent's own leaf is entered at its position in it, so a
+// probe costs neither the leaf's second fetch nor the entries before it.
+// Which leaf a stale descent lands on is `IndexSeekLeaf`'s argument.
+Status IndexVisitAtOrAbove(
+    storage::PageStore& store, PageId root, const IndexLayout& layout,
+    std::span<const std::byte> low,
+    const std::function<StatusOr<storage::VisitControl>(PageId, IndexLeafView&, std::uint16_t)>&
+        fn);
+
 // IndexVisitFrom starting at the leftmost leaf.
 Status IndexVisit(
     storage::PageStore& store, PageId root, const IndexLayout& layout,

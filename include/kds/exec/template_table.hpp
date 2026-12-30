@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include "kds/base/latch.hpp"
 #include "kds/exec/set_expr.hpp"
@@ -63,10 +64,9 @@ struct KeptTemplate {
     // word guards the text it is a parse of.
     //
     // Shared by every core, so immutable but for `core_slots`, whose slots
-    // are one core's each (`exec/kept_write.hpp`): **the parse's `kept_chain`
-    // slot is never touched for a template's statement** - it is one
-    // session's by its contract (`exec/kept_chain.hpp`) and the dispatcher
-    // keeps no chain while a call runs (`HandleSelect`'s `keepable`).
+    // are one core's each (`exec/kept_write.hpp`, `exec/kept_chain.hpp`):
+    // **the parse's `kept_chain` slot is never touched for a template's
+    // statement**, being one session's.
     struct Statement {
         std::string hole_text;  // what `parse` is a parse of; outlives it
         std::shared_ptr<const parser::KeptParse> parse;
@@ -106,8 +106,8 @@ inline std::optional<parser::KeptParse> KeptParseOf(const TemplateStatement& sta
     return parse;
 }
 
-// Fills `kept->statements` from `kept->def`, an `INSERT`'s and
-// an `UPDATE`'s parse with a slot for each of `cores` cores
+// Fills `kept->statements` from `kept->def`, an `INSERT`'s, an `UPDATE`'s
+// and a `SELECT`'s parse with a slot for each of `cores` cores
 // (`KeptParse::core_slots`).
 inline void KeepStatementParses(KeptTemplate* kept, std::size_t cores) {
     const std::vector<TemplateArgument> marks = TemplateHoleMarks(kept->def.names());
@@ -123,7 +123,8 @@ inline void KeepStatementParses(KeptTemplate* kept, std::size_t cores) {
         auto parse = KeptParseOf(statement, out.hole_text);
         if (!parse.has_value()) continue;
         if (statement.kind == TemplateStatementKind::kInsert ||
-            statement.kind == TemplateStatementKind::kUpdate) {
+            statement.kind == TemplateStatementKind::kUpdate ||
+            statement.kind == TemplateStatementKind::kSelect) {
             parse->core_slots.resize(cores);
         }
         out.parse = std::make_shared<const parser::KeptParse>(std::move(*parse));
@@ -142,10 +143,13 @@ public:
     std::shared_ptr<const KeptTemplate> Find(std::string_view name, std::uint64_t schema_word) {
         const std::string key = Folded(name);
         Partition& partition = PartitionOf(key);
+        std::shared_ptr<const KeptTemplate> dropped;  // freed past the latch: it holds every
+                                                      // core's compiled forms
         const LatchGuard hold(&partition.latch);
         const auto it = partition.by_name.find(key);
         if (it == partition.by_name.end()) return nullptr;
         if (it->second->schema_word != schema_word) {
+            dropped = std::move(it->second);
             partition.by_name.erase(it);
             return nullptr;
         }
@@ -174,15 +178,18 @@ public:
     void Keep(std::shared_ptr<const KeptTemplate> kept) {
         const std::string key = Folded(kept->name);
         Partition& partition = PartitionOf(key);
+        std::vector<std::shared_ptr<const KeptTemplate>> dropped;  // freed past the latch
         const LatchGuard hold(&partition.latch);
         if (partition.by_name.size() >= kMaxKeptPerPartition &&
             partition.by_name.find(key) == partition.by_name.end()) {
-            std::erase_if(partition.by_name, [&](const auto& entry) {
-                return entry.second->schema_word != kept->schema_word;
+            std::erase_if(partition.by_name, [&](auto& entry) {
+                if (entry.second->schema_word == kept->schema_word) return false;
+                dropped.push_back(std::move(entry.second));
+                return true;
             });
             if (partition.by_name.size() >= kMaxKeptPerPartition) return;
         }
-        partition.by_name[key] = std::move(kept);
+        partition.by_name[key].swap(kept);  // the entry replaced goes with the parameter
         fills_.fetch_add(1, std::memory_order_relaxed);
     }
 
@@ -194,8 +201,9 @@ public:
     // table.
     void Clear() {
         for (Partition& partition : partitions_) {
+            decltype(partition.by_name) dropped;  // freed past the latch
             const LatchGuard hold(&partition.latch);
-            partition.by_name.clear();
+            partition.by_name.swap(dropped);
         }
     }
 

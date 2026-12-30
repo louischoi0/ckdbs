@@ -282,5 +282,32 @@ TEST(SimMcTest, AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour) {
     }
 }
 
+TEST(SimMcTest, HeapsReadAlikeByScanByKeyAndByIndexAcrossACrash) {
+    // `--heap`: every relation a heap, its keys deleted and named again, its
+    // slots released and reused under one to four cores' sessions.
+    std::uint64_t reused = 0, rebound = 0, compared = 0, delivered = 0;
+    std::uint32_t crashed = 0;
+    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+        McConfig config;
+        config.seed = seed;
+        config.cores = 1 + static_cast<std::uint32_t>(seed % 4);
+        config.heap = true;
+        config.churn = seed % 3 == 0;
+        config.tear = seed % 2 == 0;
+        const McResult r = RunMc(config);
+        EXPECT_TRUE(r.ok) << "seed " << seed << ": " << r.failure;
+        reused += r.slots_reused;
+        rebound += r.keys_rebound;
+        compared += r.reads_compared;
+        delivered += r.rows_delivered;
+        crashed += r.crashed ? 1 : 0;
+    }
+    EXPECT_GT(reused, 0u);
+    EXPECT_GT(rebound, 0u);
+    EXPECT_GT(compared, 0u);
+    EXPECT_GT(delivered, 0u);
+    EXPECT_GT(crashed, 0u);
+}
+
 }  // namespace
 }  // namespace kds::sim

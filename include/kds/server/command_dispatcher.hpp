@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -2107,7 +2108,7 @@ private:
     // it decides, and a refused `S` is a wait. The descent reads a view
     // minted after the grant.
     Status ResolveForeignKeyParents(const catalog::TableAccess& child,
-                                     const std::vector<parser::AstValue>& body,
+                                     std::span<const parser::AstValue> body,
                                      exec::FkParentVerdicts& into, const WriteScope& scope);
 
 
@@ -2668,9 +2669,18 @@ public:
     // (`HeapSpace::NoteDead`), `budget` pages or leaves of its job
     // (`exec::HeapSlotRelease`) under the relation's `IX` as a read holder,
     // never waiting. Core 0's `system` task calls it on a tick; a test calls
-    // it until it answers false. Returns whether a job is still owed - the
-    // running one or one queued. A refused `IX` skips the step.
+    // it until it answers false. Returns whether a job is still owed - a
+    // running one or one queued. **The queued relations' jobs take their
+    // steps in turn**: a job reads its relation and its indexes whole, and a
+    // small relation whose rows come and go would otherwise keep its dead
+    // slots, and the entries naming them, for as long as a large one's job
+    // runs. A refused `IX` skips the job's turn.
     StatusOr<bool> StepHeapRelease(std::uint32_t budget);
+    // The same tick's first half: the Keystone entries of the runs of heap
+    // keys `DELETE`s left (`exec::HeapSpace::TakeDeadRuns`), removed where no
+    // reader is owed them, so a window read at a queue's head does not wait
+    // for the whole release. Returns the entries removed.
+    StatusOr<std::uint64_t> PurgeDeadHeapKeys();
     // The last finished job's counts, for a test and `ANALYZE`-free checks.
     const exec::HeapReleaseCounts& last_heap_release() const noexcept {
         return last_heap_release_;
@@ -3076,7 +3086,7 @@ private:
     // for them, as a refusal names a key (`exec::UniqueKeyText`'s shape).
     // `body` is the row's columns after the Keystone.
     static std::string EmbeddedKeyText(const catalog::TableAccess& ta,
-                                       const std::vector<parser::AstValue>& body);
+                                       std::span<const parser::AstValue> body);
 
     // **An embedded relation's row names its id by its key** (DR-S3e): `id`
     // becomes the code of `body`'s key columns (`exec::EmbeddedKeyId`) and
@@ -3086,13 +3096,13 @@ private:
     // that is not the row's. Out of `InsertOneRow`'s body on purpose: a
     // relation with no such key pays a test and a branch for it (DR-R9).
     Status EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
-                         const std::vector<parser::AstValue>& body, bool named_by_row,
+                         std::span<const parser::AstValue> body, bool named_by_row,
                          std::uint64_t& id, std::uint32_t& key_byte);
     // The duplicate's refusal on an embedded relation, said as the key the
     // client wrote: a live row holds it, or a deleted one whose key is not
     // free yet (its deleter undecided).
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
-                                  const std::vector<parser::AstValue>& body, std::uint64_t id,
+                                  std::span<const parser::AstValue> body, std::uint64_t id,
                                   std::uint32_t key_byte);
     // This core's counts of `index_oid`, through `index_use_cache_`; null
     // where the core's part is full, which the store counts.
@@ -3945,7 +3955,7 @@ private:
     bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
     sched::UnitStamps* unit_stamps_ = nullptr;
     std::function<void()> retire_seam_for_test_;
-    std::optional<exec::HeapSlotRelease> heap_release_;
+    std::deque<exec::HeapSlotRelease> heap_releases_;  // front: the next step's
     exec::HeapReleaseCounts last_heap_release_;
     std::optional<exec::IndexPurgeDriver> index_purge_;
     bool count_key_updates_ = false;
@@ -4134,6 +4144,22 @@ private:
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
     std::uint64_t kept_writes_served_ = 0;  // see `kept_writes_served`
+
+    // **The last row this core's write placed or overwrote, as it stands on
+    // its page**: what `RETURNING` reads of a statement that wrote one row, in
+    // place of a descent to it. It answers for that key of that transaction
+    // only, and only until the next write begins (`BeginWrite`, a resumed
+    // walk): in between the row is under the transaction's claim, so no
+    // other writer changes it. A `DELETE` writes no row and leaves none.
+    struct WrittenRow {
+        std::uint64_t txn_id = 0;  // 0: none
+        catalog::Oid oid = 0;
+        std::uint64_t key = 0;
+        std::vector<std::byte> bytes;
+    };
+    WrittenRow written_row_;
+    void NoteWrittenRow(const WriteScope& scope, catalog::Oid oid, std::uint64_t key,
+                        std::vector<std::byte>& bytes) noexcept;
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 

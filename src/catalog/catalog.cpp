@@ -1556,12 +1556,12 @@ StatusOr<Oid> Catalog::CreateTable(Oid namespace_oid, std::string_view name, con
             // written to, never moved and never freed while the relation
             // lives. Its `min_key` is the lowest valid key (DN-Q16 (a)), so
             // invariant 3 admits every row on it.
-            auto formatted = heap::PageView::CreateEmptyAs(root_bytes, heap::kHeapHeadMinKey,
+            auto formatted = heap::PageView::CreateEmptyAs(root_bytes, heap::kHeapPageMinKey,
                                                            PageType::kHeapData, new_oid);
             if (!formatted.ok()) return formatted.status();
             const std::uint64_t env = trx_id == kBootstrapXid ? wal::kNoTxnId : trx_id;
             if (Status s = storage::LogCreatedPage(wal_, store_, env, root_id,
-                                                   PageType::kHeapData, heap::kHeapHeadMinKey,
+                                                   PageType::kHeapData, heap::kHeapPageMinKey,
                                                    new_oid);
                 !s.ok()) {
                 return s;

@@ -310,6 +310,40 @@ TEST_F(JoinPlannerTest, TwoRangesInOneHalfOctaveCostTheSame) {
     EXPECT_LT(a, c);
 }
 
+TEST_F(JoinPlannerTest, AHeapsKeyWindowIsPricedByItsWidth) {
+    // A heap's window is a range of its Keystone index, not a `kRange`: its
+    // rows are the window's width all the same, whichever ends are strict.
+    Ok("CREATE TABLE h (id int64 PRIMARY KEY, v int64) HEAP");
+    const exec::ChainEstimate narrow = Estimate("SELECT h.v FROM h WHERE h.id BETWEEN 1 AND 20");
+    const exec::ChainEstimate wide = Estimate("SELECT h.v FROM h WHERE h.id BETWEEN 1 AND 1000");
+    EXPECT_LT(narrow.rows, 40.0);
+    EXPECT_GT(wide.rows, 500.0);
+    EXPECT_LT(narrow.cost, wide.cost);
+    EXPECT_DOUBLE_EQ(narrow.rows,
+                     Estimate("SELECT h.v FROM h WHERE h.id >= 1 AND h.id < 21").rows);
+}
+
+TEST_F(JoinPlannerTest, ALiteralKeyedWindowIsReadWholeForEveryOuterRow) {
+    // The join key is a residual on the inner step: it narrows what the step
+    // passes on and none of the entries it reads, so the narrow window drives.
+    Ok("CREATE TABLE line (id int64 PRIMARY KEY, item int64) HEAP");
+    Ok("CREATE TABLE stock (id int64 PRIMARY KEY, qty int64) HEAP");
+    for (int i = 1; i <= 40; ++i) {
+        Ok("INSERT INTO line VALUES (" + std::to_string(i) + ", " + std::to_string(41 - i) + ")");
+        Ok("INSERT INTO stock VALUES (" + std::to_string(i) + ", " + std::to_string(i % 7) + ")");
+    }
+    const std::string window = "line.id >= 11 AND line.id < 31 AND stock.qty < 3";
+    const std::string a =
+        "SELECT line.id FROM stock JOIN line ON stock.id = line.item WHERE " + window;
+    const std::string b =
+        "SELECT line.id FROM line JOIN stock ON stock.id = line.item WHERE " + window;
+    EXPECT_LT(Estimate(b).cost, Estimate(a).cost);
+    EXPECT_NE(Plan(a).find("reordered=1"), std::string::npos) << Plan(a);
+    EXPECT_EQ(Plan(b).find("reordered=1"), std::string::npos) << Plan(b);
+    EXPECT_EQ(Rows(a), Rows(b));
+    EXPECT_FALSE(Rows(a).empty());
+}
+
 TEST_F(JoinPlannerTest, ALimitWithoutASortPricesOnlyThePrefixItReads) {
     Fill();
     const exec::ChainEstimate all = Estimate("SELECT l.v FROM l");
