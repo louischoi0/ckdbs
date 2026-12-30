@@ -1,0 +1,64 @@
+
+== load 1 ==
+loadavg 1.67 1.86 2.98 2/1299 1322505
+
+CREATE INDEX x ON t (acct, kd)
+  old EXISTS 99 x 2000, half a key, none passes: ['step 1 IndexProbe t opens=99 examined=198024 matched=0 sel=0% pages=198123 sub_runs=99 index_scanned=198024 index_resolved=198024
+  new EXISTS 99 x 2000, half a key, none passes: ['step 1 IndexProbe t opens=99 examined=198024 matched=0 sel=0% pages=199193 sub_runs=99 index_scanned=198024 index_resolved=198024
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 56036.0 / 56227.1 / 56286.3   new 56943.6 / 57145.9 / 57465.3 us (p0/p50/p99, n=5, 5)   p50 +1.6 %  p99 +2.1 %
+      pair 2: old 55930.2 / 56220.1 / 56446.2   new 57431.7 / 57522.9 / 57802.9 us (p0/p50/p99, n=5, 5)   p50 +2.3 %  p99 +2.4 %
+
+== load 2 ==
+loadavg 1.62 1.85 2.97 2/1299 1322590
+
+CREATE INDEX x ON t (acct, kd)
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 56013.0 / 56180.8 / 56289.9   new 63365.3 / 63515.3 / 63627.6 us (p0/p50/p99, n=5, 4)   p50 +13.1 %  p99 +13.0 %
+      pair 2: old 56177.4 / 56530.0 / 59822.0   new 63383.5 / 63672.8 / 63817.9 us (p0/p50/p99, n=5, 4)   p50 +12.6 %  p99 +6.7 %
+
+== load 3 ==
+loadavg 1.57 1.83 2.96 1/1296 1322742
+
+CREATE INDEX x ON t (acct, kd)
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 55665.3 / 55888.4 / 55910.4   new 57512.1 / 57785.4 / 60191.5 us (p0/p50/p99, n=5, 5)   p50 +3.4 %  p99 +7.7 %
+      pair 2: old 55528.9 / 55731.9 / 55793.2   new 56829.7 / 57093.0 / 57647.9 us (p0/p50/p99, n=5, 5)   p50 +2.4 %  p99 +3.3 %
+
+== load 4 ==
+loadavg 1.63 1.84 2.95 1/1297 1322849
+
+CREATE INDEX x ON t (acct, kd)
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 56166.3 / 56244.7 / 56818.5   new 63965.5 / 64285.6 / 64346.8 us (p0/p50/p99, n=5, 4)   p50 +14.3 %  p99 +13.2 %
+      pair 2: old 55657.4 / 55850.6 / 56032.1   new 63511.4 / 63693.9 / 63826.1 us (p0/p50/p99, n=5, 4)   p50 +14.0 %  p99 +13.9 %
+
+== load 5 ==
+loadavg 1.58 1.82 2.94 1/1300 1322933
+
+CREATE INDEX x ON t (acct, kd)
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 62621.0 / 62985.2 / 64055.0   new 63770.2 / 64045.2 / 64295.8 us (p0/p50/p99, n=4, 4)   p50 +1.7 %  p99 +0.4 %
+      pair 2: old 62434.0 / 62745.4 / 62777.5   new 63592.4 / 63820.7 / 64047.4 us (p0/p50/p99, n=4, 4)   p50 +1.7 %  p99 +2.0 %
+
+== load 6 ==
+loadavg 2.03 1.91 2.95 1/1300 1323093
+
+CREATE INDEX x ON t (acct, kd)
+  EXISTS 99 x 2000, half a key, none passes
+      SELECT p.id FROM p WHERE p.id <= 99 AND EXISTS (SELECT * FROM t WHERE t.acct = p.id AND t.st = 9)
+      replies equal: True
+      pair 1: old 62583.6 / 62893.1 / 63208.9   new 56719.5 / 56993.3 / 57480.3 us (p0/p50/p99, n=4, 5)   p50 -9.4 %  p99 -9.1 %
+      pair 2: old 62450.7 / 62487.9 / 62721.7   new 56881.0 / 57039.2 / 57195.2 us (p0/p50/p99, n=4, 5)   p50 -8.7 %  p99 -8.8 %
+
+loadavg 2.10 1.93 2.95 1/1299 1323197

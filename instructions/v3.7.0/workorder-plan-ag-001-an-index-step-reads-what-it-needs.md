@@ -1,7 +1,7 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
 Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
-S0 landed.** The items are adopted as CLA proposed them (§5a), none on the
+S0 and S1 landed.** The items are adopted as CLA proposed them (§5a), none on the
 operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
@@ -282,6 +282,22 @@ What the order did not decide and S0 chose, on the same authority:
   (census §4.3).
 - **S0's method is `DEV-ASIS`**; S5's is named when it opens.
 
+What S1 chose, each **CLA's proposal, adopted under auto gate (runner run
+1798669679936)**, 2026-12-30:
+
+- **R2 is not built as written `[quiet-wrong]`.** A step that stops makes no key
+  check (CV-R2): it resolves each tuple key once, the collection's own rule. The
+  check serves a dropped sort, and no sort rests on A. Over an index pinned whole
+  every entry has the same key, so entry order is the tuple key's (IX4b) and the
+  residual judges the row. The ordered run keeps both its checks.
+- **Pass sizes, provisional.** The first pass is `OFFSET + LIMIT` rows, at least 8
+  and at most 4,096; the census said from 1. Pinned whole, each later one is 8
+  times the last, to 4,096. Otherwise 8, 64, then the rest. A pass runs over as
+  many leaves as it takes, and a cut one resumes from the last entry read.
+- **The slice** counts a stream's leaves and descents together to
+  `descents_per_slice()`; the ordered run's is unchanged.
+- **The method is `DEV-ASIS`**, S0's.
+
 ## 6. Stages
 
 | | stage | lands |
@@ -360,3 +376,36 @@ changed.
 - Overhead not measured; measured at the milestone's close.
 - [error] `msync` is refused to this session by the runner's hook, so nothing
   was recorded there; this log is the record.
+
+### S1 - the walk that stops, 2026-12-30
+
+[implemented] On `wf-plan-ag-001`, source at `77151b361`: A, for a `LIMIT` with no
+sort left over an index pinned whole, and for the first step of an `EXISTS`, `NOT
+EXISTS`, `IN` or `NOT IN`, its correlated bounds included
+(`EmitOrder::kIndexKeyStream`; `index.md` IX8d). What it departs from is §5a's.
+
+- [measured] `bench/v3.7.10/results-plan-ag-001-s1-v3.7.10-55-ge44c5cd2d.md`:
+  `LIMIT 10` 2,215 to 22.6 µs; an `EXISTS` of 99 outer rows over 2,000 inner 10.0 ms
+  to 0.12. H3's named cells hold.
+- [hypothesis] **One cell is unsettled**: an `EXISTS` over half a key that no row
+  passes, +1.4 % at the median, +14 to +15 % in one server load of five. It is read
+  as the process's spread and not shown to be. S5 repeats it with longer blocks,
+  and reads the same shape with its pages not in memory.
+- [verified] H1's cells, in the index contract suite on both relation kinds and in
+  the ordered-walk suite: against `indexes = off` and no index, under an older
+  view, with a writer at every boundary between passes, `UPDATE ... FROM` counting
+  rows. Three rules were broken on purpose, and each made a cell fail.
+- [verified] Review (`critics-developer`), twice, the second over the first's
+  fixes: no wrong answer, 25,404 queries beside 128,649 writes without a
+  mismatch. All findings applied; one simplification rejected, a helper for two
+  short saturations of different shapes. What the second review found is applied at
+  `77151b361` and was not reviewed again: a test's shape, comments and spec text.
+  Not run by either: `REINDEX` during a run, templates.
+- [verified] Suite at `77151b361`, Debug, `ctest -LE bs-nightly -j4`: 6,637 passed,
+  0 failed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`).
+- Overhead not measured; measured at the milestone's close.
+- KG-209's bullet on a `LIMIT` without an order is closed over an index pinned whole.
+- [error] The runner's hook refused a command holding a recursive delete of an
+  absolute path; it was run again with new directories and nothing deleted.
+  `msync` was not used, S0's session having been refused it; this log is the record.
