@@ -341,7 +341,11 @@ TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
         co_return Status::OK();
     };
     reactor_.Submit(sched::MakeCoroTask(sched::SchedulingGroup::kForeground, counter(&polls, &stop)));
-    ASSERT_TRUE(TurnUntil(reactor_, [&] { return held_->syncs_entered() > entered; }));
+    // The first request, made at the first step's end, is inside the device
+    // before the run turns on: a sync thread slower than the run would find the
+    // publish's ticket beside it and serve that first (KG-476).
+    ASSERT_TRUE(TurnUntil(reactor_, [&] { return c.stats().steps >= 2; }));
+    while (held_->syncs_entered() == entered) std::this_thread::yield();
     // WAL-AF-001-S2: the first call a run makes is a step's backlog request,
     // a data sync - no durable request exists before the publish.
     EXPECT_EQ(held_->last_entered(), 'd');
