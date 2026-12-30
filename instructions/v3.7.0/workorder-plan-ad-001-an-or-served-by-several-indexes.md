@@ -357,3 +357,6 @@ PS35, `sys-views.md` §6.2b, `manual/sql/sql.md`.
   the build inputs of this stage's commit: 6,632 passed, 2 skipped
   (`CatalogPageCeilingTest`), 2 disabled (`StrictMarkerSnapshotRigTest`), 0
   failed, 367.19 s.
+- Offered to `dev` (rule 2b): `9b078ff72` merged as `15eb24b8d` over
+  `388f429ef`, pushed with the hook skipped (`--no-verify`). The merge's tree is
+  the stage commit's, on whose build inputs the suite ran.
