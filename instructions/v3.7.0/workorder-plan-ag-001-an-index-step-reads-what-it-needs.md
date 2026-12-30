@@ -1,6 +1,8 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
-Status: **WRITTEN 2026-12-30, not opened.** New letters in `PLAN`
+Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
+S0 landed.** The items are adopted as CLA proposed them (§5a), none on the
+operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
 Written by CLA in a claude.ai session on
@@ -227,7 +229,7 @@ already, which saves its seek.
 
 ## 5. Items (PLAN-AG-001-Q), CLA's proposals
 
-Every item is unmarked.
+Every item was unmarked when written; §5a has what was adopted.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -243,6 +245,42 @@ Every item is unmarked.
 | Q9 | `SKIP` with no `CAP` | (a) a provisional 1,024 values, then the walk; (b) none; (c) `CAP` required | (a), set by S4's reading: a holder's plan written on a wrong belief must cost a bounded amount |
 | Q10 | Writes and `FOR UPDATE` | (a) refused by name, a follow-up; (b) here | (a): `CAP` exists there as `max_locks_per_txn`, and `SKIP` waits for a statement that needs it |
 | Q11 | B on a write's collection | (a) yes, at S2; (b) a follow-up | (a) if S0 finds one place to put it: a write claims a row before it judges it `[assumed]`, so a row dropped by its entry is a lock not taken |
+
+## 5a. Marks
+
+None of these is the operator's word on the item. Each is **CLA's proposal,
+adopted under auto gate (runner run 1798668788005)**, 2026-12-30, and is the
+operator's to reverse. **Q0 is the one to read first**: it departs from CLA's
+own proposal. "Census" is `plan-ag-001-s0-census.md`.
+
+| item | adopted | S0's reading |
+|---|---|---|
+| Q0 | **(b), whole**: the runner was given the whole milestone. (a)'s pause after S2 is not kept; S2 still writes what `ANALYZE` leaves for C and D | - |
+| Q1 | (a), on H3 and H4 | H3 is at risk in a sub-chain (census §2.3); S1 reads that cell first |
+| Q2 | (a) | a template registered before S1 stores `(PROBE)` and keeps the collection until `REPLAN` (census §1.3) |
+| Q3 `[quiet-wrong]` | (a) | its reason holds of a btree only: a `SCAN` pin changes a heap's reply today (census §4.3) |
+| Q4 | (a) | FO-R7 amended at S3; the integer is left out of three argument counters and folded into `plan_id` (census §4.1) |
+| Q5 | (a) | past a filter the collection is not bounded by it (census §4.2) |
+| Q6 | (a) | - |
+| Q7 | (a) | - |
+| Q8 | (a) | - |
+| Q9 | (a), 1,024 provisional, S4 sets it | about 2 ms, below the walk's 3.2 at 2,000 pages and above a small relation's (census §5) |
+| Q10 | (a) | - |
+| Q11 | (a), at S2 | its assumption is refuted: a write judges before it claims, so it saves a descent and no lock (census §3.2) |
+
+What the order did not decide and S0 chose, on the same authority:
+
+- **A's decline is the plain walk on a heap too**, amending §2.1, with the key
+  check off for it `[quiet-wrong]`; A has an `EmitOrder` of its own (census §1.2).
+- **`UPDATE ... FROM`, a scalar subquery, a unique index pinned whole, a hashed
+  home and a key set keep the collection**; `NOT IN` is in (census §2.1).
+- **A pass collects a bounded batch that doubles**, under census §2.2's three
+  rules `[quiet-wrong]`.
+- **B's tests go with the probe**, a union's branches included, and a string
+  key's equal bytes decide nothing (census §3.1).
+- **On a heap, `CAP` and `SKIP` are unmet under any `LIMIT`** `[quiet-wrong]`
+  (census §4.3).
+- **S0's method is `DEV-ASIS`**; S5's is named when it opens.
 
 ## 6. Stages
 
@@ -292,3 +330,33 @@ the test and simulation targets off. PLAN-AE-001's figures are quoted from its
 branch and were not re-derived. Not read: how a kept parse and a named
 statement's kept chain key a clause, the sources of `ADVISE PLAN`, and the perf
 archive.
+
+### S0 - the census, 2026-12-30
+
+[verified] On `wf-plan-ag-001` from `dddffbe85`: `plan-ag-001-s0-census.md` and
+the kept probe (`bench/v3.7.10/archive/plan-ag-001-s0/`). No engine code
+changed.
+
+- [measured] §1.2 again, under `mlock measure`, `DEV-ASIS`, no wait for the
+  lock: `LIMIT 10` 2,190 µs against 23; B 770 against 119; D's walk 3.2 ms
+  against 0.08 to 1.98 for the lists.
+- [refuted] Q11's assumption that a write claims a row before it judges it.
+- [refuted] H6 on its own line, by an estimate from two measured figures and no
+  `SKIP` run: at two descents a value it loses past about 1,600 values on 2,000
+  pages. S4 reads it.
+- [refuted] H5 as worded, by reading: a filter before the cap leaves the
+  entries read unbounded.
+- No statement of C01 to C04 is served by any of the four.
+- Review (`critics-developer`): the measurement held but for one page count.
+  **Four of the census's rules would have built a wrong answer** and were
+  corrected: the decline that dropped every row, the cut pass that lost a
+  leaf's rest, the correlated bounds a joined step writes over, the heap's tie
+  at a `LIMIT`. Four readers of a pin were missing. All ten findings and the
+  smaller points applied, none rejected.
+- **Suite: not executed in this stage.** The build inputs are PLAN-AD-001-S3's
+  (`git diff c60d555a2 dddffbe85` is empty, and S0 adds documents and a bench
+  script), whose run was green: 6,632 passed, 2 skipped
+  (`CatalogPageCeilingTest`), 2 disabled (`StrictMarkerSnapshotRigTest`).
+- Overhead not measured; measured at the milestone's close.
+- [error] `msync` is refused to this session by the runner's hook, so nothing
+  was recorded there; this log is the record.
