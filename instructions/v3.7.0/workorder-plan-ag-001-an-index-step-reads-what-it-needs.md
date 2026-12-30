@@ -1,0 +1,294 @@
+# Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
+
+Status: **WRITTEN 2026-12-30, not opened.** New letters in `PLAN`
+(`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
+
+Written by CLA in a claude.ai session on
+`plan-ag-001-an-index-step-reads-what-it-needs` from `e945e5c71`
+(`origin/dev`), documents and one probe only, on the operator's words of
+2026-12-30 (KST), given in Korean and rendered in `raft-marks-2026-12-30.md`
+§5. **Nothing was built in the engine for this order, no suite was run and no
+`critics-developer` review was made of it.** Inside this file `S0`, `R1`,
+`Q1`, `H1` are `PLAN-AG-001-S0`, `-R1`, `-Q1` and this order's `H1`.
+
+Tags: `[source-read]` read by CLA at `e945e5c71` with `path:line`;
+`[measured]` a figure of §1.2's probe, or quoted with its file; `[design]`
+CLA's proposal, unbuilt; `[assumed]` unverified; `[operator]` the operator's
+word; `[quiet-wrong]` a rule whose breach is a wrong answer with no error.
+
+Related: `docs/spec/index.md` §7, §8, §9; `docs/spec/parser-v2.md` I12;
+`manual/sql/sql.md` (CREATE PLAN, the `PLAN` clause);
+`workorder-plan-ad-001-an-or-served-by-several-indexes.md` (the same
+collection, and a cap of its own); `workorder-plan-ae-001-what-a-skewed-column-costs.md`
+(open on `wf-plan-ae-001`); `instructions/v3.6.0/workorder-fo-plan-clause-templated-transaction.md`;
+`instructions/v3.5.0/workorder-ff-planner-inputs.md` (FF-Q1);
+`docs/inflight/known-gaps.md` KG-012, KG-209, KG-345.
+
+## 0. What PLAN-AG-001 is
+
+`[operator]` The concept it serves: as many read and write paths as possible
+offered as plan options, an AI agent optimizing by combining them, on
+statistics or on knowledge of the domain.
+
+`[design]` Four changes to one step, the index step. Two are no option,
+because nobody would ever choose the other side; two are, because the right
+choice hangs on something the engine does not know at the compile.
+
+| | change | who chooses it |
+|---|---|---|
+| A | **A walk that stops**: where a `LIMIT` or an `EXISTS` needs a few rows, entries are resolved as they are read, not after all are collected | the engine, always |
+| B | **An entry judged by its whole key**: a conjunct on a key column past the prefix is tested on the entry, before the row is fetched | the engine, always |
+| C | **`CAP n`**: at most `n` descents through the index, past which the step walks the relation | a plan |
+| D | **`SKIP`**: an index entered without its leading column, one range for each value that column holds | a plan |
+
+What the agent brings is C's bound and D's premise (that the leading column
+holds few values). **Neither can change an answer** (R1): knowledge of the
+domain moves the cost and never the rows.
+
+## 1. Survey
+
+### 1.1 The tree as read `[source-read]`
+
+- **An index step collects first.** `RunIndexStep` reads every entry between
+  its bounds (`src/exec/step_vm.cpp:1690`), sorts the tuple keys (`:1791`),
+  then resolves each. A `LIMIT` or an `EXISTS` stops the second phase only.
+- **A walk that stops exists already.** `RunOrderedIndexStep` (`:2005`)
+  resolves a leaf at a time and seeks the next from the last entry read. The
+  compiler takes it under a `LIMIT` for an `ORDER BY` the index holds, and
+  since PLAN-AA-001 for the tuple key alone over an index pinned whole
+  (`PinsItsIndexWhole`, `src/exec/step_compiler.cpp:1903`). It is asked only
+  where there is an `ORDER BY` (`DriverOrderOf`, `:1778`), and only of the
+  driving step (`:4444`).
+- **Over an index pinned whole the two orders are one.** Entries under one key
+  sort by tuple key (IX4b), which is the order IX8a's sort makes. So there the
+  stopping walk emits byte for byte what the collection emits.
+- **An `EXISTS` stops at its first row** (`step_vm.cpp:440`), after the inner
+  step has collected its whole run, once for each outer row. One kind reads a
+  second row: `UPDATE ... FROM`, whose refusal it is (`at_most_one`, `:443`).
+- **The entry's filter reads covered columns only.** `CoveredRowSurvives`
+  (`:1908`) loops over `ix.covered()`, and both callers ask it only where
+  `covered_width > 0` (`:1726`, `:2188`). On an index over `(a, b, c)`,
+  `a = 1 AND c = 3` enters by `a`; `c` stands in the entry and is not asked.
+- **An index is never entered without its leading column**
+  (`IndexChoiceOver`, `step_compiler.cpp:1577`): the statement walks.
+- **A value list is one walk a value into one seen set** (IX8b, CU-R2), then
+  one sort and one resolve. D is that, its values read from the index.
+- **A write's collection has a cap** and falls to the next arm past it
+  (`CollectWriteKeys`, `max_locks_per_txn`, DU-Q2). A read has none.
+- **A clause holds no literal** (FO-R7, `include/kds/parser/plan_clause.hpp:28`).
+  Its tokens fold into `plan_id` alone (`src/parser/fingerprint.cpp:262`), so a
+  number inside it reaches neither `arg_hash` nor `fetch_id`. Whether the
+  argument list counts it is S0's (`src/parser/lexer.cpp:92`).
+- **A pin's form is a met test, not a rank** (`exec/admin_plans.hpp:122`), and
+  is stored as text (`src/exec/plan_catalog.cpp:173`, `:260`).
+
+### 1.2 What it costs today `[measured]`
+
+One probe, 2026-12-30: release build of `e945e5c71`, a shared cloud container
+of 2 CPUs (Xeon at 2.10 GHz), `cores = 1`, `durability = relaxed`, `t` of
+200,000 rows in memory, one session, client time, median of 9. **No
+measurement lock, no `DEV-...` method: orders of magnitude only.** The right
+column is a statement or an index the engine already serves that reads what the
+change would read; both replies were checked equal.
+`bench/v3.7.9/archive/plan-ag-001/` holds the script and its output.
+
+| | statement | today | read as the change would |
+|---|---|---|---|
+| A | `st = 1 LIMIT 10`, `st` one of 5 values | 5.4 ms, 40,107 entries | 0.11 ms, 12 entries (`ORDER BY id LIMIT 10`) |
+| A | the same, 100 entries to the value | 0.12 ms | 0.10 ms |
+| A | the same, 40,107 entries and no row passing | 22.8 ms | 18.1 ms |
+| A | `EXISTS` on 2,000 outer rows, 100 inner each | 24.2 ms, 200,000 entries for 2,000 rows | no such spelling |
+| A | `EXISTS` on 99 outer rows, 2,000 inner each | 20.9 ms, 198,024 entries for 99 rows | no such spelling |
+| B | `(acct, kd, grp)`: `acct = 7 AND grp = 11` | 2.1 ms, 1,983 rows fetched, 0 kept | 0.63 ms, 0 fetched (`(acct, kd) COVERING (grp)`) |
+| B | the same, a tenth of them kept | 2.7 ms, 1,983 fetched | 1.3 ms, 205 fetched |
+| D | `(st, ts)`: a 100-row range of `ts`, 5 values of `st` | 8.0 ms, a full walk | 0.65 ms (`st IN (...)`, all 5) |
+| D | the same, 100 leading values | 8.0 ms | 0.96 ms |
+| D | the same, 2,001 leading values | 8.3 ms | 4.1 ms |
+
+**D's right column flatters it**: a list is given its values and `SKIP` must
+find them, up to one more descent a value (§2.4).
+
+**PLAN-AE-001-S1 has measured A's and C's case** on the operator's host
+(`wf-plan-ae-001` at `b9c0391ed`, not on `dev`,
+`bench/v3.7.9/results-plan-ae-001-s1-v3.7.9-54-g6fbb56436.md`), at 100,000 rows:
+
+- **`LIMIT 10` on a value of 95 %: 4,754 µs by the index, 17 µs by the walk.**
+  The engine takes the index. The uniform column loses too, 62 against 24 µs:
+  "that loss needs no skew".
+- Without a `LIMIT` the arms cross at 3.5 to 6.3 % of the rows, and a value of
+  95 % is 2.7 to 4.5 times slower by the index.
+- Its fit prices an entry matched at 0.050 µs and a row returned at 0.268 µs.
+
+### 1.3 What the readings say `[design]`
+
+- **A is first, and CLA had put it last.** CLA proposed the order B, C, D, A to
+  the operator and thought of A as an option that might change which rows a
+  `LIMIT` returns. Over an index pinned whole it cannot (§1.1), and
+  PLAN-AE-001's figures make it the largest of the four.
+- **C is for what A does not reach**: a statement that wants all its rows. Its
+  waste is bounded by reading: at the fit above, 5,000 entries collected and
+  dropped are about 0.25 ms beside a walk of 1.2 ms.
+- **D has a spelling today and it is a trap.** `st IN (<every value>)` is as
+  fast, and the day a sixth value appears it leaves rows out with no error.
+- **None of this is known to serve the perf archive's C01 to C04**: a
+  single-key transaction gains nothing from it. S0 counts the statements that do.
+
+## 2. The design `[design]`
+
+### 2.1 A - the walk that stops
+
+- **A `LIMIT` with no sort left**: no `ORDER BY`, not aggregated, the driving
+  step a plain probe that `PinsItsIndexWhole` accepts. It takes
+  `EmitOrder::kIndexKeyForward`, as PLAN-AA-001's does.
+- **A sub-chain that needs one row** (`EXISTS`, `NOT EXISTS`, and `IN` where it
+  stops at a match): its first step, over any probe or range, pinned whole or
+  not, literal or correlated, since no order leaves a sub-chain. The ordered
+  run reads the compiled bounds only; it learns the correlated ones
+  `RunIndexStep` builds an outer row.
+- **It declines to the plain walk** where the relation is a btree: the order is
+  the tuple key's either way, and `RunOrderedDecline`'s collection, kept for an
+  `ORDER BY`, would hold every match for nothing.
+
+### 2.2 B - an entry judged by its whole key
+
+At the compile, each conjunct of the step that sets one of the index's key
+columns against a literal, and is not already in the bounds, is kept as an
+offset, a width, a comparison and the literal's encoded bytes. The entry's
+bytes are compared with them by `memcmp`. No value is decoded and no page read.
+A string key is truncated (IX6), so it drops an entry only where the truncated
+bytes decide; anything undecided keeps the entry.
+
+### 2.3 C - `CAP n`
+
+    SELECT * FROM orders WHERE status = ? PLAN (ACCESS orders INDEX orders_status CAP 5000);
+
+    CREATE PLAN p_status FOR SELECT * FROM orders WHERE status = 'open'
+    VARIANT v ELSE ORDER (orders) ACCESS orders INDEX orders_status CAP 5000;
+
+**`n` bounds the descents the step makes through the index**: the entries kept
+by the filter, and under `SKIP` the values sought. The collection stops at
+`n + 1`, what it holds is dropped, and the step walks. No row has left by then.
+An index may itself be named `cap`: the word is the bound only before an integer.
+
+### 2.4 D - `SKIP`
+
+    SELECT * FROM orders WHERE created_at BETWEEN ? AND ?
+    PLAN (ACCESS orders INDEX orders_status_created (SKIP));
+
+For an index whose first key column the statement does not bind and whose next
+ones it does: seek the lowest entry, take its leading bytes `p`, collect between
+`p`'s two bounds, seek past `p`, and again until the tree ends; one seen set,
+one sort, one resolve. The entry past a range often names the next value
+already, which saves its seek.
+
+## 3. The hypotheses `[design]`
+
+| | hypothesis | refuted when |
+|---|---|---|
+| H1 `[quiet-wrong]` | Every statement answers what it answers under `indexes = off`, and A's and B's in the same order as before, byte for byte: with stale entries, a key that left and came back, a truncated string key, a covered column moved, a writer between two leaves or two values | one cell differs |
+| H2 | A makes the `LIMIT 10` cost of a value independent of how many rows hold it | PLAN-AE-001-S1's `st = 1 LIMIT 10` cell reads above 2x its `st = 3 LIMIT 10` |
+| H3 | A costs nothing where it saves nothing: an `EXISTS` with one inner row, and a `LIMIT` no row satisfies | p50 or p99 worse by 5 % or more in each of 3 interleaved pairs |
+| H4 | B costs nothing where no conjunct qualifies, and is never slower where one does | as H3 |
+| H5 | With `CAP n`, no statement costs more than its walk by more than `n` entries' collection | a statement past its cap above 1.25x its walk, at an `n` of 5 % of the rows |
+| H6 | `SKIP` beats the walk while the leading values are fewer than the relation's pages | a cell on that side of the line where the walk is faster |
+
+## 4. Rules
+
+- **R1 `[quiet-wrong]` No option changes a row.** Every conjunct stays in the
+  residual, and the step downgraded to a walk answers the same. A plan may
+  name a bound on cost and never a fact about the data: no option reads "this
+  column follows the tuple key" or "these are all its values".
+- **R2 `[quiet-wrong]` A keeps the ordered run's two checks** (CV-R2): a row is
+  emitted only from the entry holding its visible key, and once. `at_most_one`
+  counts rows, so one row reached by two entries must not read as two.
+- **R3 A changes no order that leaves the statement.** Under a `LIMIT` it stands
+  only over an index pinned whole. A partial prefix or a range would return
+  other rows than today's, and stays as it is (Q3).
+- **R4 `[quiet-wrong]` An entry judges itself, never its row** (AT-S22). A
+  stale entry that fails B's test drops nothing: the visible version has an
+  entry of its own, which passes if the version does.
+- **R5 `[quiet-wrong]` `SKIP` has one seen set across its values** (CU-R2): a
+  row whose leading column moved has an entry under both.
+- **R6 `CAP` and `SKIP` are read from a plan and nothing else.** The ladder
+  takes neither, and IX9 stands: the choice of an arm reads no statistic. What
+  is bounded by data is bounded at the run, and nothing is remembered from it.
+- **R7 A fall to the walk under `CAP` is the plan, not a departure from it.**
+  It is no unmet pin: `PLAN STRICT` does not refuse it and `plan_declined` does
+  not count it. `ANALYZE` names it and `sys.statement_stats` counts it, or an
+  agent cannot tell a good bound from a bad one.
+- **R8 One quantity, one name.** PLAN-AD-001's cap and this one decline by one
+  mechanism; whichever order is built first builds it, and the other uses it.
+- **R9 Holds and yields are the index step's own.** No page is held across a
+  descent into the relation or between two values. A leaf read in either phase
+  counts to the slice; what the collection does today between slices is S0's to
+  read, and is not made worse.
+- **R10** No page format, no log record and no lock changes. No statement
+  without the new words moves its `fetch_id`, `arg_hash` or stored plan.
+
+## 5. Items (PLAN-AG-001-Q), CLA's proposals
+
+Every item is unmarked.
+
+| | item | options | CLA's proposal |
+|---|---|---|---|
+| Q0 | Whether it is opened, and whole | (a) A and B first, C and D on the word after S2; (b) all four; (c) A alone | (a): A and B need no user. C and D are surface, and `ANALYZE` after S2 shows what is left for them |
+| Q1 | A and B as options | (a) no: always on; (b) a setting each; (c) a plan's word | (a): the reply is the same and the cost no higher. H3 and H4 are the condition; if either is refuted this item is asked again |
+| Q2 | What `ANALYZE` prints for A, since its step reads as `ORDERED` | (a) `INDEX name (ORDERED)`, and `ORDERED` is met by it; a pin of `PROBE` keeps the collection, as PLAN-AA-001-R4 has it; (b) a new form, `STREAM` | (a): it is the same walk, and a second name for it is one to explain |
+| Q3 `[quiet-wrong]` | A `LIMIT` with no `ORDER BY` over a partial prefix or a range | (a) not here; (b) a plan's word may ask for it: the reply is then other rows than the engine returns without it | (a). `CLAUDE.md` says emission order without an `ORDER BY` is no contract, so (b) is legal SQL; it would be the first pin that changes a reply |
+| Q4 | FO-R7 and `CAP`'s number | (a) FO-R7 amended: a clause may hold an integer that is the plan's own, counted by no argument; `?` stays refused; (b) `CAP` in a stored plan only | (a). IO-AF-002's `AHEAD n` needs the same mark, so one mark serves both |
+| Q5 | `CAP`'s unit | (a) descents; (b) entries read; (c) a share of the rows | (a): it is what costs. (c) hangs on a statistics generation |
+| Q6 | Which steps take `CAP` | (a) the driving step; on an inner step the pin is unmet; (b) any | (a): an inner step past its cap would walk the relation once an outer row |
+| Q7 | `CAP` on a step that A made stop | (a) unmet beside `ORDERED`; where the pin names no form, the step stops as it would and the cap is not read; (b) `CAP` keeps the collection | (a): rows have left by then, and a step that stops needs no cap |
+| Q8 | How far `SKIP` skips | (a) one leading column; (b) any number | (a): each more multiplies the values |
+| Q9 | `SKIP` with no `CAP` | (a) a provisional 1,024 values, then the walk; (b) none; (c) `CAP` required | (a), set by S4's reading: a holder's plan written on a wrong belief must cost a bounded amount |
+| Q10 | Writes and `FOR UPDATE` | (a) refused by name, a follow-up; (b) here | (a): `CAP` exists there as `max_locks_per_txn`, and `SKIP` waits for a statement that needs it |
+| Q11 | B on a write's collection | (a) yes, at S2; (b) a follow-up | (a) if S0 finds one place to put it: a write claims a row before it judges it `[assumed]`, so a row dropped by its entry is a lock not taken |
+
+## 6. Stages
+
+| | stage | lands |
+|---|---|---|
+| **S0** | The census, no engine code. Every reader of `emit_order`, of a pin's form and of the clause's tokens; captured, administrator's and template plans that would print another form after S1; what a heap's decline emits where a sort was dropped; the collection beside the slice (R9). Which statements of C01 to C04 and of the scenarios each change serves. §1.2 again under a named method, PLAN-AE-001-S1's cells quoted and not re-run | `plan-ag-001-s0-census.md` |
+| **S1** | A: the `LIMIT` first, then the sub-chain with its correlated bounds. H1's cells for both, `at_most_one` among them | code, cells, `docs/spec/index.md` IX8a and IX8c, `parser-v2.md` I12 |
+| **S2** | B, for the collection, the ordered run and Q11. `index_filtered` then counts more than a `COVERING` clause bought, and the texts that say otherwise are changed | code, cells, `index.md` §7, `manual/sql/sql.md` |
+| **S3** | C: the grammar, the stored text, a plan written before this order still loading, the fall to the walk, `ANALYZE` and `sys.statement_stats`; the capability's holder and `ALTER TEMPLATE ... REPLAN` | code, cells, `parser-v2.md` I12, `sys-views.md`, `manual/sql/sql.md` |
+| **S4** | D over S3's bound; R5's cells; the values swept against the walk (H6), Q9's figure set | code, cells, `index.md` §8 and §9, `manual/sql/sql.md` |
+| **S5** | The close: H2 to H6, the overhead A/B on C01 to C04, the last run with ASH; KG-012, KG-209 and KG-345 read again | `bench/<version>/results-plan-ag-001-s5-<describe>.md`, the specs, the registers |
+
+Six stages, two `z` groups: **S0 to S2**, then **S3 to S5**, whose tag is the
+close's. The full suite and a `critics-developer` review stand at each stage
+that lands code; the index contract suite is extended at every one of them. A
+cell is judged by throughput, p50 and p99, with server CPU beside them. The
+method is asked of the operator when S0 opens.
+
+**Beside other orders.** PLAN-AE-001 runs on this ground and measures the
+engine as it is: S1 lands after its close, or its S4 is told which cells moved.
+PLAN-AE-002 is what would let `ADVISE PLAN` propose a `CAP` or a `SKIP`; this
+order proposes neither. FF-Q1 is an engine that declines an index of its own
+accord; `CAP` is a plan that says so, and neither closes the other.
+
+## 7. What PLAN-AG-001 does not do
+
+- **Five more paths CLA named to the operator, each its own order if asked
+  for**: an index read by group (`LOOSE`, the latest row an account); two
+  indexes intersected for an `AND`; a join's outer keys gathered `n` at a time
+  before the inner is read; a walk that passes over pages by a kept least and
+  greatest value; `ADVISE PLAN` listing every path a statement can take, with
+  its price and why another cannot.
+- No index-only scan (IX7): the row is fetched before it is emitted.
+- No statement run by more than one core (CC1).
+- No statistic, and no engine choice of `CAP` or `SKIP`.
+- No descending walk that stops without an `ORDER BY`.
+
+## 8. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-30
+
+Documents, and one probe run against an unchanged release build, from
+`e945e5c71`. No engine code; the suite not executed; no review. §1.1 was read
+from source in the writing session. §1.2's cells were run twice, the second run
+kept, with four cells the first did not have; its host is none the operator measures on, and its server was built with
+the test and simulation targets off. PLAN-AE-001's figures are quoted from its
+branch and were not re-derived. Not read: how a kept parse and a named
+statement's kept chain key a clause, the sources of `ADVISE PLAN`, and the perf
+archive.

@@ -1,0 +1,56 @@
+limit.today 5.449 ms rows 10
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=40107 index_resolved=10
+limit.ordered 0.113 ms rows 10
+    step 0 IndexProbe t order=index_asc
+    step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=12 index_resolved=10
+limit.none.today 22.836 ms rows 0
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=40107 matched=0 sel=0% pages=40108 index_scanned=40107 index_resolved=40107
+limit.none.ordered 18.071 ms rows 0
+    step 0 IndexProbe t order=index_asc
+    step 0 IndexProbe t opens=1 examined=40107 matched=0 sel=0% pages=40442 index_scanned=40107 index_resolved=40107
+exists.today 24.249 ms rows 2000
+    step 0 Scan p
+    step 0 Scan p opens=1 examined=2000 matched=2000 sel=100% pages=11
+    step 1 IndexProbe t opens=2000 examined=2000 matched=2000 sel=100% pages=4000 sub_runs=2000 index_scanned=200000 index_resolved=2000
+limit.few.today 0.124 ms rows 10
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=126 index_resolved=10
+limit.few.ordered 0.104 ms rows 10
+    step 0 IndexProbe t order=index_asc
+    step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=126 index_resolved=10
+exists.wide 20.931 ms rows 99
+    step 0 Range p range=[1, 99]
+    step 0 Range p opens=1 examined=198 matched=99 sel=50% pages=2 range_stopped_early=1
+    step 1 IndexProbe t opens=99 examined=99 matched=99 sel=100% pages=198 sub_runs=99 index_scanned=198024 index_resolved=99
+gap.today 2.076 ms rows 0
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=1983 matched=0 sel=0% pages=1984 index_scanned=1983 index_resolved=1983
+gap.today10 2.666 ms rows 205
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=1983 matched=205 sel=10% pages=1984 index_scanned=1983 index_resolved=1983
+gap.covered 0.633 ms rows 0
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=0 matched=0 pages=1 index_scanned=1983 index_filtered=1983
+gap.covered10 1.323 ms rows 205
+    step 0 IndexProbe t
+    step 0 IndexProbe t opens=1 examined=205 matched=205 sel=100% pages=206 index_scanned=1983 index_filtered=1778 index_resolved=205
+skip.st.today 7.966 ms rows 100
+    step 0 Scan t
+    step 0 Scan t opens=1 examined=200000 matched=100 sel=0% pages=1802
+skip.st.list 0.648 ms rows 100
+    step 0 IndexRange t key_set=5
+    step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=105 index_scanned=100 index_resolved=100
+skip.acct.today 7.988 ms rows 100
+    step 0 Scan t
+    step 0 Scan t opens=1 examined=200000 matched=100 sel=0% pages=1802
+skip.acct.list 0.96 ms rows 100
+    step 0 IndexRange t key_set=100
+    step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=200 index_scanned=100 index_resolved=100
+skip.grp.today 8.326 ms rows 100
+    step 0 Scan t
+    step 0 Scan t opens=1 examined=200000 matched=100 sel=0% pages=1802
+skip.grp.list 4.071 ms rows 100
+    step 0 IndexRange t key_set=2001
+    step 0 IndexRange t opens=1 examined=100 matched=100 sel=100% pages=2101 index_scanned=100 index_resolved=100

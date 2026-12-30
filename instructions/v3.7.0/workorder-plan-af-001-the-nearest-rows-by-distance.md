@@ -1,0 +1,256 @@
+# Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
+
+Status: **WRITTEN 2026-12-30, not opened, gated on TYPE-AC-001's close.** New
+letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
+no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
+**its close gives the figures by which the operator judges whether an
+approximate index is worth an order at all**.
+
+Written by CLA in a claude.ai session on `plan-af-001-top-n-by-distance` from
+`bd079c23e` (`origin/dev`, `v3.7.9-57-gbd079c23e`), documents only, on the
+operator's words of 2026-12-30 (KST), given in Korean and rendered in
+`raft-marks-2026-12-30.md` §3. **Nothing was built for this order, no suite
+was run, nothing was measured and no `critics-developer` review was made of
+it.** Inside this file `S0`, `R1`, `Q1`, `H1` are `PLAN-AF-001-S0`, `-R1`,
+`-Q1` and this order's `H1`.
+
+Tags: `[source-read]` read by CLA at `bd079c23e` with `path:line`;
+`[measured]` quoted, with its file; `[design]` CLA's proposal, unbuilt;
+`[assumed]` unverified; `[operator]` the operator's word; `[quiet-wrong]` a
+rule whose breach is a wrong answer with no error.
+
+Related: `workorder-type-ac-001-a-vector-column.md` (the type and the
+distances); `docs/spec/parser-v2.md` I10, I11, I12, I19; `docs/spec/page.md`
+§12; `docs/spec/sched.md` §3; `docs/inflight/known-gaps.md` KG-542;
+`workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md` and
+`workorder-io-ae-001-a-key-warmed-ahead.md` (the disk queue's one unbuilt
+primitive).
+
+## 0. What PLAN-AF-001 is
+
+`[operator]` The scope is a conditioned search over vectors that belong to
+OLTP rows (TYPE-AC-001-M1), and this order is written next.
+
+`[design]` The statement:
+
+    SELECT id, cosine_distance(embedding, ?) AS d
+    FROM docs
+    WHERE tenant_id = 7
+    ORDER BY d
+    LIMIT 10
+
+Its `WHERE` picks the rows by the arms that exist; each one's distance is
+computed; the nearest 10 are kept. The answer is exact, so the engine's rule
+that a plan changes no result is not touched. No structure is added: this is
+a sort key that is computed, on a path that already keeps `n` rows.
+
+## 1. The tree as read `[source-read]`
+
+### 1.1 Why the query layer cannot be left with it
+
+The native grammar takes a column in an `ORDER BY` and nothing computed
+(`src/parser/parser.cpp:3489`), so the statement is the query layer's (I19).
+There it costs three things, and the memory is the least of them:
+
+- **Its core is held to the end.** The layer's walk is a nested `SELECT` "run
+  to its end where it stands" that "takes none" of its yields
+  (`src/server/command_dispatcher.cpp:15949`, called at `:16253`). Every other
+  session of the core waits for the whole search.
+- **A cold page is read on the reactor**: "a walk the query layer drives to
+  its end" is on `page.md`'s list of readers that block their core for the
+  device's time (`docs/spec/page.md:187`).
+- **Every row the `WHERE` kept is held, its vector with it**, and sorted whole
+  before the `LIMIT` cuts (`Runner::SortAndCut`,
+  `src/exec/query_layer.cpp:1746`). The bound, `sort_max_rows`, counts rows.
+
+`ANALYZE` never reaches the layer, and no administrator's plan does (I19).
+
+### 1.2 What the step chain already does
+
+- **It keeps `offset + limit` rows** in a heap and refuses a row the heap's
+  worst beats **before** the row is rendered
+  (`include/kds/exec/sort.hpp`, `OutputSort::Admit`;
+  `src/exec/sort.cpp:54`).
+- **It reads a survivor's columns only**: the filter's columns are decoded
+  first (`src/exec/step_vm.cpp:3276`) and the rest for a row that passed
+  (`:3451`), so a vector the `WHERE` does not name is fetched for no row the
+  `WHERE` drops.
+- **It yields**: an outermost walk every 64 pages, an index step every 1,024
+  descents, either at 2 ms, the clock asked every eighth
+  (`include/kds/exec/step_vm.hpp:377`, `:394`).
+
+### 1.3 What it lacks
+
+- **A call takes columns only.** A literal argument is refused in a native
+  `WHERE` (I10, `docs/spec/parser-v2.md:131`; `src/parser/parser.cpp:1664`),
+  and a call's compiled form holds `ColumnRef`s and nothing else
+  (`include/kds/exec/step_chain.hpp:474`). A distance to a given vector needs
+  one.
+- **A sort key is a column** (`SortKey`), and a tie falls to the order the
+  rows arrived in (`include/kds/exec/sort.hpp:98`), which is the plan's
+  `[quiet-wrong]`: two rows at one distance could change places, or one of
+  them leave the answer, when an index is created.
+- **The slice counts leaves and descents, not the vectors read under them.** A
+  leaf of 57 rows names up to 57 var-heap pages, and a walk asks the clock
+  every eighth leaf: 456 vector reads between two asks `[design:
+  arithmetic]`.
+- **A spilled value read under a walk or an index step blocks its core**
+  (`docs/spec/page.md:187`), and nothing reads one ahead (`:189`).
+
+### 1.4 Measured before `[measured]`
+
+| what | reading | where |
+|---|---|---|
+| a distance, 768 dimensions, in cache | 87 to 122 ns by kernel | TYPE-AC-001 §1.4 |
+| a page miss the page cache answers | 4 to 5 us | IO-AF-001 §1.2, quoting DE-S0 |
+| a page miss the device answers, one at a time | 87 to 91 us in one report, 540 to 551 us in another | the same, quoting DT-S0 and DE-S0 |
+
+`[design]` So a candidate costs what its page costs: resident, a search of
+1,000 rows is a fraction of a millisecond; cold, the same search is 0.09 to
+0.55 s of one core if its vectors lie on a page each. **The order's risk is
+the cold search, not the arithmetic**, and neither figure is a forecast of
+this path: S0 reads it.
+
+## 2. The design `[design]`
+
+### 2.1 What the native grammar comes to read
+
+A distance call - one vector column and one constant, a literal, a parameter
+or a template's name - in three places:
+
+- an `ORDER BY` key, written out or by its alias, beside other keys or alone;
+- the select list, under an alias or bare;
+- a `WHERE` comparison, an `UPDATE`'s and a `DELETE`'s with it.
+
+Everything else a distance can stand in stays the layer's. A statement the
+native path answers today keeps its parse, its chain and its fingerprint.
+
+### 2.2 One value a row
+
+The chain computes each distinct call once a surviving row, into a slot of the
+frame its sort key, its projection and its comparison read. Two calls are one
+where the function, the column and the constant are the same.
+
+### 2.3 The order
+
+The computed key goes through `OutputSort` as any key. **The row's tuple key
+is the last key of every sort that holds a distance**, ascending, so the
+answer is one whatever arm found the rows. A row is asked of the heap before
+its other columns are decoded, where S0 shows they cost anything.
+
+### 2.4 The slice
+
+A var-heap page read for a value counts as a page of the slice, and the clock
+is asked by that count, on a walk and on an index step alike. No value is read
+with a page held that was not held for it before.
+
+### 2.5 The cold search, behind a gate
+
+If S3 finds the reads hold the core or the statement (Q4): the step gathers a
+batch of survivors without their vectors - the key, the value's pointer, the
+other columns the answer needs - drops every page, hands the batch's var-heap
+pages to the disk queue in page order, parks once, and computes on return.
+Two to thirty-one values share a page, so page order also reads each once. The
+statement's own snapshot keeps a gathered pointer good across the park
+(VHEAP-AA-001-R1). It needs the submit-without-waiting primitive IO-AF-001
+§1.4 names, built once by whichever order opens first.
+
+### 2.6 Hypotheses
+
+- **H1.** The native form answers the layer's rows, headings and refusals byte
+  for byte, but for the order of ties, which the layer leaves to arrival.
+- **H2.** A search of 1,000 resident candidates costs its neighbours no more
+  than a filter scan of as many rows does today.
+- **H3.** Most of a resident candidate's cost is reaching its value - the
+  fetch, the latch, the copy into the frame - and not its distance.
+- **H4.** A cold search holds its core for its reads, and §2.5 turns most of
+  that into a park.
+- **H5.** A statement with no distance pays nothing.
+
+## 3. Rules
+
+- **R1 `[quiet-wrong]`. The answer is one, whatever the plan**: each access arm,
+  each core count, a walk and a key set, an index there and not there, give
+  the same rows in the same order. The tuple key ends every tie.
+- **R2 `[quiet-wrong]`. `n` rows are the nearest `n`**: a row leaves the heap
+  only when `offset + limit` rows beat it, and a `LIMIT` past `sort_max_rows`
+  refuses as it does today, never cuts.
+- **R3 `[quiet-wrong]`. A distance is never lowered as a comparison of its
+  column**: it is no bound, no key, no probe and no build, as a function
+  conjunct is none (`step_chain.hpp`, `FunctionPredicate`'s note).
+- **R4.** The layer is the oracle: a cell a form runs both ways, the native one
+  and the same statement written so that only the layer reads it.
+- **R5.** No page is held across a value's read that is not held today, and
+  none across a yield or a park.
+- **R6.** `ANALYZE` says what was done: the rows examined, the distances
+  computed, the vector pages read, the rows held.
+- **R7.** A constant whose dimension is not the column's is refused at the
+  compile or the bind, with its byte (TYPE-AC-001-R4).
+- **R8.** A shape the native path refuses is still the layer's: no statement
+  answered at TYPE-AC-001's close is refused at this one's.
+- The standing rules, as TYPE-AA-001's order lists them.
+
+## 4. Items for the operator (PLAN-AF-001-Q), CLA's proposals
+
+Q3 (a) and Q7 are the operator's of 2026-12-30 (`raft-marks-2026-12-30.md` §4).
+Every other item is unmarked.
+
+| | item | options | CLA proposes |
+|---|---|---|---|
+| Q0 | Is the order opened, and how far | (a) once TYPE-AC-001 has closed: S0 to S3 and S5, S4 by Q4; (b) S0 alone; (c) not opened | (a) |
+| Q1 | What the native path takes | (a) the three distances alone; (b) every immutable function with a row form, `DATE(ts)` among them | (a): (b) moves statements nobody has asked to move |
+| Q2 `[quiet-wrong]` | Ties | (a) the tuple key, ascending; (b) arrival, as every other sort | (a) |
+| Q3 `[quiet-wrong]` | A NULL vector under `ORDER BY inner_product(...) DESC` | (a) the engine's rule stands, NULLs largest, so **such rows come first**; the manual says so and shows `AND embedding IS NOT NULL`; (b) a NULL distance is last in either direction, an exception to `null.md` D3 | (a), said plainly in the manual. **Marked (a)** (operator, 2026-12-30) |
+| Q4 | The gate of S4, the cold search | (a) built if, at 1,000 candidates off the device, a point read on the same core has a p99 more than twice its p99 beside a resident search `[provisional]`; (b) built regardless; (c) left to IO-AF-001 | (a) |
+| Q5 | No `WHERE`, or one that keeps most rows | (a) answered, as any scan is, under `max_rows_touched` and `statement_ceiling_ms`; (b) refused past a count of candidates | (a) |
+| Q6 | No `LIMIT` | (a) answered up to `sort_max_rows`, holding keys and rendered rows and no vector the answer does not name; (b) refused | (a) |
+| Q7 | The first consumer and its p99 | **answered by the operator, 2026-12-30: there is none** - a vector is a column a client uses as any other (TYPE-AC-001-M6) | no p99 bar: S5 reports the largest candidate count under 1, 5 and 10 ms at p99, resident and cold, and the manual carries the figures |
+| Q8 | The README's sentence (TYPE-AC-001-Q9 (b)) | (a) corrected at this close, to the scope of M1; (b) left | (a) |
+| Q9 | A `CALL`'s statement ordered by a distance | (a) outside: a body's window is by tuple key (`template.md`); (b) inside | (a) |
+
+## 5. Stages
+
+Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
+
+| stage | what | ends in |
+|---|---|---|
+| **S0** | The premise, no engine code: the statement of §0 through the query layer, as TYPE-AC-001 left it, at 100, 1,000, 10,000 and 100,000 candidates and 384, 768 and 1,536 dimensions, resident and off the device, with a point read beside it on the same core; where a resident candidate's time goes (H3); every reader of a sort key, a projection and a call's arguments | `plan-af-001-s0-premise.md`; a verdict on H3; the figures S5 is read against |
+| **S1** | The grammar and the compile (§2.1, §2.2): a call's constant, a computed sort key, the shared value; the `WHERE` form, an `UPDATE`'s and a `DELETE`'s | the suite; the fingerprint corpus unmoved |
+| **S2** | The run (§2.3): the heap over a computed key, R1's and R2's cells over every arm, R4's oracle, `ANALYZE` | the suite; the index, Cabin and Waystone contract suites |
+| **S3** | The slice (§2.4) and the same grid as S0's; Q4's reading | `[measured]`: H2, H4, the gate's verdict |
+| **S4** | §2.5, only if Q4 opens it | the suite; the sim with a crash and a cancel in the park; S3's cold cells again |
+| **S5** | The close: `parser-v2.md` I10, I11 and I19, `page.md` §12, `sched.md` §3, `manual/sql/sql.md`, the README by Q8, `known-gaps.md`; C02 beside a stream of searches, and the overhead A/B on C01 to C04 | the operator's word on landing; the tag; **the figures an approximate index would be judged by, and CLA's recommendation: the operator decides, no threshold does** |
+
+A cell is judged by throughput, p50 and p99, server CPU beside them and no
+bar; the last run of a repeated cell collects its waits through ASH. The
+method is asked of the operator when S0 opens. FA's co-located point probe
+(`instructions/v3.5.0/`, FA's order) is the instrument for the read beside a
+search, and the perf archive is read before any cell is run.
+
+## 6. What PLAN-AF-001 does not do
+
+- No approximate search, no index over a vector and no `APPROXIMATE` clause:
+  `VEC`'s, unwritten, and by S5's figures perhaps never.
+- No search run by more than one core.
+- No distance cut short when the heap's worst is already passed.
+- No change to what the query layer answers or holds: its walks still run to
+  their end, for every other statement it takes.
+- No new arm and no statistic: the `WHERE` picks its rows as it does today.
+
+## 7. Stage log (CLA, appended as stages land)
+
+### Written 2026-12-30
+
+Documents only, from `bd079c23e`. Nothing built, run or measured; no review.
+§1.1 to §1.3 were read from source and specs in the writing session; §1.4 is
+quoted and its second and third rows were not re-derived from their results
+files. Two of these readings corrected TYPE-AC-001, amended the same day (its
+§7). Not read: the typer's path for a parameter inside a call, the reverse and
+ordered index walks beside a computed key, how a key set's step counts its
+slice, and a join whose driving step is not the vector's.
+
+### Q3 and Q7 marked, 2026-12-30
+
+`[operator]` Q3 (a); Q7 answered: no first consumer, so no p99 bar
+(`raft-marks-2026-12-30.md` §4). S5's row says what stands in its place. Q4's
+gate is a neighbour's p99 and does not rest on Q7.
