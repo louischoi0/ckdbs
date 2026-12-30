@@ -1,7 +1,7 @@
 # Work order PLAN-AE-002 - column statistics gathered behind the workload, and an access path advised from them
 
 Status: **OPEN 2026-12-30**, under the runner's auto gate (§4a), written
-2026-12-28; S0 landed (§7). Its gate was read as met on 2026-12-30
+2026-12-28; S0 and S1 landed (§7). Its gate was read as met on 2026-12-30
 (PLAN-AE-001-S4), which proposed it whole after `PLAN-AG-001`'s S5 reads
 `CAP`; it was opened ahead of that order, itself not opened (§4a, Q0). **Follows PLAN-AE-001**
 (`workorder-plan-ae-001-what-a-skewed-column-costs.md`), which leaves to it
@@ -351,3 +351,38 @@ rejected. The heaviest: the refusal's note, a slice's steps in an order that cou
 rejected for a false reason, and a page copy timed from the cache and called a cold one, for which the probe was run again.
 The corrections were not reviewed again. **Suite: not executed**, no build input changed. Overhead: not measured, nothing built;
 measured at S1 and the close. **Not offered to `dev`**: rule 2b asks a green suite on the commit.
+
+### S1 landed 2026-12-30: the gather, read by nothing
+
+[implemented] On `wf-plan-ae-002` at `253b203e0` (`v3.7.10-12-g253b203e0`), from `f50654003`; the measurement and this entry
+in the commit after it. Contract: `docs/spec/plan-stats.md` §10 (PS25 to PS31). What was adopted: §4a.
+
+- **Built**: `statistics_update`, `GATHER STATISTICS ON t (a, b) | ALL COLUMNS`, `CANCEL GATHER`, the queue, `auto`'s
+  request, the step, the look, the sample of 200 leaves, `sys.column_statistics` and `sys.statistics_gathers`.
+- **Not built here**: R15's lock, versions, export and import, the shutdown's save. All S2's. **Until then `LOCK STATISTICS` does
+  not stop a gather of columns**, and every stop empties the results.
+- **H1: not refuted where repeated; one cell is open.** Over three rounds 7 of 90 comparisons read worse than `manual`'s
+  spread and 17 better. The `past-1c` cells were repeated for 8 rounds and hold. `past-4c` light's update p50, 1,083 and 1,074 µs against
+  1,027 to 1,068, was not repeated for want of budget; the engine without the feature read 1,126 there. **S5 repeats it first.**
+- **H2: refuted by its own rule in one cell of run 2, then not refuted** against an A/A of 14 rounds, whose rule was
+  written before it. Two readings of `past-4c` light stand unrepeated, S5's too.
+- **H6: held over 40 s**, not an hour: one gather, then nothing asked, stepped or written.
+- **A saturated instance gathers nothing**: 33 steps over every saturated cell with gathers asked for without end. S3's
+  accuracy is worth nothing on an instance that is never quiet; §0.1 ranks that last.
+- **S0's owed**: a look's cost under load shows in no figure above; the thresholds are §4a's; the descents' evenness, a stop and a
+  refused read in the middle of a gather each have a cell. A crash in the middle needs none, nothing being written.
+- **Found by the first full suite**: no gather ran above one core, the look having read a mark of the log that a
+  writer thread's sync does not move. Fixed, with a two-core cell.
+
+Review (`critics-developer`), twice. The first found and fixed four defects: a failed gather asked for again for ever, one that got
+nowhere never ending, a late `CANCEL` still publishing, a wrong byte. Of its open findings, the pool signal, the busy
+look's rest, a comment and three simplifications were taken; rejected: one helper shared with `SET JOIN_ORDER`
+(code outside the stage) and a duplicated test lambda; the cold catalog was priced and shows no longer hold. The second read
+the later edits: no defect that could change an answer; two cells that would pass without what they name, a refused
+frame at the catalog's lookup ending a gather, and four small ones, all taken; rejected: folding two older copies of a refusal's
+byte into one helper. **The second's fixes were not reviewed again.**
+
+Suite: `ctest` less `bs-nightly`, Debug, `-j4`, on `253b203e0`'s sources: **6,516 passed, 0 failed**, 2 skipped, 2 disabled, 361 s. Two
+earlier runs in the stage: 2 failed, then 0. **Not offered to `dev`**: the run's instruction merges at the close.
+Results: `bench/v3.7.10/results-plan-ae-002-s1-v3.7.10-12-g253b203e0.md`. **Over the 25-minute budget**, about 60 by estimate, of the
+milestone's 80.

@@ -1,0 +1,2611 @@
+[
+ {
+  "part": "points",
+  "round": 0,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.38 0.97 2.03 1/1301 254321",
+   "builds": "0",
+   "at": "13:31:07"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.379,
+    1431
+   ],
+   [
+    4.94,
+    4827
+   ],
+   [
+    4.94,
+    4754
+   ],
+   [
+    4.94,
+    4370
+   ],
+   [
+    4.94,
+    4425
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2876",
+   "0"
+  ],
+  "tps": 361.75385259649397,
+  "cpu_us_op": 217.45858554083884,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 168.1,
+    "p25": 731.1,
+    "p50": 934.7,
+    "p95": 1107.9,
+    "p99": 1200.4,
+    "p99.9": 4754.2
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 0,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.35 0.95 2.02 2/1303 254397",
+   "builds": "0",
+   "at": "13:31:13"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.947,
+    4624
+   ],
+   [
+    3.949,
+    3105
+   ],
+   [
+    3.949,
+    2973
+   ],
+   [
+    3.949,
+    2991
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3048",
+   "0"
+  ],
+  "tps": 363.16605572654845,
+  "cpu_us_op": 213.4860930104568,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1817,
+    "p0": 52.0,
+    "p25": 685.5,
+    "p50": 900.2,
+    "p95": 1099.7,
+    "p99": 1213.9,
+    "p99.9": 3105.2
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 0,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.40 0.95 2.01 1/1302 254495",
+   "builds": "0",
+   "at": "13:31:18"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.809,
+    2155
+   ],
+   [
+    2.809,
+    2575
+   ],
+   [
+    2.809,
+    1838
+   ],
+   [
+    2.809,
+    1831
+   ],
+   [
+    2.94,
+    5134
+   ],
+   [
+    4.629,
+    2146
+   ],
+   [
+    4.629,
+    1479
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3260",
+   "0"
+  ],
+  "tps": 363.75713994631457,
+  "cpu_us_op": 208.172160989011,
+  "read_mb": 13.787136,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 89.9,
+    "p25": 650.0,
+    "p50": 870.6,
+    "p95": 1101.7,
+    "p99": 1205.9,
+    "p99.9": 2575.0
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 1,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.53 0.97 2.01 1/1302 254566",
+   "builds": "0",
+   "at": "13:31:23"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.298,
+    1744
+   ],
+   [
+    2.298,
+    1656
+   ],
+   [
+    2.298,
+    1522
+   ],
+   [
+    3.078,
+    1805
+   ],
+   [
+    3.551,
+    1527
+   ],
+   [
+    3.552,
+    1450
+   ],
+   [
+    3.552,
+    1541
+   ],
+   [
+    3.552,
+    1504
+   ],
+   [
+    4.947,
+    5494
+   ],
+   [
+    4.947,
+    5757
+   ],
+   [
+    4.947,
+    5680
+   ],
+   [
+    4.947,
+    5675
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2160",
+   "0"
+  ],
+  "tps": 362.78208477905355,
+  "cpu_us_op": 215.45354405286344,
+  "read_mb": 13.754368,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 50.6,
+    "p25": 691.4,
+    "p50": 897.7,
+    "p95": 1109.3,
+    "p99": 1198.1,
+    "p99.9": 5680.0
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 1,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.48 0.95 2.00 1/1306 254668",
+   "builds": "0",
+   "at": "13:31:28"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.0,
+    1633
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2568",
+   "0"
+  ],
+  "tps": 362.5895870655475,
+  "cpu_us_op": 218.32566244493393,
+  "read_mb": 13.76256,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 116.6,
+    "p25": 719.7,
+    "p50": 916.6,
+    "p95": 1097.2,
+    "p99": 1147.7,
+    "p99.9": 1241.1
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 1,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.45 0.94 1.99 1/1304 254740",
+   "builds": "0",
+   "at": "13:31:33"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.396,
+    1751
+   ],
+   [
+    4.867,
+    1637
+   ],
+   [
+    4.867,
+    1664
+   ],
+   [
+    4.868,
+    1508
+   ],
+   [
+    4.868,
+    1485
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2680",
+   "0"
+  ],
+  "tps": 362.34535161756526,
+  "cpu_us_op": 214.13561092715233,
+  "read_mb": 13.68064,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 105.6,
+    "p25": 716.9,
+    "p50": 920.6,
+    "p95": 1108.9,
+    "p99": 1204.2,
+    "p99.9": 1664.1
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 2,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.41 0.92 1.98 1/1299 254841",
+   "builds": "0",
+   "at": "13:31:38"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.947,
+    5328
+   ],
+   [
+    0.948,
+    5375
+   ],
+   [
+    0.948,
+    5269
+   ],
+   [
+    0.948,
+    5389
+   ],
+   [
+    2.954,
+    1592
+   ],
+   [
+    3.756,
+    1673
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2784",
+   "0"
+  ],
+  "tps": 363.28483050758183,
+  "cpu_us_op": 213.3311945054945,
+  "read_mb": 13.787136,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 122.4,
+    "p25": 681.2,
+    "p50": 883.2,
+    "p95": 1093.6,
+    "p99": 1168.9,
+    "p99.9": 5375.0
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 2,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.38 0.91 1.97 1/1299 254923",
+   "builds": "0",
+   "at": "13:31:44"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.508,
+    2205
+   ],
+   [
+    3.315,
+    2131
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2952",
+   "0"
+  ],
+  "tps": 362.5434466702504,
+  "cpu_us_op": 214.51145870044053,
+  "read_mb": 13.7216,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 82.0,
+    "p25": 728.1,
+    "p50": 913.1,
+    "p95": 1092.0,
+    "p99": 1145.1,
+    "p99.9": 2131.5
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 2,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.35 0.89 1.96 1/1298 255021",
+   "builds": "0",
+   "at": "13:31:49"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.985,
+    1553
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3140",
+   "0"
+  ],
+  "tps": 362.95286994590634,
+  "cpu_us_op": 219.5098513215859,
+  "read_mb": 13.76256,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 95.3,
+    "p25": 707.8,
+    "p50": 900.5,
+    "p95": 1097.8,
+    "p99": 1170.4,
+    "p99.9": 1271.7
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 3,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.32 0.87 1.95 1/1297 255092",
+   "builds": "0",
+   "at": "13:31:54"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.477,
+    1450
+   ],
+   [
+    2.477,
+    1452
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2148",
+   "0"
+  ],
+  "tps": 363.28500167746625,
+  "cpu_us_op": 219.49553846153847,
+  "read_mb": 13.76256,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 86.4,
+    "p25": 689.0,
+    "p50": 889.2,
+    "p95": 1095.2,
+    "p99": 1176.0,
+    "p99.9": 1449.6
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 3,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.29 0.86 1.94 1/1297 255165",
+   "builds": "0",
+   "at": "13:31:59"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    4.207,
+    2747
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2324",
+   "0"
+  ],
+  "tps": 362.63374293186564,
+  "cpu_us_op": 211.46443337004408,
+  "read_mb": 13.746176,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 78.6,
+    "p25": 719.1,
+    "p50": 921.4,
+    "p95": 1093.0,
+    "p99": 1140.8,
+    "p99.9": 1374.1
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 3,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.27 0.85 1.92 1/1310 255234",
+   "builds": "0",
+   "at": "13:32:04"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.721,
+    1604
+   ],
+   [
+    4.269,
+    1521
+   ],
+   [
+    4.899,
+    1968
+   ],
+   [
+    4.942,
+    1538
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2472",
+   "0"
+  ],
+  "tps": 363.5616558746923,
+  "cpu_us_op": 214.7354346153846,
+  "read_mb": 13.770752,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 78.4,
+    "p25": 679.5,
+    "p50": 881.0,
+    "p95": 1093.3,
+    "p99": 1162.6,
+    "p99.9": 1603.5
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 4,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.25 0.83 1.91 2/1298 255337",
+   "builds": "0",
+   "at": "13:32:10"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.52,
+    1698
+   ],
+   [
+    0.52,
+    1622
+   ],
+   [
+    0.52,
+    1739
+   ],
+   [
+    0.52,
+    1664
+   ],
+   [
+    0.621,
+    1440
+   ],
+   [
+    1.874,
+    1437
+   ],
+   [
+    1.951,
+    4403
+   ],
+   [
+    1.951,
+    4395
+   ],
+   [
+    1.951,
+    4464
+   ],
+   [
+    1.951,
+    4346
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2628",
+   "0"
+  ],
+  "tps": 361.77293535343586,
+  "cpu_us_op": 219.07666335540839,
+  "read_mb": 13.68064,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 115.5,
+    "p25": 724.5,
+    "p50": 930.5,
+    "p95": 1105.4,
+    "p99": 1249.6,
+    "p99.9": 4402.6
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 4,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.23 0.82 1.90 1/1301 255390",
+   "builds": "0",
+   "at": "13:32:15"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.197,
+    2423
+   ],
+   [
+    1.447,
+    1669
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2832",
+   "0"
+  ],
+  "tps": 363.15372048878857,
+  "cpu_us_op": 210.1328893171806,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 75.4,
+    "p25": 703.1,
+    "p50": 898.3,
+    "p95": 1089.1,
+    "p99": 1133.2,
+    "p99.9": 1669.1
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 4,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.21 0.80 1.89 1/1299 255460",
+   "builds": "0",
+   "at": "13:32:20"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.398,
+    1458
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3144",
+   "0"
+  ],
+  "tps": 362.2530108960766,
+  "cpu_us_op": 214.88526710816777,
+  "read_mb": 13.7216,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 113.2,
+    "p25": 740.3,
+    "p50": 922.7,
+    "p95": 1095.5,
+    "p99": 1153.8,
+    "p99.9": 1378.5
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 5,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.19 0.79 1.88 1/1298 255559",
+   "builds": "0",
+   "at": "13:32:25"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [],
+  "dirty_writeback_kb": [
+   "1984",
+   "0"
+  ],
+  "tps": 362.78787440766274,
+  "cpu_us_op": 211.75804240088104,
+  "read_mb": 13.746176,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 90.3,
+    "p25": 724.4,
+    "p50": 902.1,
+    "p95": 1089.0,
+    "p99": 1153.9,
+    "p99.9": 1235.3
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 5,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.18 0.78 1.87 1/1301 255632",
+   "builds": "0",
+   "at": "13:32:30"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.944,
+    4423
+   ],
+   [
+    3.944,
+    4124
+   ],
+   [
+    3.944,
+    4007
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2420",
+   "0"
+  ],
+  "tps": 366.3979383337,
+  "cpu_us_op": 224.07426404800873,
+  "read_mb": 13.828096,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1833,
+    "p0": 66.8,
+    "p25": 581.4,
+    "p50": 746.0,
+    "p95": 1065.0,
+    "p99": 1135.6,
+    "p99.9": 4123.5
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 5,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.16 0.76 1.86 1/1314 255730",
+   "builds": "0",
+   "at": "13:32:35"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.857,
+    1573
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3400",
+   "0"
+  ],
+  "tps": 363.8922733859574,
+  "cpu_us_op": 216.11728351648352,
+  "read_mb": 13.76256,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 68.7,
+    "p25": 674.4,
+    "p50": 865.5,
+    "p95": 1094.2,
+    "p99": 1150.3,
+    "p99.9": 1271.5
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 6,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.15 0.75 1.85 1/1299 255781",
+   "builds": "0",
+   "at": "13:32:41"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.841,
+    1668
+   ],
+   [
+    1.841,
+    1698
+   ],
+   [
+    1.842,
+    1644
+   ],
+   [
+    3.351,
+    1666
+   ],
+   [
+    3.351,
+    1610
+   ],
+   [
+    3.351,
+    1515
+   ],
+   [
+    3.439,
+    1427
+   ],
+   [
+    4.875,
+    1543
+   ],
+   [
+    4.875,
+    1433
+   ],
+   [
+    4.875,
+    1486
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3224",
+   "0"
+  ],
+  "tps": 363.42355563637966,
+  "cpu_us_op": 210.12355879120878,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 83.8,
+    "p25": 673.8,
+    "p50": 889.7,
+    "p95": 1100.1,
+    "p99": 1288.0,
+    "p99.9": 1667.7
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 6,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.22 0.76 1.85 1/1300 255894",
+   "builds": "0",
+   "at": "13:32:46"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.946,
+    5140
+   ],
+   [
+    3.946,
+    5238
+   ],
+   [
+    3.946,
+    5201
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3428",
+   "0"
+  ],
+  "tps": 362.3009309433447,
+  "cpu_us_op": 220.17408273579704,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1813,
+    "p0": 91.8,
+    "p25": 716.6,
+    "p50": 931.2,
+    "p95": 1096.6,
+    "p99": 1189.3,
+    "p99.9": 5201.3
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 6,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.28 0.76 1.84 1/1298 255962",
+   "builds": "0",
+   "at": "13:32:51"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.369,
+    2793
+   ],
+   [
+    2.107,
+    1622
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3704",
+   "0"
+  ],
+  "tps": 362.94713393328755,
+  "cpu_us_op": 213.22820099118942,
+  "read_mb": 13.746176,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 77.6,
+    "p25": 696.0,
+    "p50": 895.7,
+    "p95": 1102.5,
+    "p99": 1153.3,
+    "p99.9": 1622.5
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 7,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.26 0.75 1.83 1/1295 256057",
+   "builds": "0",
+   "at": "13:32:56"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.943,
+    4646
+   ],
+   [
+    0.943,
+    4602
+   ],
+   [
+    0.943,
+    4561
+   ],
+   [
+    0.943,
+    4486
+   ],
+   [
+    1.145,
+    1584
+   ],
+   [
+    1.501,
+    1711
+   ],
+   [
+    2.56,
+    1741
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2452",
+   "0"
+  ],
+  "tps": 362.70951557524063,
+  "cpu_us_op": 223.3295644273128,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 75.8,
+    "p25": 696.8,
+    "p50": 891.6,
+    "p95": 1097.6,
+    "p99": 1175.6,
+    "p99.9": 4601.8
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 7,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.32 0.75 1.83 1/1294 256105",
+   "builds": "0",
+   "at": "13:33:01"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    4.043,
+    1751
+   ],
+   [
+    4.043,
+    1805
+   ],
+   [
+    4.043,
+    1802
+   ],
+   [
+    4.043,
+    1713
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2824",
+   "0"
+  ],
+  "tps": 362.22514347307913,
+  "cpu_us_op": 216.81256788079472,
+  "read_mb": 13.705216,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 82.2,
+    "p25": 720.7,
+    "p50": 933.7,
+    "p95": 1106.7,
+    "p99": 1163.2,
+    "p99.9": 1802.4
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 7,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.37 0.76 1.82 1/1294 256203",
+   "builds": "0",
+   "at": "13:33:06"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.166,
+    1470
+   ],
+   [
+    1.166,
+    1550
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3180",
+   "0"
+  ],
+  "tps": 362.66747570696515,
+  "cpu_us_op": 213.21626101321584,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 61.3,
+    "p25": 717.6,
+    "p50": 923.4,
+    "p95": 1097.3,
+    "p99": 1179.3,
+    "p99.9": 1470.2
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 8,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.34 0.74 1.81 1/1296 256277",
+   "builds": "0",
+   "at": "13:33:12"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.142,
+    1684
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "1944",
+   "0"
+  ],
+  "tps": 363.76801053442125,
+  "cpu_us_op": 218.3414912087912,
+  "read_mb": 13.778944,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 65.4,
+    "p25": 670.0,
+    "p50": 872.6,
+    "p95": 1092.0,
+    "p99": 1172.4,
+    "p99.9": 1318.8
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 8,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.31 0.73 1.80 1/1298 256379",
+   "builds": "0",
+   "at": "13:33:17"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.872,
+    1761
+   ],
+   [
+    2.47,
+    1566
+   ],
+   [
+    3.826,
+    1429
+   ],
+   [
+    3.948,
+    5602
+   ],
+   [
+    3.948,
+    5607
+   ],
+   [
+    3.948,
+    5604
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3048",
+   "0"
+  ],
+  "tps": 365.0410630752705,
+  "cpu_us_op": 205.61448387096775,
+  "read_mb": 13.828096,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1829,
+    "p0": 91.5,
+    "p25": 591.0,
+    "p50": 812.8,
+    "p95": 1094.3,
+    "p99": 1151.2,
+    "p99.9": 5604.0
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 8,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.37 0.74 1.80 1/1297 256426",
+   "builds": "0",
+   "at": "13:33:22"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.268,
+    2271
+   ],
+   [
+    3.268,
+    2150
+   ],
+   [
+    3.269,
+    2244
+   ],
+   [
+    3.269,
+    2237
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3500",
+   "0"
+  ],
+  "tps": 365.75999634052573,
+  "cpu_us_op": 209.33365283842792,
+  "read_mb": 13.84448,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1832,
+    "p0": 86.0,
+    "p25": 580.5,
+    "p50": 778.5,
+    "p95": 1077.1,
+    "p99": 1150.5,
+    "p99.9": 2244.2
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 9,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.47 0.74 1.79 1/1301 256526",
+   "builds": "0",
+   "at": "13:33:27"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.463,
+    1773
+   ],
+   [
+    1.932,
+    1408
+   ],
+   [
+    1.943,
+    5918
+   ],
+   [
+    1.943,
+    5958
+   ],
+   [
+    1.943,
+    5970
+   ],
+   [
+    1.943,
+    5888
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "1912",
+   "0"
+  ],
+  "tps": 363.4141968657228,
+  "cpu_us_op": 214.97059395604398,
+  "read_mb": 13.76256,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 50.8,
+    "p25": 665.9,
+    "p50": 866.7,
+    "p95": 1111.1,
+    "p99": 1178.0,
+    "p99.9": 5958.1
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 9,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.43 0.73 1.78 1/1299 256598",
+   "builds": "0",
+   "at": "13:33:32"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.473,
+    1786
+   ],
+   [
+    1.911,
+    1958
+   ],
+   [
+    4.251,
+    4145
+   ],
+   [
+    4.251,
+    3938
+   ],
+   [
+    4.251,
+    3842
+   ],
+   [
+    4.261,
+    3759
+   ],
+   [
+    4.265,
+    3847
+   ],
+   [
+    4.265,
+    3802
+   ],
+   [
+    4.265,
+    1802
+   ],
+   [
+    4.285,
+    5746
+   ],
+   [
+    4.288,
+    5779
+   ],
+   [
+    4.289,
+    1658
+   ],
+   [
+    4.289,
+    1568
+   ],
+   [
+    4.301,
+    3894
+   ],
+   [
+    4.301,
+    3791
+   ],
+   [
+    4.303,
+    2076
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2824",
+   "0"
+  ],
+  "tps": 365.93388587621644,
+  "cpu_us_op": 196.09566266375546,
+  "read_mb": 13.852672,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1832,
+    "p0": 36.0,
+    "p25": 541.7,
+    "p50": 776.8,
+    "p95": 1081.0,
+    "p99": 1181.6,
+    "p99.9": 5745.7
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 9,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.39 0.72 1.77 1/1300 256704",
+   "builds": "0",
+   "at": "13:33:37"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.943,
+    5150
+   ],
+   [
+    0.943,
+    5075
+   ],
+   [
+    0.943,
+    4826
+   ],
+   [
+    0.943,
+    4893
+   ],
+   [
+    2.73,
+    1511
+   ],
+   [
+    2.73,
+    1405
+   ],
+   [
+    2.73,
+    1431
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3120",
+   "0"
+  ],
+  "tps": 363.65164487063925,
+  "cpu_us_op": 216.10140494505492,
+  "read_mb": 13.754368,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 71.0,
+    "p25": 660.6,
+    "p50": 867.0,
+    "p95": 1095.4,
+    "p99": 1177.2,
+    "p99.9": 5075.4
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 10,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.36 0.71 1.76 1/1301 256778",
+   "builds": "0",
+   "at": "13:33:43"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [],
+  "dirty_writeback_kb": [
+   "2952",
+   "0"
+  ],
+  "tps": 363.7866388089475,
+  "cpu_us_op": 207.7196412087912,
+  "read_mb": 13.76256,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 47.7,
+    "p25": 687.1,
+    "p50": 870.3,
+    "p95": 1093.8,
+    "p99": 1169.3,
+    "p99.9": 1273.7
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 10,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.33 0.69 1.75 2/1298 256884",
+   "builds": "0",
+   "at": "13:33:48"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    3.122,
+    1680
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "3044",
+   "0"
+  ],
+  "tps": 362.36969485935623,
+  "cpu_us_op": 215.9929558498896,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 62.6,
+    "p25": 728.2,
+    "p50": 924.2,
+    "p95": 1102.3,
+    "p99": 1159.4,
+    "p99.9": 1371.5
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 10,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.31 0.68 1.74 1/1298 256934",
+   "builds": "0",
+   "at": "13:33:53"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [],
+  "dirty_writeback_kb": [
+   "3260",
+   "0"
+  ],
+  "tps": 363.38498386948265,
+  "cpu_us_op": 208.14555604395605,
+  "read_mb": 13.737984,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 91.7,
+    "p25": 668.9,
+    "p50": 906.4,
+    "p95": 1105.7,
+    "p99": 1174.3,
+    "p99.9": 1311.0
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 11,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.36 0.69 1.74 1/1297 256981",
+   "builds": "0",
+   "at": "13:33:58"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.389,
+    1838
+   ],
+   [
+    1.409,
+    3711
+   ],
+   [
+    1.409,
+    3646
+   ],
+   [
+    1.409,
+    3629
+   ],
+   [
+    1.409,
+    3450
+   ],
+   [
+    1.423,
+    7700
+   ],
+   [
+    1.423,
+    7625
+   ],
+   [
+    1.423,
+    7516
+   ],
+   [
+    1.423,
+    7515
+   ],
+   [
+    1.441,
+    3781
+   ],
+   [
+    1.441,
+    3782
+   ],
+   [
+    1.441,
+    3811
+   ],
+   [
+    1.441,
+    3780
+   ],
+   [
+    1.465,
+    3566
+   ],
+   [
+    1.465,
+    3343
+   ],
+   [
+    1.465,
+    3390
+   ],
+   [
+    1.465,
+    3391
+   ],
+   [
+    1.479,
+    2121
+   ],
+   [
+    1.479,
+    2113
+   ],
+   [
+    1.479,
+    2007
+   ],
+   [
+    1.479,
+    2000
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "1300",
+   "0"
+  ],
+  "tps": 362.6791395143575,
+  "cpu_us_op": 207.28248237885464,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 73.4,
+    "p25": 685.1,
+    "p50": 869.7,
+    "p95": 1097.1,
+    "p99": 2006.6,
+    "p99.9": 7625.0
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 11,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.49 0.71 1.74 1/1298 257083",
+   "builds": "0",
+   "at": "13:34:03"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.277,
+    1409
+   ],
+   [
+    0.621,
+    1699
+   ],
+   [
+    0.95,
+    2794
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2488",
+   "0"
+  ],
+  "tps": 362.50341295231595,
+  "cpu_us_op": 214.38239262114536,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 82.1,
+    "p25": 720.5,
+    "p50": 912.4,
+    "p95": 1098.7,
+    "p99": 1165.3,
+    "p99.9": 1699.0
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 11,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.45 0.70 1.73 1/1299 257156",
+   "builds": "0",
+   "at": "13:34:08"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.762,
+    1423
+   ],
+   [
+    2.975,
+    1501
+   ],
+   [
+    2.975,
+    1449
+   ],
+   [
+    3.946,
+    6061
+   ],
+   [
+    3.946,
+    5950
+   ],
+   [
+    3.946,
+    6007
+   ],
+   [
+    3.946,
+    5946
+   ],
+   [
+    4.128,
+    1689
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2664",
+   "0"
+  ],
+  "tps": 362.1242889593386,
+  "cpu_us_op": 217.88444426048565,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 85.6,
+    "p25": 713.0,
+    "p50": 929.5,
+    "p95": 1098.1,
+    "p99": 1187.1,
+    "p99.9": 6006.6
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 12,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.42 0.69 1.72 1/1304 257261",
+   "builds": "0",
+   "at": "13:34:14"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.52,
+    1627
+   ],
+   [
+    1.947,
+    5399
+   ],
+   [
+    1.947,
+    5328
+   ],
+   [
+    1.947,
+    5415
+   ],
+   [
+    1.947,
+    5301
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2900",
+   "0"
+  ],
+  "tps": 362.90725396835404,
+  "cpu_us_op": 208.69080396475772,
+  "read_mb": 13.7216,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 71.9,
+    "p25": 688.6,
+    "p50": 893.2,
+    "p95": 1102.7,
+    "p99": 1179.4,
+    "p99.9": 5399.0
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 12,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.38 0.67 1.71 1/1304 257331",
+   "builds": "0",
+   "at": "13:34:19"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.41,
+    1536
+   ],
+   [
+    3.778,
+    3102
+   ],
+   [
+    3.779,
+    2947
+   ],
+   [
+    3.779,
+    3034
+   ],
+   [
+    3.779,
+    1842
+   ],
+   [
+    3.792,
+    3600
+   ],
+   [
+    3.792,
+    3546
+   ],
+   [
+    3.792,
+    3476
+   ],
+   [
+    3.806,
+    1879
+   ],
+   [
+    3.806,
+    4816
+   ],
+   [
+    3.806,
+    4747
+   ],
+   [
+    3.812,
+    2832
+   ],
+   [
+    3.828,
+    5453
+   ],
+   [
+    3.831,
+    6657
+   ],
+   [
+    3.831,
+    6660
+   ],
+   [
+    3.835,
+    2918
+   ],
+   [
+    3.844,
+    4843
+   ],
+   [
+    3.848,
+    2108
+   ],
+   [
+    3.848,
+    2078
+   ],
+   [
+    3.848,
+    1978
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2988",
+   "0"
+  ],
+  "tps": 362.00264170281747,
+  "cpu_us_op": 211.04372090457804,
+  "read_mb": 13.713408,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1813,
+    "p0": 47.3,
+    "p25": 691.0,
+    "p50": 909.8,
+    "p95": 1102.5,
+    "p99": 1841.7,
+    "p99.9": 6657.4
+   }
+  }
+ },
+ {
+  "part": "points",
+  "round": 12,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.43 0.68 1.70 2/1301 257433",
+   "builds": "0",
+   "at": "13:34:24"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [],
+  "dirty_writeback_kb": [
+   "3428",
+   "0"
+  ],
+  "tps": 362.3363602924599,
+  "cpu_us_op": 215.08918874172184,
+  "read_mb": 13.705216,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1812,
+    "p0": 42.8,
+    "p25": 736.2,
+    "p50": 905.9,
+    "p95": 1100.0,
+    "p99": 1155.7,
+    "p99.9": 1325.5
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  }
+ },
+ {
+  "part": "points",
+  "round": 13,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.48 0.69 1.70 1/1304 257506",
+   "builds": "0",
+   "at": "13:34:29"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    1.197,
+    3191
+   ],
+   [
+    1.197,
+    3288
+   ],
+   [
+    1.197,
+    3220
+   ],
+   [
+    1.197,
+    3290
+   ],
+   [
+    2.084,
+    1526
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "1348",
+   "0"
+  ],
+  "tps": 362.6288425113639,
+  "cpu_us_op": 217.56305176211453,
+  "read_mb": 13.770752,
+  "write_mb": 0.008192,
+  "lat": {
+   "read": {
+    "n": 1816,
+    "p0": 74.4,
+    "p25": 712.8,
+    "p50": 911.0,
+    "p95": 1104.1,
+    "p99": 1161.6,
+    "p99.9": 3287.9
+   }
+  },
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    225769
+   ],
+   "io.page_read/User I/O": [
+    1623,
+    424568
+   ],
+   "sched.run_queue/Scheduler": [
+    1822,
+    130708
+   ]
+  },
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 8,
+   "WAITING/io.page_read/User I/O": 6
+  }
+ },
+ {
+  "part": "points",
+  "round": 13,
+  "config": "past-1c",
+  "arm": "manual",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.60 0.71 1.70 1/1302 257604",
+   "builds": "0",
+   "at": "13:34:34"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    0.198,
+    5272
+   ],
+   [
+    0.198,
+    5131
+   ],
+   [
+    0.198,
+    5162
+   ],
+   [
+    4.637,
+    1482
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2216",
+   "0"
+  ],
+  "tps": 362.64472700744,
+  "cpu_us_op": 214.34963786461202,
+  "read_mb": 13.746176,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1817,
+    "p0": 85.7,
+    "p25": 706.1,
+    "p50": 916.6,
+    "p95": 1095.5,
+    "p99": 1150.6,
+    "p99.9": 5161.9
+   }
+  },
+  "gather": {
+   "gathers_requested": 0,
+   "gathers_requested_by_engine": 0,
+   "gathers_published": 0,
+   "gather_steps": 0,
+   "gather_step_us": 0,
+   "gather_step_us_max": 0,
+   "gather_leaves": 0,
+   "gather_warm_reads": 0,
+   "gather_looks": 0,
+   "gather_gave_way_statements": 0,
+   "gather_gave_way_share": 0,
+   "gather_gave_way_stale": 0,
+   "gather_gave_way_reads": 0,
+   "gather_gave_way_log": 0,
+   "gather_gave_way_checkpoint": 0,
+   "gather_gave_way_pool": 0,
+   "column_statistics_bytes": 0
+  },
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    220732
+   ],
+   "io.page_read/User I/O": [
+    1622,
+    437742
+   ],
+   "sched.run_queue/Scheduler": [
+    1822,
+    121905
+   ]
+  },
+  "ash": {
+   "WAITING/io.page_read/User I/O": 6,
+   "RUNNABLE/cpu.on_cpu/CPU": 2
+  }
+ },
+ {
+  "part": "points",
+  "round": 13,
+  "config": "past-1c",
+  "arm": "base",
+  "kind": "paced",
+  "host": {
+   "loadavg": "0.63 0.71 1.70 1/1300 257678",
+   "builds": "0",
+   "at": "13:34:39"
+  },
+  "leaves": "[['7408']]",
+  "refused": 0,
+  "slow_at_s_us": [
+   [
+    2.898,
+    5351
+   ],
+   [
+    2.898,
+    5283
+   ],
+   [
+    2.898,
+    5321
+   ],
+   [
+    2.898,
+    5053
+   ]
+  ],
+  "dirty_writeback_kb": [
+   "2444",
+   "0"
+  ],
+  "tps": 363.94711247943195,
+  "cpu_us_op": 208.69226043956044,
+  "read_mb": 13.76256,
+  "write_mb": 0.0,
+  "lat": {
+   "read": {
+    "n": 1820,
+    "p0": 97.3,
+    "p25": 637.0,
+    "p50": 871.6,
+    "p95": 1089.7,
+    "p99": 1178.3,
+    "p99.9": 5321.3
+   }
+  },
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    216661
+   ],
+   "io.page_read/User I/O": [
+    1624,
+    389511
+   ],
+   "sched.run_queue/Scheduler": [
+    1824,
+    128702
+   ]
+  },
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 8
+  }
+ }
+]

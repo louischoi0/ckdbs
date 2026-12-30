@@ -50,6 +50,7 @@ PAD = "p" * 90
 # name, cores, frames. 32 writers do not fit a pool of 2048, so four cores have 4096.
 WAL = f"/dev/shm/plan-ae-002-{os.getpid()}"
 CONFIGS = (("past-1c", 1, 2048), ("past-4c", 4, 4096), ("in-4c", 4, 65536))
+KINDS = (("light", 5), ("paced", 5), ("read", 3), ("update", 3), ("insert", 3))
 
 
 class Server:
@@ -143,7 +144,10 @@ def session(kind, k, cpu, rows, seconds, gate, pipe):
             out["refused"].append(1)
             conn = Client(PORT)
             return
-        out[what].append(time.perf_counter() - at)
+        took = time.perf_counter() - at
+        out[what].append(took)
+        if kind in ("light", "paced") and took > 1.4e-3:
+            out["slow"].append((at, took))
 
     one("read")
     out.clear()
@@ -182,7 +186,9 @@ def cell(server, arm, kind, cores, rows, seconds, sampled):
     was = waits(server.conn) if sampled else {}
     if sampled:
         server.conn.execute("SET ASH INTERVAL_MS 100")
+    dirty = [x.split()[1] for x in open("/proc/meminfo") if x.startswith(("Dirty:", "Writeback:"))]
     gate.wait(60)
+    began = time.perf_counter()
     cpu, io = dk_close.cpu_ns(pid), io_of(pid)
     got = [here.recv() for _, here in kids]
     cpu, io2 = dk_close.cpu_ns(pid) - cpu, io_of(pid)
@@ -193,8 +199,9 @@ def cell(server, arm, kind, cores, rows, seconds, sampled):
         for what, xs in out.items():
             lats[what] += xs
     refused = len(lats.pop("refused", []))
+    slow = [[round(at - began, 3), round(took * 1e6)] for at, took in sorted(lats.pop("slow", []))]
     n = sum(map(len, lats.values()))
-    res = {"refused": refused, "tps": n / statistics.mean(g[0] for g in got), "cpu_us_op": cpu / 1e3 / n,
+    res = {"refused": refused, "slow_at_s_us": slow, "dirty_writeback_kb": dirty, "tps": n / statistics.mean(g[0] for g in got), "cpu_us_op": cpu / 1e3 / n,
            "read_mb": (io2["read_bytes"] - io["read_bytes"]) / 1e6,
            "write_mb": (io2["write_bytes"] - io["write_bytes"]) / 1e6,
            "lat": {what: dist(xs) for what, xs in lats.items()}}
@@ -229,21 +236,22 @@ def load(args, base, rows):
     open(base + ".done", "w").close()
 
 
-def order(r):
-    return ARMS[r % 4:] + ARMS[:r % 4]
+def order(args, r):
+    arms = args.arms.split(",")  # an arm named twice is an A/A
+    return arms[r % len(arms):] + arms[:r % len(arms)]
 
 
 def points(args, out):
     base = f"{args.workdir}/base-points"
     load(args, base, args.rows)
     for r in range(args.rounds):
-        for name, cores, frames in CONFIGS:
-            for arm in order(r):
+        for name, cores, frames in [c for c in CONFIGS if c[0] in args.configs.split(",")]:
+            for arm in order(args, r):
                 load_was = host()
                 s = Server(args.base if arm == "base" else args.new, base, f"{args.workdir}/run", cores, frames,
                            new=arm != "base", update="auto" if arm == "auto" else "manual")
                 pages = fetch(s.conn, "SELECT leaves FROM sys.relation_stats WHERE name = 't'")
-                for kind, secs in (("light", 5), ("paced", 5), ("read", 3), ("update", 3), ("insert", 3)):
+                for kind, secs in [k for k in KINDS if k[0] in args.kinds.split(",")]:
                     res = cell(s, arm, kind, cores, args.rows, secs, r == args.rounds - 1)
                     out.append({"part": "points", "round": r, "config": name, "arm": arm, "kind": kind,
                                 "host": load_was, "leaves": str(pages), **res})
@@ -269,7 +277,7 @@ def c02(args, out):
         s.stop(keep=True)
         open(base + ".done", "w").close()
     for r in range(args.rounds):
-        for arm in order(r):
+        for arm in order(args, r):
             was = host()
             s = Server(args.base if arm == "base" else args.new, base, f"{args.workdir}/run", 4, 131072, C02,
                        new=arm != "base", update="auto" if arm == "auto" else "manual")
@@ -390,6 +398,9 @@ def main():
         p.add_argument("--" + a)
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--rows", type=int, default=400_000)
+    p.add_argument("--configs", default=",".join(c[0] for c in CONFIGS))
+    p.add_argument("--arms", default=",".join(ARMS))
+    p.add_argument("--kinds", default=",".join(k[0] for k in KINDS))
     p.add_argument("--idle-s", type=int, default=60)
     p.add_argument("--only", default="points,c02,idle,catalog")
     args = p.parse_args()
