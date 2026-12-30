@@ -1,0 +1,82 @@
+clustered | own | random 5.0% 45 4995 {'ld=5 L10': 0.631, 'ld=6': 0.158, 'ld=6 L10': 0.237, 'ld=7': 0.156}
+clustered | own | random 50 leaves 50 5550 {'ld=5 L10': 0.585, 'ld=6': 0.183, 'ld=6 L10': 0.196, 'ld=7': 0.117}
+clustered | own | random 100 leaves 100 11100 {'ld=5 L10': 0.347, 'ld=6': 0.189}
+clustered | own | random 200 leaves 200 22200 {'ld=5 L10': 0.095, 'ld=6': 0.057}
+clustered | own | spaced 5.0% 45 4995 {'ld=5 L10': 0.543}
+clustered | own | spaced 50 leaves 50 5550 {'ld=5 L10': 0.507}
+clustered | before | random 50 leaves 50 5550 {'ld=6': 0.192, 'ld=7': 0.112}
+clustered | before | random 100 leaves 100 11100 {'ld=6': 0.136}
+clustered | before, old rows | random 50 leaves 50 5550 {'ld=6': 0.192, 'ld=7': 0.112}
+clustered | before, old rows | random 100 leaves 100 11100 {'ld=6': 0.136}
+clustered | after | random 5.0% 45 4995 {'ld=6': 0.167, 'ld=7': 0.152}
+clustered | after | random 50 leaves 50 5550 {'ld=6': 0.205, 'ld=7': 0.098}
+clustered | after | random 100 leaves 100 11100 {'ld=6': 0.156}
+wide | own | random 50 leaves 50 1450 {'st=2': 0.066, 'ld=4 L10': 0.142}
+wide | own | random 100 leaves 100 2900 {'ld=4 L10': 0.052}
+wide | own | spaced 50 leaves 50 1450 {'st=2': 0.059, 'ld=4 L10': 0.157}
+wide | own | spaced 100 leaves 100 2900 {'ld=4 L10': 0.09}
+wide | before | random 5.0% 86 2494 {'ld=4 L10': 0.072}
+wide | before | random 50 leaves 50 1450 {'st=2': 0.074, 'ld=4 L10': 0.143}
+wide | before | random 100 leaves 100 2900 {'ld=4 L10': 0.051}
+wide | before | spaced 5.0% 86 2494 {'st=2': 0.065, 'ld=4 L10': 0.091}
+wide | before | spaced 50 leaves 50 1450 {'st=2': 0.068, 'ld=4 L10': 0.129}
+wide | before, old rows | random 50 leaves 50 1450 {'st=2': 0.074, 'st=3 L10': 0.086, 'ld=5 L10': 0.09}
+wide | before, old rows | spaced 5.0% 86 2494 {'st=2': 0.065}
+wide | before, old rows | spaced 50 leaves 50 1450 {'st=2': 0.068, 'ld=5 L10': 0.089}
+wide | after | random 50 leaves 50 1450 {'st=2': 0.058, 'ld=4 L10': 0.148}
+wide | after | random 100 leaves 100 2900 {'ld=4 L10': 0.068}
+wide | after | spaced 50 leaves 50 1450 {'st=2': 0.069, 'ld=4 L10': 0.168}
+n10k-top | own | random 50 leaves 50 5550 {'zp=3': 0.053}
+n10k-top | own | spaced 50 leaves 50 5550 {'zp=3': 0.104}
+heap-top | own | random 5.0% 45 4995 {'zp=3': 0.167}
+heap-top | own | random 50 leaves 50 5550 {'zp=3': 0.129}
+heap-top | own | random 100 leaves 100 11100 {'zp=3': 0.057}
+heap-top | own | spaced 5.0% 45 4995 {'zp=3': 0.199}
+heap-top | own | spaced 50 leaves 50 5550 {'zp=3': 0.075}
+heap-top | before | random 50 leaves 50 5550 {'zp=3': 0.117}
+heap-top | before | spaced 50 leaves 50 5550 {'zp=3': 0.23}
+heap-top | before | spaced 100 leaves 100 11100 {'zp=3': 0.101}
+heap-top | before, old rows | random 50 leaves 50 5550 {'zp=3': 0.117}
+heap-top | before, old rows | spaced 50 leaves 50 5550 {'zp=3': 0.23}
+heap-top | before, old rows | spaced 100 leaves 100 11100 {'zp=3': 0.101}
+heap-top | after | random 5.0% 45 4995 {'zp=3': 0.134}
+heap-top | after | random 50 leaves 50 5550 {'zp=3': 0.134}
+heap-top | after | spaced 5.0% 45 4995 {'zp=3': 0.175}
+heap-top | after | spaced 50 leaves 50 5550 {'zp=3': 0.117}
+heap-top | after | spaced 100 leaves 100 11100 {'zp=3': 0.11}
+n1m-top | own | random 50 leaves 50 5550 {'ld=3 L10': 0.1}
+n1m-top | own | spaced 1.0% 90 9990 {'ld=3 L10': 0.061}
+n1m-top | own | spaced 50 leaves 50 5550 {'ld=3 L10': 0.116}
+n1m-top | before | random 1.0% 45 4995 {'ld=3 L10': 0.127}
+n1m-top | before | random 50 leaves 50 5550 {'ld=3 L10': 0.12}
+n1m-top | before | spaced 1.0% 45 4995 {'ld=3 L10': 0.151}
+n1m-top | before | spaced 50 leaves 50 5550 {'ld=3 L10': 0.11}
+n1m-top | before, old rows | random 1.0% 45 4995 {'ld=4 L10': 0.122}
+n1m-top | before, old rows | random 50 leaves 50 5550 {'ld=4 L10': 0.146}
+n1m-top | before, old rows | random 100 leaves 100 11100 {'ld=4 L10': 0.053}
+n1m-top | before, old rows | spaced 1.0% 45 4995 {'ld=4 L10': 0.111}
+n1m-top | before, old rows | spaced 50 leaves 50 5550 {'ld=4 L10': 0.162}
+n1m-top | before, old rows | spaced 100 leaves 100 11100 {'ld=4 L10': 0.1}
+n1m-top | after | random 1.0% 90 9990 {'ld=3 L10': 0.058}
+n1m-top | after | random 50 leaves 50 5550 {'ld=3 L10': 0.117}
+n1m-top | after | spaced 50 leaves 50 5550 {'ld=3 L10': 0.131}
+n1m-top | after | spaced 100 leaves 100 11100 {'ld=3 L10': 0.054}
+counted 185 left out 5 read 210
+0.1% random own scattered 47 of 168 
+0.1% random before scattered 49 of 168 
+0.1% random after scattered 45 of 168 
+0.1% spaced own scattered 46 of 168 
+0.1% spaced before scattered 49 of 168 
+0.1% spaced after scattered 45 of 168 
+1.0% random own scattered 20 of 168 ['n10k st=2', 'n10k st=2 L10', 'n10k ld=4 L10', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'n100k ld=4 L10', 'heap st=2', 'heap ld=4 L10', 'wide st=2', 'wide ld=4 L10', 'n10k-top ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'heap-top ld=4 L10', 'heap-top zp=3', 'heap-top st=2']
+1.0% random before scattered 30 of 168 ['n10k st=2', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=7', 'n10k ld=1..6', 'n10k zp=5', 'n100k st=3 L10', 'n100k ld=4 L10', 'n100k ld=5 L10', 'n100k un=50 L10', 'heap st=2', 'heap st=3 L10', 'heap ld=4 L10', 'heap ld=5 L10', 'wide st=2', 'wide st=3 L10', 'wide ld=4 L10', 'wide ld=5 L10', 'pool st=3 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'n100k-top ld=5 L10', 'heap-top ld=4 L10', 'heap-top ld=5 L10', 'heap-top zp=3', 'heap-top st=2', 'n1m-top ld=3 L10']
+1.0% random after scattered 19 of 168 ['n10k st=2', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'n10k zp=5', 'n100k ld=4 L10', 'heap st=2', 'heap ld=4 L10', 'wide st=2', 'wide ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'heap-top ld=4 L10', 'heap-top zp=3', 'heap-top st=2', 'n1m-top ld=3 L10']
+1.0% spaced own scattered 21 of 168 ['n10k st=2', 'n10k st=2 L10', 'n10k ld=4 L10', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'n100k ld=4 L10', 'heap st=2', 'heap ld=4 L10', 'wide st=2', 'wide ld=4 L10', 'n10k-top ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'heap-top ld=4 L10', 'heap-top zp=3', 'heap-top st=2', 'n1m-top ld=3 L10']
+1.0% spaced before scattered 31 of 168 ['n10k st=2', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=7', 'n10k ld=1..6', 'n10k zp=5', 'n100k st=3 L10', 'n100k ld=4 L10', 'n100k ld=5 L10', 'n100k zp=2', 'n100k un=50 L10', 'heap st=2', 'heap st=3 L10', 'heap ld=4 L10', 'heap ld=5 L10', 'wide st=2', 'wide st=3 L10', 'wide ld=4 L10', 'wide ld=5 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'n100k-top ld=5 L10', 'n100k-top zp=2', 'heap-top ld=4 L10', 'heap-top ld=5 L10', 'heap-top zp=3', 'heap-top st=2', 'n1m-top ld=3 L10']
+1.0% spaced after scattered 19 of 168 ['n10k st=2', 'n10k st=2 L10', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'n10k zp=5', 'n100k ld=4 L10', 'heap st=2', 'heap ld=4 L10', 'wide st=2', 'wide ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'n100k-top ld=4 L10', 'heap-top ld=4 L10', 'heap-top zp=3', 'heap-top st=2']
+5.0% random own scattered 5 of 168 ['n10k st=2', 'n10k ld=1..6', 'n10k-top zp=3', 'n10k-top st=2', 'heap-top zp=3']
+5.0% random before scattered 10 of 168 ['n10k st=2', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'wide ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'heap-top zp=3']
+5.0% random after scattered 5 of 168 ['n10k st=2', 'n10k ld=1..6', 'n10k-top zp=3', 'n10k-top st=2', 'heap-top zp=3']
+5.0% spaced own scattered 6 of 168 ['n10k st=2', 'n10k ld=1..6', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'heap-top zp=3']
+5.0% spaced before scattered 11 of 168 ['n10k st=2', 'n10k ld=6', 'n10k ld=6 L10', 'n10k ld=1..6', 'wide st=2', 'wide ld=4 L10', 'n10k-top ld=6 L10', 'n10k-top zp=3', 'n10k-top zp=4', 'n10k-top st=2', 'heap-top zp=3']
+5.0% spaced after scattered 5 of 168 ['n10k st=2', 'n10k ld=1..6', 'n10k-top zp=3', 'n10k-top st=2', 'heap-top zp=3']

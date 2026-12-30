@@ -1,0 +1,510 @@
+2026-12-30 11:30:23 UTC to 2026-12-30 11:32:05 UTC not run: none
+
+== n10k: 10000 rows, BTREE, scattered; load average [{'loadavg': '0.55 0.75 0.64', 'cc1plus': '0'}, {'loadavg': '0.59 0.76 0.65', 'cc1plus': '0'}, {'loadavg': '0.59 0.76 0.65', 'cc1plus': '0'}, {'loadavg': '0.62 0.76 0.65', 'cc1plus': '0'}]
+st=1 (95 %)
+  plain        IndexProbe index_scanned [9500, 9500, 9500] examined [10, 10, 10] ops 1200 p0 359.24 p25 383.07 p50 462.28 p95 525.2 p99 552.59 qps 2212 server_us 361.1
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 14.93 p25 15.44 p50 15.58 p95 16.24 p99 16.87 qps 63682 server_us 9.5
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 9000 p0 17.93 p25 18.54 p50 18.72 p95 19.53 p99 20.05 qps 53076 server_us 12.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.46 p25 15.84 p50 15.99 p95 16.65 p99 17.21 qps 62025 server_us 9.9
+    plain / ordered: 24.8, 24.3, 24.7  ordered better
+    scan / ordered: 0.833, 0.832, 0.831  scan better
+    ordered-scan / ordered: 0.853, 0.857, 0.853  ordered-scan better
+    plain / scan: 29.8, 29.2, 29.7  scan better
+st=2 (4 %)
+  plain        IndexProbe index_scanned [400, 400, 400] examined [10, 10, 10] ops 9000 p0 31.19 p25 32.34 p50 32.72 p95 33.94 p99 34.78 qps 30462 server_us 26.5
+  scan         Scan       index_scanned [None, None, None] examined [259, 206, 233] ops 9000 p0 17.3 p25 17.91 p50 18.16 p95 18.97 p99 19.6 qps 54717 server_us 12.0
+  ordered      IndexProbe index_scanned [247, 14, 12] examined [10, 10, 10] ops 9000 p0 16.0 p25 16.5 p50 16.78 p95 19.54 p99 20.17 qps 59749 server_us 10.5
+  ordered-scan Scan       index_scanned [None, None, None] examined [259, 206, 233] ops 9000 p0 17.59 p25 18.33 p50 18.57 p95 19.36 p99 19.97 qps 53527 server_us 12.4
+    plain / ordered: 1.7, 1.98, 1.98  ordered better
+    scan / ordered: 0.961, 1.07, 1.1  inside the bar
+    ordered-scan / ordered: 0.981, 1.1, 1.12  inside the bar
+    plain / scan: 1.77, 1.85, 1.8  scan better
+st=3 (1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 18.67 p25 19.18 p50 19.34 p95 20.13 p99 20.66 qps 51322 server_us 13.3
+  scan         Scan       index_scanned [None, None, None] examined [765, 987, 561] ops 9000 p0 21.0 p25 22.01 p50 23.76 p95 26.73 p99 27.85 qps 41782 server_us 17.7
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 16.78 p25 17.34 p50 17.52 p95 18.27 p99 18.88 qps 56755 server_us 11.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [765, 987, 561] ops 9000 p0 21.42 p25 22.36 p50 24.21 p95 27.29 p99 28.43 qps 41075 server_us 18.1
+    plain / ordered: 1.11, 1.11, 1.1  inside the bar
+    scan / ordered: 1.36, 1.51, 1.24  ordered better
+    ordered-scan / ordered: 1.38, 1.54, 1.25  ordered better
+    plain / scan: 0.816, 0.736, 0.887  inside the bar
+ld=1 (0.01 %)
+  plain        IndexProbe index_scanned [1, 1, 1] examined [1, 1, 1] ops 9000 p0 12.97 p25 13.45 p50 13.58 p95 14.14 p99 14.99 qps 72545 server_us 7.5
+  scan         Scan       index_scanned [None, None, None] examined [10000, 10000, 10000] ops 3684 p0 118.15 p25 121.16 p50 122.39 p95 129.1 p99 240.09 qps 7979 server_us 116.2
+  ordered      IndexProbe index_scanned [1, 1, 1] examined [1, 1, 1] ops 9000 p0 13.44 p25 13.89 p50 14.04 p95 14.58 p99 15.35 qps 70611 server_us 7.9
+  ordered-scan Scan       index_scanned [None, None, None] examined [10000, 10000, 10000] ops 3699 p0 118.49 p25 121.7 p50 122.93 p95 130.95 p99 241.82 qps 7891 server_us 117.0
+    plain / ordered: 0.972, 0.966, 0.962  inside the bar
+    scan / ordered: 8.75, 8.71, 8.7  ordered better
+    ordered-scan / ordered: 8.77, 8.76, 8.74  ordered better
+    plain / scan: 0.111, 0.111, 0.111  plain better
+ld=3 (0.1 %)
+  plain        IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 9000 p0 15.32 p25 15.83 p50 15.99 p95 16.65 p99 17.31 qps 62168 server_us 9.8
+  scan         Scan       index_scanned [None, None, None] examined [7918, 9145, 9906] ops 4284 p0 97.47 p25 102.04 p50 114.14 p95 128.3 p99 234.57 qps 8349 server_us 107.6
+  ordered      IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 9000 p0 15.84 p25 16.44 p50 16.62 p95 17.33 p99 18.0 qps 59753 server_us 10.5
+  ordered-scan Scan       index_scanned [None, None, None] examined [7918, 9145, 9906] ops 4380 p0 97.92 p25 102.47 p50 114.59 p95 127.71 p99 227.46 qps 8370 server_us 108.1
+    plain / ordered: 0.955, 0.966, 0.966  inside the bar
+    scan / ordered: 6.05, 6.9, 7.36  ordered better
+    ordered-scan / ordered: 6.07, 6.92, 7.41  ordered better
+    plain / scan: 0.158, 0.14, 0.131  plain better
+ld=4 (0.3 %)
+  plain        IndexProbe index_scanned [30, 30, 30] examined [10, 10, 10] ops 9000 p0 16.07 p25 16.54 p50 16.69 p95 17.42 p99 18.03 qps 59459 server_us 10.6
+  scan         Scan       index_scanned [None, None, None] examined [4602, 2750, 3992] ops 3441 p0 44.01 p25 45.68 p50 58.29 p95 66.09 p99 68.8 qps 17064 server_us 52.3
+  ordered      IndexProbe index_scanned [30, 30, 30] examined [10, 10, 10] ops 9000 p0 16.18 p25 16.63 p50 16.78 p95 17.48 p99 18.05 qps 59165 server_us 10.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [4602, 2750, 3992] ops 3951 p0 44.32 p25 46.11 p50 59.15 p95 66.45 p99 69.17 qps 16834 server_us 53.0
+    plain / ordered: 0.996, 0.996, 0.993  inside the bar
+    scan / ordered: 3.86, 2.69, 3.47  ordered better
+    ordered-scan / ordered: 3.89, 2.72, 3.53  ordered better
+    plain / scan: 0.258, 0.37, 0.286  plain better
+ld=5 (1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 18.7 p25 19.29 p50 19.45 p95 20.28 p99 20.92 qps 51067 server_us 13.4
+  scan         Scan       index_scanned [None, None, None] examined [735, 785, 830] ops 9000 p0 22.83 p25 23.63 p50 24.18 p95 25.18 p99 26.14 qps 41098 server_us 18.1
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 16.8 p25 17.36 p50 17.53 p95 18.26 p99 18.84 qps 56791 server_us 11.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [735, 785, 830] ops 9000 p0 23.23 p25 24.18 p50 24.61 p95 25.7 p99 26.65 qps 40411 server_us 18.5
+    plain / ordered: 1.11, 1.12, 1.1  inside the bar
+    scan / ordered: 1.34, 1.39, 1.39  ordered better
+    ordered-scan / ordered: 1.37, 1.41, 1.42  ordered better
+    plain / scan: 0.83, 0.806, 0.794  plain better
+ld=7 (10 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 6999 p0 57.05 p25 58.77 p50 59.55 p95 61.93 p99 63.75 qps 16711 server_us 53.5
+  scan         Scan       index_scanned [None, None, None] examined [80, 54, 83] ops 9000 p0 15.73 p25 16.19 p50 16.37 p95 17.12 p99 17.7 qps 60631 server_us 10.3
+  ordered      IndexProbe index_scanned [127, 126, 116] examined [10, 10, 10] ops 9000 p0 16.97 p25 17.51 p50 17.68 p95 18.39 p99 19.0 qps 56313 server_us 11.5
+  ordered-scan Scan       index_scanned [None, None, None] examined [80, 54, 83] ops 9000 p0 16.15 p25 16.59 p50 16.76 p95 17.46 p99 18.09 qps 58801 server_us 10.6
+    plain / ordered: 3.38, 3.42, 3.29  ordered better
+    scan / ordered: 0.929, 0.917, 0.93  inside the bar
+    ordered-scan / ordered: 0.951, 0.942, 0.952  inside the bar
+    plain / scan: 3.64, 3.73, 3.54  scan better
+zp=1 (13.4 %)
+  plain        IndexProbe index_scanned [1336, 1336, 1336] examined [10, 10, 10] ops 5067 p0 73.44 p25 75.41 p50 76.0 p95 78.14 p99 81.16 qps 13010 server_us 69.9
+  scan         Scan       index_scanned [None, None, None] examined [79, 74, 67] ops 9000 p0 15.77 p25 16.21 p50 16.33 p95 17.03 p99 17.61 qps 60634 server_us 10.3
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 9000 p0 17.92 p25 18.51 p50 18.69 p95 19.54 p99 20.08 qps 52925 server_us 12.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [79, 74, 67] ops 9000 p0 16.19 p25 16.63 p50 16.75 p95 17.41 p99 17.99 qps 59229 server_us 10.7
+    plain / ordered: 4.02, 4.12, 4.06  ordered better
+    scan / ordered: 0.871, 0.883, 0.867  inside the bar
+    ordered-scan / ordered: 0.892, 0.907, 0.889  inside the bar
+    plain / scan: 4.62, 4.67, 4.68  scan better
+zp=1000 (0.01 %)
+  plain        IndexProbe index_scanned [1, 1, 1] examined [1, 1, 1] ops 9000 p0 12.96 p25 13.38 p50 13.49 p95 14.1 p99 14.69 qps 73533 server_us 7.4
+  scan         Scan       index_scanned [None, None, None] examined [10000, 10000, 10000] ops 3633 p0 117.77 p25 120.62 p50 121.53 p95 128.27 p99 226.54 qps 8029 server_us 115.2
+  ordered      IndexProbe index_scanned [1, 1, 1] examined [1, 1, 1] ops 9000 p0 13.47 p25 13.87 p50 13.97 p95 14.6 p99 15.2 qps 70904 server_us 7.9
+  ordered-scan Scan       index_scanned [None, None, None] examined [10000, 10000, 10000] ops 3513 p0 118.64 p25 121.22 p50 122.17 p95 132.7 p99 238.14 qps 7906 server_us 116.0
+    plain / ordered: 0.965, 0.965, 0.967  inside the bar
+    scan / ordered: 8.7, 8.69, 8.71  ordered better
+    ordered-scan / ordered: 8.75, 8.75, 8.74  ordered better
+    plain / scan: 0.111, 0.111, 0.111  plain better
+un=50 (1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 18.65 p25 19.22 p50 19.42 p95 20.26 p99 20.91 qps 51066 server_us 13.2
+  scan         Scan       index_scanned [None, None, None] examined [754, 712, 2085] ops 9000 p0 22.59 p25 23.35 p50 23.67 p95 38.67 p99 40.41 qps 42062 server_us 17.5
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 16.8 p25 17.36 p50 17.51 p95 18.26 p99 18.96 qps 56527 server_us 11.4
+  ordered-scan Scan       index_scanned [None, None, None] examined [754, 712, 2085] ops 9000 p0 23.15 p25 23.78 p50 24.11 p95 39.0 p99 40.6 qps 41325 server_us 17.9
+    plain / ordered: 1.11, 1.1, 1.12  inside the bar
+    scan / ordered: 1.35, 1.33, 2.17  ordered better
+    ordered-scan / ordered: 1.38, 1.35, 2.19  ordered better
+    plain / scan: 0.819, 0.83, 0.516  plain better
+
+== n100k: 100000 rows, BTREE, scattered; load average [{'loadavg': '0.62 0.76 0.65', 'cc1plus': '0'}, {'loadavg': '0.73 0.78 0.66', 'cc1plus': '0'}, {'loadavg': '0.75 0.79 0.66', 'cc1plus': '0'}, {'loadavg': '0.77 0.79 0.66', 'cc1plus': '0'}]
+st=1 (95 %)
+  plain        IndexProbe index_scanned [95000, 95000, 95000] examined [10, 10, 10] ops 90 p0 4554.58 p25 4715.53 p50 4754.49 p95 4821.04 p99 4971.96 qps 211 server_us 4565.9
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 12] ops 1944 p0 15.36 p25 15.8 p50 15.98 p95 16.86 p99 20.53 qps 59243 server_us 9.9
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 3309 p0 18.47 p25 19.09 p50 19.45 p95 20.98 p99 21.55 qps 51624 server_us 13.1
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 10, 12] ops 4086 p0 15.67 p25 16.11 p50 16.25 p95 17.03 p99 17.54 qps 60989 server_us 10.1
+    plain / ordered: 246, 231, 250  ordered better
+    scan / ordered: 0.832, 0.784, 0.825  scan better
+    ordered-scan / ordered: 0.848, 0.789, 0.849  ordered-scan better
+    plain / scan: 296, 295, 303  scan better
+st=2 (4 %)
+  plain        IndexProbe index_scanned [4000, 4000, 4000] examined [10, 10, 10] ops 2106 p0 192.33 p25 198.88 p50 206.48 p95 336.7 p99 364.35 qps 4081 server_us 193.2
+  scan         Scan       index_scanned [None, None, None] examined [223, 317, 222] ops 9000 p0 17.57 p25 18.09 p50 18.41 p95 19.62 p99 20.56 qps 54433 server_us 12.1
+  ordered      IndexProbe index_scanned [239, 240, 246] examined [10, 10, 10] ops 9000 p0 18.44 p25 19.3 p50 19.66 p95 21.43 p99 22.09 qps 50761 server_us 13.5
+  ordered-scan Scan       index_scanned [None, None, None] examined [223, 317, 222] ops 9000 p0 17.96 p25 18.44 p50 18.72 p95 20.12 p99 20.85 qps 53404 server_us 12.5
+    plain / ordered: 10.5, 9.99, 10.9  ordered better
+    scan / ordered: 0.951, 0.913, 0.925  inside the bar
+    ordered-scan / ordered: 0.969, 0.939, 0.943  inside the bar
+    plain / scan: 11, 10.9, 11.8  scan better
+st=3 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 7023 p0 56.61 p25 58.29 p50 59.15 p95 61.87 p99 63.25 qps 16805 server_us 53.2
+  scan         Scan       index_scanned [None, None, None] examined [1360, 982, 1567] ops 9000 p0 25.81 p25 26.68 p50 30.49 p95 33.26 p99 34.41 qps 32582 server_us 24.4
+  ordered      IndexProbe index_scanned [29, 17, 10] examined [10, 10, 10] ops 9000 p0 16.33 p25 16.95 p50 17.16 p95 17.94 p99 18.67 qps 58013 server_us 11.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [1360, 982, 1567] ops 9000 p0 26.17 p25 27.12 p50 31.22 p95 33.71 p99 35.58 qps 30617 server_us 25.0
+    plain / ordered: 3.45, 3.46, 3.44  ordered better
+    scan / ordered: 1.75, 1.54, 1.92  ordered better
+    ordered-scan / ordered: 1.8, 1.57, 1.95  ordered better
+    plain / scan: 1.97, 2.24, 1.79  scan better
+ld=1 (0.01 %)
+  plain        IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 7527 p0 15.52 p25 16.13 p50 16.28 p95 17.01 p99 17.75 qps 60514 server_us 10.2
+  scan         Scan       index_scanned [None, None, None] examined [84263, 93842, 81223] ops 417 p0 924.36 p25 1049.26 p50 1084.31 p95 1224.94 p99 1276.55 qps 904 server_us 928.4
+  ordered      IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 7590 p0 16.2 p25 16.76 p50 16.9 p95 17.68 p99 18.38 qps 58633 server_us 10.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [84263, 93842, 81223] ops 423 p0 908.15 p25 1056.43 p50 1089.35 p95 1224.43 p99 1260.6 qps 905 server_us 927.9
+    plain / ordered: 0.964, 0.967, 0.96  inside the bar
+    scan / ordered: 64, 68.8, 61.7  ordered better
+    ordered-scan / ordered: 64, 69.1, 62.3  ordered better
+    plain / scan: 0.0151, 0.0141, 0.0155  plain better
+ld=3 (0.1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 4593 p0 18.62 p25 19.21 p50 19.39 p95 20.31 p99 21.04 qps 50994 server_us 13.3
+  scan         Scan       index_scanned [None, None, None] examined [7716, 7251, 10774] ops 1890 p0 91.56 p25 94.65 p50 98.54 p95 141.36 p99 216.27 qps 9751 server_us 94.0
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 7638 p0 17.29 p25 17.8 p50 18.05 p95 18.96 p99 19.61 qps 55546 server_us 11.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [7716, 7251, 10774] ops 1938 p0 91.83 p25 95.19 p50 98.81 p95 147.17 p99 244.47 qps 9886 server_us 92.6
+    plain / ordered: 1.08, 1.06, 1.08  inside the bar
+    scan / ordered: 5.51, 5.07, 7.34  ordered better
+    ordered-scan / ordered: 5.53, 5.1, 7.46  ordered better
+    plain / scan: 0.196, 0.209, 0.147  plain better
+ld=4 (0.3 %)
+  plain        IndexProbe index_scanned [300, 300, 300] examined [10, 10, 10] ops 9000 p0 27.15 p25 27.84 p50 28.07 p95 29.13 p99 29.85 qps 35426 server_us 22.0
+  scan         Scan       index_scanned [None, None, None] examined [5496, 3640, 4490] ops 5928 p0 53.46 p25 55.43 p50 63.73 p95 75.57 p99 79.38 qps 15519 server_us 57.7
+  ordered      IndexProbe index_scanned [127, 128, 128] examined [10, 10, 10] ops 9000 p0 17.4 p25 18.01 p50 18.28 p95 19.27 p99 19.9 qps 54522 server_us 12.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [5496, 3640, 4490] ops 5601 p0 53.98 p25 55.69 p50 64.23 p95 76.25 p99 79.19 qps 15477 server_us 58.3
+    plain / ordered: 1.54, 1.5, 1.55  ordered better
+    scan / ordered: 4.11, 2.91, 3.52  ordered better
+    ordered-scan / ordered: 4.15, 2.93, 3.55  ordered better
+    plain / scan: 0.375, 0.515, 0.441  plain better
+ld=5 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 6975 p0 56.49 p25 58.28 p50 58.81 p95 60.72 p99 62.38 qps 16856 server_us 52.9
+  scan         Scan       index_scanned [None, None, None] examined [941, 765, 518] ops 9000 p0 20.78 p25 21.52 p50 23.95 p95 26.31 p99 27.37 qps 41458 server_us 17.9
+  ordered      IndexProbe index_scanned [143, 130, 135] examined [10, 10, 10] ops 9000 p0 17.56 p25 18.09 p50 18.35 p95 19.29 p99 19.99 qps 54585 server_us 12.1
+  ordered-scan Scan       index_scanned [None, None, None] examined [941, 765, 518] ops 9000 p0 21.16 p25 21.94 p50 24.4 p95 26.67 p99 27.86 qps 40622 server_us 18.3
+    plain / ordered: 3.19, 3.12, 3.26  ordered better
+    scan / ordered: 1.42, 1.27, 1.18  ordered better
+    ordered-scan / ordered: 1.44, 1.29, 1.2  ordered better
+    plain / scan: 2.25, 2.46, 2.77  scan better
+ld=7 (10 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 714 p0 490.09 p25 526.17 p50 601.18 p95 666.03 p99 689.46 qps 1701 server_us 496.7
+  scan         Scan       index_scanned [None, None, None] examined [154, 98, 91] ops 9000 p0 16.26 p25 16.76 p50 17.04 p95 17.94 p99 18.71 qps 57482 server_us 10.8
+  ordered      IndexProbe index_scanned [127, 113, 116] examined [10, 10, 10] ops 2355 p0 17.5 p25 18.13 p50 18.42 p95 19.28 p99 20.09 qps 54251 server_us 12.2
+  ordered-scan Scan       index_scanned [None, None, None] examined [154, 98, 91] ops 9000 p0 16.57 p25 17.11 p50 17.39 p95 18.22 p99 18.87 qps 57521 server_us 11.1
+    plain / ordered: 32.6, 31.5, 33.4  ordered better
+    scan / ordered: 0.952, 0.899, 0.924  inside the bar
+    ordered-scan / ordered: 0.971, 0.917, 0.944  inside the bar
+    plain / scan: 34.3, 35.1, 36.2  scan better
+zp=1 (13.4 %)
+  plain        IndexProbe index_scanned [13359, 13359, 13359] examined [10, 10, 10] ops 534 p0 687.96 p25 785.1 p50 801.51 p95 854.37 p99 889.68 qps 1253 server_us 683.2
+  scan         Scan       index_scanned [None, None, None] examined [90, 53, 67] ops 2010 p0 15.85 p25 16.4 p50 16.58 p95 17.37 p99 19.07 qps 58916 server_us 10.4
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 3882 p0 18.43 p25 18.97 p50 19.28 p95 20.82 p99 21.59 qps 51990 server_us 13.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [90, 53, 67] ops 9000 p0 16.36 p25 16.77 p50 16.92 p95 17.66 p99 18.2 qps 58645 server_us 10.8
+    plain / ordered: 42.1, 39.4, 41.8  ordered better
+    scan / ordered: 0.882, 0.802, 0.866  inside the bar
+    ordered-scan / ordered: 0.896, 0.822, 0.883  inside the bar
+    plain / scan: 47.8, 49.1, 48.2  scan better
+zp=1000 (0.013 %)
+  plain        IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 9000 p0 15.67 p25 16.22 p50 16.38 p95 17.12 p99 17.75 qps 60109 server_us 10.3
+  scan         Scan       index_scanned [None, None, None] examined [72520, 74146, 82285] ops 480 p0 858.5 p25 919.02 p50 939.54 p95 1104.11 p99 1242.65 qps 1054 server_us 809.8
+  ordered      IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 9000 p0 16.31 p25 16.8 p50 16.94 p95 17.72 p99 18.49 qps 58229 server_us 10.9
+  ordered-scan Scan       index_scanned [None, None, None] examined [72520, 74146, 82285] ops 489 p0 789.55 p25 918.39 p50 940.8 p95 1108.07 p99 1241.79 qps 1068 server_us 807.7
+    plain / ordered: 0.971, 0.974, 0.957  inside the bar
+    scan / ordered: 54.1, 55.7, 61  ordered better
+    ordered-scan / ordered: 54, 55.2, 62.1  ordered better
+    plain / scan: 0.018, 0.0175, 0.0157  plain better
+un=50 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 6798 p0 56.23 p25 58.05 p50 58.97 p95 61.19 p99 63.2 qps 16877 server_us 52.9
+  scan         Scan       index_scanned [None, None, None] examined [730, 834, 543] ops 9000 p0 21.02 p25 21.75 p50 23.64 p95 25.27 p99 26.15 qps 41995 server_us 17.6
+  ordered      IndexProbe index_scanned [27, 241, 242] examined [10, 10, 10] ops 9000 p0 16.48 p25 17.29 p50 19.4 p95 21.17 p99 21.77 qps 51204 server_us 13.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [730, 834, 543] ops 9000 p0 21.44 p25 22.17 p50 24.16 p95 25.72 p99 26.77 qps 41102 server_us 18.1
+    plain / ordered: 3.37, 2.84, 3.08  ordered better
+    scan / ordered: 1.38, 1.19, 1.11  inside the bar
+    ordered-scan / ordered: 1.41, 1.21, 1.13  inside the bar
+    plain / scan: 2.44, 2.38, 2.77  scan better
+
+== clustered: 100000 rows, BTREE, clustered; load average [{'loadavg': '0.77 0.79 0.66', 'cc1plus': '0'}, {'loadavg': '0.79 0.79 0.66', 'cc1plus': '0'}, {'loadavg': '0.81 0.80 0.66', 'cc1plus': '0'}, {'loadavg': '0.82 0.80 0.67', 'cc1plus': '0'}]
+st=1 (95 %)
+  plain        IndexProbe index_scanned [95000, 95000, 95000] examined [10, 10, 10] ops 93 p0 4515.06 p25 4693.67 p50 4745.89 p95 4851.72 p99 4941.01 qps 211 server_us 4588.2
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 2190 p0 15.35 p25 15.76 p50 15.92 p95 16.69 p99 18.74 qps 61957 server_us 9.7
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 2208 p0 18.49 p25 19.12 p50 19.33 p95 20.25 p99 21.2 qps 51413 server_us 13.2
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.61 p25 16.05 p50 16.18 p95 16.95 p99 17.49 qps 61359 server_us 10.1
+    plain / ordered: 246, 247, 245  ordered better
+    scan / ordered: 0.828, 0.824, 0.819  scan better
+    ordered-scan / ordered: 0.843, 0.84, 0.83  ordered-scan better
+    plain / scan: 297, 299, 298  scan better
+st=2 (4 %)
+  plain        IndexProbe index_scanned [4000, 4000, 4000] examined [10, 10, 10] ops 2295 p0 159.07 p25 162.09 p50 164.68 p95 294.45 p99 333.19 qps 5150 server_us 156.0
+  scan         Scan       index_scanned [None, None, None] examined [95010, 95010, 95010] ops 369 p0 1044.79 p25 1155.78 p50 1177.45 p95 1246.98 p99 1320.39 qps 848 server_us 1037.3
+  ordered      IndexProbe index_scanned [122, 122, 122] examined [10, 10, 10] ops 2247 p0 17.49 p25 18.03 p50 18.22 p95 19.26 p99 21.49 qps 53165 server_us 12.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [95010, 95010, 95010] ops 384 p0 1023.22 p25 1134.51 p50 1170.4 p95 1241.39 p99 1356.02 qps 858 server_us 1038.0
+    plain / ordered: 9.01, 9.2, 8.82  ordered better
+    scan / ordered: 64.5, 65.9, 63.1  ordered better
+    ordered-scan / ordered: 64.7, 65.6, 62.4  ordered better
+    plain / scan: 0.14, 0.14, 0.14  plain better
+st=3 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 2100 p0 50.8 p25 51.75 p50 52.21 p95 54.02 p99 56.2 qps 18616 server_us 46.1
+  scan         Scan       index_scanned [None, None, None] examined [99010, 99010, 99010] ops 354 p0 1081.23 p25 1209.05 p50 1229.9 p95 1312.44 p99 1420.26 qps 815 server_us 1076.2
+  ordered      IndexProbe index_scanned [185, 185, 185] examined [10, 10, 10] ops 3636 p0 18.15 p25 18.73 p50 18.91 p95 19.82 p99 20.89 qps 51473 server_us 12.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [99010, 99010, 99010] ops 360 p0 1082.55 p25 1208.32 p50 1227.26 p95 1387.61 p99 1444.14 qps 810 server_us 1073.0
+    plain / ordered: 2.75, 2.8, 2.74  ordered better
+    scan / ordered: 65.7, 65, 64.4  ordered better
+    ordered-scan / ordered: 65, 66.2, 63.9  ordered better
+    plain / scan: 0.0419, 0.043, 0.0425  plain better
+ld=1 (0.01 %)
+  plain        IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 4785 p0 15.68 p25 16.22 p50 16.39 p95 17.11 p99 17.67 qps 60750 server_us 10.2
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.19 p25 15.63 p50 15.77 p95 16.47 p99 17.07 qps 62804 server_us 9.7
+  ordered      IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 9000 p0 16.34 p25 16.84 p50 17.02 p95 17.84 p99 18.33 qps 58585 server_us 10.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.69 p25 16.09 p50 16.24 p95 16.97 p99 17.56 qps 61167 server_us 10.1
+    plain / ordered: 0.966, 0.959, 0.961  inside the bar
+    scan / ordered: 0.934, 0.932, 0.915  inside the bar
+    ordered-scan / ordered: 0.962, 0.958, 0.944  inside the bar
+    plain / scan: 1.03, 1.03, 1.05  inside the bar
+ld=3 (0.1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 18.45 p25 19.19 p50 19.4 p95 20.18 p99 20.8 qps 51453 server_us 13.2
+  scan         Scan       index_scanned [None, None, None] examined [50, 50, 50] ops 9000 p0 15.74 p25 16.13 p50 16.27 p95 16.96 p99 17.54 qps 60990 server_us 10.1
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 17.26 p25 17.82 p50 18.02 p95 18.78 p99 19.42 qps 55312 server_us 11.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [50, 50, 50] ops 9000 p0 16.07 p25 16.52 p50 16.66 p95 17.38 p99 17.92 qps 59465 server_us 10.5
+    plain / ordered: 1.08, 1.07, 1.08  inside the bar
+    scan / ordered: 0.908, 0.907, 0.896  inside the bar
+    ordered-scan / ordered: 0.928, 0.932, 0.918  inside the bar
+    plain / scan: 1.19, 1.18, 1.2  scan better
+ld=4 (0.3 %)
+  plain        IndexProbe index_scanned [300, 300, 300] examined [10, 10, 10] ops 9000 p0 26.14 p25 26.78 p50 26.99 p95 27.9 p99 28.51 qps 36790 server_us 20.9
+  scan         Scan       index_scanned [None, None, None] examined [150, 150, 150] ops 9000 p0 16.79 p25 17.22 p50 17.36 p95 18.11 p99 18.65 qps 57225 server_us 11.2
+  ordered      IndexProbe index_scanned [99, 99, 99] examined [10, 10, 10] ops 9000 p0 17.29 p25 17.85 p50 18.03 p95 18.78 p99 19.42 qps 55264 server_us 11.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [150, 150, 150] ops 9000 p0 17.19 p25 17.62 p50 17.76 p95 18.54 p99 19.09 qps 55903 server_us 11.6
+    plain / ordered: 1.5, 1.5, 1.49  ordered better
+    scan / ordered: 0.967, 0.966, 0.958  inside the bar
+    ordered-scan / ordered: 0.99, 0.987, 0.979  inside the bar
+    plain / scan: 1.55, 1.56, 1.56  scan better
+ld=5 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 8253 p0 50.54 p25 51.67 p50 52.01 p95 53.45 p99 54.79 qps 19102 server_us 46.1
+  scan         Scan       index_scanned [None, None, None] examined [450, 450, 450] ops 9000 p0 19.96 p25 20.36 p50 20.51 p95 21.51 p99 22.04 qps 48466 server_us 14.4
+  ordered      IndexProbe index_scanned [38, 38, 38] examined [10, 10, 10] ops 9000 p0 16.59 p25 17.17 p50 17.36 p95 18.02 p99 18.64 qps 57392 server_us 11.1
+  ordered-scan Scan       index_scanned [None, None, None] examined [450, 450, 450] ops 9000 p0 20.35 p25 20.77 p50 20.9 p95 21.87 p99 22.39 qps 47467 server_us 14.8
+    plain / ordered: 3.01, 3.02, 2.98  ordered better
+    scan / ordered: 1.19, 1.19, 1.17  ordered better
+    ordered-scan / ordered: 1.21, 1.21, 1.19  ordered better
+    plain / scan: 2.53, 2.53, 2.55  scan better
+ld=7 (10 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 930 p0 379.21 p25 420.28 p50 483.97 p95 537.47 p99 562.15 qps 2119 server_us 378.1
+  scan         Scan       index_scanned [None, None, None] examined [4450, 4450, 4450] ops 2547 p0 61.73 p25 62.79 p50 63.26 p95 66.65 p99 69.89 qps 15655 server_us 57.2
+  ordered      IndexProbe index_scanned [101, 101, 101] examined [10, 10, 10] ops 3450 p0 17.33 p25 17.81 p50 17.99 p95 18.72 p99 19.31 qps 55249 server_us 11.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [4450, 4450, 4450] ops 7050 p0 61.97 p25 63.18 p50 63.65 p95 66.62 p99 69.88 qps 15566 server_us 57.7
+    plain / ordered: 26.7, 27.2, 26.9  ordered better
+    scan / ordered: 3.53, 3.53, 3.5  ordered better
+    ordered-scan / ordered: 3.54, 3.56, 3.52  ordered better
+    plain / scan: 7.59, 7.7, 7.68  scan better
+zp=1 (13.4 %)
+  plain        IndexProbe index_scanned [13359, 13359, 13359] examined [10, 10, 10] ops 852 p0 517.92 p25 600.3 p50 625.91 p95 683.03 p99 715.3 qps 1614 server_us 516.2
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.21 p25 15.65 p50 15.79 p95 16.51 p99 17.13 qps 62676 server_us 9.7
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 9000 p0 18.45 p25 19.08 p50 19.27 p95 20.07 p99 20.65 qps 51525 server_us 13.1
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 10, 10] ops 9000 p0 15.63 p25 16.06 p50 16.18 p95 16.91 p99 17.46 qps 61219 server_us 10.1
+    plain / ordered: 32.4, 32.6, 32.5  ordered better
+    scan / ordered: 0.825, 0.82, 0.815  scan better
+    ordered-scan / ordered: 0.847, 0.841, 0.833  ordered-scan better
+    plain / scan: 39.2, 39.8, 39.8  scan better
+zp=1000 (0.013 %)
+  plain        IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 8244 p0 15.73 p25 16.28 p50 16.44 p95 17.18 p99 17.9 qps 60066 server_us 10.3
+  scan         Scan       index_scanned [None, None, None] examined [99997, 99997, 99997] ops 354 p0 1100.0 p25 1221.67 p50 1241.99 p95 1413.3 p99 1446.04 qps 796 server_us 1088.8
+  ordered      IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 9000 p0 16.37 p25 16.9 p50 17.06 p95 17.88 p99 18.52 qps 57338 server_us 10.9
+  ordered-scan Scan       index_scanned [None, None, None] examined [99997, 99997, 99997] ops 357 p0 1087.86 p25 1219.23 p50 1235.44 p95 1296.12 p99 1378.59 qps 809 server_us 1082.6
+    plain / ordered: 0.966, 0.963, 0.964  inside the bar
+    scan / ordered: 72.9, 74.2, 71.9  ordered better
+    ordered-scan / ordered: 72.5, 72.9, 71.8  ordered better
+    plain / scan: 0.0132, 0.013, 0.0134  plain better
+un=50 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 8040 p0 50.8 p25 51.81 p50 52.16 p95 53.48 p99 54.82 qps 19091 server_us 46.0
+  scan         Scan       index_scanned [None, None, None] examined [49010, 49010, 49010] ops 672 p0 539.24 p25 629.27 p50 648.2 p95 701.36 p99 727.62 qps 1560 server_us 536.8
+  ordered      IndexProbe index_scanned [234, 234, 234] examined [10, 10, 10] ops 2520 p0 18.45 p25 19.1 p50 19.29 p95 20.23 p99 21.02 qps 51057 server_us 13.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [49010, 49010, 49010] ops 660 p0 541.56 p25 636.19 p50 655.6 p95 703.8 p99 724.73 qps 1546 server_us 537.8
+    plain / ordered: 2.7, 2.72, 2.69  ordered better
+    scan / ordered: 34.1, 33.5, 33.4  ordered better
+    ordered-scan / ordered: 34.3, 34.1, 33.8  ordered better
+    plain / scan: 0.0793, 0.0811, 0.0804  plain better
+
+== heap: 100000 rows, HEAP, scattered; load average [{'loadavg': '0.82 0.80 0.67', 'cc1plus': '0'}, {'loadavg': '0.84 0.80 0.67', 'cc1plus': '0'}, {'loadavg': '0.77 0.79 0.66', 'cc1plus': '0'}, {'loadavg': '0.79 0.79 0.67', 'cc1plus': '0'}]
+st=1 (95 %)
+  plain        IndexProbe index_scanned [95000, 95000, 95000] examined [10, 10, 10] ops 90 p0 6958.85 p25 7050.39 p50 8315.41 p95 8439.32 p99 8499.59 qps 120 server_us 8185.6
+  scan         Scan       index_scanned [None, None, None] examined [10, 10, 12] ops 5007 p0 14.93 p25 15.33 p50 15.47 p95 16.28 p99 18.43 qps 61265 server_us 9.4
+  ordered      IndexProbe index_scanned [162, 162, 162] examined [10, 10, 10] ops 6420 p0 16.92 p25 17.38 p50 17.55 p95 18.37 p99 18.9 qps 56342 server_us 11.4
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 93 p0 4452.75 p25 4575.66 p50 4610.17 p95 4673.36 p99 5699.53 qps 218 server_us 4475.1
+    plain / ordered: 474, 476, 401  ordered better
+    scan / ordered: 0.883, 0.882, 0.88  inside the bar
+    ordered-scan / ordered: 261, 262, 264  ordered better
+    plain / scan: 537, 540, 456  scan better
+st=2 (4 %)
+  plain        IndexProbe index_scanned [4000, 4000, 4000] examined [10, 10, 10] ops 993 p0 317.63 p25 341.85 p50 421.44 p95 475.26 p99 496.03 qps 2457 server_us 318.4
+  scan         Scan       index_scanned [None, None, None] examined [223, 317, 222] ops 4200 p0 17.22 p25 17.83 p50 18.22 p95 19.32 p99 20.15 qps 54292 server_us 11.9
+  ordered      IndexProbe index_scanned [163, 164, 165] examined [10, 10, 10] ops 2289 p0 17.25 p25 17.77 p50 17.95 p95 18.88 p99 19.86 qps 55325 server_us 11.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 303 p0 1301.74 p25 1424.98 p50 1437.72 p95 1494.37 p99 1591.26 qps 692 server_us 1292.8
+    plain / ordered: 23.5, 23.2, 23.7  ordered better
+    scan / ordered: 1.01, 1.05, 0.994  inside the bar
+    ordered-scan / ordered: 80.1, 79.6, 80.6  ordered better
+    plain / scan: 23.3, 22.1, 23.9  scan better
+st=3 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 2178 p0 85.24 p25 87.03 p50 87.9 p95 91.98 p99 210.36 qps 11051 server_us 82.1
+  scan         Scan       index_scanned [None, None, None] examined [1360, 982, 1567] ops 2625 p0 25.47 p25 26.44 p50 30.27 p95 33.11 p99 34.96 qps 32783 server_us 24.1
+  ordered      IndexProbe index_scanned [16, 167, 168] examined [10, 10, 10] ops 9000 p0 15.51 p25 16.32 p50 17.81 p95 18.58 p99 19.26 qps 55551 server_us 11.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 342 p0 1168.71 p25 1288.74 p50 1303.7 p95 1355.87 p99 1460.45 qps 762 server_us 1154.0
+    plain / ordered: 5.41, 4.85, 4.95  ordered better
+    scan / ordered: 1.88, 1.45, 1.82  ordered better
+    ordered-scan / ordered: 81, 72, 72.8  ordered better
+    plain / scan: 2.89, 3.36, 2.72  scan better
+ld=1 (0.01 %)
+  plain        IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 4029 p0 14.98 p25 15.5 p50 15.65 p95 16.32 p99 17.22 qps 62865 server_us 9.5
+  scan         Scan       index_scanned [None, None, None] examined [84263, 93842, 81223] ops 411 p0 939.46 p25 1057.16 p50 1075.8 p95 1232.11 p99 1290.15 qps 928 server_us 928.1
+  ordered      IndexProbe index_scanned [10, 10, 10] examined [10, 10, 10] ops 9000 p0 15.49 p25 15.95 p50 16.09 p95 16.84 p99 17.66 qps 61358 server_us 9.9
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 354 p0 1106.36 p25 1213.63 p50 1247.0 p95 1414.7 p99 1491.15 qps 793 server_us 1107.6
+    plain / ordered: 0.976, 0.966, 0.975  inside the bar
+    scan / ordered: 67.2, 73.2, 65.6  ordered better
+    ordered-scan / ordered: 79.6, 74.2, 77.7  ordered better
+    plain / scan: 0.0145, 0.0132, 0.0149  plain better
+ld=3 (0.1 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 20.32 p25 21.05 p50 21.24 p95 22.15 p99 23.18 qps 46299 server_us 15.1
+  scan         Scan       index_scanned [None, None, None] examined [7716, 7251, 10774] ops 4002 p0 90.91 p25 93.99 p50 98.99 p95 135.42 p99 233.7 qps 9949 server_us 92.4
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 9000 p0 16.36 p25 16.85 p50 17.0 p95 17.75 p99 18.38 qps 58074 server_us 10.8
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 375 p0 1114.67 p25 1238.23 p50 1254.78 p95 1344.76 p99 1415.79 qps 797 server_us 1107.7
+    plain / ordered: 1.24, 1.25, 1.25  ordered better
+    scan / ordered: 5.78, 5.49, 7.75  ordered better
+    ordered-scan / ordered: 73.7, 73.7, 73.8  ordered better
+    plain / scan: 0.215, 0.228, 0.162  plain better
+ld=4 (0.3 %)
+  plain        IndexProbe index_scanned [300, 300, 300] examined [10, 10, 10] ops 2055 p0 35.74 p25 36.71 p50 37.08 p95 38.8 p99 43.96 qps 25982 server_us 30.8
+  scan         Scan       index_scanned [None, None, None] examined [5496, 3640, 4490] ops 2190 p0 52.82 p25 54.67 p50 63.16 p95 75.82 p99 79.26 qps 15736 server_us 57.2
+  ordered      IndexProbe index_scanned [88, 85, 87] examined [10, 10, 10] ops 9000 p0 16.22 p25 16.75 p50 16.9 p95 17.73 p99 18.39 qps 58660 server_us 10.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 351 p0 1140.7 p25 1252.3 p50 1267.6 p95 1311.62 p99 1400.12 qps 786 server_us 1119.1
+    plain / ordered: 2.19, 2.18, 2.21  ordered better
+    scan / ordered: 4.39, 3.22, 3.73  ordered better
+    ordered-scan / ordered: 75.2, 74.8, 75  ordered better
+    plain / scan: 0.499, 0.676, 0.593  plain better
+ld=5 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 2007 p0 85.87 p25 87.92 p50 88.94 p95 93.39 p99 106.96 qps 11078 server_us 82.9
+  scan         Scan       index_scanned [None, None, None] examined [941, 765, 518] ops 3414 p0 20.49 p25 21.39 p50 23.83 p95 26.23 p99 27.59 qps 41642 server_us 17.7
+  ordered      IndexProbe index_scanned [102, 85, 92] examined [10, 10, 10] ops 9000 p0 16.19 p25 16.72 p50 16.86 p95 17.62 p99 18.23 qps 59036 server_us 10.7
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 345 p0 1180.02 p25 1288.17 p50 1303.58 p95 1361.83 p99 1456.5 qps 764 server_us 1154.9
+    plain / ordered: 5.17, 5.3, 5.35  ordered better
+    scan / ordered: 1.51, 1.42, 1.26  ordered better
+    ordered-scan / ordered: 76.8, 77.1, 77.8  ordered better
+    plain / scan: 3.42, 3.74, 4.25  scan better
+ld=7 (10 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 462 p0 838.55 p25 924.15 p50 938.1 p95 1013.39 p99 1048.09 qps 1054 server_us 811.6
+  scan         Scan       index_scanned [None, None, None] examined [154, 98, 91] ops 3138 p0 15.91 p25 16.44 p50 16.7 p95 17.67 p99 18.8 qps 57661 server_us 10.4
+  ordered      IndexProbe index_scanned [84, 77, 82] examined [10, 10, 10] ops 7599 p0 16.14 p25 16.62 p50 16.74 p95 17.48 p99 18.01 qps 59345 server_us 10.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 261 p0 1581.08 p25 1708.42 p50 1726.35 p95 1777.88 p99 1852.96 qps 578 server_us 1577.1
+    plain / ordered: 55.8, 56.3, 56.1  ordered better
+    scan / ordered: 1.03, 0.989, 0.982  inside the bar
+    ordered-scan / ordered: 103, 103, 103  ordered better
+    plain / scan: 54.4, 56.9, 57.1  scan better
+zp=1 (13.4 %)
+  plain        IndexProbe index_scanned [13359, 13359, 13359] examined [10, 10, 10] ops 339 p0 1231.63 p25 1287.05 p50 1306.16 p95 1463.43 p99 1507.86 qps 756 server_us 1156.9
+  scan         Scan       index_scanned [None, None, None] examined [90, 53, 67] ops 3372 p0 15.56 p25 16.03 p50 16.22 p95 17.09 p99 18.3 qps 59383 server_us 10.0
+  ordered      IndexProbe index_scanned [162, 162, 162] examined [10, 10, 10] ops 4695 p0 16.89 p25 17.47 p50 17.63 p95 18.37 p99 19.06 qps 56119 server_us 11.4
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 237 p0 1750.67 p25 1862.58 p50 1877.29 p95 1935.19 p99 1962.98 qps 532 server_us 1733.5
+    plain / ordered: 74.3, 73.3, 74.3  ordered better
+    scan / ordered: 0.936, 0.909, 0.913  inside the bar
+    ordered-scan / ordered: 107, 106, 107  ordered better
+    plain / scan: 79.4, 80.6, 81.4  scan better
+zp=1000 (0.013 %)
+  plain        IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 9000 p0 15.26 p25 15.74 p50 15.87 p95 16.64 p99 17.44 qps 61568 server_us 9.7
+  scan         Scan       index_scanned [None, None, None] examined [72520, 74146, 82285] ops 483 p0 814.21 p25 929.3 p50 956.19 p95 1097.16 p99 1201.56 qps 1047 server_us 815.9
+  ordered      IndexProbe index_scanned [13, 13, 13] examined [10, 10, 10] ops 9000 p0 15.53 p25 15.97 p50 16.12 p95 16.88 p99 17.54 qps 60777 server_us 10.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 396 p0 1113.47 p25 1238.53 p50 1253.5 p95 1404.01 p99 1465.71 qps 785 server_us 1102.3
+    plain / ordered: 0.984, 0.987, 0.983  inside the bar
+    scan / ordered: 57.6, 59, 65.3  ordered better
+    ordered-scan / ordered: 78.5, 77.4, 77.7  ordered better
+    plain / scan: 0.0171, 0.0167, 0.0151  plain better
+un=50 (1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 4146 p0 85.41 p25 87.5 p50 88.47 p95 93.47 p99 180.05 qps 10990 server_us 82.4
+  scan         Scan       index_scanned [None, None, None] examined [730, 834, 543] ops 9000 p0 20.75 p25 21.67 p50 23.3 p95 24.83 p99 25.95 qps 42617 server_us 17.2
+  ordered      IndexProbe index_scanned [23, 162, 50] examined [10, 10, 10] ops 9000 p0 15.64 p25 16.31 p50 16.65 p95 17.93 p99 18.64 qps 59954 server_us 10.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [100000, 100000, 100000] ops 351 p0 1179.56 p25 1291.88 p50 1305.52 p95 1423.01 p99 1497.77 qps 758 server_us 1155.8
+    plain / ordered: 5.39, 5.01, 5.41  ordered better
+    scan / ordered: 1.44, 1.38, 1.29  ordered better
+    ordered-scan / ordered: 80.5, 73.8, 79.1  ordered better
+    plain / scan: 3.76, 3.62, 4.18  scan better
+
+== n1m: 1000000 rows, BTREE, scattered; load average [{'loadavg': '0.79 0.79 0.67', 'cc1plus': '0'}, {'loadavg': '0.96 0.84 0.68', 'cc1plus': '0'}, {'loadavg': '1.34 0.93 0.71', 'cc1plus': '0'}, {'loadavg': '1.42 0.96 0.73', 'cc1plus': '0'}]
+st=1 (95 %)
+  plain        IndexProbe index_scanned [950000, 950000, 950000] examined [10, 10, 10] ops 30 p0 40288.84 p25 40721.84 p50 40955.87 p95 41803.42 p99 41997.85 qps 24 server_us 40835.5
+  scan         Scan       index_scanned [None, None, None] examined [10, 11, 10] ops 1938 p0 15.28 p25 15.75 p50 15.91 p95 17.08 p99 26.78 qps 59403 server_us 9.8
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 1566 p0 18.52 p25 19.31 p50 19.68 p95 21.21 p99 22.18 qps 48743 server_us 13.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [10, 11, 10] ops 9000 p0 15.12 p25 16.1 p50 16.25 p95 16.86 p99 17.51 qps 61137 server_us 10.1
+    plain / ordered: 1.96e+03, 2.14e+03, 2.09e+03  ordered better
+    scan / ordered: 0.766, 0.834, 0.804  scan better
+    ordered-scan / ordered: 0.782, 0.848, 0.827  ordered-scan better
+    plain / scan: 2.55e+03, 2.56e+03, 2.6e+03  scan better
+st=2 (4 %)
+  plain        IndexProbe index_scanned [40000, 40000, 40000] examined [10, 10, 10] ops 189 p0 2260.27 p25 2299.58 p50 2322.61 p95 2467.55 p99 2542.18 qps 427 server_us 2171.2
+  scan         Scan       index_scanned [None, None, None] examined [265, 198, 185] ops 1716 p0 17.39 p25 17.85 p50 18.18 p95 19.34 p99 20.66 qps 52640 server_us 11.9
+  ordered      IndexProbe index_scanned [246, 244, 240] examined [10, 10, 10] ops 9000 p0 18.75 p25 19.57 p50 19.92 p95 21.71 p99 22.46 qps 48134 server_us 13.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [265, 198, 185] ops 9000 p0 17.56 p25 18.27 p50 18.6 p95 19.55 p99 20.22 qps 53718 server_us 12.3
+    plain / ordered: 109, 118, 118  ordered better
+    scan / ordered: 0.88, 0.917, 0.906  inside the bar
+    ordered-scan / ordered: 0.9, 0.94, 0.925  inside the bar
+    plain / scan: 124, 129, 130  scan better
+st=3 (1 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 717 p0 519.29 p25 605.86 p50 628.95 p95 689.03 p99 743.54 qps 1607 server_us 522.8
+  scan         Scan       index_scanned [None, None, None] examined [1404, 1219, 1054] ops 2082 p0 26.44 p25 27.34 p50 29.04 p95 31.86 p99 34.26 qps 32268 server_us 22.9
+  ordered      IndexProbe index_scanned [244, 16, 45] examined [10, 10, 10] ops 3021 p0 16.59 p25 17.12 p50 17.42 p95 21.65 p99 22.34 qps 57242 server_us 11.2
+  ordered-scan Scan       index_scanned [None, None, None] examined [1404, 1219, 1054] ops 8052 p0 26.84 p25 28.08 p50 29.63 p95 32.1 p99 33.42 qps 33610 server_us 23.4
+    plain / ordered: 29.5, 37, 36.2  ordered better
+    scan / ordered: 1.47, 1.7, 1.56  ordered better
+    ordered-scan / ordered: 1.48, 1.73, 1.6  ordered better
+    plain / scan: 20, 21.8, 23.2  scan better
+ld=1 (0.01 %)
+  plain        IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 2595 p0 18.94 p25 19.55 p50 19.83 p95 20.85 p99 23.58 qps 49352 server_us 13.6
+  scan         Scan       index_scanned [None, None, None] examined [95628, 85068, 40987] ops 375 p0 459.21 p25 593.5 p50 1083.98 p95 1221.2 p99 1249.24 qps 912 server_us 939.4
+  ordered      IndexProbe index_scanned [100, 100, 100] examined [10, 10, 10] ops 1776 p0 17.32 p25 18.01 p50 18.33 p95 19.48 p99 36.53 qps 49466 server_us 12.0
+  ordered-scan Scan       index_scanned [None, None, None] examined [95628, 85068, 40987] ops 348 p0 466.1 p25 591.28 p50 1092.59 p95 1250.58 p99 1335.06 qps 902 server_us 940.4
+    plain / ordered: 1.06, 1.09, 1.09  inside the bar
+    scan / ordered: 62.7, 60.4, 31.4  ordered better
+    ordered-scan / ordered: 62.8, 60.9, 31.6  ordered better
+    plain / scan: 0.0169, 0.018, 0.0346  plain better
+ld=3 (0.1 %)
+  plain        IndexProbe index_scanned [1000, 1000, 1000] examined [10, 10, 10] ops 6621 p0 56.23 p25 57.66 p50 58.27 p95 60.78 p99 62.92 qps 17074 server_us 52.1
+  scan         Scan       index_scanned [None, None, None] examined [6021, 11622, 8080] ops 5424 p0 77.82 p25 81.5 p50 103.44 p95 151.84 p99 241.86 qps 9573 server_us 97.1
+  ordered      IndexProbe index_scanned [130, 125, 143] examined [10, 10, 10] ops 9000 p0 17.57 p25 18.23 p50 18.61 p95 19.73 p99 20.44 qps 53622 server_us 12.4
+  ordered-scan Scan       index_scanned [None, None, None] examined [6021, 11622, 8080] ops 5520 p0 77.88 p25 81.7 p50 103.71 p95 151.12 p99 240.6 qps 9567 server_us 97.3
+    plain / ordered: 3.01, 3.19, 3.16  ordered better
+    scan / ordered: 4.17, 7.73, 5.58  ordered better
+    ordered-scan / ordered: 4.18, 7.75, 5.6  ordered better
+    plain / scan: 0.721, 0.413, 0.566  plain better
+ld=4 (0.3 %)
+  plain        IndexProbe index_scanned [3000, 3000, 3000] examined [10, 10, 10] ops 1551 p0 159.48 p25 163.33 p50 167.54 p95 293.46 p99 326.01 qps 5013 server_us 158.3
+  scan         Scan       index_scanned [None, None, None] examined [3907, 2782, 3160] ops 3174 p0 44.75 p25 46.06 p50 49.65 p95 58.76 p99 61.75 qps 19989 server_us 43.6
+  ordered      IndexProbe index_scanned [116, 135, 142] examined [10, 10, 10] ops 2223 p0 17.85 p25 18.45 p50 18.75 p95 19.7 p99 20.47 qps 52127 server_us 12.5
+  ordered-scan Scan       index_scanned [None, None, None] examined [3907, 2782, 3160] ops 7467 p0 45.07 p25 46.57 p50 50.31 p95 58.92 p99 61.87 qps 19708 server_us 44.3
+    plain / ordered: 8.82, 8.99, 9.05  ordered better
+    scan / ordered: 3.03, 2.48, 2.66  ordered better
+    ordered-scan / ordered: 3.04, 2.5, 2.7  ordered better
+    plain / scan: 2.91, 3.63, 3.4  scan better
+ld=5 (1 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 819 p0 517.64 p25 604.21 p50 629.87 p95 694.7 p99 781.23 qps 1606 server_us 521.1
+  scan         Scan       index_scanned [None, None, None] examined [665, 1910, 490] ops 3603 p0 20.55 p25 21.26 p50 22.85 p95 37.0 p99 39.19 qps 42378 server_us 16.8
+  ordered      IndexProbe index_scanned [130, 128, 124] examined [10, 10, 10] ops 3549 p0 17.66 p25 18.13 p50 18.4 p95 19.6 p99 20.36 qps 54466 server_us 12.1
+  ordered-scan Scan       index_scanned [None, None, None] examined [665, 1910, 490] ops 9000 p0 20.92 p25 21.68 p50 23.22 p95 37.68 p99 39.62 qps 42752 server_us 17.1
+    plain / ordered: 33, 34.4, 34.7  ordered better
+    scan / ordered: 1.19, 2, 1.16  ordered better
+    ordered-scan / ordered: 1.21, 2.03, 1.18  ordered better
+    plain / scan: 27.8, 17.2, 30  scan better
+ld=7 (10 %)
+  plain        IndexProbe index_scanned [100000, 100000, 100000] examined [10, 10, 10] ops 69 p0 6067.23 p25 6132.16 p50 6185.32 p95 6385.08 p99 6433.64 qps 161 server_us 6023.9
+  scan         Scan       index_scanned [None, None, None] examined [70, 68, 56] ops 1485 p0 15.8 p25 16.38 p50 16.56 p95 17.53 p99 20.92 qps 57260 server_us 10.4
+  ordered      IndexProbe index_scanned [111, 129, 107] examined [10, 10, 10] ops 2478 p0 17.51 p25 18.15 p50 18.58 p95 19.28 p99 19.99 qps 53626 server_us 12.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [70, 68, 56] ops 1893 p0 16.43 p25 16.89 p50 17.04 p95 17.91 p99 18.65 qps 58123 server_us 10.9
+    plain / ordered: 325, 336, 343  ordered better
+    scan / ordered: 0.879, 0.898, 0.906  inside the bar
+    ordered-scan / ordered: 0.899, 0.921, 0.944  inside the bar
+    plain / scan: 370, 374, 379  scan better
+zp=1 (13.4 %)
+  plain        IndexProbe index_scanned [133592, 133592, 133592] examined [10, 10, 10] ops 54 p0 7728.58 p25 7828.81 p50 7906.78 p95 8098.46 p99 8338.34 qps 126 server_us 7709.7
+  scan         Scan       index_scanned [None, None, None] examined [54, 103, 51] ops 1761 p0 15.93 p25 16.41 p50 16.67 p95 17.66 p99 22.53 qps 54300 server_us 10.7
+  ordered      IndexProbe index_scanned [239, 239, 239] examined [10, 10, 10] ops 2190 p0 18.54 p25 19.15 p50 19.51 p95 21.44 p99 22.57 qps 49196 server_us 13.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [54, 103, 51] ops 3777 p0 16.28 p25 16.75 p50 17.01 p95 17.92 p99 18.62 qps 58765 server_us 10.7
+    plain / ordered: 381, 408, 409  ordered better
+    scan / ordered: 0.786, 0.879, 0.862  inside the bar
+    ordered-scan / ordered: 0.807, 0.904, 0.874  inside the bar
+    plain / scan: 485, 464, 475  scan better
+zp=1000 (0.0134 %)
+  plain        IndexProbe index_scanned [134, 134, 134] examined [10, 10, 10] ops 9000 p0 20.23 p25 20.87 p50 21.17 p95 22.1 p99 22.8 qps 47253 server_us 14.9
+  scan         Scan       index_scanned [None, None, None] examined [70597, 47358, 47142] ops 504 p0 523.71 p25 623.68 p50 655.21 p95 954.28 p99 997.74 qps 1592 server_us 522.7
+  ordered      IndexProbe index_scanned [134, 134, 134] examined [10, 10, 10] ops 5895 p0 17.63 p25 18.35 p50 18.66 p95 20.09 p99 21.35 qps 53735 server_us 12.3
+  ordered-scan Scan       index_scanned [None, None, None] examined [70597, 47358, 47142] ops 498 p0 521.1 p25 628.84 p50 660.66 p95 939.72 p99 979.69 qps 1586 server_us 525.0
+    plain / ordered: 1.1, 1.14, 1.14  inside the bar
+    scan / ordered: 46.5, 34, 34.9  ordered better
+    ordered-scan / ordered: 46.2, 34.8, 34.5  ordered better
+    plain / scan: 0.0236, 0.0334, 0.0326  plain better
+un=50 (1 %)
+  plain        IndexProbe index_scanned [10000, 10000, 10000] examined [10, 10, 10] ops 675 p0 516.58 p25 553.67 p50 622.5 p95 686.09 p99 819.6 qps 1639 server_us 518.7
+  scan         Scan       index_scanned [None, None, None] examined [1306, 1272, 1112] ops 2214 p0 27.15 p25 28.11 p50 29.65 p95 31.05 p99 36.69 qps 32571 server_us 23.6
+  ordered      IndexProbe index_scanned [45, 10, 72] examined [10, 10, 10] ops 3534 p0 16.51 p25 17.32 p50 17.72 p95 18.51 p99 19.23 qps 56017 server_us 11.6
+  ordered-scan Scan       index_scanned [None, None, None] examined [1306, 1272, 1112] ops 9000 p0 27.56 p25 28.55 p50 29.96 p95 31.17 p99 32.65 qps 32996 server_us 24.0
+    plain / ordered: 34.7, 36.2, 35.5  ordered better
+    scan / ordered: 1.67, 1.74, 1.57  ordered better
+    ordered-scan / ordered: 1.69, 1.75, 1.59  ordered better
+    plain / scan: 20.8, 20.8, 22.6  scan better
+
+device bytes read in timed blocks: 0
+last round, us by event: {'cpu.on_cpu / CPU': 12887736, 'sched.run_queue / Scheduler': 45477}
+last round, ASH samples: {'RUNNABLE / cpu.on_cpu / CPU / session / 0': 86}

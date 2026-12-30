@@ -1,0 +1,63 @@
+started 2026-12-29 10:52:19 UTC
+v3.7.9-52-gf878c3287
+5562b968a08162279bcfc2b048b63492d4875cd44bd6996a0543ecff32148613  /home/ukjin/bench-runs/plan-ae-001/s0/kds_server.bin
+3.11 3.86 3.41 1/1407 253320
+BTREE eq-hot none: IndexProbe returned=9500 examined=9500 pages=9501 index_scanned=9500
+BTREE eq-hot scan: Scan returned=9500 examined=10000 pages=91 index_scanned=None
+BTREE eq-hot index: IndexProbe returned=9500 examined=9500 pages=9501 index_scanned=9500
+BTREE eq-rare none: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+BTREE eq-rare scan: Scan returned=100 examined=10000 pages=91 index_scanned=None
+BTREE eq-rare index: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+BTREE eq-hot-limit none: IndexProbe returned=10 examined=10 pages=11 index_scanned=9500
+BTREE eq-hot-limit scan: Scan returned=10 examined=10 pages=1 index_scanned=None
+BTREE eq-hot-limit index: IndexProbe returned=10 examined=10 pages=11 index_scanned=9500
+BTREE eq-rare-limit none: IndexProbe returned=10 examined=10 pages=11 index_scanned=100
+BTREE eq-rare-limit scan: Scan returned=10 examined=765 pages=7 index_scanned=None
+BTREE eq-rare-limit index: IndexProbe returned=10 examined=10 pages=11 index_scanned=100
+BTREE eq-zipf-top none: IndexProbe returned=1336 examined=1336 pages=1337 index_scanned=1336
+BTREE eq-zipf-top scan: Scan returned=1336 examined=10000 pages=91 index_scanned=None
+BTREE eq-zipf-top index: IndexProbe returned=1336 examined=1336 pages=1337 index_scanned=1336
+BTREE eq-uniform none: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+BTREE eq-uniform scan: Scan returned=100 examined=10000 pages=91 index_scanned=None
+BTREE eq-uniform index: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+BTREE range-ladder none: IndexRange returned=144 examined=144 pages=145 index_scanned=144
+BTREE range-ladder scan: Scan returned=144 examined=10000 pages=91 index_scanned=None
+BTREE range-ladder index: IndexRange returned=144 examined=144 pages=145 index_scanned=144
+BTREE range-ladder-wide none: IndexRange returned=9556 examined=9556 pages=9557 index_scanned=9556
+BTREE range-ladder-wide scan: Scan returned=9556 examined=10000 pages=91 index_scanned=None
+BTREE range-ladder-wide index: IndexRange returned=9556 examined=9556 pages=9557 index_scanned=9556
+BTREE join order s-x: ran s-x, returned=100
+BTREE join order x-s: ran x-s, returned=100
+HEAP eq-hot none: IndexProbe returned=9500 examined=9500 pages=9501 index_scanned=9500
+HEAP eq-hot scan: Scan returned=9500 examined=10000 pages=91 index_scanned=None
+HEAP eq-hot index: IndexProbe returned=9500 examined=9500 pages=9501 index_scanned=9500
+HEAP eq-rare none: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+HEAP eq-rare scan: Scan returned=100 examined=10000 pages=91 index_scanned=None
+HEAP eq-rare index: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+HEAP eq-hot-limit none: IndexProbe returned=10 examined=10 pages=11 index_scanned=9500
+HEAP eq-hot-limit scan: Scan returned=10 examined=10 pages=1 index_scanned=None
+HEAP eq-hot-limit index: IndexProbe returned=10 examined=10 pages=11 index_scanned=9500
+HEAP eq-rare-limit none: IndexProbe returned=10 examined=10 pages=11 index_scanned=100
+HEAP eq-rare-limit scan: Scan returned=10 examined=765 pages=7 index_scanned=None
+HEAP eq-rare-limit index: IndexProbe returned=10 examined=10 pages=11 index_scanned=100
+HEAP eq-zipf-top none: IndexProbe returned=1336 examined=1336 pages=1337 index_scanned=1336
+HEAP eq-zipf-top scan: Scan returned=1336 examined=10000 pages=91 index_scanned=None
+HEAP eq-zipf-top index: IndexProbe returned=1336 examined=1336 pages=1337 index_scanned=1336
+HEAP eq-uniform none: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+HEAP eq-uniform scan: Scan returned=100 examined=10000 pages=91 index_scanned=None
+HEAP eq-uniform index: IndexProbe returned=100 examined=100 pages=101 index_scanned=100
+HEAP range-ladder none: IndexRange returned=144 examined=144 pages=145 index_scanned=144
+HEAP range-ladder scan: Scan returned=144 examined=10000 pages=91 index_scanned=None
+HEAP range-ladder index: IndexRange returned=144 examined=144 pages=145 index_scanned=144
+HEAP range-ladder-wide none: IndexRange returned=9556 examined=9556 pages=9557 index_scanned=9556
+HEAP range-ladder-wide scan: Scan returned=9556 examined=10000 pages=91 index_scanned=None
+HEAP range-ladder-wide index: IndexRange returned=9556 examined=9556 pages=9557 index_scanned=9556
+HEAP join order s-x: ran s-x, returned=100
+HEAP join order x-s: ran x-s, returned=100
+{'rows': 10000, 'host': {'loadavg': '3.11 3.86 3.41', 'cc1plus': '0'}, 'load_s_BTREE': 0.05, 'rows_per_leaf_BTREE': 109.9, 'load_s_HEAP': 0.06, 'rows_per_leaf_HEAP': 109.9}
+every arm forced; every reply agrees
+arms exit 0
+finished 2026-12-29 10:52:20 UTC
+rows a leaf 110
+sample exit 0
+sampled 2026-12-29 10:52:22 UTC

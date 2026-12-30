@@ -121,7 +121,7 @@ A plan in KDBS is not a hint in a comment or an internal cache entry. It is a na
 ```sql
 -- One statement shape, two plans, chosen by the call's own values.
 CREATE PLAN p_loans FOR
-  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
   WHERE u.id BETWEEN 100 AND 164
 VARIANT narrow WHEN ARG(2) - ARG(1) <= 64
   ORDER (u, l) ACCESS l INDEX loans_user_idx
