@@ -363,8 +363,20 @@ TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
                                [id](const auto& e) { return e.first == 'w' && e.second == id; });
         });
     };
+    // The run's own pages too (a map's), which `pages_` does not name. A batch
+    // is on the device before its job ends, and the run goes on only once it
+    // has: so a fence behind the posted job first, then the turns the run
+    // takes to its next park, over more parks than it has left.
+    const auto settle = [&] {
+        for (int park = 0; park < 4; ++park) {
+            std::atomic<bool> passed{false};
+            store_->data_sync().Post([&] { passed.store(true, std::memory_order_release); });
+            while (!passed.load(std::memory_order_acquire)) std::this_thread::yield();
+            for (int i = 0; i < 50; ++i) reactor_.RunOnce();
+        }
+    };
     (void)TurnUntil(reactor_, all_written);
-    for (int i = 0; i < 50; ++i) reactor_.RunOnce();
+    settle();
     const auto trace = held_->trace();
     for (PageId id : pages_) {
         EXPECT_TRUE(std::any_of(trace.begin(), trace.end(),
@@ -372,7 +384,7 @@ TEST_F(CheckpointDataSyncTest, TheRunParksWhileItsDataSyncIsHeld) {
             << "page " << id << " waited for a held sync before it was written";
     }
     const std::size_t writes_after_steps = writes();
-    for (int i = 0; i < 50; ++i) reactor_.RunOnce();
+    settle();
     EXPECT_EQ(writes(), writes_after_steps) << "the run wrote on past a sync that had not returned";
     EXPECT_GE(polls - polls_at_hold, 50u) << "the reactor waited for the data file's sync";
     EXPECT_TRUE(c.run_in_flight());

@@ -461,9 +461,28 @@ TEST(DdlFenceRigTest, AReindexOnCoreZeroWaitsForAWriterOnAPeerAndTheNewTreeHolds
     EXPECT_EQ(testing_view::ReadViewText(shown).Find("name", "rx", "entries"), "2") << shown;
 }
 
+// A neighbour of the build on core 0: five times it keeps the core for 8 ms
+// and yields. A build yields every 64 leaves and is given the core back
+// between two of the neighbour's turns, so its slices last at least 8 ms
+// each however fast the host builds, and reports progress at each resume, inside the net.
+sched::Coro HoldTheCoreBetweenSlices(TwoCoreRig& rig) {
+    const std::function<bool()> build_runs = [&rig] {
+        return rig.locks().progress().Registered() > 0;
+    };
+    {
+        sched::WaitScope rig_idle(stats::WaitEvent::kIdleClient);
+        co_await sched::WaitUntil{&build_runs};
+    }
+    for (int turn = 0; turn < 5 && build_runs(); ++turn) {
+        std::this_thread::sleep_for(8ms);
+        co_await sched::Yield{};
+    }
+    co_return Status::OK();
+}
+
 // `zero_rows`: every row's `v` is 0, for a build that checks each row's
-// value against a set (a Transition's states), and five times the rows,
-// that walk being the quicker per row.
+// value against a set (a Transition's states) and for one whose work past its
+// last row grows with the distinct values (an Assertion's groups).
 void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& build_sql,
                                                        const std::string& reply,
                                                        bool zero_rows = false) {
@@ -475,9 +494,10 @@ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& buil
     // on core 1 arriving during it waits for the decide (`assertion.md`
     // §8.1a, `index.md`). Before the build reported progress, a backfill
     // longer than the net refused that writer as though the build were
-    // stuck. The net is cut to 50 ms and core 1 re-polls every 1 ms, so the
-    // writer meets its net several times during the build (about 200 ms
-    // over 10,000 rows in Debug). The net must still exceed the build's tail
+    // stuck. The net is cut to 20 ms and core 1 re-polls every 1 ms, so the
+    // writer meets its net during the build, which a neighbour on its core
+    // stretches to 40 ms and more (`HoldTheCoreBetweenSlices`): the rows
+    // alone do not, in a Release build. The net must still exceed the build's tail
     // - the catalog write and the commit after its last row, which report
     // nothing - and any stretch the host deschedules core 0 under a
     // parallel suite.
@@ -491,12 +511,10 @@ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& buil
     std::unique_ptr<TwoCoreRig> rig = std::move(opened.value());
     PeerRelation(*rig, "built_ix");
     CommandDispatcher& d1 = rig->core(1).dispatcher();
-    // 20 ms (FB-S1): at 50 ms the transition build over its 50,000 rows
-    // ended inside the net in 1 run of 10 on `wf-fb`, and the cell's
-    // non-vacuity check failed with nothing wrong.
     constexpr sched::MonoTimeNs kNetNs = 20'000'000;
     d1.set_lock_wait_fault_net_ns(kNetNs);
-    for (int batch = 0; batch < (zero_rows ? 100 : 20); ++batch) {
+    // 50,000 rows, so that a build has slices to yield between.
+    for (int batch = 0; batch < 100; ++batch) {
         std::string values;
         for (int i = 0; i < 500; ++i) {
             values += (i == 0 ? "(" : ", (") +
@@ -515,6 +533,8 @@ void ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(const std::string& buil
     Statement insert;
     insert.sql = "INSERT INTO built_ix VALUES (-1)";
     Submit(*rig, 0, build);
+    rig->Post(0, sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                     HoldTheCoreBetweenSlices(*rig)));
     Submit(*rig, 1, insert);
     rig->Start();
     build.go.store(true, std::memory_order_release);
@@ -558,11 +578,12 @@ TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindAnAutocommitBuildOn
 
 // EZ-S4, KG-096: `CREATE ASSERTION` registers its progress through the
 // same `DdlBuildLock` and had no fault-net cell of its own. Its build reads
-// the 10,000 rows under the relation `X`, so the writer on core 1 meets its
+// the rows under the relation `X`, so the writer on core 1 meets its
 // net while the build advances and must be granted, not refused.
 TEST(DdlFenceRigTest, AWriterOnAPeerOutlivesTheFaultNetBehindACreateAssertionOnCoreZero) {
     ExpectAWriterOnAPeerOutlivesTheFaultNetBehindABuild(
-        "CREATE ASSERTION bcap ON built_ix GROUP BY (v) CHECK COUNT(*) <= 1", "CREATED");
+        "CREATE ASSERTION bcap ON built_ix GROUP BY (v) CHECK COUNT(*) <= 100000", "CREATED",
+        /*zero_rows=*/true);
 }
 
 // EZ-S4, KG-096: `CREATE TRANSITION`'s walk checks every row's state under
