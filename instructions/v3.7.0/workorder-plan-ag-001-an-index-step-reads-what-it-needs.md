@@ -1,7 +1,7 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
 Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
-S0 to S2 landed.** The items are adopted as CLA proposed them (§5a), none on the
+S0 to S3 landed.** The items are adopted as CLA proposed them (§5a), none on the
 operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
@@ -317,6 +317,30 @@ What S2 chose, each **CLA's proposal, adopted under auto gate (runner run
   past it.
 - **The method is `DEV-ASIS`**, S0's.
 
+What S3 chose, each **CLA's proposal, adopted under auto gate (runner run
+1798679836275)**, 2026-12-31:
+
+- **Q4 (a) as built: FO-R7 is amended.** `CAP`'s integer is the one value a clause
+  holds; no argument counter counts it and `plan_id` folds it. It is written in the
+  plan: a `?` for it is refused `InvalidArgument`, at `C_PARSE` over KWP, where a bind
+  would paste its value into the text.
+- **`CAP` counts descents, once for the whole step** (Q5): one allowance across a
+  list's values, and an entry a test drops takes none.
+- **Unmet, not ignored**: an inner step, an index union, `ORDERED`, and a heap under
+  any `LIMIT` `[quiet-wrong]`. With no form written, a step that stops as it reads
+  stops as it did and the bound is not read, on a btree. A write's pin refuses it
+  `NotImplemented`.
+- **A fall is the plan and no decline** (R7), under one name, `cap_declined`, in
+  `ANALYZE` and as the last column of `sys.statement_stats`.
+- **A union's own bound stays its own**, `kMaxUnionReads`, counting reads.
+- **A clause inherits a stored plan's pin without its `CAP`** where the relation is
+  not the first one read under the clause, else the clause would be unmet by a word it
+  does not hold.
+- **`ADVISE PLAN`'s own `ARG(k)` counter is left as it was**, a departure from census
+  §4.1: it stops at a `WHERE` literal, and a clause stands last. It prices a capped
+  step as one without a bound (`plan-stats.md` §12).
+- **The method is `DEV-ASIS`**, S0's.
+
 ## 6. Stages
 
 | | stage | lands |
@@ -474,3 +498,42 @@ ordered run, the walk that stops, a union's branches and a write's collection (Q
   refused both the annotated tag and its push, so neither exists. Its message is
   `bench/v3.7.10/archive/plan-ag-001-s2/tag-v3.7.11.txt`; whoever may tag runs
   `git tag -a v3.7.11 -F <that file> b886ffff7`, or the next free `z` if it is taken.
+
+### S3 - `CAP n`, 2026-12-31
+
+[implemented] On `wf-plan-ag-001`, source at `6aab7e24c`: C, a plan's bound on the
+descents of its driving index step, past which the step walks; the grammar, the stored
+text, a holder's plan, a template's clause and its `REPLAN`, `ANALYZE` and
+`sys.statement_stats` (`index.md` IX8e, `parser-v2.md` I12). What was chosen is §5a's.
+
+- [measured] `bench/v3.7.10/results-plan-ag-001-s3-v3.7.10-66-g93e78b44a.md`, under
+  `mlock measure`, no wait: **a bound of 5 % of the rows, passed, costs 1.041 times the
+  walk, and 1.090 over a list** (H5's bar 1.25); 1.081 where a test drops the first nine
+  tenths of the run. Every row of a common value: 13.4 ms by the index, 10.4 under `CAP
+  5000`. H5 is not refuted; S5 repeats it.
+- [hypothesis] The bound does not cap the entries read, S0's reading of H5: `CAP 1000`
+  read 37,069. Its cost grows with the run, and no cell here reaches 1.25.
+- [verified] Cells in the index contract suite on both relation kinds, against `indexes
+  = off` and under an older view, and in the clause, stored plan, template, capability
+  and KWP suites. Seven rules were broken on purpose in four builds - the heap's
+  `LIMIT`, one allowance for a list, the fall itself, a dropped entry counted, the
+  inherited bound, the refused `?`, the fold into `plan_id` - and each made a cell fail.
+- [verified] Review (`critics-developer`), twice. At `93e78b44a`: no wrong answer, 90,996
+  capped queries beside 417,666 writes, no mismatch in two seeds; two other seeds
+  reported mismatches it read as its script's own comparison, from the first eight of
+  each. It found a bound `?` accepted as the value over KWP, and a stored `CAP` that
+  made a statement's own clause unmet. At `bb6b0d273`, by reading alone: `CAP 5?` still
+  bound one. All applied, none rejected; the last fix, one line and its cell, was not
+  reviewed again. Not run by either: `DROP INDEX` or `REINDEX` during a capped run, an
+  older build reading a stored `CAP`, sanitizers.
+- [verified] Suite at `6aab7e24c`, Debug, `ctest -LE bs-nightly -j4`: 6,654 passed,
+  0 failed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`).
+- [error] The three `CAP` cells of the index contract suite are in none of the logs kept
+  from before the first review. Run after it, one failed by its own fault: it asked a
+  clause of statements with a subquery in the `WHERE`, which are refused by name.
+- [error] `IndexUnionModelTest.ItAnswersAsTheModel` aborted when many suites shared one
+  process ("core 1 ran core 0's owning sync") and passes alone and in `ctest`; its cause
+  not read, as S2's note of the same kind.
+- Overhead not measured; measured at the milestone's close.
+- `msync` was not used, as in S1. The tag `v3.7.11` is still owed (S2).
