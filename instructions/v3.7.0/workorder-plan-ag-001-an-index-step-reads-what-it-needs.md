@@ -1,7 +1,7 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
 Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
-S0 to S3 landed.** The items are adopted as CLA proposed them (§5a), none on the
+S0 to S4 landed.** The items are adopted as CLA proposed them (§5a), none on the
 operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
@@ -341,6 +341,28 @@ What S3 chose, each **CLA's proposal, adopted under auto gate (runner run
   step as one without a bound (`plan-stats.md` §12).
 - **The method is `DEV-ASIS`**, S0's.
 
+What S4 chose, each **CLA's proposal, adopted under auto gate (runner run
+1798684195333)**, 2026-12-31:
+
+- **Q9 is set at 1,024 values.** Passed, it costs 1.05 to 1.11 of the walk on 2,000 pages
+  and 1.34 on 200. On the larger it gives up skips that would win, which a `CAP`
+  reaches; a larger default would cost the smaller relation more than a third.
+- **With no `CAP` the bound counts values alone**, so it bounds what a wrong belief about
+  the leading column costs and not the rows looked up. Under `CAP n` a value found and a
+  tuple key collected each take one. Either fall is `cap_declined` (R7).
+- **`SKIP` is an annotation on the index step (`IndexProbe::skip_width`), not a kind.**
+- **It is met only where the leading column is open**: an equality, a value list or a
+  two-ended range on it enters the index as it is. The run's own ends may be strict or
+  missing. An equality every branch of an `OR` holds leaves it open and tests the entry.
+- **R9 as built**: a value whose seek ends in the leaf in hand is found by a search of
+  that leaf, which is held across the values it holds; none is held across a descent or
+  a yield, and the collection yields inside itself.
+- **Unmet as `CAP` is**: an inner step, and a heap under any `LIMIT` `[quiet-wrong]`,
+  with or without a `CAP`. A write's pin refuses it `NotImplemented`.
+- **A clause drops a stored plan's `SKIP`** for a relation not read first, as S3's `CAP`.
+- **`ADVISE PLAN` prices none.**
+- **The method is `DEV-ASIS`**, S0's.
+
 ## 6. Stages
 
 | | stage | lands |
@@ -535,5 +557,51 @@ text, a holder's plan, a template's clause and its `REPLAN`, `ANALYZE` and
 - [error] `IndexUnionModelTest.ItAnswersAsTheModel` aborted when many suites shared one
   process ("core 1 ran core 0's owning sync") and passes alone and in `ctest`; its cause
   not read, as S2's note of the same kind.
+- Overhead not measured; measured at the milestone's close.
+- `msync` was not used, as in S1. The tag `v3.7.11` is still owed (S2).
+
+### S4 - `SKIP`, 2026-12-31
+
+[implemented] On `wf-plan-ag-001`, source at `dc9e1f033`: D, an index entered without its
+leading column, over S3's bound; the grammar, the stored text, a holder's plan, a
+template's clause, `ANALYZE` (`index.md` IX8f, `parser-v2.md` I12, `sql.md`). What was
+chosen is §5a's.
+
+- [measured] `bench/v3.7.10/results-plan-ag-001-s4-v3.7.10-73-gdc9e1f033.md`, under
+  `mlock measure`, no wait: on 2,000 pages, a window of 100 rows by `SKIP` costs 0.022 of
+  the walk at 5 values, 0.169 at 1,000, and with a `CAP` that lets it run 0.215 at 2,000
+  and 0.502 at 10,000; on 200 pages 0.138 at 5, 0.533 at 1,000 and 1.023 at 2,000.
+- [refuted] S0's estimate that the walk wins from about 1,600 values: it counted a
+  descent a value, and the step finds most values in the leaf in hand. H6 is not
+  refuted for the skip itself; its line is too near, not too far. With no `CAP` the
+  default bound makes the walk the faster past 1,024 values.
+- [improved] The first build made a dropped entry of any index step 1.116 of S3's
+  (1.100 to 1.440, three loads). The test now stands before the shared call: 0.999 over
+  five loads. The kept entries read 1.012 and 1.019, inside the loads' spread; S5 reads
+  H4's cells again.
+- [discarded] Forcing that call inline: no gain, 1.002 to 1.121 against the version kept.
+- [verified] Cells in the index contract suite on both relation kinds, against `indexes =
+  off` and under an older view, at every slice size, and in the clause, stored plan,
+  template and capability suites. Eight rules were broken on purpose, one at a time. Six
+  made a cell fail: one seen set across the values, the heap's `LIMIT`, the default
+  bound, the resume, a value's share of the bound, the inherited pin. A seventh made the
+  step loop for ever, seen as a hang and by no assertion. The eighth, the ordered walk's
+  guard against this form, failed none: by reading, the guard is not reached.
+- [verified] Review (`critics-developer`) at `794d4fe1d`: no wrong answer, 63,694
+  randomised comparisons with the walk and none differing, beside three writers,
+  `PURGE INDEX` and older views. It found an equality drawn out of an `OR` that tested no
+  entry, 80 rows looked up for 20; a re-check of the index after a yield that nothing can
+  fail; one test written four times; four stale texts. All applied, none rejected. It ran
+  its own patches of the first two (7,398 comparisons, none differing); the entry test's
+  move before the call came after it and was not reviewed. Not covered by it: a join in
+  the randomised runs, a cancel or a stalled client during the collection, sanitizers.
+- [error] In one of the review's runs a statement pinned to `SCAN`, which reads none of
+  this stage's code, ran 120.6 s until its client gave up, beside three writers on four
+  cores (seed 3, a btree of 20,000 rows). One attempt did not repeat it. **Its cause is
+  unverified and it is not this stage's to close**; the harness is
+  `~/bench-runs/plan-ag-001-s4/review/work/diff.py`, on the host only.
+- [verified] Suite at `dc9e1f033`, Debug, `ctest -LE bs-nightly -j4`: 6,661 passed,
+  0 failed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`).
 - Overhead not measured; measured at the milestone's close.
 - `msync` was not used, as in S1. The tag `v3.7.11` is still owed (S2).
