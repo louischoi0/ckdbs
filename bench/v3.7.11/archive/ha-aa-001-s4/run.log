@@ -1,0 +1,43 @@
+Thu Dec 31 09:11:47 AM UTC 2026
+a94734760e4d4591c513a47ef89189f094005e067417f3fd9d05ea1b1869a6fa  /home/ukjin/bench-runs/ha-aa-001/s4/kds_server
+f484ae94e3f10eb5cac2f58036c6569384e95f9263b6d3066995734764e6da47  /home/ukjin/bench-runs/ha-aa-001/s0/oltpc
+oltpc: warehouse 1 loaded
+PASS quiet 
+PASS busy 
+PASS busyw 
+quiet   loss 3.40 s, 1991 of 22859 own commits, C02 {'oc_orders': 0, 'oc_history': 0}; PROMOTE 0.68 s, first write 0.68 s from the asking; left: ; 12.5 MB/s of log space, sealed tails counted
+        applying 0.00 s, mounting 0.67 s
+        promotion's mount, ms: {'analysis': 62, 'redo': 76, 'high_water': 0, 'undo': 357} {'records': 81154, 'losers': 1, 'compensations': 0} ; primary's own 0.35 s
+        copy_s: {'n': 6, 'p0': 0.044, 'p25': 0.219, 'p50': 0.377, 'p99': 0.443, 'max': 0.443}
+        segment_age_s: {'n': 5, 'p0': 5.219, 'p25': 5.582, 'p50': 5.671, 'p99': 6.104, 'max': 6.104}
+        apply_s: {'n': 6, 'p0': 0.377, 'p25': 0.467, 'p50': 0.555, 'p99': 0.576, 'max': 0.576}
+        lag_s: {'n': 537, 'p0': 0.615, 'p25': 2.248, 'p50': 3.399, 'p99': 6.362, 'max': 6.569}
+        seal_late_s: {'n': 6, 'p0': -1.576, 'p25': -0.055, 'p50': 0.052, 'p99': 0.078, 'max': 0.078}
+        look_s: {'n': 6, 'p0': 0.055, 'p25': 0.13, 'p50': 0.242, 'p99': 0.723, 'max': 0.723}
+        history: transactions=18916 committed=15580 edges=52711 rw_edges=15242 anomalies=0 | probes [12967]
+busy    loss 2.40 s, 287 of 9627 own commits, C02 {'oc_orders': 842, 'oc_history': 759}; PROMOTE 4.61 s, first write 4.61 s from the asking; left: ; 16.4 MB/s of log space, sealed tails counted
+        applying 2.42 s, mounting 2.19 s
+        promotion's mount, ms: {'analysis': 453, 'redo': 832, 'high_water': 0, 'undo': 124} {'records': 1853431, 'losers': 5, 'compensations': 2} ; primary's own 1.93 s
+        copy_s: {'n': 8, 'p0': 0.451, 'p25': 0.535, 'p50': 0.573, 'p99': 1.704, 'max': 1.704}
+        segment_age_s: {'n': 7, 'p0': 3.535, 'p25': 4.025, 'p50': 4.414, 'p99': 7.363, 'max': 7.363}
+        apply_s: {'n': 7, 'p0': 1.104, 'p25': 1.164, 'p50': 1.437, 'p99': 2.983, 'max': 2.983}
+        lag_s: {'n': 544, 'p0': 1.605, 'p25': 3.435, 'p50': 4.446, 'p99': 7.743, 'max': 7.995}
+        seal_late_s: {'n': 8, 'p0': -2.54, 'p25': -1.837, 'p50': -1.182, 'p99': 0.004, 'max': 0.004}
+        look_s: {'n': 8, 'p0': -0.01, 'p25': 0.032, 'p50': 0.208, 'p99': 0.656, 'max': 0.656}
+        history: transactions=8661 committed=7475 edges=25228 rw_edges=7294 anomalies=0 | probes [13041]
+busyw   loss 2.43 s, 70 of 9721 own commits, C02 {'oc_orders': 359, 'oc_history': 368}; PROMOTE 5.14 s, first write 5.15 s from the asking; left: ; 17.0 MB/s of log space, sealed tails counted
+        applying 2.04 s, mounting 3.10 s
+        promotion's mount, ms: {'analysis': 560, 'redo': 966, 'high_water': 0, 'undo': 994} {'records': 2170852, 'losers': 5, 'compensations': 79} ; primary's own 2.03 s
+        copy_s: {'n': 8, 'p0': 0.448, 'p25': 0.511, 'p50': 0.556, 'p99': 1.34, 'max': 1.34}
+        segment_age_s: {'n': 7, 'p0': 3.725, 'p25': 4.308, 'p50': 4.651, 'p99': 5.905, 'max': 5.905}
+        apply_s: {'n': 7, 'p0': 1.162, 'p25': 1.284, 'p50': 1.609, 'p99': 2.091, 'max': 2.091}
+        lag_s: {'n': 517, 'p0': 2.001, 'p25': 3.428, 'p50': 4.348, 'p99': 7.314, 'max': 7.567}
+        seal_late_s: {'n': 8, 'p0': -2.524, 'p25': -1.858, 'p50': -1.229, 'p99': -0.071, 'max': -0.071}
+        look_s: {'n': 8, 'p0': 0.059, 'p25': 0.129, 'p50': 0.199, 'p99': 0.719, 'max': 0.719}
+        history: transactions=8430 committed=7539 edges=25447 rw_edges=7369 anomalies=0 | probes [12904]
+
+real	13m52.431s
+user	7m28.192s
+sys	1m11.248s
+Thu Dec 31 09:25:40 AM UTC 2026
+rc 0

@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
 2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 to S2 are on `dev`, S3 is built (§7). **The standby is a replica
+written). S0 to S3 are on `dev`, S4 is run (§7): S5, the close, is left. **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -413,6 +413,19 @@ and not the operator's mark. Q9 is left to the stage that needs it.
 | `PROMOTE`'s reply | sent once the promoted server listens; the session then ends, and the client connects again |
 | What a promoted server needs of the machine, its TLS files and its users file | checked when the standby starts, not at the failover |
 
+### Adopted in S4
+
+Each is **CLA's proposal, adopted under auto gate (runner run 1798706495023)**,
+and not the operator's mark. Q9 is left to the close.
+
+| what | adopted |
+|---|---|
+| The method | `DEV-GATED`, as S2's: both servers, the log and the archive on the host's one drive |
+| The interval | 5 s. C02 fills a segment in 3 to 5 s, so the interval and the fill both seal there; a second cell without C02 has the interval seal alone |
+| **"Answered before the last archived seal"** | answered before the append point was last seen at or below the end of the archive's last whole segment, sampled every 50 ms and asked for before it is read: no commit past the seal is ever owed. Later ones may be there or not, and only as a prefix |
+| The multi-core history check on a live server | `tests/bs/history.hpp` over a history its clients recorded, by `tools/history_check.cpp`, which the drill compiles: no build input changes |
+| A miss of R6 | reported at the end of the drill and not at the cell: a slow drive misses it with the engine right |
+
 **What S1's rules do not see** `[source-read]`, each to be carried by the
 stage named:
 
@@ -433,7 +446,8 @@ stage named:
   eviction holds the restart point for up to 128 checkpoint runs: log kept,
   no answer changed.
 
-**The method of S2's and S4's runs** is the operator's to name when each opens.
+**The method of S2's and S4's runs** was the operator's to name; each ran under
+CLA's proposal, above.
 
 ## 5. Stages
 
@@ -655,3 +669,50 @@ runner's gate refused it, and it exists nowhere.
 - **Overhead not measured; measured at the milestone's close.**
 - **Budget: over.** About 35 minutes of building and tests (Estimate) against
   the 25 of a stage; the milestone's 80 were spent by S1. Nothing gated was cut.
+
+### S4 - the drill, 2026-12-31
+
+On `wf-ha-aa-001` from `2d08a172e`; S3 was merged into `dev` as `e9a0ee3e8`.
+
+- [implemented] `tools/ha_drill.py` and `tools/history_check.cpp`: a primary
+  under C02, a ledger and a list-append history, a standby following, `kill -9`,
+  `PROMOTE`, and the row's checks. No engine code changed.
+- [measured] §0's two figures, at a 5 s interval, `DEV-GATED`, three cells: **a
+  failover lost the last 2.4 s of commits under C02 twice and 3.4 s without it**,
+  and at the worst instant would have lost 7.4 s; **`PROMOTE` took 4.6 and 5.1 s
+  under C02, 0.7 s without**, and 6.8 s in an earlier run
+  (`bench/v3.7.11/results-ha-aa-001-s4-v3.7.11-42-g2d08a172e.md`).
+- [verified] R3 and R6 in every cell: no owed commit missing, the promoted state
+  a prefix of the log, 0 anomalies in 36,007 transactions, C02's four checks. The
+  killed primary, mounted again, has every commit it answered. Controls: the
+  same answers with one row or one element taken out are refused.
+- [refuted] H5 as to what a promotion is made of: undo was 0.12 and 0.99 s of
+  it. The mount scans again from the restart point (1.3 and 1.5 s), the last
+  restart point is written (0.8 and 1.7 s), and an ask waits for the segment in
+  hand (up to 1.7 s). It holds that a promotion is seconds.
+- [verified] The standby's lag, p50 4.4 s and at most 8.0 s under C02, of which
+  applying a segment is 1.1 to 3.0 s where one arrives each 3 to 5 s. Q7 (a), one
+  thread, stands on this host.
+- [error] R6 was missed in trials run back to back, a copy begun 3.9 s after its
+  seal. In rested cells it did not come back: the archive was on the log's drive.
+- Reviewed by `critics-developer`, before the cells above. It found the drill
+  could pass a wrong promotion: it took the log's end from the standby's own word;
+  it did not read C02's verdicts, since that driver exits 0 whatever they are; a
+  halted standby ended a thread in silence; R6 judged only what had arrived. All
+  fixed, with its stronger check against the primary's lists and three of its five
+  cuts. **Rejected**: sharing the gate loop with S2's driver, which would change a
+  recorded run's tool; and dropping the promotion's own lines, which the results
+  file cites.
+- **Suite: not run again in S4.** No build input changed since `2d08a172e`,
+  whose suite read 6,713 passed, 2 skipped, 2 disabled, 0 failed (S3).
+- Not covered: two hosts, a network between them, an archive on another device or
+  over `archive_command`, TLS, a promotion with the archive cut off. The cells are
+  too few for a spread.
+- **For S5**: the manual states the bound as the interval, a look of up to 1 s and
+  the copy, and not as the interval alone.
+- **Proposed, not built**: a promotion that goes on from the replay's own tables
+  in place of a second scan. It would save the 1.3 to 2.9 s read here; its price is
+  a second way into undo beside the mount's, which R3 has as the only one.
+- **Overhead not measured; measured at the milestone's close.**
+- **Budget: over.** About 22 minutes of measuring and 11 of trials (Estimate)
+  against the 25 of a stage; the milestone's 80 were spent by S1.

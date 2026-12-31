@@ -1,0 +1,371 @@
+{
+ "cells": [
+  {
+   "cell": "quiet",
+   "seed": 1,
+   "seal_s": 5,
+   "probes": [
+    6259.370541566452
+   ],
+   "loadavg": "0.45 1.52 1.99 1/1309 2165449",
+   "building": "0",
+   "first_write_s": 0.6574408269952983,
+   "promote_s": 0.6538955470023211,
+   "applying_s": 0.06105212899274193,
+   "mounting_s": 0.5928434180095792,
+   "said": {
+    "state": "promoted",
+    "lineage": "c202a461d4ef5cde",
+    "applied_lsn": "676684272",
+    "last_mark_time": "2026-12-31 09:01:22.810808",
+    "restart_lsn": "428961368",
+    "next_segment": "11",
+    "segments_not_applied": "",
+    "problem": "NULL"
+   },
+   "recovery": {
+    "records": 88754,
+    "committed": 12049,
+    "aborted": 2436,
+    "losers": 0,
+    "applied": 0,
+    "skipped": 74931,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 70829,
+    "redo_us": 58455,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "commits": {
+    "answered": 15494,
+    "owed": 12034,
+    "owed_missing": 0,
+    "lost": 3445,
+    "out_of_order": 0
+   },
+   "history": "transactions=12853 committed=8998 edges=30522 rw_edges=8828 anomalies=0\n",
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "primary_mount_s": 0.18760737900447566,
+   "primary_recovery": {
+    "records": 64794,
+    "committed": 8443,
+    "aborted": 1614,
+    "losers": 0,
+    "applied": 29556,
+    "skipped": 25737,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 64515,
+    "redo_us": 69509,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "c02_lost": {
+    "oc_orders": 0,
+    "oc_history": 0
+   },
+   "segments": [
+    [
+     7,
+     null,
+     4.957,
+     5.563,
+     5.962
+    ],
+    [
+     8,
+     4.903,
+     9.98,
+     9.961,
+     10.335
+    ],
+    [
+     9,
+     9.926,
+     14.973,
+     15.334,
+     15.71
+    ],
+    [
+     10,
+     14.919,
+     19.965,
+     20.719,
+     21.671
+    ]
+   ],
+   "seal_late_s": {
+    "n": 3,
+    "p0": 0.046,
+    "p25": 0.046,
+    "p50": 0.046,
+    "p99": 0.077,
+    "max": 0.077
+   },
+   "look_s": {
+    "n": 4,
+    "p0": -0.019,
+    "p25": 0.361,
+    "p50": 0.606,
+    "p99": 0.755,
+    "max": 0.755
+   },
+   "loss_s": 5.98549867598922,
+   "window_s": 25.943347997003002,
+   "log_mb_s": 13.085697473639511,
+   "copy_s": {
+    "n": 5,
+    "p0": 0.0,
+    "p25": 0.375,
+    "p50": 0.376,
+    "p99": 0.952,
+    "max": 0.952
+   },
+   "segment_age_s": {
+    "n": 3,
+    "p0": 5.432,
+    "p25": 5.432,
+    "p50": 5.783,
+    "p99": 6.753,
+    "max": 6.753
+   },
+   "apply_s": {
+    "n": 4,
+    "p0": 0.32,
+    "p25": 0.551,
+    "p50": 0.563,
+    "p99": 0.794,
+    "max": 0.794
+   },
+   "lag_s": {
+    "n": 380,
+    "p0": 0.906,
+    "p25": 2.709,
+    "p50": 3.921,
+    "p99": 6.817,
+    "max": 6.969
+   },
+   "r6_missed": []
+  },
+  {
+   "cell": "busy",
+   "seed": 2,
+   "seal_s": 5,
+   "probes": [
+    12978.511214729002
+   ],
+   "loadavg": "0.77 1.36 1.85 1/1307 2168141",
+   "building": "0",
+   "first_write_s": 6.790938530000858,
+   "promote_s": 6.787780718994327,
+   "applying_s": 0.00813298299908638,
+   "mounting_s": 6.7796477359952405,
+   "said": {
+    "state": "promoted",
+    "lineage": "1e3ca4e806dbad84",
+    "applied_lsn": "1006632856",
+    "last_mark_time": "2026-12-31 09:05:07.199603",
+    "restart_lsn": "428961368",
+    "next_segment": "15",
+    "segments_not_applied": "",
+    "problem": "NULL"
+   },
+   "recovery": {
+    "records": 3849379,
+    "committed": 101718,
+    "aborted": 2519,
+    "losers": 3,
+    "applied": 0,
+    "skipped": 4797320,
+    "healed": 0,
+    "compensations": 164,
+    "analysis_us": 1030063,
+    "redo_us": 1876010,
+    "high_water_us": 4,
+    "undo_us": 1384985
+   },
+   "commits": {
+    "answered": 9513,
+    "owed": 9243,
+    "owed_missing": 0,
+    "lost": 250,
+    "out_of_order": 0
+   },
+   "history": "transactions=8382 committed=7338 edges=24867 rw_edges=7195 anomalies=0\n",
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "primary_mount_s": 3.0074405210034456,
+   "primary_recovery": {
+    "records": 1814433,
+    "committed": 48437,
+    "aborted": 1198,
+    "losers": 0,
+    "applied": 1437574,
+    "skipped": 820264,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 503102,
+    "redo_us": 1058857,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "c02_lost": {
+    "oc_orders": 1075,
+    "oc_history": 1164
+   },
+   "segments": [
+    [
+     7,
+     null,
+     2.764,
+     3.072,
+     3.518
+    ],
+    [
+     8,
+     2.713,
+     5.791,
+     6.533,
+     6.977
+    ],
+    [
+     9,
+     5.739,
+     8.698,
+     8.974,
+     9.425
+    ],
+    [
+     10,
+     8.647,
+     12.277,
+     12.423,
+     13.477
+    ],
+    [
+     11,
+     12.225,
+     17.113,
+     17.471,
+     18.372
+    ],
+    [
+     12,
+     17.061,
+     21.29,
+     21.373,
+     21.933
+    ],
+    [
+     13,
+     21.239,
+     25.0,
+     25.937,
+     26.51
+    ],
+    [
+     14,
+     24.949,
+     28.291,
+     28.513,
+     29.028
+    ]
+   ],
+   "seal_late_s": {
+    "n": 7,
+    "p0": -2.042,
+    "p25": -1.922,
+    "p50": -1.37,
+    "p99": -0.113,
+    "max": -0.113
+   },
+   "look_s": {
+    "n": 8,
+    "p0": 0.083,
+    "p25": 0.222,
+    "p50": 0.308,
+    "p99": 0.938,
+    "max": 0.938
+   },
+   "loss_s": 3.4352861369989114,
+   "window_s": 31.695069267007057,
+   "log_mb_s": 17.315071588620018,
+   "copy_s": {
+    "n": 9,
+    "p0": 0.443,
+    "p25": 0.452,
+    "p50": 0.515,
+    "p99": 1.055,
+    "max": 1.055
+   },
+   "segment_age_s": {
+    "n": 7,
+    "p0": 3.686,
+    "p25": 4.079,
+    "p50": 4.831,
+    "p99": 6.147,
+    "max": 6.147
+   },
+   "apply_s": {
+    "n": 7,
+    "p0": 0.988,
+    "p25": 1.072,
+    "p50": 1.231,
+    "p99": 2.002,
+    "max": 2.002
+   },
+   "lag_s": {
+    "n": 515,
+    "p0": 1.8,
+    "p25": 3.354,
+    "p50": 4.285,
+    "p99": 6.783,
+    "max": 7.034
+   },
+   "r6_missed": []
+  }
+ ],
+ "rested_syncs_per_s": 5613.69268788985
+}
