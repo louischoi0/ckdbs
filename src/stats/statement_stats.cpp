@@ -16,6 +16,7 @@ constexpr std::string_view kKinds[] = {
     "DROP",   "ALTER",    "SHOW",     "DESCRIBE", "DESC", "ANALYZE", "BEGIN",
     "START",  "COMMIT",   "ROLLBACK", "ABORT",  "SAVEPOINT", "RELEASE", "SET",
     "PING",   "SYNC",     "BACKUP",   "STOP",   "USE",    "REINDEX", "WAYSTONE",
+    "LOCK",   "UNLOCK",
 };
 constexpr std::string_view kOther = "OTHER";
 

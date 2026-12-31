@@ -116,15 +116,11 @@ TEST_F(NoWriteCommitTest, ATransactionThatWroteOrClaimedKeepsItsCommit) {
 }
 
 TEST_F(NoWriteCommitTest, ATransactionThatHeldAnAdvisoryKeyExclusiveCommitsAsOneThatWroteNothing) {
-    // TXN-AC-001 R9, H4's second half, asked of the table: the statement is
-    // that order's S2.
+    // TXN-AC-001 R9, H4's second half.
     Session s;
     ASSERT_TRUE(StartsWith(Run(1, "BEGIN", &s), "BEGIN trx_id="));
-    txn::Transaction* t = s.transaction();
-    ASSERT_TRUE(rig_->locks()
-                    .TryAcquire(t->id(), txn::LockKey::Advisory(1001, 42),
-                                txn::LockMode::kExclusive, t->borrows())
-                    .value());
+    ASSERT_EQ(Run(1, "LOCK ADVISORY 1001, 42", &s), "LOCK ADVISORY");
+    ASSERT_EQ(rig_->locks().EntryCount(), 1u);
     const std::uint64_t commits = Commits();
     const std::uint64_t syncs = rig_->core(1).wal().stats().syncs;
     ASSERT_TRUE(StartsWith(Run(1, "COMMIT", &s), "COMMIT trx_id="));

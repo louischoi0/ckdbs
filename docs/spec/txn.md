@@ -1119,7 +1119,7 @@ reader's `IS` for a mover to wait on, and no mover exists; the units are
 relation, range, tuple, index key and advisory. **`kAdvisory` is a key an
 application names**, a class (`int32`) and an id (`int64`), every bit of both
 its identity: under no relation, met by no fence, and no write whatever its
-mode (`TXN-AC-001`; no statement asks for one yet). A borrow the
+mode (`TXN-AC-001`); `LOCK ADVISORY` asks for one (§5a). A borrow the
 lock table refuses is a conflict of its own, reported in the same shape and
 naming the **holder**. Where a dispatcher has no lock table the header is
 all there is. **Detection is followed by a wait, not a refusal** (M2,
@@ -1697,6 +1697,40 @@ rather than a later one.
 
 A conflict inside an explicit transaction puts the session in `failed-txn`; in
 autocommit it aborts immediately.
+
+## 5a. An advisory lock
+
+`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [IF AVAILABLE]` takes a key an
+application names (`kAdvisory`, §5), `EXCLUSIVE` by default, for the session's
+transaction. **Nothing the engine stores is protected by it**: a write made
+without the lock is not refused. The engine keeps one promise, that two
+transactions never hold one key in modes that conflict (`SHARED` is the table's
+`S`, `EXCLUSIVE` its `X`).
+
+- `<class>` is an `int32` and `<id>` an `int64`, each a literal with its sign or a
+  bound `?`; a value outside its type is `OutOfRange` at its byte.
+- **It is held to the transaction's decide** and is given back by nothing else: a
+  failed transaction keeps it until its `ROLLBACK`, or the server's own at the
+  lifetime ceiling (§1), and `UNLOCK ADVISORY` is refused `NotImplemented`. An
+  ask the transaction already covers is granted and holds nothing more.
+- **Answers**: `LOCK ADVISORY`, one row affected, for a grant;
+  `LOCK ADVISORY BUSY`, none, where `IF AVAILABLE` meets a holder, which fails
+  nothing. A bare ask that meets one is refused `TxnConflict` naming the holder,
+  and `max_locks_per_txn` reached is `ResourceExhausted` (`kLockCap`); both fail
+  the transaction.
+- **Refused with the transaction as it was**: a malformed statement; outside a
+  transaction (`NotImplemented`); in a `READ ONLY` one (`READ_ONLY_TRANSACTION`);
+  below `readwrite`; and the two forms not built, below. A template's body does
+  not admit it.
+- It writes nothing: no log record, no page, and a transaction that only locked
+  and read ends as one that wrote nothing (§1).
+
+**Not built** (`TXN-AC-001` S3, S3a): the wait - a bare ask is refused at once, and
+`WAIT <n> MS` is read and refused `NotImplemented`; `REPEATABLE READ`, refused
+`NotImplemented` because the view is older than the lock; and, `[quiet-wrong]`,
+the bound that makes the statement after a grant see the previous holder's
+commit while another core's commit holds the snapshot ceiling below it (§4).
+Until then a grant excludes and does not yet promise that read.
 
 ## 6. Rollback
 

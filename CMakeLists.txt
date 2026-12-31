@@ -212,6 +212,7 @@ add_library(kds
     src/exec/template_catalog.cpp
     src/ext/registry.cpp
     src/exec/plan_ddl.cpp
+    src/exec/advisory_lock.cpp
     src/exec/plan_rule.cpp
     src/exec/set_expr.cpp
     src/exec/query_layer.cpp

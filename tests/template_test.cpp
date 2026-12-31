@@ -2732,6 +2732,9 @@ TEST_F(TemplateCarriageTest, RegistrationProvesWhatCarriageNeeds) {
         {"SELECT v INTO $x FROM r WHERE id = $k FOR UPDATE; "
          "SELECT DISTINCT v FROM r WHERE code = $x;",
          "$x;", StatusCode::kNotImplemented, "keeps no parse"},
+        // TXN-AC-001-Q8 (a): an advisory lock is no body statement.
+        {"LOCK ADVISORY 1, 2;", "LOCK ADVISORY", StatusCode::kInvalidArgument,
+         "body statement is an INSERT"},
         // GB-R3: a guard reads no row, and is a typed predicate.
         {"CHECK (v > 0);", "v > 0", StatusCode::kInvalidArgument, "and no row"},
         {"CHECK (r.v > $k);", "r.v", StatusCode::kNotImplemented,

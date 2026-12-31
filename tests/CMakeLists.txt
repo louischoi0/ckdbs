@@ -111,6 +111,7 @@ add_executable(kds_tests
     locking_read_rig_test.cpp
     write_skew_census_test.cpp
     locking_read_test.cpp
+    advisory_lock_test.cpp
     insert_log_crash_rig_test.cpp
     ddl_fence_rig_test.cpp
     assertion_publish_rig_test.cpp
