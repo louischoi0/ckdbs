@@ -524,6 +524,15 @@ StatusOr<Lsn> WalManager::AppendAndSeal(const RecordSpec& spec,
     return AppendThrough(spec, payload, /*seal=*/true);
 }
 
+StatusOr<bool> WalManager::SealAndRoll(std::uint64_t segment_no) {
+    RollRecord roll;
+    if (Status s = stream_->SealAndRoll(segment_no, &roll); !s.ok()) return s;
+    if (roll.end_ns == 0) return false;
+    LogRoll(log_, roll);
+    if (Status s = RequestSyncNow(); !s.ok()) return s;
+    return true;
+}
+
 StatusOr<Lsn> WalManager::TryAppend(const RecordSpec& spec, std::span<const std::byte> payload,
                                     bool* busy) {
     return AppendThrough(spec, payload, /*seal=*/false, busy);

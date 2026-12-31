@@ -307,6 +307,7 @@ add_executable(kds_tests
     wal_update_row_test.cpp
     wal_payload_test.cpp
     wal_stream_test.cpp
+    wal_seal_age_test.cpp
     wal_record_tag_test.cpp
     wal_log_scanner_test.cpp
     wal_analysis_test.cpp

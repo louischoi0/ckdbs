@@ -380,6 +380,22 @@ need them.
 | The options (§0.1) | `standby_promotable`, default `on`; `standby_reads`, default `off`, and `on` refused `NotImplemented` by name. Neither acts yet: S3 reads the first, HA-AD the second |
 | The command line | `--standby-from <backup_dir> --standby-archive <dir>` lays out and follows; `--standby-archive <dir>` alone follows again. `--restore-data` and `--restore-incremental` apply to the first; every other mode is refused beside them |
 
+### Adopted in S2
+
+Each is **CLA's proposal, adopted under auto gate (runner run 1798698831085)**,
+and not the operator's mark. Q4, Q6 and Q9 are left to the stages that need
+them.
+
+| what | adopted |
+|---|---|
+| Q2 | (a): a segment sealed at an age, off by default |
+| Q3 | (a): the archive receives the file whole. The seal changes no reader; the order's own price is S0's 90 GiB a day at 60 s, for an instance that commits all day and fills no segment |
+| **The age is a commit's and not a record's** (§2.2 says "holds a record") | A seal moves the log to a segment boundary, which the checkpoint cadence reads as log written, and the run that follows writes records. Sealed for those, an instance nobody writes to would seal without end. R6 speaks of commits, and holds |
+| **The seal also creates the next segment** | The archive takes what lies below the durable point's segment, so a segment sealed and not left would wait for an append that a quiet primary never makes |
+| **Nothing is sealed ahead of the archive** (R6's "within `n` seconds") | While an earlier segment waits, the current one is sealed late: it would arrive no sooner, and an archive that is down would be owed 64 MiB an interval more, filling the log's filesystem toward B13's refusal. **R6 is narrower by this**: where a pass takes longer than `n`, the bound is the passes owed and its own. Two more cases R6 does not name: a statement holding core 0's reactor delays the seal, and a stopped server seals nothing |
+| What a mount leaves in the segment | taken as half the interval old, since its age is not known: one segment a restart |
+| The method of H4's run | `DEV-GATED`, with an arm at 1 s beside the row's 60 s: at C02 a segment fills in about 5 s, so 60 s never seals one there (census §5) |
+
 **What S1's rules do not see** `[source-read]`, each to be carried by the
 stage named:
 

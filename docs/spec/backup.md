@@ -241,6 +241,38 @@ reference by the extents' flag - and that segment is unlinked, not pooled;
 no test closes what is made afterwards. A command that copies should copy
 the bytes (`cp --reflink=never`). `archive_dir`'s own copy shares nothing.
 
+**B11a - A segment may be sealed at an age** (HA-AA-001-S2;
+`wal/seal_age.hpp`, `WalStream::SealAndRoll`). `wal_seal_interval_s`, a boot
+key, `0` - the default - off, with no tick armed; refused at boot where no
+archive is set. Set to `n`, core 0's tick (100 ms) seals the current segment
+and creates the next once the segment has held a commit for `n` seconds, so
+**a durable commit is in a sealed segment within `n` seconds and in the
+archive one archive pass later**, while the server runs, core 0's reactor
+turns and a pass is shorter than `n`. Its terms:
+
+- **Counted from a commit, not from any record.** A seal moves the log's
+  position to a segment boundary, which the checkpoint cadence reads as log
+  written (`wal.md` §11), so a run follows and writes its records to the new
+  segment; those alone are never sealed for, and an instance nobody writes to
+  stops.
+- **What a mount leaves in the current segment is due at half the interval**:
+  its age is not known.
+- **Never ahead of the archive.** While a sealed segment still waits to be
+  archived no other is sealed for its age: it would arrive no sooner, and an
+  archive that is down would be owed one more an interval. So where a pass
+  takes longer than `n`, a commit is out of the archive for the passes already
+  owed and its own; and while archiving fails, B13 bounds the loss and `n`
+  does not.
+- **The tick is core 0's**, so a statement that holds that reactor delays the
+  seal by its own length.
+- **Each seal counts as log written** to the checkpoint cadence, up to 64 MiB:
+  the period after one is taken where an instance this quiet would have
+  skipped it, and the volume ask comes after 16 of them at the defaults.
+- **A stopped server seals nothing**: a clean stop leaves its last segment
+  unsealed and out of the archive, as without the key.
+- The archive receives the whole 64 MiB file (HA-AA-001-Q3 (a)), whatever the
+  segment holds. `SHOW META`'s `wal_archive_age_seals` counts them.
+
 **B12 - Every archived name carries the lineage**:
 `kds-<lineage>-<segment>.log`. A fresh lineage is drawn at creation and by
 every restore, so a restored instance never writes over the original's

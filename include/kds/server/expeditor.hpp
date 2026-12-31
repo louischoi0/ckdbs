@@ -34,6 +34,7 @@
 #include "kds/txn/undo_log.hpp"
 #include "kds/server/backup.hpp"
 #include "kds/server/wal_archive.hpp"
+#include "kds/wal/seal_age.hpp"
 #include "kds/server/page_reclaim.hpp"
 #include "kds/server/volume_census.hpp"
 #include "kds/server/statement_epoch.hpp"
@@ -197,6 +198,11 @@ public:
         // The WAL archive (BR-S4, `wal_archive.hpp`): on when one of its
         // two destinations is set.
         ArchiveSettings archive;
+        // **`wal_seal_interval_s`** (HA-AA-001-S2, `wal/seal_age.hpp`): the
+        // age at which a segment holding a commit is sealed, so the archive
+        // takes it; 0, the default, arms no tick. Refused without an archive.
+        // What it costs: a whole 64 MiB segment archived a seal.
+        sched::MonoTimeNs wal_seal_interval_ns = 0;
 
         // How often the `system`-group checkpoint task runs. Checkpoint
         // cadence is the RTO knob (wal.md sections 10 and 11): a parameter
@@ -1315,6 +1321,11 @@ private:
     // The WAL archive (BR-S4), when configured: its floor bounds the
     // recycler beside the backup's pin. Stopped before the log it reads.
     std::optional<WalArchiver> archiver_;
+    // The seal at an age (`wal_seal_interval_s`), core 0's tick's alone.
+    // Members and not the callback's captures: the scheduler runs a copy of a
+    // periodic callback, so what one tick wrote there the next would not see.
+    std::optional<wal::SealAge> seal_age_;
+    bool seal_failed_ = false;
     // BF-R9's statement-epoch slots, one per core.
     std::optional<StatementEpochs> statement_epochs_;
 

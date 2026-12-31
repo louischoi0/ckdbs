@@ -2596,5 +2596,108 @@ TEST_F(ExpeditorTest, AColumnGatherRunsOnTheCoresTicksAndAStopWaitsForNone) {
     }
 }
 
+// HA-AA-001-S2. `SHOW META`'s field as a number.
+std::uint64_t MetaCount(int client, const std::string& field) {
+    const auto text = testing_view::MetaField(SendLine(client, "SHOW META"), field);
+    return text ? std::strtoull(text->c_str(), nullptr, 10) : ~std::uint64_t{0};
+}
+
+template <typename F>
+bool WithinSeconds(int seconds, F done) {
+    for (int i = 0; i < seconds * 50; ++i) {
+        if (done()) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return done();
+}
+
+TEST_F(ExpeditorTest, ACommitReachesTheArchiveAtTheSealIntervalWithNoWriteAfterIt) {
+    for (const std::uint32_t cores : {1u, 2u}) {
+        SCOPED_TRACE(cores);
+        const std::filesystem::path run = dir_ / std::to_string(cores);
+        const std::filesystem::path archive = run / "archive";
+        std::filesystem::create_directories(archive);
+        Expeditor::Config config = ConfigAt(cores);
+        config.data_file = (run / "kds.db").string();
+        config.wal_dir = (run / "wal").string();
+        config.archive.archive_dir = archive.string();
+        config.wal_seal_interval_ns = 1'000'000'000;
+        // Every period taken, so a checkpoint's records follow each seal.
+        config.checkpoint_interval_ns = 200'000'000;
+        auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        Expeditor& db = *opened.value();
+        ASSERT_TRUE(Started(db.Start()));
+        RunningInstance running(db, config.debug_text_port);
+        ASSERT_TRUE(running.Run());
+        const int c = running.client();
+
+        ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+        ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, 10)").rfind("ERR", 0), 0u);
+        const std::uint64_t held = db.visibility().CommitCeiling() / wal::kDefaultSegmentSize;
+        ASSERT_TRUE(WithinSeconds(20, [&] { return db.archiver()->next_segment() > held; }))
+            << SendLine(c, "SHOW META");
+
+        // **And then nothing**: a checkpoint's own records are not sealed for,
+        // so an instance nobody writes to stops archiving.
+        const std::uint64_t seals = MetaCount(c, "wal_archive_age_seals");
+        EXPECT_GE(seals, 1u);
+        ASSERT_TRUE(WithinSeconds(20, [&] {
+            return db.wal().appended_lsn() % wal::kDefaultSegmentSize > wal::kSegmentHeaderSize;
+        })) << "no checkpoint followed the seal, so the cell tests nothing";
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        EXPECT_EQ(MetaCount(c, "wal_archive_age_seals"), seals);
+        EXPECT_TRUE(running.Stop().ok());
+    }
+}
+
+TEST_F(ExpeditorTest, TheSealIntervalIsCountedFromTheCommitAndNotFromTheStart) {
+    const std::filesystem::path archive = dir_ / "archive";
+    std::filesystem::create_directories(archive);
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    config.archive.archive_dir = archive.string();
+    config.wal_seal_interval_ns = 2'000'000'000;
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(Started(db.Start()));
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int c = running.client();
+    ASSERT_TRUE(WithinSeconds(20, [&] { return db.archiver()->next_segment() == 1; }));
+    // Longer than the interval with no commit in the segment.
+    std::this_thread::sleep_for(std::chrono::milliseconds(2'500));
+    const std::uint64_t seals = MetaCount(c, "wal_archive_age_seals");
+    const auto committed = std::chrono::steady_clock::now();
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+    ASSERT_TRUE(WithinSeconds(
+        20, [&] { return MetaCount(c, "wal_archive_age_seals") == seals + 1; }));
+    EXPECT_GE(std::chrono::steady_clock::now() - committed, std::chrono::milliseconds(1'500));
+    EXPECT_TRUE(running.Stop().ok());
+}
+
+TEST_F(ExpeditorTest, AnArchiveThatIsDownIsOwedOneSegmentAndNotOneAnInterval) {
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    config.archive.archive_command = "false";
+    config.wal_seal_interval_ns = 1'000'000'000;
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(Started(db.Start()));
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int c = running.client();
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, v int64)").rfind("ERR", 0), 0u);
+    ASSERT_TRUE(WithinSeconds(20, [&] { return MetaCount(c, "wal_archive_age_seals") == 1; }));
+    for (int id = 1; id <= 30; ++id) {
+        ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (" + std::to_string(id) + ", 1)")
+                      .rfind("ERR", 0),
+                  0u);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    EXPECT_EQ(MetaCount(c, "wal_archive_age_seals"), 1u);
+    EXPECT_TRUE(running.Stop().ok());
+}
+
 }  // namespace
 }  // namespace kds::server

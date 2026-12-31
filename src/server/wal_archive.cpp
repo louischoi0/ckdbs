@@ -351,6 +351,7 @@ void WalArchiver::AppendMeta(std::ostream& os) const {
     os << " wal_archive_next_segment=" << next
        << " wal_archive_lag_segments=" << (sealed_end > next ? sealed_end - next : 0)
        << " wal_archived=" << archived_.load(std::memory_order_relaxed)
+       << " wal_archive_age_seals=" << age_seals_.load(std::memory_order_relaxed)
        << " wal_archive_failures=" << failures_.load(std::memory_order_relaxed)
        << " wal_archive_blocking=" << (blocking() ? 1 : 0);
     // Last in the block, and only while failing: the one free-text field,

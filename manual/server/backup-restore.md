@@ -181,6 +181,29 @@ server stop ends a bounded command the same way, waiting the five seconds
 at most. The key is a boot key, applies to `archive_command` only, and is
 refused at startup without one.
 
+**Bound the time a commit stays out of the archive.** Only a sealed segment
+is archived, and a segment is sealed when its 64 MiB are full, so a server
+that writes little can hold its last commits for hours on its own disk:
+
+```
+wal_seal_interval_s = 60            # 0, the default: only a full segment is sealed
+```
+
+A segment that has held a commit for that many seconds is sealed and handed
+to the archive as it is. A commit then reaches the archive within the
+interval and the time one segment takes to archive, **while the server runs
+and archiving keeps up**: nothing is sealed ahead of an archive that is
+behind, and a server that was stopped leaves its last segment unarchived. To
+have everything in the archive before a planned stop, end the clients, wait
+until the interval has passed and `wal_archive_lag_segments=0`, then stop.
+**The cost is archive space**: each seal archives a whole 64 MiB file, at 60
+seconds up to 90 GiB a day for a server that commits all day and fills none;
+a compressing `archive_command` removes little of it on a server that reuses
+segment files (above), whose tails are not zeroes. A server nobody writes to
+seals nothing. A checkpoint follows a seal at the next
+`checkpoint_interval_ms`. `SHOW META`: `wal_archive_age_seals`. A boot key, refused at
+startup without `archive_dir` or `archive_command`.
+
 **Lineage.** A volume's history has a lineage id (`SHOW META`:
 `wal_lineage`). Every restore that opens takes a new one, so a restored
 instance archiving into the same place never writes over the original's
