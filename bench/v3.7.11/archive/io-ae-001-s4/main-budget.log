@@ -1,0 +1,194 @@
+1798748628 asked
+1798748628 main start
+1.40 3.11 3.87 1/1287 3175208
+loaded in 0 s, 1008 MiB
+device read p50 88.8 us
+c4 r1 A       k=1   batches/s=500.2    writer p50=253.9 p99=745.1 hot p50=114.4 p99=578.4 core_reads=1958.0 parks=90.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 B10     k=8   batches/s=141.0    writer p50=380.0 p99=554.8 hot p50=197.2 p99=381.7 core_reads=824.0 parks=3155.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 W10     k=64  batches/s=17.8     writer p50=1074.6 p99=4380.2 hot p50=227.7 p99=549.8 core_reads=986.0 parks=0.0+84.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10     k=8   batches/s=141.0    writer p50=351.2 p99=760.3 hot p50=172.4 p99=615.1 core_reads=773.0 parks=0.0+590.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 O100    k=64  batches/s=17.8     writer p50=1171.8 p99=3211.0 hot p50=318.5 p99=589.4 core_reads=3487.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W100    k=64  batches/s=17.8     writer p50=1152.0 p99=3176.7 hot p50=186.9 p99=473.5 core_reads=698.0 parks=0.0+71.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10     k=1   batches/s=500.2    writer p50=217.4 p99=526.9 hot p50=291.1 p99=559.3 core_reads=311.0 parks=0.0+1494.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 A       k=8   batches/s=141.0    writer p50=1107.0 p99=1963.6 hot p50=248.2 p99=1407.6 core_reads=4024.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 O10     k=64  batches/s=17.8     writer p50=5074.7 p99=8574.0 hot p50=370.5 p99=3186.2 core_reads=3916.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 B10     k=64  batches/s=17.8     writer p50=1562.1 p99=5690.6 hot p50=212.0 p99=697.4 core_reads=876.0 parks=3431.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 O10     k=8   batches/s=141.0    writer p50=479.7 p99=1349.9 hot p50=295.9 p99=799.9 core_reads=1613.0 parks=3342.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 A       k=64  batches/s=17.8     writer p50=5739.7 p99=11701.6 hot p50=252.0 p99=3894.3 core_reads=4057.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 B10     k=1   batches/s=500.2    writer p50=255.3 p99=2071.6 hot p50=249.6 p99=1199.5 core_reads=308.0 parks=1518.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW      k=8   batches/s=1166.8   writer p50=229.4 p99=9780.9 hot p50=8129.8 p99=800269.4 core_reads=11656.0 parks=0.0+6267.0 unsent=2 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TA      k=8   batches/s=54.8     writer p50=820.2 p99=112384.1 hot p50=31020.4 p99=3684266.6 core_reads=1572.0 parks=0.0+0.0 unsent=3701 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 TB      k=8   batches/s=1762.0   writer p50=239.6 p99=9270.2 hot p50=1518.5 p99=916387.6 core_reads=10030.0 parks=46692.0+0.0 unsent=95 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 TW      k=1   batches/s=9657.7   writer p50=24.6 p99=478.7 hot p50=1354.0 p99=665419.8 core_reads=8239.0 parks=0.0+30757.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r1 TA      k=1   batches/s=4573.4   writer p50=111.1 p99=779.9 hot p50=220.5 p99=18396.9 core_reads=18197.0 parks=0.0+0.0 unsent=30 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 TB      k=1   batches/s=5573.0   writer p50=46.7 p99=1361.1 hot p50=250.3 p99=541473.4 core_reads=10411.0 parks=12456.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 W10     k=1   batches/s=500.2    writer p50=351.4 p99=2684.4 hot p50=322.6 p99=1607.4 core_reads=268.0 parks=0.0+1519.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 W10     k=64  batches/s=17.8     writer p50=1263.9 p99=23854.0 hot p50=352.6 p99=823.5 core_reads=686.0 parks=0.0+84.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 A       k=1   batches/s=500.1    writer p50=361.7 p99=3997.6 hot p50=265.4 p99=2267.4 core_reads=1759.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 A       k=8   batches/s=141.0    writer p50=891.7 p99=9905.3 hot p50=244.9 p99=7751.5 core_reads=3964.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 B10     k=64  batches/s=17.8     writer p50=1550.2 p99=23213.4 hot p50=358.1 p99=4475.8 core_reads=862.0 parks=3552.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r2 B10     k=8   batches/s=141.0    writer p50=355.7 p99=2908.7 hot p50=234.4 p99=760.1 core_reads=590.0 parks=3424.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r2 O10     k=64  batches/s=17.8     writer p50=4243.1 p99=50698.3 hot p50=285.9 p99=19330.5 core_reads=3856.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 O100    k=64  batches/s=17.8     writer p50=1327.0 p99=56717.6 hot p50=341.2 p99=34673.9 core_reads=3509.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 B10     k=1   batches/s=500.2    writer p50=261.3 p99=3687.1 hot p50=230.1 p99=2424.2 core_reads=271.0 parks=1571.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 W100    k=64  batches/s=17.8     writer p50=1177.3 p99=3994.7 hot p50=348.6 p99=687.4 core_reads=545.0 parks=0.0+71.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 A       k=64  batches/s=17.8     writer p50=5328.7 p99=21149.9 hot p50=284.9 p99=6419.7 core_reads=4016.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 W10     k=8   batches/s=141.0    writer p50=353.3 p99=999.0 hot p50=202.9 p99=706.9 core_reads=631.0 parks=0.0+587.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 O10     k=8   batches/s=141.0    writer p50=441.8 p99=5984.5 hot p50=249.4 p99=5368.9 core_reads=1542.0 parks=3296.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 TB      k=1   batches/s=6439.0   writer p50=45.8 p99=722.6 hot p50=235.3 p99=8473.2 core_reads=12804.0 parks=13589.0+0.0 unsent=870 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 TA      k=1   batches/s=6229.1   writer p50=85.8 p99=634.4 hot p50=232.2 p99=10302.1 core_reads=22172.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 TW      k=1   batches/s=19210.2  writer p50=24.3 p99=296.6 hot p50=73.2 p99=22090.0 core_reads=18768.0 parks=0.0+61154.0 unsent=5 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r2 TB      k=8   batches/s=758.6    writer p50=142.8 p99=9163.1 hot p50=620675.8 p99=1750684.3 core_reads=3845.0 parks=19395.0+0.0 unsent=1 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r2 TA      k=8   batches/s=1254.9   writer p50=649.0 p99=1847.0 hot p50=398.9 p99=172415.3 core_reads=35696.0 parks=0.0+0.0 unsent=153 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 TW      k=8   batches/s=1466.4   writer p50=109.0 p99=9939.9 hot p50=5318.9 p99=230274.9 core_reads=10823.0 parks=0.0+7282.0 unsent=42 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 O100    k=64  batches/s=17.8     writer p50=1271.7 p99=2312.2 hot p50=345.0 p99=603.7 core_reads=3474.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 A       k=1   batches/s=500.2    writer p50=309.9 p99=674.2 hot p50=239.8 p99=539.1 core_reads=1785.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 O10     k=8   batches/s=141.0    writer p50=438.5 p99=1330.6 hot p50=184.8 p99=696.9 core_reads=1607.0 parks=3328.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 B10     k=64  batches/s=17.8     writer p50=1414.5 p99=5636.0 hot p50=207.7 p99=786.8 core_reads=832.0 parks=3632.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r3 B10     k=8   batches/s=141.0    writer p50=376.5 p99=641.8 hot p50=282.0 p99=477.8 core_reads=541.0 parks=3593.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r3 W10     k=1   batches/s=500.2    writer p50=330.0 p99=693.8 hot p50=294.0 p99=650.4 core_reads=213.0 parks=0.0+1563.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 A       k=8   batches/s=141.0    writer p50=808.0 p99=1769.5 hot p50=250.6 p99=1148.7 core_reads=4012.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 A       k=64  batches/s=17.8     writer p50=4918.1 p99=7610.1 hot p50=365.3 p99=2843.1 core_reads=4018.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 O10     k=64  batches/s=17.8     writer p50=4363.8 p99=8520.6 hot p50=362.2 p99=2493.4 core_reads=3903.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 W10     k=8   batches/s=141.0    writer p50=356.9 p99=834.5 hot p50=231.3 p99=508.3 core_reads=478.0 parks=0.0+566.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 W10     k=64  batches/s=17.8     writer p50=1211.9 p99=4318.7 hot p50=360.5 p99=688.3 core_reads=748.0 parks=0.0+82.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 W100    k=64  batches/s=17.8     writer p50=13212.0 p99=163469.8 hot p50=423.9 p99=205500.8 core_reads=1930.0 parks=0.0+118.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 B10     k=1   batches/s=500.2    writer p50=250.6 p99=607.5 hot p50=279.2 p99=592.0 core_reads=231.0 parks=1552.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 TW      k=8   batches/s=2169.9   writer p50=89.2 p99=8687.5 hot p50=3362.7 p99=226917.0 core_reads=13576.0 parks=42.0+10319.0 unsent=0 errors=0 wrong=0 cores=[('asker', 2), ('hot', 0), ('writer', 0)]
+c4 r3 TA      k=8   batches/s=725.4    writer p50=654.9 p99=19306.9 hot p50=3022.0 p99=548420.0 core_reads=20707.0 parks=0.0+0.0 unsent=497 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 TB      k=8   batches/s=2434.9   writer p50=93.9 p99=3521.4 hot p50=2956.2 p99=722573.0 core_reads=11422.0 parks=61878.0+0.0 unsent=701 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r3 TW      k=1   batches/s=10894.9  writer p50=24.6 p99=842.8 hot p50=357.6 p99=39732.2 core_reads=9372.0 parks=0.0+35754.0 unsent=1 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r3 TA      k=1   batches/s=6360.2   writer p50=100.4 p99=441.3 hot p50=95.8 p99=3109.0 core_reads=22546.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 TB      k=1   batches/s=7411.8   writer p50=44.8 p99=616.6 hot p50=103.0 p99=279312.8 core_reads=14704.0 parks=15255.0+0.0 unsent=1 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 O10     k=8   batches/s=141.0    writer p50=385.0 p99=1304.6 hot p50=246.8 p99=591.5 core_reads=1064.0 parks=3416.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 O100    k=64  batches/s=17.8     writer p50=1195.0 p99=4631.0 hot p50=272.5 p99=513.1 core_reads=3442.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 W10     k=64  batches/s=17.8     writer p50=1235.0 p99=7213.6 hot p50=361.2 p99=664.5 core_reads=637.0 parks=0.0+79.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 W10     k=8   batches/s=141.0    writer p50=342.4 p99=821.8 hot p50=259.2 p99=541.4 core_reads=567.0 parks=0.0+568.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 B10     k=64  batches/s=17.8     writer p50=1611.9 p99=29029.1 hot p50=189.5 p99=7727.1 core_reads=983.0 parks=3461.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 A       k=8   batches/s=141.0    writer p50=1074.1 p99=40990.4 hot p50=277.5 p99=114112.9 core_reads=4000.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 O10     k=64  batches/s=17.8     writer p50=4862.5 p99=40057.7 hot p50=231.5 p99=18648.4 core_reads=3909.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 B10     k=1   batches/s=500.2    writer p50=310.4 p99=5676.5 hot p50=277.0 p99=4393.3 core_reads=300.0 parks=1573.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 A       k=1   batches/s=500.2    writer p50=287.1 p99=3560.8 hot p50=248.7 p99=2415.7 core_reads=1767.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 A       k=64  batches/s=17.8     writer p50=5633.1 p99=122596.0 hot p50=293.3 p99=158629.9 core_reads=4028.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 B10     k=8   batches/s=141.0    writer p50=374.6 p99=8912.6 hot p50=251.1 p99=6948.5 core_reads=662.0 parks=3678.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 W100    k=64  batches/s=17.8     writer p50=1206.2 p99=17768.9 hot p50=273.2 p99=1047.8 core_reads=560.0 parks=0.0+72.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 W10     k=1   batches/s=373.6    writer p50=447.3 p99=967304.0 hot p50=358.6 p99=935736.9 core_reads=518.0 parks=0.0+4301.0 unsent=1456 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 TB      k=1   batches/s=7317.3   writer p50=45.3 p99=1337.1 hot p50=109.7 p99=299905.8 core_reads=14111.0 parks=16007.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 TA      k=1   batches/s=8337.6   writer p50=80.3 p99=343.3 hot p50=112.3 p99=3349.3 core_reads=29548.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 TW      k=1   batches/s=7317.0   writer p50=24.6 p99=691.7 hot p50=2531.3 p99=1025042.1 core_reads=6323.0 parks=0.0+26773.0 unsent=9 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 TB      k=8   batches/s=1077.2   writer p50=111.6 p99=8014.9 hot p50=5987.4 p99=1464741.9 core_reads=5762.0 parks=26929.0+0.0 unsent=1460 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r4 TA      k=8   batches/s=850.4    writer p50=645.2 p99=12468.8 hot p50=1732.3 p99=886757.1 core_reads=24179.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 TW      k=8   batches/s=679.7    writer p50=264.6 p99=12313.6 hot p50=61856.3 p99=440175.3 core_reads=5637.0 parks=0.0+3691.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 O10     k=8   batches/s=141.0    writer p50=425.3 p99=1232.6 hot p50=262.3 p99=589.6 core_reads=1476.0 parks=3317.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 B10     k=64  batches/s=17.8     writer p50=1357.8 p99=6601.3 hot p50=251.5 p99=645.6 core_reads=593.0 parks=3564.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 W100    k=64  batches/s=17.8     writer p50=1156.1 p99=3000.7 hot p50=364.1 p99=661.4 core_reads=480.0 parks=0.0+72.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 W10     k=8   batches/s=141.0    writer p50=362.4 p99=784.6 hot p50=226.3 p99=532.9 core_reads=516.0 parks=0.0+572.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 W10     k=1   batches/s=500.2    writer p50=265.6 p99=704.3 hot p50=222.0 p99=693.8 core_reads=283.0 parks=0.0+1474.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 B10     k=8   batches/s=141.0    writer p50=365.0 p99=897.4 hot p50=283.2 p99=768.2 core_reads=626.0 parks=3518.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 B10     k=1   batches/s=500.2    writer p50=276.6 p99=620.6 hot p50=275.6 p99=579.4 core_reads=225.0 parks=1531.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 O10     k=64  batches/s=17.8     writer p50=3977.3 p99=8203.5 hot p50=201.2 p99=2049.7 core_reads=3845.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 A       k=64  batches/s=17.8     writer p50=4585.5 p99=9080.9 hot p50=194.1 p99=2507.7 core_reads=3999.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r5 A       k=8   batches/s=141.0    writer p50=798.2 p99=1811.3 hot p50=244.9 p99=1128.7 core_reads=4019.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r5 O100    k=64  batches/s=17.8     writer p50=1151.3 p99=2224.0 hot p50=309.2 p99=578.4 core_reads=3441.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 W10     k=64  batches/s=17.8     writer p50=1088.4 p99=4909.5 hot p50=314.0 p99=574.4 core_reads=520.0 parks=0.0+77.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r5 A       k=1   batches/s=500.2    writer p50=335.0 p99=5385.2 hot p50=284.0 p99=4819.6 core_reads=1784.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r6 O10     k=8   batches/s=141.0    writer p50=479.0 p99=7836.8 hot p50=235.6 p99=6189.3 core_reads=1753.0 parks=3308.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 O100    k=64  batches/s=17.8     writer p50=1207.8 p99=21896.8 hot p50=360.7 p99=734.3 core_reads=3460.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 A       k=1   batches/s=500.2    writer p50=248.2 p99=4273.2 hot p50=240.6 p99=3303.1 core_reads=1783.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r6 A       k=8   batches/s=141.0    writer p50=974.7 p99=11397.1 hot p50=290.9 p99=12748.7 core_reads=4007.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r6 B10     k=64  batches/s=17.8     writer p50=2453.6 p99=12330.8 hot p50=238.2 p99=3199.8 core_reads=981.0 parks=3560.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 B10     k=1   batches/s=500.2    writer p50=244.6 p99=3475.7 hot p50=233.4 p99=2442.6 core_reads=259.0 parks=1548.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 W10     k=1   batches/s=500.2    writer p50=288.0 p99=4019.7 hot p50=276.1 p99=3996.8 core_reads=290.0 parks=0.0+1567.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 W10     k=64  batches/s=17.8     writer p50=1423.1 p99=7377.9 hot p50=270.6 p99=874.0 core_reads=1463.0 parks=0.0+96.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 O10     k=64  batches/s=17.8     writer p50=4344.5 p99=8580.7 hot p50=306.4 p99=2999.1 core_reads=3892.0 parks=568.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 W100    k=64  batches/s=17.8     writer p50=1242.4 p99=17799.9 hot p50=268.0 p99=2379.2 core_reads=507.0 parks=0.0+86.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 W10     k=8   batches/s=141.0    writer p50=358.8 p99=6012.0 hot p50=275.6 p99=4226.4 core_reads=626.0 parks=0.0+593.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 B10     k=8   batches/s=141.0    writer p50=357.4 p99=3606.1 hot p50=232.9 p99=2291.9 core_reads=581.0 parks=3601.0+0.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r6 A       k=64  batches/s=17.8     writer p50=4609.1 p99=33170.2 hot p50=201.9 p99=5903.2 core_reads=4020.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+| cores | K | arm | batches/s | writer p50 us | writer p99 us | hot p50 us | hot p99 us | reads on a core | p99 / A, by round | tput / A, by round |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | 1 | A | 500.2 | 309.9 | 3997.6 | 248.7 | 2415.7 | 1784.0 | 1.00 1.00 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 1 | B10 | 500.2 | 261.3 | 3475.7 | 275.6 | 2424.2 | 271.0 | 2.78 0.92 0.90 1.59 0.12 0.81 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 1 | TA | 6360.2 | 100.4 | 634.4 | 220.5 | 10302.1 | 22546.0 | 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 |
+| 4 | 1 | TB | 7317.3 | 45.8 | 1337.1 | 235.3 | 299905.8 | 14111.0 | 1.75 1.14 1.40 3.89 | 1.22 1.03 1.17 0.88 |
+| 4 | 1 | TW | 10894.9 | 24.6 | 691.7 | 1354.0 | 665419.8 | 9372.0 | 0.61 0.47 1.91 2.01 | 2.11 3.08 1.71 0.88 |
+| 4 | 1 | W10 | 500.2 | 330.0 | 2684.4 | 294.0 | 1607.4 | 290.0 | 0.71 0.67 1.03 271.65 0.13 0.94 | 1.00 1.00 1.00 0.75 1.00 1.00 |
+| 4 | 8 | A | 141.0 | 974.7 | 9905.3 | 250.6 | 7751.5 | 4012.0 | 1.00 1.00 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 8 | B10 | 141.0 | 374.6 | 2908.7 | 251.1 | 768.2 | 626.0 | 0.28 0.29 0.36 0.22 0.50 0.32 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 8 | O10 | 141.0 | 441.8 | 1349.9 | 249.4 | 799.9 | 1607.0 | 0.69 0.60 0.75 0.03 0.68 0.69 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 8 | TA | 850.4 | 654.9 | 19306.9 | 3022.0 | 886757.1 | 24179.0 | 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 |
+| 4 | 8 | TB | 1762.0 | 142.8 | 9163.1 | 5987.4 | 1464741.9 | 10030.0 | 0.08 4.96 0.18 0.64 | 32.15 0.60 3.36 1.27 |
+| 4 | 8 | TW | 1466.4 | 229.4 | 9939.9 | 8129.8 | 440175.3 | 11656.0 | 0.09 5.38 0.45 0.99 | 21.29 1.17 2.99 0.80 |
+| 4 | 8 | W10 | 141.0 | 356.9 | 834.5 | 231.3 | 615.1 | 626.0 | 0.39 0.10 0.47 0.02 0.43 0.53 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | A | 17.8 | 5328.7 | 21149.9 | 284.9 | 5903.2 | 4020.0 | 1.00 1.00 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | B10 | 17.8 | 1562.1 | 12330.8 | 238.2 | 3199.8 | 876.0 | 0.49 1.10 0.74 0.24 0.73 0.37 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | O10 | 17.8 | 4363.8 | 8580.7 | 306.4 | 3186.2 | 3903.0 | 0.73 2.40 1.12 0.33 0.90 0.26 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | O100 | 17.8 | 1207.8 | 4631.0 | 341.2 | 603.7 | 3474.0 | 0.27 2.68 0.30 0.04 0.24 0.66 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | W10 | 17.8 | 1235.0 | 7213.6 | 352.6 | 688.3 | 748.0 | 0.37 1.13 0.57 0.06 0.54 0.22 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+| 4 | 64 | W100 | 17.8 | 1206.2 | 17768.9 | 348.6 | 1047.8 | 560.0 | 0.27 0.19 21.48 0.14 0.33 0.54 | 1.00 1.00 1.00 1.00 1.00 1.00 |
+1798749259 probe start
+loaded in 0 s, 1008 MiB
+device read p50 46.4 us
+c4 r1 W10/b32 k=64  batches/s=33.9     writer p50=1312.5 p99=3330.5 hot p50=334.3 p99=1202.3 core_reads=5269.0 parks=95.0+221.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10/b8  k=64  batches/s=33.9     writer p50=1270.8 p99=4944.3 hot p50=261.8 p99=939.8 core_reads=7188.0 parks=0.0+223.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10/u0  k=64  batches/s=33.9     writer p50=1245.0 p99=178698.3 hot p50=207.4 p99=202424.8 core_reads=3652.0 parks=0.0+188.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10/b64 k=64  batches/s=33.9     writer p50=1156.3 p99=1903.5 hot p50=171.2 p99=707.9 core_reads=3695.0 parks=0.0+210.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 W10/b16 k=64  batches/s=33.9     writer p50=1655.3 p99=819075.1 hot p50=259.6 p99=1043602.9 core_reads=6364.0 parks=0.0+410.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW/b8   k=8   batches/s=975.2    writer p50=227.0 p99=9538.4 hot p50=70497.5 p99=1238542.6 core_reads=13538.0 parks=0.0+5585.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW/b16  k=8   batches/s=521.0    writer p50=159.7 p99=8559.7 hot p50=12555.6 p99=855529.3 core_reads=5477.0 parks=0.0+2719.0 unsent=1866 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW/b64  k=8   batches/s=1200.5   writer p50=134.9 p99=9455.7 hot p50=7403.6 p99=437846.7 core_reads=9559.0 parks=0.0+5795.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW/b256 k=8   batches/s=2904.9   writer p50=85.6 p99=3838.1 hot p50=2046.8 p99=332226.0 core_reads=18727.0 parks=95.0+13447.0 unsent=365 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TW/u0   k=8   batches/s=1667.2   writer p50=100.6 p99=9371.3 hot p50=5110.0 p99=527014.7 core_reads=10895.0 parks=0.0+7604.0 unsent=3 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 TA/g    k=8   batches/s=1073.7   writer p50=851.4 p99=1499.9 hot p50=324.2 p99=11766.9 core_reads=30517.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 TW/g    k=8   batches/s=777.0    writer p50=469.9 p99=13166.9 hot p50=340.9 p99=200848.6 core_reads=3140.0 parks=0.0+3218.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10/b8  k=64  batches/s=33.7     writer p50=11237.9 p99=67001.6 hot p50=316.4 p99=76893.3 core_reads=6187.0 parks=0.0+499.0 unsent=13 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10/b32 k=64  batches/s=33.9     writer p50=1353.7 p99=4456.0 hot p50=246.0 p99=1547.3 core_reads=5349.0 parks=0.0+230.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10/b16 k=64  batches/s=31.4     writer p50=1552.8 p99=8075.7 hot p50=292.8 p99=2479.8 core_reads=5883.0 parks=0.0+314.0 unsent=172 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10/u0  k=64  batches/s=33.9     writer p50=1909.5 p99=513030.5 hot p50=273.2 p99=724239.1 core_reads=4902.0 parks=0.0+331.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 W10/b64 k=64  batches/s=33.9     writer p50=1758.3 p99=1276748.4 hot p50=326.9 p99=1386488.7 core_reads=4801.0 parks=0.0+330.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TW/g    k=8   batches/s=1052.4   writer p50=423.2 p99=14133.7 hot p50=148.3 p99=17549.8 core_reads=4265.0 parks=0.0+4324.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TA/g    k=8   batches/s=482.1    writer p50=1084.6 p99=18585.4 hot p50=300.6 p99=13611.6 core_reads=13721.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r2 TW/u0   k=8   batches/s=2014.6   writer p50=88.7 p99=9126.4 hot p50=3254.2 p99=91498.6 core_reads=10533.0 parks=0.0+9431.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TW/b256 k=8   batches/s=1409.7   writer p50=97.0 p99=8641.5 hot p50=7528.1 p99=1392679.7 core_reads=9087.0 parks=1.0+6671.0 unsent=2 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TW/b64  k=8   batches/s=1264.8   writer p50=191.2 p99=7047.2 hot p50=10952.2 p99=657084.2 core_reads=9509.0 parks=0.0+6232.0 unsent=2 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TW/b16  k=8   batches/s=1576.1   writer p50=89.4 p99=9288.3 hot p50=8263.6 p99=1138978.0 core_reads=11116.0 parks=1.0+7318.0 unsent=1 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r2 TW/b8   k=8   batches/s=831.9    writer p50=128.0 p99=10659.9 hot p50=10119.9 p99=850852.5 core_reads=11096.0 parks=0.0+5108.0 unsent=243 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10/b16 k=64  batches/s=33.9     writer p50=1293.4 p99=3691.7 hot p50=264.9 p99=947.2 core_reads=6588.0 parks=0.0+184.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10/b64 k=64  batches/s=33.9     writer p50=1336.1 p99=10126.4 hot p50=234.1 p99=2759.0 core_reads=3206.0 parks=0.0+189.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10/u0  k=64  batches/s=33.9     writer p50=1654.9 p99=12179.1 hot p50=237.0 p99=13195.3 core_reads=4999.0 parks=0.0+177.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10/b8  k=64  batches/s=33.9     writer p50=2517.7 p99=747584.3 hot p50=315.2 p99=786801.1 core_reads=6460.0 parks=0.0+431.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 W10/b32 k=64  batches/s=31.7     writer p50=1435.0 p99=26647.6 hot p50=244.1 p99=8702.3 core_reads=4815.0 parks=0.0+239.0 unsent=108 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TW/b8   k=8   batches/s=985.9    writer p50=118.3 p99=10425.6 hot p50=8457.2 p99=295372.7 core_reads=14626.0 parks=0.0+6607.0 unsent=381 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TW/b16  k=8   batches/s=2624.4   writer p50=85.4 p99=6466.2 hot p50=55903.2 p99=557226.9 core_reads=13766.0 parks=137.0+11624.0 unsent=2 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TW/b64  k=8   batches/s=1053.8   writer p50=104.2 p99=9243.7 hot p50=3973.2 p99=369131.1 core_reads=11990.0 parks=0.0+7629.0 unsent=221 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TW/b256 k=8   batches/s=2379.7   writer p50=85.1 p99=4925.0 hot p50=6460.0 p99=522930.1 core_reads=13623.0 parks=117.0+10866.0 unsent=651 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TW/u0   k=8   batches/s=1594.6   writer p50=94.2 p99=9002.7 hot p50=5746.4 p99=621560.8 core_reads=11424.0 parks=0.0+7483.0 unsent=148 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r3 TA/g    k=8   batches/s=568.2    writer p50=979.4 p99=11924.0 hot p50=359.5 p99=850706.1 core_reads=16067.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r3 TW/g    k=8   batches/s=615.4    writer p50=512.8 p99=20037.2 hot p50=270.8 p99=26747.5 core_reads=2379.0 parks=0.0+2469.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10/u0  k=64  batches/s=33.9     writer p50=1248.4 p99=7958.2 hot p50=134.2 p99=3006.2 core_reads=3280.0 parks=0.0+174.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10/b16 k=64  batches/s=33.9     writer p50=1350.2 p99=10984.2 hot p50=242.5 p99=11244.3 core_reads=6386.0 parks=0.0+237.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10/b8  k=64  batches/s=33.9     writer p50=1258.9 p99=10683.5 hot p50=241.5 p99=3865.2 core_reads=6945.0 parks=0.0+271.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10/b32 k=64  batches/s=33.9     writer p50=1339.9 p99=557668.9 hot p50=313.3 p99=577770.9 core_reads=5194.0 parks=0.0+239.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 W10/b64 k=64  batches/s=33.9     writer p50=1322.5 p99=26213.6 hot p50=334.0 p99=11353.5 core_reads=4078.0 parks=0.0+209.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TW/g    k=8   batches/s=277.6    writer p50=460.6 p99=41401.1 hot p50=322.6 p99=917654.8 core_reads=1447.0 parks=0.0+1328.0 unsent=587 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TA/g    k=8   batches/s=1072.9   writer p50=854.5 p99=1602.6 hot p50=325.4 p99=4641.3 core_reads=30443.0 parks=0.0+0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r4 TW/u0   k=8   batches/s=1563.0   writer p50=102.0 p99=10175.7 hot p50=6295.0 p99=490004.5 core_reads=10634.0 parks=0.0+7554.0 unsent=6 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TW/b256 k=8   batches/s=821.7    writer p50=256.5 p99=8524.9 hot p50=14678.0 p99=281926.2 core_reads=7466.0 parks=0.0+4100.0 unsent=581 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TW/b64  k=8   batches/s=3079.3   writer p50=85.4 p99=3796.6 hot p50=2223.3 p99=354234.7 core_reads=16260.0 parks=156.0+13284.0 unsent=27 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TW/b16  k=8   batches/s=1207.6   writer p50=103.7 p99=9703.6 hot p50=8262.4 p99=1050751.0 core_reads=9667.0 parks=0.0+5962.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r4 TW/b8   k=8   batches/s=1363.1   writer p50=96.1 p99=9292.8 hot p50=24178.5 p99=1225592.1 core_reads=12859.0 parks=0.0+6756.0 unsent=3 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+| cores | K | arm | batches/s | writer p50 us | writer p99 us | hot p50 us | hot p99 us | reads on a core | p99 / A, by round | tput / A, by round |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 4 | 8 | TA/g | 1072.9 | 979.4 | 11924.0 | 325.4 | 13611.6 | 30443.0 | 1.00 1.00 1.00 1.00 | 1.00 1.00 1.00 1.00 |
+| 4 | 8 | TW/b16 | 1576.1 | 103.7 | 9288.3 | 12555.6 | 1050751.0 | 11116.0 |  |  |
+| 4 | 8 | TW/b256 | 2379.7 | 97.0 | 8524.9 | 7528.1 | 522930.1 | 13623.0 |  |  |
+| 4 | 8 | TW/b64 | 1264.8 | 134.9 | 9243.7 | 7403.6 | 437846.7 | 11990.0 |  |  |
+| 4 | 8 | TW/b8 | 985.9 | 128.0 | 10425.6 | 24178.5 | 1225592.1 | 13538.0 |  |  |
+| 4 | 8 | TW/g | 777.0 | 469.9 | 20037.2 | 322.6 | 200848.6 | 3140.0 | 8.78 0.76 1.68 25.83 | 0.72 2.18 1.08 0.26 |
+| 4 | 8 | TW/u0 | 1667.2 | 100.6 | 9371.3 | 5746.4 | 527014.7 | 10895.0 |  |  |
+| 4 | 64 | W10/b16 | 33.9 | 1552.8 | 10984.2 | 264.9 | 11244.3 | 6386.0 |  |  |
+| 4 | 64 | W10/b32 | 33.9 | 1353.7 | 26647.6 | 313.3 | 8702.3 | 5269.0 |  |  |
+| 4 | 64 | W10/b64 | 33.9 | 1336.1 | 26213.6 | 326.9 | 11353.5 | 4078.0 |  |  |
+| 4 | 64 | W10/b8 | 33.9 | 2517.7 | 67001.6 | 315.2 | 76893.3 | 6945.0 |  |  |
+| 4 | 64 | W10/u0 | 33.9 | 1654.9 | 178698.3 | 237.0 | 202424.8 | 4902.0 |  |  |
+1798749677 end

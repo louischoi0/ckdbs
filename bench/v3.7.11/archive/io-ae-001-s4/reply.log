@@ -1,0 +1,27 @@
+ckdbs on /home/ukjin/bench-runs/io-ae-001/s1/ae.db: 129045 pages, superblock version 45
+logging to /home/ukjin/bench-runs/io-ae-001/s1/reply.log at level WARN
+listening on 127.0.0.1:25871
+K=1 none WARM: p25=161 p50=207 us
+K=1 none SELECT: p25=115 p50=226 us
+K=1 resident WARM: p25=76 p50=199 us
+K=1 resident SELECT: p25=135 p50=241 us
+K=1 cold WARM: p25=99 p50=125 us
+K=8 none WARM: p25=88 p50=198 us
+K=8 none SELECT: p25=43 p50=98 us
+K=8 resident WARM: p25=34 p50=79 us
+K=8 resident SELECT: p25=55 p50=109 us
+K=8 cold WARM: p25=100 p50=128 us
+K=64 none WARM: p25=140 p50=223 us
+K=64 none SELECT: p25=143 p50=222 us
+K=64 resident WARM: p25=102 p50=190 us
+K=64 resident SELECT: p25=231 p50=268 us
+K=64 cold WARM: p25=113 p50=168 us
+K=8 none WARM after 3.7 ms idle: p25=223 p50=232 us
+K=8 none WARM after 29.0 ms idle: p25=393 p50=432 us
+K=8 cold WARM after 3.7 ms idle: p25=180 p50=281 us
+K=8 cold WARM after 29.0 ms idle: p25=595 p50=695 us
+K=64 none WARM after 3.7 ms idle: p25=559 p50=604 us
+K=64 none WARM after 29.0 ms idle: p25=799 p50=857 us
+K=64 cold WARM after 3.7 ms idle: p25=259 p50=323 us
+K=64 cold WARM after 29.0 ms idle: p25=705 p50=806 us
+stopped; 129045 pages persisted

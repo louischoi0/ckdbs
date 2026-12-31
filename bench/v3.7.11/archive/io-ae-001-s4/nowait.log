@@ -1,0 +1,4 @@
+NORMAL served at the first ask 0 of 64, asks took 239 us; served again at (us, of 64): [(499, 10), (1114, 64), (2237, 64), (7377, 64)]
+RANDOM served at the first ask 0 of 64, asks took 245 us; served again at (us, of 64): [(498, 64), (1122, 64), (2215, 64), (7355, 64)]
+NORMAL served at the first ask 0 of 64, asks took 247 us; served again at (us, of 64): [(507, 64), (1139, 64), (2231, 64), (7324, 64)]
+RANDOM served at the first ask 0 of 64, asks took 244 us; served again at (us, of 64): [(499, 64), (1124, 64), (2217, 64), (7345, 64)]
