@@ -560,19 +560,26 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
 // leading column's values and dividing the leaves, each row that was there is
 // answered once.
 TEST_F(OrderedIndexWalkTest, AnIndexEnteredWithoutItsFirstColumnAtEverySlice) {
-    LoadEvents();
-    Run("CREATE INDEX ev_user_at ON ev (user_id, created_at)");
+    // Entries of 200 bytes and more, some 35 a leaf: a value's run is longer
+    // than a slice of 16 leaves, so the collection yields inside one.
+    Run("CREATE TABLE ev (id int64, user_id int64, created_at int64, pad char(200)) BTREE");
+    Run("CREATE INDEX ev_user_at ON ev (user_id, created_at) COVERING (pad)");
+    for (int i = 1; i <= 2400; ++i) {
+        Run("INSERT INTO ev VALUES (" + std::to_string(i) + ", " +
+            std::to_string(i % 100 == 0 ? 9 : 1 + i % 2) + ", " +
+            std::to_string((i * 389) % 1000 / 7) + ", 'n')");
+    }
     const auto created_at = [](int id) { return (id * 389) % 1000 / 7; };
     int at = 0;
     for (const auto& [where, low, high] : std::vector<std::tuple<std::string, int, int>>{
              {"created_at >= 0", 0, 999}, {"created_at BETWEEN 40 AND 90", 40, 90},
              {"created_at = 7", 7, 7}}) {
         std::vector<std::uint64_t> want;
-        for (int i = 1; i <= 930; ++i) {
+        for (int i = 1; i <= 2400; ++i) {
             if (created_at(i) >= low && created_at(i) <= high) want.push_back(i);
         }
-        for (const std::uint32_t pages : {1u, 2u, 64u}) {
-            for (const bool writes : {false, true}) {
+        for (const bool writes : {false, true}) {
+            for (const std::uint32_t pages : {1u, 2u, 64u}) {
                 const std::string sql = "SELECT id FROM ev WHERE " + where +
                                         " PLAN STRICT (ACCESS ev INDEX ev_user_at (SKIP))";
                 auto parsed = parser::Parse(sql);
@@ -586,14 +593,16 @@ TEST_F(OrderedIndexWalkTest, AnIndexEnteredWithoutItsFirstColumnAtEverySlice) {
                 ASSERT_TRUE(chain.ok()) << chain.status().message();
                 std::vector<std::uint64_t> ids;
                 int boundaries = 0;
+                std::uint64_t unresolved = 0;  // boundaries before a row was looked up
                 exec::ExecStats stats;
                 exec::SlicePolicy policy;
                 policy.pages_per_slice = pages;
                 policy.at_boundary = [&] {
                     ++boundaries;
+                    unresolved += stats.Total().index_rows_resolved == 0;
                     if (!writes) return;
                     // One row to the value 3 and back, and new entries around it.
-                    const std::string id = std::to_string(1 + (at++ * 37) % 930);
+                    const std::string id = std::to_string(1 + (at++ * 37) % 2400);
                     Run("UPDATE ev SET user_id = user_id + 1 WHERE id = " + id);
                     Run("UPDATE ev SET user_id = user_id - 1 WHERE id = " + id);
                 };
@@ -615,7 +624,12 @@ TEST_F(OrderedIndexWalkTest, AnIndexEnteredWithoutItsFirstColumnAtEverySlice) {
                 EXPECT_EQ(ids, want) << sql << " at " << pages << ", writer " << writes;
                 EXPECT_FALSE(stats.cap_declined);
                 EXPECT_GE(stats.skip_values, 3u);
-                EXPECT_EQ(boundaries > 0, pages < 64 && want.size() > 16) << boundaries;
+                if (pages < 64 && want.size() > 32) EXPECT_GT(boundaries, 0) << sql << " at " << pages;
+                // Read whole, each entry once: no run is begun again after a yield.
+                if (low == 0 && !writes) {
+                    EXPECT_EQ(stats.Total().index_entries_scanned, want.size());
+                    EXPECT_GE(unresolved, pages == 1 ? 3u : 0u) << "the collection never yielded";
+                }
             }
         }
     }
