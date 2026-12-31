@@ -951,10 +951,14 @@ struct Step {
     // `IndexKeyFromOf` and `EmbeddedProbeOf`.
     //
     // `branches`: a kIndexUnion step's, in written order (`UnionBranchesOf`).
+    //
+    // `cap`: the most tuple keys a collecting index step resolves before it
+    // walks its relation instead (`ArmPin::cap`, `CapOf`); 0, no bound.
     struct Boxed {
         std::vector<IndexKeyFrom> index;
         std::vector<Operand> embedded;
         std::vector<UnionBranch> branches;
+        std::uint32_t cap = 0;
     };
     ColdBox<Boxed> boxed;
 
@@ -985,6 +989,11 @@ inline const std::vector<Operand>* EmbeddedProbeOf(const Step& step) noexcept {
 inline std::span<const UnionBranch> UnionBranchesOf(const Step& step) noexcept {
     return step.boxed.has_value() ? std::span<const UnionBranch>(step.boxed->branches)
                                   : std::span<const UnionBranch>();
+}
+
+// An index step's bound on its descents, or 0 (`Step::boxed`).
+inline std::uint32_t CapOf(const Step& step) noexcept {
+    return step.boxed.has_value() ? step.boxed->cap : 0;
 }
 
 inline bool IsTrailReplayable(const Step& step) noexcept {

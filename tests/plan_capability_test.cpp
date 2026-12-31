@@ -289,6 +289,19 @@ TEST_F(PlanCapabilityTest, TheCapabilityAdmitsNoOtherStatementClass) {
     }
 }
 
+// A holder's plan bounds its index step as an administrator's does
+// (PLAN-AG-001): the bound is a cost, and the capability writes those.
+TEST_F(PlanCapabilityTest, AHoldersPlanMayCarryACap) {
+    Ok("CREATE INDEX results_model_cap ON results (model_id)");
+    const std::string q = "SELECT pnl FROM results WHERE model_id = 3";
+    const std::string made = Run("CREATE PLAN hc FOR " + q + " VARIANT v ELSE ORDER (results) "
+                                 "ACCESS results INDEX results_model_cap CAP 1", reader_plan_);
+    EXPECT_EQ(made.rfind("CREATED PLAN", 0), 0u) << made;
+    const std::string plan = Run("ANALYZE " + q, reader_);
+    EXPECT_NE(plan.find("plan=hc/v"), std::string::npos) << plan;
+    EXPECT_NE(plan.find("cap_declined=1"), std::string::npos) << plan;
+}
+
 // A locking read is judged after its parse, inside a transaction a
 // `readonly` session cannot open read-write: the capability changes neither.
 TEST_F(PlanCapabilityTest, ALockingReadStillNeedsReadwrite) {

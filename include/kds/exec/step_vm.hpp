@@ -169,7 +169,8 @@ struct StepStats {
     // an opening of an equality or a range step, one a value of a key set
     // (CU), and none where the step fell back to a walk of its relation -
     // which `relation_opens` cannot tell from a use - but for an index
-    // union's, which read its indexes before it declined. Printed nowhere;
+    // union's and a capped step's, which read their index before they
+    // declined. Printed nowhere;
     // `sys.indexes`' `probes` and `ranges` are folded from it (DF-S3).
     std::uint64_t index_walks = 0;
 
@@ -252,6 +253,9 @@ struct ExecStats {
     // Not on `StepStats`, which every step of every statement pays for.
     std::vector<UnionBranchStats> union_branches;
     bool union_declined = false;
+    // The driving step's index named more tuple keys than its plan's `CAP`
+    // (`CapOf`), so the step walked its relation.
+    bool cap_declined = false;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and

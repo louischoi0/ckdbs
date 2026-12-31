@@ -453,7 +453,7 @@ DispatchOutcome Refused(const Status& status) { return {ErrorReply(status), fals
 // keyed access (`exec::StepStats`).
 DispatchOutcome::Examined ExaminedBy(const exec::ExecStats& stats) noexcept {
     const exec::StepStats total = stats.Total();
-    return {total.rows_examined, total.pages_fetched};
+    return {total.rows_examined, total.pages_fetched, stats.cap_declined};
 }
 
 // The catalog's bound on a name (`catalog::CheckNameFits`), refused at the
@@ -1941,6 +1941,7 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
         cost.executed = true;
         cost.rows_examined = out.examined->rows;
         cost.pages = out.examined->pages;
+        cost.cap_declined = out.examined->cap_declined;
     }
     if (out.compile_ns.has_value()) {
         cost.compiled = true;
@@ -14883,6 +14884,9 @@ std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
             !form.empty()) {
             out.append(" (").append(form).append(")");
         }
+        if (const std::uint32_t cap = exec::CapOf(step); cap != 0) {
+            out.append(" CAP ").append(std::to_string(cap));
+        }
         // A controller-made Cabin is reached only by naming it (CX-S3b).
         if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
             step.cabin->f == nullptr && access.ok() &&
@@ -22999,6 +23003,11 @@ Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
             exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
             ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
                                                       : spec.order_at));
+    }
+    // A write's collection has a bound of its own, `max_locks_per_txn`.
+    if (pin.cap != 0) {
+        return Status::NotImplemented(exec::PlanWho(spec) + ": a write's pin takes no CAP" +
+                                      ByteSuffix(spec.access.front().cap_at));
     }
     // FO-S2's forms name the read ladder's arms; a write's arms are its own.
     if (pin.form != exec::ArmPin::Form::kAny) {

@@ -192,6 +192,41 @@ std::string EncodeBuild(const std::vector<ArmPin>& access) {
     return out;
 }
 
+// The bounds of its capped pins as its line's ` cap=` field (PLAN-AG-001),
+// after `build=`, or nothing where it has none - so a row without one is byte
+// for byte what it was before.
+std::string EncodeCap(const std::vector<ArmPin>& access) {
+    std::string out;
+    for (std::size_t w = 0; w < access.size(); ++w) {
+        if (access[w].cap == 0) continue;
+        out.append(out.empty() ? " cap=" : ";").append(std::to_string(w));
+        out.append(":").append(std::to_string(access[w].cap));
+    }
+    return out;
+}
+
+// The field's reading onto `pins`, as `DecodeBuild`'s; false on anything but
+// a pinned index, capped once.
+bool DecodeCap(std::string_view text, std::vector<ArmPin>& pins) {
+    while (true) {
+        const std::size_t semi = text.find(';');
+        const std::string_view item = text.substr(0, semi);
+        const std::size_t colon = item.find(':');
+        std::uint64_t position = 0;
+        std::uint64_t cap = 0;
+        if (colon == std::string_view::npos || !ReadNumber(item.substr(0, colon), position) ||
+            position >= pins.size() || !ReadNumber(item.substr(colon + 1), cap) || cap == 0 ||
+            cap > UINT32_MAX) {
+            return false;
+        }
+        ArmPin& pin = pins[position];
+        if (pin.arm != ArmPin::Arm::kIndex || pin.forbid || pin.cap != 0) return false;
+        pin.cap = static_cast<std::uint32_t>(cap);
+        if (semi == std::string_view::npos) return true;
+        text.remove_prefix(semi + 1);
+    }
+}
+
 // The field's reading onto `pins`, sized to the plan's relations already;
 // false where it is not what `EncodeBuild` writes.
 bool DecodeBuild(std::string_view text, std::vector<ArmPin>& pins) {
@@ -332,6 +367,7 @@ std::string EncodeAdminPlanText(const PlanRow& row, std::int64_t written_at_us) 
         AppendList(text, " ", variant.order, row.key.n);
         text.append(EncodeAccess(variant.access));
         text.append(EncodeBuild(variant.access));
+        text.append(EncodeCap(variant.access));
         if (variant.rule.is_else()) {
             text.append(" ELSE");
         } else {
@@ -453,6 +489,14 @@ Status DecodeAdminPlanText(std::string_view text, PlanRow& out) {
                 return corrupt("a variant's build pins do not read");
             }
             line.remove_prefix(build_end + 1);
+        }
+        if (line.starts_with("cap=")) {
+            const std::size_t cap_end = line.find(' ');
+            if (cap_end == std::string_view::npos ||
+                !DecodeCap(line.substr(4, cap_end - 4), variant.access)) {
+                return corrupt("a variant's caps do not read");
+            }
+            line.remove_prefix(cap_end + 1);
         }
         // `ELSE` last and only last (CX-R4).
         const bool last = v + 1 == count;

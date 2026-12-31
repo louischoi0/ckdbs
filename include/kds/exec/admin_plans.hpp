@@ -131,7 +131,14 @@ struct ArmPin {
     // arm, nor on a forbidden one.
     std::string name;
     Build build = Build::kLadder;
-    Form form = Form::kAny;  // last, so the three-field spelling reads as before
+    Form form = Form::kAny;  // after `build`, so the three-field spelling reads as before
+    // **`CAP n`** (PLAN-AG-001): the most descents a pinned `kIndex`'s step
+    // makes through its index, past which it walks the relation; 0, none. A
+    // bound on cost and never a fact about the data. Whether a step takes one
+    // is the compile's (`Step::Boxed::cap`): the driving step alone, never
+    // beside `kOrdered`, and on a heap under no `LIMIT` `[quiet-wrong]`. The
+    // fall is the plan, not a departure from it: no decline counts it.
+    std::uint32_t cap = 0;
 
     // Whether the relation's step is pinned at all - its arm, its build, or
     // both.

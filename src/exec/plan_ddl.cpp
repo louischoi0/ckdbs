@@ -114,7 +114,9 @@ void SpecFromItems(const parser::PlanItems& items, PlanVariantSpec& out) {
         access.pin.forbid = written.forbid;
         access.pin.name = written.name;
         access.pin.form = static_cast<ArmPin::Form>(written.form);
+        access.pin.cap = written.cap;
         access.name_at = written.name_at;
+        access.cap_at = written.cap_at;
         out.access.push_back(std::move(access));
     }
     out.builds.clear();
@@ -362,6 +364,7 @@ std::string PlanAccessText(const std::vector<ArmPin>& access,
             !form.empty()) {
             out.append(" (").append(form).append(")");
         }
+        if (pin.cap != 0) out.append(" CAP ").append(std::to_string(pin.cap));
     }
     bool first_build = true;
     for (std::size_t w = 0; w < access.size() && w < bindings.size(); ++w) {

@@ -20,13 +20,16 @@
 //                | BUILD binding (ON | OFF) { ',' binding (ON | OFF) }
 //                | TRAIL (ON | OFF)
 //   arm         := TUPLE_KEY ['(' (POINT | SET | RANGE) ')']
-//                | INDEX [name] ['(' (PROBE | RANGE | ORDERED) ')']
+//                | INDEX [name] ['(' (PROBE | RANGE | ORDERED) ')'] [CAP integer]
 //                | CABIN ['(' column ')'] | SCAN
 //   binding     := name { '.' name }            -- a view's path (DP-Q7)
 //
-// The words are matched as identifiers by text; nothing is reserved. No
-// literal and no `?` is part of the production (FO-R7), so a clause moves no
-// argument position and no `arg_hash`. What an item *means* - a pin
+// The words are matched as identifiers by text; nothing is reserved. **The
+// one value a clause holds is `CAP`'s integer, the plan's own and no argument
+// of the statement's** (FO-R7 as PLAN-AG-001-Q4 amends it): the lexer counts
+// it for none (`Lexer::ReadToken`), so a clause moves no argument position
+// and no `arg_hash`, and `plan_id` alone folds it. No `?` and no `$name` is
+// part of the production. What an item *means* - a pin
 // restricts the ladder and never forces it (CX-R2, FO-R2) - is
 // `exec/admin_plans.hpp`'s `ArmPin`; this header is the syntax alone.
 
@@ -73,6 +76,9 @@ struct PlanItems {
         std::uint32_t name_at = 0;
         PlanForm form = PlanForm::kAny;
         std::uint32_t form_at = 0;
+        // `CAP n` on a pinned index, 1 or more; 0 where none is written.
+        std::uint32_t cap = 0;
+        std::uint32_t cap_at = 0;
     };
     std::vector<Access> access;
     struct Build {

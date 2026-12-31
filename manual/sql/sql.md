@@ -1861,6 +1861,31 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     under every variant and every pin. `ANALYZE` marks a pinned step
     `arm=plan`. An index or a Cabin a plan pins by name cannot be dropped
     while the plan is enabled.
+  - **`CAP <n>` after an index pin says when to give the index up**: at most
+    `n` rows are looked up through it, and where it names more the table is
+    walked instead, with the same rows in the reply. It is for a statement
+    that wants all its rows and whose values are sometimes rare and sometimes
+    common:
+
+    ```
+    CREATE PLAN p_status FOR SELECT * FROM orders WHERE status = 'open'
+    VARIANT v ELSE ORDER (orders) ACCESS orders INDEX orders_status CAP 5000;
+
+    SELECT * FROM orders WHERE status = ? PLAN (ACCESS orders INDEX orders_status CAP 5000);
+    ```
+
+    What a wrong bound costs is what was read of the index before it was
+    passed. The number is written in the plan, from 1 to 4,294,967,295, never
+    a `?`; after a form it follows the form, `INDEX orders_status (PROBE) CAP
+    5000`. `ANALYZE` shows `cap=5000` on the step and `cap_declined=1` where
+    the table was walked, and `sys.statement_stats` counts those runs in
+    `cap_declined`, a row for each bound you try, so you can tell a good
+    bound from a bad one. Index entries your other conditions rule out are
+    not counted by the bound, and are still read. It applies to the first
+    table read, not to an inner one of a join; not on a `HEAP` table under a
+    `LIMIT`; and not beside `ORDERED`. A plan asking for it there is
+    not applied, as any pin nothing can satisfy, and a statement that stops at
+    its `LIMIT` anyway ignores it. A write takes none.
   - A plan may also choose **how a join reads its inner table**. After
     `ACCESS` (or right after `ORDER`), `BUILD <table> ON` reads the inner
     table once and keeps its rows in memory for the rest of the statement,
@@ -2076,7 +2101,7 @@ is one of (verified — the `PredicateKind` enum):
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
   `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
   the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
-  RANGE | ORDERED)` (the last, the walk in index order that a `LIMIT` stops,
+  RANGE | ORDERED) [CAP n]` (the last form, the walk in index order that a `LIMIT` stops,
   with no sort where there is an `ORDER BY`); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
   statement with a clause otherwise does not.
@@ -3082,7 +3107,7 @@ newline protocol.
   `total_us`, `max_us`, `first_seen`, `last_seen`, where its join order
   came from, and the first statement seen; and what the shape cost:
   `conflicts` (the calls refused `TXN_CONFLICT`), `rows` (answered or
-  affected), `rows_examined` and `pages` (what a `SELECT`'s own step chain,
+  affected), `rows_examined`, `pages` and `cap_declined` (what a `SELECT`'s own step chain,
   or a write's or a locking read's row walk, read), `compile_us`, and - over `timed_calls`, the calls a connection
   ran - `cpu_us`, the wait time by class (`sched_us`, `commit_us`, `io_us`,
   `net_us`, `app_us`, `other_us`), `page_reads` (the statement's own

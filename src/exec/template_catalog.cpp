@@ -471,7 +471,7 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
                     At(tok.byte_offset));
             }
             if (tok.type == TokenType::kNamedParam && plan_begin != 0 && plan_end == 0) {
-                // FO-R7: a clause holds no literal and no argument, and a
+                // FO-R7: a clause holds no argument, its `CAP` included, and a
                 // stored plan that took its place would leave the hole
                 // pointing into another clause.
                 return Status::InvalidArgument(

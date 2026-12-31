@@ -113,6 +113,9 @@ struct StatementShape {
     std::uint64_t executed_calls = 0;
     std::uint64_t rows_examined = 0;
     std::uint64_t pages = 0;
+    // Of `executed_calls`, those whose index passed its plan's `CAP` and
+    // whose table was walked (PLAN-AG-001-R7).
+    std::uint64_t cap_declined = 0;
     // The calls that compiled a chain of their own, and the time from the
     // run's head to it.
     std::uint64_t compiled_calls = 0;
@@ -132,9 +135,10 @@ struct StatementShape {
 struct StatementCost {
     std::uint64_t rows = 0;
     bool conflict = false;
-    bool executed = false;  // `rows_examined` and `pages` are a chain's
+    bool executed = false;  // the next three are a chain's
     std::uint64_t rows_examined = 0;
     std::uint64_t pages = 0;
+    bool cap_declined = false;
     bool compiled = false;  // `compile_ns` is set
     std::uint64_t compile_ns = 0;
     // The session's statistics at the call's end less at its head; unset

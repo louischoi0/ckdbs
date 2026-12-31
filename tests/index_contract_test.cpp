@@ -1524,5 +1524,133 @@ TEST(IndexContractTest, AnEntryIsAskedWhatItsBoundsDoNotHold) {
     expect("c = 1 AND s > 'q'", 10, 10, 0);
 }
 
+// ---- PLAN-AG-001: `CAP n`, an index step's bound on its descents -----------
+
+// A reply's rows sorted, for a heap's walk, which leaves in page order.
+std::string SortedReply(const std::string& reply) {
+    std::vector<std::string> lines;
+    for (std::size_t at = 0; at != std::string::npos;) {
+        const std::size_t next = reply.find("\\n", at);
+        lines.push_back(reply.substr(at, next == std::string::npos ? next : next - at));
+        at = next == std::string::npos ? next : next + 2;
+    }
+    if (!lines.empty()) std::sort(lines.begin() + 1, lines.end());
+    std::string out;
+    for (const std::string& line : lines) out += line + "\n";
+    return out;
+}
+
+// What a clause may add to a statement over `m`: every bound against every
+// size of result, on an index the engine chooses.
+const char* const kCaps[] = {" PLAN (ACCESS m INDEX CAP 1)", " PLAN (ACCESS m INDEX CAP 4)",
+                             " PLAN (ACCESS m INDEX CAP 30)", " PLAN (ACCESS m INDEX CAP 5000)"};
+
+TEST(IndexContractTest, ACapChangesNoReply) {
+    for (const std::string form : {"BTREE", "HEAP"}) {
+        Instance on(/*indexes=*/true);
+        Instance off(/*indexes=*/false);
+        LoadEntryTests(on, form, /*indexes=*/true);
+        LoadEntryTests(off, form, /*indexes=*/true);
+        int fell = 0;
+        int held = 0;
+        int limited = 0;
+        for (const std::string& ordered : EntryTestQueries()) {
+            if (ordered.find(" FROM m WHERE") == std::string::npos ||
+                ordered.find(" LIMIT ") != std::string::npos) {
+                continue;
+            }
+            // With its sort, without it, and under a LIMIT with and without.
+            const std::string bare = ordered.substr(0, ordered.find(" ORDER BY"));
+            std::vector<std::string> sqls{ordered, bare};
+            if (bare != ordered) {
+                sqls.push_back(bare + " LIMIT 7");
+                sqls.push_back(bare + " ORDER BY c LIMIT 7");
+            }
+            for (const std::string& sql : sqls) {
+                const std::string want = on.Run(sql);
+                const bool limit = sql.find(" LIMIT ") != std::string::npos;
+                for (const char* cap : kCaps) {
+                    std::string got = on.Run(sql + cap);
+                    const std::string plan = on.Run("ANALYZE " + sql + cap);
+                    const bool declined = plan.find("cap_declined=1") != std::string::npos;
+                    // A heap without a LIMIT answers the same rows in the
+                    // walk's order; with one the clause is unmet.
+                    if (form == "HEAP" && !limit) {
+                        EXPECT_EQ(SortedReply(got), SortedReply(want)) << sql << cap;
+                    } else {
+                        EXPECT_EQ(got, want) << form << ": " << sql << cap;
+                    }
+                    if (form == "HEAP" && limit) {
+                        EXPECT_NE(plan.find("clause_declined=1"), std::string::npos) << plan;
+                        EXPECT_EQ(plan.find(" cap="), std::string::npos) << plan;
+                    }
+                    EXPECT_EQ(SortedReply(off.Run(sql + cap)), SortedReply(off.Run(sql)))
+                        << form << ", indexes = off: " << sql << cap;
+                    fell += declined;
+                    limited += declined && limit;
+                    held += !declined && plan.find(" cap=") != std::string::npos;
+                }
+            }
+        }
+        EXPECT_GT(fell, 40) << form;
+        EXPECT_GT(held, 40) << form;
+        EXPECT_EQ(limited > 0, form == "BTREE") << limited;
+    }
+}
+
+TEST(IndexContractTest, ACapUnderAnOlderView) {
+    for (const std::string form : {"BTREE", "HEAP"}) {
+        Instance db(/*indexes=*/true);
+        LoadEntryTests(db, form, /*indexes=*/true);
+        std::vector<std::string> sqls;
+        for (const std::string& sql : EntryTestQueries()) {
+            if (sql.find(" FROM m WHERE") == std::string::npos) continue;
+            for (const char* cap : kCaps) sqls.push_back(sql + cap);
+        }
+        Session reader;
+        ASSERT_EQ(db.Run(reader, "BEGIN ISOLATION LEVEL REPEATABLE READ").substr(0, 5), "BEGIN");
+        std::vector<std::string> before;
+        for (const std::string& sql : sqls) before.push_back(db.Run(reader, sql));
+        db.Ok("UPDATE m SET g = g + 1 WHERE id < 300");
+        db.Ok("UPDATE m SET g = 100, s = 'zz' WHERE id > 550");
+        db.Ok("DELETE FROM m WHERE id BETWEEN 280 AND 310");
+        for (std::size_t i = 0; i < sqls.size(); ++i) {
+            EXPECT_EQ(db.Run(reader, sqls[i]), before[i]) << form << ": " << sqls[i];
+        }
+        ASSERT_EQ(db.Run(reader, "COMMIT").substr(0, 6), "COMMIT");
+    }
+}
+
+TEST(IndexContractTest, ACapCountsDescentsAcrossTheWholeStep) {
+    Instance db(/*indexes=*/true);
+    db.Ok("CREATE TABLE t (id int64, a int64, b int64, c int64) BTREE");
+    db.Ok("CREATE INDEX t_abc ON t (a, b, c)");
+    for (int i = 0; i < 40; ++i) {
+        db.Ok("INSERT INTO t VALUES (" + std::to_string(i % 2) + ", " + std::to_string(i % 10) +
+              ", " + std::to_string(i % 4) + ")");
+    }
+    // Two entries for each of ten rows, one descent each.
+    db.Ok("UPDATE t SET b = 77 WHERE a = 1 AND c = 1");
+    db.Ok("UPDATE t SET b = 1 WHERE a = 1 AND c = 1");
+    // `rows` descents: a bound of that many holds, one fewer falls.
+    const auto edge = [&](const std::string& where, std::uint64_t rows) {
+        const std::string sql = "ANALYZE SELECT id FROM t WHERE " + where + " PLAN (ACCESS t INDEX CAP ";
+        const std::string held = db.Run(sql + std::to_string(rows) + ")");
+        EXPECT_NE(held.find(" cap=" + std::to_string(rows)), std::string::npos) << held;
+        EXPECT_EQ(held.find("cap_declined"), std::string::npos) << held;
+        EXPECT_EQ(MeterOf(held, "index_resolved"), rows) << held;
+        const std::string fell = db.Run(sql + std::to_string(rows - 1) + ")");
+        EXPECT_NE(fell.find("cap_declined=1"), std::string::npos) << fell;
+        EXPECT_EQ(fell.find("index_resolved="), std::string::npos) << fell;
+        EXPECT_GE(MeterOf(fell, "examined"), 40u) << fell;
+    };
+    edge("a = 0", 20);
+    edge("a = 1", 20);             // a row under two entries is one descent
+    edge("a = 0 AND c = 2", 10);   // an entry a test drops is none
+    edge("a IN (0, 1)", 40);       // one allowance, not one a value
+    edge("a IN (0, 1) AND c < 2", 20);
+    edge("a = 0 AND b BETWEEN 2 AND 4", 8);
+}
+
 }  // namespace
 }  // namespace kds::server

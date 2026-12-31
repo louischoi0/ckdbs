@@ -3223,6 +3223,24 @@ TEST_F(TemplatePlanTest, AStoredClauseOutranksAnAdministratorsPlanForTheShape) {
     EXPECT_EQ(Meta("plan_served"), before) << "the administrator's plan was asked";
 }
 
+TEST_F(TemplatePlanTest, AStoredClauseKeepsItsCap) {
+    // PLAN-AG-001: the bound is the plan's integer, stored in the clause's
+    // text, and shifts none of the call's values. Ten rows an owner.
+    Ok("CREATE TEMPLATE capped (o int64, k int64) AS SELECT id FROM x WHERE owner = $o AND id > $k "
+       "PLAN (ACCESS x INDEX x_owner CAP 3); END");
+    const std::string want = Do("CALL capped(2, 0)").response;
+    EXPECT_NE(want.find("rows=10"), std::string::npos) << want;
+    Ok("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN STRICT (ACCESS x INDEX x_owner CAP 400)");
+    EXPECT_NE(PlansOf("capped").find("PLAN STRICT (ACCESS x INDEX x_owner CAP 400)"),
+              std::string::npos)
+        << PlansOf("capped");
+    EXPECT_EQ(Do("CALL capped(2, 0)").response, want);
+    Ok("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN STRICT (ACCESS x INDEX x_owner CAP 2)");
+    EXPECT_EQ(Do("CALL capped(2, 0)").response, want);
+    Refused("ALTER TEMPLATE capped REPLAN STATEMENT 1 PLAN (ACCESS x INDEX x_owner CAP $o)",
+            StatusCode::kInvalidArgument, "CAP takes an integer", 74);
+}
+
 TEST_F(TemplatePlanTest, AnIndexATemplateHoldsIsNotDroppedUnderIt) {
     // A statement's stored plan pins `x_code`; an administrator's sets a pin
     // on `x_owner`.

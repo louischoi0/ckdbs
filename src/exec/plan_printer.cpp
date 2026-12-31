@@ -212,6 +212,7 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
         os << " order=index_asc";
     }
     if (step.emit_order == EmitOrder::kIndexKeyBackward) os << " order=index_desc";
+    if (CapOf(step) != 0) os << " cap=" << CapOf(step);
     if (step.cabin.has_value()) {
         os << " cabin=" << step.cabin->cabin_id;
         if (step.cabin->f != nullptr) {
@@ -615,6 +616,8 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.index_rows_resolved > 0) {
             os << " index_resolved=" << counters.index_rows_resolved;
         }
+        // The plan's bound was passed and the walk answered (PLAN-AG-001-R7).
+        if (CapOf(step) != 0 && stats.cap_declined) os << " cap_declined=1";
 
         // The statement-local inner build (join-inner-build.md §4's
         // honesty clause). Printed for **every annotated step, including

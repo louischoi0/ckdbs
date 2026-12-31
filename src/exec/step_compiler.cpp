@@ -5319,6 +5319,35 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                  : pin.arm == ArmPin::Arm::kCabin ? " (" + pin.name + ")"
                                                    : " " + pin.name));
         }
+        // **`CAP n` is met only where a fall to the walk changes no row**
+        // (PLAN-AG-001-R1 `[quiet-wrong]`). Under a `LIMIT` a heap's walk, in
+        // page order, lets out other rows than its index does in tuple key
+        // order; an `ORDER BY` whose keys tie does not cure it. An inner step
+        // would walk once an outer row, and an index union has a bound of its
+        // own. A step that stops as it reads has let rows out by the time a
+        // bound is reached: `ORDERED` beside `CAP` is unmet, and with no form
+        // written the step stops and the bound is not read (Q7).
+        if (pin.cap != 0) {
+            const char* why = nullptr;
+            if (i != 0 || scope.parent != nullptr) {
+                why = "is not the first one read, and CAP bounds that one alone";
+            } else if (step.kind == AccessKind::kIndexUnion) {
+                why = "reads an index a branch, which CAP does not bound";
+            } else if (pin.form == ArmPin::Form::kOrdered) {
+                why = "stops as it reads under ORDERED, so CAP has nothing to bound";
+            } else if (rel.heap() && stmt.limit.has_value()) {
+                why = "reads a HEAP table under a LIMIT, where the walk CAP falls to returns "
+                      "other rows";
+            }
+            if (why != nullptr) {
+                return Status::Unsupported("the statement's step over '" +
+                                           scope.relations[i].binding + "' " + why);
+            }
+            if (step.emit_order == EmitOrder::kAny) {
+                if (!step.boxed.has_value()) step.boxed.emplace();
+                step.boxed->cap = pin.cap;
+            }
+        }
         // `BUILD ON` is met only by a step that builds (CX-S5): the build's
         // own rule declined it - no correlated equality to key on (the
         // first step has none), a conjunct the map cannot bucket - or the

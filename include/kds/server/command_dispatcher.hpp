@@ -454,6 +454,7 @@ struct DispatchOutcome {
     struct Examined {
         std::uint64_t rows = 0;
         std::uint64_t pages = 0;
+        bool cap_declined = false;  // `exec::ExecStats`'s
     };
     std::optional<Examined> examined;
     std::optional<std::uint64_t> compile_ns;

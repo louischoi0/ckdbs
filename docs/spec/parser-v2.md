@@ -180,7 +180,14 @@ the pin names no form or `ORDERED`, so `INDEX (PROBE)` on such a statement -
 met by the probe before PLAN-AA-001 - stays met; CV's ordered walk takes no
 heed of a form. **The same holds of a `LIMIT` with no `ORDER BY`** over an index
 pinned whole (PLAN-AG-001, `index.md` IX8d): it reads as `ORDERED`, and
-`INDEX (PROBE)` keeps the collection, with the same reply. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
+`INDEX (PROBE)` keeps the collection, with the same reply. **`CAP <n>` after an
+`INDEX` pin's name and form** (PLAN-AG-001, `index.md` IX8e) bounds the descents
+the step makes through the index, 1 to 2^32 - 1, past which it walks: a fall that
+is the plan and no unmet pin. The integer is **the plan's own and no argument of
+the statement's**, the one value a clause holds: no `ARG(k)` counts it, it folds
+into `plan_id`, so two bounds are two rows of `sys.statement_stats`, and no `?` or
+`$name` stands for it. `CAP` is a word only before a value; an index may be named
+`cap`. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
 order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no
 Waystone trail - and `TRAIL ON` admits the shape's trail, refused
@@ -192,7 +199,7 @@ refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
 `CREATE PLAN` and `ALTER PLAN ... REPLACE VARIANT` read the same items, a
 `sys.plans` row writes a form as `~<FORM>` after its arm word - only where a
 pin has one, so a row without is byte for byte as before and no superblock
-moved - and a variant's `ORDER (..., *)` or `TRAIL` is refused
+moved -, a `CAP` in a ` cap=<position>:<n>` field on the same terms, and a variant's `ORDER (..., *)` or `TRAIL` is refused
 `NotImplemented` (a variant states its whole order, and a stored plan
 records no trail choice).
 

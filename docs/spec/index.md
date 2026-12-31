@@ -675,6 +675,33 @@ unique index pinned whole and a hashed key's home (one row), a scalar subquery
 and `UPDATE ... FROM` (each reads for a second row), and a step a plan pins to
 `INDEX (PROBE)`. `ANALYZE` prints `order=index_asc` and the form `ORDERED`.
 
+> **IX8e — a plan may bound the descents a step makes through its index,
+> `INDEX [<name>] [(<form>)] CAP n` (PLAN-AG-001); past `n` the step walks its
+> relation.**
+
+What is counted is the tuple keys the collection keeps: an entry a test or a
+covering clause dropped takes none, two entries of one row take one, and a value
+list's walks share the one bound. The collection stops at the `n + 1`th, what it
+holds is dropped, no row having left, and the walk answers, the conjuncts being in
+the residual. **So the entries read are not bounded**: where a filter drops most of
+a long run, the run is read whole. An index union's bound (§8b) is spent by the
+same allowance, an entry read at a time.
+
+**It changes no row** `[quiet-wrong]`, and is unmet where it would. On a heap under
+a `LIMIT`, an `ORDER BY` beside it or not, the walk in page order would let out
+other rows than the index does; without a `LIMIT` a heap's rows are the same and
+leave in the walk's order. Unmet too on a step that is not the first read, on an
+index union, and beside the form `ORDERED`: a step that stops has let rows out by
+then. Where such a step's pin names no form it stops as it would (IX8c, IX8d) and
+the bound is not read. A write's pin takes none (`NotImplemented`): its collection
+is bounded by `max_locks_per_txn` (§9a).
+
+**The fall is the plan, not a departure from it**: `PLAN STRICT` is met,
+`plan_declined` does not move. `ANALYZE` prints `cap=<n>` on the step and
+`cap_declined=1` where it fell, `sys.statement_stats` counts the falls
+(`cap_declined`), and `sys.indexes` counts the index's use either way. No engine
+choice sets a bound (IX9).
+
 > **IX8b — a value list on a prefix column is served by one walk per value
 > into one seen set (CU-S2).**
 

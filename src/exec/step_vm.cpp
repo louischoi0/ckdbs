@@ -1645,9 +1645,13 @@ private:
         index_rowids_.clear();
         seen_tuple_keys_.clear();
 
+        // One allowance across a key set's values: what is bounded is the
+        // descents the step makes (PLAN-AG-001-Q5).
+        const std::size_t cap = CapOf(step);
+        std::size_t descents = cap + 1;  // `TakeOne`
         const auto collect = [&](std::span<const std::byte> lo, std::span<const std::byte> hi) {
             return CollectBetween(step, probe.entry_tests, access, *ix, layout, lo, hi,
-                                  /*reads=*/nullptr);
+                                  /*reads=*/nullptr, cap != 0 ? &descents : nullptr);
         };
         if (set == nullptr) {
             if (Status walked = collect(*low, *high); !walked.ok()) co_return walked;
@@ -1660,7 +1664,7 @@ private:
             // key keeps the leaf of the value that found it first, packed
             // below it for the sort (`kKeySetLeafBits`).
             const std::span<const std::byte> bounds(set->bounds);
-            for (std::size_t i = 0; i < set->items.size(); ++i) {
+            for (std::size_t i = 0; i < set->items.size() && descents != 0; ++i) {
                 const std::size_t before = index_scratch_.size();
                 if (Status walked = collect(bounds.subspan(2 * i * entry_width, entry_width),
                                             bounds.subspan((2 * i + 1) * entry_width, entry_width));
@@ -1675,6 +1679,13 @@ private:
                     index_scratch_[k] = (index_scratch_[k] << kKeySetLeafBits) | set->items[i].leaf;
                 }
             }
+        }
+        // **Past its plan's `CAP`: the walk, whole**, no row having left.
+        if (descents == 0) {
+            stats_.cap_declined = true;
+            index_scratch_.clear();
+            index_rowids_.clear();
+            co_return co_await RunWalkStep(steps, index, step, access);
         }
         // **Sorted, and this is a correctness property rather than a
         // locality one.** The walk collects tuple keys in *index key* order; a scan
@@ -1798,18 +1809,25 @@ private:
         return next == key_from.size();
     }
 
+    // One of a collection's allowance, which starts one above the bound;
+    // false, and `left` 0, on the first past it, which ends the collection
+    // before a row has left and sends the step to the walk.
+    static bool TakeOne(std::size_t& left) { return --left != 0; }
+
     // Phase 1 between one pair of bounds of one index: the tuple keys of the
     // entries there that `tests` and the covering filter keep, each once,
     // appended to `index_scratch_`.
     //
-    // `reads` is an index union's allowance (`kMaxUnionReads`), null for a
-    // step over one index, which has none: every entry read takes one, and
-    // the visit ends where it is spent.
+    // Two allowances, each null where there is none, and the visit ends where
+    // either is spent (`TakeOne`): of `reads`, an index union's
+    // (`kMaxUnionReads`), every entry read takes one; of `descents`, a plan's
+    // `CAP`, every tuple key collected - an entry a test drops takes none.
     Status CollectBetween(const Step& step, std::span<const EntryTest> tests,
                           const catalog::TableAccess& access,
                           const catalog::TableAccess::IndexRef& ix,
                           const index::IndexLayout& layout, std::span<const std::byte> lo,
-                          std::span<const std::byte> hi, std::size_t* reads) {
+                          std::span<const std::byte> hi, std::size_t* reads,
+                          std::size_t* descents) {
         StepStats& step_stats = stats_.For(step.step_id);
         NoteFetch();
         ++step_stats.pages_fetched;
@@ -1827,7 +1845,7 @@ private:
                 if (std::memcmp(entry.value().data(), hi.data(), ix.entry_width) > 0) {
                     return storage::VisitControl::kStop;
                 }
-                if (reads != nullptr && !TakeUnionRead(*reads)) return storage::VisitControl::kStop;
+                if (reads != nullptr && !TakeOne(*reads)) return storage::VisitControl::kStop;
 
                 // **An entry judges itself, never its row** (AT-S22,
                 // index.md §7): the tuple key is claimed only once an entry
@@ -1852,6 +1870,7 @@ private:
                     return storage::VisitControl::kContinue;
                 }
 
+                if (descents != nullptr && !TakeOne(*descents)) return storage::VisitControl::kStop;
                 index_scratch_.push_back(tuple_key);
                 if (layout.rowid_width != 0) {
                     index_rowids_.emplace(tuple_key, index::GetIndexRowid(layout, entry.value()));
@@ -1898,10 +1917,6 @@ private:
 
     // ---- The index union (PLAN-AD-001, docs/spec/index.md §8b) ----------
 
-    // One of the union's reads; false, and `reads` 0, on the first past
-    // `kMaxUnionReads`, which ends the collection.
-    static bool TakeUnionRead(std::size_t& reads) { return --reads != 0; }
-
     // One branch's tuple keys, appended to `index_scratch_` where no earlier
     // branch named them; `collected` false where the allowance ran out or the
     // index went. Yields between two walks, holding no page: a long list on
@@ -1910,7 +1925,7 @@ private:
                               const UnionBranch& branch, std::size_t& reads, bool& collected) {
         collected = false;
         for (const std::uint64_t key : branch.keys) {
-            if (!TakeUnionRead(reads)) co_return Status::OK();
+            if (!TakeOne(reads)) co_return Status::OK();
             if (seen_tuple_keys_.insert(key).second) index_scratch_.push_back(key);
         }
         if (branch.range.has_value()) {
@@ -1926,13 +1941,13 @@ private:
             const std::size_t width = ix->entry_width;
             const std::size_t walks = bounds.empty() ? 1 : bounds.size() / (2 * width);
             if (i == walks) break;
-            if (!TakeUnionRead(reads)) co_return Status::OK();
+            if (!TakeOne(reads)) co_return Status::OK();
             const auto lo = bounds.empty() ? std::span<const std::byte>(branch.index->low)
                                            : bounds.subspan(2 * i * width, width);
             const auto hi = bounds.empty() ? std::span<const std::byte>(branch.index->high)
                                            : bounds.subspan((2 * i + 1) * width, width);
             if (Status s = CollectBetween(step, branch.index->entry_tests, access, *ix,
-                                          LayoutOf(*ix), lo, hi, &reads);
+                                          LayoutOf(*ix), lo, hi, &reads, /*descents=*/nullptr);
                 !s.ok()) {
                 co_return s;
             }
@@ -1961,7 +1976,7 @@ private:
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
             if (Status s = guard.Visit(cur); !s.ok()) co_return s;
-            if (!TakeUnionRead(reads)) co_return Status::OK();
+            if (!TakeOne(reads)) co_return Status::OK();
             NoteFetch();
             auto held = btree::BtreeFetchLeaf(store_, cur, storage::PageAccess::kRead);
             if (!held.ok()) co_return held.status();
@@ -1979,7 +1994,7 @@ private:
                     collected = true;
                     co_return Status::OK();
                 }
-                if (!TakeUnionRead(reads)) co_return Status::OK();
+                if (!TakeOne(reads)) co_return Status::OK();
                 if (seen_tuple_keys_.insert(key.value()).second) {
                     index_scratch_.push_back(key.value());
                 }
@@ -2020,7 +2035,7 @@ private:
         index_rowids_.clear();
         seen_tuple_keys_.clear();
 
-        std::size_t reads = kMaxUnionReads + 1;  // `TakeUnionRead`
+        std::size_t reads = kMaxUnionReads + 1;  // `TakeOne`
         for (std::size_t b = 0; collected && b < branches.size(); ++b) {
             const StepStats& step_stats = stats_.For(step.step_id);
             const std::size_t reads_before = reads;
@@ -4361,6 +4376,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     counters.stopped = false;
     counters.union_branches.clear();
     counters.union_declined = false;
+    counters.cap_declined = false;
     if (chain.opens_nothing()) co_return Status::OK();
 
     // One mutable budget for this statement: the caller's limits and

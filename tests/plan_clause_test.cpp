@@ -74,6 +74,32 @@ TEST(PlanClauseParseTest, WhatTheClauseIsNotRefusesAtItsByte) {
               "(byte 35)"},
              // FO-R7: no value in a clause.
              {"SELECT a FROM t PLAN (ACCESS t 1)", StatusCode::kInvalidArgument, "(byte 31)"},
+             // `CAP`'s bound is the plan's own integer, 1 or more, and an
+             // index pin's alone (PLAN-AG-001).
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP 0)", StatusCode::kInvalidArgument,
+              "(byte 43)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP -4)", StatusCode::kInvalidArgument,
+              "(byte 43)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP 4294967296)",
+              StatusCode::kInvalidArgument, "(byte 43)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP 1.5)", StatusCode::kInvalidArgument,
+              "(byte 43)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP '5')", StatusCode::kInvalidArgument,
+              "(byte 43)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX CAP ?)", StatusCode::kInvalidArgument,
+              "(byte 41)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP)", StatusCode::kInvalidArgument,
+              "(byte 39)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP 5 (PROBE))",
+              StatusCode::kInvalidArgument, "(byte 45)"},
+             {"SELECT a FROM t PLAN (ACCESS t INDEX i CAP 5 CAP 6)",
+              StatusCode::kInvalidArgument, "(byte 45)"},
+             {"SELECT a FROM t PLAN (ACCESS t SCAN CAP 5)", StatusCode::kInvalidArgument,
+              "(byte 36)"},
+             {"SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (RANGE) CAP 5)",
+              StatusCode::kInvalidArgument, "(byte 49)"},
+             {"SELECT a FROM t PLAN (ACCESS t NOT INDEX CAP 5)", StatusCode::kInvalidArgument,
+              "(byte 41)"},
              {"SELECT a FROM t PLAN (ACCESS t SCAN", StatusCode::kInvalidArgument, "(byte 35)"},
              // FO-R8's subquery clause, FO-Q7 (b) and FO-Q6 (a): not built.
              {"SELECT a FROM t WHERE EXISTS (SELECT a FROM u PLAN (ACCESS u SCAN))",
@@ -125,6 +151,37 @@ TEST(PlanClauseFingerprintTest, TheClauseMovesNoHashButItsOwn) {
     EXPECT_NE(ins->pattern_id, ins2->pattern_id);
     EXPECT_EQ(ins->pattern_id, ins3->pattern_id);
     EXPECT_NE(ins->arg_hash, ins3->arg_hash);
+}
+
+// PLAN-AG-001-Q4: `CAP`'s integer is the plan's own. It is folded into
+// `plan_id`, or two bounds would be one row of `sys.statement_stats`, and is
+// counted by none of the readers of a statement's arguments.
+TEST(PlanClauseFingerprintTest, ACapIsThePlansAndNoArgument) {
+    const std::string bare = "SELECT a FROM t WHERE a = 5 AND b = 'x' LIMIT 3";
+    const auto capped = [&](const char* n) { return bare + " PLAN (ACCESS t INDEX i CAP " + n + ")"; };
+    const auto none = parser::FingerprintOf(bare);
+    const auto small = parser::FingerprintOf(capped("500"));
+    const auto large = parser::FingerprintOf(capped("5000"));
+    ASSERT_TRUE(none && small && large);
+    EXPECT_NE(small->plan_id, large->plan_id);
+    for (const auto* fp : {&*small, &*large}) {
+        EXPECT_EQ(fp->pattern_id, none->pattern_id);
+        EXPECT_EQ(fp->fetch_id, none->fetch_id);
+        EXPECT_EQ(fp->arg_hash, none->arg_hash);
+        EXPECT_EQ(fp->literal_count, none->literal_count);
+    }
+    EXPECT_TRUE(parser::ArgumentsOf(capped("500")).size() == 3u);
+    const std::string text = capped("500");
+    parser::Parser collecting(text);
+    collecting.CollectArguments();
+    ASSERT_TRUE(collecting.Parse().ok());
+    ASSERT_NE(collecting.arguments(), nullptr);
+    EXPECT_EQ(collecting.arguments()->size(), 3u);
+    EXPECT_EQ(parser::ShapeText(capped("500")),
+              "SELECT a FROM t WHERE a = ? AND b = ? LIMIT ? PLAN (ACCESS t INDEX i CAP 500)");
+    // A write's clause stands before its RETURNING; what follows still counts.
+    const std::string write = "UPDATE t SET a = 1 WHERE a = 5 PLAN (ACCESS t INDEX CAP 9)";
+    EXPECT_EQ(parser::ArgumentsOf(write).size(), 2u);
 }
 
 class PlanClauseTest : public ::testing::Test {
@@ -418,6 +475,126 @@ TEST_F(PlanClauseTest, AStoredVariantHoldsLevelTwoAndItsRowReadsBack) {
     EXPECT_EQ(unmet.response.rfind("ERR", 0), 0u) << unmet.response;
     // ALTER PLAN replaces a variant with a form too.
     Ok("ALTER PLAN p REPLACE VARIANT v ELSE ORDER (results) ACCESS results INDEX (PROBE)");
+}
+
+// PLAN-AG-001's `CAP`: where a step takes it, what the reply says of it, and
+// that a fall to the walk is the plan and no decline (R7).
+TEST_F(PlanClauseTest, ACapIsTakenByTheDrivingIndexStepAndAFallIsNoDecline) {
+    const std::string q = "SELECT pnl FROM results WHERE model_id = 3";  // 8 rows of 64
+    const auto with = [&](const std::string& clause) { return q + " PLAN " + clause; };
+    const std::string held = Plan(with("STRICT (ACCESS results INDEX results_model CAP 8)"));
+    EXPECT_NE(held.find(" cap=8"), std::string::npos) << held;
+    EXPECT_EQ(held.find("cap_declined"), std::string::npos) << held;
+    EXPECT_EQ(ClauseLine(held), "PLAN (ACCESS results INDEX results_model (PROBE) CAP 8)");
+    const std::string fell = Plan(with("STRICT (ACCESS results INDEX results_model CAP 7)"));
+    EXPECT_NE(fell.find("cap_declined=1"), std::string::npos) << fell;
+    EXPECT_NE(fell.find("planned order=clause\\n"), std::string::npos) << fell;
+    EXPECT_EQ(fell.find("clause_declined"), std::string::npos) << fell;
+    EXPECT_NE(fell.find("examined=64 "), std::string::npos) << fell;
+    // The printed clause asks for the same plan.
+    const std::string again = Plan(q + " " + ClauseLine(fell));
+    EXPECT_EQ(ClauseLine(again), ClauseLine(fell));
+    for (const char* n : {"1", "7", "8", "4294967295"}) {
+        EXPECT_EQ(Rows(with("(ACCESS results INDEX CAP " + std::string(n) + ")")), Rows(q)) << n;
+    }
+
+    // Unmet: an inner step, a step that stops as it reads, an index union.
+    const auto unmet = [&](const std::string& sql, const std::string& clause) {
+        EXPECT_EQ(Do(sql + " PLAN STRICT " + clause).status.code(), StatusCode::kPlanUnmet)
+            << sql << clause;
+        const std::string plan = Plan(sql + " PLAN " + clause);
+        EXPECT_NE(plan.find("clause_declined=1"), std::string::npos) << plan;
+        EXPECT_EQ(plan.find(" cap="), std::string::npos) << plan;
+        EXPECT_EQ(Rows(sql + " PLAN " + clause), Rows(sql)) << sql << clause;
+    };
+    const std::string join =
+        "SELECT results.pnl FROM models JOIN results ON results.model_id = models.id "
+        "WHERE models.id = 3";
+    unmet(join, "(ORDER (models, results) ACCESS results INDEX CAP 5)");
+    unmet(q + " LIMIT 2", "(ACCESS results INDEX (ORDERED) CAP 5)");
+    unmet("SELECT pnl FROM results WHERE model_id = 3 OR id = 5", "(ACCESS results INDEX CAP 5)");
+    // With no form written the step stops as it would, and no bound is read.
+    const std::string stops = Plan(q + " LIMIT 2 PLAN STRICT (ACCESS results INDEX CAP 1)");
+    EXPECT_NE(stops.find("order=index_asc"), std::string::npos) << stops;
+    EXPECT_EQ(stops.find(" cap="), std::string::npos) << stops;
+    EXPECT_EQ(ClauseLine(stops), "PLAN (ACCESS results INDEX results_model (ORDERED))");
+    // The driving step of a join takes it.
+    const std::string driven =
+        "SELECT models.name FROM results JOIN models ON results.model_id = models.id "
+        "WHERE results.model_id = 3";
+    const std::string driving =
+        Plan(driven + " PLAN STRICT (ORDER (results, models) ACCESS results INDEX CAP 7)");
+    EXPECT_NE(driving.find("cap_declined=1"), std::string::npos) << driving;
+    EXPECT_EQ(Rows(driven + " PLAN (ORDER (results, models) ACCESS results INDEX CAP 7)"),
+              Rows(driven));
+
+    // A heap's walk is in page order, so under a LIMIT the fall would let out
+    // other rows (R1): there it is unmet, a sort beside it or not.
+    Ok("CREATE TABLE h (id int64 PRIMARY KEY, w int64, v int64) HEAP");
+    Ok("CREATE INDEX h_w ON h (w)");
+    for (int i = 1; i <= 10; ++i) {
+        Ok("INSERT INTO h (id, w, v) VALUES (" + std::to_string(i) + ", 1, 0)");
+    }
+    const std::string heap = "SELECT id FROM h WHERE w = 1";
+    EXPECT_NE(Plan(heap + " PLAN STRICT (ACCESS h INDEX CAP 3)").find("cap_declined=1"),
+              std::string::npos);
+    unmet(heap + " LIMIT 2", "(ACCESS h INDEX CAP 3)");
+    unmet(heap + " ORDER BY v LIMIT 2", "(ACCESS h INDEX CAP 3)");
+
+    // A write's collection has a bound of its own (Q10).
+    const DispatchOutcome write =
+        Do("UPDATE results SET pnl = pnl WHERE model_id = 3 PLAN (ACCESS results INDEX CAP 5)");
+    EXPECT_EQ(write.status.code(), StatusCode::kNotImplemented) << write.response;
+    EXPECT_NE(write.response.find("takes no CAP (byte 75)"), std::string::npos) << write.response;
+    EXPECT_EQ(Do("CREATE PLAN w FOR DELETE FROM results WHERE model_id = 3 VARIANT v ELSE ORDER "
+                 "(results) ACCESS results INDEX CAP 5")
+                  .status.code(),
+              StatusCode::kNotImplemented);
+
+    // `cap` names an index anywhere but before a value.
+    Ok("CREATE INDEX cap ON results (pnl)");
+    const std::string named = Plan("SELECT id FROM results WHERE pnl = 9 PLAN STRICT (ACCESS results "
+                                   "INDEX cap CAP 2)");
+    EXPECT_EQ(ClauseLine(named), "PLAN (ACCESS results INDEX cap (PROBE) CAP 2)");
+    Ok("SELECT id FROM results WHERE pnl = 9 PLAN STRICT (ACCESS results INDEX cap)");
+}
+
+TEST_F(PlanClauseTest, AStoredCapReadsBackAndRuns) {
+    const std::string q = "SELECT pnl FROM results WHERE model_id = 3";
+    Ok("CREATE PLAN p FOR " + q + " VARIANT few WHEN ARG(1) = 3 ORDER (results) ACCESS results "
+       "INDEX results_model CAP 7 VARIANT v ELSE ORDER (results) ACCESS results INDEX CAP 500");
+    auto rows = exec::ListPlans(boot_->catalog, store_);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    ASSERT_EQ(rows.value().size(), 1u);
+    EXPECT_EQ(rows.value()[0].variants[0].access[0].cap, 7u);
+    EXPECT_EQ(rows.value()[0].variants[1].access[0].cap, 500u);
+    const std::string shown = Run("SELECT variants FROM sys.plans WHERE name = 'p'");
+    EXPECT_NE(shown.find("ACCESS results INDEX results_model CAP 7"), std::string::npos) << shown;
+    const std::string fell = Plan(q);
+    EXPECT_NE(fell.find("planned order=plan plan=p/few\\n"), std::string::npos) << fell;
+    EXPECT_NE(fell.find("cap_declined=1"), std::string::npos) << fell;
+    const std::string held = Plan("SELECT pnl FROM results WHERE model_id = 4");
+    EXPECT_NE(held.find("plan=p/v"), std::string::npos) << held;
+    EXPECT_EQ(held.find("cap_declined"), std::string::npos) << held;
+    // The fall is the plan: nothing counts it as declined.
+    EXPECT_NE(Run("SHOW META").find("join_order,plan_declined,0"), std::string::npos) << Run("SHOW META");
+    Ok("ALTER PLAN p REPLACE VARIANT few WHEN ARG(1) = 3 ORDER (results) ACCESS results INDEX "
+       "CAP 8");
+    EXPECT_EQ(Plan(q).find("cap_declined"), std::string::npos) << Plan(q);
+}
+
+TEST_F(PlanClauseTest, AStatementsFallsAreCountedByItsPlan) {
+    stats::StatementStats::ResetForTest();
+    const std::string q = "SELECT pnl FROM results WHERE model_id = 3";
+    for (int i = 0; i < 3; ++i) Ok(q + " PLAN (ACCESS results INDEX CAP 7)");
+    for (int i = 0; i < 2; ++i) Ok(q + " PLAN (ACCESS results INDEX CAP 9)");
+    const auto row = [&](const char* cap) {
+        const auto fp = parser::FingerprintOf(q + " PLAN (ACCESS results INDEX CAP " + cap + ")");
+        return Rows("SELECT calls, cap_declined FROM sys.statement_stats WHERE plan_id = " +
+                    std::to_string(fp->plan_id));
+    };
+    EXPECT_EQ(row("7"), std::vector<std::string>{"3,3"});
+    EXPECT_EQ(row("9"), std::vector<std::string>{"2,0"});
 }
 
 TEST_F(PlanClauseTest, OneShapeUnderTwoClausesIsTwoStatisticsRows) {
