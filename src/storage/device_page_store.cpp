@@ -1216,7 +1216,6 @@ std::span<std::byte, kPageSize> DevicePageStore::HitLocked(Frame& frame, bool ma
                                                            FetchHeat heat) noexcept {
     // Never clears the flag: a frame already dirty from an earlier
     // mutation stays dirty however many readers touch it afterwards.
-    if (heat == FetchHeat::kResidentOnly) return std::span<std::byte, kPageSize>(*frame.bytes);
     hits_.Add();
     if (mark_dirty) frame.MarkDirty(++dirty_gens_);
     // §3.1-2: a saturating bump on every hit, including a read -
@@ -3807,7 +3806,6 @@ DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
     out.fetch_image_bytes = fetch_image_bytes_logged_.Load();
     out.would_wait = would_wait_.Load();
     out.ahead_asked = ahead_asked_.Load();
-    out.ahead_refused = ahead_refused_.Load();
     return out;
 }
 
@@ -3816,22 +3814,9 @@ bool DevicePageStore::IsResident(PageId page_id) const noexcept {
     return frames_.find(page_id) != frames_.end() || loading_.count(page_id) != 0;
 }
 
-bool DevicePageStore::AskAhead(PageId page_id) noexcept {
-    if (ahead_queue_ != nullptr) {
-        sched::DiskQueue::Ticket dropped;
-        if (!ahead_queue_->TrySubmitHint(page_id, CurrentCore(), &dropped)) {
-            ahead_refused_.Add();
-            return false;
-        }
-    } else {
-        device_.StartRead(page_id);
-    }
+void DevicePageStore::AskAhead(PageId page_id) noexcept {
+    device_.StartRead(page_id);
     ahead_asked_.Add();
-    return true;
-}
-
-void DevicePageStore::SubmitAhead() noexcept {
-    if (ahead_queue_ != nullptr) ahead_queue_->SubmitHints(CurrentCore());
 }
 
 }  // namespace kds::storage

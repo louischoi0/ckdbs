@@ -26,8 +26,7 @@
 //   `CommandDispatcher::MissRefusalAdmitted`);
 // - **deferred**: a ticket stays undone until the driver calls
 //   `CompleteOne` or `Drain`, and a completion wakes the submitter's core
-//   through `wake` where one is given (R2). A hint is taken in this shape
-//   only; inline refuses it (IO-AE-001 R5).
+//   through `wake` where one is given (R2).
 //
 // Lock protocol: `mu_` guards the queue and the draw state and is never held
 // across the device call or the wake. A driver on another thread than the
@@ -51,7 +50,15 @@ public:
             device_.WarmPage(page_id);
             return Ticket();
         }
-        return Ticket(Defer(page_id, core, /*hint=*/false));
+        auto request = std::make_shared<Request>();
+        request->page_id = page_id;
+        request->core = core;
+        {
+            std::lock_guard lock(mu_);
+            pending_.push_back(request);
+        }
+        submitted_.fetch_add(1, std::memory_order_relaxed);
+        return Ticket(std::move(request));
     }
 
     bool completes_later() const noexcept override { return deferred_; }
@@ -70,7 +77,7 @@ public:
         }
         device_.WarmPage(request->page_id);
         completed_.fetch_add(1, std::memory_order_relaxed);
-        Finish(*request);
+        request->done.store(true, std::memory_order_release);
         if (wake_ != nullptr) wake_->Wake(request->core);
         return true;
     }
@@ -85,25 +92,7 @@ public:
         return pending_.size();
     }
 
-protected:
-    std::shared_ptr<Request> EnqueueHint(PageId page_id, std::uint32_t core) override {
-        return deferred_ ? Defer(page_id, core, /*hint=*/true) : nullptr;
-    }
-
 private:
-    std::shared_ptr<Request> Defer(PageId page_id, std::uint32_t core, bool hint) {
-        auto request = std::make_shared<Request>();
-        request->page_id = page_id;
-        request->core = core;
-        request->hint = hint;
-        {
-            std::lock_guard lock(mu_);
-            pending_.push_back(request);
-        }
-        submitted_.fetch_add(1, std::memory_order_relaxed);
-        return request;
-    }
-
     // splitmix64: one draw per completion, the seed's alone.
     std::uint64_t Next() noexcept {
         std::uint64_t z = (draw_ += 0x9E3779B97F4A7C15ull);

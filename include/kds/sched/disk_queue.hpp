@@ -26,13 +26,6 @@
 // submitter's is lent). A request carrying a caller's buffer comes with its
 // first consumer (IO-AB-001), which states R3 for itself before its code.
 //
-// **A hint is a warm read nobody waits for** (IO-AE-001 R3, R5, R9, R10;
-// `docs/spec/page.md` §12.1): `TrySubmitHint` queues it or refuses it, and
-// never reads where it is called. It refuses wherever taking it would cost a
-// statement something - no reader but the caller, the instance's budget of
-// hints in flight spent, or the backend's room for statements reached - and a
-// refused hint is a page some later statement reads for itself.
-//
 // Backends: `storage::ThreadDiskQueue` (B-thread, `storage/thread_disk_queue.hpp`),
 // the server's by default; `storage::RingDiskQueue` (B-ring,
 // `storage/ring_disk_queue.hpp`), one kernel completion queue a core, the
@@ -54,7 +47,6 @@ public:
     struct Request {
         PageId page_id = kInvalidPageId;
         std::uint32_t core = 0;  // the submitter's, the one a wake may name
-        bool hint = false;       // set before the request is shared, then constant
         std::atomic<bool> done{false};
     };
 
@@ -83,49 +75,6 @@ public:
     // and the ticket is done on return.
     virtual Ticket SubmitWarm(PageId page_id, std::uint32_t core) = 0;
 
-    // **Hints in flight the instance admits at once** (IO-AE-001 R9).
-    // `[provisional]` until S4 prices it.
-    static constexpr std::uint32_t kHintBudget = 64;
-
-    // Asks for `page_id` as a hint of `core`: true with `*ticket` set, or
-    // false with nothing queued. **Never reads the page here**, on any
-    // backend and in any state.
-    bool TrySubmitHint(PageId page_id, std::uint32_t core, Ticket* ticket) {
-        // Taken before the backend is asked, so two cores cannot both take
-        // the last place.
-        if (hints_in_flight_.fetch_add(1, std::memory_order_relaxed) <
-            hint_budget_.load(std::memory_order_relaxed)) {
-            if (std::shared_ptr<Request> request = EnqueueHint(page_id, core);
-                request != nullptr) {
-                hints_submitted_.fetch_add(1, std::memory_order_relaxed);
-                *ticket = Ticket(std::move(request));
-                return true;
-            }
-        }
-        hints_in_flight_.fetch_sub(1, std::memory_order_relaxed);
-        hints_refused_.fetch_add(1, std::memory_order_relaxed);
-        return false;
-    }
-    // Hands `core`'s queued hints on now, for a step that keeps its core.
-    virtual void SubmitHints(std::uint32_t /*core*/) noexcept {}
-    // Zero refuses every hint.
-    void set_hint_budget(std::uint32_t pages) noexcept {
-        hint_budget_.store(pages, std::memory_order_relaxed);
-    }
-    std::uint32_t hint_budget() const noexcept {
-        return hint_budget_.load(std::memory_order_relaxed);
-    }
-    std::uint32_t hints_in_flight() const noexcept {
-        return hints_in_flight_.load(std::memory_order_relaxed);
-    }
-    // Hints taken, counted in `submitted()` too, and hints refused.
-    std::uint64_t hints_submitted() const noexcept {
-        return hints_submitted_.load(std::memory_order_relaxed);
-    }
-    std::uint64_t hints_refused() const noexcept {
-        return hints_refused_.load(std::memory_order_relaxed);
-    }
-
     // Whether a ticket may still be undone when `SubmitWarm` returns. Read
     // with no lock; a stale answer is harmless either way - a caller that
     // takes "no" waits for nothing it was told would come later, and one
@@ -145,30 +94,9 @@ public:
     std::uint64_t full() const noexcept { return full_.load(std::memory_order_relaxed); }
 
 protected:
-    // The backend's half of `TrySubmitHint`: the queued request, `hint` set,
-    // or null where it takes none. A backend that never completes later
-    // takes none, which is the default.
-    virtual std::shared_ptr<Request> EnqueueHint(PageId, std::uint32_t) { return nullptr; }
-
-    // The one way a request becomes done: a hint's place in the budget is
-    // given back once, however often its backend finishes it (B-ring's
-    // refused submission).
-    void Finish(Request& request) noexcept {
-        if (request.hint && !request.done.load(std::memory_order_relaxed)) {
-            hints_in_flight_.fetch_sub(1, std::memory_order_relaxed);
-        }
-        request.done.store(true, std::memory_order_release);
-    }
-
     std::atomic<std::uint64_t> submitted_{0};
     std::atomic<std::uint64_t> completed_{0};
     std::atomic<std::uint64_t> full_{0};
-
-private:
-    std::atomic<std::uint32_t> hint_budget_{kHintBudget};
-    std::atomic<std::uint32_t> hints_in_flight_{0};
-    std::atomic<std::uint64_t> hints_submitted_{0};
-    std::atomic<std::uint64_t> hints_refused_{0};
 };
 
 }  // namespace kds::sched

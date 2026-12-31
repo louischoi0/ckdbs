@@ -1550,6 +1550,7 @@ SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggl
     options.cabins = toggles.cabins;
     options.access_statistics = toggles.access_statistics;
     options.read_off_reactor = toggles.read_off_reactor;
+    options.read_ahead_pages = toggles.read_off_reactor ? 4 : 0;
     // DD: a lock table on one seed in four, so a `PURGE INDEX` the workload
     // draws runs - and is crashed under - instead of being refused for want
     // of one; the other three keep the shape every earlier corpus ran.

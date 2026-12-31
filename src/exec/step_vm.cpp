@@ -1719,16 +1719,14 @@ private:
                 !s.ok()) {
                 co_return s;
             }
-            if (read_ahead_ != 0) {
-                const bool first = ahead.next == 0;
-                AskAhead(step, access, ahead, at, tuple_keys.size(), [&](std::size_t k) {
-                    const std::uint64_t key = set != nullptr ? tuple_keys[k] >> kKeySetLeafBits
-                                                             : tuple_keys[k];
-                    return std::pair(key, RowidOf(rowids, key));
-                });
-                if (g_ahead_yields && first && ahead.next != 0 && outermost && slice_ != nullptr) {
-                    if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
-                }
+            const auto row_at = [&](std::size_t k) {
+                const std::uint64_t key = set != nullptr ? tuple_keys[k] >> kKeySetLeafBits
+                                                         : tuple_keys[k];
+                return std::pair(key, RowidOf(rowids, key));
+            };
+            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) && outermost &&
+                slice_ != nullptr) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
         tuple_keys.clear();
@@ -1998,23 +1996,35 @@ private:
     // the operating system's cache names nothing.
     struct AheadWindow {
         bool waited = false;           // the last row's own fetch waited
+        bool opened = false;           // a page has been asked for
         std::size_t next = 0;          // the first row not looked at yet
-        std::uint64_t low = 0;         // a btree's: the keys the last page looked
-        std::uint64_t end = 0;         // at answers for, `[low, end)`
+        btree::ColdPage named;         // a btree's: the last page looked at
+        bool below_unknown = false;    // it is an inner page asked for: what its rows
+                                       // are on is named once the step has read it
         PageId page = kInvalidPageId;  // a heap's: the last page looked at
         std::vector<std::size_t> asked;  // the row each page was asked for, ascending
     };
 
     // Tops the window up behind row `at` of `n`, holding no page: at most
     // `read_ahead_` pages asked for and not reached, and at most as many looked
-    // at a call. `row_at(k)` is row k's tuple key and rowid (0: none named).
+    // at a call; nothing once row `at` stopped the step. `row_at(k)` is row k's
+    // tuple key and rowid (0: none named).
+    //
+    // True at the window's first asks. **The outermost step then gives its core
+    // back once**, at the slice boundary's own terms: the pages just asked for are
+    // read while other sessions run.
     template <typename RowAt>
-    void AskAhead(const Step& step, const catalog::TableAccess& access, AheadWindow& ahead,
+    bool AskAhead(const Step& step, const catalog::TableAccess& access, AheadWindow& ahead,
                   std::size_t at, std::size_t n, const RowAt& row_at) {
+        if (read_ahead_ == 0 || stopped_) return false;
         const auto reached = std::upper_bound(ahead.asked.begin(), ahead.asked.end(), at);
-        if (!ahead.waited && reached == ahead.asked.begin()) return;
+        if (!ahead.waited && reached == ahead.asked.begin()) return false;
         ahead.asked.erase(ahead.asked.begin(), reached);
-        ahead.next = std::max(ahead.next, at + 1);
+        if (ahead.next <= at) {
+            ahead.next = at + 1;
+            ahead.below_unknown = false;
+        }
+        if (ahead.below_unknown) return false;
         StepStats& step_stats = stats_.For(step.step_id);
         const bool tree = !access.heap();
         for (std::size_t looked = ahead.asked.size(); ahead.next < n && looked < read_ahead_;
@@ -2022,9 +2032,9 @@ private:
             const auto [tuple_key, rowid] = row_at(ahead.next);
             PageId page = kInvalidPageId;
             if (tree) {
-                if (tuple_key >= ahead.low && tuple_key < ahead.end) continue;
-                page = btree::BtreeNameColdPage(store_, access.desc_page_id, tuple_key,
-                                               &ahead.low, &ahead.end);
+                if (tuple_key >= ahead.named.low && tuple_key < ahead.named.end) continue;
+                ahead.named = btree::BtreeNameColdPage(store_, access.desc_page_id, tuple_key);
+                page = ahead.named.page;
             } else {
                 if (rowid == 0) continue;
                 page = heap::DecodeRowid(rowid).page_id;
@@ -2037,11 +2047,17 @@ private:
                 ++step_stats.ahead_resident;
                 continue;
             }
-            if (!store_.AskAhead(page)) break;
+            store_.AskAhead(page);
             ahead.asked.push_back(ahead.next);
             ++step_stats.ahead_asked;
+            if (tree && !ahead.named.leaf) {
+                ahead.named = {};
+                ahead.below_unknown = true;
+                break;  // `next` stays on this row
+            }
         }
-        store_.SubmitAhead();
+        if (ahead.opened || ahead.asked.empty()) return false;
+        return ahead.opened = true;
     }
 
     // Phase 2 for one collected tuple key: its row, resolved and handed to
@@ -2249,11 +2265,13 @@ private:
                 !s.ok()) {
                 co_return s;
             }
-            if (read_ahead_ != 0) {
-                AskAhead(step, access, ahead, at, tuple_keys.size(), [&](std::size_t k) {
-                    const std::uint64_t key = tuple_keys[k] >> kUnionBranchBits;
-                    return std::pair(key, RowidOf(rowids, key));
-                });
+            const auto row_at = [&](std::size_t k) {
+                const std::uint64_t key = tuple_keys[k] >> kUnionBranchBits;
+                return std::pair(key, RowidOf(rowids, key));
+            };
+            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) &&
+                slice_ != nullptr) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
         co_return Status::OK();
@@ -2548,9 +2566,10 @@ private:
                     !s.ok()) {
                     co_return s;
                 }
-                if (read_ahead_ != 0) {
-                    AskAhead(step, access, ahead, at, stream.rows.size(),
-                             [&](std::size_t k) { return stream.rows[k]; });
+                const auto row_at = [&](std::size_t k) { return stream.rows[k]; };
+                if (AskAhead(step, access, ahead, at, stream.rows.size(), row_at) &&
+                    outermost && slice_ != nullptr) {
+                    if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 }
             }
             stream.rows.clear();

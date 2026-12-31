@@ -359,6 +359,7 @@ add_executable(kds_tests
     sim_mc_test.cpp
     bounded_pool_test.cpp
     de_page_read_test.cpp
+    read_ahead_test.cpp
     de_page_read_rig_test.cpp
     io_ring_disk_queue_test.cpp
     dx_pool_rerun_rig_test.cpp

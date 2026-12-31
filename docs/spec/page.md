@@ -187,7 +187,7 @@ Frames are slots in chunks of 1,024, each chunk's page bytes one allocation that
   For those four the store first asks the device for the page **without waiting** (`PageDevice::ReadPageNoWait`; the file device's is `preadv2` with `RWF_NOWAIT`). A page the operating system's cache holds is copied into the reserved slot where the statement stands, as any miss is. **Only a read that would wait is refused**: the slot goes back and the fetch answers `StatusCode::kNotResident`, a code no client is sent. The refused page is handed to the **disk queue** (`sched/disk_queue.hpp`, IO-AA-001-S2), whose server backend is B-thread (`storage/thread_disk_queue.hpp`, the page reader of DE) or, under `disk_queue = ring`, B-ring (`storage/ring_disk_queue.hpp`, one kernel completion queue a core, IO-AA-001-S3): a thread - or the kernel, for the asking core - reads it into a buffer the backend owns and drops it — what the read leaves is the page in the operating system's cache, never a second image of a page beside the pool's — and the asker's core finds it done (B-thread wakes it; B-ring's completion is in its readiness set). **The backend is chosen once, at start, by the boot key `disk_queue`** (`thread`, the default; `ring` where the kernel admits the queue, else B-thread, said at `info`), and `SHOW META`'s `disk_queue` block names it. What each backend costs is measured, not stated here (`known-gaps.md`, the page reader's entries). The statement meanwhile is parked under `io.page_read`, holding no page, and every other session of its core runs. Then the descent's statement is **discarded and run again from its head** (`sched.md` §3), and the walk **fetches the same leaf again**, synchronously. A device whose no-wait read never answers "would wait" — `PageDevice`'s default, and `MemoryPageDevice` outside the simulator's `SetNoWait` modes — is read as before, and so is a file system that refuses the flag (the file device then reads every later page synchronously).
 - **Every other reader blocks its core for the device's time**, as before: a write and its read phase, a locking read, a `SELECT` run inside another statement, a traced or `ANALYZE` `SELECT`, a walk the query layer drives to its end, a forward walk's own descent to its first leaf, an index walk's and a join's inner fetches under a walk's leaf, an undo chain and a spilled value read under one, a build's walk, recovery and every background task (`known-gaps.md`, "Statement scheduling").
 - The path rests on the operating system's cache: the data file is opened without `O_DIRECT` (§9), and with it a read off the reactor would leave nothing behind for the fetch that follows.
-- There is no prefetch and no read coalescing; the one submission that leaves a reactor is the one above.
+- No read is coalesced. **Pages are read ahead at one place, off by default**: an index step's rows (§12.1). The one read that leaves a reactor to be waited for is the one above.
 
 **The outermost reverse walk parks too** (FA-S2, `RunReverseWalkStep`). A
 step left is a descent (`BtreeFetchLeafAtOrBelow`), so the page it would
@@ -199,6 +199,41 @@ handed to the page reader, the walk parked under `io.page_read`, and the
 same descent made again - **reading where it stands**, as the forward
 walk's second fetch does: what ends a park without its read is followed by a
 synchronous one, and a step hands the reader one page.
+
+### 12.1 Pages a step already names (IO-AF-001)
+
+An index step collects its rows' tuple keys before it reads the first row. Under
+**`read_ahead_pages`** = W (0 to 32; 0, the default, is off) it starts the reads of the
+rows' pages that follow, W at most asked for and not reached, and then reads each row
+exactly as without it.
+
+- **What is asked.** `PageStore::AskAhead` calls `PageDevice::StartRead`: the file
+  device's is `posix_fadvise(WILLNEED)`, one call a page, after which the kernel reads into its
+  own cache. It takes no frame, is told to nobody and is not waited for.
+- **No answer depends on it** `[quiet-wrong]`. No fetch is skipped, shortened or
+  re-ordered, no byte comes back through it, and a page id named for it is used for nothing
+  else: one that a split or a free has made stale starts a read nobody needs, one past the
+  file nothing. The step's own fetch is the authority. **It converts no blocking reader**: a
+  page not there in time is waited for on the core, as before.
+- **When.** The window opens at a row whose own read waited for the device, and moves on as the
+  rows it asked for are reached. A step whose pages are in the pool or in the operating
+  system's cache names nothing. **At a window's first asks the outermost step gives its
+  core back once**, holding nothing, as at a slice boundary (`sched.md` §3); a stream's
+  window is a pass's, and a statement that does not yield (a traced one) does not here. To
+  tell a read that waited, a store with a window asks every blocking miss first without
+  waiting (`ReadPageNoWait`); where the file system refuses the flag no window opens.
+- **Naming.** A heap's page is in the entry's rowid. A btree's is found by
+  `btree::BtreeNameColdPage`: the descent over the pages the pool holds, ended at the first one it
+  does not - an inner page, or the leaf one level above itself. **An inner page not held is
+  asked for and the window waits at it**: what the rows under it are on is named once the step
+  has read it, so at each such page the window empties and refills, with no second yield. The descent reads no page,
+  fetches no leaf and leaves no note. `GetIfResident`, a hit like any other, and `IsResident`,
+  which counts and bumps nothing, are its two questions, under the page's stripe alone (§6).
+- **Which steps.** The index step, the union (`index.md` §8b) and the stream (IX8d), at any depth of a
+  chain. Not an ordered index run, a key set, a join's probe by key, a Cabin's set or a
+  write's locate.
+- **What it did**: `ahead_asked` and `ahead_resident` in `ANALYZE`'s step line, and
+  `read_ahead_asked` in `sys.meta` (`sys-views.md`). Nothing is counted while it is off.
 
 ## 13. Write Path
 

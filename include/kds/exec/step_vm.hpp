@@ -74,7 +74,6 @@ using RowSink = std::function<StatusOr<storage::VisitControl>(const ChainFrame&)
 // survived its residual list. A statement that is slow because a step
 // reads a hundred rows to keep one says so here, and nowhere else - the
 // totals alone cannot, because they cannot say *which* step.
-inline bool g_ahead_yields = false;
 struct StepStats {
     std::uint64_t relation_opens = 0;
     std::uint64_t rows_examined = 0;   // tuples filtered: decoded, or rejected by the scan

@@ -686,7 +686,6 @@ public:
         // have asked the device for ahead of the row that reads them; 0, the
         // default, is off.
         std::uint32_t read_ahead_pages = 0;
-        bool read_ahead_queue = false;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;

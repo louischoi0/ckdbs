@@ -1,10 +1,10 @@
 #include "kds/storage/btree/btree.hpp"
 
-#include <limits>
 #include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -1523,24 +1523,28 @@ StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint
     return descent.value().path[descent.value().depth];
 }
 
-PageId BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id,
-                         std::uint64_t* low, std::uint64_t* end) {
+ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id) {
+    ColdPage out;
+    out.end = std::numeric_limits<std::uint64_t>::max();
     PageId current = root;
-    *low = 0;
-    *end = std::numeric_limits<std::uint64_t>::max();
     for (std::uint16_t level = 0; level < storage::kMaxBtreeDepth; ++level) {
         auto held = store.GetIfResident(current);
         if (!held.ok()) {
-            return held.status().code() == StatusCode::kNotResident ? current : kInvalidPageId;
+            if (held.status().code() == StatusCode::kNotResident) out.page = current;
+            return out;
         }
         const auto bytes = held.value().bytes();
-        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return kInvalidPageId;
+        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return out;
         const InternalView node(bytes);
-        node.NarrowToChild(id, low, end);
+        node.NarrowToChild(id, &out.low, &out.end);
         current = node.ChildFor(id);
-        if (node.level() == 1) return store.IsResident(current) ? kInvalidPageId : current;
+        if (node.level() == 1) {
+            out.leaf = true;
+            if (!store.IsResident(current)) out.page = current;
+            return out;
+        }
     }
-    return kInvalidPageId;
+    return out;
 }
 
 // Leftmost leaf, for an ordered scan's starting point. Public (btree.hpp)

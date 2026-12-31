@@ -16,6 +16,10 @@ Parts (`--parts`), each arm once a round, the arms' order shuffled:
             keyed reads leave the core by the disk queue (H6)
     held    closed, nothing cold: the pool holds the relation (`pool`), or the page
             cache does (`warm`), against the opening binary (H4)
+    landed, landed-held   the two above for the build that landed
+
+`sweep`, `beside` and `held` need the binary of 203fa23d9, the one commit with
+`read_ahead_form`; any other refuses the key.
 
     tools/io_af_s2_window.py --bin B --bin-open O --port P --out <dir>
 """
@@ -42,6 +46,9 @@ PARTS = {
     "sweep": ["off"] + [f"{h}{w}" for h in "ktr" for w in (4, 8, 16, 32)] + ["k8y", "t8y", "r8y"],
     "beside": ["off", "offr", "k8", "t8", "r8", "k8y", "t8y", "r8y"],
     "held": ["o", "off", "k8"],
+    # The landed build: the kernel's hand-on with Q6 (b), no form to name.
+    "landed": ["off", "w8", "w16", "w32"],
+    "landed-held": ["o", "off", "w32"],
 }
 
 
@@ -50,6 +57,8 @@ def conf_of(arm):
         return ""
     if arm == "offr":
         return "disk_queue = ring\n"
+    if arm[0] == "w":
+        return f"read_ahead_pages = {arm[1:]}\n"
     hand, width, y = re.fullmatch(r"([ktr])(\d+)(y?)", arm).groups()
     form = ("kernel" if hand == "k" else "queue") + ("-yield" if y else "")
     return (f"read_ahead_pages = {width}\nread_ahead_form = {form}\n" +
@@ -57,7 +66,11 @@ def conf_of(arm):
 
 
 def run_mount(args, rnd, part, arm, cell, read_s, results):
-    (drop_cache if cell == "cold" else warm_cache)(args.data)
+    if cell == "cold":
+        drop_cache(args.data)
+    else:  # one pass after a cold mount left pages out, in the first run's warm cells
+        while warm_cache(args.data) < 0.9999:
+            pass
     args.extra_conf = conf_of(arm)
     binary, args.bin = args.bin, args.bin_open if arm == "o" else args.bin
     proc, err, ctl, pid, _ = start_server(
@@ -71,7 +84,7 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
             if cell == "pool" or t == "af_hot":
                 query(ctl, f"SELECT COUNT(id) FROM {t} WHERE c0 = -1")
         roles = [("stmt", 0)] + ([("hot", 0), ("hot", 1), ("park", 0), ("park", 1)]
-                                 if part == "beside" else [])
+                                 if part in ("beside", "landed") else [])
         for n, (role, index) in enumerate(roles):
             clients.append((role, subprocess.Popen(
                 ["taskset", "-c", args.client_cpus.split(",")[n], sys.executable, s0.__file__,
@@ -87,6 +100,7 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
         if last:
             must(ctl, "SET ASH INTERVAL_MS 100")
         slices = ([(s, m) for s in BESIDE for m in ("hot", "park")] if part == "beside" else
+                  [(s, "hot") for s in BESIDE] if part == "landed" else
                   [(s, "closed") for s in SHAPES])
         random.Random(f"{rnd}:{part}").shuffle(slices)  # one order for every arm of a round
         if cell == "pool":  # the indexes' leaves read once
@@ -169,7 +183,7 @@ def main():
     probes = [probe_device(args.data, 4000, 1)]
     for rnd in range(1, args.rounds + 1):
         for part in args.parts.split(","):
-            mounts = [(a, c) for c in (("pool", "warm") if part == "held" else ("cold",))
+            mounts = [(a, c) for c in (("pool", "warm") if part.endswith("held") else ("cold",))
                       for a in PARTS[part] if not args.arms or a in args.arms.split(",")]
             random.Random(f"{rnd}:{part}:mounts").shuffle(mounts)
             for arm, cell in mounts:

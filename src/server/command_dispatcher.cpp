@@ -3163,7 +3163,7 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // The window's (`read_ahead_pages`, `page.md` §12.1), absent while it is off.
     if (page_store_.read_ahead_pages() != 0) {
         os << " read_ahead_pages=" << page_store_.read_ahead_pages()
-           << " read_ahead_asked=" << pool.ahead_asked << " read_ahead_refused=" << pool.ahead_refused;
+           << " read_ahead_asked=" << pool.ahead_asked;
     }
 
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
