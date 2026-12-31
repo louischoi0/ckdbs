@@ -249,12 +249,13 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
 // given, takes each entry's rowid beside its key; the index is then a heap's.
 // **Called holding no page**, and it returns holding none.
 StatusOr<std::size_t> AppendIndexRangeTupleKeys(storage::PageStore& store,
-                                 const catalog::TableAccess::IndexRef& ix,
-                                 std::span<const std::byte> low, std::span<const std::byte> high,
-                                 std::vector<std::uint64_t>& named,
-                                 std::size_t limit = static_cast<std::size_t>(-1),
-                                 std::vector<std::uint64_t>* rowids = nullptr,
-                                 std::span<const EntryTest> tests = {});
+                                                const catalog::TableAccess::IndexRef& ix,
+                                                std::span<const std::byte> low,
+                                                std::span<const std::byte> high,
+                                                std::vector<std::uint64_t>& named,
+                                                std::size_t limit = static_cast<std::size_t>(-1),
+                                                std::vector<std::uint64_t>* rowids = nullptr,
+                                                std::span<const EntryTest> tests = {});
 
 // ---- Unique indexes (BX, `instructions/v3.3.0/workorder-bx-unique-index.md`)
 //

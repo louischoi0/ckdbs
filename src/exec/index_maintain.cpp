@@ -406,11 +406,12 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
 }
 
 StatusOr<std::size_t> AppendIndexRangeTupleKeys(storage::PageStore& store,
-                                 const catalog::TableAccess::IndexRef& ix,
-                                 std::span<const std::byte> low, std::span<const std::byte> high,
-                                 std::vector<std::uint64_t>& named, std::size_t limit,
-                                 std::vector<std::uint64_t>* rowids,
-                                 std::span<const EntryTest> tests) {
+                                                const catalog::TableAccess::IndexRef& ix,
+                                                std::span<const std::byte> low,
+                                                std::span<const std::byte> high,
+                                                std::vector<std::uint64_t>& named, std::size_t limit,
+                                                std::vector<std::uint64_t>* rowids,
+                                                std::span<const EntryTest> tests) {
     const index::IndexLayout layout = IndexLayoutOf(ix);
     const std::size_t width = layout.sort_key_width();
     if (low.size() != width || high.size() != width) {

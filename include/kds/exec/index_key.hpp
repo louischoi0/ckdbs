@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <span>
@@ -146,12 +147,36 @@ struct EntryTest {
     std::array<std::byte, kMaxIndexKeyColumnBytes> bytes{};
 };
 
+// A column of eight value bytes: an `int64`, a timestamp, a decimal.
+inline constexpr std::size_t kWideKeyColumnBytes = kIndexKeyDiscriminatorSize + 8;
+
+// `memcmp` over `kWideKeyColumnBytes`, without a branch on the bytes: the first
+// eight decide, and where they are equal the last eight differ in the ninth
+// alone. `memcmp` itself branches on where the two first differ, which a run of
+// near keys makes a coin toss.
+inline int CompareWideKeyColumn(const std::byte* a, const std::byte* b) {
+    const auto load = [](const std::byte* at) {
+        std::uint64_t word = 0;
+        std::memcpy(&word, at, sizeof word);
+        return std::endian::native == std::endian::little ? __builtin_bswap64(word) : word;
+    };
+    const auto order = [&](std::size_t at) {
+        const std::uint64_t x = load(a + at);
+        const std::uint64_t y = load(b + at);
+        return static_cast<int>(x > y) - static_cast<int>(x < y);
+    };
+    return 2 * order(0) + order(1);
+}
+
 // Whether no test says that a row version with `entry`'s key fails. **It
 // judges the entry and never its row** `[quiet-wrong]` (AT-S22): another entry
 // of the same tuple key may pass.
 inline bool EntryPasses(std::span<const EntryTest> tests, std::span<const std::byte> entry) {
     for (const EntryTest& test : tests) {
-        const int order = std::memcmp(entry.data() + test.at, test.bytes.data(), test.width);
+        const std::byte* const key = entry.data() + test.at;
+        const int order = test.width == kWideKeyColumnBytes
+                              ? CompareWideKeyColumn(key, test.bytes.data())
+                              : std::memcmp(key, test.bytes.data(), test.width);
         // `kBelow`, `kEqual` or `kAbove`, without a branch on the entry's bytes.
         const unsigned found = 1u << (1 + (order > 0) - (order < 0));
         if ((test.admits & found) == 0) return false;
