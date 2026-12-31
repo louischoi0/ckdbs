@@ -158,10 +158,10 @@ struct StepStats {
     // append-only, so a key round trip leaves two entries naming one row)
     // and `index_entries_filtered`, the entries whose own bytes - a key
     // column past the bounds, or a covered one - failed a conjunct (spec §7).
-    // **One per entry, on every step**: a row whose stale entry fails and
-    // whose current one passes is resolved and counts one here (AT-S22), so
-    // it is the descents avoided but for such rows. A saved *descent*, never
-    // a saved base read: visibility still requires the tuple.
+    // **One per entry, on every step, and so no count of rows**: a row with
+    // several entries counts each that fails, resolved by another or not
+    // (AT-S22). It bounds the descents avoided from above. What is saved is a
+    // *descent*, never a base read: visibility still requires the tuple.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;

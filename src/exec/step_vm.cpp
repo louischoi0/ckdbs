@@ -2534,7 +2534,7 @@ private:
     };
 
     // One entry within a stream's bounds, counted, and its row appended unless
-    // the covering filter drops the entry or an earlier one claimed the row:
+    // its own bytes drop the entry or an earlier one claimed the row:
     // `CollectBetween`'s rule, an entry judging itself and never its row.
     Status CollectStreamed(const Step& step, const catalog::TableAccess& access,
                            const catalog::TableAccess::IndexRef& ix,

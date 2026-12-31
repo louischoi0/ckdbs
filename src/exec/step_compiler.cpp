@@ -1771,10 +1771,7 @@ std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const St
             default: continue;
         }
         const catalog::SysColumnRow& col = access.schema.columns[pred.lhs.col_pos];
-        if (col.type_val == catalog::kTypeValChar || col.type_val == catalog::kTypeValVarchar ||
-            col.type_val == catalog::kTypeValBytea) {
-            test.admits |= EntryTest::kEqual;
-        }
+        if (catalog::IsPrefixKeyedType(col.type_val)) test.admits |= EntryTest::kEqual;
         if (test.admits == (EntryTest::kBelow | EntryTest::kEqual | EntryTest::kAbove)) continue;
         std::size_t at = 0;
         bool known = true;

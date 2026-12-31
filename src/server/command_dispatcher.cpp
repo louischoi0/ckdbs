@@ -15891,17 +15891,14 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWr
     std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first) {
     const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
-    std::size_t dropped = 0;
+    std::size_t entries = 0;
     for (const IndexRange& range : ranges) {
-        if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
-                                                       keys, cap, /*rowids=*/nullptr, tests,
-                                                       &dropped);
-            !s.ok()) {
-            return s;
-        }
-        if (keys.size() + dropped > cap) return std::optional<std::vector<std::uint64_t>>{};
+        auto read = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
+                                                    keys, cap - entries, /*rowids=*/nullptr, tests);
+        if (!read.ok()) return read.status();
+        entries += read.value();
+        if (entries > cap) return std::optional<std::vector<std::uint64_t>>{};
     }
-    const std::uint64_t entries = keys.size() + dropped;
     // A key outside the statement's tuple key window is a row its WHERE
     // declines (`WalkBound`), so its descent is not made.
     if (bound != nullptr) {
@@ -15997,19 +15994,19 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
     };
     std::array<Read, exec::kMaxUnionBranches> reads{};
     std::vector<std::uint64_t> keys;
-    std::size_t dropped = 0;  // entries a branch's own tests rejected: read, not named
+    std::size_t read = 0;  // over every branch, what a branch's tests rejected included
     for (std::size_t b = 0; b < branches.size(); ++b) {
         const exec::UnionBranch& branch = branches[b];
         const std::size_t before = keys.size();
-        const std::size_t dropped_before = dropped;
         keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
+        read += branch.keys.size();
         if (branch.range.has_value()) {
             // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
             // deleted since may be the version this statement's view sees, and
             // the point arm judges it as the walk would. No leaf is held
             // across two.
             const WalkBound window{branch.range->low, branch.range->high + 1};
-            Status read = VisitRelation(
+            Status walked = VisitRelation(
                 ta, storage::PageAccess::kRead,
                 [&](PageId, heap::PageView& page,
                     std::uint16_t slot) -> StatusOr<storage::VisitControl> {
@@ -16019,31 +16016,28 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
                     auto key = KeystoneIdOfPayload(payload.value());
                     if (!key.ok()) return key.status();
                     keys.push_back(key.value());
-                    return keys.size() + dropped > cap ? storage::VisitControl::kStop
-                                                       : storage::VisitControl::kContinue;
+                    return ++read > cap ? storage::VisitControl::kStop
+                                        : storage::VisitControl::kContinue;
                 },
                 /*cursor=*/nullptr, &window);
-            if (!read.ok()) return read;
+            if (!walked.ok()) return walked;
         }
+        if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
         if (branch.index.has_value()) {
             reads[b].index = IndexByOid(ta, branch.index->index_oid);
             if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
             const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
             for (const auto& [low, high] : ranges) {
-                if (Status s = exec::AppendIndexRangeTupleKeys(
-                        page_store_, *reads[b].index, low, high, keys, cap, /*rowids=*/nullptr,
-                        branch.index->entry_tests, &dropped);
-                    !s.ok()) {
-                    return s;
-                }
-                if (keys.size() + dropped > cap) {
-                    return std::optional<std::vector<std::uint64_t>>{};
-                }
+                auto entries = exec::AppendIndexRangeTupleKeys(
+                    page_store_, *reads[b].index, low, high, keys, cap - read, /*rowids=*/nullptr,
+                    branch.index->entry_tests);
+                if (!entries.ok()) return entries.status();
+                read += entries.value();
+                reads[b].entries += entries.value();
+                if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
             }
             reads[b].walks = ranges.size();
-            reads[b].entries = keys.size() - before + (dropped - dropped_before);
         }
-        if (keys.size() + dropped > cap) return std::optional<std::vector<std::uint64_t>>{};
         // Each key carries its branch below it through the sort.
         for (std::size_t k = before; k < keys.size(); ++k) {
             if (keys[k] > kMaxKeystoneId) {
@@ -18290,12 +18284,12 @@ public:
             keys.clear();
             rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
-            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
-                                                           range.value().first,
-                                                           range.value().second, keys, run - 1,
-                                                           &rowids);
-                !s.ok()) {
-                return s;
+            if (auto read = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
+                                                            range.value().first,
+                                                            range.value().second, keys, run - 1,
+                                                            &rowids);
+                !read.ok()) {
+                return read.status();
             }
             const bool full = keys.size() == run;
             // `[quiet-wrong]` otherwise: the key a full run ends on may have

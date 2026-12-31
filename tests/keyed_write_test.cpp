@@ -1656,12 +1656,11 @@ TEST_F(IndexWriteCapTest, ADroppedEntryCountsToTheCap) {
             never.width = 1;
             never.admits = 0;
             std::vector<std::uint64_t> named;
-            std::size_t dropped = 0;
-            ASSERT_TRUE(exec::AppendIndexRangeTupleKeys(store_, ix, low, high, named, 4,
-                                                        /*rowids=*/nullptr, {&never, 1}, &dropped)
-                            .ok());
+            auto read = exec::AppendIndexRangeTupleKeys(store_, ix, low, high, named, 4,
+                                                        /*rowids=*/nullptr, {&never, 1});
+            ASSERT_TRUE(read.ok()) << read.status().message();
             EXPECT_TRUE(named.empty());
-            EXPECT_EQ(dropped, 5u);
+            EXPECT_EQ(read.value(), 5u);
         }
     }
 }

@@ -3176,15 +3176,16 @@ private:
     // **The tuple keys a write collects through an index before it writes
     // a row** (DU; DR-S3a): the entries of `ix` between each pair of
     // `ranges`' bounds (`exec::AppendIndexRangeTupleKeys`), less the entries
-    // `tests` reject and the keys outside `bound` where one is given, ascending and distinct - a
-    // superset of the rows the statement can write. `first` says the
-    // statement's first collection, not a resume's. Then:
+    // `tests` reject and the keys outside `bound` where one is given,
+    // ascending and distinct - a superset of the rows the statement can
+    // write. `first` says the statement's first collection, not a resume's.
+    // Then:
     //
     // - **A collection of more than `max_locks_per_txn` entries is not
     //   written from** (DU-Q2 (a)): nullopt, its read stopped one entry past
     //   the cap, a rejected entry counted, and the caller's walk answers as
-    //   it did before DU. The bound is on the first collection alone: a resume is of a key loop
-    //   that was inside it (`WalkCursor::walked`).
+    //   it did before DU. The bound is on the first collection alone: a
+    //   resume is of a key loop that was inside it (`WalkCursor::walked`).
     // - It is one use of the index (DR-Q23), a range's with `ranged` and a
     //   probe's otherwise, counted where the collection is written from:
     //   the entries read and the rows the write then descends for.

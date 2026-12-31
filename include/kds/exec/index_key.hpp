@@ -152,9 +152,8 @@ struct EntryTest {
 inline bool EntryPasses(std::span<const EntryTest> tests, std::span<const std::byte> entry) {
     for (const EntryTest& test : tests) {
         const int order = std::memcmp(entry.data() + test.at, test.bytes.data(), test.width);
-        const std::uint8_t found = order < 0    ? EntryTest::kBelow
-                                   : order == 0 ? EntryTest::kEqual
-                                                : EntryTest::kAbove;
+        // `kBelow`, `kEqual` or `kAbove`, without a branch on the entry's bytes.
+        const unsigned found = 1u << (1 + (order > 0) - (order < 0));
         if ((test.admits & found) == 0) return false;
     }
     return true;

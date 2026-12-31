@@ -526,7 +526,7 @@ bytes by `memcmp`, which orders them as the values (§5): no value is decoded an
 no page read. A range's strict end is one, its bounds holding the equal entries.
 Every reader of entries asks it: the collection, its value lists and correlated
 form (§8a), the ordered run (IX8c), the step that stops (IX8d), an index union's
-branch and a write's collection (§9a). Three rules are correctness statements
+branch and a write's collection (§9a). Two rules are correctness statements
 `[quiet-wrong]`:
 
 - **A string or `bytea` key's equal bytes decide nothing**, `!=` and an inclusive
@@ -535,11 +535,10 @@ branch and a write's collection (§9a). Three rules are correctness statements
 - **What is not a comparison with a literal the key encoder takes is no test**: a
   value list, a `LIKE`, an `OR`, another relation's column, an integer wider than its
   column. The residual, which holds every conjunct still, decides the row.
-- **An entry judges itself, never its row**, below.
 
 `ANALYZE` prices both: `index_filtered` counts the entries whose own key or covered
-bytes failed a conjunct, a descent saved each but for a stale entry whose row
-another entry kept. Where no conjunct stands on a key column past the bounds and it
+bytes failed a conjunct, at most a descent saved each: a row with several entries
+counts each that fails. Where no conjunct stands on a key column past the bounds and it
 is zero, a `COVERING` clause bought exactly the write cost it added.
 
 **An entry judges itself, never its row** (AT-S22). Maintenance is
@@ -690,7 +689,7 @@ single probe's, run once over everything collected.
 statement** `[quiet-wrong]` (CU-R2). An entry an earlier version left under
 `owner = 1` names a row whose visible version may hold `owner = 9`. The
 list's conjunct, which stays in the residual, passes that row whichever
-entry reached it, so two seen sets would emit it twice. The covering filter
+entry reached it, so two seen sets would emit it twice. An entry's filter
 keeps its rule across the values too: an entry judges itself, and a row is
 kept if any entry of any value passes (§7).
 
