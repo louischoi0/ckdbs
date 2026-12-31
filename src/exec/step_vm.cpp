@@ -1700,7 +1700,9 @@ private:
         // step is away is seen or not as the view says, and a key that names
         // no row by then is the dangling entry the loop already passes over.
         const bool outermost = index == 0 && parent_ == nullptr;
-        for (const std::uint64_t packed : tuple_keys) {
+        AheadWindow ahead;
+        for (std::size_t at = 0; at < tuple_keys.size(); ++at) {
+            const std::uint64_t packed = tuple_keys[at];
             if (stopped_) break;
             if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
@@ -1713,9 +1715,18 @@ private:
                     packed & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
             }
             if (Status s = ResolveCollected(steps, index, step, access, tuple_key,
-                                            RowidOf(rowids, tuple_key));
+                                            RowidOf(rowids, tuple_key), &ahead);
                 !s.ok()) {
                 co_return s;
+            }
+            const auto row_at = [&](std::size_t k) {
+                const std::uint64_t key = set != nullptr ? tuple_keys[k] >> kKeySetLeafBits
+                                                         : tuple_keys[k];
+                return std::pair(key, RowidOf(rowids, key));
+            };
+            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) && outermost &&
+                slice_ != nullptr) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
         tuple_keys.clear();
@@ -1972,12 +1983,89 @@ private:
         return named != rowids.end() ? named->second : 0;
     }
 
+    // ---- The window over phase 2's rows (IO-AF-001, `page.md` §12.1) ------
+    //
+    // The pages of the rows after the one just resolved, asked for before the
+    // step reaches them. **No answer depends on it** `[quiet-wrong]`: a page id
+    // computed here starts a read whose bytes nobody keeps, no fetch is skipped,
+    // shortened or re-ordered for it, and each row is then found as it would
+    // have been.
+    //
+    // **It starts at a read that waited for the device** and moves on as the
+    // rows it asked for are reached, so a step whose pages are in the pool or in
+    // the operating system's cache names nothing.
+    struct AheadWindow {
+        bool waited = false;           // the last row's own fetch waited
+        bool opened = false;           // a page has been asked for
+        std::size_t next = 0;          // the first row not looked at yet
+        btree::ColdPage named;         // a btree's: the last page looked at
+        bool below_unknown = false;    // it is an inner page asked for: what its rows
+                                       // are on is named once the step has read it
+        PageId page = kInvalidPageId;  // a heap's: the last page looked at
+        std::vector<std::size_t> asked;  // the row each page was asked for, ascending
+    };
+
+    // Tops the window up behind row `at` of `n`, holding no page: at most
+    // `read_ahead_` pages asked for and not reached, and at most as many looked
+    // at a call; nothing once row `at` stopped the step. `row_at(k)` is row k's
+    // tuple key and rowid (0: none named).
+    //
+    // True at the window's first asks. **The outermost step then gives its core
+    // back once**, at the slice boundary's own terms: the pages just asked for are
+    // read while other sessions run.
+    template <typename RowAt>
+    bool AskAhead(const Step& step, const catalog::TableAccess& access, AheadWindow& ahead,
+                  std::size_t at, std::size_t n, const RowAt& row_at) {
+        if (read_ahead_ == 0 || stopped_) return false;
+        const auto reached = std::upper_bound(ahead.asked.begin(), ahead.asked.end(), at);
+        if (!ahead.waited && reached == ahead.asked.begin()) return false;
+        ahead.asked.erase(ahead.asked.begin(), reached);
+        if (ahead.next <= at) {
+            ahead.next = at + 1;
+            ahead.below_unknown = false;
+        }
+        if (ahead.below_unknown) return false;
+        StepStats& step_stats = stats_.For(step.step_id);
+        const bool tree = !access.heap();
+        for (std::size_t looked = ahead.asked.size(); ahead.next < n && looked < read_ahead_;
+             ++ahead.next) {
+            const auto [tuple_key, rowid] = row_at(ahead.next);
+            PageId page = kInvalidPageId;
+            if (tree) {
+                if (tuple_key >= ahead.named.low && tuple_key < ahead.named.end) continue;
+                ahead.named = btree::BtreeNameColdPage(store_, access.desc_page_id, tuple_key);
+                page = ahead.named.page;
+            } else {
+                if (rowid == 0) continue;
+                page = heap::DecodeRowid(rowid).page_id;
+                if (page == ahead.page) continue;
+                ahead.page = page;
+                if (store_.IsResident(page)) page = kInvalidPageId;
+            }
+            ++looked;
+            if (page == kInvalidPageId) {
+                ++step_stats.ahead_resident;
+                continue;
+            }
+            store_.AskAhead(page);
+            ahead.asked.push_back(ahead.next);
+            ++step_stats.ahead_asked;
+            if (tree && !ahead.named.leaf) {
+                ahead.named = {};
+                ahead.below_unknown = true;
+                break;  // `next` stays on this row
+            }
+        }
+        if (ahead.opened || ahead.asked.empty()) return false;
+        return ahead.opened = true;
+    }
+
     // Phase 2 for one collected tuple key: its row, resolved and handed to
     // `AcceptTupleAt`. A key that names no row now is a skip, never an error.
     // `rowid` 0: none named, as `ResolveIndexedRow` has it.
     Status ResolveCollected(const std::vector<Step>& steps, std::size_t index, const Step& step,
                             const catalog::TableAccess& access, std::uint64_t tuple_key,
-                            std::uint64_t rowid) {
+                            std::uint64_t rowid, AheadWindow* ahead) {
         StepStats& step_stats = stats_.For(step.step_id);
         NoteFetch();
         ++step_stats.pages_fetched;
@@ -1987,7 +2075,9 @@ private:
         // report work not done - the exact number the quota exists to
         // save, and the one ANALYZE prices covering with.
         ++step_stats.index_rows_resolved;
+        const std::uint64_t waited = read_ahead_ != 0 ? storage::WaitedReads() : 0;
         auto found = ResolveIndexedRow(access, tuple_key, rowid);
+        if (read_ahead_ != 0) ahead->waited = storage::WaitedReads() != waited;
         if (!found.ok()) {
             // Dangling: the tuple key names no row now. A committed key names
             // another row only after its row was deleted (K1); a rolled-back or
@@ -2160,7 +2250,9 @@ private:
         tuple_keys.swap(index_scratch_);
         std::unordered_map<std::uint64_t, std::uint64_t> rowids;
         rowids.swap(index_rowids_);
-        for (const std::uint64_t packed : tuple_keys) {
+        AheadWindow ahead;
+        for (std::size_t at = 0; at < tuple_keys.size(); ++at) {
+            const std::uint64_t packed = tuple_keys[at];
             if (stopped_) break;
             // The compiler gives a union to the outermost step alone, which is
             // the step that yields.
@@ -2169,9 +2261,17 @@ private:
             }
             ++counts[packed & ((std::uint64_t{1} << kUnionBranchBits) - 1)].rows_resolved;
             if (Status s = ResolveCollected(steps, index, step, access, packed >> kUnionBranchBits,
-                                            RowidOf(rowids, packed >> kUnionBranchBits));
+                                            RowidOf(rowids, packed >> kUnionBranchBits), &ahead);
                 !s.ok()) {
                 co_return s;
+            }
+            const auto row_at = [&](std::size_t k) {
+                const std::uint64_t key = tuple_keys[k] >> kUnionBranchBits;
+                return std::pair(key, RowidOf(rowids, key));
+            };
+            if (AskAhead(step, access, ahead, at, tuple_keys.size(), row_at) &&
+                slice_ != nullptr) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
         }
         co_return Status::OK();
@@ -2454,14 +2554,22 @@ private:
             // reads them and no order leaves, so they are sorted into it for
             // the collection's locality.
             if (streams && !stream.pinned) std::sort(stream.rows.begin(), stream.rows.end());
-            for (const auto& [tuple_key, rowid] : stream.rows) {
+            AheadWindow ahead;
+            for (std::size_t at = 0; at < stream.rows.size(); ++at) {
+                const auto& [tuple_key, rowid] = stream.rows[at];
                 if (stopped_) break;
                 if (outermost && slice_ != nullptr && SliceSpent(units)) {
                     if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 }
-                if (Status s = ResolveCollected(steps, index, step, access, tuple_key, rowid);
+                if (Status s =
+                        ResolveCollected(steps, index, step, access, tuple_key, rowid, &ahead);
                     !s.ok()) {
                     co_return s;
+                }
+                const auto row_at = [&](std::size_t k) { return stream.rows[k]; };
+                if (AskAhead(step, access, ahead, at, stream.rows.size(), row_at) &&
+                    outermost && slice_ != nullptr) {
+                    if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 }
             }
             stream.rows.clear();
@@ -4237,6 +4345,7 @@ private:
     ChainFrame frame_;
     bool stopped_ = false;
     bool indexes_ = true;
+    const std::uint32_t read_ahead_ = store_.read_ahead_pages();
 
     // The statement's fold and whether this statement's one step is armed
     // for it (`SetBytesFold`, `AcceptTupleAt`). `fold_ready_` is set once,
@@ -4308,6 +4417,8 @@ StepStats& StepStats::operator+=(const StepStats& other) noexcept {
     index_entries_scanned += other.index_entries_scanned;
     index_entries_filtered += other.index_entries_filtered;
     index_rows_resolved += other.index_rows_resolved;
+    ahead_asked += other.ahead_asked;
+    ahead_resident += other.ahead_resident;
     index_walks += other.index_walks;
     cabin_hits += other.cabin_hits;
     cabin_misses += other.cabin_misses;

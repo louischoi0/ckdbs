@@ -68,7 +68,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
-            "join_order",  "statistics_update", "disk_queue",
+            "join_order",  "statistics_update", "disk_queue", "read_ahead_pages",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -503,6 +503,13 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                                            v.value() + "'");
         }
         disk_queue_ring = v.value() == "ring";
+    }
+    if (Status s = number("read_ahead_pages", read_ahead_pages); !s.ok()) return s;
+    if (read_ahead_pages > storage::PageStore::kMaxReadAheadPages) {
+        return Status::InvalidArgument(
+            file.origin() + ": read_ahead_pages must be 0 (off) to " +
+            std::to_string(storage::PageStore::kMaxReadAheadPages) + ", not " +
+            std::to_string(read_ahead_pages));
     }
     // 0 is the off-switch, not a refusal: no statement is refused by
     // this knob at any value. The semantics have one home, at
@@ -2383,6 +2390,7 @@ Status Expeditor::Start() {
                                        " threads");
     }
     dispatcher_->set_disk_queue(ActiveDiskQueue());
+    store_->SetReadAhead(config_.read_ahead_pages);
     // Gate 1's word for core 0 (`sched/unit_stamps.hpp`), before any task is
     // submitted on it.
     scheduler.AttachUnitStamps(&*unit_stamps_, /*core=*/0);

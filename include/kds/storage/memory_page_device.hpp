@@ -149,6 +149,11 @@ public:
     Status ReadPageNoWait(PageId page_id, std::span<std::byte, kPageSize> out,
                           bool* would_wait) override;
     void WarmPage(PageId page_id) noexcept override;
+    // Under `kUntilWarmed` every second page asked arrives, as `WarmPage`'s
+    // does; the other is not there when the step reaches it.
+    void StartRead(PageId page_id) noexcept override;
+    // The pages asked, in order, since construction.
+    std::vector<PageId> started_reads() const;
     // `ReadPageNoWait` calls answered "would wait", since construction.
     std::uint64_t would_wait_answers() const;
 
@@ -275,6 +280,7 @@ private:
     std::unordered_map<PageId, Page> pending_;
 
     NoWait no_wait_ = NoWait::kNever;
+    std::vector<PageId> started_;            // `StartRead`'s pages
     std::unordered_set<PageId> warmed_;  // `kUntilWarmed`'s pages a `WarmPage` named
     std::uint64_t would_wait_answers_ = 0;
     InjectedFailure fail_next_read_;

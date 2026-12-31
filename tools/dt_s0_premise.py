@@ -198,6 +198,7 @@ def start_server(args, wd, tag, cores, frames, scoped):
         f.write(f"data_file = {args.data}\nport = {args.port}\ncores = {cores}\n"
                 f"durability = relaxed\nbuffer_pool_frames = {frames}\n"
                 f"log_file = {log}\nlog_dir = {wd}\nlog_level = warn\n")
+        f.write(getattr(args, "extra_conf", ""))
         cpus = args.server_cpus4 if cores > 1 else args.server_cpu
         if cpus:
             f.write(f"reactor_cpus = {cpus}\n")

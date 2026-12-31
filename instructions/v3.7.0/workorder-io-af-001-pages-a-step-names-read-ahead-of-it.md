@@ -1,8 +1,8 @@
 # Work order IO-AF-001 - pages a step already names, read ahead of it: an index step's rows, a key set and a join's inner probe handed to the disk queue before the step reaches them, the premise measured before anything is built
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798751116328, on the
-operator's standing word; the marks are §5a), **S0 and S1 landed: the gate is met and S2
-is open.** Written
+operator's standing word; the marks are §5a), **S0 to S2 landed: the index step's window
+is built behind `read_ahead_pages`, off by default; S3 is open.** Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Drafted as
 `IO-AE-001` and re-lettered before its first commit**: `IO-AE-001` was
@@ -306,7 +306,18 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | Q7 `[quiet-wrong]` | Adopted as the rule for whichever order builds C3; no stage here builds on it, and §5 keeps the operator's own mark owed before any does: the join column alone, decoded under the leaf's hold **into memory of its own, never the frame**, no row judged, the value used for a page id and nothing else |
 | Q10 | (c): both arms in S2's sweep, marked after. On B-ring the queue's arm submits what it queued, or it is not read (census §4) |
 
-Unmarked: Q5 (the close's), Q9 (the build's).
+**S2's, each CLA's proposal, adopted under auto gate (runner run 1798752958197)**, 2026-12-31,
+the operator's to change. The readings are `bench/v3.7.11/results-io-af-001-s2-v3.7.11-96-gc922fdb6b.md`.
+
+| what | adopted in S2 |
+|---|---|
+| Q6 | **(b)**: the outermost step gives its core back once, at the window's first asks. The neighbours' p99 is 1.01 to 1.50 times better in four of five shapes, and the statement's p50 moves in no one direction |
+| Q10 | **(b), the kernel**: `posix_fadvise(WILLNEED)` under the file device. The disk queue's arm was measured at `203fa23d9` and taken out |
+| Q9 | No subject under Q10 (b): the kernel holds nothing this engine can count. IO-AE-001 withdrew its warm |
+| R3, R8 | With no queue there is no "full": nothing is refused, and R8's "not made for want of room" is not counted |
+| R4 | Holds as written: the buffered file only |
+
+Unmarked: Q5 (the close's).
 
 ## 6. Stages
 
@@ -468,3 +479,35 @@ and §5 keep their first wording, corrected here and not there, as S0 did. One o
 Q7 reads as adopted under the auto gate with the operator's mark still owed, not as a bare proposal.
 Suite: **not executed**, not owed (§6): no build input changed. Overhead not measured; measured at the
 milestone's close. Budget: nothing measured, 0 of 25 minutes.
+
+### S2 - the index step's window, 2026-12-31
+
+On `wf-io-af-001`: the sweep's build `203fa23d9`, what landed `c922fdb6b` (`v3.7.11-96-gc922fdb6b`).
+`docs/spec/page.md` §12.1; `tests/read_ahead_test.cpp`; `bench/v3.7.11/results-io-af-001-s2-v3.7.11-96-gc922fdb6b.md`.
+
+- [implemented] `read_ahead_pages` (0 to 32, 0 the default, more refused): an index step, a union of index
+  branches and an index stream ask the kernel for the pages of the rows that follow, once a row's own read has
+  waited. `sys.meta` and `ANALYZE` say what was asked, only while it is on. No superblock move.
+- [verified] **H3**, for 64 and 512 scattered rows: 64 cold rows of a btree 5,262 us off, 1,119 at 8 pages, 773 at 32; the never-miss
+  sessions' p99 5,233, 1,302 and 1,020 us on the landed build. Clustered rows gain at most 1.64 times and stay nearer the cold cell.
+- [verified] **H4** in the pool: no throughput or p50 is shown to move; one p99 of eight does by 1 %, which is what chance gives.
+- [measured] **Where the operating system's cache answers, the window reads up to 3.1 % less throughput** in three shapes of eight (off itself 1.2 % in
+  one): the ask without waiting before a pool miss's read. S4 weighs it for Q5.
+- [verified] **H6** at 8 pages on the sweep's build. Not read at 32, nor on the landed build: S4's to read, if 32 is to be the default.
+- [measured] 512 clustered rows, S1's risk: a loss at 4 pages (0.88 to 0.90 times off's speed), even at 8, a gain at 16 and 32 (1.19 to 1.20).
+- [hypothesis] H5 stands so far: 32 is the best of the four widths or within 4 % of it at p50 in every shape. 32 is also the ceiling, so a wider one is unread.
+- [discarded] The disk queue's hand-on: four threads stop at 3.3 times, and the ring at 0.76 to 0.84 times off's speed for 64 clustered rows.
+- [error] A cold inner page hid every row under it from the window, each then read alone. Found by the review, fixed before landing: the
+  window waits at that page and goes on below it.
+
+Narrower than §6 asked: R7's cancel is read as a statement ended at a row with `Cancelled`, not by a client's; R1's replies are compared on a
+device where half the pages asked are not there in time and in the simulator's seeds, the deferred queue having no part in the kernel's hand-on.
+`known-gaps.md` KG-093 and KG-462 are S4's to restate.
+
+Review (`critics-developer`), three passes. The first found no path to a wrong reply; it stopped asks after a step had stopped (R7), took a branch
+off the pool's hit (R6) and named the inner page's hole. The second read the fix and found nothing in it, but two cells weaker than they read;
+both were strengthened, and each fails with its mechanism taken out. The third re-derived the results file and narrowed eight claims. Not
+applied: one shared loop for the three sites, since each differs in its row and its yield.
+Suite: `ctest -LE bs-nightly` in Debug on the tree of `c922fdb6b`: 6,787 passed, 2 skipped, 2 disabled, 0 failed, 515 s.
+Overhead not measured beyond H4's cells; measured at the milestone's close. Budget: about 21 of 25 minutes for the Release builds and the
+measuring; with the Debug builds and suites, about 18 more, **the stage is over its budget**.

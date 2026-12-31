@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cassert>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -1520,6 +1521,30 @@ StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint
     auto descent = DescendTo(store, root, id, /*leaf_for_write=*/false);
     if (!descent.ok()) return descent.status();
     return descent.value().path[descent.value().depth];
+}
+
+ColdPage BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id) {
+    ColdPage out;
+    out.end = std::numeric_limits<std::uint64_t>::max();
+    PageId current = root;
+    for (std::uint16_t level = 0; level < storage::kMaxBtreeDepth; ++level) {
+        auto held = store.GetIfResident(current);
+        if (!held.ok()) {
+            if (held.status().code() == StatusCode::kNotResident) out.page = current;
+            return out;
+        }
+        const auto bytes = held.value().bytes();
+        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return out;
+        const InternalView node(bytes);
+        node.NarrowToChild(id, &out.low, &out.end);
+        current = node.ChildFor(id);
+        if (node.level() == 1) {
+            out.leaf = true;
+            if (!store.IsResident(current)) out.page = current;
+            return out;
+        }
+    }
+    return out;
 }
 
 // Leftmost leaf, for an ordered scan's starting point. Public (btree.hpp)

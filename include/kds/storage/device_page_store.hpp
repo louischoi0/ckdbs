@@ -1907,6 +1907,7 @@ private:
     //     moves, are read, and `window_promised_` is raised by
     //     compare-and-swap against other stripes' promises. Every fill takes
     //     the whole form, so it sees the promise or was counted by it.
+    // `IsResident` takes a stripe too: the two lookups, on no frame.
     // What makes that sound, and what a new stripe site must keep:
     //   1. **It reads `frames_` and `loading_` and never changes either.**
     //      Every insert, erase and rehash, and every change of `loading_`, is
@@ -2100,6 +2101,10 @@ public:
     }
 
     PoolCounters pool_counters() const override;
+    // Before any core runs a statement (`PageStore::read_ahead_pages`).
+    void SetReadAhead(std::uint32_t pages) noexcept { read_ahead_pages_ = pages; }
+    bool IsResident(PageId page_id) const noexcept override;
+    void AskAhead(PageId page_id) noexcept override;
     std::uint64_t pressure_events() const noexcept override {
         return batches_inline_.Load() + refused_.Load();
     }
@@ -2120,7 +2125,7 @@ private:
     };
     Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
-        dirty_queued_, dirty_drained_, refused_, would_wait_, fetch_images_logged_,
+        dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
         fetch_image_bytes_logged_;
 
     // The write fetch's image (the public section). The registry: 0 an

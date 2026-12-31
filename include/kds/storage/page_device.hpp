@@ -105,6 +105,13 @@ public:
     // does nothing.
     virtual void WarmPage(PageId /*page_id*/) noexcept {}
 
+    // **Starts the read `WarmPage` waits for, and returns** (IO-AF-001,
+    // `docs/spec/page.md` §12.1): a page asked ahead of the step that named it.
+    // What it leaves is what `WarmPage` leaves, once the device is done; a page
+    // past the capacity, and a device that cannot, leave nothing. Nobody is told
+    // when it ends, and no later read depends on it. The default does nothing.
+    virtual void StartRead(PageId /*page_id*/) noexcept {}
+
     // Where `WarmPage(page_id)`'s read would go, for a backend that makes it
     // itself (B-ring, `storage/ring_disk_queue.hpp`): a descriptor and a byte
     // offset a read of `kPageSize` bytes at which is that page's warm read.

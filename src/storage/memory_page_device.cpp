@@ -108,6 +108,17 @@ void MemoryPageDevice::WarmPage(PageId page_id) noexcept {
     if (no_wait_ == NoWait::kUntilWarmed) warmed_.insert(page_id);
 }
 
+void MemoryPageDevice::StartRead(PageId page_id) noexcept {
+    std::lock_guard<std::mutex> guard(mu_);
+    started_.push_back(page_id);
+    if (no_wait_ == NoWait::kUntilWarmed && started_.size() % 2 == 1) warmed_.insert(page_id);
+}
+
+std::vector<PageId> MemoryPageDevice::started_reads() const {
+    std::lock_guard<std::mutex> guard(mu_);
+    return started_;
+}
+
 std::uint64_t MemoryPageDevice::would_wait_answers() const {
     std::lock_guard<std::mutex> guard(mu_);
     return would_wait_answers_;

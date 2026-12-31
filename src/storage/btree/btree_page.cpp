@@ -1,5 +1,6 @@
 #include "kds/storage/btree/btree_page.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <string>
 
@@ -124,6 +125,15 @@ PageId InternalView::ChildFor(std::uint64_t key) const {
     const int idx = FindSlot(key);
     if (idx < 0) return leftmost_child();
     return ReadEntry(static_cast<std::uint16_t>(idx)).child;
+}
+
+void InternalView::NarrowToChild(std::uint64_t key, std::uint64_t* low,
+                                 std::uint64_t* end) const {
+    const int at = FindSlot(key);
+    if (at >= 0) *low = std::max(*low, ReadEntry(static_cast<std::uint16_t>(at)).sep_key);
+    if (at + 1 < entry_count()) {
+        *end = std::min(*end, ReadEntry(static_cast<std::uint16_t>(at + 1)).sep_key);
+    }
 }
 
 Status InternalView::InsertEntry(std::uint64_t sep_key, PageId child) {

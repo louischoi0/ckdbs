@@ -682,6 +682,10 @@ public:
         // `info`, where it does not. `sys.meta`'s `disk_queue` section names
         // the one in force.
         bool disk_queue_ring = false;
+        // **`read_ahead_pages`** (IO-AF-001): how many pages an index step may
+        // have asked the device for ahead of the row that reads them; 0, the
+        // default, is off.
+        std::uint32_t read_ahead_pages = 0;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;

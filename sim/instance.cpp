@@ -183,6 +183,7 @@ Status SimInstance::Boot() {
         dispatcher_->EnableIndexPurgeDriver(/*min_writes=*/1);
     }
     session_ = server::Session();
+    store_->SetReadAhead(options_.read_ahead_pages);
     if (options_.read_off_reactor) {
         // DE-Q12. The mode outlives a crash - it is the device's - and is set
         // again here so a reboot's first statement meets it too.
