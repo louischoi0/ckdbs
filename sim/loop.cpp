@@ -71,6 +71,12 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
     out += " iterations=" + std::to_string(iterations_run);
     out += " ops=" + std::to_string(ops_run);
     out += " reads=" + std::to_string(reads_checked);
+    if (warms != 0) {
+        out += " warms=" + std::to_string(warms) + " warm_keys_read=" +
+               std::to_string(warm_keys_read) + " warm_pages=" + std::to_string(warm_pages) +
+               " warm_pages_used=" + std::to_string(warm_pages_used) +
+               " warm_relation_drops=" + std::to_string(warm_relation_drops);
+    }
     if (writes_checked != 0) out += " writes=" + std::to_string(writes_checked);
     if (transactions != 0) out += " txns=" + std::to_string(transactions);
     if (read_only_transactions != 0) {
@@ -1542,10 +1548,90 @@ private:
     std::set<std::string> asked_;
 };
 
+// **`WARM` between the ops** (`SimConfig::warm`). A warm may change no
+// answer, so nothing it does is told to the oracle: what the loop asks of it
+// is that its own reply is `WARM` or a refusal to name what is not there,
+// and that no turn of the reactor made a page read in place.
+class WarmTraffic {
+public:
+    WarmTraffic(const SimConfig& config, std::size_t iteration)
+        : on_(config.warm),
+          faults_(config.faults != FaultProfile::kNone || config.nth_fault.has_value()),
+          rng_(Rng(config.seed).Fork("warm/" + std::to_string(iteration))) {}
+
+    // What was wrong, or empty.
+    std::string Before(SimInstance& instance, const Op& op) {
+        if (!on_ || instance.log_stopped() || instance.page_device().power_lost()) return {};
+        // Every relation the stream ever named, so a dropped one is drawn too.
+        if (!op.table.empty() &&
+            std::find(tables_.begin(), tables_.end(), op.table) == tables_.end()) {
+            tables_.push_back(op.table);
+        }
+        // A seed's relations fit its pool: emptied now and then, or no warm
+        // would find a page to ask for.
+        if (rng_.Chance(10)) instance.EmptyPool();
+        if (!tables_.empty() && rng_.Chance(40)) {
+            // The op's own relation half the time: a warm parked under the
+            // write, the drop or the read that follows it.
+            const std::string& table = !op.table.empty() && rng_.Chance(50)
+                                           ? op.table
+                                           : tables_[rng_.Below(tables_.size())];
+            std::string sql = "WARM " + table + " WHERE id ";
+            const std::size_t keys = 1 + rng_.Below(6);
+            for (std::size_t k = 0; k < keys; ++k) {
+                sql += k == 0 ? (keys == 1 ? "= " : "IN (") : ", ";
+                sql += std::to_string(1 + rng_.Below(400));
+            }
+            if (keys > 1) sql += ")";
+            const std::string reply = instance.Execute(sql);
+            // A relation not there, a heap or one keyed by other columns, a
+            // failed transaction's refusal of all, and the injected error of
+            // a run with faults, met where its relation is resolved.
+            if (reply != "WARM" && reply.find("no relation") == std::string::npos &&
+                reply.find("not found") == std::string::npos &&
+                reply.find("NOT_IMPLEMENTED") == std::string::npos &&
+                reply.find("transaction is aborted") == std::string::npos &&
+                !(faults_ && reply.find("injected fault") != std::string::npos)) {
+                return "[" + sql + "] answered: " + reply;
+            }
+        }
+        for (std::size_t turns = rng_.Below(4); turns > 0; --turns) {
+            instance.TurnWarms(rng_.Below(3));
+        }
+        if (instance.reads_waited_in_turns() != 0) {
+            return "a warm's turn made " + std::to_string(instance.reads_waited_in_turns()) +
+                   " page read(s) in place";
+        }
+        return {};
+    }
+
+    void Count(SimInstance& instance, SimVerdict& verdict) const {
+        if (!on_) return;
+        const auto n = [](const server::WarmCounters::Count& v) {
+            return static_cast<std::size_t>(v.load(std::memory_order_relaxed));
+        };
+        const server::WarmCounters& c = instance.warm_counters();
+        verdict.warms += n(c.statements);
+        verdict.warm_keys_read += n(c.keys_read);
+        verdict.warm_relation_drops +=
+            n(c.dropped[static_cast<std::size_t>(server::WarmDrop::kRelation)]);
+        const auto pool = instance.store().pool_counters();
+        verdict.warm_pages += pool.hinted;
+        verdict.warm_pages_used += pool.hinted_used;
+    }
+
+private:
+    bool on_;
+    bool faults_;
+    Rng rng_;
+    std::vector<std::string> tables_;
+};
+
 SimInstance::Options InstanceOptions(const SimConfig& config, const FeatureToggles& toggles) {
     SimInstance::Options options;
     options.skip_recovery = config.skip_recovery;
     options.pool_bodies = config.pool_bodies;
+    options.warm = config.warm;
     options.waystone = toggles.waystone;
     options.cabins = toggles.cabins;
     options.access_statistics = toggles.access_statistics;
@@ -1673,6 +1759,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
     Iteration it{*instance_or.value(), oracle, verdict, config, iteration};
     it.trace.Note("toggles " + plan.toggles.Describe());
     WaystoneOptIn opt_in(plan.toggles.waystone, config.seed, plan.entries.size(), iteration);
+    WarmTraffic warms(config, iteration);
 
     std::uint64_t fired_before = 0;
     bool fail_stopped = false;
@@ -1709,6 +1796,10 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
             named_before_stop.insert(entry.op.table);
         }
         opt_in.Before(it.instance, entry.op, i);
+        if (const std::string wrong = warms.Before(it.instance, entry.op); !wrong.empty()) {
+            Fail(it, "before op " + std::to_string(i) + ": " + wrong);
+            return false;
+        }
         const bool op_ok = ExecuteOp(it, entry.op, i);
         // **The reclaim's tick, between statements** (BF-R8): one bounded
         // step after every op, so a mount's reclaim runs while the stream
@@ -1822,6 +1913,8 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
             break;
         }
     }
+    // Before any ending takes the engine they are counted on.
+    warms.Count(it.instance, verdict);
     // The rollback closing a fault run still faces its armed power loss, and
     // can be the write it strikes at: a probe would then read dead devices.
     if (!fail_stopped && it.faults_on()) {
@@ -2109,6 +2202,11 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     volume_unreached += other.volume_unreached;
     volume_unprovable += other.volume_unprovable;
     volume_incomplete += other.volume_incomplete;
+    warms += other.warms;
+    warm_keys_read += other.warm_keys_read;
+    warm_pages += other.warm_pages;
+    warm_pages_used += other.warm_pages_used;
+    warm_relation_drops += other.warm_relation_drops;
     for (const auto& [name, n] : other.volume_unreached_by_class) {
         volume_unreached_by_class[name] += n;
     }
@@ -2284,7 +2382,9 @@ SimVerdict RunTogglePairing(const SimConfig& config) {
         ++verdict.iterations_run;
         const SimPlan plan = BuildPlan(plan_config, iteration);
 
-        auto bare = SimInstance::Create(InstanceOptions(config, off));
+        SimConfig bare_config = config;
+        bare_config.warm = false;
+        auto bare = SimInstance::Create(InstanceOptions(bare_config, off));
         auto full = SimInstance::Create(InstanceOptions(config, on));
         if (!bare.ok() || !full.ok()) {
             verdict.ok = false;
@@ -2295,9 +2395,17 @@ SimVerdict RunTogglePairing(const SimConfig& config) {
         // On the instance with the features on only: the opt-in is what
         // turns its recorder on for a shape, and the bare instance has none.
         WaystoneOptIn opt_in(on.waystone, config.seed, plan.entries.size(), iteration);
+        WarmTraffic warms(config, iteration);
         for (std::size_t i = 0; i < plan.entries.size(); ++i) {
             const Op& op = plan.entries[i].op;
             opt_in.Before(*full.value(), op, i);
+            if (const std::string wrong = warms.Before(*full.value(), op); !wrong.empty()) {
+                verdict.ok = false;
+                verdict.detail = "seed=" + std::to_string(config.seed) + " iteration=" +
+                                 std::to_string(iteration) + ": before op " + std::to_string(i) +
+                                 ": " + wrong;
+                return verdict;
+            }
             const std::string bare_reply = bare.value()->Execute(op.sql);
             const std::string full_reply = full.value()->Execute(op.sql);
             ++verdict.ops_run;
@@ -2311,6 +2419,7 @@ SimVerdict RunTogglePairing(const SimConfig& config) {
                              "    on  (" + on.Describe() + "): " + full_reply;
             return verdict;
         }
+        warms.Count(*full.value(), verdict);
     }
     return verdict;
 }

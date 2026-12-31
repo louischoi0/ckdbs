@@ -1950,6 +1950,7 @@ OptimizerSurface Expeditor::Optimizer() {
     surface.index_stats = &index_stats_;
     surface.access_stats = &*access_stats_;
     surface.column_statistics = &column_statistics_;
+    surface.warm_counters = &warm_counters_;
     surface.cabin_optimizer_on = &cabin_optimizer_on_;
     if (cabin_controller_) surface.view_board = &cabin_view_board_;
     return surface;
@@ -2088,7 +2089,7 @@ struct Expeditor::ServeRuntime {
     std::optional<TcpServer> text_listener;
     std::optional<KwpLoadServer> kwp_listener;
     std::optional<sched::Scheduler> scheduler;
-    // The dispatcher holding a view of `scheduler` (`set_scheduler_view`,
+    // The dispatcher holding a view of `scheduler` (`set_scheduler`,
     // `SHOW META`'s group-accounting block), or null. Withdrawn by the
     // destructor below, before any member - the reactor it names included -
     // is destroyed.
@@ -2103,7 +2104,7 @@ struct Expeditor::ServeRuntime {
     // (`~Expeditor`) unwind this struct without the tail, so it detaches
     // here too. Idempotent, so the tail's explicit detach still stands.
     ~ServeRuntime() {
-        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler_view(nullptr);
+        if (scheduler_view_of != nullptr) scheduler_view_of->set_scheduler(nullptr);
         if (listener.has_value()) listener->Detach();
         if (text_listener.has_value()) text_listener->Detach();
         if (kwp_listener.has_value()) kwp_listener->Detach();
@@ -2340,7 +2341,7 @@ Status Expeditor::Start() {
     if (optimizer_signals_) scheduler.ash().set_wait_sink(&*optimizer_signals_);
     // `SHOW META`'s group-accounting block on core 0 (sched.md §4), cleared
     // on every exit by `~ServeRuntime`.
-    dispatcher_->set_scheduler_view(&scheduler);
+    dispatcher_->set_scheduler(&scheduler);
     live.scheduler_view_of = &*dispatcher_;
     dispatcher_->set_connection_limits(&connection_limits_);
 

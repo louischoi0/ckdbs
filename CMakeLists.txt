@@ -213,6 +213,7 @@ add_library(kds
     src/ext/registry.cpp
     src/exec/plan_ddl.cpp
     src/exec/advisory_lock.cpp
+    src/exec/warm_keys.cpp
     src/exec/plan_rule.cpp
     src/exec/set_expr.cpp
     src/exec/query_layer.cpp

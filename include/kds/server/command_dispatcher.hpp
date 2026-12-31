@@ -39,6 +39,7 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/server/warm_counters.hpp"
 #include "kds/stats/column_statistics.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/exec/fk_check.hpp"
@@ -130,7 +131,7 @@
 // was re-read from (`insert_log_crash_rig_test.cpp`).
 
 namespace kds::sched {
-// Only the pointer is held here; `set_scheduler_view` below says what for.
+// Only the pointer is held here; `set_scheduler` below says what for.
 class Scheduler;
 class UnitStamps;  // `unit_stamps.hpp`
 }  // namespace kds::sched
@@ -614,6 +615,8 @@ struct OptimizerSurface {
     // (`stats/column_statistics.hpp`, PLAN-AE-002). A null leaves the
     // dispatcher's own.
     stats::ColumnStatistics* column_statistics = nullptr;
+    // What the instance's `WARM`s did; null leaves the dispatcher its own.
+    WarmCounters* warm_counters = nullptr;
     std::atomic<bool>* cabin_optimizer_on = nullptr;
     // The controller and its executor are not here: they are the tick's
     // alone, and a core that held a pointer to them could read them.
@@ -2056,6 +2059,48 @@ private:
     // `LOCK ADVISORY` (`txn.md` §5a): a key an application names, held by the
     // session's transaction to its decide.
     DispatchOutcome HandleAdvisoryLock(std::string_view line, Session& session);
+
+    // **`WARM <relation> WHERE <keys>`** (IO-AE-001; `docs/spec/page.md`
+    // §12.1). The statement parses, binds and answers; `RunWarm` is the task
+    // it leaves on this core, which descends to each key's leaf a pass at a
+    // time and hands every page the pool does not hold to the disk queue.
+    // Between two passes the task holds nothing: no pin, no lock, no epoch.
+    //
+    // `[provisional]` numbers, every one.
+    static constexpr std::size_t kWarmKeysAStatement = 128;
+    // A core's live warms: half the polls of a scheduler round, so other
+    // `maintenance` work is met every round however fast warms are sent.
+    static constexpr std::size_t kWarmsACore = 32;
+    static constexpr std::uint32_t kWarmPasses = 8;
+    static constexpr std::uint64_t kWarmDeadlineNs = 1'000'000'000;
+    static constexpr std::uint64_t kWarmBackOffNs = 200'000;  // the queue had no room
+    // One hold's bound: the keys it descends for, and its time.
+    static constexpr std::size_t kWarmKeysAStep = 64;
+    static constexpr std::uint64_t kWarmStepNs = 2'000'000;
+    struct WarmRun {
+        struct Key {
+            std::uint64_t id = 0;
+            PageId awaited = kInvalidPageId;  // its first page the pool did not hold
+            bool read = false;                // a page of it was asked of the queue
+            bool finished = false;
+        };
+        struct Asked {
+            PageId page = kInvalidPageId;
+            sched::DiskQueue::Ticket ticket;
+        };
+        catalog::Oid relation = 0;
+        std::uint64_t deadline_ns = 0;
+        std::vector<Key> keys;     // the unfinished ones, between passes
+        std::vector<Asked> asked;  // this pass's reads, a page once
+        std::size_t next = 0;      // the pass's place in `keys`
+
+        bool all_read() const noexcept;
+    };
+    DispatchOutcome HandleWarm(std::string_view line, Session& session);
+    sched::Coro RunWarm(WarmRun run);
+    // One hold of a pass, from `run.next`. A reason ends the warm with it.
+    std::optional<WarmDrop> StepWarm(WarmRun& run);
+    std::optional<WarmDrop> StepWarmPages(WarmRun& run);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
@@ -3058,6 +3103,7 @@ public:
     // where none runs or waits and the instance is quiet.
     void OfferColumnGather(const sched::Scheduler& scheduler);
     stats::ColumnStatistics& column_statistics() noexcept { return *column_statistics_; }
+    const WarmCounters& warm_counters() const noexcept { return *warm_counters_; }
     // A step's rest: this many times what it took, so a gather has at most
     // half a per cent of its core, and never under the floor (CY-Q31's 2 ms).
     static constexpr std::uint64_t kGatherRest = 200;
@@ -3096,6 +3142,7 @@ public:
         }
         if (surface.access_stats != nullptr) access_stats_ = surface.access_stats;
         if (surface.column_statistics != nullptr) column_statistics_ = surface.column_statistics;
+        if (surface.warm_counters != nullptr) warm_counters_ = surface.warm_counters;
         if (surface.cabin_optimizer_on != nullptr) cabin_optimizer_on_ = surface.cabin_optimizer_on;
         cabin_view_board_ = surface.view_board;
     }
@@ -3119,13 +3166,15 @@ public:
     // (BR-Q2 (a)).
     void set_archiver(const WalArchiver* archiver) noexcept { archiver_ = archiver; }
 
-    // This core's reactor, for `SHOW META`'s group-accounting block
-    // (`docs/spec/sched.md` §4's last bullet). It outlives this dispatcher on
+    // This core's reactor: what `SHOW META`'s group-accounting block reads
+    // (`docs/spec/sched.md` §4's last bullet) and where a `WARM` puts its
+    // task (`RunWarm`). It outlives this dispatcher on
     // every core. Null wherever no reactor runs the dispatcher - every
     // socket-free test - and the block is then omitted rather than printed
-    // as zeroes, the rule the recovery block already follows.
-    void set_scheduler_view(const sched::Scheduler* scheduler) noexcept {
-        scheduler_view_ = scheduler;
+    // as zeroes, the rule the recovery block already follows; a
+    // `WARM` is then accepted and dropped.
+    void set_scheduler(sched::Scheduler* scheduler) noexcept {
+        scheduler_ = scheduler;
     }
 
     // The assertion registry, exposed for the two things only a mount does:
@@ -4006,6 +4055,9 @@ private:
     std::optional<stats::GatherRequest> StaleColumns(catalog::Oid relation, std::uint64_t now_ns);
     stats::ColumnStatistics own_column_statistics_;
     stats::ColumnStatistics* column_statistics_ = &own_column_statistics_;
+    std::size_t live_warms_ = 0;  // this core's `RunWarm` tasks
+    WarmCounters own_warm_counters_;
+    WarmCounters* warm_counters_ = &own_warm_counters_;
     std::unique_ptr<ColumnGatherRun> gather_run_;
     GatherLook gather_look_;
     // Core 0's walk of the relations, one list a round.
@@ -4411,8 +4463,8 @@ private:
     const stats::CabinOptimizer* cabin_controller_ = nullptr;
     const exec::CabinOptimizerExecutor* cabin_executor_ = nullptr;
 
-    // This core's reactor, set_scheduler_view(); null off a reactor.
-    const sched::Scheduler* scheduler_view_ = nullptr;
+    // This core's reactor, set_scheduler(); null off a reactor.
+    sched::Scheduler* scheduler_ = nullptr;
 
     // Statement shipping and cross-owner 2PC retired (AT-S6); their history
     // is at cf889b63.

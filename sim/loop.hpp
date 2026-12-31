@@ -214,6 +214,14 @@ struct SimConfig {
     // over the ones it retired. A run-level switch, never drawn from the
     // seed, so a committed seed's plan stays the plan it was.
     bool pool_bodies = false;
+
+    // **`WARM`s between the ops** (`SimInstanceOptions::warm`; IO-AE-001 H5):
+    // drawn from a fork of their own, over the relations and keys the stream
+    // has named, dropped ones among them, with the reactor turned and the
+    // reads completed a drawn number of times. In a pairing the second
+    // instance alone has them. A run-level switch, so a committed seed's
+    // plan is unmoved.
+    bool warm = false;
 };
 
 struct SimVerdict {
@@ -364,6 +372,15 @@ struct SimVerdict {
     // Tears of a logged class (DB-R1) whose restart mounted and reconciled
     // against the oracle - healed, or never read before being rewritten.
     std::size_t tears_healed = 0;
+
+    // `SimConfig::warm`: warms accepted, keys whose pages a warm brought in,
+    // the pages it put in the pool and those some statement then used, and
+    // keys let go because the relation was held or no longer cached.
+    std::size_t warms = 0;
+    std::size_t warm_keys_read = 0;
+    std::size_t warm_pages = 0;
+    std::size_t warm_pages_used = 0;
+    std::size_t warm_relation_drops = 0;
 
     std::string Summary(const SimConfig& config) const;
 
