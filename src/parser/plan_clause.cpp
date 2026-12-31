@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cctype>
+#include <charconv>
 
 #include "kds/parser/lexer.hpp"
 
@@ -63,6 +64,8 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
         form = PlanForm::kProbe;
     } else if (!tuple_key && IsIdent(word, "ORDERED")) {
         form = PlanForm::kOrdered;
+    } else if (!tuple_key && IsIdent(word, "SKIP")) {
+        form = PlanForm::kSkip;
     } else if (tuple_key && IsIdent(word, "HOME")) {
         // A hashed key's home is tried by an index probe (DR-S3f), an arm of
         // the index class: no tuple key pin can be met by it (FO-S2's cut).
@@ -72,7 +75,7 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
     } else {
         return Status::InvalidArgument(
             std::string(tuple_key ? "TUPLE_KEY's form is POINT, SET or RANGE"
-                                  : "INDEX's form is PROBE, RANGE or ORDERED") +
+                                  : "INDEX's form is PROBE, RANGE, ORDERED or SKIP") +
             At(word.byte_offset));
     }
     access.form = form;
@@ -81,6 +84,44 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
     if (close.type != TokenType::kRParen) {
         return Status::InvalidArgument("a pin's form is one word in parentheses" +
                                        At(close.byte_offset));
+    }
+    return Status::OK();
+}
+
+// Whether `CAP` and its bound stand next. `cap` is an index's name anywhere
+// but before a value: a placeholder there is a bound too, for `ParseCap` to
+// refuse as one.
+bool AtCap(Lexer& lexer) {
+    if (!IsIdent(lexer.Peek(), "CAP")) return false;
+    Lexer probe = lexer;  // as `AtPlanClause`
+    probe.Next();
+    switch (probe.Peek().type) {
+        case TokenType::kIntLit:
+        case TokenType::kNumLit:
+        case TokenType::kStrLit:
+        case TokenType::kParam:
+        case TokenType::kNamedParam: return true;
+        default: return false;
+    }
+}
+
+Status NoSuchCap(const Token& bound) {
+    return Status::InvalidArgument("CAP takes an integer from 1 to 4294967295, written in the plan" +
+                                   At(bound.byte_offset));
+}
+
+// `CAP n` (PLAN-AG-001), the lexer standing on `CAP`.
+Status ParseCap(Lexer& lexer, PlanItems::Access& access) {
+    access.cap_at = lexer.Next().byte_offset;
+    if (access.arm != PlanArm::kIndex || access.forbid) {
+        return Status::InvalidArgument("CAP bounds what a pinned INDEX reads, and no other pin" +
+                                       At(access.cap_at));
+    }
+    const Token bound = lexer.Next();
+    const char* const end = bound.text.data() + bound.text.size();
+    if (bound.type != TokenType::kIntLit ||
+        std::from_chars(bound.text.data(), end, access.cap).ptr != end || access.cap == 0) {
+        return NoSuchCap(bound);
     }
     return Status::OK();
 }
@@ -171,7 +212,7 @@ Status ParseAccess(Lexer& lexer, PlanItems& out) {
         }
         // A pinned index may be named; a forbidden one is every index.
         if (access.arm == PlanArm::kIndex && lexer.Peek().type == TokenType::kIdent &&
-            !BeginsItem(lexer.Peek())) {
+            !BeginsItem(lexer.Peek()) && !AtCap(lexer)) {
             const Token index = lexer.Next();
             if (access.forbid) {
                 return Status::InvalidArgument("NOT INDEX takes no name: it rules out every index" +
@@ -183,6 +224,9 @@ Status ParseAccess(Lexer& lexer, PlanItems& out) {
         if ((access.arm == PlanArm::kTupleKey || access.arm == PlanArm::kIndex) &&
             lexer.Peek().type == TokenType::kLParen) {
             if (Status s = ParseForm(lexer, access); !s.ok()) return s;
+        }
+        if (AtCap(lexer)) {
+            if (Status s = ParseCap(lexer, access); !s.ok()) return s;
         }
         // A pinned Cabin may be named by the column it is on (CX-S3b): the
         // one spelling that admits a controller-made Cabin.
@@ -262,6 +306,7 @@ std::string_view PlanFormName(PlanForm form) noexcept {
         case PlanForm::kIndexRange: return "RANGE";
         case PlanForm::kProbe: return "PROBE";
         case PlanForm::kOrdered: return "ORDERED";
+        case PlanForm::kSkip: return "SKIP";
     }
     return {};
 }
@@ -322,6 +367,20 @@ Status ParsePlanItems(Lexer& lexer, PlanItems& out) {
         }
         if (!s.ok()) return s;
     }
+}
+
+// No production takes a `?` right after a word `cap`, nor after that word's
+// integer, whose digits a pasted value would continue (`CAP 5?`): either is a
+// bound `CAP` wherever it stands.
+Status CheckNoBoundCap(std::string_view sql) {
+    Lexer lexer(sql);
+    bool after_cap = false;
+    for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
+         tok = lexer.Next()) {
+        if (after_cap && tok.type == TokenType::kParam) return NoSuchCap(tok);
+        after_cap = IsIdent(tok, "CAP") || (after_cap && tok.type == TokenType::kIntLit);
+    }
+    return Status::OK();
 }
 
 bool AtPlanClause(Lexer& lexer) {

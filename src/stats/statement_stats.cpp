@@ -133,6 +133,7 @@ void StatementStats::Record(std::uint32_t core, std::uint64_t fetch_id, std::str
         ++shape.executed_calls;
         shape.rows_examined += cost.rows_examined;
         shape.pages += cost.pages;
+        if (cost.cap_declined) ++shape.cap_declined;
     }
     if (cost.compiled) {
         ++shape.compiled_calls;
@@ -204,6 +205,7 @@ std::vector<StatementShape> StatementStats::Snapshot() {
             into.executed_calls += shape.executed_calls;
             into.rows_examined += shape.rows_examined;
             into.pages += shape.pages;
+            into.cap_declined += shape.cap_declined;
             into.compiled_calls += shape.compiled_calls;
             into.compile_ns += shape.compile_ns;
             into.timed_calls += shape.timed_calls;

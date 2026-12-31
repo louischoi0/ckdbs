@@ -1,0 +1,4 @@
+ckdbs on /home/ukjin/bench-runs/plan-ag-001-s4/review/scanonly-31-BTREE/kds.db: 24 pages, superblock version 44
+logging to /home/ukjin/bench-runs/plan-ag-001-s4/review/scanonly-31-BTREE/kdb.log at level WARN
+listening on 127.0.0.1:59409
+buffer pool: a mutation inside its no-refuse window outgrew its share of buffer_pool_frames 4096; stopping rather than return an error into a half-done write (BE-Q11). The log holds every committed change; restart to recover

@@ -1,0 +1,8 @@
+pool EXISTS 9 x 2000, half a key, none passes ["['step 1 IndexProbe t opens=9 examined=17892 matched=0 sel=0% pages=18004 sub_runs=9 index_scanned=17892 index_resolved=17892"]
+device EXISTS 9 x 2000, half a key, none passes ["['step 1 IndexProbe t opens=9 examined=17892 matched=0 sel=0% pages=18004 sub_runs=9 index_scanned=17892 index_resolved=17892"]
+pool EXISTS 9 x 2000, half a key, a tenth pass ["['step 1 IndexProbe t opens=9 examined=73 matched=9 sel=12% pages=87 sub_runs=9 index_scanned=200 index_resolved=73"]
+device EXISTS 9 x 2000, half a key, a tenth pass ["['step 1 IndexProbe t opens=9 examined=73 matched=9 sel=12% pages=87 sub_runs=9 index_scanned=200 index_resolved=73"]
+pool LIMIT 10 of 40,107, no row passes ["['step 0 IndexProbe t opens=1 examined=40107 matched=0 sel=0% pages=40287 index_scanned=40107 index_resolved=40107"]
+device LIMIT 10 of 40,107, no row passes ["['step 0 IndexProbe t opens=1 examined=40107 matched=0 sel=0% pages=40287 index_scanned=40107 index_resolved=40107"]
+pool LIMIT 10 of 40,107 ["['step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=10 index_resolved=10"]
+device LIMIT 10 of 40,107 ["['step 0 IndexProbe t opens=1 examined=10 matched=10 sel=100% pages=11 index_scanned=10 index_resolved=10"]

@@ -1,0 +1,110 @@
+Thu Dec 31 03:18:14 AM UTC 2026
+load 0 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11112.4 p99=12885.3
+load 0 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11175.7 p99=13146.2
+  S4's engine: ["['analyze rows=4065 class=JoinSelect steps=1 examined=40298 pages=40299 opens=1 pattern_id=0x6e403f369e3fb38b fetch_id=0x88f1551e5ad28635", "['step 0 IndexProbe b opens=1 examined=40298 matched=4065 sel=10% pages=40299 index_scanned=40298 index_resolved=40298"]
+load 0 | no SKIP: 2,000 entries | S3's engine | n=417 p50=1446.1 p99=1603.4
+load 0 | no SKIP: 2,000 entries | S4's engine | n=415 p50=1455.9 p99=1649.1
+  S4's engine: ["['analyze rows=1981 class=JoinSelect steps=1 examined=1981 pages=1982 opens=1 pattern_id=0x4dceaf3042363db6 fetch_id=0xde368d6b03c6b42c", "['step 0 IndexProbe b opens=1 examined=1981 matched=1981 sel=100% pages=1982 index_scanned=1981 index_resolved=1981"]
+load 0 | no SKIP: a test drops 40,000 entries | S3's engine | n=1841 p50=349.2 p99=411.0
+load 0 | no SKIP: a test drops 40,000 entries | S4's engine | n=1913 p50=340.4 p99=412.2
+  S4's engine: ["['analyze rows=0 class=JoinSelect steps=1 examined=0 pages=1 opens=1 pattern_id=0x259ec40c5badf6f1 fetch_id=0xef501a7056c2bc6b", "['step 0 IndexProbe b opens=1 examined=0 matched=0 pages=1 index_scanned=40298 index_filtered=40298"]
+load 0 | no SKIP: a list of 50, 100 rows | S3's engine | n=6262 p50=94.9 p99=105.2
+load 0 | no SKIP: a list of 50, 100 rows | S4's engine | n=6269 p50=94.9 p99=102.2
+  S4's engine: ["['analyze rows=97 class=JoinSelect steps=1 examined=97 pages=147 opens=1 pattern_id=0x58fded391fb31095 fetch_id=0xb5f878b3ec7776ff", "['step 0 IndexRange b opens=1 examined=97 matched=97 sel=100% pages=147 index_scanned=97 index_resolved=97"]
+load 1 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11091.5 p99=12772.6
+load 1 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=50 p50=12844.1 p99=14918.6
+load 1 | no SKIP: 2,000 entries | S3's engine | n=414 p50=1465.1 p99=1630.5
+load 1 | no SKIP: 2,000 entries | S4's engine | n=393 p50=1545.3 p99=1701.5
+load 1 | no SKIP: a test drops 40,000 entries | S3's engine | n=1890 p50=343.6 p99=419.6
+load 1 | no SKIP: a test drops 40,000 entries | S4's engine | n=1861 p50=348.3 p99=414.6
+load 1 | no SKIP: a list of 50, 100 rows | S3's engine | n=6272 p50=94.6 p99=103.1
+load 1 | no SKIP: a list of 50, 100 rows | S4's engine | n=6021 p50=98.5 p99=110.1
+load 2 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=53 p50=11241.5 p99=15248.9
+load 2 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=49 p50=12752.6 p99=15109.8
+load 2 | no SKIP: 2,000 entries | S3's engine | n=419 p50=1433.0 p99=1623.7
+load 2 | no SKIP: 2,000 entries | S4's engine | n=397 p50=1528.9 p99=1702.7
+load 2 | no SKIP: a test drops 40,000 entries | S3's engine | n=1901 p50=345.5 p99=422.6
+load 2 | no SKIP: a test drops 40,000 entries | S4's engine | n=1886 p50=347.8 p99=418.8
+load 2 | no SKIP: a list of 50, 100 rows | S3's engine | n=6273 p50=94.7 p99=103.7
+load 2 | no SKIP: a list of 50, 100 rows | S4's engine | n=6011 p50=99.0 p99=106.4
+load 3 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=50 p50=12510.5 p99=14007.2
+load 3 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11289.7 p99=13114.4
+load 3 | no SKIP: 2,000 entries | S3's engine | n=396 p50=1529.9 p99=1693.9
+load 3 | no SKIP: 2,000 entries | S4's engine | n=414 p50=1462.7 p99=1646.3
+load 3 | no SKIP: a test drops 40,000 entries | S3's engine | n=1941 p50=335.9 p99=428.9
+load 3 | no SKIP: a test drops 40,000 entries | S4's engine | n=1869 p50=350.1 p99=425.7
+load 3 | no SKIP: a list of 50, 100 rows | S3's engine | n=5957 p50=99.0 p99=126.1
+load 3 | no SKIP: a list of 50, 100 rows | S4's engine | n=6253 p50=95.0 p99=103.8
+load 4 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11042.2 p99=12612.7
+load 4 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11222.3 p99=13165.8
+load 4 | no SKIP: 2,000 entries | S3's engine | n=415 p50=1461.6 p99=1619.7
+load 4 | no SKIP: 2,000 entries | S4's engine | n=413 p50=1473.5 p99=1641.0
+load 4 | no SKIP: a test drops 40,000 entries | S3's engine | n=1892 p50=344.3 p99=416.4
+load 4 | no SKIP: a test drops 40,000 entries | S4's engine | n=1859 p50=347.1 p99=432.5
+load 4 | no SKIP: a list of 50, 100 rows | S3's engine | n=6286 p50=94.6 p99=102.2
+load 4 | no SKIP: a list of 50, 100 rows | S4's engine | n=6251 p50=95.3 p99=102.1
+
+medians over the loads, us; the ratio to the group's first cell inside a load, its median and range
+no SKIP: 40,000 entries, one kept in ten | S3's engine | p50 11112.4 p99 12885.3 | 1.000 (1.000-1.000)
+no SKIP: 40,000 entries, one kept in ten | S4's engine | p50 11289.7 p99 13165.8 | 1.016 (0.902-1.158)
+no SKIP: 2,000 entries | S3's engine | p50 1461.6 p99 1623.7 | 1.000 (1.000-1.000)
+no SKIP: 2,000 entries | S4's engine | p50 1473.5 p99 1649.1 | 1.008 (0.956-1.067)
+no SKIP: a test drops 40,000 entries | S3's engine | p50 344.3 p99 419.6 | 1.000 (1.000-1.000)
+no SKIP: a test drops 40,000 entries | S4's engine | p50 347.8 p99 418.8 | 1.008 (0.975-1.042)
+no SKIP: a list of 50, 100 rows | S3's engine | p50 94.7 p99 103.7 | 1.000 (1.000-1.000)
+no SKIP: a list of 50, 100 rows | S4's engine | p50 95.3 p99 103.8 | 1.008 (0.960-1.045)
+load 0 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11245.8 p99=13267.9
+load 0 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11284.3 p99=13366.4
+  S4's engine: ["['analyze rows=4065 class=JoinSelect steps=1 examined=40298 pages=40299 opens=1 pattern_id=0x6e403f369e3fb38b fetch_id=0x88f1551e5ad28635", "['step 0 IndexProbe b opens=1 examined=40298 matched=4065 sel=10% pages=40299 index_scanned=40298 index_resolved=40298"]
+load 0 | no SKIP: 2,000 entries | S3's engine | n=416 p50=1459.1 p99=1623.8
+load 0 | no SKIP: 2,000 entries | S4's engine | n=411 p50=1480.1 p99=1633.3
+  S4's engine: ["['analyze rows=1981 class=JoinSelect steps=1 examined=1981 pages=1982 opens=1 pattern_id=0x4dceaf3042363db6 fetch_id=0xde368d6b03c6b42c", "['step 0 IndexProbe b opens=1 examined=1981 matched=1981 sel=100% pages=1982 index_scanned=1981 index_resolved=1981"]
+load 0 | no SKIP: a test drops 40,000 entries | S3's engine | n=1923 p50=340.8 p99=428.3
+load 0 | no SKIP: a test drops 40,000 entries | S4's engine | n=1865 p50=350.3 p99=426.4
+  S4's engine: ["['analyze rows=0 class=JoinSelect steps=1 examined=0 pages=1 opens=1 pattern_id=0x259ec40c5badf6f1 fetch_id=0xef501a7056c2bc6b", "['step 0 IndexProbe b opens=1 examined=0 matched=0 pages=1 index_scanned=40298 index_filtered=40298"]
+load 0 | no SKIP: a list of 50, 100 rows | S3's engine | n=6243 p50=95.0 p99=103.0
+load 0 | no SKIP: a list of 50, 100 rows | S4's engine | n=6245 p50=95.6 p99=102.8
+  S4's engine: ["['analyze rows=97 class=JoinSelect steps=1 examined=97 pages=147 opens=1 pattern_id=0x58fded391fb31095 fetch_id=0xb5f878b3ec7776ff", "['step 0 IndexRange b opens=1 examined=97 matched=97 sel=100% pages=147 index_scanned=97 index_resolved=97"]
+load 1 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11145.9 p99=13279.8
+load 1 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=45 p50=13652.7 p99=15232.3
+load 1 | no SKIP: 2,000 entries | S3's engine | n=412 p50=1462.8 p99=1643.2
+load 1 | no SKIP: 2,000 entries | S4's engine | n=379 p50=1597.3 p99=1905.6
+load 1 | no SKIP: a test drops 40,000 entries | S3's engine | n=1863 p50=349.6 p99=444.7
+load 1 | no SKIP: a test drops 40,000 entries | S4's engine | n=1891 p50=348.0 p99=420.1
+load 1 | no SKIP: a list of 50, 100 rows | S3's engine | n=6247 p50=95.2 p99=103.2
+load 1 | no SKIP: a list of 50, 100 rows | S4's engine | n=5880 p50=100.7 p99=111.8
+load 2 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11189.1 p99=14911.9
+load 2 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=50 p50=12541.3 p99=14376.4
+load 2 | no SKIP: 2,000 entries | S3's engine | n=413 p50=1459.0 p99=1627.7
+load 2 | no SKIP: 2,000 entries | S4's engine | n=398 p50=1521.8 p99=1682.7
+load 2 | no SKIP: a test drops 40,000 entries | S3's engine | n=1877 p50=347.7 p99=417.3
+load 2 | no SKIP: a test drops 40,000 entries | S4's engine | n=1893 p50=349.1 p99=422.1
+load 2 | no SKIP: a list of 50, 100 rows | S3's engine | n=6271 p50=94.9 p99=101.8
+load 2 | no SKIP: a list of 50, 100 rows | S4's engine | n=6014 p50=99.1 p99=105.8
+load 3 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11139.4 p99=12580.6
+load 3 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=54 p50=11223.4 p99=13580.7
+load 3 | no SKIP: 2,000 entries | S3's engine | n=415 p50=1462.0 p99=1631.9
+load 3 | no SKIP: 2,000 entries | S4's engine | n=416 p50=1453.7 p99=1611.6
+load 3 | no SKIP: a test drops 40,000 entries | S3's engine | n=1897 p50=345.9 p99=423.9
+load 3 | no SKIP: a test drops 40,000 entries | S4's engine | n=1886 p50=346.6 p99=432.9
+load 3 | no SKIP: a list of 50, 100 rows | S3's engine | n=6232 p50=95.1 p99=104.6
+load 3 | no SKIP: a list of 50, 100 rows | S4's engine | n=6277 p50=95.0 p99=101.9
+load 4 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=54 p50=11217.5 p99=14379.8
+load 4 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=49 p50=12624.4 p99=14466.9
+load 4 | no SKIP: 2,000 entries | S3's engine | n=414 p50=1460.6 p99=1652.0
+load 4 | no SKIP: 2,000 entries | S4's engine | n=397 p50=1517.2 p99=1685.0
+load 4 | no SKIP: a test drops 40,000 entries | S3's engine | n=1898 p50=344.8 p99=422.9
+load 4 | no SKIP: a test drops 40,000 entries | S4's engine | n=1899 p50=345.5 p99=417.0
+load 4 | no SKIP: a list of 50, 100 rows | S3's engine | n=6270 p50=95.1 p99=101.7
+load 4 | no SKIP: a list of 50, 100 rows | S4's engine | n=5951 p50=99.6 p99=108.8
+
+medians over the loads, us; the ratio to the group's first cell inside a load, its median and range
+no SKIP: 40,000 entries, one kept in ten | S3's engine | p50 11189.1 p99 13279.8 | 1.000 (1.000-1.000)
+no SKIP: 40,000 entries, one kept in ten | S4's engine | p50 12541.3 p99 14376.4 | 1.121 (1.003-1.225)
+no SKIP: 2,000 entries | S3's engine | p50 1460.6 p99 1631.9 | 1.000 (1.000-1.000)
+no SKIP: 2,000 entries | S4's engine | p50 1517.2 p99 1682.7 | 1.039 (0.994-1.092)
+no SKIP: a test drops 40,000 entries | S3's engine | p50 345.9 p99 423.9 | 1.000 (1.000-1.000)
+no SKIP: a test drops 40,000 entries | S4's engine | p50 348.0 p99 422.1 | 1.002 (0.995-1.028)
+no SKIP: a list of 50, 100 rows | S3's engine | p50 95.1 p99 103.0 | 1.000 (1.000-1.000)
+no SKIP: a list of 50, 100 rows | S4's engine | p50 99.1 p99 105.8 | 1.044 (0.999-1.058)
+Thu Dec 31 03:20:14 AM UTC 2026

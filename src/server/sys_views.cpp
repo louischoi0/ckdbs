@@ -1881,10 +1881,10 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
     // NULL where none did.
     //
     // **DF-S1's columns are NULL where no call of the shape could be
-    // counted, never 0** (DF-R7): `rows_examined` and `pages` are summed
-    // over the calls whose own chain ran to its end, `compile_us` over those
-    // that compiled one, and the columns from `cpu_us` to `log_records` over
-    // `timed_calls`, the calls that ran inside a task of their own session.
+    // counted, never 0** (DF-R7): `rows_examined`, `pages` and
+    // `cap_declined` are summed over the calls whose own chain ran to its
+    // end, `compile_us` over those that compiled one, and the columns from
+    // `cpu_us` to `log_records` over `timed_calls`, the calls that ran inside a task of their own session.
     //
     // `shape_text` is the first statement of the shape seen, cut to 256
     // bytes - last, as a value that can hold commas.
@@ -1919,7 +1919,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
                   {"log_bytes", kInt},
                   {"log_records", kInt},
                   {"shape_text", kStr},
-                  {"plan_id", kInt}});
+                  {"plan_id", kInt},
+                  {"cap_declined", kInt}});
     auto labels = RelationLabels::Read(catalog_, nullptr);
     if (!labels.ok()) return labels.status();
     for (const stats::StatementShape& s : stats::StatementStats::Snapshot()) {
@@ -1955,6 +1956,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
         row.push_back(when_timed(s.timed.log_records));
         row.push_back(Str(s.shape_text));
         row.push_back(Int(s.plan_id));
+        row.push_back(executed ? Int(s.cap_declined) : Null());
         view.rows.push_back(std::move(row));
     }
     return view;

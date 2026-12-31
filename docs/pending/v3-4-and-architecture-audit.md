@@ -4,7 +4,8 @@ Status: **PENDING** - recorded 2026-11-20. It decides nothing, opens no stage
 and licenses no code; each finding waits for the operator's word to be taken
 up, deferred or dropped. **The contained defects and dead code were applied
 on 2026-11-20** (section 10; on `main` at `d436b7b1`), and later milestones
-closed five more: **H33** by DL-S2 (`f511df53`, merged at `f0c95a09`: the
+closed six more: **H18** by PLAN-AG-001-S2 (`index_filtered` counts entries on
+every step, `index.md` §7); **H33** by DL-S2 (`f511df53`, merged at `f0c95a09`: the
 session registry takes no latch), **H36** and **H39** by DO-S2's E4a
 (`a97bd952`, merged at `bf289a82`: the write fetch's image debt taken in
 the exclusive grant's own hold), and **H31** and **H46** by GD-S1 on

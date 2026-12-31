@@ -1,0 +1,22 @@
+PLAN-AG-001: an index step reads what the statement needs
+
+Built and enforcing:
+- A walk that stops: a LIMIT with no sort left over an index pinned whole, and the
+  first step of an EXISTS, NOT EXISTS, IN or NOT IN, stop when they have their rows.
+- An entry judged by its whole key: a conjunct on a key column the bounds do not hold
+  drops the entry before its row is resolved. Every conjunct is still judged on the row.
+- CAP n: a plan's bound on an index step's descents, past which the step walks.
+- INDEX (SKIP): an index entered without its leading column, by a plan that asks.
+No superblock move. A stored plan that holds CAP or SKIP was not read by an older build.
+
+Gaps:
+- On dev, not on main.
+- CAP and SKIP are the plan's alone: the engine chooses neither and ADVISE PLAN
+  proposes neither. Both are unmet on a heap under a LIMIT or an OFFSET.
+- An EXISTS that no row passes reads 1.19 times slower with its pages in no cache (KG-552).
+- An index step that drops no entry costs 0.3 to 0.7 % more, 2.6 % on one EXISTS.
+- A SELECT pinned to SCAN once ran 120.6 s beside writers, cause unverified (KG-551).
+- Not run: sanitizers, joins under CAP and SKIP in the randomised runs, REINDEX or DROP
+  INDEX during a run.
+
+Suite at 524facce4: 6,669 passed, 0 failed, 2 skipped, 2 disabled.

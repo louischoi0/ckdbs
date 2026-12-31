@@ -113,7 +113,7 @@ END
   locking read whose text the native grammar refuses, `FOR UPDATE` being
   that grammar's alone. **A clause names no parameter**: a `$name` inside a
   statement's `PLAN` clause is refused `InvalidArgument` at its byte (a
-  clause holds no literal and no argument, FO-R7). **A `SELECT` left to the
+  clause holds no argument, its `CAP` an integer of its own, FO-R7). **A `SELECT` left to the
   call takes no clause**: one the query layer answers, or one from a `sys`
   view, that carries a `PLAN` clause is refused `NotImplemented` at the
   clause's byte - neither reads one, so every call of it would be refused.

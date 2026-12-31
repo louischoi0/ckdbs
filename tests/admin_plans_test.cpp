@@ -496,6 +496,29 @@ TEST(AdminPlanTextTest, AVariantsPinsReadBackAndARowWithNoneReadsAsBefore) {
     ASSERT_TRUE(exec::DecodeAdminPlanText(built_text, built_back).ok()) << built_text;
     EXPECT_EQ(built_back.variants[0].access, built.variants[0].access);
 
+    // And a `CAP` in its own, after both (PLAN-AG-001).
+    exec::PlanRow capped = SampleRow();
+    capped.variants[0].access = {exec::ArmPin{exec::ArmPin::Arm::kIndex, false, "u_ix"},
+                                 exec::ArmPin{exec::ArmPin::Arm::kIndex, false, ""}};
+    capped.variants[0].access[0].cap = 5000;
+    capped.variants[0].access[1].build = exec::ArmPin::Build::kOff;
+    capped.variants[0].access[1].cap = 4294967295u;
+    const std::string capped_text = exec::EncodeAdminPlanText(capped, 7);
+    EXPECT_NE(capped_text.find("narrow 0,1 access=0:INDEX:u_ix;1:INDEX build=1:OFF "
+                               "cap=0:5000;1:4294967295 WHEN "),
+              std::string::npos)
+        << capped_text;
+    exec::PlanRow capped_back;
+    ASSERT_TRUE(exec::DecodeAdminPlanText(capped_text, capped_back).ok()) << capped_text;
+    EXPECT_EQ(capped_back.variants[0].access, capped.variants[0].access);
+
+    // The form a plan alone asks for, with a bound and without.
+    capped.variants[0].access[0].form = exec::ArmPin::Form::kSkip;
+    const std::string skipping = exec::EncodeAdminPlanText(capped, 7);
+    EXPECT_NE(skipping.find("access=0:INDEX~SKIP:u_ix;1:INDEX "), std::string::npos) << skipping;
+    ASSERT_TRUE(exec::DecodeAdminPlanText(skipping, capped_back).ok()) << skipping;
+    EXPECT_EQ(capped_back.variants[0].access, capped.variants[0].access);
+
     const std::string head = "v1 fp=2 oids=4001,4002 bindings=u,l args=2 at=5 variants=1\na 0,1 ";
     for (const std::string access :
          {"access=2:SCAN", "access=0:SCAN;0:CABIN", "access=0:HASH", "access=0:!SCAN",
@@ -503,7 +526,11 @@ TEST(AdminPlanTextTest, AVariantsPinsReadBackAndARowWithNoneReadsAsBefore) {
           "access=0:!INDEX:x", "access=0:INDEX:", "access=x:SCAN",
           "access=", "access=0:SCAN;", "access=0:scan", "build=2:ON", "build=0:ON;0:OFF",
           "build=0:on", "build=0", "build=", "build=0:ON;", "access=0:INDEX build=0:ON",
-          "build=0:ON access=0:SCAN"}) {
+          "build=0:ON access=0:SCAN", "cap=0:5", "access=0:SCAN cap=0:5",
+          "access=0:!INDEX cap=0:5", "access=0:INDEX cap=1:5", "access=0:INDEX cap=2:5",
+          "access=0:INDEX cap=0:0", "access=0:INDEX cap=0:4294967296", "access=0:INDEX cap=0:",
+          "access=0:INDEX cap=", "access=0:INDEX cap=0:5;0:6", "access=0:INDEX cap=0:5;",
+          "access=0:INDEX cap=0:-5", "cap=0:5 access=0:INDEX"}) {
         exec::PlanRow kept;
         EXPECT_EQ(exec::DecodeAdminPlanText(head + access + " ELSE\nS", kept).code(),
                   StatusCode::kCorruption)

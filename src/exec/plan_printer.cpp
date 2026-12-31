@@ -207,8 +207,16 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
     // The order an elided `ORDER BY` rests on (CV): visible before
     // execution, as the sort it replaced was.
     if (step.emit_order == EmitOrder::kTupleKeyBackward) os << " order=tuple_key_desc";
-    if (step.emit_order == EmitOrder::kIndexKeyForward) os << " order=index_asc";
+    if (step.emit_order == EmitOrder::kIndexKeyForward ||
+        step.emit_order == EmitOrder::kIndexKeyStream) {
+        os << " order=index_asc";
+    }
     if (step.emit_order == EmitOrder::kIndexKeyBackward) os << " order=index_desc";
+    // The column an `INDEX (SKIP)` enters the index without.
+    if (SkipsLeadingColumn(step)) {
+        os << " skip=col" << step.index->key_cols.front();
+    }
+    if (CapOf(step) != 0) os << " cap=" << CapOf(step);
     if (step.cabin.has_value()) {
         os << " cabin=" << step.cabin->cabin_id;
         if (step.cabin->f != nullptr) {
@@ -601,9 +609,8 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
 
         // The index's three numbers (docs/spec/index.md §7). The gap between
         // `index_scanned` and `index_resolved` is what the layer saved, and
-        // `index_filtered` is the part of that gap a COVERING clause bought -
-        // the only honest price for one, since a covered column saves a
-        // base *descent* and never a base read.
+        // `index_filtered` is the entries of it whose own key or covered
+        // bytes failed a conjunct.
         if (counters.index_entries_scanned > 0) {
             os << " index_scanned=" << counters.index_entries_scanned;
         }
@@ -613,6 +620,11 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.index_rows_resolved > 0) {
             os << " index_resolved=" << counters.index_rows_resolved;
         }
+        // The leading values found, and whether the step's bound was passed and
+        // the walk answered (PLAN-AG-001-R7).
+        const bool skips = SkipsLeadingColumn(step);
+        if (skips) os << " skip_values=" << stats.skip_values;
+        if ((skips || CapOf(step) != 0) && stats.cap_declined) os << " cap_declined=1";
 
         // The statement-local inner build (join-inner-build.md §4's
         // honesty clause). Printed for **every annotated step, including

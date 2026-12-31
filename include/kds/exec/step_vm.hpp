@@ -156,25 +156,21 @@ struct StepStats {
     // The gap between them is what the layer actually saved, and it has two
     // sources the third counter separates: a duplicate tuple key (maintenance is
     // append-only, so a key round trip leaves two entries naming one row)
-    // and `index_entries_filtered`, a row a **covered** column already
-    // disqualified.
-    //
-    // That last one is the only number that prices covering, and it prices
-    // it honestly: a covered column saves a base *descent*, never a base
-    // read, because visibility still requires the tuple (spec §7). So
-    // `index_entries_filtered` counts descents avoided and nothing else -
-    // one per row **every** entry of which the filter rejected (AT-S22: a
-    // row one entry rejects and another passes is resolved, and counts
-    // nothing here) - and if it is zero, a COVERING clause bought exactly
-    // the write cost it added.
+    // and `index_entries_filtered`, the entries whose own bytes - a key
+    // column past the bounds, or a covered one - failed a conjunct (spec §7).
+    // **One per entry, on every step, and so no count of rows**: a row with
+    // several entries counts each that fails, resolved by another or not
+    // (AT-S22). It bounds the descents avoided from above. What is saved is a
+    // *descent*, never a base read: visibility still requires the tuple.
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
-    // (CU), and none where the step fell back to a walk of its relation -
+    // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -
     // which `relation_opens` cannot tell from a use - but for an index
-    // union's, which read its indexes before it declined. Printed nowhere;
+    // union's and a capped step's, which read their index before they
+    // declined. Printed nowhere;
     // `sys.indexes`' `probes` and `ranges` are folded from it (DF-S3).
     std::uint64_t index_walks = 0;
 
@@ -257,6 +253,12 @@ struct ExecStats {
     // Not on `StepStats`, which every step of every statement pays for.
     std::vector<UnionBranchStats> union_branches;
     bool union_declined = false;
+    // The driving step's index asked for more than its plan's `CAP` (`CapOf`)
+    // or, under `INDEX (SKIP)` with none, than `kMaxSkipValues`, so the step
+    // walked its relation.
+    bool cap_declined = false;
+    // The leading values an `INDEX (SKIP)` step found.
+    std::uint64_t skip_values = 0;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and
@@ -364,7 +366,9 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // outermost index step yields too** (FA-S1), between two of the descents
 // that resolve its rows, counted by `descents_per_slice()`; its collection
 // of the range's entries is read whole first - but an index union's, which
-// yields between two walks and between two leaves (`index.md` §8b). **A slice
+// yields between two walks and between two leaves (`index.md` §8b), and a
+// step's a few rows can end, which collects by passes (IX8d), and a skip's,
+// which yields between two seeks or two leaves (IX8f). **A slice
 // ends at its time too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):

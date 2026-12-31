@@ -169,16 +169,30 @@ and `kFingerprintVersion` did not move. `ANALYZE` prints the plan that ran
 as `plan_clause=PLAN (...)`, at Level 2's precision, which pasted onto the
 statement reads back and runs the same order and arms. **Level 2** (FO-S2):
 `TUPLE_KEY (POINT | SET | RANGE)` and `INDEX [<name>] (PROBE | RANGE |
-ORDERED)` name the arm of the class a pin is met by - a lookup or probe, a
+ORDERED | SKIP)` name the arm of the class a pin is met by - a lookup or probe, a
 key set, a key range; an index's equality prefix, its window, the driving
-step's ordered walk. **A form is a met test, not a rank**: the ladder
+step's ordered walk, an index entered without its leading column. **A form is a met test, not a rank**: the ladder
 chooses within the class by its own rules, and a step whose arm is of
 another form leaves the pin unmet (declined, or `PLAN_UNMET` under
-`STRICT`). **One exception** (PLAN-AA-001): the ordered walk of a probe that
+`STRICT`). **`SKIP` is the arm the ladder never takes unasked** (PLAN-AG-001,
+`index.md` IX8f): under it nothing else is tried. **One exception** (PLAN-AA-001): the ordered walk of a probe that
 pins its index whole under `ORDER BY <tuple key>` alone is taken only where
 the pin names no form or `ORDERED`, so `INDEX (PROBE)` on such a statement -
 met by the probe before PLAN-AA-001 - stays met; CV's ordered walk takes no
-heed of a form. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
+heed of a form. **The same holds of a `LIMIT` with no `ORDER BY`** over an index
+pinned whole (PLAN-AG-001, `index.md` IX8d): it reads as `ORDERED`, and
+`INDEX (PROBE)` keeps the collection, with the same reply. **`CAP <n>` after an
+`INDEX` pin's name and form** (PLAN-AG-001, `index.md` IX8e) bounds the descents
+the step makes through the index, 1 to 2^32 - 1, past which it walks: a fall that
+is the plan and no unmet pin. The integer is **the plan's own and no argument of
+the statement's**, the one value a clause holds: no `ARG(k)` counts it, it folds
+into `plan_id`, so two bounds are two rows of `sys.statement_stats`, and no `?` or
+`$name` stands for it: over KWP, where a bind pastes its value into the text, a
+`C_PARSE` whose `CAP` is a `?` is refused `InvalidArgument`, a `CREATE PLAN`'s too.
+A clause that leaves a relation unpinned takes a stored plan's pin on it without
+the pin's `CAP`, and not at all where it is `SKIP`, unless that relation is the first one read
+under the clause. `CAP` is a word only before a value; an index may be named
+`cap`. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
 order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no
 Waystone trail - and `TRAIL ON` admits the shape's trail, refused
@@ -190,7 +204,7 @@ refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
 `CREATE PLAN` and `ALTER PLAN ... REPLACE VARIANT` read the same items, a
 `sys.plans` row writes a form as `~<FORM>` after its arm word - only where a
 pin has one, so a row without is byte for byte as before and no superblock
-moved - and a variant's `ORDER (..., *)` or `TRAIL` is refused
+moved -, a `CAP` in a ` cap=<position>:<n>` field on the same terms, and a variant's `ORDER (..., *)` or `TRAIL` is refused
 `NotImplemented` (a variant states its whole order, and a stored plan
 records no trail choice).
 

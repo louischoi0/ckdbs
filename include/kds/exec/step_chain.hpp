@@ -12,6 +12,7 @@
 #include "kds/base/status.hpp"
 #include "kds/catalog/oid.hpp"
 #include "kds/exec/functions.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/stats/plan_key.hpp"
 
@@ -233,6 +234,13 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
 //   kIndexKeyBackward  the same from the high end down, ties by descending
 //                      tuple key (CV-Q4 (a)): `ORDER BY` those keys `DESC`
 //                      (O3)
+//   kIndexKeyStream    entries resolved as they are read, a bounded batch at
+//                      a time, where a few rows end the step
+//                      (PLAN-AG-001, `index.md` IX8d): a `LIMIT` with no
+//                      `ORDER BY` over an index pinned whole, or a sub-chain
+//                      that stops at a row. **No sort rests on it**: the rows
+//                      are the collection's, each tuple key resolved once,
+//                      and its decline is the plain walk
 //
 // Ascending tuple key order needs no annotation: every kind
 // `EmitsTupleKeyOrder` lists already emits it.
@@ -241,9 +249,11 @@ enum class EmitOrder : std::uint8_t {
     kTupleKeyBackward,
     kIndexKeyForward,
     kIndexKeyBackward,
+    kIndexKeyStream,
 };
 
-// Whether a step walks its index in its order for an elided `ORDER BY`.
+// Whether a step walks its index in its order for an elided `ORDER BY`: the
+// orders that owe CV-R2's key check. A stream owes none.
 constexpr bool IsIndexOrder(EmitOrder order) noexcept {
     return order == EmitOrder::kIndexKeyForward || order == EmitOrder::kIndexKeyBackward;
 }
@@ -371,6 +381,13 @@ struct IndexProbe {
     std::uint8_t eq_prefix = 0;
     bool ranged = false;
 
+    // **An index entered without its leading column** (`INDEX (SKIP)`,
+    // PLAN-AG-001, index.md IX8f): that column's encoded width, 0 on every
+    // probe a plan did not ask this of. `eq_prefix` then counts the leading
+    // column too, which no conjunct pins, and `low` and `high` hold padding in
+    // its bytes: the step walks once for each value it finds there.
+    std::uint16_t skip_width = 0;
+
     // The inclusive sort-key bounds the walk runs between, both a whole
     // entry's `entry_width` bytes.
     //
@@ -383,10 +400,13 @@ struct IndexProbe {
     std::vector<std::byte> low;
     std::vector<std::byte> high;
 
-    // The index's key columns in declared order, and its covered columns.
-    // Carried for the access statistics and for IX11's entry-side filtering.
+    // The index's key columns in declared order.
     std::vector<std::uint16_t> key_cols;
-    std::vector<std::uint16_t> covered_cols;
+
+    // The conjuncts on key columns that the bounds do not hold already, each
+    // asked of an entry before its row is fetched (index.md §7). A union
+    // branch's are its own conjuncts' and the step's.
+    std::vector<EntryTest> entry_tests;
 
     // The correlated form (docs/spec/index.md §8a) is `Step::index_key_from`,
     // held on the step's cold side so this struct, which sits among the hot
@@ -440,6 +460,11 @@ inline constexpr std::size_t kMaxUnionReads = 4096;
 // the union's sort.
 inline constexpr unsigned kUnionBranchBits = 3;
 static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
+
+// The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
+// seeks before it walks its relation instead (PLAN-AG-001-Q9): it bounds what a
+// wrong belief about that column costs, and not the rows looked up.
+inline constexpr std::size_t kMaxSkipValues = 1024;
 
 // The walked-join annotation (docs/spec/join-inner-build.md §5): the
 // statement-local inner build's compile half.
@@ -938,17 +963,20 @@ struct Step {
     // `IndexKeyFromOf` and `EmbeddedProbeOf`.
     //
     // `branches`: a kIndexUnion step's, in written order (`UnionBranchesOf`).
+    //
+    // `cap`: the most tuple keys a collecting index step resolves before it
+    // walks its relation instead (`ArmPin::cap`, `CapOf`); 0, no bound.
     struct Boxed {
         std::vector<IndexKeyFrom> index;
         std::vector<Operand> embedded;
         std::vector<UnionBranch> branches;
+        std::uint32_t cap = 0;
     };
     ColdBox<Boxed> boxed;
 
     // The order this step emits in where a statement's `ORDER BY` rests on
-    // it (CV, `parser-v2.md` I11): set by the compiler on the driving step
-    // only, and only where it dropped the chain's `sort_keys` for it.
-    // `kAny` is every other step, which runs as it always has.
+    // it (CV, `parser-v2.md` I11), or `kIndexKeyStream`: set by the compiler
+    // on a chain's driving step only. `kAny` is every other step.
     EmitOrder emit_order = EmitOrder::kAny;
 };
 
@@ -973,6 +1001,16 @@ inline const std::vector<Operand>* EmbeddedProbeOf(const Step& step) noexcept {
 inline std::span<const UnionBranch> UnionBranchesOf(const Step& step) noexcept {
     return step.boxed.has_value() ? std::span<const UnionBranch>(step.boxed->branches)
                                   : std::span<const UnionBranch>();
+}
+
+// An index step's bound on its descents, or 0 (`Step::boxed`).
+inline std::uint32_t CapOf(const Step& step) noexcept {
+    return step.boxed.has_value() ? step.boxed->cap : 0;
+}
+
+// Whether the step enters its index without the leading column (`INDEX (SKIP)`).
+inline bool SkipsLeadingColumn(const Step& step) noexcept {
+    return step.index.has_value() && step.index->skip_width != 0;
 }
 
 inline bool IsTrailReplayable(const Step& step) noexcept {
@@ -1266,10 +1304,12 @@ struct StepChain {
     // ---- The pagination tail (docs/spec/parser-v2.md I11, workplan V09) ------
     //
     // `LIMIT n` / `OFFSET m`, copied from the AST and read only by the
-    // dispatcher's emission quota - no execute path looks at either,
-    // exactly as `aggregate` above, and for AG1's reason: the quota is a
-    // sink decorator, so the steps, kinds and residuals of a limited
-    // statement are its unlimited twin's, bit for bit.
+    // dispatcher's emission quota, exactly as `aggregate` above, and for AG1's
+    // reason: the quota is a sink decorator, so the steps, kinds and residuals
+    // of a limited statement are its unlimited twin's. Its driving step's
+    // `emit_order` may not be: a `LIMIT` is what a `kIndexKeyStream` step
+    // stops for, and the executor reads the two for how much one collects
+    // before it resolves.
     std::optional<std::uint64_t> limit;
     std::uint64_t offset = 0;
 

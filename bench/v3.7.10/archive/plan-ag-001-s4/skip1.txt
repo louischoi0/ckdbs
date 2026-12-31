@@ -1,0 +1,304 @@
+Thu Dec 31 02:58:59 AM UTC 2026
+3.02 5.16 5.46 1/1314 1695177
+load 0 | b, 5 values | walk | n=178 p50=3401.3 p99=3917.1
+load 0 | b, 5 values | SKIP | n=8243 p50=71.6 p99=77.7
+load 0 | b, 5 values | SKIP CAP 1000000 | n=8319 p50=71.8 p99=77.2
+load 0 | b, 5 values | list | n=8186 p50=73.0 p99=78.4
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=111 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=111 index_scanned=100 index_resolved=100 skip_values=5"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=111 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=111 index_scanned=100 index_resolved=100 skip_values=5"]
+load 0 | b, 100 values | walk | n=183 p50=3305.2 p99=3720.0
+load 0 | b, 100 values | SKIP | n=5909 p50=100.2 p99=111.0
+load 0 | b, 100 values | SKIP CAP 1000000 | n=5958 p50=100.1 p99=107.5
+load 0 | b, 100 values | list | n=4887 p50=121.4 p99=140.5
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=228 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=228 index_scanned=100 index_resolved=100 skip_values=100"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=228 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=228 index_scanned=100 index_resolved=100 skip_values=100"]
+load 0 | b, 500 values | walk | n=182 p50=3314.2 p99=3742.1
+load 0 | b, 500 values | SKIP | n=1957 p50=272.8 p99=427.2
+load 0 | b, 500 values | SKIP CAP 1000000 | n=1957 p50=272.7 p99=423.8
+load 0 | b, 500 values | list | n=1317 p50=471.1 p99=556.3
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=630 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=630 index_scanned=100 index_resolved=100 skip_values=500"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=630 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=630 index_scanned=100 index_resolved=100 skip_values=500"]
+load 0 | b, 1000 values | walk | n=180 p50=3316.1 p99=3715.2
+load 0 | b, 1000 values | SKIP | n=1102 p50=551.2 p99=779.7
+load 0 | b, 1000 values | SKIP CAP 1000000 | n=1115 p50=546.5 p99=746.0
+load 0 | b, 1000 values | list | n=751 p50=804.3 p99=995.1
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1049 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1049 index_scanned=100 index_resolved=100 skip_values=1000"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1049 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1049 index_scanned=100 index_resolved=100 skip_values=1000"]
+load 0 | b, 1500 values | walk | n=181 p50=3336.3 p99=3532.4
+load 0 | b, 1500 values | SKIP | n=163 p50=3704.7 p99=4037.3
+load 0 | b, 1500 values | SKIP CAP 1000000 | n=928 p50=655.9 p99=806.8
+load 0 | b, 1500 values | list | n=364 p50=1653.4 p99=1845.1
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=200000 pages=3279 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=200000 matched=100 sel=0% pages=3279 index_scanned=65 skip_values=1024 cap_declined=1"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1104 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1104 index_scanned=100 index_resolved=100 skip_values=1500"]
+load 0 | b, 2000 values | walk | n=182 p50=3315.8 p99=3644.0
+load 0 | b, 2000 values | SKIP | n=164 p50=3677.5 p99=4239.9
+load 0 | b, 2000 values | SKIP CAP 1000000 | n=846 p50=718.4 p99=843.7
+load 0 | b, 2000 values | list | n=303 p50=1992.2 p99=2116.1
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=200000 pages=3099 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=200000 matched=100 sel=0% pages=3099 index_scanned=45 skip_values=1024 cap_declined=1"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1094 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1094 index_scanned=100 index_resolved=100 skip_values=2000"]
+load 0 | b, 4000 values | walk | n=181 p50=3329.8 p99=3675.0
+load 0 | b, 4000 values | SKIP | n=169 p50=3553.6 p99=3934.8
+load 0 | b, 4000 values | SKIP CAP 1000000 | n=615 p50=975.0 p99=1189.9
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=200000 pages=2858 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=200000 matched=100 sel=0% pages=2858 index_scanned=29 skip_values=1024 cap_declined=1"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1101 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1101 index_scanned=100 index_resolved=100 skip_values=4000"]
+load 0 | b, 10000 values | walk | n=181 p50=3327.1 p99=3671.8
+load 0 | b, 10000 values | SKIP | n=172 p50=3494.3 p99=3970.3
+load 0 | b, 10000 values | SKIP CAP 1000000 | n=350 p50=1691.7 p99=1946.9
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=200000 pages=2701 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=200000 matched=100 sel=0% pages=2701 index_scanned=10 skip_values=1024 cap_declined=1"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=1151 opens=1 pattern_id=0xc78fecf9b5652d8d fetch_id=0x97445c12565f1a43", "['step 0 IndexRange b opens=1 examined=100 matched=100 sel=100% pages=1151 index_scanned=100 index_resolved=100 skip_values=10000"]
+load 0 | s, 5 values | walk | n=1237 p50=500.5 p99=659.8
+load 0 | s, 5 values | SKIP | n=8133 p50=69.1 p99=84.8
+load 0 | s, 5 values | SKIP CAP 1000000 | n=8717 p50=68.5 p99=73.8
+load 0 | s, 5 values | list | n=8562 p50=69.8 p99=75.2
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=111 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=111 index_scanned=100 index_resolved=100 skip_values=5"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=111 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=111 index_scanned=100 index_resolved=100 skip_values=5"]
+load 0 | s, 50 values | walk | n=1242 p50=498.5 p99=651.0
+load 0 | s, 50 values | SKIP | n=7431 p50=79.4 p99=87.5
+load 0 | s, 50 values | SKIP CAP 1000000 | n=7481 p50=79.8 p99=87.2
+load 0 | s, 50 values | list | n=6330 p50=90.1 p99=96.7
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=175 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=175 index_scanned=100 index_resolved=100 skip_values=50"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=175 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=175 index_scanned=100 index_resolved=100 skip_values=50"]
+load 0 | s, 100 values | walk | n=1243 p50=498.3 p99=649.8
+load 0 | s, 100 values | SKIP | n=6616 p50=90.3 p99=102.8
+load 0 | s, 100 values | SKIP CAP 1000000 | n=6780 p50=87.5 p99=99.6
+load 0 | s, 100 values | list | n=5178 p50=113.1 p99=218.6
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=196 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=196 index_scanned=100 index_resolved=100 skip_values=100"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=196 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=196 index_scanned=100 index_resolved=100 skip_values=100"]
+load 0 | s, 200 values | walk | n=1221 p50=502.1 p99=682.8
+load 0 | s, 200 values | SKIP | n=6138 p50=96.1 p99=116.3
+load 0 | s, 200 values | SKIP CAP 1000000 | n=6099 p50=96.6 p99=115.7
+load 0 | s, 200 values | list | n=3161 p50=162.8 p99=334.2
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=196 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=196 index_scanned=100 index_resolved=100 skip_values=200"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=196 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=196 index_scanned=100 index_resolved=100 skip_values=200"]
+load 0 | s, 400 values | walk | n=1236 p50=499.9 p99=678.0
+load 0 | s, 400 values | SKIP | n=4238 p50=137.3 p99=271.0
+load 0 | s, 400 values | SKIP CAP 1000000 | n=4242 p50=137.7 p99=266.7
+load 0 | s, 400 values | list | n=1766 p50=371.3 p99=459.6
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=198 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=198 index_scanned=100 index_resolved=100 skip_values=400"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=198 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=198 index_scanned=100 index_resolved=100 skip_values=400"]
+load 0 | s, 1000 values | walk | n=1236 p50=497.7 p99=675.2
+load 0 | s, 1000 values | SKIP | n=1989 p50=264.0 p99=422.8
+load 0 | s, 1000 values | SKIP CAP 1000000 | n=1934 p50=334.5 p99=421.5
+load 0 | s, 1000 values | list | n=872 p50=695.4 p99=871.0
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=208 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=208 index_scanned=100 index_resolved=100 skip_values=1000"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=208 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=208 index_scanned=100 index_resolved=100 skip_values=1000"]
+load 0 | s, 2000 values | walk | n=1217 p50=503.0 p99=664.4
+load 0 | s, 2000 values | SKIP | n=913 p50=664.9 p99=873.1
+load 0 | s, 2000 values | SKIP CAP 1000000 | n=1263 p50=493.0 p99=703.1
+load 0 | s, 2000 values | list | n=326 p50=1842.7 p99=2026.2
+  SKIP: ["['analyze rows=100 class=JoinSelect steps=1 examined=20000 pages=300 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=20000 matched=100 sel=0% pages=300 index_scanned=56 skip_values=1024 cap_declined=1"]
+  SKIP CAP 1000000: ["['analyze rows=100 class=JoinSelect steps=1 examined=100 pages=212 opens=1 pattern_id=0xc5307002e4ebd440 fetch_id=0x3c8ceff931ca9a86", "['step 0 IndexRange s opens=1 examined=100 matched=100 sel=100% pages=212 index_scanned=100 index_resolved=100 skip_values=1999"]
+load 0 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=50 p50=12470.7 p99=14063.0
+load 0 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11251.7 p99=12911.2
+  S4's engine: ["['analyze rows=4065 class=JoinSelect steps=1 examined=40298 pages=40299 opens=1 pattern_id=0x6e403f369e3fb38b fetch_id=0x88f1551e5ad28635", "['step 0 IndexProbe b opens=1 examined=40298 matched=4065 sel=10% pages=40299 index_scanned=40298 index_resolved=40298"]
+load 0 | no SKIP: 2,000 entries | S3's engine | n=400 p50=1498.0 p99=1675.1
+load 0 | no SKIP: 2,000 entries | S4's engine | n=416 p50=1447.4 p99=1630.2
+  S4's engine: ["['analyze rows=1981 class=JoinSelect steps=1 examined=1981 pages=1982 opens=1 pattern_id=0x4dceaf3042363db6 fetch_id=0xde368d6b03c6b42c", "['step 0 IndexProbe b opens=1 examined=1981 matched=1981 sel=100% pages=1982 index_scanned=1981 index_resolved=1981"]
+load 0 | no SKIP: a test drops 40,000 entries | S3's engine | n=1907 p50=343.4 p99=425.0
+load 0 | no SKIP: a test drops 40,000 entries | S4's engine | n=1649 p50=383.2 p99=476.6
+  S4's engine: ["['analyze rows=0 class=JoinSelect steps=1 examined=0 pages=1 opens=1 pattern_id=0x259ec40c5badf6f1 fetch_id=0xef501a7056c2bc6b", "['step 0 IndexProbe b opens=1 examined=0 matched=0 pages=1 index_scanned=40298 index_filtered=40298"]
+load 0 | no SKIP: a list of 50, 100 rows | S3's engine | n=5965 p50=98.6 p99=193.6
+load 0 | no SKIP: a list of 50, 100 rows | S4's engine | n=6289 p50=94.6 p99=102.7
+  S4's engine: ["['analyze rows=97 class=JoinSelect steps=1 examined=97 pages=147 opens=1 pattern_id=0x58fded391fb31095 fetch_id=0xb5f878b3ec7776ff", "['step 0 IndexRange b opens=1 examined=97 matched=97 sel=100% pages=147 index_scanned=97 index_resolved=97"]
+load 1 | b, 5 values | walk | n=183 p50=3268.7 p99=3647.1
+load 1 | b, 5 values | SKIP | n=8199 p50=71.6 p99=78.8
+load 1 | b, 5 values | SKIP CAP 1000000 | n=8341 p50=71.6 p99=77.0
+load 1 | b, 5 values | list | n=8220 p50=72.7 p99=77.9
+load 1 | b, 100 values | walk | n=185 p50=3262.0 p99=3606.3
+load 1 | b, 100 values | SKIP | n=5917 p50=99.5 p99=123.6
+load 1 | b, 100 values | SKIP CAP 1000000 | n=5984 p50=99.7 p99=107.3
+load 1 | b, 100 values | list | n=4796 p50=123.6 p99=147.1
+load 1 | b, 500 values | walk | n=185 p50=3258.1 p99=3740.7
+load 1 | b, 500 values | SKIP | n=1959 p50=265.3 p99=483.1
+load 1 | b, 500 values | SKIP CAP 1000000 | n=1952 p50=269.7 p99=428.2
+load 1 | b, 500 values | list | n=1297 p50=474.5 p99=577.8
+load 1 | b, 1000 values | walk | n=182 p50=3321.5 p99=3645.7
+load 1 | b, 1000 values | SKIP | n=1152 p50=528.4 p99=756.7
+load 1 | b, 1000 values | SKIP CAP 1000000 | n=1157 p50=526.9 p99=729.0
+load 1 | b, 1000 values | list | n=756 p50=805.3 p99=878.9
+load 1 | b, 1500 values | walk | n=184 p50=3292.7 p99=3664.6
+load 1 | b, 1500 values | SKIP | n=163 p50=3656.7 p99=4441.7
+load 1 | b, 1500 values | SKIP CAP 1000000 | n=982 p50=625.3 p99=737.1
+load 1 | b, 1500 values | list | n=354 p50=1693.9 p99=1889.3
+load 1 | b, 2000 values | walk | n=184 p50=3300.8 p99=3587.5
+load 1 | b, 2000 values | SKIP | n=167 p50=3596.9 p99=3947.7
+load 1 | b, 2000 values | SKIP CAP 1000000 | n=846 p50=713.5 p99=920.6
+load 1 | b, 2000 values | list | n=295 p50=2033.8 p99=2330.4
+load 1 | b, 4000 values | walk | n=182 p50=3309.5 p99=3843.3
+load 1 | b, 4000 values | SKIP | n=172 p50=3511.2 p99=4148.9
+load 1 | b, 4000 values | SKIP CAP 1000000 | n=546 p50=1093.0 p99=1311.7
+load 1 | b, 10000 values | walk | n=184 p50=3277.1 p99=3643.9
+load 1 | b, 10000 values | SKIP | n=177 p50=3416.9 p99=3810.1
+load 1 | b, 10000 values | SKIP CAP 1000000 | n=362 p50=1637.8 p99=1857.1
+load 1 | s, 5 values | walk | n=1240 p50=493.6 p99=687.7
+load 1 | s, 5 values | SKIP | n=8768 p50=67.7 p99=73.5
+load 1 | s, 5 values | SKIP CAP 1000000 | n=8757 p50=68.1 p99=73.7
+load 1 | s, 5 values | list | n=8223 p50=69.6 p99=75.3
+load 1 | s, 50 values | walk | n=1254 p50=491.4 p99=663.1
+load 1 | s, 50 values | SKIP | n=7595 p50=78.3 p99=85.1
+load 1 | s, 50 values | SKIP CAP 1000000 | n=7424 p50=79.6 p99=91.7
+load 1 | s, 50 values | list | n=6630 p50=89.8 p99=96.7
+load 1 | s, 100 values | walk | n=1260 p50=491.0 p99=646.3
+load 1 | s, 100 values | SKIP | n=6852 p50=85.0 p99=101.8
+load 1 | s, 100 values | SKIP CAP 1000000 | n=6807 p50=85.5 p99=102.3
+load 1 | s, 100 values | list | n=5021 p50=112.5 p99=134.2
+load 1 | s, 200 values | walk | n=1237 p50=494.5 p99=699.2
+load 1 | s, 200 values | SKIP | n=5496 p50=106.8 p99=221.2
+load 1 | s, 200 values | SKIP CAP 1000000 | n=5265 p50=107.8 p99=141.2
+load 1 | s, 200 values | list | n=3225 p50=163.9 p99=347.2
+load 1 | s, 400 values | walk | n=1240 p50=493.7 p99=686.8
+load 1 | s, 400 values | SKIP | n=4473 p50=131.1 p99=250.6
+load 1 | s, 400 values | SKIP CAP 1000000 | n=4460 p50=130.8 p99=258.2
+load 1 | s, 400 values | list | n=1758 p50=372.0 p99=453.1
+load 1 | s, 1000 values | walk | n=1262 p50=492.1 p99=645.0
+load 1 | s, 1000 values | SKIP | n=2088 p50=249.0 p99=410.0
+load 1 | s, 1000 values | SKIP CAP 1000000 | n=2094 p50=247.9 p99=413.4
+load 1 | s, 1000 values | list | n=880 p50=691.0 p99=870.8
+load 1 | s, 2000 values | walk | n=1260 p50=490.4 p99=655.0
+load 1 | s, 2000 values | SKIP | n=922 p50=659.1 p99=824.9
+load 1 | s, 2000 values | SKIP CAP 1000000 | n=1233 p50=500.5 p99=651.9
+load 1 | s, 2000 values | list | n=339 p50=1771.8 p99=1995.5
+load 1 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11124.0 p99=13121.6
+load 1 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=54 p50=11288.5 p99=14271.1
+load 1 | no SKIP: 2,000 entries | S3's engine | n=418 p50=1437.8 p99=1625.2
+load 1 | no SKIP: 2,000 entries | S4's engine | n=416 p50=1445.7 p99=1664.1
+load 1 | no SKIP: a test drops 40,000 entries | S3's engine | n=1878 p50=348.7 p99=425.5
+load 1 | no SKIP: a test drops 40,000 entries | S4's engine | n=1653 p50=383.7 p99=457.6
+load 1 | no SKIP: a list of 50, 100 rows | S3's engine | n=6263 p50=95.0 p99=106.3
+load 1 | no SKIP: a list of 50, 100 rows | S4's engine | n=6280 p50=94.9 p99=102.3
+load 2 | b, 5 values | walk | n=185 p50=3258.5 p99=3635.3
+load 2 | b, 5 values | SKIP | n=8245 p50=71.8 p99=77.5
+load 2 | b, 5 values | SKIP CAP 1000000 | n=8313 p50=71.8 p99=76.8
+load 2 | b, 5 values | list | n=8178 p50=73.0 p99=78.3
+load 2 | b, 100 values | walk | n=184 p50=3284.0 p99=3650.2
+load 2 | b, 100 values | SKIP | n=5923 p50=98.7 p99=213.2
+load 2 | b, 100 values | SKIP CAP 1000000 | n=6011 p50=98.9 p99=107.2
+load 2 | b, 100 values | list | n=4741 p50=124.3 p99=236.3
+load 2 | b, 500 values | walk | n=184 p50=3269.8 p99=3660.7
+load 2 | b, 500 values | SKIP | n=1917 p50=279.1 p99=435.2
+load 2 | b, 500 values | SKIP CAP 1000000 | n=1957 p50=266.8 p99=430.2
+load 2 | b, 500 values | list | n=1294 p50=475.3 p99=659.3
+load 2 | b, 1000 values | walk | n=172 p50=3294.2 p99=6111.9
+load 2 | b, 1000 values | SKIP | n=1073 p50=570.4 p99=763.7
+load 2 | b, 1000 values | SKIP CAP 1000000 | n=1075 p50=568.7 p99=786.5
+load 2 | b, 1000 values | list | n=754 p50=805.2 p99=872.0
+load 2 | b, 1500 values | walk | n=184 p50=3274.9 p99=3474.6
+load 2 | b, 1500 values | SKIP | n=165 p50=3667.9 p99=3968.7
+load 2 | b, 1500 values | SKIP CAP 1000000 | n=992 p50=620.2 p99=764.6
+load 2 | b, 1500 values | list | n=357 p50=1687.4 p99=1909.3
+load 2 | b, 2000 values | walk | n=185 p50=3265.7 p99=3584.4
+load 2 | b, 2000 values | SKIP | n=166 p50=3616.2 p99=4140.6
+load 2 | b, 2000 values | SKIP CAP 1000000 | n=849 p50=711.9 p99=890.8
+load 2 | b, 2000 values | list | n=295 p50=2031.6 p99=2427.8
+load 2 | b, 4000 values | walk | n=183 p50=3304.7 p99=3628.4
+load 2 | b, 4000 values | SKIP | n=170 p50=3535.9 p99=3955.3
+load 2 | b, 4000 values | SKIP CAP 1000000 | n=560 p50=1055.9 p99=1272.3
+load 2 | b, 10000 values | walk | n=182 p50=3310.5 p99=3618.5
+load 2 | b, 10000 values | SKIP | n=173 p50=3495.2 p99=3984.4
+load 2 | b, 10000 values | SKIP CAP 1000000 | n=362 p50=1639.6 p99=1933.3
+load 2 | s, 5 values | walk | n=1244 p50=495.5 p99=670.9
+load 2 | s, 5 values | SKIP | n=8688 p50=68.3 p99=74.3
+load 2 | s, 5 values | SKIP CAP 1000000 | n=8683 p50=68.6 p99=74.7
+load 2 | s, 5 values | list | n=8565 p50=69.7 p99=75.0
+load 2 | s, 50 values | walk | n=1237 p50=496.9 p99=673.4
+load 2 | s, 50 values | SKIP | n=7463 p50=79.2 p99=92.1
+load 2 | s, 50 values | SKIP CAP 1000000 | n=7408 p50=80.1 p99=91.6
+load 2 | s, 50 values | list | n=6644 p50=90.0 p99=96.5
+load 2 | s, 100 values | walk | n=1266 p50=492.4 p99=655.7
+load 2 | s, 100 values | SKIP | n=6861 p50=86.1 p99=99.6
+load 2 | s, 100 values | SKIP CAP 1000000 | n=6494 p50=85.8 p99=100.6
+load 2 | s, 100 values | list | n=5251 p50=112.7 p99=138.2
+load 2 | s, 200 values | walk | n=1252 p50=494.3 p99=650.5
+load 2 | s, 200 values | SKIP | n=5673 p50=104.5 p99=202.1
+load 2 | s, 200 values | SKIP CAP 1000000 | n=5616 p50=106.8 p99=126.3
+load 2 | s, 200 values | list | n=3104 p50=163.9 p99=345.4
+load 2 | s, 400 values | walk | n=1249 p50=494.2 p99=669.9
+load 2 | s, 400 values | SKIP | n=4581 p50=127.9 p99=253.0
+load 2 | s, 400 values | SKIP CAP 1000000 | n=4600 p50=127.7 p99=245.0
+load 2 | s, 400 values | list | n=1571 p50=376.1 p99=1977.6
+load 2 | s, 1000 values | walk | n=1247 p50=493.9 p99=676.9
+load 2 | s, 1000 values | SKIP | n=1951 p50=269.5 p99=427.0
+load 2 | s, 1000 values | SKIP CAP 1000000 | n=1966 p50=266.8 p99=424.2
+load 2 | s, 1000 values | list | n=873 p50=696.1 p99=793.4
+load 2 | s, 2000 values | walk | n=1237 p50=496.3 p99=656.4
+load 2 | s, 2000 values | SKIP | n=916 p50=665.1 p99=815.8
+load 2 | s, 2000 values | SKIP CAP 1000000 | n=1219 p50=501.4 p99=708.0
+load 2 | s, 2000 values | list | n=339 p50=1771.6 p99=1986.1
+load 2 | no SKIP: 40,000 entries, one kept in ten | S3's engine | n=55 p50=11069.7 p99=12769.7
+load 2 | no SKIP: 40,000 entries, one kept in ten | S4's engine | n=55 p50=11250.3 p99=13072.0
+load 2 | no SKIP: 2,000 entries | S3's engine | n=418 p50=1434.8 p99=1624.3
+load 2 | no SKIP: 2,000 entries | S4's engine | n=415 p50=1453.8 p99=1646.0
+load 2 | no SKIP: a test drops 40,000 entries | S3's engine | n=1973 p50=264.7 p99=434.7
+load 2 | no SKIP: a test drops 40,000 entries | S4's engine | n=1674 p50=381.1 p99=459.3
+load 2 | no SKIP: a list of 50, 100 rows | S3's engine | n=6258 p50=94.4 p99=116.5
+load 2 | no SKIP: a list of 50, 100 rows | S4's engine | n=6330 p50=94.1 p99=101.1
+
+medians over the loads, us; the ratio to the group's first cell inside a load, its median and range
+b, 5 values | walk | p50 3268.7 p99 3647.1 | 1.000 (1.000-1.000)
+b, 5 values | SKIP | p50 71.6 p99 77.7 | 0.022 (0.021-0.022)
+b, 5 values | SKIP CAP 1000000 | p50 71.8 p99 77.0 | 0.022 (0.021-0.022)
+b, 5 values | list | p50 73.0 p99 78.3 | 0.022 (0.021-0.022)
+b, 100 values | walk | p50 3284.0 p99 3650.2 | 1.000 (1.000-1.000)
+b, 100 values | SKIP | p50 99.5 p99 123.6 | 0.030 (0.030-0.031)
+b, 100 values | SKIP CAP 1000000 | p50 99.7 p99 107.3 | 0.030 (0.030-0.031)
+b, 100 values | list | p50 123.6 p99 147.1 | 0.038 (0.037-0.038)
+b, 500 values | walk | p50 3269.8 p99 3740.7 | 1.000 (1.000-1.000)
+b, 500 values | SKIP | p50 272.8 p99 435.2 | 0.082 (0.081-0.085)
+b, 500 values | SKIP CAP 1000000 | p50 269.7 p99 428.2 | 0.082 (0.082-0.083)
+b, 500 values | list | p50 474.5 p99 577.8 | 0.145 (0.142-0.146)
+b, 1000 values | walk | p50 3316.1 p99 3715.2 | 1.000 (1.000-1.000)
+b, 1000 values | SKIP | p50 551.2 p99 763.7 | 0.166 (0.159-0.173)
+b, 1000 values | SKIP CAP 1000000 | p50 546.5 p99 746.0 | 0.165 (0.159-0.173)
+b, 1000 values | list | p50 805.2 p99 878.9 | 0.243 (0.242-0.244)
+b, 1500 values | walk | p50 3292.7 p99 3532.4 | 1.000 (1.000-1.000)
+b, 1500 values | SKIP | p50 3667.9 p99 4037.3 | 1.111 (1.110-1.120)
+b, 1500 values | SKIP CAP 1000000 | p50 625.3 p99 764.6 | 0.190 (0.189-0.197)
+b, 1500 values | list | p50 1687.4 p99 1889.3 | 0.514 (0.496-0.515)
+b, 2000 values | walk | p50 3300.8 p99 3587.5 | 1.000 (1.000-1.000)
+b, 2000 values | SKIP | p50 3616.2 p99 4140.6 | 1.107 (1.090-1.109)
+b, 2000 values | SKIP CAP 1000000 | p50 713.5 p99 890.8 | 0.217 (0.216-0.218)
+b, 2000 values | list | p50 2031.6 p99 2330.4 | 0.616 (0.601-0.622)
+b, 4000 values | walk | p50 3309.5 p99 3675.0 | 1.000 (1.000-1.000)
+b, 4000 values | SKIP | p50 3535.9 p99 3955.3 | 1.067 (1.061-1.070)
+b, 4000 values | SKIP CAP 1000000 | p50 1055.9 p99 1272.3 | 0.319 (0.293-0.330)
+b, 10000 values | walk | p50 3310.5 p99 3643.9 | 1.000 (1.000-1.000)
+b, 10000 values | SKIP | p50 3494.3 p99 3970.3 | 1.050 (1.043-1.056)
+b, 10000 values | SKIP CAP 1000000 | p50 1639.6 p99 1933.3 | 0.500 (0.495-0.508)
+s, 5 values | walk | p50 495.5 p99 670.9 | 1.000 (1.000-1.000)
+s, 5 values | SKIP | p50 68.3 p99 74.3 | 0.138 (0.137-0.138)
+s, 5 values | SKIP CAP 1000000 | p50 68.5 p99 73.8 | 0.138 (0.137-0.138)
+s, 5 values | list | p50 69.7 p99 75.2 | 0.141 (0.139-0.141)
+s, 50 values | walk | p50 496.9 p99 663.1 | 1.000 (1.000-1.000)
+s, 50 values | SKIP | p50 79.2 p99 87.5 | 0.159 (0.159-0.159)
+s, 50 values | SKIP CAP 1000000 | p50 79.8 p99 91.6 | 0.161 (0.160-0.162)
+s, 50 values | list | p50 90.0 p99 96.7 | 0.181 (0.181-0.183)
+s, 100 values | walk | p50 492.4 p99 649.8 | 1.000 (1.000-1.000)
+s, 100 values | SKIP | p50 86.1 p99 101.8 | 0.175 (0.173-0.181)
+s, 100 values | SKIP CAP 1000000 | p50 85.8 p99 100.6 | 0.174 (0.174-0.175)
+s, 100 values | list | p50 112.7 p99 138.2 | 0.229 (0.227-0.229)
+s, 200 values | walk | p50 494.5 p99 682.8 | 1.000 (1.000-1.000)
+s, 200 values | SKIP | p50 104.5 p99 202.1 | 0.211 (0.191-0.216)
+s, 200 values | SKIP CAP 1000000 | p50 106.8 p99 126.3 | 0.216 (0.192-0.218)
+s, 200 values | list | p50 163.9 p99 345.4 | 0.332 (0.324-0.332)
+s, 400 values | walk | p50 494.2 p99 678.0 | 1.000 (1.000-1.000)
+s, 400 values | SKIP | p50 131.1 p99 253.0 | 0.266 (0.259-0.275)
+s, 400 values | SKIP CAP 1000000 | p50 130.8 p99 258.2 | 0.265 (0.258-0.275)
+s, 400 values | list | p50 372.0 p99 459.6 | 0.753 (0.743-0.761)
+s, 1000 values | walk | p50 493.9 p99 675.2 | 1.000 (1.000-1.000)
+s, 1000 values | SKIP | p50 264.0 p99 422.8 | 0.530 (0.506-0.546)
+s, 1000 values | SKIP CAP 1000000 | p50 266.8 p99 421.5 | 0.540 (0.504-0.672)
+s, 1000 values | list | p50 695.4 p99 870.8 | 1.404 (1.397-1.409)
+s, 2000 values | walk | p50 496.3 p99 656.4 | 1.000 (1.000-1.000)
+s, 2000 values | SKIP | p50 664.9 p99 824.9 | 1.340 (1.322-1.344)
+s, 2000 values | SKIP CAP 1000000 | p50 500.5 p99 703.1 | 1.010 (0.980-1.021)
+s, 2000 values | list | p50 1771.8 p99 1995.5 | 3.613 (3.570-3.663)
+no SKIP: 40,000 entries, one kept in ten | S3's engine | p50 11124.0 p99 13121.6 | 1.000 (1.000-1.000)
+no SKIP: 40,000 entries, one kept in ten | S4's engine | p50 11251.7 p99 13072.0 | 1.015 (0.902-1.016)
+no SKIP: 2,000 entries | S3's engine | p50 1437.8 p99 1625.2 | 1.000 (1.000-1.000)
+no SKIP: 2,000 entries | S4's engine | p50 1447.4 p99 1646.0 | 1.005 (0.966-1.013)
+no SKIP: a test drops 40,000 entries | S3's engine | p50 343.4 p99 425.5 | 1.000 (1.000-1.000)
+no SKIP: a test drops 40,000 entries | S4's engine | p50 383.2 p99 459.3 | 1.116 (1.100-1.440)
+no SKIP: a list of 50, 100 rows | S3's engine | p50 95.0 p99 116.5 | 1.000 (1.000-1.000)
+no SKIP: a list of 50, 100 rows | S4's engine | p50 94.6 p99 102.3 | 0.997 (0.959-1.000)
+Thu Dec 31 03:01:20 AM UTC 2026
+1.39 3.73 4.88 1/1316 1697483

@@ -1734,12 +1734,73 @@ IndexProbe ProbeOverIndex(const catalog::TableAccess::IndexRef& ix) {
     probe.key_width = ix.key_width;
     probe.entry_width = ix.entry_width;
     probe.key_cols.assign(ix.keys().begin(), ix.keys().end());
-    probe.covered_cols.assign(ix.covered().begin(), ix.covered().end());
     // A bound is a whole sort key: the entry, covered bytes included
     // (index_page.hpp).
     probe.low.assign(ix.entry_width, std::byte{0x00});
     probe.high.assign(ix.entry_width, std::byte{0xFF});
     return probe;
+}
+
+// The tests an entry of `probe`'s index is put to (`IndexProbe::entry_tests`):
+// each conjunct of `step` that compares a key column with a literal, less
+// those the bounds hold already. Asked once of the probe a step ends with, over
+// all its conjuncts. A literal the key encoder refuses is no test: the residual
+// judges it.
+std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const Step& step,
+                                    std::uint16_t slot, const IndexProbe& probe) {
+    using parser::CompareOp;
+    std::vector<EntryTest> tests;
+    for (const StepPredicate& pred : step.residual) {
+        if (pred.rhs.kind != OperandKind::kLiteral || !IsOwnColumn(pred.lhs, slot) ||
+            pred.rhs.literal.type == parser::ValueType::kParam) {
+            continue;
+        }
+        const auto key = std::find(probe.key_cols.begin(), probe.key_cols.end(), pred.lhs.col_pos);
+        const auto nth = static_cast<std::size_t>(key - probe.key_cols.begin());
+        if (key == probe.key_cols.end() || (nth < probe.eq_prefix && pred.op == CompareOp::kEq &&
+                                            (nth != 0 || probe.skip_width == 0))) {
+            continue;
+        }
+        EntryTest test;
+        switch (pred.op) {
+            case CompareOp::kEq: test.admits = EntryTest::kEqual; break;
+            case CompareOp::kNeq: test.admits = EntryTest::kBelow | EntryTest::kAbove; break;
+            case CompareOp::kLt: test.admits = EntryTest::kBelow; break;
+            case CompareOp::kLte: test.admits = EntryTest::kBelow | EntryTest::kEqual; break;
+            case CompareOp::kGt: test.admits = EntryTest::kAbove; break;
+            case CompareOp::kGte: test.admits = EntryTest::kAbove | EntryTest::kEqual; break;
+            default: continue;
+        }
+        const catalog::SysColumnRow& col = access.schema.columns[pred.lhs.col_pos];
+        if (catalog::IsPrefixKeyedType(col.type_val)) test.admits |= EntryTest::kEqual;
+        if (test.admits == (EntryTest::kBelow | EntryTest::kEqual | EntryTest::kAbove)) continue;
+        std::size_t at = 0;
+        bool known = true;
+        for (std::size_t i = 0; i <= nth && known; ++i) {
+            at += test.width;
+            const auto width = IndexKeyColumnWidth(access.schema.columns[probe.key_cols[i]]);
+            known = width.ok() && width.value() <= test.bytes.size() &&
+                    at + width.value() <= probe.key_width;
+            if (known) test.width = static_cast<std::uint8_t>(width.value());
+        }
+        if (!known || !EncodeIndexKeyColumn(col, pred.rhs.literal,
+                                            std::span<std::byte>(test.bytes).first(test.width))
+                           .ok()) {
+            continue;
+        }
+        test.at = static_cast<std::uint16_t>(at);
+        // The range's own end, whose equal entries this test admits too: the
+        // bound holds it.
+        const auto held_by = [&](const std::vector<std::byte>& bound, std::uint8_t inside) {
+            return test.admits == (inside | EntryTest::kEqual) &&
+                   std::memcmp(bound.data() + at, test.bytes.data(), test.width) == 0;
+        };
+        if (held_by(probe.low, EntryTest::kAbove) || held_by(probe.high, EntryTest::kBelow)) {
+            continue;
+        }
+        tests.push_back(test);
+    }
+    return tests;
 }
 
 // An index probe and, where a value list stands as one of its prefix
@@ -1764,15 +1825,20 @@ struct IndexChoice {
 //
 // `ends` is which bounds the range after the prefix may be made of
 // (`BoundEnds`); a missing end under `kOpen` stays its template's padding.
+//
+// `skip` enters the index without its first column (`IndexProbe::skip_width`):
+// the prefix is read from the second on, never with a list.
 std::optional<IndexChoice> IndexChoiceOver(const catalog::TableAccess& access, const Step& step,
                                            std::uint16_t slot,
                                            const catalog::TableAccess::IndexRef& ix,
                                            bool with_list, int best_score,
-                                           BoundEnds ends = BoundEnds::kInclusive) {
+                                           BoundEnds ends = BoundEnds::kInclusive,
+                                           bool skip = false) {
     // How many leading key columns carry an equality, in the index's
     // declared order. Stops at the first that does not: an index on
     // (a, b) cannot be entered by `b` alone.
-    std::uint8_t eq = 0;
+    const std::uint8_t first = skip ? 1 : 0;
+    std::uint8_t eq = first;
     std::optional<std::uint8_t> list_at;
     std::uint32_t list_conjunct = 0;
     for (; eq < ix.nkeys; ++eq) {
@@ -1799,7 +1865,7 @@ std::optional<IndexChoice> IndexChoiceOver(const catalog::TableAccess& access, c
     // statement off an index only by reaching a longer equality prefix.
     const int score =
         static_cast<int>(eq) * 4 + (list_at.has_value() ? 0 : 2) + (ranged ? 1 : 0);
-    if ((eq == 0 && !ranged) || score <= best_score) return std::nullopt;
+    if ((eq == first && !ranged) || score <= best_score) return std::nullopt;
 
     // The bounds are encoded into the templates now: coercion is a
     // compile-time act and so is the encoding that follows it.
@@ -1817,6 +1883,11 @@ std::optional<IndexChoice> IndexChoiceOver(const catalog::TableAccess& access, c
         const catalog::SysColumnRow& col = access.schema.columns[ix.keys()[i]];
         auto width = IndexKeyColumnWidth(col);
         if (!width.ok() || at + width.value() > ix.key_width) return std::nullopt;
+        if (i < first) {
+            probe.skip_width = static_cast<std::uint16_t>(width.value());
+            at += width.value();
+            continue;  // padding: the step reads this column's values
+        }
         if (list_at.has_value() && i == *list_at) {
             list_offset = at;
             list_width = width.value();
@@ -1921,6 +1992,33 @@ std::optional<IndexChoice> IndexProbeOf(const catalog::TableAccess& access, cons
         best = std::move(choice);
     }
     return best;
+}
+
+// The probe `INDEX (SKIP)` asks for (PLAN-AG-001, index.md IX8f), or nullopt:
+// over the index `only` names, or the one with the longest prefix past its
+// leading column, that column being one the statement leaves open - no equality,
+// no value list, no range with two ends, each of which enters the index as it
+// is - and the next ones bound by equalities, by a range of any ends, or both.
+std::optional<IndexProbe> SkipProbeOf(const catalog::TableAccess& access, const Step& step,
+                                      std::uint16_t slot, std::string_view only) {
+    std::optional<IndexChoice> best;
+    for (const catalog::TableAccess::IndexRef& ix : access.indexes) {
+        if (ix.building || ix.nkeys < 2) continue;
+        if (!only.empty() && !SameName(ix.name, only)) continue;
+        const std::uint16_t lead = ix.keys()[0];
+        const ColumnBounds range = BoundsOnColumn(step, slot, lead, BoundEnds::kStrict);
+        if (EqualityOnColumn(step, slot, lead) != nullptr ||
+            ListConjunctOn(step, slot, lead, 0).has_value() ||
+            (range.low != nullptr && range.high != nullptr)) {
+            continue;
+        }
+        auto choice = IndexChoiceOver(access, step, slot, ix, /*with_list=*/false,
+                                      best.has_value() ? best->score : 0, BoundEnds::kOpen,
+                                      /*skip=*/true);
+        if (choice.has_value()) best = std::move(choice);
+    }
+    if (!best.has_value()) return std::nullopt;
+    return std::move(best->probe);
 }
 
 // ---- The index union (PLAN-AD-001, docs/spec/index.md §8b) -----------------
@@ -2082,6 +2180,7 @@ std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, con
         auto choice = IndexProbeOf(access, only, slot, /*with_lists=*/true, /*only=*/{}, ends);
         if (!choice.has_value()) return std::nullopt;  // a value no index encodes
         out.index = std::move(choice->probe);
+        out.index->entry_tests = EntryTestsOf(access, only, slot, *out.index);
         if (choice->set.has_value()) out.bounds = std::move(choice->set->bounds);
         return out;
     };
@@ -2292,6 +2391,14 @@ std::optional<IndexProbe> OrderedIndexChoiceOf(const catalog::TableAccess& acces
     return std::nullopt;
 }
 
+// Whether the index `step` enters is unique.
+bool UniqueIndexOf(const catalog::TableAccess& access, const Step& step) {
+    return std::any_of(access.indexes.begin(), access.indexes.end(),
+                       [&](const catalog::TableAccess::IndexRef& ix) {
+                           return ix.index_oid == step.index->index_oid && ix.unique;
+                       });
+}
+
 // **Whether the ladder's probe pins its index whole** (PLAN-AA-001): a plain
 // index probe whose equalities pin every key column of its index - no range,
 // no key set, no correlated key, not a unique index nor a hashed key's home
@@ -2309,10 +2416,22 @@ bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
         step.index->eq_prefix != step.index->key_cols.size()) {
         return false;
     }
-    const auto chosen = std::find_if(
-        access.indexes.begin(), access.indexes.end(),
-        [&](const catalog::TableAccess::IndexRef& ix) { return ix.index_oid == step.index->index_oid; });
-    return chosen != access.indexes.end() && !chosen->unique;
+    return !UniqueIndexOf(access, step);
+}
+
+// **Whether a sub-chain that stops at a row reads its driving step as a
+// stream** (PLAN-AG-001, `EmitOrder::kIndexKeyStream`): any index probe or
+// range, correlated or not, since no order leaves a sub-chain. Not a value
+// list's, which is one walk a value; nor a probe that names one row - a unique
+// index pinned whole, or a hashed key's home - which the collection reads as
+// cheaply.
+bool StreamsInASubChain(const catalog::TableAccess& access, const Step& step) {
+    if ((step.kind != AccessKind::kIndexProbe && step.kind != AccessKind::kIndexRange) ||
+        !step.index.has_value() || step.key_set.has_value() || step.index->home != 0) {
+        return false;
+    }
+    if (step.index->ranged || step.index->eq_prefix != step.index->key_cols.size()) return true;
+    return !UniqueIndexOf(access, step);
 }
 
 // **Which Cabins a step's Cabin ranks may take** (CX-S3b, CX-Q6 (a)). A
@@ -2864,7 +2983,8 @@ std::vector<std::uint16_t> AccessColumnsOf(const Step& step, std::uint16_t slot)
     const auto add_entered = [&out](const IndexProbe& index) {
         const auto pinned = std::min<std::size_t>(index.eq_prefix + (index.ranged ? 1 : 0),
                                                   index.key_cols.size());
-        out.insert(out.end(), index.key_cols.begin(),
+        // Not the leading column of an index entered without it.
+        out.insert(out.end(), index.key_cols.begin() + (index.skip_width != 0 ? 1 : 0),
                    index.key_cols.begin() + static_cast<std::ptrdiff_t>(pinned));
     };
     switch (step.kind) {
@@ -3185,6 +3305,19 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
     sub.hoisted = std::move(inner.value().hoisted);
     sub.reads_nothing = inner.value().reads_nothing;
     sub.empty = inner.value().empty;
+    // The kinds that stop at a row: not `UPDATE ... FROM`'s, which reads for a
+    // second one, nor a scalar's, which does too.
+    const bool stops = cond.kind == parser::PredicateKind::kInSubquery ||
+                       cond.kind == parser::PredicateKind::kNotInSubquery ||
+                       cond.kind == parser::PredicateKind::kNotExists ||
+                       (cond.kind == parser::PredicateKind::kExists && !cond.at_most_one);
+    if (stops && !sub.steps.empty() && sub.steps[0].index.has_value()) {
+        auto access = catalog.InitTableAccess(sub.steps[0].rel_oid);
+        if (!access.ok()) return access.status();
+        if (StreamsInASubChain(*access.value(), sub.steps[0])) {
+            sub.steps[0].emit_order = EmitOrder::kIndexKeyStream;
+        }
+    }
 
     if (tests_a_column) {
         // IN and the scalar form read a value out of the sub-chain, so it
@@ -3686,6 +3819,7 @@ std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
     WriteIndexArm arm;
     arm.index = &*index;
     arm.probe = std::move(choice->probe);
+    arm.probe.entry_tests = EntryTestsOf(access, where, /*slot=*/0, arm.probe);
     arm.set = std::move(choice->set);
     return arm;
 }
@@ -4188,13 +4322,23 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
             fallback = std::move(chosen.value());
         }
         // A relation the clause leaves unpinned keeps an administrator's
-        // variant's pin, where one is in force for the shape (§4.1).
+        // variant's pin, where one is in force for the shape (§4.1) - less its
+        // `CAP`, and a whole `INDEX (SKIP)`, where the relation is not the first
+        // one read here: what no step can take would make the clause unmet.
         if (plan->admin != nullptr && plan->admin->any() && shape.has_value()) {
             if (const auto managed = plan->admin->Find(*shape); managed != nullptr) {
                 const PlanVariant& variant = managed->Choose(plan->statement, plan->arguments);
                 pins.resize(refs.size());
                 for (std::size_t w = 0; w < variant.access.size() && w < pins.size(); ++w) {
-                    if (!pins[w].pins()) pins[w] = variant.access[w];
+                    if (pins[w].pins()) continue;
+                    pins[w] = variant.access[w];
+                    if (w == perm.front()) continue;
+                    pins[w].cap = 0;
+                    if (pins[w].form == ArmPin::Form::kSkip) {
+                        ArmPin rest;
+                        rest.build = pins[w].build;
+                        pins[w] = std::move(rest);
+                    }
                 }
             }
         }
@@ -4847,6 +4991,17 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         // is still the tuple key class's to take.
         const bool walk = pin.Admits(ArmPin::Arm::kScan);
         step.arm_pinned = pin.pins();
+        // **An index entered without its leading column** (PLAN-AG-001), the one
+        // arm that is no rank: a plan asks for it and nothing else is tried. On
+        // the statement's first step alone, as `CAP` is.
+        if (pin.form == ArmPin::Form::kSkip) {
+            if (i != 0 || scope.parent != nullptr) return;
+            if (auto skip = SkipProbeOf(rel, step, slot, pin.name); skip.has_value()) {
+                step.kind = skip->ranged ? AccessKind::kIndexRange : AccessKind::kIndexProbe;
+                step.index = std::move(skip);
+            }
+            return;
+        }
         for (const StepPredicate& pred : step.residual) {
             if (!tuple_key) break;
             if (pred.op != parser::CompareOp::kEq) continue;
@@ -5173,7 +5328,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         // already hold it as a column (H6), and only where no pinned form
         // other than `ORDERED` would be left unmet by the walk (R4): the
         // probe stays the ladder's, walked in entry order.
-        if (i == 0 && index && driver_order.has_value()) {
+        // An index entered without its leading column keeps its collection, and
+        // the statement its sort.
+        if (i == 0 && index && driver_order.has_value() && pin.form != ArmPin::Form::kSkip) {
             const EmitOrder walk_order = driver_order->descending ? EmitOrder::kIndexKeyBackward
                                                                   : EmitOrder::kIndexKeyForward;
             if (auto ordered = OrderedIndexChoiceOf(rel, step, *driver_order, pin.name);
@@ -5187,6 +5344,17 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                        PinsItsIndexWhole(rel, step)) {
                 step.emit_order = walk_order;
             }
+        }
+        // **No order asked for, and a `LIMIT`** (PLAN-AG-001): over an index
+        // pinned whole the entries are in tuple key order (IX4b), so a stream
+        // emits what the collection would and the `LIMIT` stops it. Over a
+        // partial prefix or a range it would let out other rows, so there the
+        // collection stays. A pinned `PROBE` keeps it too.
+        if (i == 0 && scope.parent == nullptr && index && stmt.limit.has_value() &&
+            stmt.order_by.empty() && !stmt.aggregated() &&
+            (pin.form == ArmPin::Form::kAny || pin.form == ArmPin::Form::kOrdered) &&
+            PinsItsIndexWhole(rel, step)) {
+            step.emit_order = EmitOrder::kIndexKeyStream;
         }
 
         // FO-S2: a form is met only by its arm of the class (`ArmPin::Form`).
@@ -5213,6 +5381,37 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                  : pin.arm == ArmPin::Arm::kCabin ? " (" + pin.name + ")"
                                                    : " " + pin.name));
         }
+        // **`CAP n` is met only where a fall to the walk changes no row**
+        // (PLAN-AG-001-R1 `[quiet-wrong]`). Under a `LIMIT` or an `OFFSET` a
+        // heap's walk, in page order, lets out other rows than its index does
+        // in tuple key order; an `ORDER BY` whose keys tie does not cure it. An inner step
+        // would walk once an outer row, and an index union has a bound of its
+        // own. A step that stops as it reads has let rows out by the time a
+        // bound is reached: `ORDERED` beside `CAP` is unmet, and with no form
+        // written the step stops and the bound is not read (Q7). **`SKIP` falls
+        // to the walk as a cap does**, with a bound of its own where the pin has
+        // none, so a heap's `LIMIT` or `OFFSET` leaves it unmet too.
+        if (pin.cap != 0 || pin.form == ArmPin::Form::kSkip) {
+            const char* why = nullptr;
+            if (i != 0 || scope.parent != nullptr) {
+                why = "is not the first one read, and CAP bounds that one alone";
+            } else if (step.kind == AccessKind::kIndexUnion) {
+                why = "reads an index a branch, which CAP does not bound";
+            } else if (pin.form == ArmPin::Form::kOrdered) {
+                why = "stops as it reads under ORDERED, so CAP has nothing to bound";
+            } else if (rel.heap() && (stmt.limit.has_value() || stmt.offset != 0)) {
+                why = "reads a HEAP table under a LIMIT or an OFFSET, where the walk that CAP and "
+                      "SKIP fall to returns other rows";
+            }
+            if (why != nullptr) {
+                return Status::Unsupported("the statement's step over '" +
+                                           scope.relations[i].binding + "' " + why);
+            }
+            if (pin.cap != 0 && step.emit_order == EmitOrder::kAny) {
+                if (!step.boxed.has_value()) step.boxed.emplace();
+                step.boxed->cap = pin.cap;
+            }
+        }
         // `BUILD ON` is met only by a step that builds (CX-S5): the build's
         // own rule declined it - no correlated equality to key on (the
         // first step has none), a conjunct the map cannot bucket - or the
@@ -5231,6 +5430,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         // layer would otherwise re-walk the residual per statement to answer
         // a question that was settled at compile time.
         step.access_columns = AccessColumnsOf(step, slot);
+        if (step.index.has_value()) {
+            step.index->entry_tests = EntryTestsOf(rel, step, slot, *step.index);
+        }
     }
 
     // ---- 5. Projection, or the fold --------------------------------------

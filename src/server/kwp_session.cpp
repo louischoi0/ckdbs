@@ -14,6 +14,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
 #include "kds/parser/fingerprint.hpp"
+#include "kds/parser/plan_clause.hpp"
 
 // The KWP/1 session (`docs/spec/protocol.md`). Every rule is argued on
 // the header; this file is the frames.
@@ -726,8 +727,14 @@ FrameAction KwpSession::OnParse(std::span<const std::byte> payload, std::vector<
     // session statements, anything that will not lex - and 0 is what a
     // client sees then, which is the same "no pattern" a `sys.patterns`
     // row can never carry (its version pin reserves 0).
-    if (auto fp = parser::FingerprintOf(stmt.sql); fp.has_value()) {
-        stmt.pattern_id = fp->pattern_id;
+    const auto fp = parser::FingerprintOf(stmt.sql);
+    if (fp.has_value()) stmt.pattern_id = fp->pattern_id;
+    // A `?` in a `PLAN` clause is no parameter of the statement's shape, so a
+    // count the fingerprint does not share is what asks for the second read.
+    if (stmt.param_count > (fp.has_value() ? fp->param_count : 0)) {
+        if (Status s = parser::CheckNoBoundCap(stmt.sql); !s.ok()) {
+            return Refuse(out, wire::ErrorFromStatus(s));
+        }
     }
     if (!name->empty()) {
         if (auto kept = parser::KeptParse::Of(stmt.sql); kept.has_value()) {

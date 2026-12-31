@@ -627,6 +627,13 @@ DROP INDEX ix_owner;
 - Maintenance is append-only; DELETE does not touch an index; there is no
   index-only scan (no visibility witness exists outside the tuple), so
   `COVERING` buys avoided base descents, nothing more.
+- **A key column past the ones a query enters by still filters.** On
+  `(a, b, c)`, `WHERE a = 1 AND c = 3` reads the entries of `a = 1` and fetches
+  only the rows whose entry holds `c = 3`; any of `=`, `!=`, `<`, `<=`, `>`, `>=`
+  with a literal does, in a `SELECT`, an `UPDATE` and a `DELETE`. `ANALYZE`
+  counts the entries dropped so, or by a covered column of a `SELECT`, as
+  `index_filtered`. A string key is indexed by its first 32 bytes, so a value
+  equal in those is fetched and compared there.
 - **A plain `CREATE INDEX` outside a transaction builds online** (CI):
   writes to the relation keep running while it fills, on any core,
   and each maintains the new index itself. It first waits for the writes
@@ -1860,6 +1867,54 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     under every variant and every pin. `ANALYZE` marks a pinned step
     `arm=plan`. An index or a Cabin a plan pins by name cannot be dropped
     while the plan is enabled.
+  - **`CAP <n>` after an index pin says when to give the index up**: at most
+    `n` rows are looked up through it, and where it names more the table is
+    walked instead, with the same rows in the reply. It is for a statement
+    that wants all its rows and whose values are sometimes rare and sometimes
+    common:
+
+    ```
+    CREATE PLAN p_status FOR SELECT * FROM orders WHERE status = 'open'
+    VARIANT v ELSE ORDER (orders) ACCESS orders INDEX orders_status CAP 5000;
+
+    SELECT * FROM orders WHERE status = ? PLAN (ACCESS orders INDEX orders_status CAP 5000);
+    ```
+
+    What a wrong bound costs is what was read of the index before it was
+    passed. The number is written in the plan, from 1 to 4,294,967,295, never
+    a `?`; after a form it follows the form, `INDEX orders_status (PROBE) CAP
+    5000`. `ANALYZE` shows `cap=5000` on the step and `cap_declined=1` where
+    the table was walked, and `sys.statement_stats` counts those runs in
+    `cap_declined`, a row for each bound you try, so you can tell a good
+    bound from a bad one. Index entries your other conditions rule out are
+    not counted by the bound, and are still read. It applies to the first
+    table read, not to an inner one of a join; not on a `HEAP` table under a
+    `LIMIT` or an `OFFSET`; and not beside `ORDERED`. A plan asking for it there is
+    not applied, as any pin nothing can satisfy, and a statement that stops at
+    its `LIMIT` anyway ignores it. A write takes none.
+  - **`INDEX <name> (SKIP)` uses an index whose first column your statement
+    says nothing about.** With an index on `(status, created_at)`, a condition on
+    `created_at` alone cannot enter it and the table is walked. Where you know
+    that `status` holds few values, ask for one short read for each of them:
+
+    ```
+    CREATE INDEX orders_status_created ON orders (status, created_at);
+
+    SELECT * FROM orders WHERE created_at BETWEEN 5000 AND 5099
+    PLAN (ACCESS orders INDEX orders_status_created (SKIP));
+    ```
+
+    The values are read from the index as the statement runs, so a sixth status
+    added tomorrow is found; `status IN (<every value>)`, the other way to
+    enter this index, would leave its rows out. The condition may be an equality
+    or a range on the columns right after the first, with one end or two. It is
+    worth it while the values are few: past 1,024 of them the table is walked
+    instead, with the same rows. `(SKIP) CAP <n>` sets that bound yourself, each value
+    found and each row looked up counting one. `ANALYZE` shows `skip_values=`, how
+    many values were found, and `cap_declined=1` where the table was walked.
+    The engine never does this by itself. It applies where `CAP` does, and
+    not where the statement does bind the first column: there the index is
+    entered as it is, and the plan is not applied.
   - A plan may also choose **how a join reads its inner table**. After
     `ACCESS` (or right after `ORDER`), `BUILD <table> ON` reads the inner
     table once and keeps its rows in memory for the rest of the statement,
@@ -2075,8 +2130,9 @@ is one of (verified — the `PredicateKind` enum):
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
   `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
   the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
-  RANGE | ORDERED)` (the last, the ordered walk that answers `ORDER BY ...
-  LIMIT` with no sort); `ORDER (o, *)` fixes only the first table; `TRAIL
+  RANGE | ORDERED | SKIP) [CAP n]` (`ORDERED`, the walk in index order that a `LIMIT` stops,
+  with no sort where there is an `ORDER BY`; `SKIP`, an index entered without its first
+  column); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
   statement with a clause otherwise does not.
 
@@ -2397,6 +2453,15 @@ some `n` rows of the reply. Write `ORDER BY` for a defined slice.
   `order=index_asc`) on the step and no `sort` line. An index the `WHERE`
   fixes only in part, a range on the index and an `IN` list are not served
   this way.
+- **A `LIMIT` with no `ORDER BY` stops the read too, when your `WHERE` fixes
+  every column of a non-unique index by equality**: `SELECT * FROM orders
+  WHERE status = 1 LIMIT 10` reads about ten index entries, however many
+  orders hold that status. It returns the rows it returned before, and
+  `ANALYZE` shows `order=index_asc` on the step. A template registered before
+  this version stored the form `(PROBE)` for such a statement and still reads
+  every entry until `ALTER TEMPLATE ... REPLAN`. `EXISTS`, `NOT EXISTS`, `IN`
+  and `NOT IN` over a subquery stop in the same way, over an index fixed in
+  part or by a range as well.
 - Every other order is an output sort, which is not free; see the two
   notes below.
 - **That order holds on every `BTREE` page, at any number of cores.** A
@@ -3072,7 +3137,7 @@ newline protocol.
   `total_us`, `max_us`, `first_seen`, `last_seen`, where its join order
   came from, and the first statement seen; and what the shape cost:
   `conflicts` (the calls refused `TXN_CONFLICT`), `rows` (answered or
-  affected), `rows_examined` and `pages` (what a `SELECT`'s own step chain,
+  affected), `rows_examined`, `pages` and `cap_declined` (what a `SELECT`'s own step chain,
   or a write's or a locking read's row walk, read), `compile_us`, and - over `timed_calls`, the calls a connection
   ran - `cpu_us`, the wait time by class (`sched_us`, `commit_us`, `io_us`,
   `net_us`, `app_us`, `other_us`), `page_reads` (the statement's own

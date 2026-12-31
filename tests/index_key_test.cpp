@@ -1,6 +1,7 @@
 #include "kds/exec/index_key.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
 #include <string>
@@ -367,6 +368,29 @@ TEST(IndexKeyTest, AFloat64IsNineBytesAndTakesItsStorageFormAlone) {
     text.str_val = "1.5";
     std::vector<std::byte> out(9);
     EXPECT_FALSE(EncodeIndexKeyColumn(col, text, out).ok());
+}
+
+// Every pair of a byte value at two positions, over an equal rest: the sign is
+// `memcmp`'s, the discriminator's and the ninth byte's among them.
+TEST(IndexKeyTest, TheWideColumnCompareIsMemcmp) {
+    const auto sign = [](int v) { return (v > 0) - (v < 0); };
+    const std::byte values[] = {std::byte{0}, std::byte{1}, std::byte{0x7f}, std::byte{0x80},
+                                std::byte{0xff}};
+    for (std::size_t p = 0; p < kWideKeyColumnBytes; ++p) {
+        for (std::size_t q = 0; q < kWideKeyColumnBytes; ++q) {
+            for (int pick = 0; pick < 625; ++pick) {
+                std::array<std::byte, kWideKeyColumnBytes> a{};
+                std::array<std::byte, kWideKeyColumnBytes> b{};
+                a[p] = values[pick % 5];
+                b[p] = values[pick / 5 % 5];
+                a[q] = values[pick / 25 % 5];
+                b[q] = values[pick / 125];
+                ASSERT_EQ(sign(CompareWideKeyColumn(a.data(), b.data())),
+                          sign(std::memcmp(a.data(), b.data(), a.size())))
+                    << p << " " << q << " " << pick;
+            }
+        }
+    }
 }
 
 TEST(IndexKeyTest, AnEmptyKeyIsRefused) {

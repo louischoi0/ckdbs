@@ -9,6 +9,7 @@
 
 #include "kds/base/status.hpp"
 #include "kds/catalog/catalog.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/storage/index/index_page.hpp"
 #include "kds/storage/page_store.hpp"
@@ -241,18 +242,20 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
 // `named` in entry order, neither sorted nor made distinct** - a caller
 // that reads several ranges into one vector (a key set's, one a value)
 // sorts and dedupes once. A superset of the rows whose keys lie between
-// the bounds, as `IndexRunTupleKeys`' run is of its key's. **The read stops
-// once `named` holds more than `limit` keys**, so a caller that will not
-// use a longer collection pays for no more of it, and tells by `named`'s
-// size. `rowids`, where given, takes each entry's rowid beside its key; the
-// index is then a heap's. **Called holding no page**, and it returns holding
-// none.
-Status AppendIndexRangeTupleKeys(storage::PageStore& store,
-                                 const catalog::TableAccess::IndexRef& ix,
-                                 std::span<const std::byte> low, std::span<const std::byte> high,
-                                 std::vector<std::uint64_t>& named,
-                                 std::size_t limit = static_cast<std::size_t>(-1),
-                                 std::vector<std::uint64_t>* rowids = nullptr);
+// the bounds, as `IndexRunTupleKeys`' run is of its key's. An entry `tests`
+// rejects (`EntryPasses`) is read and not named. Returns the entries read:
+// **the read stops one past `limit`**, rejected ones counted, so a caller that
+// will not use a longer collection pays for no more of it. `rowids`, where
+// given, takes each entry's rowid beside its key; the index is then a heap's.
+// **Called holding no page**, and it returns holding none.
+StatusOr<std::size_t> AppendIndexRangeTupleKeys(storage::PageStore& store,
+                                                const catalog::TableAccess::IndexRef& ix,
+                                                std::span<const std::byte> low,
+                                                std::span<const std::byte> high,
+                                                std::vector<std::uint64_t>& named,
+                                                std::size_t limit = static_cast<std::size_t>(-1),
+                                                std::vector<std::uint64_t>* rowids = nullptr,
+                                                std::span<const EntryTest> tests = {});
 
 // ---- Unique indexes (BX, `instructions/v3.3.0/workorder-bx-unique-index.md`)
 //

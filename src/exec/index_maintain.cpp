@@ -397,20 +397,21 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
     std::memcpy(low.data(), encoded_key.data(), encoded_key.size());
     std::memcpy(high.data(), encoded_key.data(), encoded_key.size());
     std::vector<std::uint64_t> named;
-    if (Status walked = AppendIndexRangeTupleKeys(store, ix, low, high, named); !walked.ok()) {
-        return walked;
-    }
-    if (entries_read != nullptr) *entries_read = named.size();
+    auto read = AppendIndexRangeTupleKeys(store, ix, low, high, named);
+    if (!read.ok()) return read.status();
+    if (entries_read != nullptr) *entries_read = read.value();
     std::sort(named.begin(), named.end());
     named.erase(std::unique(named.begin(), named.end()), named.end());
     return named;
 }
 
-Status AppendIndexRangeTupleKeys(storage::PageStore& store,
-                                 const catalog::TableAccess::IndexRef& ix,
-                                 std::span<const std::byte> low, std::span<const std::byte> high,
-                                 std::vector<std::uint64_t>& named, std::size_t limit,
-                                 std::vector<std::uint64_t>* rowids) {
+StatusOr<std::size_t> AppendIndexRangeTupleKeys(storage::PageStore& store,
+                                                const catalog::TableAccess::IndexRef& ix,
+                                                std::span<const std::byte> low,
+                                                std::span<const std::byte> high,
+                                                std::vector<std::uint64_t>& named, std::size_t limit,
+                                                std::vector<std::uint64_t>* rowids,
+                                                std::span<const EntryTest> tests) {
     const index::IndexLayout layout = IndexLayoutOf(ix);
     const std::size_t width = layout.sort_key_width();
     if (low.size() != width || high.size() != width) {
@@ -419,7 +420,8 @@ Status AppendIndexRangeTupleKeys(storage::PageStore& store,
     }
     // The walk stops at the first entry past `high`: the leaves to its right
     // are never fetched.
-    return index::IndexVisitAtOrAbove(
+    std::size_t read = 0;
+    Status walked = index::IndexVisitAtOrAbove(
         store, ix.root_page_id, layout, low,
         [&](PageId, index::IndexLeafView& leaf,
             std::uint16_t at) -> StatusOr<storage::VisitControl> {
@@ -428,13 +430,17 @@ Status AppendIndexRangeTupleKeys(storage::PageStore& store,
             if (std::memcmp(entry.value().data(), high.data(), width) > 0) {
                 return storage::VisitControl::kStop;
             }
-            named.push_back(index::GetIndexTupleKey(entry.value().subspan(ix.key_width)));
-            if (rowids != nullptr) {
-                rowids->push_back(index::GetIndexRowid(layout, entry.value()));
+            if (EntryPasses(tests, entry.value())) {
+                named.push_back(index::GetIndexTupleKey(entry.value().subspan(ix.key_width)));
+                if (rowids != nullptr) {
+                    rowids->push_back(index::GetIndexRowid(layout, entry.value()));
+                }
             }
-            return named.size() > limit ? storage::VisitControl::kStop
-                                        : storage::VisitControl::kContinue;
+            return ++read > limit ? storage::VisitControl::kStop
+                                  : storage::VisitControl::kContinue;
         });
+    if (!walked.ok()) return walked;
+    return read;
 }
 
 StatusOr<UniqueVerdict> CheckUniqueKey(storage::PageStore& store,

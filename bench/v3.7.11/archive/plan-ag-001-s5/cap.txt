@@ -1,0 +1,118 @@
+load 0 | 40,107 entries | index, S2's engine | n=56 p50=13353.9 p99=17503.7
+load 0 | 40,107 entries | index | n=58 p50=13362.6 p99=16632.9
+load 0 | 40,107 entries | walk | n=74 p50=10067.2 p99=15068.0
+load 0 | 40,107 entries | CAP 100 | n=73 p50=10116.8 p99=15002.6
+load 0 | 40,107 entries | CAP 1000 | n=72 p50=10167.3 p99=14799.2
+load 0 | 40,107 entries | CAP 5000 | n=70 p50=10410.9 p99=15380.9
+load 0 | 40,107 entries | CAP 10000 | n=70 p50=10541.6 p99=14798.2
+load 0 | 40,107 entries | CAP 1000000 | n=55 p50=13659.1 p99=18879.7
+  index: ["['analyze rows=40107 class=JoinSelect steps=1 examined=40107 pages=40108 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=40107 matched=40107 sel=100% pages=40108 index_scanned=40107 index_resolved=40107"]
+  walk: ["['analyze rows=40107 class=JoinSelect steps=1 examined=200000 pages=2000 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 Scan t opens=1 examined=200000 matched=40107 sel=20% pages=2000"]
+  CAP 100: ["['analyze rows=40107 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=200000 matched=40107 sel=20% pages=2001 index_scanned=101 cap_declined=1"]
+  CAP 1000: ["['analyze rows=40107 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=200000 matched=40107 sel=20% pages=2001 index_scanned=1001 cap_declined=1"]
+  CAP 5000: ["['analyze rows=40107 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=200000 matched=40107 sel=20% pages=2001 index_scanned=5001 cap_declined=1"]
+  CAP 10000: ["['analyze rows=40107 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=200000 matched=40107 sel=20% pages=2001 index_scanned=10001 cap_declined=1"]
+  CAP 1000000: ["['analyze rows=40107 class=JoinSelect steps=1 examined=40107 pages=40108 opens=1 pattern_id=0xc4baf29ab66f2d94 fetch_id=0xfc82a7fd3e9ad05a", "['step 0 IndexProbe t opens=1 examined=40107 matched=40107 sel=100% pages=40108 index_scanned=40107 index_resolved=40107"]
+load 0 | 1,983 entries | index, S2's engine | n=544 p50=1362.6 p99=1596.6
+load 0 | 1,983 entries | index | n=540 p50=1399.5 p99=1607.8
+load 0 | 1,983 entries | walk | n=249 p50=3024.8 p99=3290.5
+load 0 | 1,983 entries | CAP 100 | n=248 p50=3041.0 p99=3255.6
+load 0 | 1,983 entries | CAP 1000 | n=243 p50=3104.9 p99=3306.1
+load 0 | 1,983 entries | CAP 1000000 | n=528 p50=1446.6 p99=1595.5
+  index: ["['analyze rows=1983 class=JoinSelect steps=1 examined=1983 pages=1984 opens=1 pattern_id=0x5a91d33a9259dfde fetch_id=0x879c12612d64f62c", "['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983"]
+  walk: ["['analyze rows=1983 class=JoinSelect steps=1 examined=200000 pages=2000 opens=1 pattern_id=0x5a91d33a9259dfde fetch_id=0x879c12612d64f62c", "['step 0 Scan t opens=1 examined=200000 matched=1983 sel=0% pages=2000"]
+  CAP 100: ["['analyze rows=1983 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0x5a91d33a9259dfde fetch_id=0x879c12612d64f62c", "['step 0 IndexProbe t opens=1 examined=200000 matched=1983 sel=0% pages=2001 index_scanned=101 cap_declined=1"]
+  CAP 1000: ["['analyze rows=1983 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0x5a91d33a9259dfde fetch_id=0x879c12612d64f62c", "['step 0 IndexProbe t opens=1 examined=200000 matched=1983 sel=0% pages=2001 index_scanned=1001 cap_declined=1"]
+  CAP 1000000: ["['analyze rows=1983 class=JoinSelect steps=1 examined=1983 pages=1984 opens=1 pattern_id=0x5a91d33a9259dfde fetch_id=0x879c12612d64f62c", "['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983"]
+load 0 | a test drops the first nine tenths of 40,107 | index, S2's engine | n=70 p50=10880.9 p99=12267.6
+load 0 | a test drops the first nine tenths of 40,107 | index | n=294 p50=2545.5 p99=3248.5
+load 0 | a test drops the first nine tenths of 40,107 | walk | n=208 p50=3624.9 p99=4019.2
+load 0 | a test drops the first nine tenths of 40,107 | CAP 1000 | n=193 p50=3916.8 p99=4751.0
+load 0 | a test drops the first nine tenths of 40,107 | CAP 1000000 | n=297 p50=2539.1 p99=2796.5
+  index: ["['analyze rows=4039 class=JoinSelect steps=1 examined=4039 pages=4040 opens=1 pattern_id=0x19ae0504e9c02c0 fetch_id=0xb3b09a54e7813ce6", "['step 0 IndexProbe t opens=1 examined=4039 matched=4039 sel=100% pages=4040 index_scanned=40107 index_filtered=36068 index_resolved=4039"]
+  walk: ["['analyze rows=4039 class=JoinSelect steps=1 examined=200000 pages=2000 opens=1 pattern_id=0x19ae0504e9c02c0 fetch_id=0xb3b09a54e7813ce6", "['step 0 Scan t opens=1 examined=200000 matched=4039 sel=2% pages=2000"]
+  CAP 1000: ["['analyze rows=4039 class=JoinSelect steps=1 examined=200000 pages=2001 opens=1 pattern_id=0x19ae0504e9c02c0 fetch_id=0xb3b09a54e7813ce6", "['step 0 IndexProbe t opens=1 examined=200000 matched=4039 sel=2% pages=2001 index_scanned=37069 index_filtered=36068 cap_declined=1"]
+  CAP 1000000: ["['analyze rows=4039 class=JoinSelect steps=1 examined=4039 pages=4040 opens=1 pattern_id=0x19ae0504e9c02c0 fetch_id=0xb3b09a54e7813ce6", "['step 0 IndexProbe t opens=1 examined=4039 matched=4039 sel=100% pages=4040 index_scanned=40107 index_filtered=36068 index_resolved=4039"]
+load 0 | every value of a list | index, S2's engine | n=115 p50=6475.9 p99=8570.1
+load 0 | every value of a list | index | n=115 p50=6502.9 p99=8593.6
+load 0 | every value of a list | walk | n=55 p50=14627.5 p99=16312.5
+load 0 | every value of a list | CAP 10000 | n=50 p50=16013.7 p99=17474.0
+load 0 | every value of a list | CAP 1000000 | n=115 p50=6566.5 p99=8443.1
+  index: ["['analyze rows=17892 class=JoinSelect steps=1 examined=17892 pages=17901 opens=1 pattern_id=0x28f9321956ddb427 fetch_id=0x60938d699b4165c5", "['step 0 IndexProbe t opens=1 examined=17892 matched=17892 sel=100% pages=17901 index_scanned=17892 index_resolved=17892"]
+  walk: ["['analyze rows=17892 class=JoinSelect steps=1 examined=200000 pages=2000 opens=1 pattern_id=0x28f9321956ddb427 fetch_id=0x60938d699b4165c5", "['step 0 Scan t opens=1 examined=200000 matched=17892 sel=8% pages=2000"]
+  CAP 10000: ["['analyze rows=17892 class=JoinSelect steps=1 examined=200000 pages=2006 opens=1 pattern_id=0x28f9321956ddb427 fetch_id=0x60938d699b4165c5", "['step 0 IndexProbe t opens=1 examined=200000 matched=17892 sel=8% pages=2006 index_scanned=10001 cap_declined=1"]
+  CAP 1000000: ["['analyze rows=17892 class=JoinSelect steps=1 examined=17892 pages=17901 opens=1 pattern_id=0x28f9321956ddb427 fetch_id=0x60938d699b4165c5", "['step 0 IndexProbe t opens=1 examined=17892 matched=17892 sel=100% pages=17901 index_scanned=17892 index_resolved=17892"]
+load 1 | 40,107 entries | index, S2's engine | n=55 p50=13362.5 p99=17462.1
+load 1 | 40,107 entries | index | n=55 p50=13505.6 p99=17926.9
+load 1 | 40,107 entries | walk | n=75 p50=10070.5 p99=14373.3
+load 1 | 40,107 entries | CAP 100 | n=74 p50=10139.2 p99=14336.9
+load 1 | 40,107 entries | CAP 1000 | n=72 p50=10181.9 p99=14825.6
+load 1 | 40,107 entries | CAP 5000 | n=70 p50=10343.9 p99=15051.1
+load 1 | 40,107 entries | CAP 10000 | n=70 p50=10528.3 p99=15234.4
+load 1 | 40,107 entries | CAP 1000000 | n=57 p50=13195.0 p99=17410.3
+load 1 | 1,983 entries | index, S2's engine | n=547 p50=1354.0 p99=1597.4
+load 1 | 1,983 entries | index | n=543 p50=1361.6 p99=1553.9
+load 1 | 1,983 entries | walk | n=248 p50=3028.2 p99=3296.9
+load 1 | 1,983 entries | CAP 100 | n=246 p50=3047.0 p99=3449.9
+load 1 | 1,983 entries | CAP 1000 | n=244 p50=3104.8 p99=3316.9
+load 1 | 1,983 entries | CAP 1000000 | n=529 p50=1440.9 p99=1592.8
+load 1 | a test drops the first nine tenths of 40,107 | index, S2's engine | n=70 p50=10823.0 p99=12594.6
+load 1 | a test drops the first nine tenths of 40,107 | index | n=297 p50=2517.9 p99=3055.2
+load 1 | a test drops the first nine tenths of 40,107 | walk | n=210 p50=3597.9 p99=4574.3
+load 1 | a test drops the first nine tenths of 40,107 | CAP 1000 | n=193 p50=3922.4 p99=4436.3
+load 1 | a test drops the first nine tenths of 40,107 | CAP 1000000 | n=294 p50=2550.9 p99=2757.0
+load 1 | every value of a list | index, S2's engine | n=115 p50=6492.6 p99=8469.0
+load 1 | every value of a list | index | n=114 p50=6556.9 p99=8727.9
+load 1 | every value of a list | walk | n=55 p50=14548.0 p99=14830.4
+load 1 | every value of a list | CAP 10000 | n=50 p50=15962.7 p99=16281.0
+load 1 | every value of a list | CAP 1000000 | n=115 p50=6591.5 p99=8652.1
+load 2 | 40,107 entries | index, S2's engine | n=56 p50=13525.4 p99=17533.6
+load 2 | 40,107 entries | index | n=56 p50=13314.8 p99=18063.9
+load 2 | 40,107 entries | walk | n=73 p50=10167.5 p99=14432.5
+load 2 | 40,107 entries | CAP 100 | n=74 p50=10161.2 p99=14415.5
+load 2 | 40,107 entries | CAP 1000 | n=71 p50=10210.6 p99=14614.3
+load 2 | 40,107 entries | CAP 5000 | n=70 p50=10393.5 p99=15369.9
+load 2 | 40,107 entries | CAP 10000 | n=70 p50=10573.9 p99=15232.3
+load 2 | 40,107 entries | CAP 1000000 | n=56 p50=13441.4 p99=17459.9
+load 2 | 1,983 entries | index, S2's engine | n=543 p50=1370.5 p99=1598.1
+load 2 | 1,983 entries | index | n=538 p50=1389.9 p99=1597.9
+load 2 | 1,983 entries | walk | n=250 p50=3016.6 p99=3309.8
+load 2 | 1,983 entries | CAP 100 | n=247 p50=3054.7 p99=3400.5
+load 2 | 1,983 entries | CAP 1000 | n=243 p50=3103.4 p99=3296.4
+load 2 | 1,983 entries | CAP 1000000 | n=535 p50=1413.8 p99=1573.8
+load 2 | a test drops the first nine tenths of 40,107 | index, S2's engine | n=69 p50=10881.6 p99=13832.8
+load 2 | a test drops the first nine tenths of 40,107 | index | n=294 p50=2554.8 p99=3698.2
+load 2 | a test drops the first nine tenths of 40,107 | walk | n=208 p50=3625.0 p99=3928.4
+load 2 | a test drops the first nine tenths of 40,107 | CAP 1000 | n=192 p50=3936.9 p99=4295.6
+load 2 | a test drops the first nine tenths of 40,107 | CAP 1000000 | n=294 p50=2555.5 p99=3846.8
+load 2 | every value of a list | index, S2's engine | n=115 p50=6498.2 p99=8303.5
+load 2 | every value of a list | index | n=115 p50=6590.7 p99=8526.6
+load 2 | every value of a list | walk | n=55 p50=14537.4 p99=19027.6
+load 2 | every value of a list | CAP 10000 | n=50 p50=15836.0 p99=16075.7
+load 2 | every value of a list | CAP 1000000 | n=115 p50=6574.7 p99=8734.1
+
+medians over the loads, us; ratios within a load, their median and range
+40,107 entries | index, S2's engine | p50 13362.5 p99 17503.7 | of the walk 1.327 (1.326-1.330) | of S2's index 1.000 (1.000-1.000)
+40,107 entries | index | p50 13362.6 p99 17926.9 | of the walk 1.327 (1.310-1.341) | of S2's index 1.001 (0.984-1.011)
+40,107 entries | walk | p50 10070.5 p99 14432.5 | of the walk 1.000 (1.000-1.000) | of S2's index 0.754 (0.752-0.754)
+40,107 entries | CAP 100 | p50 10139.2 p99 14415.5 | of the walk 1.005 (0.999-1.007) | of S2's index 0.758 (0.751-0.759)
+40,107 entries | CAP 1000 | p50 10181.9 p99 14799.2 | of the walk 1.010 (1.004-1.011) | of S2's index 0.761 (0.755-0.762)
+40,107 entries | CAP 5000 | p50 10393.5 p99 15369.9 | of the walk 1.027 (1.022-1.034) | of S2's index 0.774 (0.768-0.780)
+40,107 entries | CAP 10000 | p50 10541.6 p99 15232.3 | of the walk 1.045 (1.040-1.047) | of S2's index 0.788 (0.782-0.789)
+40,107 entries | CAP 1000000 | p50 13441.4 p99 17459.9 | of the walk 1.322 (1.310-1.357) | of S2's index 0.994 (0.987-1.023)
+1,983 entries | index, S2's engine | p50 1362.6 p99 1597.4 | of the walk 0.450 (0.447-0.454) | of S2's index 1.000 (1.000-1.000)
+1,983 entries | index | p50 1389.9 p99 1597.9 | of the walk 0.461 (0.450-0.463) | of S2's index 1.014 (1.006-1.027)
+1,983 entries | walk | p50 3024.8 p99 3296.9 | of the walk 1.000 (1.000-1.000) | of S2's index 2.220 (2.201-2.237)
+1,983 entries | CAP 100 | p50 3047.0 p99 3400.5 | of the walk 1.006 (1.005-1.013) | of S2's index 2.232 (2.229-2.250)
+1,983 entries | CAP 1000 | p50 3104.8 p99 3306.1 | of the walk 1.026 (1.025-1.029) | of S2's index 2.279 (2.264-2.293)
+1,983 entries | CAP 1000000 | p50 1440.9 p99 1592.8 | of the walk 0.476 (0.469-0.478) | of S2's index 1.062 (1.032-1.064)
+a test drops the first nine tenths of 40,107 | index, S2's engine | p50 10880.9 p99 12594.6 | of the walk 3.002 (3.002-3.008) | of S2's index 1.000 (1.000-1.000)
+a test drops the first nine tenths of 40,107 | index | p50 2545.5 p99 3248.5 | of the walk 0.702 (0.700-0.705) | of S2's index 0.234 (0.233-0.235)
+a test drops the first nine tenths of 40,107 | walk | p50 3624.9 p99 4019.2 | of the walk 1.000 (1.000-1.000) | of S2's index 0.333 (0.332-0.333)
+a test drops the first nine tenths of 40,107 | CAP 1000 | p50 3922.4 p99 4436.3 | of the walk 1.086 (1.081-1.090) | of S2's index 0.362 (0.360-0.362)
+a test drops the first nine tenths of 40,107 | CAP 1000000 | p50 2550.9 p99 2796.5 | of the walk 0.705 (0.700-0.709) | of S2's index 0.235 (0.233-0.236)
+every value of a list | index, S2's engine | p50 6492.6 p99 8469.0 | of the walk 0.446 (0.443-0.447) | of S2's index 1.000 (1.000-1.000)
+every value of a list | index | p50 6556.9 p99 8593.6 | of the walk 0.451 (0.445-0.453) | of S2's index 1.010 (1.004-1.014)
+every value of a list | walk | p50 14548.0 p99 16312.5 | of the walk 1.000 (1.000-1.000) | of S2's index 2.241 (2.237-2.259)
+every value of a list | CAP 10000 | p50 15962.7 p99 16281.0 | of the walk 1.095 (1.089-1.097) | of S2's index 2.459 (2.437-2.473)
+every value of a list | CAP 1000000 | p50 6574.7 p99 8652.1 | of the walk 0.452 (0.449-0.453) | of S2's index 1.014 (1.012-1.015)

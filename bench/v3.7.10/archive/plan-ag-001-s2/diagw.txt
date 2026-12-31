@@ -1,0 +1,15 @@
+Thu Dec 31 12:50:38 AM UTC 2026
+ 19:50:38 up 13:32,  3 users,  load average: 6.47, 9.05, 9.42
+alone {'old': [2893, 2888, 2882, 2898], 'flat': [2976, 2973, 2980, 2970], 'wide': [3021, 2999, 2993, 2976]}
+after its sibling {'old': [2917, 2917, 2907, 2914], 'flat': [2989, 2993, 3007, 2973], 'wide': [2978, 3007, 3003, 2998]}
+after every group {'old': [2881, 2882, 2910, 2881], 'flat': [2990, 2984, 2976, 2991], 'wide': [2987, 2994, 3015, 2999]}
+old 345 [('cpu_core/instructions/u', 35296689), ('cpu_core/cycles/u', 12669257), ('cpu_core/branch-misses/u', 55789), ('cpu_core/L1-dcache-load-misses/u', 92766), ('cpu_core/dTLB-load-misses/u', 5847)]
+flat 333 [('cpu_core/instructions/u', 35647142), ('cpu_core/cycles/u', 13331821), ('cpu_core/branch-misses/u', 67634), ('cpu_core/L1-dcache-load-misses/u', 91995), ('cpu_core/dTLB-load-misses/u', 5925)]
+wide 332 [('cpu_core/instructions/u', 35571342), ('cpu_core/cycles/u', 13234774), ('cpu_core/branch-misses/u', 57037), ('cpu_core/L1-dcache-load-misses/u', 92387), ('cpu_core/dTLB-load-misses/u', 5848)]
+alone {'old': [2869, 2891, 2901, 2913], 'flat': [3000, 2999, 3009, 3022], 'wide': [2900, 2912, 2887, 2895]}
+after its sibling {'old': [2882, 2906, 2900, 2873], 'flat': [2999, 3009, 2998, 2979], 'wide': [2888, 2918, 2889, 2880]}
+after every group {'old': [2878, 2891, 2890, 2883], 'flat': [2978, 2966, 2970, 2990], 'wide': [2891, 2870, 2884, 2872]}
+old 350 [('cpu_core/instructions/u', 35315060), ('cpu_core/cycles/u', 12654727), ('cpu_core/branch-misses/u', 55021), ('cpu_core/L1-dcache-load-misses/u', 93346), ('cpu_core/dTLB-load-misses/u', 5626)]
+flat 336 [('cpu_core/instructions/u', 35642675), ('cpu_core/cycles/u', 13118551), ('cpu_core/branch-misses/u', 63237), ('cpu_core/L1-dcache-load-misses/u', 92284), ('cpu_core/dTLB-load-misses/u', 5732)]
+wide 348 [('cpu_core/instructions/u', 35582351), ('cpu_core/cycles/u', 12626842), ('cpu_core/branch-misses/u', 55736), ('cpu_core/L1-dcache-load-misses/u', 91760), ('cpu_core/dTLB-load-misses/u', 5428)]
+Thu Dec 31 12:51:13 AM UTC 2026

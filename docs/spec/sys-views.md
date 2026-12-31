@@ -211,7 +211,7 @@ table of single-writer words a core.
 ### 6.1 `sys.statement_stats` (`stats/statement_stats.hpp`)
 
 One row per `(fetch_id, plan_id, kind, binding)` for the instance, the
-cores' parts merged at read - `plan_id` (FO-S3), the last column, the hash
+cores' parts merged at read - `plan_id` (FO-S3), the last column but one, the hash
 of the statement's own `PLAN (...)` clause and 0 where it wrote none, so one
 shape under two clauses is two rows side by side, and a clause's
 `plan_source` is `clause` or `clause_declined` (`parser-v2.md` I11b);
@@ -242,8 +242,8 @@ Recorded once per statement at its end, timed whole - a park, a re-run and
 the group commit are one call; a refused statement is a call. A statement
 the engine issues itself (a listener's `ROLLBACK`, a KWP load's
 `BEGIN`/`COMMIT`) and a load chunk are not counted. 4096 shapes per core;
-`statement_stats_dropped`. **A shape's slot is 768 bytes** beside its
-168-byte key and its text - about 1.2 KB a shape with a 256-byte text - so
+`statement_stats_dropped`. **A shape's slot is 816 bytes** beside its
+176-byte key and its text - about 1.2 KB a shape with a 256-byte text - so
 a core's part holds at most about 5 MB and 64 cores' about 310 MB, each
 allocated on a shape's first statement and kept until the instance stops.
 
@@ -313,7 +313,7 @@ one part does (KG-368, `sys.access_stats` too, whose key raises its bound).
 A shape is the token stream's, so `IN (1, 2)` and `IN (1, 2, 3)` are two
 shapes in every store keyed by fetch id (KG-322). More than 16 distinct
 relations are one `over` row a shape (KG-245). A view's read copies a part
-under its latch, a shape's slot being 768 bytes and its key 168: what that
+under its latch, a shape's slot being 816 bytes and its key 176: what that
 copy delays - the records it drops, counted in `*_busy` - grew with them
 and is FM's to price (KG-219, KG-248). An `sys.access_stats` forget orders
 the writes, not the statements (DA-R5): a `SELECT` whose borrow was refused
@@ -323,7 +323,7 @@ position's shape (KG-367).
 **What a shape costs**, between `variant` and `shape_text`: `conflicts`,
 `rows`, `rows_examined`, `pages`, `compile_us`, `timed_calls`, `cpu_us`,
 `sched_us`, `commit_us`, `io_us`, `net_us`, `app_us`, `other_us`,
-`page_reads`, `log_bytes`, `log_records`. **A column the engine could not
+`page_reads`, `log_bytes`, `log_records`; and `cap_declined`, the last column. **A column the engine could not
 fill for any call of the shape is NULL, never 0, and a call it could not
 fill for is in no sum.** The time split, the page reads and the log are
 the statement's whole, its re-runs and waits included; `rows`, the chain's
@@ -338,6 +338,9 @@ its compile.
 - `rows`: what a statement gave its result sink - produced, not what a KWP
   `max_rows` let leave - or reported affected; a `RETURNING` write's rows
   are counted once, as affected.
+- `cap_declined`: of the calls whose chain ran to its end, those whose driving
+  step passed its plan's `CAP`, or `SKIP`'s own bound, and walked (`index.md` IX8e, IX8f) - 0 for a write,
+  which takes no `CAP`.
 - `rows_examined`, `pages`: the rows and pages the statement's own step
   chain counted (`pages` exact on a walk and one a keyed access, whatever
   the tree's height), summed over the calls whose chain ran to its end: a

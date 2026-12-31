@@ -453,7 +453,7 @@ DispatchOutcome Refused(const Status& status) { return {ErrorReply(status), fals
 // keyed access (`exec::StepStats`).
 DispatchOutcome::Examined ExaminedBy(const exec::ExecStats& stats) noexcept {
     const exec::StepStats total = stats.Total();
-    return {total.rows_examined, total.pages_fetched};
+    return {total.rows_examined, total.pages_fetched, stats.cap_declined};
 }
 
 // The catalog's bound on a name (`catalog::CheckNameFits`), refused at the
@@ -1941,6 +1941,7 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
         cost.executed = true;
         cost.rows_examined = out.examined->rows;
         cost.pages = out.examined->pages;
+        cost.cap_declined = out.examined->cap_declined;
     }
     if (out.compile_ns.has_value()) {
         cost.compiled = true;
@@ -14883,6 +14884,9 @@ std::string CommandDispatcher::PlanClauseOf(const exec::StepChain& chain,
             !form.empty()) {
             out.append(" (").append(form).append(")");
         }
+        if (const std::uint32_t cap = exec::CapOf(step); cap != 0) {
+            out.append(" CAP ").append(std::to_string(cap));
+        }
         // A controller-made Cabin is reached only by naming it (CX-S3b).
         if (arm == exec::ArmPin::Arm::kCabin && step.cabin.has_value() && step.cabin->managed &&
             step.cabin->f == nullptr && access.ok() &&
@@ -15887,19 +15891,18 @@ std::size_t CommandDispatcher::WriteCollectionCap(bool first) const {
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
-    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-    const WalkBound* bound, bool first) {
+    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges,
+    std::span<const exec::EntryTest> tests, bool ranged, const WalkBound* bound, bool first) {
     const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
+    std::size_t entries = 0;
     for (const IndexRange& range : ranges) {
-        if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
-                                                       keys, cap);
-            !s.ok()) {
-            return s;
-        }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        auto read = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
+                                                    keys, cap - entries, /*rowids=*/nullptr, tests);
+        if (!read.ok()) return read.status();
+        entries += read.value();
+        if (entries > cap) return std::optional<std::vector<std::uint64_t>>{};
     }
-    const std::uint64_t entries = keys.size();
     // A key outside the statement's tuple key window is a row its WHERE
     // declines (`WalkBound`), so its descent is not made.
     if (bound != nullptr) {
@@ -15935,7 +15938,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UniqueKey
     std::copy(by_key.key.begin(), by_key.key.end(), low.begin());
     std::copy(by_key.key.begin(), by_key.key.end(), high.begin());
     const IndexRange range{low, high};
-    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1),
+    return CollectWriteKeys(*by_key.index, std::span<const IndexRange>(&range, 1), /*tests=*/{},
                             /*ranged=*/false, /*bound=*/nullptr, first);
 }
 
@@ -15945,8 +15948,8 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::KeystoneW
     auto bounds = exec::KeystoneIndexBounds(ta, keystone, bound.lo, bound.hi);
     if (!bounds.ok()) return bounds.status();
     const IndexRange range{bounds.value().first, bounds.value().second};
-    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*ranged=*/true,
-                            /*bound=*/nullptr, first);
+    return CollectWriteKeys(keystone, std::span<const IndexRange>(&range, 1), /*tests=*/{},
+                            /*ranged=*/true, /*bound=*/nullptr, first);
 }
 
 namespace {
@@ -15979,7 +15982,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::IndexArmK
     std::span<const std::byte> bounds;
     if (arm.set.has_value()) bounds = arm.set->bounds;
     return CollectWriteKeys(*arm.index, IndexRangesOf(*arm.index, arm.probe, bounds),
-                            arm.probe.ranged, bound, first);
+                            arm.probe.entry_tests, arm.probe.ranged, bound, first);
 }
 
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmKeys(
@@ -15995,17 +15998,19 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
     };
     std::array<Read, exec::kMaxUnionBranches> reads{};
     std::vector<std::uint64_t> keys;
+    std::size_t read = 0;  // over every branch, what a branch's tests rejected included
     for (std::size_t b = 0; b < branches.size(); ++b) {
         const exec::UnionBranch& branch = branches[b];
         const std::size_t before = keys.size();
         keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
+        read += branch.keys.size();
         if (branch.range.has_value()) {
             // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
             // deleted since may be the version this statement's view sees, and
             // the point arm judges it as the walk would. No leaf is held
             // across two.
             const WalkBound window{branch.range->low, branch.range->high + 1};
-            Status read = VisitRelation(
+            Status walked = VisitRelation(
                 ta, storage::PageAccess::kRead,
                 [&](PageId, heap::PageView& page,
                     std::uint16_t slot) -> StatusOr<storage::VisitControl> {
@@ -16015,28 +16020,28 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
                     auto key = KeystoneIdOfPayload(payload.value());
                     if (!key.ok()) return key.status();
                     keys.push_back(key.value());
-                    return keys.size() > cap ? storage::VisitControl::kStop
-                                             : storage::VisitControl::kContinue;
+                    return ++read > cap ? storage::VisitControl::kStop
+                                        : storage::VisitControl::kContinue;
                 },
                 /*cursor=*/nullptr, &window);
-            if (!read.ok()) return read;
+            if (!walked.ok()) return walked;
         }
+        if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
         if (branch.index.has_value()) {
             reads[b].index = IndexByOid(ta, branch.index->index_oid);
             if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
             const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
             for (const auto& [low, high] : ranges) {
-                if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, *reads[b].index, low,
-                                                               high, keys, cap);
-                    !s.ok()) {
-                    return s;
-                }
-                if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+                auto entries = exec::AppendIndexRangeTupleKeys(
+                    page_store_, *reads[b].index, low, high, keys, cap - read, /*rowids=*/nullptr,
+                    branch.index->entry_tests);
+                if (!entries.ok()) return entries.status();
+                read += entries.value();
+                reads[b].entries += entries.value();
+                if (read > cap) return std::optional<std::vector<std::uint64_t>>{};
             }
             reads[b].walks = ranges.size();
-            reads[b].entries = keys.size() - before;
         }
-        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
         // Each key carries its branch below it through the sort.
         for (std::size_t k = before; k < keys.size(); ++k) {
             if (keys[k] > kMaxKeystoneId) {
@@ -18283,12 +18288,12 @@ public:
             keys.clear();
             rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
-            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
-                                                           range.value().first,
-                                                           range.value().second, keys, run - 1,
-                                                           &rowids);
-                !s.ok()) {
-                return s;
+            if (auto read = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
+                                                            range.value().first,
+                                                            range.value().second, keys, run - 1,
+                                                            &rowids);
+                !read.ok()) {
+                return read.status();
             }
             const bool full = keys.size() == run;
             // `[quiet-wrong]` otherwise: the key a full run ends on may have
@@ -23000,6 +23005,11 @@ Status CommandDispatcher::WritePinAdmitted(const exec::PlanVariantSpec& spec,
             exec::PlanWho(spec) + ": BUILD pins a join's method, and a write has no join" +
             ByteSuffix(clause && !spec.builds.empty() ? spec.builds.front().binding_at
                                                       : spec.order_at));
+    }
+    // A write's collection has a bound of its own, `max_locks_per_txn`.
+    if (pin.cap != 0) {
+        return Status::NotImplemented(exec::PlanWho(spec) + ": a write's pin takes no CAP" +
+                                      ByteSuffix(spec.access.front().cap_at));
     }
     // FO-S2's forms name the read ladder's arms; a write's arms are its own.
     if (pin.form != exec::ArmPin::Form::kAny) {

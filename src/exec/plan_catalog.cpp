@@ -192,32 +192,64 @@ std::string EncodeBuild(const std::vector<ArmPin>& access) {
     return out;
 }
 
-// The field's reading onto `pins`, sized to the plan's relations already;
-// false where it is not what `EncodeBuild` writes.
-bool DecodeBuild(std::string_view text, std::vector<ArmPin>& pins) {
+// The bounds of its capped pins as its line's ` cap=` field (PLAN-AG-001),
+// after `build=`, or nothing where it has none - so a row without one is byte
+// for byte what it was before.
+std::string EncodeCap(const std::vector<ArmPin>& access) {
+    std::string out;
+    for (std::size_t w = 0; w < access.size(); ++w) {
+        if (access[w].cap == 0) continue;
+        out.append(out.empty() ? " cap=" : ";").append(std::to_string(w));
+        out.append(":").append(std::to_string(access[w].cap));
+    }
+    return out;
+}
+
+// Reads `<position>:<value>{;<position>:<value>}`, `read(pin, value)` once an
+// item; false where an item does not split, names no pin, or `read` says so.
+template <typename Read>
+bool EachPin(std::string_view text, std::vector<ArmPin>& pins, Read read) {
     while (true) {
         const std::size_t semi = text.find(';');
         const std::string_view item = text.substr(0, semi);
         const std::size_t colon = item.find(':');
         std::uint64_t position = 0;
         if (colon == std::string_view::npos || !ReadNumber(item.substr(0, colon), position) ||
-            position >= pins.size() || pins[position].build != ArmPin::Build::kLadder) {
-            return false;
-        }
-        const std::string_view word = item.substr(colon + 1);
-        ArmPin& pin = pins[position];
-        if (word == BuildName(ArmPin::Build::kOn)) {
-            // `ON` beside a keyed pin is what the DDL refuses.
-            if (pin.keyed()) return false;
-            pin.build = ArmPin::Build::kOn;
-        } else if (word == BuildName(ArmPin::Build::kOff)) {
-            pin.build = ArmPin::Build::kOff;
-        } else {
+            position >= pins.size() || !read(pins[position], item.substr(colon + 1))) {
             return false;
         }
         if (semi == std::string_view::npos) return true;
         text.remove_prefix(semi + 1);
     }
+}
+
+// The field's reading onto `pins`, as `DecodeBuild`'s; false on anything but
+// a pinned index, capped once.
+bool DecodeCap(std::string_view text, std::vector<ArmPin>& pins) {
+    return EachPin(text, pins, [](ArmPin& pin, std::string_view value) {
+        std::uint64_t cap = 0;
+        if (!ReadNumber(value, cap) || cap == 0 || cap > UINT32_MAX) return false;
+        if (pin.arm != ArmPin::Arm::kIndex || pin.forbid || pin.cap != 0) return false;
+        pin.cap = static_cast<std::uint32_t>(cap);
+        return true;
+    });
+}
+
+// The field's reading onto `pins`, sized to the plan's relations already;
+// false where it is not what `EncodeBuild` writes.
+bool DecodeBuild(std::string_view text, std::vector<ArmPin>& pins) {
+    return EachPin(text, pins, [](ArmPin& pin, std::string_view word) {
+        if (pin.build != ArmPin::Build::kLadder) return false;
+        if (word == BuildName(ArmPin::Build::kOn)) {
+            // `ON` beside a keyed pin is what the DDL refuses.
+            if (pin.keyed()) return false;
+            pin.build = ArmPin::Build::kOn;
+            return true;
+        }
+        if (word != BuildName(ArmPin::Build::kOff)) return false;
+        pin.build = ArmPin::Build::kOff;
+        return true;
+    });
 }
 
 // The field's reading into `n` pins by written position; false where it is
@@ -262,7 +294,7 @@ bool DecodeAccess(std::string_view text, std::size_t n, std::vector<ArmPin>& out
                      ? std::vector<ArmPin::Form>{ArmPin::Form::kPoint, ArmPin::Form::kSet,
                                                  ArmPin::Form::kRange}
                      : std::vector<ArmPin::Form>{ArmPin::Form::kProbe, ArmPin::Form::kIndexRange,
-                                                 ArmPin::Form::kOrdered}) {
+                                                 ArmPin::Form::kOrdered, ArmPin::Form::kSkip}) {
                 if (parser::PlanFormName(static_cast<parser::PlanForm>(form)) == form_word) {
                     pin.form = form;
                     found = true;
@@ -332,6 +364,7 @@ std::string EncodeAdminPlanText(const PlanRow& row, std::int64_t written_at_us) 
         AppendList(text, " ", variant.order, row.key.n);
         text.append(EncodeAccess(variant.access));
         text.append(EncodeBuild(variant.access));
+        text.append(EncodeCap(variant.access));
         if (variant.rule.is_else()) {
             text.append(" ELSE");
         } else {
@@ -453,6 +486,14 @@ Status DecodeAdminPlanText(std::string_view text, PlanRow& out) {
                 return corrupt("a variant's build pins do not read");
             }
             line.remove_prefix(build_end + 1);
+        }
+        if (line.starts_with("cap=")) {
+            const std::size_t cap_end = line.find(' ');
+            if (cap_end == std::string_view::npos ||
+                !DecodeCap(line.substr(4, cap_end - 4), variant.access)) {
+                return corrupt("a variant's caps do not read");
+            }
+            line.remove_prefix(cap_end + 1);
         }
         // `ELSE` last and only last (CX-R4).
         const bool last = v + 1 == count;
