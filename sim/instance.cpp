@@ -161,7 +161,7 @@ Status SimInstance::Boot() {
     if (options_.waystone) trail_recorder_.emplace(boot_->catalog, *store_, &clock_);
 
     dispatcher_.emplace(boot_->superblock, boot_->catalog, *store_, /*log=*/nullptr,
-                        /*clock=*/nullptr, wal_.get(), options_.durability,
+                        options_.warm ? &clock_ : nullptr, wal_.get(), options_.durability,
                         exec::Budget(),
                         trail_recorder_ ? &*trail_recorder_ : nullptr,
                         /*replay_enabled=*/options_.waystone,
@@ -189,6 +189,15 @@ Status SimInstance::Boot() {
         page_device_->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
         disk_queue_.emplace(*page_device_, /*seed=*/0, /*deferred=*/false);
         dispatcher_->set_disk_queue(&*disk_queue_);
+    }
+
+    if (options_.warm) {
+        page_device_->SetNoWait(storage::MemoryPageDevice::NoWait::kUntilWarmed);
+        disk_queue_.emplace(*page_device_, /*seed=*/0, /*deferred=*/true);
+        dispatcher_->set_disk_queue(&*disk_queue_);
+        scheduler_.emplace(clock_, io_);
+        if (unit_stamps_.has_value()) scheduler_->AttachUnitStamps(&*unit_stamps_, /*core=*/0);
+        dispatcher_->set_scheduler(&*scheduler_);
     }
 
     // Assertion enforcement and the completion checkpoint, in the expeditor's
@@ -307,7 +316,11 @@ Status SimInstance::ReclaimStep() {
     // statements nothing runs on the harness's one core, so its word is the
     // counter, as a reactor's iteration publishes it.
     if (unit_stamps_.has_value() && anchor_.has_value()) {
-        unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+        if (scheduler_.has_value()) {
+            Turn();  // publishes, a parked warm's stamp counted
+        } else {
+            unit_stamps_->PublishUnits(0, unit_stamps_->Now());
+        }
         auto freed = exec::FreePendingLeaves(*store_, dispatcher_->retire_queue(), &*unit_stamps_,
                                              Pinned(anchor_->durable_redo_start()), wal_.get());
         if (!freed.ok()) return freed.status();
@@ -323,6 +336,26 @@ Status SimInstance::ReclaimStep() {
     }
     if (!reclaimer_.has_value() || reclaim_counters_.pending.load() == 0) return Status::OK();
     return reclaimer_->Step(Pinned(anchor_->durable_redo_start()));
+}
+
+void SimInstance::TurnWarms(std::size_t reads) {
+    for (; reads > 0 && disk_queue_->CompleteOne(); --reads) {
+    }
+    clock_.Advance(100'000);  // half a warm's back-off
+    Turn();
+}
+
+void SimInstance::EmptyPool() {
+    const std::size_t all = options_.buffer_pool_frames;
+    (void)store_->EvictColdFrames(all);
+    // A refused write leaves its frame dirty and resident, as a tick's does.
+    if (store_->DrainDirtyEvictionQueue().ok()) (void)store_->EvictColdFrames(all);
+}
+
+void SimInstance::Turn() {
+    const std::uint64_t before = page_device_->waited_reads();
+    scheduler_->RunOnce();
+    reads_waited_in_turns_ += page_device_->waited_reads() - before;
 }
 
 StatusOr<server::VolumeCensus> SimInstance::RunCensus() {
@@ -428,6 +461,11 @@ void SimInstance::TearDown() {
     reclaimer_.reset();
     reclaim_counters_.Reset();
     anchor_.reset();
+    if (scheduler_.has_value()) {
+        scheduler_->DiscardTasks();
+        dispatcher_->set_scheduler(nullptr);
+        scheduler_.reset();
+    }
     dispatcher_.reset();
     disk_queue_.reset();
     trail_recorder_.reset();

@@ -314,7 +314,11 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
 //
 // The distinction from BtreeLookup is the whole point: a lookup answers
 // NotFound when the key is absent, and a range's low bound very often is.
-StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id);
+//
+// `access` is a read's: `kRead`, or `kHint` for a descent made so that a
+// later one finds its pages resident (`docs/spec/page.md` §12.1).
+StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id,
+                               storage::PageAccess access = storage::PageAccess::kRead);
 
 // A leaf, fetched and held, with its id.
 struct HeldLeaf {

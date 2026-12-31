@@ -361,6 +361,8 @@ add_executable(kds_tests
     de_page_read_test.cpp
     de_page_read_rig_test.cpp
     io_ring_disk_queue_test.cpp
+    warm_test.cpp
+    warm_rig_test.cpp
     dx_pool_rerun_rig_test.cpp
     dt_write_yield_test.cpp
     half_done_mutation_test.cpp

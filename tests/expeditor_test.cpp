@@ -360,7 +360,7 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
     EXPECT_EQ(peer.recovery().redo_applied, 0u);
 
     // **Core 0's own `SHOW META` carries the scheduler block**, which is
-    // the borrow this file nearly lost. `set_scheduler_view` installs it
+    // the borrow this file nearly lost. `set_scheduler` installs it
     // and the reactor-borrow guard withdraws it; a guard built as a
     // temporary - the shape `optional::emplace(T{...})` produces for an
     // aggregate with a destructor - copies in and then destroys the

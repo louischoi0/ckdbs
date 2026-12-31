@@ -54,18 +54,26 @@ enum class PageAccess {
     // top of its page loop. A hit, and a miss the device answers at once,
     // are `kScan`'s.
     kScanNoWait,
+    // A read made for a later statement, whose caller reads no row
+    // (`WARM`, `docs/spec/page.md` §12.1): a page it faults in enters as an
+    // ordinary read's does and is marked until something else touches it; a
+    // page it finds resident is left exactly as it was. Refused where it
+    // would wait under a `MissRefusalScope`, as `kRead` is.
+    kHint,
 };
 
 // How a fetch counts toward its frame's CLOCK usage (`eviction.md` §3.1).
 // Two answers, where a flag gave one: whether a fault enters warm, and
-// whether a hit bumps.
+// whether a hit bumps. **Ordered**: every heat below `kRing` bumps on a hit,
+// which is the one compare a hit makes.
 enum class FetchHeat : std::uint8_t {
     kWarm,  // a fault enters at usage 1, a hit bumps: every ordinary fetch
     kScan,  // a fault enters at usage 0, a hit bumps: `PageAccess::kScan` (BE-R5)
-    kRing,  // a fault enters at usage 0, a hit never bumps: the scan ring (§5)
     // `kScan`'s heat; a fault that would wait for the device is refused
     // instead (`PageAccess::kScanNoWait`). Tested on the miss path only.
     kScanNoWait,
+    kRing,  // a fault enters at usage 0, a hit never bumps: the scan ring (§5)
+    kHint,  // a fault enters at usage 1, a hit never bumps: `PageAccess::kHint`
 };
 
 // How a bulk sequential reader fetches pages (docs/spec/eviction.md §5).
@@ -330,8 +338,9 @@ public:
 
     // The accessor a page walk's `PageAccess` names, so a visitor does not
     // spell the mapping itself: `kWrite` is `Get`, `kRead` is `GetForRead`,
-    // `kScan` is `GetForRead` with a fault entering cold (BE-R5), and
-    // `kScanNoWait` is `kScan` refused where it would wait (DE-Q8).
+    // `kScan` is `GetForRead` with a fault entering cold (BE-R5),
+    // `kScanNoWait` is `kScan` refused where it would wait (DE-Q8), and
+    // `kHint` is `GetForRead` that leaves a resident page's heat alone.
     StatusOr<PageRef> Fetch(PageId page_id, PageAccess access) {
         if (access == PageAccess::kWrite) return Get(page_id);
         AssertNoStatisticsRecord("a page fetch");
@@ -339,6 +348,7 @@ public:
         auto bytes = FetchPinned(page_id, PinMode::kShared, /*for_read=*/true,
                                  access == PageAccess::kScan         ? FetchHeat::kScan
                                  : access == PageAccess::kScanNoWait ? FetchHeat::kScanNoWait
+                                 : access == PageAccess::kHint       ? FetchHeat::kHint
                                                                      : FetchHeat::kWarm,
                                  &frame);
         if (!bytes.ok()) return bytes.status();
@@ -539,8 +549,18 @@ public:
         // Fetches refused because the device would have had to be waited
         // for (DE, `miss_refusal.hpp`): each is a read that left its reactor.
         std::uint64_t would_wait = 0;
+        // Pages a `kHint` fetch faulted in, and what became of the ones no
+        // longer marked: touched by some other fetch, or gone from the pool
+        // with none. The rest are resident and still marked.
+        std::uint64_t hinted = 0;
+        std::uint64_t hinted_used = 0;
+        std::uint64_t hinted_untouched = 0;
     };
     virtual PoolCounters pool_counters() const { return {}; }
+
+    // `PageDevice::AnswersWouldWait` of the device under this store; false
+    // for a store with none, whose misses are never refused.
+    virtual bool AnswersWouldWait() const noexcept { return false; }
 
     // How often a caller found the pool's reserve gone: the batches swept
     // inline and the reservations refused (`batches_inline`, `refused`). Two

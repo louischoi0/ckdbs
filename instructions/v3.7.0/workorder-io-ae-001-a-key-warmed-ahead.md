@@ -1,7 +1,7 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S2 landed, and S2's
-verdict on Q1 is **build** (§7). Written
+Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S3 landed: the
+verb is built (§7) and S4 prices it. Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
@@ -257,6 +257,21 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | The neighbours in S4 | the point readers' p50 pair by pair, at K = 8, back to back and paced; a pair whose base stalled is void and named. Worse in any valid pair at the paced rate is the verb's cost, and the default budget goes below it |
 | What S4 has room for | S1's cells at `cores = 4` only, closed pairs in alternating order and an even number of them, one pair with a commit that waits for its sync as a diagnostic. H7 is the close's A/B and is read in S5's time, H4 beside it. What still does not fit is cut and named |
 
+**S3's marks**, each **CLA's proposal, adopted under auto gate (runner run
+1798745314364)**, 2026-12-31, and the operator's to change. The contract is
+`page.md` §12.1:
+
+| what | adopted in S3 |
+|---|---|
+| The bounds `[provisional]` | 64 hints in flight for the instance; 128 keys a statement; 32 live warms a core; 8 passes; 1 s; a 200 us back-off; a step of 64 keys and 2 ms. S4 prices them |
+| R9's budget has no configuration key | `DiskQueue::set_hint_budget` alone, `0` refusing every hint; whether an operator needs a key is asked once S4 has a price |
+| R9, past the key bound | the rest is dropped and counted, as R9 says; the statement is not refused |
+| R9, amended: live warms a core | R9 bounds reads and keys, and not tasks: a client that pipelines warms would fill `maintenance` and hold every page free by the units they are. Past 32 a warm is accepted and dropped, `warm_dropped_busy` |
+| R5, one exception | a file system that refuses `RWF_NOWAIT` is known only by its first refusal: the one descent that meets it reads in place, once a mount |
+| R10, on each backend | B-thread: a second queue, served only when no statement's read waits, and never by the last thread. B-ring: a quarter of the entries kept out of hints |
+| R11, "keys resident already" | `warm_keys_no_read`: a page the operating system's cache held was copied in, and the store does not tell the warm which of the two it was |
+| Booking | a warm's park is one `io.page_read` however many pages it waits for; `warm_parks` is what S4 takes out |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -396,3 +411,45 @@ slices had been left out of the neighbours' reading, and S4's first bar would ha
 almost any verb. The corrected text was not reviewed again. Suite: **not executed in
 S2**; it stands from `9243e9461` (6,778 passed, 2 skipped, 0 failed), since when no
 build input has changed. Overhead not measured; measured at the milestone's close.
+
+### S3 - the build, 2026-12-31
+
+On `wf-io-ae-001` over `4af754bc3`: `WARM`, its task, the disk queue's hint, the hint's
+heat and mark, the budget, `sys.meta`'s `warm` section and `page.md` §12.1. No
+persisted format, reserved word, fingerprint version or configuration key moved.
+
+- [implemented] `WARM <relation> WHERE <tuple keys>` (R1 to R4), a `maintenance` task that
+  submits every key's first missing page before it waits (R7) and holds nothing at a park
+  (R6).
+- [implemented] `DiskQueue::TrySubmitHint` on both backends (R5, R10): refused, never read
+  in place, and behind every statement's read. IO-AF-001 can use it.
+- [verified] H5 in the simulator: the pairing of every committed seed, one instance with
+  warms and one without, answers alike; crashes, faults, heaps, a dropped relation and an
+  unlinked leaf under a parked warm lose and invent nothing. Sampled pairs brought in 207
+  to 318 pages, 100 to 175 of them used.
+- [verified] H6 in the simulator: no turn of a reactor with warms on it read a page in
+  place, with the queue full and with it empty. On a real reactor it is S4's to read.
+- [error] A back-off's park stood outside every wait scope, which aborts a Debug reactor;
+  it books `idle.background`.
+- [error] The "can this device refuse a read" question was asked once a step, so the first
+  refused `RWF_NOWAIT` let up to 64 keys be read in place; it is asked at each key.
+- [error] The simulator's first check of a warm's reply was too narrow: relations keyed by
+  other columns and injected faults are answered with a refusal, not `WARM`.
+- [hypothesis] H7: one branch on a byte of the frame at each hit costs nothing C01 or C02
+  shows. S5's A/B reads it.
+
+**Not covered**: a warm through the whole engine on `disk_queue = ring` (only the queue's
+own cell ran on a ring), a file system that refuses `RWF_NOWAIT`, sanitizer builds,
+`ckdbs-sim-mc`.
+
+Review: `critics-developer`, 10 findings. Four were fixed by it (the two engine errors
+above, two unsound assertions of the rig cell, small corrections). Applied after it: the
+bound on live warms, an always-empty field cut, the simulator's read count that could
+wrap, and two stale texts. Rejected: folding `RefuseWarmSubquery` into a shape check
+made before the bind, since an unknown column would then need a second copy of the
+binder's refusal; and a stronger free check in `AWarmUnderACrash...`, which
+`AParkedWarmHoldsTheFreeOfALeafUnlinkedUnderIt` makes. What was applied after the review was
+not reviewed again. Suite: green on this tree, Debug, `ctest -LE
+bs-nightly -j4`: 6,803 passed, 2 skipped, 2 disabled, 0 failed. `ckdbs-sim --warm` over seeds 1
+to 16 in six modes: 96 runs, none failed. Overhead not measured; measured at the
+milestone's close.

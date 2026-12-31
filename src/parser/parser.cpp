@@ -5226,6 +5226,31 @@ StatusOr<std::shared_ptr<const Expr>> Parser::ParseExprQueryComparison(
 
 StatusOr<Statement> Parse(std::string_view sql) { return Parser(sql).Parse(); }
 
+StatusOr<WarmStmt> Parser::ParseWarm() {
+    WarmStmt stmt;
+    if (Status s = ExpectKeyword("WARM"); !s.ok()) return s;
+    if (Status s = ParseQualifiedName(stmt.schema, stmt.table_name, &stmt.table_byte_offset);
+        !s.ok()) {
+        return s;
+    }
+    stmt.where_byte_offset = lexer_.Peek().byte_offset;
+    if (!IsWord(lexer_.Peek(), "WHERE")) {
+        return Status::InvalidArgument("expected 'WHERE' and the keys to warm, got '" +
+                                       std::string(Describe(lexer_.Peek())) + "'" +
+                                       At(stmt.where_byte_offset));
+    }
+    std::vector<Condition> dropped;  // stays empty: no null test is folded here
+    auto where = ParseOptionalWhere(/*depth=*/0, dropped);
+    if (!where.ok()) return where.status();
+    stmt.where = std::move(where.value());
+    ConsumeOptionalSemicolon();
+    if (const Token& tail = lexer_.Peek(); tail.type != TokenType::kEof) {
+        return Status::InvalidArgument("unexpected '" + std::string(Describe(tail)) +
+                                       "' after WARM's WHERE" + At(tail.byte_offset));
+    }
+    return stmt;
+}
+
 // `CREATE VIEW` / `DROP VIEW` (DP; `ViewStmt` in ast.hpp).
 StatusOr<ViewStmt> Parser::ParseView() {
     ViewStmt stmt;
