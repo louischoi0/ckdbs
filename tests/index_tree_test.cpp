@@ -108,25 +108,22 @@ struct Fixture {
         return out;
     }
 
-    // The tuple keys carrying `key`, found the way a probe will: seek to the leaf
-    // that could hold it, then walk right while the key still matches.
+    // The tuple keys carrying `key`, found the way a probe does: from the first
+    // entry at or above it, rightwards while the key still matches.
     std::vector<std::uint64_t> Probe(std::uint32_t key) {
         std::vector<std::byte> sort_key(layout.sort_key_width(), std::byte{0});
         auto k = Key(key, layout.key_width);
         std::memcpy(sort_key.data(), k.data(), k.size());  // tuple key left zero: the lower bound
 
-        auto leaf = IndexSeekLeaf(store, root, layout, sort_key);
-        EXPECT_TRUE(leaf.ok()) << leaf.status().message();
-
         std::vector<std::uint64_t> out;
-        Status s = IndexVisitFrom(
-            store, leaf.value(), layout, storage::PageAccess::kRead,
+        Status s = IndexVisitAtOrAbove(
+            store, root, layout, sort_key,
             [&](PageId, IndexLeafView& page,
                 std::uint16_t idx) -> StatusOr<storage::VisitControl> {
                 auto entry = page.Entry(idx);
                 if (!entry.ok()) return entry.status();
                 const std::uint32_t found = KeyOf(entry.value().subspan(0, layout.key_width));
-                if (found < key) return storage::VisitControl::kContinue;
+                EXPECT_GE(found, key) << "an entry below the bound was handed out";
                 if (found > key) return storage::VisitControl::kStop;
                 out.push_back(GetIndexTupleKey(entry.value().subspan(layout.key_width)));
                 return storage::VisitControl::kContinue;

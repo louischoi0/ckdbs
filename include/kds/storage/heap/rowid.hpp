@@ -1,6 +1,10 @@
 #pragma once
 
 #include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <new>
+#include <optional>
 
 #include "kds/base/common.hpp"
 
@@ -35,14 +39,57 @@ inline constexpr Rowid DecodeRowid(std::uint64_t word) noexcept {
                  static_cast<std::uint16_t>(word & kRowidSlotMask)};
 }
 
-// A heap's head data page's `min_key` (DN-Q16 (a)): the lowest valid
-// Keystone id, since the page is created with the relation and before any
-// row could name one. Every other data page takes the Keystone of the row it
-// is opened for (DN-Q11 (a)).
-inline constexpr std::uint64_t kHeapHeadMinKey = 1;
+// Every heap data page's `min_key` (DN-Q16 (a), DN-Q11 (b)): the lowest valid
+// Keystone id, so a page with room admits every key.
+inline constexpr std::uint64_t kHeapPageMinKey = 1;
 
 static_assert(DecodeRowid(EncodeRowid(Rowid{0xFFFFFFFEu, 0xFFFFu})) ==
               Rowid{0xFFFFFFFEu, 0xFFFFu});
 static_assert(EncodeRowid(Rowid{0xFFFFFFFFu, 0xFFFFu}) < (std::uint64_t{1} << 48));
+
+// **Where a heap's keys were last found**: a direct-mapped table from tuple
+// key to rowid, so a key access skips the Keystone index's descent. A hint is
+// never an answer: the row at the rowid is asked whether it holds the key
+// undeleted (`exec::LocateRow`). A key has one undeleted tuple at most, so that
+// one is its row; a deleted one is not evidence, since a dead tuple outlives
+// its index entry and the key may be another slot's by then. One thread's.
+//
+// A word is the rowid under 16 more bits of the key's hash; 0 is empty, since
+// no heap page is page 0. The memory is zero pages the kernel maps at first
+// touch.
+class RowidHints {
+public:
+    static constexpr unsigned kSlotBits = 17;  // 1 MiB when every word is used
+
+    RowidHints()
+        : words_(static_cast<std::uint64_t*>(
+              std::calloc(std::size_t{1} << kSlotBits, sizeof(std::uint64_t)))) {
+        if (words_ == nullptr) throw std::bad_alloc();
+    }
+
+    std::optional<std::uint64_t> Find(std::uint64_t tuple_key) const noexcept {
+        const std::uint64_t hash = Hash(tuple_key);
+        const std::uint64_t word = words_.get()[hash >> (64 - kSlotBits)];
+        if (word == 0 || (word >> kRowidBits) != Tag(hash)) return std::nullopt;
+        return word & ((std::uint64_t{1} << kRowidBits) - 1);
+    }
+    void Set(std::uint64_t tuple_key, std::uint64_t rowid) noexcept {
+        const std::uint64_t hash = Hash(tuple_key);
+        words_.get()[hash >> (64 - kSlotBits)] = Tag(hash) << kRowidBits | rowid;
+    }
+
+private:
+    static constexpr unsigned kRowidBits = 48;
+    static constexpr std::uint64_t Hash(std::uint64_t key) noexcept {
+        return key * 0x9E3779B97F4A7C15u;
+    }
+    static constexpr std::uint64_t Tag(std::uint64_t hash) noexcept {
+        return (hash >> (64 - kSlotBits - 16)) & 0xFFFF;
+    }
+    struct Free {
+        void operator()(std::uint64_t* p) const noexcept { std::free(p); }
+    };
+    std::unique_ptr<std::uint64_t, Free> words_;
+};
 
 }  // namespace kds::heap

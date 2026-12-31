@@ -1,9 +1,12 @@
 #include "sim/mc_loop.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <functional>
 #include <map>
+#include <iterator>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string_view>
 #include <utility>
@@ -131,6 +134,10 @@ std::map<std::uint64_t, List> Lists(const std::string& reply) {
 
 bool Is(const std::string& reply, std::string_view head) { return reply.rfind(head, 0) == 0; }
 bool Err(const std::string& reply) { return Is(reply, "ERR"); }
+// The refusals a client meets by contending; any other is a finding.
+bool Contended(const std::string& reply) {
+    return Is(reply, "ERR TXN_CONFLICT") || Is(reply, "ERR ASSERTION_VIOLATION");
+}
 
 history::Op Append(std::uint64_t key, std::uint64_t value) {
     history::Op op;
@@ -199,7 +206,7 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                     s.held = true;
                 } else {
                     failed = true;
-                    if (!Err(out.response)) s.failure = "INSERT -> " + out.response;
+                    if (!Contended(out.response)) s.failure = "INSERT -> " + out.response;
                 }
             } else if (pick < 60) {  // an append
                 const std::uint64_t element = w.next_element++;
@@ -208,7 +215,7 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                              where);
                 note();
                 s.current.h.ops.push_back(Append(k, element));
-                if (Err(out.response)) {
+                if (Contended(out.response)) {
                     failed = true;
                 } else if (out.response != "UPDATED 1") {
                     s.failure = "UPDATE -> " + out.response;
@@ -221,7 +228,7 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                 co_await send();
                 co_await run("SELECT k, val FROM kv" + where + (rmw ? " FOR UPDATE" : ""));
                 note();
-                if (Err(out.response)) {
+                if (Contended(out.response)) {
                     failed = true;
                     continue;
                 }
@@ -242,7 +249,7 @@ sched::Coro RunSession(server::CommandDispatcher& d, McSession& s, World& w) {
                              where);
                 note();
                 s.current.h.ops.push_back(Append(k, element));
-                if (Err(out.response)) {
+                if (Contended(out.response)) {
                     failed = true;
                 } else if (out.response != "UPDATED 1") {
                     s.failure = "UPDATE -> " + out.response;
@@ -296,7 +303,8 @@ std::string WideValue(std::uint64_t k) {
     return v;
 }
 
-sched::Coro RunChurn(server::CommandDispatcher& d, McSession& s, World& w, Churn& churn) {
+sched::Coro RunChurn(server::CommandDispatcher& d, McSession& s, World& w, Churn& churn,
+                     bool heap) {
     server::DispatchOutcome out;
     // One autocommit statement; `fate` is what each thing it names is while
     // the statement is in flight, and `done` once acknowledged. A refused
@@ -380,7 +388,9 @@ sched::Coro RunChurn(server::CommandDispatcher& d, McSession& s, World& w, Churn
         }
         const std::string table = "gone" + std::to_string(churn.next_table++);
         Fate& fate = churn.tables[table] = Fate::kUnsure;  // a map's element stays put
-        co_await send("CREATE TABLE " + table + " (id int64, v varchar(1000)) BTREE");
+        co_await send("CREATE TABLE " + table +
+                      (heap ? " (id int64 PRIMARY KEY, v varchar(1000)) HEAP"
+                            : " (id int64, v varchar(1000)) BTREE"));
         settle(fate, Fate::kGone, Is(out.response, "CREATED"), Fate::kThere);
         if (fate != Fate::kThere) continue;
         for (std::uint64_t k = 1; k <= 12; k += 4) {
@@ -398,6 +408,382 @@ sched::Coro RunChurn(server::CommandDispatcher& d, McSession& s, World& w, Churn
     co_return Status::OK();
 }
 
+// ---- `McConfig::heap`: TPC-C's shapes over heaps ----------------------------
+
+constexpr std::uint64_t kCustomers = 12;
+constexpr std::uint64_t kBand = 10;        // `ord`'s keys a session; only it writes them
+constexpr std::uint64_t kQueueSlots = 12;  // `q`'s keys, every session's
+constexpr std::uint64_t kOrderRounds = 5;  // a transaction of `McConfig::txns`
+
+// What a transaction changed. The parts of two transactions commute: a key of
+// `ord` has one writer, a queued row is named by its stamp, a balance is a sum.
+struct OrderEffect {
+    std::map<std::uint64_t, std::optional<std::string>> ord;  // `c,amt,note`, or gone
+    std::map<std::uint64_t, std::uint64_t> queued;            // stamp -> key in `q`
+    std::set<std::uint64_t> taken;                            // stamps deleted from `q`
+    std::map<std::uint64_t, std::int64_t> bal;
+    // False where a queued row is taken a second time.
+    bool Add(const OrderEffect& e) {
+        for (const auto& [k, row] : e.ord) ord[k] = row;
+        queued.insert(e.queued.begin(), e.queued.end());
+        for (const auto& [k, by] : e.bal) bal[k] += by;
+        const std::size_t both = taken.size() + e.taken.size();
+        taken.insert(e.taken.begin(), e.taken.end());
+        return taken.size() == both;
+    }
+    bool Live(std::uint64_t k) const {
+        const auto it = ord.find(k);
+        return it != ord.end() && it->second.has_value();
+    }
+};
+
+struct Orders {
+    OrderEffect acked;
+    // A commit sent and not answered, one a session: at a cut, all or none.
+    std::map<std::uint32_t, OrderEffect> in_flight;
+    std::uint64_t next_stamp = 1;
+    std::uint64_t rebound = 0;
+    std::uint64_t compared = 0;
+    std::uint64_t delivered = 0;
+    std::set<std::string> placed_at;  // the replies' places, one a slot
+    std::uint64_t reused = 0;
+};
+
+using KeyedRows = std::map<std::uint64_t, std::string>;  // id -> the row's text
+
+std::string CustLast(std::uint64_t c) { return "last" + std::to_string(c % 3); }
+
+// A reply's rows by their first column, or why it is no such answer.
+std::optional<KeyedRows> ById(const std::string& reply, std::string& why) {
+    if (Err(reply)) {
+        why = reply;
+        return std::nullopt;
+    }
+    KeyedRows out;
+    for (const std::string& row : Rows(reply)) {
+        if (!out.emplace(std::stoull(row.substr(0, row.find(','))), row).second) {
+            why = "a row twice: " + reply;
+            return std::nullopt;
+        }
+    }
+    return out;
+}
+
+// The number in column `at` of a row's text.
+std::int64_t Column(const std::string& row, int at) {
+    std::size_t from = 0;
+    while (at-- > 0) from = row.find(',', from) + 1;
+    return std::stoll(row.substr(from));
+}
+
+constexpr const char* kReadCust = "SELECT id, bal FROM cust";
+constexpr const char* kReadOrd = "SELECT id, c, amt, note FROM ord";
+constexpr const char* kReadQ = "SELECT id, o FROM q";
+
+sched::Coro RunOrders(server::CommandDispatcher& d, McSession& s, World& w, Orders& o) {
+    server::DispatchOutcome out;
+    // `commits`: what the statement would commit, in flight once it is sent.
+    const auto send = [&](const std::string& sql,
+                          const OrderEffect* commits = nullptr) -> sched::Coro {
+        s.go = false;
+        {
+            sched::WaitScope idle(stats::WaitEvent::kIdleClient);
+            co_await sched::WaitUntil{&s.ready};
+        }
+        s.in_statement = true;
+        if (commits != nullptr) o.in_flight[s.id] = *commits;
+        co_await d.DispatchAsync(sql, &s.session, &out);
+        s.in_statement = false;
+        w.trace.Mix(s.id);
+        w.trace.Mix(out.response);
+        co_return Status::OK();
+    };
+    Rng& rng = s.rng;
+    const auto n = [](auto v) { return std::to_string(v); };
+    const auto wrong = [&](const std::string& what) {
+        if (s.failure.empty()) s.failure = what;
+    };
+    // The refusal a client meets by contending; any other is a finding.
+    const auto refused = [&](const std::string& sql) {
+        if (!Is(out.response, "ERR TXN_CONFLICT")) wrong(sql + " -> " + out.response);
+    };
+    const std::uint64_t band = 1 + s.id * kBand;
+    std::uint64_t hot = 0;
+    std::map<std::uint64_t, std::uint64_t> had;  // key -> the customer it last had
+    for (std::uint32_t round = 0; round < s.txns_left * kOrderRounds; ++round) {
+        const std::uint64_t pick = rng.Below(100);
+        // Half the rounds stay on the key this session last deleted or named
+        // again, and half of those name it under the customer it had: its
+        // tombstone and its row then carry one index key.
+        const std::uint64_t at = hot != 0 && rng.Chance(50) ? hot : band + rng.Below(kBand);
+        if (pick < 25) {
+            // ---- One snapshot read by scan, by key and by index ------------
+            std::uint64_t c = 1 + rng.Below(kCustomers);
+            if (had.count(at) != 0 && rng.Chance(50)) c = had[at];
+            const std::uint64_t lo = 1 + rng.Below(kQueueSlots);
+            // What each read must equal: the scan of its table, kept by `keep`,
+            // the first `limit` of it from the low end or the high one.
+            struct Expect {
+                std::string sql;
+                std::string scan;
+                std::function<bool(std::uint64_t, const std::string&)> keep;
+                int limit = 0;  // negative: from the high end
+                int order = 0;  // of the ids: 1 ascending, -1 descending
+            };
+            const auto keyed = [](std::uint64_t k) {
+                return [k](std::uint64_t id, const std::string&) { return id == k; };
+            };
+            const auto of_c = [c](std::uint64_t, const std::string& row) {
+                return Column(row, 1) == static_cast<std::int64_t>(c);
+            };
+            const std::uint64_t other = 1 + rng.Below(kBand * (s.id + 1));
+            const std::string cust = kReadCust, ord = kReadOrd, q = kReadQ;
+            std::vector<Expect> reads = {
+                {cust, cust, {}},
+                {ord, ord, {}},
+                {q, q, {}},
+                {cust + " WHERE id = " + n(c), cust, keyed(c)},
+                {cust + " WHERE d = " + n(c % 2) + " AND last = '" + CustLast(c) +
+                     "' ORDER BY first",
+                 cust,
+                 [c](std::uint64_t id, const std::string&) {
+                     return id % 2 == c % 2 && CustLast(id) == CustLast(c);
+                 },
+                 0, -1},  // `first` falls as the id rises
+                {ord + " WHERE c = " + n(c), ord, of_c},
+                {ord + " WHERE c = " + n(c) + " ORDER BY id DESC LIMIT 1", ord, of_c, -1},
+                {ord + " WHERE id = " + n(at), ord, keyed(at)},
+                {ord + " WHERE id = " + n(other), ord, keyed(other)},
+                {ord + " WHERE id >= " + n(band) + " AND id < " + n(band + kBand), ord,
+                 [band](std::uint64_t id, const std::string&) {
+                     return id >= band && id < band + kBand;
+                 }},
+                {q + " WHERE id >= " + n(lo) + " ORDER BY id LIMIT 2", q,
+                 [lo](std::uint64_t id, const std::string&) { return id >= lo; }, 2, 1}};
+            for (std::size_t i = reads.size() - 1; i > 0; --i) {
+                std::swap(reads[i], reads[rng.Below(i + 1)]);
+            }
+            std::map<std::string, std::string> replies;
+            co_await send("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+            for (const Expect& e : reads) {
+                co_await send(e.sql);
+                replies[e.sql] = out.response;
+            }
+            co_await send("COMMIT");
+            std::map<std::string, KeyedRows> scans;
+            for (const Expect& e : reads) {
+                std::string why;
+                const auto got = ById(replies[e.sql], why);
+                const auto all = ById(replies[e.scan], why);
+                if (!got || !all) {
+                    wrong(e.sql + " -> " + why);
+                    continue;
+                }
+                if (!e.keep) scans[e.sql] = *all;
+                KeyedRows expected;
+                for (const auto& [id, row] : *all) {
+                    if (!e.keep || e.keep(id, row)) expected.emplace(id, row);
+                }
+                const std::size_t most = e.limit == 0 ? expected.size() : std::abs(e.limit);
+                while (expected.size() > most) {
+                    expected.erase(e.limit > 0 ? std::prev(expected.end()) : expected.begin());
+                }
+                std::vector<std::string> in_order;
+                for (const auto& [id, row] : expected) in_order.push_back(row);
+                if (e.order < 0) std::reverse(in_order.begin(), in_order.end());
+                if (*got != expected || (e.order != 0 && Rows(replies[e.sql]) != in_order)) {
+                    wrong(e.sql + " -> " + replies[e.sql] + " and the scan in its snapshot -> " +
+                          replies[e.scan]);
+                }
+            }
+            if (!s.failure.empty()) break;
+            std::int64_t total = 0;
+            for (const auto& [id, row] : scans[cust]) total += Column(row, 1);
+            if (scans[cust].size() != kCustomers || total != 0) {
+                wrong("one snapshot's balances sum to " + n(total) + ": " + replies[cust]);
+            }
+            // This session's own keys, which no one else writes, read as it
+            // was acknowledged.
+            for (std::uint64_t k = band; k < band + kBand; ++k) {
+                const auto got = scans[ord].find(k);
+                const bool there = got != scans[ord].end();
+                if (there != o.acked.Live(k) ||
+                    (there && got->second != n(k) + "," + *o.acked.ord[k])) {
+                    wrong("ord " + n(k) + " reads " + (there ? got->second : "gone") +
+                          " to its writer, acknowledged " +
+                          (o.acked.Live(k) ? *o.acked.ord[k] : "gone"));
+                }
+            }
+            ++o.compared;
+            continue;
+        }
+        // ---- A write: one statement in autocommit, or a transaction --------
+        const bool whole = pick >= 45;
+        const bool delivery = pick >= 80;
+        OrderEffect effect;
+        bool ok = true;
+        const bool repeatable = whole && rng.Chance(25);
+        if (whole) {
+            co_await send(repeatable ? "BEGIN ISOLATION LEVEL REPEATABLE READ" : "BEGIN");
+            if (!Is(out.response, "BEGIN")) wrong("BEGIN -> " + out.response);
+        }
+        if (!delivery) {
+            // `ord`: a key placed, moved to another customer, or deleted.
+            std::uint64_t of = 1 + rng.Below(kCustomers);
+            if (had.count(at) != 0 && rng.Chance(50)) of = had[at];
+            const std::string c = n(of);
+            const std::string amt = n(rng.Below(1000));
+            const std::string note(rng.Chance(25) ? 90 + rng.Below(200) : rng.Below(20),
+                                   static_cast<char>('a' + rng.Below(26)));
+            const std::string where = " WHERE id = " + n(at);
+            const bool there = o.acked.Live(at);
+            const bool remove = there && rng.Chance(60);
+            std::string sql;
+            if (!there) {
+                sql = "INSERT INTO ord VALUES (" + n(at) + ", " + c + ", " + amt + ", '" + note + "')";
+            } else if (remove) {
+                sql = "DELETE FROM ord" + where;
+            } else {
+                sql = "UPDATE ord SET c = " + c + ", amt = " + amt + ", note = '" + note + "'" + where;
+            }
+            effect.ord[at] = remove ? std::nullopt : std::optional(c + "," + amt + "," + note);
+            co_await send(sql, whole ? nullptr : &effect);
+            ok = Is(out.response, !there ? "INSERTED" : remove ? "DELETED 1" : "UPDATED 1");
+            if (!ok) refused(sql);
+            if (ok && !remove) had[at] = of;
+            if (ok && (remove || !there)) hot = at;
+            if (ok && !there) {
+                const std::size_t place = out.response.find("page=");
+                if (!o.placed_at.insert(out.response.substr(place)).second) ++o.reused;
+            }
+            // A transaction reads its own write, by key and by index.
+            std::vector<std::string> reads;
+            if (ok && whole) reads = {kReadOrd + where, std::string(kReadOrd) + " WHERE c = " + c};
+            for (const std::string& read : reads) {
+                co_await send(read);
+                std::string why;
+                const auto got = ById(out.response, why);
+                if (!got) {
+                    wrong(read + " -> " + why);
+                    continue;
+                }
+                const auto row = got->find(at);
+                if ((row == got->end()) != remove ||
+                    (!remove && row->second != n(at) + "," + *effect.ord[at])) {
+                    wrong(read + " after " + sql + " -> " + out.response);
+                }
+            }
+        }
+        if (whole && !delivery && ok) {
+            const std::uint64_t stamp = o.next_stamp++;
+            const std::uint64_t slot = 1 + rng.Below(kQueueSlots);
+            const std::string put = "INSERT INTO q VALUES (" + n(slot) + ", " + n(stamp) + ")";
+            // A duplicate is one only of a row that could hold the key while
+            // the statement ran: acknowledged, or its commit sent.
+            const auto queued_at = [&](bool live) {
+                std::size_t rows = 0;
+                const auto count = [&](const OrderEffect& e) {
+                    for (const auto& [row, k] : e.queued) {
+                        if (k == slot && !(live && o.acked.taken.count(row) != 0)) ++rows;
+                    }
+                };
+                count(o.acked);
+                for (const auto& [session, e] : o.in_flight) count(e);
+                return rows;
+            };
+            const bool held = queued_at(true) != 0;
+            const std::size_t before = queued_at(false);
+            co_await send(put);
+            ok = Is(out.response, "INSERTED");
+            if (ok) effect.queued[stamp] = slot;
+            if (!ok && out.response.find("duplicate tuple key") == std::string::npos) refused(put);
+            // (A REPEATABLE READ insert is refused a key deleted after its snapshot.)
+            if (!ok && Is(out.response, "ERR ALREADY_EXISTS") && !held &&
+                queued_at(false) == before &&
+                out.response.find("REPEATABLE READ") == std::string::npos) {
+                wrong(put + ", a free key -> " + out.response);
+            }
+        }
+        if (whole && ok) {
+            const std::uint64_t from = 1 + rng.Below(kCustomers);
+            const std::uint64_t to = 1 + (from + rng.Below(kCustomers - 1)) % kCustomers;
+            const std::int64_t by = 1 + static_cast<std::int64_t>(rng.Below(100));
+            for (const bool credit : {false, true}) {
+                const std::string sql = std::string("UPDATE cust SET bal = bal ") +
+                                        (credit ? "+ " : "- ") + n(by) +
+                                        " WHERE id = " + n(credit ? to : from);
+                co_await send(sql);
+                ok = Is(out.response, "UPDATED 1");
+                if (!ok) refused(sql);
+                if (!ok) break;
+                effect.bal[credit ? to : from] += credit ? by : -by;
+            }
+        }
+        if (delivery && ok) {
+            // The oldest queued row found, then claimed by its key and deleted.
+            // Half the time the read claims it: its first row is then no later
+            // than any that stood committed and undeleted all through it.
+            const std::uint64_t lo = 1 + rng.Below(3);
+            const bool window = rng.Chance(50);
+            const std::string oldest = std::string(kReadQ) + " WHERE id >= " + n(lo) +
+                                       " ORDER BY id LIMIT 1" + (window ? " FOR UPDATE" : "");
+            const auto standing = [&] {
+                std::map<std::uint64_t, std::uint64_t> rows;  // stamp -> key
+                for (const auto& [row, k] : o.acked.queued) {
+                    if (k >= lo && o.acked.taken.count(row) == 0) rows.emplace(row, k);
+                }
+                for (const auto& [session, e] : o.in_flight) {
+                    for (const std::uint64_t row : e.taken) rows.erase(row);
+                }
+                return rows;
+            };
+            const auto before = standing();
+            co_await send(oldest);
+            ok = !Err(out.response);
+            if (!ok) refused(oldest);
+            const std::vector<std::string> found = Rows(out.response);
+            if (ok && window && !repeatable) {
+                for (const auto& [row, k] : standing()) {
+                    if (before.count(row) != 0 &&
+                        (found.empty() || k < static_cast<std::uint64_t>(Column(found[0], 0)))) {
+                        wrong(oldest + " -> " + out.response + ", past the row " + n(row) +
+                              " queued at " + n(k));
+                    }
+                }
+            }
+            if (ok && !found.empty()) {
+                const std::string where = " WHERE id = " + n(Column(found[0], 0));
+                co_await send(kReadQ + where + " FOR UPDATE");
+                ok = !Err(out.response);
+                if (!ok) refused("the claim" + where);
+                const std::vector<std::string> claimed = Rows(out.response);
+                if (ok && !claimed.empty()) {
+                    co_await send("DELETE FROM q" + where);
+                    ok = Is(out.response, "DELETED 1");
+                    if (!ok) wrong("DELETE FROM q" + where + ", a claimed row -> " + out.response);
+                    effect.taken.insert(static_cast<std::uint64_t>(Column(claimed[0], 1)));
+                }
+            }
+        }
+        if (whole) {
+            const bool commit = ok && !rng.Chance(15);
+            co_await send(commit ? "COMMIT" : "ROLLBACK", commit ? &effect : nullptr);
+            if (!commit && Err(out.response)) wrong("ROLLBACK -> " + out.response);
+            ok = commit && Is(out.response, "COMMIT");
+            if (commit && !ok) wrong("COMMIT -> " + out.response);
+        }
+        o.in_flight.erase(s.id);
+        if (!ok) continue;
+        for (const auto& [k, row] : effect.ord) {
+            if (row && o.acked.ord.count(k) != 0 && !o.acked.Live(k)) ++o.rebound;
+        }
+        o.delivered += effect.taken.size();
+        if (!o.acked.Add(effect)) wrong("a queued row was delivered twice");
+    }
+    s.done = true;
+    co_return Status::OK();
+}
+
 // A statement on core 0 outside any phase: the setup's and the verdict's.
 std::string Exec(McInstance& in, const std::string& sql) {
     const CurrentCoreGuard as(0);
@@ -410,6 +796,15 @@ struct Run {
     World world;
     std::vector<McTxn> all;  // every transaction of every phase, outcomes settled
     Churn churn;             // `McConfig::churn`'s oracle, over both phases
+    Orders orders;           // `McConfig::heap`'s, likewise
+
+    // A relation's DDL: its tuple key column, the others, its storage.
+    std::string Table(const std::string& name, const std::string& key,
+                      const std::string& rest) const {
+        return "CREATE TABLE " + name + " (" + key + " int64" +
+               (config.heap ? " PRIMARY KEY, " : ", ") + rest +
+               (config.heap ? ") HEAP" : ") BTREE");
+    }
 
     void Fail(const std::string& what) {
         if (r.ok) {
@@ -443,9 +838,20 @@ struct Run {
                 const CurrentCoreGuard as(core);
                 in.core(core).scheduler().Submit(sched::MakeCoroTask(
                     sched::SchedulingGroup::kForeground,
-                    RunChurn(in.core(core).dispatcher(), *sessions.back(), world, churn)));
+                    RunChurn(in.core(core).dispatcher(), *sessions.back(), world, churn,
+                             config.heap)));
             }
         }
+        for (std::uint32_t i = 0; config.heap && i < std::max(4u, in.cores()); ++i) {
+            const std::uint32_t core = i % in.cores();
+            sessions.push_back(std::make_unique<McSession>(
+                i, core, plan.Fork("orders" + std::to_string(i)), config.txns));
+            const CurrentCoreGuard as(core);
+            in.core(core).scheduler().Submit(sched::MakeCoroTask(
+                sched::SchedulingGroup::kForeground,
+                RunOrders(in.core(core).dispatcher(), *sessions.back(), world, orders)));
+        }
+        const bool ticks = config.churn || config.heap;  // `McOptions::reclaim`
         const auto all_done = [&] {
             for (const auto& s : sessions) {
                 if (!s->done) return false;
@@ -480,12 +886,12 @@ struct Run {
             if (actor < in.cores()) {
                 did = in.TurnCore(static_cast<std::uint32_t>(actor));
                 // Core 0's tick, between two of its iterations.
-                if (config.churn && std::none_of(sessions.begin(), sessions.end(), [&](const auto& s) {
+                if (ticks && std::none_of(sessions.begin(), sessions.end(), [&](const auto& s) {
                         return s->core == actor && s->in_statement;
                     })) {
                     in.NoteQuiet(static_cast<std::uint32_t>(actor));
                 }
-                if (config.churn && actor == 0) {
+                if (ticks && actor == 0) {
                     if (Status s = in.ReclaimTick(); !s.ok()) Fail("reclaim tick: " + s.message());
                 }
             } else if (actor == in.cores()) {
@@ -544,6 +950,11 @@ struct Run {
             // a subset of the unsynced page writes kept.
             const std::uint64_t kind = config.tear ? 2 : rng.Below(3);
             world.trace.Mix(kind);
+            // A snapshot's lease names its core's manager, which the cut takes.
+            for (const auto& s : sessions) {
+                const CurrentCoreGuard as(s->core);
+                if (auto* read_only = s->session.read_only_txn()) read_only->lease = {};
+            }
             if (kind == 0) {
                 in.Crash();
             } else {
@@ -607,6 +1018,105 @@ struct Run {
         }
     }
 
+    // `McConfig::heap`'s verdict: the tables hold every acknowledged
+    // transaction and some set of those cut in flight, each whole; and a scan,
+    // the key and the index read every row alike.
+    void VerifyOrders(McInstance& in) {
+        const auto rows_of = [&](const std::string& sql) -> std::optional<KeyedRows> {
+            const std::string reply = Exec(in, sql);
+            world.trace.Mix(reply);
+            std::string why;
+            auto rows = ById(reply, why);
+            if (!rows) Fail(sql + " -> " + why);
+            return rows;
+        };
+        const auto ord = rows_of(kReadOrd), q = rows_of(kReadQ), cust = rows_of(kReadCust);
+        if (!ord || !q || !cust) return;
+        // What differs between the tables and `state`; empty where nothing does.
+        const auto differs = [&](const OrderEffect& state) {
+            KeyedRows rows, queued, balances;
+            for (const auto& [k, row] : state.ord) {
+                if (row) rows[k] = std::to_string(k) + "," + *row;
+            }
+            std::string out;
+            for (const auto& [stamp, k] : state.queued) {
+                if (state.taken.count(stamp) != 0) continue;
+                const std::string row = std::to_string(k) + "," + std::to_string(stamp);
+                if (!queued.emplace(k, row).second) out += " q owes key " + row + " twice;";
+            }
+            for (const std::uint64_t stamp : state.taken) {
+                if (state.queued.count(stamp) == 0) out += " q lost taken row " + std::to_string(stamp) + ";";
+            }
+            for (std::uint64_t c = 1; c <= kCustomers; ++c) {
+                const auto it = state.bal.find(c);
+                balances[c] = std::to_string(c) + "," +
+                              std::to_string(it == state.bal.end() ? 0 : it->second);
+            }
+            const auto compare = [&](const char* table, const KeyedRows& want, const KeyedRows& has) {
+                for (const auto& [k, row] : want) {
+                    const auto it = has.find(k);
+                    if (it == has.end() || it->second != row) {
+                        out += std::string(" ") + table + " owes " + row + ";";
+                    }
+                }
+                for (const auto& [k, row] : has) {
+                    const auto it = want.find(k);
+                    if (it == want.end() || it->second != row) {
+                        out += std::string(" ") + table + " holds " + row + ";";
+                    }
+                }
+            };
+            compare("ord", rows, *ord);
+            compare("q", queued, *q);
+            compare("cust", balances, *cust);
+            return out;
+        };
+        std::vector<OrderEffect> cut;
+        for (const auto& [session, effect] : orders.in_flight) cut.push_back(effect);
+        orders.in_flight.clear();
+        bool found = false;
+        for (std::uint64_t set = 0; !found && set < (std::uint64_t{1} << cut.size()); ++set) {
+            OrderEffect state = orders.acked;
+            bool once = true;
+            for (std::size_t i = 0; i < cut.size(); ++i) {
+                if ((set >> i & 1) != 0) once = state.Add(cut[i]) && once;
+            }
+            found = once && differs(state).empty();
+            if (found) orders.acked = std::move(state);
+        }
+        if (!found) {
+            return Fail("no set of the " + std::to_string(cut.size()) +
+                        " transactions cut in flight explains the heaps; against the acknowledged:" +
+                        differs(orders.acked));
+        }
+        const auto same = [&](const std::string& sql, const KeyedRows& scan, auto keep) {
+            KeyedRows expected;
+            for (const auto& [id, row] : scan) {
+                if (keep(id, row)) expected.emplace(id, row);
+            }
+            const auto got = rows_of(sql);
+            if (got && *got != expected) Fail(sql + " disagrees with the scan");
+        };
+        const std::uint64_t keys = kBand * std::max({4u, config.cores, in.cores()});
+        for (std::uint64_t k = 1; k <= keys; ++k) {
+            const std::string where = " WHERE id = " + std::to_string(k);
+            const auto is = [k](std::uint64_t id, const std::string&) { return id == k; };
+            same(kReadOrd + where, *ord, is);
+            if (k <= kQueueSlots) same(kReadQ + where, *q, is);
+        }
+        for (std::uint64_t c = 1; c <= kCustomers; ++c) {
+            same(std::string(kReadOrd) + " WHERE c = " + std::to_string(c), *ord,
+                 [c](std::uint64_t, const std::string& row) {
+                     return Column(row, 1) == static_cast<std::int64_t>(c);
+                 });
+            same(std::string(kReadCust) + " WHERE d = " + std::to_string(c % 2) +
+                     " AND last = '" + CustLast(c) + "'",
+                 *cust, [c](std::uint64_t id, const std::string&) {
+                     return id % 2 == c % 2 && CustLast(id) == CustLast(c);
+                 });
+        }
+    }
+
     // The verdict over everything run so far. `probe` also asks the
     // assertion registry for exactly the room the table leaves, which writes.
     void Verify(McInstance& in, bool probe) {
@@ -615,14 +1125,6 @@ struct Run {
         if (Err(kv)) return Fail("SELECT kv -> " + kv);
         const auto final_lists = Lists(kv);
         if (final_lists.size() != kKeys) return Fail("kv holds " + std::to_string(final_lists.size()) + " rows");
-
-        std::vector<history::Txn> txns;
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            txns.push_back(all[i].h);
-            txns.back().id = i + 1;
-        }
-        const history::Result checked = history::Check(txns, final_lists, /*forbid_g_single=*/false);
-        for (const history::Anomaly& a : checked.anomalies) Fail("history " + a.kind + ": " + a.detail);
 
         const std::string acct = Exec(in, "SELECT id, g, amt FROM acct");
         world.trace.Mix(acct);
@@ -636,6 +1138,21 @@ struct Run {
             ids.insert(std::stoull(row.substr(0, a)));
             sums[std::stoll(row.substr(a + 1, b - a - 1))] += std::stoll(row.substr(b + 1));
         }
+        std::vector<history::Txn> txns;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            txns.push_back(all[i].h);
+            txns.back().id = i + 1;
+            // An `acct` row the mount kept settles a `COMMIT` in flight as a
+            // kept append does; the checker sees only the appends.
+            if (txns.back().outcome == history::Outcome::kIndeterminate &&
+                std::any_of(all[i].acct.begin(), all[i].acct.end(),
+                            [&ids](const AcctRow& row) { return ids.count(row.id) != 0; })) {
+                txns.back().outcome = history::Outcome::kCommitted;
+            }
+        }
+        const history::Result checked = history::Check(txns, final_lists, /*forbid_g_single=*/false);
+        for (const history::Anomaly& a : checked.anomalies) Fail("history " + a.kind + ": " + a.detail);
+
         std::set<std::pair<std::uint64_t, std::uint64_t>> present;
         for (const auto& [key, list] : final_lists) {
             for (const std::uint64_t e : list) present.insert({key, e});
@@ -671,6 +1188,7 @@ struct Run {
             }
         }
         if (config.churn) VerifyChurn(in);
+        if (config.heap) VerifyOrders(in);
         if (!config.assertion) return;  // no bound declared, none to read
         for (const auto& [g, sum] : sums) {
             if (sum > kBound) {
@@ -710,7 +1228,11 @@ struct Run {
         options.checkpoint_interval_ns = config.checkpoint_interval_ns;
         options.checkpoint_skip_log_percent = config.checkpoint_skip_log_percent;
         options.pool_bodies = config.pool_bodies;
-        options.reclaim = config.churn;
+        options.reclaim = config.churn || config.heap;
+        if (config.heap) {
+            options.heap_release_every = std::uint32_t{1} << (config.seed / 4 % 4 * 2);
+            options.heap_dead_run = config.seed % 2 == 0 ? 1 : 3;
+        }
         auto made = McInstance::Create(options);
         if (!made.ok()) return Fail("create: " + made.status().message());
         McInstance& in = *made.value();
@@ -718,18 +1240,31 @@ struct Run {
         struct TakenAtExit {
             McInstance& in;
             McResult& r;
-            ~TakenAtExit() { r.bodies_taken = in.BodiesTaken(); }
-        } const taken_at_exit{in, r};
+            const Orders& orders;
+            ~TakenAtExit() {
+                r.bodies_taken = in.BodiesTaken();
+                r.slots_reused = orders.reused;
+                r.keys_rebound = orders.rebound;
+                r.reads_compared = orders.compared;
+                r.rows_delivered = orders.delivered;
+            }
+        } const taken_at_exit{in, r, orders};
 
         std::vector<std::string> schema = {
-            std::string("CREATE TABLE kv (k int64, val varchar) BTREE"),
-            std::string("CREATE TABLE acct (id int64, g int64, amt int64) BTREE")};
+            Table("kv", "k", "val varchar"), Table("acct", "id", "g int64, amt int64")};
         if (config.assertion) {
             schema.push_back(std::string("CREATE ASSERTION acct_cap ON acct GROUP BY (g) CHECK SUM(amt) <= ") +
                              std::to_string(kBound));
         }
         if (config.churn) {
-            schema.push_back("CREATE TABLE fill (id int64, v varchar(1000)) BTREE");
+            schema.push_back(Table("fill", "id", "v varchar(1000)"));
+        }
+        if (config.heap) {
+            schema.push_back(Table("cust", "id", "d int64, last varchar, first varchar, bal int64"));
+            schema.push_back(Table("ord", "id", "c int64, amt int64, note varchar"));
+            schema.push_back(Table("q", "id", "o int64"));
+            schema.push_back("CREATE INDEX cust_name ON cust (d, last, first)");
+            schema.push_back("CREATE INDEX ord_c ON ord (c)");
         }
         for (const std::string& sql : schema) {
             const std::string made_reply = Exec(in, sql);
@@ -740,19 +1275,29 @@ struct Run {
             if (!Is(put, "INSERTED")) return Fail("INSERT kv -> " + put);
         }
 
+        for (std::uint64_t c = 1; config.heap && c <= kCustomers; ++c) {
+            const std::string put =
+                Exec(in, "INSERT INTO cust VALUES (" + std::to_string(c) + ", " +
+                             std::to_string(c % 2) + ", '" + CustLast(c) + "', 'first" +
+                             std::to_string(100 - c) + "', 0)");
+            if (!Is(put, "INSERTED")) return Fail("INSERT cust -> " + put);
+        }
+
         Rng crash = root.Fork("crash");
         const std::uint64_t crash_step =
             config.crash ? 1 + crash.Below(std::uint64_t{config.sessions} * config.txns * kStepsPerTxn *
-                                           (config.churn ? 6 : 1))
+                                           (config.churn || config.heap ? 6 : 1))
                          : ~std::uint64_t{0};
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
         r.bounded_landings = in.BoundedLandings();  // phase 1's
         r.leaves_freed = in.LeavesFreed();
         r.relations_reclaimed = in.RelationsReclaimed();
+        r.head_entries_purged = in.HeadEntriesPurged();
         if (!r.ok) return;
         if (!ended) {
             const std::uint32_t cores = config.mount_cores != 0 ? config.mount_cores : config.cores;
             if (Status s = in.Mount(cores); !s.ok()) return Fail("mount: " + s.message());
+            orders.placed_at.clear();  // a placement the cut lost is no slot released
             Verify(in, /*probe=*/false);
             if (!r.ok) return;
             // The mounted instance works: a second phase on it, to its end.
@@ -767,7 +1312,7 @@ struct Run {
 
 McResult RunMc(const McConfig& config) {
     McResult r;
-    Run run{config, r, {}, {}};
+    Run run{config, r, {}, {}, {}, {}};
     run.Go();
     r.trace = run.world.trace.h;
     return r;

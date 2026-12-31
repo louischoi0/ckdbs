@@ -104,6 +104,12 @@ test; its `reason` is `sys.extensions.problem`.
 - The row survives a clean stop, a crash and a restore with the volume
   (`ExtensionMountTest`, `BackupControlTest.ARestoreKeepsACreatedExtension`).
 
+**A result is a value its declared `result_type` could store** `[quiet-wrong]`:
+a `WHERE` replaces `NOT` of a comparison by the opposite one (`parser-v2.md`
+I10), which keeps the same rows only where every value stands in the type's
+one order. A module that returns another kind or another decimal scale is held
+by nothing and answers wrong rows.
+
 ## 4b. A function as a Cabin's key (FP-S4)
 
 `CREATE CABIN [ON] t (ext.f(col, ...))` (also a predicate Cabin's conjunct)

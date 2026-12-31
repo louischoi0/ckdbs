@@ -168,6 +168,8 @@ Status SimInstance::Boot() {
                         options_.access_statistics,
                         cabin_store_ ? &*cabin_store_ : nullptr, &*txn_);
     if (locks_ != nullptr) dispatcher_->set_locks(locks_.get());
+    // The instance's one dispatcher, so its own heap space is the instance's.
+    dispatcher_->SetHeapSpace(&dispatcher_->heap_space());
     if (options_.unlink_emptied_leaves) {
         dispatcher_->SetUnlinkEmptiedLeaves(true);
         dispatcher_->SetUnitStamps(&*unit_stamps_);
@@ -260,7 +262,14 @@ void SimInstance::Recycle(wal::Lsn durable_redo_start) {
 Status SimInstance::ReclaimStep() {
     // The heap slot release too, as core 0's tick steps it beside the
     // reclaim (DN-R2): its frees and reuses run under the harness's crashes.
-    if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
+    // Beside it, every tick, the runs of deleted keys' entries.
+    dispatcher_->heap_space().SetDeadRun(options_.heap_dead_run);
+    auto purged = dispatcher_->PurgeDeadHeapKeys();
+    if (!purged.ok()) return purged.status();
+    head_entries_purged_ += purged.value();
+    if (++reclaim_steps_ % options_.heap_release_every == 0) {
+        if (auto owed = dispatcher_->StepHeapRelease(16); !owed.ok()) return owed.status();
+    }
     // And the btree retire's driver (KEY-AA-001, `heap-and-tuple.md` §4.1e),
     // stepped on the same tick: the leaves the stream's `DELETE`s noted, with
     // a lock table only (the driver does nothing without one). Counted off

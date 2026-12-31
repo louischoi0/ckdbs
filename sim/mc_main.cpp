@@ -4,7 +4,7 @@
 //   ckdbs-sim-mc --seed N [--seeds COUNT] [--cores N] [--mount-cores N]
 //                [--sessions N] [--txns N] [--mode crash|clean|between-runs]
 //                [--after-runs K] [--checkpoint-us N] [--holder-think N]
-//                [--pool] [--no-assertion] [--churn] [--tear] [--twice] [--quiet]
+//                [--pool] [--no-assertion] [--churn] [--heap] [--tear] [--twice] [--quiet]
 //
 // Runs seeds N .. N+COUNT-1 and prints one line a seed: its verdict, its
 // trace and what it reached. `--mount-cores 0` mounts at a seed-chosen count
@@ -78,6 +78,8 @@ int main(int argc, char** argv) {
             config.assertion = false;
         } else if (arg == "--churn") {
             config.churn = true;
+        } else if (arg == "--heap") {
+            config.heap = true;
         } else if (arg == "--tear") {
             config.tear = true;
         } else if (arg == "--twice") {
@@ -87,13 +89,14 @@ int main(int argc, char** argv) {
         } else {
             std::fprintf(stderr, "usage: %s --seed N [--seeds COUNT] [--cores N] [--mount-cores N] "
                                  "[--sessions N] [--txns N] [--mode crash|clean|between-runs] "
-                                 "[--skip-log-percent P] [--pool] [--no-assertion] [--churn] [--tear] [--twice] [--quiet]\n", argv[0]);
+                                 "[--skip-log-percent P] [--pool] [--no-assertion] [--churn] [--heap] [--tear] [--twice] [--quiet]\n", argv[0]);
             return 2;
         }
     }
     if (config.cores == 0 || config.cores > 16 || config.sessions == 0) return 2;
     std::uint64_t failed = 0, crashed = 0, open = 0, every_core_open = 0, bodies_taken = 0,
-                  bounded = 0, leaves_freed = 0, reclaimed = 0, torn = 0;
+                  bounded = 0, leaves_freed = 0, reclaimed = 0, heads = 0, torn = 0,
+                  reused = 0, rebound = 0, compared = 0, delivered = 0;
     const std::uint64_t first = config.seed;
     for (std::uint64_t seed = first; seed < first + seeds; ++seed) {
         config.seed = seed;
@@ -122,7 +125,12 @@ int main(int argc, char** argv) {
         bounded += r.bounded_landings;
         leaves_freed += r.leaves_freed;
         reclaimed += r.relations_reclaimed;
+        heads += r.head_entries_purged;
         torn += r.torn_pages;
+        reused += r.slots_reused;
+        rebound += r.keys_rebound;
+        compared += r.reads_compared;
+        delivered += r.rows_delivered;
         if (!quiet || !r.ok) {
             std::printf("seed %llu %s trace=%016llx steps=%llu committed=%llu aborted=%llu "
                         "in_flight=%llu crashed=%d open=%u cores_open=%u checkpoints=%llu "
@@ -141,7 +149,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu "
-                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu torn_pages=%llu\n",
+                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu head_entries_purged=%llu torn_pages=%llu",
                 static_cast<unsigned long long>(seeds), static_cast<unsigned long long>(failed),
                 static_cast<unsigned long long>(crashed), static_cast<unsigned long long>(open),
                 static_cast<unsigned long long>(every_core_open),
@@ -149,7 +157,16 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(bounded),
                 static_cast<unsigned long long>(leaves_freed),
                 static_cast<unsigned long long>(reclaimed),
+                static_cast<unsigned long long>(heads),
                 static_cast<unsigned long long>(torn));
+    if (config.heap) {
+        std::printf(" slots_reused=%llu keys_rebound=%llu reads_compared=%llu rows_delivered=%llu",
+                    static_cast<unsigned long long>(reused),
+                    static_cast<unsigned long long>(rebound),
+                    static_cast<unsigned long long>(compared),
+                    static_cast<unsigned long long>(delivered));
+    }
+    std::printf("\n");
     if (config.pool_bodies && bodies_taken == 0) {
         std::fprintf(stderr, "--pool: no body was taken from the pool in %llu seed(s); the pass "
                              "exercised nothing\n", static_cast<unsigned long long>(seeds));

@@ -1,0 +1,4476 @@
+[
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 221.5,
+    "p25": 232.1,
+    "p50": 244.4,
+    "p95": 480.4,
+    "p99": 480.4,
+    "p99.9": 480.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 1053.3,
+    "p25": 1120.6,
+    "p50": 1127.4,
+    "p95": 1478.5,
+    "p99": 1478.5,
+    "p99.9": 1478.5
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=247 matched=247 sel=100% pages=249 index_scanned=250 index_resolved=247",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=122"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182904",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 196.6,
+    "p25": 207.5,
+    "p50": 231.8,
+    "p95": 377.1,
+    "p99": 377.1,
+    "p99.9": 377.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 903.1,
+    "p25": 1007.1,
+    "p50": 1071.9,
+    "p95": 1328.5,
+    "p99": 1328.5,
+    "p99.9": 1328.5
+   }
+  },
+  "rows": 495,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=495 matched=495 sel=100% pages=497 index_scanned=500 index_resolved=495",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=245"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182905",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 346.7,
+    "p25": 363.9,
+    "p50": 366.6,
+    "p95": 514.7,
+    "p99": 514.7,
+    "p99.9": 514.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 994.7,
+    "p25": 1053.9,
+    "p50": 1106.9,
+    "p95": 1167.3,
+    "p99": 1167.3,
+    "p99.9": 1167.3
+   }
+  },
+  "rows": 981,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=989 matched=989 sel=100% pages=991 index_scanned=1000 index_resolved=989",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=489"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 2/1329 1182906",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 630.0,
+    "p25": 670.3,
+    "p50": 707.5,
+    "p95": 757.6,
+    "p99": 757.6,
+    "p99.9": 757.6
+   },
+   "walk": {
+    "n": 9,
+    "p0": 1079.9,
+    "p25": 1118.8,
+    "p50": 1162.8,
+    "p95": 1390.2,
+    "p99": 1390.2,
+    "p99.9": 1390.2
+   }
+  },
+  "rows": 1955,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1956 matched=1956 sel=100% pages=1958 index_scanned=2000 index_resolved=1956",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=956"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182907",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1170.7,
+    "p25": 1255.9,
+    "p50": 1344.9,
+    "p95": 1470.4,
+    "p99": 1470.4,
+    "p99.9": 1470.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 1223.2,
+    "p25": 1245.7,
+    "p50": 1320.3,
+    "p95": 1497.1,
+    "p99": 1497.1,
+    "p99.9": 1497.1
+   }
+  },
+  "rows": 3807,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3794 matched=3794 sel=100% pages=3796 index_scanned=4000 index_resolved=3794",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1794"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182908",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "20k in",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 2079.8,
+    "p25": 2129.6,
+    "p50": 2187.3,
+    "p95": 2387.4,
+    "p99": 2387.4,
+    "p99.9": 2387.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 1320.2,
+    "p25": 1331.6,
+    "p50": 1402.4,
+    "p95": 1488.6,
+    "p99": 1488.6,
+    "p99.9": 1488.6
+   }
+  },
+  "rows": 7200,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7199 matched=7199 sel=100% pages=7201 index_scanned=8000 index_resolved=7199",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3199"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182909",
+   "builds": "0",
+   "at": "21:43:15"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1368.8,
+    "p25": 1474.8,
+    "p50": 1496.3,
+    "p95": 1755.1,
+    "p99": 1781.5,
+    "p99.9": 1781.5
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1167.7,
+    "p25": 1299.6,
+    "p50": 1332.4,
+    "p95": 1512.2,
+    "p99": 1751.2,
+    "p99.9": 1751.2
+   }
+  },
+  "rows": 4158,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=4160 sel=20% pages=162 index_scanned=4094 union_declined=1",
+   "branch 0 reads=2201 index_scanned=2200 resolved=0",
+   "branch 1 reads=1896 index_scanned=1894 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182919",
+   "builds": "0",
+   "at": "21:43:16"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1322.3,
+    "p25": 1416.5,
+    "p50": 1460.8,
+    "p95": 1629.3,
+    "p99": 1725.4,
+    "p99.9": 1725.4
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1167.2,
+    "p25": 1253.8,
+    "p50": 1304.4,
+    "p95": 1416.0,
+    "p99": 1575.6,
+    "p99.9": 1575.6
+   }
+  },
+  "rows": 4673,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=4683 sel=23% pages=162 index_scanned=4094 union_declined=1",
+   "branch 0 reads=2501 index_scanned=2500 resolved=0",
+   "branch 1 reads=1596 index_scanned=1594 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182920",
+   "builds": "0",
+   "at": "21:43:16"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1657.0,
+    "p25": 1700.0,
+    "p50": 1745.0,
+    "p95": 1837.8,
+    "p99": 1938.2,
+    "p99.9": 1938.2
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1497.8,
+    "p25": 1550.3,
+    "p50": 1611.2,
+    "p95": 1740.1,
+    "p99": 1844.9,
+    "p99.9": 1844.9
+   }
+  },
+  "rows": 20000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=20000 sel=100% pages=161 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182921",
+   "builds": "0",
+   "at": "21:43:16"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1488.4,
+    "p25": 1513.6,
+    "p50": 1524.5,
+    "p95": 1566.1,
+    "p99": 1570.9,
+    "p99.9": 1570.9
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1344.9,
+    "p25": 1380.8,
+    "p50": 1450.2,
+    "p95": 1507.0,
+    "p99": 1507.7,
+    "p99.9": 1507.7
+   }
+  },
+  "rows": 20000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=20000 sel=100% pages=193 union_declined=1",
+   "branch 0 reads=4097 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 2/1329 1182922",
+   "builds": "0",
+   "at": "21:43:16"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "20k",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 1629.9,
+    "p25": 1712.5,
+    "p50": 1730.5,
+    "p95": 1908.2,
+    "p99": 2023.2,
+    "p99.9": 2023.2
+   },
+   "walk": {
+    "n": 27,
+    "p0": 1460.2,
+    "p25": 1556.2,
+    "p50": 1580.5,
+    "p95": 1659.5,
+    "p99": 1662.7,
+    "p99.9": 1662.7
+   }
+  },
+  "rows": 11998,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=20000 matched=11998 sel=59% pages=162 index_scanned=4094 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=96 index_scanned=94 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1182924",
+   "builds": "0",
+   "at": "21:43:16"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 242.8,
+    "p25": 265.8,
+    "p50": 344.0,
+    "p95": 442.7,
+    "p99": 442.7,
+    "p99.9": 442.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 8622.0,
+    "p25": 8820.8,
+    "p50": 8980.0,
+    "p95": 10597.1,
+    "p99": 10597.1,
+    "p99.9": 10597.1
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1183017",
+   "builds": "0",
+   "at": "21:43:17"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 343.6,
+    "p25": 388.8,
+    "p50": 392.6,
+    "p95": 579.1,
+    "p99": 579.1,
+    "p99.9": 579.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 7923.9,
+    "p25": 8737.3,
+    "p50": 9001.6,
+    "p95": 9263.3,
+    "p99": 9263.3,
+    "p99.9": 9263.3
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1183018",
+   "builds": "0",
+   "at": "21:43:17"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 560.6,
+    "p25": 572.6,
+    "p50": 660.1,
+    "p95": 807.8,
+    "p99": 807.8,
+    "p99.9": 807.8
+   },
+   "walk": {
+    "n": 9,
+    "p0": 8678.1,
+    "p25": 8768.6,
+    "p50": 8907.4,
+    "p95": 9337.7,
+    "p99": 9337.7,
+    "p99.9": 9337.7
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=998 matched=998 sel=100% pages=1000 index_scanned=1000 index_resolved=998",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=498"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1183019",
+   "builds": "0",
+   "at": "21:43:17"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 979.0,
+    "p25": 1007.3,
+    "p50": 1053.5,
+    "p95": 1211.0,
+    "p99": 1211.0,
+    "p99.9": 1211.0
+   },
+   "walk": {
+    "n": 9,
+    "p0": 8178.6,
+    "p25": 8702.1,
+    "p50": 9018.4,
+    "p95": 9271.5,
+    "p99": 9271.5,
+    "p99.9": 9271.5
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1183020",
+   "builds": "0",
+   "at": "21:43:18"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1634.4,
+    "p25": 1700.5,
+    "p50": 1712.0,
+    "p95": 1867.2,
+    "p99": 1867.2,
+    "p99.9": 1867.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 8418.1,
+    "p25": 8809.4,
+    "p50": 9101.8,
+    "p95": 9877.4,
+    "p99": 9877.4,
+    "p99.9": 9877.4
+   }
+  },
+  "rows": 3982,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3982 matched=3982 sel=100% pages=3984 index_scanned=4000 index_resolved=3982",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1982"
+  ],
+  "host": {
+   "loadavg": "2.33 2.18 2.44 1/1329 1183022",
+   "builds": "0",
+   "at": "21:43:18"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 3160.0,
+    "p25": 3213.1,
+    "p50": 3589.7,
+    "p95": 7214.4,
+    "p99": 7214.4,
+    "p99.9": 7214.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 9108.4,
+    "p25": 9666.0,
+    "p50": 12281.8,
+    "p95": 16542.9,
+    "p99": 16542.9,
+    "p99.9": 16542.9
+   }
+  },
+  "rows": 7911,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7910 matched=7910 sel=100% pages=7912 index_scanned=8000 index_resolved=7910",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3910"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 2/1329 1183023",
+   "builds": "0",
+   "at": "21:43:18"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 5406.5,
+    "p25": 5673.7,
+    "p50": 5724.4,
+    "p95": 5816.0,
+    "p99": 5816.0,
+    "p99.9": 5816.0
+   },
+   "walk": {
+    "n": 9,
+    "p0": 9443.2,
+    "p25": 9558.9,
+    "p50": 9766.2,
+    "p95": 10202.3,
+    "p99": 10202.3,
+    "p99.9": 10202.3
+   }
+  },
+  "rows": 15680,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1329 1183025",
+   "builds": "0",
+   "at": "21:43:18"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 10172.9,
+    "p25": 10318.7,
+    "p50": 10374.2,
+    "p95": 10644.5,
+    "p99": 10644.5,
+    "p99.9": 10644.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10159.4,
+    "p25": 10377.0,
+    "p50": 10666.5,
+    "p95": 12065.3,
+    "p99": 12065.3,
+    "p99.9": 12065.3
+   }
+  },
+  "rows": 30719,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=30721 matched=30721 sel=100% pages=30723 index_scanned=32000 index_resolved=30721",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=14721"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1329 1183026",
+   "builds": "0",
+   "at": "21:43:18"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "200k in",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 18946.9,
+    "p25": 19013.0,
+    "p50": 19119.9,
+    "p95": 19671.0,
+    "p99": 19671.0,
+    "p99.9": 19671.0
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11674.4,
+    "p25": 11770.3,
+    "p50": 11881.7,
+    "p95": 12224.0,
+    "p99": 12224.0,
+    "p99.9": 12224.0
+   }
+  },
+  "rows": 58881,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=58880 matched=58880 sel=100% pages=58882 index_scanned=64000 index_resolved=58880",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=26880"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1329 1183027",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 534.4,
+    "p25": 611.1,
+    "p50": 654.9,
+    "p95": 779.5,
+    "p99": 779.5,
+    "p99.9": 779.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11116.2,
+    "p25": 11219.4,
+    "p50": 11387.6,
+    "p95": 11974.7,
+    "p99": 11974.7,
+    "p99.9": 11974.7
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1329 1183037",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 927.6,
+    "p25": 1006.6,
+    "p50": 1073.7,
+    "p95": 1295.0,
+    "p99": 1295.0,
+    "p99.9": 1295.0
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10392.8,
+    "p25": 11334.7,
+    "p50": 11622.7,
+    "p95": 11766.6,
+    "p99": 11766.6,
+    "p99.9": 11766.6
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1329 1183039",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1739.8,
+    "p25": 1770.7,
+    "p50": 1805.3,
+    "p95": 1946.8,
+    "p99": 1946.8,
+    "p99.9": 1946.8
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11281.0,
+    "p25": 11332.3,
+    "p50": 11501.2,
+    "p95": 11817.1,
+    "p99": 11817.1,
+    "p99.9": 11817.1
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=998 matched=998 sel=100% pages=1000 index_scanned=1000 index_resolved=998",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=498"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1328 1183040",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 2761.1,
+    "p25": 2779.8,
+    "p50": 2945.6,
+    "p95": 2970.3,
+    "p99": 2970.3,
+    "p99.9": 2970.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10722.4,
+    "p25": 11141.4,
+    "p50": 11607.4,
+    "p95": 12052.4,
+    "p99": 12052.4,
+    "p99.9": 12052.4
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183041",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4063.7,
+    "p25": 4115.2,
+    "p50": 4147.2,
+    "p95": 4319.3,
+    "p99": 4319.3,
+    "p99.9": 4319.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11179.1,
+    "p25": 11504.1,
+    "p50": 11923.3,
+    "p95": 12307.4,
+    "p99": 12307.4,
+    "p99.9": 12307.4
+   }
+  },
+  "rows": 3982,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3982 matched=3982 sel=100% pages=3984 index_scanned=4000 index_resolved=3982",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1982"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183042",
+   "builds": "0",
+   "at": "21:43:19"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 5366.8,
+    "p25": 5434.3,
+    "p50": 5460.9,
+    "p95": 5801.8,
+    "p99": 5801.8,
+    "p99.9": 5801.8
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11733.3,
+    "p25": 11966.9,
+    "p50": 12067.8,
+    "p95": 12327.1,
+    "p99": 12327.1,
+    "p99.9": 12327.1
+   }
+  },
+  "rows": 7911,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7910 matched=7910 sel=100% pages=7912 index_scanned=8000 index_resolved=7910",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3910"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183044",
+   "builds": "0",
+   "at": "21:43:20"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 8031.0,
+    "p25": 8144.8,
+    "p50": 8177.1,
+    "p95": 8465.2,
+    "p99": 8465.2,
+    "p99.9": 8465.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 12008.9,
+    "p25": 12100.3,
+    "p50": 12300.6,
+    "p95": 12762.6,
+    "p99": 12762.6,
+    "p99.9": 12762.6
+   }
+  },
+  "rows": 15680,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183045",
+   "builds": "0",
+   "at": "21:43:20"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 13292.8,
+    "p25": 13318.3,
+    "p50": 13428.9,
+    "p95": 13484.1,
+    "p99": 13484.1,
+    "p99.9": 13484.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 12936.4,
+    "p25": 13123.7,
+    "p50": 13212.3,
+    "p95": 13698.3,
+    "p99": 13698.3,
+    "p99.9": 13698.3
+   }
+  },
+  "rows": 30719,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=30721 matched=30721 sel=100% pages=30723 index_scanned=32000 index_resolved=30721",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=14721"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183047",
+   "builds": "0",
+   "at": "21:43:20"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "200k pool",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 22607.9,
+    "p25": 22641.7,
+    "p50": 22854.0,
+    "p95": 23379.5,
+    "p99": 23379.5,
+    "p99.9": 23379.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 14203.7,
+    "p25": 14383.7,
+    "p50": 14484.5,
+    "p95": 14742.7,
+    "p99": 14742.7,
+    "p99.9": 14742.7
+   }
+  },
+  "rows": 58881,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=58880 matched=58880 sel=100% pages=58882 index_scanned=64000 index_resolved=58880",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=26880"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 2/1327 1183048",
+   "builds": "0",
+   "at": "21:43:21"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 9559.3,
+    "p25": 10501.4,
+    "p50": 10574.8,
+    "p95": 10581.9,
+    "p99": 10581.9,
+    "p99.9": 10581.9
+   },
+   "walk": {
+    "n": 4,
+    "p0": 16334.5,
+    "p25": 20538.4,
+    "p50": 22550.3,
+    "p95": 27124.5,
+    "p99": 27124.5,
+    "p99.9": 27124.5
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183058",
+   "builds": "0",
+   "at": "21:43:21"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 18314.9,
+    "p25": 18998.6,
+    "p50": 21182.9,
+    "p95": 21505.3,
+    "p99": 21505.3,
+    "p99.9": 21505.3
+   },
+   "walk": {
+    "n": 4,
+    "p0": 16009.8,
+    "p25": 16328.7,
+    "p50": 16500.0,
+    "p95": 19633.1,
+    "p99": 19633.1,
+    "p99.9": 19633.1
+   }
+  },
+  "rows": 499,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=499 matched=499 sel=100% pages=501 index_scanned=500 index_resolved=499",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=249"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183060",
+   "builds": "0",
+   "at": "21:43:21"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 33247.3,
+    "p25": 33672.4,
+    "p50": 34368.8,
+    "p95": 34955.0,
+    "p99": 34955.0,
+    "p99.9": 34955.0
+   },
+   "walk": {
+    "n": 4,
+    "p0": 15822.2,
+    "p25": 16084.9,
+    "p50": 16311.2,
+    "p95": 16475.9,
+    "p99": 16475.9,
+    "p99.9": 16475.9
+   }
+  },
+  "rows": 999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000 matched=1000 sel=100% pages=1002 index_scanned=1000 index_resolved=1000",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=500"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1327 1183061",
+   "builds": "0",
+   "at": "21:43:21"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 32470.3,
+    "p25": 33537.8,
+    "p50": 35338.7,
+    "p95": 40043.2,
+    "p99": 40043.2,
+    "p99.9": 40043.2
+   },
+   "walk": {
+    "n": 4,
+    "p0": 15732.9,
+    "p25": 15766.0,
+    "p50": 16387.6,
+    "p95": 16726.9,
+    "p99": 16726.9,
+    "p99.9": 16726.9
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 2/1327 1183063",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 13325.2,
+    "p25": 15034.6,
+    "p50": 15764.7,
+    "p95": 15807.3,
+    "p99": 15807.3,
+    "p99.9": 15807.3
+   },
+   "walk": {
+    "n": 4,
+    "p0": 15704.6,
+    "p25": 15862.7,
+    "p50": 16739.8,
+    "p95": 16764.3,
+    "p99": 16764.3,
+    "p99.9": 16764.3
+   }
+  },
+  "rows": 3981,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3980 matched=3980 sel=100% pages=3982 index_scanned=4000 index_resolved=3980",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1980"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 2/1327 1183064",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 17214.5,
+    "p25": 18072.7,
+    "p50": 18150.9,
+    "p95": 18644.2,
+    "p99": 18644.2,
+    "p99.9": 18644.2
+   },
+   "walk": {
+    "n": 4,
+    "p0": 16268.0,
+    "p25": 16438.8,
+    "p50": 16685.4,
+    "p95": 16815.5,
+    "p99": 16815.5,
+    "p99.9": 16815.5
+   }
+  },
+  "rows": 7917,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7916 matched=7916 sel=100% pages=7918 index_scanned=8000 index_resolved=7916",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3916"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 2/1327 1183066",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k device",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 21676.2,
+    "p25": 22693.1,
+    "p50": 22701.7,
+    "p95": 23027.1,
+    "p99": 23027.1,
+    "p99.9": 23027.1
+   },
+   "walk": {
+    "n": 4,
+    "p0": 16730.6,
+    "p25": 17352.4,
+    "p50": 17528.3,
+    "p95": 17838.9,
+    "p99": 17838.9,
+    "p99.9": 17838.9
+   }
+  },
+  "rows": 15681,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 4/1346 1183110",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "narrow",
+  "config": "200k",
+  "shape": "v = OR id =",
+  "lat": {
+   "branch 1": {
+    "n": 270,
+    "p0": 13.8,
+    "p25": 14.1,
+    "p50": 14.4,
+    "p95": 65.2,
+    "p99": 245.6,
+    "p99.9": 455.9
+   },
+   "branch 2": {
+    "n": 270,
+    "p0": 12.9,
+    "p25": 13.5,
+    "p50": 17.7,
+    "p95": 22.4,
+    "p99": 262.6,
+    "p99.9": 330.9
+   },
+   "union": {
+    "n": 270,
+    "p0": 15.5,
+    "p25": 16.5,
+    "p50": 24.4,
+    "p95": 80.4,
+    "p99": 250.1,
+    "p99.9": 421.8
+   }
+  },
+  "rows": 2,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=2 matched=2 sel=100% pages=3 index_scanned=1 index_resolved=2",
+   "branch 0 reads=2 index_scanned=1 resolved=1",
+   "branch 1 reads=1 index_scanned=0 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1326 1183122",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "v = OR id ="
+ },
+ {
+  "part": "narrow",
+  "config": "200k",
+  "shape": "w = OR x =",
+  "lat": {
+   "branch 1": {
+    "n": 270,
+    "p0": 13.5,
+    "p25": 14.0,
+    "p50": 14.2,
+    "p95": 27.7,
+    "p99": 88.6,
+    "p99.9": 187.8
+   },
+   "branch 2": {
+    "n": 270,
+    "p0": 13.5,
+    "p25": 14.0,
+    "p50": 18.7,
+    "p95": 73.6,
+    "p99": 80.2,
+    "p99.9": 163.8
+   },
+   "union": {
+    "n": 270,
+    "p0": 16.1,
+    "p25": 17.0,
+    "p50": 23.2,
+    "p95": 80.3,
+    "p99": 131.9,
+    "p99.9": 253.5
+   }
+  },
+  "rows": 2,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=2 matched=2 sel=100% pages=4 index_scanned=2 index_resolved=2",
+   "branch 0 reads=2 index_scanned=1 resolved=1",
+   "branch 1 reads=2 index_scanned=1 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1326 1183123",
+   "builds": "0",
+   "at": "21:43:22"
+  },
+  "arm": "-",
+  "kind": "w = OR x ="
+ },
+ {
+  "part": "narrow",
+  "config": "200k",
+  "shape": "list OR id =",
+  "lat": {
+   "branch 1": {
+    "n": 270,
+    "p0": 16.8,
+    "p25": 17.2,
+    "p50": 17.5,
+    "p95": 37.5,
+    "p99": 44.0,
+    "p99.9": 62.2
+   },
+   "branch 2": {
+    "n": 270,
+    "p0": 13.1,
+    "p25": 13.5,
+    "p50": 13.8,
+    "p95": 18.8,
+    "p99": 20.2,
+    "p99.9": 30.3
+   },
+   "union": {
+    "n": 270,
+    "p0": 18.6,
+    "p25": 19.8,
+    "p50": 28.5,
+    "p95": 43.7,
+    "p99": 86.6,
+    "p99.9": 103.2
+   }
+  },
+  "rows": 4,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=4 matched=4 sel=100% pages=7 index_scanned=3 index_resolved=4",
+   "branch 0 reads=6 index_scanned=3 resolved=3",
+   "branch 1 reads=1 index_scanned=0 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1326 1183124",
+   "builds": "0",
+   "at": "21:43:23"
+  },
+  "arm": "-",
+  "kind": "list OR id ="
+ },
+ {
+  "part": "narrow",
+  "config": "200k",
+  "shape": "11 of v OR 11 of id",
+  "lat": {
+   "branch 1": {
+    "n": 270,
+    "p0": 17.5,
+    "p25": 17.9,
+    "p50": 18.1,
+    "p95": 23.3,
+    "p99": 27.4,
+    "p99.9": 35.7
+   },
+   "branch 2": {
+    "n": 270,
+    "p0": 15.7,
+    "p25": 16.3,
+    "p50": 16.9,
+    "p95": 23.0,
+    "p99": 27.1,
+    "p99.9": 43.8
+   },
+   "union": {
+    "n": 270,
+    "p0": 23.0,
+    "p25": 24.0,
+    "p50": 24.5,
+    "p95": 33.3,
+    "p99": 39.6,
+    "p99.9": 88.8
+   }
+  },
+  "rows": 22,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=22 matched=22 sel=100% pages=24 index_scanned=11 index_resolved=22",
+   "branch 0 reads=12 index_scanned=11 resolved=11",
+   "branch 1 reads=12 index_scanned=0 resolved=11"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1326 1183125",
+   "builds": "0",
+   "at": "21:43:23"
+  },
+  "arm": "-",
+  "kind": "11 of v OR 11 of id"
+ },
+ {
+  "part": "narrow",
+  "config": "200k",
+  "shape": "two conjuncts OR id =",
+  "lat": {
+   "branch 1": {
+    "n": 270,
+    "p0": 14.4,
+    "p25": 14.9,
+    "p50": 15.0,
+    "p95": 20.2,
+    "p99": 24.3,
+    "p99.9": 26.3
+   },
+   "branch 2": {
+    "n": 270,
+    "p0": 12.8,
+    "p25": 13.3,
+    "p50": 13.5,
+    "p95": 17.9,
+    "p99": 19.9,
+    "p99.9": 20.0
+   },
+   "union": {
+    "n": 270,
+    "p0": 16.4,
+    "p25": 17.0,
+    "p50": 17.5,
+    "p95": 23.3,
+    "p99": 26.3,
+    "p99.9": 26.7
+   }
+  },
+  "rows": 2,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=2 matched=2 sel=100% pages=3 index_scanned=1 index_resolved=2",
+   "branch 0 reads=2 index_scanned=1 resolved=1",
+   "branch 1 reads=1 index_scanned=0 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.39 2.19 2.44 1/1326 1183126",
+   "builds": "0",
+   "at": "21:43:23"
+  },
+  "arm": "-",
+  "kind": "two conjuncts OR id ="
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 8279.5,
+    "p25": 9223.1,
+    "p50": 9529.6,
+    "p95": 10019.0,
+    "p99": 10088.1,
+    "p99.9": 10088.1
+   },
+   "walk": {
+    "n": 27,
+    "p0": 8157.9,
+    "p25": 8870.2,
+    "p50": 9127.6,
+    "p95": 9558.9,
+    "p99": 9771.6,
+    "p99.9": 9771.6
+   }
+  },
+  "rows": 4371,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=4378 sel=2% pages=1602 index_scanned=4094 union_declined=1",
+   "branch 0 reads=2201 index_scanned=2200 resolved=0",
+   "branch 1 reads=1896 index_scanned=1894 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1327 1183138",
+   "builds": "0",
+   "at": "21:43:23"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 10691.4,
+    "p25": 11225.8,
+    "p50": 11497.2,
+    "p95": 12292.7,
+    "p99": 36461.6,
+    "p99.9": 36461.6
+   },
+   "walk": {
+    "n": 27,
+    "p0": 10488.2,
+    "p25": 10826.6,
+    "p50": 11180.3,
+    "p95": 11561.9,
+    "p99": 11662.5,
+    "p99.9": 11662.5
+   }
+  },
+  "rows": 46877,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=46872 sel=23% pages=1601 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1326 1183140",
+   "builds": "0",
+   "at": "21:43:24"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 14715.1,
+    "p25": 14836.8,
+    "p50": 14865.5,
+    "p95": 15028.7,
+    "p99": 15066.3,
+    "p99.9": 15066.3
+   },
+   "walk": {
+    "n": 27,
+    "p0": 14558.1,
+    "p25": 14674.3,
+    "p50": 14719.4,
+    "p95": 14990.1,
+    "p99": 15056.8,
+    "p99.9": 15056.8
+   }
+  },
+  "rows": 200000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=200000 sel=100% pages=1601 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1325 1183143",
+   "builds": "0",
+   "at": "21:43:25"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 13242.7,
+    "p25": 13348.3,
+    "p50": 13373.8,
+    "p95": 13575.3,
+    "p99": 13582.9,
+    "p99.9": 13582.9
+   },
+   "walk": {
+    "n": 27,
+    "p0": 13101.3,
+    "p25": 13217.6,
+    "p50": 13254.0,
+    "p95": 13446.6,
+    "p99": 13548.5,
+    "p99.9": 13548.5
+   }
+  },
+  "rows": 200000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=200000 sel=100% pages=1633 union_declined=1",
+   "branch 0 reads=4097 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1325 1183145",
+   "builds": "0",
+   "at": "21:43:26"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "200k",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 13283.7,
+    "p25": 13338.3,
+    "p50": 13377.7,
+    "p95": 13611.6,
+    "p99": 13620.4,
+    "p99.9": 13620.4
+   },
+   "walk": {
+    "n": 27,
+    "p0": 13143.8,
+    "p25": 13246.0,
+    "p50": 13293.9,
+    "p95": 13608.5,
+    "p99": 13743.3,
+    "p99.9": 13743.3
+   }
+  },
+  "rows": 102011,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=200000 matched=102011 sel=51% pages=1602 index_scanned=4094 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=96 index_scanned=94 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1325 1183148",
+   "builds": "0",
+   "at": "21:43:26"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "common, collected",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 268.0,
+    "p25": 358.4,
+    "p50": 379.1,
+    "p95": 471.3,
+    "p99": 917.8,
+    "p99.9": 917.8
+   },
+   "walk": {
+    "n": 45,
+    "p0": 22.6,
+    "p25": 38.5,
+    "p50": 61.6,
+    "p95": 261.0,
+    "p99": 415.3,
+    "p99.9": 415.3
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=3 index_scanned=4000 index_resolved=1",
+   "branch 0 reads=2001 index_scanned=2000 resolved=1",
+   "branch 1 reads=2001 index_scanned=2000 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1325 1183157",
+   "builds": "0",
+   "at": "21:43:26"
+  },
+  "arm": "-",
+  "kind": "common, collected"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "common, declined",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 167.5,
+    "p25": 168.7,
+    "p50": 170.0,
+    "p95": 184.8,
+    "p99": 431.6,
+    "p99.9": 431.6
+   },
+   "walk": {
+    "n": 45,
+    "p0": 17.4,
+    "p25": 18.1,
+    "p50": 18.6,
+    "p95": 23.0,
+    "p99": 159.4,
+    "p99.9": 159.4
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1325 1183158",
+   "builds": "0",
+   "at": "21:43:26"
+  },
+  "arm": "-",
+  "kind": "common, declined"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "rare, row at the end",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 20.1,
+    "p25": 59.1,
+    "p50": 142.8,
+    "p95": 296.9,
+    "p99": 307.6,
+    "p99.9": 307.6
+   },
+   "walk": {
+    "n": 45,
+    "p0": 7885.1,
+    "p25": 7916.0,
+    "p50": 7946.8,
+    "p95": 8113.8,
+    "p99": 8160.0,
+    "p99.9": 8160.0
+   }
+  },
+  "rows": 1,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1 matched=1 sel=100% pages=3 index_scanned=2 index_resolved=1",
+   "branch 0 reads=2 index_scanned=1 resolved=0",
+   "branch 1 reads=2 index_scanned=1 resolved=1",
+   "branch 2 reads=1 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 2/1325 1183160",
+   "builds": "0",
+   "at": "21:43:27"
+  },
+  "arm": "-",
+  "kind": "rare, row at the end"
+ },
+ {
+  "part": "limit",
+  "config": "200k",
+  "shape": "rare, no row",
+  "lat": {
+   "union": {
+    "n": 45,
+    "p0": 18.7,
+    "p25": 38.3,
+    "p50": 65.5,
+    "p95": 324.4,
+    "p99": 345.7,
+    "p99.9": 345.7
+   },
+   "walk": {
+    "n": 45,
+    "p0": 7065.5,
+    "p25": 7120.5,
+    "p50": 7154.4,
+    "p95": 7295.6,
+    "p99": 7324.2,
+    "p99.9": 7324.2
+   }
+  },
+  "rows": 0,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=0 matched=0 pages=2 index_resolved=1",
+   "branch 0 reads=1 index_scanned=0 resolved=0",
+   "branch 1 reads=1 index_scanned=0 resolved=1"
+  ],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1326 1183163",
+   "builds": "0",
+   "at": "21:43:27"
+  },
+  "arm": "-",
+  "kind": "rare, no row"
+ },
+ {
+  "part": "write",
+  "config": "200k",
+  "shape": 2,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 58.3,
+    "p25": 229.8,
+    "p50": 262.0,
+    "p95": 467.5,
+    "p99": 467.5,
+    "p99.9": 467.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11714.4,
+    "p25": 12101.1,
+    "p50": 12374.5,
+    "p95": 12516.6,
+    "p99": 12516.6,
+    "p99.9": 12516.6
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1326 1183246",
+   "builds": "0",
+   "at": "21:43:27"
+  },
+  "arm": "-",
+  "kind": "2"
+ },
+ {
+  "part": "write",
+  "config": "200k",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 754.3,
+    "p25": 912.2,
+    "p50": 924.8,
+    "p95": 3133.7,
+    "p99": 3133.7,
+    "p99.9": 3133.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 13787.8,
+    "p25": 14595.3,
+    "p50": 14783.8,
+    "p95": 17215.9,
+    "p99": 17215.9,
+    "p99.9": 17215.9
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "2.28 2.17 2.44 1/1326 1183247",
+   "builds": "0",
+   "at": "21:43:28"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "write",
+  "config": "200k",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4890.9,
+    "p25": 4933.7,
+    "p50": 4996.9,
+    "p95": 5180.7,
+    "p99": 5180.7,
+    "p99.9": 5180.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 19979.3,
+    "p25": 20374.7,
+    "p50": 20596.0,
+    "p95": 21587.4,
+    "p99": 21587.4,
+    "p99.9": 21587.4
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "2.17 2.15 2.43 1/1326 1183249",
+   "builds": "0",
+   "at": "21:43:28"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "write",
+  "config": "200k",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 22736.7,
+    "p25": 22931.6,
+    "p50": 23048.1,
+    "p95": 23781.7,
+    "p99": 23781.7,
+    "p99.9": 23781.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 31894.3,
+    "p25": 32535.4,
+    "p50": 32703.3,
+    "p95": 49989.7,
+    "p99": 49989.7,
+    "p99.9": 49989.7
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "2.17 2.15 2.43 1/1327 1183252",
+   "builds": "0",
+   "at": "21:43:28"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "write",
+  "config": "200k",
+  "shape": 50000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 109369.5,
+    "p25": 109523.5,
+    "p50": 109737.7,
+    "p95": 110431.4,
+    "p99": 110431.4,
+    "p99.9": 110431.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 104846.2,
+    "p25": 106325.6,
+    "p50": 106797.6,
+    "p95": 123783.3,
+    "p99": 123783.3,
+    "p99.9": 123783.3
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "2.17 2.15 2.43 1/1328 1183260",
+   "builds": "0",
+   "at": "21:43:31"
+  },
+  "arm": "-",
+  "kind": "50000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 242.1,
+    "p25": 311.1,
+    "p50": 360.0,
+    "p95": 674.5,
+    "p99": 674.5,
+    "p99.9": 674.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10021.8,
+    "p25": 10257.9,
+    "p50": 10330.9,
+    "p95": 10759.5,
+    "p99": 10759.5,
+    "p99.9": 10759.5
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "2.17 2.15 2.43 1/1326 1183282",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 452.7,
+    "p25": 504.1,
+    "p50": 511.4,
+    "p95": 685.8,
+    "p99": 685.8,
+    "p99.9": 685.8
+   },
+   "walk": {
+    "n": 9,
+    "p0": 9451.7,
+    "p25": 10207.5,
+    "p50": 10390.3,
+    "p95": 10718.6,
+    "p99": 10718.6,
+    "p99.9": 10718.6
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "2.17 2.15 2.43 1/1326 1183284",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 758.3,
+    "p25": 821.2,
+    "p50": 878.4,
+    "p95": 1030.0,
+    "p99": 1030.0,
+    "p99.9": 1030.0
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10267.1,
+    "p25": 10337.7,
+    "p50": 10491.9,
+    "p95": 10941.6,
+    "p99": 10941.6,
+    "p99.9": 10941.6
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=998 matched=998 sel=100% pages=1000 index_scanned=1000 index_resolved=998",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=498"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183285",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1244.0,
+    "p25": 1323.8,
+    "p50": 1371.2,
+    "p95": 1485.5,
+    "p99": 1485.5,
+    "p99.9": 1485.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 9688.6,
+    "p25": 10041.6,
+    "p50": 10455.8,
+    "p95": 10832.7,
+    "p99": 10832.7,
+    "p99.9": 10832.7
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 2/1326 1183287",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 2174.5,
+    "p25": 2265.7,
+    "p50": 2307.8,
+    "p95": 2472.7,
+    "p99": 2472.7,
+    "p99.9": 2472.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10056.9,
+    "p25": 10464.6,
+    "p50": 10816.5,
+    "p95": 11342.6,
+    "p99": 11342.6,
+    "p99.9": 11342.6
+   }
+  },
+  "rows": 3982,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3982 matched=3982 sel=100% pages=3984 index_scanned=4000 index_resolved=3982",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1982"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183288",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4035.4,
+    "p25": 4140.3,
+    "p50": 4261.3,
+    "p95": 4957.3,
+    "p99": 4957.3,
+    "p99.9": 4957.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10581.2,
+    "p25": 11037.0,
+    "p50": 11103.6,
+    "p95": 11523.3,
+    "p99": 11523.3,
+    "p99.9": 11523.3
+   }
+  },
+  "rows": 7911,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7910 matched=7910 sel=100% pages=7912 index_scanned=8000 index_resolved=7910",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3910"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 2/1326 1183334",
+   "builds": "0",
+   "at": "21:43:33"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 7158.4,
+    "p25": 7312.7,
+    "p50": 7461.3,
+    "p95": 7963.9,
+    "p99": 7963.9,
+    "p99.9": 7963.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 10990.5,
+    "p25": 11247.4,
+    "p50": 11423.1,
+    "p95": 12277.4,
+    "p99": 12277.4,
+    "p99.9": 12277.4
+   }
+  },
+  "rows": 15680,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183335",
+   "builds": "0",
+   "at": "21:43:34"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 12313.2,
+    "p25": 12503.6,
+    "p50": 12559.6,
+    "p95": 12772.3,
+    "p99": 12772.3,
+    "p99.9": 12772.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 11895.7,
+    "p25": 11953.4,
+    "p50": 12198.4,
+    "p95": 12537.9,
+    "p99": 12537.9,
+    "p99.9": 12537.9
+   }
+  },
+  "rows": 30719,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=30721 matched=30721 sel=100% pages=30723 index_scanned=32000 index_resolved=30721",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=14721"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 2/1326 1183337",
+   "builds": "0",
+   "at": "21:43:34"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide in",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 21369.7,
+    "p25": 21702.9,
+    "p50": 21857.9,
+    "p95": 21961.8,
+    "p99": 21961.8,
+    "p99.9": 21961.8
+   },
+   "walk": {
+    "n": 9,
+    "p0": 13134.4,
+    "p25": 13321.4,
+    "p50": 13443.3,
+    "p95": 13679.7,
+    "p99": 13679.7,
+    "p99.9": 13679.7
+   }
+  },
+  "rows": 58881,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=58880 matched=58880 sel=100% pages=58882 index_scanned=64000 index_resolved=58880",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=26880"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183339",
+   "builds": "0",
+   "at": "21:43:34"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 673.3,
+    "p25": 746.2,
+    "p50": 825.3,
+    "p95": 876.9,
+    "p99": 876.9,
+    "p99.9": 876.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 20896.5,
+    "p25": 21037.0,
+    "p50": 21078.2,
+    "p95": 21525.0,
+    "p99": 21525.0,
+    "p99.9": 21525.0
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183349",
+   "builds": "0",
+   "at": "21:43:35"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1217.7,
+    "p25": 1312.3,
+    "p50": 1321.5,
+    "p95": 1373.5,
+    "p99": 1373.5,
+    "p99.9": 1373.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 19893.7,
+    "p25": 20874.4,
+    "p50": 20971.3,
+    "p95": 21362.1,
+    "p99": 21362.1,
+    "p99.9": 21362.1
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1326 1183351",
+   "builds": "0",
+   "at": "21:43:35"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1910.6,
+    "p25": 2196.5,
+    "p50": 2269.4,
+    "p95": 2438.9,
+    "p99": 2438.9,
+    "p99.9": 2438.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 20788.4,
+    "p25": 20869.1,
+    "p50": 20945.7,
+    "p95": 21702.2,
+    "p99": 21702.2,
+    "p99.9": 21702.2
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=998 matched=998 sel=100% pages=1000 index_scanned=1000 index_resolved=998",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=498"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 2/1327 1183354",
+   "builds": "0",
+   "at": "21:43:35"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4076.8,
+    "p25": 4122.7,
+    "p50": 4166.9,
+    "p95": 5407.3,
+    "p99": 5407.3,
+    "p99.9": 5407.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 20401.0,
+    "p25": 21072.7,
+    "p50": 21365.9,
+    "p95": 22212.3,
+    "p99": 22212.3,
+    "p99.9": 22212.3
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1327 1183355",
+   "builds": "0",
+   "at": "21:43:35"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 7076.8,
+    "p25": 7149.6,
+    "p50": 7274.7,
+    "p95": 7449.3,
+    "p99": 7449.3,
+    "p99.9": 7449.3
+   },
+   "walk": {
+    "n": 9,
+    "p0": 20469.7,
+    "p25": 21178.3,
+    "p50": 21485.8,
+    "p95": 22221.0,
+    "p99": 22221.0,
+    "p99.9": 22221.0
+   }
+  },
+  "rows": 3982,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3982 matched=3982 sel=100% pages=3984 index_scanned=4000 index_resolved=3982",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1982"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1328 1183357",
+   "builds": "0",
+   "at": "21:43:36"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 11556.3,
+    "p25": 11684.3,
+    "p50": 11743.7,
+    "p95": 11906.4,
+    "p99": 11906.4,
+    "p99.9": 11906.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 21416.4,
+    "p25": 21692.2,
+    "p50": 21854.1,
+    "p95": 22021.8,
+    "p99": 22021.8,
+    "p99.9": 22021.8
+   }
+  },
+  "rows": 7911,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7910 matched=7910 sel=100% pages=7912 index_scanned=8000 index_resolved=7910",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3910"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1328 1183359",
+   "builds": "0",
+   "at": "21:43:36"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 17063.8,
+    "p25": 17225.0,
+    "p50": 17255.4,
+    "p95": 17447.1,
+    "p99": 17447.1,
+    "p99.9": 17447.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 21740.7,
+    "p25": 21910.4,
+    "p50": 22022.8,
+    "p95": 22383.0,
+    "p99": 22383.0,
+    "p99.9": 22383.0
+   }
+  },
+  "rows": 15680,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1328 1183360",
+   "builds": "0",
+   "at": "21:43:36"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 22285.6,
+    "p25": 22367.6,
+    "p50": 22473.4,
+    "p95": 22636.4,
+    "p99": 22636.4,
+    "p99.9": 22636.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 22591.7,
+    "p25": 22631.4,
+    "p50": 22956.7,
+    "p95": 23222.0,
+    "p99": 23222.0,
+    "p99.9": 23222.0
+   }
+  },
+  "rows": 30719,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=30721 matched=30721 sel=100% pages=30723 index_scanned=32000 index_resolved=30721",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=14721"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1327 1183363",
+   "builds": "0",
+   "at": "21:43:37"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide pool",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 32083.0,
+    "p25": 32233.7,
+    "p50": 32252.5,
+    "p95": 32687.5,
+    "p99": 32687.5,
+    "p99.9": 32687.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 24112.1,
+    "p25": 24240.4,
+    "p50": 24372.5,
+    "p95": 24770.7,
+    "p99": 24770.7,
+    "p99.9": 24770.7
+   }
+  },
+  "rows": 58881,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=58880 matched=58880 sel=100% pages=58882 index_scanned=64000 index_resolved=58880",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=26880"
+  ],
+  "host": {
+   "loadavg": "2.08 2.13 2.42 1/1327 1183364",
+   "builds": "0",
+   "at": "21:43:38"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 11721.7,
+    "p25": 11755.3,
+    "p50": 12103.2,
+    "p95": 13132.0,
+    "p99": 13132.0,
+    "p99.9": 13132.0
+   },
+   "walk": {
+    "n": 4,
+    "p0": 24520.2,
+    "p25": 25351.4,
+    "p50": 25464.8,
+    "p95": 25760.2,
+    "p99": 25760.2,
+    "p99.9": 25760.2
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1327 1183376",
+   "builds": "0",
+   "at": "21:43:38"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 23862.9,
+    "p25": 24133.2,
+    "p50": 24165.0,
+    "p95": 24380.5,
+    "p99": 24380.5,
+    "p99.9": 24380.5
+   },
+   "walk": {
+    "n": 4,
+    "p0": 23718.3,
+    "p25": 24424.4,
+    "p50": 25667.9,
+    "p95": 25881.0,
+    "p99": 25881.0,
+    "p99.9": 25881.0
+   }
+  },
+  "rows": 499,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=499 matched=499 sel=100% pages=501 index_scanned=500 index_resolved=499",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=249"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 2/1328 1183378",
+   "builds": "0",
+   "at": "21:43:38"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 44772.4,
+    "p25": 47935.7,
+    "p50": 49260.4,
+    "p95": 51197.7,
+    "p99": 51197.7,
+    "p99.9": 51197.7
+   },
+   "walk": {
+    "n": 4,
+    "p0": 25330.7,
+    "p25": 25481.2,
+    "p50": 26194.7,
+    "p95": 26960.2,
+    "p99": 26960.2,
+    "p99.9": 26960.2
+   }
+  },
+  "rows": 999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000 matched=1000 sel=100% pages=1002 index_scanned=1000 index_resolved=1000",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=500"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1328 1183454",
+   "builds": "0",
+   "at": "21:43:39"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 32553.1,
+    "p25": 34895.3,
+    "p50": 42799.5,
+    "p95": 46959.6,
+    "p99": 46959.6,
+    "p99.9": 46959.6
+   },
+   "walk": {
+    "n": 4,
+    "p0": 24526.0,
+    "p25": 24708.9,
+    "p50": 25661.4,
+    "p95": 25895.4,
+    "p99": 25895.4,
+    "p99.9": 25895.4
+   }
+  },
+  "rows": 1995,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1996 matched=1996 sel=100% pages=1998 index_scanned=2000 index_resolved=1996",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=996"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1328 1183456",
+   "builds": "0",
+   "at": "21:43:39"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 18992.8,
+    "p25": 20677.8,
+    "p50": 28023.6,
+    "p95": 30117.7,
+    "p99": 30117.7,
+    "p99.9": 30117.7
+   },
+   "walk": {
+    "n": 4,
+    "p0": 24339.7,
+    "p25": 24707.6,
+    "p50": 25342.6,
+    "p95": 25711.1,
+    "p99": 25711.1,
+    "p99.9": 25711.1
+   }
+  },
+  "rows": 3981,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3980 matched=3980 sel=100% pages=3982 index_scanned=4000 index_resolved=3980",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1980"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1328 1183457",
+   "builds": "0",
+   "at": "21:43:39"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 27978.2,
+    "p25": 28422.3,
+    "p50": 29095.2,
+    "p95": 30889.2,
+    "p99": 30889.2,
+    "p99.9": 30889.2
+   },
+   "walk": {
+    "n": 4,
+    "p0": 25223.7,
+    "p25": 25603.9,
+    "p50": 25637.5,
+    "p95": 25693.9,
+    "p99": 25693.9,
+    "p99.9": 25693.9
+   }
+  },
+  "rows": 7917,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7916 matched=7916 sel=100% pages=7918 index_scanned=8000 index_resolved=7916",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3916"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1328 1183458",
+   "builds": "0",
+   "at": "21:43:40"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "200k-wide device",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 31116.3,
+    "p25": 31448.3,
+    "p50": 32122.5,
+    "p95": 32644.1,
+    "p99": 32644.1,
+    "p99.9": 32644.1
+   },
+   "walk": {
+    "n": 4,
+    "p0": 25887.5,
+    "p25": 26006.0,
+    "p50": 26208.2,
+    "p95": 26559.3,
+    "p99": 26559.3,
+    "p99.9": 26559.3
+   }
+  },
+  "rows": 15681,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15681 matched=15681 sel=100% pages=15683 index_scanned=16000 index_resolved=15681",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7681"
+  ],
+  "host": {
+   "loadavg": "1.99 2.12 2.41 1/1325 1183461",
+   "builds": "0",
+   "at": "21:43:40"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 237.6,
+    "p25": 338.0,
+    "p50": 391.8,
+    "p95": 520.9,
+    "p99": 520.9,
+    "p99.9": 520.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 41116.0,
+    "p25": 42056.2,
+    "p50": 42778.5,
+    "p95": 45729.6,
+    "p99": 45729.6,
+    "p99.9": 45729.6
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "1.91 2.10 2.40 2/1322 1183539",
+   "builds": "0",
+   "at": "21:43:46"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 490.2,
+    "p25": 579.4,
+    "p50": 650.7,
+    "p95": 754.9,
+    "p99": 754.9,
+    "p99.9": 754.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 42020.9,
+    "p25": 42766.1,
+    "p50": 43300.0,
+    "p95": 45942.1,
+    "p99": 45942.1,
+    "p99.9": 45942.1
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "1.91 2.10 2.40 1/1322 1183542",
+   "builds": "0",
+   "at": "21:43:47"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 824.6,
+    "p25": 855.2,
+    "p50": 865.3,
+    "p95": 1117.9,
+    "p99": 1117.9,
+    "p99.9": 1117.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 42321.0,
+    "p25": 44037.7,
+    "p50": 44809.5,
+    "p95": 46603.4,
+    "p99": 46603.4,
+    "p99.9": 46603.4
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000 matched=1000 sel=100% pages=1002 index_scanned=1000 index_resolved=1000",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=500"
+  ],
+  "host": {
+   "loadavg": "1.91 2.10 2.40 1/1322 1183544",
+   "builds": "0",
+   "at": "21:43:47"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1342.3,
+    "p25": 1456.9,
+    "p50": 1541.6,
+    "p95": 1689.2,
+    "p99": 1689.2,
+    "p99.9": 1689.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 39771.3,
+    "p25": 40729.0,
+    "p50": 41955.6,
+    "p95": 44245.1,
+    "p99": 44245.1,
+    "p99.9": 44245.1
+   }
+  },
+  "rows": 1999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1999 matched=1999 sel=100% pages=2001 index_scanned=2000 index_resolved=1999",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=999"
+  ],
+  "host": {
+   "loadavg": "1.91 2.10 2.40 1/1322 1183546",
+   "builds": "0",
+   "at": "21:43:48"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 2490.3,
+    "p25": 2603.8,
+    "p50": 2645.8,
+    "p95": 2712.5,
+    "p99": 2712.5,
+    "p99.9": 2712.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 39535.0,
+    "p25": 43124.5,
+    "p50": 45319.5,
+    "p95": 46634.9,
+    "p99": 46634.9,
+    "p99.9": 46634.9
+   }
+  },
+  "rows": 3997,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3996 matched=3996 sel=100% pages=3998 index_scanned=4000 index_resolved=3996",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1996"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1321 1183548",
+   "builds": "0",
+   "at": "21:43:48"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4476.9,
+    "p25": 4613.0,
+    "p50": 4656.4,
+    "p95": 4872.9,
+    "p99": 4872.9,
+    "p99.9": 4872.9
+   },
+   "walk": {
+    "n": 9,
+    "p0": 43076.0,
+    "p25": 43321.1,
+    "p50": 44919.7,
+    "p95": 46723.9,
+    "p99": 46723.9,
+    "p99.9": 46723.9
+   }
+  },
+  "rows": 7984,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7984 matched=7984 sel=100% pages=7986 index_scanned=8000 index_resolved=7984",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3984"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1321 1183550",
+   "builds": "0",
+   "at": "21:43:49"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 8081.4,
+    "p25": 8146.8,
+    "p50": 8195.8,
+    "p95": 8361.4,
+    "p99": 8361.4,
+    "p99.9": 8361.4
+   },
+   "walk": {
+    "n": 9,
+    "p0": 41199.2,
+    "p25": 43465.5,
+    "p50": 44378.8,
+    "p95": 46715.6,
+    "p99": 46715.6,
+    "p99.9": 46715.6
+   }
+  },
+  "rows": 15936,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15936 matched=15936 sel=100% pages=15938 index_scanned=16000 index_resolved=15936",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7936"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 3/1320 1183552",
+   "builds": "0",
+   "at": "21:43:49"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 13774.8,
+    "p25": 13985.6,
+    "p50": 14847.6,
+    "p95": 16337.1,
+    "p99": 16337.1,
+    "p99.9": 16337.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 44022.9,
+    "p25": 45034.4,
+    "p50": 45707.6,
+    "p95": 46980.2,
+    "p99": 46980.2,
+    "p99.9": 46980.2
+   }
+  },
+  "rows": 31746,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=31744 matched=31744 sel=100% pages=31746 index_scanned=32000 index_resolved=31744",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=15744"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1320 1183627",
+   "builds": "0",
+   "at": "21:43:50"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 24580.7,
+    "p25": 25100.6,
+    "p50": 25252.7,
+    "p95": 25845.7,
+    "p99": 25845.7,
+    "p99.9": 25845.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 43722.4,
+    "p25": 44863.7,
+    "p50": 47622.3,
+    "p95": 49512.0,
+    "p99": 49512.0,
+    "p99.9": 49512.0
+   }
+  },
+  "rows": 62974,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=62977 matched=62977 sel=100% pages=62979 index_scanned=64000 index_resolved=62977",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=30977"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1320 1183629",
+   "builds": "0",
+   "at": "21:43:51"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "1M in",
+  "shape": 128000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 45155.4,
+    "p25": 45788.4,
+    "p50": 45948.2,
+    "p95": 47378.5,
+    "p99": 47378.5,
+    "p99.9": 47378.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 48266.4,
+    "p25": 50619.4,
+    "p50": 51920.9,
+    "p95": 52470.4,
+    "p99": 52470.4,
+    "p99.9": 52470.4
+   }
+  },
+  "rows": 123912,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=123901 matched=123901 sel=100% pages=123903 index_scanned=128000 index_resolved=123901",
+   "branch 0 reads=64001 index_scanned=64000 resolved=64000",
+   "branch 1 reads=64001 index_scanned=64000 resolved=59901"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1320 1183632",
+   "builds": "0",
+   "at": "21:43:52"
+  },
+  "arm": "-",
+  "kind": "128000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 662.7,
+    "p25": 676.3,
+    "p50": 791.0,
+    "p95": 937.6,
+    "p99": 937.6,
+    "p99.9": 937.6
+   },
+   "walk": {
+    "n": 9,
+    "p0": 54741.2,
+    "p25": 55819.6,
+    "p50": 56644.9,
+    "p95": 59266.6,
+    "p99": 59266.6,
+    "p99.9": 59266.6
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "1.84 2.08 2.40 1/1320 1183642",
+   "builds": "0",
+   "at": "21:43:52"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 1238.1,
+    "p25": 1260.7,
+    "p50": 1371.7,
+    "p95": 1459.6,
+    "p99": 1459.6,
+    "p99.9": 1459.6
+   },
+   "walk": {
+    "n": 9,
+    "p0": 55689.2,
+    "p25": 56236.5,
+    "p50": 57018.8,
+    "p95": 59409.8,
+    "p99": 59409.8,
+    "p99.9": 59409.8
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1321 1183646",
+   "builds": "0",
+   "at": "21:43:53"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 2294.6,
+    "p25": 2346.0,
+    "p50": 2458.6,
+    "p95": 2542.5,
+    "p99": 2542.5,
+    "p99.9": 2542.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 56395.0,
+    "p25": 57860.8,
+    "p50": 58904.4,
+    "p95": 60380.9,
+    "p99": 60380.9,
+    "p99.9": 60380.9
+   }
+  },
+  "rows": 1000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000 matched=1000 sel=100% pages=1002 index_scanned=1000 index_resolved=1000",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=500"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1321 1183648",
+   "builds": "0",
+   "at": "21:43:54"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 4205.4,
+    "p25": 4267.0,
+    "p50": 4342.9,
+    "p95": 4488.1,
+    "p99": 4488.1,
+    "p99.9": 4488.1
+   },
+   "walk": {
+    "n": 9,
+    "p0": 53477.7,
+    "p25": 54642.5,
+    "p50": 55586.1,
+    "p95": 58079.5,
+    "p99": 58079.5,
+    "p99.9": 58079.5
+   }
+  },
+  "rows": 1999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1999 matched=1999 sel=100% pages=2001 index_scanned=2000 index_resolved=1999",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=999"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1321 1183650",
+   "builds": "0",
+   "at": "21:43:54"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 7903.8,
+    "p25": 7969.7,
+    "p50": 8019.5,
+    "p95": 8225.2,
+    "p99": 8225.2,
+    "p99.9": 8225.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 53447.9,
+    "p25": 56620.3,
+    "p50": 58685.5,
+    "p95": 64051.1,
+    "p99": 64051.1,
+    "p99.9": 64051.1
+   }
+  },
+  "rows": 3997,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3996 matched=3996 sel=100% pages=3998 index_scanned=4000 index_resolved=3996",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1996"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1320 1183653",
+   "builds": "0",
+   "at": "21:43:55"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 13657.6,
+    "p25": 13762.1,
+    "p50": 13779.4,
+    "p95": 13964.2,
+    "p99": 13964.2,
+    "p99.9": 13964.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 56877.4,
+    "p25": 57380.0,
+    "p50": 58467.7,
+    "p95": 60727.7,
+    "p99": 60727.7,
+    "p99.9": 60727.7
+   }
+  },
+  "rows": 7984,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7984 matched=7984 sel=100% pages=7986 index_scanned=8000 index_resolved=7984",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3984"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1320 1183703",
+   "builds": "0",
+   "at": "21:43:56"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 20034.0,
+    "p25": 20072.9,
+    "p50": 20205.4,
+    "p95": 20341.7,
+    "p99": 20341.7,
+    "p99.9": 20341.7
+   },
+   "walk": {
+    "n": 9,
+    "p0": 55043.1,
+    "p25": 57186.2,
+    "p50": 57735.8,
+    "p95": 60712.8,
+    "p99": 60712.8,
+    "p99.9": 60712.8
+   }
+  },
+  "rows": 15936,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15936 matched=15936 sel=100% pages=15938 index_scanned=16000 index_resolved=15936",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7936"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1321 1183707",
+   "builds": "0",
+   "at": "21:43:56"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 32000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 25538.7,
+    "p25": 25680.9,
+    "p50": 25822.8,
+    "p95": 26114.5,
+    "p99": 26114.5,
+    "p99.9": 26114.5
+   },
+   "walk": {
+    "n": 9,
+    "p0": 57857.1,
+    "p25": 58765.7,
+    "p50": 59603.2,
+    "p95": 61171.2,
+    "p99": 61171.2,
+    "p99.9": 61171.2
+   }
+  },
+  "rows": 31746,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=31744 matched=31744 sel=100% pages=31746 index_scanned=32000 index_resolved=31744",
+   "branch 0 reads=16001 index_scanned=16000 resolved=16000",
+   "branch 1 reads=16001 index_scanned=16000 resolved=15744"
+  ],
+  "host": {
+   "loadavg": "1.77 2.06 2.39 1/1322 1183711",
+   "builds": "0",
+   "at": "21:43:57"
+  },
+  "arm": "-",
+  "kind": "32000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 64000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 36492.0,
+    "p25": 36528.8,
+    "p50": 36603.3,
+    "p95": 37167.6,
+    "p99": 37167.6,
+    "p99.9": 37167.6
+   },
+   "walk": {
+    "n": 9,
+    "p0": 57823.7,
+    "p25": 59021.8,
+    "p50": 61471.6,
+    "p95": 65968.9,
+    "p99": 65968.9,
+    "p99.9": 65968.9
+   }
+  },
+  "rows": 62974,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=62977 matched=62977 sel=100% pages=62979 index_scanned=64000 index_resolved=62977",
+   "branch 0 reads=32001 index_scanned=32000 resolved=32000",
+   "branch 1 reads=32001 index_scanned=32000 resolved=30977"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 1/1322 1183714",
+   "builds": "0",
+   "at": "21:43:58"
+  },
+  "arm": "-",
+  "kind": "64000"
+ },
+ {
+  "part": "grid",
+  "config": "1M pool",
+  "shape": 128000,
+  "lat": {
+   "union": {
+    "n": 9,
+    "p0": 57150.1,
+    "p25": 57641.2,
+    "p50": 58050.2,
+    "p95": 58293.2,
+    "p99": 58293.2,
+    "p99.9": 58293.2
+   },
+   "walk": {
+    "n": 9,
+    "p0": 61962.5,
+    "p25": 64369.6,
+    "p50": 65907.5,
+    "p95": 67027.6,
+    "p99": 67027.6,
+    "p99.9": 67027.6
+   }
+  },
+  "rows": 123912,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=123901 matched=123901 sel=100% pages=123903 index_scanned=128000 index_resolved=123901",
+   "branch 0 reads=64001 index_scanned=64000 resolved=64000",
+   "branch 1 reads=64001 index_scanned=64000 resolved=59901"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 1/1322 1183719",
+   "builds": "0",
+   "at": "21:44:00"
+  },
+  "arm": "-",
+  "kind": "128000"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 250,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 11592.4,
+    "p25": 11935.8,
+    "p50": 13585.5,
+    "p95": 13879.3,
+    "p99": 13879.3,
+    "p99.9": 13879.3
+   },
+   "walk": {
+    "n": 4,
+    "p0": 70730.9,
+    "p25": 70982.0,
+    "p50": 73445.6,
+    "p95": 74874.4,
+    "p99": 74874.4,
+    "p99.9": 74874.4
+   }
+  },
+  "rows": 250,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=250 matched=250 sel=100% pages=252 index_scanned=250 index_resolved=250",
+   "branch 0 reads=126 index_scanned=125 resolved=125",
+   "branch 1 reads=126 index_scanned=125 resolved=125"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 2/1327 1183736",
+   "builds": "0",
+   "at": "21:44:00"
+  },
+  "arm": "-",
+  "kind": "250"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 500,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 24043.3,
+    "p25": 24556.4,
+    "p50": 25529.0,
+    "p95": 27264.6,
+    "p99": 27264.6,
+    "p99.9": 27264.6
+   },
+   "walk": {
+    "n": 4,
+    "p0": 69920.2,
+    "p25": 71459.2,
+    "p50": 74503.7,
+    "p95": 76755.0,
+    "p99": 76755.0,
+    "p99.9": 76755.0
+   }
+  },
+  "rows": 500,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=500 matched=500 sel=100% pages=502 index_scanned=500 index_resolved=500",
+   "branch 0 reads=251 index_scanned=250 resolved=250",
+   "branch 1 reads=251 index_scanned=250 resolved=250"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 1/1321 1183805",
+   "builds": "0",
+   "at": "21:44:01"
+  },
+  "arm": "-",
+  "kind": "500"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 1000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 48067.2,
+    "p25": 48875.8,
+    "p50": 49623.4,
+    "p95": 49713.3,
+    "p99": 49713.3,
+    "p99.9": 49713.3
+   },
+   "walk": {
+    "n": 4,
+    "p0": 69841.5,
+    "p25": 72894.4,
+    "p50": 73299.2,
+    "p95": 73846.1,
+    "p99": 73846.1,
+    "p99.9": 73846.1
+   }
+  },
+  "rows": 999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000 matched=1000 sel=100% pages=1002 index_scanned=1000 index_resolved=1000",
+   "branch 0 reads=501 index_scanned=500 resolved=500",
+   "branch 1 reads=501 index_scanned=500 resolved=500"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 2/1321 1183806",
+   "builds": "0",
+   "at": "21:44:01"
+  },
+  "arm": "-",
+  "kind": "1000"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 2000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 90709.5,
+    "p25": 91264.3,
+    "p50": 91486.0,
+    "p95": 91550.5,
+    "p99": 91550.5,
+    "p99.9": 91550.5
+   },
+   "walk": {
+    "n": 4,
+    "p0": 67997.6,
+    "p25": 68408.8,
+    "p50": 68882.3,
+    "p95": 69973.6,
+    "p99": 69973.6,
+    "p99.9": 69973.6
+   }
+  },
+  "rows": 1999,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1999 matched=1999 sel=100% pages=2001 index_scanned=2000 index_resolved=1999",
+   "branch 0 reads=1001 index_scanned=1000 resolved=1000",
+   "branch 1 reads=1001 index_scanned=1000 resolved=999"
+  ],
+  "host": {
+   "loadavg": "1.71 2.04 2.38 1/1321 1183809",
+   "builds": "0",
+   "at": "21:44:02"
+  },
+  "arm": "-",
+  "kind": "2000"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 4000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 139806.5,
+    "p25": 143076.8,
+    "p50": 147401.0,
+    "p95": 148082.3,
+    "p99": 148082.3,
+    "p99.9": 148082.3
+   },
+   "walk": {
+    "n": 4,
+    "p0": 67577.5,
+    "p25": 70577.6,
+    "p50": 72766.4,
+    "p95": 99697.6,
+    "p99": 99697.6,
+    "p99.9": 99697.6
+   }
+  },
+  "rows": 3996,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=3996 matched=3996 sel=100% pages=3998 index_scanned=4000 index_resolved=3996",
+   "branch 0 reads=2001 index_scanned=2000 resolved=2000",
+   "branch 1 reads=2001 index_scanned=2000 resolved=1996"
+  ],
+  "host": {
+   "loadavg": "1.65 2.02 2.37 1/1322 1183814",
+   "builds": "0",
+   "at": "21:44:04"
+  },
+  "arm": "-",
+  "kind": "4000"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 8000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 86417.6,
+    "p25": 86793.6,
+    "p50": 88503.1,
+    "p95": 90962.1,
+    "p99": 90962.1,
+    "p99.9": 90962.1
+   },
+   "walk": {
+    "n": 4,
+    "p0": 71133.5,
+    "p25": 72929.7,
+    "p50": 73076.8,
+    "p95": 73418.0,
+    "p99": 73418.0,
+    "p99.9": 73418.0
+   }
+  },
+  "rows": 7987,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=7982 matched=7982 sel=100% pages=7984 index_scanned=8000 index_resolved=7982",
+   "branch 0 reads=4001 index_scanned=4000 resolved=4000",
+   "branch 1 reads=4001 index_scanned=4000 resolved=3982"
+  ],
+  "host": {
+   "loadavg": "1.65 2.02 2.37 1/1322 1183816",
+   "builds": "0",
+   "at": "21:44:04"
+  },
+  "arm": "-",
+  "kind": "8000"
+ },
+ {
+  "part": "grid",
+  "config": "1M device",
+  "shape": 16000,
+  "lat": {
+   "union": {
+    "n": 4,
+    "p0": 67098.0,
+    "p25": 67301.4,
+    "p50": 69640.2,
+    "p95": 69826.5,
+    "p99": 69826.5,
+    "p99.9": 69826.5
+   },
+   "walk": {
+    "n": 4,
+    "p0": 69022.0,
+    "p25": 69072.6,
+    "p50": 73915.1,
+    "p95": 74583.7,
+    "p99": 74583.7,
+    "p99.9": 74583.7
+   }
+  },
+  "rows": 15936,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=15937 matched=15937 sel=100% pages=15939 index_scanned=16000 index_resolved=15937",
+   "branch 0 reads=8001 index_scanned=8000 resolved=8000",
+   "branch 1 reads=8001 index_scanned=8000 resolved=7937"
+  ],
+  "host": {
+   "loadavg": "1.65 2.02 2.37 2/1322 1183819",
+   "builds": "0",
+   "at": "21:44:05"
+  },
+  "arm": "-",
+  "kind": "16000"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "just past, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 41926.3,
+    "p25": 44515.2,
+    "p50": 47858.6,
+    "p95": 69979.9,
+    "p99": 71396.7,
+    "p99.9": 71396.7
+   },
+   "walk": {
+    "n": 27,
+    "p0": 41457.3,
+    "p25": 43105.3,
+    "p50": 43700.9,
+    "p95": 46964.4,
+    "p99": 47088.4,
+    "p99.9": 47088.4
+   }
+  },
+  "rows": 4394,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=4395 sel=0% pages=8002 index_scanned=4094 union_declined=1",
+   "branch 0 reads=2201 index_scanned=2200 resolved=0",
+   "branch 1 reads=1896 index_scanned=1894 resolved=0"
+  ],
+  "host": {
+   "loadavg": "1.60 2.01 2.37 1/1322 1183880",
+   "builds": "0",
+   "at": "21:44:08"
+  },
+  "arm": "-",
+  "kind": "just past, index"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "a quarter of the rows",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 51876.6,
+    "p25": 53938.6,
+    "p50": 55856.6,
+    "p95": 86758.1,
+    "p99": 87568.3,
+    "p99.9": 87568.3
+   },
+   "walk": {
+    "n": 27,
+    "p0": 51571.6,
+    "p25": 53285.3,
+    "p50": 54718.3,
+    "p95": 55566.9,
+    "p99": 56480.7,
+    "p99.9": 56480.7
+   }
+  },
+  "rows": 234373,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=234388 sel=23% pages=8001 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "1.60 2.01 2.37 3/1320 1183979",
+   "builds": "0",
+   "at": "21:44:12"
+  },
+  "arm": "-",
+  "kind": "a quarter of the rows"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "every row, index",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 73683.1,
+    "p25": 73865.3,
+    "p50": 73898.8,
+    "p95": 74248.8,
+    "p99": 74328.7,
+    "p99.9": 74328.7
+   },
+   "walk": {
+    "n": 27,
+    "p0": 73519.0,
+    "p25": 73682.6,
+    "p50": 73913.8,
+    "p95": 74170.5,
+    "p99": 74316.9,
+    "p99.9": 74316.9
+   }
+  },
+  "rows": 1000000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=1000000 sel=100% pages=8001 index_scanned=4095 union_declined=1",
+   "branch 0 reads=4097 index_scanned=4095 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "1.63 2.01 2.36 1/1321 1184065",
+   "builds": "0",
+   "at": "21:44:16"
+  },
+  "arm": "-",
+  "kind": "every row, index"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "every row, key range",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 66521.2,
+    "p25": 66647.9,
+    "p50": 66704.9,
+    "p95": 67103.2,
+    "p99": 67320.2,
+    "p99.9": 67320.2
+   },
+   "walk": {
+    "n": 27,
+    "p0": 66416.2,
+    "p25": 66536.5,
+    "p50": 66686.0,
+    "p95": 67011.9,
+    "p99": 67169.4,
+    "p99.9": 67169.4
+   }
+  },
+  "rows": 1000000,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=1000000 sel=100% pages=8033 union_declined=1",
+   "branch 0 reads=4097 index_scanned=0 resolved=0",
+   "branch 1 reads=0 index_scanned=0 resolved=0"
+  ],
+  "host": {
+   "loadavg": "1.58 1.99 2.36 1/1320 1184117",
+   "builds": "0",
+   "at": "21:44:20"
+  },
+  "arm": "-",
+  "kind": "every row, key range"
+ },
+ {
+  "part": "decline",
+  "config": "1M",
+  "shape": "last branch passes",
+  "lat": {
+   "union": {
+    "n": 27,
+    "p0": 65332.9,
+    "p25": 65457.8,
+    "p50": 65604.9,
+    "p95": 67927.1,
+    "p99": 68005.0,
+    "p99.9": 68005.0
+   },
+   "walk": {
+    "n": 27,
+    "p0": 64997.4,
+    "p25": 65272.1,
+    "p50": 65409.0,
+    "p95": 67669.8,
+    "p99": 67673.4,
+    "p99.9": 67673.4
+   }
+  },
+  "rows": 502002,
+  "note": [
+   "step 0 IndexUnion t opens=1 examined=1000000 matched=502002 sel=50% pages=8002 index_scanned=4094 union_declined=1",
+   "branch 0 reads=4001 index_scanned=4000 resolved=0",
+   "branch 1 reads=96 index_scanned=94 resolved=0"
+  ],
+  "host": {
+   "loadavg": "1.53 1.97 2.35 1/1322 1184208",
+   "builds": "0",
+   "at": "21:44:23"
+  },
+  "arm": "-",
+  "kind": "last branch passes"
+ },
+ {
+  "part": "beside",
+  "config": "1M in",
+  "shape": "alone",
+  "lat": {
+   "neighbour": {
+    "n": 443125,
+    "p0": 12.3,
+    "p25": 12.8,
+    "p50": 12.8,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 16.4,
+    "max": 3097.2
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.49 1.96 2.34 1/1324 1184279",
+   "builds": "0",
+   "at": "21:44:29"
+  },
+  "arm": "-",
+  "kind": "alone"
+ },
+ {
+  "part": "beside",
+  "config": "1M in",
+  "shape": "union",
+  "lat": {
+   "neighbour": {
+    "n": 13143,
+    "p0": 12.7,
+    "p25": 15.0,
+    "p50": 39.6,
+    "p95": 1321.2,
+    "p99": 1443.4,
+    "p99.9": 2222.2,
+    "max": 5010.5
+   },
+   "own": {
+    "n": 2577,
+    "p0": 1964.3,
+    "p25": 2239.3,
+    "p50": 2288.9,
+    "p95": 2494.9,
+    "p99": 2698.9,
+    "p99.9": 8286.7
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.45 1.94 2.33 1/1324 1184365",
+   "builds": "0",
+   "at": "21:44:36"
+  },
+  "arm": "-",
+  "kind": "union"
+ },
+ {
+  "part": "beside",
+  "config": "1M in",
+  "shape": "walk",
+  "lat": {
+   "neighbour": {
+    "n": 8840,
+    "p0": 12.9,
+    "p25": 661.1,
+    "p50": 711.0,
+    "p95": 832.1,
+    "p99": 871.9,
+    "p99.9": 944.1,
+    "max": 1812.1
+   },
+   "own": {
+    "n": 134,
+    "p0": 40240.0,
+    "p25": 44097.8,
+    "p50": 45478.8,
+    "p95": 47593.2,
+    "p99": 47964.0,
+    "p99.9": 48202.1
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.42 1.92 2.33 1/1326 1184440",
+   "builds": "0",
+   "at": "21:44:42"
+  },
+  "arm": "-",
+  "kind": "walk"
+ },
+ {
+  "part": "beside",
+  "config": "1M device",
+  "shape": "alone",
+  "lat": {
+   "neighbour": {
+    "n": 447031,
+    "p0": 12.3,
+    "p25": 12.8,
+    "p50": 12.9,
+    "p95": 13.4,
+    "p99": 14.0,
+    "p99.9": 14.8,
+    "max": 1154.6
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.54 1.94 2.33 1/1320 1184539",
+   "builds": "0",
+   "at": "21:44:48"
+  },
+  "arm": "-",
+  "kind": "alone"
+ },
+ {
+  "part": "beside",
+  "config": "1M device",
+  "shape": "union",
+  "lat": {
+   "neighbour": {
+    "n": 6047,
+    "p0": 12.7,
+    "p25": 13.1,
+    "p50": 13.3,
+    "p95": 4452.5,
+    "p99": 4672.3,
+    "p99.9": 6742.8,
+    "max": 19508.5
+   },
+   "own": {
+    "n": 41,
+    "p0": 124765.2,
+    "p25": 140880.4,
+    "p50": 151212.9,
+    "p95": 157301.1,
+    "p99": 207114.6,
+    "p99.9": 207114.6
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.46 1.91 2.32 1/1317 1184601",
+   "builds": "0",
+   "at": "21:44:54"
+  },
+  "arm": "-",
+  "kind": "union"
+ },
+ {
+  "part": "beside",
+  "config": "1M device",
+  "shape": "walk",
+  "lat": {
+   "neighbour": {
+    "n": 48470,
+    "p0": 11.7,
+    "p25": 13.3,
+    "p50": 14.0,
+    "p95": 996.3,
+    "p99": 1076.2,
+    "p99.9": 1158.2,
+    "max": 1440.5
+   },
+   "own": {
+    "n": 82,
+    "p0": 68898.7,
+    "p25": 72188.2,
+    "p50": 73672.7,
+    "p95": 75412.7,
+    "p99": 75900.5,
+    "p99.9": 75900.5
+   }
+  },
+  "rows": 0,
+  "note": [],
+  "host": {
+   "loadavg": "1.42 1.90 2.31 2/1319 1184697",
+   "builds": "0",
+   "at": "21:45:00"
+  },
+  "arm": "-",
+  "kind": "walk"
+ }
+]

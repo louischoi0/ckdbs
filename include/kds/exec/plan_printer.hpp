@@ -53,8 +53,15 @@ std::string FormatPlan(const StepChain& chain);
 // zeros would bury that.
 std::string FormatStepStats(const StepChain& chain, const ExecStats& stats);
 
+// ` empty=<byte>[,<byte>]`: the conjuncts that left a block no row (`EmptyBy`),
+// or nothing.
+std::string FormatEmpty(const std::optional<EmptyConjuncts>& empty);
+
 // Human names for the two enums, so a plan does not print integers.
 const char* AccessKindName(AccessKind kind) noexcept;
+
+// `prior+stat`: what an estimate was made of, a set of `PricedBy`.
+std::string PricedByNames(std::uint8_t priced);
 const char* StatementClassName(StatementClass klass) noexcept;
 
 }  // namespace kds::exec

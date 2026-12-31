@@ -2,10 +2,13 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstring>
 #include <string>
 
+#include "kds/storage/btree/btree_page.hpp"
 #include "kds/storage/heap/heap_page.hpp"
+#include "kds/storage/index/index_page.hpp"
 #include "kds/storage/keystone.hpp"
 #include "kds/wal/byte_code.hpp"
 
@@ -582,6 +585,36 @@ StatusOr<std::span<const std::byte>> DecodeFullPageImage(std::span<const std::by
 
 namespace {
 
+static_assert(kPackedImageWordSize == 8 && kPackedRowWordSize == 8);
+static_assert(std::endian::native == std::endian::little);
+
+// One bit a byte of `word`, its low one, set where the byte is nonzero.
+std::uint64_t NonzeroBytes(std::uint64_t word) noexcept {
+    constexpr std::uint64_t kLow7 = 0x7F7F7F7F7F7F7F7FULL;
+    return (((word & kLow7) + kLow7) | word) >> 7 & 0x0101010101010101ULL;
+}
+
+// A nonzero word as both packers write it: a mask byte, bit b for byte b, and
+// its nonzero bytes in order. Stores up to nine bytes at `at` whatever it
+// keeps, and returns the end of what it keeps.
+unsigned char* PackWord(std::uint64_t word, unsigned char* at) noexcept {
+    // Bit 8b of the eight moved to bit 56 + b.
+    const auto mask =
+        static_cast<unsigned char>(NonzeroBytes(word) * 0x0102040810204080ULL >> 56);
+    *at++ = mask;
+    if (mask == 0xFF) {  // every byte kept: the word as it stands
+        std::memcpy(at, &word, sizeof(word));
+        return at + sizeof(word);
+    }
+    for (unsigned b = 0; b < sizeof(word); ++b) {
+        // Stored unconditionally and kept only if nonzero; a slot not kept is
+        // overwritten by whatever comes next.
+        *at = static_cast<unsigned char>(word >> 8 * b);
+        at += mask >> b & 1u;
+    }
+    return at;
+}
+
 // Format 1's body of `in`, into `body`: its size, or 0 where a word's nine
 // bytes may pass `room`.
 std::size_t PackWords(const unsigned char* in, unsigned char* const body,
@@ -592,33 +625,47 @@ std::size_t PackWords(const unsigned char* in, unsigned char* const body,
     // word keeps every store below inside `room`.
     const unsigned char* const limit = body + room - (1 + kPackedImageWordSize);
     for (std::size_t w = 0; w < kPackedImageWords; ++w) {
-        const unsigned char* const word = in + w * kPackedImageWordSize;
-        std::uint64_t any;
-        std::memcpy(&any, word, sizeof(any));  // read as "is any byte set", never as a value
-        if (any == 0) continue;
+        std::uint64_t word;
+        std::memcpy(&word, in + w * kPackedImageWordSize, sizeof(word));
+        if (word == 0) continue;
         if (at > limit) return 0;
         body[w / 8] = static_cast<unsigned char>(body[w / 8] | (1u << (w % 8)));
-        unsigned char* const mask_at = at++;
-        unsigned mask = 0;
-        for (unsigned b = 0; b < kPackedImageWordSize; ++b) {
-            // Stored unconditionally and kept only if nonzero: no branch on
-            // the data, and the slot is overwritten by whatever comes next.
-            const unsigned char c = word[b];
-            *at = c;
-            const unsigned set = c != 0;
-            at += set;
-            mask |= set << b;
-        }
-        *mask_at = static_cast<unsigned char>(mask);
+        at = PackWord(word, at);
     }
     return static_cast<std::size_t>(at - body);
 }
 
-// The length of a row on a page whose rows are one relation's, which is one
-// length (invariant 13): a live slot's. 0 for a page of anything else, or a
-// length no XOR gains by. A wrong answer costs size, never the page.
+// What `PackWords` makes of `in`, given room: a word's mask byte and its
+// nonzero bytes.
+std::size_t PackedWordsSize(const unsigned char* in) noexcept {
+    std::size_t size = kPackedImageBitmapSize;
+    for (std::size_t w = 0; w < kPackedImageWords; ++w) {
+        std::uint64_t word;
+        std::memcpy(&word, in + w * kPackedImageWordSize, sizeof(word));
+        size += (word != 0) +
+                static_cast<std::size_t>(NonzeroBytes(word) * 0x0101010101010101ULL >> 56);
+    }
+    return size;
+}
+
+// The distance between two like bytes on `page`: a row's length where the
+// rows are one relation's, which is one length (invariant 13), a live slot's;
+// an entry's on a tree's other pages, whose arrays are packed at one width.
+// 0 for a page of anything else, or a length no XOR gains by. A wrong answer
+// costs size, never the page.
 std::size_t RowStride(std::span<const std::byte, kPageSize> page) noexcept {
     const auto type = static_cast<PageType>(Load<std::uint8_t>(page, storage::kPageTypeOffset));
+    if (type == PageType::kBtreeInternal) return btree::kInternalEntrySize;
+    if (type == PageType::kIndexLeaf || type == PageType::kIndexInternal) {
+        const std::size_t width =
+            type == PageType::kIndexLeaf
+                ? Load<std::uint16_t>(page, index::kIndexHeaderOffset +
+                                                index::kIndexLeafEntryWidthOffset)
+                : Load<std::uint16_t>(page, index::kIndexHeaderOffset +
+                                                index::kIndexInternalSortKeyWidthOffset) +
+                      sizeof(PageId);
+        return width < kPageSize / 2 ? width : 0;
+    }
     if (type != PageType::kBtreeLeaf && type != PageType::kHeapData && type != PageType::kHeap) {
         return 0;
     }
@@ -655,24 +702,19 @@ std::size_t EncodeShortestPageImage(std::span<const std::byte, kPageSize> page,
                                     std::span<std::byte> out) noexcept {
     if (out.size() < kPackedImageMaxPayload) return 0;
     const auto* const in = reinterpret_cast<const unsigned char*>(page.data());
-    std::array<unsigned char, kPackedImageMaxBody> plain;
-    std::array<unsigned char, kPackedImageMaxBody> above;
-    const std::size_t plain_len = PackWords(in, plain.data(), plain.size());
-    std::span<const unsigned char> body(plain.data(), plain_len);
+    const std::size_t plain_len = PackedWordsSize(in);
     std::size_t stride = RowStride(page);
+    std::array<unsigned char, kPageSize> rows;
     if (stride != 0) {
-        std::array<unsigned char, kPageSize> rows;
         std::memcpy(rows.data(), in, stride);
         for (std::size_t i = stride; i < kPageSize; ++i) {
             rows[i] = static_cast<unsigned char>(in[i] ^ in[i - stride]);
         }
-        const std::size_t above_len = PackWords(rows.data(), above.data(), above.size());
-        if (above_len < plain_len) {
-            body = std::span<const unsigned char>(above.data(), above_len);
-        } else {
-            stride = 0;
-        }
+        if (PackedWordsSize(rows.data()) >= plain_len) stride = 0;
     }
+    std::array<unsigned char, kPackedImageMaxBody> words;  // room for any page's
+    const std::span<const unsigned char> body(
+        words.data(), PackWords(stride != 0 ? rows.data() : in, words.data(), words.size()));
     const std::size_t coded_len =
         EncodeByteCode(std::as_bytes(body), out.first(kPackedImageMaxPayload)
                                                 .subspan(kPackedImagePrefixSize));
@@ -790,24 +832,16 @@ std::size_t EncodePackedRowPayload(std::span<const std::byte> raw, std::span<std
                                                                           : max_packed);
     for (std::size_t w = 0; w < words; ++w) {
         const std::size_t begin = w * kPackedRowWordSize;
-        const std::size_t len = std::min(kPackedRowWordSize, raw_len - begin);
-        std::uint64_t any = 0;
-        std::memcpy(&any, in + begin, len);  // read as "is any byte set", never as a value
-        if (any == 0) continue;
+        std::uint64_t word = 0;
+        if (raw_len - begin >= kPackedRowWordSize) {  // a constant size is one load
+            std::memcpy(&word, in + begin, kPackedRowWordSize);
+        } else {
+            std::memcpy(&word, in + begin, raw_len - begin);  // the missing bytes read zero
+        }
+        if (word == 0) continue;
         if (end - at < static_cast<std::ptrdiff_t>(kWordRoom)) return 0;
         bitmap[w / 8] = static_cast<unsigned char>(bitmap[w / 8] | (1u << (w % 8)));
-        unsigned char* const mask_at = at++;
-        unsigned mask = 0;
-        for (std::size_t b = 0; b < len; ++b) {
-            // Stored unconditionally and kept only if nonzero, as the page
-            // image's packer does.
-            const unsigned char c = in[begin + b];
-            *at = c;
-            const unsigned set = c != 0;
-            at += set;
-            mask |= set << b;
-        }
-        *mask_at = static_cast<unsigned char>(mask);
+        at = PackWord(word, at);
     }
     const auto size = static_cast<std::size_t>(at - base);
     if (size > max_size) return 0;

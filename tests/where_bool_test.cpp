@@ -191,8 +191,12 @@ TEST_F(WhereBoolTest, AnUpdateAndADeleteWriteTheRowsTheSelectFinds) {
 }
 
 TEST_F(WhereBoolTest, APlanShowsABooleanConjunctUnderItsOwnWord) {
-    const std::string plan = Run("ANALYZE SELECT id FROM t WHERE v = 10 OR NOT (n = 1)");
-    EXPECT_NE(plan.find("filter bool (0:0.1 = 10 OR NOT (0:0.4 = 1))"), std::string::npos) << plan;
+    const std::string plan =
+        Run("ANALYZE SELECT id FROM t WHERE v = 10 OR NOT (n = 1 AND sym LIKE 'a')");
+    // The NOT is pushed to the leaves, and a LIKE keeps it (PLAN-AC-001-S1).
+    EXPECT_NE(plan.find("filter bool (0:0.1 = 10 OR (0:0.4 != 1 OR NOT (0:0.3 LIKE 'a')))"),
+              std::string::npos)
+        << plan;
 }
 
 TEST_F(WhereBoolTest, OrAndAndAreDifferentShapes) {

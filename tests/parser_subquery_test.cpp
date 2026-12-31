@@ -261,14 +261,16 @@ TEST(ParserSubqueryTest, AnInValueListIsADisjunctionOfEqualities) {
 
 TEST(ParserSubqueryTest, NotIsAPredicateOperatorAndNothingElse) {
     // Since BU-S1 a bare `NOT` negates the predicate after it
-    // (workorder-bu-basic-query-surface.md). After a column it is still only
+    // (workorder-bu-basic-query-surface.md): a comparison's is the opposite
+    // comparison (PLAN-AC-001-S1). After a column it is still only
     // the reserved `NOT IN (...)`, refused by name rather than as a mystery
     // syntax error.
     auto negated = Parse("SELECT * FROM t WHERE NOT id = 1");
     ASSERT_TRUE(negated.ok()) << negated.status().message();
     const auto& where = std::get<SelectStmt>(negated.value()).where;
     ASSERT_EQ(where.size(), 1u);
-    EXPECT_EQ(where[0].kind, PredicateKind::kBoolTree);
+    EXPECT_EQ(where[0].kind, PredicateKind::kCompareValue);
+    EXPECT_EQ(where[0].op, CompareOp::kNeq);
 
     auto parsed = Parse("SELECT * FROM t WHERE id NOT = 1");
     ASSERT_FALSE(parsed.ok());

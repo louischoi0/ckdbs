@@ -78,6 +78,17 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
                         std::span<const std::byte> from, std::uint32_t max_leaves,
                         IndexPurgeAttempt& out);
 
+// **The Keystone entries of `keys`, ascending, on heap `access`**, judged and
+// removed as `PurgeIndexLeaves` does a leaf's: the same units, the same judge,
+// the same record, asked of the entries of those keys alone. An entry a
+// reader is still owed, a unit refused and a leaf's first entry stay, for the
+// slot release's own purge.
+Status PurgeKeystoneEntries(storage::PageStore& store, catalog::Catalog& catalog,
+                            const catalog::TableAccess& access, const txn::TransactionManager* txns,
+                            wal::WalManager* wal, txn::LockTable& locks, std::uint64_t holder,
+                            txn::LockHoldings& holdings, std::span<const std::uint64_t> keys,
+                            IndexPurgeAttempt& out);
+
 // The first index of `access` with an oid above `after`, or null: creation
 // order (`TableAccess::indexes` is sorted by oid). And the one with `oid`.
 const catalog::TableAccess::IndexRef* IndexAfter(const catalog::TableAccess& access,

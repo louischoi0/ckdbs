@@ -33,6 +33,22 @@ TEST(SimMcTest, ASeedIsARun) {
     EXPECT_GT(crashed, 0u);
 }
 
+TEST(SimMcTest, AReadOfACommitTheCutLostIsNoAnomalyForAnUnansweredReader) {
+    // The smallest seed the checker once failed as G1a
+    // (`docs/inflight/bugs/mc-crash-run-reads-an-aborted-append.md`, closed,
+    // `git show 7526aea18:<path>`): one session's `COMMIT` is in
+    // flight, published at its append (`txn.md` §1, EQ-R2), another reads
+    // its element and sends a `COMMIT` that is never answered, and the cut
+    // loses both. The history checker read that as G1a.
+    McConfig config;
+    config.seed = 1000000091954ull;
+    config.cores = 2;
+    config.sessions = 4;
+    const McResult r = RunMc(config);
+    EXPECT_TRUE(r.ok) << r.failure;
+    EXPECT_TRUE(r.crashed);
+}
+
 TEST(SimMcTest, ACleanRunEndsWithEveryTransactionSettled) {
     McConfig config;
     config.seed = 7;
@@ -280,6 +296,33 @@ TEST(SimMcTest, AnInstanceCrashedAtTwoCoresMountsAtOneAndAtFour) {
         }
         EXPECT_GT(crashed, 0u);
     }
+}
+
+TEST(SimMcTest, HeapsReadAlikeByScanByKeyAndByIndexAcrossACrash) {
+    // `--heap`: every relation a heap, its keys deleted and named again, its
+    // slots released and reused under one to four cores' sessions.
+    std::uint64_t reused = 0, rebound = 0, compared = 0, delivered = 0;
+    std::uint32_t crashed = 0;
+    for (std::uint64_t seed = 1; seed <= 12; ++seed) {
+        McConfig config;
+        config.seed = seed;
+        config.cores = 1 + static_cast<std::uint32_t>(seed % 4);
+        config.heap = true;
+        config.churn = seed % 3 == 0;
+        config.tear = seed % 2 == 0;
+        const McResult r = RunMc(config);
+        EXPECT_TRUE(r.ok) << "seed " << seed << ": " << r.failure;
+        reused += r.slots_reused;
+        rebound += r.keys_rebound;
+        compared += r.reads_compared;
+        delivered += r.rows_delivered;
+        crashed += r.crashed ? 1 : 0;
+    }
+    EXPECT_GT(reused, 0u);
+    EXPECT_GT(rebound, 0u);
+    EXPECT_GT(compared, 0u);
+    EXPECT_GT(delivered, 0u);
+    EXPECT_GT(crashed, 0u);
 }
 
 }  // namespace

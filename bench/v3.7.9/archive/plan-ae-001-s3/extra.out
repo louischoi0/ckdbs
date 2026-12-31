@@ -1,0 +1,284 @@
+## Worth: a counted cell's expected p50 over its best arm's; today is the index everywhere
+relation state sampler rung | cells | today mean, worst | sample mean, worst | index-best cells: worst expected | cells it leaves over 1.15 expected, today / sample
+n10k own random 0.1% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.025, 1.18 ld=4 L10 | 1.18 ld=4 L10 | 14 / 2
+n10k own random 1.0% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.026, 1.19 ld=4 L10 | 1.19 ld=4 L10 | 14 / 2
+n10k own random 5.0% (5) | 34 | 1.71, 29.6 st=1 L10 | 1.006, 1.16 ld=1..6 | 1.16 ld=1..6 | 14 / 1
+n10k own random 100.0% (91) | 34 | 1.71, 29.6 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 14 / 0
+n10k own spaced 0.1% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.026, 1.18 ld=4 L10 | 1.18 ld=4 L10 | 14 / 2
+n10k own spaced 1.0% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.025, 1.18 ld=1..6 | 1.18 ld=1..6 | 14 / 1
+n10k own spaced 5.0% (5) | 34 | 1.71, 29.6 st=1 L10 | 1.006, 1.18 ld=1..6 | 1.18 ld=1..6 | 14 / 1
+n10k own spaced 100.0% (91) | 34 | 1.71, 29.6 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 14 / 0
+n10k before random 0.1% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.022, 1.19 ld=1..6 | 1.19 ld=1..6 | 14 / 1
+n10k before random 1.0% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.023, 1.18 ld=1..6 | 1.18 ld=1..6 | 14 / 1
+n10k before random 5.0% (2) | 34 | 1.71, 29.6 st=1 L10 | 1.011, 1.19 ld=1..6 | 1.19 ld=1..6 | 14 / 1
+n10k before random 100.0% (46) | 34 | 1.71, 29.6 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 14 / 0
+n10k before spaced 0.1% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.024, 1.19 ld=1..6 | 1.19 ld=1..6 | 14 / 1
+n10k before spaced 1.0% (1) | 34 | 1.71, 29.6 st=1 L10 | 1.025, 1.18 ld=1..6 | 1.18 ld=1..6 | 14 / 1
+n10k before spaced 5.0% (2) | 34 | 1.71, 29.6 st=1 L10 | 1.014, 1.20 ld=1..6 | 1.20 ld=1..6 | 14 / 1
+n10k before spaced 100.0% (46) | 34 | 1.71, 29.6 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 14 / 0
+n100k own random 0.1% (1) | 36 | 2.72, 286.1 st=1 L10 | 1.097, 1.79 ld=2 L10 | 1.79 ld=2 L10 | 18 / 9
+n100k own random 1.0% (9) | 36 | 2.72, 286.1 st=1 L10 | 1.010, 1.28 ld=4 L10 | 1.28 ld=4 L10 | 18 / 1
+n100k own random 5.0% (45) | 36 | 2.72, 286.1 st=1 L10 | 1.001, 1.03 ld=4 L10 | 1.03 ld=4 L10 | 18 / 0
+n100k own random 100.0% (901) | 36 | 2.72, 286.1 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 18 / 0
+n100k own spaced 0.1% (1) | 36 | 2.72, 286.1 st=1 L10 | 1.091, 1.69 ld=2 L10 | 1.69 ld=2 L10 | 18 / 8
+n100k own spaced 1.0% (9) | 36 | 2.72, 286.1 st=1 L10 | 1.011, 1.28 ld=4 L10 | 1.28 ld=4 L10 | 18 / 1
+n100k own spaced 5.0% (45) | 36 | 2.72, 286.1 st=1 L10 | 1.000, 1.01 ld=4 L10 | 1.01 ld=4 L10 | 18 / 0
+n100k own spaced 100.0% (901) | 36 | 2.72, 286.1 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 18 / 0
+n100k before random 0.1% (1) | 36 | 2.72, 286.1 st=1 L10 | 1.092, 1.67 ld=2 L10 | 1.67 ld=2 L10 | 18 / 9
+n100k before random 1.0% (5) | 36 | 2.72, 286.1 st=1 L10 | 1.019, 1.34 ld=4 L10 | 1.34 ld=4 L10 | 18 / 1
+n100k before random 5.0% (23) | 36 | 2.72, 286.1 st=1 L10 | 1.002, 1.06 ld=4 L10 | 1.06 ld=4 L10 | 18 / 0
+n100k before random 100.0% (451) | 36 | 2.72, 286.1 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 18 / 0
+n100k before spaced 0.1% (1) | 36 | 2.72, 286.1 st=1 L10 | 1.100, 1.78 ld=2 L10 | 1.78 ld=2 L10 | 18 / 9
+n100k before spaced 1.0% (5) | 36 | 2.72, 286.1 st=1 L10 | 1.017, 1.31 ld=4 L10 | 1.31 ld=4 L10 | 18 / 1
+n100k before spaced 5.0% (23) | 36 | 2.72, 286.1 st=1 L10 | 1.001, 1.02 ld=4 L10 | 1.02 ld=4 L10 | 18 / 0
+n100k before spaced 100.0% (451) | 36 | 2.72, 286.1 st=1 L10 | 1.000, 1.00 st=1 | 1.00 zp=5 | 18 / 0
+clustered own random 0.1% (1) | 17 | 2.75, 284.4 st=1 L10 | 1.995, 16.16 st=1 L10 | 1.07 ld=1 | 10 / 9
+clustered own random 1.0% (9) | 17 | 2.75, 284.4 st=1 L10 | 1.334, 3.53 ld=7 L10 | 1.34 ld=4 | 10 / 9
+clustered own random 5.0% (45) | 17 | 2.75, 284.4 st=1 L10 | 1.092, 2.02 ld=5 L10 | 1.09 ld=6 | 10 / 2
+clustered own random 100.0% (901) | 17 | 2.75, 284.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 10 / 0
+clustered own spaced 0.1% (1) | 17 | 2.75, 284.4 st=1 L10 | 2.014, 16.44 st=1 L10 | 1.10 ld=1 | 10 / 9
+clustered own spaced 1.0% (9) | 17 | 2.75, 284.4 st=1 L10 | 1.240, 3.31 ld=6 L10 | 1.29 ld=4 | 10 / 7
+clustered own spaced 5.0% (45) | 17 | 2.75, 284.4 st=1 L10 | 1.038, 1.87 ld=5 L10 | 1.00 st=3 | 10 / 1
+clustered own spaced 100.0% (901) | 17 | 2.75, 284.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 10 / 0
+clustered before random 0.1% (1) | 11 | 1.41, 3.7 st=1 | 1.247, 2.13 ld=8 | 1.26 ld=2 | 4 / 5
+clustered before random 1.0% (5) | 11 | 1.41, 3.7 st=1 | 1.138, 1.39 ld=3 | 1.39 ld=3 | 4 / 5
+clustered before random 5.0% (23) | 11 | 1.41, 3.7 st=1 | 1.028, 1.14 ld=7 | 1.08 ld=6 | 4 / 0
+clustered before random 100.0% (451) | 11 | 1.41, 3.7 st=1 | 1.000, 1.00 st=1 | 1.00 st=3 | 4 / 0
+clustered before spaced 0.1% (1) | 11 | 1.41, 3.7 st=1 | 1.220, 2.15 ld=8 | 1.08 ld=2 | 4 / 3
+clustered before spaced 1.0% (5) | 11 | 1.41, 3.7 st=1 | 1.108, 1.38 ld=3 | 1.38 ld=3 | 4 / 4
+clustered before spaced 5.0% (23) | 11 | 1.41, 3.7 st=1 | 1.000, 1.00 st=1 | 1.00 st=3 | 4 / 0
+clustered before spaced 100.0% (451) | 11 | 1.41, 3.7 st=1 | 1.000, 1.00 st=1 | 1.00 st=3 | 4 / 0
+heap own random 0.1% (1) | 24 | 3.81, 512.2 st=1 L10 | 1.165, 1.86 ld=5 L10 | 1.83 ld=2 L10 | 12 / 8
+heap own random 1.0% (9) | 24 | 3.81, 512.2 st=1 L10 | 1.014, 1.17 ld=4 L10 | 1.17 ld=4 L10 | 12 / 1
+heap own random 5.0% (45) | 24 | 3.81, 512.2 st=1 L10 | 1.001, 1.02 ld=4 L10 | 1.02 ld=4 L10 | 12 / 0
+heap own random 100.0% (901) | 24 | 3.81, 512.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+heap own spaced 0.1% (1) | 24 | 3.81, 512.2 st=1 L10 | 1.158, 1.79 ld=1 L10 | 1.79 ld=1 L10 | 12 / 8
+heap own spaced 1.0% (9) | 24 | 3.81, 512.2 st=1 L10 | 1.014, 1.17 ld=4 L10 | 1.17 ld=4 L10 | 12 / 1
+heap own spaced 5.0% (45) | 24 | 3.81, 512.2 st=1 L10 | 1.000, 1.00 ld=4 L10 | 1.00 ld=4 L10 | 12 / 0
+heap own spaced 100.0% (901) | 24 | 3.81, 512.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+heap before random 0.1% (1) | 24 | 3.81, 512.2 st=1 L10 | 1.162, 1.81 ld=5 L10 | 1.73 ld=1 L10 | 12 / 8
+heap before random 1.0% (5) | 24 | 3.81, 512.2 st=1 L10 | 1.028, 1.24 ld=5 L10 | 1.22 ld=4 L10 | 12 / 2
+heap before random 5.0% (23) | 24 | 3.81, 512.2 st=1 L10 | 1.002, 1.03 ld=4 L10 | 1.03 ld=4 L10 | 12 / 0
+heap before random 100.0% (451) | 24 | 3.81, 512.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+heap before spaced 0.1% (1) | 24 | 3.81, 512.2 st=1 L10 | 1.167, 1.91 ld=2 L10 | 1.91 ld=2 L10 | 12 / 8
+heap before spaced 1.0% (5) | 24 | 3.81, 512.2 st=1 L10 | 1.026, 1.24 ld=5 L10 | 1.20 ld=4 L10 | 12 / 2
+heap before spaced 5.0% (23) | 24 | 3.81, 512.2 st=1 L10 | 1.001, 1.01 st=2 | 1.01 st=2 | 12 / 0
+heap before spaced 100.0% (451) | 24 | 3.81, 512.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+wide own random 0.1% (3) | 24 | 3.28, 289.4 st=1 L10 | 1.136, 1.54 ld=2 L10 | 1.54 ld=2 L10 | 12 / 8
+wide own random 1.0% (34) | 24 | 3.28, 289.4 st=1 L10 | 1.015, 1.32 ld=4 L10 | 1.32 ld=4 L10 | 12 / 1
+wide own random 5.0% (172) | 24 | 3.28, 289.4 st=1 L10 | 1.001, 1.03 ld=4 L10 | 1.03 ld=4 L10 | 12 / 0
+wide own random 100.0% (3449) | 24 | 3.28, 289.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+wide own spaced 0.1% (3) | 24 | 3.28, 289.4 st=1 L10 | 1.148, 1.79 ld=1 L10 | 1.79 ld=1 L10 | 12 / 8
+wide own spaced 1.0% (34) | 24 | 3.28, 289.4 st=1 L10 | 1.018, 1.36 ld=4 L10 | 1.36 ld=4 L10 | 12 / 1
+wide own spaced 5.0% (172) | 24 | 3.28, 289.4 st=1 L10 | 1.001, 1.01 ld=4 L10 | 1.01 ld=4 L10 | 12 / 0
+wide own spaced 100.0% (3449) | 24 | 3.28, 289.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+wide before random 0.1% (2) | 24 | 3.28, 289.4 st=1 L10 | 1.183, 2.15 st=2 L10 | 1.45 ld=2 L10 | 12 / 9
+wide before random 1.0% (17) | 24 | 3.28, 289.4 st=1 L10 | 1.029, 1.37 ld=4 L10 | 1.37 ld=4 L10 | 12 / 2
+wide before random 5.0% (86) | 24 | 3.28, 289.4 st=1 L10 | 1.006, 1.13 ld=4 L10 | 1.13 ld=4 L10 | 12 / 0
+wide before random 100.0% (1725) | 24 | 3.28, 289.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+wide before spaced 0.1% (2) | 24 | 3.28, 289.4 st=1 L10 | 1.188, 2.28 st=2 L10 | 1.53 ld=2 L10 | 12 / 8
+wide before spaced 1.0% (17) | 24 | 3.28, 289.4 st=1 L10 | 1.029, 1.36 ld=4 L10 | 1.36 ld=4 L10 | 12 / 2
+wide before spaced 5.0% (86) | 24 | 3.28, 289.4 st=1 L10 | 1.007, 1.17 ld=4 L10 | 1.17 ld=4 L10 | 12 / 1
+wide before spaced 100.0% (1725) | 24 | 3.28, 289.4 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 12 / 0
+n1m own random 0.1% (9) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own random 1.0% (90) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own random 5.0% (450) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own random 100.0% (9010) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own spaced 0.1% (9) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own spaced 1.0% (90) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own spaced 5.0% (450) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m own spaced 100.0% (9010) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before random 0.1% (5) | 9 | 7.54, 1471.8 st=1 L10 | 1.008, 1.08 st=3 L10 | 1.00 st=3 | 6 / 0
+n1m before random 1.0% (45) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before random 5.0% (225) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before random 100.0% (4505) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before spaced 0.1% (5) | 9 | 7.54, 1471.8 st=1 L10 | 1.008, 1.08 st=3 L10 | 1.00 st=3 | 6 / 0
+n1m before spaced 1.0% (45) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before spaced 5.0% (225) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n1m before spaced 100.0% (4505) | 9 | 7.54, 1471.8 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool own random 0.1% (1) | 9 | 3.64, 305.2 st=1 L10 | 1.057, 1.38 st=3 L10 | 1.00 ld=5 | 6 / 2
+pool own random 1.0% (9) | 9 | 3.64, 305.2 st=1 L10 | 1.003, 1.03 st=3 L10 | 1.00 st=3 | 6 / 0
+pool own random 5.0% (45) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool own random 100.0% (901) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool own spaced 0.1% (1) | 9 | 3.64, 305.2 st=1 L10 | 1.060, 1.39 st=3 L10 | 1.00 ld=5 | 6 / 2
+pool own spaced 1.0% (9) | 9 | 3.64, 305.2 st=1 L10 | 1.005, 1.05 st=3 L10 | 1.00 st=3 | 6 / 0
+pool own spaced 5.0% (45) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool own spaced 100.0% (901) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool before random 0.1% (1) | 9 | 3.64, 305.2 st=1 L10 | 1.057, 1.32 st=3 L10 | 1.00 st=3 | 6 / 2
+pool before random 1.0% (5) | 9 | 3.64, 305.2 st=1 L10 | 1.008, 1.08 st=3 L10 | 1.00 st=3 | 6 / 0
+pool before random 5.0% (23) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=3 L10 | 1.00 st=3 | 6 / 0
+pool before random 100.0% (451) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool before spaced 0.1% (1) | 9 | 3.64, 305.2 st=1 L10 | 1.061, 1.34 st=3 L10 | 1.00 st=3 | 6 / 2
+pool before spaced 1.0% (5) | 9 | 3.64, 305.2 st=1 L10 | 1.005, 1.05 st=3 L10 | 1.00 st=3 | 6 / 0
+pool before spaced 5.0% (23) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+pool before spaced 100.0% (451) | 9 | 3.64, 305.2 st=1 L10 | 1.000, 1.00 st=1 | 1.00 st=3 | 6 / 0
+n10k-top own random 0.1% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.067, 1.15 ld=4 L10 | 1.15 ld=4 L10 | 1 / 1
+n10k-top own random 1.0% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.064, 1.14 ld=4 L10 | 1.14 ld=4 L10 | 1 / 0
+n10k-top own random 5.0% (5) | 8 | 1.06, 1.6 ld=6 L10 | 1.023, 1.11 zp=3 | 1.11 zp=3 | 1 / 0
+n10k-top own random 100.0% (91) | 8 | 1.06, 1.6 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 1 / 0
+n10k-top own spaced 0.1% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.063, 1.14 ld=4 L10 | 1.14 ld=4 L10 | 1 / 0
+n10k-top own spaced 1.0% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.064, 1.13 ld=4 L10 | 1.13 ld=4 L10 | 1 / 0
+n10k-top own spaced 5.0% (5) | 8 | 1.06, 1.6 ld=6 L10 | 1.028, 1.12 zp=3 | 1.12 zp=3 | 1 / 0
+n10k-top own spaced 100.0% (91) | 8 | 1.06, 1.6 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 1 / 0
+n10k-top before random 0.1% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.053, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before random 1.0% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.054, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before random 5.0% (2) | 8 | 1.06, 1.6 ld=6 L10 | 1.045, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before random 100.0% (46) | 8 | 1.06, 1.6 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 1 / 0
+n10k-top before spaced 0.1% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.055, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before spaced 1.0% (1) | 8 | 1.06, 1.6 ld=6 L10 | 1.056, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before spaced 5.0% (2) | 8 | 1.06, 1.6 ld=6 L10 | 1.048, 1.13 zp=3 | 1.13 zp=3 | 1 / 0
+n10k-top before spaced 100.0% (46) | 8 | 1.06, 1.6 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 1 / 0
+n100k-top own random 0.1% (1) | 8 | 1.51, 7.9 ld=6 L10 | 1.329, 1.69 ld=2 L10 | 1.69 ld=2 L10 | 3 / 6
+n100k-top own random 1.0% (9) | 8 | 1.51, 7.9 ld=6 L10 | 1.032, 1.21 ld=4 L10 | 1.21 ld=4 L10 | 3 / 1
+n100k-top own random 5.0% (45) | 8 | 1.51, 7.9 ld=6 L10 | 1.002, 1.01 ld=4 L10 | 1.01 ld=4 L10 | 3 / 0
+n100k-top own random 100.0% (901) | 8 | 1.51, 7.9 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 3 / 0
+n100k-top own spaced 0.1% (1) | 8 | 1.51, 7.9 ld=6 L10 | 1.338, 1.67 ld=2 L10 | 1.67 ld=2 L10 | 3 / 6
+n100k-top own spaced 1.0% (9) | 8 | 1.51, 7.9 ld=6 L10 | 1.030, 1.21 ld=4 L10 | 1.21 ld=4 L10 | 3 / 1
+n100k-top own spaced 5.0% (45) | 8 | 1.51, 7.9 ld=6 L10 | 1.000, 1.00 ld=4 L10 | 1.00 ld=4 L10 | 3 / 0
+n100k-top own spaced 100.0% (901) | 8 | 1.51, 7.9 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 3 / 0
+n100k-top before random 0.1% (1) | 8 | 1.51, 7.9 ld=6 L10 | 1.336, 1.69 ld=2 L10 | 1.69 ld=2 L10 | 3 / 6
+n100k-top before random 1.0% (5) | 8 | 1.51, 7.9 ld=6 L10 | 1.058, 1.25 ld=4 L10 | 1.25 ld=4 L10 | 3 / 1
+n100k-top before random 5.0% (23) | 8 | 1.51, 7.9 ld=6 L10 | 1.006, 1.05 ld=4 L10 | 1.05 ld=4 L10 | 3 / 0
+n100k-top before random 100.0% (451) | 8 | 1.51, 7.9 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 3 / 0
+n100k-top before spaced 0.1% (1) | 8 | 1.51, 7.9 ld=6 L10 | 1.370, 1.83 ld=2 L10 | 1.83 ld=2 L10 | 3 / 6
+n100k-top before spaced 1.0% (5) | 8 | 1.51, 7.9 ld=6 L10 | 1.051, 1.23 ld=4 L10 | 1.23 ld=4 L10 | 3 / 2
+n100k-top before spaced 5.0% (23) | 8 | 1.51, 7.9 ld=6 L10 | 1.002, 1.02 ld=4 L10 | 1.02 ld=4 L10 | 3 / 0
+n100k-top before spaced 100.0% (451) | 8 | 1.51, 7.9 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 3 / 0
+heap-top own random 0.1% (1) | 9 | 1.59, 17.3 ld=6 L10 | 1.383, 1.94 ld=5 L10 | 1.81 ld=1 L10 | 2 / 6
+heap-top own random 1.0% (9) | 9 | 1.59, 17.3 ld=6 L10 | 1.040, 1.12 zp=3 | 1.12 zp=3 | 2 / 0
+heap-top own random 5.0% (45) | 9 | 1.59, 17.3 ld=6 L10 | 1.008, 1.06 zp=3 | 1.06 zp=3 | 2 / 0
+heap-top own random 100.0% (901) | 9 | 1.59, 17.3 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 2 / 0
+heap-top own spaced 0.1% (1) | 9 | 1.59, 17.3 ld=6 L10 | 1.355, 1.92 ld=5 L10 | 1.66 ld=2 L10 | 2 / 6
+heap-top own spaced 1.0% (9) | 9 | 1.59, 17.3 ld=6 L10 | 1.041, 1.12 zp=3 | 1.12 zp=3 | 2 / 0
+heap-top own spaced 5.0% (45) | 9 | 1.59, 17.3 ld=6 L10 | 1.008, 1.07 zp=3 | 1.07 zp=3 | 2 / 0
+heap-top own spaced 100.0% (901) | 9 | 1.59, 17.3 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 2 / 0
+heap-top before random 0.1% (1) | 9 | 1.59, 17.3 ld=6 L10 | 1.371, 1.93 ld=5 L10 | 1.65 ld=2 L10 | 2 / 6
+heap-top before random 1.0% (5) | 9 | 1.59, 17.3 ld=6 L10 | 1.076, 1.26 ld=5 L10 | 1.15 ld=4 L10 | 2 / 2
+heap-top before random 5.0% (23) | 9 | 1.59, 17.3 ld=6 L10 | 1.014, 1.08 zp=3 | 1.08 zp=3 | 2 / 0
+heap-top before random 100.0% (451) | 9 | 1.59, 17.3 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 2 / 0
+heap-top before spaced 0.1% (1) | 9 | 1.59, 17.3 ld=6 L10 | 1.374, 1.98 ld=5 L10 | 1.58 ld=2 L10 | 2 / 6
+heap-top before spaced 1.0% (5) | 9 | 1.59, 17.3 ld=6 L10 | 1.070, 1.28 ld=5 L10 | 1.14 ld=4 L10 | 2 / 1
+heap-top before spaced 5.0% (23) | 9 | 1.59, 17.3 ld=6 L10 | 1.012, 1.09 zp=3 | 1.09 zp=3 | 2 / 0
+heap-top before spaced 100.0% (451) | 9 | 1.59, 17.3 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 zp=4 | 2 / 0
+n1m-top own random 0.1% (9) | 7 | 3.85, 92.5 ld=6 L10 | 1.200, 1.62 ld=2 L10 | 1.62 ld=2 L10 | 4 / 4
+n1m-top own random 1.0% (90) | 7 | 3.85, 92.5 ld=6 L10 | 1.005, 1.03 ld=3 L10 | 1.03 ld=3 L10 | 4 / 0
+n1m-top own random 5.0% (450) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top own random 100.0% (9010) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top own spaced 0.1% (9) | 7 | 3.85, 92.5 ld=6 L10 | 1.202, 1.68 ld=2 L10 | 1.68 ld=2 L10 | 4 / 4
+n1m-top own spaced 1.0% (90) | 7 | 3.85, 92.5 ld=6 L10 | 1.006, 1.04 ld=3 L10 | 1.04 ld=3 L10 | 4 / 0
+n1m-top own spaced 5.0% (450) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top own spaced 100.0% (9010) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top before random 0.1% (5) | 7 | 3.85, 92.5 ld=6 L10 | 1.583, 3.47 ld=1 L10 | 3.47 ld=1 L10 | 4 / 4
+n1m-top before random 1.0% (45) | 7 | 3.85, 92.5 ld=6 L10 | 1.020, 1.09 ld=3 L10 | 1.09 ld=3 L10 | 4 / 0
+n1m-top before random 5.0% (225) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=3 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top before random 100.0% (4505) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top before spaced 0.1% (5) | 7 | 3.85, 92.5 ld=6 L10 | 1.619, 3.61 ld=1 L10 | 3.61 ld=1 L10 | 4 / 5
+n1m-top before spaced 1.0% (45) | 7 | 3.85, 92.5 ld=6 L10 | 1.019, 1.11 ld=3 L10 | 1.11 ld=3 L10 | 4 / 0
+n1m-top before spaced 5.0% (225) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=3 L10 | 1.00 ld=3 L10 | 4 / 0
+n1m-top before spaced 100.0% (4505) | 7 | 3.85, 92.5 ld=6 L10 | 1.000, 1.00 ld=1 L10 | 1.00 ld=3 L10 | 4 / 0
+
+## Exact old counts: arms named wrong by the whole first half
+n10k before []
+n10k before, old rows []
+n100k before []
+n100k before, old rows []
+clustered before []
+clustered before, old rows []
+heap before []
+heap before, old rows []
+wide before []
+wide before, old rows []
+n1m before []
+n1m before, old rows []
+pool before []
+pool before, old rows []
+n10k-top before []
+n10k-top before, old rows []
+n100k-top before []
+n100k-top before, old rows []
+heap-top before []
+heap-top before, old rows []
+n1m-top before []
+n1m-top before, old rows []
+
+## The simulation against the exact hypergeometric tail (scattered, own, random)
+1890 cells x rungs; widest gaps [(0.0625233557523037, 'n10k', '1 leaves', 'ld=6', 0.1165, 0.179), (0.053523355752303714, 'n10k', '1.0%', 'ld=6', 0.1165, 0.17), (0.04752335575230371, 'n10k', '0.1%', 'ld=6', 0.1165, 0.164), (0.041290249559723824, 'n10k', '0.1%', 'st=2', 0.2843, 0.243), (0.039373881399094895, 'n10k-top', '20 leaves', 'zp=3', 0.1836, 0.223)] median 2.406950194711044e-10
+
+## No LIMIT, index-best cells under the relation's own measured crossover instead of the price's
+n10k at 6.1%: 1 of 91 leaves, 111 rows: past 5 % 3, worst ld=1..6 22.3% (1.47x)
+n10k at 6.1%: 5 of 91 leaves, 555 rows: past 5 % 0, worst ld=1..6 3.5% (1.47x)
+n10k at 6.1%: 10 of 91 leaves, 1110 rows: past 5 % 0, worst ld=1..6 0.3% (1.47x)
+n10k at 6.1%: 20 of 91 leaves, 2220 rows: past 5 % 0, worst ld=1..6 0.0% (1.47x)
+n10k at 6.1%: 50 of 91 leaves, 5550 rows: past 5 % 0, worst ld=1..6 0.0% (1.47x)
+n10k-top at 6.1%: 1 of 91 leaves, 111 rows: past 5 % 3, worst zp=3 22.5% (1.30x)
+n10k-top at 6.1%: 5 of 91 leaves, 555 rows: past 5 % 0, worst zp=3 3.6% (1.30x)
+n10k-top at 6.1%: 10 of 91 leaves, 1110 rows: past 5 % 0, worst zp=3 0.4% (1.30x)
+n10k-top at 6.1%: 20 of 91 leaves, 2220 rows: past 5 % 0, worst zp=3 0.0% (1.30x)
+n10k-top at 6.1%: 50 of 91 leaves, 5550 rows: past 5 % 0, worst zp=3 0.0% (1.30x)
+n100k at 4.3%: 9 of 901 leaves, 999 rows: past 5 % 0, worst ld=6 1.3% (1.32x)
+n100k at 4.3%: 10 of 901 leaves, 1110 rows: past 5 % 0, worst ld=6 0.8% (1.32x)
+n100k at 4.3%: 20 of 901 leaves, 2220 rows: past 5 % 0, worst ld=6 0.0% (1.32x)
+n100k at 4.3%: 45 of 901 leaves, 4995 rows: past 5 % 0, worst ld=6 0.0% (1.32x)
+n100k at 4.3%: 50 of 901 leaves, 5550 rows: past 5 % 0, worst ld=6 0.0% (1.32x)
+n100k at 4.3%: 100 of 901 leaves, 11100 rows: past 5 % 0, worst st=1 0.0% (3.71x)
+n100k at 4.3%: 200 of 901 leaves, 22200 rows: past 5 % 0, worst st=1 0.0% (3.71x)
+n100k-top at 4.3%: 9 of 901 leaves, 999 rows: past 5 % 1, worst zp=4 5.7% (1.17x)
+n100k-top at 4.3%: 10 of 901 leaves, 1110 rows: past 5 % 0, worst zp=4 4.4% (1.17x)
+n100k-top at 4.3%: 20 of 901 leaves, 2220 rows: past 5 % 0, worst zp=4 0.7% (1.17x)
+n100k-top at 4.3%: 45 of 901 leaves, 4995 rows: past 5 % 0, worst zp=4 0.0% (1.17x)
+n100k-top at 4.3%: 50 of 901 leaves, 5550 rows: past 5 % 0, worst zp=4 0.0% (1.17x)
+n100k-top at 4.3%: 100 of 901 leaves, 11100 rows: past 5 % 0, worst zp=4 0.0% (1.17x)
+n100k-top at 4.3%: 200 of 901 leaves, 22200 rows: past 5 % 0, worst zp=2 0.0% (1.34x)
+heap at 7.7%: 9 of 901 leaves, 999 rows: past 5 % 0, worst ld=7 0.5% (1.19x)
+heap at 7.7%: 10 of 901 leaves, 1110 rows: past 5 % 0, worst ld=7 0.4% (1.19x)
+heap at 7.7%: 20 of 901 leaves, 2220 rows: past 5 % 0, worst ld=7 0.0% (1.19x)
+heap at 7.7%: 45 of 901 leaves, 4995 rows: past 5 % 0, worst ld=7 0.0% (1.19x)
+heap at 7.7%: 50 of 901 leaves, 5550 rows: past 5 % 0, worst ld=7 0.0% (1.19x)
+heap at 7.7%: 100 of 901 leaves, 11100 rows: past 5 % 0, worst st=1 0.0% (2.91x)
+heap at 7.7%: 200 of 901 leaves, 22200 rows: past 5 % 0, worst st=1 0.0% (2.91x)
+heap-top at 7.7%: 9 of 901 leaves, 999 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 10 of 901 leaves, 1110 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 20 of 901 leaves, 2220 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 45 of 901 leaves, 4995 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 50 of 901 leaves, 5550 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 100 of 901 leaves, 11100 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+heap-top at 7.7%: 200 of 901 leaves, 22200 rows: past 5 % 0, worst zp=3 0.0% (1.36x)
+wide at 6.0%: 10 of 3449 leaves, 290 rows: past 5 % 0, worst st=2 4.5% (1.24x)
+wide at 6.0%: 20 of 3449 leaves, 580 rows: past 5 % 0, worst st=2 1.1% (1.24x)
+wide at 6.0%: 34 of 3449 leaves, 986 rows: past 5 % 0, worst st=2 0.1% (1.24x)
+wide at 6.0%: 50 of 3449 leaves, 1450 rows: past 5 % 0, worst st=2 0.0% (1.24x)
+wide at 6.0%: 100 of 3449 leaves, 2900 rows: past 5 % 0, worst st=2 0.0% (1.24x)
+wide at 6.0%: 172 of 3449 leaves, 4988 rows: past 5 % 0, worst st=1 0.0% (3.86x)
+wide at 6.0%: 200 of 3449 leaves, 5800 rows: past 5 % 0, worst st=1 0.0% (3.86x)
+
+the price's own crossing, no LIMIT / LIMIT 10:
+10000 ['4.800%', '1.450%']
+100000 ['4.760%', '0.479%']
+1000000 ['4.755%', '0.153%']
+wrong at 1 leaf .. for clustered, own:
+random 0.1% 1 {'st=1': 0.053, 'st=1 L10': 0.053, 'ld=5 L10': 0.994, 'ld=6 L10': 0.973, 'ld=7': 0.903, 'ld=7 L10': 0.903, 'ld=8': 0.706, 'ld=8 L10': 0.706, 'ld=9': 0.424, 'ld=9 L10': 0.424}
+random 1.0% 9 {'st=3': 0.083, 'ld=5': 0.079, 'ld=5 L10': 0.921, 'ld=6': 0.234, 'ld=6 L10': 0.766, 'ld=7': 0.382, 'ld=7 L10': 0.378}
+random 5.0% 45 {'ld=5 L10': 0.631, 'ld=6': 0.158, 'ld=6 L10': 0.237, 'ld=7': 0.156}
+random 100.0% 901 {}
+random 1 leaves 1 {'ld=5 L10': 0.984, 'ld=6 L10': 0.975, 'ld=7': 0.905, 'ld=7 L10': 0.905, 'ld=8': 0.684, 'ld=8 L10': 0.684, 'ld=9': 0.451, 'ld=9 L10': 0.451}
+random 2 leaves 2 {'ld=5 L10': 0.973, 'ld=6': 0.06, 'ld=6 L10': 0.935, 'ld=7': 0.834, 'ld=7 L10': 0.833, 'ld=8': 0.472, 'ld=8 L10': 0.472, 'ld=9': 0.183, 'ld=9 L10': 0.183}
+random 5 leaves 5 {'st=3': 0.051, 'ld=5': 0.052, 'ld=5 L10': 0.941, 'ld=6': 0.14, 'ld=6 L10': 0.854, 'ld=7': 0.593, 'ld=7 L10': 0.589, 'ld=8': 0.171, 'ld=8 L10': 0.171}
+random 10 leaves 10 {'st=3': 0.095, 'ld=5': 0.089, 'ld=5 L10': 0.911, 'ld=6': 0.268, 'ld=6 L10': 0.732, 'ld=7': 0.34, 'ld=7 L10': 0.337}
+random 20 leaves 20 {'st=3': 0.163, 'ld=5': 0.171, 'ld=5 L10': 0.83, 'ld=6': 0.464, 'ld=6 L10': 0.536, 'ld=7': 0.101, 'ld=7 L10': 0.101}
+random 50 leaves 50 {'ld=5 L10': 0.585, 'ld=6': 0.183, 'ld=6 L10': 0.196, 'ld=7': 0.117}
+random 100 leaves 100 {'ld=5 L10': 0.347, 'ld=6': 0.189}
+random 200 leaves 200 {'ld=5 L10': 0.095, 'ld=6': 0.057}
+random 400 leaves 400 {}
+spaced 0.1% 1 {'st=1': 0.054, 'st=1 L10': 0.054, 'ld=5 L10': 0.987, 'ld=6 L10': 0.973, 'ld=7': 0.892, 'ld=7 L10': 0.892, 'ld=8': 0.688, 'ld=8 L10': 0.688, 'ld=9': 0.462, 'ld=9 L10': 0.462}
+spaced 1.0% 9 {'st=3': 0.086, 'ld=5': 0.104, 'ld=5 L10': 0.896, 'ld=6': 0.27, 'ld=6 L10': 0.73, 'ld=7': 0.099, 'ld=7 L10': 0.088}
+spaced 5.0% 45 {'ld=5 L10': 0.543}
+spaced 100.0% 901 {}
+spaced 1 leaves 1 {'ld=5 L10': 0.985, 'ld=6 L10': 0.973, 'ld=7': 0.909, 'ld=7 L10': 0.909, 'ld=8': 0.706, 'ld=8 L10': 0.706, 'ld=9': 0.428, 'ld=9 L10': 0.428}
+spaced 2 leaves 2 {'ld=5 L10': 0.977, 'ld=6 L10': 0.951, 'ld=7': 0.808, 'ld=7 L10': 0.807, 'ld=8': 0.374, 'ld=8 L10': 0.374}
+spaced 5 leaves 5 {'st=3': 0.061, 'ld=5': 0.051, 'ld=5 L10': 0.944, 'ld=6': 0.147, 'ld=6 L10': 0.851, 'ld=7': 0.494, 'ld=7 L10': 0.49}
+spaced 10 leaves 10 {'st=3': 0.105, 'ld=5': 0.098, 'ld=5 L10': 0.902, 'ld=6': 0.29, 'ld=6 L10': 0.71}
+spaced 20 leaves 20 {'st=3': 0.172, 'ld=5': 0.207, 'ld=5 L10': 0.793, 'ld=6': 0.593, 'ld=6 L10': 0.407}
+spaced 50 leaves 50 {'ld=5 L10': 0.507}
+spaced 100 leaves 100 {}
+spaced 200 leaves 200 {}
+spaced 400 leaves 400 {}

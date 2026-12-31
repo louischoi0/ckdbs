@@ -91,7 +91,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_max_entries_per_value", "cores",  "reactor_cpus",
             "aggregate_max_groups",  "aggregate_max_distinct", "sort_max_rows",
             "join_build_max_rows",   "scan_kernel",  "pass_emptied_leaves",
-            "join_order",  "disk_queue",
+            "join_order",  "statistics_update", "disk_queue",
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
@@ -482,6 +482,17 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
                 "join_order must be 'planned', 'fixed' or 'written', not '" + v.value() + "'");
         }
         join_order = *parsed;
+    }
+    if (file.Has("statistics_update")) {
+        auto v = file.GetString("statistics_update");
+        if (!v.ok()) return v.status();
+        const std::optional<stats::StatisticsUpdate> parsed =
+            stats::ParseStatisticsUpdate(v.value());
+        if (!parsed.has_value()) {
+            return Status::InvalidArgument("statistics_update must be 'auto' or 'manual', not '" +
+                                           v.value() + "'");
+        }
+        statistics_update = *parsed;
     }
     if (file.Has("disk_queue")) {
         auto v = file.GetString("disk_queue");
@@ -1763,6 +1774,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // folds a note, so there is no collector and no core is handed one.
     expeditor->cabin_optimizer_on_.store(expeditor->config_.cabin_optimizer);
     expeditor->join_order_.store(expeditor->config_.join_order);
+    expeditor->column_statistics_.set_update(expeditor->config_.statistics_update);
     if (expeditor->cabin_store_ && expeditor->config_.cabin_optimizer_snapshot_interval_ms > 0) {
         expeditor->optimizer_signals_.emplace(&expeditor->clock_,
                                               expeditor->config_.decay_half_life_ns,
@@ -1777,6 +1789,18 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // before any statement compiles, so the run's first planned compile is
     // not blind.
     expeditor->plan_stats_->LoadStatistics(carried_statistics);
+    if (!expeditor->column_statistics_.Load(carried_statistics) &&
+        expeditor->logger_->enabled(LogLevel::kWarn)) {
+        expeditor->logger_->Warn("plan_stats",
+                                 "the column statistics of the last shutdown did not read whole, "
+                                 "and none is kept");
+    }
+    // The planner's snapshot carries the columns' versions from here on, the
+    // kept ones before any statement compiles (PLAN-AE-002-S3).
+    expeditor->plan_stats_->set_columns(&expeditor->column_statistics_);
+    if (expeditor->column_statistics_.published_moves() != 0) {
+        expeditor->plan_stats_->RepublishManaged();
+    }
     // PHY04: the decision core and its executor, only where a Cabin can
     // exist at all. The cadence task registers in Serve() beside the
     // checkpointer's.
@@ -1901,6 +1925,7 @@ OptimizerSurface Expeditor::Optimizer() {
     surface.plan_advices = &plan_advices_;
     surface.index_stats = &index_stats_;
     surface.access_stats = &*access_stats_;
+    surface.column_statistics = &column_statistics_;
     surface.cabin_optimizer_on = &cabin_optimizer_on_;
     if (cabin_controller_) surface.view_board = &cabin_view_board_;
     return surface;
@@ -1963,10 +1988,29 @@ void PinToCpu(pthread_t thread, std::uint32_t core_id, std::uint32_t cpu, Logger
 
 void Expeditor::WriteRelationPriors() {
     if (!plan_stats_.has_value() || !database_.has_value()) return;
-    if (Status s = database_->catalog.WriteStatisticsAtShutdown(plan_stats_->ExportStatistics());
-        !s.ok()) {
+    std::vector<catalog::SysStatisticsRow> rows = plan_stats_->ExportStatistics();
+    // The columns' objects beside them (PLAN-AE-002-S2), what a drop or an
+    // `ALTER` took from under one left out.
+    const std::vector<catalog::SysStatisticsRow> columns = column_statistics_.Export(
+        [this](catalog::Oid oid) -> std::optional<std::vector<catalog::SysColumnRow>> {
+            auto access = database_->catalog.InitTableAccess(oid);
+            if (!access.ok()) return std::nullopt;
+            return access.value()->schema.columns;
+        });
+    const std::size_t relations = rows.size();
+    rows.insert(rows.end(), columns.begin(), columns.end());
+    Status s = database_->catalog.WriteStatisticsAtShutdown(rows);
+    if (!s.ok() && !columns.empty()) {
+        // The columns' part can be megabytes: where it found no room, the
+        // relations' rows are not lost with it. The write starts over on an
+        // emptied chain.
+        logger_->Error("plan_stats", "the column statistics were not written: " + s.message());
+        rows.resize(relations);
+        s = database_->catalog.WriteStatisticsAtShutdown(rows);
+    }
+    if (!s.ok()) {
         logger_->Error("plan_stats",
-                       "the relation priors were not written, so the next mount plans blind "
+                       "the planner's statistics were not written, so the next mount plans blind "
                        "until it observes: " +
                            s.message());
     }
@@ -2776,9 +2820,15 @@ Status Expeditor::Start() {
     // **The heap slot release** (DN-R2; DD-S4's driver, ruled into DN-S2 on
     // 2026-11-21): one bounded step per tick on core 0's `system` group, a
     // predicate and a return when no heap is queued - `analytic`'s slice of
-    // pages or leaves, behind OLTP as `PURGE INDEX`'s slices are.
+    // pages or leaves, behind OLTP as `PURGE INDEX`'s slices are. Before it,
+    // the Keystone entries of at most `HeapSpace::kDeadRunsATick` runs of
+    // deleted keys.
     constexpr sched::MonoTimeNs kHeapReleaseIntervalNs = 50'000'000;  // 50 ms, the reclaim's
     scheduler.SubmitEvery(kHeapReleaseIntervalNs, [this] {
+        auto purged = dispatcher_->PurgeDeadHeapKeys();
+        if (!purged.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("heap", "heap dead key purge failed: " + purged.status().message());
+        }
         auto stepped = dispatcher_->StepHeapRelease(PagesPerSlice(Priority::kAnalytic));
         if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("heap", "heap slot release step failed: " + stepped.status().message());
@@ -2826,12 +2876,15 @@ Status Expeditor::Start() {
     // bounded step a second on core 0's `system` group - merge the cores'
     // parts, fold, seed priors within a 16-page budget, publish on a change.
     constexpr sched::MonoTimeNs kPlanStatsTickNs = 1'000'000'000;  // 1 s
-    scheduler.SubmitEvery(kPlanStatsTickNs, [this] {
+    scheduler.SubmitEvery(kPlanStatsTickNs, [this, &scheduler] {
         if (Status s = plan_stats_->StewardStep(database_->catalog, *store_,
                                                 static_cast<std::uint64_t>(clock_.Now()));
             !s.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("plan_stats", "steward step failed: " + s.message());
         }
+        // The engine's own gathers of column statistics (PLAN-AE-002, R14)
+        // ride this tick: one load under `statistics_update = manual`.
+        dispatcher_->OfferColumnGather(scheduler);
     });
     // **Its early step for wanted priors** (PS4a, ER-S1): one relaxed
     // exchange a tick unless a planned run met a relation with no prior, so a
@@ -2928,10 +2981,17 @@ Status Expeditor::Start() {
     scheduler.SetPostTaskHook(drain);
 
     if (config_.wal_drain_interval_ns > 0) {
-        scheduler.SubmitEvery(config_.wal_drain_interval_ns, drain);
+        // The column gather's tick rides it on every core (PLAN-AE-002): one
+        // load where the core has none.
+        scheduler.SubmitEvery(config_.wal_drain_interval_ns, [this, drain, &scheduler] {
+            (void)drain();
+            dispatcher_->TickColumnGather(scheduler);
+        });
+        column_statistics_.set_driven(true);
     } else {
         logger_->Warn("wal", "drain cadence disabled; relaxed commits stay unsynced "
-                             "until checkpoint or shutdown");
+                             "until checkpoint or shutdown, and no column statistic is "
+                             "gathered");
     }
 
     logger_->Info("expeditor", "listening on " + config_.listen_address + ":" +

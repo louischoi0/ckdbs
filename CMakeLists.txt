@@ -124,6 +124,7 @@ add_library(kds
     src/stats/trail_store.cpp
     src/stats/plan_stats.cpp
     src/stats/managed_statistics.cpp
+    src/stats/column_statistics.cpp
     src/stats/checkpoint_log.cpp
     src/stats/lock_wait_log.cpp
     src/stats/relation_stats.cpp
@@ -142,6 +143,7 @@ add_library(kds
     src/server/command_dispatcher.cpp
     src/server/sys_views.cpp
     src/server/expeditor.cpp
+    src/server/gather_look.cpp
     src/server/config_file.cpp
     src/server/tcp_server.cpp
     src/server/connection_handoff.cpp
@@ -194,6 +196,9 @@ add_library(kds
     src/exec/kept_chain.cpp
     src/exec/kept_write.cpp
     src/exec/join_order.cpp
+    src/exec/column_estimate.cpp
+    src/exec/column_gather.cpp
+    src/exec/statistics_document.cpp
     src/exec/plan_memo.cpp
     src/exec/admin_plans.cpp
     src/exec/plan_advice.cpp

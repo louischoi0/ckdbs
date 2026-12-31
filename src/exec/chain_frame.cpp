@@ -222,10 +222,6 @@ StatusOr<bool> EvaluateFunctionConjuncts(const std::vector<FunctionPredicate>& p
 
 namespace {
 
-bool IsNullTest(parser::CompareOp op) {
-    return op == parser::CompareOp::kIsNull || op == parser::CompareOp::kIsNotNull;
-}
-
 TriState Known(bool matched) { return matched ? TriState::kTrue : TriState::kFalse; }
 
 // A comparison inside a tree: unknown when an operand is NULL, which
@@ -235,7 +231,7 @@ TriState Known(bool matched) { return matched ? TriState::kTrue : TriState::kFal
 StatusOr<TriState> CompareTri(const std::vector<const catalog::Schema*>& schemas,
                               const StepPredicate& pred, const ChainFrame& frame) {
     const bool matched = EvaluateConjunctChecked(schemas, pred, frame);
-    if (matched || IsNullTest(pred.op)) return Known(matched);
+    if (matched || parser::IsNullTest(pred.op)) return Known(matched);
     const parser::AstValue& rhs =
         pred.rhs.kind == OperandKind::kLiteral ? pred.rhs.literal : frame.Get(pred.rhs.column);
     return IsNull(frame.Get(pred.lhs)) || IsNull(rhs) ? TriState::kUnknown : TriState::kFalse;
@@ -245,7 +241,7 @@ StatusOr<TriState> FunctionTri(const FunctionPredicate& pred, const ChainFrame& 
     auto lhs = SideValue(pred.lhs, pred.context, frame);
     if (!lhs.ok()) return lhs.status();
     parser::AstValue rhs;
-    if (!IsNullTest(pred.op)) {
+    if (!parser::IsNullTest(pred.op)) {
         auto value = SideValue(pred.rhs, pred.context, frame);
         if (!value.ok()) return value.status();
         rhs = std::move(value.value());

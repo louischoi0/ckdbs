@@ -336,11 +336,13 @@ StatusOr<double> ReadRelationPrior(storage::PageStore& store, const catalog::Tab
 PlanStatsSnapshot::PlanStatsSnapshot(std::uint64_t generation,
                                      std::vector<std::pair<catalog::Oid, std::int16_t>> priors,
                                      std::vector<std::pair<PlanKey, Posterior>> posteriors,
-                                     std::vector<std::pair<catalog::Oid, std::int16_t>> managed)
+                                     std::vector<std::pair<catalog::Oid, std::int16_t>> managed,
+                                     std::vector<ColumnStatistics::Row> columns)
     : generation_(generation),
       priors_(std::move(priors)),
       posteriors_(std::move(posteriors)),
-      managed_(std::move(managed)) {
+      managed_(std::move(managed)),
+      columns_(std::move(columns)) {
     std::sort(priors_.begin(), priors_.end());
     std::sort(managed_.begin(), managed_.end());
     std::sort(posteriors_.begin(), posteriors_.end(),
@@ -382,6 +384,19 @@ const PlanStatsSnapshot::Posterior* PlanStatsSnapshot::Find(const PlanKey& key) 
 }
 
 // ---- The store -------------------------------------------------------------
+
+const ColumnStatistic* PlanStatsSnapshot::Column(catalog::Oid relation,
+                                                 const catalog::SysColumnRow& row) const noexcept {
+    const std::pair key{relation, ColumnKey{row.oid, row.generation}};
+    const auto it = std::lower_bound(columns_.begin(), columns_.end(), key,
+                                     [](const ColumnStatistics::Row& at, const auto& k) {
+                                         return std::pair{at.relation, at.statistic->column} < k;
+                                     });
+    if (it == columns_.end() || it->relation != relation || !it->statistic->Describes(row)) {
+        return nullptr;
+    }
+    return it->statistic.get();
+}
 
 PlanStats::PlanStats(std::uint32_t cores) {
     const std::uint32_t parts = std::max<std::uint32_t>(cores, 1);
@@ -612,28 +627,31 @@ bool PlanStats::Install(std::vector<std::pair<catalog::Oid, std::int16_t>> prior
     const LatchGuard installing =
         wait ? LatchGuard(&install_latch_) : LatchGuard(&install_latch_, std::try_to_lock);
     if (!installing.owns()) return false;
-    std::vector<std::pair<catalog::Oid, std::int16_t>> bands;
-    if (!ManagedBands(wait, &bands)) return false;
-    return InstallLocked(std::move(priors), std::move(posteriors), std::move(bands), wait);
+    Objects objects;
+    if (!ReadObjects(wait, &objects)) return false;
+    return InstallLocked(std::move(priors), std::move(posteriors), std::move(objects), wait);
 }
 
-bool PlanStats::ManagedBands(bool wait,
-                             std::vector<std::pair<catalog::Oid, std::int16_t>>* bands) const {
-    if (!wait) return managed_.TryPublishedBands(bands);
-    *bands = managed_.PublishedBands();
-    return true;
+bool PlanStats::ReadObjects(bool wait, Objects* out) const {
+    if (wait) {
+        out->bands = managed_.PublishedBands();
+    } else if (!managed_.TryPublishedBands(&out->bands)) {
+        return false;
+    }
+    return columns_ == nullptr || columns_->Published(wait, &out->columns, &out->column_moves);
 }
 
 bool PlanStats::InstallLocked(
     std::vector<std::pair<catalog::Oid, std::int16_t>> priors,
     std::vector<std::pair<PlanKey, PlanStatsSnapshot::Posterior>> posteriors,
-    std::vector<std::pair<catalog::Oid, std::int16_t>> bands, bool wait) {
+    Objects objects, bool wait) {
     // **Built with no latch a compile can meet** (`rules.md` §3a (d)): the
     // sorts and the copies are done here, and the publish latch is held
     // for the pointer alone.
     const std::uint64_t next = generation_.load(std::memory_order_relaxed) + 1;
     std::shared_ptr<const PlanStatsSnapshot> snapshot = std::make_shared<const PlanStatsSnapshot>(
-        next, std::move(priors), std::move(posteriors), std::move(bands));
+        next, std::move(priors), std::move(posteriors), std::move(objects.bands),
+        std::move(objects.columns));
     {
         const LatchGuard hold = wait ? LatchGuard(&publish_latch_)
                                      : LatchGuard(&publish_latch_, std::try_to_lock);
@@ -642,6 +660,7 @@ bool PlanStats::InstallLocked(
     }
     // `snapshot` is the one replaced: let go here, outside the latch.
     generation_.store(next, std::memory_order_release);
+    installed_column_moves_.store(objects.column_moves, std::memory_order_relaxed);
     return true;
 }
 
@@ -653,19 +672,23 @@ bool PlanStats::RepublishManaged(bool wait) {
     const LatchGuard installing =
         wait ? LatchGuard(&install_latch_) : LatchGuard(&install_latch_, std::try_to_lock);
     if (!installing.owns()) return false;
-    std::vector<std::pair<catalog::Oid, std::int16_t>> bands;
-    if (!ManagedBands(wait, &bands)) return false;
-    // **Only when a band moved** (CY-Q31 (a)): a new generation re-keys every
-    // core's order memo (§6a), so a re-gather that lands in its band - most
-    // of them, by PS5's hysteresis - costs no core a compile.
-    if (current_ != nullptr && current_->managed_ == bands) return true;
+    Objects objects;
+    if (!ReadObjects(wait, &objects)) return false;
+    // **Only when a band moved** (CY-Q31 (a)) or a column's version did: a new
+    // generation re-keys every core's order memo (§6a), so a re-gather that
+    // lands in its band - most of them, by PS5's hysteresis - costs no core a
+    // compile.
+    if (current_ != nullptr && current_->managed_ == objects.bands &&
+        installed_column_moves_.load(std::memory_order_relaxed) == objects.column_moves) {
+        return true;
+    }
     std::vector<std::pair<catalog::Oid, std::int16_t>> priors;
     std::vector<std::pair<PlanKey, PlanStatsSnapshot::Posterior>> posteriors;
     if (current_ != nullptr) {
         priors = current_->priors_;
         posteriors = current_->posteriors_;
     }
-    if (!InstallLocked(std::move(priors), std::move(posteriors), std::move(bands), wait)) {
+    if (!InstallLocked(std::move(priors), std::move(posteriors), std::move(objects), wait)) {
         return false;
     }
     publishes_.fetch_add(1, std::memory_order_relaxed);
@@ -695,6 +718,12 @@ void PlanStats::ForgetRelation(catalog::Oid oid) noexcept {
         return;
     }
     if (*published && !RepublishManaged(/*wait=*/false)) {
+        republish_owed_.store(true, std::memory_order_relaxed);
+    }
+}
+
+void PlanStats::RefreshRelation(catalog::Oid oid, const RelationStatistic& stat) {
+    if (managed_.TryRefresh(oid, stat).value_or(false) && !RepublishManaged(/*wait=*/false)) {
         republish_owed_.store(true, std::memory_order_relaxed);
     }
 }
@@ -766,6 +795,11 @@ Status PlanStats::StewardStep(catalog::Catalog& catalog, storage::PageStore& sto
 
     // A relation's drop that could not republish where it ran is owed here.
     if (republish_owed_.exchange(false, std::memory_order_relaxed)) dirty_ = true;
+    // And a column's version that a gather, a drop or a prune moved.
+    if (columns_ != nullptr &&
+        columns_->published_moves() != installed_column_moves_.load(std::memory_order_relaxed)) {
+        dirty_ = true;
+    }
     if (dirty_) Publish(/*wait_for_install=*/false);
     // Wanted oids a spent budget left go to the next early step, not the
     // next second (PS4a).
@@ -923,6 +957,7 @@ void PlanStats::LoadStatistics(std::span<const catalog::SysStatisticsRow> rows) 
             priors.emplace_back(row.rel_oid, row.band);
             continue;
         }
+        if (row.kind == catalog::kStatisticsColumns) continue;  // the column store's
         StatisticsSlotView& slot = slots[row.rel_oid];
         slot.oid = row.rel_oid;
         if (row.kind == catalog::kStatisticsSlot) {
@@ -931,10 +966,10 @@ void PlanStats::LoadStatistics(std::span<const catalog::SysStatisticsRow> rows) 
             continue;
         }
         if (row.kind != catalog::kStatisticsVersion) continue;
-        const auto origin = static_cast<StatisticsOrigin>(row.origin);
-        if (origin != StatisticsOrigin::kGathered && origin != StatisticsOrigin::kImported) {
+        if (!IsStatisticsOrigin(row.origin)) {
             continue;  // an origin this build does not know prices nothing
         }
+        const auto origin = static_cast<StatisticsOrigin>(row.origin);
         RelationStatistic stat;
         stat.version = row.version;
         stat.origin = origin;

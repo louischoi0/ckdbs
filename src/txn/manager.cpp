@@ -406,7 +406,9 @@ void TransactionManager::FinishDeferredCommit(Transaction& txn) {
 StatusOr<wal::Lsn> TransactionManager::Commit(Transaction& txn,
                                               wal::DurabilityClass durability,
                                               const AfterLogged& after_logged) {
-    if (!txn.active_) {
+    if (!txn.active_ || txn.uncompensated_) {
+        // Ended, or left undecided by a rollback that could not finish
+        // (`Abort`): neither commits.
         return Status::InvalidArgument("transaction " + std::to_string(txn.id_) +
                                        " is no longer active");
     }
@@ -567,8 +569,23 @@ Status TransactionManager::Compensate(const TrailEntry& entry, std::uint64_t trx
     return Status::Corruption("trail entry with an unknown action");
 }
 
+namespace {
+
+// The answer of a rollback one of whose compensations failed: the cause, under
+// what it leaves standing.
+Status Uncompensated(std::uint64_t trx_id, const Status& cause) {
+    return cause.WithContext("rollback of transaction " + std::to_string(trx_id) +
+                             " did not complete: its rows stay undecided and invisible to "
+                             "every reader, the log is stopped, and the next mount settles them");
+}
+
+}  // namespace
+
 Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row) {
     if (!txn.active_) return Status::OK();  // aborting twice is not an error
+    // Already unwound short (below): nothing is left to run, and it is never
+    // answered as an abort that finished.
+    if (txn.uncompensated_) return Uncompensated(txn.id_, Status::IoError("an earlier unwind was refused"));
     // **Entered holding no pin, in every build** (DX-R2): every caller is at
     // a statement's or a transaction's boundary (DX-S0).
     storage::RequireNoPinsHeld("TransactionManager::Abort");
@@ -594,9 +611,40 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
         if (Status s = Compensate(txn.trail_[i - 1], txn.id_, locate_row); !s.ok()) {
             // Keep unwinding. A compensation that fails leaves one row
             // wrong; stopping here would leave every earlier row wrong too,
-            // and there is nothing to retry into.
+            // and there is nothing to retry into. What it leaves is handled
+            // below the loop.
             if (first_failure.ok()) first_failure = s;
         }
+    }
+
+    // **A compensation that failed leaves the transaction undecided, and
+    // stops the log** (`txn.md` §6). A row still carries this id, so:
+    //
+    //  - no `TXN_ABORT` is appended: the next mount's analysis finds the id
+    //    with no end record (unless this unwinds a failed commit whose record
+    //    reached the device, which that mount keeps: `UNKNOWN_OUTCOME`),
+    //    takes it for a loser and walks its undo chain
+    //    whole (`recovery_undo.hpp`), each compensation a no-op where this
+    //    walk already applied it;
+    //  - the log is stopped first, as a failed log write stops it: a later
+    //    writer could otherwise commit over a slot or a key this walk gave
+    //    back, and the mount's undo would then meet another transaction's
+    //    row at a loser's address. Stopped, nothing after this point is
+    //    durable - no end record and no anchor;
+    //  - the transaction stays active and its id in flight for the life of
+    //    the process: every view keeps reading its rows as an undecided
+    //    writer's, the floor stays below it (`PublishCoreBounds` reads the
+    //    oldest active id), and `Release` leaves the object standing.
+    //
+    // The schema word and the borrows go as at any end, so nothing parks
+    // behind a transaction that will never be decided here.
+    if (!first_failure.ok()) [[unlikely]] {
+        if (wal_ != nullptr) (void)wal_->stream()->FailStop(first_failure);
+        txn.trail_.clear();
+        txn.uncompensated_ = true;
+        MoveSchemaWordIfCatalogWriter(txn);
+        if (locks_ != nullptr) locks_->Release(txn.id_, txn.borrows_);
+        return Uncompensated(txn.id_, first_failure);
     }
 
     wal::Lsn abort_lsn = wal::kNoLsn;

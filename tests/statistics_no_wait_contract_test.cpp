@@ -30,7 +30,9 @@
 // `access_stats_test.cpp` (`TheSwitchOffRecordsNothing`); `ash_enabled`,
 // `ash_sampler_test.cpp` (`TurningSamplingOffKeepsTheRingAndOnContinuesIt`);
 // `join_order = written`, `plan_stats_test.cpp`
-// (`UnderWrittenAJoinedStatementGathersNothingForThePlanner`).
+// (`UnderWrittenAJoinedStatementGathersNothingForThePlanner`);
+// `statistics_update = manual`, `column_statistics_test.cpp`
+// (`UnderManualTheEngineAsksForNothingAndAUsersGatherStillRuns`).
 
 #include <atomic>
 #include <chrono>
@@ -48,6 +50,7 @@
 #include "kds/sched/wait_state.hpp"
 #include "kds/stats/access_stats.hpp"
 #include "kds/stats/cabin_store.hpp"
+#include "kds/stats/column_statistics.hpp"
 #include "kds/stats/ash_ring.hpp"
 #include "kds/stats/checkpoint_log.hpp"
 #include "kds/stats/index_stats.hpp"
@@ -475,6 +478,101 @@ TEST(StatisticsNoWaitContract, AccessShapesAreRecordedForgottenAndReadAtOnce) {
     ASSERT_EQ(again.size(), kChurned);
     for (const AccessShape& shape : again) EXPECT_EQ(shape.uses, 1u);
     EXPECT_EQ(store.Dropped(), 0u);
+}
+
+// What a gather's end asks of the relations' store (PLAN-AE-002-S2): the lock
+// state its publish is made under and the relation's own refresh, both tried.
+TEST(StatisticsNoWaitContract, TheColumnGathersEndReturnsUnderTheRelationStoresHeldLatch) {
+    PlanStats plan(1);
+    ManagedStatistics& managed = plan.managed();
+    RelationStatistic stat;
+    stat.rows = 10;
+    ASSERT_TRUE(managed.Store(7, stat, /*pending=*/false, /*force=*/false).ok());
+    RelationStats::Record(0, 7, RelationWrite::kInsert, 5000);
+    stat.rows = 5010;
+    EXPECT_TRUE(ReturnsUnderTheHold(managed.LatchForTest(), [&] {
+        bool ran = false;
+        EXPECT_FALSE(managed.TryWithLockState(7, [&](bool) { ran = true; }));
+        EXPECT_FALSE(ran);
+        plan.RefreshRelation(7, stat);
+    }));
+    EXPECT_EQ(managed.Slots()[0].published->rows, 10u) << "left to the next gather";
+    // The planner's install held: the object moves and the republish is owed.
+    EXPECT_TRUE(ReturnsUnderTheHold(plan.InstallLatchForTest(),
+                                    [&] { plan.RefreshRelation(7, stat); }));
+    EXPECT_EQ(managed.Slots()[0].published->rows, 5010u);
+    EXPECT_EQ(managed.Slots()[0].published->origin, StatisticsOrigin::kEngine);
+    RelationStats::ResetForTest();
+}
+
+// The planner's snapshot over the columns' store (PLAN-AE-002-S3): a compile's
+// pin asks nothing of the store, and an install that may not wait leaves a
+// held one to the steward's next step.
+TEST(StatisticsNoWaitContract, APinAndATriedInstallReturnUnderTheColumnStoresHeldLatch) {
+    PlanStats plan(1);
+    ColumnStatistics columns;
+    plan.set_columns(&columns);
+    PlanStatsSource source(&plan);
+    ColumnStatistic stat;
+    stat.column = {70, 0};
+    stat.rows_read = 5;
+    ASSERT_TRUE(columns.Store(7, stat, false, false, false).ok());
+    ASSERT_TRUE(plan.RepublishManaged());
+    const std::uint64_t generation = plan.generation();
+    stat.rows_read = 6;
+    ASSERT_TRUE(columns.Store(7, stat, false, false, false).ok());
+    catalog::SysColumnRow row{};
+    row.oid = 70;
+    EXPECT_TRUE(ReturnsUnderTheHold(columns.LatchForTest(), [&] {
+        EXPECT_FALSE(plan.RepublishManaged(/*wait=*/false));
+        const auto pinned = source.Pin();
+        ASSERT_NE(pinned->Column(7, row), nullptr);
+        EXPECT_EQ(pinned->Column(7, row)->rows_read, 5u);
+    }));
+    EXPECT_EQ(plan.generation(), generation);
+    ASSERT_TRUE(plan.RepublishManaged(/*wait=*/false));
+    EXPECT_EQ(source.Pin()->Column(7, row)->rows_read, 6u);
+}
+
+// The column gather's store (PLAN-AE-002-S1): what a reactor's tick calls and
+// a drop's forget return under a held latch, having taken nothing, and what
+// the forget could not do is done at the next hold.
+TEST(StatisticsNoWaitContract, TheColumnGathersTickAndADropReturnUnderTheStoresHeldLatch) {
+    ColumnStatistics store;
+    GatherRequest asked;
+    asked.relation = 7;
+    asked.columns = {{70, 0}};
+    ASSERT_TRUE(store.Request(asked, /*core=*/0).ok());
+    GatherRequest request;
+    EXPECT_TRUE(ReturnsUnderTheHold(store.LatchForTest(), [&] {
+        EXPECT_FALSE(store.Take(0, 1, request));
+        std::optional<GatheredRelation> known;
+        EXPECT_FALSE(store.TryGathered(7, known));
+        EXPECT_FALSE(store.TryRequestIdle(asked, 0));
+    }));
+    EXPECT_TRUE(store.AssignedTo(0)) << "a busy latch costs a tick, not the request";
+    ASSERT_TRUE(store.Take(0, 1, request));
+
+    GatherRecord record;
+    record.request = request;
+    record.state = GatherState::kPublished;
+    std::vector<ColumnStatistic> results(1);
+    results[0].column = {70, 0};
+    EXPECT_TRUE(ReturnsUnderTheHold(store.LatchForTest(), [&] {
+        EXPECT_FALSE(store.Finish(record, results, GatheredRelation{}, 0));
+    }));
+    ASSERT_EQ(results.size(), 1u) << "a refused finish takes nothing";
+    ASSERT_TRUE(store.Finish(record, results, GatheredRelation{}, 0));
+    ASSERT_EQ(store.Results().size(), 1u);
+    EXPECT_TRUE(store.idle());
+
+    EXPECT_TRUE(ReturnsUnderTheHold(store.LatchForTest(), [&] {
+        store.TryPrune(7, {});
+        store.Forget(7);
+    }));
+    ASSERT_TRUE(store.TryRequestIdle(asked, 0));  // the next holder
+    EXPECT_TRUE(store.Results().empty());
+    EXPECT_EQ(store.bytes(), 0u);
 }
 
 // The stores that are words and nothing else - the refusal counts, the

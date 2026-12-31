@@ -3,6 +3,7 @@
 
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/schema.hpp"  // kMaxSpareSlots (BW-R1)
+#include "kds/parser/kept_parse.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -30,6 +31,26 @@ CompareOp MirroredOp(CompareOp op) {
         case CompareOp::kGte: return CompareOp::kLte;
         default: return op;  // =, != and the forms no literal stands left of
     }
+}
+
+// The comparison true exactly where `op` is false and unknown exactly where it
+// is (PLAN-AC-001-R1) `[quiet-wrong]`; nullopt where there is none. It rests on
+// every type's values standing in one order (types.md), a function's result
+// being a value its declared type could store; `interval`, which has no order,
+// is compared by `=` and `!=` alone.
+std::optional<CompareOp> OppositeOp(CompareOp op) {
+    switch (op) {
+        case CompareOp::kEq: return CompareOp::kNeq;
+        case CompareOp::kNeq: return CompareOp::kEq;
+        case CompareOp::kLt: return CompareOp::kGte;
+        case CompareOp::kLte: return CompareOp::kGt;
+        case CompareOp::kGt: return CompareOp::kLte;
+        case CompareOp::kGte: return CompareOp::kLt;
+        case CompareOp::kIsNull: return CompareOp::kIsNotNull;
+        case CompareOp::kIsNotNull: return CompareOp::kIsNull;
+        case CompareOp::kLike: return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 BoolExpr Leaf(Condition cond, std::uint32_t at) {
@@ -1533,11 +1554,12 @@ StatusOr<AstValue> Parser::ParseBoundValue(std::shared_ptr<const Expr>* expr) {
         stand_in.type = ValueType::kInt;
         stand_in.int_val = 1;
         stand_in.raw_int_text = "1";
+        stand_in.computed = true;
         stand_in.byte_offset = root.op_byte_offset;
         return stand_in;
     }
     *expr = sum.value();
-    AstValue placeholder;  // read by no one: `Bind` replaces it
+    AstValue placeholder;  // read by no one: `KeptParse::Of` replaces it
     placeholder.type = ValueType::kInt;
     placeholder.byte_offset = root.op_byte_offset;
     return placeholder;
@@ -1753,13 +1775,18 @@ Status CheckGroupSizes(const BoolExpr& node) {
 // conjunct and an `AND` - parenthesized or not - is flattened, so a WHERE
 // written without `OR` or `NOT` lowers exactly as it did before BU and keeps
 // every access path (BU-R5). Anything else is one `kBoolTree` conjunct.
-void Flatten(BoolExpr&& node, std::vector<Condition>& out) {
+//
+// `freed` marks a tree a written `NOT` stood over (`FlattenNegated`): its
+// subquery leaves stay one-leaf trees, since a flat subquery may be hoisted
+// and is asked before any tree (PLAN-AC-001-R2).
+void Flatten(BoolExpr&& node, std::vector<Condition>& out, bool freed = false) {
     if (node.op == BoolExpr::Op::kLeaf) {
         // `LIKE` is never a flat conjunct: every reader of a flat comparison
         // - keys, ranges, the scan kernel - would have to learn an operator
         // none of them can use, so it is a one-leaf boolean conjunct instead
         // (BU-S2).
-        if (node.leaf.kind == PredicateKind::kCompareValue && node.leaf.op == CompareOp::kLike) {
+        if ((node.leaf.kind == PredicateKind::kCompareValue && node.leaf.op == CompareOp::kLike) ||
+            (freed && node.leaf.has_subquery())) {
             out.push_back(TreeCondition(std::move(node)));
             return;
         }
@@ -1767,17 +1794,63 @@ void Flatten(BoolExpr&& node, std::vector<Condition>& out) {
         return;
     }
     if (node.op == BoolExpr::Op::kAnd) {
-        for (BoolExpr& child : node.children) Flatten(std::move(child), out);
+        for (BoolExpr& child : node.children) Flatten(std::move(child), out, freed);
         return;
     }
     out.push_back(TreeCondition(std::move(node)));
 }
 
-// A WHERE as its conjunct list, for a grammar that admits no constant.
-Status Conjuncts(BoolExpr&& tree, std::vector<Condition>& out) {
-    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
-    Flatten(std::move(tree), out);
-    return Status::OK();
+// The operator under which this leaf is its own `NOT`; nullopt for a `BETWEEN`,
+// a `LIKE` and a subquery, which keep the `NOT` above them.
+std::optional<CompareOp> NegatedOp(const Condition& leaf) {
+    if (leaf.kind != PredicateKind::kCompareValue &&
+        leaf.kind != PredicateKind::kCompareFunction) {
+        return std::nullopt;
+    }
+    return OppositeOp(leaf.op);
+}
+
+// **Negation pushed to the leaves** (PLAN-AC-001-R1) `[quiet-wrong]`: `node`,
+// or its `NOT` where `negate`, rewritten in place with no `NOT` but above a
+// leaf that keeps one. Each step holds in three-valued logic, and the leaves
+// keep their written order. `at` is the outermost written `NOT`'s byte, once
+// one is met: every node beneath takes it, so a refusal of what is left a tree
+// names the byte it named when the `NOT` was the tree.
+void PushNegations(BoolExpr& node, bool negate = false,
+                   std::optional<std::uint32_t> at = std::nullopt) {
+    if (node.op == BoolExpr::Op::kNot) {
+        if (!at.has_value()) at = node.byte_offset;
+        BoolExpr operand = std::move(node.children.front());
+        node = std::move(operand);
+        PushNegations(node, !negate, at);
+        return;
+    }
+    if (at.has_value()) node.byte_offset = *at;
+    if (node.op == BoolExpr::Op::kLeaf) {
+        if (!negate) return;
+        if (const std::optional<CompareOp> op = NegatedOp(node.leaf); op.has_value()) {
+            node.leaf.op = *op;
+        } else {
+            node = Not(std::move(node), *at);
+        }
+        return;
+    }
+    if (negate) {
+        node.op = node.op == BoolExpr::Op::kAnd ? BoolExpr::Op::kOr : BoolExpr::Op::kAnd;
+    }
+    for (BoolExpr& child : node.children) PushNegations(child, negate, at);
+}
+
+// A statement's WHERE as its conjunct list: `Flatten` over each top-level
+// conjunct with its negations pushed.
+void FlattenNegated(BoolExpr&& node, std::vector<Condition>& out) {
+    if (node.op == BoolExpr::Op::kAnd) {
+        for (BoolExpr& child : node.children) FlattenNegated(std::move(child), out);
+        return;
+    }
+    const bool freed = node.op == BoolExpr::Op::kNot;
+    PushNegations(node);
+    Flatten(std::move(node), out, freed);
 }
 
 // **The constants of a WHERE folded out of it** (PLAN-AB-001-R1)
@@ -1812,7 +1885,7 @@ std::optional<bool> FoldConstants(BoolExpr& node, std::vector<Condition>& droppe
         }
     }
     if (decided) {
-        for (BoolExpr& child : open) Flatten(std::move(child), dropped);
+        for (BoolExpr& child : open) FlattenNegated(std::move(child), dropped);
         return deciding;
     }
     if (open.empty()) return !deciding;
@@ -1846,16 +1919,13 @@ StatusOr<std::vector<Condition>> Parser::ParseOptionalWhere(std::uint32_t depth,
 StatusOr<std::vector<Condition>> Parser::FoldedConjuncts(BoolExpr&& tree, std::size_t tests_before,
                                                          std::vector<Condition>& dropped) const {
     std::vector<Condition> conds;
-    if (null_tests_.size() == tests_before) {
-        if (Status s = Conjuncts(std::move(tree), conds); !s.ok()) return s;
-        return conds;
-    }
+    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
     // A test read since is this block's or a nested one's, already folded
     // there: the fold finds no constant then and leaves the tree as it is.
-    if (Status s = CheckGroupSizes(tree); !s.ok()) return s;
-    const std::optional<bool> truth = FoldConstants(tree, dropped);
+    const std::optional<bool> truth =
+        null_tests_.size() == tests_before ? std::nullopt : FoldConstants(tree, dropped);
     if (!truth.has_value()) {
-        Flatten(std::move(tree), conds);
+        FlattenNegated(std::move(tree), conds);
     } else if (!*truth) {
         Condition never;
         never.kind = PredicateKind::kFalse;
@@ -2352,7 +2422,9 @@ StatusOr<CabinStmt> Parser::ParseCabin(bool drop) {
         lexer_ = start;
         auto tree = ParseBoolChain(/*depth=*/0, /*is_or=*/true);
         if (!tree.ok()) return tree.status();
-        if (Status s = Conjuncts(std::move(tree.value()), stmt.predicate); !s.ok()) return s;
+        // As written, no negation pushed: a tree is refused by name.
+        if (Status s = CheckGroupSizes(tree.value()); !s.ok()) return s;
+        Flatten(std::move(tree.value()), stmt.predicate);
         stmt.shape = catalog::kCabinShapePredicate;
         stmt.column_name.clear();
     }
@@ -5215,10 +5287,12 @@ StatusOr<ViewStmt> Parser::ParseView() {
 
 // ---- TMPL-AA-001-S3: a compared value's integer arithmetic ------------------
 
-StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
+StatusOr<AstValue> FoldValueArithmetic(const Expr& e, const std::vector<HoleValue>* holes) {
     const auto at = [](std::uint32_t byte) { return " (byte " + std::to_string(byte) + ")"; };
     if (e.kind == Expr::Kind::kLiteral) {
-        const AstValue& v = e.literal;
+        const bool filled = e.literal.type == ValueType::kParam && holes != nullptr;
+        const AstValue& v =
+            filled ? (*holes)[static_cast<std::size_t>(e.literal.int_val)].value : e.literal;
         if (v.type != ValueType::kInt) {
             return Status::NotImplemented(
                 std::string("arithmetic in a compared value is over integers, and this operand "
@@ -5227,11 +5301,11 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
                  : v.type == ValueType::kParam ? "an unbound '?'"
                                                : "not an integer") +
                 "; a SELECT whose WHERE needs more is answered by the query layer" +
-                at(v.byte_offset));
+                at(e.literal.byte_offset));
         }
         if (IntLiteralWrapped(v)) {
             return Status::OutOfRange("integer literal " + v.raw_int_text +
-                                      " is outside int64" + at(v.byte_offset));
+                                      " is outside int64" + at(e.literal.byte_offset));
         }
         return v;
     }
@@ -5239,7 +5313,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
         return Status::NotImplemented("a compared value's arithmetic is + - * / % and a unary "
                                       "minus" + at(e.byte_offset));
     }
-    auto lhs = FoldValueArithmetic(*e.lhs);
+    auto lhs = FoldValueArithmetic(*e.lhs, holes);
     if (!lhs.ok()) return lhs.status();
     const std::int64_t a = lhs.value().int_val;
     std::int64_t r = 0;
@@ -5255,7 +5329,7 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
             return Status::Corruption("a binary arithmetic node with no right operand" +
                                       at(e.op_byte_offset));
         }
-        auto rhs = FoldValueArithmetic(*e.rhs);
+        auto rhs = FoldValueArithmetic(*e.rhs, holes);
         if (!rhs.ok()) return rhs.status();
         const std::int64_t b = rhs.value().int_val;
         switch (e.op) {
@@ -5291,99 +5365,6 @@ StatusOr<AstValue> FoldValueArithmetic(const Expr& e) {
     out.computed = true;
     out.byte_offset = e.op_byte_offset;
     return out;
-}
-
-namespace {
-class ArithmeticFold {
-public:
-    bool changed = false;
-    Status status;
-
-    void Where(std::vector<Condition>& where) {
-        for (Condition& c : where) Cond(c);
-    }
-    void Select(SelectStmt& s) { Where(s.where); }
-
-private:
-    void Fold(std::shared_ptr<const Expr>& expr, AstValue& into) {
-        if (expr == nullptr || !status.ok()) return;
-        auto value = FoldValueArithmetic(*expr);
-        if (!value.ok()) {
-            status = value.status();
-            return;
-        }
-        into = std::move(value.value());
-        expr.reset();
-        changed = true;
-    }
-    void Cond(Condition& c) {
-        Fold(c.val_expr, c.val);
-        if (c.kind == PredicateKind::kBetween) Fold(c.kind_expr, c.val_high);
-        if (c.subquery != nullptr && Holds(*c.subquery)) {
-            auto copy = std::make_shared<SelectStmt>(*c.subquery);
-            Select(*copy);
-            c.subquery = std::move(copy);
-        }
-        if (c.tree != nullptr && Holds(*c.tree)) {
-            auto copy = std::make_shared<BoolExpr>(*c.tree);
-            Tree(*copy);
-            c.tree = std::move(copy);
-        }
-    }
-    void Tree(BoolExpr& t) {
-        Cond(t.leaf);
-        for (BoolExpr& child : t.children) Tree(child);
-    }
-public:
-    static bool Holds(const std::vector<Condition>& where) {
-        return std::any_of(where.begin(), where.end(),
-                           [](const Condition& c) { return Holds(c); });
-    }
-    static bool Holds(const Condition& c) {
-        return c.val_expr != nullptr ||
-               (c.kind == PredicateKind::kBetween && c.kind_expr != nullptr) ||
-               (c.subquery != nullptr && Holds(*c.subquery)) ||
-               (c.tree != nullptr && Holds(*c.tree));
-    }
-    static bool Holds(const SelectStmt& s) {
-        return std::any_of(s.where.begin(), s.where.end(),
-                           [](const Condition& c) { return Holds(c); });
-    }
-    static bool Holds(const BoolExpr& t) {
-        return Holds(t.leaf) || std::any_of(t.children.begin(), t.children.end(),
-                                            [](const BoolExpr& c) { return Holds(c); });
-    }
-};
-}  // namespace
-
-bool HoldsConditionArithmetic(const Statement& stmt) {
-    return std::visit(
-        [](const auto& s) {
-            using T = std::decay_t<decltype(s)>;
-            if constexpr (std::is_same_v<T, SelectStmt> || std::is_same_v<T, UpdateStmt> ||
-                          std::is_same_v<T, DeleteStmt>) {
-                return ArithmeticFold::Holds(s.where);
-            } else {
-                return false;
-            }
-        },
-        stmt);
-}
-
-StatusOr<bool> FoldConditionArithmetic(Statement& stmt) {
-    ArithmeticFold fold;
-    std::visit(
-        [&](auto& s) {
-            using T = std::decay_t<decltype(s)>;
-            if constexpr (std::is_same_v<T, SelectStmt>) {
-                fold.Select(s);
-            } else if constexpr (std::is_same_v<T, UpdateStmt> || std::is_same_v<T, DeleteStmt>) {
-                fold.Where(s.where);
-            }
-        },
-        stmt);
-    if (!fold.status.ok()) return fold.status;
-    return fold.changed;
 }
 
 }  // namespace kds::parser

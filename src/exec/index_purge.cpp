@@ -4,6 +4,7 @@
 #include <map>
 #include <string>
 
+#include "kds/exec/heap_store.hpp"
 #include "kds/exec/index_ddl.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/storage/index/index_page.hpp"
@@ -95,6 +96,15 @@ Status PurgeCopiedLeaf(storage::PageStore& store, catalog::Catalog& catalog,
     return Status::OK();
 }
 
+// Every tuple unit an attempt took, given back in one ledger pass; the
+// relation's `IX` stays to the attempt's decide.
+void GiveBackTupleUnits(txn::LockTable& locks, std::uint64_t holder,
+                        txn::LockHoldings& holdings) {
+    locks.ReleaseIf(holder, holdings, [](const txn::LockHoldings::Held& h) {
+        return h.key.unit == txn::LockUnit::kTuple && h.mode == txn::LockMode::kUpdate;
+    });
+}
+
 }  // namespace
 
 Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
@@ -119,14 +129,6 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
     if (!at.ok()) return at.status();
     PageId leaf = at.value();
 
-    // Every tuple unit this attempt took, given back in one ledger pass; the
-    // relation's `IX` stays to the attempt's decide.
-    const auto give_back = [&]() {
-        locks.ReleaseIf(holder, holdings, [](const txn::LockHoldings::Held& h) {
-            return h.key.unit == txn::LockUnit::kTuple && h.mode == txn::LockMode::kUpdate;
-        });
-    };
-
     storage::PageChainGuard guard("index leaf chain");
     for (std::uint32_t walked = 0; leaf != kInvalidPageId && walked < max_leaves; ++walked) {
         if (Status s = guard.Visit(leaf); !s.ok()) return s;
@@ -135,7 +137,7 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
         out.read += copied.value().entries.size();
         const Status purged = PurgeCopiedLeaf(store, catalog, access, txns, wal, locks, holder,
                                               holdings, ix, layout, copied.value().entries, out);
-        give_back();
+        GiveBackTupleUnits(locks, holder, holdings);
         if (!purged.ok()) return purged;
         leaf = copied.value().right;
     }
@@ -147,6 +149,56 @@ Status PurgeIndexLeaves(storage::PageStore& store, catalog::Catalog& catalog,
         if (!next.value().entries.empty()) out.resume = std::move(next.value().entries.front());
     }
     return Status::OK();
+}
+
+Status PurgeKeystoneEntries(storage::PageStore& store, catalog::Catalog& catalog,
+                            const catalog::TableAccess& access, const txn::TransactionManager* txns,
+                            wal::WalManager* wal, txn::LockTable& locks, std::uint64_t holder,
+                            txn::LockHoldings& holdings, std::span<const std::uint64_t> keys,
+                            IndexPurgeAttempt& out) {
+    const catalog::TableAccess::IndexRef* const ix = KeystoneIndexOf(access);
+    if (ix == nullptr) {
+        return Status::Corruption("heap relation oid " + std::to_string(access.oid) +
+                                  " has no Keystone index");
+    }
+    const index::IndexLayout layout = IndexLayoutOf(*ix);
+    auto root = SlotRoot(store, access.anchor_page_id, ix->index_oid);
+    if (!root.ok()) return root.status();
+    // One descent for each run of keys whose entries follow one another.
+    std::vector<Entry> copied;
+    for (std::size_t k = 0; k < keys.size();) {
+        auto bounds = KeystoneIndexBounds(access, *ix, keys[k], keys[k] + 1);
+        if (!bounds.ok()) return bounds.status();
+        const std::size_t sought = k;
+        bool more = false;  // an entry above every key read so far
+        Status walked = index::IndexVisitAtOrAbove(
+            store, root.value(), layout, bounds.value().first,
+            [&](PageId, index::IndexLeafView& leaf,
+                std::uint16_t at) -> StatusOr<storage::VisitControl> {
+                auto entry = leaf.Entry(at);
+                if (!entry.ok()) return entry.status();
+                const std::uint64_t key =
+                    index::GetIndexTupleKey(entry.value().subspan(layout.key_width));
+                while (k < keys.size() && keys[k] < key) ++k;
+                if (k == keys.size() || keys[k] != key) {
+                    more = true;
+                    return storage::VisitControl::kStop;
+                }
+                copied.emplace_back(entry.value().begin(), entry.value().end());
+                return storage::VisitControl::kContinue;
+            });
+        if (!walked.ok()) return walked;
+        if (!more) break;  // the walk met the index's last entry
+        if (k == sought) {
+            return Status::Corruption("a Keystone index entry at or above tuple key " +
+                                      std::to_string(keys[k]) + " names a lower one");
+        }
+    }
+    out.read += copied.size();
+    const Status purged = PurgeCopiedLeaf(store, catalog, access, txns, wal, locks, holder,
+                                          holdings, *ix, layout, copied, out);
+    GiveBackTupleUnits(locks, holder, holdings);
+    return purged;
 }
 
 const catalog::TableAccess::IndexRef* IndexAfter(const catalog::TableAccess& access,

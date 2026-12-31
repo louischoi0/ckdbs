@@ -38,6 +38,14 @@ std::unordered_map<catalog::Oid, RelationActivity> RelationStats::Snapshot() {
     return parts().Snapshot();
 }
 
+std::uint64_t RelationStats::Written(catalog::Oid oid) noexcept {
+    std::uint64_t rows = 0;
+    parts().ForEachPart(oid, [&](const RelationActivity& a) {
+        rows += a.inserts.get() + a.updates.get() + a.deletes.get();
+    });
+    return rows;
+}
+
 std::uint64_t RelationStats::Dropped() noexcept { return parts().Dropped(); }
 
 void RelationStats::ResetForTest() noexcept { parts().Reset(); }

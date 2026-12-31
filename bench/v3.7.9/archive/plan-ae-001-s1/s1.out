@@ -1,0 +1,32 @@
+started 2026-12-29 12:02:33 UTC
+v3.7.9-54-g6fbb56436
+5562b968a08162279bcfc2b048b63492d4875cd44bd6996a0543ecff32148613  /home/ukjin/bench-runs/plan-ae-001/s1/kds_server.bin
+af3bbae8f069df612764f66b78d2dd2b0ed25c1514637e78a71c704146abb889  tools/plan_ae_001_s1.py
+4.52 4.63 4.01 1/1427 379585
+/dev/mapper/fedora-root xfs  485595652 327462240 158133412  68% /
+361567 /bin/bash -c source /home/ukjin/.config/milestone-runner/accounts/q1/shell-snapshots/snapshot-bash-laufxipjbmko.sh 2>/dev/null || true && \builtin shopt -u extglob failglob 2>/dev/null || true && { \builtin unalias -- 'which'; \builtin unset -f -- 'which'; } >/dev/null 2>&1 || true && { \builtin unalias -- 'unsetenv'; \builtin unset -f -- 'unsetenv'; } >/dev/null 2>&1 || true && { 'eval' 'case ":${LD_LIBRARY_PATH:-/}:" in *[:\;[:cntrl:]][!/]*) __cc_lib_rest="${LD_LIBRARY_PATH}:"; __cc_lib_kept=; __cc_lib_drop=; while :; do case "$__cc_lib_rest" in '"'"''"'"') break;; esac; __cc_lib_size=${#__cc_lib_rest}; __cc_lib_entry="${__cc_lib_rest%%[:;[:cntrl:]]*}"; __cc_lib_rest="${__cc_lib_rest#"$__cc_lib_entry"?}"; case $((${#__cc_lib_rest} < __cc_lib_size)) in 0*) __cc_lib_drop=1; break;; esac; case "$__cc_lib_entry" in /*|'"'"'$ORIGIN'"'"'|'"'"'$ORIGIN/'"'"'*|'"'"'${ORIGIN}'"'"'|'"'"'${ORIGIN}/'"'"'*) __cc_lib_kept="${__cc_lib_kept:+${__cc_lib_kept}:}$__cc_lib_entry";; *) __cc_lib_drop=1;; esac; done; case "$__cc_lib_drop" in '"'"''"'"') ;; *) ( LD_LIBRARY_PATH= ) 2>/dev/null && LD_LIBRARY_PATH="${__cc_lib_kept:-/dev/null/none}";; esac; unset -v __cc_lib_rest __cc_lib_kept __cc_lib_entry __cc_lib_size __cc_lib_drop;; esac' 2>/dev/null || :; } && { { \builtin test -x /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm && PATH="/bin:${PATH-}" /home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e/rm -f >/dev/null && \builtin test -x /bin/sh && \builtin export PATH=/home/ukjin/.claude/rm-guard/4eef2bc4d30700cc0172daa5801bd84e"${PATH:+:$PATH}" && \builtin shopt -s checkhash; } 2>/dev/null || :; } && eval 'R=~/bench-runs/g1798500869939 cat > $R/probe2.sh <<'"'"'E'"'"' #!/bin/bash # probe2.sh: again2.sh'"'"'s four KG-476 probes and straddle.sh'"'"'s mutant, on the binary'"'"'s real path; every count names the runs that executed R=$HOME/bench-runs/g1798500869939; W=$HOME/workspaces/ckdbs/.claude/worktrees/goal-1798104020786-r6; cd $W F=CheckpointDataSyncTest.TheRunParks*; B=build-release/tests/kds_tests; T=tests/checkpoint_data_sync_test.cpp; D=src/server/command_dispatcher.cpp cp $T $R/cds.new; cp $D $R/cd.keep bld(){ cmake --build $1 -j20 --target kds_tests > $R/p2.log 2>&1 || { echo BUILDFAIL; tail -5 $R/p2.log; cp $R/cds.new $T; cp $R/cd.keep $D; exit 1; }; [ -x $1/tests/kds_tests ] || { echo NOBINARY; exit 1; }; } load(){ rm -f $R/p2.*.o; for i in $(seq 48); do timeout 170 $B --gtest_filter="$F" --gtest_repeat=300 > $R/p2.$i.o 2>&1 & done; wait; echo "$1: ran $(cat $R/p2.*.o | grep -c '"'"'^\[ RUN '"'"') passed $(cat $R/p2.*.o | grep -c '"'"'^\[       OK '"'"') failed $(cat $R/p2.*.o | grep -c '"'"'^\[  FAILED  \] Checkpoint.*ms)$'"'"')"; rm -f $R/p2.*.o; } one(){ $B --gtest_filter="$F" --gtest_repeat=20 > $R/p2.one 2>&1; echo "$1: ran $(grep -c '"'"'^\[ RUN '"'"' $R/p2.one) failed $(grep -c '"'"'^\[  FAILED  \] Checkpoint.*ms)$'"'"' $R/p2.one)"; grep -m2 -A4 Failure $R/p2.one; } slow(){ sed -i '"'"'s|        return inner_.WritePageRun(first, n, in);|        Status slow = inner_.WritePageRun(first, n, in); std::this_thread::sleep_for(std::chrono::milliseconds(5)); return slow;|; s|        return inner_.WritePage(id, in);|        Status slow = inner_.WritePage(id, in); std::this_thread::sleep_for(std::chrono::milliseconds(5)); return slow;|'"'"' $T; echo "slowed lines $(grep -c '"'"'return slow;'"'"' $T)"; } bld build-release; load "new cell, load" git show 432bb8e2f:$T > $T; bld build-release; load "old cell, load" slow; bld build-release; one "old cell, slowed writer" cp $R/cds.new $T; slow; bld build-release; one "new cell, slowed writer" cp $R/cds.new $T; touch $T G=HeapRowidTest.*:HeapSpaceTest.* sed -i '"'"'s|^                lo = cut;$|                lo = cut + 1;|; s|^                while (keys.back() == cut) keys.pop_back();$|                (void)cut;|'"'"' $D; diff $R/cd.keep $D bld build; echo mutant; build/tests/kds_tests --gtest_filter="$G" --gtest_brief=1 2>&1 | tail -4 cp $R/cd.keep $D; touch $D; for b in build-release build; do cmake --build $b -j20 > $R/p2.log 2>&1 || echo BUILDFAIL; done echo tree; build/tests/kds_tests --gtest_filter="$G" 2>&1 | tail -3; git diff HEAD | sha256sum | cut -c1-12; echo PROBE2 DONE E chmod +x $R/probe2.sh; bash $R/tools/w10.sh $R/straddle.out '"'"'^== build-release|STOP'"'"'; grep -E '"'"'==|tests passed|\*\*\*Fail|^[0-9a-f]{12}$'"'"' $R/straddle.out' && pwd -P >| /tmp/claude-2b4d-cwd
+12:02:51 n10k round 0 load 0.05 s, 17 s in
+12:03:08 n10k round 1 load 0.05 s, 34 s in
+12:03:25 n10k round 2 load 0.05 s, 51 s in
+12:03:59 n100k round 0 load 0.46 s, 86 s in
+12:04:34 n100k round 1 load 0.47 s, 120 s in
+12:05:06 n100k round 2 load 0.47 s, 153 s in
+12:05:21 clustered round 0 load 0.41 s, 168 s in
+12:05:34 clustered round 1 load 0.41 s, 180 s in
+12:05:46 clustered round 2 load 0.42 s, 193 s in
+12:06:02 heap round 0 load 0.56 s, 208 s in
+12:06:16 heap round 1 load 0.56 s, 223 s in
+12:06:30 heap round 2 load 0.57 s, 237 s in
+12:06:46 wide round 0 load 0.65 s, 252 s in
+12:07:01 wide round 1 load 0.64 s, 267 s in
+12:07:16 wide round 2 load 0.65 s, 282 s in
+12:07:47 n1m round 0 load 5.86 s, 314 s in
+12:08:11 n1m round 1 load 6.89 s, 338 s in
+12:08:34 n1m round 2 load 5.85 s, 361 s in
+12:08:43 pool round 0 load 0.46 s, 370 s in
+12:08:52 pool round 1 load 0.46 s, 379 s in
+12:09:00 pool round 2 load 0.46 s, 386 s in
+not run: none
+s1 exit 0
+1.57 2.29 3.10 1/1428 386749
+finished 2026-12-29 12:09:00 UTC

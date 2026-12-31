@@ -239,21 +239,27 @@ TEST_F(TemplateCarriageRigTest, TwoCallsOfOneWindowDeliverEachOfItsRowsOnce) {
     EXPECT_EQ(Rows("SELECT balance FROM accounts WHERE id = 2"), "52");
 }
 
+class WholeDeliveryRigTest : public TemplateCarriageRigTest,
+                             public ::testing::WithParamInterface<const char*> {};
+INSTANTIATE_TEST_SUITE_P(BtreeAndHeap, WholeDeliveryRigTest, ::testing::Values("BTREE", "HEAP"),
+                         [](const auto& info) { return std::string(info.param); });
+
 // TMPL-AA-001-S5: the whole Delivery as one template over the archive's
 // schema (keys as its driver builds them: `d_key = w*100 + d`, `o_key =
 // d_key*10^7 + o`, `ol_key = o_key*100 + n`), ten districts of five
 // statements each. Two calls on two cores deliver each district's oldest
 // new order once between them; a third finds every district empty and
 // skips what it would have written.
-TEST_F(TemplateCarriageRigTest, TheWholeDeliveryDeliversEachOrderOnceOnTwoCores) {
-    Ok("CREATE TABLE oc_new_order (no_key int64 PRIMARY KEY, no_d_key int64, no_o_id int64) "
-       "BTREE");
-    Ok("CREATE TABLE oc_orders (o_key int64 PRIMARY KEY, o_c_key int64, o_carrier_id int64) "
-       "BTREE");
+TEST_P(WholeDeliveryRigTest, TheWholeDeliveryDeliversEachOrderOnceOnTwoCores) {
+    const std::string kind = GetParam();
+    Ok("CREATE TABLE oc_new_order (no_key int64 PRIMARY KEY, no_d_key int64, no_o_id int64) " +
+       kind);
+    Ok("CREATE TABLE oc_orders (o_key int64 PRIMARY KEY, o_c_key int64, o_carrier_id int64) " +
+       kind);
     Ok("CREATE TABLE oc_order_line (ol_key int64 PRIMARY KEY, ol_amount int64, "
-       "ol_delivery_d int64) BTREE");
+       "ol_delivery_d int64) " + kind);
     Ok("CREATE TABLE oc_customer (c_key int64 PRIMARY KEY, c_balance int64, "
-       "c_delivery_cnt int64) BTREE");
+       "c_delivery_cnt int64) " + kind);
     constexpr std::int64_t kW = 1;
     std::int64_t amounts = 0;
     for (std::int64_t d = 1; d <= 10; ++d) {

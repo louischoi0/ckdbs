@@ -1,0 +1,39 @@
+run 1
+sizeof(RelationActivity) = 88
+one core's load slot, four fields                          median        0.4 ns   p99        0.4 ns
+steady_clock read                                          median        9.8 ns   p99       10.1 ns
+RelationStats::Snapshot, 1 cores wrote 20 relations        median     3225.6 ns   p99     3567.4 ns
+RelationStats::Snapshot, 4 cores wrote 20 relations        median    14838.0 ns   p99    15913.0 ns
+RelationStats::Snapshot, 8 cores wrote 20 relations        median    78216.0 ns   p99   107378.2 ns
+RelationStats::Snapshot, 8 cores wrote 1,000 relations     median   123211.6 ns   p99   129194.8 ns
+CounterTable::Peek, one relation in one core's part        median        1.8 ns   p99        2.3 ns
+8 KiB page copied out of 4 MiB, random page                median       94.4 ns   p99      103.3 ns
+8 KiB page copied out of 1024 MiB, random page             median      314.4 ns   p99      334.2 ns
+one word nobody writes, and a pause                        median       98.3 ns   p99      142.6 ns
+one word another core keeps writing, and the pause         median       99.8 ns   p99      101.1 ns
+run 2
+sizeof(RelationActivity) = 88
+one core's load slot, four fields                          median        0.4 ns   p99        0.5 ns
+steady_clock read                                          median        9.8 ns   p99       10.8 ns
+RelationStats::Snapshot, 1 cores wrote 20 relations        median     3241.0 ns   p99     3683.4 ns
+RelationStats::Snapshot, 4 cores wrote 20 relations        median    15760.0 ns   p99    16135.2 ns
+RelationStats::Snapshot, 8 cores wrote 20 relations        median    77623.4 ns   p99    78291.8 ns
+RelationStats::Snapshot, 8 cores wrote 1,000 relations     median   126109.2 ns   p99   132181.2 ns
+CounterTable::Peek, one relation in one core's part        median        1.8 ns   p99        2.3 ns
+8 KiB page copied out of 4 MiB, random page                median       94.5 ns   p99      125.1 ns
+8 KiB page copied out of 1024 MiB, random page             median      323.2 ns   p99      356.3 ns
+one word nobody writes, and a pause                        median       98.3 ns   p99       99.8 ns
+one word another core keeps writing, and the pause         median      100.0 ns   p99      114.3 ns
+run 3
+sizeof(RelationActivity) = 88
+one core's load slot, four fields                          median        0.4 ns   p99        0.4 ns
+steady_clock read                                          median        9.8 ns   p99       10.2 ns
+RelationStats::Snapshot, 1 cores wrote 20 relations        median     3228.4 ns   p99     3773.8 ns
+RelationStats::Snapshot, 4 cores wrote 20 relations        median    15975.6 ns   p99    16445.0 ns
+RelationStats::Snapshot, 8 cores wrote 20 relations        median    78058.2 ns   p99    78830.8 ns
+RelationStats::Snapshot, 8 cores wrote 1,000 relations     median   122920.4 ns   p99   127240.0 ns
+CounterTable::Peek, one relation in one core's part        median        1.8 ns   p99        5.8 ns
+8 KiB page copied out of 4 MiB, random page                median       89.2 ns   p99      110.5 ns
+8 KiB page copied out of 1024 MiB, random page             median      324.4 ns   p99      355.8 ns
+one word nobody writes, and a pause                        median       98.3 ns   p99      100.0 ns
+one word another core keeps writing, and the pause         median      107.2 ns   p99      109.0 ns

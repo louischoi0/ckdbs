@@ -320,6 +320,7 @@ std::array<std::byte, SysStatisticsRow::kOnDiskSize> SysStatisticsRow::Encode() 
     std::memcpy(base + kRowsOffset, &rows, sizeof(rows));
     std::memcpy(base + kLeavesOffset, &leaves, sizeof(leaves));
     std::memcpy(base + kMadeUsOffset, &made_us, sizeof(made_us));
+    std::memcpy(base + kPieceOffset, piece.data(), piece.size());
     return buf;
 }
 
@@ -339,6 +340,7 @@ StatusOr<SysStatisticsRow> SysStatisticsRow::Decode(std::span<const std::byte> b
     std::memcpy(&row.rows, base + kRowsOffset, sizeof(row.rows));
     std::memcpy(&row.leaves, base + kLeavesOffset, sizeof(row.leaves));
     std::memcpy(&row.made_us, base + kMadeUsOffset, sizeof(row.made_us));
+    std::memcpy(row.piece.data(), base + kPieceOffset, row.piece.size());
     return row;
 }
 

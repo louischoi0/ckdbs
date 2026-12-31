@@ -17,6 +17,11 @@ first reading of the entry's text, not of the tree. **No item of §3 is
 marked**: each carries CLA's proposal, and FF-S0 waits for the operator's
 word.
 
+**Note, 2026-12-28**: `PLAN-AE-001` (closed 2026-12-30) takes FF-S0's
+sweep of selectivity for a read and gives FF-Q2 its evidence; column
+statistics, if built, are `PLAN-AE-002`'s. An arm declined by the engine
+from a count stays FF-Q1's.
+
 Tags: `[operator]` the operator's word; `[source-read]` read in the tree,
 with `path:line`; `[measured]` with its results file; `[design]` CLA's,
 unbuilt; `[quiet-wrong]` where a wrong choice turns a correct answer into a

@@ -186,6 +186,22 @@ CREATE TABLE [<namespace>.]<name>
 
   - **Recommended: one `int64` first column.** It is the only form with no
     second structure and none of the limits below.
+  - **For a key that is neither the tuple key nor embedded, declare the
+    table `HEAP`** - one wider than 48 bits together, or holding a string, a
+    decimal or an `int64` beside another column:
+
+    ```
+    CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
+                           PRIMARY KEY (carrier, tracking)) HEAP;
+    ```
+
+    A `BTREE` is worth choosing for the order it stores rows in, and it
+    stores them in the key's order only where the key is the tuple key or
+    embedded. A wider key is accepted on a `BTREE`, its rows scattered by a
+    hash: a range of the key then reads a page a row, and an insert lands
+    anywhere in the relation. **`BTREE` is what a table with no storage
+    clause is**, so write `HEAP` out. Where a narrower type holds the
+    values (`int32` or `int16` for `int64`), a key may embed after all.
   - **A key that is a unique index** may change: `UPDATE t SET <key
     column> = ...` moves the key and the row stays the same row. A value
     is free the moment no live row holds it - after a `DELETE`, or a move
@@ -753,7 +769,13 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   at a time in the order the statement meets them, so a multi-row `DELETE`
   removing values of both signs can be refused although the group would
   fit once all were gone; delete the positive values first. Every other
-  `DELETE` is unchecked. CREATE scans the relation synchronously and fails on
+  `DELETE` is unchecked. **Room an open transaction made is not room for
+  another until it commits**: while a transaction that deleted a row,
+  moved it to another group, inserted a negative `SUM` value or lowered one
+  is undecided, another transaction's write into that group is checked as
+  if it had not (refused, or waiting for its decide where the statement can
+  wait), since its `ROLLBACK` would put the amount back. The transaction
+  itself may use the room it made. CREATE scans the relation synchronously and fails on
   already-violating data; an unsettled (in-flight-written) relation is
   refused retryably. ~~The one caveat: after a restart the surviving catalog
   row honestly reports `enforcing=0` until recovery (which does not exist)
@@ -975,7 +997,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
-  <btree> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
+  <table> WHERE <key range> ORDER BY <tuple key> LIMIT 1 FOR UPDATE`; a
   second call that meets the same row waits for the first to finish, then
   takes the next.
 - **`INTO $a, ... OPTIONAL`** (a locking read or an `UPDATE`) binds nothing
@@ -1453,6 +1475,9 @@ UPDATE accounts SET balance = 99.00 WHERE id = 42;
     the index is read for the rows, then each is written by its key;
   - any other bound on the key - one-sided or strict, `id > 5000`, and
     every bound on a `HEAP` table - where no index stands;
+  - an `OR` whose every branch has one of these for itself, `owner = 7 OR
+    id = 42`: each branch's rows are read by its own, then each row is
+    written once (WHERE, below);
   - otherwise the whole table is read.
 
   This is the order a `SELECT` with the same `WHERE` chooses in, but for a
@@ -1590,8 +1615,8 @@ and executes. It arrived with the transaction work (T01-T14). Semantics:
 - No column list, nothing to assign; the WHERE is UPDATE's (above), which
   nests subqueries exactly as SELECT's does and takes no expression operand.
   An empty WHERE marks every row. Its rows are found as UPDATE's are - by
-  key, by a range of the key, through an index - and `ANALYZE DELETE ...`
-  shows how.
+  key, by a range of the key, through an index, by an `OR`'s branches - and
+  `ANALYZE DELETE ...` shows how.
 - DELETE deliberately does not touch Cabins or secondary indexes (removal is
   forbidden — an older snapshot may still match), and has no assertion
   check (upper bounds only make DELETE check-free), though it does write the
@@ -1788,7 +1813,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
 
   ```
   CREATE PLAN p_loans FOR
-    SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+    SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
     WHERE u.id BETWEEN 100 AND 164
   VARIANT narrow WHEN ARG(2) - ARG(1) <= 64 ORDER (u, l)
   VARIANT wide ELSE ORDER (l, u);
@@ -1851,8 +1876,9 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     the tables before it in the order - an `=` between one of its columns
     other than its tuple key and a column of the same type - and not where
     the `WHERE` also compares one of the inner table's unindexed columns
-    with `=` to a constant, or holds a condition on the inner table written
-    with `OR`, `NOT (...)`, an `IN` list, `LIKE` or `NOT BETWEEN`, or
+    with `=` to a constant, or holds a condition on the inner table with
+    an `OR` left in it once its `NOT`s are read ("What `OR` and `NOT` cost",
+    WHERE below), an `IN` list, `LIKE` or `NOT BETWEEN`, or
     calling `DATE()` or `NOW()`; `CREATE PLAN` refuses it otherwise, and
     refuses it beside an `ACCESS` pin that names a key, an index or a
     Cabin. The in-memory copy is still bounded by `join_build_max_rows`:
@@ -1924,7 +1950,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
 
     ```
     ADVISE PLAN FOR
-      SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+      SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
       WHERE u.id BETWEEN 100 AND 164;
     ```
 
@@ -1934,10 +1960,39 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     you run the `CREATE PLAN` it gives you; a statement has one plan, so if
     it already has one of yours, `DROP PLAN` that first. Each statement shape's latest
     advice is in `SELECT * FROM sys.plan_advice` until the server
-    restarts. A statement over one table has no join order and is
-    refused. Where the engine would not reorder a join at all, the reply
+    restarts. Where the engine would not reorder a join at all, the reply
     says why (`why=`), and for a join with a subquery in its `WHERE` -
     which `CREATE PLAN` does not take - it gives no `CREATE PLAN` text.
+  - **Over one table, the advice is how the table is read.** The engine
+    always takes an index that serves the statement, even for a value most
+    rows have, where reading the whole table is faster. `ADVISE PLAN`
+    prices both from the column's statistic and proposes the walk for
+    the values it is cheaper for, the rest keeping the index:
+
+    ```
+    ADVISE PLAN FOR SELECT id, v FROM orders WHERE status = 1;
+
+    ADVISED PLAN fetch_id=... in_force=written searched=0 cost_ratio=0.248 generation=12
+      order=(orders)
+      arms=(INDEX orders_status rows=95000 price=30224 src=stat, SCAN rows=100000 price=7486 src=stat)
+      statistics=(orders.status origin=engine version=3 age_s=840 leaves=200/901)
+      plan=CREATE PLAN advised_... FOR SELECT id, v FROM orders WHERE status = 1
+        VARIANT value1 WHEN ARG(1) = 1 ORDER (orders) ACCESS orders SCAN
+        VARIANT advised ELSE ORDER (orders)
+    ```
+
+    `rows` is what each access would read, `price` a figure to compare the
+    two by and not a time, `src` what the rows were estimated from, and
+    `statistics` how old the column's statistic is and how much of the
+    table it read. Without one (`src=const`) nothing is proposed: `GATHER
+    STATISTICS ON orders (status)` first. At most three values are named,
+    integers and strings only. Nothing is proposed where a `LIMIT` lets a
+    read stop early, or for a range or a value list (put `PLAN (ACCESS
+    orders SCAN)` in the statement if `why=` says the walk is cheaper).
+    Whether another index would do better is not weighed.
+  - **A join is advised by value too** where a column it compares has a
+    statistic: a value that wants an order of its own gets a `WHEN` variant,
+    and the `ELSE` is the order for the average value.
   - `ALTER PLAN <name> DISABLE` stops using a plan without removing it;
     `ENABLE` uses it again. `ALTER PLAN <name> REPLACE VARIANT <v> WHEN
     <rule> ORDER (...)` (or `... ELSE ORDER (...)`) changes one variant.
@@ -2002,7 +2057,7 @@ is one of (verified — the `PredicateKind` enum):
   words:
 
   ```
-  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
   WHERE u.id BETWEEN 100 AND 164
   PLAN (ORDER (u, l) ACCESS l INDEX loans_user_idx BUILD l OFF);
 
@@ -2041,9 +2096,19 @@ is one of (verified — the `PredicateKind` enum):
 - **What `OR` and `NOT` cost and what they cannot hold.** A top-level
   `AND` - with or without parentheses - is executed exactly as it always
   was, so `WHERE id = 5 AND (a = 1 OR b = 2)` is still a keyed descent on
-  `id`. A group holding `OR` or `NOT` is a filter on the rows something
-  else found and **never a key, an index range or a Cabin probe**:
-  `WHERE id = 1 OR id = 2` walks the relation. It is three-valued like
+  `id`. **A `NOT` is read as the condition it means**, before a plan is
+  chosen (PLAN-AC-001): `NOT (v < 20 OR v > 40)` is `v >= 20 AND v <= 40`
+  and uses an index on `v`, `NOT (id != 3)` is `id = 3`, and `NOT NOT a`
+  is `a`. It stays a `NOT` over `BETWEEN`, `LIKE` and a subquery. A group
+  that still holds `OR` or `NOT` is a filter on the rows something
+  else found and **never a key, an index range or a Cabin probe**, but for
+  a value list (below), **an `OR` whose every branch has an index or the key**
+  (below) and **what every branch of an `OR` holds**:
+  `(v = 5 AND k = 0) OR (v = 5 AND k = 1)` is found by `v = 5`, in a
+  `SELECT`, an `UPDATE` and a `DELETE`, and may give a join its key, where
+  no other condition gives the relation an index or a bounded range. `ANALYZE`
+  marks that condition `derived`. The column, the operator and the value must
+  be the same in each branch; `v = 1 OR v > 5` gives nothing. It is three-valued like
   every comparison: `NOT (a = 1)` does not keep a row whose `a` is NULL,
   and `a = 1 OR a != 1` does not either. A subquery predicate under `OR`
   or `NOT` is answered since BU-S3, in the same three-valued logic - `NOT
@@ -2054,6 +2119,14 @@ is one of (verified — the `PredicateKind` enum):
   answers `NOT_IMPLEMENTED` with its byte; a tree nested deeper than 64 levels or holding more than
   4,096 conditions answers `UNSUPPORTED`. `NOT EXISTS (...)` and
   `col NOT IN (SELECT ...)` are the forms above and keep their meaning.
+- **A `WHERE` that no row can pass reads nothing** (PLAN-AC-001): `v = NULL`,
+  `id IS NULL` on a `NOT NULL` column, `id >= 9 AND id <= 1`,
+  `k = 1 AND k = 2`. A `SELECT` answers its heading, an aggregate its one
+  row, an `UPDATE` or a `DELETE` 0 rows with no row or range locked. Values
+  bound into the statement count, and each execution is judged by its own.
+  Not seen, and walked to the same answer: a contradiction of an `OR`'s
+  branches (`v = 1 AND (v = 2 OR v = 3)`),
+  `v = 1 AND v != 1`, `v > 5 AND v < 6`.
 - Subqueries are **predicate-position only**, correlated included, nested to
   at most `kMaxSubqueryDepth = 4` below the outermost block. The fifth level
   is refused with a position.
@@ -2080,11 +2153,30 @@ is one of (verified — the `PredicateKind` enum):
   is asked by list only where the statement would otherwise walk the whole
   relation: any other Cabin form the statement matches, and a two-sided
   tuple key range, keep it. The shape is
-  exact - one `OR` whose every term is `<that column> = <literal>`. An
-  `OR` that mixes columns, holds any other comparison, sits under `NOT` or
-  is nested in another `OR` or `AND` (`id IN (1, 2) OR id = 3`) is a
-  filter, and so is a list on a column with no such structure: each walks
-  the relation. **A write by a list of tuple keys descends once per value
+  exact - one `OR` whose every term is `<that column> = <literal>`. A list
+  on a column with no such structure is a filter and walks the relation.
+  **An `OR` across columns reads each branch by its own index**
+  (PLAN-AD-001): with an index on `email` and one on
+  `phone`, `WHERE email = 'a@b' OR phone = '555' OR id = 7` reads the two
+  indexes and the key and no other row, each row once. Every branch needs a
+  structure: `=`, a list or a range with both ends given, on the tuple key or
+  on an index's leading columns (on a table created `HEAP` a range on the
+  tuple key is read through the key's own index); a branch may hold more conditions beside it (`owner = 2
+  AND note LIKE 'x%'`). One branch without one, more than 8 branches or a
+  subquery in the `OR` walks the relation, as does an `OR` on a joined table
+  read after the first, or inside a subquery. It is taken only where nothing
+  else in the `WHERE` gives the table a key or an index, and past 4,096
+  entries read it gives up and walks. `ANALYZE` shows `IndexUnion` with a line
+  a branch, and `union_declined=1` where it gave up; `PLAN (ACCESS t SCAN)`
+  keeps a statement off it. Where the branches match many rows and a `LIMIT`
+  wants few, the walk can be the faster; so too where the table's pages are
+  not in memory and the branches match many scattered rows (measured: from
+  about 500 rows of 200,000, and 2,000 of 1,000,000). A template registered before
+  this version keeps its walk until `ALTER TEMPLATE ... REPLAN`. An `UPDATE`,
+  a `DELETE` and a `SELECT ... FOR UPDATE` with such a `WHERE` find their rows
+  the same way, but that a range needs both ends inclusive (`BETWEEN`) and that
+  they give up past 65,536 entries (`max_locks_per_txn`).
+  **A write by a list of tuple keys descends once per value
   since CU-S3**: `UPDATE t SET ... WHERE id IN (1, 7, 42)` and `DELETE FROM
   t WHERE id = 1 OR id = 7` write the rows they name without walking the
   relation, in key order, each row locked as it is written. **Other
@@ -2414,7 +2506,8 @@ lose one of the two writes, and nothing refuses either.
   of them is refused naming deadlock - lock in one order, lowest key first.
 - **Cost.** The rows are found as an `UPDATE` with the same `WHERE` finds
   them (UPDATE, above): by the key or a list of keys, by a range of the
-  key, through an index its `WHERE` enters. **Any other predicate walks
+  key, through an index its `WHERE` enters, by each branch of an `OR` that
+  has a way in on every one. **Any other predicate walks
   the whole relation without yielding its core**, and a range on the tuple
   key also fences every key of the range against inserts until the
   decide. On a `HEAP` relation the
@@ -2423,14 +2516,14 @@ lose one of the two writes, and nothing refuses either.
   One transaction holds at most 65,536 row claims; a read that needs more
   is refused `RESOURCE_EXHAUSTED` (a range or a `WHERE`-less read takes one).
 - **The first rows of a key range** (TMPL-AA-001, v3.6):
-  `SELECT ... FROM <btree table> WHERE <key range> ORDER BY <key> LIMIT n
+  `SELECT ... FROM <table> WHERE <key range> ORDER BY <key> LIMIT n
   FOR UPDATE` claims and returns the range's first `n` rows in key order,
   and only those: a row of the range past them, and an insert into the
   range, are not held (but a row a run that waited claimed first stays
   held until you decide). A second transaction's same statement waits for the
   first's decide and then takes what is left - the next row once the first
-  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a `BTREE`
-  table named directly is taken; with no `WHERE` the range is the table.
+  deleted its own. Only `ORDER BY <tuple key> [ASC] LIMIT n` over a
+  table named directly, `BTREE` or `HEAP`, is taken; with no `WHERE` the range is the table.
 - **Refused by name, at the byte**: a join, an aggregate or `GROUP BY`,
   any other `ORDER BY` or `LIMIT`, `OFFSET`, expressions or `DISTINCT` in the select
   list, a set operation, a clause inside a subquery or an `INSERT`'s
@@ -2458,6 +2551,12 @@ truth; several are separated by commas. Where they make the whole `WHERE`
 false, a `SELECT` shows `reads_nothing=1` with no `plan_clause`, and a write
 `range=empty`.
 
+A `WHERE` whose values no row can pass shows `empty=` on the plan's first line
+and the bytes of the conditions that say so: `empty=29,41` for the two bounds
+of `SELECT id FROM t WHERE id >= 9 AND id <= 1`, one byte for `v = NULL`. The
+steps are printed as planned and none is opened. A write shows
+`write Nothing <table> empty=...`.
+
 **`ANALYZE UPDATE ...` and `ANALYZE DELETE ...` run the write and report how
 it found its rows** (DU). The statement is the write it is - it needs the
 role a write needs, is refused in a `READ ONLY` transaction, waits for a row
@@ -2481,10 +2580,14 @@ tested, by every arm it took - and the pages those rows were on.
   an index - `keys` is how many rows the index named and the statement
   then looked at, which can be more than it wrote; `key_set=<n>` for a
   list. On a `HEAP` table a range of the key reads `index=$keystone_<oid>`.
+- `write IndexUnion <table> branches=<...> keys=<n>`: an `OR` read by each
+  branch's own way in - an index by its name, `tuple_key`, `tuple_key_range`,
+  or `empty` for a branch no row can pass.
 - `write Scan <table>`: the whole table.
 - `past_cap=<index>` at the end of the line says that index named more
   than `max_locks_per_txn` entries and was not written from; the line
-  names what answered instead.
+  names what answered instead. `past_cap=union` says it of an `OR`'s branches
+  together.
 - `arm=plan`, and a third line `planned plan=<name>/<variant>`, where an
   administrator's plan chose; `plan_declined=1` where the plan's pin did
   not fit this statement and it ran as if unpinned.
@@ -2521,8 +2624,8 @@ a tuple key lookup or probe also pays a hash miss, and a share of a
 `sys.patterns` rescan after each catalog change.
 
 ```sql
-WAYSTONE ON  SELECT o.id, l.qty FROM orders o JOIN lines l ON l.id = o.line_id WHERE o.region = 'EU'
-WAYSTONE OFF SELECT o.id, l.qty FROM orders o JOIN lines l ON l.id = o.line_id WHERE o.region = 'EU'
+WAYSTONE ON  SELECT o.id, l.qty FROM orders AS o JOIN lines AS l ON l.id = o.line_id WHERE o.region = 'EU'
+WAYSTONE OFF SELECT o.id, l.qty FROM orders AS o JOIN lines AS l ON l.id = o.line_id WHERE o.region = 'EU'
 WAYSTONE OFF 12345678901234567890
 WAYSTONE OFF 0xab54a98ceb1f0ad2
 ```
@@ -2636,8 +2739,11 @@ two keys and `waystone_opted`, how many shapes are opted now.
 
 The join planner prices a relation's size from a sampled estimate the engine
 keeps by itself. A **relation's statistics object** is the operator's own
-count, which the planner reads in its place while it is published. Nothing
-gathers one on its own: every change below is a statement you run.
+count, which the planner reads in its place while it is published. The
+engine makes none on its own, and changes one only in one case: under
+`statistics_update = auto`, the default, a gathered one that has gone stale is replaced
+by the engine's estimate (`origin` reads `engine`) when it gathers the table's columns. Lock
+the table's statistics to keep yours. (A column's statistics are the next section's.)
 
 ```sql
 GATHER STATISTICS ON loans;                 -- count every leaf; published at once
@@ -2656,9 +2762,8 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
 - **Admin only, autocommit only.** Each statement is refused inside `BEGIN`
   (`NOT_IMPLEMENTED`): none is logged, so a `ROLLBACK` could not undo it. A
   `sys` relation is refused `UNSUPPORTED`.
-- **Relations only.** `GATHER STATISTICS ON t (col)`, `ALL COLUMNS`, `GROUP`
-  and `SAMPLE` are refused `NOT_IMPLEMENTED`: column statistics are not
-  built.
+- **With a column list or `ALL COLUMNS`** each statement is about columns, the
+  next section's. `GROUP` and `SAMPLE` are refused `NOT_IMPLEMENTED`.
 - **`GATHER`** reads every leaf of the relation's tree and counts the live
   rows and the leaves. It does not hold a snapshot, so the count is of a
   table that may change while it is read. It gives its core away every 16
@@ -2668,9 +2773,10 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
   state=published|pending`.
 - **A lock** stops every statement that would change the published version -
   `GATHER` and `IMPORT` without `PENDING`, `PUBLISH`, `RESTORE`, `DELETE` -
-  until `FORCE` is written. A pending `GATHER` is allowed.
+  until `FORCE` is written. A pending `GATHER` is allowed. It covers the
+  table's columns too, and stops the engine's own updates.
 - **Versions only grow**, `DELETE STATISTICS` included. The last 8 replaced
-  versions are kept for `RESTORE`.
+  versions are kept for `RESTORE`; one the engine made is not.
 - **The document** is one line: `KDS-STATISTICS 1 RELATION rows=<n>
   leaves=<n> origin=<o> version=<n> made_at=<us> relation=<ns.t>`. `IMPORT`
   needs `rows=`, takes `leaves=`, and refuses a field it does not know.
@@ -2684,6 +2790,59 @@ IMPORT STATISTICS ON loans_copy FROM 'KDS-STATISTICS 1 RELATION rows=120000 leav
 - Under `join_order = fixed` (the default) a plan already captured does not
   change when statistics do; a shape captured after the publish is priced
   from them.
+
+### GATHER STATISTICS of columns, CANCEL GATHER, SET STATISTICS_UPDATE (built 2026-12-30, PLAN-AE-002)
+
+```sql
+GATHER STATISTICS ON loans (status, branch_id);   -- QUEUED GATHER id=7 relation=loans columns=2
+GATHER STATISTICS ON loans ALL COLUMNS;
+CANCEL GATHER 7;                                  -- queued or running
+SET STATISTICS_UPDATE = manual;                   -- or auto, the default
+SELECT * FROM sys.statistics_gathers;             -- what is queued, running and finished
+SELECT name, column, rows, distinct_values, common_values FROM sys.column_statistics;
+
+GATHER STATISTICS ON loans (status) PENDING;      -- stored beside the published one
+PUBLISH STATISTICS ON loans (status);
+LOCK STATISTICS ON loans (status, branch_id);     -- the engine leaves them, and so does GATHER ...
+GATHER STATISTICS ON loans (status) FORCE;        -- ... unless FORCE is written
+UNLOCK STATISTICS ON loans ALL COLUMNS;
+RESTORE STATISTICS ON loans (status) TO VERSION 3;
+DELETE STATISTICS ON loans (status);
+EXPORT STATISTICS ON loans (status);              -- one row: a KDS-STATISTICS 1 COLUMN document
+IMPORT STATISTICS ON loans_copy (status) FROM 'KDS-STATISTICS 1 COLUMN type=varchar(16) rows=120000 distinct=3 rows_read=9000 common=DONE=8100,OPEN=700,LATE=200';
+```
+
+- **They choose the order of a join's relations and nothing else**: which rows a
+  statement returns, and which index it uses for a relation, do not depend on them. Under
+  `join_order = planned` the value written is priced; under `fixed`, the default, a
+  captured order is priced for the column's average value and stays as captured.
+  `ANALYZE` names what each relation's estimate came from on its `planned` line, `src=`: `stat` is
+  a column statistic, `const` a constant, `prior` the tables' sizes, `bound` a
+  transition's states, `obs` a count from an earlier run.
+- **The statement answers at once** and the gather runs later, one page at a
+  time, only while the instance is quiet. It may take long, or end
+  `no_quiet_time` with nothing published after 10 minutes with no quiet
+  moment. No statement waits for one.
+- **It reads a sample**: 200 pages spread evenly over the table, or all of a smaller
+  one. The counts of NULLs and of common values are the sample's; the rows and the distinct
+  values are estimates for the table, the distinct count the less reliable.
+- **Under `auto` nobody has to ask.** The engine gathers the columns an
+  index or a foreign key names, and those gathered before, once and again after a tenth
+  of the table's rows (at least 1000) were written, at most once in 10 minutes a table.
+- **Admin only, autocommit only.** Up to 64 gathers may wait.
+- **`PUBLISH`, `DISCARD PENDING`, `LOCK`, `UNLOCK`, `RESTORE`, `DELETE`, `EXPORT` and
+  `IMPORT`** work as on a table, a version and a lock to each column. A list is
+  done whole or refused; `ALL COLUMNS` passes by the columns with nothing to act on.
+  `RESTORE` and `IMPORT` take one column, `EXPORT` one or `ALL COLUMNS`.
+- **The engine replaces what a user gathered once it is stale**, and keeps the
+  replaced version for `RESTORE`. It never replaces an imported or a locked one.
+- **A column whose type is changed has no statistics** until it is gathered again.
+- **The document** names the column's type, and `IMPORT` refuses another type's. In a
+  value a space, `%`, `,` and `=` are written `%20`, `%25`, `%2c` and `%3d`. `sys.column_statistics`
+  carries it as `document`, a row for each version by its `state`.
+- **Kept across a clean shutdown only**, as a table's.
+- Refused `NOT_IMPLEMENTED` where the server runs with
+  `wal_drain_interval_us = 0`.
 
 ---
 
@@ -3047,8 +3206,9 @@ view its `BEGIN` took.
 `SELECT ... FROM sys.<view>` admits a projection, `*`, a qualified column,
 `WHERE column op literal` and `column BETWEEN literal AND literal`,
 `ORDER BY` and `LIMIT`/`OFFSET`. A view is not
-aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/`NOT`/
-`IN`/`LIKE`, a function call and a column-to-column comparison over one are
+aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/
+`IN`/`LIKE`, a `NOT` that does not come to plain comparisons (`NOT (name !=
+'t')` does), a function call and a column-to-column comparison over one are
 refused. Each column is typed (`uint64`, `varchar` or `timestamp`), and a
 `WHERE` literal must fit it: `name = 5`, `oid = 'x'`, a negative integer
 and one past 2^64 - 1 are refused with the literal's byte, before any row is

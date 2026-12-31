@@ -422,7 +422,10 @@ entry, and one passed over would stay dirty under the flag.
   live, so nothing is cleaned until every core's running statements
   revalidated at or after the word this one's head published (W): the
   drop moved the word before it released its `X` (`catalog.md` CT2).
-- **Per row, under the leaf's exclusive hold**: a row clean already is left;
+- **Per row, under the leaf's exclusive hold**, a heap's row at the rowid the
+  walk read it at and never by its key, since a tombstone can stand with no
+  Keystone index entry while the key names another slot (`index.md` IX1b)
+  `[quiet-wrong]`: a row clean already is left;
   a row whose header writer is not resolved for every reader is left and
   waited for; otherwise every dropped cell is zeroed, its null bit set where
   it has one, and the row rewritten in place as `HEAP_OVERWRITE` at
@@ -430,7 +433,9 @@ entry, and one passed over would stay dirty under the flag.
   undo, no lock - and after the hold the spills those cells named are
   released. A resolved head has no reachable older version, and no writer
   but this pass turns a dirty image clean (an `UPDATE` copies the dropped
-  cells, a rollback restores what its writer copied).
+  cells, a rollback restores what its writer copied, and an `INSERT` placed
+  over a tombstone whose dropped cell is dirty leaves that column's null bit
+  clear, which reads as dirty).
 - **The waits** - the epoch, an undecided writer, an older snapshot - poll
   in PURGE's loop for up to 1 s, then refuse `TXN_CONFLICT` - a row wait
   naming the key, the rows still blocked and the rows cleaned, the epoch's
@@ -482,6 +487,8 @@ overwritten and no row is read.
 - **Atomicity and isolation are `DROP COLUMN`'s** (AL11): the relation `X`
   before the write, the prior image to the undo log, so `ROLLBACK` and mount
   recovery undo it. Readers are not isolated.
+- **The column's statistics are no longer its own** (`plan-stats.md` PS31): it
+  has none until it is gathered again. So too after a conversion.
 - **It moves what an expression is typed as** (`types.md` §3.2b), never a
   stored value: a query-layer or `SET` operator over the column and one of the
   old type is refused by name, and a quotient of the column has fewer decimal

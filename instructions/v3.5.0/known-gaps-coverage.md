@@ -108,7 +108,7 @@ stage is enough. **The sequence is CLA's proposal and opens nothing.**
 | 7 | [EZ](instructions/v3.6.0/workorder-ez-waits-that-end-as-refusals.md) | written | waits that end as refusals: a wake that is not a grant, what still polls, and the windows a DDL leaves | EW-S1, EX, CR's S0 | 21 |
 | 8 | [FA](workorder-fa-what-still-stops-a-core.md) | closed-narrow | what still stops a core: the statements, the passes and the syncs that do not give their reactor back | EW-S1, EX; DY for its close | 21 |
 | 9 | [FB](instructions/v3.6.0/workorder-fb-sessions-and-their-bounds.md) | written | sessions: a cancel that is taken, a placement that knows core 0, and bounds that hold | EZ, FA-S1; DY for its placement stage | 21 |
-| 10 | [FC](workorder-fc-space-given-back.md) | written | space given back: pages no root reaches, values never released, and the purges that nothing drives | EX, EY, FA-S3 | 37 |
+| 10 | [FC](workorder-fc-space-given-back.md) | written | space given back: pages no root reaches, values never released, and the purges that nothing drives | EX, EY, FA-S3 | 37 (36 since KG-117 moved to VHEAP-AA-001, 2026-12-30) |
 | 11 | [FD](instructions/v3.6.0/workorder-fd-log-volume-and-replay-range.md) | written | the log's volume, the replay range above one core, and what the per-core engine left | EW-S1; DY | 10 |
 | 12 | [ED](instructions/v3.6.0/workorder-ed-backup-second-pass.md) | written | backup, a second pass | its own S0 | 6 |
 | 13 | [FE](instructions/v3.6.0/workorder-fe-what-the-views-do-not-say.md) | written | what the views do not say: the statistics stores', the wait events' and `ANALYZE`'s residue | EW-S1 | 56 |
@@ -282,7 +282,7 @@ order, whose own text says what it does with it.
 | KG-114 | The read and update paths (BN) | A text statement over KWP lexes its text twice | FG | FG-S3 | fix | *`docs/spec/heap-and-tuple.md`* | `259a7fa3a` (n) | no code cited |
 | KG-115 | The read and update paths (BN) | Waystone records a trail for a point `SELECT` by tuple key only if an operator opted the shape in | FJ | FJ-S4 | measure | *`docs/spec/waystone-concpets.md`* | `46c632aac` (n) | no code cited; cites 1 file the tree lacks |
 | KG-116 | The read and update paths (BN) | The request path's floor is the kernel's | EW | EW-S3 | state | *`docs/spec/heap-and-tuple.md`* | `8679367e2` (s) | **retired** by EW-S3: moved to `docs/spec/protocol.md` §7's keepalive item; its figures are in EW's stage log |
-| KG-117 | The read and update paths (BN) | A spilled value an UPDATE re-assigns is still never released | FC | FC-S2 | fix | *`docs/spec/heap-and-tuple.md`* | `8679367e2` (s) | no code cited |
+| KG-117 | The read and update paths (BN) | A spilled value an UPDATE re-assigns is still never released | VHEAP-AA-001 (from FC, 2026-12-30) | VHEAP-AA-001-S2, -S3 | fix | *`docs/spec/heap-and-tuple.md`* | `8679367e2` (s) | no code cited |
 | KG-118 | The read and update paths (BN) | What the suite does not cover | FL | FL-S1 | cell | *`docs/spec/heap-and-tuple.md`* | `8679367e2` (s) | no code cited |
 | KG-119 | The scan row (BM) | A rejected scan row costs 27.4 ns after BT, and what is left of its fixed cost is what BT-R3 keeps | FM | FM-S1 | measure | *`docs/spec/parser-v2.md`* | `4274ed815` (n) | no code cited; cites 2 files the tree lacks |
 | KG-120 | The scan row (BM) | A recent row's visibility is not memoized | FM | FM-S1 | measure | *`docs/spec/parser-v2.md`* | `f5a7efb20` (n) | no code cited |
@@ -641,7 +641,7 @@ order, whose own text says what it does with it.
 | KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
 | KG-474 | Testing | The multi-core crash harness (EC) covers a mounted multi-core instance at the boundaries a schedule can choose, and nothing finer | - | - | - | `sim/README.md` | `183c85129` | added at EC's land on `dev`, replacing KG-014 |
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
-| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
+| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2; **retired** by goal run G1798500869939: a race of the cell, not of the engine; cured in two steps, `70d287618` and the commit that writes this row |
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
 | KG-498 | Statement scheduling | A parked `group` commit waits through two device syncs, and `w1_drain` and `w2_flush`, the spans a change to the flush works on, are 0.0 to 0.2 % and 0.0 to 0.1 % of the wait in GC-S2's cells (0.8 and 1.3 % for `w2_flush` in two of the close's cells, on a busier host), so a change to the flush has at most that to take off (none was tried, GC-R1) | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6 |
 | KG-499 | Statement scheduling | At one core confined to one CPU the WAL writer waits 2.9 ms a sync for the reactor's CPU | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6; restated at GF's close (`65bc610ee`) with GF-S1's and GF-S2's one-core cells, the cause still not determined (the `order` and `stage` columns keep the order that first took it) |
@@ -681,9 +681,11 @@ order, whose own text says what it does with it.
 | KG-535 | WAL | The spread and `checkpoint_backlog = writeback` are covered by no crash rig | - | - | fix | `docs/spec/wal.md` | `65841fa6e` (read) | added at WAL-AF-001's close |
 | KG-536 | WAL | Under `writeback` a failed writeback start is dropped and reported nowhere, on an unverified reading of the call | - | - | fix | `docs/spec/wal.md` | `65841fa6e` (read) | added at WAL-AF-001's close |
 | KG-537 | WAL | The "beside a data sync" rows see one sync back, and nothing under `writeback` | - | - | measurement | `docs/spec/sys-views.md` | `65841fa6e` | added at WAL-AF-001's close |
+| KG-541 | Page and pool | A read of `sys.relation_stats` walks a heap's page chain on its session's core in one piece | - | - | fix | `docs/spec/sys-views.md` | `d1256a23a` | **retired** by goal run G1798413482905: `leaves` is NULL on a heap |
 | KG-543 | Column slots and `ADD`/`DROP COLUMN` (BW) | While a type conversion's last transaction rolls back, another core can find the column missing | - | - | state | `docs/spec/alter.md` | `214510929` | added at TYPE-AB-001's close; its entry landed with S3 |
 | KG-544 | Assertion reservations (CK, CL) | An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an empty group | - | - | fix | `docs/spec/assertion.md` | `7807d9c15` (one of its two values) | added at TYPE-AB-001's close |
 | KG-545 | Column slots and `ADD`/`DROP COLUMN` (BW) | Beside a type conversion on a slow drive, a reader on the same core can stall for seconds | - | - | fix | `docs/spec/wal.md` | TYPE-AB-001-S4's build | added at TYPE-AB-001's close |
+| KG-550 | Key sets (CU) | An index union on pages in no cache costs up to twice its walk and holds its core | - | - | fix | `docs/spec/index.md` | `8535cc11f` | added at PLAN-AD-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

@@ -134,6 +134,10 @@ public:
     // Every relation's counts, the cores' parts summed.
     static std::unordered_map<catalog::Oid, RelationActivity> Snapshot();
 
+    // The rows written to one relation - inserted, updated, deleted - summed
+    // over the cores: a lookup a part, where `Snapshot` walks every slot.
+    static std::uint64_t Written(catalog::Oid oid) noexcept;
+
     // New relations no part could take, over every core.
     static std::uint64_t Dropped() noexcept;
 

@@ -57,6 +57,44 @@ TEST(BsHistoryChecker, ASerialHistoryIsClean) {
     EXPECT_EQ(r.g2_pairs, 0u);
 }
 
+TEST(BsHistoryChecker, AReadOfACommitACrashLostIsG1aOnlyForAnAnsweredReader) {
+    // `txn.md` §1 (EQ-R2): a `group` commit is published at its append,
+    // before its sync, and a reader is owed what it read only once its own
+    // `COMMIT` answers. T1's `COMMIT` was in flight at the cut and the crash
+    // lost it; T2 read T1's element and its own `COMMIT` was never answered
+    // (`ckdbs-sim-mc` seed 1000000091954 at two cores and four sessions).
+    const std::vector<Txn> unanswered = {
+        {1, Outcome::kIndeterminate, {Append(4, 1)}},
+        {2, Outcome::kIndeterminate, {Read(4, {1})}},
+    };
+    const auto clean = history::Check(unanswered, {{4, {}}}, /*forbid_g_single=*/false);
+    EXPECT_TRUE(clean.anomalies.empty()) << Kinds(clean)[0];
+
+    // The same read by a reader whose `COMMIT` answered is G1a.
+    const std::vector<Txn> answered = {
+        {1, Outcome::kIndeterminate, {Append(4, 1)}},
+        {2, Outcome::kCommitted, {Read(4, {1})}},
+    };
+    EXPECT_EQ(Kinds(history::Check(answered, {{4, {}}}, false)), std::vector<std::string>{"G1a"});
+
+    // So is a reader in flight whose own append the mount kept: its commit
+    // record lies above the writer's in the one log.
+    const std::vector<Txn> kept = {
+        {1, Outcome::kIndeterminate, {Append(4, 1)}},
+        {2, Outcome::kIndeterminate, {Read(4, {1}), Append(5, 2)}},
+    };
+    EXPECT_EQ(Kinds(history::Check(kept, {{4, {}}, {5, {2}}}, false)),
+              std::vector<std::string>{"G1a"});
+
+    // And a read of a writer that never asked to commit is G1a for every
+    // reader: nothing of it was ever published.
+    const std::vector<Txn> dirty = {
+        {1, Outcome::kAborted, {Append(4, 1)}},
+        {2, Outcome::kIndeterminate, {Read(4, {1})}},
+    };
+    EXPECT_EQ(Kinds(history::Check(dirty, {{4, {}}}, false)), std::vector<std::string>{"G1a"});
+}
+
 TEST(BsHistoryChecker, WriteSkewIsAllowedAtBothLevels) {
     const std::vector<Txn> h = {
         {1, Outcome::kCommitted, {Read(1, {}), Read(2, {}), Append(1, 10)}},

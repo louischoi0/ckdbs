@@ -89,6 +89,15 @@ public:
     void Capture(const std::vector<std::string>& sqls) {
         testing_plan::CapturePlans(*dispatcher_, plan_stats_, boot_->catalog, store_, sqls);
     }
+    // Every column's statistic as `model` says (PLAN-AE-002-S3), planned at
+    // each compile or captured; `sqls` must read one.
+    void Model(testing_plan::ColumnModel model, bool captured,
+               const std::vector<std::string>& sqls) {
+        dispatcher_->set_join_order(exec::JoinOrder::kPlanned);
+        testing_plan::PublishColumns(*dispatcher_, plan_stats_, boot_->catalog, store_, model);
+        EXPECT_GT(testing_plan::PricedByAStatistic(*dispatcher_, sqls), 0u);
+        if (captured) dispatcher_->set_join_order(exec::JoinOrder::kFixed);
+    }
 
     catalog::Catalog& catalog() { return boot_->catalog; }
     storage::InMemoryPageStore& store() { return store_; }
@@ -437,6 +446,39 @@ TEST(WaystoneContractTest, RecordingAndReplayingUnderCapturedPlansChangesNoRow) 
         const std::string& sql = Queries()[i % Queries().size()];
         EXPECT_EQ(testing_reply::Unordered(got[i], sql), testing_reply::Unordered(want[i], sql))
             << "reply " << i << " (" << sql << ")";
+    }
+}
+
+// PLAN-AE-002-S3, H4 `[quiet-wrong]`: and whatever the columns' statistics say,
+// true, partial, false or gone stale.
+TEST(WaystoneContractTest, RecordingAndReplayingUnderAnyColumnStatisticChangesNoRow) {
+    for (const testing_plan::ColumnModel model : testing_plan::kColumnModels) {
+        for (const bool captured : {false, true}) {
+            SCOPED_TRACE("model " + std::to_string(static_cast<int>(model)) + " captured " +
+                         std::to_string(captured));
+            Instance db(/*record=*/true, /*replay=*/true);
+            Instance plain(/*record=*/false, /*replay=*/false);
+            Load(db);
+            Load(plain);
+            db.Model(model, captured, Queries());
+            const auto compare = [&](const char* when) {
+                const std::vector<std::string> got = RunAll(db, 3);
+                const std::vector<std::string> want = RunAll(plain, 3);
+                for (std::size_t i = 0; i < got.size(); ++i) {
+                    const std::string& sql = Queries()[i % Queries().size()];
+                    EXPECT_EQ(testing_reply::Unordered(got[i], sql),
+                              testing_reply::Unordered(want[i], sql))
+                        << when << ", reply " << i << " (" << sql << ")";
+                }
+            };
+            compare("as gathered");
+            for (const char* sql : {"UPDATE b SET v = 50 WHERE id < 4",
+                                    "UPDATE h SET v = 999 WHERE v > 60",
+                                    "INSERT INTO j VALUES (900)", "DELETE FROM b WHERE v = 80"}) {
+                EXPECT_EQ(db.Run(sql), plain.Run(sql)) << sql;
+            }
+            compare("stale");
+        }
     }
 }
 

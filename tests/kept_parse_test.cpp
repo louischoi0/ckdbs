@@ -37,7 +37,8 @@ namespace {
 
 void D(std::ostream& o, const AstValue& v) {
     o << "V(" << static_cast<int>(v.type) << "," << v.int_val << ",'" << v.str_val << "',"
-      << v.raw_int_text << "," << static_cast<int>(v.scale) << "," << v.dec_hi << ")";
+      << v.raw_int_text << "," << static_cast<int>(v.scale) << "," << v.dec_hi << ","
+      << v.computed << ")";
 }
 void D(std::ostream& o, const ColumnName& c) {
     o << "C(" << c.qualifier << "." << c.name << "," << c.lens << ")";
@@ -314,6 +315,8 @@ const char* const kExtra[] = {
     "SELECT * FROM t WHERE id IN (1, 2, 3) AND v NOT IN ('a', 'b')",
     "SELECT * FROM t WHERE v BETWEEN 3 AND 9 AND w NOT BETWEEN 1.5 AND 2.5",
     "SELECT * FROM t WHERE name LIKE 'ab%' OR (v = 1 AND NOT w = 2)",
+    "SELECT * FROM t WHERE NOT (v < 5 OR v > 9 OR name LIKE 'ab%') AND w = 3",
+    "UPDATE t SET v = 1 WHERE NOT (id != 7 OR w IN (3, 4))",
     "SELECT * FROM a JOIN b ON a.x = b.y WHERE a.id = 10 AND b.v < 3",
     "SELECT * FROM t WHERE v IN (SELECT w FROM u WHERE z = 4)",
     "SELECT * FROM t WHERE EXISTS (SELECT 1 FROM u WHERE u.k = 2)",
@@ -472,12 +475,25 @@ TEST(KeptParseTest, AnUpdateFilledAgainIsItsBindsOwnCopy) {
     filled(into, shared, {of("1"), of("2"), of("3"), of("4"), of("5")});
     filled(into, shared, {of("'text'"), of("1.5"), of("-7"), of("99999999999999999999"), of("0")});
     filled(into, shared, {of("2.50"), of("'x'"), of("8"), of("''"), of("9")});
+    // A computed value is filled as a hole is, from each bind's own holes.
+    kept = KeptParse::Of(
+        "UPDATE t SET a = ?, b = b + ? WHERE id = ? / 10 AND n BETWEEN ? * 2 AND 7 - (?)");
+    ASSERT_TRUE(kept.has_value());
+    EXPECT_EQ(kept->holes(), 5u);
+    EXPECT_EQ(kept->values(), 8u);
+    FilledUpdate computed;
+    const auto sums = std::make_shared<const KeptParse>(std::move(*kept));
+    filled(computed, sums, {of("1"), of("2"), of("39"), of("4"), of("5")});
+    EXPECT_EQ(std::get<UpdateStmt>(*computed.stmt).where[0].val.int_val, 3);
+    filled(computed, sums, {of("'a'"), of("2.5"), of("-70"), of("6"), of("-9")});
+    EXPECT_EQ(std::get<UpdateStmt>(*computed.stmt).where[0].val.int_val, -7);
+    EXPECT_EQ(std::get<UpdateStmt>(*computed.stmt).where[1].val.int_val, 12);
+    EXPECT_EQ(std::get<UpdateStmt>(*computed.stmt).where[1].val_high.int_val, 16);
     // Nothing was written through to the parse.
     EXPECT_EQ(std::get<UpdateStmt>(shared->statement()).where[0].val.type, ValueType::kParam);
     // What it does not fill in place.
     for (const char* sql :
-         {"DELETE FROM t WHERE id = ?", "UPDATE t SET a = ? WHERE id = ? % 10",
-          "UPDATE t SET a = 1 WHERE id = ? OR n = ?",
+         {"DELETE FROM t WHERE id = ?", "UPDATE t SET a = 1 WHERE id = ? OR n = ?",
           "UPDATE t SET a = 1 WHERE id IN (SELECT id FROM u WHERE n = ?)"}) {
         auto other = KeptParse::Of(sql);
         ASSERT_TRUE(other.has_value()) << sql;
@@ -565,13 +581,15 @@ TEST(KeptParseTest, ACollectingParseGivesArgumentsOfItsText) {
 }
 
 // TMPL-AA-001-S3: a value's arithmetic over a hole is folded at the bind,
-// standing at its operator's byte and never a hole's (`exec/kept_chain.hpp`
-// finds no hole of it, so no chain rebinds it), and its refusal is the
-// bind's as it is the text's parse's.
+// standing at its operator's byte and never a hole's, which is where
+// `value_offsets` says a chain finds it, and its refusal is the bind's as it
+// is the text's parse's.
 TEST(KeptParseTest, AValuesArithmeticOverAHoleIsFoldedAtTheBindAtItsOperatorsByte) {
     const std::string sql = "SELECT * FROM t WHERE id = ? % 1000";
     auto kept = KeptParse::Of(sql);
     ASSERT_TRUE(kept.has_value());
+    EXPECT_EQ(kept->hole_offsets(), (std::vector<std::uint32_t>{27}));
+    EXPECT_EQ(kept->value_offsets(), (std::vector<std::uint32_t>{0, 29}));
     auto shared = std::make_shared<const KeptParse>(std::move(*kept));
     const std::pair<const char*, std::int64_t> runs[] = {{"5", 5}, {"1005", 5}, {"-7", -7}};
     for (const auto& [arg, want] : runs) {

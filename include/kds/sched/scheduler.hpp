@@ -218,6 +218,11 @@ public:
     std::uint64_t polled_ns_total(SchedulingGroup group) const noexcept {
         return polled_ns_total_[static_cast<std::size_t>(SchedulingGroupIndex(group))];
     }
+    // Tasks of the group queued now, parked ones included, on this reactor's
+    // own thread: for `foreground`, the statements in progress on the core.
+    std::size_t queued(SchedulingGroup group) const noexcept {
+        return ready_queues_[static_cast<std::size_t>(SchedulingGroupIndex(group))].size();
+    }
     std::uint64_t polls_total(SchedulingGroup group) const noexcept {
         return polls_total_[static_cast<std::size_t>(SchedulingGroupIndex(group))];
     }

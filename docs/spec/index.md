@@ -98,7 +98,8 @@ Two rules ride along, and both are load-bearing rather than tidy:
   a page, and a read-time skip until a purge takes it out (§2.2): an
   administrator's `PURGE INDEX`, the unasked driver where
   `index_purge_driver` is on (§2.3), and on a heap its slot release for the
-  rows it deleted (`heap-and-tuple.md` §3.1b). With the driver off nothing
+  rows it deleted, a run of deleted keys' Keystone entries ahead of it
+  (`heap-and-tuple.md` §3.1b). With the driver off nothing
   unasked purges a btree's indexes, nor a moved key's entry on either kind.
 
 ### 2.1 Failure on the write path
@@ -259,6 +260,25 @@ An entry's payload is the tuple key, and resolving one costs one descent of
 the clustered tree. On a heap the entry carries the row's Keystone and its
 rowid, and resolving it fetches the rowid's page (IX1,
 `heap-and-tuple.md` §3.1b).
+
+> **IX1b - on a heap, a rowid an entry names is the key's row only while
+> its slot is live; a delete-marked slot falls to the Keystone index.** A
+> heap's key is bound by its Keystone index, not by the slot. The slot
+> release's purge, and the purge of a run of deleted keys ahead of it,
+> remove a tombstone's Keystone entry once every reader is past its delete
+> (IX2a), whether or not the slot is retired, and
+> the key named again is then placed in another slot while the tombstone
+> still carries the key. Two entries of one index can so carry the same
+> `(key, tuple key)` under two rowids, and a probe keeps one entry a tuple
+> key. So a resolve that finds its rowid's slot delete-marked drops the
+> page and asks the Keystone index (`LocateRow`), which answers that same
+> slot while any reader may still need the deleted row - its entry is
+> purged only after the last one - the key's row where it is placed now,
+> or no row. Visibility is then decided as for any row (IX2). A Waystone
+> trail and a Cabin's location hint follow the same rule in
+> `exec::VerifyTupleAt` (`exec/tuple_verify.hpp`). The flag is read off
+> the tuple already fetched: one branch
+> (`step_vm.cpp` `ResolveIndexedRow`; `tests/heap_rowid_consumers_test.cpp`).
 
 Three consequences of the entry format:
 
@@ -526,7 +546,7 @@ direction wrong is the difference between a lost row and a wasted descent.
 
 ---
 
-## 8. Two access kinds, both search-class
+## 8. Three access kinds, all search-class
 
 > **IX8 — `AccessKind` gains `kIndexProbe` and `kIndexRange`. Both are
 > search-class; `IsTrailReplayable` does not move.**
@@ -538,6 +558,9 @@ direction wrong is the difference between a lost row and a wasted descent.
   inclusive end on its literal, the residual dropping the equal entries, and
   an open end is the template's padding - each only at the ranks IX9's
   "open or strict end" item names (EB-S1).
+
+- `kIndexUnion` (PLAN-AD-001) — an `OR` read through a structure a branch,
+  several indexes among them (§8b). Search-class too.
 
 > **IX8a — an index step emits its rows in tuple key order** - every index
 > step but one an elided `ORDER BY` rests on (IX8c).
@@ -677,6 +700,87 @@ What it deliberately does not change:
   of its statement (`crosscore.md` CC1).
 
 ---
+
+### 8b. The index union
+
+> **IX18 — an `OR` whose every branch has a structure of its own is read by
+> `kIndexUnion`: each branch's tuple keys into one seen set, sorted, each
+> resolved once (PLAN-AD-001).**
+
+`WHERE v = 5 OR id = 7` reads the index on `v` and the key 7. A branch is a
+comparison or an `AND` of them, and its structure is, in this order:
+
+- **tuple keys**: `=` or a value list on the tuple key;
+- **a tuple key range**, on a btree: both ends given, a strict end read as an
+  end, an embedded key's prefix as its window (`heap-and-tuple.md` §3.1c). It is
+  collected off its leaves, a leaf at a time and none held across two;
+- **an index**, by IX9's own choice over the branch's conjuncts and the
+  conjuncts beside the `OR`: a probe, a list (IX8b), or a range with both ends
+  given.
+
+An `OR` directly under the root `OR` is the root's, and a value list is one
+branch. A conjunct of a branch that no structure reads - a `LIKE`, an `!=`, a
+nested `OR` - leaves the branch what its other conjuncts give it. **One branch
+with no structure, more than 8 branches, or a subquery anywhere in the tree,
+and the step walks.** IX9 says when the kind is asked at all.
+
+Four things are correctness statements `[quiet-wrong]`:
+
+- **One seen set over every branch.** A row two branches name, or that a stale
+  entry of one and the live entry of another name, is resolved once. The
+  residual holds the `OR` whole and passes a row whichever branch found it, so
+  two sets would emit it twice.
+- **A covering entry is judged by the conjuncts beside the `OR` alone** (§7),
+  never by a branch's: a row that fails there by one entry is kept if any entry
+  of any branch passes.
+- **A key range's leaf gives its live and its delete-marked slots alike**: a row
+  deleted since may be the version the statement's view sees, and the
+  visibility check of the resolve decides it.
+- **The branches are read one after another, and a writer between two of them
+  loses no row**: an entry is in its index before its writer commits and is
+  removed only behind every reader (§2.2), and the statement's view was taken
+  before the first branch was read.
+
+The rows come in tuple key order (IX8a); where the reverse walk
+would have served an `ORDER BY <tuple key> DESC LIMIT` without a sort, the keys
+are resolved from the high end and the sort stays dropped.
+
+**It declines to the walk whole, before a row is emitted**, and the walk's order
+is the one it owed: in tuple key order on a btree, from the high end where the
+sort was dropped for it. A heap's walk is in no key's order, so a heap's
+union without an `ORDER BY` and its decline answer the same rows in two orders. It
+declines where `indexes` is off, where one branch's index was dropped or
+redefined, and **past 4,096 reads over all branches** (`kMaxUnionReads`): an
+entry, a leaf, a leaf's slot, a named key and a walk's descent are a read each.
+So the most a declined union loses to the walk is what it collected and dropped.
+A `LIMIT` stops the resolves and never the collection.
+
+**Where it does not pay** (measured,
+`bench/v3.7.10/results-plan-ad-001-s3-v3.7.10-46-g8535cc11f.md`). In the pool a
+union costs more than its walk past about 1 row in 5 to 6.5 of the relation. The cap
+is a constant, so it is about right at 20,000 rows and below the crossover on a
+larger relation, which then walks where the union would win. At 8,192 a statement
+that passed it cost 1.204 times its walk of 20,000 rows, over the 1.2 it was held
+to; at 4,096, 1.12. **On pages in no cache a union under the cap can cost twice its
+walk**, from about 500 scattered keys of 200,000 rows and 2,000 of 1,000,000, a miss
+being waited for one at a time (`known-gaps.md` KG-550); the cap bounds that cost, so
+a relation of several million rows walks for longer than a union can take
+(estimate). A `LIMIT` that common values fill at once is reached later by up to the
+collection's cost, some 0.3 ms.
+
+**It yields as the walk it stands for does**: between two walks of a list,
+between two leaves of a key range and between two resolves, holding no page. A
+page it misses is waited for where it is read, as an index step's is, and not
+handed to the disk queue as a walk's leaf is.
+
+**`ANALYZE`** prints `IndexUnion <table>`, a line a branch under the plan's step
+(`tuple_keys=<n>`, `tuple_key_range=[lo, hi]`, `index_probe index=<oid>`,
+`index_range index=<oid>`, `values=<n>` for a list, or `empty` for a branch whose
+values name no row) and under the counted step `reads=`, `index_scanned=` and
+`resolved=` a branch, a key found by two counted for the first;
+`union_declined=1` where the walk answered. `sys.indexes` counts a use for each
+branch's index. The kind replays and records no trail. Its pin is `INDEX`
+unnamed (IX9).
 
 ## 9. How the compiler picks one
 
@@ -818,11 +922,26 @@ Two rules that keep every existing proof standing:
   and its sort. An index pinned in part, a range and a key set keep IX8a's
   collection and the sort (KG-343).
 
+- **An index union is asked last** (IX18): after the ladder and what an `OR`'s
+  branches all hold (`parser-v2.md` §5), and only of a step still a bare walk or
+  a filter scan with no build. It is `f(shape, catalog)` as every arm is: a
+  branch whose values name no row (`v = NULL`, `id = -1`, a window whose ends
+  cross) keeps its structure and is empty at the bind, so no value moves the
+  arm - but a value its column's key encoder refuses, which declines the union as
+  it declines an index. **Only the outermost block's driving step takes it**: an
+  inner step or a block below would collect once an outer row, and an `EXISTS`
+  stops at its first row where a union collects before it. Where two conjuncts
+  are such an `OR`, the first is taken. A plan's pin `INDEX` with no name is met
+  by it, a named index or an index form is not, and `NOT TUPLE_KEY` leaves it
+  only to an `OR` with no branch on the tuple key; `ANALYZE`'s `plan_clause=`
+  prints `ACCESS <table> INDEX`. A pin so written names no index, so it restricts
+  no `DROP INDEX`. A write takes it by the same rules (§9a).
+
 The compiler asks the relation's cached index list (`TableAccess::IndexOn`,
 §12), which answers for an index's **leading** key column only — exactly the
 right question — and never for a building index (§10.3).
 
-The two kinds **execute identically** — both walk the entries between two
+The probe and the range **execute identically** — both walk the entries between two
 encoded bounds — so the split is a statistics distinction, the same one
 `kFilterScan` draws against `kScan`. The bounds are encoded **at compile
 time**: coercion is a compile-time act (`types.md` §3.1) and so is the
@@ -885,7 +1004,11 @@ correctness statement:
 equality, a list on it, a unique key named whole, a btree's two-sided
 tuple key range and an embedded key's window; before a one-sided or strict
 bound on the tuple key and any bound on a heap, which then drop the
-collected keys outside them. **A heap's tuple key window is a range of its
+collected keys outside them; and an `OR`'s branches last (below). A bound or an equality an `OR`'s branches
+share is asked after the written conjuncts (`parser-v2.md` §5): its index is
+entered where they enter none and give no tuple key window of both ends, and
+before a tuple key range the branches share as well, where a read takes that
+range first. **A heap's tuple key window is a range of its
 Keystone index** by the same collection, for every window shape, where a
 read ranges a heap's Keystone only for `>=` with `<=`.
 
@@ -896,6 +1019,27 @@ Keystone range, a btree's bounded walk, or the walk. The bound is on
 entries, which is what lets the read stop; a held row's resume reads its
 collection whole, a pause's resume reads none, and a statement run again
 whole counts its use of the index again.
+
+**An `OR` whose every branch has a structure is collected by each** (§8b,
+PLAN-AD-001-S2; `exec::WriteUnionOf`, `CommandDispatcher::UnionArmKeys`): the
+branches' tuple keys into one ascending, distinct collection `[quiet-wrong]`,
+written as one index's is - the three properties above, the pause that takes its
+collection with it and the held row's resume that collects every branch again are
+this arm's too. It is a read's union but for four things:
+
+- **a range needs both ends inclusive**, as every range arm of a write does;
+- **the bound is DU-Q2's**, over the branches together: past `max_locks_per_txn`
+  entries, leaf slots and tuple keys asked for, nothing is written from it and
+  the walk answers;
+- **it stands last and replaces a walk of the whole relation alone**: not a
+  btree's bounded walk, not a heap's Keystone range, which every bound on the
+  tuple key beside the `OR` is, and not after an index's collection past the
+  bound;
+- **a locking read of a window's first rows** (`ORDER BY <tuple key> LIMIT n`)
+  does not ask it: it claims `n` rows and stops, where a collection comes first.
+
+It declares no window, so each row written takes its row unit, in key order. A
+`WHERE` holding a subquery walks. The pins it meets are the read's (IX9).
 
 **What it costs where it does not pay.** The arm is taken by rank, never
 by a count, as a read's is (IX9): a write of more than about 1 row in 9

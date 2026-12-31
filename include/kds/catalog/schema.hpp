@@ -12,6 +12,7 @@
 
 #include "kds/base/common.hpp"
 #include "kds/catalog/rows.hpp"
+#include "kds/storage/heap/rowid.hpp"
 
 namespace kds::exec {
 // An expression or predicate Cabin's compiled key function
@@ -435,6 +436,12 @@ struct TableAccess {
     ClusteredType clustered_type;
     // A heap of data pages addressed by rowid (DN), not a clustered tree.
     bool heap() const noexcept { return clustered_type == ClusteredType::kHeap; }
+
+    // A heap's rows as this core last located them (`heap::RowidHints`), made
+    // at the first one and gone with this entry. **A hint alone**: the row's
+    // page answers whether it holds the key, so it needs no invalidation. The
+    // catalog memo is one core's, and so is this.
+    mutable std::shared_ptr<heap::RowidHints> rowid_hints;
 
     // Root of this relation's var-heap chain, or kInvalidPageId when the
     // schema has nothing that could spill. Cacheable for the reason

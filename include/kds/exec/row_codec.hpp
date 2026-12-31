@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -301,8 +302,15 @@ Status CheckKeystoneColumn(const catalog::Schema& schema);
 // store inline when no var-heap sink is given (see the spilling note).
 StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
                                             const catalog::RowLayout& layout, std::uint64_t id,
-                                            const std::vector<parser::AstValue>& values,
+                                            std::span<const parser::AstValue> values,
                                             const VarHeapSink& varheap = {});
+inline StatusOr<std::vector<std::byte>> EncodeRow(const catalog::Schema& schema,
+                                                   const catalog::RowLayout& layout,
+                                                   std::uint64_t id,
+                                                   std::initializer_list<parser::AstValue> values,
+                                                   const VarHeapSink& varheap = {}) {
+    return EncodeRow(schema, layout, id, std::span(values.begin(), values.size()), varheap);
+}
 
 // `row`, an encoded tuple, given another tuple key: an `INSERT` whose first
 // key was taken keeps the row it encoded, and its spilled values with it.

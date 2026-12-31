@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <map>
 #include <memory>
@@ -32,11 +33,13 @@
 #include "kds/exec/embedded_key.hpp"
 #include "kds/exec/admin_plans.hpp"
 #include "kds/exec/plan_advice.hpp"
+#include "kds/exec/column_gather.hpp"
 #include "kds/exec/captured_plans.hpp"
 #include "kds/exec/plan_catalog.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_memo.hpp"
 #include "kds/exec/step_compiler.hpp"
+#include "kds/stats/column_statistics.hpp"
 #include "kds/stats/plan_stats.hpp"
 #include "kds/exec/fk_check.hpp"
 #include "kds/exec/index_maintain.hpp"
@@ -61,6 +64,7 @@
 #include "kds/sched/coro.hpp"
 
 
+#include "kds/server/gather_look.hpp"
 #include "kds/server/connection_limits.hpp"
 #include "kds/server/result_sink.hpp"
 #include "kds/server/sys_views.hpp"
@@ -477,12 +481,24 @@ struct DispatchOutcome {
 // surface, can be pinned by a test that owns no socket and no dispatcher.
 std::string ErrorReply(const Status& status);
 
-// **A relation's statistics export document** (CY-S4, `plan-stats.md` §9):
-// one line, `KDS-STATISTICS 1 RELATION rows=<n> ...`, of a managed version -
-// or, with `stat` null, of the steward's observed prior of `observed_rows` -
-// naming the relation as `label`. `IMPORT STATISTICS` reads it back.
-std::string StatisticsDocument(std::string_view label, const stats::RelationStatistic* stat,
-                               std::uint64_t observed_rows);
+// One statistics statement's act, past its relation (`HandleStatistics`).
+struct StatisticsAct {
+    std::string verb;  // upper case, `DISCARD PENDING` whole
+    catalog::Oid relation = 0;
+    std::string label;  // as written
+    // The columns it names, `all` for `ALL COLUMNS`, and the byte of each.
+    std::vector<catalog::SysColumnRow> columns;
+    std::vector<std::size_t> column_at;
+    bool all = false;
+    bool pending = false;
+    bool force = false;
+    std::optional<std::uint64_t> to_version;
+    std::optional<std::string> document;
+    std::size_t document_at = 0;  // the opening quote
+    // Each document character's byte past `document_at`: an escaped `''` is
+    // two bytes and one character.
+    std::vector<std::size_t> document_bytes;
+};
 
 // **The inverse**, for the paths that hold a rendered `ERR` line and need
 // the *code* back: the KWP session and the KWP load server, as the fallback
@@ -565,6 +581,10 @@ struct OptimizerSurface {
     // The instance's access statistics (`stats/access_stats.hpp`, DA). A
     // null leaves the dispatcher's own.
     stats::AccessStats* access_stats = nullptr;
+    // The instance's column statistics and `statistics_update`
+    // (`stats/column_statistics.hpp`, PLAN-AE-002). A null leaves the
+    // dispatcher's own.
+    stats::ColumnStatistics* column_statistics = nullptr;
     std::atomic<bool>* cabin_optimizer_on = nullptr;
     // The controller and its executor are not here: they are the tick's
     // alone, and a core that held a pointer to them could read them.
@@ -1320,8 +1340,9 @@ private:
     // superset of the keys of every row the statement's WHERE can pass, so
     // a row outside it is one the walk would have visited and declined.
     // Read off the statement, never off a row: the window its conjuncts
-    // fold to (`FoldTupleKeyWindow`, one-sided bounds included) and the ids
-    // an embedded primary key's conjuncts name (`exec::WriteEmbeddedWindowOf`).
+    // fold to (`FoldTupleKeyWindow`, one-sided bounds included), the ids an
+    // embedded primary key's conjuncts name (`exec::WriteEmbeddedWindowOf`)
+    // and the bounds an `OR`'s branches share (`exec::DrawnKeyRangeOf`).
     // **It bounds what is read and declares nothing**: the unit a write
     // declares is `DeclaredWriteBorrow`'s, unchanged.
     struct WalkBound {
@@ -1831,6 +1852,7 @@ private:
                                            DdlBuildLock& out);
     DispatchOutcome HandleSetCabinOptimizer(std::string_view rest);
     DispatchOutcome HandleSetJoinOrder(std::string_view line, std::string_view rest);
+    DispatchOutcome HandleSetStatisticsUpdate(std::string_view line, std::string_view rest);
     DispatchOutcome HandleSetMaxConnections(std::string_view line, std::string_view rest);
     DispatchOutcome HandleDropPlan(std::string_view line, Session& session);
     // `DROP PLANS OF <user>` (FR-S3): an administrator's lapse of every plan
@@ -1983,6 +2005,23 @@ private:
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.
     // Admin-classed, autocommit only.
     DispatchOutcome HandleStatistics(std::string_view line, Session& session);
+    // Its `(a, b)` or `ALL COLUMNS`, into `act`; `options` is left past it.
+    // Answers a refusal, or nothing.
+    std::optional<DispatchOutcome> ReadStatisticsColumns(std::string_view line,
+                                                         std::string_view& options,
+                                                         catalog::Oid relation,
+                                                         StatisticsAct& act);
+    // The same verbs over columns (PLAN-AE-002-S2). `GATHER` is queued and
+    // answered at once (Q3 (a)). `written` is the relation as the line has it.
+    DispatchOutcome HandleColumnStatistics(std::string_view line, std::string_view written,
+                                           const StatisticsAct& act, Session& session);
+    // `EXPORT`: the `document`s of `sys.<view>`'s rows for the relation where
+    // each of `where` holds.
+    DispatchOutcome ExportStatisticsDocument(
+        std::string_view view, const StatisticsAct& act,
+        std::vector<std::pair<std::string, parser::AstValue>> where, std::size_t byte,
+        Session& session);
+    DispatchOutcome HandleCancelGather(std::string_view line, std::string_view rest);
     // A committed `DROP TABLE`: the relation's managed statistics and their
     // history, and every later store for its oid (CY-S4).
     void ForgetRelationStatistics(catalog::Oid oid);
@@ -2107,7 +2146,7 @@ private:
     // it decides, and a refused `S` is a wait. The descent reads a view
     // minted after the grant.
     Status ResolveForeignKeyParents(const catalog::TableAccess& child,
-                                     const std::vector<parser::AstValue>& body,
+                                     std::span<const parser::AstValue> body,
                                      exec::FkParentVerdicts& into, const WriteScope& scope);
 
 
@@ -2668,9 +2707,18 @@ public:
     // (`HeapSpace::NoteDead`), `budget` pages or leaves of its job
     // (`exec::HeapSlotRelease`) under the relation's `IX` as a read holder,
     // never waiting. Core 0's `system` task calls it on a tick; a test calls
-    // it until it answers false. Returns whether a job is still owed - the
-    // running one or one queued. A refused `IX` skips the step.
+    // it until it answers false. Returns whether a job is still owed - a
+    // running one or one queued. **The queued relations' jobs take their
+    // steps in turn**: a job reads its relation and its indexes whole, and a
+    // small relation whose rows come and go would otherwise keep its dead
+    // slots, and the entries naming them, for as long as a large one's job
+    // runs. A refused `IX` skips the job's turn.
     StatusOr<bool> StepHeapRelease(std::uint32_t budget);
+    // The same tick's first half: the Keystone entries of the runs of heap
+    // keys `DELETE`s left (`exec::HeapSpace::TakeDeadRuns`), removed where no
+    // reader is owed them, so a window read at a queue's head does not wait
+    // for the whole release. Returns the entries removed.
+    StatusOr<std::uint64_t> PurgeDeadHeapKeys();
     // The last finished job's counts, for a test and `ANALYZE`-free checks.
     const exec::HeapReleaseCounts& last_heap_release() const noexcept {
         return last_heap_release_;
@@ -2937,6 +2985,33 @@ public:
     // where a surface handed them, its own otherwise (DA-R6).
     stats::AccessStats& access_stats() noexcept { return *access_stats_; }
 
+    // ---- Column statistics gathered behind the workload (PLAN-AE-002-S1;
+    // `docs/spec/plan-stats.md` §10) ----------------------------------------
+    //
+    // **One load and a return where this core has no gather** (R7): what the
+    // core's log-drain tick calls. Where it has one, it looks whether the
+    // instance is quiet and submits at most one step, a `maintenance` task of
+    // its own that holds nothing once it returns; no statement starts a step,
+    // runs one or waits for one (R1).
+    void TickColumnGather(sched::Scheduler& scheduler);
+    // **What the engine asks for by itself** (R14, Q12, Q13), core 0's once a
+    // second under `statistics_update = auto`: at most one request, and only
+    // where none runs or waits and the instance is quiet.
+    void OfferColumnGather(const sched::Scheduler& scheduler);
+    stats::ColumnStatistics& column_statistics() noexcept { return *column_statistics_; }
+    // A step's rest: this many times what it took, so a gather has at most
+    // half a per cent of its core, and never under the floor (CY-Q31's 2 ms).
+    static constexpr std::uint64_t kGatherRest = 200;
+    static constexpr std::uint64_t kGatherRestFloorNs = 2'000'000;
+    static constexpr std::uint64_t kGatherRestCeilingNs = 1'000'000'000;
+    // The next look after one that found the instance busy.
+    static constexpr std::uint64_t kGatherBusyRestNs = 10'000'000;
+    // No step in this long and the gather ends, nothing published (R4).
+    static constexpr std::uint64_t kGatherNoQuietNs = 600'000'000'000;
+    // The least gap between two of the engine's gathers of one relation; what
+    // makes a statistic stale is `stats::IsStale` (Q12).
+    static constexpr std::uint64_t kGatherGapNs = 600'000'000'000;
+
     // The instance's connection cap and its counts (DJ-S1,
     // `connection_limits.hpp`), for `sys.meta`'s `connections` section and
     // `SET MAX_CONNECTIONS` (FB-S4), and null on a dispatcher no instance is
@@ -2961,6 +3036,7 @@ public:
             index_use_cache_ = {};  // pointers into the store it replaces
         }
         if (surface.access_stats != nullptr) access_stats_ = surface.access_stats;
+        if (surface.column_statistics != nullptr) column_statistics_ = surface.column_statistics;
         if (surface.cabin_optimizer_on != nullptr) cabin_optimizer_on_ = surface.cabin_optimizer_on;
         cabin_view_board_ = surface.view_board;
     }
@@ -3076,7 +3152,7 @@ private:
     // for them, as a refusal names a key (`exec::UniqueKeyText`'s shape).
     // `body` is the row's columns after the Keystone.
     static std::string EmbeddedKeyText(const catalog::TableAccess& ta,
-                                       const std::vector<parser::AstValue>& body);
+                                       std::span<const parser::AstValue> body);
 
     // **An embedded relation's row names its id by its key** (DR-S3e): `id`
     // becomes the code of `body`'s key columns (`exec::EmbeddedKeyId`) and
@@ -3086,13 +3162,13 @@ private:
     // that is not the row's. Out of `InsertOneRow`'s body on purpose: a
     // relation with no such key pays a test and a branch for it (DR-R9).
     Status EmbeddedRowId(catalog::Oid oid, const catalog::TableAccess& ta,
-                         const std::vector<parser::AstValue>& body, bool named_by_row,
+                         std::span<const parser::AstValue> body, bool named_by_row,
                          std::uint64_t& id, std::uint32_t& key_byte);
     // The duplicate's refusal on an embedded relation, said as the key the
     // client wrote: a live row holds it, or a deleted one whose key is not
     // free yet (its deleter undecided).
     static Status EmbeddedKeyHeld(const catalog::TableAccess& ta,
-                                  const std::vector<parser::AstValue>& body, std::uint64_t id,
+                                  std::span<const parser::AstValue> body, std::uint64_t id,
                                   std::uint32_t key_byte);
     // This core's counts of `index_oid`, through `index_use_cache_`; null
     // where the core's part is full, which the store counts.
@@ -3134,6 +3210,18 @@ private:
     // value - inside `bound`, where the statement has one.
     StatusOr<std::optional<std::vector<std::uint64_t>>> IndexArmKeys(
         const exec::WriteIndexArm& arm, const WalkBound* bound, bool first);
+    // The rows an `OR`'s branches name for a write's WHERE (PLAN-AD-001-S2;
+    // `exec::WriteUnionOf`): `CollectWriteKeys`' contract over every branch
+    // together `[quiet-wrong]` - one ascending, distinct collection, so a row
+    // two branches name is offered once - with one bound on what is read,
+    // an entry, a leaf's slot and a tuple key asked for being one each. Each
+    // branch's index counts its use; a key two branches name is the first's.
+    // nullopt too where a branch's index is not the relation's.
+    StatusOr<std::optional<std::vector<std::uint64_t>>> UnionArmKeys(
+        const catalog::TableAccess& ta, std::span<const exec::UnionBranch> branches,
+        const WalkBound* bound, bool first);
+    // The most a write's first collection reads (DU-Q2); a resume's, no bound.
+    std::size_t WriteCollectionCap(bool first) const;
     void RecordExecution(const std::optional<StatementIdentity>& identity,
                          exec::TrailCollector* trail, const exec::StepChain& chain,
                          const exec::ExecStats& stats);
@@ -3321,6 +3409,9 @@ private:
     // What became of it, for `sys.statement_stats` and `ANALYZE`: served,
     // or declined for this statement (CX-R2), counted either way.
     void NoteWritePlan(const WritePlan& plan, bool declined);
+    // `ANALYZE`'s arm of a write its WHERE's values leave no row
+    // (`exec::EmptyBy`): none.
+    void NoteEmptyWrite(const catalog::TableAccess& ta, const exec::EmptyConjuncts& empty);
 
     // **A scalar subquery in an UPDATE's SET value** (BJ-S7, BJ-Q6): run once,
     // before the walk, through the SELECT path under the session's view, and
@@ -3388,6 +3479,8 @@ private:
     StatusOr<exec::CatalogView> LeverLogView();
     StatusOr<exec::CatalogView> StatisticsView();
     StatusOr<exec::CatalogView> StatisticsHistoryView();
+    StatusOr<exec::CatalogView> ColumnStatisticsView();
+    StatusOr<exec::CatalogView> StatisticsGathersView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);
     StatusOr<exec::CatalogView> LockWaitsView();
     StatusOr<exec::CatalogView> StatementStatsView();
@@ -3826,6 +3919,39 @@ private:
     // instance's replaces it.
     stats::AccessStats own_access_stats_;
     stats::AccessStats* access_stats_ = &own_access_stats_;
+
+    // The instance's column statistics, or this dispatcher's own; and the
+    // gather this core runs, touched by its reactor alone: a gather never
+    // moves between cores, so it lives where it runs.
+    struct ColumnGatherRun {
+        ColumnGatherRun(stats::GatherRequest request, std::uint32_t core)
+            : gather(request.relation, request.columns) {
+            record.request = std::move(request);
+            record.core = core;
+        }
+        exec::ColumnGather gather;
+        stats::GatherRecord record;
+        std::vector<stats::ColumnStatistic> results;
+        std::uint64_t writes_at = 0;
+        std::uint64_t next_ns = 0;      // no step before this
+        std::uint64_t advanced_ns = 0;  // when a step last got somewhere
+        std::optional<sched::DiskQueue::Ticket> warm;
+        bool step_queued = false;
+        bool ended = false;  // its record is whole, and waits for the store
+    };
+    void StepColumnGather(const sched::Scheduler& scheduler);
+    Status StepGatherPages(ColumnGatherRun& run, bool& advanced);
+    void EndColumnGather(ColumnGatherRun& run, stats::GatherState state, std::string detail);
+    std::optional<stats::GatherRequest> StaleColumns(catalog::Oid relation, std::uint64_t now_ns);
+    stats::ColumnStatistics own_column_statistics_;
+    stats::ColumnStatistics* column_statistics_ = &own_column_statistics_;
+    std::unique_ptr<ColumnGatherRun> gather_run_;
+    GatherLook gather_look_;
+    // Core 0's walk of the relations, one list a round.
+    GatherLook offer_look_;
+    std::vector<catalog::Oid> offer_relations_;
+    std::size_t offer_next_ = 0;
+    std::uint64_t offer_round_ns_ = 0;
     // **This core's counts of the indexes it last read through**, direct
     // mapped by oid: a pointer into `index_stats_`'s part of this core, which
     // holds for the store's life (`stats/index_stats.hpp`), so a repeated
@@ -3945,7 +4071,7 @@ private:
     bool unlink_emptied_leaves_ = false;  // BTREE-AB-001 F3
     sched::UnitStamps* unit_stamps_ = nullptr;
     std::function<void()> retire_seam_for_test_;
-    std::optional<exec::HeapSlotRelease> heap_release_;
+    std::deque<exec::HeapSlotRelease> heap_releases_;  // front: the next step's
     exec::HeapReleaseCounts last_heap_release_;
     std::optional<exec::IndexPurgeDriver> index_purge_;
     bool count_key_updates_ = false;
@@ -4134,6 +4260,22 @@ private:
     std::uint64_t write_walk_pauses_ = 0;  // DT; see `write_walk_pauses`
     std::uint64_t kept_chains_served_ = 0;  // EU; see `kept_chains_served`
     std::uint64_t kept_writes_served_ = 0;  // see `kept_writes_served`
+
+    // **The last row this core's write placed or overwrote, as it stands on
+    // its page**: what `RETURNING` reads of a statement that wrote one row, in
+    // place of a descent to it. It answers for that key of that transaction
+    // only, and only until the next write begins (`BeginWrite`, a resumed
+    // walk): in between the row is under the transaction's claim, so no
+    // other writer changes it. A `DELETE` writes no row and leaves none.
+    struct WrittenRow {
+        std::uint64_t txn_id = 0;  // 0: none
+        catalog::Oid oid = 0;
+        std::uint64_t key = 0;
+        std::vector<std::byte> bytes;
+    };
+    WrittenRow written_row_;
+    void NoteWrittenRow(const WriteScope& scope, catalog::Oid oid, std::uint64_t key,
+                        std::vector<std::byte>& bytes) noexcept;
     std::uint64_t template_parses_served_ = 0;  // FQ-S3; see `template_parses_served`
     bool template_parses_kept_ = true;          // FQ-S3; see `set_template_parses_kept`
 

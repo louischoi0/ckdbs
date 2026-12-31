@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <span>
@@ -59,6 +60,7 @@ struct SetType {
     std::uint32_t len = 0;
 
     bool concrete() const noexcept { return kind == Kind::kConcrete; }
+    bool operator==(const SetType&) const = default;
 };
 
 // `int64`, `decimal(10,2)`, `char(8)`, `integer literal`, ... - what a
@@ -70,6 +72,13 @@ std::string SetTypeName(const SetType& t);
 // FP-S1): one lookup, and each entry's purity declared there. All are pure
 // functions of their arguments except `NOW()` and `CURRENT_DATE`, which are
 // stable - one value per statement (`StatementContext`).
+
+// One value two or more nodes of a kept statement yield, computed by the
+// first evaluation that reaches one of them (`ShareConstantNodes`).
+struct SharedConstant {
+    bool computed = false;
+    parser::AstValue value;
+};
 
 struct TypedSetExpr {
     parser::Expr::Kind kind = parser::Expr::Kind::kLiteral;
@@ -85,6 +94,13 @@ struct TypedSetExpr {
     // -1 where the node's type was read from the value's digits, which no
     // other value of its kind need share.
     std::int32_t hole = -1;
+    // kLiteral: where the value stands instead of in `literal`, or null: a
+    // bound value read in place (`RebindHoleLeaves`), which answers for this
+    // node until the next rebind. Its byte is not the marker's, which
+    // `literal.byte_offset` keeps.
+    const parser::AstValue* bound = nullptr;
+    // The value this node shares with its equals, or null (`kept_write.hpp`).
+    SharedConstant* shared = nullptr;
     // kColumn: the position in the relation's schema (0 is the tuple key, which an
     // expression may read, BJ-R5).
     std::size_t column_no = 0;
@@ -151,12 +167,24 @@ bool CollectHoleLeaves(const parser::Expr& expr, TypedSetExpr& tree,
                        std::vector<HoleLeaf>* leaves);
 
 // Gives every leaf its value of `holes`, coerced to the leaf's type by the
-// typer's own routine. True: the trees are what typing with these values
+// typer's own routine; a value the type takes as it is stands where it is
+// bound, so **`holes` must outlive every reading of the trees** before the
+// next rebind. True: the trees are what typing with these values
 // yields. False - a value of another kind, or one its type refuses - says
 // only that the caller types the expression whole, which words the refusal;
 // the leaves may be given values again.
 bool RebindHoleLeaves(std::span<const HoleLeaf> leaves,
                       const std::vector<parser::HoleValue>& holes);
+
+// **A constant written twice is computed once.** Finds, among `trees` - one
+// statement's, their hole leaves collected - the function, cast and
+// arithmetic nodes that read no column and no clock and are equal node for
+// node, and gives each group one `SharedConstant` of `into`, whose elements
+// must not move while the trees live. The first evaluation that reaches one
+// of a group fills it and the others read it, so an operand a `CASE` skips is
+// still not evaluated; a refused evaluation fills nothing, and every node
+// words its own refusal. The caller clears `computed` at each rebind.
+void ShareConstantNodes(std::span<TypedSetExpr* const> trees, std::deque<SharedConstant>* into);
 
 // ---- The query layer's typing (BU-S4, BU-Q11) -------------------------------
 //

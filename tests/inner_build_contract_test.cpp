@@ -125,7 +125,8 @@ TEST_F(InnerBuildContractTest, TheExactFitCapStillPublishes) {
 // with it on.
 std::string RunThroughDispatcher(bool knob_off, bool with_null_row,
                                  testing_cycle::Added added = testing_cycle::Added::kNone,
-                                 bool captured = false) {
+                                 bool captured = false,
+                                 std::optional<testing_plan::ColumnModel> model = {}) {
     storage::InMemoryPageStore store{server::kFirstUserPageId};
     auto boot = bootstrap::BootstrapDatabase(store, 1000);
     EXPECT_TRUE(boot.ok()) << boot.status().message();
@@ -136,7 +137,7 @@ std::string RunThroughDispatcher(bool knob_off, bool with_null_row,
         /*cabins=*/nullptr);
     if (knob_off) dispatcher.set_join_build_max_rows(0);
     // The build is compared against its walk, so both run one order (CB-S2).
-    if (!captured) dispatcher.set_join_order(exec::JoinOrder::kWritten);
+    if (!captured && !model.has_value()) dispatcher.set_join_order(exec::JoinOrder::kWritten);
 
     EXPECT_EQ(dispatcher.Dispatch("CREATE TABLE au (id int64, name varchar)")
                   .response.substr(0, 7),
@@ -161,8 +162,18 @@ std::string RunThroughDispatcher(bool knob_off, bool with_null_row,
         [&dispatcher](const std::string& sql) { return dispatcher.Dispatch(sql).response; }, "tr",
         added);
     const std::string sql = "SELECT au.name, tr.qty FROM au JOIN tr ON tr.au_id = au.id";
-    if (!captured) return dispatcher.Dispatch(sql).response;
+    if (!captured && !model.has_value()) return dispatcher.Dispatch(sql).response;
     stats::PlanStats plan_stats{1};
+    if (model.has_value()) {  // gathered over what is here, and stale by a row
+        testing_plan::PublishColumns(dispatcher, plan_stats, boot.value().catalog, store, *model);
+        EXPECT_EQ(testing_plan::PricedByAStatistic(dispatcher, {sql}), 1u);
+        EXPECT_EQ(dispatcher.Dispatch("INSERT INTO tr VALUES (2, 60)").response.substr(0, 8),
+                  "INSERTED");
+        if (captured) dispatcher.set_join_order(exec::JoinOrder::kFixed);
+        const std::string reply = testing_reply::Unordered(dispatcher.Dispatch(sql).response, sql);
+        dispatcher.set_plan_stats(nullptr);
+        return reply;
+    }
     testing_plan::CapturePlans(dispatcher, plan_stats, boot.value().catalog, store, {sql});
     const std::string reply = testing_reply::Unordered(dispatcher.Dispatch(sql).response, sql);
     dispatcher.set_plan_stats(nullptr);  // `plan_stats` goes first
@@ -182,6 +193,23 @@ TEST_F(InnerBuildContractTest, ACapturedOrderAnswersTheSameRowsBuiltOrWalked) {
         const std::string sql = "SELECT au.name, tr.qty FROM au JOIN tr ON tr.au_id = au.id";
         EXPECT_EQ(built, testing_reply::Unordered(
                              RunThroughDispatcher(false, with_null_row, none), sql));
+    }
+}
+
+// PLAN-AE-002-S3, H4 `[quiet-wrong]`: built or walked, whatever the columns'
+// statistics say.
+TEST_F(InnerBuildContractTest, AnyColumnStatisticAnswersTheSameRowsBuiltOrWalked) {
+    const auto none = testing_cycle::Added::kNone;
+    for (const testing_plan::ColumnModel model : testing_plan::kColumnModels) {
+        for (const bool captured : {false, true}) {
+            for (const bool knob_off : {false, true}) {
+                EXPECT_EQ(RunThroughDispatcher(knob_off, /*with_null_row=*/true, none, captured,
+                                               model),
+                          "au.name,tr.qty\\nalice,10\\nalice,30\\nbob,20\\nbob,60")
+                    << "model " << static_cast<int>(model) << " captured " << captured
+                    << " walked " << knob_off;
+            }
+        }
     }
 }
 

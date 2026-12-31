@@ -95,7 +95,9 @@
 //   - The gauges (`append_lsn`, `flushed_lsn`, `durable_lsn`, `ring_used`,
 //     `sealed`) are relaxed atomics: written under the latch, readable
 //     from any thread without it as the instantaneous values they are.
-//     Each is read alone; no caller combines two and none may.
+//     Each is read alone; no caller combines two to decide anything a
+//     result rests on. `GatherLook` and the drain compare the appended and
+//     the durable mark, where a torn pair costs one look or one drain.
 //
 // A device under a shared stream must accept `WriteAt`/`CreateSegment` on
 // one thread while `Sync` runs on another (log_device.hpp). **`Sync`'s

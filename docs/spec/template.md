@@ -348,6 +348,12 @@ byte:
   admitted, proved by the tuple key and holding no index; `LIMIT` of any
   other count is `Unsupported`. Registration asks a locking read's
   pagination as `SELECT ... FOR UPDATE` does, carrying or not.
+  **An equality every branch of an `OR` holds names the row too**
+  `[quiet-wrong]` (PLAN-AC-001-S3, `parser-v2.md` §5), and at registration,
+  for this proof and a stored plan alike, a name is equal to itself alone:
+  `(id = $a AND ..) OR (id = $a AND ..)` is one row's, and `$a` against `$b`,
+  against a literal or against a value computed from either is not, whatever
+  their placeholders are. A call compares its own values.
   **A null test of a name** (`$a IS NULL`, `parser-v2.md` I10) in a carrying
   statement is refused `NotImplemented` `[quiet-wrong]`: registration folds it
   by the placeholder, a value, so `($a IS NULL OR id = $a)` would be proved
@@ -591,32 +597,44 @@ whether the table holds a template's definition as the instance stands.
   value is part of a type (`ROUND(x, $p)`, a `CAST` of a bare numeric), is
   typed at every call. An `UPDATE`'s filled copy of its statement is kept
   there too, and each call writes its holes' values again, unless its
-  `WHERE` holds arithmetic, a boolean tree (`OR`, `LIKE`, an `IN` list) or a
-  subquery. Pinned by
+  `WHERE` holds time arithmetic, a boolean tree (`OR`, `LIKE`, an `IN` list)
+  or a subquery; an `INSERT`'s filled rows are kept the same way, but for
+  `ON CONFLICT DO UPDATE`. Kept under the same schema: a write's `RETURNING`
+  list, which holds no value of a call, and an `UPDATE`'s compiled `WHERE`
+  where it is comparisons with literals alone and each name in it is an
+  integer compared with an `int64` column. A compared value computed from the
+  call's integers (I10a) is a value of the call there, as a name is.
+  One constant - a `SUBSTRING` of an
+  argument, say - written in several of a statement's expressions is worked
+  out once a run, by the first that reads it. A core holds the last call's
+  values of a statement, strings included, until its next call or the
+  definition's drop. Pinned by
   `TemplateTest.AWriteTypedOnceAnswersEachCallAsTypedAnew`,
+  `TemplateTest.AConstantSharedByAStatementsExpressionsIsEachCallsOwn`,
+  `TemplateTest.AWhereAndAPointReadCompiledOnceAnswerAsTheirText`,
+  `TemplateTest.TwoSessionsShareACoresSlotAndEachCallAnswersItsOwn`,
   `SetExprTypingTest.AReboundTreeIsWhatTypingWithItsValuesGives` and
   `KeptParseTest.AnUpdateFilledAgainIsItsBindsOwnCopy`.
 - **A refusal's byte is the stored source's either way** (FQ-R8): a
   statement run from its kept parse names a byte of the text that parse is
   of, and one the query layer answers - which reads the bound text again -
   a byte of that text; each is mapped back from the text it is of.
-- **Not kept**: the relations a statement borrows and the rest of its
-  compiled form - its WHERE, its plan's arm.
-  **No chain is kept for a body's `SELECT` either**: the kept parse is every
-  core's, and the kept chain's slot on a parse is one session's
-  (`exec/kept_chain.hpp`), so a call's point read compiles where the same
-  statement prepared by name on one session would not (`protocol.md` §5).
+- **A body's `SELECT` of tuple key descents alone keeps its chain, once a
+  core**, under the rules a named statement's is kept by (`protocol.md` §5,
+  `exec/kept_chain.hpp`).
+- **Not kept**: the relations a statement borrows, any other `SELECT`'s
+  chain, a `DELETE`'s compiled form, and any other `WHERE` than the one
+  above.
 
 ## 7. What is not built
 
-- No compiled body: a call costs its statements' compiles, a point read's
-  included, but for the typing of a write's expressions (§6).
+- No compiled body: a call costs its statements' compiles, but for what §6
+  keeps.
 - Registration compiles and keeps nothing: the compile proves the body
   and names what it bound, and each call compiles again. What registration
   leaves to the call is §2's list.
 - A stored plan is a clause, not a compiled form: a call still compiles
-  each statement, under its clause, and a write's clause is resolved at
-  each execution. What stores no plan is §4b's list - an `INSERT`, a
+  each statement §6 keeps nothing of, under its clause. What stores no plan is §4b's list - an `INSERT`, a
   locking or carrying read, a write found by a window, an index's run or
   the walk, a `SELECT` the query layer answers - and those are planned at
   each call as an unregistered statement is.

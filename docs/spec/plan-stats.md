@@ -1,7 +1,7 @@
 # Plan statistics (spec)
 
 Status: **built since CC-S2** (`instructions/v3.3.0/workorder-cc-plan-statistics.md`),
-**read by the join planner since CC-S3** (`exec::EstimateChain`). Related: `docs/spec/parser-v2.md` I12
+**read by the join planner since CC-S3** (`exec::EstimateChain`), its columns since PLAN-AE-002-S3 (§11). Related: `docs/spec/parser-v2.md` I12
 (the planner and its contract), `include/kds/exec/join_order.hpp` (the cost
 model that reads these facts), `include/kds/stats/statement_stats.hpp` (the
 per-core part protocol adopted here).
@@ -196,7 +196,11 @@ line: `planned order=written|planned|memo gen=<g> switch=<r> est=<id>:<rows>,...
 - whether an order other than the written one was taken, the snapshot
 generation its prices read (0: none published), the chosen cost over the
 written order's, and each executed step's estimated rows labelled by its
-step id (its written position), in executed order. Under `join_order =
+step id (its written position), in executed order. ` src=<id>:<by>,...` follows, in the
+same order: what priced each step's conjuncts and join keys, joined by `+` where several did - `const`
+a constant, `bound` what the catalog holds it to (a key, a key's range, a unique index, a
+transition's states), `prior` the relations' rows, `stat` a column
+statistic, and `obs` a measured `card(T)` in place of the estimate. Under `join_order =
 fixed` the line ends ` capture=first` or ` capture=deferred` for a searched
 block, and a block that was not searched prints `planned order=captured` or
 `planned order=written capture=unkeyed|over_ceiling|declined` and nothing
@@ -247,7 +251,7 @@ core's `plan_memo_hits` and `plan_memo_misses`.
 ## 7. Rules
 
 - **PS9 - one reader.** Only `exec::EstimateChain` reads a published fact
-  for a plan, and it clamps every rows value at 1; a fact chooses among a
+  for a plan, a column's statistic included (§11), and it clamps every rows value at 1; a fact chooses among a
   block's orders and nothing else. The compile pins the snapshot only for
   a block it searches, after the tuple key chain's skip. The fold's wanted
   check, `SHOW META` and `sys.relation_stats` read the snapshot for
@@ -287,10 +291,10 @@ and `...PutTheSmallRelationFirstAndBuildTheLarge`).
 
 **PS14 - where.** `sys.statistics` (oid 160), a catalog relation with a
 fixed root at page 17 (superblock 36), **unlogged by CR6** (`crosscore.md`
-CC13), its one relation since DA: its content is only a statistic. One
-fixed-offset row a relation (`catalog::SysStatisticsRow`, 19 bytes: the
-relation's oid, the band, the kind) and one closing row counting the
-relation rows. A mount empties the chain, so the row's layout can change
+CC13), its one relation since DA: its content is only a statistic. Fixed-offset
+rows of one size (`catalog::SysStatisticsRow`, 256 bytes): one a relation (its
+oid, the band, the kind), those of PS24 and PS32, and one closing row counting
+the rest. A mount empties the chain, so the row's layout can change
 with no migration: a row of another size reads as a chain that is not
 whole.
 
@@ -356,20 +360,23 @@ a statistic, and no SQL statement reads the relation yet.
 `instructions/v3.4.0/workorder-cy-managed-statistics.md`, CY-Q24..Q30 adopted
 on the operator's standing go-ahead of 2026-11-18. **A relation's statistics
 object**: what an operator - a DBA or an agent, by the same statements -
-gathers, locks, publishes, restores, exports and imports. Column and
-column-group statistics are not built (CY-S2 and CY-S3, the operator's ruling
-W13): a column list, `ALL COLUMNS`, `GROUP` and `SAMPLE` are refused
-`NotImplemented`.
+gathers, locks, publishes, restores, exports and imports. The same acts over
+columns are §10's (PS32); column-group statistics (CY-S3) and a sample's size
+are not built: `GROUP` and `SAMPLE` are refused `NotImplemented`.
 
 **PS18 - the object.** Per relation (`stats::ManagedStatistics`, one store for
 the instance, latched): a **published** version the planner reads, a
 **pending** version it does not, the **replaced** versions (the last 8,
 CY-Q12 (a)), a **lock**, and a version counter that only grows (CY-R6) -
 `DELETE STATISTICS` keeps the lock and the counter. A version holds the
-relation's live rows and its leaves, its origin (`gathered` or `imported`)
-and the instant it was made. Nothing but an operator's statement changes it
-(CY-R3): the steward's sampled prior (PS1) sits beside it and never enters
-it.
+relation's live rows and its leaves, its origin (`gathered`, `imported` or
+`engine`) and the instant it was made. An operator's statement changes it
+(CY-R3), **and the engine one thing alone**: under `statistics_update = auto`,
+its gather of the relation's columns (§10) replaces a published version that is
+stale by PS26's measure with its own estimate of the rows and leaves. It
+replaces no imported version and no locked one, makes none where there is none,
+and does not gather a relation for this alone. A version the engine made enters no history. The
+steward's sampled prior (PS1) sits beside the object and never enters it.
 
 **PS19 - what the planner reads.** A published version's band outranks the
 steward's prior while it exists (CY-Q16 (a)): `PlanStatsSnapshot::
@@ -422,7 +429,8 @@ could not take an act back: none is logged), a catalog relation refused
 
 **A lock** refuses every act that would change the published object without
 `FORCE` - `GATHER` and `IMPORT` without `PENDING`, `PUBLISH`, `RESTORE`,
-`DELETE` - with `InvalidArgument` (CY-Q28 (a)).
+`DELETE` - with `InvalidArgument` (CY-Q28 (a)). **It covers the relation's columns
+too** (PS32), and stops the engine (R15).
 
 **PS22 - the document** (CY-Q9 (a), CY-Q29 (a)). One line, versioned in its
 first words: `KDS-STATISTICS 1 RELATION rows=<n> leaves=<n> origin=<o>
@@ -440,9 +448,9 @@ the replaced versions, oldest first.
 **PS24 - across a stop and a drop.** The managed store rides PS15-PS16's
 chain: a clean shutdown writes a slot row (lock, counter) and a version row
 for each published, pending and replaced version beside the priors, one
-closing mark counting them all (`SysStatisticsRow`, 56 bytes; no superblock
+closing mark counting them all (no superblock
 moves - a mount empties the chain, so a row of the older size reads as a
-chain not whole); a replaced version's row carries its place in the history
+chain not whole, and that one mount starts with no statistic); a replaced version's row carries its place in the history
 in `count`, oldest 0, since a chain keeps no row order and the history is in
 replacement order, not version order; the next mount loads them before any
 compile. A crash or a
@@ -450,8 +458,269 @@ restore keeps none (W15). A committed `DROP TABLE` forgets the relation's
 objects and refuses every later act on its oid; `DROP COLUMN` touches
 nothing, a relation object naming no column.
 
-**What it does not do.** No column statistics (W13). Nothing gathers again on
-its own (item 4, `docs/pending/statistics-staleness-and-regather.md`).
+**What it does not do.** Nothing here is about a column (§10).
 `ADVISE PLAN ... USING PENDING` is not built (CY-Q30 (a)). A gather is not
 moved to a batch core, and its page reads come through the pool
 (`known-gaps.md`).
+
+## 10. Column statistics, gathered behind the workload (PLAN-AE-002)
+
+**Read by the join planner's price (§11) and `ADVISE PLAN` (§12) alone**, and shown by `sys.column_statistics`.
+PS9 and PS10 hold of a column's statistic as of every fact here.
+
+**The priority, the operator's** (2026-12-28): gathering is asynchronous and must
+not affect the engine's performance; that comes before a statistic's accuracy,
+and before its freshness. Each choice below is settled by that rank: a gather may
+be coarse, late or missing.
+
+**PS25 - a version.** Of one column (`stats::ColumnStatistic`, one store for the
+instance), keyed by the relation's oid and the column's oid and generation, never
+by name or position (its object is PS32's): the sample's coverage (leaves read of the leaves
+estimated), its live rows, its NULLs, its values kept in the var-heap (counted and not read), the
+relation's rows and the column's distinct values, estimated, up to 100 common
+values with their counts, and a histogram of up to 100 equal-depth buckets over
+the values the list leaves out. `varchar`, `bytea`, `char(N)` and `interval` have
+no histogram. **Every value is listed where the sample holds 100 or fewer.** The
+distinct count is the counted one for a relation read whole and Duj1's estimate otherwise,
+the least reliable of the figures.
+
+**PS26 - who asks** (`statistics_update`, boot key and `SET STATISTICS_UPDATE`,
+admin):
+
+- **`auto`, the default**: the engine asks by itself. Once a second core 0 looks at
+  four relations at the most, and asks for one gather where none runs or waits and
+  the instance is quiet (PS28). It wants the columns a secondary index or a foreign key names
+  that have no published statistic, and every column whose published one is stale: the rows
+  written to the relation since, by the counts `sys.relation_stats` shows, are a tenth of its
+  estimated rows and at least 1000. The Keystone needs none. **It asks for no locked column, for
+  none whose published statistic was imported, and for nothing of a locked relation.** The counts
+  begin again at a start, so a statistic kept across one waits for new writes. **At least 10 minutes lie between two such gathers of one relation**, failed ones
+  included, and a relation whose last gather failed is due again only by new writes. A relation nobody writes is gathered once.
+- **`manual`**: a user's `GATHER` alone. The engine's queued gathers are
+  dropped, its running one ends at the next tick, and a user's go on.
+
+**PS27 - a request is answered at once.** `GATHER STATISTICS ON t (a, b)` or `ON t
+ALL COLUMNS` queues the gather and answers `QUEUED GATHER id=<n> relation=<t>
+columns=<n>`; the relation form (PS20) is as it was. `CANCEL GATHER <id>` takes a
+queued one, or ends the running one at its core's next tick. `PENDING` stores the
+result beside the published version, and `FORCE` publishes over a lock (PS32). Admin, and refused
+inside a transaction as PS21's are. One gather runs in the instance at a time; 64 may
+wait, and past that a request is refused `ResourceExhausted`. With
+`wal_drain_interval_us = 0` a gather of columns is refused `NotImplemented`: that
+tick is what drives one.
+
+**PS28 - a gather gives way, and no statement waits for one.** The log drain's
+tick on each core asks one word - is a gather assigned to this core - and returns
+where none is, which is what an instance with nothing to gather pays. Where one
+is, the tick looks whether the instance is quiet (`server::GatherLook`), and **no
+step runs** where any of these holds:
+
+| found | which is |
+|---|---|
+| `statements` | a statement in progress, a parked one included, on any core |
+| `share` | statements had more than a tenth of some core over its last 50 ms window |
+| `stale` | another core has published no window for longer than the placer's bound: it is in a hold |
+| `reads` | a page read off a reactor is in flight |
+| `log` | the log holds bytes no sync has covered |
+| `checkpoint` | a checkpoint run is in flight |
+| `pool` | the pool was swept inline, or refused a frame, since the last look |
+
+Each is a word the engine already keeps for another reader, so no statement counts
+anything for a gather. **A step holds nothing once it returns**: it is a
+`maintenance` task of its own that takes the relation's `IS` by trying, resolves
+the relation, does one descent, copies one leaf, and gives all of it back; a DDL's
+`X` therefore waits for at most one step, and a `X` already held costs the gather its
+turn. **After a step comes a rest of 200 times what it took**, 2 ms at the least and
+1 s at the most: at most half a per cent of one core below that ceiling. A busy look is
+followed by the next 10 ms later. A gather that has got nowhere for 10 minutes, kept off by a busy
+instance or refused the relation, a frame or a page at every step, ends `no_quiet_time` with nothing published. The thresholds
+are `[provisional]`.
+
+The core is chosen as the gather starts and kept: a batch core other than 0, else the
+least busy other than 0, else core 0.
+
+**PS29 - the sample.** 200 leaves, evenly spaced over the tree's own shape, and a
+smaller relation read whole (`exec::ColumnGather`). Five descents learn the shape,
+the root's last child weighed by the leaves under it. A heap's data pages are in no
+order, so its Keystone index is descended and the entry reached names the page.
+Fewer are published for no relation that has more: a gather cut short publishes nothing. The
+pages come through the scan ring of 8 frames (`eviction.md` §5). **A page the device would be
+waited for is never waited for**: the read is refused, handed to the disk queue
+and the step taken again. `[quiet-wrong]` The refusal's note is cleared on every way
+out of a step (`storage::MissRefusalScope`): left on the thread, it would make
+the next statement of that core run twice. Then the values are sorted and counted
+off the copies in steps of 128, with nothing held. Memory: the copies, 1.6 MiB,
+and one column's values at a time. Rows are read as they lie, an undecided version included, as PS1 does.
+
+**PS30 - the views.** `sys.column_statistics`, a row a version, its `state`
+`published`, `pending`, `replaced`, or `none` for a locked column that holds nothing, and
+`sys.statistics_gathers`, a row a gather: the last 64 finished with why one
+published nothing, the running one, and the queue. `sys.meta`'s `column_statistics`
+section carries the setting, the gathers, the steps and their time, and the looks
+that gave way by what they found.
+
+**PS31 - what a drop, a change of columns and a stop do.** A committed `DROP
+TABLE` forgets the relation's results and waits for nothing. A gather whose
+relation was dropped or whose columns changed ends `failed`, nothing published.
+**A version is a statistic of one column definition** `[quiet-wrong]`: a column
+whose type has moved, by the catalog alone (`alter.md` AL12) or through a slot, has none until
+it is gathered again, and a slot taken again under the same name has none of the
+column before it. Every reader and every act asks that of the version
+(`ColumnStatistic::Describes`), so an `ALTER` tells the store nothing and
+a rolled-back one costs nothing. What no column answers to is let go at the relation's next gather, or
+at a clean stop. 16 MiB is the ceiling of the store, every version counted, past which a
+gather publishes nothing and an `IMPORT` or a `RESTORE` is refused `ResourceExhausted`.
+
+**PS32 - a column's object** (`stats::ColumnObject`) is what a relation's is (PS18): a
+published version, a pending one, the last 8 replaced ones, a lock, and a version
+counter that only grows. PS21's statements take `(a, b)` or `ALL COLUMNS` after the
+relation, with the same options:
+
+| over columns | does |
+|---|---|
+| `GATHER` | PS27; `PENDING` and `FORCE` as for a relation |
+| `PUBLISH`, `DISCARD PENDING`, `DELETE` | on each column named, or refused whole with nothing done; under `ALL COLUMNS`, on those that have something to act on, refused as one of them would be where none has |
+| `LOCK`, `UNLOCK` | the column's own lock. It stands through a precision raised in the catalog; a type conversion makes another column, which no lock is on |
+| `RESTORE ... TO VERSION n`, `IMPORT ... FROM '<document>'` | one column |
+| `EXPORT` | one column, or `ALL COLUMNS`: the published versions' documents, a `SELECT` over `sys.column_statistics` |
+
+- **A lock is the column's or its relation's**, and stops the acts PS21 names. One
+  placed while a gather runs holds: the gather's end asks again under the latch a
+  `LOCK` takes, publishes what is not locked, and says in its `detail` how many it
+  left; where it left every one it ends `failed`.
+- **The engine's gather replaces a gathered version and never an imported or a locked
+  one**, an `IMPORT` made while it runs included. The user's version it replaces enters the history; its own
+  never does, so eight engine updates push out nothing a user can restore.
+- **Kept as PS24's**: a clean shutdown writes the store beside the relations'
+  objects, as one stream of bytes cut into numbered rows (left out, and logged, where it
+  finds no room, the relations' written all the same), and the next mount
+  reads it back; a stream that does not read whole gives none, and a crash or a
+  restore keeps none. The mount reads it with the priors, before the listener, since the
+  mount empties the chain whole (PS16).
+
+**PS33 - a column's document.** `KDS-STATISTICS 1 COLUMN type=<t> rows=<x> distinct=<x>
+leaves=<x> leaves_read=<n> rows_read=<n> nulls=<n> spilled=<n> common=<v>=<n>,...
+bounds=<v>,... origin=<o> version=<n> made_at=<us> relation=<ns.t> column=<c>`
+(`exec/statistics_document.hpp`). A value is written as a reply renders it, with a space, `%`,
+`,`, `=` and every byte outside printable ASCII as `%` and two lower-case
+hexadecimal digits. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
+other figures, and passes `origin` to `column` by. It refuses at its byte
+another type than the column's, an estimate of 2^63 or more, a value the type does not take, common values out of order or
+twice, bounds that descend or are of a type with no histogram, a longer list than a gather makes,
+and parts that are more than `rows_read`. **A document may still be false**: a statistic
+decides nothing but a price.
+
+**What it does not do.** No column group, no `SAMPLE`, no walk of every leaf, no expression.
+
+## 11. What a column statistic does to a price (PLAN-AE-002-S3)
+
+`exec::EstimateChain` prices a conjunct or a join key by a column's published
+statistic where the column has one that answers, and by what it used before
+everywhere else. **It chooses among a block's orders and nothing else** (PS9): no
+arm's rank, no row, no refusal. A block with no column statistic is priced as
+it was before this section, and a one-relation `SELECT` is not searched at all.
+
+**PS34 - how a version reaches a compile.** The snapshot carries every published
+version beside the priors, under the same generation (PS5a), so a compile takes no
+new latch and the order memo's key covers it (PS6). A gather's end tells the
+planner nothing: the steward's next step, within a second, sees that the published
+versions moved and installs them. An operator's `PUBLISH`, `DELETE`, `RESTORE` or `IMPORT`
+installs them before its reply. The mount installs what it read back. PS31's rule holds at each
+read: a version is a statistic of the column it was gathered for and no other `[quiet-wrong]`.
+**A statistic's figures are used as published, in no band** (PS5's are the
+priors'): a version moves only at a gather, at least 10 minutes from the last where the
+engine made it, or by a user's act.
+
+**PS35 - a comparison with a literal**, `r` being the sample's rows, `L` the common values:
+
+| conjunct | share of the relation |
+|---|---|
+| `= v`, `v` in `L` | its count over `r` |
+| `= v`, `v` not in `L` | the rows left over, by the distinct values left over |
+| a range | the listed values inside it and the histogram's part of it, a bucket cut evenly |
+| two ends on one column | the window between them, priced once and not as a product |
+| `!=`, `IN`, `NOT IN`, `IS [NOT] NULL` | from the same figures; a column's NULLs are left out once however many conjuncts read it |
+| `OR`, `AND`, `NOT` groups | an `OR` a sum, an `AND` independent; priced by statistics only where every leaf is; an `OR` across columns whose branches each hold a comparison with a literal is otherwise the sum of its branches, each by its statistic or its constant, `1 / rows` for `=` on the tuple key and its width for a window on it (PLAN-AD-001-S1); a leaf drawn into the flat list (`parser-v2.md` §5) is priced there and is 1 here |
+
+**The constant is kept** (1/100 for `=`, 3/10 for a range) where the statistic does not say: no
+statistic; the tuple key column, which has arms and prices of its own; a value outside everything the sample saw, by the histogram's ends or by a list that
+is the whole column; an unlisted value where the sample left values in the var-heap; a range over a type with
+no histogram; `LIKE`; a function's result; `= NULL`. The columns of two conjuncts are taken as independent.
+
+**PS36 - a join key** is priced `1 / max(distinct values of the two sides)`, less
+each side's NULLs, where both sides are known - by a statistic, or by being the tuple key, whose
+distinct values are its relation's rows. A key join (one side the tuple key) loses the other
+side's NULLs. Otherwise, a side with values left in the var-heap included, it is `1 / max(rows)`, as it was.
+A range on one side is written on the other too (`parser-v2.md` §5): it narrows what
+each side reads, and the join once, as one bound written on both does; two different bounds of one kind on the two
+sides, one derived from a third column included, are taken as independent, and the estimate is low.
+
+**PS37 - what outranks what.** A measured `card(T)` replaces the estimate of a
+prefix a run has measured, statistics or none (`parser-v2.md` I12). A statistic replaces a transition's bound
+on the states a column can hold. Every step's rows stay at 1 or more, so no false statistic makes
+a block free.
+
+**PS38 - a captured order is priced by the average binding** (CY-Q18). Under
+`join_order = fixed` one order serves every literal, so a compile that may capture reads the column and
+not the value: `=` is a column's average value, a two-ended range the average window of its
+width, a one-ended range the constant. A capture waits for the priors and not for a column statistic, and no
+later one moves it. `planned`, and `ADVISE PLAN`, price the literal written.
+
+**PS39 - what a step was priced by** is on `ANALYZE`'s `planned` line, `src=` (§6).
+
+**What it does not do.** A statistic picks no access arm: the ladder is by rank (KG-209), and
+§12's advice says where another arm is the cheaper. It
+knows nothing of two columns together, prices two range ends inside an `OR` as independent
+and not as a window, and a `PENDING` version's effect on a plan is
+shown nowhere (KG-277). A stale statistic is used until the next one, and the price it
+gives is as wrong as it is stale. A core that compiles nothing keeps the
+snapshot it last read, and with it versions the store has replaced, outside PS31's ceiling.
+
+## 12. What an advice makes of it (PLAN-AE-002-S4)
+
+`ADVISE PLAN` is the one reader that turns a column's statistic into a proposal about
+an arm, or about one value of a shape. **It applies nothing** (CX-R5), and no
+compile that runs reads what is below. The statement's surface is `parser-v2.md` I12's.
+
+**PS40 - one relation: the ladder's index against the walk** (`exec::PriceArm`). The
+prices are PLAN-AE-001-S1's fit, in microseconds of one host's relation in memory: the walk
+`15.5 + 0.012 x rows`, the index `14.4 + 0.252 x entries`, and `0.066` a row returned on
+either. **They rank and do not predict**: they cross at 4.8 % of the rows, and the
+arms were measured to cross at 3.5 to 7.7 % by the relation's size, width and kind. The entries are the
+rows the conjuncts the index is entered by keep, priced by §11. The walk is
+proposed only where the index costs 1.25 times it or more, past 6.4 % of the rows,
+`[provisional]` as the prices are. The relation's rows are its prior's, else its columns'
+samples' (PS4 seeds no prior for a relation no join reads).
+
+Nothing is proposed, and the reply says why, where:
+
+- the ladder's arm is not a secondary index's: one arm, or a tuple key's or a Cabin's, which is not weighed;
+- a statistic does not price the entries, a constant or a catalog bound doing it (R12);
+- a `LIMIT` stops an arm early: its cost is where the matches lie, which no count of values holds;
+- the walk cannot take the index's place, as where it would add a sort no `LIMIT` bounds;
+- the index is entered by anything but one equality to one literal (a list, a range, two
+  columns): no rule of values says for which others the answer holds.
+
+**PS41 - which values a proposal names.** The values the walk wins for, the example's first and then
+the commonest the statistic lists, three at most, each a `WHEN ARG(k) = <value>` variant with `ACCESS <t> SCAN`; the `ELSE`
+pins nothing. Where more than three win, the reply counts them; where they are every value of the
+column, the plan is one `ELSE` that walks, a value never seen walking with them. A value is named only where a rule can spell it: an integer or a string, with no
+quote or control character in it, compared to a literal of the statement's own text (none through a view). A
+`uint64` column that lists or compares a value past 2^63 - 1 is named none of: a rule compares signed 64 bits.
+
+**PS42 - a join is advised by value too.** One order serves every binding of a shape and the
+order one value wants may cost another a hundred times more
+(`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`). Where the statement compares a
+column that has a statistic to a literal a rule can name, the `ELSE` is the order of the average
+binding (PS38) and a value whose own order differs gets a variant: the example's and the
+commonest, three at most, of the first such column a value moves the order for. The example
+runs the order advised for it, by a variant of all the values a rule can name where no single one
+gives it; where those do not decide it, a range or a list beside them doing so, the plan leaves it out and `why=` says so. **Such an advice reads no posterior**: one is keyed by the shape and counts whichever value ran last (PS2).
+The next compile does read it, and under `fixed` averages the literals, so against `searched` or `uncaptured` it may run
+another order and the ratio of 1 prices nothing.
+A relation with no prior is priced by its columns' samples' rows here, and here alone.
+
+**What it does not do.** It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
+precedence stands there), prices no device read, and takes two columns as independent. A by-value price of a literal
+is not carried to the column it is joined to, which stays at its average. A join's advice searches once more for each value it
+tries, three a named equality, with no bound but the statement's equalities and no yield.

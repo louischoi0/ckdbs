@@ -818,8 +818,9 @@ inline constexpr std::uint8_t kStmtClassUnclassified = 0;
 // the steward's relation priors (`kStatisticsRelation`, one a relation),
 // the operator's managed objects (`kStatisticsVersion`, one a published,
 // pending or replaced version; `kStatisticsSlot`, one a relation with a
-// lock or a version counter), then one `kStatisticsWhole` row counting every
-// row before it. Advisory - a row prices a join order and nothing else
+// lock or a version counter), the columns' objects (`kStatisticsColumns`, a
+// byte stream cut into rows: `stats/column_statistics.hpp`), then one
+// `kStatisticsWhole` row counting every row before it. Advisory - a row prices a join order and nothing else
 // (PS9) - which is what lets it be kept with no log and believed on a
 // count.
 //
@@ -832,15 +833,17 @@ struct SysStatisticsRow {
     // On the closing mark, the rows before it; on a slot row, the relation's
     // last version number (CY-R6); on a replaced version row, its place in
     // the relation's history, oldest 0 (replacement order is not version
-    // order, and a chain keeps no row order); 0 on every other row.
+    // order, and a chain keeps no row order); on a columns row, its place in
+    // the stream; 0 on every other row.
     std::uint64_t count;
 
     // A relation row's prior band (PS5), which is what the planner read and
     // what a mount seeds, so a prior comes back at the band it left at.
     std::int16_t band;
 
-    // `kStatisticsRelation`, `kStatisticsWhole`, `kStatisticsVersion` or
-    // `kStatisticsSlot`; 0 is a zeroed row and names none.
+    // `kStatisticsRelation`, `kStatisticsWhole`, `kStatisticsVersion`,
+    // `kStatisticsSlot` or `kStatisticsColumns`; 0 is a zeroed row and names
+    // none.
     std::uint8_t kind;
 
     // A version row's: `kStatisticsPublished`, `kStatisticsPending` or
@@ -851,11 +854,19 @@ struct SysStatisticsRow {
     // A slot row's: `kStatisticsLocked`.
     std::uint8_t flags;
 
-    // A version row's object (`stats::RelationStatistic`).
+    // A version row's object (`stats::RelationStatistic`). A columns row's
+    // `rows` is the whole stream's length in bytes.
     std::uint64_t version;
     std::uint64_t rows;
     std::uint64_t leaves;
     std::int64_t made_us;
+
+    // A columns row's piece of the stream, zero past its end; zero on every
+    // other row, which is what keeps the relation's one row size (invariant
+    // 13). 200 bytes put 28 rows on a page: a numeric column's object is some
+    // 13 rows, and a relation's prior costs its page a quarter of a kilobyte.
+    static constexpr std::size_t kPieceBytes = 200;
+    std::array<std::byte, kPieceBytes> piece;
 
     static constexpr std::size_t kRelOidOffset = 0;
     static constexpr std::size_t kCountOffset = 8;
@@ -869,7 +880,8 @@ struct SysStatisticsRow {
     static constexpr std::size_t kRowsOffset = 32;
     static constexpr std::size_t kLeavesOffset = 40;
     static constexpr std::size_t kMadeUsOffset = 48;
-    static constexpr std::size_t kOnDiskSize = kMadeUsOffset + sizeof(std::int64_t);
+    static constexpr std::size_t kPieceOffset = 56;
+    static constexpr std::size_t kOnDiskSize = kPieceOffset + kPieceBytes;
 
     std::array<std::byte, kOnDiskSize> Encode() const;
     static StatusOr<SysStatisticsRow> Decode(std::span<const std::byte> bytes);
@@ -886,12 +898,14 @@ static_assert(offsetof(SysStatisticsRow, version) == SysStatisticsRow::kVersionO
 static_assert(offsetof(SysStatisticsRow, rows) == SysStatisticsRow::kRowsOffset);
 static_assert(offsetof(SysStatisticsRow, leaves) == SysStatisticsRow::kLeavesOffset);
 static_assert(offsetof(SysStatisticsRow, made_us) == SysStatisticsRow::kMadeUsOffset);
-static_assert(SysStatisticsRow::kOnDiskSize == 56);
+static_assert(offsetof(SysStatisticsRow, piece) == SysStatisticsRow::kPieceOffset);
+static_assert(SysStatisticsRow::kOnDiskSize == 256);
 
 inline constexpr std::uint8_t kStatisticsRelation = 1;
 inline constexpr std::uint8_t kStatisticsWhole = 2;
 inline constexpr std::uint8_t kStatisticsVersion = 3;
 inline constexpr std::uint8_t kStatisticsSlot = 4;
+inline constexpr std::uint8_t kStatisticsColumns = 5;
 
 inline constexpr std::uint8_t kStatisticsPublished = 1;
 inline constexpr std::uint8_t kStatisticsPending = 2;

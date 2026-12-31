@@ -2547,5 +2547,54 @@ TEST_F(ExpeditorTest, ABeginThatNoSlotReachesIsRefusedAtTheFaultNet) {
     EXPECT_TRUE(running.Stop().ok());
 }
 
+// PLAN-AE-002-S1 through an assembled instance: each core's own tick drives a
+// gather, the engine asks for one by itself, and a stop with a gather running
+// and 60 queued waits for none of them.
+TEST_F(ExpeditorTest, AColumnGatherRunsOnTheCoresTicksAndAStopWaitsForNone) {
+    for (const std::uint32_t cores : {1u, 2u}) {
+        Expeditor::Config config = ConfigAt(cores);
+        config.data_file += std::to_string(cores);
+        config.wal_dir += std::to_string(cores);
+        auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+        ASSERT_TRUE(opened.ok()) << opened.status().message();
+        ASSERT_TRUE(Started(opened.value()->Start()));
+        RunningInstance running(*opened.value(), config.debug_text_port);
+        ASSERT_TRUE(running.Run());
+        const int fd = running.client();
+        const auto published = [&](const std::string& who) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+            std::string view;
+            while (std::chrono::steady_clock::now() < deadline) {
+                view = SendLine(fd, "SELECT state, requested_by, core FROM sys.statistics_gathers");
+                if (view.find("published," + who) != std::string::npos) return view;
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            }
+            return "none by " + who + ": " + view;
+        };
+        ASSERT_EQ(SendLine(fd, "CREATE TABLE t (id int64, k int64, v int64)").rfind("CREATED", 0),
+                  0u);
+        ASSERT_EQ(SendLine(fd, "CREATE INDEX t_k ON t (k)").rfind("ERR", 0), std::string::npos);
+        std::string rows = "INSERT INTO t VALUES (1, 1, 1)";
+        for (int i = 2; i <= 500; ++i) {
+            rows += ", (" + std::to_string(i) + ", " + std::to_string(i % 5) + ", 1)";
+        }
+        ASSERT_EQ(SendLine(fd, rows).rfind("ERR", 0), std::string::npos);
+        const std::string by_engine = published("engine");
+        // Never core 0's where another core is (Q6).
+        EXPECT_NE(by_engine.find("published,engine," + std::to_string(cores - 1)),
+                  std::string::npos)
+            << by_engine;
+        ASSERT_EQ(SendLine(fd, "GATHER STATISTICS ON t (v)").rfind("QUEUED GATHER", 0), 0u);
+        EXPECT_NE(published("user").find("published,user"), std::string::npos);
+        for (int i = 0; i < 60; ++i) {
+            ASSERT_EQ(SendLine(fd, "GATHER STATISTICS ON t ALL COLUMNS").rfind("QUEUED", 0), 0u);
+        }
+        EXPECT_NE(SendLine(fd, "SELECT state FROM sys.statistics_gathers").find("queued"),
+                  std::string::npos)
+            << "nothing waited, so the stop left nothing";
+        EXPECT_TRUE(running.Stop().ok());
+    }
+}
+
 }  // namespace
 }  // namespace kds::server

@@ -7,6 +7,8 @@
   </a>
 </p>
 
+<h1 align="center">KDBS - A database for modern software</h1>
+
 <h3 align="center">An OLTP engine for short transactions:<br>fast, correct, and with plans that never change behind your back.</h3>
 
 <p align="center">
@@ -26,16 +28,43 @@
 
 ---
 
-**KDBS** is a userspace relational database engine written in C++20, built for one kind of work: **short, keyed transactions** — read a balance, debit it, write a ledger row, commit — run at high rate and never wrong. Ledgers, order books, payments, inventory and e-commerce checkouts are the workloads it is shaped around.
+Databases are among the oldest and most studied fields in computer science. General-purpose systems such as MySQL, SQL Server and Oracle carry decades of that work, and much of their design was shaped by large, monolithic services. Serving every kind of workload also takes layers of abstraction that a single small service rarely uses, but still pays for.
 
-It is deliberately narrow. What a general-purpose database spends on breadth, KDBS spends on four things:
+**KDBS** is a relational OLTP database that starts again from how software is built today: many small services, each running a few short transactions at a high rate, with queries written by developers and, more and more, by AI agents. It is a userspace engine written in C++20, built for **short, keyed transactions** — read a balance, debit it, write a ledger row, commit. Ledgers, payments, orders and inventory are the workloads it is shaped around.
 
-| | |
-|---|---|
-| **Short transactions, fast** | A transaction runs whole on its session's core over one write-ahead log with group commit; a templated transaction is one round trip. |
-| **Correct, or refused** | Snapshot reads, durability the caller chooses, and rules on the data enforced by the engine on every write. A statement that cannot be answered correctly is refused, by name and byte. |
-| **Templated transactions** | A whole transaction registered once, checked and planned at registration, and called by name. |
-| **Deterministic plans, managed as data** | The engine never changes a statement's plan on its own. A plan is an object in the catalog — created, versioned by variant, altered, owned, audited and dropped — like a row. |
+## The concept
+
+**1. Only what the work needs, fast and correct.** KDBS concentrates on reads, writes and transactions. Triggers and stored procedures are left out on purpose; a service's logic is written as [templated transactions](#templated-transactions). There are two isolation levels, `READ COMMITTED` (the default) and `REPEATABLE READ`.
+
+**2. Small transactions, predictable operation.** A templated transaction makes a whole transaction behave like one query: one network round trip, committed or rolled back as a unit. A `CHECK` that does not hold rolls the call back.
+
+**3. A plan is an object you manage.** Many databases spend real effort searching for a plan. KDBS takes the view that whoever writes the query knows the data best, so the author can state the plan: join order, how each table is read, and whether a join builds its inner side. A plan is [created, altered and dropped by name](#plans-are-managed-objects), like a table, by a developer, a DBA or an AI agent granted the `plan` capability.
+
+**4. Deterministic by design.** The engine [never changes a plan behind your back](#the-engine-does-not-change-your-plan). `ADVISE PLAN` shows a better join order when the engine sees one, and nothing changes until you apply it. An optimization that helps most cases but can hurt a rare one is not adopted.
+
+**5. SQL, extended where rules belong.** Rules about the data are declared in the schema, and the engine enforces them on every write.
+
+```sql
+-- ASSERTION, a limit per group: no flight is booked past 180 seats.
+CREATE ASSERTION seat_cap ON bookings GROUP BY (flight_no) CHECK COUNT(*) <= 180;
+
+-- TRANSITION, the legal state changes: an order moves NEW -> CHECKED -> FINALIZED.
+CREATE TRANSITION order_status ON orders(status)
+  ON INSERT ('NEW')
+  ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
+```
+
+**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and vector search are not a good fit.
+
+**7. A light structure.** Each core runs one pinned worker thread, and a transaction stays on one thread from `BEGIN` to `COMMIT`, which keeps context switches low.
+
+## Performance
+
+In an internal benchmark, KDBS reached **up to 3.7 times PostgreSQL 17's throughput** on C02, a high-contention scenario modelled on TPC-C (1 warehouse, 16 terminals): 174,297 against 46,931 new orders a minute, the means of two 10-minute runs each on the same host. Three other scenarios measured in the same series read 1.3 to 1.9 times. The workload is not an audited TPC-C result and cannot be compared with published ones. Conditions and every run are in the [report](bench/v3.7.5/results-goal-g1798258275713-four-scenarios.md); more cases are in the [benchmark archive](https://db-perf-archive.devio.sh/).
+
+## Where this is going
+
+KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that is designed but not yet built.
 
 ## Built for short transactions
 
@@ -78,9 +107,9 @@ Most databases re-plan a statement whenever their statistics drift, so a query t
 **In KDBS, a plan changes only when someone changes it.**
 
 - **Chosen once, then kept.** Under the default `join_order = fixed`, the order the engine chooses for a statement shape (the statement without its literals) is captured the first time it has the statistics to choose, written to `sys.plans`, and reused at every later run and after a restart — whatever the statistics do afterwards.
-- **Statistics move only when an operator moves them.** A relation's managed statistics are gathered, locked, published, restored, exported and imported by statements; nothing publishes them on its own. Exported from one instance and imported into another, a statistics object gives the planner the same figures on both.
+- **Statistics may move; a captured plan does not follow them.** By default (`statistics_update = auto`) the engine gathers statistics of the indexed and foreign-key columns by itself, and again those of any column whose statistics went stale, a step at a time and only while the instance is quiet: no query starts a gather or waits for one, and an instance that is never quiet gets none. It replaces nothing that is locked or imported, and under `statistics_update = manual` it gathers nothing. A statement gathers, locks, publishes, restores, exports and imports them too. Exported from one instance and imported into another, a statistics object gives the planner the same figures on both.
 - **Every override is explicit and ranked.** From strongest to weakest: a statement's own `PLAN` clause or a template's stored plan; an administrator's plan; a plan made by a holder of the `plan` capability; the captured order; the engine's search. Each run's source is visible (`ANALYZE`, `sys.statement_stats.plan_source`).
-- **Advice is advice.** `ADVISE PLAN` reports what the cost model would choose now and what it would save (`cost_ratio`), and hands back a ready `CREATE PLAN`. Nothing is applied until someone runs it.
+- **Advice is advice.** `ADVISE PLAN` reports what the cost model would choose now, a join's order or the index against the walk of one table, and what it would save (`cost_ratio`), and hands back a ready `CREATE PLAN`. Nothing is applied until someone runs it.
 - **A plan never changes a result.** A plan chooses order and access; it never forces an access the statement cannot use, and the rows are the same under every variant and every pin. A plan that cannot serve a particular call is declined for that call, visibly — or refused, under `PLAN STRICT`.
 
 If you want the engine to keep choosing, say so: `SET JOIN_ORDER planned` re-plans at every run, and `written` runs relations in the order written.
@@ -92,7 +121,7 @@ A plan in KDBS is not a hint in a comment or an internal cache entry. It is a na
 ```sql
 -- One statement shape, two plans, chosen by the call's own values.
 CREATE PLAN p_loans FOR
-  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
   WHERE u.id BETWEEN 100 AND 164
 VARIANT narrow WHEN ARG(2) - ARG(1) <= 64
   ORDER (u, l) ACCESS l INDEX loans_user_idx
@@ -114,23 +143,13 @@ SHOW PLANS;
 | **Recorded** | Every plan statement a holder runs is a row in `sys.lever_log` (memory-resident) and a line in the server's log: who, when, which plan, and whether it was refused. |
 | **Dependency-tracked** | An administrator's enabled plan keeps its tables and the indexes and Cabins it names from being dropped; a rename that puts a plan out of reach shows it `invalid` instead of letting it silently misapply. |
 
-Statistics are managed the same way: a relation's statistics object has a published version the planner reads, a pending one it does not, the last replaced versions to restore, and a lock — moved only by `GATHER`, `PUBLISH`, `RESTORE`, `LOCK`, `EXPORT` and `IMPORT STATISTICS`. See the [SQL reference](manual/sql/sql.md) and [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md).
+Statistics are managed the same way: a relation's statistics object has a published version the planner reads, a pending one it does not, the last replaced versions to restore, and a lock, and so has a column's. `GATHER`, `PUBLISH`, `RESTORE`, `LOCK`, `EXPORT` and `IMPORT STATISTICS` act on both; the engine's own gather replaces a stale one that nobody locked or imported, unless `statistics_update = manual`. See the [SQL reference](manual/sql/sql.md) and [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md).
 
 ## Correctness
 
 Fast is worthless if it is wrong. Every reader in KDBS is a commit-LSN snapshot; a commit whose log write was appended but whose sync failed is reported `UNKNOWN_OUTCOME`, never as success; and recovery at mount replays the log and heals a torn page from its logged image. The storage, log, recovery and statement paths run under a deterministic crash-simulation harness, reconciled against an oracle.
 
-Rules the data must obey are declared in the schema and enforced by the engine on every write, whoever writes — a service, a script or an agent:
-
-```sql
--- No flight is sold past 180 seats.
-CREATE ASSERTION seat_cap ON bookings GROUP BY (flight_no) CHECK COUNT(*) <= 180;
-
--- An order is finalized only after it was checked.
-CREATE TRANSITION order_status ON orders(status)
-  ON INSERT ('NEW')
-  ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
-```
+Rules the data must obey are declared in the schema and enforced by the engine on every write, whoever writes — a service, a script or an agent. [The concept](#the-concept) shows an assertion and a transition.
 
 Group bounds (`CREATE ASSERTION`), legal state changes (`CREATE TRANSITION`), foreign keys, unique indexes, and one live row per tuple key at a time are all enforced in the engine. Refusals are built to be acted on: one caused by a token names that token's byte position, and every refusal says whether the statement was wrong (`InvalidArgument`), understood but not built (`NotImplemented`), or outside what the architecture admits (`Unsupported`).
 

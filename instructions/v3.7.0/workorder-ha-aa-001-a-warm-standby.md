@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
 2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 is on `wf-ha-aa-001` and not landed. **The standby is a replica
+written). S0 landed on `dev` 2026-12-31. **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -193,9 +193,8 @@ What HA-AD has to answer, named here so that S1 to S3 close none of it off
    undo and nothing else (B1), so
    `docs/inflight/bugs/mount-undo-finds-no-leaf-for-a-row-after-io-faults.md`
    and `mount-undo-refuses-a-stale-page-of-another-class.md` (a refused
-   mount) and `mc-crash-run-reads-an-aborted-append.md` (`[quiet-wrong]`,
-   cause not found) bound what a promoted instance can be trusted with,
-   as they bound a crash mount.
+   mount) bound what a promoted instance can be trusted with, as they
+   bound a crash mount.
 
 ### 1.4 What is measured
 
@@ -424,7 +423,7 @@ On `wf-ha-aa-001` from `e28aad680` (`v3.7.8-53-ge28aad680`), no engine code.
   disabled; TYPE-AB-001-S4). `tools/` gains one driver.
 - Overhead not measured; measured at the milestone's close.
 - Budget: about 14 of 25 minutes, building included.
-- Not landed: the merge into `dev` waits for the operator's word.
+- Landed on `dev` 2026-12-31, on the operator's word.
 
 ### Marked 2026-12-31 (KST): Q0, Q5, and the replica
 

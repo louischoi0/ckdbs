@@ -409,31 +409,29 @@ StatusOr<std::vector<std::uint64_t>> IndexRunTupleKeys(storage::PageStore& store
 Status AppendIndexRangeTupleKeys(storage::PageStore& store,
                                  const catalog::TableAccess::IndexRef& ix,
                                  std::span<const std::byte> low, std::span<const std::byte> high,
-                                 std::vector<std::uint64_t>& named, std::size_t limit) {
+                                 std::vector<std::uint64_t>& named, std::size_t limit,
+                                 std::vector<std::uint64_t>* rowids) {
     const index::IndexLayout layout = IndexLayoutOf(ix);
     const std::size_t width = layout.sort_key_width();
     if (low.size() != width || high.size() != width) {
         return Status::InvalidArgument("an index range's bounds are not whole entries of index " +
                                        ix.name);
     }
-    // The descent lands on the first leaf that could hold `low`, so the
-    // entries before it are skipped, and the walk stops at the first entry
-    // past `high`: the leaves to its right are never fetched.
-    auto first = index::IndexSeekLeaf(store, ix.root_page_id, layout, low);
-    if (!first.ok()) return first.status();
-    return index::IndexVisitFrom(
-        store, first.value(), layout, storage::PageAccess::kRead,
+    // The walk stops at the first entry past `high`: the leaves to its right
+    // are never fetched.
+    return index::IndexVisitAtOrAbove(
+        store, ix.root_page_id, layout, low,
         [&](PageId, index::IndexLeafView& leaf,
             std::uint16_t at) -> StatusOr<storage::VisitControl> {
             auto entry = leaf.Entry(at);
             if (!entry.ok()) return entry.status();
-            if (std::memcmp(entry.value().data(), low.data(), width) < 0) {
-                return storage::VisitControl::kContinue;
-            }
             if (std::memcmp(entry.value().data(), high.data(), width) > 0) {
                 return storage::VisitControl::kStop;
             }
             named.push_back(index::GetIndexTupleKey(entry.value().subspan(ix.key_width)));
+            if (rowids != nullptr) {
+                rowids->push_back(index::GetIndexRowid(layout, entry.value()));
+            }
             return named.size() > limit ? storage::VisitControl::kStop
                                         : storage::VisitControl::kContinue;
         });

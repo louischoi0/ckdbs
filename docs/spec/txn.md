@@ -1333,6 +1333,7 @@ nothing and takes a row unit per row it writes, in ascending tuple key
 order, the rows found by one descent per tuple key the index names. The
 units are the walk's - the same row function asks them, of a row that has
 qualified - and a row the index named and the `WHERE` declined takes none.
+An `OR` read by its branches' structures (PLAN-AD-001) is the same.
 **A window bounds what its statement reads as well as what it declares**,
 unless a plan's pin leaves its arm out (`parser-v2.md` I12): a btree's
 walk visits the window's leaves and no others, and a heap's rows in the
@@ -1427,13 +1428,20 @@ or locking read of a returned row waits.
   It reaches rows as an `UPDATE` does: an equality or a list on the tuple
   key descends, a unique key named whole descends by its run (DR-S3a), a
   bound on the tuple key bounds the walk, an index the `WHERE` enters is
-  read for its rows (DU), and every other predicate walks the whole
-  relation without yielding its core (`known-gaps.md`, Locks).
+  read for its rows (DU), an `OR` whose every branch has a structure is read
+  by each (PLAN-AD-001), and every other predicate walks the whole relation
+  without yielding its core (`known-gaps.md`, Locks).
 - **A window's first rows** (TMPL-AA-001-S1; `parser-v2.md` I11a). `ORDER
-  BY <tuple key> LIMIT <n>` over a btree takes the point key where the
-  `WHERE` pins one, else the walk inside the tuple key's bound, which meets
-  rows ascending by key, and stops at its `n`th claim; it takes no index
-  arm. **It declares no window**: each row it claims is under its own row
+  BY <tuple key> LIMIT <n>` takes the point key where the `WHERE` pins one,
+  else meets the tuple key's bound ascending and stops at its `n`th claim:
+  a btree by its walk, a heap by its Keystone index, whose entries are read
+  16 at first and then a run twice as long, each key offered by its descent
+  once no index leaf is held (`WriteWalk::OfferWindowAscending`; `indexes =
+  off` does not take it away, as it does not a key's descent) - but for an
+  entry whose own slot holds no row for the statement's view, passed over at
+  its page without one, unless it is the last a full run read, whose key may
+  have entries past the run that only the descent answers for. It takes no
+  other index arm. **It declares no window**: each row it claims is under its own row
   unit in `U`, so a row of the window past them, and an insert into the
   window, are not held off. A row it meets under an undecided writer's
   version parks it, and its re-run at the writer's decide judges that row
@@ -1712,6 +1720,34 @@ not survive is a transaction with no commit record, which recovery rolls back
 anyway. Undo pages are not freed by rollback; §4.1's purge recycles them once
 settled.
 
+**A rollback whose compensation fails does not end its transaction.** The
+walk goes on past the failure, so every row it can reach is compensated, and
+then, with at least one row still carrying the writer's id:
+
+1. **No `TXN_ABORT` is appended.** The next mount's analysis finds the id with
+   no end record and takes it for a loser; its undo phase walks the
+   transaction's chain whole, and each compensation is a no-op where the live
+   walk already applied it (`recovery_undo.hpp`, "Crash-restartable, with no
+   CLR"). **The exception is the unwind of a commit whose record was appended
+   and whose sync failed**: where that record reached the device the mount
+   finds a winner and keeps the rows, which is what `UNKNOWN_OUTCOME` says.
+2. **The log is stopped**, as a failed log write stops it (`wal.md` §5.2): no
+   later end record and no anchor becomes durable, so no committed transaction
+   can stand on a slot or a key the partial walk gave back, and the mount's
+   undo meets the pages as this walk left them. Every later write is refused
+   until the instance is mounted again.
+3. **The id stays active and in flight for the life of the process.** Every
+   view reads its rows as an undecided writer's, the floor stays below it, and
+   the transaction never commits. Its borrows are released.
+
+The answer carries the failed compensation's code and says so: `rollback of
+transaction <id> did not complete: its rows stay undecided and invisible to
+every reader, the log is stopped, and the next mount settles them`. A
+`ROLLBACK`, a statement's own abort in autocommit, a `CALL`'s and a failed
+commit's all end this way; where the statement already had a failure to
+report, that failure keeps its code and the unwind's is appended to its
+message.
+
 **`SLOT_RETIRE` and `VARHEAP_RELEASE` split their envelope's `txn_id` the
 same way**: a rollback compensation carries the aborting transaction's id,
 because analysis must see the rollback; a purge drain carries `kNoTxnId`,
@@ -1753,7 +1789,8 @@ every commit whose record was appended and whose durability the log then
 refused - a `strict` commit synced on its own stack (`WalManager::Commit`),
 a `strict` commit deferred to the writer's sync and a `group` commit parked
 on it (`CommandDispatcher::CommitDurabilityRefusal`), autocommit or
-explicit, DDL included. A `strict` one is still aborted for the run; a
+explicit, DDL included. A `strict` one is still unwound for the run, its id
+left undecided where the stopped log refused a compensation's record; a
 `group` one was published at its append and stands for the run, where
 another session may already have read it. What a restart makes of either
 is unknown, which the code says. A `COMMIT` that

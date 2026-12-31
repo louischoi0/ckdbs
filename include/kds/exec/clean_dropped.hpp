@@ -77,7 +77,8 @@ struct CleanResult {
 // `at` is where the walk read the row keyed `id`; a btree descends by `id`
 // alone. `resolved` is asked of the header's writer under the hold:
 // `TransactionManager::ResolvedForEveryReader`, or always true where there
-// is no manager.
+// is no manager. `rowid` is where the walk read the row on a heap; a btree's
+// is not read.
 StatusOr<CleanResult> CleanDroppedCells(storage::PageStore& store, wal::WalManager* wal,
                                         const catalog::TableAccess& access,
                                         std::span<const std::uint16_t> targets, heap::Rowid at,
