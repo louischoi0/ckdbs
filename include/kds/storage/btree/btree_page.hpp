@@ -157,6 +157,8 @@ public:
     // Never fails - an internal node always has a leftmost child, and a
     // node with zero entries routes everything there.
     PageId ChildFor(std::uint64_t key) const;
+    // Narrows `[*low, *end)` to the keys routed to `ChildFor(key)`'s child.
+    void NarrowToChild(std::uint64_t key, std::uint64_t* low, std::uint64_t* end) const;
 
     // Inserts (sep_key -> child) in sorted position. Fails with OutOfSpace
     // if the node is full, AlreadyExists if `sep_key` is already a

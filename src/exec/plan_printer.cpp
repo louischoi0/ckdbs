@@ -617,6 +617,10 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.index_rows_resolved > 0) {
             os << " index_resolved=" << counters.index_rows_resolved;
         }
+        if (counters.ahead_asked + counters.ahead_resident > 0) {
+            os << " ahead_asked=" << counters.ahead_asked
+               << " ahead_resident=" << counters.ahead_resident;
+        }
         // The leading values found, and whether the step's bound was passed and
         // the walk answered (PLAN-AG-001-R7).
         const bool skips = SkipsLeadingColumn(step);

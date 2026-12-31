@@ -39,6 +39,12 @@
 // counts them): the asker's core waits for the device as it would with no
 // queue at all, and no request is refused for want of a slot.
 //
+// **A hint never takes a statement's last slots** (IO-AE-001 R10): it is
+// refused once the core's free slots are at the reserve, a quarter of the
+// depth, so hints alone cannot make a statement's read block. A hint whose
+// submission the kernel refuses is done unread, where a statement's is read
+// in its place.
+//
 // **The probe** (Q3 (a)): `Create` sets each core's queue up and asks the
 // kernel whether it supports a read; any refusal - the call itself
 // (`ENOSYS` under a container's seccomp policy, `EPERM`, `EACCES`), its
@@ -81,6 +87,10 @@ public:
     // call to the kernel. Returns whether any is still queued (a partial
     // submission); a failed submission makes the rest where they are.
     bool SubmitPending(std::uint32_t core) noexcept;
+    void SubmitHints(std::uint32_t core) noexcept override {
+        (void)Drain(core);  // the slots of the hints the kernel is done with
+        (void)SubmitPending(core);
+    }
     // Phase 1, on `core`'s thread: marks every completed request done and
     // frees its slot. Returns whether it found any.
     bool Drain(std::uint32_t core) noexcept;
@@ -101,8 +111,19 @@ public:
     // closes.**
     void Stop() noexcept;
 
+    // Free slots of a core's `depth` a hint leaves for statements.
+    static constexpr unsigned HintReserve(unsigned depth) noexcept {
+        return depth / 4 == 0 ? 1 : depth / 4;
+    }
+
+protected:
+    std::shared_ptr<Request> EnqueueHint(PageId page_id, std::uint32_t core) override;
+
 private:
     struct CoreRing;
+    // Puts a read of the page into a free slot of `ring`, which has one.
+    std::shared_ptr<Request> Queue(CoreRing& ring, int fd, std::uint64_t offset, PageId page_id,
+                                   std::uint32_t core, bool hint);
     explicit RingDiskQueue(PageDevice& device) noexcept;  // out of line: `CoreRing` is
                                                           // complete only there
 

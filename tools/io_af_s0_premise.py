@@ -171,8 +171,9 @@ def client(args):
         rng = random.Random(f"{plan['seed']}:{args.role}:{args.index}")
         out = {"lat": [], "late": [], "errors": 0, "first_error": None, "wrong": 0, "asked": 0,
                "unsent": 0, "prepare_s": 0.0}
-        interval = 1.0 / args.hot_rate if args.role == "hot" else plan["interval"]
-        phase = interval * args.index / max(1, args.hot) if args.role == "hot" else 0.0
+        beside = args.role != "stmt"
+        interval = 1.0 / args.hot_rate if beside else plan["interval"]
+        phase = interval * args.index / max(1, args.hot) if beside else 0.0
         i = 0
         while True:
             due = plan["start"] + phase + i * interval if interval else 0.0
@@ -181,6 +182,9 @@ def client(args):
                 break
             if args.role == "hot":
                 sql, ids, want = (f"SELECT id, c0 FROM af_hot WHERE id = {rng.randint(1, HOT_ROWS)}",
+                                  (), 1)
+            elif args.role == "park":  # S2's: a cold row by key, read off its core
+                sql, ids, want = (f"SELECT id, c0 FROM af_b WHERE id = {rng.randint(1, args.rows)}",
                                   (), 1)
             else:
                 sql, ids, want = shapes[plan["shape"]].draw(rng)

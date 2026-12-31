@@ -1,5 +1,6 @@
 #include "kds/storage/btree/btree.hpp"
 
+#include <limits>
 #include <algorithm>
 #include <atomic>
 #include <cassert>
@@ -1520,6 +1521,26 @@ StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint
     auto descent = DescendTo(store, root, id, /*leaf_for_write=*/false);
     if (!descent.ok()) return descent.status();
     return descent.value().path[descent.value().depth];
+}
+
+PageId BtreeNameColdPage(storage::PageStore& store, PageId root, std::uint64_t id,
+                         std::uint64_t* low, std::uint64_t* end) {
+    PageId current = root;
+    *low = 0;
+    *end = std::numeric_limits<std::uint64_t>::max();
+    for (std::uint16_t level = 0; level < storage::kMaxBtreeDepth; ++level) {
+        auto held = store.GetIfResident(current);
+        if (!held.ok()) {
+            return held.status().code() == StatusCode::kNotResident ? current : kInvalidPageId;
+        }
+        const auto bytes = held.value().bytes();
+        if (!RequireType(bytes, current, PageType::kBtreeInternal).ok()) return kInvalidPageId;
+        const InternalView node(bytes);
+        node.NarrowToChild(id, low, end);
+        current = node.ChildFor(id);
+        if (node.level() == 1) return store.IsResident(current) ? kInvalidPageId : current;
+    }
+    return kInvalidPageId;
 }
 
 // Leftmost leaf, for an ordered scan's starting point. Public (btree.hpp)

@@ -1208,6 +1208,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::Resolve(PageId page_i
     if (auto it = frames_.find(page_id); it != frames_.end()) {
         return HitLocked(it->second, mark_dirty, heat);
     }
+    if (heat == FetchHeat::kResidentOnly) return Status::NotResident("");
     return FaultIn(page_id, mark_dirty, heat);
 }
 
@@ -1215,6 +1216,7 @@ std::span<std::byte, kPageSize> DevicePageStore::HitLocked(Frame& frame, bool ma
                                                            FetchHeat heat) noexcept {
     // Never clears the flag: a frame already dirty from an earlier
     // mutation stays dirty however many readers touch it afterwards.
+    if (heat == FetchHeat::kResidentOnly) return std::span<std::byte, kPageSize>(*frame.bytes);
     hits_.Add();
     if (mark_dirty) frame.MarkDirty(++dirty_gens_);
     // §3.1-2: a saturating bump on every hit, including a read -
@@ -1273,8 +1275,17 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
                 return Status::NotResident("DevicePageStore: page " + std::to_string(page_id) +
                                            " is not in the pool and its read would wait");
             }
-        } else if (Status s = device_.ReadPage(page_id, bytes); !s.ok()) {
-            return s;
+        } else {
+            // Under a window the read is first asked without waiting, so the
+            // step that made it learns whether its pages are cold.
+            bool waits = true;
+            if (read_ahead_pages_ != 0) {
+                if (Status s = device_.ReadPageNoWait(page_id, bytes, &waits); !s.ok()) return s;
+                if (waits) NoteWaitedRead();
+            }
+            if (waits) {
+                if (Status s = device_.ReadPage(page_id, bytes); !s.ok()) return s;
+            }
         }
         // The fetch a park was taken for: the park is the event, this copy
         // is not a second one (DE-R9).
@@ -3126,6 +3137,7 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FetchAndPin(PageId pa
             return serve_hit(found->second, part);
         }
     }
+    if (heat == FetchHeat::kResidentOnly) return Status::NotResident("");
     std::unique_lock<FrameTableLatch> hold(*latch);
     for (;;) {
         // The `loading_` half of the test below keeps the two halves of a
@@ -3794,7 +3806,32 @@ DevicePageStore::PoolCounters DevicePageStore::pool_counters() const {
     out.fetch_images = fetch_images_logged_.Load();
     out.fetch_image_bytes = fetch_image_bytes_logged_.Load();
     out.would_wait = would_wait_.Load();
+    out.ahead_asked = ahead_asked_.Load();
+    out.ahead_refused = ahead_refused_.Load();
     return out;
+}
+
+bool DevicePageStore::IsResident(PageId page_id) const noexcept {
+    LatchGuard stripe(page_stripe(page_id));  // a lookup, and nothing written
+    return frames_.find(page_id) != frames_.end() || loading_.count(page_id) != 0;
+}
+
+bool DevicePageStore::AskAhead(PageId page_id) noexcept {
+    if (ahead_queue_ != nullptr) {
+        sched::DiskQueue::Ticket dropped;
+        if (!ahead_queue_->TrySubmitHint(page_id, CurrentCore(), &dropped)) {
+            ahead_refused_.Add();
+            return false;
+        }
+    } else {
+        device_.StartRead(page_id);
+    }
+    ahead_asked_.Add();
+    return true;
+}
+
+void DevicePageStore::SubmitAhead() noexcept {
+    if (ahead_queue_ != nullptr) ahead_queue_->SubmitHints(CurrentCore());
 }
 
 }  // namespace kds::storage

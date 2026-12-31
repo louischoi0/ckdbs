@@ -66,6 +66,9 @@ enum class FetchHeat : std::uint8_t {
     // `kScan`'s heat; a fault that would wait for the device is refused
     // instead (`PageAccess::kScanNoWait`). Tested on the miss path only.
     kScanNoWait,
+    // `GetIfResident`'s: a page not in the pool is refused before anything is
+    // done for it, and a hit is neither counted nor bumped.
+    kResidentOnly,
 };
 
 // How a bulk sequential reader fetches pages (docs/spec/eviction.md §5).
@@ -351,6 +354,39 @@ public:
     // calls MarkDirty() on the handle.
     StatusOr<PageRef> GetForRead(PageId page_id) { return Fetch(page_id, PageAccess::kRead); }
 
+    // ---- Pages asked ahead of the step that named them (IO-AF-001, `page.md`
+    // §12.1). A store with no device behind it has nothing to ask for: its
+    // window is 0 and every page it holds is resident.
+
+    // The widest window read (`bench/v3.7.11`, IO-AF-001-S2's sweep).
+    static constexpr std::uint32_t kMaxReadAheadPages = 32;
+    // How many pages a step may have asked for and not reached; 0 is off.
+    std::uint32_t read_ahead_pages() const noexcept { return read_ahead_pages_; }
+
+    // `page_id` pinned for read where the pool holds it, `kNotResident`
+    // otherwise. **Never reads the device, never waits for another core's read
+    // and leaves no note** (`miss_refusal.hpp`).
+    StatusOr<PageRef> GetIfResident(PageId page_id) {
+        void* frame = nullptr;
+        auto bytes = FetchPinned(page_id, PinMode::kShared, /*for_read=*/true,
+                                 FetchHeat::kResidentOnly, &frame);
+        if (!bytes.ok()) return bytes.status();
+        return PageRef(this, page_id, bytes.value(), frame);
+    }
+    // Whether the pool holds `page_id` or is reading it. No pin: the answer may
+    // be stale by the time it is used.
+    virtual bool IsResident(PageId page_id) const noexcept {
+        (void)page_id;
+        return true;
+    }
+    // Starts a read of `page_id` that leaves it where the next fetch need not
+    // wait for the device. Takes no frame. False where there was no room.
+    virtual bool AskAhead(PageId page_id) noexcept {
+        (void)page_id;
+        return true;
+    }
+    virtual void SubmitAhead() noexcept {}
+
     // **The create half of the fetch-and-pin pair** (AM-S2). Same obligation
     // as `FetchPinned` and the same default - create, then pin.
     //
@@ -539,6 +575,10 @@ public:
         // Fetches refused because the device would have had to be waited
         // for (DE, `miss_refusal.hpp`): each is a read that left its reactor.
         std::uint64_t would_wait = 0;
+        // Pages asked ahead of their step (`AskAhead`), and asks refused for
+        // want of room.
+        std::uint64_t ahead_asked = 0;
+        std::uint64_t ahead_refused = 0;
     };
     virtual PoolCounters pool_counters() const { return {}; }
 
@@ -758,6 +798,9 @@ private:
     std::array<std::atomic<std::uint64_t>, kVarHeapTailHints> varheap_tail_hints_{};
 
 protected:
+    // Set before any core runs a statement, then constant.
+    std::uint32_t read_ahead_pages_ = 0;
+
     // Fetches an already-created page's bytes for reading or in-place
     // mutation. Fails with NotFound if page_id was never created.
     virtual StatusOr<std::span<std::byte, kPageSize>> GetUnpinned(PageId page_id) = 0;

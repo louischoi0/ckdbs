@@ -19,6 +19,7 @@
 
 #include "kds/base/latch.hpp"
 #include "kds/base/log.hpp"
+#include "kds/sched/disk_queue.hpp"
 #include "kds/storage/data_syncer.hpp"
 #include "kds/storage/free_map.hpp"
 #include "kds/storage/page_device.hpp"
@@ -2100,6 +2101,15 @@ public:
     }
 
     PoolCounters pool_counters() const override;
+    // Before any core runs a statement (`PageStore::read_ahead_pages`). With a
+    // queue a page is asked as its hint; without, the device starts the read.
+    void SetReadAhead(std::uint32_t pages, sched::DiskQueue* queue) noexcept {
+        read_ahead_pages_ = pages;
+        ahead_queue_ = queue;
+    }
+    bool IsResident(PageId page_id) const noexcept override;
+    bool AskAhead(PageId page_id) noexcept override;
+    void SubmitAhead() noexcept override;
     std::uint64_t pressure_events() const noexcept override {
         return batches_inline_.Load() + refused_.Load();
     }
@@ -2118,9 +2128,10 @@ private:
         void Add(std::uint64_t n = 1) noexcept { value.fetch_add(n, std::memory_order_relaxed); }
         std::uint64_t Load() const noexcept { return value.load(std::memory_order_relaxed); }
     };
+    sched::DiskQueue* ahead_queue_ = nullptr;
     Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
-        dirty_queued_, dirty_drained_, refused_, would_wait_, fetch_images_logged_,
+        dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, ahead_refused_, fetch_images_logged_,
         fetch_image_bytes_logged_;
 
     // The write fetch's image (the public section). The registry: 0 an

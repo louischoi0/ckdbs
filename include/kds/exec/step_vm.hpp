@@ -74,6 +74,7 @@ using RowSink = std::function<StatusOr<storage::VisitControl>(const ChainFrame&)
 // survived its residual list. A statement that is slow because a step
 // reads a hundred rows to keep one says so here, and nowhere else - the
 // totals alone cannot, because they cannot say *which* step.
+inline bool g_ahead_yields = false;
 struct StepStats {
     std::uint64_t relation_opens = 0;
     std::uint64_t rows_examined = 0;   // tuples filtered: decoded, or rejected by the scan
@@ -165,6 +166,12 @@ struct StepStats {
     std::uint64_t index_entries_scanned = 0;
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;
+
+    // The step's window (`read_ahead_pages`, `page.md` §12.1): pages asked for
+    // ahead of their row, and pages named and found in the pool. Both zero with
+    // the window off.
+    std::uint64_t ahead_asked = 0;
+    std::uint64_t ahead_resident = 0;
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
     // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -

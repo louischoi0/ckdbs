@@ -3160,6 +3160,11 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " disk_queue_completed=" << disk_queue_->completed()
            << " disk_queue_full=" << disk_queue_->full();
     }
+    // The window's (`read_ahead_pages`, `page.md` §12.1), absent while it is off.
+    if (page_store_.read_ahead_pages() != 0) {
+        os << " read_ahead_pages=" << page_store_.read_ahead_pages()
+           << " read_ahead_asked=" << pool.ahead_asked << " read_ahead_refused=" << pool.ahead_refused;
+    }
 
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
     // live pages plateauing under a write-heavy loop is the feature, and
