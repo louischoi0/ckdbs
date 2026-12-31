@@ -1,7 +1,7 @@
 # Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798757636160, on
-`wf-vheap-aa-001` from `7919c0ccd`); **S0 landed**, S1 is next. Written
+`wf-vheap-aa-001` from `7919c0ccd`); **S0 and S1 landed**, S2 is next. Written
 2026-12-30. New category `VHEAP`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). `001` follows no order. It takes
@@ -243,6 +243,11 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate (runne
 | S0's method | `DEV-ASIS`: its figures are log bytes and page counts, not times |
 | S6's cells | C01 to C04 as they are, which spill (census §5), **with one cell that has no spilled value added for H6** |
 
+Adopted at S1, **CLA's proposal, adopted under auto gate (runner run 1798758497108)**: the rules OW1 to
+OW5, RL1 to RL4 and SB1 to SB7 of `vheap-aa-001-s1-proof.md` §2, which narrow Q2 (a). Where §2.1 to
+§2.3 above differ from them - a value noted under the write's hold, one stamp before a release - the
+proof's rules stand.
+
 Q4 to Q8 stay unmarked until the stage that needs each.
 
 ## 5. Stages
@@ -317,3 +322,22 @@ under `mlock`, no build; the reading was not timed.
 local `dev` and the upload is owed.
 Suite: **not executed**, not owed: no build input changed. Overhead not measured; measured at the
 milestone's close. No tag: the group is S0 to S2.
+
+### S1 - the proof, 2026-12-31
+
+On `wf-vheap-aa-001` at `78c7da6a1`. No engine code. `vheap-aa-001-s1-proof.md`.
+
+- [verified] R1, R2, R3 and H2 hold by reading, under the rules OW, RL and SB (§2 there), for every holder
+  of the census and every crash point E1 to E11. Nothing was run.
+- [refuted] "Resolved for every reader never goes back": a mint under way can lower the horizon for an
+  instant (`src/txn/manager.cpp:125`). A release asks and stamps twice (RL1).
+- [error] An insert over a tombstone can be taken back after its slot is written, so its values are owed
+  only once its record is logged (OW2); the census's place for the note would release them twice.
+- [error] A page's release must be under the relation's `IX`, and so must its set-back: a drop's reclaim
+  rests on no record of its pages after its commit (RL2).
+- [hypothesis] Fifteen cells, Y1 to Y15, each but the Y7 sweep naming the line whose removal must fail it.
+  None is built.
+
+Review (`critics-developer`), two passes: nine findings on the draft and six on the corrected text, all
+applied, none rejected. Suite: **not executed**, not owed: no build input changed. Overhead not measured;
+measured at the milestone's close. No measurement, no lock taken. No tag: the group is S0 to S2.
