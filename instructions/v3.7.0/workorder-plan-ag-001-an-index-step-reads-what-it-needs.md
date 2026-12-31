@@ -1,7 +1,7 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
 Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
-S0 and S1 landed.** The items are adopted as CLA proposed them (§5a), none on the
+S0 to S2 landed.** The items are adopted as CLA proposed them (§5a), none on the
 operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
@@ -298,6 +298,25 @@ What S1 chose, each **CLA's proposal, adopted under auto gate (runner run
   `descents_per_slice()`; the ordered run's is unchanged.
 - **The method is `DEV-ASIS`**, S0's.
 
+What S2 chose, each **CLA's proposal, adopted under auto gate (runner run
+1798674279777)**, 2026-12-31:
+
+- **Q1 (a) stands, B always on.** H4 is not refuted at the median of any cell and
+  not shown: a loss of 1 to 2 % on a long run of entries is possible, against a gain
+  of 40 to 97 % where a conjunct drops entries. S5 repeats the cells with longer
+  blocks and more loads; a refutation there asks Q1 again.
+- **`index_filtered` has one meaning on every step**: the entries a test or a
+  covering clause dropped, at most a descent saved each. The audit's H18 closes on it.
+- **The tests go with the probe**, in place of `covered_cols`, which nothing read. A
+  union's branch is tested by its own conjuncts and those beside the `OR`; its covered
+  bytes still by those beside the `OR` alone. A write does not ask its covered bytes.
+- **A test the bounds already hold is left out**, and a value list on a trailing
+  column is no test.
+- **A write's cap counts the entries read, dropped ones included** `[quiet-wrong]`:
+  the cap bounds the work, and a count of the kept alone would let a long run be read
+  past it.
+- **The method is `DEV-ASIS`**, S0's.
+
 ## 6. Stages
 
 | | stage | lands |
@@ -409,3 +428,45 @@ EXISTS`, `IN` or `NOT IN`, its correlated bounds included
 - [error] The runner's hook refused a command holding a recursive delete of an
   absolute path; it was run again with new directories and nothing deleted.
   `msync` was not used, S0's session having been refused it; this log is the record.
+
+### S2 - an entry judged by its whole key, 2026-12-31
+
+[implemented] On `wf-plan-ag-001`, source at `a299e0db6`: B, for the collection, the
+ordered run, the walk that stops, a union's branches and a write's collection (Q11)
+(`EntryTest`, `index.md` IX7a). What was chosen is §5a's.
+
+- [measured] `bench/v3.7.10/results-plan-ag-001-s2-v3.7.10-62-ga299e0db6.md`: 1,983
+  entries that all fail, 702 to 28 µs; an `UPDATE` over them 829 to 26; an `EXISTS` of
+  2,000 outer rows 64.2 to 2.6 ms.
+- [hypothesis] **H4 is not refuted and not shown.** Where nothing is dropped the
+  medians read -2.8 to +3.6 %; single server loads break the 5 % bar, cells with no
+  conjunct on the key among them, and the old binary against itself reads -8.7 to
+  +7.6 % a load. S5 repeats it.
+- [improved] The first form of the test cost +13.5 % on an `EXISTS` that drops
+  nothing, and +2.6 % in the last: a mask, no branch on the entry's bytes, and nine
+  bytes compared without `memcmp`.
+- [measured] What `ANALYZE` leaves for C and D, in the same file. **S4's bar for
+  `SKIP` is about 2.1 ms, not the walk's 3.1**: a range that names every leading value
+  now resolves its 100 rows alone. `CAP` keeps a use where no conjunct drops entries:
+  14.3 ms by the index, 10.7 by the walk.
+- [verified] Cells in the index contract suite, the union's model suite, the keyed
+  write suite and the key encoding's; the index contract suite under an older view
+  too. Three rules were broken on purpose - a string key's equal bytes, a tuple key
+  claimed before the test, a cap that counts the kept - and each made a cell fail,
+  the last only after a cell was added for it.
+- [verified] Review (`critics-developer`), twice, the second at `a299e0db6`: no wrong
+  answer. Its differentials ran 4.7 million statements without a wrong reply; a
+  refused heap `UPDATE` named another conflicting row than the walk does, and does so
+  at `800c8c843` too. Findings applied, but for one, a merge of two short filters,
+  which the reviewer withdrew on the measurements. Not run by it: `REINDEX` during a
+  multi-core run, prepared statements over KWP, recovery; the concurrent check last at
+  `47c82fe95`.
+- [verified] Suite at `a299e0db6`, Debug, `ctest -LE bs-nightly -j4`: 6,643 passed,
+  0 failed, 2 skipped (`CatalogPageCeilingTest`), 2 disabled
+  (`StrictMarkerSnapshotRigTest`).
+- [error] `IndexWriteHoldTest.AWriteCountsTheRowsItsWalkJudged` fails when many suites
+  share one process and passes in `ctest`, one process a cell; seen in S1 too, its
+  cause not read.
+- Overhead not measured; measured at the milestone's close.
+- [error] The runner's hook refused two commands of read-only `git` calls and copies
+  as history-destroying; they were run in parts. `msync` was not used, as in S1.

@@ -59,7 +59,10 @@ try:
             print(f"  {label}: p0 {t[0]:.0f} p50 {t[len(t) // 2]:.0f} "
                   f"p99 {t[int(len(t) * 0.99)]:.0f} us, n={len(t)}\n      {sql}\n      "
                   + probe.steps(c, sql)[-1])
-        print("  replies equal:", all(r == replies[0] for r in replies))
+        equal = all(r == replies[0] for r in replies)
+        print("  replies equal:", equal)
+        if not equal:
+            sys.exit("the replies differ")
         c.execute("DROP INDEX x")
 finally:
     p.terminate()
