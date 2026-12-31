@@ -72,7 +72,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "lock_wait_fault_net_ms",
             "plan_holder_max_plans", "plan_holder_ddl_per_minute",
             "max_locks_per_txn",     "tcp_keepalive_s",
-            "txn_lifetime_ceiling_ms", "statement_ceiling_ms",
+            "txn_lifetime_ceiling_ms", "statement_ceiling_ms", "advisory_lock_wait_ms",
             "max_connections", "reserved_admin_connections", "idle_session_timeout_s",
             "decay_half_life",
             "index_purge_driver",    "unlink_emptied_leaves", "reclaim_skip_ids",
@@ -537,6 +537,22 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         if (!ns.ok()) return ns.status();
         txn_lifetime_ceiling_ns = ns.value();
     }
+    // After the ceiling, which bounds it whichever of the two the file sets.
+    std::optional<sched::MonoTimeNs> advisory = advisory_lock_wait_ns;
+    if (file.Has("advisory_lock_wait_ms")) {
+        auto v = file.GetUint("advisory_lock_wait_ms");
+        if (!v.ok()) return v.status();
+        auto ns = IntervalNs("advisory_lock_wait_ms", v.value(), 1'000'000ULL);
+        if (!ns.ok()) return ns.status();
+        advisory = ns.value();
+    }
+    if (advisory.has_value() && (*advisory == 0 || *advisory > txn_lifetime_ceiling_ns)) {
+        return Status::InvalidArgument(
+            "advisory_lock_wait_ms = " + std::to_string(*advisory / 1'000'000) +
+            " is outside [1, " + std::to_string(txn_lifetime_ceiling_ns / 1'000'000) +
+            "], the most being txn_lifetime_ceiling_ms (docs/spec/txn.md §5a)");
+    }
+    advisory_lock_wait_ns = advisory;
     if (file.Has("statement_ceiling_ms")) {
         auto v = file.GetUint("statement_ceiling_ms");
         if (!v.ok()) return v.status();

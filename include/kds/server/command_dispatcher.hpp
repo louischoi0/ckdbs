@@ -286,6 +286,9 @@ struct DispatchOutcome {
         // `WriteBlock::ceiling_lsn`): the holder's commit, above the
         // snapshot ceiling. Never set on a relation wait.
         std::uint64_t ceiling_lsn = 0;
+        // **An advisory key's only** (`AwaitAdvisoryLock`): how long its
+        // statement waits, whole.
+        sched::MonoTimeNs bound_ns = 0;
     };
     std::optional<LockWait> lock_wait = std::nullopt;
 
@@ -532,6 +535,18 @@ Status OutcomeStatus(const DispatchOutcome& outcome);
 // the victim waited on: a row and its holder, or a core's transaction.
 Status DeadlockVictim(const std::string& waited_for);
 
+// The default of `txn_lifetime_ceiling_ms` (AN-R14, docs/spec/txn.md §1):
+// an explicit transaction older than this, counted from its `BEGIN`, is
+// rolled back by the listener's sweep. The operator's number, provisional
+// until AS-E measures the lifetime distribution; 60 s is six times the
+// 10 s envelope the engine is built for.
+inline constexpr sched::MonoTimeNs kDefaultTxnLifetimeCeilingNs = 60ull * 1000 * 1000 * 1000;
+
+// `advisory_lock_wait_ms`' default, provisional: about 24 of the slowest
+// contended transactions of the TPC-C shaped archive in a row, at p99.9
+// (`instructions/v3.7.0/txn-ac-001-s0-census.md` §8).
+inline constexpr sched::MonoTimeNs kDefaultAdvisoryLockWaitNs = 1ull * 1000 * 1000 * 1000;
+
 // **The statement limits a config file sets, as one value** (AT-S8). Every
 // core accepts sessions, so every core's dispatcher runs under the same
 // ones: built once from the config, applied by one call on every core. Each
@@ -544,6 +559,11 @@ struct StatementLimits {
     std::size_t join_build_max_rows = exec::kDefaultJoinBuildMaxRows;
     bool scan_kernel = true;
     bool pass_emptied_leaves = false;
+    // `advisory_lock_wait_ms`: how long a `LOCK ADVISORY` with no clause of
+    // its own waits (`txn.md` §5a). Not the fault net: reaching it is an
+    // outcome. And the most a `WAIT` may ask for, the lifetime ceiling.
+    sched::MonoTimeNs advisory_lock_wait_ns = kDefaultAdvisoryLockWaitNs;
+    sched::MonoTimeNs txn_lifetime_ceiling_ns = kDefaultTxnLifetimeCeilingNs;
 };
 
 // **The Cabin controller's surface, as one value** (AT-S8, on the
@@ -1156,11 +1176,21 @@ private:
     sched::Coro AwaitRelationLock(std::string_view line, Session* session, DispatchOutcome* out,
                                   sched::MonoTimeNs* statement_deadline_ns);
 
-    // **BA-R1c**: the session's last commit LSN while no snapshot minted now
-    // would cover it, else `wal::kNoLsn` - consuming a covered one, since
-    // the ceiling never falls back below it. What `DispatchAsync` parks on
-    // and `Dispatch` spins on before the statement runs.
-    wal::Lsn UncoveredCommit(Session* session);
+    // **The wait for an advisory key** (`txn.md` §5a), in place of the one
+    // above where `out->lock_wait` names that unit. The bound is the ask's own
+    // and reaching it is an outcome: no defect is logged, no holder's progress
+    // extends it, and a cancel ends the wait. Bound, cycle and cancel each fail
+    // the transaction.
+    sched::Coro AwaitAdvisoryLock(std::string_view line, Session* session, DispatchOutcome* out,
+                                  sched::MonoTimeNs* statement_deadline_ns);
+
+    // **BA-R1c**: the session's bound while no snapshot minted now would cover
+    // it, else `wal::kNoLsn` - consuming a covered one, since the ceiling never
+    // falls back below it. What `DispatchAsync` parks on and `Dispatch` spins
+    // on before the statement runs. `kNoLsn` too for a `line` that mints no
+    // snapshot and may stand between an advisory grant and the read it is owed
+    // to, the bound kept for the statement after it.
+    wal::Lsn UncoveredCommit(std::string_view line, Session* session);
 
     // The statement's waits (page read, walk pause, write block, relation
     // lock), looped until none is set, through one function so they cannot
@@ -2668,6 +2698,8 @@ public:
         set_join_build_max_rows(limits.join_build_max_rows);
         budget_.set_scan_kernel(limits.scan_kernel);
         budget_.set_pass_emptied_leaves(limits.pass_emptied_leaves);
+        advisory_lock_wait_ns_ = limits.advisory_lock_wait_ns;
+        advisory_lock_wait_max_ns_ = limits.txn_lifetime_ceiling_ns;
     }
 
 
@@ -3492,6 +3524,7 @@ private:
     StatusOr<exec::CatalogView> StatisticsGathersView();
     StatusOr<exec::CatalogView> CabinOptimizerView(std::uint32_t byte);
     StatusOr<exec::CatalogView> LockWaitsView();
+    StatusOr<exec::CatalogView> AdvisoryLocksView();
     StatusOr<exec::CatalogView> StatementStatsView();
     StatusOr<exec::CatalogView> StatementHistogramView();
     StatusOr<exec::CatalogView> RefusalStatsView();
@@ -4238,11 +4271,15 @@ private:
     sched::MonoTimeNs statement_head_ns_ = 0;
     std::optional<std::uint64_t> statement_compile_ns_;
 
-    // **The fault net every wait in this file is bounded by**, and the
-    // one thing `lock_wait_fault_net_ms` sets; defaults to the constant.
+    // **The fault net every wait in this file is bounded by** but an
+    // advisory lock's (`AwaitAdvisoryLock`), and the one thing
+    // `lock_wait_fault_net_ms` sets; defaults to the constant.
     // **0 is a value, not an absence**: the other policy, a statement
     // refused at once instead of waiting.
     sched::MonoTimeNs lock_wait_fault_net_ns_ = txn::kLockWaitFaultNetNs;
+    // `StatementLimits`' two.
+    sched::MonoTimeNs advisory_lock_wait_ns_ = kDefaultAdvisoryLockWaitNs;
+    sched::MonoTimeNs advisory_lock_wait_max_ns_ = kDefaultTxnLifetimeCeilingNs;
     // See `set_locks`. Null means no detector, so AO-S3's guard.
     txn::LockTable* locks_ = nullptr;
 

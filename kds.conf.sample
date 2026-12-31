@@ -900,6 +900,14 @@ join_build_max_rows = 65536
 # can be measured against each other.
 lock_wait_fault_net_ms = 1000
 
+# How long a `LOCK ADVISORY` that names no `WAIT` waits for its key
+# (`advisory_lock_wait_ms`). An advisory lock is held for as long as the
+# application's work takes, so reaching this bound is an ordinary outcome - the
+# statement is refused, retryably, and its transaction failed - and not the
+# fault above, which does not bound this wait. From 1 to
+# `txn_lifetime_ceiling_ms`; anything else is refused at startup.
+advisory_lock_wait_ms = 1000
+
 # The **transaction lifetime ceiling** (`txn_lifetime_ceiling_ms`): an
 # explicit transaction older than this, counted from its `BEGIN`, is rolled
 # back by the server - busy or idle, poisoned or not, DDL inside it

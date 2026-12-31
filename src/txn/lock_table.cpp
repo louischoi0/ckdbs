@@ -817,4 +817,18 @@ std::size_t LockTable::EntryCount() const {
     return n;
 }
 
+std::vector<LockTable::AdvisoryHold> LockTable::AdvisoryHolds() const {
+    std::vector<AdvisoryHold> out;
+    for (const Partition& part : partitions_) {
+        LatchGuard guard(part.latch);
+        for (const Entry& e : part.entries) {
+            if (e.key.unit != LockUnit::kAdvisory) continue;
+            for (const Tenant& h : e.holders) {
+                out.push_back({e.key, h.mode, h.txn, e.waiters.size()});
+            }
+        }
+    }
+    return out;
+}
+
 }  // namespace kds::txn

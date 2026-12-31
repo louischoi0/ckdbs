@@ -700,6 +700,11 @@ public:
         // `ConfigureAcceptedSocket` (tcp_server.hpp).
         std::uint32_t tcp_keepalive_s = kDefaultTcpKeepaliveS;
 
+        // `advisory_lock_wait_ms` (`docs/spec/txn.md` §5a), within
+        // `[1, txn_lifetime_ceiling_ms]` or refused. Unset, the default - or
+        // the ceiling, where an operator set that below it.
+        std::optional<sched::MonoTimeNs> advisory_lock_wait_ns;
+
         // `txn_lifetime_ceiling_ms` (AN-R14), for every listener:
         // milliseconds in the file, for `lock_wait_fault_net_ms`'s reason.
         // 0 is refused. The semantics have one home, `TcpServer`'s
@@ -799,7 +804,11 @@ public:
                                    exec::AggregateLimits{aggregate_max_groups,
                                                          aggregate_max_distinct},
                                    sort_max_rows, join_build_max_rows, scan_kernel,
-                                   pass_emptied_leaves};
+                                   pass_emptied_leaves,
+                                   std::min(advisory_lock_wait_ns.value_or(
+                                                kDefaultAdvisoryLockWaitNs),
+                                            txn_lifetime_ceiling_ns),
+                                   txn_lifetime_ceiling_ns};
         }
 
         // Every key a config file may set (config_file.hpp). Kept next to

@@ -1,7 +1,8 @@
-// `LOCK ADVISORY`, the statement (work order TXN-AC-001, S2; `docs/spec/txn.md`
-// §5a): its syntax and each refusal's byte, who may ask and where, the two
-// answers, and what ends a hold. The key at the table is
-// `lock_table_test.cpp`'s, the statement over KWP `kwp_session_test.cpp`'s.
+// `LOCK ADVISORY`, the statement (work order TXN-AC-001, S2 and S3;
+// `docs/spec/txn.md` §5a): its syntax and each refusal's byte, who may ask and
+// where, the answers, the wait and what ends it, and what ends a hold. The key
+// at the table is `lock_table_test.cpp`'s, the statement over KWP
+// `kwp_session_test.cpp`'s, two cores `advisory_lock_rig_test.cpp`'s.
 
 #include <cstdint>
 #include <string>
@@ -14,6 +15,7 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/role.hpp"
 #include "kds/server/session.hpp"
+#include "kds/stats/lock_wait_log.hpp"
 #include "kds/wire/error_registry.hpp"
 #include "lock_family_fixture.hpp"
 
@@ -22,7 +24,7 @@ namespace {
 
 TEST(AdvisoryLockParseTest, ReadsTheKeyTheModeAndTheWait) {
     const auto read = [](std::string_view sql) {
-        auto parsed = exec::ParseAdvisoryLock(sql);
+        auto parsed = exec::ParseAdvisoryLock(sql, /*max_wait_ms=*/3000);
         EXPECT_TRUE(parsed.ok()) << sql << ": " << parsed.status().message();
         return parsed.ok() ? parsed.value() : exec::AdvisoryLockStmt{};
     };
@@ -43,8 +45,7 @@ TEST(AdvisoryLockParseTest, ReadsTheKeyTheModeAndTheWait) {
     EXPECT_EQ(s.cls, INT32_MAX);
     EXPECT_EQ(s.id, INT64_MAX);
     EXPECT_FALSE(s.shared);
-    EXPECT_EQ(s.wait_ms, 3000);
-    EXPECT_EQ(s.wait_at, 56u);
+    EXPECT_EQ(s.wait_ms, 3000u);
     EXPECT_TRUE(read("LOCK ADVISORY 1, 2 SHARED").shared);
 }
 
@@ -111,11 +112,14 @@ TEST_F(AdvisoryLockTest, AMalformedStatementIsRefusedAtItsByteAndFailsNothing) {
         {"LOCK ADVISORY 7, 42 WAIT 30", "", StatusCode::kInvalidArgument, "MS"},
         {"LOCK ADVISORY 7, 42 WAIT 30 S", "S", StatusCode::kInvalidArgument, "MS"},
         {"LOCK ADVISORY 7, 42 WAIT 0 MS", "0", StatusCode::kOutOfRange, "IF AVAILABLE"},
-        {"LOCK ADVISORY 7, 42 WAIT -1 MS", "-1", StatusCode::kOutOfRange, "at least 1"},
+        {"LOCK ADVISORY 7, 42 WAIT -1 MS", "-1", StatusCode::kOutOfRange, "[1, 60000]"},
+        // Past the lifetime ceiling, and past what a number here can hold.
+        {"LOCK ADVISORY 7, 42 WAIT 60001 MS", "60001", StatusCode::kOutOfRange,
+         "txn_lifetime_ceiling_ms"},
+        {"LOCK ADVISORY 7, 42 WAIT 99999999999999999999 MS", "99999999999999999999",
+         StatusCode::kOutOfRange, "[1, 60000]"},
         {"LOCK ADVISORY 7, 42 WAIT 5 MS IF AVAILABLE", "IF", StatusCode::kInvalidArgument, ""},
         {"LOCK ADVISORY 7, 42; COMMIT", "COMMIT", StatusCode::kInvalidArgument, "the end"},
-        // Read, and the wait not built: never accepted and not waited.
-        {"LOCK ADVISORY 7, 42 WAIT 5 MS", "WAIT", StatusCode::kNotImplemented, "WAIT"},
         {"UNLOCK ADVISORY 7, 42", "UNLOCK", StatusCode::kNotImplemented, "COMMIT or ROLLBACK"},
     };
     for (const Case& c : cases) {
@@ -219,22 +223,222 @@ TEST_F(AdvisoryLockTest, SharedHoldersMeetAndAnUpgradeIsBusyWhileAnotherHolds) {
     EXPECT_EQ(locks_->EntryCount(), 0u);
 }
 
-TEST_F(AdvisoryLockTest, TheServedPathAnswersAHeldKeyAtOnce) {
-    // No wake is asked for, so nothing parks and nothing is left behind.
-    Session a, b;
-    Begin(a);
-    Begin(b);
-    ExpectGranted(a, "LOCK ADVISORY 7, 42");
-    EXPECT_EQ(RunAsync("LOCK ADVISORY 7, 42 IF AVAILABLE", b, /*turns=*/4).response,
+// ---- The wait (S3) ---------------------------------------------------------
+
+class AdvisoryWaitTest : public AdvisoryLockTest {
+protected:
+    static constexpr std::uint64_t kMs = 1'000'000;
+    const txn::LockKey kKey = txn::LockKey::Advisory(7, 42);
+
+    void SetUp() override {
+        AdvisoryLockTest::SetUp();
+        stats::LockWaitLog::ResetForTest();
+        Begin(a);
+        Begin(b);
+        ExpectGranted(a, "LOCK ADVISORY 7, 42");
+    }
+    void TearDown() override {
+        for (Session* s : {&a, &b, &c}) {
+            if (s->in_explicit_txn()) End(*s, "ROLLBACK");
+        }
+        EXPECT_EQ(locks_->EntryCount(), 0u);
+        EXPECT_EQ(locks_->WaitEdgeCount(), 0u);
+        stats::LockWaitLog::ResetForTest();
+        AdvisoryLockTest::TearDown();
+    }
+    void End(Session& session, const std::string& how) {
+        EXPECT_EQ(In(session, how).response.rfind(how, 0), 0u);
+    }
+    Started Parked(const std::string& sql, Session& session) {
+        Started s = Start(sql, session);
+        Pump();
+        EXPECT_FALSE(*s.done) << sql << " did not wait: " << s.out->response;
+        return s;
+    }
+    // Ended, the transaction failed, and nothing of the wait left behind.
+    void ExpectRefusedAfterItsWait(const Started& s, Session& session, StatusCode code,
+                                   std::string_view why) {
+        ASSERT_TRUE(*s.done) << *s.sql;
+        EXPECT_EQ(s.out->status.code(), code) << s.out->response;
+        EXPECT_NE(s.out->response.find(why), std::string::npos) << s.out->response;
+        EXPECT_EQ(s.out->rows_affected, 0u);
+        EXPECT_TRUE(session.failed()) << *s.sql;
+        EXPECT_EQ(locks_->WaiterCount(kKey), 0u);
+        EXPECT_EQ(locks_->WaitEdgeCount(), 0u);
+    }
+    std::string Outcomes() { return Local("SELECT outcome, waited_us FROM sys.lock_waits"); }
+
+    Session a, b, c;
+};
+
+TEST_F(AdvisoryWaitTest, ABareAskIsGrantedAtTheHoldersDecide) {
+    for (const std::string how : {"COMMIT", "ROLLBACK"}) {
+        Started w = Parked("LOCK ADVISORY 7, 42", b);
+        clock_.Advance(5 * kMs);
+        End(a, how);
+        Pump();
+        ASSERT_TRUE(*w.done);
+        EXPECT_EQ(w.out->response, "LOCK ADVISORY");
+        EXPECT_EQ(w.out->rows_affected, 1u);
+        EXPECT_FALSE(b.failed());
+        EXPECT_EQ(locks_->WaitEdgeCount(), 0u);
+        ExpectGranted(b, "LOCK ADVISORY 7, 42 IF AVAILABLE");
+        // Back to `a` for the next round.
+        End(b, "COMMIT");
+        Begin(a);
+        Begin(b);
+        ExpectGranted(a, "LOCK ADVISORY 7, 42");
+    }
+    EXPECT_EQ(Outcomes(), "outcome,waited_us\\ngranted,5000\\ngranted,5000");
+}
+
+TEST_F(AdvisoryWaitTest, IfAvailableNeverParks) {
+    EXPECT_EQ(RunAsync("LOCK ADVISORY 7, 42 IF AVAILABLE", b, /*turns=*/2).response,
               "LOCK ADVISORY BUSY");
-    EXPECT_EQ(RunAsync("LOCK ADVISORY 7, 42", b, /*turns=*/4).status.code(),
-              StatusCode::kTxnConflict);
+    EXPECT_FALSE(b.failed());
+    EXPECT_EQ(locks_->WaiterCount(kKey), 0u);
+    EXPECT_EQ(Outcomes(), "outcome,waited_us");
+}
+
+TEST_F(AdvisoryWaitTest, TheBoundIsTheStatementsOwnAndReachingItIsATimeout) {
+    // The setting's for a bare ask, whatever the fault net says; `WAIT`'s own.
+    StatementLimits limits;
+    limits.advisory_lock_wait_ns = 20 * kMs;
+    dispatcher_->set_statement_limits(limits);
+    dispatcher_->set_lock_wait_fault_net_ns(1);
+    for (const auto& [sql, ms] : {std::pair<std::string, std::uint64_t>{"LOCK ADVISORY 7, 42", 20},
+                                  {"LOCK ADVISORY 7, 42 SHARED WAIT 3000 MS", 3000}}) {
+        Started w = Parked(sql, b);
+        clock_.Advance(ms * kMs - 1);
+        Pump();
+        ASSERT_FALSE(*w.done) << sql << " ended before its bound: " << w.out->response;
+        clock_.Advance(1);
+        Pump();
+        ExpectRefusedAfterItsWait(w, b, StatusCode::kTxnConflict,
+                                  "advisory lock 7, 42 was not granted within " +
+                                      std::to_string(ms) + " ms");
+        End(b, "ROLLBACK");
+        Begin(b);
+    }
+    EXPECT_EQ(Outcomes(), "outcome,waited_us\\ntimeout,20000\\ntimeout,3000000");
+}
+
+TEST_F(AdvisoryWaitTest, OneDeadlineCoversEveryAskOfTheStatement) {
+    Started w = Parked("LOCK ADVISORY 7, 42 WAIT 100 MS", b);
+    clock_.Advance(60 * kMs);
+    // `c` takes the key between `b`'s wake and its ask: a wake is no grant.
+    End(a, "COMMIT");
+    Begin(c);
+    ExpectGranted(c, "LOCK ADVISORY 7, 42");
+    Pump();
+    ASSERT_FALSE(*w.done) << w.out->response;
+    clock_.Advance(40 * kMs);
+    Pump();
+    ExpectRefusedAfterItsWait(w, b, StatusCode::kTxnConflict, "within 100 ms");
+}
+
+TEST_F(AdvisoryWaitTest, ACancelEndsTheWaitAndFailsTheTransaction) {
+    Started w = Parked("LOCK ADVISORY 7, 42 WAIT 60000 MS", b);
+    clock_.Advance(kMs);
+    b.RequestCancel();
+    Pump();
+    ExpectRefusedAfterItsWait(w, b, StatusCode::kCancelled, "cancelled");
+    EXPECT_FALSE(b.TakeCancel()) << "one cancel, one statement";
+    EXPECT_EQ(Outcomes(), "outcome,waited_us\\ncancelled,1000");
+}
+
+TEST_F(AdvisoryWaitTest, ACancelWinsOverAWakeThatCameWithIt) {
+    Started w = Parked("LOCK ADVISORY 7, 42", b);
+    End(a, "COMMIT");
+    b.RequestCancel();
+    Pump();
+    ExpectRefusedAfterItsWait(w, b, StatusCode::kCancelled, "cancelled");
+    EXPECT_EQ(b.transaction()->borrows().size(), 0u);
+}
+
+TEST_F(AdvisoryWaitTest, ACycleThroughARowAndAKeyHasOneVictimAtOnce) {
+    // H6, whichever of the two waits closes it.
+    ASSERT_EQ(Local("INSERT INTO t VALUES (1, 0)").rfind("INSERTED", 0), 0u);
+    ASSERT_EQ(In(b, "UPDATE t SET v = 1 WHERE id = 1").response, "UPDATED 1");
+    Started key = Parked("LOCK ADVISORY 7, 42", b);
+    Started row = Start("UPDATE t SET v = 2 WHERE id = 1", a);
+    Pump();
+    ASSERT_TRUE(*row.done) << "the row's waiter closed a cycle and parked";
+    EXPECT_NE(row.out->response.find("deadlock"), std::string::npos) << row.out->response;
+    EXPECT_FALSE(*key.done);
+    End(a, "ROLLBACK");
+    Pump();
+    ASSERT_TRUE(*key.done);
+    EXPECT_EQ(key.out->response, "LOCK ADVISORY");
+
+    // Now `b` holds both. `a` holds another key and waits for the row.
+    Begin(a);
+    ExpectGranted(a, "LOCK ADVISORY 7, 43");
+    row = Parked("UPDATE t SET v = 2 WHERE id = 1", a);
+    key = Start("LOCK ADVISORY 7, 43", b);
+    Pump();
+    ASSERT_TRUE(*key.done) << "the key's waiter closed a cycle and parked";
+    EXPECT_EQ(key.out->status.code(), StatusCode::kTxnConflict);
+    EXPECT_NE(key.out->response.find("deadlock: this transaction waited for advisory lock 7, 43"),
+              std::string::npos)
+        << key.out->response;
     EXPECT_TRUE(b.failed());
-    EXPECT_EQ(locks_->WaiterCount(txn::LockKey::Advisory(7, 42)), 0u);
-    EXPECT_EQ(locks_->WaitEdgeCount(), 0u);
-    EXPECT_EQ(In(b, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
-    EXPECT_EQ(In(a, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
-    EXPECT_EQ(locks_->EntryCount(), 0u);
+    End(b, "ROLLBACK");
+    Pump();
+    EXPECT_EQ(row.out->response, "UPDATED 1");
+}
+
+TEST_F(AdvisoryWaitTest, TwoUpgradesOfOneKeyAreACycle) {
+    End(a, "COMMIT");
+    Begin(a);
+    ExpectGranted(a, "LOCK ADVISORY 7, 42 SHARED");
+    ExpectGranted(b, "LOCK ADVISORY 7, 42 SHARED");
+    Started first = Parked("LOCK ADVISORY 7, 42", a);
+    Started second = Start("LOCK ADVISORY 7, 42", b);
+    Pump();
+    ASSERT_TRUE(*second.done);
+    EXPECT_NE(second.out->response.find("deadlock"), std::string::npos) << second.out->response;
+    End(b, "ROLLBACK");
+    Pump();
+    ASSERT_TRUE(*first.done);
+    EXPECT_EQ(first.out->response, "LOCK ADVISORY");
+}
+
+TEST_F(AdvisoryWaitTest, UnderWakeFirstAWaiterThatEndsPassesItsTurnOn) {
+    locks_->SetWakePolicy(txn::LockWakePolicy::kFirst);
+    Begin(c);
+    Started first = Parked("LOCK ADVISORY 7, 42", b);
+    Started second = Parked("LOCK ADVISORY 7, 42", c);
+    // `b` is woken and cancelled in one turn: its wake must reach `c`.
+    b.RequestCancel();
+    End(a, "COMMIT");
+    Pump();
+    ASSERT_TRUE(*first.done);
+    EXPECT_EQ(first.out->status.code(), StatusCode::kCancelled);
+    ASSERT_TRUE(*second.done) << "the woken waiter's turn was lost";
+    EXPECT_EQ(second.out->response, "LOCK ADVISORY");
+}
+
+TEST_F(AdvisoryWaitTest, TheViewShowsWhoHoldsAKeyAndHowManyWait) {
+    // Q11: the class and the id with their signs, one row a holder and mode.
+    ExpectGranted(a, "LOCK ADVISORY -1, -9223372036854775808 SHARED");
+    ExpectGranted(b, "LOCK ADVISORY -1, -9223372036854775808 SHARED");
+    Started w = Parked("LOCK ADVISORY 7, 42", b);
+    const std::string id_a = std::to_string(a.transaction()->id());
+    const std::string id_b = std::to_string(b.transaction()->id());
+    EXPECT_EQ(Local("SELECT class, id, mode, holder_trx, waiters FROM sys.advisory_locks "
+                    "ORDER BY class, holder_trx"),
+              "class,id,mode,holder_trx,waiters"
+              "\\n-1,-9223372036854775808,S," + id_a + ",0"
+              "\\n-1,-9223372036854775808,S," + id_b + ",0"
+              "\\n7,42,X," + id_a + ",1");
+    // An engine lock is not one of them.
+    ASSERT_EQ(In(a, "INSERT INTO t VALUES (9, 9)").response.rfind("INSERTED", 0), 0u);
+    End(a, "COMMIT");
+    Pump();
+    EXPECT_TRUE(*w.done);
+    End(b, "COMMIT");
+    EXPECT_EQ(Local("SELECT id FROM sys.advisory_locks"), "id");
 }
 
 class AdvisoryLockCapTest : public AdvisoryLockTest {

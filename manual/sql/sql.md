@@ -3324,7 +3324,9 @@ newline protocol.
   index's counts again.
 - `sys.lock_waits`: one row per lock wait, with what waited on what, for
   how long, and how it ended (`granted`, `deadlock`, `fault_net`,
-  `cancelled`).
+  `cancelled`, `timeout`).
+- `sys.advisory_locks`: one row per holder of an advisory key, now - `class`,
+  `id`, `mode`, `holder_trx`, and how many statements wait on the key.
 - `sys.checkpoints`: one row per checkpoint run - `duration_us`, `steps`,
   `pages_flushed`, the waits on the log and on the data file, `resumed`,
   `outcome` (`completed`, `failed`), and what the instance's log did over
@@ -3384,7 +3386,8 @@ aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/
 `IN`/`LIKE`, a `NOT` that does not come to plain comparisons (`NOT (name !=
 't')` does), a function call and a column-to-column comparison over one are
 refused. Each column is typed (`uint64`, `varchar`, `timestamp`, or `int64`
-for `sys.lock_waits`' `key` and `advisory_class`), and a `WHERE` literal must
+for `sys.lock_waits`' `key` and `advisory_class` and `sys.advisory_locks`'
+`class` and `id`), and a `WHERE` literal must
 fit it: `name = 5`, `oid = 'x'`, and against a `uint64` a negative integer and
 one past 2^64 - 1 are refused with the literal's byte, before any row is
 read. A `uint64` compares unsigned. NULL is a value a row does not have - an

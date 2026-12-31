@@ -971,6 +971,31 @@ TEST(ExpeditorConfigTest, TheTransactionLifetimeCeilingDefaultsTo60sAndHasNoOffS
     EXPECT_EQ(config.txn_lifetime_ceiling_ns, 250ULL * 1'000'000ULL);
 }
 
+TEST(ExpeditorConfigTest, TheAdvisoryWaitIsHeldWithinTheLifetimeCeiling) {
+    // TXN-AC-001 Q4, Q5: 1,000 ms, and no longer than a transaction may live.
+    constexpr std::uint64_t kMs = 1'000'000;
+    Expeditor::Config config;
+    EXPECT_EQ(config.Limits().advisory_lock_wait_ns, 1000 * kMs);
+    EXPECT_EQ(config.Limits().txn_lifetime_ceiling_ns, kDefaultTxnLifetimeCeilingNs);
+    // Unset, the default gives way to a ceiling below it: no refusal.
+    ASSERT_TRUE(config.ApplyFile(WithPool("txn_lifetime_ceiling_ms = 250\n")).ok());
+    EXPECT_EQ(config.Limits().advisory_lock_wait_ns, 250 * kMs);
+    EXPECT_EQ(config.Limits().txn_lifetime_ceiling_ns, 250 * kMs);
+
+    Expeditor::Config set;
+    ASSERT_TRUE(set.ApplyFile(WithPool("advisory_lock_wait_ms = 60000\n")).ok());
+    EXPECT_EQ(set.Limits().advisory_lock_wait_ns, 60000 * kMs);
+    for (const char* text : {"advisory_lock_wait_ms = 0\n", "advisory_lock_wait_ms = 60001\n",
+                             "advisory_lock_wait_ms = 500\ntxn_lifetime_ceiling_ms = 499\n",
+                             "advisory_lock_wait_ms = 18446744073709551615\n"}) {
+        Expeditor::Config fresh;
+        const Status refused = fresh.ApplyFile(WithPool(text));
+        EXPECT_EQ(refused.code(), StatusCode::kInvalidArgument) << text;
+        EXPECT_NE(refused.message().find("advisory_lock_wait_ms"), std::string::npos)
+            << refused.message();
+    }
+}
+
 // Every interval key is held in nanoseconds and becomes a deadline, `now +
 // interval`. A value whose nanoseconds wrap - or whose deadline would - is
 // refused by name for each of them, not only for the lifetime ceiling:

@@ -894,6 +894,8 @@ TEST_F(ExpeditorTest, EveryPeerListensAndCarriesCoreZerosStatementLimits) {
     config.aggregate_max_distinct = 13;
     config.sort_max_rows = 7;
     config.join_build_max_rows = 17;
+    config.advisory_lock_wait_ns = 19'000'000;
+    config.txn_lifetime_ceiling_ns = 23'000'000'000;
     auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
     ASSERT_TRUE(opened.ok()) << opened.status().message();
     Expeditor& db = *opened.value();
@@ -910,6 +912,8 @@ TEST_F(ExpeditorTest, EveryPeerListensAndCarriesCoreZerosStatementLimits) {
     EXPECT_EQ(handed.aggregate.max_distinct, 13u);
     EXPECT_EQ(handed.sort_max_rows, 7u);
     EXPECT_EQ(handed.join_build_max_rows, 17u);
+    EXPECT_EQ(handed.advisory_lock_wait_ns, 19'000'000u);
+    EXPECT_EQ(handed.txn_lifetime_ceiling_ns, 23'000'000'000u);
 
     // And the optimizer's switch is one flag (AT-S8, `OptimizerSurface`): a
     // flip on core 0 reads on the peer, and the peer holds the instance's
@@ -1994,6 +1998,46 @@ TEST_F(ExpeditorTest, ADdlInsideAnExplicitTransactionIsRolledBackWithIt) {
     const std::string created = SendLine(fd, "CREATE TABLE d (id int64, v int64)");
     EXPECT_EQ(created.rfind("CREATED", 0), 0u)
         << "the swept transaction's CREATE TABLE still holds its name: " << created;
+    EXPECT_TRUE(running.Stop().ok());
+}
+
+TEST_F(ExpeditorTest, AClosedConnectionGivesUpItsAdvisoryLockAndItsWaitForOne) {
+    // TXN-AC-001 H3: closed while it holds the key, and closed while it waits
+    // for it, whose statement must end for its teardown to run at all. The
+    // sweep's end is `ALockingReadsClaimEndsAtTheLifetimeCeiling`'s: the same rollback.
+    Expeditor::Config config = ConfigAt(/*cores=*/1);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    ASSERT_TRUE(Started(opened.value()->Start()));
+    RunningInstance running(*opened.value(), config.debug_text_port);
+    ASSERT_TRUE(running.Run());
+    const int reader = running.client();
+    const int holder = ConnectToLoopback(config.debug_text_port);
+    const int waiter = ConnectToLoopback(config.debug_text_port);
+    ASSERT_GE(holder, 0);
+    ASSERT_GE(waiter, 0);
+    const auto shows = [&](const std::string& want) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        std::string seen;
+        do {
+            seen = SendLine(reader, "SELECT class, id, waiters FROM sys.advisory_locks");
+            if (seen == want) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        } while (std::chrono::steady_clock::now() < deadline);
+        ADD_FAILURE() << "never " << want << "; last " << seen;
+        return false;
+    };
+    ASSERT_EQ(SendLine(holder, "BEGIN").rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(SendLine(holder, "LOCK ADVISORY 7, 42"), "LOCK ADVISORY");
+    ASSERT_EQ(SendLine(waiter, "BEGIN").rfind("BEGIN", 0), 0u);
+    const std::string ask = "LOCK ADVISORY 7, 42 WAIT 60000 MS\n";
+    ASSERT_EQ(::send(waiter, ask.data(), ask.size(), 0), static_cast<ssize_t>(ask.size()));
+    ASSERT_TRUE(shows("class,id,waiters\\n7,42,1"));
+
+    ::close(waiter);
+    EXPECT_TRUE(shows("class,id,waiters\\n7,42,0")) << "a closed connection still waits";
+    ::close(holder);
+    EXPECT_TRUE(shows("class,id,waiters")) << "a closed connection still holds";
     EXPECT_TRUE(running.Stop().ok());
 }
 

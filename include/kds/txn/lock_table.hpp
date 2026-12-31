@@ -904,6 +904,18 @@ public:
     // waited.
     std::size_t EntryCount() const;
 
+    // Every advisory hold (`sys.advisory_locks`), one a holder record - a
+    // transaction that holds a key `S` and `X` has two - with the waiters
+    // registered on its key. Read a partition at a time, one latch held at
+    // once: a reading, not a snapshot, so two rows can be of two instants.
+    struct AdvisoryHold {
+        LockKey key;
+        LockMode mode;
+        std::uint64_t txn;
+        std::size_t waiters;
+    };
+    std::vector<AdvisoryHold> AdvisoryHolds() const;
+
     std::size_t partition_count() const noexcept { return partitions_.size(); }
     // The cap a transaction's holdings are refused past (AO-R10), fixed at
     // construction.

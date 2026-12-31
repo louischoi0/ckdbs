@@ -1,6 +1,5 @@
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -23,11 +22,12 @@ struct AdvisoryLockStmt {
     std::int64_t id = 0;
     bool shared = false;
     bool if_available = false;
-    // `WAIT <n> MS`, at least 1; `wait_at` is the byte of `WAIT`.
-    std::optional<std::int64_t> wait_ms;
-    std::size_t wait_at = 0;
+    std::optional<std::uint64_t> wait_ms;  // `WAIT <n> MS`
 };
 
-StatusOr<AdvisoryLockStmt> ParseAdvisoryLock(std::string_view line);
+// `WAIT` takes `[1, max_wait_ms]`: a wait of nothing is `IF AVAILABLE`, and the
+// lifetime sweep passes over a waiting statement, so this bound is the only
+// limit it has.
+StatusOr<AdvisoryLockStmt> ParseAdvisoryLock(std::string_view line, std::uint64_t max_wait_ms);
 
 }  // namespace kds::exec

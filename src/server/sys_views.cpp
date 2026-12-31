@@ -103,6 +103,7 @@ constexpr SysViewSpec kViews[] = {
     {"statistics_gathers"},
     {"cabin_optimizer"},
     {"lock_waits"},
+    {"advisory_locks"},
     {"statement_stats"},
     {"statement_histogram"},
     {"refusal_stats"},
@@ -362,6 +363,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ReadSysView(const SysViewSpec& sp
     if (n == "statistics_gathers") return StatisticsGathersView();
     if (n == "cabin_optimizer") return CabinOptimizerView(byte);
     if (n == "lock_waits") return LockWaitsView();
+    if (n == "advisory_locks") return AdvisoryLocksView();
     if (n == "statement_stats") return StatementStatsView();
     if (n == "statement_histogram") return StatementHistogramView();
     if (n == "refusal_stats") return RefusalStatsView();
@@ -1869,6 +1871,24 @@ StatusOr<exec::CatalogView> CommandDispatcher::LockWaitsView() {
                              Str(stats::LockWaitOutcomeName(r.outcome)),
                              advisory ? SignedInt(txn::LockKey::AdvisoryClass(r.rel_oid))
                                       : Null()});
+    }
+    return view;
+}
+
+StatusOr<exec::CatalogView> CommandDispatcher::AdvisoryLocksView() {
+    exec::CatalogView view;
+    // Who holds an advisory key now (`txn.md` §5a), one row a holder and mode,
+    // and how many statements wait on the key.
+    Define(view, {{"class", kSignedInt},
+                  {"id", kSignedInt},
+                  {"mode", kStr},
+                  {"holder_trx", kInt},
+                  {"waiters", kInt}});
+    if (locks_ == nullptr) return view;
+    for (const txn::LockTable::AdvisoryHold& h : locks_->AdvisoryHolds()) {
+        view.rows.push_back({SignedInt(txn::LockKey::AdvisoryClass(h.key.rel_oid)),
+                             SignedInt(txn::LockKey::AdvisoryId(h.key.lo)),
+                             Str(txn::LockModeName(h.mode)), Int(h.txn), Int(h.waiters)});
     }
     return view;
 }
