@@ -1,7 +1,6 @@
 #include "kds/storage/keystone.hpp"
 
 #include <limits>
-#include <type_traits>
 
 #include <gtest/gtest.h>
 
@@ -9,22 +8,25 @@ namespace kds {
 namespace {
 
 TEST(KeystoneTest, EncodeDecodeRoundTrip) {
-    auto word = Keystone::Encode(42, 7, 123);
+    auto word = Keystone::Encode(42, 7, 13);
     ASSERT_TRUE(word.ok());
 
     Keystone k = Keystone::Decode(word.value());
     EXPECT_EQ(k.id, 42u);
     EXPECT_EQ(k.flags, 7u);
-    EXPECT_EQ(k.reserved, 123u);
+    EXPECT_EQ(k.reserved, 13u);
 }
 
-// BK-R1: `reserved` is as wide as its field by type, at the struct and at
-// Encode, so a wider value is narrowed at the call rather than shifted out of
-// the word inside Encode.
-static_assert(std::numeric_limits<decltype(Keystone::reserved)>::digits == kKeystoneReservedBits);
-static_assert(std::is_same_v<decltype(&Keystone::Encode),
-                             StatusOr<std::uint64_t> (*)(std::uint64_t, std::uint8_t,
-                                                         std::uint8_t)>);
+// `flags` fits its field by type. `reserved` does not since KEY-AB-001 made
+// it four bits, so a wider value is refused, never shifted out of the word.
+static_assert(std::numeric_limits<decltype(Keystone::flags)>::digits == kKeystoneFlagsBits);
+
+TEST(KeystoneTest, RejectsAReservedValueWiderThanItsField) {
+    EXPECT_TRUE(Keystone::Encode(1, 0, 15).ok());
+    for (const std::uint8_t wide : {std::uint8_t{16}, std::uint8_t{0xFF}}) {
+        EXPECT_EQ(Keystone::Encode(1, 0, wide).status().code(), StatusCode::kInvalidArgument);
+    }
+}
 
 TEST(KeystoneTest, ZeroValuesRoundTrip) {
     auto word = Keystone::Encode(0, 0, 0);
@@ -46,7 +48,7 @@ TEST(KeystoneTest, RejectsIdBeyondTheIdSpace) {
 TEST(KeystoneTest, FieldsDoNotBleedIntoEachOther) {
     // id=0 but flags/reserved saturated: decoding must not leak bits
     // from the flags/reserved region back into id.
-    auto word = Keystone::Encode(0, 0xFF, 0xFF);
+    auto word = Keystone::Encode(0, 0xFF, 0xF);
     ASSERT_TRUE(word.ok());
 
     Keystone k = Keystone::Decode(word.value());

@@ -253,9 +253,9 @@ TEST(SysPatternRowTest, CatalogConstantsDoNotCollide) {
 //
 // Covered here rather than only through catalog_test.cpp for the reason
 // this file's header gives: a round trip through the same code hides an
-// offset collision. The embedded key's columns sit past `varheap_page_id`
-// (`kEmbeddedKeyColsOffset`, where the retired `owner_core` word was), so
-// the fields either side of them are the ones worth pinning.
+// offset collision. The embedded key's columns and their bits sit where the
+// retired name copy began (superblock 45), so the fields either side of them
+// are the ones worth pinning.
 
 SysTableRow SampleTableRow() {
     SysTableRow row{};
@@ -269,7 +269,8 @@ SysTableRow SampleTableRow() {
     // so a codec that dropped the form or its columns fails the round trip
     // instead of passing on zeros that happen to be the right answer.
     row.key_form = kKeyFormEmbedded;
-    row.embedded_key_cols = {3, 1, 0, 0};
+    row.embedded_key_cols = {3, 1, 9, 8, 7, 6, 5, 4};
+    row.embedded_key_bits = {12, 4, 26, 0, 1, 2, 3, 0};
     return row;
 }
 
@@ -287,7 +288,7 @@ SysIndexRow SampleIndexRow() {
     row.ncovered = 3;
     row.flags = 0;
     row.reserved0 = 0;
-    row.key_cols = {7, 9, 0, 0};
+    row.key_cols = {7, 9, 0, 0, 0, 0, 0, 0};
     row.covered_cols = {11, 13, 17, 0, 0, 0, 0, 0};
     return row;
 }
@@ -391,6 +392,7 @@ TEST(SysTableRowTest, RoundTripsEveryField) {
     EXPECT_EQ(out.value().varheap_page_id, in.varheap_page_id);
     EXPECT_EQ(out.value().key_form, in.key_form);
     EXPECT_EQ(out.value().embedded_key_cols, in.embedded_key_cols);
+    EXPECT_EQ(out.value().embedded_key_bits, in.embedded_key_bits);
 }
 
 TEST(SysTableRowTest, TheKeyFormAndItsColumnsOccupyTheirOwnBytes) {
@@ -402,23 +404,26 @@ TEST(SysTableRowTest, TheKeyFormAndItsColumnsOccupyTheirOwnBytes) {
 
     row.key_form = kKeyFormIssued;
     row.embedded_key_cols = {};
+    row.embedded_key_bits = {};
     const auto issued = row.Encode();
 
     for (std::size_t i = 0; i < SysTableRow::kOnDiskSize; ++i) {
         const bool theirs = i == SysTableRow::kKeyFormOffset ||
                             (i >= SysTableRow::kEmbeddedKeyColsOffset &&
-                             i < SysTableRow::kEmbeddedKeyColsOffset + kMaxEmbeddedKeyColumns);
+                             i < SysTableRow::kEmbeddedKeyBitsOffset + kMaxEmbeddedKeyColumns);
         if (theirs) continue;
         EXPECT_EQ(baseline[i], issued[i]) << "the key form disturbed byte " << i;
     }
     EXPECT_EQ(baseline[SysTableRow::kKeyFormOffset], std::byte{kKeyFormEmbedded});
     EXPECT_EQ(baseline[SysTableRow::kEmbeddedKeyColsOffset], std::byte{3});
-    EXPECT_EQ(baseline[SysTableRow::kEmbeddedKeyColsOffset + 1], std::byte{1});
-    // A row from before superblock 41 has both written 0: no embedded key.
+    EXPECT_EQ(baseline[SysTableRow::kEmbeddedKeyColsOffset + 7], std::byte{4});
+    EXPECT_EQ(baseline[SysTableRow::kEmbeddedKeyBitsOffset], std::byte{12});
+    EXPECT_EQ(baseline[SysTableRow::kEmbeddedKeyBitsOffset + 6], std::byte{3});
+    // All written 0: no embedded key.
     auto old = SysTableRow::Decode(issued);
     ASSERT_TRUE(old.ok()) << old.status().message();
     EXPECT_EQ(old.value().key_form, kKeyFormIssued);
-    EXPECT_EQ(old.value().embedded_key_cols, (std::array<std::uint8_t, 4>{}));
+    EXPECT_EQ(old.value().embedded_key_cols, (std::array<std::uint8_t, kMaxEmbeddedKeyColumns>{}));
 }
 
 // DR-R12: a form this build does not know, or key columns without the form
@@ -448,23 +453,43 @@ TEST(SysTableRowTest, AKeyFormThisBuildNeverWritesIsCorruption) {
     }
     EXPECT_EQ(checked(form_without_columns), StatusCode::kCorruption);
 
-    // A row from before superblock 41: both fields 0, which is a form.
+    // All 0, which is a form.
     SysTableRow issued = in;
     issued.key_form = kKeyFormIssued;
     issued.embedded_key_cols = {};
+    issued.embedded_key_bits = {};
     EXPECT_TRUE(issued.CheckKeyForm().ok());
+
+    // A bound on no key column, first or after the last, and a column after
+    // a gap.
+    SysTableRow stray = issued;
+    stray.embedded_key_bits[0] = 4;
+    EXPECT_EQ(stray.CheckKeyForm().code(), StatusCode::kCorruption);
+    stray = in;
+    stray.embedded_key_cols = {3, 1, 0, 0, 0, 0, 0, 0};
+    stray.embedded_key_bits = {12, 4, 0, 0, 0, 0, 0, 0};
+    EXPECT_TRUE(stray.CheckKeyForm().ok());
+    stray.embedded_key_bits[7] = 1;
+    EXPECT_EQ(stray.CheckKeyForm().code(), StatusCode::kCorruption);
+    stray.embedded_key_bits[7] = 0;
+    stray.embedded_key_cols[7] = 5;
+    EXPECT_EQ(stray.CheckKeyForm().code(), StatusCode::kCorruption);
 }
 
 TEST(SysTableRowTest, TheRetiredNameIsWrittenZeroAndNeverRead) {
-    // The relation's name is its sys.objects row's alone; the 64 bytes that
-    // held a copy here stay, written 0, and the stale name a volume written
-    // before still holds in them changes nothing the decoder returns.
+    // The relation's name is its sys.objects row's alone; what the embedded
+    // key left of the copy's bytes, and the four that held its columns until
+    // superblock 45, are written 0 and change nothing the decoder returns.
     const SysTableRow in = SampleTableRow();
     auto bytes = in.Encode();
-    for (std::size_t i = 0; i < kCatalogNameMax; ++i) {
-        EXPECT_EQ(bytes[SysTableRow::kRetiredNameOffset + i], std::byte{0}) << "byte " << i;
-        bytes[SysTableRow::kRetiredNameOffset + i] = std::byte{'o'};
-    }
+    const auto scribble = [&bytes](std::size_t at, std::size_t size) {
+        for (std::size_t i = at; i < at + size; ++i) {
+            EXPECT_EQ(bytes[i], std::byte{0}) << "byte " << i;
+            bytes[i] = std::byte{'o'};
+        }
+    };
+    scribble(SysTableRow::kRetiredNameOffset, SysTableRow::kRetiredNameSize);
+    scribble(SysTableRow::kRetiredKeyColsOffset, sizeof(std::uint32_t));
     auto out = SysTableRow::Decode(bytes);
     ASSERT_TRUE(out.ok()) << out.status().message();
     EXPECT_EQ(out.value().Encode(), in.Encode()) << "the old name leaked into the decoded row";
@@ -478,10 +503,10 @@ TEST(SysTableRowTest, OnDiskLayoutIsPinned) {
     // a format-version event - the superblock bumps to 10, 14, 15, 25 and
     // 41 are the other halves.
     // Pinned so the next person to add a field cannot do so quietly.
-    EXPECT_EQ(SysTableRow::kEmbeddedKeyColsOffset,
+    EXPECT_EQ(SysTableRow::kRetiredKeyColsOffset,
               SysTableRow::kVarHeapPageIdOffset + sizeof(PageId));
     EXPECT_EQ(SysTableRow::kKeyFormOffset,
-              SysTableRow::kEmbeddedKeyColsOffset + sizeof(std::uint32_t));
+              SysTableRow::kRetiredKeyColsOffset + sizeof(std::uint32_t));
     EXPECT_EQ(SysTableRow::kAnchorPageIdOffset,
               SysTableRow::kKeyFormOffset + sizeof(std::uint8_t));
     EXPECT_EQ(SysTableRow::kSpareSlotsOffset,

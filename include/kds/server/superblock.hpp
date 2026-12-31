@@ -327,7 +327,20 @@ inline constexpr std::uint64_t kSuperBlockMagic = 0x3153424458444B43ULL;  // "CK
 // build exactly as before; a removed leaf it meets is an allocated page no
 // parent and no link reaches, which its volume census counts and no answer
 // reads.
-inline constexpr std::uint32_t kSuperBlockVersion = 44;
+//
+// 45 (KEY-AB-001-S1,
+// `instructions/v3.7.0/workorder-key-ab-001-a-bounded-key-in-52-bits.md` R8):
+// the Keystone word is `id:52 | flags:8 | reserved:4`; an embedded key has up
+// to eight columns and each its bits, both in `sys.tables`' row where the name
+// copy was; and a `sys.indexes` row holds eight key columns, 8 bytes longer.
+// A version-44 volume's tuple words would read under the new word, its bits
+// above the old id being 0, but its Bound Cabin entries keep live flags in
+// the bits that are the id's now, on their pages and inside every
+// `ASSERT_RESERVE`/`ASSERT_BUILD` record; its embedded keys sit in bytes this
+// build does not read; and its `sys.indexes` rows are short. Refused by the
+// version, naming this event, with no migration, the standing order of
+// 2026-10-07.
+inline constexpr std::uint32_t kSuperBlockVersion = 45;
 
 // ---- How many WAL streams this database's log is (AR0 M0) --------------
 //

@@ -94,9 +94,9 @@ StatusOr<SuperBlock> SuperBlock::Decode(std::span<const std::byte, kPageSize> pa
             "superblock version " + std::to_string(f.version) + " is not this build's (" +
             std::to_string(kSuperBlockVersion) + ")" +
             (f.version < kSuperBlockVersion
-                 ? "; since version 44 a volume carries an identity that every WAL segment's "
-                   "header repeats, and a WAL record a tag under its segment's key "
-                   "(WAL-AB-001), which an older volume and its log do not have"
+                 ? "; since version 45 a row's Keystone id is 52 bits and the catalog keeps "
+                   "eight columns a key and each one's bits (KEY-AB-001), which an older "
+                   "volume's rows do not have; reload it from the build that wrote it"
                  : ""));
     }
     std::memcpy(&f.log_topology, base + kLogTopologyOffset, sizeof(f.log_topology));

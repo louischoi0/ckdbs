@@ -6,6 +6,7 @@
 
 #include "kds/base/common.hpp"
 #include "kds/exec/step_chain.hpp"
+#include "kds/exec/trail_collector.hpp"
 #include "kds/stats/waystone.hpp"
 #include "kds/storage/keystone.hpp"
 
@@ -119,14 +120,11 @@ public:
     std::size_t size() const noexcept { return by_key_.size(); }
 
 private:
-    // `(step_id, tuple key)` packed into one key: the tuple key in the id's bits, the step
-    // id above them. Step ids are 16-bit in the entry format and the id is
-    // kKeystoneIdBits wide (invariant 5), so the pair fits a uint64 exactly
-    // - which keeps the map's hash a single integer rather than a pair.
-    // `Find` answers null for a step id the entry format cannot hold, so
-    // nothing wider than 16 bits reaches this (BK-R3).
-    static_assert(16 + kKeystoneIdBits <= 64);
-    static constexpr std::uint64_t PackKey(std::uint16_t step_id, std::uint64_t tuple_key) noexcept {
+    // `(step_id, tuple key)` packed into one key: the tuple key in the id's
+    // bits, the step id in the ones above, which keeps the map's hash a
+    // single integer rather than a pair. A step id past `kMaxTrailStepId`
+    // would fold onto another step's; `Build` and `Find` pass over it.
+    static constexpr std::uint64_t PackKey(std::uint32_t step_id, std::uint64_t tuple_key) noexcept {
         return (static_cast<std::uint64_t>(step_id) << kKeystoneIdBits) | (tuple_key & kMaxKeystoneId);
     }
 

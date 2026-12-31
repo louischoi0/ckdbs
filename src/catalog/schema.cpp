@@ -62,8 +62,29 @@ StatusOr<const SysColumnRow*> Schema::FindColumn(std::string_view name,
     return match;
 }
 
-std::optional<std::uint32_t> EmbeddedKeyColumnBits(std::uint32_t type_val) {
+std::optional<std::uint32_t> MaxKeyBoundBits(std::uint32_t type_val) {
     switch (type_val) {
+        case kTypeValInt8:
+            return 7;
+        case kTypeValInt16:
+            return 15;
+        case kTypeValInt32:
+            return 31;
+        case kTypeValInt64:
+        case kTypeValUint64:
+            return kEmbeddedKeyMaxBits;
+        default:
+            return std::nullopt;
+    }
+}
+
+std::optional<std::uint32_t> EmbeddedKeyColumnBits(const SysColumnRow& col) {
+    if (col.key_bits != 0) {
+        const std::optional<std::uint32_t> most = MaxKeyBoundBits(col.type_val);
+        if (!most.has_value() || col.key_bits > *most) return std::nullopt;
+        return col.key_bits;
+    }
+    switch (col.type_val) {
         case kTypeValInt8:
         case kTypeValBool:
             return 8;
@@ -83,7 +104,7 @@ bool KeyEmbeds(std::span<const SysColumnRow> key_cols) {
     for (const SysColumnRow& col : key_cols) {
         // A position the catalog row's one byte cannot name does not embed.
         if (col.pos == 0 || col.pos > 0xFF) return false;
-        const std::optional<std::uint32_t> bits = EmbeddedKeyColumnBits(col.type_val);
+        const std::optional<std::uint32_t> bits = EmbeddedKeyColumnBits(col);
         if (!bits.has_value()) return false;
         total += *bits;
     }

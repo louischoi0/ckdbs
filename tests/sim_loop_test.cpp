@@ -438,11 +438,11 @@ TEST_F(SimIntegrityCorruption, AValidInstancePassesWithCoverage) {
 TEST_F(SimIntegrityCorruption, NonzeroKeystoneReservedBitsAreAKeystoneFinding) {
     MakeTables();
     const InsertedAt at = Insert("h", 7, "short");
-    // reserved is the top byte of the word (BK-R1: `id:48 | flags:8 |
-    // reserved:8`), byte 7 little-endian; byte 6 is flags, which the check
-    // does not judge.
+    // `reserved` is the word's top four bits (`id:52 | flags:8 | reserved:4`),
+    // byte 7's high half little-endian; its low half is `flags`, which the
+    // check does not judge.
     std::byte* keystone = TupleBase(at) + heap::kTupleHeaderOnDiskSize;
-    keystone[7] = std::byte{0xAB};
+    keystone[7] = std::byte{0xA0};
     ExpectOnly(Check(), CheckKind::kKeystone);
 }
 

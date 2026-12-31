@@ -10,7 +10,7 @@
 // if it is visible and carries the key; every other outcome is the index's
 // (DR-R11). A row whose home is bound - by another key that hashed to it, by
 // a deleted row of the same key until it is retired, by a row whose key moved
-// away - is issued an id in `[2^47, 2^48)`, which no home ever is.
+// away - is issued an id in `[2^47, 2^52)`, which no home ever is.
 //
 // **The home is a fast path and never an authority** (`[quiet-wrong]`,
 // DR-R11): uniqueness is the index's check on full values (BX), made before

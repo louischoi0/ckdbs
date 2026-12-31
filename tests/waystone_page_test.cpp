@@ -29,7 +29,7 @@ protected:
 
 WaystoneEntry SampleEntry() {
     WaystoneEntry e{};
-    e.tuple_key = 0x0000A5FFEEDDCCBBull;  // bits 40-47 set: inside the 48-bit id space
+    e.tuple_key = 0x000AA5FFEEDDCCBBull;  // bits 48-51 set: inside the 52-bit id space
     e.rel_oid = 0x1122334455667788ull;
     e.page_id = 0xAABBCCDDu;
     e.page_epoch = 0x01020304u;

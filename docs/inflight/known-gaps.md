@@ -6185,9 +6185,9 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   nothing moves a row to a home that has since come free (K1: an id is
   not rebound). A workload that deletes a key and inserts it again before
   the engine has retired the deleted row drifts to the indexed cost.
-- **KG-446. A hashed relation's `SHOW BUDGET` reads half its ids as issued**: its
+- **KG-446. A hashed relation's `SHOW BUDGET` reads 1/32 of its ids as issued**: its
   issue mark starts at `2^47`, above every home, and the budget is read
-  off the mark. The ids left to issue are `2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
+  off the mark. The ids left to issue are `2^52 - 2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
 - **KG-447. A hashed relation's walk is in hash order**, and its inserts land
   across the whole tree: a full scan's emission order is no key's (no
   contract ever said otherwise), and a relation larger than the pool pays

@@ -233,11 +233,11 @@ catalog::SysColumnRow Column(std::uint32_t pos, const char* name, std::uint32_t 
     return row;
 }
 
-// Column 0 is the Keystone id, never its cell: the word's byte 6 is a flags
-// byte and byte 7 reserved (keystone.hpp), and the engine writes both 0, so
-// only a hand-set byte tells the id from the cell. With byte 6 set, every
+// Column 0 is the Keystone id, never its cell: the word's top twelve bits are
+// `flags` and `reserved` (keystone.hpp), and the engine writes both 0, so
+// only hand-set bits tell the id from the cell. With `flags` 0x5A, every
 // tuple key comparison still answers on the id - for an int64, int32 and int16 tuple key.
-// The id has bit 31 set: the codec stores the 48-bit id whatever the tuple key's
+// The id has bits 31 and 49 set: the codec stores the whole id whatever the tuple key's
 // declared width, so a read at that width (2 bytes: 1; 4 bytes: negative)
 // is a wrong answer this cell sees. Driven at the codec, not through a
 // hand-built leaf: the walk hands the kernel the payload `ReadTupleIn`
@@ -258,11 +258,12 @@ TEST(ScanKernelCodecTest, ColumnZeroIsTheKeystoneIdNotItsCell) {
         parser::AstValue v;
         v.type = parser::ValueType::kInt;
         v.int_val = 7;
-        constexpr std::uint64_t kId = 0x80000001;  // 2147483649
+        constexpr std::uint64_t kId = (std::uint64_t{2} << 48) | 0x80000001;
         auto row = EncodeRow(schema, layout.value(), kId, {v});
         ASSERT_TRUE(row.ok()) << row.status().message();
         std::vector<std::byte> payload = row.value();
-        payload[6] = std::byte{0x5A};
+        payload[6] |= std::byte{0xA0};
+        payload[7] |= std::byte{0x05};
 
         for (const parser::CompareOp op : {parser::CompareOp::kEq, parser::CompareOp::kLte,
                                            parser::CompareOp::kGte, parser::CompareOp::kNeq}) {

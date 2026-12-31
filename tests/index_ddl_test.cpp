@@ -123,7 +123,7 @@ TEST(IndexGrammarTest, AnOverCapColumnListIsRefusedWithAPosition) {
     // The parser is the only layer that knows *where* the offending column
     // was written; Catalog::CreateIndex is the backstop for callers that do
     // not come through it.
-    auto keys = Parse("CREATE INDEX ix ON t (a, b, c, d, e)");
+    auto keys = Parse("CREATE INDEX ix ON t (a, b, c, d, e, f, g, h, i)");
     ASSERT_FALSE(keys.ok());
     EXPECT_EQ(keys.status().code(), StatusCode::kNotImplemented);
     EXPECT_NE(keys.status().message().find("byte"), std::string::npos);

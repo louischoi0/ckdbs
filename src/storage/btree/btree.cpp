@@ -848,11 +848,12 @@ std::atomic<LeafDivisionCut> g_leaf_division_cut{LeafDivisionCut::kMedian};
 // key below it, a key above it, and the gap up to that key more than
 // `kRunGapFactor` times the span from the leaf's lowest key to it. Keys
 // ascend strictly (`CollectKeyed`), so neither subtraction wraps, and a
-// key is 48 bits (invariant 7), so the product does not either.
+// gap is `kKeystoneIdBits` wide, so the product does not either.
 bool EndsRun(const std::vector<KeyedVersion>& merged, std::size_t incoming_at) {
     if (incoming_at == 0 || incoming_at + 1 >= merged.size()) return false;
     const std::uint64_t below = merged[incoming_at].key - merged.front().key;
     const std::uint64_t above = merged[incoming_at + 1].key - merged[incoming_at].key;
+    static_assert(kMaxKeystoneId <= ~std::uint64_t{0} / kRunGapFactor);
     return above > kRunGapFactor * below;
 }
 

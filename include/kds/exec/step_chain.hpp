@@ -15,6 +15,7 @@
 #include "kds/exec/index_key.hpp"
 #include "kds/parser/ast.hpp"
 #include "kds/stats/plan_key.hpp"
+#include "kds/storage/keystone.hpp"
 
 // The compiled form of a SELECT-class statement: an ordered list of steps,
 // each reading one relation with one access kind (docs/spec/parser-v2.md §1).
@@ -456,10 +457,18 @@ inline constexpr std::size_t kMaxUnionBranches = 8;
 // suit: at 8,192 a statement past it cost 1.2 times its walk of 20,000 rows
 // (docs/spec/index.md §8b).
 inline constexpr std::size_t kMaxUnionReads = 4096;
-// The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
+// The bits a branch's number takes below a tuple key (invariant 7) in
 // the union's sort.
 inline constexpr unsigned kUnionBranchBits = 3;
 static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
+static_assert(kKeystoneIdBits + kUnionBranchBits <= 64);
+
+// The refusal of an index entry whose tuple key no row can carry, asked
+// before a pack below the key would shift its top bits out unseen.
+inline Status IndexEntryPastTheIdSpace() {
+    return Status::Corruption("an index entry names a tuple key wider than " +
+                              std::to_string(kKeystoneIdBits) + " bits");
+}
 
 // The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
 // seeks before it walks its relation instead (PLAN-AG-001-Q9): it bounds what a
@@ -709,8 +718,10 @@ struct KeySet {
 };
 
 // A conjunct leaf's index fits these bits, which an index set's step packs
-// below a 48-bit tuple key (invariant 7) to carry the leaf through its sort.
-inline constexpr std::size_t kKeySetLeafBits = 16;
+// below a tuple key (invariant 7) to carry the leaf through its sort. Twelve
+// name each of the 4,096 conditions a `WHERE` may hold; a longer list, which
+// no statement can write, is no key set (`IsListOn`).
+inline constexpr std::size_t kKeySetLeafBits = 64 - kKeystoneIdBits;
 
 struct Step;
 
@@ -953,7 +964,7 @@ struct Step {
     // step's or an enclosing chain's column of the same descriptor. The
     // executor computes the id by `exec::EmbeddedKeyId`, the encoder
     // `CREATE TABLE`'s form fixed and every insert calls (EB-R3), and descends
-    // by it; a key that does not encode - a NULL, the one key 48 bits cannot
+    // by it; a key that does not encode - a NULL, the one key an id cannot
     // name - is no match. A step carrying one records and replays no trail
     // (EB-Q10 (a)).
     //

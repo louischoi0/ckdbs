@@ -1721,7 +1721,7 @@ std::optional<ScanKernelTerm> CompileScanKernelTerm(const catalog::Schema& schem
     if (column == 0) {
         // The Keystone id, compared as the int64 the decoder makes of it. A
         // `uint64` tuple key compares through `ValueAsUint64` and is left to the
-        // residual; the id fits 48 bits, so taking it in later is a matter
+        // residual; the id fits an int64, so taking it in later is a matter
         // of the literal's range alone.
         if (col.type_val == kTypeValUint64 || literal.type != parser::ValueType::kInt) return {};
         term.kind = ScanKernelTerm::Kind::kKeystone;

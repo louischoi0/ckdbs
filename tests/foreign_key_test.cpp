@@ -419,14 +419,14 @@ TEST_F(ForeignKeyCheckTest, AChildReferencingNoParentIsRefused) {
     EXPECT_EQ(RowCount("SELECT * FROM trades"), 0u);
 }
 
-// A parent's tuple key is a Keystone id in [1, 2^40 - 1], so an integer outside it
+// A parent's tuple key is a Keystone id in [1, 2^52 - 1], so an integer outside it
 // names no parent that can exist: an absent parent, refused like any other.
 // A negative one used to pass unchecked and be stored.
 TEST_F(ForeignKeyCheckTest, AnIntegerThatIsNoKeystoneIdReferencesNoParent) {
     ASSERT_EQ(Run("INSERT INTO trades VALUES (1, 10)").substr(0, 8), "INSERTED");
     for (const char* sql : {"INSERT INTO trades VALUES (-9, 10)",
                             "INSERT INTO trades VALUES (0, 10)",
-                            "INSERT INTO trades VALUES (1099511627776, 10)",
+                            "INSERT INTO trades VALUES (4503599627370496, 10)",
                             "INSERT INTO trades VALUES (-9223372036854775808, 10)",
                             "UPDATE trades SET account_id = -7 WHERE id = 1",
                             "UPDATE trades SET account_id = 0 - 5 WHERE id = 1",

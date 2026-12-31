@@ -21,7 +21,8 @@ WaystoneEntry EntryOf(const exec::TouchedTuple& touched) noexcept {
     entry.page_id = touched.page_id;
     entry.page_epoch = static_cast<std::uint32_t>(touched.page_epoch);
     entry.slot = touched.slot;
-    entry.step_id = touched.step_id;
+    // `TrailCollector::Add` admits no step past `exec::kMaxTrailStepId`.
+    entry.step_id = static_cast<std::uint16_t>(touched.step_id);
     // Never inferred from `tuple key != 0`: a never-written entry reads back
     // all-zero, and tuple key 0 with page_id 0 are both plausible-looking values
     // (waystone.hpp).

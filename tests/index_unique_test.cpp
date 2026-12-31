@@ -514,8 +514,8 @@ TEST(IndexKeyUnitTest, ItsIntervalCannotWrapAndOverlapsNoFenceOrTuple) {
     const txn::LockKey top = txn::LockKey::IndexKey(4000, ~std::uint64_t{0});
     EXPECT_LT(top.lo, top.hi);
     const txn::LockKey key = txn::LockKey::IndexKey(4000, 17);
-    EXPECT_FALSE(txn::LockKey::Range(4000, 0, std::uint64_t{1} << 48).Overlaps(key));
-    EXPECT_FALSE(key.Overlaps(txn::LockKey::Range(4000, 0, std::uint64_t{1} << 48)));
+    EXPECT_FALSE(txn::LockKey::Range(4000, 0, kIdSpaceEnd).Overlaps(key));
+    EXPECT_FALSE(key.Overlaps(txn::LockKey::Range(4000, 0, kIdSpaceEnd)));
     EXPECT_FALSE(key.Overlaps(txn::LockKey::Tuple(4000, 17)));
     EXPECT_FALSE(key.IsFenceUnit());
     EXPECT_STREQ(txn::LockUnitName(key.unit), "index key");
@@ -537,7 +537,7 @@ TEST(IndexKeyUnitTest, TwoWritersOfOneKeySerializeAndAFenceDoesNotMeetThem) {
 
     // A whole-relation `X` fence is taken while the key unit is held, and
     // the key unit is asked under a held fence: neither meets the other.
-    ASSERT_TRUE(locks.TryAcquire(3, txn::LockKey::Range(4000, 0, std::uint64_t{1} << 48),
+    ASSERT_TRUE(locks.TryAcquire(3, txn::LockKey::Range(4000, 0, kIdSpaceEnd),
                                  txn::LockMode::kExclusive, c)
                     .value());
     locks.ReleaseOne(1, key, txn::LockMode::kExclusive, a);

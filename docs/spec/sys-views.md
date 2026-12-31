@@ -1160,7 +1160,7 @@ each is the engine as built.
   allocating there (unmeasured).
 - **`SHOW BUDGET` and the budget columns** read the issue mark (KG-446,
   KG-453): a hashed primary key's relation issues from 2 to the 47th,
-  above every home, so half the id space reads as issued; an embedded
+  above every home, so 1/32 of the id space reads as issued; an embedded
   key's relation names every row's id, so `next_id` is its highest key's
   id plus one and is read as ids issued.
 

@@ -217,13 +217,13 @@ Entry — 32 bytes, one per Keystone in the trail:
 
 | Offset | Size | Field | Notes |
 |---|---|---|---|
-| 0 | 8 | `tuple_key` | zero-extended Keystone id, upper 16 bits 0 (invariant 7) |
+| 0 | 8 | `tuple_key` | zero-extended Keystone id, upper 12 bits 0 (invariant 7) |
 | 8 | 8 | `rel_oid` | **the field a per-relation structure did not need.** One page spans relations, so the entry must say which. A full 64-bit `catalog::Oid`: oids are `uint64` at the source, and a narrowed copy that happens to fit today aliases two relations onto one value the day it does not |
 | 16 | 4 | `page_id` | last observed location; advisory |
 | 20 | 4 | `page_epoch` | location trust (§2 rule 2); the page's `page_epoch` narrowed to 32 bits |
 | 24 | 2 | `slot` | last observed slot |
 | 26 | 2 | `flags` | `kWaystoneEntryValid`, rest reserved |
-| 28 | 2 | `step_id` | which step of the pattern produced it — the join position. 16 bits counts relations in a join chain, not rows |
+| 28 | 2 | `step_id` | which step of the pattern produced it — the join position. 16 bits counts relations in a join chain, not rows; a replay names steps to 4,095, the bits a 52-bit id leaves, and an execution that found a row at a later step records nothing (`exec::kMaxTrailStepId`) |
 | 30 | 2 | `reserved` | 0 |
 
 `step_id` is what makes a cross-table trail replayable rather than merely descriptive: the executor needs to know that entry 0 is the driving relation and entries 1–17 are the probe results, or the trail is an unordered bag of tuples from three tables.

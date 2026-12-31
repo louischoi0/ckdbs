@@ -406,7 +406,7 @@ struct LockKey {
     // because a relation conflict is caught at the relation entry by the
     // intention rule and never needs a scan. An index-key unit's interval is
     // a hash, not tuple keys, so it overlaps nothing either: a fence over
-    // `[0, 2^48)` must not meet a key unit whose hash falls inside it.
+    // `[0, kIdSpaceEnd)` must not meet a key unit whose hash falls inside it.
     constexpr bool Overlaps(const LockKey& other) const noexcept {
         return rel_oid == other.rel_oid && unit != LockUnit::kIndexKey &&
                other.unit != LockUnit::kIndexKey && lo < other.hi && other.lo < hi;

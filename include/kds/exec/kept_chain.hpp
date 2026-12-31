@@ -52,7 +52,7 @@
 //   than those, an integer bound to the tuple key or to an `int64` column,
 //   and equal there to its bound value, so the compile did not transform
 //   it. A key literal with no byte (an embedded key's code) or a value
-//   outside its slot's class - a tuple key outside `[1, 2^48 - 1]`, a
+//   outside its slot's class - a tuple key outside `[1, 2^52 - 1]`, a
 //   non-integer, an integer past int64 that wrapped in the lexer (a
 //   `uint64` value, which a compile refuses `OutOfRange`) - is not rebound: that execution compiles, as every
 //   execution did before.

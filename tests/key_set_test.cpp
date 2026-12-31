@@ -148,10 +148,10 @@ TEST_F(KeySetTest, AnItemThatNamesNoKeyIsLeftOutOfTheSet) {
     EXPECT_EQ(Ids("id IN (2, NULL)"), "id\\n2");
     EXPECT_TRUE(Has(Plan("SELECT id FROM t WHERE id IN (-4, 2, 5)"), "Lookup t key_set=2"));
     EXPECT_EQ(Ids("id IN (-4, 2, 5)"), "id\\n2\\n5");
-    // Past the 48 bits a key holds: keyed as the single-value arm keys it,
+    // Past the 52 bits a key holds: keyed as the single-value arm keys it,
     // and found by neither.
-    EXPECT_EQ(Ids("id IN (2, 281474976710656)"), "id\\n2");
-    EXPECT_EQ(Ids("id = 281474976710656"), "id");
+    EXPECT_EQ(Ids("id IN (2, 4503599627370496)"), "id\\n2");
+    EXPECT_EQ(Ids("id = 4503599627370496"), "id");
 }
 
 TEST_F(KeySetTest, AListWithNoKeyAtAllKeepsItsWalkAndAnswersEmpty) {
@@ -525,6 +525,16 @@ TEST_F(KeySetTest, TheLargestListOnAnIndexIsKeyedWhole) {
     list += ")";
     EXPECT_TRUE(Has(Plan("SELECT id FROM t WHERE " + list), "IndexProbe t key_set=4096"));
     EXPECT_EQ(Ids(list), "id\\n1\\n2\\n3\\n4\\n5\\n6\\n8\\n9\\n10\\n11\\n12");
+}
+
+// The last of 4,096 leaves finds a row: its index fills the twelve bits a
+// 52-bit key leaves below it (KEY-AB-001-S1).
+TEST_F(KeySetTest, TheLastLeafOfTheLargestListFindsItsRow) {
+    std::string list = "v IN (50";
+    for (int i = 1; i <= 4094; ++i) list += ", " + std::to_string(100000 + i);
+    list += ", 120)";
+    EXPECT_TRUE(Has(Plan("SELECT id FROM t WHERE " + list), "IndexProbe t key_set=4096"));
+    EXPECT_EQ(Ids(list), "id\\n5\\n12");
 }
 
 // CU-R3 on an index: each item is coerced as a single value is and keyed by
