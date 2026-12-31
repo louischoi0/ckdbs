@@ -294,7 +294,7 @@ data-file sync.
 - **p3:** (unused)
 - **Meaning:** A statement waits for another transaction's lock: a row writer's decide, a relation lock, an advisory key, an index drain.
 - **Usual causes:** Long transactions; hot rows; DDL against a busy relation.
-- **Remedies:** Shorter transactions; find the holder in `p1` and `sys.lock_waits`.
+- **Remedies:** Shorter transactions; find the holder in `p1`, `sys.lock_waits` and, for an advisory key, `sys.advisory_locks`.
 - **Sites:** The dispatcher's write-block, relation-lock, advisory-lock and index-drain waits.
 
 ### app.horizon_wait

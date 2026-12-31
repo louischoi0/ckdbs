@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3a landed. Written
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S4 landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -39,13 +39,13 @@ without it is not refused.
 The form proposed `[design]`:
 
 ```sql
-BEGIN;
-LOCK ADVISORY 1001, 42;                      -- exclusive, waits the default bound
--- LOCK ADVISORY 1001, 42 SHARED;
--- LOCK ADVISORY 1001, 42 WAIT 3000 MS;      -- waits 3 s at most
--- LOCK ADVISORY 1001, 42 IF AVAILABLE;      -- never waits; answers busy
+BEGIN
+LOCK ADVISORY 1001, 42                      -- exclusive, waits the default bound
+-- LOCK ADVISORY 1001, 42 SHARED
+-- LOCK ADVISORY 1001, 42 WAIT 3000 MS      -- waits 3 s at most
+-- LOCK ADVISORY 1001, 42 IF AVAILABLE      -- never waits; answers busy
 ...
-COMMIT;                                      -- released here, or at ROLLBACK
+COMMIT
 ```
 
 1. **A statement, not a function and not a frame.** KWP carries it as any
@@ -510,3 +510,33 @@ On `wf-txn-ac-001` from `0d6c9d075`. The contract as built is `txn.md` §5a.
   **unverified**; S5 builds the opening commit and can ask it.
 - Suite (`ctest -LE bs-nightly -j4`, Debug): 6778 passed, 2 skipped, 2 disabled,
   0 failed, 494 s. Overhead not measured; measured at the milestone's close.
+
+### S4 - the texts, 2026-12-31
+
+On `wf-txn-ac-001` from `495acbb24`. Documents, and one comment of `kds.conf.sample`.
+
+- [implemented] The statement in `manual/sql/sql.md` §5 with its errors in §8, and
+  R12 in `manual/client/client.md` §5, Q3's risk included; `protocol.md` §9 and §11,
+  `client-manual.md`, `sched.md`, `wait-events.md`, the milestone row of `CLAUDE.md`.
+  `txn.md`, `sys-views.md` and the settings' texts landed with S1 to S3a and were read
+  against the code again: nothing false found.
+- [verified] Every form run over KWP on a two-core server: grant, busy, the bound at
+  300 ms and at the default, each malformed form's byte, the wait to a holder's commit
+  read under `REPEATABLE READ`, bound parameters, and a holder past the lifetime
+  ceiling, whose next `LOCK ADVISORY` is refused while `PING` still answers.
+- [error] The SQL manual said a trailing `;` is ignored. `BEGIN;`, `COMMIT;`, `PING;`,
+  `SHOW ...;` and `SET ...;` are refused, and so is `COMMIT -- note`: the manual now
+  names them, and §0's example is written without either.
+- Reviewed by `critics-developer`: no false sentence about the engine's lock, and three
+  passages of the draft that led an application wrong, all rewritten: a fencing token
+  a holder could draw after losing the lock (it now asks for the key again before it
+  uses the token), "closes all four write skews" without `EXCLUSIVE`, and a contract that
+  left out `SHARED` and the work's own connection. Its other findings - ten false or
+  incomplete sentences and five lists - applied; nothing rejected.
+- **Not run**: the four write-skew shapes under an advisory lock. The manual says so;
+  the claim rests on H2 and S3a's counter.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6778 passed, 2 skipped, 2 disabled,
+  0 failed, 489 s. Overhead not measured; measured at the milestone's close.
+- **The group's tag (S3 to S4) is not made**, as S0 to S2's was not: the runner's gate
+  holds the tag command, and KEY-AB-001's `v3.8.0`, due before both, is not on
+  `origin` (highest there: `v3.7.11`). The operator's to make.
