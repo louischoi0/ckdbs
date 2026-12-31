@@ -293,6 +293,10 @@ struct SimVerdict {
     std::map<std::string, std::size_t> volume_unreached_by_class;
     // BR-S8: backups taken and restored and reconciled.
     std::size_t backups_restored = 0;
+    // HA-AA-001-S1: standbys followed from such a backup and held to a crash
+    // mount, and the segments they applied past it.
+    std::size_t standbys_checked = 0;
+    std::uint64_t standby_segments = 0;
     // Bodies the log's pool handed out (`SimConfig::pool_bodies`), the
     // restored instances' included: a pooled run in which it is 0 laid no
     // segment over another.

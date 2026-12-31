@@ -13,6 +13,7 @@
 #include "kds/server/backup_manifest.hpp"
 #include "kds/server/expeditor.hpp"
 #include "kds/server/restore.hpp"
+#include "kds/server/standby.hpp"
 #include "kds/server/stop_signal.hpp"
 
 // auth.hpp is OpenSSL-free and safe to include in every build; only the
@@ -77,6 +78,13 @@ constexpr const char* kUsage =
     "  --restore-target-time <YYYY-MM-DDTHH:MM:SS[.ffffff]Z | unix seconds>\n"
     "                    replay past the stop to the last checkpoint mark at or\n"
     "                    before the time (UTC); the cadence is the resolution\n"
+    "  --standby-from <backup_dir> --standby-archive <dir>\n"
+    "                    lay the backup out as a standby (the configured data_file\n"
+    "                    and wal_dir must hold nothing) and follow the primary's\n"
+    "                    WAL archive; no port opens. --restore-data and\n"
+    "                    --restore-incremental apply as to --restore-from\n"
+    "  --standby-archive <dir>\n"
+    "                    follow again with a standby laid out before\n"
     "  --verify-backup <backup_dir>\n"
     "                    check a backup's manifest, every file it names, its log\n"
     "                    record by record to the stop, and every data page by its\n"
@@ -223,7 +231,54 @@ struct CliMode {
     kds::server::RestoreRequest restore;
     bool restore_only = false;
     std::string verify_backup;
+    std::string standby_from;  // empty: follow with a standby laid out before
+    std::string standby_archive;
 };
+
+// Lays a standby out where asked, and follows until a stop signal.
+int RunStandby(const kds::server::Expeditor::Config& config, CliMode& mode) {
+    const kds::server::RestoreRequest& restore = mode.restore;
+    if (mode.standby_archive.empty() || !restore.backup_dir.empty() ||
+        !restore.archive_dir.empty() || restore.target_lsn != 0 || restore.target_latest ||
+        restore.target_time_us != 0 || mode.restore_only || !mode.add_user.empty() ||
+        (mode.standby_from.empty() &&
+         (!restore.data_file_from.empty() || !restore.incremental_dirs.empty()))) {
+        std::cerr << "a standby takes --standby-archive, and to be laid out --standby-from with "
+                     "--restore-data or --restore-incremental; no other mode applies to it\n"
+                  << kUsage;
+        return EXIT_FAILURE;
+    }
+    // Before any file is written, as for a server. The follower asks for it
+    // between segments: one sent during the layout or the first replay is
+    // answered when that ends.
+    auto stop_signal = kds::server::StopSignal::Install();
+    if (!stop_signal.ok()) {
+        std::cerr << "startup failed: " << stop_signal.status().message() << "\n";
+        return EXIT_FAILURE;
+    }
+    const kds::server::StandbyConfig standby{
+        config.data_file, config.wal_dir.empty() ? config.data_file + ".wal" : config.wal_dir,
+        mode.standby_archive, config.buffer_pool_frames};
+    if (!mode.standby_from.empty()) {
+        mode.restore.backup_dir = mode.standby_from;
+        kds::server::RestoreLayout layout;
+        if (kds::Status s = kds::server::LayOutStandby(mode.restore, standby, &layout); !s.ok()) {
+            std::cerr << "standby not laid out: " << s.message() << "\n";
+            return EXIT_FAILURE;
+        }
+        std::cout << "standby: backup " << layout.backup_id << " laid out, lsn "
+                  << layout.start_lsn << " .. " << layout.stop_lsn << std::endl;
+    }
+    const kds::Status s =
+        kds::server::FollowArchive(standby, stop_signal.value().fd(),
+                                   [](const std::string& line) { std::cout << line << std::endl; });
+    if (!s.ok()) {
+        std::cerr << "standby stopped: " << s.message() << "\n";
+        return EXIT_FAILURE;
+    }
+    std::cout << "standby stopped; it resumes from its restart point\n";
+    return EXIT_SUCCESS;
+}
 
 // Returns false and prints why on a bad argument list.
 bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, CliMode& mode) {
@@ -327,12 +382,15 @@ bool ParseArgs(int argc, char** argv, kds::server::Expeditor::Config& config, Cl
             }
             mode.role = role.value();
         } else if (arg == "--restore-from" || arg == "--restore-data" ||
-                   arg == "--restore-archive" || arg == "--verify-backup") {
+                   arg == "--restore-archive" || arg == "--verify-backup" ||
+                   arg == "--standby-from" || arg == "--standby-archive") {
             const char* v = next(argv[i]);
             if (v == nullptr) return false;
             std::string& field = arg == "--restore-from"      ? mode.restore.backup_dir
                                  : arg == "--restore-data"    ? mode.restore.data_file_from
                                  : arg == "--restore-archive" ? mode.restore.archive_dir
+                                 : arg == "--standby-from"    ? mode.standby_from
+                                 : arg == "--standby-archive" ? mode.standby_archive
                                                               : mode.verify_backup;
             field = v;
         } else if (arg == "--restore-target") {
@@ -443,6 +501,7 @@ int main(int argc, char** argv) {
                   << "\n";
         return EXIT_SUCCESS;
     }
+    if (!mode.standby_from.empty() || !mode.standby_archive.empty()) return RunStandby(config, mode);
     const bool restoring = !mode.restore.backup_dir.empty();
     if (!restoring && (mode.restore_only || !mode.restore.data_file_from.empty() ||
                        !mode.restore.archive_dir.empty() || mode.restore.target_lsn != 0 ||

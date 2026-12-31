@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
 2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 landed on `dev` 2026-12-31. **The standby is a replica
+written). S0 landed on `dev` 2026-12-31, S1 is built (§7). **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -364,6 +364,42 @@ Two questions the items do not name, both S1's:
 - **What stops a standby's volume from being started as an ordinary server**
   `[quiet-wrong]`: CLA proposes a marker file beside the data file (census §2.4).
 
+### Adopted in S1
+
+Each is **CLA's proposal, adopted under auto gate (runner run 1798692757687)**,
+and not the operator's mark. Q2, Q3, Q4, Q6 and Q9 are left to the stages that
+need them.
+
+| what | adopted |
+|---|---|
+| Q1 | (a): the standby is this order's |
+| Q7 | (a): one thread applies, provisional until S4's lag |
+| **A page the standby tears** `[quiet-wrong]` | **Not the census's (a), a smaller loss at no new write**: the restart point is also held at the begin record of the checkpoint run completed before the newest one began, so the log a restart replays holds the page's whole image, by the argument a primary's own landing rests on (`Checkpointer::BoundedAnchorRecord`). A tear of page 0 or of a map page, which no record describes, still refuses by name and is seeded again, as a server's does. A primary whose anchor publish failed leaves a run whose images are not all there; a tear met then refuses by name too |
+| What keeps a standby's volume from being served `[quiet-wrong]` | `<data_file>.standby`, durable before the layout writes a byte, `laying-out` and then `following`; `Expeditor::Open` refuses a data file that has one, an unreadable one included. Following is refused without it, or while another process follows |
+| **The lineage** (§2.1, R4) | **The layout's fresh lineage is kept in page 0**, and the one followed is the marker's, where §2.1 has the volume keep the primary's. R4's condition then holds from the layout on: no state of the volume can append or archive under the primary's lineage. S3 decides whether a promotion draws another |
+| The options (§0.1) | `standby_promotable`, default `on`; `standby_reads`, default `off`, and `on` refused `NotImplemented` by name. Neither acts yet: S3 reads the first, HA-AD the second |
+| The command line | `--standby-from <backup_dir> --standby-archive <dir>` lays out and follows; `--standby-archive <dir>` alone follows again. `--restore-data` and `--restore-incremental` apply to the first; every other mode is refused beside them |
+
+**What S1's rules do not see** `[source-read]`, each to be carried by the
+stage named:
+
+- A segment's header carries the volume's identity and no lineage. The
+  lineage is read from the file's name alone, so a segment of a restored
+  sibling copied under this lineage's name is accepted. S5's document says so.
+- The marker is found by the data file's real path: a symlink is followed, a
+  hard link or a data file moved without its marker is not. Only a flag in
+  page 0 closes that (Q5 (b), a superblock move).
+- **S3 promotes only from a replay whose start succeeded** `[quiet-wrong]`: a
+  mount's redo passes over the `ASSERT_*` records, so an entry page the
+  standby tore, named by those alone, would be served as it is by a mount
+  that did not go through the standby's own start first. S3 also removes
+  `<wal_dir>/incoming`.
+- Pages freed on the primary stay allocated on the standby: a free is not
+  logged. They cost space, and `sys.volume_census` counts them after a mount.
+- An assertion snapshot that lands between `ASSERT_DROP` and the drop's
+  eviction holds the restart point for up to 128 checkpoint runs: log kept,
+  no answer changed.
+
 **The method of S2's and S4's runs** is the operator's to name when each opens.
 
 ## 5. Stages
@@ -433,3 +469,57 @@ sequence HA-AA-001, HA-AB, HA-AD (§0.1). Nothing was built, no suite was run,
 nothing was measured and no `critics-developer` review was made. Not settled:
 Q1 to Q4, Q6, Q7 and Q9; the two questions under §4a's table; the options'
 names and defaults; an automatic promotion, which stays outside (§6).
+
+### S1 - the apply loop and the restart point, 2026-12-31
+
+On `wf-ha-aa-001` from `12aa20ea7` (`v3.7.11-38-g12aa20ea7`).
+
+- [implemented] Analysis and redo carried from one segment to the next
+  (`wal::AnalysisFold`, `wal::RedoPass`; a mount's `Analyze` and `Redo` are
+  wrappers over them), `server::StandbyReplay` with its restart point,
+  `server::FollowArchive` behind `--standby-from` and `--standby-archive`,
+  the marker that keeps the volume from being served, and the two options.
+  It appends nothing and opens no port.
+- [implemented] The restart point is the lowest of five terms: the last
+  applied record, the first record of each undecided transaction, the last
+  mention of each pending leaf, each assertion's last whole snapshot, and the
+  begin of the checkpoint run completed before the newest one.
+- [verified] Three of those terms, the redo of assertion pages and the
+  transaction-id ceiling have a control each: with the heal term, the
+  transaction term, the assertion term, the redo of assertion pages or the
+  ceiling taken out, a cell of its own fails.
+  The pending-leaf term and the last applied record have none.
+- [verified] The crash cells: a power loss at each of the 54 writes and
+  syncs of a pass of five restart points, the next start compared page by
+  page with a crash mount's redo of the same log
+  (`tests/standby_replay_test.cpp`). Which unsynced writes persist is drawn
+  once a point, not enumerated. The uncrashed standby, promoted, is compared
+  statement by statement as well. A foreign or damaged segment stops it by
+  name and a missing one is waited for. Under
+  `--backup` the simulator checks a standby at each seed, crashed twice.
+- [verified] End to end, `build-release`, by hand: a 4-core primary under
+  C02's mix and an asserted table, a standby laid out from a backup taken
+  under that load and killed with `kill -9` 16 times over 15 segments. Put
+  beside a restore of the same archive to `latest`, 16 of 16 statements and
+  the driver's four checks agree, and the same row is refused by the
+  assertion. The marked volume was refused by a server. No figure of it is a
+  measurement.
+- Reviewed by `critics-developer`. Four fixed: the marker went unseen
+  through a symlinked data file `[quiet-wrong]`; a `wal_dir` that is its own
+  mount point could apply no segment; a build without TLS did not compile; a
+  comment claimed a stop is heard during the layout, and it is heard between
+  segments. One cut of three applied. **Rejected**: dropping the pending-leaf
+  term, because a peer's completion checkpoint at a mount lists no leaf and a
+  promotion then would leak one; and one scan a segment where there are two,
+  because `Apply` would then rest on its caller having checked.
+- **Suite: green**, Debug, `-LE bs-nightly`: 6,686 passed, 2 skipped, 2
+  disabled, 0 failed. `scripts/sim.sh`: 359 runs, 0 failures,
+  the multi-core smoke among them.
+- Not covered: a sanitizer build, a build without TLS past the one file, a
+  standby fed from `ckdbs-sim-mc`. What the rules do not see is in §4a.
+- **Overhead not measured; measured at the milestone's close.**
+- **Budget: over.** About 70 minutes of building and tests against the 25 of
+  a stage (Estimate, the earlier runs not totalled). The first replay cells
+  passed with any one rule taken out and were built again, and the
+  suite ran twice, the crash cell having first drawn 24 points where the row
+  asks for every one. Nothing gated was cut.

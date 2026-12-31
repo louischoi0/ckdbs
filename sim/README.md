@@ -104,6 +104,16 @@ pooled pass names a larger one. `ckdbs-sim --pool` is the one-core
 harness's switch, the device's mechanics only, for the backup and its
 restore.
 
+**A standby** (HA-AA-001, `sim/standby.hpp`). A one-core run with `--backup`
+also lays a standby out from each backup, feeds it the segments the instance
+archived after it, and starts it again after power losses at two device
+operations the seed draws. Its pages are held to a mount's own analysis and
+redo of the same log, and an instance booted on it to a crash mount's answers.
+`standbys_checked` and `standby_segments` say what was reached: at 0 segments
+the standby only replayed the backup. At one core every checkpoint run names
+every transaction and assertion, so what a run of another core leaves out is
+`tests/standby_replay_test.cpp`'s, by `SimInstance::RunPeerCheckpoint`.
+
 **Where it runs.** `tests/sim_mc_test.cpp` (five cells, in the suite);
 `scripts/sim.sh` (20 seeds twice, and 8 seeds twice with `--pool` at two
 cores and at four); `scripts/bs/nightly.sh`'s `mc-sim` and

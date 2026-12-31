@@ -356,6 +356,22 @@ constexpr bool IsRetiredRecordType(RecordType type) noexcept {
     return type == RecordType::kTxnPrepare || type == RecordType::kPageHandoff;
 }
 
+// The six kinds assertion recovery folds (`exec/assertion_replay.hpp`), and
+// a mount's redo leaves to it.
+constexpr bool IsAssertionRecord(RecordType type) noexcept {
+    switch (type) {
+        case RecordType::kAssertReserve:
+        case RecordType::kAssertCommit:
+        case RecordType::kAssertRollback:
+        case RecordType::kAssertBuild:
+        case RecordType::kAssertDrop:
+        case RecordType::kAssertPending:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // The refusal both replay passes return for a retired kind.
 Status RetiredRecordRefusal(const char* pass, RecordType type, Lsn lsn);
 const char* RecordTypeName(RecordType type) noexcept;

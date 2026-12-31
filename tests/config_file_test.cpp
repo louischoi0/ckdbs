@@ -626,6 +626,19 @@ TEST(ExpeditorConfigTest, KnownKeysCoverEveryKeyTheOverlayReads) {
     }
 }
 
+// HA-AA-001-S1: a standby's two options, independent; reads are refused by
+// name until they are built.
+TEST(ExpeditorConfigTest, StandbyOptionsParseAndReadsAreRefusedByName) {
+    Expeditor::Config config;
+    EXPECT_TRUE(config.standby_promotable);
+    ASSERT_TRUE(
+        config.ApplyFile(WithPool("standby_promotable = off\nstandby_reads = off\n")).ok());
+    EXPECT_FALSE(config.standby_promotable);
+    const Status reads = config.ApplyFile(WithPool("standby_reads = on\n"));
+    EXPECT_EQ(reads.code(), StatusCode::kNotImplemented) << reads.message();
+    EXPECT_NE(reads.message().find("standby_reads"), std::string::npos) << reads.message();
+}
+
 // ---- Aggregation caps (docs/spec/aggregate.md §6, AG11) ---------------
 
 TEST(ExpeditorConfigTest, AggregateCapsParseAndCarryTheProposedDefaults) {
