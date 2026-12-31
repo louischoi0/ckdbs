@@ -1,7 +1,7 @@
 # Work order IO-AF-002 - the window named by a plan: how far a step reads ahead said per statement shape and per range of its values, in a variant and in a statement's own `PLAN` clause, bounded by the instance
 
 Status: **WRITTEN 2026-12-29, not opened. Gated on IO-AF-001's close**
-(Q0). Follows IO-AF-001 (`workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md`),
+(Q0 (a), marked under auto gate, §5a; the gate read unmet 2026-12-31, §8). Follows IO-AF-001 (`workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md`),
 which builds the window behind one instance setting and leaves to this
 order who else may say its width (rule 2.4: its S4 puts "whether
 IO-AF-002 is opened" to the operator, on H5). Drafted as `IO-AE-002` and
@@ -121,7 +121,7 @@ PLAN (READ ledger AHEAD 16);
 
 ## 5. Items (IO-AF-002-Q), CLA's proposals
 
-Every item is unmarked.
+Every item but Q0 is unmarked (§5a).
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -134,6 +134,16 @@ Every item is unmarked.
 | Q6 | The item on a write | (a) where IO-AF-001 built C4, an `UPDATE`'s or `DELETE`'s plan and clause take it as a `SELECT`'s do; otherwise refused by name; (b) refused on every write | (a) |
 | Q7 | A template's statements | (a) by the clause, through `REPLAN STATEMENT`, with no template word of its own; (b) a template-wide default | (a) |
 | Q8 | Category | (a) `IO-AF-002`: the build an exploratory order decides on (rule 2.3); (b) new letters in `PLAN` | (a), noted because the code it touches is PLAN's |
+
+## 5a. Marks
+
+| | mark | by |
+|---|---|---|
+| Q0 | (a): opened only after IO-AF-001 closes with H5 refuted | CLA's proposal, adopted under auto gate (runner run 1798757585884) |
+
+The mark fixes the condition; it does not meet it. (b) needs that close as
+well, so neither opens the order today. Q1 to Q8 stay unmarked: each is
+S0's or later to need.
 
 ## 6. Stages
 
@@ -167,3 +177,15 @@ Documents only, from `f878c328`. Nothing built or measured; the suite not
 executed; no review. §1 was read from the manual and two headers in the
 writing session; the plan DDL's and the clause's sources were not read
 past their declarations, and CX, FO and FR were not re-read.
+
+### The gate read, 2026-12-31: S0 not begun
+
+- [stopped] Q0's gate is not met, so S0 was not begun. IO-AF-001 is open: S0 to S2 are on `dev` at `7919c0ccd`, and its S3 is
+  not on `dev` yet, in progress on `wf-io-af-001` at `e05fda645`. H5, which decides this order, is read at its S4.
+
+What is recorded so far leans against opening: IO-AF-001's S2 log has "H5 stands so far", 32 pages being the best of the four widths or
+within 4 % of it at p50 in every shape; 32 is also the ceiling, so a wider one is unread. That is a reading of the index step alone, and no verdict.
+
+Nothing was built or measured, the suite was not executed and no review was made. What resumes the order: IO-AF-001 closed. With H5 refuted,
+merge `origin/dev` into `wf-io-af-002` (cut from `7919c0ccd`, before S3 and S4) and begin S0. With H5 standing, Q0 (a) leaves the order
+unopened, and only the operator's choice of (b) opens it.
