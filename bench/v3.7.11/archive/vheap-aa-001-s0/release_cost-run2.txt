@@ -1,0 +1,12 @@
+2026-12-31 22:58:51 UTC
+loadavg 0.16 0.75 1.97 1/2133 3401872
+release created   200 B x 8000: 206 var-heap pages; log 24.8 B a value: 0 images, 0.0 B, and 24.8 B; after the reply: misses 0, CPU 0.10 us a value; the inline row's DELETE and retire 197.9 B; notes dropped 0
+update  created   200 B x 8000: log    588.4 B a value, 2.94 x its bytes
+release created  3072 B x 2000: 1000 var-heap pages; log 24.8 B a value: 0 images, 0.0 B, and 24.8 B; after the reply: misses 0, CPU -4.59 us a value; the inline row's DELETE and retire 195.9 B; notes dropped 0
+update  created  3072 B x 2000: log   7381.1 B a value, 2.40 x its bytes
+release created  8000 B x 1000: 1000 var-heap pages; log 26.3 B a value: 0 images, 0.0 B, and 26.3 B; after the reply: misses 0, CPU 8.16 us a value; the inline row's DELETE and retire 194.1 B; notes dropped 0
+update  created  8000 B x 1000: log  16449.1 B a value, 2.06 x its bytes
+release written   200 B x 8000: 206 var-heap pages; log 225.6 B a value: 205 images, 200.9 B, and 24.7 B; after the reply: misses 0, CPU 0.58 us a value; the inline row's DELETE and retire 217.8 B; notes dropped 0
+release written  3072 B x 2000: 1000 var-heap pages; log 3437.6 B a value: 999 images, 3412.7 B, and 24.9 B; after the reply: misses 0, CPU 8.03 us a value; the inline row's DELETE and retire 216.3 B; notes dropped 0
+release written  8000 B x 1000: 1000 var-heap pages; log 8239.6 B a value: 999 images, 8213.3 B, and 26.3 B; after the reply: misses 0, CPU 2.59 us a value; the inline row's DELETE and retire 214.9 B; notes dropped 0
+the server stopped; see /home/ukjin/bench-runs/vheap-aa-001/s0/run2/evicted-3072/server.out
