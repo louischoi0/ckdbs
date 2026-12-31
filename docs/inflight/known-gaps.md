@@ -5583,6 +5583,36 @@ the order is `instructions/v3.4.0/workorder-dc-select-for-update.md`.
   descends by key, as a write's `RETURNING` does); a cancel while a
   locking read is parked on a held row, which the wait does not read.
 
+## Advisory locks (TXN-AC-001)
+
+Verified on `wf-txn-ac-001` at `9243e9461` (the order's close). Owned by
+`docs/spec/txn.md` §5a; the order is
+`instructions/v3.7.0/workorder-txn-ac-001-an-advisory-lock.md`, the figures
+`bench/v3.7.11/results-txn-ac-001-close-v3.7.11-75-g9243e9461.md`.
+
+- **KG-555. What an advisory lock leaves open.** None is a wrong answer known:
+  - **A session can be refused for as long as the key is crowded.** A refused ask
+    loses its place, so where the sessions that ask take longer than the bound
+    together, some never get the key: with 50 ms of work, 32 sessions and the
+    default 1,000 ms, at least 6 finished nothing in 10 s in each of three rounds,
+    at the key's full throughput. `SELECT ... FOR UPDATE` starves too at the 1 s
+    fault net, less evenly. By the code, not measured, overlapping `SHARED` holders can
+    keep an `EXCLUSIVE` ask out past any bound. The manual's rule is a `WAIT` longer than the whole queue
+    (`manual/client/client.md` §5); nothing in the engine keeps a place (KG-065).
+  - **A cycle through the second of several `SHARED` holders** is found when the
+    first lets go, or at the bound: a waiter's edge names one holder.
+  - **No cell covers** a release that lands as the bound is reached, under
+    `lock_wake = first` (S3's fix), nor the four write-skew shapes of
+    `manual/sql/sql.md` §5 under an advisory lock, which rest on H2's cells.
+  - **The lock's own price at 32 sessions on one key with no work under it is not
+    known.** The cells read 18 to 59 % of `FOR UPDATE`'s and swung by three times
+    between rounds, in round trips that wait for no lock too. At equal round trips
+    `FOR UPDATE` was the slower in three pairs of three, so the lock is not
+    suspected; the host's idle CPUs are, and that is not shown. What would settle
+    it is the cell with the deep idle states off, which needs root.
+  - The cost to a client that sends none is read on tmpfs only, and a loss inside
+    C01's and C02's spread is not excluded.
+
 ## The online index build (CI)
 
 Verified on `worktree-online-index-build` at `614864c4` (CI-S1, CI-S2).

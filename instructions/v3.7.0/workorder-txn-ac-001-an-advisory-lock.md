@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S4 landed. Written
+Status: **CLOSED 2026-12-31**, opened the same day, under auto gate (§4a); S0 to S5 landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -319,6 +319,14 @@ to change. "Census" is `txn-ac-001-s0-census.md`.
 | H6, narrowed | a cycle through one of several `SHARED` holders is found when the holder first named lets go, or at the bound (census §5.3) |
 | R11, one exception | R13's fact is a byte stored per `REPEATABLE READ` statement (census §3) |
 
+Adopted in S5, **CLA's proposals under auto gate (runner run 1798737023713)**:
+
+| what | adopted in S5 |
+|---|---|
+| The close's method | `DEV-TMPFS`: what the milestone adds to a statement that asks for no advisory lock is CPU, and a sync's cost is not in question |
+| Q4 | 1,000 ms, no longer `[provisional]`: the bound moves no throughput, and a wait longer than it is `WAIT`'s to ask for. The manual states how long |
+| C01 and C02 with templates off | added to H4: there each statement passes the dispatcher by itself |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -540,3 +548,39 @@ On `wf-txn-ac-001` from `495acbb24`. Documents, and one comment of `kds.conf.sam
 - **The group's tag (S3 to S4) is not made**, as S0 to S2's was not: the runner's gate
   holds the tag command, and KEY-AB-001's `v3.8.0`, due before both, is not on
   `origin` (highest there: `v3.7.11`). The operator's to make.
+
+### S5 - the close, 2026-12-31
+
+On `wf-txn-ac-001`, code at `9243e9461` (`v3.7.11-75-g9243e9461`) against `93590eb3e`:
+`bench/v3.7.11/results-txn-ac-001-close-v3.7.11-75-g9243e9461.md`, `DEV-TMPFS`.
+
+- [verified] H4. C01 +0.98 % and C02 +1.74 % in throughput with templates, +0.53 % and
+  +1.21 % without; none of 36 figures outside the opening commit's spread on the losing
+  side. A transaction that locks and reads logs the 64 B one that only reads does,
+  with no group commit in 2,000.
+- [measured] One key: no update lost in 96 cells. The ask is one round trip, 17 µs at p50.
+  With no work under the key, 8 sessions move 14,892 tps against 20,610 by `FOR UPDATE`,
+  which locks and reads in one trip.
+- [measured] Q4's bound costs no throughput and some sessions their turn: 32 sessions of
+  50 ms each under 1,000 ms leave at least 6 with nothing done in 10 s; under 10,000 ms
+  each finishes 7 or 8 (KG-555). The manual now says how long a `WAIT` should be.
+- [hypothesis] 32 sessions with no work swing between 2,877 and 9,213 tps, 18 to 59 % of
+  `FOR UPDATE`'s. The slow spells are in round trips that wait for no lock, and at equal
+  round trips `FOR UPDATE` was the slower in three pairs of three: the host's idle CPUs
+  are suspected, unproven (KG-555).
+- [verified] S3a's two failures in a shared process are the fixtures' and older than this
+  order: `IndexUnionModelTest`'s reproduces after `TemplateCarriageRigTest` alone (KG-549),
+  and PLAN-AG-001's log names both. The opening commit's tests were not built.
+- [error] `manual/client/client.md` said a `BEGIN` that writes nothing logs a commit record
+  and, under `strict`, syncs. It has not since EQ, but where it took a `FOR UPDATE`; corrected.
+- Reviewed by `critics-developer` twice. The driver, before its contended part ran: it left
+  out transactions still refused at a cell's end and lost rows of `sys.lock_waits`. The close:
+  the measurements stand; two manual rules were wrong (a long `WAIT` promises no turn; a
+  `COMMIT` that wrote nothing) and three conclusions stronger than the data (32 sessions,
+  C02's weight in H4, `FOR UPDATE`'s starvation). All applied; the corrected texts had no
+  third review.
+- **Suite: not run again**: no build input changed after S4's run, 6778 passed, 2 skipped,
+  2 disabled, 0 failed.
+- **Budget**: about 50 minutes of the close's 80.
+- **No tag is made.** The close's `z` tag, and the two groups' before it, wait on
+  KEY-AB-001's `v3.8.0`; the runner's gate holds the tag command. The operator's to make.

@@ -1,0 +1,110 @@
+[
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "READ COMMITTED: read",
+  "transactions": 2000,
+  "wal_syncs": 11,
+  "wal_group_commits": 0,
+  "wal_append_lsn": 128000,
+  "whole": {
+   "n": 2000,
+   "p0": 37.6,
+   "p25": 41.4,
+   "p50": 54.4,
+   "p95": 58.1,
+   "p99": 109.2,
+   "p99.9": 392.2
+  }
+ },
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "READ COMMITTED: lock, read",
+  "transactions": 2000,
+  "wal_syncs": 10,
+  "wal_group_commits": 0,
+  "wal_append_lsn": 128000,
+  "whole": {
+   "n": 2000,
+   "p0": 48.7,
+   "p25": 50.5,
+   "p50": 50.9,
+   "p95": 52.9,
+   "p99": 55.1,
+   "p99.9": 79.4
+  }
+ },
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "READ COMMITTED: lock, read, write",
+  "transactions": 2000,
+  "wal_syncs": 2001,
+  "wal_group_commits": 2000,
+  "wal_append_lsn": 257200,
+  "whole": {
+   "n": 2000,
+   "p0": 70.8,
+   "p25": 72.6,
+   "p50": 73.2,
+   "p95": 75.8,
+   "p99": 78.1,
+   "p99.9": 99.6
+  }
+ },
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "REPEATABLE READ: read",
+  "transactions": 2000,
+  "wal_syncs": 7,
+  "wal_group_commits": 0,
+  "wal_append_lsn": 128000,
+  "whole": {
+   "n": 2000,
+   "p0": 37.3,
+   "p25": 38.4,
+   "p50": 38.8,
+   "p95": 40.5,
+   "p99": 42.0,
+   "p99.9": 49.9
+  }
+ },
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "REPEATABLE READ: lock, read",
+  "transactions": 2000,
+  "wal_syncs": 11,
+  "wal_group_commits": 0,
+  "wal_append_lsn": 128000,
+  "whole": {
+   "n": 2000,
+   "p0": 49.8,
+   "p25": 51.1,
+   "p50": 51.6,
+   "p95": 53.5,
+   "p99": 55.5,
+   "p99.9": 62.9
+  }
+ },
+ {
+  "part": "quiet",
+  "arm": "B",
+  "config": "REPEATABLE READ: lock, read, write",
+  "transactions": 2000,
+  "wal_syncs": 2000,
+  "wal_group_commits": 2000,
+  "wal_append_lsn": 256840,
+  "whole": {
+   "n": 2000,
+   "p0": 70.5,
+   "p25": 72.3,
+   "p50": 72.9,
+   "p95": 75.5,
+   "p99": 77.7,
+   "p99.9": 127.5
+  }
+ }
+]

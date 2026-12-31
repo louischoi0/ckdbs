@@ -168,10 +168,11 @@ nothing else.
   transaction (`BEGIN ISOLATION LEVEL ...`).
 - **For several reads from one snapshot, say so: `BEGIN READ ONLY
   ISOLATION LEVEL REPEATABLE READ`.** A plain `BEGIN` draws a transaction
-  id, logs a begin and a commit record and, under `strict`, waits for a
-  device sync at `COMMIT`, even when it writes nothing. A `READ ONLY` one
-  holds only its snapshot: no id, no record, no sync, so its `COMMIT`
-  returns at once. Every write inside it is refused
+  id and logs a begin and an end record even when it writes nothing; if it
+  also took no `FOR UPDATE` lock, its `COMMIT` logs no commit record. A `READ
+  ONLY` one holds only its snapshot: no id and no record. Under `group` or
+  `strict` either `COMMIT` waits, asking for a sync, only where what it read is
+  not yet durable; under `relaxed` it does not wait. Every write inside a `READ ONLY` one is refused
   `ERR READ_ONLY_TRANSACTION retryable=0 ...` and the transaction stays
   usable. A `readonly` connection's `BEGIN` is `READ ONLY` without saying
   so. An open one holds the server's undo history like any transaction
@@ -219,6 +220,19 @@ nothing else.
     back with it; writes made on another connection stand.
   - **Take several keys in one order everywhere**, lowest first. Two
     transactions that take them in opposite orders deadlock, and one is refused.
+  - **Give the wait room for the whole queue**: a `WAIT` longer than the work under
+    the lock times the sessions that may ask at once, wait and work together inside
+    `txn_lifetime_ceiling_ms`. That is room and no promise of a turn: a new ask can
+    be granted ahead of a waiting one, and `SHARED` holders that overlap can keep an
+    `EXCLUSIVE` ask waiting past any bound. A refused ask gives up its
+    turn, and its next one usually stands behind the others. Measured with 50 ms of work and
+    32 sessions on one key (`bench/v3.7.11/results-txn-ac-001-close-v3.7.11-75-g9243e9461.md`):
+    under the default 1,000 ms the key served as many transactions as under
+    `WAIT 10000 MS`, but in each round at least 6 of the 32 sessions finished none in
+    10 s, where under the longer wait each finished 7 or 8.
+  - **Where the thing locked is one row, `SELECT ... FOR UPDATE` is cheaper**
+    (`manual/sql/sql.md` §4): it locks and reads in one round trip, and an
+    advisory lock is held for one more.
   - **Read the answer of `IF AVAILABLE`.** A busy key is a success with zero rows
     affected and the tag `LOCK ADVISORY BUSY`. *[quiet-wrong] if unread: the
     client goes on without the lock and nothing says so.* Go on only where the
