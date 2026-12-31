@@ -1323,8 +1323,8 @@ void TcpServer::CloseClient(int client_fd) {
     // statement is asked to stop** (BA-S15): a `SELECT`'s walk, a
     // relation-`X` build and a walked `UPDATE`/`DELETE` (DT §2.4, at the
     // pause where it gives its core back) see the flag at their next slice
-    // boundary. Nothing else observes it - an `INSERT` or a write shorter
-    // than a slice may park on a lock or a commit, but runs to its end -
+    // boundary, and an advisory lock's wait at once. Nothing else observes
+    // it - an `INSERT` or a write shorter than a slice may park on a lock or a commit, but runs to its end -
     // bounded by the statement's own row-touch budget (exec/budget.hpp),
     // which is what stops a hung client from pinning a connection forever.
     if (conn.in_flight) {

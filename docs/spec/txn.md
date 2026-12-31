@@ -813,7 +813,10 @@ writer is already running - and it happens only in that race; minting at
 the bound instead would cover a commit whose entry is not in. The ceiling
 is monotone, so a covered bound is consumed and only the first statement
 after a commit can wait - a `BEGIN` or an autocommit statement, holding
-nothing. **What it does not close**: a
+nothing. **An advisory lock's grant sets the same bound** for the commits of
+the key's earlier holders (§5a), and the statement that waits on that one
+holds its transaction's locks; the commit it waits for asks for none.
+**What it does not close**: any other
 commit another session was acknowledged before this statement began stays
 invisible to it for up to one sync, against the level table's "sees
 everything committed before it began" - the remainder
@@ -1700,9 +1703,9 @@ autocommit it aborts immediately.
 
 ## 5a. An advisory lock
 
-`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [IF AVAILABLE]` takes a key an
-application names (`kAdvisory`, §5), `EXCLUSIVE` by default, for the session's
-transaction. **Nothing the engine stores is protected by it**: a write made
+`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [WAIT <n> MS | IF AVAILABLE]`
+takes a key an application names (`kAdvisory`, §5), `EXCLUSIVE` by default, for
+the session's transaction. **Nothing the engine stores is protected by it**: a write made
 without the lock is not refused. The engine keeps one promise, that two
 transactions never hold one key in modes that conflict (`SHARED` is the table's
 `S`, `EXCLUSIVE` its `X`).
@@ -1715,22 +1718,40 @@ transactions never hold one key in modes that conflict (`SHARED` is the table's
   ask the transaction already covers is granted and holds nothing more.
 - **Answers**: `LOCK ADVISORY`, one row affected, for a grant;
   `LOCK ADVISORY BUSY`, none, where `IF AVAILABLE` meets a holder, which fails
-  nothing. A bare ask that meets one is refused `TxnConflict` naming the holder,
-  and `max_locks_per_txn` reached is `ResourceExhausted` (`kLockCap`); both fail
-  the transaction.
+  nothing and never parks for the key. `max_locks_per_txn` reached is
+  `ResourceExhausted` (`kLockCap`) and fails the transaction.
+- **Any other ask waits for the holder**, and four things end the wait
+  (`CommandDispatcher::AwaitAdvisoryLock`): the holder's release, after which the
+  statement asks again; **its own bound** - `WAIT <n> MS`, `n` in
+  `[1, txn_lifetime_ceiling_ms]` and refused at its byte outside it, else the
+  setting `advisory_lock_wait_ms` (1,000) - one deadline for every ask of the
+  statement, `TxnConflict` naming the key and the bound; a cycle, refused at once,
+  `TxnConflict` naming deadlock; and a cancel, `CANCELLED`, the statement
+  ceiling's and a closed connection's included. The last three fail the
+  transaction. **The bound is not the fault net**: reaching it is an outcome, a
+  `timeout` row in `sys.lock_waits`, and logs no defect. Nothing kicks a core at a
+  deadline, so a wait can end up to one idle block (10 ms) past it. A synchronous
+  `Dispatch` cannot park and answers a held key at once, naming the holder. A
+  cycle through the second of several `SHARED` holders is seen when the first lets
+  go, or at the bound: a waiter's edge names one holder.
+- **The statement after a grant sees every commit an earlier holder made under
+  the key** `[quiet-wrong]`. A holder publishes before it releases, so
+  `CommitCeiling()` read after the grant is at or above each of those commits; a
+  grant that adds a hold leaves it as the session's bound (§4), and the session's
+  next statement waits until a snapshot covers it - for the longest commit then in
+  progress, a sync or two. The grant's own reply waits for none, and neither does
+  a further `LOCK ADVISORY` nor a `ROLLBACK`, which take no snapshot and leave
+  the bound standing.
+- `sys.advisory_locks` shows who holds a key now and how many wait on it.
 - **Refused with the transaction as it was**: a malformed statement; outside a
   transaction (`NotImplemented`); in a `READ ONLY` one (`READ_ONLY_TRANSACTION`);
-  below `readwrite`; and the two forms not built, below. A template's body does
+  below `readwrite`; and under `REPEATABLE READ`, below. A template's body does
   not admit it.
 - It writes nothing: no log record, no page, and a transaction that only locked
   and read ends as one that wrote nothing (§1).
 
-**Not built** (`TXN-AC-001` S3, S3a): the wait - a bare ask is refused at once, and
-`WAIT <n> MS` is read and refused `NotImplemented`; `REPEATABLE READ`, refused
-`NotImplemented` because the view is older than the lock; and, `[quiet-wrong]`,
-the bound that makes the statement after a grant see the previous holder's
-commit while another core's commit holds the snapshot ceiling below it (§4).
-Until then a grant excludes and does not yet promise that read.
+**Not built** (`TXN-AC-001` S3a): `REPEATABLE READ`, refused `NotImplemented`
+because the transaction's view is older than the lock.
 
 ## 6. Rollback
 

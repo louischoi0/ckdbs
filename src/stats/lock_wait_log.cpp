@@ -10,6 +10,7 @@ const char* LockWaitOutcomeName(LockWaitOutcome outcome) noexcept {
         case LockWaitOutcome::kDeadlock: return "deadlock";
         case LockWaitOutcome::kFaultNet: return "fault_net";
         case LockWaitOutcome::kCancelled: return "cancelled";
+        case LockWaitOutcome::kTimeout: return "timeout";
     }
     return "?";
 }

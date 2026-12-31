@@ -150,6 +150,12 @@ std::string HolderName(std::uint64_t holder) {
                                      : "transaction " + std::to_string(holder);
 }
 
+// An advisory key as its statement writes it.
+std::string AdvisoryName(const txn::LockKey& key) {
+    return "advisory lock " + std::to_string(txn::LockKey::AdvisoryClass(key.rel_oid)) + ", " +
+           std::to_string(txn::LockKey::AdvisoryId(key.lo));
+}
+
 // A relation refused at the relation unit, in the one spelling every such
 // refusal takes - a DDL's `X` meeting a writer or a reader, a writer's `IX`
 // meeting a DDL.
@@ -164,6 +170,16 @@ bool IEquals(std::string_view a, std::string_view b) {
                return std::tolower(static_cast<unsigned char>(x)) ==
                       std::tolower(static_cast<unsigned char>(y));
            });
+}
+
+// Whether a statement is `LOCK ADVISORY` or `UNLOCK ADVISORY`. The second word
+// ends where an identifier does, not at white space: `LOCK ADVISORY;` is that
+// statement malformed, refused at its byte and not as an unknown command.
+bool IsAdvisoryLock(std::string_view cmd, std::string_view rest) {
+    constexpr std::string_view kWord = "ADVISORY";
+    return (IEquals(cmd, "LOCK") || IEquals(cmd, "UNLOCK")) &&
+           IEquals(rest.substr(0, kWord.size()), kWord) &&
+           (rest.size() == kWord.size() || !parser::IsIdentCont(rest[kWord.size()]));
 }
 
 // True when a written column name resolves to the tuple key column (position
@@ -393,8 +409,8 @@ std::string ErrorReply(const Status& status) {
 Status DeadlockVictim(const std::string& waited_for) {
     return Status::TxnConflict(
         "deadlock: this transaction waited for " + waited_for +
-        ", which is itself waiting on a row this transaction holds. This transaction closed "
-        "the cycle, so its statement is the one refused; ROLLBACK to release its rows and let "
+        ", which is itself waiting on a lock this transaction holds. This transaction closed "
+        "the cycle, so its statement is the one refused; ROLLBACK to release its locks and let "
         "the other proceed");
 }
 
@@ -856,7 +872,11 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
             continue;
         }
         if (out->lock_wait.has_value()) {
-            co_await AwaitRelationLock(line, session, out, statement_deadline_ns);
+            if (out->lock_wait->key.unit == txn::LockUnit::kAdvisory) {
+                co_await AwaitAdvisoryLock(line, session, out, statement_deadline_ns);
+            } else {
+                co_await AwaitRelationLock(line, session, out, statement_deadline_ns);
+            }
             continue;
         }
         break;
@@ -1230,6 +1250,87 @@ sched::Coro CommandDispatcher::AwaitRelationLock(std::string_view line, Session*
     co_return Status::OK();
 }
 
+sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session* session,
+                                                 DispatchOutcome* out,
+                                                 sched::MonoTimeNs* statement_deadline_ns) {
+    // `AwaitRelationLock`'s order - the edge, the park, the row, the wake
+    // dropped or carried, the run after it - under another bound. The ask
+    // withheld the poison for this wait, so every exit but the re-run fails
+    // the transaction itself.
+    const DispatchOutcome::LockWait wait = *out->lock_wait;
+    out->lock_wait.reset();
+    Session& waiting = session != nullptr ? *session : autocommit_session_;
+    const std::uint64_t waiter_id = waiting.transaction()->id();
+    // **The statement's one deadline, in the variable every wait of it
+    // shares**: each re-ask is inside it, and once it has passed no structural
+    // re-run can take the refusal below and ask again (`RerunAdmitted`).
+    if (*statement_deadline_ns == 0) *statement_deadline_ns = NowNs() + wait.bound_ns;
+    const sched::MonoTimeNs deadline_ns = *statement_deadline_ns;
+
+    // A holder is a transaction always: no reader and no purge takes the unit.
+    if (locks_->NoteWaitFor(waiter_id, wait.holder)) {
+        if (!txn::LockWaitReady(wait.slot)) {
+            stats::LockWaitRecord row = LockWaitRow(wait.key, wait.mode, waiter_id, wait.holder);
+            row.outcome = stats::LockWaitOutcome::kDeadlock;
+            stats::LockWaitLog::Record(row);
+        }
+        locks_->DropWake(wait.key, wait.slot);
+        locks_->ClearWaitFor(waiter_id);
+        RefuseParkedWrite(*out, waiting,
+                          DeadlockVictim(AdvisoryName(wait.key) + ", held by " +
+                                         HolderName(wait.holder)));
+        co_return Status::OK();
+    }
+
+    std::optional<stats::PendingLockWait> row;
+    if (!txn::LockWaitReady(wait.slot)) {
+        row.emplace(clock_, LockWaitRow(wait.key, wait.mode, waiter_id, wait.holder));
+    }
+    // The cancel flag is polled here and not at a slice boundary: this wait can
+    // be as long as a transaction may live. Each of its setters wakes this core.
+    const std::atomic<bool>* const cancel = waiting.cancel_flag().get();
+    const std::function<bool()> ended = [this, &wait, deadline_ns, cancel] {
+        return txn::LockWaitReady(wait.slot) || NowNs() >= deadline_ns ||
+               cancel->load(std::memory_order_relaxed);
+    };
+    {
+        txn::WakeHold hold(locks_, wait.key, wait.slot);
+        sched::WaitScope lock_wait(stats::WaitEvent::kAppLockWait, wait.holder);
+        co_await sched::WaitUntil{&ended};
+        hold.Disarm();
+    }
+    locks_->ClearWaitFor(waiter_id);
+    const bool cancelled = waiting.TakeCancel();
+    const bool woken = txn::LockWaitReady(wait.slot);
+    if (row.has_value()) {
+        row->End(cancelled ? stats::LockWaitOutcome::kCancelled
+                 : woken   ? stats::LockWaitOutcome::kGranted
+                           : stats::LockWaitOutcome::kTimeout);
+    }
+    // On `woken` as read above: another core's release can flip the slot after
+    // it, and a wake carried into no run is a turn nobody passes on.
+    const bool asks_again = woken && !cancelled;
+    if (!(asks_again && CarryWake(wait.key, wait.slot))) locks_->DropWake(wait.key, wait.slot);
+
+    if (!asks_again) {
+        const Status refused =
+            cancelled ? Status::Cancelled("cancelled by request")
+                      : Status::TxnConflict(AdvisoryName(wait.key) + " was not granted within " +
+                                            std::to_string(wait.bound_ns / 1'000'000) +
+                                            " ms; it is held by " + HolderName(wait.holder));
+        out->response = ErrorReply(refused);
+        out->status = refused;
+        waiting.Poison();
+        co_return Status::OK();
+    }
+    // A wake is not a grant: the run below asks again, and parks again on what
+    // is left of the deadline if another transaction took the key first.
+    const MayParkScope parking(*this, /*allowed=*/true, out->statement);
+    *out = DispatchAndStage(line, session);
+    SettleCarriedWake();
+    co_return Status::OK();
+}
+
 sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* session,
                                              DispatchOutcome* out) {
     // A deferred `strict` commit this statement leaves behind (BA-S7 part 2)
@@ -1269,11 +1370,12 @@ sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* ses
     // Another core's commit marker can hold the snapshot ceiling below a
     // commit this session was already acknowledged - for a whole `strict`
     // sync - and a statement minted under it misses its own session's row.
-    // So the statement waits here, at the boundary, holding nothing, until
-    // the markers below its bound lift; the last lift kicks this core
+    // So the statement waits here, at the boundary, holding nothing - or, in
+    // a transaction an advisory lock was granted to, its locks (`txn.md` §5a) -
+    // until the markers below its bound lift; the last lift kicks this core
     // (`instance_visibility.hpp`'s "acknowledged-commit bound" note). Not a
     // mint at the bound instead: that covers a commit whose entry is not in.
-    if (const wal::Lsn bound = UncoveredCommit(session); bound != wal::kNoLsn) {
+    if (const wal::Lsn bound = UncoveredCommit(line, session); bound != wal::kNoLsn) {
         const txn::TransactionManager::CeilingWait waiting(*txn_);
         const std::function<bool()> covered = [this, bound] { return txn_->CeilingCovers(bound); };
         sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, bound);
@@ -1878,12 +1980,22 @@ void CommandDispatcher::FinishDeferredCommits() {
                             deferred_commits_.begin() + static_cast<std::ptrdiff_t>(done));
 }
 
-wal::Lsn CommandDispatcher::UncoveredCommit(Session* session) {
+wal::Lsn CommandDispatcher::UncoveredCommit(std::string_view line, Session* session) {
     Session& bound_session = session != nullptr ? *session : autocommit_session_;
     const wal::Lsn bound = bound_session.acknowledged_commit_lsn();
     if (bound == wal::kNoLsn || txn_->CeilingCovers(bound)) {
         bound_session.set_acknowledged_commit_lsn(wal::kNoLsn);
         return wal::kNoLsn;
+    }
+    // **A rollback takes no snapshot and must not wait** (`txn.md` §5a): the
+    // lifetime sweep and a closing connection roll back through `Dispatch`,
+    // whose wait holds the core for another core's sync. Nor does the next
+    // `LOCK ADVISORY`, which would wait here outside the bound it names.
+    if (bound_session.in_explicit_txn()) {
+        const auto [cmd, rest] = SplitFirstToken(line);
+        if (IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") || IsAdvisoryLock(cmd, rest)) {
+            return wal::kNoLsn;
+        }
     }
     return bound;
 }
@@ -1980,7 +2092,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     // premise ends with BA-Q3 (b)**, which holds a `strict` commit's marker
     // across a park: this loop must become a park before it lands, or it
     // spins on its own core's marker for good.
-    if (const wal::Lsn bound = UncoveredCommit(session); bound != wal::kNoLsn) {
+    if (const wal::Lsn bound = UncoveredCommit(line, session); bound != wal::kNoLsn) {
         const txn::TransactionManager::CeilingWait waiting(*txn_);
         while (!txn_->CeilingCovers(bound)) {
             // **This core's own parked `strict` commits hold markers too**
@@ -2077,16 +2189,6 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
 }
 
 namespace {
-
-// Whether a statement is `LOCK ADVISORY` or `UNLOCK ADVISORY`. The second word
-// ends where an identifier does, not at white space: `LOCK ADVISORY;` is that
-// statement malformed, refused at its byte and not as an unknown command.
-bool IsAdvisoryLock(std::string_view cmd, std::string_view rest) {
-    constexpr std::string_view kWord = "ADVISORY";
-    return (IEquals(cmd, "LOCK") || IEquals(cmd, "UNLOCK")) &&
-           IEquals(rest.substr(0, kWord.size()), kWord) &&
-           (rest.size() == kWord.size() || !parser::IsIdentCont(rest[kWord.size()]));
-}
 
 // The statement-class → role table (role.hpp's model, docs/spec/protocol.md
 // §14). Keyed on exactly the tokens DispatchInner routes on, and
@@ -6499,7 +6601,7 @@ DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
 }
 
 DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Session& session) {
-    auto parsed = exec::ParseAdvisoryLock(line);
+    auto parsed = exec::ParseAdvisoryLock(line, advisory_lock_wait_max_ns_ / 1'000'000);
     if (!parsed.ok()) return Refused(parsed.status());
     const exec::AdvisoryLockStmt& stmt = parsed.value();
 
@@ -6511,10 +6613,6 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
             "LOCK ADVISORY outside a transaction is not supported (byte 0): the lock is held "
             "until the transaction decides, and an autocommit statement's ends with the "
             "statement; BEGIN first"));
-    }
-    if (stmt.wait_ms.has_value()) {
-        return Refused(Status::NotImplemented("LOCK ADVISORY ... WAIT is not built yet (byte " +
-                                              std::to_string(stmt.wait_at) + ")"));
     }
     txn::Transaction* txn = session.transaction();
     // `[quiet-wrong]`: the view was taken at `BEGIN`, so the transaction would
@@ -6533,26 +6631,52 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
     // ---- The ask ----------------------------------------------------------
     //
     // `TryAcquire` itself: there is no relation, so no intention stands above
-    // the key. **No wake is asked for**, so a refused ask leaves nothing in the
-    // table. From here a refusal fails the transaction, and says so itself:
-    // no write scope is open to poison it.
+    // the key. From here a refusal fails the transaction, and says so itself:
+    // no write scope is open to poison it. `IF AVAILABLE` asks for no wake, so
+    // its refusal leaves nothing in the table.
+    const txn::LockKey key = txn::LockKey::Advisory(stmt.cls, stmt.id);
+    const txn::LockMode mode = stmt.shared ? txn::LockMode::kShared : txn::LockMode::kExclusive;
+    const bool adds_a_hold = !txn->borrows().HoldsCovering(key, mode);
     std::uint64_t holder = 0;
-    auto took = locks_->TryAcquire(txn->id(), txn::LockKey::Advisory(stmt.cls, stmt.id),
-                                   stmt.shared ? txn::LockMode::kShared
-                                               : txn::LockMode::kExclusive,
-                                   txn->borrows(), &holder);
+    txn::LockWake wake;
+    txn::LockWake* const parks_on =
+        stmt.if_available || clock_ == nullptr ? nullptr : PrimedWake(wake);
+    auto took = locks_->TryAcquire(txn->id(), key, mode, txn->borrows(), &holder, parks_on);
+    NoteCarriedWake(took, wake);
     if (!took.ok()) {
         session.Poison();
         return Refused(RefuseLockCap(took.status()));
     }
-    if (took.value()) return {"LOCK ADVISORY", false, /*rows_affected=*/1};
+    if (took.value()) {
+        // **What the previous holders committed is owed to the next statement**
+        // `[quiet-wrong]`. Each published its commit before its release, and
+        // this grant came after those releases, so the ceiling read now is at
+        // or above every one of them - but another core's open marker can cap
+        // a view minted next below them. The session's bound makes that
+        // statement wait (`UncoveredCommit`); read once, so later commits
+        // cannot push it out. It never lowers a bound already standing: the
+        // published ceiling only rises.
+        if (const wal::Lsn owed = txn_->visibility().CommitCeiling();
+            adds_a_hold && !txn_->CeilingCovers(owed)) {
+            session.set_acknowledged_commit_lsn(owed);
+        }
+        return {"LOCK ADVISORY", false, /*rows_affected=*/1};
+    }
     // Busy is an answer, not an error: its caller goes on without the lock,
     // told apart by the count and by the line.
     if (stmt.if_available) return {"LOCK ADVISORY BUSY", false, /*rows_affected=*/0};
+    const Status held =
+        Status::TxnConflict(AdvisoryName(key) + " is held by " + HolderName(holder));
+    if (parks_on != nullptr) {
+        // `AwaitAdvisoryLock` takes it from here, the poison with it.
+        lock_wait_ = DispatchOutcome::LockWait{
+            wake.key,       holder, std::move(wake.slot), /*poisons=*/true, mode,
+            /*ceiling_lsn=*/0,
+            stmt.wait_ms.has_value() ? *stmt.wait_ms * 1'000'000 : advisory_lock_wait_ns_};
+        return Refused(held);
+    }
     session.Poison();
-    return Refused(Status::TxnConflict("advisory lock " + std::to_string(stmt.cls) + ", " +
-                                       std::to_string(stmt.id) + " is held by " +
-                                       HolderName(holder)));
+    return Refused(held);
 }
 
 DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Session& session) {

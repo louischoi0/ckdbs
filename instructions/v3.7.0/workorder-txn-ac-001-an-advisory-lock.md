@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S2 landed. Written
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3 landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -444,3 +444,34 @@ On `wf-txn-ac-001` from `001a1d53e`. The contract as built is `txn.md` §5a.
 - **The group's tag (S0 to S2) is not made.** The runner's gate holds the tag
   command, and KEY-AB-001's `v3.8.0`, due before it, is not made either; this
   group's number follows that one. Both are the operator's to make.
+
+### S3 - the wait, 2026-12-31
+
+On `wf-txn-ac-001` from `1a2e64f4e`. The contract as built is `txn.md` §5a.
+
+- [implemented] A held key is waited for under the ask's own bound (R6): `WAIT <n>
+  MS`, else `advisory_lock_wait_ms` (1,000; `[1, txn_lifetime_ceiling_ms]` at boot,
+  the ceiling where unset and that is lower). The bound, a cycle and a cancel (R7)
+  each fail the transaction; the bound is a `timeout` row and logs no defect (R10).
+  `sys.advisory_locks` shows who holds a key and how many wait (Q11).
+- [verified] H2 under `READ COMMITTED`, at two cores: with the grant's bound left out
+  a read under the key answers 0 where the previous holder committed 5, on the
+  holder's core and on the marker's, waited or not, `SHARED` too; with it, 5. A
+  counter bumped 400 times under the key by four sessions on two cores, half
+  `strict` and half `relaxed`, lost no step.
+- [verified] H5, H6 for a key held `EXCLUSIVE` or upgraded by two, and H3's closed
+  connection, holding and waiting, and its cancel. Leaving out the cancel, the
+  edge or the rollback's skip each turns a cell red.
+- **CLA's proposals, adopted under auto gate (runner run 1798730919073)**: a further
+  `LOCK ADVISORY` in the transaction skips the head's wait as a `ROLLBACK` does,
+  since it takes no snapshot and would else wait outside the bound it names; a
+  `COMMIT` does not skip it; and the default gives way to a lower lifetime ceiling
+  rather than refusing the boot of a file that never named it.
+- [error] Found by the review and fixed: under `lock_wake = first`, a release landing
+  as the bound was reached left the next waiter unwoken. The window is between two
+  adjacent reads, and **no cell covers it**.
+- Reviewed by `critics-developer`: the defect above; two rig cells whose wait could
+  run out on a loaded host; the ceiling's default moved beside its neighbour -
+  applied. It could not falsify H2 on any entry path. Nothing rejected.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6766 passed, 2 skipped, 2 disabled,
+  0 failed, 502 s. Overhead not measured; measured at the milestone's close.

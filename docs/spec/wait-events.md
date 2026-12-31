@@ -98,10 +98,10 @@ data-file sync.
 - **Class:** Commit
 - **Kind:** timed
 - **In DB time:** yes
-- **p1:** target_lsn — the commit the snapshot ceiling must cover: the session's last acknowledged commit, or a busy row's writer's.
+- **p1:** target_lsn — the commit the snapshot ceiling must cover: the session's last acknowledged commit, an advisory key's earlier holders' (`txn.md` §5a), or a busy row's writer's.
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A statement waits for the instance's snapshot ceiling to cover a commit. At its head, before its snapshot is minted, the commit is its own session's last acknowledged one, so it sees its own row, and it holds nothing while it waits. Mid-statement, the commit is that of a row's writer which a check found busy and which has already released (`WaitForRowWriter`, `foreign-keys.md` §3a, `index.md` §10.2), and the statement holds what it has taken so far.
+- **Meaning:** A statement waits for the instance's snapshot ceiling to cover a commit. At its head, before its snapshot is minted, the commit is its own session's last acknowledged one, so it sees its own row, and it holds nothing while it waits; or, after an advisory lock's grant, it is the key's earlier holders', and the transaction's locks are held. Mid-statement, the commit is that of a row's writer which a check found busy and which has already released (`WaitForRowWriter`, `foreign-keys.md` §3a, `index.md` §10.2), and the statement holds what it has taken so far.
 - **Usual causes:** Another commit's marker held below that commit, typically for a whole `strict` sync; on the mid-statement site the marker can be on the waiter's own core.
 - **Remedies:** Look at `commit.wal_flush` on the other cores; the cause is usually there.
 - **Sites:** The ceiling park at the head of the dispatcher's statement run, and its write-block wait when the block names a commit rather than a slot.
@@ -292,10 +292,10 @@ data-file sync.
 - **p1:** holding_trx — the transaction holding what the statement waits for.
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A statement waits for another transaction's lock: a row writer's decide, a relation lock, an index drain.
+- **Meaning:** A statement waits for another transaction's lock: a row writer's decide, a relation lock, an advisory key, an index drain.
 - **Usual causes:** Long transactions; hot rows; DDL against a busy relation.
 - **Remedies:** Shorter transactions; find the holder in `p1` and `sys.lock_waits`.
-- **Sites:** The dispatcher's write-block, relation-lock and index-drain waits.
+- **Sites:** The dispatcher's write-block, relation-lock, advisory-lock and index-drain waits.
 
 ### app.horizon_wait
 

@@ -46,7 +46,8 @@ than a relation:
   `ORDER BY` under each column's declared type, `LIMIT` and `OFFSET`, and a
   view in a `SET` value's subquery.
 - **Typed.** A column is `uint64`, `int64` where a value can be negative
-  (`sys.lock_waits`' `key` and `advisory_class`), `varchar` or `timestamp` (UTC
+  (`sys.lock_waits`' `key` and `advisory_class`, `sys.advisory_locks`' `class`
+  and `id`), `varchar` or `timestamp` (UTC
   microseconds, `types.md` TY4). A `WHERE` literal is coerced to the
   column's type before any row is read (`types.md` §3.1a): `name = 5`,
   `oid = 'x'`, and against a `uint64` a negative integer and one past
@@ -130,6 +131,7 @@ returns only what it names, so that conjunct is not compared again.
 | `plan_advice` | engine | - | an `ADVISE PLAN`'s latest advice for one statement shape (CX-S7, `parser-v2.md` I12): `fetch_id`, `relations` as written, `in_force` (the plan it was priced against: `written`, `captured`, `uncaptured`, `searched`, or `admin:<plan>/<variant>`), `searched` (0 for a join the search never orders and for one relation), `proposed_order`, `cost_ratio` (the proposal's cost over the plan in force's, as text with three decimals; under 1 cheaper), `generation` (the statistics generation read), `advised_at`, `arms` (one relation's, each with its rows, price and sources; NULL for a join), `statistics` (the compared columns' statistics, with their age at the advice; NULL where none has one; `plan-stats.md` §12), and `proposal`, the `CREATE PLAN` text over the statement's shape with its literals `?` (NULL for a block `CREATE PLAN` refuses, a subquery predicate's, and where no pin is proposed). Memory only, one table for the instance, emptied by a restart, oldest first; bounded at 1,024 shapes `[provisional]`, the oldest dropped past it; a relation dropped since reads `oid <n>`. Never read by a compile |
 | `cabin_optimizer` | engine | - | a managed entry of the Cabin controller; refused where no controller runs |
 | `lock_waits` | engine | - | one lock wait (§6.3) |
+| `advisory_locks` | engine | - | one holder of one advisory key at one mode, now (§6.3a) |
 | `statement_stats` | engine | - | one statement shape (§6.1) |
 | `statement_histogram` | engine | - | one non-empty log2 latency bucket of one statement shape (§6.1a) |
 | `refusal_stats` | engine | - | one error code a core has refused a statement with (§6.1b) |
@@ -157,8 +159,8 @@ returns only what it names, so that conjunct is not compared again.
 | `SHOW PAGE <id>` | the header and slot columns of `sys.page_slots WHERE page_id = <id>`; `SHOW PAGE <id> VALUES` adds `value`, the payload in hex |
 | `DESCRIBE <t>`, `DESC <t>` | `SELECT * FROM sys.columns WHERE rel_name = <t>` |
 
-`lock_waits`, `statement_stats`, `statement_histogram`, `refusal_stats`,
-`txn_histogram`, `checkpoints` and `relation_stats`'
+`lock_waits`, `advisory_locks`, `statement_stats`, `statement_histogram`,
+`refusal_stats`, `txn_histogram`, `checkpoints` and `relation_stats`'
 activity have no `SHOW` spelling (BO-Q10), and neither do `types`,
 `objects` or an unkeyed `columns`. `SHOW TRACES`, `SHOW TRACE` and
 `TRACE ON` are retired with the trace sink nothing ever installed (BO-Q9);
@@ -633,7 +635,8 @@ CPU at `cores = 1`, inside it
 One row per lock wait that parked, written when it ends: `seq`, `core`,
 `started`, `waited_us`, `unit`, `mode`, `rel_oid`, `key`, `waiter_trx`,
 `holder_trx`, `outcome` (`granted`, `deadlock`, `fault_net`,
-`cancelled`) and `advisory_class`.
+`cancelled`, and `timeout`, an advisory wait's own bound reached, `txn.md` §5a)
+and `advisory_class`.
 **An `advisory` row has no relation**: `rel_oid` is NULL, `advisory_class` its
 class (NULL for every other unit) and `key` its id, both `int64`; it is
 counted into no relation's lock columns (§6.2a).
@@ -647,6 +650,15 @@ again is a second row. A waiter refused at the edge for closing a cycle is
 a `deadlock` row with `waited_us` 0. A path that polls a holder with no slot
 behind it is no wait here (`known-gaps.md`, Locks). A ring of 4096 per
 core; `lock_waits_recorded`, `_overwritten`, `_dropped`.
+
+### 6.3a `sys.advisory_locks` (`txn::LockTable::AdvisoryHolds`)
+
+The advisory keys held as the view is read (`txn.md` §5a): `class` and `id`
+(`int64`), `mode` (`S`, `X`), `holder_trx`, and `waiters`, the statements
+registered on the key. A transaction that took a key `SHARED` and then
+`EXCLUSIVE` is two rows. Read from the lock table a partition at a time under its
+latch, so two rows can be of two instants; no core, which the table does not keep
+for a holder.
 
 ### 6.4 `sys.checkpoints` (`stats/checkpoint_log.hpp`)
 

@@ -47,7 +47,7 @@ StatusOr<T> ParseInteger(parser::Lexer& lexer, std::string_view what) {
 
 }  // namespace
 
-StatusOr<AdvisoryLockStmt> ParseAdvisoryLock(std::string_view line) {
+StatusOr<AdvisoryLockStmt> ParseAdvisoryLock(std::string_view line, std::uint64_t max_wait_ms) {
     parser::Lexer lexer(line);
     lexer.Next();  // LOCK, which routed the statement here
     lexer.Next();  // ADVISORY
@@ -68,19 +68,26 @@ StatusOr<AdvisoryLockStmt> ParseAdvisoryLock(std::string_view line) {
     }
 
     if (IsIdent(lexer.Peek(), "WAIT")) {
-        stmt.wait_at = lexer.Next().byte_offset;
-        const Token number = lexer.Peek();
-        auto ms = ParseInteger<std::int64_t>(lexer, "the milliseconds of WAIT");
-        if (!ms.ok()) return ms.status();
+        lexer.Next();
+        const Token number = lexer.Next();
+        if (number.type != TokenType::kIntLit) {
+            return Expected("the milliseconds of WAIT, an integer literal", number);
+        }
         // The unit is written: a bare number reads as seconds elsewhere.
         if (const Token unit = lexer.Next(); !IsIdent(unit, "MS")) {
             return Expected("MS after the number of WAIT", unit);
         }
-        if (ms.value() < 1) {
-            return Status::OutOfRange("WAIT takes at least 1 MS" + At(number) +
-                                      "; an ask that does not wait is IF AVAILABLE");
+        std::uint64_t ms = 0;
+        const char* end = number.text.data() + number.text.size();
+        if (std::from_chars(number.text.data(), end, ms).ec != std::errc() || ms < 1 ||
+            ms > max_wait_ms) {
+            return Status::OutOfRange("the milliseconds of WAIT " + std::string(number.text) +
+                                      " are outside [1, " + std::to_string(max_wait_ms) + "]" +
+                                      At(number) +
+                                      ": txn_lifetime_ceiling_ms is the longest wait, and an ask "
+                                      "that does not wait is IF AVAILABLE");
         }
-        stmt.wait_ms = ms.value();
+        stmt.wait_ms = ms;
     } else if (IsIdent(lexer.Peek(), "IF")) {
         lexer.Next();
         if (const Token word = lexer.Next(); !IsIdent(word, "AVAILABLE")) {
