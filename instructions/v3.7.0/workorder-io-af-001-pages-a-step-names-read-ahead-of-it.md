@@ -500,7 +500,7 @@ On `wf-io-af-001`: the sweep's build `203fa23d9`, what landed `c922fdb6b` (`v3.7
 - [error] A cold inner page hid every row under it from the window, each then read alone. Found by the review, fixed before landing: the
   window waits at that page and goes on below it.
 
-Not built here, and why: no cell reads a cancel's window apart from a `LIMIT`'s and a statement ended at a row; R1's replies are compared on a
+Narrower than §6 asked: R7's cancel is read as a statement ended at a row with `Cancelled`, not by a client's; R1's replies are compared on a
 device where half the pages asked are not there in time and in the simulator's seeds, the deferred queue having no part in the kernel's hand-on.
 `known-gaps.md` KG-093 and KG-462 are S4's to restate.
 
