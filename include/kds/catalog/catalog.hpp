@@ -1350,8 +1350,7 @@ public:
 
     // `declared`: a user relation's schema, for what the row keeps of it -
     // the slot count, the key form and an embedded key's columns and their
-    // bits. Null for a system relation, which has none of them. A hashed
-    // relation's issue mark starts at `kHashedKeyIssuedBase`.
+    // bits. Null for a system relation, which has none of them.
     Status InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_id,
                               ClusteredType clustered_type, PageId varheap_page_id,
                               PageId anchor_page_id = kInvalidPageId,

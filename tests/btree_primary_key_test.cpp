@@ -13,18 +13,16 @@
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
-// DR-S3d and DR-S3e (`instructions/v3.5.0/workorder-dr-primary-key-over-
-// keystone.md` §2a): a btree carries a declared primary key in one of three
-// forms, fixed at `CREATE TABLE` from the declaration alone.
+// DR-S3d, DR-S3e and KEY-AB-001-R4 (`docs/spec/heap-and-tuple.md` §3.1c): a
+// btree carries a declared primary key in one of two forms, fixed at
+// `CREATE TABLE` from the declaration alone, and refuses any other.
 //
 //   F0  a single `int64` first column: the relation as it always was, the
 //       keyword a spelling of it (DR-R9).
 //   F1  a key whose columns' codes total 52 bits or less: the key is the
 //       Keystone id (`exec/embedded_key.hpp`), with no index.
-//   P1  any other key: a unique index beside a hidden, issued Keystone, as
-//       on a heap.
 //
-// In every form the Keystone is left as it is (DR-R1): a 52-bit id, placed
+// In either form the Keystone is left as it is (DR-R1): a 52-bit id, placed
 // where it sorts, bound to one row at a time.
 
 namespace kds::server {
@@ -120,356 +118,6 @@ TEST_F(BtreePrimaryKeyTest, TheKeywordOnAnInt64FirstColumnIsTheRelationItAlwaysW
 TEST_F(BtreePrimaryKeyTest, AnInt64KeyNotDeclaredFirstIsRefusedAsOnAHeap) {
     Refused("CREATE TABLE k (v int64, id int64 PRIMARY KEY) BTREE", "declared first");
     Refused("CREATE TABLE k (v int64, id int64, PRIMARY KEY (id))", "declared first");
-}
-
-// ---- P1: a key that does not embed is a unique index over a hidden Keystone -
-
-class WideKeyTest : public BtreePrimaryKeyTest {
-protected:
-    void SetUp() override {
-        BtreePrimaryKeyTest::SetUp();
-        Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n))", "CREATED");
-    }
-
-    // The home a read by the whole key `(k, n)` names in its plan.
-    std::string HomeOf(const std::string& k, int n) {
-        const std::string plan =
-            Plan("SELECT v FROM w WHERE k = '" + k + "' AND n = " + std::to_string(n));
-        const std::string::size_type at = plan.find(" home=");
-        if (at == std::string::npos) return "";
-        const std::string::size_type from = at + 6;
-        return plan.substr(from, plan.find_first_not_of("0123456789", from) - from);
-    }
-};
-
-TEST_F(WideKeyTest, TheRelationIsABtreeWithAHiddenKeystoneAndTheKeysIndex) {
-    EXPECT_EQ(Rows("SELECT name, clustered_type FROM sys.tables").Find("name", "w",
-                                                                         "clustered_type"),
-              "BTREE");
-    EXPECT_EQ(Indexes("$pkey_").size(), 1u);
-    EXPECT_TRUE(Indexes("$keystone_").empty());  // a btree's Keystone is its tree
-    const auto described = Rows("DESCRIBE w");
-    EXPECT_EQ(described.Column("name"), (std::vector<std::string>{"k", "n", "v"}));
-    EXPECT_EQ(described.Column("tuple_key"), (std::vector<std::string>{"0", "0", "0"}));
-    EXPECT_EQ(described.Column("primary_key"), (std::vector<std::string>{"1", "2", "0"}));
-
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    // Rows sit at their keys' homes, so a walk's order is no key's.
-    EXPECT_EQ(Rows("SELECT * FROM w ORDER BY k, n").rows,
-              (Table{{"ann", "1", "10"}, {"ann", "2", "20"}, {"bob", "1", "30"}}));
-    Refused("INSERT INTO w VALUES ('ann', 2, 99)", "is already held");
-    // A positional row is the declared columns: the key is issued.
-    Refused("INSERT INTO w VALUES (7, 'cy', 1, 40)", "value(s)");
-}
-
-TEST_F(WideKeyTest, TheKeyIsReadWrittenAndMovedAsOnAHeap) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    const std::string select = "SELECT v FROM w WHERE k = 'ann' AND n = 2";
-    EXPECT_EQ(Rows(select).rows, (Table{{"20"}}));
-    EXPECT_NE(Plan(select).find("IndexProbe w"), std::string::npos) << Plan(select);
-
-    const Table id = Rows("SELECT keyidentity FROM w WHERE k = 'ann' AND n = 2").rows;
-    Ok("UPDATE w SET v = 21 WHERE k = 'ann' AND n = 2", "UPDATED 1");
-    Ok("UPDATE w SET n = 5 WHERE k = 'ann' AND n = 2", "UPDATED 1");
-    EXPECT_EQ(Rows("SELECT keyidentity FROM w WHERE k = 'ann' AND n = 5").rows, id);
-    EXPECT_TRUE(Rows(select).rows.empty());
-    Refused("UPDATE w SET n = 1 WHERE k = 'ann' AND n = 5", "is already held");
-    // The value moved off is free at once, and a deleted one too.
-    Ok("INSERT INTO w VALUES ('ann', 2, 22)", "INSERTED");
-    Ok("DELETE FROM w WHERE k = 'bob' AND n = 1", "DELETED 1");
-    Ok("INSERT INTO w VALUES ('bob', 1, 31)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT k, n, v FROM w ORDER BY k, n").rows,
-              (Table{{"ann", "1", "10"}, {"ann", "2", "22"}, {"ann", "5", "21"},
-                     {"bob", "1", "31"}}));
-}
-
-// ---- The hashed home (DR-S3f, `exec/hashed_key.hpp`) ------------------------
-
-// A row is placed at the id its key hashes to, and a read that pins the whole
-// key descends there before it asks the index.
-TEST_F(WideKeyTest, ARowSitsAtItsKeysHomeAndAReadByTheWholeKeyDescendsThere) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    const std::string select = "SELECT v FROM w WHERE k = 'ann' AND n = 2";
-    const std::string plan = Plan(select);
-    EXPECT_NE(plan.find("IndexProbe w"), std::string::npos) << plan;
-    EXPECT_NE(plan.find(" home="), std::string::npos) << plan;
-    EXPECT_EQ(plan.find("index_scanned="), std::string::npos) << plan;  // the home answered
-    EXPECT_EQ(Rows(select).rows, (Table{{"20"}}));
-
-    const std::string home = HomeOf("ann", 2);
-    ASSERT_FALSE(home.empty());
-    EXPECT_LT(std::stoull(home), catalog::kHashedKeyIssuedBase);
-    EXPECT_EQ(Rows("SELECT keyidentity FROM w WHERE k = 'ann' AND n = 2").rows,
-              (Table{{home}}));
-    // The issue mark starts above every home, and no row has drawn from it.
-    EXPECT_EQ(Rows("SELECT name, next_id FROM sys.tables").Find("name", "w", "next_id"),
-              std::to_string(catalog::kHashedKeyIssuedBase));
-
-    // A key that moved keeps its row's id: the row is off its new key's home,
-    // the index finds it, and its old home answers nothing for the old key.
-    Ok("UPDATE w SET n = 5 WHERE k = 'ann' AND n = 2", "UPDATED 1");
-    const std::string moved = "SELECT keyidentity, v FROM w WHERE k = 'ann' AND n = 5";
-    EXPECT_EQ(Rows(moved).rows, (Table{{home, "20"}}));
-    EXPECT_NE(Plan(moved).find("index_scanned="), std::string::npos) << Plan(moved);
-    EXPECT_TRUE(Rows(select).rows.empty());
-    // A partial key, a range and a list are the index's alone.
-    EXPECT_EQ(Plan("SELECT v FROM w WHERE k = 'ann'").find(" home="), std::string::npos);
-    EXPECT_EQ(Plan("SELECT v FROM w WHERE k = 'ann' AND n >= 1 AND n <= 5").find(" home="),
-              std::string::npos);
-    EXPECT_EQ(Rows("SELECT n FROM w WHERE k = 'ann' ORDER BY n").rows, (Table{{"1"}, {"5"}}));
-}
-
-// A home that is bound - by a deleted row of the same key until it is retired, by
-// a row another statement put there - costs the row its place and nothing
-// else: it is issued an id above every home, and the index finds it.
-TEST_F(WideKeyTest, ABoundHomeGivesTheRowAnIssuedIdAndTheIndexStillFindsIt) {
-    Ok("INSERT INTO w VALUES ('bob', 1, 30)", "INSERTED");
-    const std::string home = HomeOf("bob", 1);
-    Ok("DELETE FROM w WHERE k = 'bob' AND n = 1", "DELETED 1");
-    Ok("INSERT INTO w VALUES ('bob', 1, 31)", "INSERTED");
-    const Table again = Rows("SELECT keyidentity, v FROM w WHERE k = 'bob' AND n = 1").rows;
-    ASSERT_EQ(again.size(), 1u);
-    EXPECT_GE(std::stoull(again[0][0]), catalog::kHashedKeyIssuedBase);
-    EXPECT_EQ(again[0][1], "31");
-    // The deleted row is retired by the driver; the live one stays where it
-    // was issued.
-    ASSERT_TRUE(db_->ReclaimStep().ok());
-    EXPECT_EQ(db_->unasked_retired_rows(), 1u);
-    EXPECT_EQ(Rows("SELECT keyidentity, v FROM w WHERE k = 'bob' AND n = 1").rows, again);
-
-    // Another key's row at this key's home: a row that names its own id.
-    const std::string taken = HomeOf("zed", 9);
-    ASSERT_FALSE(taken.empty());
-    Ok("INSERT INTO w (keyidentity, k, n, v) VALUES (" + taken + ", 'sq', 1, 7)", "INSERTED");
-    Ok("INSERT INTO w VALUES ('zed', 9, 90)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'zed' AND n = 9").rows, (Table{{"90"}}));
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'sq' AND n = 1").rows, (Table{{"7"}}));
-    EXPECT_EQ(Rows("SELECT keyidentity FROM w WHERE k = 'sq' AND n = 1").rows, (Table{{taken}}));
-    Refused("INSERT INTO w VALUES ('zed', 9, 91)", "is already held");
-}
-
-// DR-R11: the home answers nothing the index would not. Every key is read
-// two ways after every few writes - by its whole key, which tries the home,
-// and by a range that pins the same one key, which is the index's alone -
-// against a model, through inserts, deletes, moves and keys inserted again.
-TEST_F(WideKeyTest, AReadThroughTheHomeAnswersWhatTheIndexAloneAnswers) {
-    std::mt19937 rng(20261123);
-    std::map<std::pair<std::string, int>, int> model;
-    const std::vector<std::string> names = {"a", "b", "c", "d", "e"};
-    const auto pick = [&]() {
-        return std::make_pair(names[rng() % names.size()], static_cast<int>(rng() % 12));
-    };
-    const auto where = [](const std::pair<std::string, int>& key) {
-        return "k = '" + key.first + "' AND n = " + std::to_string(key.second);
-    };
-    int serial = 0;
-    for (int op = 0; op < 600; ++op) {
-        const auto key = pick();
-        const auto held = model.find(key);
-        switch (rng() % 4) {
-            case 0:
-            case 1:
-                if (held == model.end()) {
-                    Ok("INSERT INTO w VALUES ('" + key.first + "', " +
-                           std::to_string(key.second) + ", " + std::to_string(++serial) + ")",
-                       "INSERTED");
-                    model[key] = serial;
-                } else {
-                    Refused("INSERT INTO w VALUES ('" + key.first + "', " +
-                                std::to_string(key.second) + ", 0)",
-                            "is already held");
-                }
-                break;
-            case 2:
-                Ok("DELETE FROM w WHERE " + where(key),
-                   held == model.end() ? "DELETED 0" : "DELETED 1");
-                model.erase(key);
-                break;
-            default: {
-                const auto to = pick();
-                if (held == model.end() || model.count(to) != 0) break;
-                Ok("UPDATE w SET k = '" + to.first + "', n = " + std::to_string(to.second) +
-                       " WHERE " + where(key),
-                   "UPDATED 1");
-                model[to] = held->second;
-                model.erase(key);
-                break;
-            }
-        }
-        if (op % 20 != 19) continue;
-        for (const std::string& name : names) {
-            for (int n = 0; n < 12; ++n) {
-                const auto it = model.find({name, n});
-                const Table want =
-                    it == model.end() ? Table{} : Table{{std::to_string(it->second)}};
-                const std::string at = "k = '" + name + "' AND n ";
-                ASSERT_EQ(Rows("SELECT v FROM w WHERE " + at + "= " + std::to_string(n)).rows,
-                          want)
-                    << name << ' ' << n << " at op " << op;
-                ASSERT_EQ(Rows("SELECT v FROM w WHERE " + at + ">= " + std::to_string(n) +
-                               " AND n <= " + std::to_string(n))
-                              .rows,
-                          want)
-                    << name << ' ' << n << " at op " << op;
-            }
-        }
-    }
-    // Some rows are at homes and some were issued ids: both ranges are in use.
-    const Table ids = Rows("SELECT keyidentity FROM w").rows;
-    const auto issued = std::count_if(ids.begin(), ids.end(), [](const auto& row) {
-        return std::stoull(row[0]) >= catalog::kHashedKeyIssuedBase;
-    });
-    EXPECT_GT(issued, 0);
-    EXPECT_LT(static_cast<std::size_t>(issued), ids.size());
-}
-
-// The home's premise is that no view shows two rows of one key, which holds
-// for a view that is a commit point. A read-write transaction's is not: under
-// REPEATABLE READ it can show the row a later commit deleted beside the
-// transaction's own row of the same key. So inside one the read is the
-// index's, and it answers whatever a read that never had a home answers.
-TEST_F(WideKeyTest, AReadInsideAReadWriteTransactionIsTheIndexsAlone) {
-    Ok("INSERT INTO w VALUES ('ann', 2, 20)", "INSERTED");
-    Session reader;
-    const auto in_txn = [&](const std::string& sql) {
-        return db_->dispatcher().Dispatch(sql, &reader).response;
-    };
-    const std::string by_key = "SELECT v FROM w WHERE k = 'ann' AND n = 2";
-    const std::string by_range = "SELECT v FROM w WHERE k = 'ann' AND n >= 2 AND n <= 2";
-    ASSERT_EQ(in_txn("BEGIN ISOLATION LEVEL REPEATABLE READ").rfind("BEGIN", 0), 0u);
-    EXPECT_EQ(testing_view::ReadViewText(in_txn(by_key)).rows, (Table{{"20"}}));
-
-    // Committed after the reader's view was taken.
-    Ok("DELETE FROM w WHERE k = 'ann' AND n = 2", "DELETED 1");
-    EXPECT_TRUE(Rows(by_key).rows.empty());
-    // Whatever the engine answers this insert, the two reads agree after it.
-    const std::string inserted = in_txn("INSERT INTO w VALUES ('ann', 2, 99)");
-    EXPECT_EQ(testing_view::ReadViewText(in_txn(by_key)).rows,
-              testing_view::ReadViewText(in_txn(by_range)).rows)
-        << inserted;
-    // The plan names the home; the transaction's read went past it.
-    const std::string plan = in_txn("ANALYZE " + by_key);
-    EXPECT_NE(plan.find(" home="), std::string::npos) << plan;
-    if (!testing_view::ReadViewText(in_txn(by_key)).rows.empty()) {
-        EXPECT_NE(plan.find("index_scanned="), std::string::npos) << plan;
-    }
-    in_txn("ROLLBACK");
-
-    // A READ ONLY transaction's view is a commit point: the home answers.
-    Ok("INSERT INTO w VALUES ('cy', 1, 5)", "INSERTED");
-    ASSERT_EQ(in_txn("BEGIN READ ONLY").rfind("BEGIN", 0), 0u);
-    const std::string read_only = in_txn("ANALYZE SELECT v FROM w WHERE k = 'cy' AND n = 1");
-    EXPECT_NE(read_only.find(" home="), std::string::npos) << read_only;
-    EXPECT_EQ(read_only.find("index_scanned="), std::string::npos) << read_only;
-    in_txn("COMMIT");
-}
-
-// The home's row is judged by the step's sub-chains as the probe's would be:
-// `rows_matched` moves before them, and a row they refuse is refused once.
-TEST_F(WideKeyTest, ASubqueryJudgesTheHomesRowAsItWouldTheProbes) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    Ok("CREATE TABLE seen (id int64, n int64)", "CREATED");
-    Ok("INSERT INTO seen VALUES (1, 2)", "INSERTED");
-    const std::string exists = " AND EXISTS (SELECT 1 FROM seen WHERE seen.n = w.n)";
-    for (const char* n : {"1", "2"}) {
-        const std::string by_key =
-            "SELECT v FROM w WHERE k = 'ann' AND n = " + std::string(n) + exists;
-        const std::string by_range = "SELECT v FROM w WHERE k = 'ann' AND n >= " +
-                                     std::string(n) + " AND n <= " + n + exists;
-        EXPECT_EQ(Rows(by_key).rows, Rows(by_range).rows) << n;
-    }
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'ann' AND n = 2" + exists).rows, (Table{{"20"}}));
-    EXPECT_TRUE(Rows("SELECT v FROM w WHERE k = 'ann' AND n = 1" + exists).rows.empty());
-}
-
-// A hashed relation as a join's inner step, each outer row pinning the whole
-// key by literals and its own column: the answers are the range form's.
-TEST_F(WideKeyTest, AJoinOverTheRelationAnswersWhatItsRangeFormAnswers) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    Ok("CREATE TABLE o (id int64, n int64)", "CREATED");
-    Ok("INSERT INTO o VALUES (1, 1), (2, 2), (3, 2), (4, 7)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT o.id, w.v FROM o JOIN w ON w.n = o.n WHERE w.k = 'ann' "
-                   "ORDER BY o.id")
-                  .rows,
-              (Table{{"1", "10"}, {"2", "20"}, {"3", "20"}}));
-    // The whole key by literals beside a join: the home is tried per outer row.
-    EXPECT_EQ(Rows("SELECT o.id, w.v FROM o JOIN w ON w.v >= o.n WHERE w.k = 'ann' AND w.n = 2 "
-                   "ORDER BY o.id")
-                  .rows,
-              Rows("SELECT o.id, w.v FROM o JOIN w ON w.v >= o.n WHERE w.k = 'ann' AND "
-                   "w.n >= 2 AND w.n <= 2 ORDER BY o.id")
-                  .rows);
-}
-
-// A READ ONLY transaction's view is a commit point and is held: after a
-// later commit deletes a key's row and another inserts the key again, and
-// after one moves a key, the home's row reaches the old view through undo
-// or not at all, and both reads agree with what the view saw.
-TEST_F(WideKeyTest, AHeldReadOnlyViewReadsThroughTheHomeWhatItReadsThroughTheIndex) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    Session reader;
-    const auto held = [&](const std::string& sql) {
-        return testing_view::ReadViewText(db_->dispatcher().Dispatch(sql, &reader).response).rows;
-    };
-    const auto both = [&](const std::string& k, int n) {
-        const std::string at = "SELECT v FROM w WHERE k = '" + k + "' AND n ";
-        const Table by_key = held(at + "= " + std::to_string(n));
-        EXPECT_EQ(by_key, held(at + ">= " + std::to_string(n) + " AND n <= " +
-                               std::to_string(n)))
-            << k << ' ' << n;
-        return by_key;
-    };
-    ASSERT_EQ(db_->dispatcher()
-                  .Dispatch("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &reader)
-                  .response.rfind("BEGIN", 0),
-              0u);
-    EXPECT_EQ(both("ann", 2), (Table{{"20"}}));
-
-    Ok("DELETE FROM w WHERE k = 'ann' AND n = 2", "DELETED 1");
-    Ok("INSERT INTO w VALUES ('ann', 2, 21)", "INSERTED");       // off its home
-    Ok("UPDATE w SET n = 9 WHERE k = 'bob' AND n = 1", "UPDATED 1");  // moved
-    Ok("UPDATE w SET v = 11 WHERE k = 'ann' AND n = 1", "UPDATED 1");
-
-    EXPECT_EQ(both("ann", 2), (Table{{"20"}}));  // the deleted row, as the view saw it
-    EXPECT_EQ(both("bob", 1), (Table{{"30"}}));  // before the move
-    EXPECT_TRUE(both("bob", 9).empty());
-    EXPECT_EQ(both("ann", 1), (Table{{"10"}}));
-    db_->dispatcher().Dispatch("COMMIT", &reader);
-
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'ann' AND n = 2").rows, (Table{{"21"}}));
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'bob' AND n = 9").rows, (Table{{"30"}}));
-    EXPECT_TRUE(Rows("SELECT v FROM w WHERE k = 'bob' AND n = 1").rows.empty());
-}
-
-// DR-Q19, DR-Q21: such a btree keeps its delete-marked rows and its key's
-// dead entries as any btree does: the rows until the engine retires them,
-// the entries until `PURGE INDEX`.
-TEST_F(WideKeyTest, ItsDeletedRowsAreRetiredByTheEngineAndItsKeysDeadEntriesPurgedByStatement) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
-    Ok("DELETE FROM w WHERE k = 'ann' AND n = 1", "DELETED 1");
-    Ok("UPDATE w SET n = 9 WHERE k = 'bob' AND n = 1", "UPDATED 1");  // one dead entry more
-    ASSERT_TRUE(db_->ReclaimStep().ok());
-    EXPECT_EQ(db_->unasked_retired_rows(), 1u);
-    const std::vector<std::string> key = Indexes("$pkey_");
-    ASSERT_EQ(key.size(), 1u);
-    const std::string index = Run("PURGE INDEX " + key.front());
-    EXPECT_EQ(index.rfind("PURGED INDEX", 0), 0u) << index;
-    EXPECT_EQ(Rows("SELECT k, n, v FROM w ORDER BY k, n").rows,
-              (Table{{"ann", "2", "20"}, {"bob", "9", "30"}}));
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'bob' AND n = 9").rows, (Table{{"30"}}));
-    // A `$name` is a name nowhere else.
-    Refused("DROP INDEX " + key.front(), "");
-    Refused("SELECT $pkey FROM w", "");
-}
-
-TEST_F(WideKeyTest, ItIsAForeignKeysParentByItsKeyidentity) {
-    Ok("INSERT INTO w VALUES ('ann', 1, 10)", "INSERTED");
-    Ok("CREATE TABLE child (id int64, w_id int64 REFERENCES w)", "CREATED");
-    const Table id = Rows("SELECT keyidentity FROM w WHERE k = 'ann' AND n = 1").rows;
-    ASSERT_EQ(id.size(), 1u);
-    Ok("INSERT INTO child VALUES (1, " + id[0][0] + ")", "INSERTED");
-    Refused("INSERT INTO child VALUES (2, 999)", "FK_VIOLATION");
-    Refused("DELETE FROM w WHERE k = 'ann' AND n = 1", "FK_VIOLATION");
 }
 
 // ---- F1: a key that embeds is the Keystone id -------------------------------
@@ -675,22 +323,6 @@ TEST_F(EmbeddedKeyRelationTest, OnConflictArbitratesByTheEmbeddedKey) {
     EXPECT_TRUE(Rows("SELECT v FROM e WHERE a = 9 AND b = 9").rows.empty());
 }
 
-// The indexed form: a composite primary key's `$pkey` index arbitrates by
-// its columns in any order (EB-S4).
-TEST_F(BtreePrimaryKeyTest, OnConflictArbitratesByAnIndexedPrimaryKey) {
-    Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n))", "CREATED");
-    Ok("INSERT INTO w VALUES ('a', 1, 10), ('a', 2, 20)", "INSERTED");
-    Ok("INSERT INTO w VALUES ('a', 1, 5), ('b', 1, 7) ON CONFLICT (n, k) DO UPDATE SET v = v + "
-       "EXCLUDED.v",
-       "INSERTED");
-    EXPECT_EQ(Rows("SELECT k, n, v FROM w WHERE k = 'a' AND n = 1").rows,
-              (Table{{"a", "1", "15"}}));
-    EXPECT_EQ(Rows("SELECT k, n, v FROM w WHERE k = 'b' AND n = 1").rows,
-              (Table{{"b", "1", "7"}}));
-    Ok("INSERT INTO w VALUES ('a', 2, 0) ON CONFLICT (k, n) DO NOTHING", "INSERTED");
-    EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'a' AND n = 2").rows, (Table{{"20"}}));
-}
-
 TEST_F(EmbeddedKeyRelationTest, WhatIsNotBuiltOnAnEmbeddedKeyIsRefusedByName) {
     Fill();
     Refused("ALTER TABLE e DROP COLUMN a", "part of the primary key");
@@ -748,29 +380,66 @@ TEST_F(BtreePrimaryKeyTest, ANinthKeyColumnIsRefusedAtTheKeysByte) {
               (Table{{"9"}}));
 }
 
-// A key that does not embed - too wide, or of a type that never does - takes
-// the index, and a heap never embeds: its rows are in no key order.
-TEST_F(BtreePrimaryKeyTest, OnlyAKeyThatEmbedsOnABtreeHasNoIndex) {
-    Ok("CREATE TABLE fits (a int32, b int16, PRIMARY KEY (a, b))", "CREATED");
-    Ok("CREATE TABLE wide (a int32, b int32, PRIMARY KEY (a, b))", "CREATED");
-    Ok("CREATE TABLE text (c char(4), v int64, PRIMARY KEY (c))", "CREATED");
-    Ok("CREATE TABLE onheap (a int32, b int16, PRIMARY KEY (a, b)) HEAP", "CREATED");
-    EXPECT_EQ(Indexes("$pkey_").size(), 3u);
-
-    // A key column past position 255 is one the catalog row's byte cannot
-    // name, so a key that would embed by its types is indexed instead.
-    std::string far = "CREATE TABLE far (";
-    for (int i = 0; i < 255; ++i) far += "f" + std::to_string(i) + " int8, ";
+// KEY-AB-001-R4: a key that is neither the Keystone nor embedded is refused
+// at the key's byte, before anything is made, and told what to write.
+TEST_F(BtreePrimaryKeyTest, AKeyABtreeCannotStoreByIsRefusedWithWhatToWrite) {
+    const std::string before = Run("SELECT name FROM sys.objects");
+    const auto refused = [&](const std::string& sql, const std::string& why, bool bits) {
+        for (const char* storage : {"", " BTREE"}) {  // no word means BTREE (Q3)
+            const DispatchOutcome outcome = db_->dispatcher().Dispatch(sql + storage);
+            const std::string& reply = outcome.response;
+            EXPECT_EQ(outcome.status.code(), StatusCode::kInvalidArgument) << sql << " " << reply;
+            EXPECT_NE(reply.find(why), std::string::npos) << sql << " -> " << reply;
+            EXPECT_EQ(reply.find("BITS <n>") != std::string::npos, bits) << sql << " -> " << reply;
+            EXPECT_NE(reply.find("HEAP (byte " + std::to_string(sql.find("PRIMARY")) + ")"),
+                      std::string::npos)
+                << sql << " -> " << reply;
+        }
+        // The same declaration is a heap's.
+        Ok(sql + " HEAP", "CREATED");
+        Ok("DROP TABLE t", "DROPPED");
+    };
+    // Too wide, and an integer column could take fewer bits.
+    refused("CREATE TABLE t (a int32, b int32, PRIMARY KEY (a, b))",
+            "a number of 52 bits, and this key takes 64: give an integer column fewer in the "
+            "key's list (a BITS <n> holds 0 to 2^n - 1)",
+            true);
+    refused("CREATE TABLE t (d date, k int64, PRIMARY KEY (d, k))",
+            "this key takes 96: give an integer column fewer in the key's list (k BITS", true);
+    // The column named is the widest, the one a bound helps.
+    refused("CREATE TABLE t (a int8, k int64, PRIMARY KEY (a, k))",
+            "this key takes 72: give an integer column fewer in the key's list (k BITS", true);
+    refused("CREATE TABLE t (u uint64 PRIMARY KEY, v int64)", "this key takes 64", true);
+    // Too wide whatever its integer columns are bounded to.
+    refused("CREATE TABLE t (a date, b date, PRIMARY KEY (a, b))", "this key takes 64", false);
+    refused("CREATE TABLE t (a date, b int8, c bool, d bool, e bool, PRIMARY KEY (a, b, c, d, e))",
+            "this key takes 64", false);
+    // A type no number of the id's holds, first of the key's by its order.
+    for (const std::string type : {"char(4)", "varchar(16)", "uuid", "decimal(9,2)", "timestamp",
+                                   "float64", "bytea"}) {
+        refused("CREATE TABLE t (n int64, c " + type + ", PRIMARY KEY (n, c))",
+                "column 'c' is " + type.substr(0, type.find('(')) +
+                    ", which no such number holds",
+                false);
+    }
+    // The last position the catalog row's byte names, and the one past it.
+    std::string far = "CREATE TABLE t (";
+    for (int i = 0; i < 254; ++i) far += "f" + std::to_string(i) + " int8, ";
+    refused(far + "f254 int8, k int32, PRIMARY KEY (k))",
+            "among its table's first 255 columns, and column 'k' is declared after them", false);
     Ok(far + "k int32, PRIMARY KEY (k))", "CREATED");
-    EXPECT_EQ(Indexes("$pkey_").size(), 4u);
-    std::string row = "INSERT INTO far VALUES (";
-    for (int i = 0; i < 255; ++i) row += "0, ";
+    std::string row = "INSERT INTO t VALUES (";
+    for (int i = 0; i < 254; ++i) row += "0, ";
     Ok(row + "7)", "INSERTED");
-    EXPECT_EQ(Rows("SELECT k FROM far WHERE k = 7").rows, (Table{{"7"}}));
+    EXPECT_EQ(Rows("SELECT k FROM t WHERE k = 7").rows, (Table{{"7"}}));
+    Ok("DROP TABLE t", "DROPPED");
+    EXPECT_EQ(Run("SELECT name FROM sys.objects"), before);
+    EXPECT_TRUE(Indexes("$").empty());
 }
 
 // The key form and the hidden column are catalog facts, logged with the
-// relation: what a client saw before a crash it sees after, on each form.
+// relation: what a client saw before a crash it sees after, a btree's
+// embedded key and a heap's indexed one alike.
 TEST(BtreePrimaryKeyCrashTest, EachFormSurvivesACrashWithItsKeyAndItsRows) {
     sim::SimInstanceOptions options;
     options.lock_table = true;
@@ -782,7 +451,7 @@ TEST(BtreePrimaryKeyCrashTest, EachFormSurvivesACrashWithItsKeyAndItsRows) {
         ASSERT_EQ(reply.rfind(tag, 0), 0u) << sql << " -> " << reply;
     };
     ok("CREATE TABLE e (a int32, b int16, v int64, PRIMARY KEY (a, b))", "CREATED");
-    ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n))", "CREATED");
+    ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n)) HEAP", "CREATED");
     for (int i = 0; i < 400; ++i) {
         const std::string n = std::to_string(i);
         ok("INSERT INTO e VALUES (" + std::to_string(i % 7 - 3) + ", " + n + ", " + n + ")",

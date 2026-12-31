@@ -1,7 +1,6 @@
 #include "kds/exec/step_compiler.hpp"
 
 #include "kds/exec/embedded_key.hpp"
-#include "kds/exec/hashed_key.hpp"
 #include "kds/base/function_ref.hpp"
 #include "kds/exec/set_expr.hpp"
 
@@ -2412,9 +2411,8 @@ bool UniqueIndexOf(const catalog::TableAccess& access, const Step& step) {
 
 // **Whether the ladder's probe pins its index whole** (PLAN-AA-001): a plain
 // index probe whose equalities pin every key column of its index - no range,
-// no key set, no correlated key, not a unique index nor a hashed key's home
-// (DR-S3f) (each is one row, a lookup's work, and the ordered walk never
-// tries a home). The entries such a probe admits sort by tuple key (IX4b),
+// no key set, no correlated key, not a unique index (one row, a lookup's
+// work). The entries such a probe admits sort by tuple key (IX4b),
 // so the probe walked in entry order is the order of `ORDER BY <tuple key>`
 // and the `LIMIT` stops it. A string key column truncated by IX6 interleaves
 // other values' entries, each still in tuple key order, and the residual
@@ -2423,7 +2421,7 @@ bool UniqueIndexOf(const catalog::TableAccess& access, const Step& step) {
 // its probe, so nothing it chose is displaced (R4).
 bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
     if (step.kind != AccessKind::kIndexProbe || !step.index.has_value() || step.index->ranged ||
-        IndexKeyFromOf(step) != nullptr || step.key_set.has_value() || step.index->home != 0 ||
+        IndexKeyFromOf(step) != nullptr || step.key_set.has_value() ||
         step.index->eq_prefix != step.index->key_cols.size()) {
         return false;
     }
@@ -2434,11 +2432,10 @@ bool PinsItsIndexWhole(const catalog::TableAccess& access, const Step& step) {
 // stream** (PLAN-AG-001, `EmitOrder::kIndexKeyStream`): any index probe or
 // range, correlated or not, since no order leaves a sub-chain. Not a value
 // list's, which is one walk a value; nor a probe that names one row - a unique
-// index pinned whole, or a hashed key's home - which the collection reads as
-// cheaply.
+// index pinned whole - which the collection reads as cheaply.
 bool StreamsInASubChain(const catalog::TableAccess& access, const Step& step) {
     if ((step.kind != AccessKind::kIndexProbe && step.kind != AccessKind::kIndexRange) ||
-        !step.index.has_value() || step.key_set.has_value() || step.index->home != 0) {
+        !step.index.has_value() || step.key_set.has_value()) {
         return false;
     }
     if (step.index->ranged || step.index->eq_prefix != step.index->key_cols.size()) return true;
@@ -3477,7 +3474,7 @@ Status CompileAssignments(const catalog::TableAccess& access,
         //
         // Two tuple keys stay refused. A hidden Keystone's `keyidentity` is
         // `Unsupported` (Q16 (a)): the id is the engine's, and the key over
-        // it - a hashed primary key, a heap's - already updates as a column.
+        // it - a heap's primary key - already updates as a column.
         // A heap's declared tuple key is `NotImplemented` (Q13 (b)): its row
         // keeps its rowid, and a Keystone cannot change in place under a
         // reader older than the write.
@@ -5165,21 +5162,6 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 step.kind = ix->probe.ranged ? AccessKind::kIndexRange : AccessKind::kIndexProbe;
                 step.key_set = std::move(ix->set);
                 step.index = std::move(ix->probe);
-                // A hashed primary key pinned whole is tried at its home
-                // first (DR-S3f). Asked of an index probe only, so a
-                // relation with no such key pays one test where it probes
-                // an index and none elsewhere.
-                if (rel.schema.key_form == catalog::kKeyFormHashed &&
-                    step.kind == AccessKind::kIndexProbe && !step.key_set.has_value()) {
-                    // 0 where a key column is not pinned by an equality
-                    // with a literal, or a value does not coerce or encode:
-                    // the index answers, as it answers whatever the home
-                    // does not.
-                    step.index->home =
-                        HashedKeyHomeOf(rel, [&](std::uint16_t pos) -> const parser::AstValue* {
-                            return EqualityOnColumn(step, slot, pos);
-                        });
-                }
             } else if (auto cx = index ? CorrelatedIndexProbeOf(scope, rel, step, slot, pin.name)
                                        : std::nullopt;
                        cx.has_value()) {

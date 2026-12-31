@@ -53,7 +53,7 @@ Status SysTableRow::CheckKeyForm() const {
         gap = gap || (embedded_key_cols[i] != 0 && embedded_key_cols[i - 1] == 0) ||
               (embedded_key_cols[i] == 0 && embedded_key_bits[i] != 0);
     }
-    if (key_form <= kKeyFormHashed && has_cols == (key_form == kKeyFormEmbedded) && !gap) {
+    if (key_form <= kKeyFormEmbedded && has_cols == (key_form == kKeyFormEmbedded) && !gap) {
         return Status::OK();
     }
     return Status::Corruption("sys.tables row for oid " + std::to_string(oid) +

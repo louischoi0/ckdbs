@@ -182,51 +182,37 @@ CREATE TABLE [<namespace>.]<name>
   |---|---|---|
   | one `int64`, the first column | **the tuple key itself** - the relation exactly as without the keyword | **the tuple key itself**, visible and named by an `INSERT` or issued |
   | `int8`, `int16`, `int32`, `date` and `bool` columns, and any integer column with `BITS`, of 52 bits or less together (`int32`; `(int32, int16)`; `(w_id BITS 12, o_id BITS 26)`) | **embedded**: the key is the row's identity, with no index. Rows are stored in key order | a unique index beside a hidden tuple key |
-  | anything else - wider, or a string, an `int64` without `BITS` beside another column, a decimal | a unique index beside a hidden tuple key, **each row placed by a hash of its key** | a unique index beside a hidden tuple key |
+  | anything else - wider, or a string, an `int64` without `BITS` beside another column, a decimal | **refused** | a unique index beside a hidden tuple key |
 
   - **Recommended: one `int64` first column.** It is the only form with no
     second structure and none of the limits below.
-  - **For a key that is neither the tuple key nor embedded, declare the
-    table `HEAP`** - one wider than 52 bits together, or holding a string, a
-    decimal or an `int64` that `BITS` cannot bound:
+  - **A key that is neither the tuple key nor embedded needs a `HEAP`** -
+    one wider than 52 bits together, or holding a string, a decimal or an
+    `int64` that `BITS` cannot bound:
 
     ```
     CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
                            PRIMARY KEY (carrier, tracking)) HEAP;
     ```
 
-    A `BTREE` is worth choosing for the order it stores rows in, and it
-    stores them in the key's order only where the key is the tuple key or
-    embedded. A wider key is accepted on a `BTREE`, its rows scattered by a
-    hash: a range of the key then reads a page a row, and an insert lands
-    anywhere in the relation. **`BTREE` is what a table with no storage
-    clause is**, so write `HEAP` out. Where a narrower type holds the
-    values (`int32` or `int16` for `int64`), a key may embed after all.
-  - **A key that is a unique index** may change: `UPDATE t SET <key
+    A `BTREE` stores its rows in the key's order, so it refuses such a key.
+    **`BTREE` is what a table with no storage clause is**, so write `HEAP`
+    out. The refusal says which it is, at the key's byte: `this key takes 64:
+    give an integer column fewer in the key's list (a BITS <n> holds 0 to 2^n
+    - 1), or declare the table HEAP`. Where a narrower type holds the values
+    (`int32` or `int16` for `int64`), or `BITS` does (below), the key embeds.
+    A key's columns are among the table's first 255.
+  - **A `HEAP`'s key that is a unique index** may change: `UPDATE t SET <key
     column> = ...` moves the key and the row stays the same row. A value
     is free the moment no live row holds it - after a `DELETE`, or a move
     off it. A string column of the key is ordered by its first 32 bytes
     and compared in full, so keys that share those bytes cost each read
     and each insert a lookup per such key: make keys differ inside them.
-    **On a `BTREE` a row is placed by a hash of its key**, so `WHERE`
-    every key column `=` a value finds it in one descent, where a `HEAP`
-    reads its index and then the row. The price is the insert: rows land
-    across the whole relation instead of at its end. A row keeps its place
-    when its key changes, and a key inserted again before its deleted row
-    is retired takes another place; such rows are found through the index,
-    one descent more. `ANALYZE` shows `home=` on a read whose `WHERE`
-    names the whole key. The place is tried first by an autocommit
-    `SELECT` and inside a `READ ONLY` transaction; inside a read-write
-    transaction the same plan reads the index.
-    **Where rows are deleted often, prefer `HEAP`**: a deleted row's space
-    and its key's dead index entries are reclaimed in the background
-    there. A `BTREE`'s deleted rows are retired in the background too
-    (DELETE, below), but a retired row's room is taken back only when an
-    insert next fills its leaf, and the entries stay until `PURGE INDEX
-    $pkey_<oid>` (the name `sys.indexes` shows). The entries of key values
-    a row moved off stay on either kind until a `PURGE INDEX`. A server
-    started with `index_purge_driver = on` purges the index entries of
-    both kinds by itself (`manual/server/server.md`).
+    A deleted row's space and its key's dead index entries are reclaimed in
+    the background. The entries of key values a row moved off stay until a
+    `PURGE INDEX $pkey_<oid>` (the name `sys.indexes` shows); a server
+    started with `index_purge_driver = on` purges them by itself
+    (`manual/server/server.md`).
   - **An embedded key** is the row's id: an `UPDATE` that assigns a key
     column moves the row to its new key (UPDATE, below: one row, named by
     the whole key with `=`), the column cannot be dropped, and a deleted
@@ -727,8 +713,8 @@ other statements on its core run between two batches.
   `skipped_rows=`; running it again later takes them.
 - **A primary key's index is named as `sys.indexes` shows it**: `PURGE
   INDEX $pkey_4012`. The engine made it and no other statement names it.
-  It is what takes out the entries of key values a row moved off, and on a
-  `BTREE` those of deleted rows too; a `HEAP` purges its deleted rows' own.
+  It is what takes out the entries of key values a row moved off; those of
+  deleted rows the `HEAP` takes out itself.
 - **A server started with `index_purge_driver = on` runs the same purge by
   itself** over a relation's indexes once enough of its rows were deleted,
   or updated in a value an index carries (`manual/server/server.md`); the

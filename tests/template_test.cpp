@@ -2634,7 +2634,7 @@ TEST_F(TemplateCarriageTest, AFloat64IsAFloat64AtRegistrationAndAtTheCall) {
 }
 
 TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
-    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE u (k uuid PRIMARY KEY, v int64) HEAP");
     Ok("CREATE TEMPLATE put (a uuid, n int64) AS "
        "INSERT INTO u VALUES ($a, $n); UPDATE u SET v = v + 1 WHERE k = $a; END");
     EXPECT_EQ(Do("CALL put('123E4567-E89B-12D3-A456-426614174000', 6)").response,
@@ -2648,7 +2648,7 @@ TEST_F(TemplateCarriageTest, AUuidParameterIsAUuidAtRegistrationAndAtTheCall) {
 }
 
 TEST_F(TemplateCarriageTest, AByteaParameterIsAByteaAtRegistrationAndAtTheCall) {
-    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) BTREE");
+    Ok("CREATE TABLE u (k bytea PRIMARY KEY, v int64, d decimal(10,2)) HEAP");
     Ok("CREATE TEMPLATE put (a bytea(64), n int64) AS CHECK (LENGTH($a) < 4 AND $a != '00'); "
        "INSERT INTO u VALUES ($a, $n, 0.0); UPDATE u SET v = v + 1 WHERE k = $a; END");
     EXPECT_EQ(Do("CALL put('0AFF', 6)").response, "CALLED put statements=3 rows=0,1,1");
@@ -3054,13 +3054,13 @@ TEST_F(TemplatePlanTest, RegistrationFixesEachStatementsPlanAndTheViewSaysWhoSet
     // arm would be written as does not compile, so none is stored and the
     // arm is the call's. The index is held all the same where a carrying
     // statement's one row is proved by it.
-    Ok("CREATE TABLE h (name varchar(16) PRIMARY KEY, v int64) BTREE");
+    Ok("CREATE TABLE h (name varchar(16) PRIMARY KEY, v int64) HEAP");
     Ok("INSERT INTO h VALUES ('a', 1), ('b', 2)");
-    Ok("CREATE TEMPLATE hashed (n varchar(16)) AS "
+    Ok("CREATE TEMPLATE indexed (n varchar(16)) AS "
        "UPDATE h SET v = v + 1 WHERE name = $n RETURNING v INTO $now; "
        "UPDATE h SET v = v + $now WHERE name = $n; END");
-    EXPECT_EQ(PlansOf("hashed"), "1,");
-    EXPECT_EQ(Do("CALL hashed('a')").response, "CALLED hashed statements=2 rows=1,1");
+    EXPECT_EQ(PlansOf("indexed"), "1,");
+    EXPECT_EQ(Do("CALL indexed('a')").response, "CALLED indexed statements=2 rows=1,1");
     EXPECT_EQ(RowsOf("SELECT v FROM h WHERE name = 'a'"), "4");
 }
 

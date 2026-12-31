@@ -115,10 +115,18 @@ TEST_F(BoundedKeyTest, ABoundTheKeyCannotHaveIsRefusedAtItsByte) {
     }
     // Together past the id, or beside a column that cannot be fitted: never
     // a relation whose bound nothing enforces.
-    for (const char* key : {"a BITS 31, b BITS 22", "a BITS 31, c", "a BITS 5, b", "a BITS 5, s"}) {
-        RefusedAt("CREATE TABLE t (a int32, b int64, c int32, s varchar(16), PRIMARY KEY (" +
-                      std::string(key) + "))",
-                  "at most 52 bits together", "PRIMARY");
+    for (const auto& [key, why] : std::vector<std::pair<std::string, std::string>>{
+             {"a BITS 31, b BITS 22", "takes 53: give an integer column fewer in the key's list (a BITS"},
+             {"a BITS 31, c", "takes 63: give an integer column fewer in the key's list (c BITS"},
+             {"a BITS 5, b", "takes 69: give an integer column fewer in the key's list (b BITS"},
+             {"a BITS 5, s", "column 's' is varchar"}}) {
+        RefusedAt("CREATE TABLE t (a int32, b int64, c int32, s varchar(16), PRIMARY KEY (" + key +
+                      "))",
+                  why, "PRIMARY");
+        // A heap refuses `BITS`, so its advice is the key without it.
+        Refused("CREATE TABLE t (a int32, b int64, c int32, s varchar(16), PRIMARY KEY (" + key +
+                    "))",
+                "declare the table HEAP, without BITS (byte");
     }
     for (const char* key : {"a BITS", "a BITS -3", "a BITS x", "a BITS 3 4", "a BIT 3"}) {
         Refused("CREATE TABLE t (a int32, b int8, PRIMARY KEY (" + std::string(key) + "))", "byte");

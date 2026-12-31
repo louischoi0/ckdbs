@@ -1,6 +1,6 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0, S1 and S2 landed. New letters in `KEY`
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3 landed. New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -212,6 +212,16 @@ Adopted in S2, 2026-12-31, each **CLA's proposal, adopted under auto gate
 | `WriteKeyOf` | answers by the shape on **every** embedded key: `b BETWEEN 5 AND 5` no longer pins a key column, so a key `UPDATE` by it is refused as the contract says. Two parameters equal at a template's registration passed as one key before |
 | `sys.columns.key_bits` | the bits each embedded key column takes, bounded or not; NULL elsewhere |
 
+Adopted in S3, 2026-12-31, each **CLA's proposal, adopted under auto gate
+(runner run 1798715693243)** and the operator's to change:
+
+| what | adopted in S3 |
+|---|---|
+| Q3 | (a): a table with no storage clause is a `BTREE`, and its wide key is refused. A `varchar PRIMARY KEY` with no clause, accepted until now, is refused |
+| Q4 | (a): F2's code is deleted. Its premise holds but for a volume written by a build between S1 and S3, which is superblock 45 and may hold a hashed relation: that relation is refused `Corruption` where it is loaded, "carries key form 2" |
+| R4's code | `InvalidArgument`, as a ninth key column's and a `BITS` out of range are; a wide key is not `Unsupported`, though a btree can admit none |
+| R4's advice | the widest integer column of the key is the one named for `BITS`, and none where no bound could make the key fit; `HEAP, without BITS` where the key has one, since a heap refuses it (Q5) |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -332,5 +342,36 @@ On `wf-key-ab-001` from `5c1034651`; no format change.
   `-j4`, thirteen cells more than S1.
 - Not in S2: the key past position 255 has a clause in the refusal and no text of
   its own (S3); the manual whole (S4).
+- Overhead not measured; measured at the milestone's close. No measurement
+  budget spent.
+
+### S3 - the btree's limit, 2026-12-31
+
+On `wf-key-ab-001` from `f7c0ed209`; no format change.
+
+- [implemented] R4: a btree's key that is neither the Keystone nor embedded is
+  refused before anything is made, at the key's byte: the bits it takes, `BITS`
+  on the column it would help, a type no code holds, a column past position 255
+  by its own text, and `HEAP`. The catalog refuses a btree with a hidden
+  Keystone and no embedded key, at its door and at every load.
+- [discarded] F2: `exec/hashed_key`, `kKeyFormHashed`, `IndexProbe::home`, the
+  insert's home, the read's descent to it and `TUPLE_KEY (HOME)`, with their
+  cells and seven of `known-gaps.md`'s entries (KG-443 to KG-448, KG-452).
+- [implemented] The tables of census §4 moved to `HEAP` or bounded, the token
+  recipe users were given (`docs/spec/client-manual.md` §3) to `HEAP`. The tools
+  of closed milestones are left, each a record of its own version.
+- [verified] The simulator's keyed relation is an embedded key, `id BITS 20`,
+  one time in two: its cells reconcile, and 24 runs beside them (seeds 101 to
+  112, clean and crash, two iterations of 2,000 operations at most, shapes on)
+  had no failure.
+- [error] The refusal first named the key's first integer column, `a` in `(a
+  int8, k int64)`, which no bound of `a` could help, and `HEAP` to a key with
+  `BITS`, which a heap refuses. Found by the review; mended, with cells.
+- Reviewed by `critics-developer`: those two, Q4's premise (§4a), five documents
+  and comments F2 had left behind, two cells of a held view lost with F2's (put
+  back on a heap, `tests/primary_key_test.cpp`), two cuts. All applied.
+- **Suite**: 6,729 passed, 0 failed, 2 skipped, 2 disabled, 492 s in `./build` at
+  `-j4`, on the reviewed tree; F2's cells are gone from the count.
+- Not in S3: the manual whole, `README.md` and the reload steps (S4).
 - Overhead not measured; measured at the milestone's close. No measurement
   budget spent.

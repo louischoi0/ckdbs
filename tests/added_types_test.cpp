@@ -441,21 +441,20 @@ TEST(AddedTypesUuid, GroupingDistinctAndTheSetOperationsKeyOnTheValue) {
 
 TEST(AddedTypesUuid, ItIsAPrimaryKeyOverAHiddenKeystone) {
     Instance db;
-    for (const char* form : {"BTREE", "HEAP"}) {
-        SCOPED_TRACE(form);
-        db.Ok(std::string("CREATE TABLE p (u uuid PRIMARY KEY, v int64) ") + form);
-        db.Ok("INSERT INTO p VALUES (" + Q(kB) + ", 2), (" + Q(kA) + ", 1), (" + Q(kC) + ", 3)");
-        const std::string again = db.Run("INSERT INTO p VALUES (" + Q(kAUpper) + ", 9)");
-        EXPECT_EQ(again.rfind("ERR", 0), 0u) << again;
-        EXPECT_EQ(db.Run("SELECT v FROM p WHERE u = " + Q(kAUpper)), "v\\n1");
-        db.Ok("INSERT INTO p VALUES (" + Q(kA) +
-              ", 9) ON CONFLICT (u) DO UPDATE SET v = p.v + excluded.v");
-        db.Ok("DELETE FROM p WHERE u = " + Q(kB));
-        db.Ok("INSERT INTO p VALUES (" + Q(kB) + ", 20)");
-        EXPECT_EQ(db.Run("SELECT u, v FROM p ORDER BY u"),
-                  "u,v\\n" + kA + ",10\\n" + kB + ",20\\n" + kC + ",3");
-        db.Ok("DROP TABLE p");
-    }
+    // A btree's key is a number of its id's bits (KEY-AB-001-R4).
+    const std::string btree = db.Run("CREATE TABLE p (u uuid PRIMARY KEY, v int64) BTREE");
+    EXPECT_NE(btree.find("is uuid, which no such number holds"), std::string::npos) << btree;
+    db.Ok("CREATE TABLE p (u uuid PRIMARY KEY, v int64) HEAP");
+    db.Ok("INSERT INTO p VALUES (" + Q(kB) + ", 2), (" + Q(kA) + ", 1), (" + Q(kC) + ", 3)");
+    const std::string again = db.Run("INSERT INTO p VALUES (" + Q(kAUpper) + ", 9)");
+    EXPECT_EQ(again.rfind("ERR", 0), 0u) << again;
+    EXPECT_EQ(db.Run("SELECT v FROM p WHERE u = " + Q(kAUpper)), "v\\n1");
+    db.Ok("INSERT INTO p VALUES (" + Q(kA) +
+          ", 9) ON CONFLICT (u) DO UPDATE SET v = p.v + excluded.v");
+    db.Ok("DELETE FROM p WHERE u = " + Q(kB));
+    db.Ok("INSERT INTO p VALUES (" + Q(kB) + ", 20)");
+    EXPECT_EQ(db.Run("SELECT u, v FROM p ORDER BY u"),
+              "u,v\\n" + kA + ",10\\n" + kB + ",20\\n" + kC + ",3");
 }
 
 TEST(AddedTypesUuid, APredicateCabinReadsItsLiteralBack) {
@@ -856,19 +855,19 @@ TEST(AddedTypesFloat64, EveryKindOfGroupIsTheValues) {
 
 TEST(AddedTypesFloat64, ItIsAPrimaryKeyOverAHiddenKeystoneAndNoTupleKey) {
     Instance db;
-    for (const char* form : {"BTREE", "HEAP"}) {
-        SCOPED_TRACE(form);
-        db.Ok(std::string("CREATE TABLE p (f float64 PRIMARY KEY, v int64) ") + form);
-        db.Ok("INSERT INTO p VALUES (0.5, 2), (-1, 1), (0, 3)");
-        for (const char* again : {"'5e-1'", "-0.0"}) {
-            const std::string out = db.Run(std::string("INSERT INTO p VALUES (") + again + ", 9)");
-            EXPECT_EQ(out.rfind("ERR", 0), 0u) << again << " -> " << out;
-        }
-        EXPECT_EQ(db.Run("SELECT v FROM p WHERE f = '-0'"), "v\\n3");
-        db.Ok("INSERT INTO p VALUES ('5e-1', 9) ON CONFLICT (f) DO UPDATE SET v = p.v + excluded.v");
-        EXPECT_EQ(db.Run("SELECT f, v FROM p ORDER BY f"), "f,v\\n-1,1\\n0,3\\n0.5,11");
-        db.Ok("DROP TABLE p");
+    // A btree's key is a number of its id's bits (KEY-AB-001-R4).
+    const std::string btree = db.Run("CREATE TABLE p (f float64 PRIMARY KEY, v int64) BTREE");
+    EXPECT_NE(btree.find("is float64, which no such number holds"), std::string::npos) << btree;
+    db.Ok("CREATE TABLE p (f float64 PRIMARY KEY, v int64) HEAP");
+    db.Ok("INSERT INTO p VALUES (0.5, 2), (-1, 1), (0, 3)");
+    for (const char* again : {"'5e-1'", "-0.0"}) {
+        const std::string out = db.Run(std::string("INSERT INTO p VALUES (") + again + ", 9)");
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << again << " -> " << out;
     }
+    EXPECT_EQ(db.Run("SELECT v FROM p WHERE f = '-0'"), "v\\n3");
+    db.Ok("INSERT INTO p VALUES ('5e-1', 9) ON CONFLICT (f) DO UPDATE SET v = p.v + excluded.v");
+    EXPECT_EQ(db.Run("SELECT f, v FROM p ORDER BY f"), "f,v\\n-1,1\\n0,3\\n0.5,11");
+    db.Ok("DROP TABLE p");
     db.Ok("CREATE TABLE p (id int64 PRIMARY KEY, f float64) BTREE");
     const std::vector<std::pair<std::string, std::string>> refused = {
         {"CREATE TABLE k (f float64, v int64) BTREE", "must be an integer type"},
@@ -1664,24 +1663,23 @@ TEST(AddedTypesBytea, ARangeOverAnIndexReadsWhatAScanReads) {
 
 TEST(AddedTypesBytea, AUniqueKeyIsTheWholeValueAndNotItsPrefix) {
     Instance db;
-    for (const char* form : {"BTREE", "HEAP"}) {
-        SCOPED_TRACE(form);
-        db.Ok(std::string("CREATE TABLE p (b bytea PRIMARY KEY, v int64) ") + form);
-        db.Ok("INSERT INTO p VALUES (" + Q(kLong + "7f") + ", 2), (" + Q(kLong) + ", 1), (" +
-              Q(kLong + "80") + ", 3), ('61', 4), ('6100', 5)");
-        for (const std::string& held : {kLong + "7F", std::string("6100")}) {
-            const std::string again = db.Run("INSERT INTO p VALUES (" + Q(held) + ", 9)");
-            EXPECT_EQ(again.rfind("ERR", 0), 0u) << again;
-        }
-        EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = " + Q(kLong + "7F")), "v\\n2");
-        EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = '61'"), "v\\n4");
-        db.Ok("INSERT INTO p VALUES (" + Q(kLong) +
-              ", 9) ON CONFLICT (b) DO UPDATE SET v = p.v + excluded.v");
-        db.Ok("DELETE FROM p WHERE b = " + Q(kLong + "80"));
-        db.Ok("INSERT INTO p VALUES (" + Q(kLong + "80") + ", 30)");
-        EXPECT_EQ(db.Run("SELECT v FROM p ORDER BY b"), "v\\n4\\n5\\n10\\n2\\n30");
-        db.Ok("DROP TABLE p");
+    // A btree's key is a number of its id's bits (KEY-AB-001-R4).
+    const std::string btree = db.Run("CREATE TABLE p (b bytea PRIMARY KEY, v int64) BTREE");
+    EXPECT_NE(btree.find("is bytea, which no such number holds"), std::string::npos) << btree;
+    db.Ok("CREATE TABLE p (b bytea PRIMARY KEY, v int64) HEAP");
+    db.Ok("INSERT INTO p VALUES (" + Q(kLong + "7f") + ", 2), (" + Q(kLong) + ", 1), (" +
+          Q(kLong + "80") + ", 3), ('61', 4), ('6100', 5)");
+    for (const std::string& held : {kLong + "7F", std::string("6100")}) {
+        const std::string again = db.Run("INSERT INTO p VALUES (" + Q(held) + ", 9)");
+        EXPECT_EQ(again.rfind("ERR", 0), 0u) << again;
     }
+    EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = " + Q(kLong + "7F")), "v\\n2");
+    EXPECT_EQ(db.Run("SELECT v FROM p WHERE b = '61'"), "v\\n4");
+    db.Ok("INSERT INTO p VALUES (" + Q(kLong) +
+          ", 9) ON CONFLICT (b) DO UPDATE SET v = p.v + excluded.v");
+    db.Ok("DELETE FROM p WHERE b = " + Q(kLong + "80"));
+    db.Ok("INSERT INTO p VALUES (" + Q(kLong + "80") + ", 30)");
+    EXPECT_EQ(db.Run("SELECT v FROM p ORDER BY b"), "v\\n4\\n5\\n10\\n2\\n30");
 }
 
 TEST(AddedTypesBytea, NothingConvertsUnaskedAndCastIsHexadecimal) {

@@ -1687,6 +1687,12 @@ TEST_F(RowIdAdmissionTest, AnEmbeddedKeysBitsAreKeptAndCheckedAtEveryLoad) {
         Schema stray = OneColumnSchema();
         stray.columns[0].key_bits = 8;
         refused("stray", stray, "bounded in bits");
+        // A btree whose hidden Keystone is no key's code (R4).
+        Schema unkeyed = key_schema({4, 4});
+        unkeyed.embedded_key = {};
+        unkeyed.key_form = kKeyFormIssued;
+        for (SysColumnRow& col : unkeyed.columns) col.key_bits = 0;
+        refused("unkeyed", unkeyed, "hidden Keystone has an embedded primary key");
     }
     Catalog reopened(store_, storage::kDefaultInlineCellWidth);
     auto by_schema = reopened.BuildSchemaFromColumns(oid);

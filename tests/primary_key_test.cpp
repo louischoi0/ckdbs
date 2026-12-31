@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include "kds/server/session.hpp"
 #include "sim/instance.hpp"
 #include "view_text.hpp"
 
@@ -131,6 +132,96 @@ TEST_F(PrimaryKeyTest, ADeletedKeyIsFreeForANewRow) {
     ASSERT_EQ(second.size(), 1u);
     EXPECT_NE(second, first);
     EXPECT_EQ(Rows("SELECT v FROM h WHERE a = 1").rows, (Table{{"11"}}));
+}
+
+// `ON CONFLICT` naming the key's columns, in any order, takes its index.
+TEST_F(PrimaryKeyTest, OnConflictArbitratesByTheKeysIndex) {
+    Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n)) HEAP", "CREATED");
+    Ok("INSERT INTO w VALUES ('a', 1, 10), ('a', 2, 20)", "INSERTED");
+    Ok("INSERT INTO w VALUES ('a', 1, 5), ('b', 1, 7) ON CONFLICT (n, k) DO UPDATE SET v = v + "
+       "EXCLUDED.v",
+       "INSERTED");
+    Ok("INSERT INTO w VALUES ('a', 2, 0) ON CONFLICT (k, n) DO NOTHING", "INSERTED");
+    EXPECT_EQ(Rows("SELECT k, n, v FROM w ORDER BY k, n").rows,
+              (Table{{"a", "1", "15"}, {"a", "2", "20"}, {"b", "1", "7"}}));
+}
+
+// `[quiet-wrong]` A held view reads a key's index as it stood: after a later
+// commit deletes the key's row and inserts the key again, and after one moves
+// a key, by an equality and by the range of its one value alike.
+TEST_F(PrimaryKeyTest, AHeldViewReadsTheKeysItWasTakenOver) {
+    Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n)) HEAP", "CREATED");
+    for (const char* mode : {" READ ONLY", ""}) {
+        SCOPED_TRACE(mode);
+        Ok("INSERT INTO w VALUES ('ann', 1, 10), ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
+        Session reader;
+        const auto held = [&](const std::string& sql) {
+            return db_->dispatcher().Dispatch(sql, &reader).response;
+        };
+        const auto both = [&](const std::string& k, int n) {
+            const std::string at = "SELECT v FROM w WHERE k = '" + k + "' AND n ";
+            const std::string v = std::to_string(n);
+            const Table by_key = testing_view::ReadViewText(held(at + "= " + v)).rows;
+            EXPECT_EQ(by_key,
+                      testing_view::ReadViewText(held(at + ">= " + v + " AND n <= " + v)).rows)
+                << k << ' ' << n;
+            return by_key;
+        };
+        ASSERT_EQ(held(std::string("BEGIN ISOLATION LEVEL REPEATABLE READ") + mode)
+                      .rfind("BEGIN", 0),
+                  0u);
+        EXPECT_EQ(both("ann", 2), (Table{{"20"}}));
+
+        Ok("DELETE FROM w WHERE k = 'ann' AND n = 2", "DELETED 1");
+        Ok("INSERT INTO w VALUES ('ann', 2, 21)", "INSERTED");
+        Ok("UPDATE w SET n = 9 WHERE k = 'bob' AND n = 1", "UPDATED 1");
+        Ok("UPDATE w SET v = 11 WHERE k = 'ann' AND n = 1", "UPDATED 1");
+        EXPECT_EQ(both("ann", 2), (Table{{"20"}}));  // the deleted row, as the view saw it
+        EXPECT_EQ(both("bob", 1), (Table{{"30"}}));  // before the move
+        EXPECT_TRUE(both("bob", 9).empty());
+        EXPECT_EQ(both("ann", 1), (Table{{"10"}}));
+
+        // In a transaction that writes: whatever this insert of a key a later
+        // commit freed is answered, the two reads agree after it.
+        if (*mode == '\0') {
+            Ok("DELETE FROM w WHERE k = 'ann' AND n = 2", "DELETED 1");
+            const std::string inserted = held("INSERT INTO w VALUES ('ann', 2, 99)");
+            SCOPED_TRACE(inserted);
+            both("ann", 2);
+        }
+        held("ROLLBACK");
+        EXPECT_EQ(Rows("SELECT v FROM w WHERE k = 'bob' AND n = 9").rows, (Table{{"30"}}));
+        Ok("DELETE FROM w", "DELETED");
+    }
+}
+
+// DR-Q21: a moved key's old entry stays until `PURGE INDEX $pkey_<oid>`, the
+// one statement that reads the index's name.
+TEST(PrimaryKeyIndexTest, AMovedKeysDeadEntryIsPurgedByItsIndexsName) {
+    sim::SimInstanceOptions options;
+    options.lock_table = true;  // `PURGE INDEX` needs its units
+    auto created = sim::SimInstance::Create(options);
+    ASSERT_TRUE(created.ok()) << created.status().message();
+    sim::SimInstance& db = *created.value();
+    const auto ok = [&](const std::string& sql, const char* tag) {
+        const std::string reply = db.Execute(sql);
+        ASSERT_EQ(reply.rfind(tag, 0), 0u) << sql << " -> " << reply;
+    };
+    ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n)) HEAP", "CREATED");
+    ok("INSERT INTO w VALUES ('ann', 2, 20), ('bob', 1, 30)", "INSERTED");
+    ok("UPDATE w SET n = 9 WHERE k = 'bob' AND n = 1", "UPDATED 1");
+    std::string index;
+    for (const auto& row :
+         testing_view::ReadViewText(db.Execute("SELECT name FROM sys.indexes")).rows) {
+        if (row[0].rfind("$pkey_", 0) == 0) index = row[0];
+    }
+    ASSERT_FALSE(index.empty());
+    ok("PURGE INDEX " + index, "PURGED INDEX");
+    EXPECT_EQ(db.Execute("SELECT k, n, v FROM w ORDER BY k, n"), "k,n,v\\nann,2,20\\nbob,9,30");
+    EXPECT_EQ(db.Execute("SELECT v FROM w WHERE k = 'bob' AND n = 9"), "v\\n30");
+    // A `$name` is a name nowhere else.
+    EXPECT_EQ(db.Execute("DROP INDEX " + index).rfind("ERR", 0), 0u);
+    EXPECT_EQ(db.Execute("SELECT $pkey FROM w").rfind("ERR", 0), 0u);
 }
 
 // ---- The key is read through its index --------------------------------------

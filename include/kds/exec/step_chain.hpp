@@ -412,18 +412,6 @@ struct IndexProbe {
     // The correlated form (docs/spec/index.md §8a) is `Step::index_key_from`,
     // held on the step's cold side so this struct, which sits among the hot
     // fields, keeps its size (EB's close).
-
-    // **A hashed primary key's home** (DR-S3f, `exec/hashed_key.hpp`): set
-    // on a literal `kIndexProbe` over a hashed relation whose residual pins
-    // every primary key column by an equality, whichever index the ladder
-    // chose. The executor descends to this tuple key first and, where the
-    // row there passes the step's residual, is done: the residual holds the
-    // key's equalities, the key is unique, so no other row can pass it. Any
-    // other outcome runs the probe as if this were unset (DR-R11) - an
-    // annotation over the probe, as the probe is over the residual. Tried
-    // only under a view that is a commit point (`RunIndexStep`). 0, which
-    // is no id, on every other step.
-    std::uint64_t home = 0;
 };
 
 // ---- The index union (PLAN-AD-001) ----------------------------------------

@@ -197,10 +197,8 @@ order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no
 Waystone trail - and `TRAIL ON` admits the shape's trail, refused
 `Unsupported` where none can serve it (not opted in, recording and replay
-off, or no lookup or probe). `TUPLE_KEY (HOME)` is refused `NotImplemented`:
-a hashed key's home is tried by its index's probe, an index-class arm. A
-form on a write's pin, and every Level 2 word in a stored variant, are
-refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
+off, or no lookup or probe). A form on a write's pin, and every Level 2
+word in a stored variant, are refused `NotImplemented`. **A stored variant holds the forms** (FO-S3):
 `CREATE PLAN` and `ALTER PLAN ... REPLACE VARIANT` read the same items, a
 `sys.plans` row writes a form as `~<FORM>` after its arm word - only where a
 pin has one, so a row without is byte for byte as before and no superblock

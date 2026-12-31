@@ -39,9 +39,9 @@
 //
 // What may embed (DR-Q7 (a) as revised; `catalog::KeyEmbeds`): up to eight
 // columns of `int8`, `int16`, `int32`, `date` and `bool`, and of any integer
-// type under a bound. A `char(N)` does
-// not: its comparison against its code was not read, so such a key takes a
-// unique index (P1).
+// type under a bound. A `char(N)` does not: its comparison against its code
+// was not read. A btree admits no other primary key but its Keystone
+// (KEY-AB-001-R4); a heap keeps any in a unique index.
 
 namespace kds::exec {
 

@@ -330,7 +330,7 @@ TEST_F(AlterColumnTest, EveryDependantRefusesTheDropNamingItself) {
     Refused("ALTER TABLE q DROP COLUMN w", "assertion 'cap'");
 
     // A key held by an index, which no statement can drop: named as the key.
-    Ok("CREATE TABLE k (a varchar, b int64, PRIMARY KEY (a, b)) BTREE SPARE 1");
+    Ok("CREATE TABLE k (a varchar, b int64, PRIMARY KEY (a, b)) HEAP SPARE 1");
     Refused("ALTER TABLE k DROP COLUMN b", "primary key, which is declared at CREATE TABLE");
     Refused("ALTER TABLE k ALTER COLUMN b TYPE int32",
             "primary key, which is declared at CREATE TABLE");

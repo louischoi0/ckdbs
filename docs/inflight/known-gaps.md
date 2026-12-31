@@ -3909,16 +3909,15 @@ Verified on `cn4-transition-refresh` (BV's close). Owned by
 - **KG-156. The sim harness generates one hidden-Keystone relation, with the
   shapes only, in autocommit.** Since DR-S2 (worktree `dq-cabin-miss-build`,
   branch `worktree-dr-primary-key`) the shapes' stream creates `k0`, a heap
-  or - one seed in two - a btree, with the primary key `(g, id)` as a
-  unique index over a hidden Keystone, and inserts,
+  with the primary key `(g, id)` as a unique index over a hidden Keystone
+  or - one seed in two - a btree with it embedded, `id` in 20 bits
+  (KEY-AB-001-S3, on `wf-key-ab-001` over `f7c0ed209`), and inserts,
   updates, deletes and reads it by its whole key and moves its keys
   (`sim/workload.cpp` `KeyedOp`), the oracle reconciling it by `id`
   (`sim/loop.cpp` `CheckKeyedWrite`). **Not generated**: a keyed write
   inside an explicit transaction, a hidden-Keystone heap among the main
   tables (whose ops issue and name tuple keys, drop, purge and cycle
-  columns), a key of another type, **an embedded key** (its rule differs:
-  a deleted key stays bound and no key moves), and a foreign key naming
-  `k0`. A
+  columns), a key of another type, and a foreign key naming `k0`. A
   hidden-Keystone heap's surface - the hidden column skipped by `*`,
   `RETURNING *`, `DESCRIBE`, positional `INSERT` - stays covered at unit
   level (`tests/heap_hidden_key_test.cpp`).
@@ -4334,7 +4333,7 @@ Verified at FO-S1 on `wf-fo`.
   the arm the class's ladder chose, so `TUPLE_KEY (RANGE)` beside a key
   equality is declined, not taken as a range. `ORDER (a, *)`'s rest is the
   other sources' order with the prefix moved ahead, not a search entered
-  with the prefix fixed. `TUPLE_KEY (HOME)` is not built. With an
+  with the prefix fixed. With an
   `ORDER BY ... LIMIT` the ordered walk is the index arm the ladder takes,
   so `INDEX (PROBE)` there is declined. An index named `order`, `access`,
   `build`, `trail` or `variant` cannot be named by an `INDEX` pin.
@@ -4977,7 +4976,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   P3-K: a named statement's chain of tuple key descents alone is kept and
   rebound (`exec/kept_chain.hpp`, `protocol.md` §5); every other shape -
   a list, a range, an index, a Cabin, a join walked or built, a function
-  or boolean residual, an embedded or hashed key, a non-`int64` slot -
+  or boolean residual, an embedded key, a non-`int64` slot -
   still compiles at every execution.
 
 - **KG-290. A kept parse is materialized at every execution.** Verified at EU-S0
@@ -6097,12 +6096,13 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
 
 - **KG-434. A relation whose key is one `int64` first column executes tests for
   the other key forms** (DR-R9, the operator's rule, says none; DR-Q25):
-  one compare of the key form a row inserted and one of its home where
-  its key is omitted; one test a walked step compiled; one compare where
-  a literal index probe is chosen and a load and a branch each time an
-  index step runs; one test an `UPDATE`'s assignment compiled; on a write
+  one compare of the key form a row inserted; one test a walked step
+  compiled; one test an `UPDATE`'s assignment compiled; one byte a conjunct
+  read where a block is asked whether its values admit a row
+  (KEY-AB-001-S2, not measured until that order's close); on a write
   not by the tuple key, the keyed write's tests and its loop over the
-  relation's indexes. Measured at the close: 13 of 14 phases inside the
+  relation's indexes. Measured at DR's close, when an
+  index step tested a hashed key's home as well (gone, KEY-AB-001-S3): 13 of 14 phases inside the
   same-binary control over 15 server lifetimes, the one outside a saving.
   Removing the tests needs the forms dispatched apart (a separate access
   kind, a separate issue path), which nothing built. No cell compares
@@ -6135,7 +6135,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   retired slot, so a relation whose keys move and whose rows are never
   deleted keeps every old entry: space, and a longer run for the value's
   next holder. `PURGE INDEX $pkey_<oid>` takes them out when asked
-  (DR-Q21; its cell is the btree form's, `btree_primary_key_test.cpp`).
+  (DR-Q21; `primary_key_test.cpp`).
   **Unasked, only where `index_purge_driver` is on** (DW-S2, verified at
   `0c2092df8`; at `f85aa3042` the driver counts the updates that appended
   an entry, `key_updates`, and walks a heap, `index.md` §2.3); the key is
@@ -6165,37 +6165,6 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   sessions racing one key: its units are the walk's, and the cells are the
   equivalence and the sim's.
   FM-S3 (`wf-fm`, `5bb512ce6`, `bench/v3.5.3/results-fm-s3-v3.5.3-261-gf7d1a2687.md`): its answers checked at `cores = 2` - two sessions racing one unique key, 8 rounds of 300 pairs: every committed increment in the row (4,720) and exactly one insert of each value standing; the sessions' cores not recorded, so a race across two cores is not shown; no cost taken.
-- **KG-443. A hashed key's home serves one shape** (DR-S3f): a `SELECT` whose
-  `WHERE` pins every key column by an equality with a literal, where the
-  ladder takes an index probe for it with no range and no value list,
-  and `indexes` is on (off, the step walks before a home is tried). A write by
-  the whole key, a `SELECT ... FOR UPDATE`, a join on the whole key and a
-  value list read the index and then the row, as before homes. **So does
-  every `SELECT` inside a read-write transaction**: the home is tried only
-  under a view that is a commit point. `READ COMMITTED`'s statement view
-  would be safe - CLA's reading, not a spec's: another transaction's row
-  of the key waits on this transaction's own, so a view minted at the
-  statement shows one - and is not admitted, because a view does not
-  carry its level; the remedy named and not built is that field.
-- **KG-444. Not tested on the hashed form**: the index contract suite's
-  byte-for-byte comparison with `indexes = off`.
-- **KG-445. A row off its home stays off it.** A row whose key moved, a row whose
-  key was inserted again before its deleted row was retired, and a row
-  whose home another key took are read by two descents for their lives:
-  nothing moves a row to a home that has since come free (K1: an id is
-  not rebound). A workload that deletes a key and inserts it again before
-  the engine has retired the deleted row drifts to the indexed cost.
-- **KG-446. A hashed relation's `SHOW BUDGET` reads 1/32 of its ids as issued**: its
-  issue mark starts at `2^47`, above every home, and the budget is read
-  off the mark. The ids left to issue are `2^52 - 2^47` less what was issued. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
-- **KG-447. A hashed relation's walk is in hash order**, and its inserts land
-  across the whole tree: a full scan's emission order is no key's (no
-  contract ever said otherwise), and a relation larger than the pool pays
-  a leaf read an insert where the indexed form appended. Not measured
-  above the pool, above one core, or with two sessions racing one home.
-- **KG-448. A row may name another key's home**: `INSERT ... (keyidentity, ...)`
-  on a hashed relation places the row at the id it wrote. It costs the
-  home's own key its place and no answer.
 - **KG-449. A descending prefix of an embedded key is sorted** (EB-Q8 (a); EB-S3,
   verified on `eb-key-forms-in-the-executor` over `78f98354b`): the key's
   columns in key order all ascending, whole or a prefix, are elided, and the
@@ -6214,13 +6183,6 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   range of the literal prefix still ranks ahead of a correlated index probe
   and the statement-local build, and is walked once per outer row; answers
   are right, the cost is not measured.
-- **KG-452. A btree's indexed key keeps its dead entries until a purge.**
-  A heap's slot release purges its
-  indexes; nothing releases a btree's slots, so `$pkey_<oid>`'s entries of
-  deleted and moved rows wait for `PURGE INDEX $pkey_<oid>` - or for the
-  unasked driver where `index_purge_driver` is on (DW, off by default).
-  Its delete-marked rows are retired by the engine as any btree's are
-  (`heap-and-tuple.md` §4.1e; read at KEY-AA-001-S4 (`wf-key-aa-001`, over `59936a176`)).
 - **KG-453. An embedded relation's `next_id` is its highest key's id plus one**,
   and `SHOW BUDGET` reads it as ids issued: a named key moves the mark, as
   on any btree, and here every row names its key. *(FE-S4 on `wf-fe`: stated as built in `sys-views.md` §7a; the gap stands.)*
@@ -6228,8 +6190,7 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   `Unsupported`**: the opt-in asks for a tuple key equality in the
   statement, and an embedded key's lookup is derived from its columns'.
   No trail is recorded for such a shape.
-- **KG-455. Not tested**: a KWP load into either btree form; the embedded form in
-  the sim (`k0` is an indexed key on a heap or a hashed one on a btree);
+- **KG-455. Not tested**: a KWP load into a btree whose key is embedded;
   a park and a resume through a key loop after its first descent declined
   on a heap, the case `WriteWalk::WriteByKeys`' guard is for - the decline
   itself is `KeySetWriteHoldTest`'s, the park after it needs a failed
@@ -6328,9 +6289,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   window, an index's run or the walk, whose rank the call's values enter;
   a write holding a subquery; a `SELECT` the query layer answers; a
   `SELECT` whose chain reads through a controller-made Cabin; and **a write
-  found by a primary key's own index** (`$pkey_<oid>`, a hashed or
-  composite key): the plan grammar reads no such name, the clause does not
-  compile, and none is stored. **A derived plan is the search at one
+  found by a primary key's own index** (`$pkey_<oid>`, a heap's): the plan
+  grammar reads no such name, the clause does not compile, and none is
+  stored. **A derived plan is the search at one
   moment**: registered over empty relations it is priced on the model's
   constants, and nothing derives it again when a prior is published, an
   index is created or `join_order` moves - `REPLAN` is the operator's.

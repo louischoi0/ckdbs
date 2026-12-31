@@ -1366,16 +1366,9 @@ namespace {
 Status CheckEmbeddedKey(const Schema& schema, ClusteredType clustered) {
     const EmbeddedKeyColumns& key = schema.embedded_key;
     if ((schema.key_form == kKeyFormEmbedded) != !key.empty() ||
-        schema.key_form > kKeyFormHashed) {
+        schema.key_form > kKeyFormEmbedded) {
         return Status::InvalidArgument(
             "catalog: a relation's key form and its embedded key columns disagree");
-    }
-    // A hashed key (DR-S3f) is a btree's, over a hidden Keystone, as an
-    // embedded one is; its columns are its index's.
-    if (schema.key_form == kKeyFormHashed &&
-        (clustered != ClusteredType::kBtree || !schema.hidden_keystone())) {
-        return Status::InvalidArgument(
-            "catalog: a hashed primary key is a btree's, over a hidden Keystone");
     }
     // A bound outside the key would reach no row of `sys.tables` and be lost.
     for (std::size_t pos = 0; pos < schema.columns.size(); ++pos) {
@@ -1384,7 +1377,15 @@ Status CheckEmbeddedKey(const Schema& schema, ClusteredType clustered) {
                 "catalog: a column bounded in bits is an embedded primary key's");
         }
     }
-    if (key.empty()) return Status::OK();
+    if (key.empty()) {
+        // A btree's hidden Keystone is its embedded key and nothing else
+        // (KEY-AB-001-R4).
+        if (clustered == ClusteredType::kBtree && schema.hidden_keystone()) {
+            return Status::InvalidArgument(
+                "catalog: a btree with a hidden Keystone has an embedded primary key");
+        }
+        return Status::OK();
+    }
     if (clustered != ClusteredType::kBtree || !schema.hidden_keystone()) {
         return Status::InvalidArgument(
             "catalog: an embedded primary key is a btree's, over a hidden Keystone");
@@ -1457,8 +1458,6 @@ Status Catalog::InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_i
             row.embedded_key_bits[i] = declared->columns[key[i]].key_bits;
         }
     }
-    // A hashed relation issues only above every home (`exec/hashed_key.hpp`).
-    if (row.key_form == kKeyFormHashed) row.next_id = kHashedKeyIssuedBase;
     Status s = InsertRow(wal_, ddl_undo_hook_, store_, kCatalogPageTables, row, trx_id, where);
     if (where != nullptr) where->rel_oid = kSysTablesTable;
     if (s.ok()) BumpVersion("sys.tables insert");
