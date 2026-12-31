@@ -583,6 +583,25 @@ TEST_F(PlanClauseTest, AStoredCapReadsBackAndRuns) {
     EXPECT_EQ(Plan(q).find("cap_declined"), std::string::npos) << Plan(q);
 }
 
+// A clause that orders the join itself inherits the plan's pin and not its
+// bound where its order does not drive the relation: no inner step takes one.
+TEST_F(PlanClauseTest, AnInheritedPinLeavesItsCapWhereItsRelationDoesNotDrive) {
+    const std::string q =
+        "SELECT models.id, results.pnl FROM models JOIN results ON models.id = results.model_id "
+        "WHERE results.model_id = 3";
+    Ok("CREATE PLAN p FOR " + q +
+       " VARIANT v ELSE ORDER (results, models) ACCESS results INDEX results_model CAP 7");
+    const std::string planned = Plan(q);
+    EXPECT_NE(planned.find("plan=p/v"), std::string::npos) << planned;
+    EXPECT_NE(planned.find("cap_declined=1"), std::string::npos) << planned;
+    const std::string inner = Plan(q + " PLAN STRICT (ORDER (models, results))");
+    EXPECT_NE(inner.find("results_model"), std::string::npos) << inner;
+    EXPECT_EQ(inner.find("CAP"), std::string::npos) << inner;
+    EXPECT_EQ(inner.find("cap_declined"), std::string::npos) << inner;
+    const std::string driving = Plan(q + " PLAN STRICT (ORDER (results, models))");
+    EXPECT_NE(driving.find("cap_declined=1"), std::string::npos) << driving;
+}
+
 TEST_F(PlanClauseTest, AStatementsFallsAreCountedByItsPlan) {
     stats::StatementStats::ResetForTest();
     const std::string q = "SELECT pnl FROM results WHERE model_id = 3";

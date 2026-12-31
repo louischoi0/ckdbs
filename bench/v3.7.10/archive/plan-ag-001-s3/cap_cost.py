@@ -29,7 +29,7 @@ CAP = " PLAN STRICT (ACCESS t INDEX x CAP {})"
 GROUPS = [
     ("40,107 entries", "t (st)", "st = 1", (100, 1000, 5000, 10000, 1000000)),
     ("1,983 entries", "t (acct)", "acct = 7", (100, 1000, 1000000)),
-    ("a test drops nine tenths of 40,107", "t (st, grp)", "st = 1 AND grp <= 200",
+    ("a test drops the first nine tenths of 40,107", "t (st, grp)", "st = 1 AND grp > 1800",
      (1000, 1000000)),
     ("every value of a list", "t (acct)", "acct IN (1, 2, 3, 4, 5, 6, 7, 8, 9)",
      (10000, 1000000)),

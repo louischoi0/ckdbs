@@ -108,6 +108,11 @@ struct PlanClause {
 // production does not read.
 Status ParsePlanItems(Lexer& lexer, PlanItems& out);
 
+// `InvalidArgument` where `sql` writes a `?` as `CAP`'s bound, in a statement's
+// clause or a `CREATE PLAN`'s. For a session that pastes bound values into the
+// text: past the paste the parser reads an integer and cannot tell.
+Status CheckNoBoundCap(std::string_view sql);
+
 // `PLAN [STRICT] (`: whether the lexer's next token opens a clause. `PLAN`
 // opens one only before `(` or `STRICT`, so a relation aliased or a column
 // named `plan` keeps its meaning (FO-Q1).

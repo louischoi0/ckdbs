@@ -324,16 +324,14 @@ std::string ShapeText(std::string_view sql) {
         end_of_last = static_cast<std::size_t>(tok.byte_offset) + tok.length;
         switch (tok.type) {
             case TokenType::kIntLit:
-            case TokenType::kNumLit:
-            case TokenType::kStrLit:
-                if (!lexer.in_plan_clause()) {
-                    out.push_back('?');
+                if (lexer.in_plan_clause()) {
+                    out.append(sql.substr(tok.byte_offset, tok.length));
                     break;
                 }
                 [[fallthrough]];
-            default:
-                out.append(sql.substr(tok.byte_offset, tok.length));
-                break;
+            case TokenType::kNumLit:
+            case TokenType::kStrLit: out.push_back('?'); break;
+            default: out.append(sql.substr(tok.byte_offset, tok.length)); break;
         }
     }
     return out;

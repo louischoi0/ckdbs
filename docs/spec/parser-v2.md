@@ -186,7 +186,10 @@ the step makes through the index, 1 to 2^32 - 1, past which it walks: a fall tha
 is the plan and no unmet pin. The integer is **the plan's own and no argument of
 the statement's**, the one value a clause holds: no `ARG(k)` counts it, it folds
 into `plan_id`, so two bounds are two rows of `sys.statement_stats`, and no `?` or
-`$name` stands for it. `CAP` is a word only before a value; an index may be named
+`$name` stands for it: over KWP, where a bind pastes its value into the text, a
+`C_PARSE` whose `CAP` is a `?` is refused `InvalidArgument`, a `CREATE PLAN`'s too.
+A clause that leaves a relation unpinned takes a stored plan's pin on it without
+the pin's `CAP`, unless the clause's order drives that relation. `CAP` is a word only before a value; an index may be named
 `cap`. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
 order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no

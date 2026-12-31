@@ -1498,6 +1498,38 @@ TEST_F(KwpSessionTest, AParameterCountThatDisagreesWithThePlaceholdersIsRefused)
     EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
 }
 
+// PLAN-AG-001-Q4: a plan's bound is written in the plan. A bind pastes its
+// value into the text, so the `?` is refused before one can be.
+TEST_F(KwpSessionTest, ABoundCapIsRefusedAtTheParse) {
+    Handshake();
+    for (const char* sql :
+         {"SELECT id FROM t WHERE v = ? PLAN (ACCESS t INDEX CAP ?)",
+          "SELECT id FROM t WHERE v = 1 PLAN STRICT (ACCESS t INDEX i (PROBE) cap -- n\n ?)",
+          "CREATE PLAN p FOR SELECT id FROM t WHERE v = 1 VARIANT a ELSE ORDER (t) "
+          "ACCESS t INDEX CAP ?"}) {
+        for (const char* name : {"", "s"}) {
+            auto frames = Feed(ClientFrameType::kParse, Parse(name, sql));
+            ASSERT_EQ(frames.size(), 1u) << sql;
+            ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kError)) << sql;
+            auto err = wire::DecodeError(frames[0].payload);
+            ASSERT_TRUE(err.ok());
+            EXPECT_NE(err.value().message.find("written in the plan (byte " +
+                                               std::to_string(std::string(sql).rfind('?')) + ")"),
+                      std::string::npos)
+                << err.value().message;
+            Feed(ClientFrameType::kSync, {});
+        }
+    }
+    // The statement's own parameters beside a written bound are its own, and a
+    // column may be named `cap`.
+    for (const char* sql : {"SELECT id FROM t WHERE v = ? PLAN (ACCESS t INDEX CAP 5)",
+                            "SELECT id FROM t WHERE cap = ? PLAN (ORDER (t))"}) {
+        auto frames = Feed(ClientFrameType::kParse, Parse("s", sql));
+        ASSERT_EQ(frames.size(), 1u) << sql;
+        EXPECT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk)) << sql;
+    }
+}
+
 TEST_F(KwpSessionTest, ANamedStatementEndingInsideAStringIsRefusedAtTheBind) {
     // The lexer reads the open literal to the end, so a parse is kept; the
     // bind refuses it as the text path's scan does.

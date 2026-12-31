@@ -103,6 +103,11 @@ bool AtCap(Lexer& lexer) {
     }
 }
 
+Status NoSuchCap(const Token& bound) {
+    return Status::InvalidArgument("CAP takes an integer from 1 to 4294967295, written in the plan" +
+                                   At(bound.byte_offset));
+}
+
 // `CAP n` (PLAN-AG-001), the lexer standing on `CAP`.
 Status ParseCap(Lexer& lexer, PlanItems::Access& access) {
     access.cap_at = lexer.Next().byte_offset;
@@ -114,9 +119,7 @@ Status ParseCap(Lexer& lexer, PlanItems::Access& access) {
     const char* const end = bound.text.data() + bound.text.size();
     if (bound.type != TokenType::kIntLit ||
         std::from_chars(bound.text.data(), end, access.cap).ptr != end || access.cap == 0) {
-        return Status::InvalidArgument(
-            "CAP takes an integer from 1 to 4294967295, written in the plan" +
-            At(bound.byte_offset));
+        return NoSuchCap(bound);
     }
     return Status::OK();
 }
@@ -361,6 +364,19 @@ Status ParsePlanItems(Lexer& lexer, PlanItems& out) {
         }
         if (!s.ok()) return s;
     }
+}
+
+// No production takes a value right after a word `cap`, so the pair is a bound
+// `CAP` wherever it stands.
+Status CheckNoBoundCap(std::string_view sql) {
+    Lexer lexer(sql);
+    bool after_cap = false;
+    for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
+         tok = lexer.Next()) {
+        if (after_cap && tok.type == TokenType::kParam) return NoSuchCap(tok);
+        after_cap = IsIdent(tok, "CAP");
+    }
+    return Status::OK();
 }
 
 bool AtPlanClause(Lexer& lexer) {

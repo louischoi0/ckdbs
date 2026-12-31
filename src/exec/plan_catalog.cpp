@@ -205,54 +205,51 @@ std::string EncodeCap(const std::vector<ArmPin>& access) {
     return out;
 }
 
-// The field's reading onto `pins`, as `DecodeBuild`'s; false on anything but
-// a pinned index, capped once.
-bool DecodeCap(std::string_view text, std::vector<ArmPin>& pins) {
+// Reads `<position>:<value>{;<position>:<value>}`, `read(pin, value)` once an
+// item; false where an item does not split, names no pin, or `read` says so.
+template <typename Read>
+bool EachPin(std::string_view text, std::vector<ArmPin>& pins, Read read) {
     while (true) {
         const std::size_t semi = text.find(';');
         const std::string_view item = text.substr(0, semi);
         const std::size_t colon = item.find(':');
         std::uint64_t position = 0;
-        std::uint64_t cap = 0;
         if (colon == std::string_view::npos || !ReadNumber(item.substr(0, colon), position) ||
-            position >= pins.size() || !ReadNumber(item.substr(colon + 1), cap) || cap == 0 ||
-            cap > UINT32_MAX) {
+            position >= pins.size() || !read(pins[position], item.substr(colon + 1))) {
             return false;
         }
-        ArmPin& pin = pins[position];
-        if (pin.arm != ArmPin::Arm::kIndex || pin.forbid || pin.cap != 0) return false;
-        pin.cap = static_cast<std::uint32_t>(cap);
         if (semi == std::string_view::npos) return true;
         text.remove_prefix(semi + 1);
     }
 }
 
+// The field's reading onto `pins`, as `DecodeBuild`'s; false on anything but
+// a pinned index, capped once.
+bool DecodeCap(std::string_view text, std::vector<ArmPin>& pins) {
+    return EachPin(text, pins, [](ArmPin& pin, std::string_view value) {
+        std::uint64_t cap = 0;
+        if (!ReadNumber(value, cap) || cap == 0 || cap > UINT32_MAX) return false;
+        if (pin.arm != ArmPin::Arm::kIndex || pin.forbid || pin.cap != 0) return false;
+        pin.cap = static_cast<std::uint32_t>(cap);
+        return true;
+    });
+}
+
 // The field's reading onto `pins`, sized to the plan's relations already;
 // false where it is not what `EncodeBuild` writes.
 bool DecodeBuild(std::string_view text, std::vector<ArmPin>& pins) {
-    while (true) {
-        const std::size_t semi = text.find(';');
-        const std::string_view item = text.substr(0, semi);
-        const std::size_t colon = item.find(':');
-        std::uint64_t position = 0;
-        if (colon == std::string_view::npos || !ReadNumber(item.substr(0, colon), position) ||
-            position >= pins.size() || pins[position].build != ArmPin::Build::kLadder) {
-            return false;
-        }
-        const std::string_view word = item.substr(colon + 1);
-        ArmPin& pin = pins[position];
+    return EachPin(text, pins, [](ArmPin& pin, std::string_view word) {
+        if (pin.build != ArmPin::Build::kLadder) return false;
         if (word == BuildName(ArmPin::Build::kOn)) {
             // `ON` beside a keyed pin is what the DDL refuses.
             if (pin.keyed()) return false;
             pin.build = ArmPin::Build::kOn;
-        } else if (word == BuildName(ArmPin::Build::kOff)) {
-            pin.build = ArmPin::Build::kOff;
-        } else {
-            return false;
+            return true;
         }
-        if (semi == std::string_view::npos) return true;
-        text.remove_prefix(semi + 1);
-    }
+        if (word != BuildName(ArmPin::Build::kOff)) return false;
+        pin.build = ArmPin::Build::kOff;
+        return true;
+    });
 }
 
 // The field's reading into `n` pins by written position; false where it is
