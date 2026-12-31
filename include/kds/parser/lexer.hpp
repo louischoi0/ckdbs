@@ -43,9 +43,9 @@ bool IsIdentifier(std::string_view text) noexcept;
 // between two tokens written as one space, and a trailing semicolon dropped -
 // the text form of what `Fingerprint::pattern_id` hashes, so two statements of
 // one shape give one text up to the case and spelling of their identifiers,
-// which are kept as written. For a reader, and for a catalog row that must not hold a client's
-// values (`sys.plans`); nothing compares it. Text the lexer cannot read is
-// returned as far as it could be read.
+// which are kept as written. For a reader, and for a catalog row that must not
+// hold a client's values (`sys.plans`); nothing compares it. Text the lexer
+// cannot read is returned as far as it could be read.
 std::string ShapeText(std::string_view sql);
 
 // A statement's **arguments**: its value positions in token order - every

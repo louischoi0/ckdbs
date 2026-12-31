@@ -366,15 +366,16 @@ Status ParsePlanItems(Lexer& lexer, PlanItems& out) {
     }
 }
 
-// No production takes a value right after a word `cap`, so the pair is a bound
-// `CAP` wherever it stands.
+// No production takes a `?` right after a word `cap`, nor after that word's
+// integer, whose digits a pasted value would continue (`CAP 5?`): either is a
+// bound `CAP` wherever it stands.
 Status CheckNoBoundCap(std::string_view sql) {
     Lexer lexer(sql);
     bool after_cap = false;
     for (Token tok = lexer.Next(); tok.type != TokenType::kEof && tok.type != TokenType::kError;
          tok = lexer.Next()) {
         if (after_cap && tok.type == TokenType::kParam) return NoSuchCap(tok);
-        after_cap = IsIdent(tok, "CAP");
+        after_cap = IsIdent(tok, "CAP") || (after_cap && tok.type == TokenType::kIntLit);
     }
     return Status::OK();
 }

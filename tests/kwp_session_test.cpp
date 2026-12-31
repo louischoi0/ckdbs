@@ -1505,6 +1505,7 @@ TEST_F(KwpSessionTest, ABoundCapIsRefusedAtTheParse) {
     for (const char* sql :
          {"SELECT id FROM t WHERE v = ? PLAN (ACCESS t INDEX CAP ?)",
           "SELECT id FROM t WHERE v = 1 PLAN STRICT (ACCESS t INDEX i (PROBE) cap -- n\n ?)",
+          "SELECT id FROM t WHERE v = 1 PLAN (ACCESS t INDEX CAP 5?)",
           "CREATE PLAN p FOR SELECT id FROM t WHERE v = 1 VARIANT a ELSE ORDER (t) "
           "ACCESS t INDEX CAP ?"}) {
         for (const char* name : {"", "s"}) {

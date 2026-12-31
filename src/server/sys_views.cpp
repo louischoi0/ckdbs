@@ -1883,8 +1883,8 @@ StatusOr<exec::CatalogView> CommandDispatcher::StatementStatsView() {
     // **DF-S1's columns are NULL where no call of the shape could be
     // counted, never 0** (DF-R7): `rows_examined`, `pages` and
     // `cap_declined` are summed over the calls whose own chain ran to its
-    // end, `compile_us` over those that compiled one, and the columns from `cpu_us` to `log_records` over
-    // `timed_calls`, the calls that ran inside a task of their own session.
+    // end, `compile_us` over those that compiled one, and the columns from
+    // `cpu_us` to `log_records` over `timed_calls`, the calls that ran inside a task of their own session.
     //
     // `shape_text` is the first statement of the shape seen, cut to 256
     // bytes - last, as a value that can hold commas.

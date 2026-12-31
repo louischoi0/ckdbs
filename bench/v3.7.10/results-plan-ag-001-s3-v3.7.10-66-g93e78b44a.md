@@ -3,7 +3,7 @@
 **A bound of 5 % of the rows, passed, costs 1.04 to 1.09 times the walk it falls
 to** (H5's bar: 1.25), and 1.08 where a test drops the first nine tenths of the
 index's run, which the bound does not count and the step still reads. **It saves a
-quarter of the statement that wants every row of a common value**: 13.5 ms by the
+quarter of the statement that wants every row of a common value**: 13.4 ms by the
 index, 10.4 under `CAP 5000`. A statement without a bound reads as in S2.
 
 Stage S3 of
@@ -75,9 +75,12 @@ medians of run 1 and 0.989 to 1.008 of run 2, single loads from 0.907 to 1.076.
 
 One session on warm pages, one relation, no concurrency: throughput under load, waits
 and server CPU were not read, and neither were cold pages, where a descent costs more
-and the walk's pages are read ahead. A cell holds
-24 to 544 samples a load, so a p99 is its load's worst one to five. **Loads 2 and 3 of
-run 2 were disturbed**: that group's walk read 5,868 and 6,353 µs at p50 in them
-against 3,693 to 3,702 in the others, and the p99 of 7,212.5 is a median over them too;
-the undisturbed loads read 4,195 and 4,322, and one 7,213. Overhead on
-C01 to C04 is not measured; it is measured at the milestone's close.
+and the walk's pages are read ahead. A cell holds 24 to 544 samples a load, so a p99
+is its load's worst one to five. **Loads 2 and 3 of run 2 were disturbed**: that
+group's walk read 5,868 and 6,353 µs at p50 in them against 3,693 to 3,702 in the
+others, and the p99 of 7,212.5 is a median over them too; the undisturbed loads read
+4,195 and 4,322, and one 7,213. Overhead on C01 to C04 is not measured; it is measured
+at the milestone's close.
+
+The stage's later commits change what a statement is refused for and what a clause
+inherits from a stored plan, not the capped step; these cells were not run again.

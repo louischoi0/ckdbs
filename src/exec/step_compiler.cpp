@@ -4284,7 +4284,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
         }
         // A relation the clause leaves unpinned keeps an administrator's
         // variant's pin, where one is in force for the shape (§4.1) - less its
-        // `CAP` where this clause's order does not drive the relation: a cap
+        // `CAP` where the relation is not the first one read here: a cap
         // no step can take would make the clause unmet.
         if (plan->admin != nullptr && plan->admin->any() && shape.has_value()) {
             if (const auto managed = plan->admin->Find(*shape); managed != nullptr) {
