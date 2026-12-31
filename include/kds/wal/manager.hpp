@@ -605,6 +605,11 @@ public:
     // backup's stop is where its log ends (BR-S2). Not a sync.
     StatusOr<Lsn> AppendAndSeal(const RecordSpec& spec, std::span<const std::byte> payload);
 
+    // **`WalStream::SealAndRoll`, and a sync asked for** (HA-AA-001-S2): true
+    // where it rolled. The roll made the segment durable; the sync moves the
+    // watermark past it and wakes the commits the roll's own sync covered.
+    StatusOr<bool> SealAndRoll(std::uint64_t segment_no);
+
     // **Non-blocking**: stages the bytes and asks the writer for a sync,
     // without waiting for one. The drain's path on an attached manager,
     // where a tick may not hold the reactor, and a checkpoint task's on any

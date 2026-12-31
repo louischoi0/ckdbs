@@ -431,6 +431,18 @@ public:
     // already-sealed stream is a no-op.
     Status Seal();
 
+    // **Seals segment `segment_no` and creates the next in one hold**
+    // (HA-AA-001-S2): the roll an append that did not fit would make, asked
+    // for by the segment's age (`wal/seal_age.hpp`). The next segment is
+    // created here and not left to the next append, because the archive takes
+    // a segment once the durable point is past it, and on an instance gone
+    // quiet no append comes. Nothing is done where the log has already left
+    // `segment_no`. `rolled` as `Append`'s.
+    Status SealAndRoll(std::uint64_t segment_no, RollRecord* rolled = nullptr);
+    // Asks for the body of the segment after `segment_no` ahead of that, as
+    // an append past half a segment does; nothing where the log has left it.
+    void PrepareNext(std::uint64_t segment_no);
+
     // Detaches every segment wholly below `lsn` from the device's live run
     // (BC-R4): under the latch, which is what serializes the table change
     // with the stream's own `WriteAt`/`ReadAt`/`CreateSegment`, and with no
@@ -493,6 +505,16 @@ private:
     // flight is tallied with the time it spun (`Tally::kWalFlushWaitOuts`).
     void WaitOutFlushInFlight() const noexcept;
     Status SealLocked();
+    // The seal and the roll after it, timed: an append's that does not fit,
+    // and `SealAndRoll`'s.
+    Status SealAndRollLocked(RollRecord* rolled);
+    // Has the device build the segment after `segment_no`, once a segment.
+    void PrepareNextLocked(std::uint64_t segment_no);
+    // Whether `segment_no` is the last segment. An append point on a
+    // boundary is still the end of the segment below it (`SegmentRemaining`).
+    bool AppendingTo(std::uint64_t segment_no) const noexcept {
+        return SegmentOf(append_lsn() - 1) == segment_no;
+    }
     // `DetachBelow`'s body, under the latch, no flush in flight.
     Status DetachLocked(Lsn lsn);
     // One attempt at `Flush`: `*again` is set, with nothing written, when

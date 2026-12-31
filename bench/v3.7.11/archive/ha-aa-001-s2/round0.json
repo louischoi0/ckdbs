@@ -1,0 +1,208 @@
+{
+ "quiet": [],
+ "c02": [
+  {
+   "round": 0,
+   "seal_s": 0,
+   "probes": [
+    13030.0
+   ],
+   "loadavg": "0.50 1.96 2.92 1/1336 2019748",
+   "tps": 5285.7555555555555,
+   "failed": 0,
+   "nopm": 142153.33333333334,
+   "cpu_us_op": 310.8278618956456,
+   "meta": [
+    {
+     "wal_append_lsn": "428800824",
+     "wal_rolls": "0",
+     "wal_roll_hold_us": "0",
+     "wal_roll_hold_max_us": "0",
+     "wal_roll_body_hit": "0",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "0",
+     "wal_archive_age_seals": "0",
+     "wal_archive_lag_segments": "0",
+     "wal_archive_failures": "0"
+    },
+    {
+     "wal_append_lsn": "1884617464",
+     "wal_rolls": "22",
+     "wal_roll_hold_us": "24716",
+     "wal_roll_hold_max_us": "11027",
+     "wal_roll_body_hit": "22",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "21",
+     "wal_archive_age_seals": "0",
+     "wal_archive_lag_segments": "1",
+     "wal_archive_failures": "0"
+    }
+   ],
+   "tx": {
+    "delivery": {
+     "n": 9641,
+     "p50_ms": 1.066,
+     "p99_ms": 17.193
+    },
+    "new_order": {
+     "n": 106615,
+     "p50_ms": 1.019,
+     "p99_ms": 17.112
+    },
+    "order_status": {
+     "n": 9506,
+     "p50_ms": 0.932,
+     "p99_ms": 14.283
+    },
+    "payment": {
+     "n": 102455,
+     "p50_ms": 0.991,
+     "p99_ms": 16.421
+    },
+    "stock_level": {
+     "n": 9642,
+     "p50_ms": 0.916,
+     "p99_ms": 14.446
+    }
+   }
+  },
+  {
+   "round": 0,
+   "seal_s": 60,
+   "probes": [
+    8599.0,
+    12574.5
+   ],
+   "loadavg": "0.41 1.32 2.46 1/1331 2023017",
+   "tps": 4756.622222222222,
+   "failed": 0,
+   "nopm": 127805.33333333333,
+   "cpu_us_op": 292.9791955304842,
+   "meta": [
+    {
+     "wal_append_lsn": "428800824",
+     "wal_rolls": "0",
+     "wal_roll_hold_us": "0",
+     "wal_roll_hold_max_us": "0",
+     "wal_roll_body_hit": "0",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "0",
+     "wal_archive_age_seals": "0",
+     "wal_archive_lag_segments": "0",
+     "wal_archive_failures": "0"
+    },
+    {
+     "wal_append_lsn": "1710954576",
+     "wal_rolls": "19",
+     "wal_roll_hold_us": "26232",
+     "wal_roll_hold_max_us": "14074",
+     "wal_roll_body_hit": "19",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "19",
+     "wal_archive_age_seals": "0",
+     "wal_archive_lag_segments": "0",
+     "wal_archive_failures": "0"
+    }
+   ],
+   "tx": {
+    "delivery": {
+     "n": 8678,
+     "p50_ms": 1.131,
+     "p99_ms": 20.441
+    },
+    "new_order": {
+     "n": 95854,
+     "p50_ms": 1.067,
+     "p99_ms": 21.875
+    },
+    "order_status": {
+     "n": 8573,
+     "p50_ms": 0.939,
+     "p99_ms": 16.152
+    },
+    "payment": {
+     "n": 92210,
+     "p50_ms": 0.993,
+     "p99_ms": 20.737
+    },
+    "stock_level": {
+     "n": 8733,
+     "p50_ms": 0.927,
+     "p99_ms": 14.61
+    }
+   }
+  },
+  {
+   "round": 0,
+   "seal_s": 1,
+   "probes": [
+    13169.0
+   ],
+   "loadavg": "0.79 1.28 2.29 1/1337 2025078",
+   "tps": 2897.0444444444443,
+   "failed": 0,
+   "nopm": 77697.33333333333,
+   "cpu_us_op": 336.06890912368374,
+   "meta": [
+    {
+     "wal_append_lsn": "428800824",
+     "wal_rolls": "0",
+     "wal_roll_hold_us": "0",
+     "wal_roll_hold_max_us": "0",
+     "wal_roll_body_hit": "0",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "0",
+     "wal_archive_age_seals": "0",
+     "wal_archive_lag_segments": "0",
+     "wal_archive_failures": "0"
+    },
+    {
+     "wal_append_lsn": "2483032064",
+     "wal_rolls": "31",
+     "wal_roll_hold_us": "734244",
+     "wal_roll_hold_max_us": "302348",
+     "wal_roll_body_hit": "31",
+     "wal_roll_body_waited": "0",
+     "wal_roll_body_inline": "0",
+     "wal_archived": "30",
+     "wal_archive_age_seals": "30",
+     "wal_archive_lag_segments": "1",
+     "wal_archive_failures": "0"
+    }
+   ],
+   "tx": {
+    "delivery": {
+     "n": 5214,
+     "p50_ms": 1.115,
+     "p99_ms": 38.721
+    },
+    "new_order": {
+     "n": 58273,
+     "p50_ms": 1.073,
+     "p99_ms": 35.201
+    },
+    "order_status": {
+     "n": 5190,
+     "p50_ms": 0.947,
+     "p99_ms": 24.597
+    },
+    "payment": {
+     "n": 56426,
+     "p50_ms": 0.997,
+     "p99_ms": 28.908
+    },
+    "stock_level": {
+     "n": 5264,
+     "p50_ms": 0.932,
+     "p99_ms": 17.02
+    }
+   }
+  }
+ ],
+ "rested_syncs_per_s": 11816.0
+}

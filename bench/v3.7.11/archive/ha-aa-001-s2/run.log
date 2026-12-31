@@ -1,0 +1,33 @@
+Thu Dec 31 06:56:30 AM UTC 2026
+3d9c8bb589e91ec55f4b000adddd05ef2839012306bdf20a64a279c3a8c5f3af  /home/ukjin/bench-runs/ha-aa-001/s2/kds_server
+f484ae94e3f10eb5cac2f58036c6569384e95f9263b6d3066995734764e6da47  /home/ukjin/bench-runs/ha-aa-001/s0/oltpc
+oltpc: warehouse 1 loaded
+{'round': 0, 'seal_s': 0, 'tps': 5285.7555555555555, 'probes': [13030.0]} 0
+{'round': 0, 'seal_s': 60, 'tps': 4756.622222222222, 'probes': [8599.0, 12574.5]} 0
+{'round': 0, 'seal_s': 1, 'tps': 2897.0444444444443, 'probes': [13169.0]} 30
+Traceback (most recent call last):
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ha-aa-001/tools/ha_aa_001_s2.py", line 186, in <module>
+    main()
+    ~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ha-aa-001/tools/ha_aa_001_s2.py", line 181, in main
+    {"quiet": quiet, "c02": c02}[a.only](a, w, out)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ha-aa-001/tools/ha_aa_001_s2.py", line 139, in c02
+    ash = fetch(a.port, "SELECT ts, core, state, event, class FROM sys.ash")
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ha-aa-001/tools/ha_aa_001_s2.py", line 47, in fetch
+    got, rows, _tag, _n = c.execute(sql)
+                          ~~~~~~~~~^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-ha-aa-001/tools/kwp.py", line 696, in execute
+    raise error
+kwp.KwpError: view sys.ash has no column 'ts' (byte 7)
+Thu Dec 31 07:09:41 AM UTC 2026
+Thu Dec 31 07:11:22 AM UTC 2026
+3d9c8bb589e91ec55f4b000adddd05ef2839012306bdf20a64a279c3a8c5f3af  /home/ukjin/bench-runs/ha-aa-001/s2/kds_server
+f484ae94e3f10eb5cac2f58036c6569384e95f9263b6d3066995734764e6da47  /home/ukjin/bench-runs/ha-aa-001/s0/oltpc
+oltpc: warehouse 1 loaded
+{'cell': 0, 'seal_s': 60, 'tps': 5628.622222222222, 'probes': [6354.822818886946, 12993.50371902018]} 0
+{'cell': 1, 'seal_s': 0, 'tps': 4623.555555555556, 'probes': [12944.026912582125]} 0
+{'cell': 2, 'seal_s': 0, 'tps': 4519.044444444445, 'probes': [12754.0]} 0
+{'cell': 3, 'seal_s': 60, 'tps': 4607.022222222222, 'probes': [13027.486728746848]} 0
+{'cell': 4, 'seal_s': 1, 'tps': 3023.4, 'probes': [12873.062400725956]} 31
+Thu Dec 31 07:27:31 AM UTC 2026

@@ -72,7 +72,7 @@ std::string Expeditor::Config::LogPath() const {
 
 std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
     return {"data_file",  "port",     "listen_address", "wal_dir",  "archive_dir", "archive_command",
-            "archive_command_timeout_s",
+            "archive_command_timeout_s", "wal_seal_interval_s",
             "checkpoint_interval_ms", "checkpoint_backlog", "checkpoint_spread_percent", "checkpoint_publish",
             "checkpoint_backlog_pages", "checkpoint_skip_log_percent", "max_wal_size_mb",
             "checkpoint_wal_percent", "durability",
@@ -322,6 +322,22 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         return Status::InvalidArgument(file.origin() +
                                        ": archive_command_timeout_s bounds archive_command, "
                                        "which is not set; archive_dir's copy is not a command");
+    }
+    // The age a segment is sealed at for the archive (HA-AA-001-S2), 0 =
+    // none. With no archive a seal would buy nothing, so it is refused.
+    if (file.Has("wal_seal_interval_s")) {
+        auto v = file.GetUint("wal_seal_interval_s");
+        if (!v.ok()) return v.status();
+        auto ns = IntervalNs("wal_seal_interval_s", v.value(), 1'000'000'000ULL);
+        if (!ns.ok()) {
+            return Status::InvalidArgument(file.origin() + ": " + ns.status().message());
+        }
+        if (ns.value() != 0 && !archive.enabled()) {
+            return Status::InvalidArgument(file.origin() +
+                                           ": wal_seal_interval_s seals a segment so that the "
+                                           "archive takes it; set archive_dir or archive_command");
+        }
+        wal_seal_interval_ns = ns.value();
     }
     // The buffer pool's maximum (BE-R3): **required**. A file without it is
     // refused here rather than run with some pool the operator did not
@@ -2919,6 +2935,36 @@ Status Expeditor::Start() {
     // An open backup with nothing running past `kAbandonNs` is ended (BR-S2).
     constexpr sched::MonoTimeNs kBackupTickNs = 1'000'000'000;  // 1 s
     scheduler.SubmitEvery(kBackupTickNs, [this] { backup_->ExpireIfAbandoned(); });
+
+    // **The seal at an age** (HA-AA-001-S2, `wal/seal_age.hpp`), only where
+    // `wal_seal_interval_s` asks for it: two atomics a tick, and a roll when
+    // the segment is due.
+    if (config_.wal_seal_interval_ns > 0 && archiver_) {
+        constexpr sched::MonoTimeNs kSealAgeTickNs = 100'000'000;  // 100 ms
+        seal_age_.emplace(config_.wal_seal_interval_ns, kSealAgeTickNs, wal::kDefaultSegmentSize,
+                          wal_->appended_lsn(), clock_.Now());
+        scheduler.SubmitEvery(kSealAgeTickNs, [this] {
+            const wal::Lsn appended = wal_->appended_lsn();
+            const wal::SealAge::Ask ask =
+                seal_age_->Look(clock_.Now(), appended, visibility_->CommitCeiling());
+            const std::uint64_t segment = seal_age_->segment();
+            if (ask == wal::SealAge::Ask::kPrepare) wal_->stream()->PrepareNext(segment);
+            // **Not ahead of the archive**: a segment waits its turn there,
+            // so sealed behind a backlog it would arrive no sooner, and an
+            // archive that is down would be owed 64 MiB an interval more.
+            if (ask != wal::SealAge::Ask::kSeal || archiver_->next_segment() < segment) return;
+            auto sealed = wal_->SealAndRoll(segment);
+            if (sealed.ok() && sealed.value()) archiver_->NoteAgeSeal();
+            // Once: a roll that failed has stopped the log for good.
+            if (!sealed.ok() && !std::exchange(seal_failed_, true)) {
+                logger_->Error("wal", "a segment due at wal_seal_interval_s was not sealed: " +
+                                          sealed.status().message());
+            }
+        });
+        logger_->Info("expeditor",
+                      "a segment holding a commit is sealed for the archive at " +
+                          std::to_string(config_.wal_seal_interval_ns / 1'000'000'000) + " s");
+    }
 
     scheduler.SubmitEvery(kWritebackIntervalNs, [this] {
         // The delete-mark purge (BP-H11): a predicate and a return unless a

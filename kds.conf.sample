@@ -386,6 +386,13 @@ wal_update_delta = on
 # (4 is 256 MiB, 16 is 1 GiB). 16 by default; 0 pools nothing; at most 64.
 wal_pool_bodies = 16
 
+# The age, in seconds, at which a log segment that holds a commit is sealed
+# so that the WAL archive takes it (docs/spec/backup.md B11a); without it a
+# segment is archived only once its 64 MiB are full. 0, the default, seals
+# none for its age. Refused at startup unless archive_dir or archive_command
+# is set. Each seal archives a whole 64 MiB file.
+# wal_seal_interval_s = 60
+
 # How long a `relaxed` commit may sit unsynced - D3's loss window
 # (docs/spec/wal.md). It is also a **latency** dial, which is less obvious: the
 # sync that enforces it runs on the reactor thread, so the statement in

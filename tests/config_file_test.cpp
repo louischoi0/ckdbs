@@ -213,6 +213,36 @@ TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithout
     EXPECT_TRUE(zero.ApplyFile(WithPool("archive_command_timeout_s = 0\n")).ok());
 }
 
+TEST(ExpeditorConfigTest, TheSealAtAnAgeIsOffByDefaultAndRefusedWithoutAnArchive) {
+    // HA-AA-001-S2: a seal is for the archive, so with none the key is
+    // refused, not accepted and ignored.
+    Expeditor::Config config;
+    EXPECT_EQ(config.wal_seal_interval_ns, 0u);
+    ASSERT_TRUE(
+        config.ApplyFile(WithPool("archive_dir = /archive\nwal_seal_interval_s = 60\n")).ok());
+    EXPECT_EQ(config.wal_seal_interval_ns, 60'000'000'000u) << "s in the file, ns internally";
+
+    Expeditor::Config command;
+    EXPECT_TRUE(command
+                    .ApplyFile(WithPool("archive_command = cp %p /archive/%f\n"
+                                        "wal_seal_interval_s = 60\n"))
+                    .ok());
+
+    Expeditor::Config alone;
+    const Status refused = alone.ApplyFile(WithPool("wal_seal_interval_s = 60\n"));
+    ASSERT_FALSE(refused.ok());
+    EXPECT_NE(refused.message().find("wal_seal_interval_s"), std::string::npos)
+        << refused.message();
+
+    Expeditor::Config zero;
+    EXPECT_TRUE(zero.ApplyFile(WithPool("wal_seal_interval_s = 0\n")).ok());
+    Expeditor::Config overflow;
+    EXPECT_FALSE(overflow
+                     .ApplyFile(WithPool("archive_dir = /archive\n"
+                                         "wal_seal_interval_s = 18446744073\n"))
+                     .ok());
+}
+
 TEST(ExpeditorConfigTest, ACallsYieldToADurableCommitIsOnByDefaultAndABooleanKey) {
     // SCHED-AA-001-S4; on by default by the operator's word of 2026-12-06.
     Expeditor::Config config;
