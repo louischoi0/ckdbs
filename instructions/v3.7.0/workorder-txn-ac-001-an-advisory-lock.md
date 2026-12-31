@@ -1,7 +1,7 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **WRITTEN 2026-12-29, not opened; amended the same day**
-(`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 landed. Written
+2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
 (`instructions/v3.0.0/workorder-ao-m2-lock-family.md`), whose table it adds
@@ -298,6 +298,27 @@ item is unmarked.**
 | Q10 | The reply's form | (a) R8's tags and count; (b) one row, `granted bool` | (a) |
 | Q11 | A view of held advisory locks | (a) in this order, if S0 finds none shows a held unit; (b) later | (a): "who holds it" has no other answer, `sys.lock_waits` shows waits only |
 
+## 4a. Marks
+
+Q6 is the operator's. None of the rest is: each is **CLA's proposal, adopted
+under auto gate (runner run 1798727988289)**, 2026-12-31, and is the operator's
+to change. "Census" is `txn-ac-001-s0-census.md`.
+
+| what | adopted in S0 |
+|---|---|
+| Q0 | (a): opened. The operator's standing word opened the run |
+| Q1, Q2 | (a), (a) |
+| Q3 `[quiet-wrong]` | (a): `IF AVAILABLE`, busy an answer. Its risk stands as the item states it and is the manual's to say (R12) |
+| Q4 | (a), 1,000 ms, `[provisional]` until S5: about 24 times C02's slowest p99.9 (census §8) |
+| Q5 | (a). `WAIT 0 MS` is refused `OutOfRange` naming `IF AVAILABLE`; the setting is held to `[1, txn_lifetime_ceiling_ms]` at boot |
+| Q6 `[operator]` | **its condition is met**: no reader of the view is left outside R13's fact, so the item does not return (census §3) |
+| Q7 to Q10 | (a) each |
+| Q11 | (a): no view shows a held unit (census §7) |
+| **H2's bound** `[quiet-wrong]` | a grant that adds a hold carries the published commit ceiling: the session's next statement waits for it under `READ COMMITTED`, the grant itself under `REPEATABLE READ`, which then mints in place (census §4) |
+| H5 and R6, amended | `IF AVAILABLE` never parks **for the key**; a grant under `REPEATABLE READ` may wait for commits in progress (census §4.3) |
+| H6, narrowed | a cycle through one of several `SHARED` holders is found when the holder first named lets go, or at the bound (census §5.3) |
+| R11, one exception | R13's fact is a byte stored per `REPEATABLE READ` statement (census §3) |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -344,3 +365,26 @@ reads both levels; Q6 marked (d). Read for it: `StartStatement`
 (`src/txn/manager.cpp:186`) and `EnsureStatementBoundary`. **Not read**:
 every reader of a transaction's view, and whether any structure keeps the
 view `BEGIN` took - both S0's, and R13 stands on them.
+
+### S0 - the census, 2026-12-31
+
+On `wf-txn-ac-001` from `93590eb3e`: `txn-ac-001-s0-census.md`. No code changed.
+
+- [verified] R13 can be kept: every reader of an explicit transaction's view
+  stands behind `StartStatement`, and nobody else holds the view `BEGIN` took.
+  Q6 does not return to the operator.
+- [refuted] H2 of a bare grant, by reading, at both levels: another core's commit
+  marker can hold the snapshot ceiling below the previous holder's commit. The
+  bound that closes it is marked in §4a; S3's rig must fail without it first.
+- [hypothesis] H6 holds for a key held `EXCLUSIVE` or upgraded by two; a cycle
+  through a second `SHARED` holder waits for the first, or for the bound.
+- [error] §1.3's "after an error inside a transaction only `ROLLBACK` is
+  admitted" is true of a write's failure and not of a read's: R8's `failed` rows
+  are this statement's own act.
+- [error] An older defect found by the review: a load chunk can skip its statement
+  boundary (`docs/inflight/bugs/load-chunk-skips-its-statement-boundary.md`).
+  S3a mends it.
+- Reviewed by `critics-developer`: ten findings, all applied to the census. It
+  tried to falsify R13 and the commit order and could not.
+- **Suite: not executed**: no build input changed. Overhead not measured;
+  measured at the milestone's close. No measurement budget spent.
