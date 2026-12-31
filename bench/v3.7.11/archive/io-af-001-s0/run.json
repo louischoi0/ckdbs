@@ -1,0 +1,114 @@
+{
+ "args": {
+  "bin": "/home/ukjin/bench-runs/io-af-001/bin/kds_server",
+  "port": 15871,
+  "workdir": "/home/ukjin/bench-runs/io-af-001/s0",
+  "out": "bench/v3.7.11/archive/io-af-001-s0",
+  "shapes": [
+   "b:s8",
+   "b:s64",
+   "b:s512",
+   "b:c8",
+   "b:c64",
+   "b:c512",
+   "h:s8",
+   "h:s64",
+   "h:s512",
+   "h:c8",
+   "h:c64",
+   "h:c512",
+   "b:in8",
+   "b:in64",
+   "b:join64",
+   "b:up64"
+  ],
+  "open_shapes": [
+   "b:s8",
+   "b:s64",
+   "b:s512",
+   "b:c64",
+   "h:s64",
+   "b:in64",
+   "b:join64",
+   "b:up64"
+  ],
+  "rounds": 3,
+  "seconds": 1.5,
+  "open_seconds": 2.0,
+  "util": 0.25,
+  "rows": 114688,
+  "pad": 1000,
+  "outer_groups": 400,
+  "frames": 4096,
+  "frames_all": 57344,
+  "hot": 2,
+  "hot_rate": 500.0,
+  "probe_reads": 4000,
+  "seed": 1,
+  "server_cpu": "1",
+  "client_cpus": "4,5,6",
+  "load_only": false,
+  "keep_data": false,
+  "role": null,
+  "index": 0,
+  "data": "/home/ukjin/bench-runs/io-af-001/s0/af.db",
+  "pages": null
+ },
+ "probes": [
+  {
+   "p0_us": 1.2,
+   "p25_us": 45.9,
+   "p50_us": 46.9,
+   "p95_us": 55.4,
+   "p99_us": 66.8,
+   "p99.9_us": 215.8,
+   "max_us": 753.1,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.2,
+   "p25_us": 46.3,
+   "p50_us": 49.0,
+   "p95_us": 66.9,
+   "p99_us": 102.8,
+   "p99.9_us": 222.0,
+   "max_us": 292.3,
+   "n": 4000
+  },
+  {
+   "p0_us": 0.8,
+   "p25_us": 45.0,
+   "p50_us": 46.2,
+   "p95_us": 65.1,
+   "p99_us": 72.6,
+   "p99.9_us": 289.6,
+   "max_us": 743.5,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.2,
+   "p25_us": 45.4,
+   "p50_us": 46.2,
+   "p95_us": 63.1,
+   "p99_us": 83.8,
+   "p99.9_us": 332.9,
+   "max_us": 1014.7,
+   "n": 4000
+  }
+ ],
+ "row_pages": {
+  "b": 16384,
+  "h": 16384
+ },
+ "device": "/dev/mapper/fedora-root xfs",
+ "host_before": {
+  "loadavg": "1.39 2.25 2.79 1/1309 3242011",
+  "competing": []
+ },
+ "host_after": {
+  "loadavg": "1.26 1.46 2.16 1/1300 3249312",
+  "competing": []
+ },
+ "cached_after": 1.0,
+ "wall_s": 505.1
+}
