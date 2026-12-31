@@ -1,6 +1,8 @@
 # Work order IO-AF-001 - pages a step already names, read ahead of it: an index step's rows, a key set and a join's inner probe handed to the disk queue before the step reaches them, the premise measured before anything is built
 
-Status: **WRITTEN 2026-12-29, not opened.** New letters in `IO`
+Status: **OPENED 2026-12-31 under auto gate** (runner run 1798751116328, on the
+operator's standing word; the marks are §5a), **S0 landed, S1 next.** Written
+2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Drafted as
 `IO-AE-001` and re-lettered before its first commit**: `IO-AE-001` was
 taken the same hour by `workorder-io-ae-001-a-key-warmed-ahead.md`
@@ -276,6 +278,23 @@ Every item is unmarked.
 | Q7 `[quiet-wrong]` | C3's look-ahead reads slots the step has not accepted | the operator's own mark, on S0's reading of what the look-ahead touches; CLA will propose that it decode the join column only, under the leaf's hold, and judge no row | - |
 | Q8 | The backend the cells run | (a) both, B-thread as the default and B-ring beside it; (b) the default alone | (a): four threads cap the room at about 5 times (§1.2), and the reading says whether the window is a reason to revisit `disk_queue`'s default |
 | Q9 | Hint pages in flight: this order's hand-ons and IO-AE-001's warms | (a) one instance bound, both counted against it under one name; (b) each its own | (a), "one quantity, one name"; settled by whichever build opens second |
+| Q10 | **Added 2026-12-31 by CLA at S0.** What a hand-on is made with | (a) the disk queue, by a submit that refuses when full; (b) one device call, `posix_fadvise(WILLNEED)` under the file device; (c) both arms in S2's sweep, marked after | (c), S1's to mark: census §5. (b) needs no thread, slot or phase and shows nothing in flight, so Q9 (a) cannot count it |
+
+## 5a. Marks
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate
+(runner run 1798751116328)**, 2026-12-31, and is the operator's to change.
+"Census" is `io-af-001-s0-census.md`.
+
+| what | adopted in S0 |
+|---|---|
+| Q0 | Opened. (a)'s stop after S1 is replaced by S1's verdict adopted under the auto gate, which still gates: a bar not met builds nothing |
+| Q1 | (a), `[provisional]`: 30 % at the statement's p50 or the never-miss sessions' p99, in each of 3 pairs. S1 applies it |
+| Q3 | (a). No workload was named by the operator, so (b) has no subject |
+| Q4 | `DEV-ASIS` with the device's read latency stamped. **The page cache is emptied of the file before each statement**, not held out by DE's memory-limited scope as proposed (census §9) |
+| Q8 | (a), from S2 on. S0 ran the default alone: nothing hands on yet |
+
+Unmarked: Q2, Q6, Q7 `[quiet-wrong]`, Q10 (S1's), Q5 (the close's), Q9 (the build's).
 
 ## 6. Stages
 
@@ -326,3 +345,34 @@ for §1.4. Not read: the ordered
 index steps (`RunOrderedIndexStep` and its reverse), the Cabin probe's
 resolve, the hashed-home probe, and how a join's inner probe is reached
 from a walked outer step beyond the two sites cited.
+
+### S0 - the census and the premise, 2026-12-31
+
+On `wf-io-af-001` at `97f5f75c2` (`v3.7.11-92-g97f5f75c2`). No engine code.
+`io-af-001-s0-census.md`; `bench/v3.7.11/results-io-af-001-s0-v3.7.11-92-g97f5f75c2.md`;
+the rig `tools/io_af_s0_premise.py`, and `tools/io_af_s0_leaf_order.py`.
+
+- [verified] **H1 and H2 hold in every shape and size**: cold p50 is 1.8 to 17.2 times the
+  warm cache's, 53 to 95 % of it in page reads (a key set's first eight parked, the rest synchronous), and the never-miss sessions'
+  p99 is above every resident round in all eight shapes read beside them.
+- [measured] 64 scattered rows by an index: 2,628 us cold, 174 us warm, 403 us where the client had asked the
+  kernel for the pages first, a hint at the room and not a forecast.
+- [measured] The device, 64 cold pages: 3,015 us one after another, 775 us by four
+  threads, 268 us by 32.
+- [error] Three premises of this order corrected: `SubmitWarm` has four call sites and four readers behind them, not three (§1.1); B-thread's queue is never
+  full, so R3's "learns full" has no subject there; one parent does not serve scattered keys (§2, C1).
+- [error] On B-ring a hand-on is submitted at the reactor's phase 5, so a step that keeps its core hands
+  on nothing in time: with Q6 (a) it needs a submission of its own.
+- [hypothesis] The window opens at the step's first miss, or H4 fails on the naming descent (census §2).
+- [opened] Q10: the kernel asked directly, beside the queue.
+- [measured] Leaf chains: after 75 s of the archive's mix 23.5 % of order lines' steps go further than this
+  host's read-ahead (128 pages), 0.2 % after a load. Evidence for the walk; nothing here builds it.
+
+Review (`critics-developer`): H1, H2 and Q1's bar re-derived from the raw slices by a second script and
+standing; eleven errors found and fixed, the largest that leaf chains were read against a 128 KiB window
+where this host's is 1,024 KiB (the tool now counts both), and that a key set's reads were called synchronous
+where its first eight are parked. Not applied: sharing the page scan between the two tools, and `Shape` as
+a function - no behaviour moves, and the rig stays the one that ran. Carried to S2: the never-miss figure
+mixes a core's hold with the session's own backlog, to be stated or split there.
+Suite: **not executed**, not owed (§6): no build input changed. Overhead not measured; measured at the
+milestone's close. Budget: about 15 of 25 minutes.
