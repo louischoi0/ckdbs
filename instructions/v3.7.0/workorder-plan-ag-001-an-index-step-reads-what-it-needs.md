@@ -1,7 +1,7 @@
 # Work order PLAN-AG-001 - an index step that reads what the statement needs: a walk that stops, an entry judged by its whole key, and two forms a plan may ask for, `CAP` and `SKIP`
 
-Status: **OPENED 2026-12-30 under the runner's auto gate, on `wf-plan-ag-001`;
-S0 to S4 landed.** The items are adopted as CLA proposed them (§5a), none on the
+Status: **CLOSED 2026-12-31**, opened 2026-12-30 under the runner's auto gate, on
+`wf-plan-ag-001`; **S0 to S5 landed.** The items are adopted as CLA proposed them (§5a), none on the
 operator's word. New letters in `PLAN`
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order.
 
@@ -363,6 +363,23 @@ What S4 chose, each **CLA's proposal, adopted under auto gate (runner run
 - **`ADVISE PLAN` prices none.**
 - **The method is `DEV-ASIS`**, S0's.
 
+What S5 chose, each **CLA's proposal, adopted under auto gate (runner run
+1798687669387)**, 2026-12-31:
+
+- **The methods are `DEV-TMPFS` for C01 to C04 and `DEV-ASIS` for the cells**, PLAN-AE-002-S5's
+  and S0's.
+- **The overhead is read against `origin/dev` at `6a4f8f106`**, merged into the milestone, and
+  not against the opening commit: the two binaries then differ by this milestone alone.
+- **Q1 (a) stands, A and B always on.** H4 was refuted by the first run's count and not by the
+  repeat; the cost left is 0.3 to 0.7 % where nothing is dropped, 2.6 % on one `EXISTS`.
+- **The cold `EXISTS` that no row passes is accepted and written (KG-552)**: 1.19 of the
+  collection, against 0.04 where a tenth of the rows pass.
+- **A heap read under an `OFFSET` leaves `CAP` and `SKIP` unmet, as one under a `LIMIT` does**
+  `[quiet-wrong]`.
+- **The ordered walk's guard against `SKIP` stays**, though by reading it is not reached.
+- **The tags are left to whoever may tag**: `v3.7.11` was given to another commit, so the group
+  S0 to S2 has none, and the close's is proposed as the next free `z`.
+
 ## 6. Stages
 
 | | stage | lands |
@@ -605,3 +622,41 @@ chosen is §5a's.
   (`StrictMarkerSnapshotRigTest`).
 - Overhead not measured; measured at the milestone's close.
 - `msync` was not used, as in S1. The tag `v3.7.11` is still owed (S2).
+
+### S5 - the close, 2026-12-31
+
+[verified] On `wf-plan-ag-001`, source at `524facce4`, `origin/dev` at `6a4f8f106` taken in with
+no conflict. What was chosen is §5a's.
+
+- [benchmark] `bench/v3.7.11/results-plan-ag-001-s5-v3.7.11-35-g524facce4.md`, under
+  `mlock measure`, no wait: C01 to C04 read -0.8, +0.1, -9.9 (p 0.34, the drive) and +0.1 % in
+  throughput, no loss confirmed. C02's Stock-Level p99 read +5.0 % (p 0.004) once and -0.6 %
+  (p 0.67) in the repeat its rule allowed.
+- [verified] H2, H3, H5 and H6 are not refuted: `LIMIT 10` on 95 % of the rows 16.1 µs, as on 2 %;
+  a passed `CAP` of 5 % of the rows 1.045 of the walk; `SKIP` with a `CAP` 0.022 to 0.504 of the
+  walk on 2,000 pages.
+- [refuted] **H4, by the count of the first run's rule**, at one cell (4 slow loads of 8 against the
+  control's 2). The repeat of 24 loads does not refute it.
+- [measured] An `EXISTS` that no row passes, on pages in no cache, 34.4 ms against 28.9: **KG-552**.
+- [error] Review (`critics-developer`) at `85e9d889c` found one wrong answer: **on a heap, a
+  statement with an `OFFSET` and no `LIMIT` skipped other rows by `CAP` or `SKIP` than by the walk**.
+  Fixed at `524facce4`; the cells added for it fail without the fix, which the review did not
+  see in its final form. One more finding applied (`sched.md`), one rejected (the guard, §5a),
+  one cosmetic left. 103,115 other statements compared with the walk, none differing. Not run by
+  it: joins under the new forms, `REINDEX` or `DROP INDEX` during a run, a cancel during a
+  collection, prepared statements over KWP, recovery, sanitizers.
+- [hypothesis] Read by it, reproduced by no one: the two cells that fail only when many suites
+  share one process are the fixtures' (S2's and S3's notes). `IndexUnionModelTest`'s is KG-549's
+  mechanism; `IndexWriteHoldTest`'s is a process-wide statistics store that is full.
+- [verified] Suite at `524facce4`, Debug, `ctest -LE bs-nightly -j4`: 6,669 passed, 0 failed,
+  2 skipped (`CatalogPageCeilingTest`), 2 disabled (`StrictMarkerSnapshotRigTest`). What follows
+  it on the branch is documents and `bench/`.
+- [opened] **KG-551**, on the operator's word of 2026-12-31: the 120.6 s stall of S4's review, its
+  cause unverified (`docs/inflight/bugs/pinned-scan-runs-two-minutes-beside-writers.md`), the
+  evidence kept under `bench/v3.7.10/archive/plan-ag-001-s4-stall/`. Nothing was reproduced or fixed.
+- [error] Correction to S4's log: "one attempt did not repeat it" says little. That attempt had
+  another seed and pool, and its server stopped itself after some 84 s.
+- KG-012, KG-209 and KG-345 were read again; none closes, KG-209 and KG-345 are narrowed.
+- [paused] **The close's `z` tag is owed**, the runner's hook refusing tags. Its message is
+  `bench/v3.7.11/archive/plan-ag-001-s5/tag-close.txt`, for the close's merge on `dev`.
+- For the operator: §5a's items, Q0 and Q3 `[quiet-wrong]` first, then KG-551 and KG-552.

@@ -687,6 +687,7 @@ order, whose own text says what it does with it.
 | KG-545 | Column slots and `ADD`/`DROP COLUMN` (BW) | Beside a type conversion on a slow drive, a reader on the same core can stall for seconds | - | - | fix | `docs/spec/wal.md` | TYPE-AB-001-S4's build | added at TYPE-AB-001's close |
 | KG-550 | Key sets (CU) | An index union on pages in no cache costs up to twice its walk and holds its core | - | - | fix | `docs/spec/index.md` | `8535cc11f` | added at PLAN-AD-001's close |
 | KG-551 | Statement scheduling | A `SELECT` pinned to `SCAN` ran 120.6 s beside three writers; the cause is unverified | - | - | fix | `docs/spec/sched.md` | `794d4fe1d` | added at PLAN-AG-001's close, on the operator's word |
+| KG-552 | Key sets (CU) | An `EXISTS` that no row passes is 1.19 times slower by a step that stops, its pages in no cache | - | - | fix | `docs/spec/index.md` | `524facce4` | added at PLAN-AG-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PLAN-AG-001-S5: the cells of H3 and H4 again, and a sub-chain on cold pages.
 
-  close_cells.py --base BIN --s1 BIN --new BIN --dir D --out F.json --only warm|cold
+  close_cells.py --base BIN --s1 BIN --new BIN --dir D --out F.json --only warm|cold|again
                  [--loads N] [--rounds N] [--block-s S] | --report F.json
 
 `warm`: S1's and S2's cells where the change saves nothing, over S0's `t`, `l`
@@ -10,7 +10,7 @@ without the milestone, `base2`, the same binary (the noise floor), `s1`, S1's
 engine, which stops a walk and tests no entry (H4 of the `EXISTS`), and `new`.
 `cold`: `base` and `new` over a pool of 512 frames where `t` alone has 2,000
 pages; `pool` leaves the file in the page cache, `device` drops it from there
-before each statement.
+before each statement. `again`: three cells of `warm` over more loads, without `s1`.
 
 All servers sit on CPU 2 and the client on CPU 4; those not being read are
 stopped. A round reads one block an arm and the arms rotate. Every reply of a
@@ -213,6 +213,10 @@ def main():
     out, top = {"loadavg": [], "rows": []}, o.dir
     if o.only == "warm":
         run(o, ("base", "base2", "s1", "new"), WARM, ("warm",), out)
+    elif o.only == "again":
+        names = ("no conjunct on the key, no row passes", "EXISTS 99 x 2000, half a key, none passes", "a conjunct keeps all")
+        some = [(ddl, [c for c in cells if c[1] in names]) for ddl, cells in WARM]
+        run(o, ("base", "base2", "new"), [g for g in some if g[1]], ("warm",), out)
     else:
         for i, group in enumerate(COLD):
             o.dir = f"{top}-{i}"

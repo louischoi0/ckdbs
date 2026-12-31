@@ -1,0 +1,3 @@
+warm EXISTS 99 x 2000, half a key, none passes ["['step 1 IndexProbe t opens=99 examined=198024 matched=0 sel=0% pages=199292 sub_runs=99 index_scanned=198024 index_resolved=198024"]
+warm a conjunct keeps all ["['step 0 IndexProbe t opens=1 examined=1983 matched=1983 sel=100% pages=1984 index_scanned=1983 index_resolved=1983"]
+warm no conjunct on the key, no row passes ["['step 0 IndexProbe t opens=1 examined=1983 matched=0 sel=0% pages=1984 index_scanned=1983 index_resolved=1983"]

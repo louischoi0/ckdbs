@@ -182,7 +182,10 @@ re-read sixteen**; the others are as true as the commit each names.
   Since PLAN-AE-002-S4 `ADVISE PLAN` prices both arms of such a statement from
   the column's statistic (`plan-stats.md` §12); by its prices it would propose
   nothing here, the index at 1.13 times the walk where it asks 1.25, and the
-  ladder still takes the index.
+  ladder still takes the index. Read again at PLAN-AG-001's close: the statement wants
+  every row and its condition is the index's own prefix, so neither a step that stops
+  (`index.md` IX8d) nor an entry's test (IX7a) reaches it, and it was not run again. A
+  plan may now bound it with `CAP n` (IX8e).
   Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
@@ -4385,14 +4388,17 @@ Verified at FO-S1 on `wf-fo`.
     btree's rows, and a value on 95 % runs 2.7 to 4.5 times slower by the
     index;
   - **a plain `LIMIT`**: closed over an index pinned whole by PLAN-AG-001-S1,
-    whose step stops (`index.md` IX8d). Over a partial prefix or a range the
+    whose step stops (`index.md` IX8d): 16 µs on a value of 95 %, the walk's
+    own, where it was 4,754. Over a partial prefix or a range the
     index still collects every entry first;
   - **a join**: a literal's index outranks the join key's at equal prefix
     length (`index.md` §8a), 1.2 to 88 times slower where each column has an
     index of its own, the joined relation is filtered too and the value is on
     1 % of the rows or more.
-  A plan's pin or a `WHEN` variant is the remedy without a build, and
-  `ADVISE PLAN` proposes it for one relation without a `LIMIT` since
+  A plan's pin or a `WHEN` variant is the remedy without a build, and so since
+  PLAN-AG-001 is a pin with `CAP n`, which gives the index up at the run (IX8e), and
+  `INDEX (SKIP)`, which enters one the ladder cannot (IX8f); the engine chooses neither.
+  `ADVISE PLAN` proposes a pin for one relation without a `LIMIT` since
   PLAN-AE-002-S4 (`plan-stats.md` §12); the ladder is as it was. No advice pins
   an arm in a join, the third case above, or weighs a second index.
 
@@ -5303,6 +5309,15 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   resolve that parks frees the core, and the statement's own time needs its misses
   issued together.
 
+- **KG-552. An `EXISTS` that no row passes reads slower by a step that stops, its pages in
+  no cache** (verified at `524facce4`; owner `docs/spec/index.md` IX8d). Nine outer rows over
+  2,000 inner entries each, half a key, the file dropped from the page cache and a pool of 512
+  frames: 34.4 ms against 28.9 for the whole collection, 1.18 to 1.21 in each of four loads
+  (`bench/v3.7.11/results-plan-ag-001-s5-v3.7.11-35-g524facce4.md`, `DEV-ASIS`). With the file
+  in the page cache the two are level (1.005), and where a tenth of the rows pass the step
+  takes 0.04 of the collection. The cause is unverified; by reading, three passes each sort
+  their own rows, so the pages are read in three runs and not in one.
+
 ## A write found by a key (DU)
 
 Verified on `du-keyed-write` at `0babe36e6` (DU-S3, the closing code; on
@@ -5453,7 +5468,10 @@ Verified on `cv-ordered-index-walk` over `3ff0b377` (CV-S1). Owned by
   = ? AND kind = ? ORDER BY created_at LIMIT 20` over `(user_id,
   created_at)` can resolve every one of the user's entries to find 20 of a
   rare kind - no more than IX8a's step resolves, and the order no sort. Its
-  index leaf reads are blocking reads, as every index step's are.
+  index leaf reads are blocking reads, as every index step's are. Narrowed by
+  PLAN-AG-001-S2 (`index.md` IX7a): a conjunct on a column of the index's key is tested on
+  the entry and costs no descent, so an index over `(user_id, created_at, kind)` drops the
+  others unresolved; a column in no key and no `COVERING` list is as it was.
 - **KG-346. A reverse walk across many leaves is not measured**: CV's close
   (`bench/v3.4.15/results-cv-close-v3.4.15-5-g7d11ba44.md`) measured
   `LIMIT 20` windows, served from one to a few leaves, where the descent

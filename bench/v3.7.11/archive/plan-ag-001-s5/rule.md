@@ -25,3 +25,15 @@ with no `CAP` past 1,024 values are the default bound's and are S4's finding, re
 **C01 to C04**: `tools/plan_ac_001_s4.py`, 6 rounds, three arms. A loss at p under 0.05 for the throughput or under 0.01 for a type's p50 or
 p99, `new` against both base arms, one-sided permutation, Delivery left out. A loss so read stands, and is repeated once at most, under a rule
 written before that run. C03 reads the drive and is reported by the same rule.
+
+**Amendment, written after `warm` was read and before the run it speaks of.** By the count, H4 is refuted at "no conjunct on the key, no row
+passes": 4 loads of 8 for `new` against 2 for `base2`; H3's `EXISTS` over half a key reads 1.0495 and 3 loads against 3. Those readings stand as
+the first run's. Every arm's loads fall into two speeds some 10 % apart, `base`'s too, and what separates the arms there is how many loads fell in
+the slow one, which 8 cannot tell. `again`: the two cells and "a conjunct keeps all", 24 loads of 3 rounds, `base`, `base2` and `new`. The hypothesis
+of a cell is refuted where the mean of `new` is 1.05 or more of the base pair's, or where `new` has more loads in the slow speed by Fisher's exact
+test, one-sided, under 0.05, the speeds split at the middle of the largest gap of all the cell's loads. Under that, the ratio inside the fast speed is the stated cost.
+
+**Amendment, written after `oltpc` was read and before the run it speaks of.** One loss by the rule: C02, Stock-Level p99, +5.0 % at p 0.004,
+one of 32 latencies asked at 0.01. It stands as that run's. `oltpc2`: C02 alone, 9 rounds, the same three arms. One question: that p99.
+The loss is confirmed at a one-sided p under 0.05 and is then a regression to be fixed before the close; at 0.05 and over it is not confirmed.
+Every other figure of the run is reported and judged by nothing.
