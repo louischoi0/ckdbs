@@ -64,7 +64,7 @@ In an internal benchmark, KDBS reached **up to 3.7 times PostgreSQL 17's through
 
 ## Where this is going
 
-KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that follows a primary's archive and is promoted by hand; its milestone is still open.
+KDBS serves from one server. A second one can stand by: a [warm standby](manual/server/standby.md) follows the primary's WAL archive and is promoted by hand, losing the commits that had not reached the archive. Shipping the log as it is written, and reads on a standby, come next.
 
 ## Built for short transactions
 
@@ -200,7 +200,7 @@ Configuration, operation and backup are in the [server manual](manual/server/ser
 | For | Read |
 |---|---|
 | Writing SQL, templates and plans | [SQL reference](manual/sql/sql.md) |
-| Running and configuring the server | [Server manual](manual/server/server.md), [Backup and restore](manual/server/backup-restore.md) |
+| Running and configuring the server | [Server manual](manual/server/server.md), [Backup and restore](manual/server/backup-restore.md), [Warm standby](manual/server/standby.md) |
 | Writing a client (KWP/1 wire protocol) | [Client manual](manual/client/client.md) |
 | Templated transactions, in depth | [`docs/spec/template.md`](docs/spec/template.md) |
 | Plans and statistics, in depth | [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md) |

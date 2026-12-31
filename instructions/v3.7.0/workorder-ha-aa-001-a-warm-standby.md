@@ -1,8 +1,9 @@
 # Work order HA-AA-001 - a warm standby: a second instance that replays the primary's archived log without end, and opens on the operator's word
 
-Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
-2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 to S3 are on `dev`, S4 is run (§7): S5, the close, is left. **The standby is a replica
+Status: **CLOSED 2026-12-31 (KST), S0 to S5 landed on `dev`** (§7). Opened
+2026-12-28 (KST); S1 to S3 opened by the operator 2026-12-31 (KST) (§4a: Q0, and
+Q5 as amended after S0 refuted H2 as written). The contract is
+`docs/spec/standby.md`. **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -426,6 +427,16 @@ and not the operator's mark. Q9 is left to the close.
 | The multi-core history check on a live server | `tests/bs/history.hpp` over a history its clients recorded, by `tools/history_check.cpp`, which the drill compiles: no build input changes |
 | A miss of R6 | reported at the end of the drill and not at the cell: a slow drive misses it with the engine right |
 
+### Adopted in S5
+
+Each is **CLA's proposal, adopted under auto gate (runner run 1798709258348)**,
+and not the operator's mark.
+
+| what | adopted |
+|---|---|
+| Q9 | (a): a single instance's own availability is outside this order. KG-553 names what limits a promotion |
+| The method of the overhead A/B | `DEV-GATED`, as S2's and S4's; the opening commit is `12aa20ea7`, from which S1's code was cut, since what `dev` took between S0 and it is other milestones' |
+
 **What S1's rules do not see** `[source-read]`, each to be carried by the
 stage named:
 
@@ -716,3 +727,33 @@ On `wf-ha-aa-001` from `2d08a172e`; S3 was merged into `dev` as `e9a0ee3e8`.
 - **Overhead not measured; measured at the milestone's close.**
 - **Budget: over.** About 22 minutes of measuring and 11 of trials (Estimate)
   against the 25 of a stage; the milestone's 80 were spent by S1.
+
+### S5 - the close, 2026-12-31
+
+On `wf-ha-aa-001` from `4b2862cb0`; S4 was merged into `dev` as `b943fb9ad`. No
+engine code.
+
+- [implemented] `docs/spec/standby.md`, the contract; `manual/server/standby.md`,
+  the procedures; `backup.md` §5, `wal.md` §13, KG-142 narrowed and KG-553 added.
+  `tools/ckdbs_cli.py` takes `--timeout`: it gave up after 5 s, and a promotion
+  takes up to 6.8 s.
+- [measured] The overhead, `DEV-GATED`, C02, two cells an arm: archive off 6,785
+  tps at `12aa20ea7` and 6,845 at the close (+0.9 %); on, 5,195 and 4,996 (-3.8 %),
+  p50 the same and p99 within the cells' spread. **Not settled**: one binary's
+  cells lie 17 to 32 % apart, and no cause of a loss is in the code read
+  (`bench/v3.7.11/results-ha-aa-001-s5-v3.7.11-43-g4b2862cb0.md`).
+- [verified] The manual's switchover and its failover, run as written, the
+  segments copied off a dead primary's disk among them.
+- Reviewed by `critics-developer`, the documents against the code: no defect of the
+  engine. The failover procedure as first drafted could promote short: its
+  comparison passed on a short, missing or damaged file, and it left out the newest
+  segment of a dead primary, which can be sealed. It also left `--standby-archive`
+  in the promoted server's unit, where the next restart is refused. All its findings
+  are applied, the three cuts among them; none was rejected.
+- **Suite: not run again in S5.** No build input changed since `2d08a172e`, whose
+  suite read 6,713 passed, 2 skipped, 2 disabled, 0 failed (S3), and `scripts/sim.sh`
+  359 runs, 0 failures. One comment of `kds.conf.sample` changed.
+- Budget: about 25 minutes of measuring and 3 of building and checks (Estimate); the
+  milestone's 80 were spent by S1.
+- What is left: KG-553, and the overhead with the archive on. HA-AB is next on the
+  operator's word (§0.1).

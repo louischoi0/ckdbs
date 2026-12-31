@@ -971,7 +971,7 @@ log_level = info
 # What an instance started as a standby may do (`kds_server --standby-from
 # <backup_dir> --standby-archive <dir>`: it lays the backup out, follows the
 # primary's WAL archive, and answers SHOW STANDBY, PROMOTE, STOP and PING
-# alone on its port). A server that is no standby reads neither.
+# alone on its port). Neither does anything on a server that is no standby.
 # standby_promotable is an eligibility, never an act: PROMOTE is refused
 # where it is off. standby_reads = on is refused at startup, no standby
 # answering a read yet.
