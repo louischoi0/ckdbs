@@ -1,7 +1,8 @@
 # Work order IO-AF-001 - pages a step already names, read ahead of it: an index step's rows, a key set and a join's inner probe handed to the disk queue before the step reaches them, the premise measured before anything is built
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798751116328, on the
-operator's standing word; the marks are §5a), **S0 landed, S1 next.** Written
+operator's standing word; the marks are §5a), **S0 and S1 landed: the gate is met and S2
+is open.** Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Drafted as
 `IO-AE-001` and re-lettered before its first commit**: `IO-AE-001` was
@@ -294,7 +295,18 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | Q4 | `DEV-ASIS` with the device's read latency stamped. **The page cache is emptied of the file before each statement**, not held out by DE's memory-limited scope as proposed (census §9) |
 | Q8 | (a), from S2 on. S0 ran the default alone: nothing hands on yet |
 
-Unmarked: Q2, Q6, Q7 `[quiet-wrong]`, Q10 (S1's), Q5 (the close's), Q9 (the build's).
+**S1's, each CLA's proposal, adopted under auto gate (runner run 1798752671706)**,
+2026-12-31, and as much the operator's to change. The readings behind them are §8's S1.
+
+| what | adopted in S1 |
+|---|---|
+| Q1 | **Met**, by (a) as written; S2 is opened |
+| Q2 | (a): C1 in S2, C2 in S3. **C4 gets its second mark, for S3**, if S2 leaves H3 and H4 standing. **C3 is not built by this order**, priced though it is: it needs a look-ahead, and for the join S0 read that look-ahead would read each outer row twice |
+| Q6 | (c): both forms read in S2, (b) at one or two widths, marked after |
+| Q7 `[quiet-wrong]` | Adopted as the rule for whichever order builds C3; no stage here builds on it, and §5 keeps the operator's own mark owed before any does: the join column alone, decoded under the leaf's hold **into memory of its own, never the frame**, no row judged, the value used for a page id and nothing else |
+| Q10 | (c): both arms in S2's sweep, marked after. On B-ring the queue's arm submits what it queued, or it is not read (census §4) |
+
+Unmarked: Q5 (the close's), Q9 (the build's).
 
 ## 6. Stages
 
@@ -376,3 +388,83 @@ a function - no behaviour moves, and the rig stays the one that ran. Carried to 
 mixes a core's hold with the session's own backlog, to be stated or split there.
 Suite: **not executed**, not owed (§6): no build input changed. Overhead not measured; measured at the
 milestone's close. Budget: about 15 of 25 minutes.
+
+### S1 - the verdict, 2026-12-31
+
+On `wf-io-af-001` from `a7c392c83`. Documents and one reading script; nothing measured again. The
+figures are S0's slices read by `bench/v3.7.11/archive/io-af-001-s0/verdict.py` (`verdict.txt`).
+
+**Q1 (a) is met: S2 is opened.** The bar is 1.30 times in each of 3 pairs; "worst" is the lowest pair.
+
+| shapes | cold / warm, p50, worst | never-miss p99, worst | cold / `ask`, p50, worst | part of the gap `ask` closes |
+|---|---|---|---|---|
+| index, 8 and 64 scattered, btree and heap | 10.37 to 15.96 | 2.24 to 8.60 (three of the four read) | 3.51 to 6.08 | 79 to 91 % |
+| index, 512 scattered | 14.11 and 14.82 | 16.32 (btree) | 6.48 and 7.24 | 91 and 92 % |
+| index, 8 and 64 clustered | 5.36 to 5.70 | 1.85 (one read) | 1.93 to 2.13 | 58 to 66 % |
+| index, 512 clustered | 1.79 and 1.90 | not read | **1.22 and 1.26** | 41 and 48 % |
+| key set, 8 and 64 | 14.16 and 16.75 | 4.89 (64) | 4.52 and 8.20 | 86 and 95 % |
+| join, 64 probes | 6.69 | 6.80 | 5.59 | 98 % |
+| `UPDATE` by index, 64 | 4.52 | 2.61 | 3.50 (2 pairs) | 92 % |
+
+- [verified] The bar is passed by every shape. "A size an OLTP application plausibly has" is read as 8
+  and 64 rows, and the verdict does not lean on 512. That such an application has these shapes stays
+  CLA's idea (Q3).
+- [verified] **By how much the warm cell overstates a window** (Q1's own condition): `ask` leaves 2 to 21 % of the
+  gap open for scattered rows, key sets, the join and the write, and 34 to 59 % for clustered rows.
+  Read against `ask` instead of `warm`, the bar still holds at p50 everywhere but at 512 clustered rows; the
+  never-miss p99 of 64 clustered rows does not hold it (0.90 in the worst pair).
+- [hypothesis] `Estimate: a window of 8 pages opened at the first miss makes the cold p50 2.8 to 4.7 times
+  faster for scattered rows, a key set and the write, 1.5 to 2.2 for 8 and 64 clustered rows (basis: verdict.py's
+  model - the warm p50, one read alone, then the rest at the larger of a read's time over W and
+  WILLNEED's 8.7 us a page; confidence: medium).` Four threads at `W` = 4 give 2.4 to 3.4 and 1.4 to 1.9. The join
+  reads 3.2, which only C3 would reach and this order does not build. No window has been run against the model.
+- [hypothesis] **512 clustered rows are where the window may cost**: the same model puts them at 0.7 to
+  1.0 times over both hand-ons, the kernel's read-ahead already serving a page in 7 to 9 us. The model has no read-ahead
+  in it, and `ask` was 1.22 to 1.30 times faster than `cold` there in every pair, so this is a risk and not a forecast. S2 reads these shapes, and a loss there is H5's subject.
+- [error] §2's "a step with fewer cold rows than `W` gains nothing unless it also gives its core back" does not
+  hold where the read starts at the asking. A read that finds its page in flight waits for the rest of that read and not
+  for one of its own: with no engine, 8 cold pages take 163 us asked together by `WILLNEED` and read at once by the asker,
+  394 us one after another. B-thread also starts at the asking (census §4), but this was not measured through it. On B-ring
+  without a submission of its own the sentence stands.
+- [hypothesis] So under the first two, what Q6 (b) buys is the core, for the other sessions, more than the statement's own
+  time. S2 reads both forms.
+
+**The candidates, and why C4 and not C3** `[source-read]` at `a7c392c83`:
+
+- **C4 is C2's window at two loops**, `WriteKeySet` and `WriteKeys` (`command_dispatcher.cpp:18318`, `:18363`);
+  a locking read's walk of a heap's window (`WalkWindow`, `:18575`) is a third and is not meant.
+  Each holds every key, sorted, and no page between two keys, so a hand-on there adds no reader
+  and changes no order of work. It is made before `write_at`, never inside it: `write_at` holds the leaf
+  exclusive. A heap's keys come without their rowids (census §1): `CollectWriteKeys` drops them. So a heap is named by
+  rowids the collection is made to keep, through its Keystone index, or not at all, S3's to choose.
+- **C3's look-ahead serves a walked outer, and an indexed one only where the index covers the join column** (census §1).
+  S0's join has an indexed outer whose next keys are in rows the step has not read; to know them it would read each
+  outer row twice. A walked outer over an inner probed by its tuple key was not measured, and nothing else serves it:
+  the join's build map is never built for such an inner (`join-inner-build.md` §5). Not building C3 leaves that
+  shape as it is.
+- **What the look-ahead would touch, for Q7** `[quiet-wrong]`: the walk holds its leaf across the whole
+  slot loop, so the bytes are stable. They are the newest version's, which this view may not see, and no
+  conjunct has judged them: a wrong key names a wrong page, which R2 allows. **The hazard is the frame**: the
+  row's decode writes `frame_.SlotsFor(index)` and `version_` (`step_vm.cpp`, `AcceptTupleAt`), and the inner steps and the emit read
+  the frame, so a look-ahead that decoded there would hand the current row the next row's
+  values.
+
+**Carried to S2**, beside the census's own points:
+
+- The naming descent can fail, or miss an inner page, and leave a note on the thread. It clears a structural refusal, as
+  the walk's seek does. Its miss needs a frame, so a full pool leaves a note too, at worst a needless re-run. Under a
+  miss refusal's arm (a key set's head, C2) it drops the arm for itself or does not run, or the head is refused for a page
+  the statement was not at. Not running there hands nothing on for a key set's first eight cold pages, which is nearly all of
+  `b:in8`, whose estimate above then falls: S3's to choose.
+- The sweep that fits 25 minutes `[design]`: `W` at 4, 8, 16 and 32 by three hand-ons (`WILLNEED`, B-thread's queue,
+  B-ring's with its submission) and off, over the index shapes, `closed`; then at one width of each
+  the never-miss sessions, Q6 (b), H4's resident pairs and H6. What is cut from it the results file names.
+- The never-miss figure's own backlog, to be stated or split (S0's review).
+
+Review (`critics-developer`): the table and the ranges re-derived by a second script and standing. Fixed: a
+false claim that the join's build map serves a walked outer over a tuple key, the join counted in the window's
+estimate, the correction of §2 stated wider than it was measured, and the key set's arm left out. Not applied: §2
+and §5 keep their first wording, corrected here and not there, as S0 did. One of its edits was changed after:
+Q7 reads as adopted under the auto gate with the operator's mark still owed, not as a bare proposal.
+Suite: **not executed**, not owed (§6): no build input changed. Overhead not measured; measured at the
+milestone's close. Budget: nothing measured, 0 of 25 minutes.
