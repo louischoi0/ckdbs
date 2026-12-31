@@ -1,0 +1,880 @@
+{
+ "cells": [
+  {
+   "cell": "quiet",
+   "seed": 11,
+   "seal_s": 5,
+   "probes": [
+    12967.0
+   ],
+   "loadavg": "0.32 0.55 1.21 1/1323 2178322",
+   "building": "0",
+   "first_write_s": 0.6803275980055332,
+   "promote_s": 0.6766275010013487,
+   "applying_s": 0.00235028300085105,
+   "mounting_s": 0.6742772180004977,
+   "said": {
+    "state": "promoted",
+    "lineage": "05d4228d4638dab2",
+    "applied_lsn": "823272384",
+    "last_mark_time": "2026-12-31 09:15:33.099483",
+    "restart_lsn": "609919920",
+    "next_segment": "13",
+    "segments_not_applied": "",
+    "problem": "NULL"
+   },
+   "recovery": {
+    "records": 81154,
+    "committed": 10413,
+    "aborted": 2054,
+    "losers": 1,
+    "applied": 0,
+    "skipped": 69121,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 61509,
+    "redo_us": 75690,
+    "high_water_us": 4,
+    "undo_us": 357006
+   },
+   "its_words": [
+    [
+     0.0,
+     "standby: promotion asked for; the archive holds segments none not yet applied"
+    ],
+    [
+     0.002,
+     "standby: promoted at lsn 823272384, lineage 05d4228d4638dab2; archived segments left: none"
+    ],
+    [
+     0.677,
+     "ckdbs on /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.db: 24243 pages, superblock version 44"
+    ],
+    [
+     0.677,
+     "logging to /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.log at level INFO"
+    ],
+    [
+     0.677,
+     "listening on 127.0.0.1:24722"
+    ]
+   ],
+   "its_log": [
+    "1798708540 INFO [recovery] core 0: 81154 records scanned, 10413 committed, 2054 aborted, 1 rolled back; redo applied 0, skipped 69121, healed 0 page(s); undo wrote 0 compensation(s); analysis 61509us,",
+    "1798708540 INFO [recovery] post-recovery catalog audit: 11 relation(s) checked, all openable\n",
+    "1798708540 INFO [recovery] core 0: completion checkpoint at lsn 872419360, the next recovery starts at 872419360 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 1: completion checkpoint at lsn 872419448, the next recovery starts at 872419448 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 2: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 2: completion checkpoint at lsn 872419536, the next recovery starts at 872419536 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 3: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 3: completion checkpoint at lsn 872419624, the next recovery starts at 872419624 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 4: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 4: completion checkpoint at lsn 872419712, the next recovery starts at 872419712 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 5: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 5: completion checkpoint at lsn 872419800, the next recovery starts at 872419800 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 6: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 6: completion checkpoint at lsn 872419888, the next recovery starts at 872419888 (0 page(s) flushed)\n",
+    "1798708540 INFO [recovery] core 7: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708540 INFO [recovery] core 7: completion checkpoint at lsn 872419976, the next recovery starts at 872419976 (0 page(s) flushed)\n"
+   ],
+   "commits": {
+    "answered": 22859,
+    "owed": 20847,
+    "owed_missing": 0,
+    "lost": 1991,
+    "out_of_order": 0
+   },
+   "history": "transactions=18916 committed=15580 edges=52711 rw_edges=15242 anomalies=0\n",
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "primary_mount_s": 0.3469187669979874,
+   "primary_recovery": {
+    "records": 173598,
+    "committed": 22859,
+    "aborted": 4642,
+    "losers": 0,
+    "applied": 35441,
+    "skipped": 111535,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 141679,
+    "redo_us": 129441,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "c02_lost": {
+    "oc_orders": 0,
+    "oc_history": 0
+   },
+   "segments": [
+    [
+     7,
+     null,
+     4.992,
+     5.186,
+     5.23
+    ],
+    [
+     8,
+     4.939,
+     9.991,
+     10.233,
+     10.61
+    ],
+    [
+     9,
+     9.937,
+     14.882,
+     15.605,
+     16.041
+    ],
+    [
+     10,
+     14.831,
+     19.909,
+     20.039,
+     20.413
+    ],
+    [
+     11,
+     19.856,
+     24.908,
+     25.414,
+     25.857
+    ],
+    [
+     12,
+     24.855,
+     29.8,
+     29.855,
+     30.074
+    ],
+    [
+     13,
+     29.746,
+     null,
+     null,
+     null
+    ]
+   ],
+   "seal_late_s": {
+    "n": 6,
+    "p0": -1.576,
+    "p25": -0.055,
+    "p50": 0.052,
+    "p99": 0.078,
+    "max": 0.078
+   },
+   "look_s": {
+    "n": 6,
+    "p0": 0.055,
+    "p25": 0.13,
+    "p50": 0.242,
+    "p99": 0.723,
+    "max": 0.723
+   },
+   "loss_s": 3.398754697002005,
+   "window_s": 33.16940406498907,
+   "log_mb_s": 12.527268658454254,
+   "copy_s": {
+    "n": 6,
+    "p0": 0.044,
+    "p25": 0.219,
+    "p50": 0.377,
+    "p99": 0.443,
+    "max": 0.443
+   },
+   "segment_age_s": {
+    "n": 5,
+    "p0": 5.219,
+    "p25": 5.582,
+    "p50": 5.671,
+    "p99": 6.104,
+    "max": 6.104
+   },
+   "apply_s": {
+    "n": 6,
+    "p0": 0.377,
+    "p25": 0.467,
+    "p50": 0.555,
+    "p99": 0.576,
+    "max": 0.576
+   },
+   "lag_s": {
+    "n": 537,
+    "p0": 0.615,
+    "p25": 2.248,
+    "p50": 3.399,
+    "p99": 6.362,
+    "max": 6.569
+   },
+   "r6_missed": []
+  },
+  {
+   "cell": "busy",
+   "seed": 12,
+   "seal_s": 5,
+   "probes": [
+    13040.979982608907
+   ],
+   "loadavg": "0.88 1.29 1.38 1/1317 2183390",
+   "building": "0",
+   "first_write_s": 4.61044815700734,
+   "promote_s": 4.607753040007083,
+   "applying_s": 2.4215454520017374,
+   "mounting_s": 2.1862075880053453,
+   "said": {
+    "state": "promoted",
+    "lineage": "0b5ab8d59ffe0023",
+    "applied_lsn": "981460072",
+    "last_mark_time": "2026-12-31 09:21:32.476431",
+    "restart_lsn": "719654600",
+    "next_segment": "15",
+    "segments_not_applied": "",
+    "problem": "NULL"
+   },
+   "recovery": {
+    "records": 1853431,
+    "committed": 49309,
+    "aborted": 1318,
+    "losers": 5,
+    "applied": 0,
+    "skipped": 2302160,
+    "healed": 0,
+    "compensations": 2,
+    "analysis_us": 453293,
+    "redo_us": 832226,
+    "high_water_us": 4,
+    "undo_us": 123657
+   },
+   "its_words": [
+    [
+     1.663,
+     "standby: promotion asked for; the archive holds segments none not yet applied"
+    ],
+    [
+     2.422,
+     "standby: promoted at lsn 981460072, lineage 0b5ab8d59ffe0023; archived segments left: none"
+    ],
+    [
+     4.607,
+     "ckdbs on /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.db: 32731 pages, superblock version 44"
+    ],
+    [
+     4.607,
+     "logging to /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.log at level INFO"
+    ],
+    [
+     4.607,
+     "listening on 127.0.0.1:24722"
+    ]
+   ],
+   "its_log": [
+    "1798708904 INFO [recovery] core 0: 1853431 records scanned, 49309 committed, 1318 aborted, 5 rolled back; redo applied 0, skipped 2302160, healed 0 page(s); undo wrote 2 compensation(s); analysis 4532",
+    "1798708904 INFO [recovery] post-recovery catalog audit: 11 relation(s) checked, all openable\n",
+    "1798708905 INFO [recovery] core 0: completion checkpoint at lsn 1006637320, the next recovery starts at 1006637320 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] 240 unlinked leaf page(s) found pending: 0 freed, 123 already free or reused, 117 left for the grace\n",
+    "1798708905 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 1: completion checkpoint at lsn 1006640296, the next recovery starts at 1006640296 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 2: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 2: completion checkpoint at lsn 1006640384, the next recovery starts at 1006640384 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 3: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 3: completion checkpoint at lsn 1006640472, the next recovery starts at 1006640472 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 4: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 4: completion checkpoint at lsn 1006640560, the next recovery starts at 1006640560 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 5: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 5: completion checkpoint at lsn 1006640648, the next recovery starts at 1006640648 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 6: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 6: completion checkpoint at lsn 1006640736, the next recovery starts at 1006640736 (0 page(s) flushed)\n",
+    "1798708905 INFO [recovery] core 7: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798708905 INFO [recovery] core 7: completion checkpoint at lsn 1006640824, the next recovery starts at 1006640824 (0 page(s) flushed)\n"
+   ],
+   "commits": {
+    "answered": 9627,
+    "owed": 9327,
+    "owed_missing": 0,
+    "lost": 287,
+    "out_of_order": 0
+   },
+   "history": "transactions=8661 committed=7475 edges=25228 rw_edges=7294 anomalies=0\n",
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "primary_mount_s": 1.927855700996588,
+   "primary_recovery": {
+    "records": 1926925,
+    "committed": 51288,
+    "aborted": 1388,
+    "losers": 0,
+    "applied": 1458213,
+    "skipped": 934610,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 498589,
+    "redo_us": 1090276,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "c02_lost": {
+    "oc_orders": 842,
+    "oc_history": 759
+   },
+   "segments": [
+    [
+     7,
+     null,
+     2.74,
+     3.254,
+     3.766
+    ],
+    [
+     8,
+     2.688,
+     5.782,
+     5.772,
+     6.223
+    ],
+    [
+     9,
+     5.731,
+     8.895,
+     9.221,
+     9.756
+    ],
+    [
+     10,
+     8.842,
+     13.688,
+     13.753,
+     14.851
+    ],
+    [
+     11,
+     13.636,
+     18.633,
+     18.842,
+     19.394
+    ],
+    [
+     12,
+     18.582,
+     22.4,
+     22.408,
+     22.996
+    ],
+    [
+     13,
+     22.348,
+     25.965,
+     25.997,
+     26.57
+    ],
+    [
+     14,
+     25.913,
+     30.917,
+     31.573,
+     33.276
+    ],
+    [
+     15,
+     30.865,
+     null,
+     null,
+     null
+    ]
+   ],
+   "seal_late_s": {
+    "n": 8,
+    "p0": -2.54,
+    "p25": -1.837,
+    "p50": -1.182,
+    "p99": 0.004,
+    "max": 0.004
+   },
+   "look_s": {
+    "n": 8,
+    "p0": -0.01,
+    "p25": 0.032,
+    "p50": 0.208,
+    "p99": 0.656,
+    "max": 0.656
+   },
+   "loss_s": 2.4040762840013485,
+   "window_s": 33.32496668299427,
+   "log_mb_s": 16.441332271913225,
+   "copy_s": {
+    "n": 8,
+    "p0": 0.451,
+    "p25": 0.535,
+    "p50": 0.573,
+    "p99": 1.704,
+    "max": 1.704
+   },
+   "segment_age_s": {
+    "n": 7,
+    "p0": 3.535,
+    "p25": 4.025,
+    "p50": 4.414,
+    "p99": 7.363,
+    "max": 7.363
+   },
+   "apply_s": {
+    "n": 7,
+    "p0": 1.104,
+    "p25": 1.164,
+    "p50": 1.437,
+    "p99": 2.983,
+    "max": 2.983
+   },
+   "lag_s": {
+    "n": 544,
+    "p0": 1.605,
+    "p25": 3.435,
+    "p50": 4.446,
+    "p99": 7.743,
+    "max": 7.995
+   },
+   "r6_missed": []
+  },
+  {
+   "cell": "busyw",
+   "seed": 13,
+   "seal_s": 5,
+   "probes": [
+    12903.5
+   ],
+   "loadavg": "0.68 1.37 1.43 1/1318 2186019",
+   "building": "0",
+   "ash": [
+    [
+     "WAITING/commit.wal_flush/Commit",
+     5787
+    ],
+    [
+     "RUNNABLE/cpu.on_cpu/CPU",
+     232
+    ],
+    [
+     "WAITING/app.lock_wait/Application",
+     227
+    ],
+    [
+     "WAITING/sysio.wal_write/System I/O",
+     79
+    ]
+   ],
+   "waits": [
+    [
+     "cpu.on_cpu",
+     "CPU",
+     "0",
+     "24136760"
+    ],
+    [
+     "commit.wal_flush",
+     "Commit",
+     "117867",
+     "630017541"
+    ],
+    [
+     "commit.ceiling_wait",
+     "Commit",
+     "0",
+     "0"
+    ],
+    [
+     "io.page_read",
+     "User I/O",
+     "13937",
+     "1123781"
+    ],
+    [
+     "io.var_heap_read",
+     "User I/O",
+     "4726",
+     "46956"
+    ],
+    [
+     "io.scan_ring_read",
+     "User I/O",
+     "0",
+     "0"
+    ],
+    [
+     "sysio.writeback",
+     "System I/O",
+     "0",
+     "0"
+    ],
+    [
+     "sysio.checkpoint",
+     "System I/O",
+     "287",
+     "192230"
+    ],
+    [
+     "sysio.wal_write",
+     "System I/O",
+     "94",
+     "6871122"
+    ],
+    [
+     "sysio.wal_roll",
+     "System I/O",
+     "7",
+     "6610"
+    ],
+    [
+     "xcore.step_response",
+     "CrossCore",
+     "0",
+     "0"
+    ],
+    [
+     "xcore.credit",
+     "CrossCore",
+     "0",
+     "0"
+    ],
+    [
+     "sched.run_queue",
+     "Scheduler",
+     "1015249",
+     "3177777"
+    ],
+    [
+     "res.eviction_retry",
+     "Resource",
+     "0",
+     "0"
+    ],
+    [
+     "res.txn_slot",
+     "Resource",
+     "0",
+     "0"
+    ],
+    [
+     "net.send_backpressure",
+     "Network",
+     "0",
+     "0"
+    ],
+    [
+     "app.lock_wait",
+     "Application",
+     "54516",
+     "30910422"
+    ],
+    [
+     "app.horizon_wait",
+     "Application",
+     "0",
+     "0"
+    ],
+    [
+     "app.lock_conflict",
+     "Application",
+     "54511",
+     "0"
+    ],
+    [
+     "app.assertion_reservation",
+     "Application",
+     "0",
+     "0"
+    ],
+    [
+     "idle.client",
+     "Idle",
+     "0",
+     "0"
+    ],
+    [
+     "idle.background",
+     "Idle",
+     "461",
+     "259387644"
+    ]
+   ],
+   "first_write_s": 5.14630830900569,
+   "promote_s": 5.141817309006001,
+   "applying_s": 2.0382966280012624,
+   "mounting_s": 3.1035206810047384,
+   "said": {
+    "state": "promoted",
+    "lineage": "ab276cbed6db8371",
+    "applied_lsn": "1006632960",
+    "last_mark_time": "2026-12-31 09:24:35.320869",
+    "restart_lsn": "720283616",
+    "next_segment": "15",
+    "segments_not_applied": "",
+    "problem": "NULL"
+   },
+   "recovery": {
+    "records": 2170852,
+    "committed": 57533,
+    "aborted": 1342,
+    "losers": 5,
+    "applied": 0,
+    "skipped": 2697126,
+    "healed": 0,
+    "compensations": 79,
+    "analysis_us": 560375,
+    "redo_us": 965977,
+    "high_water_us": 4,
+    "undo_us": 993722
+   },
+   "its_words": [
+    [
+     0.356,
+     "standby: promotion asked for; the archive holds segments none not yet applied"
+    ],
+    [
+     2.038,
+     "standby: promoted at lsn 1006632960, lineage ab276cbed6db8371; archived segments left: none"
+    ],
+    [
+     5.142,
+     "ckdbs on /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.db: 33771 pages, superblock version 44"
+    ],
+    [
+     5.142,
+     "logging to /home/ukjin/bench-runs/ha-aa-001/s4/w/run/sby/kds.log at level INFO"
+    ],
+    [
+     5.142,
+     "listening on 127.0.0.1:24722"
+    ]
+   ],
+   "its_log": [
+    "1798709087 INFO [recovery] core 0: 2170852 records scanned, 57533 committed, 1342 aborted, 5 rolled back; redo applied 0, skipped 2697126, healed 0 page(s); undo wrote 79 compensation(s); analysis 560",
+    "1798709087 INFO [recovery] post-recovery catalog audit: 11 relation(s) checked, all openable\n",
+    "1798709088 INFO [recovery] core 0: completion checkpoint at lsn 1006644240, the next recovery starts at 1006644240 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] 257 unlinked leaf page(s) found pending: 0 freed, 121 already free or reused, 136 left for the grace\n",
+    "1798709088 INFO [recovery] core 1: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 1: completion checkpoint at lsn 1006647416, the next recovery starts at 1006647416 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 2: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 2: completion checkpoint at lsn 1006647504, the next recovery starts at 1006647504 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 3: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 3: completion checkpoint at lsn 1006647592, the next recovery starts at 1006647592 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 4: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 4: completion checkpoint at lsn 1006647680, the next recovery starts at 1006647680 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 5: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 5: completion checkpoint at lsn 1006647768, the next recovery starts at 1006647768 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 6: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 6: completion checkpoint at lsn 1006647856, the next recovery starts at 1006647856 (0 page(s) flushed)\n",
+    "1798709088 INFO [recovery] core 7: one stream, so core 0's mount pass covered this core's records; nothing recovered here\n",
+    "1798709088 INFO [recovery] core 7: completion checkpoint at lsn 1006647944, the next recovery starts at 1006647944 (0 page(s) flushed)\n"
+   ],
+   "commits": {
+    "answered": 9721,
+    "owed": 9606,
+    "owed_missing": 0,
+    "lost": 70,
+    "out_of_order": 0
+   },
+   "history": "transactions=8430 committed=7539 edges=25447 rw_edges=7369 anomalies=0\n",
+   "checks": [
+    {
+     "name": "1 W_YTD = sum(D_YTD)",
+     "ok": true,
+     "detail": "0 of 1 warehouses off"
+    },
+    {
+     "name": "2 D_NEXT_O_ID - 1 = max(O_ID) = max(NO_O_ID)",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "3 max(NO_O_ID) - min(NO_O_ID) + 1 = NEW-ORDER rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    },
+    {
+     "name": "4 sum(O_OL_CNT) = ORDER-LINE rows",
+     "ok": true,
+     "detail": "0 of 10 districts off"
+    }
+   ],
+   "primary_mount_s": 2.033693097997457,
+   "primary_recovery": {
+    "records": 2203727,
+    "committed": 58390,
+    "aborted": 1366,
+    "losers": 0,
+    "applied": 1825509,
+    "skipped": 912719,
+    "healed": 0,
+    "compensations": 0,
+    "analysis_us": 549512,
+    "redo_us": 1211347,
+    "high_water_us": 4,
+    "undo_us": 0
+   },
+   "c02_lost": {
+    "oc_orders": 359,
+    "oc_history": 368
+   },
+   "segments": [
+    [
+     7,
+     null,
+     2.79,
+     3.1,
+     3.596
+    ],
+    [
+     8,
+     2.738,
+     5.88,
+     6.599,
+     7.047
+    ],
+    [
+     9,
+     5.829,
+     8.844,
+     9.043,
+     9.554
+    ],
+    [
+     10,
+     8.792,
+     13.472,
+     13.556,
+     14.696
+    ],
+    [
+     11,
+     13.419,
+     18.348,
+     18.698,
+     19.25
+    ],
+    [
+     12,
+     18.296,
+     22.1,
+     22.287,
+     22.948
+    ],
+    [
+     13,
+     22.048,
+     25.82,
+     25.949,
+     26.505
+    ],
+    [
+     14,
+     25.768,
+     29.443,
+     29.502,
+     30.842
+    ],
+    [
+     15,
+     29.391,
+     null,
+     null,
+     null
+    ]
+   ],
+   "seal_late_s": {
+    "n": 8,
+    "p0": -2.524,
+    "p25": -1.858,
+    "p50": -1.229,
+    "p99": -0.071,
+    "max": -0.071
+   },
+   "look_s": {
+    "n": 8,
+    "p0": 0.059,
+    "p25": 0.129,
+    "p50": 0.199,
+    "p99": 0.719,
+    "max": 0.719
+   },
+   "loss_s": 2.4289468610077165,
+   "window_s": 31.867557271994883,
+   "log_mb_s": 16.985260119528046,
+   "copy_s": {
+    "n": 8,
+    "p0": 0.448,
+    "p25": 0.511,
+    "p50": 0.556,
+    "p99": 1.34,
+    "max": 1.34
+   },
+   "segment_age_s": {
+    "n": 7,
+    "p0": 3.725,
+    "p25": 4.308,
+    "p50": 4.651,
+    "p99": 5.905,
+    "max": 5.905
+   },
+   "apply_s": {
+    "n": 7,
+    "p0": 1.162,
+    "p25": 1.284,
+    "p50": 1.609,
+    "p99": 2.091,
+    "max": 2.091
+   },
+   "lag_s": {
+    "n": 517,
+    "p0": 2.001,
+    "p25": 3.428,
+    "p50": 4.348,
+    "p99": 7.314,
+    "max": 7.567
+   },
+   "r6_missed": []
+  }
+ ],
+ "rested_syncs_per_s": 13037.5
+}
