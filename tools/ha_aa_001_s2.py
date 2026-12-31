@@ -3,7 +3,7 @@
 and what it brings to the archive when nobody writes.
 
     ha_aa_001_s2.py --server BIN --driver OLTPC --probe SYNCBENCH --work DIR --port P --out F.json
-                    --only quiet|c02 [--rounds 2] [--measure 45] [--rest 90]
+                    --only quiet|c02 [--cells 0,60,1,60w,0w,1w] [--seed 2] [--measure 45] [--rest 90]
     ha_aa_001_s2.py --report F.json
 
 `quiet`  one commit on an 8-core server that then does nothing, `kill -9` some
@@ -12,9 +12,9 @@ and what it brings to the archive when nobody writes.
          off. A check, not a measurement.
 `c02`    the perf archive's C02 (1 warehouse, 16 terminals, `only-dlw`, server
          on CPUs 0-7, driver on 8-11) with `archive_dir` set, the key off, at
-         60 s and at 1 s, the arms' order reversed each round. `DEV-GATED`: a
-         cell starts after `--rest` idle seconds on a probe of 90 % of the
-         rested one. The last round is read under ASH at 10 Hz.
+         60 s and at 1 s, in the order of `--cells`; one ending in `w` is read
+         under ASH at 10 Hz. `DEV-GATED`: a cell starts after `--rest` idle
+         seconds on a probe of 90 % of the rested one.
 """
 import argparse, collections, json, os, shutil, signal, subprocess, sys, time
 
@@ -106,51 +106,51 @@ def c02(a, w, out):
     stop(p)
     time.sleep(a.rest)
     out["rested_syncs_per_s"] = probe(a, w)
-    for r in range(a.rounds):
-        for arm in ((0, 60, 1) if r % 2 == 0 else (1, 60, 0)):
-            root = f"{w}/run"
-            shutil.rmtree(root, ignore_errors=True)
-            subprocess.run(["cp", "-a", "--reflink=auto", base, root], check=True)
-            os.makedirs(f"{root}/archive")
-            os.sync()
-            seen = []
-            for _ in range(3):
-                time.sleep(a.rest)
-                seen.append(probe(a, w))
-                if seen[-1] >= 0.9 * out["rested_syncs_per_s"]:
-                    break
-            last = r == a.rounds - 1
-            p, _ = s0.start(a.server, conf(root, a.port, f"{root}/archive", arm,
-                                           "ash_interval_ms = 100\n" if last else ""), a.port)
-            load, m0, t0, cpu = open("/proc/loadavg").read().strip(), s0.meta(a.port), time.time(), cpu_ns(p.pid)
-            subprocess.run(["taskset", "-c", "8-11", a.driver, "run", "--engine", "kds", "--conn", conn,
-                            "--warehouses", "1", "--terminals", "16", "--rampup", "10", "--measure", str(a.measure),
-                            "--seed", str(r + 2), "--templates", "only-dlw", "--out", f"{w}/driver.json"], check=True,
-                           stdout=subprocess.DEVNULL)
-            cpu, m1, d = cpu_ns(p.pid) - cpu, s0.meta(a.port), json.load(open(f"{w}/driver.json"))
-            tps = d["throughput"]["tpm"] / 60
-            row = {"round": r, "seal_s": arm, "probes": seen, "loadavg": load, "tps": tps, "failed": d["failed"],
-                   "nopm": d["throughput"]["nopm"], "cpu_us_op": cpu / 1e3 / (tps * (a.measure + 10)),
-                   "meta": [{k: m.get(k) for k in META} for m in (m0, m1)],
-                   "tx": {t: {"n": v["commits"], "p50_ms": v["p50_ms"], "p99_ms": v["p99_ms"]}
-                          for t, v in d["tx"].items()}}
-            if last:
-                since = int((t0 + 10) * 1e6)
-                ash = fetch(a.port, "SELECT ts, core, state, event, class FROM sys.ash")
-                ash = [x for x in ash if int(x[0]) >= since] or ash
-                row["ash"] = collections.Counter("/".join(map(str, x[2:])) for x in ash).most_common(14)
-                row["ash_by_core"] = collections.Counter(f"{x[1]}/{x[4]}" for x in ash).most_common(40)
-                row["waits"] = fetch(a.port, "SELECT event, class, count, total_us FROM sys.wait_stats WHERE core IS NULL")
-            out["c02"].append(row)
-            print({k: row[k] for k in ("round", "seal_s", "tps", "probes")}, row["meta"][1]["wal_archive_age_seals"],
-                  flush=True)
-            json.dump(out, open(a.out, "w"), indent=1)
-            stop(p)
-            shutil.rmtree(root)
+    cells = a.cells.split(",")
+    for r, cell in enumerate(cells):
+        arm, last = int(cell.rstrip("w")), cell.endswith("w")
+        root = f"{w}/run"
+        shutil.rmtree(root, ignore_errors=True)
+        subprocess.run(["cp", "-a", "--reflink=auto", base, root], check=True)
+        os.makedirs(f"{root}/archive")
+        os.sync()
+        seen = []
+        for _ in range(3):
+            time.sleep(a.rest)
+            seen.append(probe(a, w))
+            if seen[-1] >= 0.9 * out["rested_syncs_per_s"]:
+                break
+        p, _ = s0.start(a.server, conf(root, a.port, f"{root}/archive", arm,
+                                       "ash_interval_ms = 100\n" if last else ""), a.port)
+        load, m0, t0, cpu = open("/proc/loadavg").read().strip(), s0.meta(a.port), time.monotonic(), cpu_ns(p.pid)
+        subprocess.run(["taskset", "-c", "8-11", a.driver, "run", "--engine", "kds", "--conn", conn,
+                        "--warehouses", "1", "--terminals", "16", "--rampup", "10", "--measure", str(a.measure),
+                        "--seed", str(a.seed + r), "--templates", "only-dlw", "--out", f"{w}/driver.json"], check=True,
+                       stdout=subprocess.DEVNULL)
+        cpu, m1, d = cpu_ns(p.pid) - cpu, s0.meta(a.port), json.load(open(f"{w}/driver.json"))
+        tps = d["throughput"]["tpm"] / 60
+        row = {"cell": r, "sampled": last, "seal_s": arm, "probes": seen, "loadavg": load, "tps": tps, "failed": d["failed"],
+               "nopm": d["throughput"]["nopm"], "cpu_us_op": cpu / 1e3 / (tps * (a.measure + 10)),
+               "meta": [{k: m.get(k) for k in META} for m in (m0, m1)],
+               "tx": {t: {"n": v["commits"], "p50_ms": v["p50_ms"], "p99_ms": v["p99_ms"]}
+                      for t, v in d["tx"].items()}}
+        if last:
+            since = int((t0 + 10) * 1e6)
+            ash = fetch(a.port, "SELECT sample_ts_us, core, state, event, class FROM sys.ash")
+            ash = [x for x in ash if int(x[0]) >= since]
+            row["ash"] = collections.Counter("/".join(map(str, x[2:])) for x in ash).most_common(14)
+            row["ash_by_core"] = collections.Counter(f"{x[1]}/{x[4]}" for x in ash).most_common(40)
+            row["waits"] = fetch(a.port, "SELECT event, class, count, total_us FROM sys.wait_stats WHERE core IS NULL")
+        out["c02"].append(row)
+        print({k: row[k] for k in ("cell", "seal_s", "tps", "probes")}, row["meta"][1]["wal_archive_age_seals"],
+              flush=True)
+        json.dump(out, open(a.out, "w"), indent=1)
+        stop(p)
+        shutil.rmtree(root)
 
 
-def report(path):
-    rows = json.load(open(path))["c02"]
+def report(paths):
+    rows = [r for path in paths for r in json.load(open(path))["c02"]]
     for arm in (0, 60, 1):
         mine = [r for r in rows if r["seal_s"] == arm]
         delta = lambda r, k: int(r["meta"][1][k]) - int(r["meta"][0][k])
@@ -167,9 +167,11 @@ def report(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    for x in ("server", "driver", "probe", "work", "out", "only", "report"):
+    for x in ("server", "driver", "probe", "work", "out", "only"):
         ap.add_argument("--" + x)
-    for x, d in (("port", 0), ("rounds", 2), ("measure", 45), ("rest", 90)):
+    ap.add_argument("--report", nargs="+")
+    ap.add_argument("--cells", default="0,60,1,60w,0w,1w")
+    for x, d in (("port", 0), ("seed", 2), ("measure", 45), ("rest", 90)):
         ap.add_argument("--" + x, type=int, default=d)
     a = ap.parse_args()
     if a.report:

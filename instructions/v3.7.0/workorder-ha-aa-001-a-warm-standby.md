@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
 2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 landed on `dev` 2026-12-31, S1 is built (§7). **The standby is a replica
+written). S0 and S1 are on `dev`, S2 is built (§7). **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -394,7 +394,7 @@ them.
 | **The seal also creates the next segment** | The archive takes what lies below the durable point's segment, so a segment sealed and not left would wait for an append that a quiet primary never makes |
 | **Nothing is sealed ahead of the archive** (R6's "within `n` seconds") | While an earlier segment waits, the current one is sealed late: it would arrive no sooner, and an archive that is down would be owed 64 MiB an interval more, filling the log's filesystem toward B13's refusal. **R6 is narrower by this**: where a pass takes longer than `n`, the bound is the passes owed and its own. Two more cases R6 does not name: a statement holding core 0's reactor delays the seal, and a stopped server seals nothing |
 | What a mount leaves in the segment | taken as half the interval old, since its age is not known: one segment a restart |
-| The method of H4's run | `DEV-GATED`, with an arm at 1 s beside the row's 60 s: at C02 a segment fills in about 5 s, so 60 s never seals one there (census §5) |
+| The method of H4's run | `DEV-GATED`, with an arm at 1 s beside the row's 60 s: at C02 a segment fills in 3 to 5 s, so 60 s never seals one there (census §5) |
 
 **What S1's rules do not see** `[source-read]`, each to be carried by the
 stage named:
@@ -539,3 +539,48 @@ On `wf-ha-aa-001` from `12aa20ea7` (`v3.7.11-38-g12aa20ea7`).
   passed with any one rule taken out and were built again, and the
   suite ran twice, the crash cell having first drawn 24 points where the row
   asks for every one. Nothing gated was cut.
+
+### S2 - a segment sealed at an age, 2026-12-31
+
+On `wf-ha-aa-001` from `1436ca885`; S1 was merged into `dev` as `085af4e7e`.
+
+- [implemented] `wal_seal_interval_s` (`wal/seal_age.hpp`,
+  `WalStream::SealAndRoll`): core 0's tick seals a segment that has held a
+  commit for the interval and creates the next, so the archive takes it. Off by
+  default with no tick armed (R7), refused at boot without an archive. The
+  contract is `docs/spec/backup.md` B11a; what was adopted is in §4a.
+- [verified] One commit on an idle 8-core server, `kill -9`, a restore through
+  the archive: the row is there with the key at 2 s and absent with it off.
+- [error] The age was counted from the server's start and not from the commit:
+  the scheduler runs a copy of a periodic callback, so the state captured in it
+  was lost at every tick. The cells written before passed, since a seal that
+  comes early still comes; the `wal_append_lsn` of an idle server showed it.
+  The state is a member now, and a cell fails if a seal comes early.
+- [verified] Two rules have a control each: judged by any record instead of a
+  commit, an idle instance keeps sealing and its cell fails; with the archive's
+  gate out, an archive that is down is owed a segment an interval and its cell
+  fails.
+- [measured] H4 not refuted, `DEV-GATED`: C02 reads 4,997 tps at 60 s against
+  4,809 off, 3 cells each that spread 17 to 22 %, and 60 s sealed nothing there. At
+  1 s, 30 seals in 55 s, 2,960 tps, 38 % less
+  (`bench/v3.7.11/results-ha-aa-001-s2-v3.7.11-40-g42a54ce75.md`).
+- Reviewed by `critics-developer`: no defect of correctness found, one comment
+  fixed. It did not see the error above. Taken: the mount's segment starts at
+  half its age, so its next body is built off the latch (and an optional is
+  gone); R6's narrower cases stated in B11a and §4a. Its cut of a repeated
+  rationale applied. A second review, of what changed
+  after the first, found no defect in the code; its corrections to the manual's
+  stop procedure and to the results file are applied. **Carried to S3**: a
+  comment at `Scheduler::SubmitEvery` that it runs a copy of the callback, left
+  out here because it is a build input and the suite had run.
+- **Suite: green** at `42a54ce75`, Debug, `-LE bs-nightly`: 6,699 passed, 2 skipped,
+  2 disabled, 0 failed. `scripts/sim.sh`: 359 runs, 0 failures, the multi-core
+  smoke among them. No build input changed after it.
+- Not covered: a seal inside `ckdbs-sim` (the simulator runs no tick), a
+  sanitizer build, an archive on another device.
+- **For S5's procedure**: a stopped server seals nothing, so a planned switch
+  follows `manual/server/backup-restore.md` section 4's steps before the stop.
+- **Overhead not measured; measured at the milestone's close.**
+- **Budget: over.** About 29 minutes of measuring and about 20 of building
+  and tests (Estimate) against the 25 of a stage; the milestone's 80 were
+  spent by S1. Part of it is the driver's error, which cost one cell.

@@ -194,8 +194,11 @@ to the archive as it is. A commit then reaches the archive within the
 interval and the time one segment takes to archive, **while the server runs
 and archiving keeps up**: nothing is sealed ahead of an archive that is
 behind, and a server that was stopped leaves its last segment unarchived. To
-have everything in the archive before a planned stop, end the clients, wait
-until the interval has passed and `wal_archive_lag_segments=0`, then stop.
+have everything in the archive before a planned stop: end the clients, commit
+one more row, read `wal_append_lsn` from `SHOW META` and divide it by 67108864,
+and stop once `wal_archive_next_segment` is above that quotient.
+(`wal_archive_lag_segments=0` does not say so: it counts sealed segments, and
+not the one still being written.)
 **The cost is archive space**: each seal archives a whole 64 MiB file, at 60
 seconds up to 90 GiB a day for a server that commits all day and fills none;
 a compressing `archive_command` removes little of it on a server that reuses

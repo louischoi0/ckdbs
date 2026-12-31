@@ -248,7 +248,8 @@ archive is set. Set to `n`, core 0's tick (100 ms) seals the current segment
 and creates the next once the segment has held a commit for `n` seconds, so
 **a durable commit is in a sealed segment within `n` seconds and in the
 archive one archive pass later**, while the server runs, core 0's reactor
-turns and a pass is shorter than `n`. Its terms:
+turns and a pass - the copy or the command, and the up to 1 s the archiver
+sleeps between looks - is shorter than `n`. Its terms:
 
 - **Counted from a commit, not from any record.** A seal moves the log's
   position to a segment boundary, which the checkpoint cadence reads as log
