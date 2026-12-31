@@ -123,6 +123,7 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
         out += " unlinked=" + std::to_string(leaves_unlinked) +
                " freed=" + std::to_string(leaves_freed);
     }
+    if (owed_released != 0) out += " owed_released=" + std::to_string(owed_released);
     if (mounts_refused != 0) out += " mounts_refused=" + std::to_string(mounts_refused);
     if (volume_censuses != 0) {
         out += " volume_censuses=" + std::to_string(volume_censuses) +
@@ -1896,6 +1897,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
         verdict.head_entries_purged = it.instance.head_entries_purged();
         verdict.leaves_unlinked = it.instance.leaves_unlinked();
         verdict.leaves_freed = it.instance.leaves_freed();
+        verdict.owed_released = it.instance.owed_released();
         verdict.segments_recycled = it.instance.segments_recycled();
         verdict.bodies_taken = it.instance.bodies_taken();
         verdict.crashes_reviving_segments = it.instance.crashes_reviving_segments();
@@ -2078,6 +2080,7 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     head_entries_purged += other.head_entries_purged;
     leaves_unlinked += other.leaves_unlinked;
     leaves_freed += other.leaves_freed;
+    owed_released += other.owed_released;
     segments_recycled += other.segments_recycled;
     crashes_reviving_segments += other.crashes_reviving_segments;
     backups_restored += other.backups_restored;

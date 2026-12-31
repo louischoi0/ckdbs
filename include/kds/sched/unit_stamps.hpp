@@ -5,8 +5,9 @@
 // `instructions/v3.6.0/btree-ab-001-s2-proof.md` §5, gates 1 and 2).
 //
 // One instance-wide counter. It moves only at `Advance`, which an unlink
-// calls under its three page holds to read its stamp `s_L`. Everything else
-// only loads it:
+// calls under its three page holds to read its stamp `s_L`, and the release of
+// superseded values calls twice a batch (`txn/owed_values.hpp`), at most twice
+// a tick of core 0. Everything else only loads it:
 //
 // - **Gate 1, the reactor's units.** A task is stamped with the counter at
 //   `Scheduler::Submit`, and its stamp is held until the task is destroyed.
@@ -55,8 +56,9 @@ namespace kds::sched {
 
 // One core's live stamps, as a count per distinct stamp, ascending. Stamps
 // are loaded from a counter that only rises and are entered by one thread,
-// so an entry almost always counts into the last one; the counter moves
-// only at an unlink, so the table is a handful of entries.
+// so an entry almost always counts into the last one; the counter moves a few
+// times a tick, so the table holds one entry for each distinct stamp a live
+// unit still has.
 class LiveStamps {
 public:
     static constexpr std::uint64_t kNone = std::numeric_limits<std::uint64_t>::max();
@@ -109,7 +111,8 @@ public:
     // The counter, for a stamp. Starts at 1, so an `Advance` answers 2 or
     // more and a stamp of 0 is passed by every published word.
     std::uint64_t Now() const noexcept { return counter_.load(std::memory_order_seq_cst); }
-    // An unlink's `s_L`: the counter after this call's move.
+    // An unlink's `s_L`, or a release batch's stamp: the counter after this
+    // call's move.
     std::uint64_t Advance() noexcept {
         return counter_.fetch_add(1, std::memory_order_seq_cst) + 1;
     }

@@ -1,7 +1,7 @@
 # Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798757636160, on
-`wf-vheap-aa-001` from `7919c0ccd`); **S0 and S1 landed**, S2 is next. Written
+`wf-vheap-aa-001` from `7919c0ccd`); **S0 to S2 landed**, S3 is next. Written
 2026-12-30. New category `VHEAP`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). `001` follows no order. It takes
@@ -248,6 +248,16 @@ OW5, RL1 to RL4 and SB1 to SB7 of `vheap-aa-001-s1-proof.md` §2, which narrow Q
 §2.3 above differ from them - a value noted under the write's hold, one stamp before a release - the
 proof's rules stand.
 
+Adopted at S2, **CLA's proposal, adopted under auto gate (runner run 1798759502288)**:
+
+| | adopted | trade-off |
+|---|---|---|
+| the queue | memory only, 2^20 values (16 MiB) for the instance; one past it is dropped and counted | a dropped value leaks until `DROP TABLE` |
+| the step | every 50 ms, at most 2 ms and the value under way, 4,096 releases, 4,096 writers judged, 16,384 values moved to ready | a rewrite that outruns 2 ms in 50 fills the queue; S3 reads it |
+| the stages | one pipeline for the instance, not one a relation; a dropped relation's values are forgotten when they are ready; each step starts after the relation last served | a dropped relation's values stay counted as pending through their graces |
+| the counters | `sys.meta`, section `owed_values`, for the instance | no figure a relation |
+| the latch | `kOther`, a leaf, null at one core | its waits are not told apart from other leaves' |
+
 Q4 to Q8 stay unmarked until the stage that needs each.
 
 ## 5. Stages
@@ -343,3 +353,40 @@ applied, none rejected. Suite: **not executed**, not owed: no build input change
 measured at the milestone's close. No measurement, no lock taken. No tag: the group is S0 to S2.
 Offered to `dev`: merged at `709fba791` and uploaded with `--no-verify`, the hook skipped, documents only.
 It carried S0's owed upload with it.
+
+### S2 - the release, 2026-12-31
+
+On `wf-vheap-aa-001` from `c6b877e35`. `include/kds/txn/owed_values.hpp`,
+`CommandDispatcher::StepOwedRelease`; the contract is `heap-and-tuple.md` §3.4a. No record kind, no
+superblock move, no configuration key.
+
+- [implemented] An `UPDATE` that assigns a spilled column and an insert over a tombstone (IO-8) owe the
+  old value at their commit; core 0's tick releases it after the two graces of RL1, under the relation's
+  `IX`. Counted in `sys.meta`'s `owed_values`; the queue's row is in `rules.md` §3 (R9).
+- [verified] The proof's Y1 to Y7 are cells and pass, with 15 more, in `tests/owed_values_test.cpp` and
+  `tests/expeditor_test.cpp`. Each rule taken out fails its own cell: the resolve (Y1), the drop at a
+  rollback (Y2), the note's place (both Y3), both stamps (Y4, Y5), the second alone (Y5), the oid (Y6),
+  the `IX`, no DDL open at either ask, the turn between relations.
+- [verified] The two-core rig: a reader held across 2,400 superseded values on the other core reads every
+  one whole, and all are released after it ends.
+- [verified] Crashes: a cut at every record of an update, its commit and its releases (Y7); `ckdbs-sim`
+  at 804 pairs of seed and operation count, 562 values released; 60 longer runs with device faults;
+  `ckdbs-sim-mc` over 1,600 seeds, 0 failed, 327 released, all in its `--heap` runs (`--churn` spills
+  nothing); `scripts/sim.sh` 359 runs, 0 failures.
+- [measured] A superseded value went 147 ms after its commit with the peer core idle (Debug, one run, the
+  test's polling included): a sleeping core holds a grace for up to one idle block.
+
+Review (`critics-developer`), no wrong answer found. Applied: the clock asked after each value rather
+than each 32, and started before the queue is moved; the move to ready bounded; a turn between relations,
+and a relation that cannot be opened no longer ends the step; `forgotten` counted; a commit's values
+summed before the latch; cells for the `IX`, the second DDL ask and a peer's hand-over; the thread guard
+in Y5; the twin note loops made one helper; the rig's second option folded; two comments. Kept in part:
+`owed_.clear()` at an abort stays as memory given back, its comment corrected, since only a commit hands
+over. Rejected: none. The corrected tree was not reviewed again.
+
+Suite, on the corrected tree, `ctest -LE bs-nightly`: **6,809 passed, 0 failed, 2 skipped, 2 disabled**.
+Overhead not measured; measured at the milestone's close. The driver's rate against a sustained rewrite
+is not measured; S3's plateau reads `owed_values_dropped` and `owed_values_pending`.
+**Over its budget**: about an hour of wall clock against 25 minutes, most of it two whole suites, the
+mutations' rebuilds and the sims; nothing was cut.
+Tag group S0 to S2 closes here.

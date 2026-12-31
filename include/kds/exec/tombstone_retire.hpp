@@ -50,7 +50,7 @@ class UnitStamps;
 //     the place of a split, whose page image is their record;
 //   - **an `INSERT` naming a deleted key** whose tombstone already passes
 //     RT1: retired under the hold the descent handed back, and the row is
-//     then placed as a plain insert, so nothing is left for KG-117.
+//     then placed as a plain insert, so no value of it is owed.
 //
 // A heap's tombstones are its slot release's (`heap_release.hpp`), by the
 // same rules.
@@ -83,7 +83,8 @@ Status RetireHeldTombstone(storage::PageStore& store, wal::WalManager* wal,
 // in drain mode (`eviction.md` §3.3), so it may wait on the log.
 // A value that fails leaks, as a crash between the two records leaks it
 // (BH-R7), and the others go; the first failure, a value that does not
-// exist among them, is the caller's to report. The retire stands.
+// exist among them, is the caller's to report. The retire stands. The
+// superseded values' driver releases through it too (`txn/owed_values.hpp`).
 Status ReleaseRetiredSpills(storage::PageStore& store, wal::WalManager* wal,
                             std::span<const SpillRef> spills);
 

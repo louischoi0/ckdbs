@@ -481,7 +481,7 @@ TEST(LongValuePoolTest, AMebibyteIsWrittenReplacedAndRetiredInAPoolOfTwoOfThem) 
         EXPECT_TRUE(reply == "s\\n" + Text(kMaxSpilledSize, id + salt)) << i;
         ++reads;
     }
-    // Each row: the replaced value KG-117 keeps, and the current one. The
+    // Each row: the replaced value, no driver running here, and the current one. The
     // value of each deleted row is gone whole, whoever retired it.
     const catalog::TableAccess* access = AccessOf(*rig.value());
     ASSERT_NE(access, nullptr);
@@ -584,7 +584,7 @@ TEST(LongValueCrashTest, AnUpdateCutAtEveryRecordIsTheOldValueOrTheNew) {
                      SCOPED_TRACE(where);
                      Answers(db.dispatcher(), "SELECT s FROM t WHERE id = 5",
                              "s\\n" + (committed ? kNew : kOld));
-                     // The superseded value is kept (KG-117), both ways whole.
+                     // The superseded value is kept, a queue being lost at a crash.
                      EXPECT_EQ(LiveAfterMount(db), committed ? 9u : 4u);
                  });
 }

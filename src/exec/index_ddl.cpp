@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "kds/catalog/schema.hpp"
@@ -78,6 +79,9 @@ struct StagedRow {
     bool head_in_flight = false;
     std::vector<std::byte> payload;
 };
+
+// `SetOlderVersionSeamForTest`'s.
+std::function<void()> older_version_seam_for_test;
 
 // What one build's backfill appends with, the same for every leaf.
 struct Backfill {
@@ -395,6 +399,9 @@ Status IndexStagedRow(const Backfill& cx, catalog::TableAccess::IndexRef& ix,
                     // is the one already appended, so there is nothing
                     // new here.
                     if (!version.image.empty()) {
+                        if (cx.owed != nullptr && older_version_seam_for_test) [[unlikely]] {
+                            older_version_seam_for_test();
+                        }
                         auto older = DecodeVersion(cx, version.image);
                         if (!older.ok() && released_under_copy(older.status())) {
                             // An older version's value released under the
@@ -1141,6 +1148,10 @@ StatusOr<std::vector<std::vector<std::byte>>> OwedIndexEntries(
     std::sort(owed.begin(), owed.end());
     owed.erase(std::unique(owed.begin(), owed.end()), owed.end());
     return owed;
+}
+
+void SetOlderVersionSeamForTest(std::function<void()> hook) {
+    older_version_seam_for_test = std::move(hook);
 }
 
 }  // namespace kds::exec

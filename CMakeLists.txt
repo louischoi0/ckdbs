@@ -84,6 +84,7 @@ add_library(kds
     src/txn/undo_page.cpp
     src/txn/row_compensation.cpp
     src/txn/varheap_release.cpp
+    src/txn/owed_values.cpp
     src/txn/undo_log.cpp
     src/txn/recovery_undo.cpp
     src/txn/visibility.cpp

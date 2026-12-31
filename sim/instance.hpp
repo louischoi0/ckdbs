@@ -307,6 +307,7 @@ public:
     // BTREE-AB-001 F3: leaves unlinked and freed, across boots.
     std::uint64_t leaves_unlinked() const noexcept { return leaves_unlinked_; }
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
+    std::uint64_t owed_released() const noexcept { return owed_released_; }
     std::uint64_t segments_recycled() const noexcept { return log_device_->segments_removed(); }
     // Bodies the log's pool handed to creations, over every run of this
     // instance (`pool_bodies`).
@@ -420,6 +421,8 @@ private:
     // One boot's start stamps (`sched/unit_stamps.hpp`), where the unlink
     // is on; nothing in them outlives a crash, as nothing in a server's does.
     std::optional<sched::UnitStamps> unit_stamps_;
+    std::optional<txn::OwedValues> owed_values_;  // where a lock table is
+    std::uint64_t owed_released_ = 0;             // across every boot
     bool last_tear_imaged_ = false;
     std::uint64_t crashes_reviving_segments_ = 0;
     std::uint64_t detach_refusals_ = 0;

@@ -1536,6 +1536,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
                                   ? btree::LeafDivisionCut::kRun
                                   : btree::LeafDivisionCut::kMedian);
     expeditor->unit_stamps_.emplace(expeditor->config_.cores);
+    expeditor->owed_values_.emplace(expeditor->config_.cores);
     // **The instance's lock table** (AO-S5), before the manager that takes
     // it. Sized by the instance's core count, so its partitions are latched
     // exactly where a second reactor can reach them and latchless at one
@@ -1560,6 +1561,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // (AT-S5e) - the instance's, every core's catalog asks it.
     expeditor->txn_manager_->SetSchemaWord(&expeditor->instance_words_.schema_word);
     expeditor->txn_manager_->SetUnitStamps(&*expeditor->unit_stamps_);
+    expeditor->txn_manager_->SetOwedValues(&*expeditor->owed_values_);
 
     expeditor->dispatcher_.emplace(
         expeditor->database_->superblock, expeditor->database_->catalog, *expeditor->store_,
@@ -2591,6 +2593,7 @@ Status Expeditor::Start() {
                                           [this] { return PersistTrxIdCeiling(); },
                                           StagedTrxIdCeiling(), &trx_id_lead_};
             core_config.unit_stamps = &*unit_stamps_;
+            core_config.owed_values = &*owed_values_;
             core_config.pending_leaves = PendingLeavesSource();
 
             auto core = CoreRuntime::Open(core_config, *device_, clock_, &*logger_);
@@ -2833,6 +2836,19 @@ Status Expeditor::Start() {
         auto freed = FreeUnlinkedLeavesStep();
         if (!freed.ok() && logger_->enabled(LogLevel::kWarn)) {
             logger_->Warn("retire", "unlinked leaf free failed: " + freed.status().message());
+        }
+    });
+
+    // **The superseded values' release** (VHEAP-AA-001; `txn/owed_values.hpp`,
+    // `heap-and-tuple.md` §3.4a): one step a tick on core 0's `system` group,
+    // `CommandDispatcher::kOwedStepNs` and the value under way long at most -
+    // a latch and a return when no commit owed a value.
+    constexpr std::uint32_t kOwedValuesAStep = 4096;
+    scheduler.SubmitEvery(kHeapReleaseIntervalNs, [this] {
+        auto stepped = dispatcher_->StepOwedRelease(kOwedValuesAStep);
+        if (!stepped.ok() && logger_->enabled(LogLevel::kWarn)) {
+            logger_->Warn("varheap", "superseded value release step failed: " +
+                                         stepped.status().message());
         }
     });
 
