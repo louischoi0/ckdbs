@@ -107,9 +107,9 @@ Most databases re-plan a statement whenever their statistics drift, so a query t
 **In KDBS, a plan changes only when someone changes it.**
 
 - **Chosen once, then kept.** Under the default `join_order = fixed`, the order the engine chooses for a statement shape (the statement without its literals) is captured the first time it has the statistics to choose, written to `sys.plans`, and reused at every later run and after a restart — whatever the statistics do afterwards.
-- **Statistics move only when an operator moves them.** A relation's managed statistics are gathered, locked, published, restored, exported and imported by statements; nothing publishes them on its own. Exported from one instance and imported into another, a statistics object gives the planner the same figures on both.
+- **Statistics may move; a captured plan does not follow them.** By default (`statistics_update = auto`) the engine gathers statistics of the indexed and foreign-key columns by itself, and again those of any column whose statistics went stale, a step at a time and only while the instance is quiet: no query starts a gather or waits for one, and an instance that is never quiet gets none. It replaces nothing that is locked or imported, and under `statistics_update = manual` it gathers nothing. A statement gathers, locks, publishes, restores, exports and imports them too. Exported from one instance and imported into another, a statistics object gives the planner the same figures on both.
 - **Every override is explicit and ranked.** From strongest to weakest: a statement's own `PLAN` clause or a template's stored plan; an administrator's plan; a plan made by a holder of the `plan` capability; the captured order; the engine's search. Each run's source is visible (`ANALYZE`, `sys.statement_stats.plan_source`).
-- **Advice is advice.** `ADVISE PLAN` reports what the cost model would choose now and what it would save (`cost_ratio`), and hands back a ready `CREATE PLAN`. Nothing is applied until someone runs it.
+- **Advice is advice.** `ADVISE PLAN` reports what the cost model would choose now, a join's order or the index against the walk of one table, and what it would save (`cost_ratio`), and hands back a ready `CREATE PLAN`. Nothing is applied until someone runs it.
 - **A plan never changes a result.** A plan chooses order and access; it never forces an access the statement cannot use, and the rows are the same under every variant and every pin. A plan that cannot serve a particular call is declined for that call, visibly — or refused, under `PLAN STRICT`.
 
 If you want the engine to keep choosing, say so: `SET JOIN_ORDER planned` re-plans at every run, and `written` runs relations in the order written.
@@ -121,7 +121,7 @@ A plan in KDBS is not a hint in a comment or an internal cache entry. It is a na
 ```sql
 -- One statement shape, two plans, chosen by the call's own values.
 CREATE PLAN p_loans FOR
-  SELECT u.name, l.amount FROM users u JOIN loans l ON l.user_id = u.id
+  SELECT u.name, l.amount FROM users AS u JOIN loans AS l ON l.user_id = u.id
   WHERE u.id BETWEEN 100 AND 164
 VARIANT narrow WHEN ARG(2) - ARG(1) <= 64
   ORDER (u, l) ACCESS l INDEX loans_user_idx
@@ -143,7 +143,7 @@ SHOW PLANS;
 | **Recorded** | Every plan statement a holder runs is a row in `sys.lever_log` (memory-resident) and a line in the server's log: who, when, which plan, and whether it was refused. |
 | **Dependency-tracked** | An administrator's enabled plan keeps its tables and the indexes and Cabins it names from being dropped; a rename that puts a plan out of reach shows it `invalid` instead of letting it silently misapply. |
 
-Statistics are managed the same way: a relation's statistics object has a published version the planner reads, a pending one it does not, the last replaced versions to restore, and a lock — moved only by `GATHER`, `PUBLISH`, `RESTORE`, `LOCK`, `EXPORT` and `IMPORT STATISTICS`. See the [SQL reference](manual/sql/sql.md) and [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md).
+Statistics are managed the same way: a relation's statistics object has a published version the planner reads, a pending one it does not, the last replaced versions to restore, and a lock, and so has a column's. `GATHER`, `PUBLISH`, `RESTORE`, `LOCK`, `EXPORT` and `IMPORT STATISTICS` act on both; the engine's own gather replaces a stale one that nobody locked or imported, unless `statistics_update = manual`. See the [SQL reference](manual/sql/sql.md) and [`docs/spec/plan-stats.md`](docs/spec/plan-stats.md).
 
 ## Correctness
 

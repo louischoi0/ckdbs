@@ -54,6 +54,24 @@ namespace {
 // compares against the statement they typed.
 using parser::CompareOpName;
 
+}  // namespace
+
+std::string PricedByNames(std::uint8_t priced) {
+    std::string out;
+    for (const auto& [bit, name] : {std::pair{kPricedByConst, "const"},
+                                    std::pair{kPricedByBound, "bound"},
+                                    std::pair{kPricedByPrior, "prior"},
+                                    std::pair{kPricedByStat, "stat"},
+                                    std::pair{kPricedByObs, "obs"}}) {
+        if ((priced & bit) == 0) continue;
+        if (!out.empty()) out += '+';
+        out += name;
+    }
+    return out;
+}
+
+namespace {
+
 const char* PredicateKindName(parser::PredicateKind kind) noexcept {
     switch (kind) {
         case parser::PredicateKind::kCompareValue: return "compare";
@@ -103,7 +121,7 @@ std::string FormatPredicate(const StepPredicate& pred) {
     // would read `IS NULL NULL` - a plan describing a predicate nobody
     // wrote, on the surface whose whole job is showing what will run.
     const std::string head = FormatColumnRef(pred.lhs) + " " + CompareOpName(pred.op);
-    if (pred.op == parser::CompareOp::kIsNull || pred.op == parser::CompareOp::kIsNotNull) {
+    if (parser::IsNullTest(pred.op)) {
         return head;
     }
     return head + " " + FormatOperand(pred.rhs);
@@ -125,7 +143,7 @@ std::string FormatFunctionSide(const FunctionSide& side) {
 // shows one where a key or bound could be read off it.
 std::string FormatFunctionPredicate(const FunctionPredicate& pred) {
     const std::string head = FormatFunctionSide(pred.lhs) + " " + CompareOpName(pred.op);
-    if (pred.op == parser::CompareOp::kIsNull || pred.op == parser::CompareOp::kIsNotNull) {
+    if (parser::IsNullTest(pred.op)) {
         return head;
     }
     return head + " " + FormatFunctionSide(pred.rhs);
@@ -234,9 +252,30 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
     if (step.arm_pinned) os << " arm=plan";
     os << '\n';
 
+    // An index union's branches (PLAN-AD-001), in written order: what each
+    // one's tuple keys are collected from.
+    for (std::size_t b = 0; b < UnionBranchesOf(step).size(); ++b) {
+        const UnionBranch& branch = UnionBranchesOf(step)[b];
+        os << Indent(depth + 1) << "branch " << b;
+        if (!branch.keys.empty()) {
+            os << " tuple_keys=" << branch.keys.size();
+        } else if (branch.range.has_value()) {
+            os << " tuple_key_range=[" << branch.range->low << ", " << branch.range->high << ']';
+        } else if (branch.index.has_value()) {
+            const IndexProbe& index = *branch.index;
+            os << (index.ranged ? " index_range" : " index_probe") << " index=" << index.index_oid;
+            if (!branch.bounds.empty()) {
+                os << " values=" << branch.bounds.size() / (2 * std::size_t{index.entry_width});
+            }
+        } else {
+            os << " empty";  // these values name no row
+        }
+        os << '\n';
+    }
+
     for (const StepPredicate& pred : step.residual) {
-        // `derived` marks a conjunct equality propagation added
-        // (docs/spec/parser-v2.md §5): without it, ANALYZE would print a filter
+        // `derived` marks a conjunct equality propagation or an `OR`'s common
+        // one added (docs/spec/parser-v2.md §5): without it, ANALYZE would print a filter
         // the reader cannot find in the statement they wrote.
         os << Indent(depth + 1) << "filter " << FormatPredicate(pred)
            << (pred.derived ? " derived" : "") << '\n';
@@ -272,6 +311,7 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
     // and runs per row.
     os << (sub.correlated ? " [correlated]" : " [uncorrelated]");
     if (sub.reads_nothing) os << " reads_nothing=1";  // as the statement's own line
+    os << FormatEmpty(sub.empty);
     os << '\n';
 
     // Hoisted first, the execution order: they run before this sub-chain's
@@ -284,6 +324,13 @@ void PrintSubChain(std::ostringstream& os, const SubChain& sub, int depth, bool 
 
 }  // namespace
 
+std::string FormatEmpty(const std::optional<EmptyConjuncts>& empty) {
+    if (!empty.has_value()) return {};
+    std::string out = " empty=" + std::to_string(empty->first);
+    if (empty->second != empty->first) out += "," + std::to_string(empty->second);
+    return out;
+}
+
 const char* AccessKindName(AccessKind kind) noexcept {
     switch (kind) {
         case AccessKind::kLookup: return "Lookup";
@@ -294,6 +341,7 @@ const char* AccessKindName(AccessKind kind) noexcept {
         case AccessKind::kCabinProbe: return "CabinProbe";
         case AccessKind::kIndexProbe: return "IndexProbe";
         case AccessKind::kIndexRange: return "IndexRange";
+        case AccessKind::kIndexUnion: return "IndexUnion";
     }
     return "?";
 }
@@ -321,6 +369,7 @@ std::string FormatPlan(const StepChain& chain) {
     if (reordered) os << " reordered=1";
     // The steps below are described and none is opened (PLAN-AB-001-R5).
     if (chain.reads_nothing) os << " reads_nothing=1";
+    os << FormatEmpty(chain.empty);
     os << '\n';
     // A searched block's choice (CC-S3): each executed slot's estimated
     // rows, the statistics generation they read and the chosen cost over
@@ -351,6 +400,12 @@ std::string FormatPlan(const StepChain& chain) {
                 const double rows = std::min(std::max(note.estimated_rows[i], 0.0), kMaxPrinted);
                 os << (i == 0 ? "" : ",") << chain.steps[i].step_id << ':'
                    << static_cast<std::uint64_t>(rows + 0.5);
+            }
+            os << " src=";
+            for (std::size_t i = 0; i < note.estimate_sources.size() && i < chain.steps.size();
+                 ++i) {
+                os << (i == 0 ? "" : ",") << chain.steps[i].step_id << ':'
+                   << PricedByNames(note.estimate_sources[i]);
             }
             if (!capture.empty()) os << " capture=" << capture;
         };
@@ -584,6 +639,18 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
             os << " inner_built=" << counters.inner_builds;
             if (counters.build_rows > 0) os << " build_rows=" << counters.build_rows;
             if (counters.build_probes > 0) os << " build_probes=" << counters.build_probes;
+        }
+        // An index union (PLAN-AD-001): whether it declined - its reads
+        // passed `kMaxUnionReads`, or an index was off or gone - and what
+        // each branch read, the reads a decline dropped included.
+        if (step.kind == AccessKind::kIndexUnion) {
+            if (stats.union_declined) os << " union_declined=1";
+            for (std::size_t b = 0; b < stats.union_branches.size(); ++b) {
+                const UnionBranchStats& branch = stats.union_branches[b];
+                os << "\n  branch " << b << " reads=" << branch.reads
+                   << " index_scanned=" << branch.entries_scanned
+                   << " resolved=" << branch.rows_resolved;
+            }
         }
         return true;
     });

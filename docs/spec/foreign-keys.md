@@ -337,7 +337,8 @@ D9(a) is built as ratified, and its costs are the engine's:
 - **An `UPDATE` that sets an fk column takes the `S` at the hoist**, before
   its walk, so one that matches no row still holds the parent it names
   until its transaction decides, or a later statement that resolves the key
-  as absent fails its check.
+  as absent fails its check. One whose WHERE is known to name no row
+  (`parser-v2.md` §5) takes none.
 - **A check that fails gives back the parent row's `S`, whoever took it**
   (AZ-S5; the operator's mark of 2026-10-02, `raft-marks-2026-10-02.md`
   §2). An absent parent answers `FK_VIOLATION`, which poisons the

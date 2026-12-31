@@ -163,6 +163,20 @@ StatusOr<Step> CompileWhere(catalog::Catalog& catalog, const catalog::TableAcces
 // Whether `where`, a step of `CompileWhere`'s, is FALSE whatever the row.
 bool NamesNoRow(const Step& where);
 
+// **The conjuncts of `step` no row passes together, as its literals stand**
+// (PLAN-AC-001 part C, `parser-v2.md` §5) `[quiet-wrong]`: a comparison with
+// NULL; `IS NULL` on a `NOT NULL` column; an equality, a low and a high bound
+// on one column, two of which exclude one another by `CompareValues`; and a
+// flat `EXISTS` of a block that is empty by these. nullopt where none is seen,
+// which does not say a row passes: no `OR`, `!=`, `LIKE`, function or pair of
+// columns is read.
+//
+// A question about one bind's values: asked at each execution, never of a
+// shape (a template's registration, a plan's example).
+std::optional<EmptyConjuncts> EmptyBy(const Step& step);
+// A block's: any step's, or a hoisted `EXISTS`'s.
+std::optional<EmptyConjuncts> EmptyBy(const StepChain& chain);
+
 // **Where a write descends instead of walking** (CU-S3, CU-S3b), read off
 // `CompileWhere`'s step by the rules a read's step is keyed by: a conjunct
 // `<tuple key> = <literal>` names one key (`WriteKeyOf`), and a value list
@@ -239,6 +253,16 @@ struct WriteIndexArm {
 std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
                                              const Step& where, std::string_view only = {});
 
+// **The branches of an `OR` a write finds its rows through** (PLAN-AD-001-S2;
+// `UnionBranch`): the read's own choice for the same WHERE, but that a range
+// needs both ends inclusive, as every write arm's does (EB-Q9 (a)). Empty
+// where no `OR` has a structure on every branch, and where the WHERE holds a
+// subquery (`WriteKeyOf`'s reason). `tuple_key` false leaves no branch the
+// tuple key's class, which a plan's pin forbids. The caller asks it last, for
+// a statement that would walk its relation whole.
+std::vector<UnionBranch> WriteUnionOf(const catalog::TableAccess& access, const Step& where,
+                                      bool tuple_key);
+
 // **Whether the WHERE's tuple key range outranks its index arm** (DU-S2),
 // by the read ladder's own rule (`Compile`, section 4): on a btree, a
 // tuple key range with both ends, neither strict, is taken before any
@@ -247,6 +271,16 @@ std::optional<WriteIndexArm> WriteIndexArmOf(const catalog::TableAccess& access,
 // (An embedded primary key's window outranks an index too; its caller has
 // it from `WriteEmbeddedWindowOf`.)
 bool WriteRangeOutranksIndex(const catalog::TableAccess& access, const Step& where);
+
+// The tuple keys, both ends inclusive, of a WHERE one of whose bounds on the
+// tuple key was drawn from an `OR` (PLAN-AC-001-S3): what the walk is bounded
+// by beside the window of its parsed list, which holds no such bound. nullopt
+// where none was drawn.
+std::optional<RangeBounds> DrawnKeyRangeOf(const Step& where);
+
+// `where` less its drawn conjuncts, whose arms a write tries first
+// (`StepPredicate::drawn`); nullopt where it has none.
+std::optional<Step> WithoutDrawn(const Step& where);
 
 // **The select list of a statement over one relation, as `Compile` resolves
 // a chain's**: each written column's reference, heading, type and type mod,

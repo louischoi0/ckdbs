@@ -432,8 +432,9 @@ TEST_F(JoinPlannerTest, EveryAccessKindIsJudgedForTheOrderByElision) {
         {AccessKind::kRange, true},      {AccessKind::kCabinProbe, false},
         {AccessKind::kIndexProbe, true}, {AccessKind::kIndexRange, true},
         {AccessKind::kFilterScan, true}, {AccessKind::kScan, true},
+        {AccessKind::kIndexUnion, true},
     };
-    ASSERT_EQ(verdicts.size(), static_cast<std::size_t>(AccessKind::kScan) + 1)
+    ASSERT_EQ(verdicts.size(), static_cast<std::size_t>(AccessKind::kIndexUnion) + 1)
         << "a kind was added: judge it here";
     for (const auto& [kind, emits] : verdicts) {
         EXPECT_EQ(exec::EmitsTupleKeyOrder(kind), emits) << static_cast<int>(kind);

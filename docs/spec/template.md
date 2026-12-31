@@ -348,6 +348,12 @@ byte:
   admitted, proved by the tuple key and holding no index; `LIMIT` of any
   other count is `Unsupported`. Registration asks a locking read's
   pagination as `SELECT ... FOR UPDATE` does, carrying or not.
+  **An equality every branch of an `OR` holds names the row too**
+  `[quiet-wrong]` (PLAN-AC-001-S3, `parser-v2.md` §5), and at registration,
+  for this proof and a stored plan alike, a name is equal to itself alone:
+  `(id = $a AND ..) OR (id = $a AND ..)` is one row's, and `$a` against `$b`,
+  against a literal or against a value computed from either is not, whatever
+  their placeholders are. A call compares its own values.
   **A null test of a name** (`$a IS NULL`, `parser-v2.md` I10) in a carrying
   statement is refused `NotImplemented` `[quiet-wrong]`: registration folds it
   by the placeholder, a value, so `($a IS NULL OR id = $a)` would be proved

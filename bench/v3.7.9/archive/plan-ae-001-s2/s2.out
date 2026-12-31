@@ -1,0 +1,28 @@
+started 2026-12-29 15:09:35 UTC
+v3.7.9-55-gc848e5ab5
+5562b968a08162279bcfc2b048b63492d4875cd44bd6996a0543ecff32148613  /home/ukjin/bench-runs/plan-ae-001/s1/kds_server.bin
+0dfde8d1dfa6804a3caaef344057aedfd8856088da9e059429492f470d6851bf  tools/plan_ae_001_s2.py
+0.30 2.33 3.24 1/1428 745274
+/dev/mapper/fedora-root xfs  485595652 325429384 160166268  68% /
+15:10:50 single-100k round 0 load 0.5 s, 76 s in
+15:12:01 single-100k round 1 load 0.5 s, 146 s in
+15:13:08 single-100k round 2 load 0.51 s, 213 s in
+15:13:36 pair-100k round 0 load 0.65 s, 242 s in
+15:14:03 pair-100k round 1 load 0.68 s, 268 s in
+15:14:30 pair-100k round 2 load 0.66 s, 295 s in
+15:14:56 single-10k round 0 load 0.06 s, 322 s in
+15:15:20 single-10k round 1 load 0.05 s, 346 s in
+15:15:44 single-10k round 2 load 0.05 s, 370 s in
+15:15:58 pair-10k round 0 load 0.07 s, 383 s in
+15:16:11 pair-10k round 1 load 0.07 s, 396 s in
+15:16:24 pair-10k round 2 load 0.07 s, 409 s in
+15:16:51 single-1m round 0 load 6.05 s, 436 s in
+15:17:12 single-1m round 1 load 6.95 s, 458 s in
+15:17:40 single-1m round 2 load 12.99 s, 485 s in
+15:18:05 pair-1m round 0 load 10.49 s, 511 s in
+15:18:28 pair-1m round 1 load 11.38 s, 533 s in
+15:18:59 pair-1m round 2 load 18.11 s, 565 s in
+not run: none
+s2 exit 0
+2.45 1.95 2.54 1/1437 755019
+finished 2026-12-29 15:19:00 UTC

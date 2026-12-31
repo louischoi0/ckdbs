@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -145,6 +146,12 @@ enum class AccessKind : std::uint8_t {
     // Everything else: walk the relation, filtering by whatever residual
     // it carries - or by nothing at all.
     kScan,
+    // **An `OR` whose every branch a structure serves** (`UnionBranch`,
+    // docs/spec/index.md §8b): the branches' tuple keys collected from
+    // several indexes and the tuple key, made distinct, sorted, and each
+    // resolved once. A kind of its own because no one structure served it.
+    // Appended: `stats::AccessStats` keeps a kind as its number.
+    kIndexUnion,
 };
 
 // True for the kinds a Waystone trail may replace outright. The one place
@@ -202,6 +209,7 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
         case AccessKind::kIndexRange:
         case AccessKind::kFilterScan:
         case AccessKind::kScan:
+        case AccessKind::kIndexUnion:
             return true;
         case AccessKind::kCabinProbe:
             return false;
@@ -215,7 +223,9 @@ constexpr bool EmitsTupleKeyOrder(AccessKind kind) noexcept {
 // statistics, and a step left at `kAny` emits as it always did.
 //
 //   kTupleKeyBackward  a walk or range of the clustered tree, read from its
-//                      high end down: `ORDER BY <tuple key> DESC` (O2)
+//                      high end down: `ORDER BY <tuple key> DESC` (O2); or
+//                      an index union resolving its keys from the high end,
+//                      whose decline is that walk
 //   kIndexKeyForward   an index step walked in entry order - key, then
 //                      tuple key - resolving as it goes, instead of IX8a's
 //                      sort back into tuple key order: `ORDER BY` the index
@@ -395,6 +405,42 @@ struct IndexProbe {
     std::uint64_t home = 0;
 };
 
+// ---- The index union (PLAN-AD-001) ----------------------------------------
+//
+// One branch of the `OR` a kIndexUnion step serves, and the one structure its
+// tuple keys are collected from: `keys` as written, a btree's leaves over
+// `range`, or `index`'s entries. A branch with none of the three names no row
+// at these values and collects nothing.
+//
+// **A hint on top of the residual**, as every probe is: the `OR` stays in
+// `Step::bool_residual` whole and each row is tested against it, so a branch
+// collects a superset of its rows and a step downgraded to a walk answers the
+// same. The branches share one seen set `[quiet-wrong]`: an entry one branch's
+// index left behind may name a row that passes by another's.
+struct UnionBranch {
+    std::vector<std::uint64_t> keys;
+    std::optional<RangeBounds> range;
+    std::optional<IndexProbe> index;
+    // `index`'s bounds once per value where a value list fills one of its
+    // prefix columns (`KeySet::bounds`); empty: the probe's own `low`, `high`.
+    std::vector<std::byte> bounds;
+};
+
+// The most branches a union takes; an `OR` of more is walked. Provisional
+// (PLAN-AD-001-Q8): each is a descent, and no statement with more is known.
+inline constexpr std::size_t kMaxUnionBranches = 8;
+// The most a union reads before its first row - an entry, a leaf's slot, a
+// pair of bounds or a tuple key asked for, one each. Past it the collection is
+// dropped and the step walks, so a wide branch costs a bounded collection
+// beside the walk it would have been. Set by the smallest relation it has to
+// suit: at 8,192 a statement past it cost 1.2 times its walk of 20,000 rows
+// (docs/spec/index.md §8b).
+inline constexpr std::size_t kMaxUnionReads = 4096;
+// The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
+// the union's sort.
+inline constexpr unsigned kUnionBranchBits = 3;
+static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
+
 // The walked-join annotation (docs/spec/join-inner-build.md §5): the
 // statement-local inner build's compile half.
 //
@@ -446,12 +492,33 @@ struct StepPredicate {
     parser::CompareOp op = parser::CompareOp::kEq;
     Operand rhs;
 
-    // True for a conjunct the compiler derived by equality propagation
-    // (docs/spec/parser-v2.md §5) rather than one the client wrote. Execution
-    // ignores it; the consumer is diagnostic truthfulness - ANALYZE marks
-    // the line, so a plan never shows a predicate the client cannot find in
-    // their text.
+    // True for a conjunct the compiler derived, by equality propagation or
+    // from an `OR`'s branches (docs/spec/parser-v2.md §5), rather than one the
+    // client wrote. Execution ignores it; the consumer is diagnostic
+    // truthfulness - ANALYZE marks the line, so a plan never shows a predicate
+    // the client cannot find in their text.
     bool derived = false;
+
+    // `IS NULL` on a `NOT NULL` column: true of no row (`EmptyBy`).
+    bool never = false;
+
+    // Of a flat conjunct: an `OR`'s branches gave it, or it was carried from
+    // one they gave, and it opens an arm only where the written ones open none
+    // (`TakeDrawn`, step_compiler.cpp). Of a boolean conjunct's leaf: the flat
+    // conjuncts imply it, so the join planner prices it there alone.
+    bool drawn = false;
+
+    // Where a report of this conjunct points: its literal, an `IS [NOT] NULL`'s
+    // column, or the view reference that spliced it in.
+    std::uint32_t byte_offset = 0;
+};
+
+// The conjuncts that leave a block no row, by their bytes in the statement
+// (`EmptyBy`, step_compiler.hpp): two that exclude one another, or one alone,
+// named twice.
+struct EmptyConjuncts {
+    std::uint32_t first = 0;
+    std::uint32_t second = 0;
 };
 
 // ---- The function conjunct (AP-S4) ---------------------------------------
@@ -508,14 +575,16 @@ void ForEachColumn(const FunctionPredicate& pred, Fn&& fn) {
 
 // ---- The boolean conjunct (BU-S1) -----------------------------------------
 //
-// A conjunct holding `OR` or `NOT`: `a = 1 OR b = 2`, `NOT (c > 3)`
+// A conjunct holding `OR` or `NOT`: `a = 1 OR b = 2`, `NOT (c LIKE 'x%')`
 // (workorder-bu-basic-query-surface.md). **A residual kind of its own, for
 // the function conjunct's reason** (above): its comparisons are
 // `StepPredicate`s, and a reader that took one for a conjunct of the
 // statement would key, bound or probe on a comparison the `OR` makes
 // optional (BU-R5). So it lives in `Step::bool_residual`, which no key,
-// bound, index, Cabin, join-key or build reader walks, and is evaluated
-// beside `fn_residual` at the same two sites.
+// bound, index, Cabin, join-key or build reader walks - but for a value list
+// (CU) and for what every branch of an `OR` holds, which `DrawCommon`
+// (step_compiler.cpp) copies out - and is evaluated beside `fn_residual` at
+// the same two sites.
 //
 // **Three-valued, collapsed once, at the root** (BU-R4): a comparison with
 // a NULL operand is unknown inside the tree, `NOT unknown` is unknown, and
@@ -653,6 +722,8 @@ struct SubChain {
     // `StepChain::reads_nothing` of the nested block: neither list above
     // runs, and the sub-chain answers as one whose steps met no row.
     bool reads_nothing = false;
+    // `StepChain::empty` of the nested block, to the same effect.
+    std::optional<EmptyConjuncts> empty;
 
     // False when every reference inside resolves within the sub-chain.
     bool correlated = false;
@@ -835,9 +906,10 @@ struct Step {
     // (see KeySet). Cold, with `build`.
     std::optional<KeySet> key_set;
 
-    // **What an outer row's values key** (EB-S2), one box for the two forms,
-    // empty on every other step: one pointer on the step, because the step's
-    // size is a measured cost (`base/cold_box.hpp`).
+    // **What few steps carry**, one box for the three, empty on every other
+    // step: one pointer on the step, because the step's size is a measured
+    // cost (`base/cold_box.hpp`). The first two are what an outer row's values
+    // key (EB-S2).
     //
     // `index`: **the correlated form of an index probe** (docs/spec/index.md
     // §8a, IX17) - the prefix columns of `Step::index` that take their value
@@ -864,11 +936,14 @@ struct Step {
     // single authority for the key source: the plan printer renders them,
     // and `Step::key` keeps its two-kind contract. Read through
     // `IndexKeyFromOf` and `EmbeddedProbeOf`.
-    struct FromRow {
+    //
+    // `branches`: a kIndexUnion step's, in written order (`UnionBranchesOf`).
+    struct Boxed {
         std::vector<IndexKeyFrom> index;
         std::vector<Operand> embedded;
+        std::vector<UnionBranch> branches;
     };
-    ColdBox<FromRow> from_row;
+    ColdBox<Boxed> boxed;
 
     // The order this step emits in where a statement's `ORDER BY` rests on
     // it (CV, `parser-v2.md` I11): set by the compiler on the driving step
@@ -881,17 +956,23 @@ struct Step {
 // (`IsTrailReplayableKind`), and no key set - a set is a search over its
 // values, so a step carrying one records and replays no trail whatever its
 // kind (CU-Q4, invariant 9). **The one form a reader of a step may ask.**
-// A step's correlated index columns, or nullptr (`Step::from_row`).
+// A step's correlated index columns, or nullptr (`Step::boxed`).
 inline const std::vector<IndexKeyFrom>* IndexKeyFromOf(const Step& step) noexcept {
-    return step.from_row.has_value() && !step.from_row->index.empty() ? &step.from_row->index
-                                                                     : nullptr;
+    return step.boxed.has_value() && !step.boxed->index.empty() ? &step.boxed->index
+                                                                  : nullptr;
 }
 
-// A step's embedded key operands, or nullptr (`Step::from_row`).
+// A step's embedded key operands, or nullptr (`Step::boxed`).
 inline const std::vector<Operand>* EmbeddedProbeOf(const Step& step) noexcept {
-    return step.from_row.has_value() && !step.from_row->embedded.empty()
-               ? &step.from_row->embedded
+    return step.boxed.has_value() && !step.boxed->embedded.empty()
+               ? &step.boxed->embedded
                : nullptr;
+}
+
+// A kIndexUnion step's branches; empty on every other step (`Step::boxed`).
+inline std::span<const UnionBranch> UnionBranchesOf(const Step& step) noexcept {
+    return step.boxed.has_value() ? std::span<const UnionBranch>(step.boxed->branches)
+                                  : std::span<const UnionBranch>();
 }
 
 inline bool IsTrailReplayable(const Step& step) noexcept {
@@ -1044,6 +1125,18 @@ constexpr std::string_view PlanSourceName(PlanSource source) noexcept {
     return "?";
 }
 
+// **What an estimate was made of** (CY-S2; plan-stats.md §6), a bit each, for a
+// step's own rows may take the relation's count from one and a conjunct's
+// share from another. Named apart so that a reader sees where only a constant
+// spoke.
+enum PricedBy : std::uint8_t {
+    kPricedByConst = 1,   // a constant of join_order.hpp
+    kPricedByBound = 2,   // the catalog's: a key, a key's span, a unique index, a Transition
+    kPricedByPrior = 4,   // the relation's published rows
+    kPricedByStat = 8,    // a column's statistic
+    kPricedByObs = 16,    // a measured join subset (PS2)
+};
+
 // What the join planner says of a planned block (CC-S3): where its order
 // came from and, for a block priced at this compile, the rows it estimated
 // each executed slot passes on, the statistics generation the estimates
@@ -1054,6 +1147,8 @@ constexpr std::string_view PlanSourceName(PlanSource source) noexcept {
 struct PlanNote {
     PlanSource source = PlanSource::kSearched;
     std::vector<double> estimated_rows;
+    // What priced each of them: a set of `PricedBy` (PLAN-AE-002-S3).
+    std::vector<std::uint8_t> estimate_sources;
     std::uint64_t generation = 0;
     double cost_ratio = 1.0;
     // `ADVISE PLAN` (CX-S7): the search's answer's cost over the plan in
@@ -1105,6 +1200,14 @@ struct StepChain {
     // an observation of no relation, so nothing is recorded of it. The steps
     // stand for what describes them: the projection, the fold, `ANALYZE`.
     bool reads_nothing = false;
+
+    // The conjuncts that leave this statement no row, where they do
+    // (PLAN-AC-001-R6): the executor opens nothing, as above.
+    // **Unlike `reads_nothing` this is one bind's fact** `[quiet-wrong]`: the
+    // steps are compiled as they are without it, whoever asks for the shape's
+    // plan does not ask it, and a chain rebound is judged again (`EmptyBy`).
+    std::optional<EmptyConjuncts> empty;
+    bool opens_nothing() const noexcept { return reads_nothing || empty.has_value(); }
 
     // In execution order: the join planner's (CB-S2), or the written order
     // - steps[0] the FROM relation, steps[i] the i-th JOIN - where it kept

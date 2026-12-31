@@ -176,7 +176,14 @@ re-read sixteen**; the others are as true as the commit each names.
   shape returns about a sixteenth of `books`; whether the index should
   have been declined for it is the access ladder's question. To check:
   `ANALYZE` of the statement in both modes, and the planner's priced
-  arms. Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
+  arms. PLAN-AE-001-S1 (`6fbb56436`) does not settle it: `books` held 2,000
+  rows, and S1 read 10,000 and more, where the share at which a walk
+  overtakes the index rises as the rows fall, to 6.0-6.3 % at 10,000.
+  Since PLAN-AE-002-S4 `ADVISE PLAN` prices both arms of such a statement from
+  the column's statistic (`plan-stats.md` §12); by its prices it would propose
+  nothing here, the index at 1.13 times the walk where it asks 1.25, and the
+  ladder still takes the index.
+  Owner: `docs/spec/index.md`, `docs/spec/plan-stats.md`.
 
 
 - **KG-013. DH's close measured five cells and one recovery round; the controls
@@ -443,11 +450,6 @@ re-read sixteen**; the others are as true as the commit each names.
   summary line still calls a relation a heap with no index; no measurement
   reads that text. Owner: `instructions/v3.4.0/workorder-bz-heap-hidden-key.md`.
 
-- **KG-476. `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed
-  once under `ctest -j4`** (on `wf-ed` at `fad0b5fb9`, ED-S2's suite; no
-  output kept): it passed 200 of 200 alone and on `--rerun-failed`, and
-  ED's change touches no checkpoint code. A timing-sensitive cell under
-  load; not diagnosed.
 - **KG-509. The bench host's one device slows after a burst of writes, a
   cell can leave it slow for the next, and no harness but GE's probes it.**
   On `wf-ge` at `3ddad5856`, 2026-12-02
@@ -2533,12 +2535,13 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   `bf289a82`). A walked `UPDATE` or `DELETE` gives it back every 64
   leaves, and one that finds its rows by keys - a list on the tuple key,
   a unique key named whole, an index its `WHERE` enters, a heap's tuple
-  key window (DU) - every 64 descents, 16 for an `analytic` session (DT,
+  key window (DU), an `OR`'s branches (PLAN-AD-001) - every 64 descents, 16 for an `analytic` session (DT,
   verified at the merge of DT and DU; `sched.md` §3). Nothing else running
   gives its core back:
-  - **the collection of a write found through an index**: its index range
-    is read whole, to `max_locks_per_txn` entries, before the first row is
-    written and inside one hold;
+  - **the collection of a write found through an index**: its index range -
+    or each branch of an `OR` in turn, a btree's leaves over a tuple key range
+    among them - is read whole, to `max_locks_per_txn` entries, before the
+    first row is written and inside one hold;
   - an `INSERT`, of one row or of many (`VALUES` lists, `INSERT ...
     SELECT`): it has no resume path;
   - a write by one key;
@@ -2841,16 +2844,6 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   yield with a checkpoint between its slices: `AssertionPublishRigTest`'s
   relations fit one slice, so its publish seam runs in a tail that never
   yielded.
-- **KG-547. Three fault-net cells prove nothing in a Release build on a fast
-  host, and fail there.** `DdlFenceRigTest.AWriterOnAPeerOutlivesTheFaultNetBehind{AnAutocommitBuild,ACreateAssertion,ACreateTransition}OnCoreZero`
-  ask that a writer wait past a 20 ms net behind a build. On the ukjin host in
-  `build-release` the build ends inside the net, and the cells fail on their
-  own check of that premise ("the build ended inside one net"); no writer is
-  refused. Verified at `5a86ddd51`, 10 runs of 10 each. The last two fail 10 of
-  10 at `v3.7.9` as well; the first passes there and fails since the index work
-  of `d1256a23a` or a later commit of that branch (the cell takes about 44 ms
-  against 67). The Debug build, the push gate's, passes all three. What is
-  missing: a build held past the net by the rig, not by its row count.
 - **KG-097. A cancel is observed only where a walk - a `SELECT`'s or a write's -
   or a build run (a relation-`X` build, `GATHER STATISTICS`, `PURGE
   INDEX`) yields, or at the next frame** (a write's since DT, verified at
@@ -4379,7 +4372,23 @@ Verified at FO-S1 on `wf-fo`.
 - **KG-209. Which kind serves a step is still chosen by rank, not by statistics.**
   An index is taken ahead of a walk however unselective its key
   (`index.md` IX9's crossover); CC-Q1 (a) put statistics into the order
-  only. Owned by `index.md` §9.
+  only. Owned by `index.md` §9. Measured by PLAN-AE-001 (`6fbb56436` to
+  `909786a7b`, `bench/v3.7.9/results-plan-ae-001-s*`), in memory, `cores = 1`:
+  - **no `LIMIT`**: the walk is the faster above 3.5 to 6.3 % of a narrow
+    btree's rows, and a value on 95 % runs 2.7 to 4.5 times slower by the
+    index;
+  - **a plain `LIMIT`**: the index collects every entry first, up to 2,100
+    times slower than the same statement with `ORDER BY id`, whose walk
+    stops (IX8c). No statistic is needed; `PLAN-AG-001` would give a plain
+    `LIMIT` that walk;
+  - **a join**: a literal's index outranks the join key's at equal prefix
+    length (`index.md` §8a), 1.2 to 88 times slower where each column has an
+    index of its own, the joined relation is filtered too and the value is on
+    1 % of the rows or more.
+  A plan's pin or a `WHEN` variant is the remedy without a build, and
+  `ADVISE PLAN` proposes it for one relation without a `LIMIT` since
+  PLAN-AE-002-S4 (`plan-stats.md` §12); the ladder is as it was. No advice pins
+  an arm in a join, the third case above, or weighs a second index.
 
 ## The `sys` views and the statistics stores (BO)
 
@@ -4784,13 +4793,23 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   the paced branch - every gather fixture has no clock - so it is covered by
   CY-S5's measurement alone. Owned by `plan-stats.md` §9.
 
-- **KG-277. No column or column-group statistics** (the operator's W13, CY-S2 and
-  CY-S3 not built), so selectivity is still the three constants of
-  `exec/join_order.hpp`; and **no `ADVISE PLAN ... USING PENDING`**
+- **KG-277. A column statistic orders a join and picks no arm, and there is no
+  column-group one**: `exec::EstimateChain` prices by columns since PLAN-AE-002-S3
+  (`plan-stats.md` §11), two columns as independent, and the access ladder is still
+  by rank (KG-209); CY-S3 is not built; and **no `ADVISE PLAN ... USING PENDING`**
   (CY-Q30 (a)): a pending version's effect on a plan is not shown before it
-  is published. Owned by `plan-stats.md` §9. Orders written 2026-12-28, not
-  opened: `PLAN-AE-001` measures the premise, `PLAN-AE-002` would build the
-  column half.
+  is published. Owned by `plan-stats.md` §9. `PLAN-AE-001` measured
+  the premise (2026-12-30): a skewed column does cost a plan, one shape
+  wanting two arms, and a join's captured order losing at 10 of 53 cells, 1.2
+  to 11 times without a `LIMIT`, where one index holds the join key and the
+  filter. Under `fixed` the first value's count, once folded, also fixes the
+  order for every later value, up to 147 times slower for another one
+  (`bench/v3.7.9/results-plan-ae-001-s2-v3.7.9-55-gc848e5ab5.md`); whether a
+  capture leaves that count out is the operator's. The arm, and a join's order by
+  value, are advised since PLAN-AE-002-S4 (`plan-stats.md` §12) and applied by nobody but a plan.
+  **An instance that is never quiet gets no column statistic**: a gather runs only
+  beside sessions that pause (PS28), which is the operator's rank and not a defect;
+  its figures are then the constants of before.
 
 - **KG-278. The shutdown's write is covered by hand-driven cells only.** Every
   restart cell calls `Expeditor::WriteRelationPriors` itself, then the
@@ -4950,7 +4969,7 @@ by `docs/spec/txn.md` §1 ("The access mode"); the order is
   Cabin and leaves the scan: someone - a DBA, an agent - has to issue
   `CREATE PLAN ... ACCESS <relation> CABIN (<column>)` for each shape that
   should read through it, and nothing proposes that plan (`ADVISE PLAN`,
-  CX-S7, proposes an order alone). An unnamed Cabin is probed by no statement's step, so it
+  CX-S7, proposes an order, or one relation's walk). An unnamed Cabin is probed by no statement's step, so it
   observes no value, HEAL never fires for it, and an EXTEND - which a
   foreign key reverse check's misses on a child's Cabin can still
   trigger - finds nothing sighted to seed; it holds
@@ -5201,8 +5220,9 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   own for** UPDATE's unique-key round (BX-R4) under a list beside a
   conjunct, which is the bare list's loop and has that cell.
 - **KG-318. The shape is exact.** `id IN (1, 2) OR id = 3`,
-  `(id = 1 OR id = 2) OR id = 3` and a list under `NOT` or mixed with
-  another column are not keyed and walk. A client that wants the set
+  `(id = 1 OR id = 2) OR id = 3` and a list mixed with
+  another column are not keyed and walk. A `NOT` is read first
+  (`parser-v2.md` I10): `NOT (id NOT IN (1, 2))` is the list and is keyed. A client that wants the set
   writes one flat list.
 - **KG-319. A set is taken at every relation size** (CU-Q3 (a)), and on a small
   relation the walk it replaces is cheaper. Measured at the close
@@ -5262,6 +5282,20 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   `max_rows` over a set-driven statement; and whether a recorded trail
   holds no entry for a set step, which is pinned only through
   `IsTrailReplayable(const Step&)` and the absence of `replays=`.
+- **KG-550. An index union on pages in no cache costs up to twice its walk and
+  holds its core** (verified at `8535cc11f`; owner `docs/spec/index.md` §8b). Each
+  tuple key it resolves misses a page and waits for it where it is read, as any
+  index step's resolve does, where the kernel reads ahead for the walk it stands
+  for, and the walk parks at the disk queue. Measured on the host's NVMe
+  (`bench/v3.7.10/results-plan-ad-001-s3-v3.7.10-46-g8535cc11f.md`): 4,000 scattered
+  keys of 1,000,000 rows take 147 ms against the walk's 73, and a point read
+  beside it on the core reads a p99 of 4.7 ms against 1.1, its longest 19.5 ms, its
+  session completing an eighth of the reads. The loss begins near 500 keys on 200,000 rows and 2,000 on 1,000,000, under the cap
+  of 4,096, which the resident case set and which bounds the loss: a relation of
+  several million cold rows walks for longer (estimate). A statement is kept off the union by
+  `PLAN (ACCESS t SCAN)`. Two cures, for every index step: a
+  resolve that parks frees the core, and the statement's own time needs its misses
+  issued together.
 
 ## A write found by a key (DU)
 
@@ -5441,7 +5475,8 @@ the order is `instructions/v3.4.0/workorder-dc-select-for-update.md`.
   pins it.
 - **KG-348. A locking read finds its rows by the write's arms and no others**
   (DC-Q0 (a); DU): the tuple key, a list on it, a unique key named whole,
-  a bound on the tuple key, an index its `WHERE` enters. Any other
+  a bound on the tuple key, an index its `WHERE` enters, an `OR` whose
+  every branch has one of these (PLAN-AD-001-S2). Any other
   predicate - a Cabin's column, a `WHERE` holding a subquery - walks the
   whole relation, and every arm runs without yielding its core and
   without reading the cancel flag: the write walk's gaps ("A write found
@@ -5806,18 +5841,15 @@ Verified on worktree `dn-dd-s4-into-dn-s2` at `bc8c9d97` (DN-S2, DN-S3).
   step in turn; each job's candidate set is uncapped; a slot pinned by
   a leaf's first entry (DD-Q3 (a)) is collected, purged and verified again by
   every job, forever (DM's U2b would lift it).
-- **KG-546. A queue on a heap reads more index leaves the longer it runs.** A
-  statement that takes the first rows of a key window (`ORDER BY <key> LIMIT n
-  FOR UPDATE`) walks the Keystone index from the window's low key. A purge
-  keeps each leaf's first entry (DD-Q3 (a)) and frees no leaf, so every leaf
-  the queue has consumed costs the walk one index page and one heap page,
-  until a `REINDEX`. Read at `329c8e12d` in one loose C02 cell of TPC-C
-  with every table a heap, two profiles of 10 s, 275 s apart: the walk went
-  from 4.0 % to 21.4 % of the server's CPU, about 1.1 to 9.7 million cycles a
-  Delivery (estimate: CPU share over the deliveries of the cell's series).
-  Cost only; no answer is wrong. What is missing: an index leaf that can be
-  emptied and unlinked, which reopens DD-Q3 and DD-R4 (`[quiet-wrong]`, the
-  operator's).
+- **KG-546. A queue's consumed index leaves stay in a heap's Keystone index.** A
+  purge keeps each leaf's first entry (DD-Q3 (a)) and frees no leaf, so every
+  leaf a queue has consumed stands until a `REINDEX`. A locking window
+  (`ORDER BY <key> LIMIT n FOR UPDATE`) crosses them once and starts past them
+  afterwards (`heap-and-tuple.md` §3.1b, the dead head). What stays: the
+  space; the first window after a mount; and an unlocked `ORDER BY <key> LIMIT
+  n`, which still reads one index page and one heap page for each. What is
+  missing: an index leaf that can be emptied and unlinked, which reopens DD-Q3
+  and DD-R4 (`[quiet-wrong]`, the operator's).
 - **KG-404. The retire's `[quiet-wrong]` horizon premise is load-bearing on every heap
   `DELETE`**: the release retires a hidden-Keystone heap's tombstone once
   `ResolvedForEveryReader` passes its deleter, unasked and on any core's
@@ -6227,6 +6259,16 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   integer, and the call's value is a bare numeric (the stage's review).
   CN-11's O10 (control flow) is
   unmarked.
+- **KG-548. A template whose `SELECT` compares a NULL argument answers or refuses by
+  whether a plan was stored** (PLAN-AC-001-S4's review, one template of 2,300).
+  `SELECT x.id FROM h AS x JOIN h AS u ON x.k = u.id WHERE x.z >= 2 AND x.k >= $a + 1
+  AND x.k < $b`, called with `$a` NULL, read `NOT_IMPLEMENTED ... this operand is
+  NULL` on the server at `726dd41d9`, which had stored a plan, and no rows on the
+  one at `85090b95e`, which had stored none. On a fresh server the two binaries
+  answer alike, so it is not that order's. Inferred, unverified: the servers' statistics
+  differed at `CREATE TEMPLATE`, and the query layer does not take the call's
+  stored clause. A refusal, never a wrong row. The check is one template
+  registered with and without a stored plan in one build.
 - **KG-497. What a template's stored plan does not cover** (GB-S3, `wf-gb`,
   verified at the stage's commit; `template.md` §4b). A statement's plan is
   fixed at `CREATE TEMPLATE` and moved only by `ALTER TEMPLATE ... REPLAN`.
@@ -6243,6 +6285,9 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   moment**: registered over empty relations it is priced on the model's
   constants, and nothing derives it again when a prior is published, an
   index is created or `join_order` moves - `REPLAN` is the operator's.
+  **Nor when a build reads the text better**: a template registered before
+  PLAN-AC-001-S1 with `NOT (v != $a)` keeps the walk it stored, and a
+  captured join order likewise until `DROP PLAN`.
   **A derived `SELECT` plan is searched with a placeholder in each hole**
   (`0`, an empty string, a date), so an arm a call's value would choose
   otherwise is not the one stored; the clause is not `STRICT`, so a value
@@ -6415,6 +6460,17 @@ Verified on `wf-fq` at FQ-S3 (`instructions/v3.6.0/workorder-fq-templated-transa
   holder's `ALTER PLAN` at a crash or reads an unreadable holder's row; and
   `tools/fr_agent_proof.py`, which carries the gate, SCRAM and the config
   to a live server, is run by hand and is in no suite.
+
+## The test process
+
+- **KG-549. A multi-core rig leaves its thread named another core** (verified at
+  `85090b95e`). `CurrentCore()` is a thread's own, and after `TemplateCarriageRigTest`
+  the test's main thread reads 1. A one-core fixture run next in the same process
+  (`kds_tests --gtest_filter='TemplateCarriageRigTest.TwoCalls*:ConstantNullWriteTest.False*'`)
+  aborts on `WalManager`'s "core 1 ran core 0's owning sync". `ctest` runs each cell
+  in a process of its own and passes. No engine code is at fault: `Scheduler::RunOnce`
+  names the thread it runs on, and the rig drives its reactors by hand. A fixture that calls `SetCurrentCore(0)`, as
+  `checkpoint_roll_park_test.cpp` does, would not meet it.
 
 ## Extensions (FP)
 

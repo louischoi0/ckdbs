@@ -1,0 +1,24 @@
+cells 55 ordered p50 13.97 19.92 p99 max 36.53
+ordered pages, entries read most 247
+ordered beats plain at 38, loses at 0; of the wins p99 and qps agree every round at 38
+   loses: []
+ordered beats scan at 33, loses at 5; of the wins p99 and qps agree every round at 33
+   loses: [('n10k', 'st=1'), ('n100k', 'st=1'), ('clustered', 'st=1'), ('clustered', 'zp=1'), ('n1m', 'st=1')]
+scan beats plain at 32, loses at 21; of the wins p99 and qps agree every round at 32
+   loses: [('n10k', 'ld=1'), ('n10k', 'ld=3'), ('n10k', 'ld=4'), ('n10k', 'ld=5'), ('n10k', 'zp=1000'), ('n10k', 'un=50'), ('n100k', 'ld=1'), ('n100k', 'ld=3'), ('n100k', 'ld=4'), ('n100k', 'zp=1000'), ('clustered', 'st=2'), ('clustered', 'st=3'), ('clustered', 'zp=1000'), ('clustered', 'un=50'), ('heap', 'ld=1'), ('heap', 'ld=3'), ('heap', 'ld=4'), ('heap', 'zp=1000'), ('n1m', 'ld=1'), ('n1m', 'ld=3'), ('n1m', 'zp=1000')]
+ordered over the better of plain and scan, worst [(1.2369578881206789, 3.7699999999999996, 'n1m', 'st=1'), (1.2203926535782141, 3.4800000000000004, 'clustered', 'zp=1'), (1.2171464330413015, 3.469999999999999, 'n100k', 'st=1'), (1.2141959798994975, 3.4099999999999984, 'clustered', 'st=1')] most us 3.7699999999999996
+ordered over plain worst (1.0393996247654784, 'n10k', 'ld=3') most us 0.6300000000000008
+s1 n10k smallest reply where the walk wins by the bar, no LIMIT: (1000, 'ld=7', 365, 203)
+s1 n100k smallest reply where the walk wins by the bar, no LIMIT: (6680, 'zp=2', 2127, 1696)
+s1 clustered smallest reply where the walk wins by the bar, no LIMIT: (10000, 'ld=7', 2659, 1830)
+s1 heap smallest reply where the walk wins by the bar, no LIMIT: (10000, 'ld=7', 2342, 1974)
+s1 wide smallest reply where the walk wins by the bar, no LIMIT: (10000, 'ld=7', 3424, 2466)
+s1 n1m smallest reply where the walk wins by the bar, no LIMIT: (100000, 'ld=7', 37751, 19834)
+s1 pool smallest reply where the walk wins by the bar, no LIMIT: (10000, 'ld=7', 4628, 3310)
+topup n10k-top smallest reply where the walk wins by the bar, no LIMIT: None
+topup n100k-top smallest reply where the walk wins by the bar, no LIMIT: (6680, 'zp=2', 2262, 1694)
+topup heap-top smallest reply where the walk wins by the bar, no LIMIT: None
+topup n1m-top smallest reply where the walk wins by the bar, no LIMIT: (66796, 'zp=2', 25028, 17185)
+S3 counted cells without a LIMIT: 101 today's arm the worse: 35
+  random leaves 1.0%: expected p50 past 15 % at 6 [('n10k', 'ld=1..6'), ('clustered', 'st=3'), ('clustered', 'ld=3'), ('clustered', 'ld=4'), ('clustered', 'ld=5'), ('clustered', 'ld=7')]
+  random leaves 5.0%: expected p50 past 15 % at 1 [('n10k', 'ld=1..6')]

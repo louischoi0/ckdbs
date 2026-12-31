@@ -34,7 +34,8 @@ struct PlanAdvice {
     // `captured`, `uncaptured` (a `fixed` shape the next compile captures),
     // `searched` (`planned`), or `written`.
     std::string in_force;
-    // Whether the search ran; false for a block it never orders (CX-Q33),
+    // Whether the search ran; false for a block it never orders (CX-Q33) - one
+    // relation, whose arms are priced instead, or a chain of descents -
     // whose proposal is its written order.
     bool searched = false;
     CapturedOrder order{};       // the proposal, written positions in executed order
@@ -43,6 +44,11 @@ struct PlanAdvice {
     // `CREATE PLAN ...` over the shape text; empty where `CREATE PLAN` would
     // refuse the statement (CX-Q33 (a)).
     std::string proposal;
+    // A statement over one relation: its arms, priced; and what the compared
+    // columns' statistics are and how old they were (PLAN-AE-002-R12). As the
+    // reply prints them, empty where there is none.
+    std::string arms;
+    std::string statistics;
     std::int64_t advised_at_us = 0;
 };
 

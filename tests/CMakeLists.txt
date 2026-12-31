@@ -132,6 +132,8 @@ add_executable(kds_tests
     plan_clause_test.cpp
     plan_stats_test.cpp
     managed_statistics_test.cpp
+    column_estimate_test.cpp
+    column_statistics_test.cpp
     index_contract_test.cpp
     superblock_test.cpp
     core_runtime_test.cpp
@@ -190,6 +192,10 @@ add_executable(kds_tests
     where_bool_test.cpp
     where_constant_null_test.cpp
     where_constant_null_write_test.cpp
+    where_empty_test.cpp
+    where_common_test.cpp
+    index_union_test.cpp
+    where_negation_test.cpp
     where_value_list_test.cpp
     key_set_test.cpp
     keyed_write_test.cpp

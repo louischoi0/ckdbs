@@ -79,9 +79,11 @@
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/convert_column.hpp"
 #include "kds/exec/plan_ddl.hpp"
+#include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
+#include "kds/exec/statistics_document.hpp"
 #include "kds/exec/step_compiler.hpp"
 #include "kds/exec/template_catalog.hpp"
 #include "kds/exec/view_absorb.hpp"
@@ -2305,10 +2307,12 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         if (IEquals(sub, "PRIORITY")) return HandleSetPriority(line, sub_rest, session);
         if (IEquals(sub, "CABIN_OPTIMIZER")) return HandleSetCabinOptimizer(sub_rest);
         if (IEquals(sub, "JOIN_ORDER")) return HandleSetJoinOrder(line, sub_rest);
+        if (IEquals(sub, "STATISTICS_UPDATE")) return HandleSetStatisticsUpdate(line, sub_rest);
         if (IEquals(sub, "ASH")) return HandleSetAsh(line, sub_rest);
         if (IEquals(sub, "MAX_CONNECTIONS")) return HandleSetMaxConnections(line, sub_rest);
         return {"ERR unknown SET target; SET ISOLATION LEVEL, SET DURABILITY, SET PRIORITY, "
-                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET ASH and SET MAX_CONNECTIONS are "
+                "SET CABIN_OPTIMIZER, SET JOIN_ORDER, SET STATISTICS_UPDATE, SET ASH and "
+                "SET MAX_CONNECTIONS are "
                 "supported",
                 false};
     }
@@ -2528,6 +2532,10 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
             (IEquals(cmd, "DISCARD") && IEquals(second, "PENDING")) ||
             IEquals(cmd, "GATHER")) {
             return HandleStatistics(Trim(line), session);
+        }
+        // Unclassified in `RequiredRole` too.
+        if (IEquals(cmd, "CANCEL") && IEquals(second, "GATHER")) {
+            return HandleCancelGather(Trim(line), SplitFirstToken(rest).second);
         }
     }
     if (IEquals(cmd, "DELETE")) {
@@ -2860,6 +2868,29 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
        // (FR-S2).
        << " holder_plans=" << admin_plans_->holder_plans();
 
+    // The column statistics' gathers (PLAN-AE-002-S1): the setting, what was
+    // asked for and published, the steps, and the looks that found the
+    // instance busy, by what they found.
+    section("column_statistics");
+    {
+        const stats::ColumnStatistics::Counters& c = column_statistics_->counters();
+        const auto n = [](const std::atomic<std::uint64_t>& v) {
+            return v.load(std::memory_order_relaxed);
+        };
+        os << " statistics_update=" << stats::StatisticsUpdateName(column_statistics_->update())
+           << " gathers_requested=" << n(c.requested)
+           << " gathers_requested_by_engine=" << n(c.requested_by_engine)
+           << " gathers_published=" << n(c.published) << " gather_steps=" << n(c.slices)
+           << " gather_step_us=" << n(c.slice_ns) / 1000
+           << " gather_step_us_max=" << n(c.slice_ns_max) / 1000
+           << " gather_leaves=" << n(c.leaves) << " gather_warm_reads=" << n(c.warm_reads)
+           << " gather_looks=" << n(c.looks);
+        for (std::size_t i = 0; i < c.gave_way.size(); ++i) {
+            os << " gather_gave_way_" << GatherLook::Name(static_cast<GatherLook::Found>(i + 1))
+               << "=" << n(c.gave_way[i]);
+        }
+        os << " column_statistics_bytes=" << column_statistics_->bytes();
+    }
     // **The Cabin store's instance-wide half** (cabin.md §6a), which `SHOW
     // CABINS`' header printed and no `sys.cabins` row can carry: a walk
     // declines to bank a set while its view could still be contradicted,
@@ -3643,6 +3674,39 @@ DispatchOutcome CommandDispatcher::HandleSetJoinOrder(std::string_view line,
     }
     set_join_order(*parsed);
     return {"OK join_order=" + std::string(exec::JoinOrderName(*parsed)), false};
+}
+
+DispatchOutcome CommandDispatcher::HandleSetStatisticsUpdate(std::string_view line,
+                                                             std::string_view rest) {
+    // PLAN-AE-002 R13: `SET STATISTICS_UPDATE [=] auto | manual`, the run-time
+    // half of the `statistics_update` key. Admin (`RequiredRole`). It flips
+    // the instance's one value; a restart reads the boot key again. Turned to
+    // `manual`, the engine's own gather ends at its core's next tick and its
+    // queued ones are dropped; a user's stay.
+    auto [value, extra] = SplitFirstToken(Trim(rest));
+    if (IEquals(value, "=")) std::tie(value, extra) = SplitFirstToken(Trim(extra));
+    while (!value.empty() && value.back() == ';') value.remove_suffix(1);
+    const auto refuse = [&](const std::string& message, std::string_view at) {
+        const std::size_t byte = at.data() == nullptr || at.empty()
+                                     ? line.size()
+                                     : static_cast<std::size_t>(at.data() - line.data());
+        return Refused(
+            Status::InvalidArgument(message + " (byte " + std::to_string(byte) + ")"));
+    };
+    if (value.empty() || !Trim(extra).empty()) {
+        return refuse("SET STATISTICS_UPDATE takes exactly one value: auto or manual",
+                      Trim(extra));
+    }
+    std::string lowered(value);
+    for (char& c : lowered) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const std::optional<stats::StatisticsUpdate> parsed = stats::ParseStatisticsUpdate(lowered);
+    if (!parsed.has_value()) {
+        return refuse("SET STATISTICS_UPDATE takes auto or manual, not '" + std::string(value) +
+                          "'",
+                      value);
+    }
+    column_statistics_->set_update(*parsed);
+    return {"OK statistics_update=" + lowered, false};
 }
 
 DispatchOutcome CommandDispatcher::HandleSetMaxConnections(std::string_view line,
@@ -6323,102 +6387,6 @@ private:
     std::uint32_t attempts_ = 0;
 };
 
-namespace {
-
-// **The export document** (CY-Q9 (a), CY-Q29 (a)): one line, versioned in its
-// first two words, the relation object's fields as `key=value`. `relation=`
-// names where it came from and is informational: an `IMPORT` writes into the
-// relation its `ON` names.
-constexpr std::string_view kStatisticsDocumentMagic = "KDS-STATISTICS";
-constexpr std::string_view kStatisticsDocumentVersion = "1";
-
-struct ImportedStatistic {
-    std::uint64_t rows = 0;
-    std::uint64_t leaves = 0;
-};
-
-// Parses a document; a refusal names the byte inside it.
-StatusOr<ImportedStatistic> ParseStatisticsDocument(std::string_view doc, std::size_t& bad_at) {
-    std::size_t at = 0;
-    const auto next = [&]() -> std::string_view {
-        while (at < doc.size() && doc[at] == ' ') ++at;
-        const std::size_t start = at;
-        while (at < doc.size() && doc[at] != ' ') ++at;
-        bad_at = start;
-        return doc.substr(start, at - start);
-    };
-    if (next() != kStatisticsDocumentMagic) {
-        return Status::InvalidArgument("a statistics document starts with KDS-STATISTICS");
-    }
-    if (const std::string_view v = next(); v != kStatisticsDocumentVersion) {
-        return Status::NotImplemented("statistics document version '" + std::string(v) +
-                                      "' is not one this build reads (it reads 1)");
-    }
-    if (const std::string_view kind = next(); !IEquals(kind, "RELATION")) {
-        return Status::NotImplemented(
-            "a statistics document of kind '" + std::string(kind) +
-            "' is not implemented; only a relation object is (column statistics, CY-S2, are "
-            "not built)");
-    }
-    ImportedStatistic out;
-    bool rows_seen = false;
-    std::vector<std::string_view> seen;
-    for (std::string_view field = next(); !field.empty(); field = next()) {
-        const std::size_t eq = field.find('=');
-        const std::string_view key = field.substr(0, eq);
-        if (std::find(seen.begin(), seen.end(), key) != seen.end()) {
-            return Status::InvalidArgument("a statistics document names '" + std::string(key) +
-                                           "' twice");
-        }
-        seen.push_back(key);
-        const std::string_view value = eq == std::string_view::npos ? "" : field.substr(eq + 1);
-        const auto number = [&](std::uint64_t& into) -> Status {
-            const auto [ptr, ec] = std::from_chars(value.data(), value.data() + value.size(), into);
-            if (value.empty() || ec != std::errc() || ptr != value.data() + value.size()) {
-                return Status::InvalidArgument("'" + std::string(key) +
-                                               "' takes an unsigned integer");
-            }
-            return Status::OK();
-        };
-        if (key == "rows") {
-            if (Status s = number(out.rows); !s.ok()) return s;
-            rows_seen = true;
-        } else if (key == "leaves") {
-            if (Status s = number(out.leaves); !s.ok()) return s;
-        } else if (key == "origin" || key == "version" || key == "made_at" || key == "relation") {
-            // Where the object came from: carried by the document, not taken.
-        } else {
-            return Status::InvalidArgument("a statistics document has no field '" +
-                                           std::string(key) + "'");
-        }
-    }
-    if (!rows_seen) {
-        bad_at = doc.size();
-        return Status::InvalidArgument("a relation's statistics document needs rows=");
-    }
-    return out;
-}
-
-}  // namespace
-
-std::string StatisticsDocument(std::string_view label, const stats::RelationStatistic* stat,
-                               std::uint64_t observed_rows) {
-    std::string doc(kStatisticsDocumentMagic);
-    doc.append(" ").append(kStatisticsDocumentVersion).append(" RELATION");
-    if (stat != nullptr) {
-        doc.append(" rows=").append(std::to_string(stat->rows));
-        doc.append(" leaves=").append(std::to_string(stat->leaves));
-        doc.append(" origin=").append(stats::StatisticsOriginName(stat->origin));
-        doc.append(" version=").append(std::to_string(stat->version));
-        doc.append(" made_at=").append(std::to_string(stat->made_us));
-    } else {
-        doc.append(" rows=").append(std::to_string(observed_rows));
-        doc.append(" origin=observed");
-    }
-    doc.append(" relation=").append(label);
-    return doc;
-}
-
 void CommandDispatcher::EndOptInsNaming(catalog::Oid oid) {
     // **A dropped relation ends the Waystone opt-ins that name it** (DI-S3,
     // DI-Q13 (a)): its oid is never reissued, so the shapes can bind it no
@@ -6434,10 +6402,73 @@ void CommandDispatcher::EndOptInsNaming(catalog::Oid oid) {
 }
 
 void CommandDispatcher::ForgetRelationStatistics(catalog::Oid oid) {
-    if (plan_stats_ == nullptr) return;
-    // A DDL's forget, not a statistics statement: it waits for neither the
-    // store's latch nor an install (`rules.md` §3a; DL-Q19).
-    plan_stats_->ForgetRelation(oid);
+    // A DDL's forget, not a statistics statement: it waits for neither
+    // store's latch nor an install (`rules.md` §3a; DL-Q19). The relations'
+    // store first: an act on a column is refused from there once it knows of
+    // the drop, and would else store what the columns' has just forgotten.
+    if (plan_stats_ != nullptr) plan_stats_->ForgetRelation(oid);
+    column_statistics_->Forget(oid);
+}
+
+namespace {
+
+// A refusal naming the byte of `line` that `at` begins at, or its end.
+DispatchOutcome RefusedAt(std::string_view line, const Status& s, std::string_view at) {
+    const std::size_t byte =
+        at.empty() ? line.size() : static_cast<std::size_t>(at.data() - line.data());
+    return Refused(s.WithMessage(s.message() + " (byte " + std::to_string(byte) + ")"));
+}
+
+// A refusal at byte `bad_at` of the statement's document.
+DispatchOutcome RefusedInDocument(const StatisticsAct& act, const Status& s, std::size_t bad_at) {
+    return Refused(s.WithMessage(s.message() + " (byte " +
+                                 std::to_string(act.document_at + act.document_bytes[bad_at]) +
+                                 ")"));
+}
+
+parser::AstValue IntValue(std::uint64_t v) {
+    parser::AstValue value;
+    value.type = parser::ValueType::kInt;
+    value.int_val = static_cast<std::int64_t>(v);
+    return value;
+}
+
+parser::AstValue TextValue(std::string_view v) {
+    parser::AstValue value;
+    value.type = parser::ValueType::kStr;
+    value.str_val = v;
+    return value;
+}
+
+}  // namespace
+
+DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
+    std::string_view view, const StatisticsAct& act,
+    std::vector<std::pair<std::string, parser::AstValue>> where, std::size_t byte,
+    Session& session) {
+    // One `SELECT` of the `document` column (SV1).
+    const auto at = static_cast<std::uint32_t>(byte);
+    parser::SelectStmt stmt;
+    stmt.from.schema = std::string(exec::kCatalogSchema);
+    stmt.from.table_name = std::string(view);
+    stmt.from.byte_offset = at;
+    parser::ColumnName column;
+    column.name = "document";
+    column.byte_offset = at;
+    stmt.projection.push_back(std::move(column));
+    where.emplace_back("relation_oid", IntValue(act.relation));
+    for (auto& [name, value] : where) {
+        parser::Condition cond;
+        cond.kind = parser::PredicateKind::kCompareValue;
+        cond.op = parser::CompareOp::kEq;
+        cond.rhs_kind = parser::RhsKind::kLiteral;
+        cond.col.name = std::move(name);
+        cond.col.byte_offset = at;
+        cond.val = std::move(value);
+        cond.val.byte_offset = at;
+        stmt.where.push_back(std::move(cond));
+    }
+    return HandleCatalogView(stmt, session);
 }
 
 DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Session& session) {
@@ -6497,16 +6528,9 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
         return refuse(Status::InvalidArgument(spelled + " STATISTICS ON takes a relation"),
                       written);
     }
-    // W13: column and column-group statistics (CY-S2, CY-S3) are not built.
-    if (const std::string_view first = SplitFirstToken(options).first;
-        !options.empty() && (options.front() == '(' || IEquals(first, "ALL") ||
-                             IEquals(first, "GROUP") || IEquals(first, "SAMPLE"))) {
-        return refuse(Status::NotImplemented(
-                          "column and column-group statistics are not built (CY-S2 and CY-S3, "
-                          "the operator's ruling of 2026-11-18); a relation's statistics "
-                          "object is"),
-                      options);
-    }
+    const bool names_columns =
+        !options.empty() &&
+        (options.front() == '(' || IEquals(SplitFirstToken(options).first, "ALL"));
     const std::size_t dot = written.find('.');
     const std::string_view qualifier =
         dot == std::string_view::npos ? std::string_view{} : written.substr(0, dot);
@@ -6525,16 +6549,27 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
                       written);
     }
     const std::string label(written);
+    // The columns it acts on instead of the relation (PLAN-AE-002): the act is
+    // then `HandleColumnStatistics`', its options the relation form's.
+    StatisticsAct act;
+    act.verb = spelled;
+    act.relation = oid.value();
+    act.label = label;
+    if (names_columns) {
+        if (std::optional<DispatchOutcome> refused =
+                ReadStatisticsColumns(line, options, oid.value(), act);
+            refused.has_value()) {
+            return std::move(*refused);
+        }
+    }
 
     // ---- The options: each verb's words, each at most once ------------------
-    bool pending = false;
-    bool force = false;
-    std::optional<std::uint64_t> to_version;
-    std::optional<std::string> document;
-    std::size_t document_at = 0;
-    // Each document character's byte past `document_at`, the opening quote:
-    // an escaped `''` is two bytes and one character.
-    std::vector<std::size_t> document_bytes;
+    bool& pending = act.pending;
+    bool& force = act.force;
+    std::optional<std::uint64_t>& to_version = act.to_version;
+    std::optional<std::string>& document = act.document;
+    std::size_t& document_at = act.document_at;
+    std::vector<std::size_t>& document_bytes = act.document_bytes;
     const bool takes_force = spelled == "GATHER" || spelled == "IMPORT" ||
                              spelled == "RESTORE" || spelled == "PUBLISH" || spelled == "DELETE";
     const bool takes_pending = spelled == "GATHER" || spelled == "IMPORT";
@@ -6590,6 +6625,10 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
             document = std::move(text);
             options = Trim(q.substr(i + 1));
             continue;
+        } else if (IEquals(word, "GROUP") || IEquals(word, "SAMPLE")) {
+            return refuse(Status::NotImplemented("column-group statistics and a sample's size "
+                                                 "are not built"),
+                          word);
         } else {
             return refuse(Status::InvalidArgument("'" + std::string(word) + "' is not an option of " +
                                                   spelled + " STATISTICS here"),
@@ -6604,6 +6643,8 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
         return refuse(Status::InvalidArgument("IMPORT STATISTICS takes FROM '<document>'"),
                       tail.substr(tail.size()));
     }
+
+    if (names_columns) return HandleColumnStatistics(line, written, act, session);
 
     stats::ManagedStatistics& managed = plan_stats_->managed();
     const auto version_reply = [&](std::string_view tag, const stats::RelationStatistic& stat,
@@ -6663,49 +6704,543 @@ DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Sessi
     }
     if (spelled == "IMPORT") {
         std::size_t bad_at = 0;
-        auto parsed = ParseStatisticsDocument(*document, bad_at);
-        if (!parsed.ok()) {
-            return Refused(parsed.status().WithMessage(parsed.status().message() +
-                                                       " (byte " +
-                                                       std::to_string(document_at +
-                                                                      document_bytes[bad_at]) +
-                                                       ")"));
-        }
-        stats::RelationStatistic stat;
+        auto parsed = exec::ParseRelationStatistics(*document, bad_at);
+        if (!parsed.ok()) return RefusedInDocument(act, parsed.status(), bad_at);
+        stats::RelationStatistic stat = parsed.value();
         stat.origin = stats::StatisticsOrigin::kImported;
-        stat.rows = parsed.value().rows;
-        stat.leaves = parsed.value().leaves;
         stat.made_us = exec::StatementContextNow().now_us;
         auto stored = managed.Store(oid.value(), stat, pending, force);
         if (!stored.ok()) return refuse(stored.status(), written);
         return version_reply("IMPORTED STATISTICS", stored.value(),
                              pending ? "pending" : "published");
     }
-    // EXPORT: one `SELECT` over `sys.statistics` (SV1), the rows the planner
-    // reads for the relation - each carrying its document.
-    parser::SelectStmt stmt;
-    stmt.from.schema = std::string(exec::kCatalogSchema);
-    stmt.from.table_name = "statistics";
-    stmt.from.byte_offset = static_cast<std::uint32_t>(byte_at(written));
-    parser::ColumnName column;
-    column.name = "document";
-    column.byte_offset = stmt.from.byte_offset;
-    stmt.projection.push_back(std::move(column));
-    const auto where_int = [&](std::string_view col, std::uint64_t v) {
-        parser::Condition cond;
-        cond.kind = parser::PredicateKind::kCompareValue;
-        cond.op = parser::CompareOp::kEq;
-        cond.rhs_kind = parser::RhsKind::kLiteral;
-        cond.col.name = std::string(col);
-        cond.col.byte_offset = stmt.from.byte_offset;
-        cond.val.byte_offset = stmt.from.byte_offset;
-        cond.val.type = parser::ValueType::kInt;
-        cond.val.int_val = static_cast<std::int64_t>(v);
-        stmt.where.push_back(std::move(cond));
+    // EXPORT: the rows the planner reads for the relation, each carrying its
+    // document.
+    return ExportStatisticsDocument("statistics", act, {{"used", IntValue(1)}},
+                                    byte_at(written), session);
+}
+
+// ---- Column statistics behind the workload (PLAN-AE-002) --------------------
+
+std::optional<DispatchOutcome> CommandDispatcher::ReadStatisticsColumns(
+    std::string_view line, std::string_view& options, catalog::Oid relation, StatisticsAct& act) {
+    auto access = catalog_.InitTableAccess(relation);
+    if (!access.ok()) return Refused(access.status());
+    const catalog::Schema& schema = access.value()->schema;
+    if (options.front() != '(') {
+        const auto [all, r] = SplitFirstToken(options);
+        const auto [word, r2] = SplitFirstToken(r);
+        if (!IEquals(word, "COLUMNS")) {
+            return RefusedAt(line, Status::InvalidArgument(act.verb + " STATISTICS takes ALL "
+                                                                      "COLUMNS, or a list of them"),
+                             word);
+        }
+        options = Trim(r2);
+        act.all = true;
+        for (const catalog::SysColumnRow& column : schema.columns) {
+            if (!column.dropped() && !column.hidden()) act.columns.push_back(column);
+        }
+        act.column_at.assign(act.columns.size(), static_cast<std::size_t>(all.data() - line.data()));
+        return std::nullopt;
+    }
+    const std::size_t close = options.find(')');
+    if (close == std::string_view::npos) {
+        return RefusedAt(line, Status::InvalidArgument("the column list is not closed"), {});
+    }
+    std::string_view list = options.substr(1, close - 1);
+    options = Trim(options.substr(close + 1));
+    for (;;) {
+        const std::size_t comma = list.find(',');
+        const std::string_view written = Trim(list.substr(0, comma));
+        if (written.empty() || !parser::IsIdentifier(written)) {
+            return RefusedAt(line, Status::InvalidArgument("'" + std::string(written) +
+                                                           "' is not a column name"),
+                             written.empty()
+                                 ? line.substr(static_cast<std::size_t>(list.data() - line.data()) +
+                                               std::min(comma, list.size()))
+                                 : written);
+        }
+        const auto at = static_cast<std::size_t>(written.data() - line.data());
+        auto column = schema.FindColumn(written, static_cast<std::uint32_t>(at));
+        if (!column.ok()) return Refused(column.status());  // it names its byte
+        if (column.value() == nullptr) {
+            return RefusedAt(line, Status::NotFound("'" + act.label + "' has no column '" +
+                                                    std::string(written) + "'"),
+                             written);
+        }
+        for (const catalog::SysColumnRow& named : act.columns) {
+            if (named.pos == column.value()->pos) {
+                return RefusedAt(line, Status::InvalidArgument("column '" + std::string(written) +
+                                                               "' is named twice"),
+                                 written);
+            }
+        }
+        act.columns.push_back(*column.value());
+        act.column_at.push_back(at);
+        if (comma == std::string_view::npos) return std::nullopt;
+        list = list.substr(comma + 1);
+    }
+}
+
+DispatchOutcome CommandDispatcher::HandleColumnStatistics(std::string_view line,
+                                                          std::string_view written,
+                                                          const StatisticsAct& act,
+                                                          Session& session) {
+    stats::ColumnStatistics& store = *column_statistics_;
+    std::size_t bad = 0;  // the column a refusal is about
+    const auto refused = [&](const Status& s) {
+        return RefusedAt(line, s, act.columns.empty() ? written : line.substr(act.column_at[bad]));
     };
-    where_int("relation_oid", oid.value());
-    where_int("used", 1);
-    return HandleCatalogView(stmt, session);
+    // A version is numbered a column, and a document is of one.
+    const bool of_one = act.verb == "RESTORE" || act.verb == "IMPORT";
+    if ((of_one && (act.all || act.columns.size() != 1)) ||
+        (act.verb == "EXPORT" && !act.all && act.columns.size() != 1)) {
+        bad = act.columns.size() > 1 && !act.all ? 1 : 0;
+        return refused(Status::NotImplemented(
+            act.verb + (of_one ? " STATISTICS of columns takes one column"
+                               : " STATISTICS of columns takes one column, or ALL COLUMNS")));
+    }
+    const std::string name =
+        act.columns.empty() ? "" : std::string(catalog::NameView(act.columns.front().name));
+    if (act.verb == "EXPORT") {
+        std::vector<std::pair<std::string, parser::AstValue>> where{
+            {"state", TextValue("published")}};
+        if (!act.all) where.emplace_back("column", TextValue(name));
+        return ExportStatisticsDocument("column_statistics", act, std::move(where),
+                                        static_cast<std::size_t>(written.data() - line.data()),
+                                        session);
+    }
+    // Every act that changes a published version runs under the relation's
+    // lock state, so that no `LOCK` is answered in its middle.
+    stats::ManagedStatistics& managed = plan_stats_->managed();
+    if (act.verb == "GATHER") {
+        if (!store.driven()) {
+            return RefusedAt(line, Status::NotImplemented(
+                                       "a gather of columns runs on the log drain's tick, and this "
+                                       "instance has none (wal_drain_interval_us = 0)"),
+                             line);
+        }
+        // Asked here too, so what is locked is not sampled for nothing; the
+        // gather's end asks again.
+        if (Status s = managed.WithLockState(act.relation, [&](bool locked) {
+                return store.CheckPublishable(act.relation, act.columns, act.force || act.pending,
+                                              locked, bad);
+            });
+            !s.ok()) {
+            return refused(s);
+        }
+        stats::GatherRequest request;
+        request.relation = act.relation;
+        request.pending = act.pending;
+        request.force = act.force;
+        for (const catalog::SysColumnRow& column : act.columns) {
+            request.columns.push_back({column.oid, column.generation});
+        }
+        request.requested_us = exec::StatementContextNow().now_us;
+        auto id = store.Request(std::move(request),
+                                ChooseGatherCore(sched::CoreLoad::Cores(), NowNs()));
+        if (!id.ok()) return RefusedAt(line, id.status(), line);
+        return {"QUEUED GATHER id=" + std::to_string(id.value()) + " relation=" + act.label +
+                    " columns=" + std::to_string(act.columns.size()),
+                false};
+    }
+    if (of_one) {
+        const catalog::SysColumnRow& column = act.columns.front();
+        std::optional<stats::ColumnStatistic> imported;
+        if (act.verb == "IMPORT") {
+            std::size_t bad_at = 0;
+            auto parsed = exec::ParseColumnStatistics(*act.document, column, TypeTextOf(column),
+                                                      bad_at);
+            if (!parsed.ok()) return RefusedInDocument(act, parsed.status(), bad_at);
+            imported = std::move(parsed.value());
+            imported->made_us = exec::StatementContextNow().now_us;
+        }
+        std::uint64_t version = 0;
+        if (Status s = managed.WithLockState(act.relation, [&](bool locked) -> Status {
+                auto made = imported.has_value()
+                                ? store.Store(act.relation, std::move(*imported), act.pending,
+                                              act.force, locked)
+                                : store.Restore(act.relation, column, *act.to_version, act.force,
+                                                locked);
+                if (!made.ok()) return made.status();
+                version = made.value();
+                return Status::OK();
+            });
+            !s.ok()) {
+            return refused(s);
+        }
+        // Asked outside the hold: an install takes the stores' latches itself.
+        if (!act.pending) plan_stats_->RepublishManaged();
+        const std::string tag = act.verb == "IMPORT" ? "IMPORTED" : "RESTORED";
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("statistics", tag + " " + act.label + "." + name + " version " +
+                                         std::to_string(version));
+        }
+        return {tag + " STATISTICS relation=" + act.label + " column=" + name +
+                    " version=" + std::to_string(version) +
+                    " state=" + (act.pending ? "pending" : "published"),
+                false};
+    }
+    using Act = stats::ColumnStatistics::Act;
+    struct Spelled {
+        std::string_view verb;
+        Act act;
+        std::string_view reply;
+    };
+    static constexpr Spelled kActs[] = {
+        {"PUBLISH", Act::kPublish, "PUBLISHED STATISTICS"},
+        {"DISCARD PENDING", Act::kDiscardPending, "DISCARDED PENDING STATISTICS"},
+        {"LOCK", Act::kLock, "LOCKED STATISTICS"},
+        {"UNLOCK", Act::kUnlock, "UNLOCKED STATISTICS"},
+        {"DELETE", Act::kDelete, "DELETED STATISTICS"},
+    };
+    const Spelled* spelled = std::find_if(std::begin(kActs), std::end(kActs),
+                                          [&](const Spelled& s) { return s.verb == act.verb; });
+    std::size_t acted = 0;
+    if (Status s = managed.WithLockState(act.relation, [&](bool locked) -> Status {
+            auto done = store.Do(spelled->act, act.relation, act.columns, act.all, act.force,
+                                 locked, bad);
+            if (!done.ok()) return done.status();
+            acted = done.value();
+            return Status::OK();
+        });
+        !s.ok()) {
+        return refused(s);
+    }
+    plan_stats_->RepublishManaged();  // nothing where no published version moved
+    if (logging(LogLevel::kInfo)) {
+        log_->Info("statistics", std::string(spelled->reply) + " of " + std::to_string(acted) +
+                                     " column(s) of " + act.label);
+    }
+    return {std::string(spelled->reply) + " relation=" + act.label +
+                " columns=" + std::to_string(acted),
+            false};
+}
+
+DispatchOutcome CommandDispatcher::HandleCancelGather(std::string_view line,
+                                                      std::string_view rest) {
+    auto [word, extra] = SplitFirstToken(Trim(rest));
+    while (!word.empty() && word.back() == ';') word.remove_suffix(1);
+    std::uint64_t id = 0;
+    const auto [end, error] = std::from_chars(word.data(), word.data() + word.size(), id);
+    if (word.empty() || error != std::errc() || end != word.data() + word.size()) {
+        return RefusedAt(line, Status::InvalidArgument("CANCEL GATHER takes a gather's id"), word);
+    }
+    if (!Trim(extra).empty()) {
+        return RefusedAt(line, Status::InvalidArgument("CANCEL GATHER takes one id"), Trim(extra));
+    }
+    if (Status s = column_statistics_->Cancel(id, exec::StatementContextNow().now_us); !s.ok()) {
+        return RefusedAt(line, s, word);
+    }
+    return {"CANCELLED GATHER id=" + std::to_string(id), false};
+}
+
+void CommandDispatcher::EndColumnGather(ColumnGatherRun& run, stats::GatherState state,
+                                        std::string detail) {
+    run.ended = true;
+    run.warm.reset();
+    run.record.state = state;
+    run.record.detail = std::move(detail);
+    run.record.leaves_read = run.gather.leaves_read();
+    run.record.leaves = run.gather.leaves();
+    run.record.finished_us = exec::StatementContextNow().now_us;
+    if (state != stats::GatherState::kPublished) return;
+    run.results = run.gather.TakeResults();
+    for (stats::ColumnStatistic& s : run.results) {
+        s.gather_id = run.record.request.id;
+        s.origin = run.record.request.by_engine ? stats::StatisticsOrigin::kEngine
+                                                : stats::StatisticsOrigin::kGathered;
+        s.made_us = run.record.finished_us;
+    }
+}
+
+void CommandDispatcher::TickColumnGather(sched::Scheduler& scheduler) {
+    stats::ColumnStatistics& store = *column_statistics_;
+    if (!store.AssignedTo(core_id_)) return;
+    const std::uint64_t now = scheduler.clock().Now();
+    if (gather_run_ == nullptr) {
+        stats::GatherRequest request;
+        if (!store.Take(core_id_, exec::StatementContextNow().now_us, request)) return;
+        gather_run_ = std::make_unique<ColumnGatherRun>(std::move(request), core_id_);
+        gather_run_->writes_at =
+            stats::RelationStats::Written(gather_run_->record.request.relation);
+        gather_run_->advanced_ns = now;
+        gather_look_ = GatherLook{};
+        gather_look_.SeePool(page_store_);
+    }
+    ColumnGatherRun& run = *gather_run_;
+    if (run.step_queued) return;
+    const stats::GatherRequest& request = run.record.request;
+    if (!run.ended) {
+        if (store.cancelled(request.id)) {
+            EndColumnGather(run, stats::GatherState::kCancelled, "");
+        } else if (request.by_engine && store.update() == stats::StatisticsUpdate::kManual) {
+            EndColumnGather(run, stats::GatherState::kCancelled, "statistics_update is manual");
+        }
+    }
+    if (run.ended) {
+        stats::GatheredRelation gathered;
+        gathered.writes_at = run.writes_at;
+        gathered.rows = run.gather.rows();
+        gathered.ended_ns = now;
+        // A `false` is a busy latch, this store's or the relations': asked
+        // again at the next tick. A lock is asked for under the latch a `LOCK`
+        // takes, held over the publish (R15).
+        const std::uint32_t next_core = ChooseGatherCore(sched::CoreLoad::Cores(), now);
+        const catalog::Oid relation = request.relation;
+        const bool published_by_engine =
+            request.by_engine && run.record.state == stats::GatherState::kPublished;
+        stats::RelationStatistic sampled;
+        sampled.rows = static_cast<std::uint64_t>(run.gather.rows() + 0.5);
+        sampled.leaves = static_cast<std::uint64_t>(run.gather.leaves() + 0.5);
+        sampled.made_us = run.record.finished_us;
+        bool finished = false;
+        const auto finish = [&](bool locked) {
+            finished = store.Finish(run.record, run.results, gathered, next_core, locked);
+        };
+        if (plan_stats_ == nullptr) {
+            finish(false);
+        } else {
+            (void)plan_stats_->managed().TryWithLockState(request.relation, finish);
+        }
+        if (!finished) return;
+        // The relation's own object, by estimate, where the gather published
+        // (Q10, Q14); the finish left the state it settled on.
+        if (published_by_engine && run.record.state == stats::GatherState::kPublished &&
+            plan_stats_ != nullptr) {
+            plan_stats_->RefreshRelation(relation, sampled);
+        }
+        gather_run_.reset();
+        return;
+    }
+    if (now < run.next_ns) return;
+    if (run.warm.has_value()) {
+        if (!run.warm->done()) return;
+        run.warm.reset();
+    }
+    stats::ColumnStatistics::Counters& counters = store.counters();
+    counters.looks.fetch_add(1, std::memory_order_relaxed);
+    const GatherLook::Found found =
+        gather_look_.Look(scheduler, disk_queue_, wal_, page_store_);
+    if (found != GatherLook::Found::kQuiet) {
+        counters.gave_way[static_cast<std::size_t>(found) - 1].fetch_add(
+            1, std::memory_order_relaxed);
+    }
+    // Asked on a quiet look too: a step that is refused the relation, a frame
+    // or its page every time gets nowhere, and the queue waits behind it.
+    if (now - run.advanced_ns > kGatherNoQuietNs) {
+        EndColumnGather(run, stats::GatherState::kNoQuietTime,
+                        found == GatherLook::Found::kQuiet
+                            ? "every step was refused the relation, a frame or a page"
+                            : std::string("the instance stayed busy; last: ") +
+                                  GatherLook::Name(found));
+        return;
+    }
+    if (found != GatherLook::Found::kQuiet) {
+        run.next_ns = now + kGatherBusyRestNs;
+        return;
+    }
+    run.step_queued = true;
+    // A unit (`Task::unit`): the step holds page ids while it descends, and an
+    // unlinked leaf's free waits for it.
+    scheduler.Submit(std::make_unique<sched::FunctionTask>(
+        sched::SchedulingGroup::kMaintenance, [this, &scheduler] {
+            StepColumnGather(scheduler);
+            return sched::PollResult::kDone;
+        }));
+}
+
+void CommandDispatcher::StepColumnGather(const sched::Scheduler& scheduler) {
+    if (gather_run_ == nullptr) return;
+    ColumnGatherRun& run = *gather_run_;
+    run.step_queued = false;
+    const std::uint64_t start = scheduler.clock().Now();
+    const std::size_t leaves = run.gather.leaves_read();
+    bool advanced = true;
+    const Status stepped =
+        run.gather.reads_pages() ? StepGatherPages(run, advanced) : run.gather.StepFold();
+    const std::uint64_t end = scheduler.clock().Now();
+    const std::uint64_t took = end > start ? end - start : 0;
+    run.next_ns = end + std::clamp(took * kGatherRest, kGatherRestFloorNs, kGatherRestCeilingNs);
+    if (advanced) run.advanced_ns = end;
+    gather_look_.SeePool(page_store_);
+
+    ++run.record.slices;
+    stats::ColumnStatistics::Counters& counters = column_statistics_->counters();
+    counters.slices.fetch_add(1, std::memory_order_relaxed);
+    counters.slice_ns.fetch_add(took, std::memory_order_relaxed);
+    counters.leaves.fetch_add(run.gather.leaves_read() - leaves, std::memory_order_relaxed);
+    // One gather runs in the instance, so this word has one writer at a time.
+    if (took > counters.slice_ns_max.load(std::memory_order_relaxed)) {
+        counters.slice_ns_max.store(took, std::memory_order_relaxed);
+    }
+    column_statistics_->Progress(run.gather.leaves_read(), run.record.slices);
+
+    if (!stepped.ok()) {
+        EndColumnGather(run, stats::GatherState::kFailed, stepped.message());
+        if (logging(LogLevel::kInfo)) {
+            log_->Info("statistics", "gather " + std::to_string(run.record.request.id) +
+                                         " published nothing: " + stepped.message());
+        }
+    } else if (run.gather.done()) {
+        EndColumnGather(run, stats::GatherState::kPublished, "");
+    }
+}
+
+Status CommandDispatcher::StepGatherPages(ColumnGatherRun& run, bool& advanced) {
+    // The census's order (§2.2): the epoch and the revalidation, the relation's
+    // `IS`, the relation by oid, and only then its pages; all given back here.
+    const StatementEpochScope epoch(*this);
+    const catalog::Oid relation = run.record.request.relation;
+    const std::uint64_t holder = NextReadHolder();
+    txn::LockHoldings holdings;
+    std::optional<ReleaseAtScopeEnd> give_back;
+    if (locks_ != nullptr) {
+        give_back.emplace(*locks_, holder, holdings);
+        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(relation),
+                                       txn::LockMode::kIntentionShared, holdings);
+        if (!took.ok()) return took.status();
+        if (!took.value()) {  // a DDL holds the relation: asked again later
+            advanced = false;
+            return Status::OK();
+        }
+    }
+    // No statement of this reactor may read what this step's refusals note:
+    // the miss refusal's `[quiet-wrong]`, the pool's a needless re-run.
+    const bool pool_noted = storage::PoolRefusalNoted();
+    Status stepped;
+    PageId missed = kInvalidPageId;
+    auto access = catalog_.InitTableAccess(relation);
+    if (access.ok()) {
+        // Under the `IS`, so the columns are nobody's to change (R11).
+        if (run.gather.unbound()) {
+            column_statistics_->TryPrune(relation, access.value()->schema.columns);
+        }
+        const storage::MissRefusalScope refusal(disk_queue_ != nullptr);
+        stepped = run.gather.StepPages(page_store_, *access.value());
+        missed = refusal.refused();
+    } else {
+        stepped = access.status();
+    }
+    if (!pool_noted) storage::ClearPoolRefusal();
+    if (missed != kInvalidPageId) {
+        run.warm = disk_queue_->SubmitWarm(missed, core_id_);
+        column_statistics_->counters().warm_reads.fetch_add(1, std::memory_order_relaxed);
+        advanced = false;
+        return Status::OK();
+    }
+    if (stepped.code() == StatusCode::kResourceExhausted) {  // no frame for it now
+        advanced = false;
+        return Status::OK();
+    }
+    return stepped;
+}
+
+std::optional<stats::GatherRequest> CommandDispatcher::StaleColumns(catalog::Oid relation,
+                                                                    std::uint64_t now_ns) {
+    auto access = catalog_.InitTableAccess(relation);
+    if (!access.ok() || access.value()->clustered_type == catalog::ClusteredType::kCatalogChain) {
+        return std::nullopt;
+    }
+    const catalog::TableAccess& ta = *access.value();
+    std::optional<stats::GatheredRelation> last;
+    if (!column_statistics_->TryGathered(relation, last)) return std::nullopt;
+    if (last.has_value() && last->ended_ns != 0 && now_ns - last->ended_ns < kGatherGapNs) {
+        return std::nullopt;
+    }
+
+    const std::uint64_t written = stats::RelationStats::Written(relation);
+    if (last.has_value() && last->failed && !stats::IsStale(written, last->writes_at, last->rows)) {
+        return std::nullopt;
+    }
+    // What a lock covers whole is not sampled for nothing (R15). A held latch
+    // reads as a lock: the next round asks again.
+    if (plan_stats_ != nullptr) {
+        bool locked = true;
+        (void)plan_stats_->managed().TryWithLockState(relation, [&](bool l) { locked = l; });
+        if (locked) return std::nullopt;
+    }
+
+    // Q13 (a): the columns an index or a foreign key names, and any column
+    // with a published statistic. The Keystone is unique and needs none.
+    std::vector<bool> named(ta.schema.columns.size(), false);
+    const auto name_at = [&](std::uint16_t pos) {
+        if (pos != 0 && pos < named.size()) named[pos] = true;
+    };
+    for (const catalog::TableAccess::IndexRef& index : ta.indexes) {
+        if (index.keystone) continue;
+        for (const std::uint16_t pos : index.keys()) name_at(pos);
+    }
+    for (const catalog::ForeignKeyRef& key : ta.fkeys_out) name_at(key.column_no);
+    stats::GatherRequest request;
+    for (std::size_t pos = 0; pos < ta.schema.columns.size(); ++pos) {
+        const catalog::SysColumnRow& column = ta.schema.columns[pos];
+        if (column.dropped()) continue;
+        const stats::ColumnKey key{column.oid, column.generation};
+        const stats::ColumnObject* object = nullptr;
+        if (last.has_value()) {
+            for (const stats::ColumnObject& o : last->columns) {
+                if (o.column == key) object = &o;
+            }
+        }
+        if (object != nullptr && object->locked) continue;
+        if (object == nullptr || object->published == nullptr ||
+            !object->published->Describes(column)) {
+            if (named[pos]) request.columns.push_back(key);
+        } else if (object->published->origin != stats::StatisticsOrigin::kImported &&
+                   stats::IsStale(written, object->writes_at, object->published->rows)) {
+            request.columns.push_back(key);
+        }
+    }
+    if (request.columns.empty()) return std::nullopt;
+    request.relation = relation;
+    request.by_engine = true;
+    return request;
+}
+
+void CommandDispatcher::OfferColumnGather(const sched::Scheduler& scheduler) {
+    stats::ColumnStatistics& store = *column_statistics_;
+    if (store.update() != stats::StatisticsUpdate::kAuto || !store.idle() || !store.driven()) {
+        return;
+    }
+    if (offer_look_.Look(scheduler, disk_queue_, wal_, page_store_) !=
+        GatherLook::Found::kQuiet) {
+        return;
+    }
+    // Relations asked a tick, and the least time a round of them all takes.
+    constexpr std::size_t kRelationsATick = 4;
+    constexpr std::uint64_t kRoundNs = 30'000'000'000;
+    // One relation the memo does not hold costs a walk of the catalog's
+    // chains: past this no other is asked in the same hold.
+    constexpr std::uint64_t kOfferHoldNs = 100'000;
+    const std::uint64_t now = scheduler.clock().Now();
+    // On core 0's reactor, as the reclaim is, so no epoch is needed
+    // (`statement_epoch.hpp`); a tick is no statement boundary.
+    catalog_.Revalidate();
+    if (offer_next_ >= offer_relations_.size()) {
+        if (offer_round_ns_ != 0 && now - offer_round_ns_ < kRoundNs) return;
+        offer_round_ns_ = now;
+        offer_relations_.clear();
+        offer_next_ = 0;
+        auto tables = catalog_.ListTables();
+        if (!tables.ok()) return;
+        for (const catalog::SysObjectRow& object : tables.value()) {
+            if (object.oid >= catalog::kUserOidStart) offer_relations_.push_back(object.oid);
+        }
+        return;  // the list alone this tick
+    }
+    for (std::size_t n = 0; n < kRelationsATick && offer_next_ < offer_relations_.size(); ++n) {
+        std::optional<stats::GatherRequest> request =
+            StaleColumns(offer_relations_[offer_next_++], now);
+        if (!request.has_value()) {
+            if (scheduler.clock().Now() - now > kOfferHoldNs) return;
+            continue;
+        }
+        request->requested_us = exec::StatementContextNow().now_us;
+        (void)store.TryRequestIdle(std::move(*request),
+                                   ChooseGatherCore(sched::CoreLoad::Cores(), now));
+        return;
+    }
 }
 
 sched::Coro CommandDispatcher::CompleteBuild(std::string_view line, DispatchOutcome* out) {
@@ -12590,6 +13125,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         }
         return take_back(s);
     }
+    // `[quiet-wrong]` left out: a dead head over this key would hide the row
+    // from the next locking window (`HeapSpace::EnterWindow`).
+    if (heap_rel) heap_space().NoteInserted(ta.oid, row_id);
 
     // ---- The reservation (docs/spec/assertion.md §6.2 step 3) -----------
     //
@@ -14050,8 +14588,9 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
             return Refused(refused);
         }
         if (cond.rhs_kind == parser::RhsKind::kColumn) {
-            return {"ERR a column-to-column comparison over a catalog view is not "
-                    "supported", false};
+            return Refused(Status::NotImplemented(
+                "a column-to-column comparison over a catalog view (byte " +
+                std::to_string(cond.col.byte_offset) + ")"));
         }
         auto at = ResolveViewColumn(rows, stmt, cond.col);
         if (!at.ok()) return Refused(at.status());
@@ -15220,7 +15759,7 @@ void CommandDispatcher::RecordExecution(const std::optional<StatementIdentity>& 
                                         const exec::ExecStats& stats) {
     // A run that opened nothing observed nothing: zero rows a step would be
     // folded as the shape's cardinalities (PLAN-AB-001-R5).
-    if (chain.reads_nothing) return;
+    if (chain.opens_nothing()) return;
     RecordTrail(identity, trail);
     RecordAccessShapes(chain, stats);
     RecordOptimizerSignals(identity, chain, stats);
@@ -15237,6 +15776,18 @@ void CommandDispatcher::RecordIndexUse(const exec::StepChain& chain,
     // reads an index this core read before adds through the pointer it kept
     // - no latch, no lookup, no clock.
     exec::ForEachStep(chain, [&](const exec::Step& step) {
+        // An index union's, a use a branch's index (PLAN-AD-001-R7), read
+        // before it declined or not.
+        const auto branches = exec::UnionBranchesOf(step);
+        for (std::size_t b = 0; b < branches.size() && b < stats.union_branches.size(); ++b) {
+            const exec::UnionBranchStats& read = stats.union_branches[b];
+            if (!branches[b].index.has_value() || read.index_walks == 0) continue;
+            if (stats::IndexUse* const use = IndexUseOf(branches[b].index->index_oid);
+                use != nullptr) {
+                use->Add(branches[b].index->ranged, read.index_walks, read.entries_scanned,
+                         read.rows_resolved, static_cast<std::uint64_t>(statement_head_ns_));
+            }
+        }
         if (!step.index.has_value() || step.step_id >= stats.steps.size()) return true;
         const exec::StepStats& counts = stats.steps[step.step_id];
         // A step the run never reached - an outer step kept no row - and one
@@ -15327,15 +15878,18 @@ stats::IndexUse* CommandDispatcher::IndexUseOf(catalog::Oid index_oid) {
     return slot.counts;
 }
 
-StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
-    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
-    const WalkBound* bound, bool first) {
+std::size_t CommandDispatcher::WriteCollectionCap(bool first) const {
     // **Past the cap the statement's first collection is not written from**
     // (DU-Q2 (a)), so its read stops one entry past it. A resume reads
     // whole: it has rows written behind its cursor.
-    const std::size_t cap =
-        !first ? static_cast<std::size_t>(-1)
-               : locks_ != nullptr ? locks_->max_locks_per_txn() : txn::kMaxLocksPerTxnDefault;
+    if (!first) return static_cast<std::size_t>(-1);
+    return locks_ != nullptr ? locks_->max_locks_per_txn() : txn::kMaxLocksPerTxnDefault;
+}
+
+StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::CollectWriteKeys(
+    const catalog::TableAccess::IndexRef& ix, std::span<const IndexRange> ranges, bool ranged,
+    const WalkBound* bound, bool first) {
+    const std::size_t cap = WriteCollectionCap(first);
     std::vector<std::uint64_t> keys;
     for (const IndexRange& range : ranges) {
         if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, ix, range.first, range.second,
@@ -15395,21 +15949,129 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::KeystoneW
                             /*bound=*/nullptr, first);
 }
 
+namespace {
+
+// The entry ranges `probe` reads of `ix`: its own, or one a value where a list
+// fills a prefix column - `bounds`, whole entries, a low and a high a value
+// (`KeySet::bounds`).
+std::vector<std::pair<std::span<const std::byte>, std::span<const std::byte>>> IndexRangesOf(
+    const catalog::TableAccess::IndexRef& ix, const exec::IndexProbe& probe,
+    std::span<const std::byte> bounds) {
+    if (bounds.empty()) return {{probe.low, probe.high}};
+    const std::size_t width = ix.entry_width;
+    std::vector<std::pair<std::span<const std::byte>, std::span<const std::byte>>> ranges;
+    for (std::size_t at = 0; at < bounds.size(); at += 2 * width) {
+        ranges.emplace_back(bounds.subspan(at, width), bounds.subspan(at + width, width));
+    }
+    return ranges;
+}
+
+const catalog::TableAccess::IndexRef* IndexByOid(const catalog::TableAccess& ta,
+                                                 catalog::Oid oid) {
+    const auto at = std::ranges::find(ta.indexes, oid, &catalog::TableAccess::IndexRef::index_oid);
+    return at == ta.indexes.end() ? nullptr : &*at;
+}
+
+}  // namespace
+
 StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::IndexArmKeys(
     const exec::WriteIndexArm& arm, const WalkBound* bound, bool first) {
-    const std::size_t width = arm.index->entry_width;
-    std::vector<IndexRange> ranges;
-    if (arm.set.has_value()) {
-        // Whole entries of this index, a low and a high a value (`KeySet`).
-        const std::span<const std::byte> bounds(arm.set->bounds);
-        for (std::size_t i = 0; i < arm.set->items.size(); ++i) {
-            ranges.emplace_back(bounds.subspan(2 * i * width, width),
-                                bounds.subspan((2 * i + 1) * width, width));
+    std::span<const std::byte> bounds;
+    if (arm.set.has_value()) bounds = arm.set->bounds;
+    return CollectWriteKeys(*arm.index, IndexRangesOf(*arm.index, arm.probe, bounds),
+                            arm.probe.ranged, bound, first);
+}
+
+StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmKeys(
+    const catalog::TableAccess& ta, std::span<const exec::UnionBranch> branches,
+    const WalkBound* bound, bool first) {
+    const std::size_t cap = WriteCollectionCap(first);
+    // What each branch read, for its index's use.
+    struct Read {
+        const catalog::TableAccess::IndexRef* index = nullptr;
+        std::uint64_t walks = 0;
+        std::uint64_t entries = 0;
+        std::uint64_t rows = 0;
+    };
+    std::array<Read, exec::kMaxUnionBranches> reads{};
+    std::vector<std::uint64_t> keys;
+    for (std::size_t b = 0; b < branches.size(); ++b) {
+        const exec::UnionBranch& branch = branches[b];
+        const std::size_t before = keys.size();
+        keys.insert(keys.end(), branch.keys.begin(), branch.keys.end());
+        if (branch.range.has_value()) {
+            // **Live and delete-marked slots alike** `[quiet-wrong]`: a row
+            // deleted since may be the version this statement's view sees, and
+            // the point arm judges it as the walk would. No leaf is held
+            // across two.
+            const WalkBound window{branch.range->low, branch.range->high + 1};
+            Status read = VisitRelation(
+                ta, storage::PageAccess::kRead,
+                [&](PageId, heap::PageView& page,
+                    std::uint16_t slot) -> StatusOr<storage::VisitControl> {
+                    auto payload = page.PayloadAt(slot, page.slot_count());
+                    if (!payload.ok()) return storage::VisitControl::kContinue;  // retired
+                    // Refused as the walk refuses it, not passed over (`Judge`).
+                    auto key = KeystoneIdOfPayload(payload.value());
+                    if (!key.ok()) return key.status();
+                    keys.push_back(key.value());
+                    return keys.size() > cap ? storage::VisitControl::kStop
+                                             : storage::VisitControl::kContinue;
+                },
+                /*cursor=*/nullptr, &window);
+            if (!read.ok()) return read;
         }
-    } else {
-        ranges.emplace_back(arm.probe.low, arm.probe.high);
+        if (branch.index.has_value()) {
+            reads[b].index = IndexByOid(ta, branch.index->index_oid);
+            if (reads[b].index == nullptr) return std::optional<std::vector<std::uint64_t>>{};
+            const auto ranges = IndexRangesOf(*reads[b].index, *branch.index, branch.bounds);
+            for (const auto& [low, high] : ranges) {
+                if (Status s = exec::AppendIndexRangeTupleKeys(page_store_, *reads[b].index, low,
+                                                               high, keys, cap);
+                    !s.ok()) {
+                    return s;
+                }
+                if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+            }
+            reads[b].walks = ranges.size();
+            reads[b].entries = keys.size() - before;
+        }
+        if (keys.size() > cap) return std::optional<std::vector<std::uint64_t>>{};
+        // Each key carries its branch below it through the sort.
+        for (std::size_t k = before; k < keys.size(); ++k) {
+            if (keys[k] > kMaxKeystoneId) {
+                return Status::Corruption("an index entry names a tuple key wider than 48 bits");
+            }
+            keys[k] = (keys[k] << exec::kUnionBranchBits) | b;
+        }
     }
-    return CollectWriteKeys(*arm.index, ranges, arm.probe.ranged, bound, first);
+    if (bound != nullptr) {  // `CollectWriteKeys`' reason
+        std::erase_if(keys, [bound](std::uint64_t packed) {
+            const std::uint64_t key = packed >> exec::kUnionBranchBits;
+            return key < bound->lo || key >= bound->hi;
+        });
+    }
+    std::sort(keys.begin(), keys.end());
+    const auto key_of = [](std::uint64_t packed) { return packed >> exec::kUnionBranchBits; };
+    keys.erase(std::unique(keys.begin(), keys.end(),
+                           [&](std::uint64_t a, std::uint64_t b) { return key_of(a) == key_of(b); }),
+               keys.end());
+    for (std::uint64_t& key : keys) {
+        ++reads[key & ((std::uint64_t{1} << exec::kUnionBranchBits) - 1)].rows;
+        key = key_of(key);
+    }
+    if (first) {  // one use a statement, as `CollectWriteKeys` counts it
+        const StatisticsRecordScope recording("sys.indexes' usage");
+        for (std::size_t b = 0; b < branches.size(); ++b) {
+            if (reads[b].index == nullptr) continue;
+            if (stats::IndexUse* const use = IndexUseOf(reads[b].index->index_oid);
+                use != nullptr) {
+                use->Add(branches[b].index->ranged, reads[b].walks, reads[b].entries,
+                         reads[b].rows, static_cast<std::uint64_t>(statement_head_ns_));
+            }
+        }
+    }
+    return std::optional{std::move(keys)};
 }
 
 void CommandDispatcher::RecordPlanStats(const exec::StepChain& chain,
@@ -15809,6 +16471,12 @@ void CommandDispatcher::NoteWritePlan(const WritePlan& plan, bool declined) {
         write_analysis_->plan =
             "planned plan=" + statement_plan_label_ + (declined ? " plan_declined=1" : "");
     }
+}
+
+void CommandDispatcher::NoteEmptyWrite(const catalog::TableAccess& ta,
+                                       const exec::EmptyConjuncts& empty) {
+    if (!write_analysis_.has_value()) return;
+    write_analysis_->arm = "Nothing " + RelationNameOf(ta.oid) + exec::FormatEmpty(empty);
 }
 
 DispatchOutcome CommandDispatcher::RunWalkWrite(std::string_view line, Session& session,
@@ -17416,9 +18084,10 @@ public:
     // **The key arms, in their order, in one copy** for UPDATE, DELETE and
     // the locking read (CU-S3, DR-S3a, DU): a list on the tuple key; a
     // unique key named whole; a heap's tuple key window, through its
-    // Keystone index; an index the WHERE enters. nullopt where no arm
-    // answered - none fits, or a collection was past its bound - and the
-    // walk does, inside the statement's bound. Else what the loop answered:
+    // Keystone index; an index the WHERE enters; the structures of an `OR`'s
+    // branches. nullopt where no arm answered - none fits, or a collection
+    // was past its bound - and the walk does, inside the statement's bound.
+    // Else what the loop answered:
     // true when every key was offered or is absent, false for the walk to
     // answer - `parked_on_row` says a held row, with `cursor` at its key.
     //
@@ -17474,8 +18143,9 @@ public:
                 Admits(Kind::kIndexProbe) ? exec::WriteIndexKeyOf(ta_, predicates_)
                                           : std::nullopt;
             by_key.has_value() && AdmitsIndex(*by_key->index)) {
-            auto done = WriteCollected(Kind::kIndexProbe, *by_key->index,
-                                       d_.UniqueKeyRun(*by_key, first), cursor, write_at);
+            auto done = WriteCollected(Kind::kIndexProbe, by_key->index->name,
+                                       OfIndex{*by_key->index}, d_.UniqueKeyRun(*by_key, first),
+                                       cursor, write_at);
             if (!done.ok() || done.value().has_value()) return done;
         }
         // An empty window names no row: no arm, and the walk visits nothing.
@@ -17492,16 +18162,19 @@ public:
             const catalog::TableAccess::IndexRef* const keystone =
                 bound != nullptr && d_.indexes_enabled_ ? exec::KeystoneIndexOf(ta_) : nullptr;
             if (keystone == nullptr || !AdmitsIndex(*keystone)) return std::optional<bool>{};
-            return WriteCollected(Kind::kIndexRange, *keystone,
+            return WriteCollected(Kind::kIndexRange, keystone->name, OfIndex{*keystone},
                                   d_.KeystoneWindowKeys(ta_, *keystone, *bound, first), cursor,
                                   write_at);
         };
         // **The read ladder's rank** (DU-S2; `exec::WriteRangeOutranksIndex`):
         // a btree's two-sided tuple key range and an embedded key's window
         // are taken before an index - and a btree's window is its walk's
-        // (`Visit`).
+        // (`Visit`). **A drawn conjunct is asked last**, as a read's is
+        // (`exec::StepPredicate::drawn`): of the index arm where the written
+        // conjuncts name none and no window of both ends.
+        const exec::Step& written = written_.has_value() ? *written_ : predicates_;
         if (Admits(Kind::kRange) &&
-            (embedded_window_ || exec::WriteRangeOutranksIndex(ta_, predicates_))) {
+            (embedded_window_ || exec::WriteRangeOutranksIndex(ta_, written))) {
             return std::optional<bool>{};
         }
         // **An index the WHERE enters** (DU-S2, DU-S3; `exec::WriteIndexArmOf`):
@@ -17512,14 +18185,23 @@ public:
         // `indexes = off` takes the arm away, as it takes a read's
         // (`index.md` section 12.3).
         if (d_.indexes_enabled_ && Admits(Kind::kIndexProbe)) {
-            if (const std::optional<exec::WriteIndexArm> arm = exec::WriteIndexArmOf(
-                    ta_, predicates_, pin_ != nullptr ? std::string_view(pin_->name) : "");
-                arm.has_value()) {
-                auto done = WriteCollected(arm->probe.ranged ? Kind::kIndexRange
-                                                              : Kind::kIndexProbe,
-                                           *arm->index, d_.IndexArmKeys(*arm, bound, first),
-                                           cursor, write_at,
-                                           arm->set.has_value() ? arm->set->items.size() : 0);
+            const std::string_view only = pin_ != nullptr ? std::string_view(pin_->name) : "";
+            std::optional<exec::WriteIndexArm> arm = exec::WriteIndexArmOf(ta_, written, only);
+            if (!arm.has_value() && written_.has_value() &&
+                !(written_window_ && Admits(Kind::kRange))) {
+                arm = exec::WriteIndexArmOf(ta_, predicates_, only);
+            }
+            if (arm.has_value()) {
+                auto done = WriteCollected(
+                    arm->probe.ranged ? Kind::kIndexRange : Kind::kIndexProbe, arm->index->name,
+                    OfIndex{*arm->index, arm->set.has_value() ? arm->set->items.size() : 0},
+                    d_.IndexArmKeys(*arm, bound, first), cursor, write_at);
+                if (!done.ok() || done.value().has_value()) return done;
+            } else if (const std::vector<exec::UnionBranch> branches = UnionBranches();
+                       !branches.empty()) {
+                auto done = WriteCollected(
+                    Kind::kIndexUnion, "union", [&] { return OfUnion(branches); },
+                    d_.UnionArmKeys(ta_, branches, bound, first), cursor, write_at);
                 if (!done.ok() || done.value().has_value()) return done;
             }
         }
@@ -17531,16 +18213,18 @@ public:
     // short run at a time and each key offered by the point arm once the
     // run's leaf holds are gone. The runs double from 16 entries, so a
     // window whose first row stands reads one leaf and one whose head is
-    // tombstones stays linear. A key the last run cut short was offered
-    // whole - the descent answers for the key, not for an entry - so the
-    // next run starts past it. The index is the key's own path, as a
+    // tombstones stays linear. The index is the key's own path, as a
     // descent's is, so `indexes = off` does not take it away.
     //
     // **An entry whose own slot holds no row for the statement's view is
-    // passed over at its page** (`exec::NoRowAt`): a queue's head is the rows
+    // passed over at its page** (`exec::ReadRowAt`): a queue's head is the rows
     // its consumers deleted, whose entries stand until the slot release takes
     // them, and a descent for each would find what the entry's rowid already
     // says. Another entry of the same key is judged on its own.
+    //
+    // **The dead head is crossed once** (`exec::HeapSpace::EnterWindow`): the
+    // entries from the window's low key that no reader is owed are handed to
+    // the heap space, and the next window starts past them.
     template <typename WriteAt, typename Enough>
     Status OfferWindowAscending(WriteAt&& write_at, Enough&& enough) {
         const catalog::TableAccess::IndexRef* const keystone = exec::KeystoneIndexOf(ta_);
@@ -17548,38 +18232,90 @@ public:
             return Status::Corruption("heap relation oid " + std::to_string(ta_.oid) +
                                       " has no Keystone index");
         }
-        std::uint64_t lo = bound_.has_value() ? bound_->lo : 0;
+        const std::uint64_t low = bound_.has_value() ? bound_->lo : 0;
         const std::uint64_t hi = bound_.has_value() ? bound_->hi : kIdSpaceEnd;
+        // The instance's heap space alone: every core's inserts note there.
+        exec::HeapSpace* const heads = d_.heap_space_;
+        const exec::HeapSpace::Window window =
+            heads != nullptr ? heads->EnterWindow(ta_.oid, low) : exec::HeapSpace::Window{low, 0};
+        // From `from` and below `dead_to` no entry is owed to any reader; it
+        // stops at the first key some reader may be owed. Handed over a run
+        // of entries at a time, each under a count taken before its index
+        // read, so the inserts beside a long head refuse one run's part of it
+        // and not the whole.
+        std::uint64_t from = low;
+        std::uint64_t dead_to = window.from;
+        std::uint64_t inserts = window.inserts;
+        bool dead = heads != nullptr;
+        const Status walked = WalkWindow(
+            *keystone, window.from, hi, write_at, enough,
+            [&](std::uint64_t next) {
+                if (!dead || next == window.from) return;
+                heads->PassDead(ta_.oid, from, next, inserts);
+                from = dead_to = next;
+                inserts = heads->EnterWindow(ta_.oid, next).inserts;
+            },
+            [&](std::uint64_t key, exec::RowAt at) {
+                if (!dead) return;
+                dead_to = key;
+                dead = at == exec::RowAt::kNever;
+            });
+        if (walked.ok() && dead_to > window.from) {
+            heads->PassDead(ta_.oid, from, dead_to, inserts);
+        }
+        return walked;
+    }
+
+    // `OfferWindowAscending`'s walk from `lo`; `starting(key)` hears each
+    // index read's first key before it, every entry below it judged, and
+    // `judged(key, at)` each entry in key order with what its slot holds.
+    template <typename WriteAt, typename Enough, typename Starting, typename Judged>
+    Status WalkWindow(const catalog::TableAccess::IndexRef& keystone, std::uint64_t lo,
+                      std::uint64_t hi, WriteAt&& write_at, Enough&& enough, Starting&& starting,
+                      Judged&& judged) {
         std::vector<std::uint64_t> keys;
         std::vector<std::uint64_t> rowids;
         std::optional<std::uint64_t> offered_key;
         for (std::size_t run = 16; lo < hi; run = std::min<std::size_t>(run * 2, 1024)) {
-            auto range = exec::KeystoneIndexBounds(ta_, *keystone, lo, hi);
+            starting(lo);
+            auto range = exec::KeystoneIndexBounds(ta_, keystone, lo, hi);
             if (!range.ok()) return range.status();
             keys.clear();
             rowids.clear();
             // `run` entries: the reader stops one past the limit it is given.
-            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, *keystone,
+            if (Status s = exec::AppendIndexRangeTupleKeys(d_.page_store_, keystone,
                                                            range.value().first,
                                                            range.value().second, keys, run - 1,
                                                            &rowids);
                 !s.ok()) {
                 return s;
             }
-            storage::PageRef page;  // the one `NoRowAt` last read
+            const bool full = keys.size() == run;
+            // `[quiet-wrong]` otherwise: the key a full run ends on may have
+            // entries past the cut. The next run reads it whole; a run of one
+            // key alone asks that key's descent, which answers for all of them.
+            const bool one_key = full && keys.front() == keys.back();
+            if (full && !one_key) {
+                const std::uint64_t cut = keys.back();
+                while (keys.back() == cut) keys.pop_back();
+                lo = cut;
+            } else if (full) {
+                lo = keys.back() + 1;
+            }
+            storage::PageRef page;  // the one `ReadRowAt` last read
             for (std::size_t i = 0; i < keys.size(); ++i) {
                 if (offered_key == keys[i]) continue;  // a stale entry beside the live one
-                // `[quiet-wrong]` otherwise: the entry a full run ends on may
-                // have others of its key past the cut, which the next run
-                // starts beyond, so its key is asked whole.
-                if (i + 1 != run) {
-                    auto none =
-                        exec::NoRowAt(d_.page_store_, ta_, rowids[i], snapshot_.view, page);
-                    if (!none.ok()) return none.status();
-                    if (none.value()) {
-                        CountExamined(heap::PageView(page.bytes()));
-                        continue;
-                    }
+                exec::RowAt at = exec::RowAt::kRow;
+                if (!one_key) {
+                    auto read = exec::ReadRowAt(d_.page_store_, ta_, rowids[i], snapshot_.view,
+                                                d_.txn_, page);
+                    if (!read.ok()) return read.status();
+                    at = read.value();
+                }
+                judged(keys[i], at);
+                if (at != exec::RowAt::kRow) {
+                    CountExamined(heap::PageView(page.bytes()));
+                    continue;
                 }
                 page.Release();
                 offered_key = keys[i];
@@ -17592,8 +18328,7 @@ public:
                 }
                 if (parked_on_row || enough()) return Status::OK();
             }
-            if (keys.size() < run) return Status::OK();
-            lo = keys.back() + 1;
+            if (!full) return Status::OK();
         }
         return Status::OK();
     }
@@ -17601,24 +18336,21 @@ public:
     // One collection through the point arm (`WriteKeys`' contract, a
     // resume's included); nullopt where the collection declined, for the
     // next arm or the walk - past DU-Q2's bound, the one reason a collection
-    // has. `kind` and `ix` are what `ANALYZE` names it by.
-    template <typename WriteAt>
+    // has. `kind`, `name` and `source`, the text built only where an `ANALYZE`
+    // asked, are what it names the collection by.
+    template <typename Source, typename WriteAt>
     StatusOr<std::optional<bool>> WriteCollected(
-        exec::AccessKind kind, const catalog::TableAccess::IndexRef& ix,
+        exec::AccessKind kind, std::string_view name, Source&& source,
         StatusOr<std::optional<std::vector<std::uint64_t>>> keys, WalkCursor& cursor,
-        WriteAt&& write_at, std::size_t key_set = 0) {
+        WriteAt&& write_at) {
         if (!keys.ok()) return keys.status();
         if (!keys.value().has_value()) {
             if (d_.write_analysis_.has_value()) {
-                d_.write_analysis_->declined += " past_cap=" + ix.name;
+                d_.write_analysis_->declined += " past_cap=" + std::string(name);
             }
             return std::optional<bool>{};
         }
-        Note(kind, [&] {
-            return " index=" + ix.name +
-                   (key_set != 0 ? " key_set=" + std::to_string(key_set) : std::string()) +
-                   " keys=" + std::to_string(keys.value()->size());
-        });
+        Note(kind, [&] { return source() + " keys=" + std::to_string(keys.value()->size()); });
         auto done = WriteKeys(*keys.value(), cursor, write_at);
         if (!done.ok()) return done.status();
         // DT: a loop stopped at a slice boundary hands its collection to
@@ -17649,8 +18381,9 @@ public:
     // **The tuple keys the walk visits** (DU-S1; `WalkBound`), read off the
     // statement once: `folded` is its WHERE's tuple key window
     // (`FoldTupleKeyWindow`), met with the ids an embedded primary key's
-    // conjuncts name. **A WHERE holding a subquery is not bounded** (DU-Q5
-    // (a)): its collection pass and its write walk stay whole until
+    // conjuncts name and with what an `OR`'s branches share. **A WHERE
+    // holding a subquery is not bounded** (DU-Q5 (a)): its collection pass
+    // and its write walk stay whole until
     // `docs/pending/keyed-write-beside-a-subquery.md` is ruled on.
     //
     // **`pin`, where an administrator's plan gave the statement one, is
@@ -17662,7 +18395,8 @@ public:
     // (`pin_declined()`), as a read's is (CX-R2). The classes are the read
     // ladder's: the tuple key (a key, a list, a btree's bounded walk), an
     // index (a unique key, an index the WHERE enters, a heap's Keystone
-    // range) and the walk, whole, which `SCAN` holds a write to.
+    // range, an `OR`'s branches) and the walk, whole, which `SCAN` holds a
+    // write to.
     void BoundBy(const TupleKeyWindow& folded, const exec::ArmPin* pin = nullptr) {
         if (!predicates_.sub_chains.empty()) {
             pin_declined_ = pin != nullptr;
@@ -17676,13 +18410,22 @@ public:
         }
         const std::optional<exec::EmbeddedKeyWindow> embedded =
             exec::WriteEmbeddedWindowOf(ta_, predicates_);
+        written_ = exec::WithoutDrawn(predicates_);
+        written_window_ = folded.lo > 0 && folded.hi < kIdSpaceEnd;
         if (embedded.has_value()) {
             bound.lo = std::max(bound.lo, embedded->lo);
             bound.hi = std::min(bound.hi, embedded->hi + 1);  // inclusive; an id is 48 bits
             bounded = true;
         }
+        if (const auto drawn = exec::DrawnKeyRangeOf(predicates_); drawn.has_value()) {
+            bound.lo = std::max(bound.lo, drawn->low);
+            bound.hi = std::min(bound.hi, drawn->high + 1);
+            bounded = true;
+        }
         if (bounded) bound_ = bound;
-        embedded_window_ = embedded.has_value();
+        embedded_window_ =
+            embedded.has_value() &&
+            (!written_.has_value() || exec::WriteEmbeddedWindowOf(ta_, *written_).has_value());
         if (pin != nullptr) {
             pin_ = pin;
             if (!PinIsMet()) {
@@ -17982,6 +18725,7 @@ private:
                 }
                 if (!d_.indexes_enabled_) return false;
                 if (exec::WriteIndexArmOf(ta_, predicates_, pin_->name).has_value()) return true;
+                if (!UnionBranches().empty()) return true;
                 const catalog::TableAccess::IndexRef* const keystone =
                     window ? exec::KeystoneIndexOf(ta_) : nullptr;
                 return keystone != nullptr && AdmitsIndex(*keystone);
@@ -17991,6 +18735,45 @@ private:
             case Arm::kLadder: return false;
         }
         return false;
+    }
+
+    // **The union arm's branches** (PLAN-AD-001-S2, `docs/spec/index.md` §9a),
+    // empty where it does not stand: it replaces a walk of the whole relation
+    // and nothing else, so not a btree's bounded walk nor a heap's Keystone
+    // range, and a pin that names an index asks for that index's own arm. A
+    // pin to the index class leaves a branch the tuple key; one that forbids
+    // the tuple key does not.
+    std::vector<exec::UnionBranch> UnionBranches() const {
+        if (bound_.has_value() && (ta_.heap() || Admits(exec::AccessKind::kRange))) return {};
+        if (pin_ != nullptr && !pin_->name.empty()) return {};
+        const bool tuple_key = pin_ == nullptr || !pin_->forbid ||
+                               pin_->arm != exec::ArmPin::Arm::kTupleKey;
+        return exec::WriteUnionOf(ta_, predicates_, tuple_key);
+    }
+
+    // `WriteCollected`'s `source` for one index, and for a union: each
+    // branch's structure in written order.
+    struct OfIndex {
+        const catalog::TableAccess::IndexRef& ix;
+        std::size_t key_set = 0;
+        std::string operator()() const {
+            return " index=" + ix.name +
+                   (key_set != 0 ? " key_set=" + std::to_string(key_set) : std::string());
+        }
+    };
+    std::string OfUnion(std::span<const exec::UnionBranch> branches) const {
+        std::string out;
+        for (const exec::UnionBranch& branch : branches) {
+            out += out.empty() ? " branches=" : ",";
+            if (branch.index.has_value()) {
+                out += IndexByOid(ta_, branch.index->index_oid)->name;
+            } else {
+                out += branch.range.has_value() ? "tuple_key_range"
+                       : branch.keys.empty()    ? "empty"
+                                                : "tuple_key";
+            }
+        }
+        return out;
     }
 
     // The arm in hand, for `ANALYZE` of a write (`CommandDispatcher::
@@ -18011,6 +18794,10 @@ private:
     // An embedded primary key's conjuncts gave the bound: its window ranks
     // above an index, as a read's does.
     bool embedded_window_ = false;
+    // The WHERE less what was drawn from its `OR`s, where anything was, and
+    // whether its written tuple key window has both ends (`BoundBy`).
+    std::optional<exec::Step> written_;
+    bool written_window_ = false;
     // The statement's plan's pin, once settled met (`BoundBy`); null for
     // none, and for one declined.
     const exec::ArmPin* pin_ = nullptr;
@@ -18232,9 +19019,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // No view is minted here since AY-S5: each check mints its own after
     // it holds the parent row (`ResolveForeignKeyParents`).
     //
-    // A WHERE that names no row (PLAN-AB-001-R5) has no row to check, so no
-    // parent is locked or waited on for it.
-    const bool no_row = exec::NamesNoRow(predicates);
+    // A WHERE that names no row, whatever its values (PLAN-AB-001-R5) or by
+    // them (PLAN-AC-001-R6), has no row to check, so no parent is locked or
+    // waited on for it.
+    const std::optional<exec::EmptyConjuncts> empty = exec::EmptyBy(predicates);
+    const bool no_row = empty.has_value() || exec::NamesNoRow(predicates);
     exec::FkParentVerdicts fk_held;
     if (!fk_assignments.empty() && !no_row) {
         // ---- The extraction pass (foreign-keys.md §2a, AH-R1) -----------
@@ -18300,6 +19089,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
         if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
         NoteWritePlan(plan, walk.pin_declined());
+    }
+    // Its values leave it no row (PLAN-AC-001): no window is declared, no arm
+    // tried and no page fetched. After the plan's clause, which is held to its
+    // pin whatever the values say.
+    if (empty.has_value()) {
+        NoteEmptyWrite(ta, *empty);
+        return {"UPDATED " + std::to_string(updated), false, updated};
     }
     // ---- A key UPDATE (KEY-AA-001-S5; `heap-and-tuple.md` §4.1f) ----------
     //
@@ -19108,11 +19904,11 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     WalkCursor walk_cursor = resume_from;
 
     // **A list on the tuple key, a unique key named whole, a heap's tuple
-    // key window and an index the WHERE enters are the point arm once per
-    // key** (CU-S3, DR-S3a, DU; `WriteWalk::WriteByKeys`), under what the
-    // walk of the same WHERE takes: `DeclaredWriteBorrow` reads no bound
-    // off a list or off an index's columns, so each row written takes its
-    // row unit, unless a bound on the tuple key beside it declared a window
+    // key window, an index the WHERE enters and an `OR`'s branches are the
+    // point arm once per key** (CU-S3, DR-S3a, DU, PLAN-AD-001;
+    // `WriteWalk::WriteByKeys`), under what the walk of the same WHERE
+    // takes: `DeclaredWriteBorrow` reads no bound off a list, an index's
+    // columns or an `OR`'s branches, so each row written takes its row unit, unless a bound on the tuple key beside it declared a window
     // above. Asked after a single key's descent declined, too (CU-S3b): a
     // list beside the key answers by its own descents, and the walk only
     // where they decline as well.
@@ -19281,8 +20077,11 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     // window's `U` stands for a unit on every row in it, and these claim
     // `n` of them - each under its own row unit - so a row of the window
     // past them, or an insert into it, is not held off.
+    // Nor does a WHERE its values leave no row (PLAN-AC-001), as an UPDATE's.
+    const bool empty = exec::EmptyBy(predicates.value()).has_value();
     const std::optional<txn::LockKey> declared =
-        first_rows.has_value() ? std::nullopt : DeclaredWriteBorrow(ta, where_on_relation);
+        first_rows.has_value() || empty ? std::nullopt
+                                        : DeclaredWriteBorrow(ta, where_on_relation);
     walk.BoundBy(FoldTupleKeyWindow(ta, where_on_relation));  // DU-S1, as UPDATE's
     if (declared.has_value()) {
         // `kFutile` and `U`: `UpdateParsed`'s site states both arguments.
@@ -19319,8 +20118,8 @@ DispatchOutcome CommandDispatcher::RunLockingRead(const parser::SelectStmt& stmt
     };
 
     // Whether an arm answered for every row, so the walk is not owed.
-    // `LIMIT 0` claims nothing and asks nothing.
-    bool answered = first_rows == std::uint64_t{0};
+    // `LIMIT 0` claims nothing and asks nothing, as an empty WHERE.
+    bool answered = first_rows == std::uint64_t{0} || empty;
     WalkCursor cursor;
     if (std::optional<std::uint64_t> key = walk.PointKey(); !answered && key.has_value()) {
         StatusOr<PointWrite> at = claim_at(*key);
@@ -21561,7 +22360,16 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     const exec::TemplateStatement& statement,
     std::span<const exec::TemplateArgument> placeholders, Session& session, ReadBorrow& borrow,
     std::vector<exec::SetType>& carried_types, TemplateCompileNote* note) {
-    const exec::StatementContext context = StatementContextFor(session);
+    exec::StatementContext context = StatementContextFor(session);
+    // Part B of a WHERE's normalising asks which literals are one value in
+    // every call (PLAN-AC-001-S3).
+    std::vector<exec::TemplateNameAt> names;
+    for (const exec::TemplateStatement::Hole& hole : statement.holes) {
+        // A name's literal stands one space past its hole.
+        names.push_back({exec::TemplateBoundByteOfText(statement, placeholders, hole.at) + 1,
+                         hole.parameter});
+    }
+    context.template_names = &names;
     const bool carries = !statement.into.empty();
     // A byte of the stored source as a byte of `bound`, which is what a
     // refusal here names.
@@ -21597,12 +22405,9 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
     const std::vector<parser::Parser::NullTest>& tests = parser.null_tests();
     const auto tested =
         std::find_if(tests.begin(), tests.end(), [&](const parser::Parser::NullTest& test) {
-            return std::any_of(statement.holes.begin(), statement.holes.end(),
-                               [&](const exec::TemplateStatement::Hole& hole) {
-                                   // A name stands one space past its hole.
-                                   return exec::TemplateBoundByteOfText(statement, placeholders,
-                                                                        hole.at) + 1 == test.byte;
-                               });
+            return std::any_of(
+                names.begin(), names.end(),
+                [&](const exec::TemplateNameAt& name) { return name.byte == test.byte; });
         });
     const bool tests_a_name = tested != tests.end();
     // `what` names one row whatever the call's arguments: proved here, it
@@ -22678,6 +23483,174 @@ DispatchOutcome CommandDispatcher::HandleAlterPlan(std::string_view line, Sessio
             false};
 }
 
+namespace {
+
+// The values an advice names at most, the example's among them (PLAN-AE-002-Q8).
+constexpr std::size_t kAdvisedHotValues = 3;
+
+// `WHERE <column> = <literal>` at the statement's top, its column's statistic
+// known: a value a variant's rule can name, by its position among the
+// statement's arguments.
+struct NamedValue {
+    std::size_t condition = 0;  // in `SelectStmt::where`
+    std::size_t written = 0;    // the relation's written position
+    std::uint16_t col_pos = 0;
+    std::uint32_t arg = 0;
+    const stats::ColumnStatistic* statistic = nullptr;
+};
+
+// Whether a rule compares `value`, one of `type_val`: a string, or an integer
+// of 64 signed bits - a `uint64` past them has an `int_val` that is not its value.
+bool RuleCompares(std::uint32_t type_val, const parser::AstValue& value) {
+    if (value.type != parser::ValueType::kInt) return value.type == parser::ValueType::kStr;
+    if (type_val != catalog::kTypeValUint64) return true;
+    const auto wide = exec::ValueAsUint64(value);
+    return wide.ok() && wide.value() <= static_cast<std::uint64_t>(INT64_MAX);
+}
+
+// The values of `stmt` a rule can name. Only a type whose stored value is what
+// a statement writes - an integer, a string - since a rule compares spellings:
+// a date's or a decimal's stored value would name none.
+std::vector<NamedValue> NamedValues(const parser::SelectStmt& stmt, std::string_view text,
+                                    const std::vector<std::string>& bindings,
+                                    const std::vector<const catalog::TableAccess*>& relations,
+                                    const stats::PlanStatsSnapshot& snapshot) {
+    std::vector<NamedValue> out;
+    for (std::size_t i = 0; i < stmt.where.size(); ++i) {
+        const parser::Condition& cond = stmt.where[i];
+        if (cond.kind != parser::PredicateKind::kCompareValue || cond.op != parser::CompareOp::kEq ||
+            cond.rhs_kind != parser::RhsKind::kLiteral || cond.val.computed) {
+            continue;
+        }
+        NamedValue named;
+        named.condition = i;
+        for (std::size_t w = 0; w < bindings.size(); ++w) {
+            if (cond.col.qualified() && !exec::SameName(cond.col.qualifier, bindings[w])) continue;
+            const auto column = relations[w]->schema.FindColumn(cond.col.name, cond.col.byte_offset);
+            if (!column.ok() || column.value() == nullptr) continue;
+            named.written = w;
+            named.col_pos = static_cast<std::uint16_t>(column.value()->pos);
+            named.statistic = snapshot.Column(relations[w]->oid, *column.value());
+            break;  // the compile refused a name two relations carry
+        }
+        if (named.statistic == nullptr ||
+            !RuleCompares(named.statistic->type_val, cond.val) ||
+            std::any_of(named.statistic->common.begin(), named.statistic->common.end(),
+                        [&](const auto& c) {
+                            return c.value.type != cond.val.type ||
+                                   !RuleCompares(named.statistic->type_val, c.value);
+                        })) {
+            continue;
+        }
+        // `ARG(k)`: the literals up to this one, as `parser::ArgumentsOf` counts.
+        parser::Lexer lexer(text);
+        bool found = false;
+        for (parser::Token tok = lexer.Next();
+             !found && tok.type != parser::TokenType::kEof && tok.type != parser::TokenType::kError;
+             tok = lexer.Next()) {
+            if (tok.type != parser::TokenType::kIntLit && tok.type != parser::TokenType::kNumLit &&
+                tok.type != parser::TokenType::kStrLit) {
+                continue;
+            }
+            ++named.arg;
+            found = tok.byte_offset == cond.val.byte_offset;
+        }
+        if (found) out.push_back(named);
+    }
+    return out;
+}
+
+bool SameValue(const parser::AstValue& a, const parser::AstValue& b) {
+    return a.type == b.type &&
+           (a.type == parser::ValueType::kInt ? a.int_val == b.int_val : a.str_val == b.str_val);
+}
+
+// `ARG(k) = <value>`, or nullopt for a string no literal spells on one line.
+std::optional<std::string> ValueRule(std::uint32_t arg, const parser::AstValue& value) {
+    const std::string head = "ARG(" + std::to_string(arg) + ") = ";
+    if (value.type == parser::ValueType::kInt) return head + std::to_string(value.int_val);
+    if (std::any_of(value.str_val.begin(), value.str_val.end(), [](char c) {
+            return c == '\'' || static_cast<unsigned char>(c) < 0x20;
+        })) {
+        return std::nullopt;
+    }
+    return head + "'" + value.str_val + "'";
+}
+
+// `stmt` with another value where `named` stands.
+parser::SelectStmt WithValue(parser::SelectStmt stmt, const NamedValue& named,
+                             const parser::AstValue& value) {
+    parser::AstValue& at = stmt.where[named.condition].val;
+    const std::uint32_t byte_offset = at.byte_offset;
+    at = value;
+    at.byte_offset = byte_offset;
+    return stmt;
+}
+
+// One variant of a proposal: `rule` empty is its `ELSE`.
+struct AdvisedVariant {
+    std::string rule;
+    exec::CapturedOrder order{};
+    bool walk = false;
+};
+
+// ` VARIANT ...` for each, as `CREATE PLAN` reads them.
+std::string VariantsText(const std::vector<AdvisedVariant>& variants,
+                         const std::vector<std::string>& bindings) {
+    std::string out;
+    std::size_t n = 0;
+    for (const AdvisedVariant& v : variants) {
+        out += v.rule.empty() ? " VARIANT advised ELSE"
+                              : " VARIANT value" + std::to_string(++n) + " WHEN " + v.rule;
+        out += " ORDER " + OrderText(v.order, bindings);
+        if (v.walk) out += " ACCESS " + bindings.front() + " SCAN";
+    }
+    return out;
+}
+
+std::string ArmText(const exec::ArmPrice& arm) {
+    char figures[96];
+    std::snprintf(figures, sizeof figures, " rows=%.0f price=%.0f src=", arm.rows, arm.price);
+    return arm.name + figures + exec::PricedByNames(arm.priced);
+}
+
+// Each compared column's statistic, with its age and how much it read (R12).
+std::string StatisticsText(const exec::StepChain& chain, const std::vector<std::string>& bindings,
+                           const std::vector<const catalog::TableAccess*>& relations,
+                           const stats::PlanStatsSnapshot& snapshot, std::int64_t now_us) {
+    std::vector<std::pair<std::size_t, std::uint16_t>> seen;
+    std::string out;
+    const auto see = [&](const exec::ColumnRef& ref) {
+        if (ref.up != 0 || ref.rel_slot >= relations.size()) return;
+        const std::pair<std::size_t, std::uint16_t> at{ref.rel_slot, ref.col_pos};
+        if (std::find(seen.begin(), seen.end(), at) != seen.end()) return;
+        seen.push_back(at);
+        const catalog::SysColumnRow& column = relations[at.first]->schema.columns[at.second];
+        const stats::ColumnStatistic* s = snapshot.Column(relations[at.first]->oid, column);
+        if (s == nullptr) return;
+        char figures[128];
+        std::snprintf(figures, sizeof figures, " version=%llu age_s=%lld leaves=%llu/%.0f",
+                      static_cast<unsigned long long>(s->version),
+                      static_cast<long long>(std::max<std::int64_t>(now_us - s->made_us, 0) / 1000000),
+                      static_cast<unsigned long long>(s->leaves_read), s->leaves);
+        if (!out.empty()) out += ", ";
+        out += bindings[at.first] + "." + std::string(catalog::NameView(column.name)) + " origin=" +
+               stats::StatisticsOriginName(s->origin) + figures;
+    };
+    for (const exec::Step& step : chain.steps) {
+        for (const exec::StepPredicate& pred : step.residual) {
+            see(pred.lhs);
+            if (pred.rhs.kind == exec::OperandKind::kColumn) see(pred.rhs.column);
+        }
+        for (const exec::BoolPredicate& conjunct : step.bool_residual) {
+            exec::ForEachColumn(conjunct, see);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
 DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Session& session) {
     // CX-S7 (`exec/plan_advice.hpp`): the join order search, run once for
     // the statement as written with the statistics of this moment - whatever
@@ -22711,12 +23684,9 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
     if (!absorbed.ok()) return Refused(AtByte(absorbed.status(), at));
     const parser::SelectStmt& stmt =
         absorbed.value().has_value() ? *absorbed.value() : written_stmt;
-    // CX-Q33 (a): a statement over one relation has no order to propose.
-    if (stmt.joins.empty()) {
-        return Refused(Status::Unsupported(
-            "ADVISE PLAN takes a join: a statement over one relation has no join order to "
-            "search" + ByteSuffix(at)));
-    }
+    // PLAN-AE-002-S4: a statement over one relation has no order, and is
+    // advised how the relation is read.
+    const bool single = stmt.joins.empty();
     std::vector<std::string> bindings{stmt.from.display()};
     for (const parser::JoinClause& join : stmt.joins) bindings.push_back(join.relation.display());
     if (bindings.size() > exec::kMaxPlannedRelations) {
@@ -22727,17 +23697,17 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
 
     const exec::StatementContext context = StatementContextFor(session);
     ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, nullptr);
-    const auto compile = [&](const exec::PlanOptions* options) {
+    const auto compile = [&](const parser::SelectStmt& s, const exec::PlanOptions* options) {
         return ResolveNames(session, &borrow, [&](const txn::ReadView* v) {
-            return exec::Compile(catalog_, stmt, v, &borrow, &context, options);
+            return exec::Compile(catalog_, s, v, &borrow, &context, options);
         });
     };
     // The written order first: its refusal is the statement's, and its
     // steps name the shape's relations in written order.
-    auto written = compile(nullptr);
+    auto written = compile(stmt, nullptr);
     if (!written.ok()) return Refused(AtByte(written.status(), at));
     if (written.value().reads_nothing) {
-        return Refused(ReadsNothing("it has no join order to search", at));
+        return Refused(ReadsNothing("it has no plan to advise", at));
     }
     exec::CapturedKey key;
     key.fetch_id = fingerprint->fetch_id;
@@ -22787,7 +23757,7 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         if (!variant.access.empty()) in_force_pins = &variant.access;
         in_force = std::string(managed->origin == exec::PlanOrigin::kHolder ? "holder:" : "admin:") +
                    managed->name + "/" + variant.name;
-    } else if (join_order == exec::JoinOrder::kFixed) {
+    } else if (!single && join_order == exec::JoinOrder::kFixed) {
         if (const auto captured = captured_plans_->Find(key); captured.has_value()) {
             in_force_order = *captured;
             in_force = "captured";
@@ -22797,7 +23767,7 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
             priced_against = false;
         }
         // Past the ceiling a new shape runs as written (CX-Q21): `written`.
-    } else if (join_order == exec::JoinOrder::kPlanned) {
+    } else if (!single && join_order == exec::JoinOrder::kPlanned) {
         in_force = "searched";
         priced_against = false;
     }
@@ -22812,57 +23782,248 @@ DispatchOutcome CommandDispatcher::HandleAdvisePlan(std::string_view line, Sessi
         options.advise_against = &in_force_order;
         options.advise_pins = in_force_pins;
     }
-    auto advised = compile(&options);
-    if (!advised.ok()) return Refused(AtByte(advised.status(), at));
 
     exec::PlanAdvice advice;
     advice.key = key;
+    advice.advised_at_us = exec::StatementContextNow().now_us;
+    // **The values a rule can name** (PLAN-AE-002-Q8), by one snapshot held to
+    // the reply. None through a view: a value of its body is no argument of the
+    // statement's.
+    const std::shared_ptr<const stats::PlanStatsSnapshot> snapshot = plan_source_.Pin();
+    std::vector<NamedValue> named;
+    if (snapshot != nullptr) {
+        std::vector<const catalog::TableAccess*> relations;
+        for (std::size_t w = 0; w < bindings.size(); ++w) {
+            auto access = catalog_.InitTableAccess(key.oids[w]);
+            if (!access.ok()) return Refused(AtByte(access.status(), at));
+            relations.push_back(access.value());
+        }
+        if (!absorbed.value().has_value()) {
+            named = NamedValues(stmt, padded, bindings, relations, *snapshot);
+        }
+        advice.statistics = StatisticsText(written.value(), bindings, relations, *snapshot,
+                                           advice.advised_at_us);
+    }
+    // The statement a proposal names is the one without its clause, which a
+    // `CREATE PLAN` example refuses (FO-S1): a SELECT's clause is its last. Cut
+    // at the token before it, or a `--` comment between would swallow the variants.
+    std::string_view proposed = Trim(padded);
+    if (written_stmt.plan.has_value()) {
+        parser::Lexer lexer(padded);
+        std::size_t end = 0;
+        for (parser::Token tok = lexer.Next(); tok.byte_offset < written_stmt.plan->byte_offset;
+             tok = lexer.Next()) {
+            end = tok.byte_offset + tok.length;
+        }
+        proposed = Trim(std::string_view(padded).substr(0, end));
+    }
+    // Records the advice and answers it; no variant, no plan.
+    const auto answer = [&](const std::vector<AdvisedVariant>& variants,
+                            const std::string& why) -> DispatchOutcome {
+        advice.in_force = in_force;
+        const auto plan_text = [&](std::string_view statement) {
+            return "CREATE PLAN advised_" + std::to_string(key.fetch_id) + " FOR " +
+                   std::string(statement) + VariantsText(variants, bindings);
+        };
+        std::string reply = "ADVISED PLAN fetch_id=" + std::to_string(key.fetch_id) +
+                            " in_force=" + in_force + " searched=" + (advice.searched ? "1" : "0") +
+                            " cost_ratio=" + exec::RatioText(advice.cost_ratio) +
+                            " generation=" + std::to_string(advice.generation) +
+                            " order=" + OrderText(advice.order, bindings);
+        if (!advice.arms.empty()) reply += " arms=(" + advice.arms + ")";
+        if (!advice.statistics.empty()) reply += " statistics=(" + advice.statistics + ")";
+        if (!why.empty()) reply += " why=" + why;
+        if (!variants.empty()) {
+            advice.proposal = plan_text(parser::ShapeText(proposed));
+            reply += " plan=" + plan_text(proposed);
+        }
+        plan_advices_->Record(std::move(advice));
+        return {reply, false};
+    };
+
+    // ---- One relation: the index against the walk (PLAN-AE-002-S4) -------
+    if (single) {
+        if (const Status refusal = exec::PlannableBlock(stmt); !refusal.ok()) {
+            return answer({}, std::string(refusal.message()));
+        }
+        const auto arms_of = [&](const parser::SelectStmt& s) -> StatusOr<exec::ArmAdvice> {
+            exec::ArmAdvice arms;
+            exec::PlanOptions o = options;
+            o.arms = &arms;
+            auto chain = compile(s, &o);
+            if (!chain.ok()) return chain.status();
+            return arms;
+        };
+        auto priced = arms_of(stmt);
+        if (!priced.ok()) return Refused(AtByte(priced.status(), at));
+        const exec::ArmAdvice& arms = priced.value();
+        advice.generation = arms.generation;
+        for (const auto* arm : {&arms.index, &arms.walk}) {
+            if (!arm->has_value()) continue;
+            if (!advice.arms.empty()) advice.arms += ", ";
+            advice.arms += ArmText(**arm);
+        }
+        const std::optional<exec::ArmPrice>& best = arms.walk_wins ? arms.walk : arms.index;
+        if (arms.walk.has_value() && best.has_value() && arms.in_force.has_value() &&
+            arms.in_force->price > 0) {
+            advice.cost_ratio = best->price / arms.in_force->price;
+        }
+        if (!arms.why.empty()) return answer({}, arms.why);
+
+        // A rule of values speaks for the one equality the index is entered by.
+        const auto entry =
+            std::find_if(named.begin(), named.end(), [&](const NamedValue& n) {
+                return arms.entry_column.has_value() && n.col_pos == *arms.entry_column;
+            });
+        if (entry == named.end()) {
+            return answer({}, arms.walk_wins
+                                  ? "the walk is cheaper for these values and no rule of values "
+                                    "says for which others: state PLAN (ACCESS " +
+                                        bindings.front() + " SCAN) in the statement"
+                                  : "the index stands for these values, and no rule of values "
+                                    "says for which others");
+        }
+        // The values the walk wins for: the example's, then the commonest. The
+        // price of a value grows with its rows alone, so the first that does
+        // not ends them.
+        const parser::AstValue& mine = stmt.where[entry->condition].val;
+        std::vector<AdvisedVariant> variants;
+        const auto by_walk = [&](const parser::AstValue& value) {
+            if (auto rule = ValueRule(entry->arg, value); rule.has_value()) {
+                variants.push_back({std::move(*rule), advice.order, /*walk=*/true});
+            }
+        };
+        if (arms.walk_wins) by_walk(mine);
+        std::size_t won = 0;
+        std::uint64_t listed = 0;
+        const stats::ColumnStatistic& statistic = *entry->statistic;
+        for (const stats::ColumnStatistic::Common& common : statistic.common) {
+            listed += common.rows;
+            if (!SameValue(common.value, mine)) {
+                auto other = arms_of(WithValue(stmt, *entry, common.value));
+                if (!other.ok()) return Refused(AtByte(other.status(), at));
+                if (!other.value().walk_wins) break;
+                if (variants.size() < kAdvisedHotValues) by_walk(common.value);
+            } else if (!arms.walk_wins) {
+                break;
+            }
+            ++won;
+        }
+        if (variants.empty()) {
+            return answer({}, won == 0 ? "the index stands for every value listed"
+                                       : "no literal spells the values the walk is cheaper for");
+        }
+        std::string why;
+        if (won > variants.size()) {
+            // More values than a plan names. Where they are the whole column the
+            // walk is the shape's one arm; else the rest keep the index.
+            if (won == statistic.common.size() && statistic.spilled == 0 &&
+                listed + statistic.nulls >= statistic.rows_read) {
+                return answer({{"", advice.order, /*walk=*/true}}, "");
+            }
+            why = "the walk is cheaper for " + std::to_string(won) + " values, of which the plan "
+                  "names " + std::to_string(variants.size());
+        }
+        variants.push_back({"", advice.order});
+        return answer(variants, why);
+    }
+
+    // ---- A join: the search's order, by value where a value moves it ------
+    //
+    // One order serves every binding of a shape, and the order one value wants
+    // may cost another a hundred times more (PLAN-AE-001-S2). So where a
+    // compared value can be named, the `ELSE` is the order of the average
+    // binding, and a value whose own order differs gets a variant.
+    if (!named.empty()) options.advise_binding.emplace();
+    auto advised = compile(stmt, &options);
+    if (!advised.ok()) return Refused(AtByte(advised.status(), at));
     const std::optional<exec::PlanNote>& note = advised.value().plan_note;
     advice.searched = note.has_value();
-    for (std::size_t k = 0; k < bindings.size(); ++k) {
-        advice.order[k] = static_cast<std::uint8_t>(advised.value().steps[k].step_id);
-    }
+    const auto order_of = [&](const exec::StepChain& chain) {
+        exec::CapturedOrder order{};
+        for (std::size_t k = 0; k < bindings.size(); ++k) {
+            order[k] = static_cast<std::uint8_t>(chain.steps[k].step_id);
+        }
+        return order;
+    };
+    advice.order = order_of(advised.value());
     // CX-Q33 (a): why the search did not order the block - a block
     // `CREATE PLAN` takes (tuple key descents alone) is advised its written
     // order and a plan text; one it refuses (a subquery predicate) gets the
     // reason and no text, so the engine never proposes a plan it refuses.
-    std::string why;
-    bool plannable = true;
-    if (note.has_value()) {
-        advice.cost_ratio = note->in_force_ratio.value_or(1.0);
-        advice.generation = note->generation;
-    } else {
+    if (!note.has_value()) {
         if (managed == nullptr && !stated.has_value()) {
             in_force = "written";  // the block runs as written
         }
-        const Status refusal = exec::PlannableBlock(stmt);
-        plannable = refusal.ok();
-        why = plannable ? "a chain of tuple key descents is not searched"
-                        : std::string(refusal.message());
+        if (const Status refusal = exec::PlannableBlock(stmt); !refusal.ok()) {
+            return answer({}, std::string(refusal.message()));
+        }
+        return answer({{"", advice.order}}, "a chain of tuple key descents is not searched");
     }
-    advice.in_force = in_force;
-    advice.advised_at_us = exec::StatementContextNow().now_us;
-    const auto plan_text = [&](std::string_view statement) {
-        return "CREATE PLAN advised_" + std::to_string(key.fetch_id) + " FOR " +
-               std::string(statement) + " VARIANT advised ELSE ORDER " +
-               OrderText(advice.order, bindings);
+    advice.cost_ratio = note->in_force_ratio.value_or(1.0);
+    advice.generation = note->generation;
+    if (named.empty()) return answer({{"", advice.order}}, "");
+
+    // The order of `s` for the average binding, but for the literals of `own`.
+    const auto searched = [&](const parser::SelectStmt& s, std::span<const NamedValue> own)
+        -> StatusOr<exec::CapturedOrder> {
+        exec::PlanOptions o = options;
+        o.advise_against = nullptr;
+        o.advise_pins = nullptr;
+        o.advise_binding->average = true;
+        for (const NamedValue& n : own) o.advise_binding->but.emplace_back(n.written, n.col_pos);
+        auto chain = compile(s, &o);
+        if (!chain.ok()) return chain.status();
+        return order_of(chain.value());
     };
-    // The statement a proposal names is the one without its clause, which a
-    // `CREATE PLAN` example refuses (FO-S1): a SELECT's clause is its last.
-    const std::string_view proposed =
-        written_stmt.plan.has_value()
-            ? Trim(std::string_view(padded).substr(0, written_stmt.plan->byte_offset))
-            : Trim(padded);
-    if (plannable) advice.proposal = plan_text(parser::ShapeText(proposed));
-    std::string reply = "ADVISED PLAN fetch_id=" + std::to_string(key.fetch_id) +
-                        " in_force=" + in_force + " searched=" + (advice.searched ? "1" : "0") +
-                        " cost_ratio=" + exec::RatioText(advice.cost_ratio) +
-                        " generation=" + std::to_string(advice.generation) +
-                        " order=" + OrderText(advice.order, bindings);
-    if (!why.empty()) reply += " why=" + why;
-    if (plannable) reply += " plan=" + plan_text(proposed);
-    plan_advices_->Record(std::move(advice));
-    return {reply, false};
+    auto average = searched(stmt, {});
+    if (!average.ok()) return Refused(AtByte(average.status(), at));
+    std::vector<AdvisedVariant> variants;
+    // What the variants so far give the example.
+    exec::CapturedOrder example_runs = average.value();
+    for (const NamedValue& n : named) {
+        // The example's value, then the commonest.
+        const parser::AstValue& mine = stmt.where[n.condition].val;
+        std::vector<parser::AstValue> values{mine};
+        for (const stats::ColumnStatistic::Common& common : n.statistic->common) {
+            if (values.size() == kAdvisedHotValues) break;
+            if (!SameValue(common.value, mine)) values.push_back(common.value);
+        }
+        for (const parser::AstValue& value : values) {
+            auto order = searched(WithValue(stmt, n, value), {&n, 1});
+            if (!order.ok()) return Refused(AtByte(order.status(), at));
+            auto rule = ValueRule(n.arg, value);
+            if (order.value() == average.value() || !rule.has_value()) continue;
+            variants.push_back({std::move(*rule), order.value()});
+            if (SameValue(value, mine)) example_runs = order.value();
+        }
+        if (!variants.empty()) break;  // one column's values: a rule has no OR
+    }
+    // The example runs the order advised for it, where the values a rule can
+    // name are what decides that order: a rule of them would else send there
+    // whatever a range or a list beside them holds.
+    std::string why;
+    if (example_runs != advice.order) {
+        auto by_named = searched(stmt, named);
+        if (!by_named.ok()) return Refused(AtByte(by_named.status(), at));
+        bool spelled = by_named.value() == advice.order;
+        std::string rule;
+        for (const NamedValue& n : named) {
+            const auto one = ValueRule(n.arg, stmt.where[n.condition].val);
+            spelled = spelled && one.has_value();
+            if (!spelled) break;
+            if (!rule.empty()) rule += " AND ";
+            rule += *one;
+        }
+        if (spelled) {
+            variants.insert(variants.begin(), {std::move(rule), advice.order});
+        } else {
+            why = "this statement's own order is not in the plan: it follows from a value no "
+                  "rule names";
+        }
+    }
+    variants.push_back({"", average.value()});
+    return answer(variants, why);
 }
 
 DispatchOutcome CommandDispatcher::HandlePurge(std::string_view line, Session& session) {
@@ -23769,6 +24930,11 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
     walk.BoundBy(FoldTupleKeyWindow(ta, stmt.where), plan.pin());
     if (Status s = plan.Unmet(walk.pin_declined()); !s.ok()) return Refused(s);
     NoteWritePlan(plan, walk.pin_declined());
+    // `UpdateParsed`'s site states the argument.
+    if (const auto empty = exec::EmptyBy(predicates.value()); empty.has_value()) {
+        NoteEmptyWrite(ta, *empty);
+        return {"DELETED " + std::to_string(deleted), false, deleted};
+    }
     if (declared.has_value()) {
         // `kFutile`, and `UpdateParsed`'s site states the argument.
         if (std::optional<Status> held =

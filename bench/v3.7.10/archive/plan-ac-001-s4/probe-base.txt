@@ -1,0 +1,378 @@
+loadavg 3.11 2.02 2.77 1/1312 994414
+loaded 200000 rows in 1.1 s
+
+== cost ==
+A  SELECT id FROM t WHERE NOT (v < 5000 OR v > 5010)
+   as written  8.648 ms (8.615 to 8.858), 11 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool NOT ((0:0.1 < 5000 OR 0:0.1 > 5010))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=11 sel=0% pages=1429
+               DB time 8.48 ms = CPU 8.48
+   its equal   0.187 ms (0.072 to 0.237), 11 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 5000
+               filter 0:0.1 <= 5010
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=11 matched=11 sel=100% pages=12 index_scanned=11 index_resolved=11
+               DB time 0.02 ms = CPU 0.02
+A  SELECT id FROM t WHERE NOT (id != 5000)
+   as written  5.979 ms (5.926 to 6.245), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool NOT (0:0.0 != 5000)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=1 sel=0% pages=1429
+               DB time 5.77 ms = CPU 5.77
+   its equal   0.402 ms (0.162 to 0.449), 1 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=5000
+               filter 0:0.0 = 5000
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 0.03 ms = CPU 0.03
+A  SELECT id FROM t WHERE NOT (v NOT IN (5000, 5001))
+   as written  6.802 ms (6.725 to 6.916), 2 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool NOT ((0:0.1 != 5000 AND 0:0.1 != 5001))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=2 sel=0% pages=1429
+               DB time 6.35 ms = CPU 6.35
+   its equal   0.451 ms (0.126 to 0.596), 2 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t key_set=2
+               filter bool (0:0.1 = 5000 OR 0:0.1 = 5001)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=2 matched=2 sel=100% pages=4 index_scanned=2 index_resolved=2
+               DB time 0.04 ms = CPU 0.04
+A  UPDATE t SET n = 1 WHERE NOT (v != 5000)
+   as written  14.843 ms (11.390 to 19.898), 1 rows
+   its equal   0.475 ms (0.247 to 0.580), 1 rows
+A  UPDATE t SET n = 1 WHERE NOT (id < 5000 OR id > 5010)
+   as written  18.036 ms (18.023 to 18.271), 11 rows
+   its equal   0.262 ms (0.174 to 0.293), 11 rows
+B  SELECT id FROM t WHERE (v = 5000 AND k = 0) OR (v = 5000 AND k = 1)
+   as written  9.980 ms (9.933 to 10.008), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter bool ((0:0.1 = 5000 AND 0:0.2 = 0) OR (0:0.1 = 5000 AND 0:0.2 = 1))
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=1 sel=0% pages=1429
+               DB time 9.79 ms = CPU 9.79
+   its equal   0.184 ms (0.037 to 0.253), 1 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 5000
+               filter bool (0:0.2 = 0 OR 0:0.2 = 1)
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.02 ms = CPU 0.02
+B  SELECT t.id, u.w FROM t JOIN u ON t.v = u.id WHERE (t.v = 5000 AND t.k = 0) OR (t.v = 5000 AND t.k = 1)
+   as written  9.922 ms (9.904 to 10.024), 1 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0
+               planned order=captured
+               step 0 Scan t
+               filter bool ((0:0.1 = 5000 AND 0:0.2 = 0) OR (0:0.1 = 5000 AND 0:0.2 = 1))
+               step 1 Probe u key=0:0.1
+               filter 0:0.1 = 0:1.0
+               project t.id=0:0.0, u.w=0:1.1
+               plan_clause=PLAN (ORDER (t, u) ACCESS t SCAN, u TUPLE_KEY (POINT))
+               step 0 Scan t opens=1 examined=200000 matched=1 sel=0% pages=1429
+               step 1 Probe u opens=1 examined=1 matched=1 sel=100% pages=1
+               DB time 9.72 ms = CPU 9.72
+   its equal   0.220 ms (0.044 to 0.241), 1 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0 reordered=1
+               planned order=captured
+               step 1 Lookup u key=5000
+               filter 0:0.0 = 5000 derived
+               step 0 IndexProbe t
+               filter 0:1.1 = 0:0.0
+               filter 0:1.1 = 5000
+               filter bool (0:1.2 = 0 OR 0:1.2 = 1)
+               project t.id=0:1.0, u.w=0:0.1
+               plan_clause=PLAN (ORDER (u, t) ACCESS u TUPLE_KEY (POINT), t INDEX t_by_v (PROBE))
+               step 1 Lookup u opens=1 examined=1 matched=1 sel=100% pages=1
+               step 0 IndexProbe t opens=1 examined=1 matched=1 sel=100% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.02 ms = CPU 0.02
+B  UPDATE t SET n = 1 WHERE (v = 5000 AND k = 0) OR (v = 5000 AND k = 1)
+   as written  17.943 ms (17.926 to 18.280), 1 rows
+   its equal   0.324 ms (0.282 to 0.518), 1 rows
+C  SELECT id FROM t WHERE k = NULL
+   as written  5.359 ms (5.300 to 5.408), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 FilterScan t
+               filter 0:0.2 = NULL
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 FilterScan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 5.19 ms = CPU 5.19
+   its equal   nothing to read
+C  SELECT id FROM t WHERE v = NULL
+   as written  5.352 ms (5.314 to 5.372), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter 0:0.1 = NULL
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 5.23 ms = CPU 5.23
+   its equal   nothing to read
+C  SELECT id FROM t WHERE id IS NULL
+   as written  5.684 ms (5.581 to 7.825), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter 0:0.0 IS NULL
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 5.48 ms = CPU 5.48
+   its equal   nothing to read
+C  SELECT id FROM t WHERE id >= 9 AND id <= 1
+   as written  4.476 ms (4.450 to 4.696), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 Scan t
+               filter 0:0.0 >= 9
+               filter 0:0.0 <= 1
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 Scan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 4.28 ms = CPU 4.28
+   its equal   nothing to read
+C  SELECT id FROM t WHERE v >= 9 AND v <= 1
+   as written  0.154 ms (0.032 to 0.206), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexRange t
+               filter 0:0.1 >= 9
+               filter 0:0.1 <= 1
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (RANGE))
+               step 0 IndexRange t opens=1 examined=0 matched=0 pages=1
+               DB time 0.01 ms = CPU 0.01
+   its equal   nothing to read
+C  SELECT id FROM t WHERE k = 1 AND k = 2
+   as written  2.918 ms (2.871 to 3.205), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 FilterScan t
+               filter 0:0.2 = 1
+               filter 0:0.2 = 2
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t SCAN)
+               step 0 FilterScan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 2.82 ms = CPU 2.82
+   its equal   nothing to read
+C  SELECT id FROM t WHERE v = 1 AND v = 2
+   as written  0.255 ms (0.193 to 0.367), 0 rows
+               SELECT
+               class=JoinSelect steps=1 hoisted=0
+               step 0 IndexProbe t
+               filter 0:0.1 = 1
+               filter 0:0.1 = 2
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t INDEX t_by_v (PROBE))
+               step 0 IndexProbe t opens=1 examined=1 matched=0 sel=0% pages=2 index_scanned=1 index_resolved=1
+               DB time 0.03 ms = CPU 0.03
+   its equal   nothing to read
+C  SELECT id FROM t WHERE id = 1 AND id = 2
+   as written  0.029 ms (0.028 to 0.040), 0 rows
+               SELECT
+               class=PointSelect steps=1 hoisted=0
+               step 0 Lookup t key=1
+               filter 0:0.0 = 1
+               filter 0:0.0 = 2
+               project id=0:0.0
+               plan_clause=PLAN (ACCESS t TUPLE_KEY (POINT))
+               step 0 Lookup t opens=1 examined=1 matched=0 sel=0% pages=1
+               DB time 0.01 ms = CPU 0.01
+   its equal   nothing to read
+C  SELECT t.id, u.w FROM t JOIN u ON t.v = u.id WHERE t.k = 1 AND t.k = 2
+   as written  3.007 ms (2.882 to 6.331), 0 rows
+               SELECT
+               class=JoinSelect steps=2 hoisted=0
+               planned order=captured
+               step 0 FilterScan t
+               filter 0:0.2 = 1
+               filter 0:0.2 = 2
+               step 1 Probe u key=0:0.1
+               filter 0:0.1 = 0:1.0
+               project t.id=0:0.0, u.w=0:1.1
+               plan_clause=PLAN (ORDER (t, u) ACCESS t SCAN, u TUPLE_KEY (POINT))
+               step 0 FilterScan t opens=1 examined=200000 matched=0 sel=0% pages=1429
+               DB time 2.27 ms = CPU 2.27
+   its equal   nothing to read
+C  UPDATE t SET n = 1 WHERE k = NULL
+   as written  10.447 ms (10.301 to 10.897), 0 rows
+   its equal   nothing to read
+C  UPDATE t SET n = 1 WHERE k = 1 AND k = 2
+   as written  10.731 ms (10.504 to 11.290), 0 rows
+   its equal   nothing to read
+C  UPDATE t SET n = 1 WHERE id >= 9 AND id <= 1
+   as written  0.853 ms (0.565 to 1.127), 0 rows
+   its equal   nothing to read
+
+== kept ==
+SELECT id FROM s WHERE id = ? AND id = ?
+   binds [(1, 1), (1, 1), (1, 2), (1, 1)]
+   -> rows [1, 1, 0, 1]
+SELECT id FROM s WHERE id = ? AND v = ? AND v = ?
+   binds [(1, 1, 1), (1, 1, 1), (1, 1, 2), (1, 1, 1)]
+   -> rows [1, 1, 0, 1]
+SELECT id FROM s WHERE (v = ? AND k = 0) OR (v = ? AND k = 1)
+   binds [(1, 1), (1, 2), (3, 3)]
+   -> rows [1, 0, 1]
+
+== answers ==
+A, NULL under NOT
+   SELECT id FROM s WHERE NOT (n = 1)
+   -> 7 rows (2) (3) (4) (5) (6) (7) (8) | SELECT
+A, a BETWEEN with a NULL end under NOT
+   SELECT id FROM s WHERE NOT (n BETWEEN NULL AND 5)
+   -> 3 rows (6) (7) (8) | SELECT
+A, its two comparisons
+   SELECT id FROM s WHERE n < NULL OR n > 5
+   -> 3 rows (6) (7) (8) | SELECT
+A, LIKE under NOT
+   SELECT id FROM s WHERE NOT (x LIKE 'x1%' OR v > 5)
+   -> 4 rows (2) (3) (4) (5) | SELECT
+A, interval under NOT
+   SELECT id FROM s WHERE NOT (iv != '3 days')
+   -> 1 rows (3) | SELECT
+A, interval's order
+   SELECT id FROM s WHERE NOT (iv < '3 days')
+   -> refused: this comparison needs an order, and an interval has none at byte 28: a month is no fixed number of days, so two intervals are equal or they are not
+A, mistyped literal
+   SELECT id FROM s WHERE NOT (v = 'x')
+   -> refused: column 'v' literal at byte 32: expects an integer literal - unquoted, with no fraction
+A, two columns of two types
+   SELECT id FROM s WHERE NOT (v = x)
+   -> refused: cannot compare 'v' (int64) with 'x' (varchar); this engine converts no type implicitly at byte 28
+A, unknown column
+   SELECT id FROM s WHERE NOT (v = 1 OR nosuch = 2)
+   -> refused: no relation in scope has a column 'nosuch' at byte 37
+A, NOT over a catalog view
+   SELECT name FROM sys.tables WHERE NOT (name != 's')
+   -> refused: a boolean conjunct (OR, NOT, an IN list, LIKE) over a catalog view (byte 34)
+A, OR over a catalog view
+   SELECT name FROM sys.tables WHERE NOT (name = 's' AND oid = 1)
+   -> refused: a boolean conjunct (OR, NOT, an IN list, LIKE) over a catalog view (byte 34)
+A, a row's error first
+   SELECT id FROM s WHERE NOT (k = (SELECT k FROM s) OR id >= 0)
+   -> refused: a scalar subquery returned more than one row; parse time cannot prove cardinality, so this is checked per execution
+A, a row's error last
+   SELECT id FROM s WHERE NOT (id >= 0 OR k = (SELECT k FROM s))
+   -> 0 rows  | SELECT
+A, Cabin predicate
+   CREATE CABIN ON s (NOT (v != 1))
+   -> refused: a predicate cabin is a conjunction of comparisons of a column or an immutable call with a literal; OR or NOT is not one (byte 0)
+pin, met
+   SELECT id FROM s WHERE id = 5 PLAN STRICT (ACCESS s TUPLE_KEY)
+   -> 1 rows (5) | SELECT
+pin, unmet by a value
+   SELECT id FROM s WHERE id = -5 PLAN STRICT (ACCESS s TUPLE_KEY)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned arm TUPLE_KEY (byte 31)
+pin, index over part B
+   SELECT id FROM s WHERE (v = 5 AND k = 0) OR (v = 5 AND k = 1) PLAN STRICT (ACCESS s INDEX s_by_v)
+   -> refused: PLAN STRICT: this execution cannot meet the clause: the statement's step over 's' cannot take the pinned arm INDEX s_by_v (byte 62)
+pin, scan over part B
+   SELECT id FROM s WHERE (v = 5 AND k = 0) OR (v = 5 AND k = 1) PLAN STRICT (ACCESS s SCAN)
+   -> 1 rows (5) | SELECT
+pin, contradiction
+   SELECT id FROM s WHERE id = 1 AND id = 2 PLAN STRICT (ACCESS s TUPLE_KEY)
+   -> 0 rows  | SELECT
+CREATE PLAN, contradiction
+   CREATE PLAN pc FOR SELECT id FROM s WHERE v = 1 AND v = 2 VARIANT a ELSE ORDER (s) ACCESS s INDEX s_by_v
+   -> 0 rows  | CREATED PLAN name=pc plan_id=3 fetch_id=10266543926496246930 variants=1
+ADVISE PLAN, contradiction
+   ADVISE PLAN FOR SELECT id FROM s WHERE v = 1 AND v = 2
+   -> 0 rows  | ADVISED PLAN fetch_id=10266543926496246930 in_force=admin:pc/a searched=0 cost_ratio=1.000 generation=2 order=(s) arms=(INDEX s_by_v rows=10 price=18 src=const, SCAN rows=100000 price=1216 src=const) why=no statistic prices the index's rows: a constant or a bound does
+WAYSTONE ON, contradiction
+   WAYSTONE ON SELECT id FROM s WHERE id = 1 AND id = 2
+   -> 0 rows  | OK WAYSTONE ON fetch_id=234392117805496576 waystone_recording=on waystone_replay=on
+template, part B, two names
+   CREATE TEMPLATE b2 (a int64, b int64) AS SELECT id FROM s WHERE (v = $a AND k = 0) OR (v = $b AND k = 1); END
+   -> 0 rows  | CREATED TEMPLATE name=b2 statements=1 parameters=2
+template, part B, one name
+   CREATE TEMPLATE b1 (a int64) AS SELECT id FROM s WHERE (v = $a AND k = 0) OR (v = $a AND k = 1); END
+   -> 0 rows  | CREATED TEMPLATE name=b1 statements=1 parameters=1
+template, part A
+   CREATE TEMPLATE a1 (a int64) AS SELECT id FROM s WHERE NOT (v != $a); END
+   -> 0 rows  | CREATED TEMPLATE name=a1 statements=1 parameters=1
+template, part C, two names
+   CREATE TEMPLATE c2 (a int64, b int64) AS SELECT id FROM s WHERE v = $a AND v = $b; END
+   -> 0 rows  | CREATED TEMPLATE name=c2 statements=1 parameters=2
+template, part C, a name and a literal
+   CREATE TEMPLATE c1 (a int64) AS SELECT id FROM s WHERE v = $a AND v = 2; END
+   -> 0 rows  | CREATED TEMPLATE name=c1 statements=1 parameters=1
+template, their plans
+   SELECT name, plans FROM sys.templates
+   -> 5 rows (b2, 1 registration PLAN (ACCESS s SCAN)) (b1, 1 registration PLAN (ACCESS s SCAN)) (a1, 1 registration PLAN (ACCESS s SCAN)) (c2, 1 registration PLAN (ACCESS s INDEX s_by_v (PROBE))) (c1, 1 registration PLAN (ACCESS s INDEX s_by_v (PROBE))) | SELECT
+template, call c1 (2)
+   CALL c1 (2)
+   -> 1 rows (2) | CALLED c1 statements=1 rows=1
+template, call c1 (1)
+   CALL c1 (1)
+   -> 0 rows  | CALLED c1 statements=1 rows=0
+template, one row by part B, two names
+   CREATE TEMPLATE p2 (a int64, b int64) AS SELECT v INTO $x FROM s WHERE (id = $a AND k = 0) OR (id = $b AND k = 1) FOR UPDATE; UPDATE s SET n = $x WHERE id = 1; END
+   -> refused: a carrying statement names one row: its WHERE pins the tuple key, or every column of a unique key, by an equality with a parameter, a carried name or a literal (byte 50)
+template, one row by part A
+   CREATE TEMPLATE p1 (a int64) AS SELECT v INTO $x FROM s WHERE NOT (id != $a) FOR UPDATE; UPDATE s SET n = $x WHERE id = 1; END
+   -> refused: a carrying statement names one row: its WHERE pins the tuple key, or every column of a unique key, by an equality with a parameter, a carried name or a literal (byte 41)
+key UPDATE by part A
+   UPDATE s SET id = 50 WHERE NOT (id != 3)
+   -> refused: an UPDATE that assigns tuple key column 'id' names exactly one row: its WHERE compares the key whole with '=' (every column of a primary key that is the row's id); a list, a range or a walk could meet a row the statement placed, and is not built (byte 13)
+key UPDATE by part B
+   UPDATE s SET id = 50 WHERE (id = 3 AND k = 0) OR (id = 3 AND k = 1)
+   -> refused: an UPDATE that assigns tuple key column 'id' names exactly one row: its WHERE compares the key whole with '=' (every column of a primary key that is the row's id); a list, a range or a walk could meet a row the statement placed, and is not built (byte 13)
+key UPDATE of none
+   UPDATE s SET id = 50 WHERE id = 1 AND id = 2
+   -> 0 rows  | UPDATED 0
+key UPDATE by NULL
+   UPDATE s SET id = 50 WHERE id = NULL
+   -> refused: an UPDATE that assigns tuple key column 'id' names exactly one row: its WHERE compares the key whole with '=' (every column of a primary key that is the row's id); a list, a range or a walk could meet a row the statement placed, and is not built (byte 13)
+empty, COUNT(*)
+   SELECT COUNT(*), SUM(v) FROM s WHERE k = 1 AND k = 2
+   -> 1 rows (0, NULL) | SELECT
+empty, EXISTS
+   SELECT id FROM s WHERE EXISTS (SELECT * FROM s WHERE k = NULL)
+   -> 0 rows  | SELECT
+empty, NOT EXISTS
+   SELECT id FROM s WHERE NOT EXISTS (SELECT * FROM s WHERE k = NULL)
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+empty, NOT IN
+   SELECT id FROM s WHERE id NOT IN (SELECT v FROM s WHERE k = 1 AND k = 2)
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+empty, scalar
+   SELECT id FROM s WHERE id = (SELECT v FROM s WHERE id IS NULL)
+   -> 0 rows  | SELECT
+empty, IS NULL on the padded side
+   SELECT s.id FROM s LEFT JOIN u ON u.id = s.v + 1000000 WHERE u.id IS NULL
+   -> 10 rows (1) (2) (3) (4) (5) (6) (7) (8) | SELECT
+
+loadavg 3.02 2.02 2.77 1/1313 994498

@@ -1426,6 +1426,8 @@ public:
         return bytes.value();
     }
 
+    void Release() noexcept override { DropHeld(); }
+
 private:
     // Drops the hold the last `Fetch` took - this ring's pin and, with it,
     // its shared page latch. The only place `held_` is cleared, so one

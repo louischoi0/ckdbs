@@ -517,11 +517,13 @@ Status ReportPlacedRow(wal::WalManager* wal, const Catalog::DdlUndoHook& hook,
 template <typename RowT>
 Status InsertRow(wal::WalManager* wal, const Catalog::DdlUndoHook& hook,
                   storage::PageStore& store, PageId root, const RowT& row,
-                  std::uint64_t trx_id, CatalogRowRef* where = nullptr) {
+                  std::uint64_t trx_id, CatalogRowRef* where = nullptr,
+                  PageId from = kInvalidPageId) {
     const auto encoded = row.Encode();
 
-    // ForFirstRow's bound, for its reason.
-    PageId current = root;
+    // `from`: a page of the chain to look from, for a caller that knows the
+    // ones before it are full. ForFirstRow's bound, for its reason.
+    PageId current = from == kInvalidPageId ? root : from;
     for (std::uint32_t steps = 0;; ++steps) {
         if (Status s = storage::CheckPageWalkBudget(steps, root, "catalog chain"); !s.ok()) {
             return s;
@@ -4614,7 +4616,8 @@ StatusOr<std::vector<SysStatisticsRow>> Catalog::TakeStatisticsAtMount() {
                     marked = row.value().count;
                 } else if (row.value().kind == kStatisticsRelation ||
                            row.value().kind == kStatisticsVersion ||
-                           row.value().kind == kStatisticsSlot) {
+                           row.value().kind == kStatisticsSlot ||
+                           row.value().kind == kStatisticsColumns) {
                     rows.push_back(row.value());
                 } else {
                     decoded = false;  // a kind this build did not write
@@ -4644,13 +4647,18 @@ Status Catalog::WriteStatisticsAtShutdown(std::span<const SysStatisticsRow> rows
     if (!emptied.ok()) return emptied.status();
     // Unlogged and un-undone, by CR6; no
     // `BumpVersion()`, since nothing cached is derived from them. The
-    // closing mark last: a failure before it leaves a chain with none.
+    // closing mark last: a failure before it leaves a chain with none. Every
+    // row is one size and the chain began empty, so each goes no earlier than
+    // the one before it: looked for from there, the write is one walk of the
+    // chain and not one a row.
+    CatalogRowRef last;
     for (const SysStatisticsRow& row : rows) {
         if (row.kind == kStatisticsWhole) {
             return Status::InvalidArgument("sys.statistics: a closing mark is the write's own");
         }
         if (Status s = InsertRow(/*wal=*/nullptr, /*undo_hook=*/nullptr, store_,
-                                 kCatalogPageStatistics, row, kBootstrapXid);
+                                 kCatalogPageStatistics, row, kBootstrapXid, &last,
+                                 last.page_id);
             !s.ok()) {
             return s;
         }
@@ -4659,7 +4667,7 @@ Status Catalog::WriteStatisticsAtShutdown(std::span<const SysStatisticsRow> rows
     mark.kind = kStatisticsWhole;
     mark.count = rows.size();
     return InsertRow(/*wal=*/nullptr, /*undo_hook=*/nullptr, store_, kCatalogPageStatistics,
-                     mark, kBootstrapXid);
+                     mark, kBootstrapXid, &last, last.page_id);
 }
 
 Status Catalog::CheckIndexDef(const IndexDef& def, std::uint64_t own_trx_id) {

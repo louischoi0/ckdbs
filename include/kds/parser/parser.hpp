@@ -126,8 +126,9 @@ public:
     StatusOr<std::shared_ptr<const Expr>> ParseExpression();
 
 private:
-    // A WHERE's tree as its conjunct list, folded where a constant null test
-    // was read since `tests_before` of them were.
+    // A WHERE's tree as its conjunct list, its negations pushed to the leaves
+    // (PLAN-AC-001) and folded where a constant null test was read since
+    // `tests_before` of them were.
     StatusOr<std::vector<Condition>> FoldedConjuncts(BoolExpr&& tree, std::size_t tests_before,
                                                      std::vector<Condition>& dropped) const;
     StatusOr<CreateTableStmt> ParseCreateTable();

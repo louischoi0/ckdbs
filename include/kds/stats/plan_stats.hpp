@@ -17,6 +17,7 @@
 #include "kds/catalog/oid.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/catalog/schema.hpp"
+#include "kds/stats/column_statistics.hpp"
 #include "kds/stats/managed_statistics.hpp"
 #include "kds/stats/plan_key.hpp"
 #include "kds/storage/visit.hpp"
@@ -55,8 +56,9 @@ class PageStore;
 // one acquire load and, where it moved, **tries** `publish_latch_` for a
 // copy of the pointer (`PlanStatsSource::Pin`): one that meets the swap
 // keeps the snapshot it has and asks again at its next pin. The steward
-// tries both latches and the managed store's too (DL-Q17): a publish that
-// meets any of them stays owed to its next step.
+// tries both latches, the managed store's and the column store's too (DL-Q17):
+// a publish that meets any of them stays owed to its next step. An installer
+// takes the two stores' latches one after the other, never both.
 //
 // The steward reads pages **one at a time** (`ReadRelationPrior`): it lets a
 // page go before asking for the next, as every read descent does
@@ -89,7 +91,8 @@ public:
     PlanStatsSnapshot(std::uint64_t generation,
                       std::vector<std::pair<catalog::Oid, std::int16_t>> priors,
                       std::vector<std::pair<PlanKey, Posterior>> posteriors,
-                      std::vector<std::pair<catalog::Oid, std::int16_t>> managed = {});
+                      std::vector<std::pair<catalog::Oid, std::int16_t>> managed = {},
+                      std::vector<ColumnStatistics::Row> columns = {});
 
     std::uint64_t generation() const noexcept { return generation_; }
     // The relation's rows as the planner prices them: a published managed
@@ -106,6 +109,11 @@ public:
         return priors_;
     }
     const Posterior* Find(const PlanKey& key) const noexcept;
+    // The published statistic of `row`, a column of `relation` as the caller's
+    // compile reads it, or null. **None of a column whose type or generation
+    // has moved since** (R11, `[quiet-wrong]`), whatever the store has let go.
+    const ColumnStatistic* Column(catalog::Oid relation,
+                                  const catalog::SysColumnRow& row) const noexcept;
     std::size_t relations() const noexcept { return priors_.size(); }
     std::size_t posteriors() const noexcept { return posteriors_.size(); }
 
@@ -116,6 +124,7 @@ private:
     std::vector<std::pair<catalog::Oid, std::int16_t>> priors_;     // by oid
     std::vector<std::pair<PlanKey, Posterior>> posteriors_;         // by key
     std::vector<std::pair<catalog::Oid, std::int16_t>> managed_;    // by oid
+    std::vector<ColumnStatistics::Row> columns_;  // by relation and column, the store's order
 };
 
 class PlanStats {
@@ -208,12 +217,25 @@ public:
     // (the next, but for one that meets the pointer's swap: `PlanStatsSource`).
     ManagedStatistics& managed() noexcept { return managed_; }
     const ManagedStatistics& managed() const noexcept { return managed_; }
+    // The columns' store, whose published versions every later snapshot
+    // carries (PLAN-AE-002-S3). Set before any core runs; read by an install
+    // and the steward's step, which the store outlives.
+    // **No gather tells the planner**: the steward's step sees that a version
+    // moved and publishes, a second later at the most; an operator's act asks
+    // `RepublishManaged` as a relation's does.
+    void set_columns(const ColumnStatistics* columns) noexcept { columns_ = columns; }
     // The next generation - the published snapshot's steward facts as they
     // stand, with the managed objects' bands read again - where a published
     // band moved; nothing where none did (CY-Q31 (a)). Any thread.
     // `wait` false tries every latch and answers false - nothing
     // republished - where one is held: a relation's drop and the steward.
     bool RepublishManaged(bool wait = true);
+
+    // The engine's estimate of a relation its gather has sampled
+    // (`ManagedStatistics::TryRefresh`), from a reactor's tick: what is busy is
+    // left, the store's latch to the next gather and the republish to the
+    // steward's next step.
+    void RefreshRelation(catalog::Oid oid, const RelationStatistic& stat);
 
     // A relation dropped: its managed object goes, and the planner is
     // republished where a published one went. **Waits for nothing**
@@ -302,6 +324,12 @@ private:
     Status Seed(catalog::Catalog& catalog, storage::PageStore& store, catalog::Oid oid,
                 std::uint64_t now_ns, std::size_t& budget);
     void Publish(bool wait_for_install);
+    // The two managed stores' published objects.
+    struct Objects {
+        std::vector<std::pair<catalog::Oid, std::int16_t>> bands;
+        std::vector<ColumnStatistics::Row> columns;
+        std::uint64_t column_moves = 0;
+    };
     // Builds a snapshot of these facts as the next generation and swaps it
     // in. `wait` false is the steward's, which runs on a reactor: every
     // latch is tried, and the answer is false - nothing installed - where
@@ -310,12 +338,12 @@ private:
                  std::vector<std::pair<PlanKey, PlanStatsSnapshot::Posterior>> posteriors,
                  bool wait);
     // `Install`'s body, `install_latch_` held: the snapshot built over
-    // `bands`, and the pointer swapped under `publish_latch_`.
+    // `objects`, and the pointer swapped under `publish_latch_`.
     bool InstallLocked(std::vector<std::pair<catalog::Oid, std::int16_t>> priors,
                        std::vector<std::pair<PlanKey, PlanStatsSnapshot::Posterior>> posteriors,
-                       std::vector<std::pair<catalog::Oid, std::int16_t>> bands, bool wait);
-    // The managed store's published bands, waited for or tried.
-    bool ManagedBands(bool wait, std::vector<std::pair<catalog::Oid, std::int16_t>>* bands) const;
+                       Objects objects, bool wait);
+    // Waited for or tried.
+    bool ReadObjects(bool wait, Objects* out) const;
     // The steward's: the forgets a relation's drop left owed.
     void ApplyOwedForgets();
 
@@ -342,6 +370,10 @@ private:
     // what a compile's pin tries.
     mutable Latch publish_latch_{LatchKind::kStatsRing};
     ManagedStatistics managed_;
+    const ColumnStatistics* columns_ = nullptr;
+    // `ColumnStatistics::published_moves` as the installed snapshot read it:
+    // written under `install_latch_`, read by the steward with one load.
+    std::atomic<std::uint64_t> installed_column_moves_{0};
     std::shared_ptr<const PlanStatsSnapshot> current_;
     std::atomic<std::uint64_t> generation_{0};
 

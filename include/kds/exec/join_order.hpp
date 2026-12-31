@@ -5,7 +5,9 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "kds/catalog/schema.hpp"
@@ -24,10 +26,11 @@
 // unique index, a Transition's states), of the statement's limits and,
 // since CC-S3, of the published plan statistics (docs/spec/plan-stats.md):
 // a relation's prior rows, a block's observed join-subset cardinalities and
-// its decline facts, each read as its band. One statement over one catalog
-// and one statistics generation compiles to one plan. The constants below
-// are the model where no statistic is published, not measurements: each
-// says what it stands for, and none is a setting.
+// its decline facts, each read as its band, and a column's statistic, read as
+// it stands. One statement over one catalog and one statistics generation
+// compiles to one plan. The constants below are the model where no
+// statistic is published, not measurements: each says what it stands for, and
+// none is a setting.
 //
 // The unit is one row visited by a walk.
 
@@ -38,6 +41,18 @@ struct StatementArgument;  // `parser/lexer.hpp`
 namespace kds::exec {
 
 struct ArmPin;  // admin_plans.hpp
+struct ArmAdvice;
+
+// **Which binding a statement is priced for** (`ADVISE PLAN`, PLAN-AE-002-S4),
+// where a compared column has a statistic: the literals as written, or each
+// column's average one, `but` for these columns, each of a written position, whose
+// literals stand. Set, the block's posterior is not read: it is keyed by the
+// shape and holds the count of whichever value ran last (plan-stats.md PS2),
+// so it would price every value alike.
+struct PricedBinding {
+    bool average = false;
+    std::vector<std::pair<std::size_t, std::uint16_t>> but;
+};
 
 // The rows a relation is assumed to hold. Only its size against the other
 // constants matters: a walk must cost far more than a descent.
@@ -142,6 +157,10 @@ struct PlanOptions {
     // and records nothing.
     const std::array<std::uint8_t, kMaxPlannedRelations>* advise_against = nullptr;
     const std::vector<ArmPin>* advise_pins = nullptr;
+    std::optional<PricedBinding> advise_binding;
+    // Set for a statement over one relation: filled with its arms' prices, and
+    // the chain returned is the ladder's own (PLAN-AE-002-S4).
+    ArmAdvice* arms = nullptr;
     // **The statement's own `PLAN (...)` clause** (FO-S1, FO-Q3 (a)), or
     // null: the first source of the top-level block's plan, above an
     // administrator's. What it leaves unstated - the order where it wrote no
@@ -173,19 +192,32 @@ struct CostInputs {
     // `kAssumedRelationRows` (CC-S3). Resolved once a compile, not per order.
     // Empty, every relation is the constant.
     std::span<const double> written_rows;
+    // Which written positions' rows are a published prior, a bit each.
+    std::uint64_t known_rows = 0;
+    // The snapshot the compile pinned, for its columns' statistics
+    // (PLAN-AE-002-S3; `column_estimate.hpp`), or null.
+    const stats::PlanStatsSnapshot* columns = nullptr;
+    // Whether a column's statistic is read for its average binding (CY-Q18):
+    // set where the order will serve every binding of the shape.
+    bool average_binding = false;
+    // The columns it is not averaged for (`PricedBinding::but`).
+    std::span<const std::pair<std::size_t, std::uint16_t>> literal_columns;
     // The block's posterior, found by its exact key in the snapshot the
     // compile pinned, or null (CC-S3). A fact is read only here and through
     // `written_rows` (plan-stats.md PS9).
     const stats::PlanStatsSnapshot::Posterior* posterior = nullptr;
     // Whether a published fact prices this block - a prior for one of its
-    // relations, or its posterior. It, and nothing broader, turns on the
-    // statistics' margins: the build's quarter cap here and the 10 % switch
-    // margin in the compile (CC-Q8, CC-Q9), so a snapshot that knows nothing
-    // of a block prices it exactly as no snapshot does.
+    // relations, its posterior, or a statistic of a column it compares. It,
+    // and nothing broader, turns on the statistics' margins: the build's
+    // quarter cap here and the 10 % switch margin in the compile (CC-Q8,
+    // CC-Q9), so a snapshot that knows nothing of a block prices it exactly as
+    // no snapshot does.
     bool informed = false;
     // Out: the rows each executed slot is estimated to pass on, filled when
     // set - for ANALYZE, on the chain the compile keeps.
     std::vector<double>* step_rows = nullptr;
+    // And what priced each, a set of `PricedBy`.
+    std::vector<std::uint8_t>* step_sources = nullptr;
 };
 
 struct ChainEstimate {
@@ -202,6 +234,55 @@ inline constexpr double kBuildCapMargin = 4.0;
 // with its sort or its LIMIT (CC-Q10). Sub-chains are not costed: a planned
 // block carries none.
 ChainEstimate EstimateChain(const StepChain& chain, const CostInputs& in);
+
+// **How one relation is read: the ladder's index against the walk**
+// (PLAN-AE-002-S4; `docs/spec/plan-stats.md` §12). The ladder takes an index
+// by rank, however many rows its value has (KG-209); this prices the two for
+// `ADVISE PLAN` and for nothing else, and no compile that runs reads it.
+//
+// The prices are PLAN-AE-001-S1's fit, in microseconds of one host's
+// 100,000-row relation held in memory: a fixed part, a row the walk passes, an
+// entry collected and descended for, a row returned. They rank and do not
+// predict: the crossing they give is 4.8 % of the rows, and the measured one lay
+// between 3.5 % (1,000,000 rows) and 7.7 % (a heap)
+// (bench/v3.7.9/results-plan-ae-001-s1-v3.7.9-54-g6fbb56436.md).
+inline constexpr double kWalkFixedPrice = 15.5;
+inline constexpr double kWalkedRowPrice = 0.012;
+inline constexpr double kIndexFixedPrice = 14.4;
+inline constexpr double kIndexEntryPrice = 0.252;
+inline constexpr double kReturnedRowPrice = 0.066;
+// The walk is proposed only this many times under the index: past 6.4 % of the
+// rows, clear of where narrow rows were measured to cross.
+inline constexpr double kWalkAdviceMargin = 1.25;
+
+struct ArmPrice {
+    std::string name;    // `INDEX t_st`, `SCAN`: as an `ACCESS` pin spells it
+    double rows = 0;     // index entries entered, or rows walked
+    double price = 0;
+    std::uint8_t priced = 0;  // a set of `PricedBy`: what `rows` was made of
+};
+
+struct ArmAdvice {
+    std::optional<ArmPrice> index;     // the ladder's arm, where it is an index's
+    std::optional<ArmPrice> walk;
+    std::optional<ArmPrice> in_force;  // under `PlanOptions::advise_pins`
+    // The column the index is entered by, where one equality to one literal is
+    // all it is entered by: the one a rule of values can speak of.
+    std::optional<std::uint16_t> entry_column;
+    std::uint64_t generation = 0;
+    // The walk is cheaper by the margin, and a statistic says so (R12).
+    bool walk_wins = false;
+    // Why the arms were not compared; empty where they were.
+    std::string why;
+};
+
+// The price of `chain`, one step over `in`'s one relation: nullopt for an arm
+// that is neither a literal-keyed index nor the walk.
+std::optional<ArmPrice> PriceArm(const StepChain& chain, const CostInputs& in);
+
+// Whether a comparison of the block names a column with a statistic, in any
+// order the block runs in (CY-Q19: what makes it `informed`).
+bool ComparesAStatisticsColumn(const StepChain& chain, const CostInputs& in);
 
 // CC-Q10's rule, which is the statement's and reads no statistic: whether an
 // order's chain may run where the written order's would - it sorts no more

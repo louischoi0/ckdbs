@@ -641,7 +641,7 @@ order, whose own text says what it does with it.
 | KG-473 | Testing | `kwp_load_server_test.cpp`'s cells listen on fixed ports, and one failed when its port was taken | - | - | - | `tests/kwp_load_server_test.cpp` | `b4a5e983c` | added at FD-S1, after the census |
 | KG-474 | Testing | The multi-core crash harness (EC) covers a mounted multi-core instance at the boundaries a schedule can choose, and nothing finer | - | - | - | `sim/README.md` | `183c85129` | added at EC's land on `dev`, replacing KG-014 |
 | KG-475 | Wait events and ASH (CJ) | `sim/`'s one-core loop drives no core runtime | - | - | - | *`docs/spec/wait-events.md`* | `183c85129` | added at EC's land on `dev`, replacing KG-263 |
-| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2 |
+| KG-476 | Testing | `CheckpointDataSyncTest.TheRunParksWhileItsDataSyncIsHeld` failed once under `ctest -j4` | - | - | - | `tests/` | `fad0b5fb9` | added at ED-S2; **retired** by goal run G1798500869939: a race of the cell, not of the engine; cured in two steps, `70d287618` and the commit that writes this row |
 | KG-477 | Backup and restore (BR) | What ED built and left unproven | - | - | - | *`docs/spec/backup.md`* | `a10563f14` | added at ED's close |
 | KG-498 | Statement scheduling | A parked `group` commit waits through two device syncs, and `w1_drain` and `w2_flush`, the spans a change to the flush works on, are 0.0 to 0.2 % and 0.0 to 0.1 % of the wait in GC-S2's cells (0.8 and 1.3 % for `w2_flush` in two of the close's cells, on a busier host), so a change to the flush has at most that to take off (none was tried, GC-R1) | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6 |
 | KG-499 | Statement scheduling | At one core confined to one CPU the WAL writer waits 2.9 ms a sync for the reactor's CPU | GE | GE-S2 | measure | `docs/spec/wal.md` | `3ddad5856` | added at GC's close with no row here; restated and its row added at GE-S6; restated at GF's close (`65bc610ee`) with GF-S1's and GF-S2's one-core cells, the cause still not determined (the `order` and `stage` columns keep the order that first took it) |
@@ -685,6 +685,7 @@ order, whose own text says what it does with it.
 | KG-543 | Column slots and `ADD`/`DROP COLUMN` (BW) | While a type conversion's last transaction rolls back, another core can find the column missing | - | - | state | `docs/spec/alter.md` | `214510929` | added at TYPE-AB-001's close; its entry landed with S3 |
 | KG-544 | Assertion reservations (CK, CL) | An `UPDATE` whose `GROUP BY` value only the encode refuses leaves an empty group | - | - | fix | `docs/spec/assertion.md` | `7807d9c15` (one of its two values) | added at TYPE-AB-001's close |
 | KG-545 | Column slots and `ADD`/`DROP COLUMN` (BW) | Beside a type conversion on a slow drive, a reader on the same core can stall for seconds | - | - | fix | `docs/spec/wal.md` | TYPE-AB-001-S4's build | added at TYPE-AB-001's close |
+| KG-550 | Key sets (CU) | An index union on pages in no cache costs up to twice its walk and holds its core | - | - | fix | `docs/spec/index.md` | `8535cc11f` | added at PLAN-AD-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 
