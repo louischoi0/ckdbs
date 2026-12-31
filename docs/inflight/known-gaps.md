@@ -3784,11 +3784,36 @@ Verified on `br-backup-restore` (BR's close). Owned by `docs/spec/backup.md`;
 the procedures are `manual/server/backup-restore.md`.
 
 - **KG-142. Not built** (BR §0.2, as ED left it; verified on `wf-ed` at
-  `a10563f14`): compression and encryption in the server - a backup and the
-  archive are piped through the operator's own tools (ED-Q4 (b), ED-Q5 (b),
+  `a10563f14`, and the standby's part on `wf-ha-aa-001` at `4b2862cb0`):
+  compression and encryption in the server - a backup and the archive are piped through the operator's own tools (ED-Q4 (b), ED-Q5 (b),
   `manual/server/backup-restore.md` section 4a) - a native object-storage
-  target, a parallel copy, concurrent backups, a logical dump, a streaming
-  standby. Incremental backup is built (ED-S3, `backup.md` B15-B17).
+  target, a parallel copy, concurrent backups, a logical dump, and the log's
+  tail shipped before its segment is sealed: a standby follows sealed segments
+  only (`standby.md`). Incremental backup is built (ED-S3, `backup.md` B15-B17).
+- **KG-553. What HA-AA-001 built and left unproven, and what limits a
+  promotion** (verified on `wf-ha-aa-001` at `4b2862cb0`; owned by
+  `docs/spec/standby.md`).
+  - Not exercised: two hosts or a network between them; an archive on another
+    device or filled by an `archive_command`; a promotion with the archive cut
+    off, outside its cells; TLS on a standby's port in the suite; a sanitizer
+    build, and a whole build without TLS; a standby fed by `ckdbs-sim-mc`; two
+    standbys on one archive.
+  - `[quiet-wrong]` An archive directory already empty when `PROMOTE` is asked,
+    its mount missing, reads as one with nothing left, and the standby is
+    promoted short. The operator compares `next_segment` first
+    (`manual/server/standby.md` section 5).
+  - `[quiet-wrong]` A segment's lineage is its file's name: a restored sibling's
+    segment under this lineage's name is accepted. The marker is not seen past a
+    hard link, or a data file moved without it. A field in the segment's header
+    and a flag in page 0 would close them, each a format move.
+  - An assertion snapshot between `ASSERT_DROP` and the drop's eviction holds the
+    restart point for up to 128 checkpoint runs: log kept, no answer changed.
+  - A promotion scans the log again from its restart point, 1.3 to 2.9 s of 4.6
+    to 6.8 s under C02.
+  - **A promotion is a mount, so what refuses a mount refuses it**:
+    `docs/inflight/bugs/mount-undo-finds-no-leaf-for-a-row-after-io-faults.md`,
+    `docs/inflight/bugs/mount-undo-refuses-a-stale-page-of-another-class.md`, a
+    torn page 0 or map page, and KG-034's replay range above one core.
 - **KG-144. A restore leaks**: a page the source freed after the copier read its
   map region stays allocated in the restore, as after a crash; Waystone
   pages the restored rows' directories no longer reach stay allocated where

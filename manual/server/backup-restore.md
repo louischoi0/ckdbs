@@ -196,7 +196,8 @@ and archiving keeps up**: nothing is sealed ahead of an archive that is
 behind, and a server that was stopped leaves its last segment unarchived. To
 have everything in the archive before a planned stop: end the clients, commit
 one more row, read `wal_append_lsn` from `SHOW META` and divide it by 67108864,
-and stop once `wal_archive_next_segment` is above that quotient.
+and stop once `wal_archive_next_segment` is above that quotient; if it is not
+within the interval and a few seconds, commit another row and read both again.
 (`wal_archive_lag_segments=0` does not say so: it counts sealed segments, and
 not the one still being written.)
 **The cost is archive space**: each seal archives a whole 64 MiB file, at 60
@@ -361,8 +362,8 @@ An open backup idle for an hour with nothing running is aborted
 
 No compression or encryption in the server (section 4a pipes a backup
 through tools of your own), no object-storage target, parallel copy,
-concurrent backups or logical dump. A standby follows the archive
-(`standby_promotable` in [server.md](server.md)). A torn page in a
+concurrent backups or logical dump. A second server that follows the archive
+and can take over is [standby.md](standby.md)'s. A torn page in a
 crash-consistent snapshot is passed only where the backup's own log
 rebuilds it whole - a page written after `BACKUP START` - and the restore
 then heals it and checks it; any other torn page is refused by name at

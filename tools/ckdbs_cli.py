@@ -627,6 +627,9 @@ def main():
     parser.add_argument("--text", action="store_true",
                          help="speak the newline debug protocol instead of KWP/1 - for a "
                               "server with debug_text_port open (docs/spec/protocol.md 12)")
+    parser.add_argument("--timeout", type=float, default=5.0, metavar="SECONDS",
+                         help="how long to wait for the server's next bytes (default: 5); "
+                              "raise it for a statement that takes longer, as PROMOTE can")
     parser.add_argument("command", nargs="*",
                          help="command to send (e.g. PING, DESCRIBE accounts); "
                               "omit for an interactive REPL")
@@ -645,8 +648,8 @@ def main():
         parser.error("--text is the loopback debug port: it takes no --user and no --tls")
     options = {} if args.text else kwp.connection_options(args)
     try:
-        conn = (TextConnection(args.host, args.port) if args.text
-                else ServerConnection(args.host, args.port, **options))
+        conn = (TextConnection(args.host, args.port, args.timeout) if args.text
+                else ServerConnection(args.host, args.port, args.timeout, **options))
     except (OSError, kwp.KwpError) as e:
         print(f"could not connect to {args.host}:{args.port}: {e}", file=sys.stderr)
         sys.exit(1)
@@ -663,7 +666,12 @@ def main():
                     print(f"could not read {path}: {e}", file=sys.stderr)
                     sys.exit(1)
         elif args.command:
-            run_one_shot(conn, " ".join(args.command))
+            try:
+                run_one_shot(conn, " ".join(args.command))
+            except TimeoutError:
+                print(f"no answer within {args.timeout:g} s; the statement may still be running",
+                      file=sys.stderr)
+                sys.exit(1)
         else:
             run_repl(conn)
     finally:

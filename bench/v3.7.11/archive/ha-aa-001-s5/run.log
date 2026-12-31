@@ -1,0 +1,16 @@
+Thu Dec 31 09:29:52 AM UTC 2026
+ 04:29:52 up 22:11,  3 users,  load average: 2.36, 1.91, 1.65
+68eddeaea05cf6a922af02afe8151961c20ad6bbba9ab846ce40fb9c496ac1b0  /home/ukjin/bench-runs/ha-aa-001/s5/server-base
+a94734760e4d4591c513a47ef89189f094005e067417f3fd9d05ea1b1869a6fa  /home/ukjin/bench-runs/ha-aa-001/s5/server-head
+f484ae94e3f10eb5cac2f58036c6569384e95f9263b6d3066995734764e6da47  /home/ukjin/bench-runs/ha-aa-001/s0/oltpc
+0
+oltpc: warehouse 1 loaded
+04:34:01 {'arm': 'base', 'archive': False, 'tps': 7079.666666666667, 'cpu_us_op': 289.66709945169475, 'probes': [12926.53565965983]}
+04:38:02 {'arm': 'head', 'archive': False, 'tps': 7796.2444444444445, 'cpu_us_op': 267.422073316834, 'probes': [5585.5, 12979.01096487204]}
+04:40:30 {'arm': 'head', 'archive': True, 'tps': 5148.7555555555555, 'cpu_us_op': 307.051311655577, 'probes': [13130.0]}
+04:44:30 {'arm': 'base', 'archive': True, 'tps': 5200.933333333333, 'cpu_us_op': 311.15363298195894, 'probes': [7662.5, 12968.5]}
+04:46:58 {'arm': 'head', 'archive': False, 'tps': 5892.822222222222, 'cpu_us_op': 285.29285729188774, 'probes': [12883.5]}
+04:49:27 {'arm': 'base', 'archive': False, 'tps': 6490.111111111111, 'cpu_us_op': 277.20744329041383, 'probes': [13082.958994624203]}
+04:51:56 {'arm': 'base', 'archive': True, 'tps': 5188.022222222222, 'cpu_us_op': 297.1240696655194, 'probes': [13039.5]}
+04:54:24 {'arm': 'head', 'archive': True, 'tps': 4842.844444444445, 'cpu_us_op': 287.63162425371513, 'probes': [13020.0]}
+Thu Dec 31 09:54:24 AM UTC 2026

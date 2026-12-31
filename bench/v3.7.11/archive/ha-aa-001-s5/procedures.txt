@@ -1,0 +1,80 @@
+CREATED oid=4000
+INSERTED oid=4000 id=1 page=134 slot=0
+backup 12281287523149537941 started at lsn 4096, 192 data pages
+backup 12281287523149537941 whole in /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/backups/b1: path B, stop lsn 67115728
+INSERTED oid=4000 id=2 page=134 slot=1
+--- show
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem,promotable
+following,30012a0e689b1f02,134222048,2026-12-31 09:54:44.044004,4096,3,,NULL,1
+--- select refused
+ERR SELECT (byte 0): this instance is a standby and answers SHOW STANDBY, PROMOTE, STOP and PING alone; it reads no relation until it is promoted
+--- stop, served as a server, follow again
+OK bye
+exit 0
+startup failed: /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kds.db is a standby's volume (/home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kds.db.standby): it holds writes of transactions not yet decided and a log that is the primary's, so it is not started as a server. Follow with --standby-archive <dir>
+exit 1
+standby not laid out: standby: /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kds.db.standby exists, so /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kds.db is a standby already; follow with --standby-archive alone
+exit 1
+--- the switchover's test
+INSERTED oid=4000 id=3 page=134 slot=2
+append  quotient 0
+next 
+kds-30012a0e689b1f02-1.log
+kds-30012a0e689b1f02-2.log
+kds-30012a0e689b1f02-3.log
+pool-0-0.body
+pool-0-1.body
+pool-0-2.body
+pool-0-3.body
+wal-0-4.log
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem,promotable
+following,30012a0e689b1f02,201331088,2026-12-31 09:54:59.323407,4184,4,,NULL,1
+--- promote
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem
+promoted,0a711dafa6604bc7,201331088,2026-12-31 09:54:59.323407,4184,4,,NULL
+cli exit 0
+id   v
+--  --
+ 1  10
+ 2  20
+ 3  30
+INSERTED oid=4000 id=4 page=134 slot=3
+kdb.log
+kds.db
+wal
+standby: promoted at lsn 201331088, lineage 0a711dafa6604bc7; archived segments left: none
+ckdbs on /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kds.db: 28 pages, superblock version 44
+logging to /home/ukjin/bench-runs/ha-aa-001/s5/walk-1798710883/s/kdb.log at level INFO
+listening on 127.0.0.1:24752
+stopped; 29 pages persisted
+=== the unplanned failover, segments copied out of a dead primary's disk
+CREATED oid=4000
+INSERTED oid=4000 id=1 page=134 slot=0
+backup 13422406070272155054 started at lsn 4096, 192 data pages
+backup 13422406070272155054 whole in /home/ukjin/bench-runs/ha-aa-001/s5/walk2-1798710915/backups/b1: path B, stop lsn 67115728
+INSERTED oid=4000 id=2 page=134 slot=1
+INSERTED oid=4000 id=3 page=134 slot=2
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem,promotable
+following,607ee83cdd18d2c8,67115728,2026-12-31 09:55:15.836431,4096,2,,NULL,1
+next 2 lineage 607ee83cdd18d2c8 prefix kds-607ee83cdd18d2c8
+wal-0-0.log
+wal-0-1.log
+wal-0-2.log
+wal-0-3.log
+wal-0-4.log.tmp
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem,promotable
+halted,607ee83cdd18d2c8,134222048,2026-12-31 09:55:15.836431,4096,3,3,/home/ukjin/bench-runs/ha-aa-001/s5/walk2-1798710915/archive/kds-607ee83cdd18d2c8-3.log: standby: segment 3 does not decode to its seal: its records end at lsn 201330912, so it is damaged or was never sealed; nothing of it is applied,1
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem,promotable
+following,607ee83cdd18d2c8,134222048,2026-12-31 09:55:15.836431,4096,3,,NULL,1
+kds-607ee83cdd18d2c8-0.log
+kds-607ee83cdd18d2c8-1.log
+kds-607ee83cdd18d2c8-2.log
+state,lineage,applied_lsn,last_mark_time,restart_lsn,next_segment,segments_not_applied,problem
+promoted,73de5d5d73c77f50,134222048,2026-12-31 09:55:15.836431,4096,3,,NULL
+id   v
+--  --
+ 1  10
+ 2  20
+standby: answering on 127.0.0.1:24752
+standby stopped: standby: /home/ukjin/bench-runs/ha-aa-001/s5/walk2-1798710915/s/kds.db is not a standby's volume; lay one out with --standby-from <backup_dir>
+exit 1
