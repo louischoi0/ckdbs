@@ -206,6 +206,9 @@ private:
     // this core's log word while it is unended. `kNoLsn` with no log.
     wal::Lsn begin_lsn_ = wal::kNoLsn;
     bool active_ = false;
+    // Set by an `Abort` one of whose compensations failed (`txn.md` §6): the
+    // transaction stays active and in flight, undecided until the next mount.
+    bool uncompensated_ = false;
     // A deferred commit's first half (`TransactionManager::CommitDeferred`):
     // its marker, held until `FinishDeferredCommit`, and its record's LSN.
     std::optional<InstanceVisibility::PendingCommit> deferred_marker_;
@@ -519,6 +522,11 @@ public:
     // durability wait - a transaction whose abort record did not survive is
     // a transaction with no commit record, which recovery rolls back
     // anyway. Undo pages are not freed here; the undo purge recycles them.
+    //
+    // **A compensation that fails** is returned, and the transaction is not
+    // ended: no `TXN_ABORT` is appended, the log is stopped, and the id stays
+    // active and in flight, so its rows read as an undecided writer's until
+    // the next mount's undo takes them (`txn.md` §6). Its borrows are released.
     Status Abort(Transaction& txn, const RowLocator& locate_row = {});
 
     // **A refused statement's spills, released so it can wait or re-run**

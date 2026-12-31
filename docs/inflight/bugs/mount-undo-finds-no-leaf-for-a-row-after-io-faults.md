@@ -28,8 +28,11 @@ undo was applying, and what the failed page writes left on disk under it,
 is not read yet.
 
 **Verified at** `v3.6.10` (`6d7bdcfcc`), on the Termux (Android,
-aarch64) host running `scripts/bs/sim-forever.sh`, with the same local
-portability patch `mc-crash-run-reads-an-aborted-append.md` describes.
+aarch64) host running `scripts/bs/sim-forever.sh`, with a local
+portability patch: an Android API level target, `libandroid-execinfo`, a
+`const_cast` `atomic_ref` load in `page_latch.hpp`, `sched_setaffinity`
+for `pthread_setaffinity_np`, an `RWF_NOWAIT` define, and `errno N` for
+`strerrorname_np`.
 Nothing in that patch touches recovery, the WAL, the buffer pool or the
 fault devices. Seen again on `v3.7.0` (`a0892a26e`), below. Not yet run
 on `v3.7.1` (`97bcd6975`), which sim-forever runs from 2026-12-10, nor on

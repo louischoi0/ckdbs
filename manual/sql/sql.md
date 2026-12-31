@@ -769,7 +769,13 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   at a time in the order the statement meets them, so a multi-row `DELETE`
   removing values of both signs can be refused although the group would
   fit once all were gone; delete the positive values first. Every other
-  `DELETE` is unchecked. CREATE scans the relation synchronously and fails on
+  `DELETE` is unchecked. **Room an open transaction made is not room for
+  another until it commits**: while a transaction that deleted a row,
+  moved it to another group, inserted a negative `SUM` value or lowered one
+  is undecided, another transaction's write into that group is checked as
+  if it had not (refused, or waiting for its decide where the statement can
+  wait), since its `ROLLBACK` would put the amount back. The transaction
+  itself may use the room it made. CREATE scans the relation synchronously and fails on
   already-violating data; an unsettled (in-flight-written) relation is
   refused retryably. ~~The one caveat: after a restart the surviving catalog
   row honestly reports `enforcing=0` until recovery (which does not exist)
