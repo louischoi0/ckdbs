@@ -28,25 +28,18 @@ StatusOr<ColumnCode> CodeOf(const catalog::SysColumnRow& col, const parser::AstV
                                   std::string(catalog::NameView(col.name)) +
                                   "' is of a type that never embeds");
     }
-    // The widest payload is a bounded `int64`'s 8 bytes.
+    if (Status s = CheckKeyBound(col, value); !s.ok()) return s;
+    if (col.key_bits != 0 && value.type == parser::ValueType::kInt) {
+        return ColumnCode{static_cast<std::uint64_t>(value.int_val), *bits};
+    }
+    // The widest payload is a bounded `int64`'s 8 bytes, for a value the
+    // encoder refuses.
     std::array<std::byte, kIndexKeyDiscriminatorSize + 8> buf{};
     auto width = IndexKeyColumnWidth(col);
     if (!width.ok()) return width.status();
     if (Status s = EncodeIndexKeyColumn(col, value, std::span<std::byte>(buf).first(width.value()));
         !s.ok()) {
         return s;
-    }
-    // A bounded column's code is its value. An integer whose digits passed
-    // int64 is past every bound, whatever its `int_val` wrapped to.
-    if (col.key_bits != 0) {
-        if (parser::IntLiteralWrapped(value) || value.int_val < 0 ||
-            (static_cast<std::uint64_t>(value.int_val) >> *bits) != 0) {
-            return Status::OutOfRange("primary key column '" +
-                                      std::string(catalog::NameView(col.name)) + "' is " +
-                                      std::to_string(*bits) + " bits, 0 to " +
-                                      std::to_string((std::uint64_t{1} << *bits) - 1));
-        }
-        return ColumnCode{static_cast<std::uint64_t>(value.int_val), *bits};
     }
     ColumnCode out;
     out.bits = *bits;
@@ -56,7 +49,44 @@ StatusOr<ColumnCode> CodeOf(const catalog::SysColumnRow& col, const parser::AstV
     return out;
 }
 
+// The range `[low, high]` cut to the values `col` holds; false where it lies
+// outside them whole. An end that is no integer, and a column that is none, is
+// left to the encoder. **Unbounded columns too** `[quiet-wrong]`: an end the
+// encoder refused `OutOfRange` would read as "no key can match"
+// (`EmbeddedKeyWindowOnStep`), and `BETWEEN 5 AND 300` on an `int8` has rows.
+bool CutToColumn(const catalog::SysColumnRow& col, parser::AstValue& low,
+                 parser::AstValue& high) {
+    const std::optional<std::uint32_t> bits = EmbeddedKeyColumnBits(col);
+    if (!bits.has_value() || !catalog::MaxKeyBoundBits(col.type_val).has_value() ||
+        low.type != parser::ValueType::kInt || high.type != parser::ValueType::kInt) {
+        return true;
+    }
+    // An unbounded one is `int8` to `int32`, signed over its whole width.
+    const std::int64_t least = col.key_bits != 0 ? 0 : -(std::int64_t{1} << (*bits - 1));
+    const std::int64_t most =
+        col.key_bits != 0 ? MaxBoundedKeyValue(*bits) : (std::int64_t{1} << (*bits - 1)) - 1;
+    if (KeyBoundValue(high) < least || KeyBoundValue(low) > most) return false;
+    const auto set = [](parser::AstValue& end, std::int64_t value) {
+        end.int_val = value;
+        end.raw_int_text.clear();
+    };
+    if (KeyBoundValue(low) < least) set(low, least);
+    if (KeyBoundValue(high) > most) set(high, most);
+    return true;
+}
+
 }  // namespace
+
+Status CheckKeyBound(const catalog::SysColumnRow& col, const parser::AstValue& value) {
+    if (col.key_bits == 0 || value.type != parser::ValueType::kInt) return Status::OK();
+    const std::int64_t most = MaxBoundedKeyValue(col.key_bits);
+    const std::int64_t judged = KeyBoundValue(value);
+    if (judged >= 0 && judged <= most) return Status::OK();
+    return Status::OutOfRange(
+        "primary key column '" + std::string(catalog::NameView(col.name)) + "' is BITS " +
+        std::to_string(col.key_bits) + ", 0 to " + std::to_string(most) + ", and cannot hold " +
+        (parser::IntLiteralWrapped(value) ? value.raw_int_text : std::to_string(value.int_val)));
+}
 
 StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
                                       std::span<const parser::AstValue> key_values) {
@@ -98,8 +128,12 @@ StatusOr<std::optional<EmbeddedKeyWindow>> EmbeddedKeyWindowOf(
     hi = lo;
     std::size_t bound = prefix.size();
     if (ranged) {
-        auto from = CodeOf(schema.columns[key[bound]], *low);
-        auto to = CodeOf(schema.columns[key[bound]], *high);
+        const catalog::SysColumnRow& col = schema.columns[key[bound]];
+        parser::AstValue least = *low;
+        parser::AstValue most = *high;
+        if (!CutToColumn(col, least, most)) return std::optional<EmbeddedKeyWindow>{};
+        auto from = CodeOf(col, least);
+        auto to = CodeOf(col, most);
         if (!from.ok()) return from.status();
         if (!to.ok()) return to.status();
         if (from.value().code > to.value().code) return std::optional<EmbeddedKeyWindow>{};

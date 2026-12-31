@@ -385,6 +385,60 @@ TEST_F(KwpLoadServerTest, AnAbortUnwindsAndAProtocolErrorKillsTheLoad) {
     client.join();
 }
 
+// KEY-AB-001-R3 `[quiet-wrong]`: a load places no row outside a key column's
+// `BITS`, and the chunk that names one dies whole.
+TEST_F(KwpLoadServerTest, ALoadPlacesNoRowOutsideAKeysBound) {
+    constexpr std::uint16_t kTextPort = 25731;
+    constexpr std::uint16_t kKwpPort = 25732;
+    ASSERT_EQ(dispatcher_
+                  ->Dispatch("CREATE TABLE t (a int64, b int64, PRIMARY KEY (a BITS 4, b BITS 4))")
+                  .response.substr(0, 7),
+              "CREATED");
+
+    auto text = TcpServer::Listen(kTextPort);
+    auto kwp = KwpLoadServer::Listen(kKwpPort);
+    ASSERT_TRUE(text.ok());
+    ASSERT_TRUE(kwp.ok());
+
+    std::thread client([&] {
+        StopGuard stop{kTextPort};
+        int fd = ConnectToLoopback(kKwpPort);
+        ASSERT_GE(fd, 0);
+        wire::FrameDecoder decoder;
+        ASSERT_TRUE(Handshake(fd, decoder));
+
+        const std::pair<std::int64_t, std::int64_t> inside[] = {{15, 15}, {0, 1}};
+        const std::pair<std::int64_t, std::int64_t> outside[] = {{1, 1}, {2, 16}};
+        const auto good = Begin(fd, decoder, "t");
+        ASSERT_TRUE(good.has_value());
+        SendFrame(fd, wire::ClientFrameType::kLoadChunk, Chunk(good->first, 0, inside));
+        auto ack = ReadFrame(fd, decoder);
+        ASSERT_TRUE(ack.has_value());
+        ASSERT_EQ(ack->type, static_cast<std::uint8_t>(wire::ServerFrameType::kLoadAck));
+        SendFrame(fd, wire::ClientFrameType::kLoadEnd, {});
+        ASSERT_TRUE(ReadFrame(fd, decoder).has_value());
+
+        const auto bad = Begin(fd, decoder, "t");
+        ASSERT_TRUE(bad.has_value());
+        SendFrame(fd, wire::ClientFrameType::kLoadChunk, Chunk(bad->first, 0, outside));
+        auto err = ReadFrame(fd, decoder);
+        ASSERT_TRUE(err.has_value());
+        ASSERT_EQ(err->type, static_cast<std::uint8_t>(wire::ServerFrameType::kError));
+        const std::string said(reinterpret_cast<const char*>(err->payload.data()),
+                               err->payload.size());
+        EXPECT_NE(said.find("primary key column 'b' is BITS 4"), std::string::npos) << said;
+        ::close(fd);
+
+        int text_fd = ConnectToLoopback(kTextPort);
+        ASSERT_GE(text_fd, 0);
+        EXPECT_EQ(SendAndReceiveLine(text_fd, "SELECT a, b FROM t"), "a,b\\n0,1\\n15,15");
+        ::close(text_fd);
+    });
+
+    RunReactor(text.value(), kwp.value());
+    client.join();
+}
+
 TEST_F(KwpLoadServerTest, AFrameBeforeHelloIsRefusedAndClosed) {
     constexpr std::uint16_t kTextPort = 25715;
     constexpr std::uint16_t kKwpPort = 25716;

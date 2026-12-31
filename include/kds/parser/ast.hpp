@@ -548,11 +548,18 @@ struct CreateTableStmt {
     std::uint16_t spare_slots = 0;
 
     // A `PRIMARY KEY (<col>, ...)` constraint in the column list (DN-D3):
-    // its column names in written order, and where `PRIMARY` was written;
-    // empty when the list has none. One primary key a relation, whether
-    // spelt here or as a column's suffix.
-    std::vector<std::string> primary_key_columns;
-    std::vector<std::uint32_t> primary_key_column_offsets;
+    // its columns in written order, and where `PRIMARY` was written; empty
+    // when the list has none. One primary key a relation, whether spelt here
+    // or as a column's suffix, which takes no `BITS`.
+    struct PrimaryKeyColumn {
+        std::string name;
+        std::uint32_t byte_offset = 0;
+        // `<col> BITS <n>` (KEY-AB-001-R2): the column holds 0 to 2^n - 1 as
+        // a key. `bits_byte_offset` is `BITS`'s, 0 where it is not written.
+        std::uint32_t bits = 0;
+        std::uint32_t bits_byte_offset = 0;
+    };
+    std::vector<PrimaryKeyColumn> primary_key_columns;
     std::uint32_t primary_key_byte_offset = 0;
 };
 

@@ -59,6 +59,7 @@ add_executable(kds_tests
     heap_chain_test.cpp
     heap_hidden_key_test.cpp
     primary_key_test.cpp
+    bounded_key_test.cpp
     btree_primary_key_test.cpp
     heap_rowid_test.cpp
     heap_rowid_consumers_test.cpp

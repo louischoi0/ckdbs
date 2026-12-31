@@ -289,6 +289,7 @@ Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t by
             return s.WithContext("column '" + std::string(catalog::NameView(lhs.name)) +
                                  "' literal" + Position(pred.rhs.literal.byte_offset));
         }
+        pred.key_bits = lhs.key_bits;
         return Status::OK();
     }
 
@@ -1158,6 +1159,7 @@ void PropagateEqualities(const Scope& scope, std::vector<StepPredicate>& predica
                     derived.op = p.op;
                     derived.rhs = p.rhs;
                     derived.derived = true;
+                    derived.key_bits = dst.key_bits;
                     derived.byte_offset = p.byte_offset;
                     // Constructed whole before the push_back invalidates
                     // `p`, and the break keeps anything dangling from being
@@ -1636,9 +1638,13 @@ const parser::AstValue* EqualityOnColumn(const Step& step, std::uint16_t slot,
 // the leading key columns pinned by an equality with a literal, then an
 // inclusive range on the next. The whole key pinned is one id; anything
 // less is the window of every key that begins so, which is a tuple key
-// range because the ids ascend as the keys do. nullopt where no leading
-// column is pinned or ranged, where a value does not encode, or where no
-// key can match: the conjuncts stay in the residual, which answers them.
+// range because the ids ascend as the keys do. The conjuncts stay in the
+// residual. nullopt where no leading column is pinned or ranged.
+//
+// **`{0, 0}` where no key can match** (KEY-AB-001-R6): no row has id 0, so
+// each arm this window opens reads nothing, and none is a walk. A value the
+// encoder refuses `OutOfRange` or `NotImplemented` - outside its bound or
+// width, a NULL - is one no row was placed with (`RunEmbeddedProbeStep`).
 std::optional<EmbeddedKeyWindow> EmbeddedKeyWindowOnStep(const catalog::TableAccess& access,
                                                          const Step& step, std::uint16_t slot) {
     const catalog::EmbeddedKeyColumns& key = access.schema.embedded_key;
@@ -1657,7 +1663,12 @@ std::optional<EmbeddedKeyWindow> EmbeddedKeyWindowOnStep(const catalog::TableAcc
     if (prefix.empty() && !ranged) return std::nullopt;
     auto window = EmbeddedKeyWindowOf(access.schema, prefix, ranged ? bounds.low : nullptr,
                                       ranged ? bounds.high : nullptr);
-    return window.ok() ? window.value() : std::nullopt;
+    if (window.ok()) return window.value().value_or(EmbeddedKeyWindow{});
+    const StatusCode code = window.status().code();
+    if (code == StatusCode::kOutOfRange || code == StatusCode::kNotImplemented) {
+        return EmbeddedKeyWindow{};
+    }
+    return std::nullopt;  // of another type, which coercion refused before
 }
 
 // Whether any conjunct of the step is a correlated equality on its own
@@ -2194,7 +2205,7 @@ std::optional<UnionBranch> UnionBranchOf(const catalog::TableAccess& access, con
         const auto window = EmbeddedKeyWindowOnStep(access, only, slot);
         if (!window.has_value()) return std::nullopt;
         if (window->lo == window->hi) {
-            out.keys.push_back(window->lo);
+            add_key(static_cast<std::int64_t>(window->lo));  // but id 0, no row's
         } else {
             out.range = RangeBounds{window->lo, window->hi};
         }
@@ -3655,6 +3666,22 @@ bool Excludes(const StepPredicate& a, const StepPredicate& b) {
     return Literals(a, b, IsStrict(a.op) || IsStrict(b.op) ? CompareOp::kGte : CompareOp::kGt);
 }
 
+// Whether no value inside the bound of `pred`'s column passes it, which no
+// row's then does (KEY-AB-001-R3) `[quiet-wrong]`: judged by the literal the
+// step holds now.
+bool OutsideItsBound(const StepPredicate& pred) {
+    using parser::CompareOp;
+    if (pred.key_bits == 0 || !HoldsToLiteral(pred) ||
+        pred.rhs.literal.type != parser::ValueType::kInt) {
+        return false;
+    }
+    const std::int64_t value = KeyBoundValue(pred.rhs.literal);
+    const std::int64_t most = MaxBoundedKeyValue(pred.key_bits);
+    if (IsLowBound(pred.op)) return IsStrict(pred.op) ? value >= most : value > most;
+    if (IsHighBound(pred.op)) return IsStrict(pred.op) ? value <= 0 : value < 0;
+    return value < 0 || value > most;
+}
+
 // Of flat sub-chains, the first `EXISTS` whose block is empty.
 std::optional<EmptyConjuncts> EmptyExistsIn(const std::vector<SubChain>& subs) {
     for (const SubChain& sub : subs) {
@@ -3675,7 +3702,8 @@ std::optional<EmptyConjuncts> EmptyBy(const Step& step) {
     for (std::size_t i = 0; i < residual.size(); ++i) {
         const StepPredicate& pred = residual[i];
         if (pred.never || (pred.rhs.kind == OperandKind::kLiteral && !parser::IsNullTest(pred.op) &&
-                           pred.rhs.literal.type == parser::ValueType::kNull)) {
+                           pred.rhs.literal.type == parser::ValueType::kNull) ||
+            OutsideItsBound(pred)) {
             return EmptyConjuncts{pred.byte_offset, pred.byte_offset};
         }
         // Ends at the first pair, so it is quadratic in the columns alone.
@@ -3736,11 +3764,16 @@ std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, cons
         if (auto key = TupleKeyBound(pred.rhs); key.has_value()) return key;
     }
     // An embedded primary key pinned whole is its row's Keystone id (DR-S3e).
-    if (auto window = EmbeddedKeyWindowOnStep(access, where, /*slot=*/0);
-        window.has_value() && window->lo == window->hi) {
-        return window->lo;
+    // Asked of the shape: a template's registration and a plan's example ask
+    // it under values that are not the calls'.
+    const catalog::EmbeddedKeyColumns& key = access.schema.embedded_key;
+    if (key.empty() || !std::all_of(key.begin(), key.end(), [&](std::uint16_t col_pos) {
+            return EqualityOnColumn(where, /*slot=*/0, col_pos) != nullptr;
+        })) {
+        return std::nullopt;
     }
-    return std::nullopt;
+    const auto window = EmbeddedKeyWindowOnStep(access, where, /*slot=*/0);
+    return window.has_value() ? std::optional<std::uint64_t>{window->lo} : std::nullopt;
 }
 
 Status KeyUpdateNamesOneRow(const catalog::TableAccess& access, const Step& where,

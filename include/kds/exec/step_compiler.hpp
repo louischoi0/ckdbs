@@ -166,8 +166,9 @@ bool NamesNoRow(const Step& where);
 // **The conjuncts of `step` no row passes together, as its literals stand**
 // (PLAN-AC-001 part C, `parser-v2.md` §5) `[quiet-wrong]`: a comparison with
 // NULL; `IS NULL` on a `NOT NULL` column; an equality, a low and a high bound
-// on one column, two of which exclude one another by `CompareValues`; and a
-// flat `EXISTS` of a block that is empty by these. nullopt where none is seen,
+// on one column, two of which exclude one another by `CompareValues`; one of
+// them that no value inside its primary key column's `BITS` passes
+// (KEY-AB-001-R6, resting on R3: no row is outside it); and a flat `EXISTS` of a block that is empty by these. nullopt where none is seen,
 // which does not say a row passes: no `OR`, `!=`, `LIKE`, function or pair of
 // columns is read.
 //
@@ -194,7 +195,10 @@ std::optional<EmptyConjuncts> EmptyBy(const StepChain& chain);
 //
 // **An embedded primary key pinned whole names one key too** (DR-S3e): on a
 // relation whose key is its Keystone id, `a = 1 AND b = 2` is the id those
-// values encode to (`exec/embedded_key.hpp`), found by the same descent.
+// values encode to (`exec/embedded_key.hpp`), found by the same descent. There
+// a key is answered for the shape alone, every key column with its equality:
+// values that name no row's key, one outside its bound among them, give 0,
+// which is no row's id.
 std::optional<std::uint64_t> WriteKeyOf(const catalog::TableAccess& access, const Step& where);
 std::optional<KeySet> WriteKeySetOf(const Step& where);
 
@@ -203,10 +207,10 @@ std::optional<KeySet> WriteKeySetOf(const Step& where);
 // conjuncts (`EmbeddedKeyWindowOnStep`; DR-S3e) - the leading key columns
 // pinned by an equality, then an inclusive range on the next - inclusive at
 // both ends. A superset of the ids of every row the WHERE can pass, because
-// the ids ascend as the keys do and the conjuncts stay in the WHERE. nullopt
+// the ids ascend as the keys do and the conjuncts stay in the WHERE. The
+// window of id 0 alone, no row's, where no key can match. nullopt
 // on a relation with no embedded key, where no leading column is pinned or
-// ranged, where a value does not encode, and where the WHERE holds a
-// subquery (`WriteKeyOf`'s reason).
+// ranged, and where the WHERE holds a subquery (`WriteKeyOf`'s reason).
 std::optional<EmbeddedKeyWindow> WriteEmbeddedWindowOf(const catalog::TableAccess& access,
                                                        const Step& where);
 

@@ -9878,6 +9878,7 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
         // unique index beside it. A heap with no key has a hidden Keystone
         // too; a btree with none has its first column, as always.
         std::vector<std::size_t> primary;  // declared column indexes, in key order
+        const parser::CreateTableStmt::PrimaryKeyColumn* bounded = nullptr;  // the first
         std::uint32_t primary_at = stmt.primary_key_byte_offset;
         for (std::size_t i = 0; i < stmt.columns.size(); ++i) {
             const std::uint32_t at = stmt.columns[i].primary_key_byte_offset;
@@ -9890,9 +9891,10 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
             primary_at = at;
             primary.push_back(i);
         }
-        for (std::size_t k = 0; k < stmt.primary_key_columns.size(); ++k) {
-            const std::string& name = stmt.primary_key_columns[k];
-            const std::uint32_t at = stmt.primary_key_column_offsets[k];
+        for (const parser::CreateTableStmt::PrimaryKeyColumn& column : stmt.primary_key_columns) {
+            const std::string& name = column.name;
+            const std::uint32_t at = column.byte_offset;
+            if (bounded == nullptr && column.bits_byte_offset != 0) bounded = &column;
             std::optional<std::size_t> found;
             for (std::size_t i = 0; i < stmt.columns.size(); ++i) {
                 if (catalog::ColumnNamesCollide(stmt.columns[i].name, name)) found = i;
@@ -9938,11 +9940,24 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 return *refused;
             }
             keystone_declared = probe.type_val == catalog::kTypeValInt64;
-            if (keystone_declared && primary.front() != 0) {
+            // With `BITS`, refused for it below whatever its place.
+            if (keystone_declared && primary.front() != 0 && bounded == nullptr) {
                 return Refused(Status::InvalidArgument(
                     "a single int64 primary key is the relation's Keystone, which is declared "
                     "first (byte " + std::to_string(primary_at) + ")"));
             }
+        }
+        // `BITS` fits a key's column into the Keystone id (KEY-AB-001-Q5,
+        // Q6), so a relation whose key is not embedded has nothing to bound.
+        if (bounded != nullptr && (stmt.heap || keystone_declared)) {
+            return Refused(Status::Unsupported(
+                std::string(stmt.heap
+                                ? "BITS bounds a key column of a BTREE, which stores its rows by "
+                                  "the key; a HEAP keeps a key of any width in an index"
+                                : "BITS bounds a column of a key that is fitted into the row's id; "
+                                  "a single int64 primary key is the id itself, 1 to 2^" +
+                                      std::to_string(kKeystoneIdBits) + " - 1") +
+                " (byte " + std::to_string(bounded->bits_byte_offset) + ")"));
         }
 
         catalog::Schema schema;
@@ -9985,9 +10000,30 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
         std::vector<std::uint16_t> key_positions;
         if (hidden_keystone) {
             std::vector<catalog::SysColumnRow> key_columns;
-            for (std::size_t i : primary) {
-                key_positions.push_back(static_cast<std::uint16_t>(first_declared + i));
-                key_columns.push_back(schema.columns[first_declared + i]);
+            for (std::size_t k = 0; k < primary.size(); ++k) {
+                catalog::SysColumnRow& column = schema.columns[first_declared + primary[k]];
+                // `primary` is the list's columns in its order, where it has one.
+                if (bounded != nullptr && stmt.primary_key_columns[k].bits_byte_offset != 0) {
+                    const parser::CreateTableStmt::PrimaryKeyColumn& written =
+                        stmt.primary_key_columns[k];
+                    const std::string at =
+                        " (byte " + std::to_string(written.bits_byte_offset) + ")";
+                    const auto most = catalog::MaxKeyBoundBits(column.type_val);
+                    if (!most.has_value()) {
+                        return Refused(Status::InvalidArgument(
+                            "BITS bounds an integer column, and primary key column '" +
+                            written.name + "' is " + stmt.columns[primary[k]].type_name + at));
+                    }
+                    if (written.bits == 0 || written.bits > *most) {
+                        return Refused(Status::InvalidArgument(
+                            "BITS " + std::to_string(written.bits) + " on primary key column '" +
+                            written.name + "': " + stmt.columns[primary[k]].type_name +
+                            " takes 1 to " + std::to_string(*most) + at));
+                    }
+                    column.key_bits = static_cast<std::uint8_t>(written.bits);
+                }
+                key_positions.push_back(static_cast<std::uint16_t>(first_declared + primary[k]));
+                key_columns.push_back(column);
             }
             // `KeyEmbeds` has asked every position (a key column past 255
             // does not embed and the key is indexed), so no `push_back`
@@ -9997,6 +10033,15 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                     (void)schema.embedded_key.push_back(pos);
                 }
                 schema.key_form = catalog::kKeyFormEmbedded;
+            } else if (bounded != nullptr) {
+                // A bound enforced by nothing is never accepted.
+                return Refused(Status::InvalidArgument(
+                    "a primary key with BITS is at most " +
+                    std::to_string(catalog::kEmbeddedKeyMaxBits) +
+                    " bits together, each column counting its BITS, or its type's width: int8 "
+                    "and bool 8, int16 16, int32 and date 32; a column of another type, or an "
+                    "int64 with no BITS, does not fit, nor one declared past position 255 (byte " +
+                    std::to_string(primary_at) + ")"));
             } else if (!stmt.heap) {
                 // **Any other key on a btree is hashed** (DR-S3f, DR-Q11 on
                 // the operator's bar): the unique index made below, and a
@@ -15824,6 +15869,10 @@ Status CommandDispatcher::EmbeddedRowId(catalog::Oid oid, const catalog::TableAc
         if (Status coerced = exec::CoerceLiteralToColumn(column, value); !coerced.ok()) {
             return coerced.WithContext("primary key column '" +
                                        std::string(catalog::NameView(column.name)) + "'" + at);
+        }
+        // Here, where the value's own byte is known (KEY-AB-001-R3).
+        if (Status s = exec::CheckKeyBound(column, value); !s.ok()) {
+            return s.WithMessage(s.message() + at);
         }
         key_values.push_back(std::move(value));
     }

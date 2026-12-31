@@ -145,7 +145,7 @@ Grammar (verified):
 CREATE TABLE [<namespace>.]<name>
                     ( <col> <type> [NULL | NOT NULL] [PRIMARY KEY] [REFERENCES <parent>]
                      [CABIN | CABIN AUTO | NO CABIN]
-                     [, ...] [, PRIMARY KEY (<col>, ...)] ) [HEAP | BTREE] [EXPLICIT] [SPARE <n>];
+                     [, ...] [, PRIMARY KEY (<col> [BITS <n>], ...)] ) [HEAP | BTREE] [EXPLICIT] [SPARE <n>];
 ```
 
 - **Column names are unique ignoring case.** `(id int64, a int64, A int64)`
@@ -175,20 +175,20 @@ CREATE TABLE [<namespace>.]<name>
   which must be an integer type.
 - **`PRIMARY KEY` declares the relation's key, on either kind** - on one
   column (`<col> <type> PRIMARY KEY`) or as a list (`PRIMARY KEY (<col>,
-  ...)`), of up to four columns, none `NULL`. What the engine makes of it
+  ...)`), of up to eight columns, none `NULL`. What the engine makes of it
   is decided once, from the declaration, and never changes:
 
   | the declared key | on a `BTREE` | on a `HEAP` |
   |---|---|---|
   | one `int64`, the first column | **the tuple key itself** - the relation exactly as without the keyword | **the tuple key itself**, visible and named by an `INSERT` or issued |
-  | `int8`, `int16`, `int32`, `date` and `bool` columns of 48 bits or less together (`int32`; `(int32, int16)`; `(date, int8)`) | **embedded**: the key is the row's identity, with no index. Rows are stored in key order | a unique index beside a hidden tuple key |
-  | anything else - wider, or a string, an `int64` beside another column, a decimal | a unique index beside a hidden tuple key, **each row placed by a hash of its key** | a unique index beside a hidden tuple key |
+  | `int8`, `int16`, `int32`, `date` and `bool` columns, and any integer column with `BITS`, of 52 bits or less together (`int32`; `(int32, int16)`; `(w_id BITS 12, o_id BITS 26)`) | **embedded**: the key is the row's identity, with no index. Rows are stored in key order | a unique index beside a hidden tuple key |
+  | anything else - wider, or a string, an `int64` without `BITS` beside another column, a decimal | a unique index beside a hidden tuple key, **each row placed by a hash of its key** | a unique index beside a hidden tuple key |
 
   - **Recommended: one `int64` first column.** It is the only form with no
     second structure and none of the limits below.
   - **For a key that is neither the tuple key nor embedded, declare the
-    table `HEAP`** - one wider than 48 bits together, or holding a string, a
-    decimal or an `int64` beside another column:
+    table `HEAP`** - one wider than 52 bits together, or holding a string, a
+    decimal or an `int64` that `BITS` cannot bound:
 
     ```
     CREATE TABLE shipment (carrier varchar(16), tracking int64, state int32,
@@ -233,15 +233,39 @@ CREATE TABLE [<namespace>.]<name>
     key can be inserted again. In return a row is found by its key in one descent,
     and a range of the key (`a = 1 AND b BETWEEN 10 AND 20`, or `a = 1`
     alone) reads rows stored side by side. Its largest key - the largest
-    value of every column together, where the key fills all 48 bits - is
+    value of every column together, where the key fills all 52 bits - is
     refused. `ON CONFLICT` arbitrates by it - no target, or `(a, b)` in any
     order - and a join on every key column descends to the row by it.
+  - **`BITS <n>` after a key column's name makes room for a wider key.** The
+    column then holds 0 to 2^n - 1 and takes `n` of the key's 52 bits, where
+    without it the column takes its type's whole width (`int8` and `bool` 8,
+    `int16` 16, `int32` and `date` 32):
+
+    ```
+    CREATE TABLE order_line (
+      w_id int32, d_id int32, o_id int64, ol_number int32, qty int64,
+      PRIMARY KEY (w_id BITS 12, d_id BITS 4, o_id BITS 26, ol_number BITS 6)
+    ) BTREE;                                               -- 48 of 52 bits
+    ```
+
+    - It takes `int8` (up to 7), `int16` (15), `int32` (31), `int64` and
+      `uint64` (52), and no negative value. It is written in the list only,
+      and not for a `HEAP` or for a single `int64` key, which need none.
+    - **A value outside the bound is refused**, by an `INSERT`, a load, a
+      template or an `UPDATE` of the key: `ERR primary key column 'd_id'
+      is BITS 4, 0 to 15, and cannot hold 16 (byte <n>)`.
+    - **In a `WHERE` it is an ordinary value that no row has**: `d_id = 16`
+      finds nothing, `d_id BETWEEN 5 AND 999` finds 5 to 15, `d_id != 16`
+      finds every row.
+    - **The bound never changes.** A table that outgrows one is made again
+      with a wider one, so leave room.
   - **A statement that names the whole key is found by it**, a write as
     well as a read: `UPDATE`, `DELETE` and `SELECT ... FOR UPDATE ...
     WHERE a = 1 AND b = 2` go to the row, as they do for every unique
     index.
   - `DESCRIBE` and `sys.columns` show the key: `primary_key` is a column's
-    place in it, from 1, or 0.
+    place in it, from 1, or 0, and `key_bits` the bits it takes in an
+    embedded key, `NULL` for any other column.
 - **`HEAP` declares a relation stored as data pages in no key order**, each
   row at a fixed place for its life, and every key access goes through an
   index that names that place. A full scan reads the pages, in no promised
