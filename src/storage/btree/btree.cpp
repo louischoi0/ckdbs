@@ -264,8 +264,7 @@ using storage::kMaxDescentRestarts;
 // refuses as before. The proof is the order's §7 (FX-S1, lemmas S1-L1 to
 // S1-L4). With no anchor the restart is today's.
 StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_t key,
-                            bool leaf_for_write, PageId anchor_page = kInvalidPageId,
-                            storage::PageAccess read = storage::PageAccess::kRead) {
+                            bool leaf_for_write, PageId anchor_page = kInvalidPageId) {
     // Whether the root this descent was given carried the grown-over mark
     // when the descent first started over: what the refusal below tallies
     // its cause by (EX-S4). Read from the root's hold the first restart
@@ -301,7 +300,7 @@ StatusOr<Descent> DescendTo(storage::PageStore& store, PageId root, std::uint64_
             d.path[d.depth] = current;
 
             const bool exclusive_now = leaf_for_write && child_is_leaf;
-            auto bytes = exclusive_now ? store.Get(current) : store.Fetch(current, read);
+            auto bytes = exclusive_now ? store.Get(current) : store.GetForRead(current);
             if (!bytes.ok()) return bytes.status();
             if (attempt == 1 && d.depth == 0) {
                 restarted_from_stale_root |=
@@ -1517,10 +1516,8 @@ StatusOr<Location> BtreeLookup(storage::PageStore& store, PageId root, std::uint
 // landing late would cost rows, and no split produces it. An unlink moves an
 // interval to the left, and that is answered in `DescendTo`: **a seek never
 // returns a removed leaf** (BTREE-AB-001 F3, L4).
-StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id,
-                               storage::PageAccess access) {
-    auto descent =
-        DescendTo(store, root, id, /*leaf_for_write=*/false, kInvalidPageId, access);
+StatusOr<PageId> BtreeSeekLeaf(storage::PageStore& store, PageId root, std::uint64_t id) {
+    auto descent = DescendTo(store, root, id, /*leaf_for_write=*/false);
     if (!descent.ok()) return descent.status();
     return descent.value().path[descent.value().depth];
 }

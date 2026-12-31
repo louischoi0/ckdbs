@@ -1319,50 +1319,6 @@ TEST(SimLoop, TheAdvisoryFeaturesChangeNoAnswerOnEveryCommittedSeed) {
     }
 }
 
-// IO-AE-001 H5 and H6: a `WARM` between any two statements - of keys there and
-// not, relations dropped, inside transactions, its reads completed in a drawn
-// order or never - changes no answer, and no turn of its task reads a page in
-// place (`WarmTraffic`).
-TEST(SimLoop, AWarmBetweenStatementsChangesNoAnswerOnEveryCommittedSeed) {
-    std::size_t read = 0, used = 0;
-    for (const std::uint64_t seed : CommittedSeeds()) {
-        SimConfig config;
-        config.seed = seed;
-        config.ops = 1200;
-        config.warm = true;
-        const SimVerdict verdict = RunTogglePairing(config);
-        EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
-        EXPECT_GT(verdict.warms, 0u) << verdict.Summary(config);
-        read += verdict.warm_keys_read;
-        used += verdict.warm_pages_used;
-    }
-    EXPECT_GT(read, 0u) << "no warm brought a page in: the pairing met none";
-    EXPECT_GT(used, 0u) << "no statement met a page a warm had brought in";
-}
-
-// The same traffic under every ending, reconciled against the oracle: a
-// crash meets warms parked, and on the seeds that unlink a leaf its free
-// waits for them.
-TEST(SimLoop, AWarmUnderACrashAndTheTicksReclaimLosesAndInventsNothing) {
-    std::size_t read = 0, freed = 0;
-    for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
-        for (const std::uint64_t seed : CommittedSeeds()) {
-            SimConfig config;
-            config.seed = seed;
-            config.ops = 1500;
-            config.mode = mode;
-            config.shapes = true;
-            config.warm = true;
-            const SimVerdict verdict = RunSimulation(config);
-            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
-            read += verdict.warm_keys_read;
-            freed += verdict.leaves_freed;
-        }
-    }
-    EXPECT_GT(read, 0u);
-    EXPECT_GT(freed, 0u) << "no unlinked leaf was freed beside a warm";
-}
-
 // The pairing's comparison has three tiers and its exceptions are where the
 // risk is, so they are pinned directly rather than only through runs that
 // happen to pass.

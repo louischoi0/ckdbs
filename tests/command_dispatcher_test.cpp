@@ -246,7 +246,7 @@ TEST_F(CommandDispatcherTest, ShowMetaReportsGroupAccountingAgainstWallTime) {
     sched::NullIoBackend io;
     sched::Scheduler scheduler(clock, io);
     CommandDispatcher d(boot_->superblock, boot_->catalog, store_);
-    d.set_scheduler(&scheduler);
+    d.set_scheduler_view(&scheduler);
 
     clock.SetNow(0);
     scheduler.Submit(std::make_unique<sched::FunctionTask>(

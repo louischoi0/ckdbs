@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """IO-AE-001-S1's and S4's cells: what a read sent ahead of a write is worth,
-by `SELECT` (S1, no build) and by `WARM` (S4).
+by `SELECT` (S1, no build) and by `WARM` (S4). **The W and TW arms need a server
+built at `55edb2139`**: the verb was withdrawn at the milestone's close.
 
 `instructions/v3.7.0/workorder-io-ae-001-a-key-warmed-ahead.md` §5 (S1); the
 cells' reasons are `io-ae-001-s0-census.md` §9. One btree, `ae_big`, several

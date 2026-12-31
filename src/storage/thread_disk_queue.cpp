@@ -11,7 +11,6 @@ void ThreadDiskQueue::Start(unsigned threads, const sched::WakeRegistry* wake) {
     if (!threads_.empty()) return;
     stopping_ = false;
     wake_ = wake;
-    hint_threads_ = threads == 0 ? 0 : threads - 1;
     threads_.reserve(threads);
     for (unsigned i = 0; i < threads; ++i) threads_.emplace_back([this] { Run(); });
     threaded_.store(!threads_.empty(), std::memory_order_relaxed);
@@ -32,10 +31,8 @@ void ThreadDiskQueue::Stop() noexcept {
     // not be made; no wake, because the reactors are on their way out and a
     // parked statement is re-polled when its reactor next turns.
     std::lock_guard lock(mu_);
-    for (const auto& request : queue_) Finish(*request);
-    for (const auto& request : hints_) Finish(*request);
+    for (const auto& request : queue_) request->done.store(true, std::memory_order_release);
     queue_.clear();
-    hints_.clear();
     wake_ = nullptr;
 }
 
@@ -60,46 +57,22 @@ sched::DiskQueue::Ticket ThreadDiskQueue::SubmitWarm(PageId page_id, std::uint32
     return Ticket(std::move(request));
 }
 
-std::shared_ptr<sched::DiskQueue::Request> ThreadDiskQueue::EnqueueHint(PageId page_id,
-                                                                         std::uint32_t core) {
-    auto request = std::make_shared<Request>();
-    request->page_id = page_id;
-    request->core = core;
-    request->hint = true;
-    {
-        std::lock_guard lock(mu_);
-        if (threads_.empty() || stopping_ || hint_threads_ == 0) return nullptr;
-        hints_.push_back(request);
-    }
-    submitted_.fetch_add(1, std::memory_order_relaxed);
-    cv_.notify_one();
-    return request;
-}
-
 void ThreadDiskQueue::Run() {
     wal::DeclareOffReactorThread();  // KG-534: this thread appends no record naming a page
     for (;;) {
         std::shared_ptr<Request> request;
         {
             std::unique_lock lock(mu_);
-            // A hint that may not start wakes nobody later: the thread that
-            // ends one looks here again itself.
-            cv_.wait(lock, [this] { return stopping_ || !queue_.empty() || HintMayStart(); });
+            cv_.wait(lock, [this] { return stopping_ || !queue_.empty(); });
             if (stopping_) return;
-            std::deque<std::shared_ptr<Request>>& from = queue_.empty() ? hints_ : queue_;
-            request = std::move(from.front());
-            from.pop_front();
-            if (request->hint) ++hints_running_;
+            request = std::move(queue_.front());
+            queue_.pop_front();
         }
         device_.WarmPage(request->page_id);
         completed_.fetch_add(1, std::memory_order_relaxed);
         // Published, then woken (AR0-6-R1): the asker's reactor reads `done`.
-        Finish(*request);
+        request->done.store(true, std::memory_order_release);
         if (wake_ != nullptr) wake_->Wake(request->core);
-        if (request->hint) {
-            std::lock_guard lock(mu_);
-            --hints_running_;
-        }
     }
 }
 

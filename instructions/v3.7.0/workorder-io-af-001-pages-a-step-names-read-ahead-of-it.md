@@ -159,6 +159,16 @@ own: a step hands on pages it has itself named, inside one statement.
   asks whether the bound is one.
 
 IO-AE-001 is not amended by this order and does not name it.
+
+**Added 2026-12-31 at IO-AE-001's close, CLA's note, no item of this order
+moved.** IO-AE-001 built the primitive (`DiskQueue::TrySubmitHint`, both
+backends, with its cells) and withdrew it with its verb, so neither exists in
+the tree and this order builds it, from `git show 55edb2139` if it chooses. Two
+of its measurements bear on S0: a refused `RWF_NOWAIT` read starts the device's
+read by itself on the host's kernel and xfs (KG-093), and no width of the queue
+was shown to bound a warm
+(`bench/v3.7.11/results-io-ae-001-s4-v3.7.11-84-g55edb2139.md` §1).
+
 ## 2. The candidates `[design]`
 
 Priced by S0; none is chosen here.

@@ -7,9 +7,9 @@
 // DE-Q10; `docs/spec/page.md` §12).
 //
 // A pool miss is a blocking read on the reactor's thread, and every other
-// session of the core waits it out. The callers that may be refused instead
-// are `page.md` §12's: by the arm below, or, for the yielding walk's own leaf
-// fetch, by `PageAccess::kScanNoWait`. Either way the store
+// session of the core waits it out. Two callers may be refused instead: a
+// top-level `SELECT`'s head run inline, by the arm below, and the yielding
+// walk's own leaf fetch, by `PageAccess::kScanNoWait`. Either way the store
 // first asks the device for the page without waiting
 // (`PageDevice::ReadPageNoWait`) and refuses only where it would wait, with
 // `StatusCode::kNotResident`.

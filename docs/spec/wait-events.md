@@ -117,7 +117,7 @@ data-file sync.
 - **Meaning:** A foreground page fault read the page from the data file. **Two shapes, one event, one count a read** (DE-R9). Where the read is a blocking `pread` on the reactor, the whole core stalls for its duration (CJ-Q8) and the scope never suspends. Where the read left the reactor (`page.md` §12: a top-level `SELECT`'s descent, a `SELECT`'s walk awaited on a reactor), the event is the statement's park until the page reader has read the page, and the core runs its other sessions meanwhile; the copy into the pool that follows is not counted again, and a refused attempt is not counted at all. Either way the time is booked to the event, not to ON_CPU. A parked read is `io.page_read` whatever its page turns out to be: the park does not know the page's kind.
 - **Usual causes:** A buffer pool smaller than the working set; a cold start; a scan over a cold relation.
 - **Remedies:** Raise `buffer_pool_frames`; an index that touches fewer pages.
-- **Sites:** The device page store's read; the dispatcher's park for a discarded head (`AwaitPageRead`) and its synchronous twin; the walk's park at a leaf; a `WARM` task's park, one for all the pages of a pass and no statement's wait (`page.md` §12.1; `sys.meta`'s `warm_parks` counts them).
+- **Sites:** The device page store's read; the dispatcher's park for a discarded head (`AwaitPageRead`) and its synchronous twin; the walk's park at a leaf.
 
 ### io.var_heap_read
 
@@ -357,10 +357,10 @@ data-file sync.
 - **p1:** (unused)
 - **p2:** (unused)
 - **p3:** (unused)
-- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Four sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); a `WARM` the disk queue had no room for, before it asks again (`page.md` §12.1); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
+- **Meaning:** A background task waiting for work, or background work giving way. Outside DB time. Three sites book it: the server's host loop, parked until a connection is handed to its core or the server stops; a cadence checkpoint run between two steps or two publish batches, parked for its spread (`wal.md` §8 item 2); and a `GATHER STATISTICS` walk between two slices, parked for its pace (CY-Q31 (a), `plan-stats.md` PS20) - so a session running a gather reads as idle for most of its walk.
 - **Usual causes:** Normal operation.
 - **Remedies:** None.
-- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather); `CommandDispatcher::RunWarm`'s back-off.
+- **Sites:** The server's host loop; `Checkpointer::ParkPaced` (a cadence run's spread); `BuildRun::Execute`'s paced park (a gather).
 
 ## What the events do not cover
 
