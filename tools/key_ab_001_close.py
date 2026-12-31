@@ -295,9 +295,10 @@ def oltpc(args, out):
         return lambda *_: subprocess.run([args.oltpc, "load", "--engine", "kds", "--conn", conn, "--warehouses", str(w),
                                           "--threads", "4", "--seed", "1", "--out", f"{args.workdir}/load.json"],
                                          check=True, stdout=subprocess.DEVNULL)
-    bases = {(c, arm): make(args, arm, c, loader(w)) for c, w in SCENARIOS.items() for arm in ARMS}
+    chosen = {c: SCENARIOS[c] for c in args.scenarios.split(",")}
+    bases = {(c, arm): make(args, arm, c, loader(w)) for c, w in chosen.items() for arm in ARMS}
     for r in range(args.rounds + 1):
-        for c, w in SCENARIOS.items():
+        for c, w in chosen.items():
             for arm in turned(r):
                 was = s1.host()
                 with server(args, arm, bases[c, arm], 4, 262144, s1.C02) as s:
@@ -305,7 +306,7 @@ def oltpc(args, out):
                     cpu = dk_close.cpu_ns(s.proc.pid)
                     subprocess.run(["taskset", "-c", "4-7", args.oltpc, "run", "--engine", "kds", "--conn", conn,
                                     "--warehouses", str(w), "--terminals", "16", "--rampup", "2", "--measure",
-                                    str(args.measure), "--seed", str(r + 1), "--templates", "mixed", "--out",
+                                    str(args.measure), "--seed", str(r + 1), "--templates", args.templates, "--out",
                                     f"{args.workdir}/run.json"], check=True, stdout=subprocess.DEVNULL)
                     cpu, d = dk_close.cpu_ns(s.proc.pid) - cpu, json.load(open(f"{args.workdir}/run.json"))
                     tps = d["throughput"]["tpm"] / 60
@@ -382,6 +383,8 @@ def main():
         p.add_argument("--" + a)
     for a, d in (("rounds", 12), ("rows", 200_000), ("sessions", 16), ("cell-s", 2), ("measure", 10)):
         p.add_argument("--" + a, type=int, default=d)
+    p.add_argument("--templates", default="mixed")
+    p.add_argument("--scenarios", default="C01,C02")
     args = p.parse_args()
     if args.report:
         return report(args.report)

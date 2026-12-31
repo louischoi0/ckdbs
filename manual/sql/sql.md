@@ -3202,7 +3202,9 @@ grant sees what every earlier holder of the key committed.
   transaction goes on.
 - **How long it waits**: `WAIT <n> MS`, from 1 to `txn_lifetime_ceiling_ms`
   (60,000 by default), else the server's `advisory_lock_wait_ms` (1,000 by
-  default). The unit is written. The bound reached, or a deadlock, is
+  default). The unit is written. A key asked for by more sessions than the bound
+  has room for, or held `SHARED` without a break, leaves some asks refused time after time: `manual/client/client.md`
+  §5. The bound reached, or a deadlock, is
   `TXN_CONFLICT retryable=1`; a cancel is `CANCELLED`; the transaction's
   `max_locks_per_txn` (65,536 locks of every kind) reached is
   `RESOURCE_EXHAUSTED`. Each **fails the transaction**.
