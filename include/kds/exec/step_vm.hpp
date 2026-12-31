@@ -10,6 +10,7 @@
 #include "kds/exec/budget.hpp"
 #include "kds/exec/bytes_fold.hpp"
 #include "kds/exec/chain_frame.hpp"
+#include "kds/exec/read_ahead.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/exec/trail_collector.hpp"
 #include "kds/exec/trail_replay.hpp"
@@ -166,11 +167,8 @@ struct StepStats {
     std::uint64_t index_entries_filtered = 0;
     std::uint64_t index_rows_resolved = 0;
 
-    // The step's window (`read_ahead_pages`, `page.md` §12.1): pages asked for
-    // ahead of their row, and pages named and found in the pool. Both zero with
-    // the window off.
-    std::uint64_t ahead_asked = 0;
-    std::uint64_t ahead_resident = 0;
+    // The step's window (`read_ahead_pages`, `page.md` §12.1); zero with it off.
+    AheadCounts ahead;
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
     // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -

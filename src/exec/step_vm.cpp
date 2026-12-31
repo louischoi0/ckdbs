@@ -710,13 +710,27 @@ private:
     // No trail is recorded or replayed for it (`IsTrailReplayable(const
     // Step&)`), so `AcceptByKey`'s replay finds no entry. Not a coroutine and
     // never yields (CU-Q8): BU-Q2's cap on a conjunct bounds the values.
+    //
+    // **The values that follow are asked for ahead** (`AskAhead`), and at a
+    // refused page before the refusal leaves: the statement's park then waits
+    // for one page while the device reads the window.
     Status RunKeySetStep(const std::vector<Step>& steps, std::size_t index, const Step& step,
                          const catalog::TableAccess& access) {
-        for (const KeySet::Item& item : step.key_set->items) {
+        const std::vector<KeySet::Item>& items = step.key_set->items;
+        const auto row_at = [&items](std::size_t k) {
+            return std::pair(items[k].key, std::uint64_t{0});
+        };
+        AheadWindow ahead;
+        for (std::size_t at = 0; at < items.size(); ++at) {
             if (stopped_) break;
             // Set per value, not once: a deeper step's own set overwrites it.
-            key_set_leaf_ = item.leaf;
-            if (Status s = AcceptByKey(steps, index, step, access, item.key); !s.ok()) return s;
+            key_set_leaf_ = items[at].leaf;
+            ahead.waited = false;
+            const Status s = AcceptByKey(steps, index, step, access, items[at].key, &ahead);
+            if (s.ok() || s.code() == StatusCode::kNotResident) {
+                (void)AskAhead(step, access, ahead, at, items.size(), row_at);
+            }
+            if (!s.ok()) return s;
         }
         return Status::OK();
     }
@@ -769,9 +783,11 @@ private:
     }
 
     // One tuple key descent and the row it finds, through the memo, a
-    // replayable trail and the tree, in that order.
+    // replayable trail and the tree, in that order. `ahead`, a key set's, is
+    // told whether the descent waited for the device.
     Status AcceptByKey(const std::vector<Step>& steps, std::size_t index, const Step& step,
-                       const catalog::TableAccess& access, const std::uint64_t key) {
+                       const catalog::TableAccess& access, const std::uint64_t key,
+                       AheadWindow* ahead = nullptr) {
         // The memo, checked before the descent. It holds a *location*,
         // not a row, so a hit re-reads and re-filters exactly what a
         // fresh descent would have handed to the same code - which is
@@ -847,7 +863,15 @@ private:
 
         NoteFetch();
         ++stats_.For(step.step_id).pages_fetched;
+        const std::uint64_t waited = storage::WaitedReads();
         auto found = exec::LocateRow(store_, access, key);
+        if (ahead != nullptr) {
+            // On the device's time here, or on the statement's park: refused
+            // now, or the page a run before this one was refused at.
+            ahead->waited = storage::WaitedReads() != waited ||
+                            found.status().code() == StatusCode::kNotResident ||
+                            (found.ok() && found.value().page_id == storage::ParkedReadPage());
+        }
         if (found.ok()) {
             memo_valid_ = true;
             memo_step_ = step.step_id;
@@ -1983,81 +2007,16 @@ private:
         return named != rowids.end() ? named->second : 0;
     }
 
-    // ---- The window over phase 2's rows (IO-AF-001, `page.md` §12.1) ------
-    //
-    // The pages of the rows after the one just resolved, asked for before the
-    // step reaches them. **No answer depends on it** `[quiet-wrong]`: a page id
-    // computed here starts a read whose bytes nobody keeps, no fetch is skipped,
-    // shortened or re-ordered for it, and each row is then found as it would
-    // have been.
-    //
-    // **It starts at a read that waited for the device** and moves on as the
-    // rows it asked for are reached, so a step whose pages are in the pool or in
-    // the operating system's cache names nothing.
-    struct AheadWindow {
-        bool waited = false;           // the last row's own fetch waited
-        bool opened = false;           // a page has been asked for
-        std::size_t next = 0;          // the first row not looked at yet
-        btree::ColdPage named;         // a btree's: the last page looked at
-        bool below_unknown = false;    // it is an inner page asked for: what its rows
-                                       // are on is named once the step has read it
-        PageId page = kInvalidPageId;  // a heap's: the last page looked at
-        std::vector<std::size_t> asked;  // the row each page was asked for, ascending
-    };
-
-    // Tops the window up behind row `at` of `n`, holding no page: at most
-    // `read_ahead_` pages asked for and not reached, and at most as many looked
-    // at a call; nothing once row `at` stopped the step. `row_at(k)` is row k's
-    // tuple key and rowid (0: none named).
-    //
-    // True at the window's first asks. **The outermost step then gives its core
-    // back once**, at the slice boundary's own terms: the pages just asked for are
+    // `AheadWindow::TopUp` for `step`, nothing once the step has stopped. True at
+    // the window's first asks: **the outermost step then gives its core back
+    // once**, at the slice boundary's own terms, and the pages just asked for are
     // read while other sessions run.
     template <typename RowAt>
     bool AskAhead(const Step& step, const catalog::TableAccess& access, AheadWindow& ahead,
                   std::size_t at, std::size_t n, const RowAt& row_at) {
         if (read_ahead_ == 0 || stopped_) return false;
-        const auto reached = std::upper_bound(ahead.asked.begin(), ahead.asked.end(), at);
-        if (!ahead.waited && reached == ahead.asked.begin()) return false;
-        ahead.asked.erase(ahead.asked.begin(), reached);
-        if (ahead.next <= at) {
-            ahead.next = at + 1;
-            ahead.below_unknown = false;
-        }
-        if (ahead.below_unknown) return false;
-        StepStats& step_stats = stats_.For(step.step_id);
-        const bool tree = !access.heap();
-        for (std::size_t looked = ahead.asked.size(); ahead.next < n && looked < read_ahead_;
-             ++ahead.next) {
-            const auto [tuple_key, rowid] = row_at(ahead.next);
-            PageId page = kInvalidPageId;
-            if (tree) {
-                if (tuple_key >= ahead.named.low && tuple_key < ahead.named.end) continue;
-                ahead.named = btree::BtreeNameColdPage(store_, access.desc_page_id, tuple_key);
-                page = ahead.named.page;
-            } else {
-                if (rowid == 0) continue;
-                page = heap::DecodeRowid(rowid).page_id;
-                if (page == ahead.page) continue;
-                ahead.page = page;
-                if (store_.IsResident(page)) page = kInvalidPageId;
-            }
-            ++looked;
-            if (page == kInvalidPageId) {
-                ++step_stats.ahead_resident;
-                continue;
-            }
-            store_.AskAhead(page);
-            ahead.asked.push_back(ahead.next);
-            ++step_stats.ahead_asked;
-            if (tree && !ahead.named.leaf) {
-                ahead.named = {};
-                ahead.below_unknown = true;
-                break;  // `next` stays on this row
-            }
-        }
-        if (ahead.opened || ahead.asked.empty()) return false;
-        return ahead.opened = true;
+        return ahead.TopUp(store_, access, read_ahead_, at, n, row_at,
+                           stats_.For(step.step_id).ahead);
     }
 
     // Phase 2 for one collected tuple key: its row, resolved and handed to
@@ -4417,8 +4376,8 @@ StepStats& StepStats::operator+=(const StepStats& other) noexcept {
     index_entries_scanned += other.index_entries_scanned;
     index_entries_filtered += other.index_entries_filtered;
     index_rows_resolved += other.index_rows_resolved;
-    ahead_asked += other.ahead_asked;
-    ahead_resident += other.ahead_resident;
+    ahead.asked += other.ahead.asked;
+    ahead.resident += other.ahead.resident;
     index_walks += other.index_walks;
     cabin_hits += other.cabin_hits;
     cabin_misses += other.cabin_misses;
