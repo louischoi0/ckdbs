@@ -1642,6 +1642,86 @@ TEST_F(RowIdAdmissionTest, EveryNewRelationWritesTheRetiredKeyOrderByteZero) {
     EXPECT_EQ(b_row.value().key_form, kKeyFormIssued);
 }
 
+// KEY-AB-001-S1: an embedded key's columns and their bits, eight of them,
+// survive the row and are put on the columns at every load; a bound the
+// relation cannot have is refused at the door, and in a row, `Corruption`.
+TEST_F(RowIdAdmissionTest, AnEmbeddedKeysBitsAreKeptAndCheckedAtEveryLoad) {
+    const auto key_schema = [](std::vector<std::uint8_t> bits) {
+        Schema schema;
+        schema.columns.push_back(HiddenTupleKeyColumn());
+        for (std::size_t i = 0; i < bits.size(); ++i) {
+            SysColumnRow col{};
+            col.pos = static_cast<std::uint32_t>(i + 1);
+            SetName(col.name, "k" + std::to_string(i));
+            col.type_val = i % 2 == 0 ? kTypeValInt64 : kTypeValInt32;
+            col.len = i % 2 == 0 ? 8 : 4;
+            col.key_bits = bits[i];
+            schema.columns.push_back(col);
+        }
+        // Key order is not declaration order.
+        for (std::size_t i = bits.size(); i > 0; --i) {
+            schema.embedded_key.push_back(static_cast<std::uint16_t>(i));
+        }
+        schema.key_form = kKeyFormEmbedded;
+        return schema;
+    };
+    const std::vector<std::uint8_t> bits = {10, 4, 9, 5, 8, 6, 7, 3};  // 52 together
+    Oid oid = 0;
+    {
+        Catalog catalog(store_, storage::kDefaultInlineCellWidth);
+        ASSERT_TRUE(catalog.Bootstrap().ok());
+        auto made = catalog.CreateTable(kNamespacePublic, "keyed", key_schema(bits));
+        ASSERT_TRUE(made.ok()) << made.status().message();
+        oid = made.value();
+
+        const auto refused = [&](std::string_view name, const Schema& schema,
+                                 std::string_view why) {
+            const Status s = catalog.CreateTable(kNamespacePublic, name, schema).status();
+            EXPECT_EQ(s.code(), StatusCode::kInvalidArgument) << s.message();
+            EXPECT_NE(s.message().find(why), std::string::npos) << s.message();
+        };
+        std::vector<std::uint8_t> wide = bits;
+        wide[0] = 11;  // 53 bits
+        refused("wide", key_schema(wide), "52 bits or less together");
+        // A bound on a column outside the key would be lost.
+        Schema stray = OneColumnSchema();
+        stray.columns[0].key_bits = 8;
+        refused("stray", stray, "bounded in bits");
+    }
+    Catalog reopened(store_, storage::kDefaultInlineCellWidth);
+    auto by_schema = reopened.BuildSchemaFromColumns(oid);
+    ASSERT_TRUE(by_schema.ok()) << by_schema.status().message();
+    auto access = reopened.InitTableAccess(oid);
+    ASSERT_TRUE(access.ok()) << access.status().message();
+    for (const Schema* schema :
+         std::initializer_list<const Schema*>{&by_schema.value(), &access.value()->schema}) {
+        ASSERT_EQ(schema->embedded_key.size(), 8u);
+        EXPECT_EQ(schema->embedded_key.front(), 8u);
+        EXPECT_EQ(schema->columns[0].key_bits, 0);
+        for (std::size_t i = 0; i < bits.size(); ++i) {
+            EXPECT_EQ(schema->columns[i + 1].key_bits, bits[i]) << i;
+        }
+    }
+
+    // The row's bits rewritten on its page: 53 together, then 32 on an
+    // `int32`. Neither is a key this build made.
+    const std::array<std::uint8_t, 16> key = {8, 7, 6, 5, 4, 3, 2, 1, 3, 7, 6, 8, 5, 9, 4, 10};
+    for (const auto [at, bad] : {std::pair<std::size_t, std::uint8_t>{15, 11}, {8, 32}}) {
+        auto page = store_.Get(kCatalogPageTables);
+        ASSERT_TRUE(page.ok()) << page.status().message();
+        const std::span<std::byte> bytes = page.value().bytes();
+        const auto found = std::search(
+            bytes.begin(), bytes.end(), key.begin(), key.end(),
+            [](std::byte have, std::uint8_t want) { return std::to_integer<int>(have) == want; });
+        ASSERT_NE(found, bytes.end());
+        found[static_cast<std::ptrdiff_t>(at)] = std::byte{bad};
+        Catalog damaged(store_, storage::kDefaultInlineCellWidth);
+        EXPECT_EQ(damaged.BuildSchemaFromColumns(oid).status().code(), StatusCode::kCorruption);
+        EXPECT_EQ(damaged.InitTableAccess(oid).status().code(), StatusCode::kCorruption);
+        found[static_cast<std::ptrdiff_t>(at)] = std::byte{key[at]};
+    }
+}
+
 TEST_F(RowIdAdmissionTest, ABtreeAdmissionAdvancesTheMarkOrLeavesItAndNeverRefuses) {
     // BD-R6/BD-R7 (`instructions/v3.0.0/workorder-bd-sorted-leaf-named-keys.md`):
     // a btree leaf places a key where it sorts, so its admission is

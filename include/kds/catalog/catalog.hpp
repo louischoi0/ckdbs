@@ -1348,18 +1348,16 @@ public:
     Status CheckAnchorRoomForIndex(PageId anchor_page, Oid expected_owner_oid,
                                    std::uint64_t index_oid);
 
-    // `embedded_key`: the positions of an embedded primary key's columns
-    // (`Schema::embedded_key`), empty for every other relation. `key_form`:
-    // `Schema::key_form`; a hashed relation's issue mark starts at
-    // `kHashedKeyIssuedBase`.
+    // `declared`: a user relation's schema, for what the row keeps of it -
+    // the slot count, the key form and an embedded key's columns and their
+    // bits. Null for a system relation, which has none of them. A hashed
+    // relation's issue mark starts at `kHashedKeyIssuedBase`.
     Status InsertRelationRow(Oid oid, Oid namespace_oid, PageId desc_page_id,
                               ClusteredType clustered_type, PageId varheap_page_id,
                               PageId anchor_page_id = kInvalidPageId,
                               std::uint64_t trx_id = kBootstrapXid,
                               CatalogRowRef* where = nullptr,
-                              std::uint16_t spare_slots = 0,
-                              const EmbeddedKeyColumns& embedded_key = {},
-                              std::uint8_t key_form = kKeyFormIssued);
+                              const Schema* declared = nullptr);
 
     // ---- Secondary indexes (docs/spec/index.md §12) --------------------
 

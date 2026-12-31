@@ -726,7 +726,7 @@ private:
     // `Step::EmbeddedProbe`). The id is `exec::EmbeddedKeyId`'s, the
     // encoder every insert placed its row by (EB-R3), so the descent finds
     // the row an insert of these values would have placed; a key that does
-    // not encode - a NULL, the one key 48 bits cannot name - names no row
+    // not encode - a NULL, the one key an id cannot name - names no row
     // and emits nothing, never another row's id. Every row found is
     // filtered by the residual, which still holds each equality. Not a
     // coroutine, as a key set's runner is not.
@@ -754,7 +754,7 @@ private:
         auto id = EmbeddedKeyId(access.schema, embedded_values_);
         if (!id.ok()) {
             // Known to match nothing: a NULL (`NotImplemented`), and a value
-            // past its column's width or the one key 48 bits cannot name
+            // past its column's width or the one key an id cannot name
             // (`OutOfRange`) - no row was ever placed with either. Any other
             // refusal is not known to match no row (CU-Q11's rule), so it is
             // said, never answered as an empty set.
@@ -1677,9 +1677,8 @@ private:
                     co_return walked;
                 }
                 for (std::size_t k = before; k < index_scratch_.size(); ++k) {
-                    if ((index_scratch_[k] >> (64 - kKeySetLeafBits)) != 0) {
-                        co_return Status::Corruption(
-                            "an index entry names a tuple key wider than 48 bits");
+                    if (index_scratch_[k] > kMaxKeystoneId) {
+                        co_return IndexEntryPastTheIdSpace();
                     }
                     index_scratch_[k] = (index_scratch_[k] << kKeySetLeafBits) | set->items[i].leaf;
                 }
@@ -2173,8 +2172,7 @@ private:
             // that branch's count of rows resolved.
             for (std::size_t k = keys_before; k < index_scratch_.size(); ++k) {
                 if (index_scratch_[k] > kMaxKeystoneId) {
-                    co_return Status::Corruption(
-                        "an index entry names a tuple key wider than 48 bits");
+                    co_return IndexEntryPastTheIdSpace();
                 }
                 index_scratch_[k] = (index_scratch_[k] << kUnionBranchBits) | b;
             }
@@ -3989,7 +3987,7 @@ private:
             touched.page_id = page_id;
             touched.page_epoch = observed_epoch;
             touched.slot = slot;
-            touched.step_id = static_cast<std::uint16_t>(step.step_id);
+            touched.step_id = step.step_id;
             trail_->Add(touched);
         }
 

@@ -12,6 +12,12 @@ StatusOr<std::uint64_t> Keystone::Encode(std::uint64_t id, std::uint8_t flags,
                                        std::to_string(kMaxKeystoneId) + ")");
     }
 
+    if ((reserved >> kKeystoneReservedBits) != 0) {
+        return Status::InvalidArgument("Keystone reserved field " + std::to_string(reserved) +
+                                       " does not fit its " +
+                                       std::to_string(kKeystoneReservedBits) + " bits");
+    }
+
     std::uint64_t word = id;
     word |= static_cast<std::uint64_t>(flags) << kKeystoneIdBits;
     word |= static_cast<std::uint64_t>(reserved) << (kKeystoneIdBits + kKeystoneFlagsBits);

@@ -1126,7 +1126,7 @@ TEST_F(TemplateTest, AStatementRunFromItsKeptParseAnswersWhatItsBoundTextDoes) {
             "CALL sel_" + x + "(2)",
             "CALL sel_" + x + "(-1)",
             "CALL sel_" + x + "(99999999999999999999)",
-            "CALL sel_" + x + "(281474976710656)",
+            "CALL sel_" + x + "(4503599627370496)",
             "CALL rng_" + x + "(1, 3)",
             "CALL rng_" + x + "(3, 1)",
             "CALL str_" + x + "('abc')",
@@ -1522,7 +1522,7 @@ TEST_F(TemplateTest, AWhereAndAPointReadCompiledOnceAnswerAsTheirText) {
     both("INSERT INTO ", " VALUES (1, 1, 2, 1), (2, 2, 1, 2), (3, 1, 1, 3)");
     const auto compared = [&](const std::string& after) {
         for (const std::int64_t k : {std::int64_t{1}, std::int64_t{2}, std::int64_t{3},
-                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 48}) {
+                                     std::int64_t{0}, std::int64_t{-1}, std::int64_t{1} << 52}) {
             for (const std::int64_t v : {1, 2, 101}) {
                 const std::string at = std::to_string(k);
                 const std::string is = std::to_string(v);

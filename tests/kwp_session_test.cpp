@@ -1291,8 +1291,8 @@ TEST_F(KwpSessionTest, AKeptChainAnswersAsItsTextAcrossValuesAndSchemaChanges) {
         Feed(ClientFrameType::kParse, Parse("s" + std::to_string(s), held[s]));
     }
     const std::vector<std::int64_t> values = {1,  2,  3, 12, 13, 0, -1, 7,
-                                              (std::int64_t{1} << 48) - 1,
-                                              std::int64_t{1} << 48, 5, 40, 9};
+                                              static_cast<std::int64_t>(kMaxKeystoneId),
+                                              static_cast<std::int64_t>(kIdSpaceEnd), 5, 40, 9};
     const std::vector<std::string> between = {
         "",
         "ALTER TABLE k1 ADD COLUMN z int64 NULL",

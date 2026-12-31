@@ -992,7 +992,7 @@ Two rules that keep every existing proof standing:
   still a bare walk with no build: **a window bounded at both ends on an
   index with a strict end** - a heap's Keystone index included - is the
   index's range; then **a btree's tuple key bounded at one end** is the
-  range from the bound to the key space's end (`1` or `2^48 - 1`), a subset
+  range from the bound to the key space's end (`1` or `2^52 - 1`), a subset
   of the walk's leaves in the walk's order, which seeds the reverse walk
   under `ORDER BY <tuple key> DESC LIMIT`. An index bounded at one end is no
   range to the ladder: with no order to stop it, it would resolve entry
@@ -1517,7 +1517,7 @@ name[kCatalogNameMax], nkeys, ncovered, flags, reserved0,
 key_cols[kMaxIndexKeyColumns], covered_cols[kMaxIndexCoveredColumns]
 ```
 
-`kMaxIndexKeyColumns = 4` and `kMaxIndexCoveredColumns = 8` `[PROPOSED]`,
+`kMaxIndexKeyColumns = 8` and `kMaxIndexCoveredColumns = 8` `[PROPOSED]`,
 chosen to keep the row inside one catalog slot; both are refusals, never
 truncations (§11). **So is the name's length**: an index name of 64 bytes or
 more is `InvalidArgument` at its byte (`catalog.md`, "the same bound holds"),

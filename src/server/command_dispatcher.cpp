@@ -9242,7 +9242,7 @@ namespace {
 
 // The Keystone id an integer value names, or nothing when it names none: an
 // id is in [kFirstRowId, kMaxKeystoneId] (invariant 11), so a negative value,
-// zero (`-0` too), a value past 2^48 - 1, and a literal past int64 (a uint64
+// zero (`-0` too), a value past `kMaxKeystoneId`, and a literal past int64 (a uint64
 // above INT64_MAX among them, whose `int_val` has wrapped - `2^64 + 5` must
 // not read as 5) are none. The one answer for a named tuple key (`OutOfRange`,
 // BD-R5) and a foreign-key value (an absent parent, `FK_VIOLATION`, not
@@ -9380,7 +9380,7 @@ Status CommandDispatcher::CheckForeignKeyOnWrite(const catalog::TableAccess& chi
     //     error - a type mistake reported as a constraint violation sends
     //     the reader looking at the wrong table.
     // An integer is not a type mistake, and one that is no Keystone id -
-    // `-7`, `0`, past 2^48 - 1 - names no parent that can exist: the
+    // `-7`, `0`, past `kMaxKeystoneId` - names no parent that can exist: the
     // violation, with no lock taken and nothing descended.
     if (value.type != parser::ValueType::kInt) return Status::OK();
 
@@ -9919,7 +9919,7 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                     "); a primary key is never NULL"));
             }
         }
-        // Four columns at most, on either kind: what a unique index keys
+        // Eight columns at most, on either kind: what a unique index keys
         // (`kMaxIndexKeyColumns`) and what an embedded key's row names
         // (`kMaxEmbeddedKeyColumns`). Here, at the key's byte, not at the
         // index's or the catalog's door, which carry none.
@@ -16045,7 +16045,7 @@ StatusOr<std::optional<std::vector<std::uint64_t>>> CommandDispatcher::UnionArmK
         // Each key carries its branch below it through the sort.
         for (std::size_t k = before; k < keys.size(); ++k) {
             if (keys[k] > kMaxKeystoneId) {
-                return Status::Corruption("an index entry names a tuple key wider than 48 bits");
+                return exec::IndexEntryPastTheIdSpace();
             }
             keys[k] = (keys[k] << exec::kUnionBranchBits) | b;
         }
@@ -18419,7 +18419,7 @@ public:
         written_window_ = folded.lo > 0 && folded.hi < kIdSpaceEnd;
         if (embedded.has_value()) {
             bound.lo = std::max(bound.lo, embedded->lo);
-            bound.hi = std::min(bound.hi, embedded->hi + 1);  // inclusive; an id is 48 bits
+            bound.hi = std::min(bound.hi, embedded->hi + 1);  // `hi` <= kMaxKeystoneId
             bounded = true;
         }
         if (const auto drawn = exec::DrawnKeyRangeOf(predicates_); drawn.has_value()) {

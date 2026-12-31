@@ -422,7 +422,7 @@ TEST(AssertionDdlTest, TheIndexCapsStillRefuseAndStillNameTheirByte) {
     // not turn it off for the index: a cap refuses and never truncates
     // (docs/spec/index.md §13), which is what keeps a truncated index from
     // being declared complete.
-    ExpectRefusal("CREATE INDEX ix ON t (a, b, c, d, e)", StatusCode::kNotImplemented,
+    ExpectRefusal("CREATE INDEX ix ON t (a, b, c, d, e, f, g, h, i)", StatusCode::kNotImplemented,
                   "index key columns");
     ExpectRefusal("CREATE INDEX ix ON t (a) COVERING (b, c, d, e, f, g, h, i, j)",
                   StatusCode::kNotImplemented, "covered columns");

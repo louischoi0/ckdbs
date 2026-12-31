@@ -661,7 +661,7 @@ TEST_F(KeyBoundTest, AnOpenTupleKeyBoundIsARangeOfTheWalksOwnLeaves) {
     LoadWide("t", 300);
     // Forward: from the bound to the top, elided, the LIMIT stopping it.
     std::string plan = Plan("SELECT id, k FROM t WHERE id >= 120 ORDER BY id LIMIT 10");
-    EXPECT_TRUE(Has(plan, "Range t range=[120, 281474976710655]")) << plan;
+    EXPECT_TRUE(Has(plan, "Range t range=[120, 4503599627370495]")) << plan;
     EXPECT_FALSE(Has(plan, "sorted=")) << plan;
     EXPECT_LE(Examined(plan), 16u) << plan;
     EXPECT_EQ(Rows("SELECT id, k FROM t WHERE id >= 120 ORDER BY id LIMIT 10"),
@@ -683,8 +683,8 @@ TEST_F(KeyBoundTest, AnOpenTupleKeyBoundIsARangeOfTheWalksOwnLeaves) {
     // The bounds that hold for no key: an inverted range and a bound above
     // the key space each stay the walk, and answer nothing.
     EXPECT_TRUE(Rows("SELECT id FROM t WHERE id < 1").empty());
-    EXPECT_TRUE(Rows("SELECT id FROM t WHERE id >= 281474976710656").empty());
-    plan = Plan("SELECT id FROM t WHERE id >= 281474976710656");
+    EXPECT_TRUE(Rows("SELECT id FROM t WHERE id >= 4503599627370496").empty());
+    plan = Plan("SELECT id FROM t WHERE id >= 4503599627370496");
     EXPECT_FALSE(Has(plan, "Range t")) << plan;
 }
 
@@ -873,15 +873,16 @@ protected:
         }
     }
     // `e (a int32, b int16, v)` with its primary key embedded, and its twin
-    // `ep` with none; rows at each column's bounds, the one key 48 bits
-    // cannot name left out (it is refused).
+    // `ep` with none; rows at each column's bounds, the largest
+    // pair included, whose id is 2^48.
     void LoadEmbedded() {
         Run("CREATE TABLE e (a int32, b int16, v int64, PRIMARY KEY (a, b))");
         Run("CREATE TABLE ep (id int64, a int32, b int16, v int64)");
         const std::vector<std::pair<std::string, std::string>> keys = {
             {"0", "0"},           {"0", "1"},          {"1", "0"},
             {"5", "7"},           {"5", "8"},          {"-1", "-1"},
-            {"-2147483648", "-32768"}, {"2147483647", "32766"}, {"2147483646", "32767"},
+            {"-2147483648", "-32768"}, {"2147483647", "32766"},
+            {"2147483647", "32767"}, {"2147483646", "32767"},
             {"7", "-32768"},      {"7", "32767"}};
         int id = 1;
         for (const auto& [a, b] : keys) {
@@ -940,11 +941,11 @@ TEST_F(WholeKeyJoinTest, AJoinOnAnEmbeddedKeyDescendsByTheIdItsValuesEncodeTo) {
         "SELECT q.id, e.a, e.b, e.v FROM q JOIN e ON e.a = q.ea WHERE e.b = q.eb ORDER BY q.id";
     const std::string plan = Plan(sql);
     EXPECT_TRUE(Has(plan, "Probe e key=embedded(0:0.1,0:0.2)")) << plan;
-    // Each column's bounds, a NULL on either side, a miss, and the one key
-    // 48 bits cannot name (q.id 6): the twin's walk is the answer.
+    // Each column's bounds, a NULL on either side, a miss, and the largest
+    // pair (q.id 6): the twin's walk is the answer.
     EXPECT_EQ(Rows(sql), Rows("SELECT q.id, ep.a, ep.b, ep.v FROM q JOIN ep ON ep.a = q.ea "
                               "WHERE ep.b = q.eb ORDER BY q.id"));
-    EXPECT_EQ(Rows(sql).size(), 8u);
+    EXPECT_EQ(Rows(sql).size(), 9u);
     // A literal and an outer column together (EB-S0's J3), ahead of the
     // literal prefix's window.
     const std::string mixed =

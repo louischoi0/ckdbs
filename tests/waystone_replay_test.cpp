@@ -481,11 +481,10 @@ TEST_F(WaystoneReplayTest, AScanStepIsNeverServedFromATrail) {
     EXPECT_TRUE(replay.empty()) << "a Scan step's entry must never be indexed";
 }
 
-// ---- BK-S1: the packed key keeps the tuple key's upper eight bits ---------------
+// ---- The packed key keeps the tuple key's upper bits ------------------------
 //
-// `TrailReplay` packs `(step_id, tuple key)` into one uint64 (BK-R3,
-// `instructions/v3.0.0/workorder-bk-keystone-48.md`). Under a 48-bit id the
-// pair fits exactly, and the two ways of getting the packing wrong are each
+// `TrailReplay` packs `(step_id, tuple key)` into one uint64 (BK-R3; 12 and
+// 52 bits since KEY-AB-001-Q8). The ways of getting the packing wrong are each
 // silent - a miss, bounded by the verifier, never a wrong row - which is why
 // each has a cell rather than a refusal.
 
@@ -509,15 +508,15 @@ stats::WaystoneEntry ValidEntry(std::uint64_t rel_oid, std::uint16_t step, std::
     return e;
 }
 
-TEST_F(WaystoneReplayTest, ATrailEntryKeepsTheUpperEightBitsOfItsTupleKey) {
-    // Two tuple keys that differ only in bits 40-47 are two rows, each found at its
-    // own location. A mask left at 40 bits folds them into one key, and the
+TEST_F(WaystoneReplayTest, ATrailEntryKeepsTheUpperBitsOfItsTupleKey) {
+    // Two tuple keys that differ only in bits 48-51 are two rows, each found at its
+    // own location. A mask left at 48 bits folds them into one key, and the
     // second entry built overwrites the first.
     auto chain = ChainOf(boot_->catalog, "SELECT * FROM t WHERE id = 10");
     ASSERT_TRUE(chain.ok()) << chain.status().message();
     const std::uint64_t rel = chain.value().steps[0].rel_oid;
     const std::uint64_t low_tuple_key = 10;
-    const std::uint64_t high_tuple_key = low_tuple_key + (std::uint64_t{1} << 40);
+    const std::uint64_t high_tuple_key = low_tuple_key + (std::uint64_t{1} << 48);
     const stats::WaystoneEntry entries[] = {ValidEntry(rel, 0, low_tuple_key, 129, 1),
                                             ValidEntry(rel, 0, high_tuple_key, 130, 2)};
 
@@ -533,17 +532,17 @@ TEST_F(WaystoneReplayTest, ATrailEntryKeepsTheUpperEightBitsOfItsTupleKey) {
     EXPECT_EQ(at_high->page_id, 130u);
     EXPECT_EQ(at_high->slot, 2u);
 
-    // BK-R3's guard: a step id above the entry format's 16 bits is a miss,
-    // today and after. A `Find` that narrowed its parameter instead would
-    // read step 65,536 as step 0 and answer with step 0's entry.
+    // A step id past the twelve bits the id leaves is a miss: packed, step
+    // 4,096 is step 0 and would answer with step 0's entry.
+    EXPECT_EQ(kMaxTrailStepId, 4095u);
+    EXPECT_EQ(replay.Find(kMaxTrailStepId + 1, low_tuple_key), nullptr);
     EXPECT_EQ(replay.Find(0x10000, low_tuple_key), nullptr);
 }
 
 TEST_F(WaystoneReplayTest, AStepIdAndATupleKeysUpperBitsNeverShareAKey) {
-    // The half move - the mask widened to 48 bits with the shift left at 40
-    // - packs `(1, k)` and `(0, k + 2^40)` to one key. Green at 5979b5e7
-    // (both at 40, so the keys differ) and after BK-S2 (both at 48); it is
-    // here to kill that mutant, which the cell above lets live.
+    // The half move - the mask widened to 52 bits with the shift left at 48
+    // - packs `(1, k)` and `(0, k + 2^48)` to one key; the cell above lets
+    // that mutant live.
     ASSERT_EQ(Run("CREATE TABLE u (id int64, w int64) BTREE").substr(0, 7), "CREATED");
     auto chain = ChainOf(boot_->catalog,
                          "SELECT a.v, b.w FROM t AS a JOIN u AS b ON a.id = b.id WHERE a.id = 3");
@@ -551,7 +550,7 @@ TEST_F(WaystoneReplayTest, AStepIdAndATupleKeysUpperBitsNeverShareAKey) {
     ASSERT_GE(chain.value().steps.size(), 2u);
 
     const std::uint64_t k = 3;
-    const std::uint64_t k_high = k + (std::uint64_t{1} << 40);
+    const std::uint64_t k_high = k + (std::uint64_t{1} << 48);
     const stats::WaystoneEntry entries[] = {
         ValidEntry(chain.value().steps[1].rel_oid, 1, k, 131, 3),
         ValidEntry(chain.value().steps[0].rel_oid, 0, k_high, 132, 4)};
@@ -565,6 +564,33 @@ TEST_F(WaystoneReplayTest, AStepIdAndATupleKeysUpperBitsNeverShareAKey) {
     ASSERT_NE(zero, nullptr);
     EXPECT_EQ(one->page_id, 131u);
     EXPECT_EQ(zero->page_id, 132u);
+}
+
+// A chain can hold a step past `kMaxTrailStepId`. A row found there makes the
+// whole trail unrecordable - a partial one cannot be told from a complete one
+// - and an entry naming such a step is passed over at the build.
+TEST_F(WaystoneReplayTest, AStepPastTheTrailsBitsRecordsNothingAndIsNotReplayed) {
+    TrailCollector trail(4);
+    TouchedTuple touched;
+    touched.tuple_key = 3;
+    touched.step_id = kMaxTrailStepId;
+    trail.Add(touched);
+    EXPECT_FALSE(trail.overflowed());
+    EXPECT_EQ(trail.entries().size(), 1u);
+    touched.step_id = kMaxTrailStepId + 1;
+    trail.Add(touched);
+    EXPECT_TRUE(trail.overflowed());
+    EXPECT_EQ(trail.entries().size(), 1u);
+
+    auto chain = ChainOf(boot_->catalog, "SELECT * FROM t WHERE id = 3");
+    ASSERT_TRUE(chain.ok()) << chain.status().message();
+    // The one step renumbered to 4,096, which its pack would fold onto 0.
+    chain.value().steps[0].step_id = kMaxTrailStepId + 1;
+    const stats::WaystoneEntry past = ValidEntry(chain.value().steps[0].rel_oid,
+                                                 kMaxTrailStepId + 1, 3, 131, 3);
+    TrailReplay replay;
+    replay.Build(chain.value(), {&past, 1});
+    EXPECT_TRUE(replay.empty());
 }
 
 }  // namespace

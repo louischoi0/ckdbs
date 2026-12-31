@@ -27,6 +27,7 @@ void TrailReplay::Build(const StepChain& chain,
         // only safe test.
         if ((entry.flags & stats::kWaystoneEntryValid) == 0) continue;
 
+        if (entry.step_id > kMaxTrailStepId) continue;
         auto found = steps.find(entry.step_id);
         if (found == steps.end()) continue;
         const Step& step = *found->second;
@@ -54,10 +55,10 @@ void TrailReplay::Build(const StepChain& chain,
 }
 
 const TrailLocation* TrailReplay::Find(std::uint32_t step_id, std::uint64_t tuple_key) const noexcept {
-    // BK-R3: the entry format holds 16-bit step ids, so no wider one was
-    // ever recorded - a miss, never a narrowing onto another step's key.
-    if (step_id > 0xFFFF) return nullptr;
-    auto found = by_key_.find(PackKey(static_cast<std::uint16_t>(step_id), tuple_key));
+    // No such step was ever recorded: a miss, never a fold onto another
+    // step's key.
+    if (step_id > kMaxTrailStepId) return nullptr;
+    auto found = by_key_.find(PackKey(step_id, tuple_key));
     return found == by_key_.end() ? nullptr : &found->second;
 }
 

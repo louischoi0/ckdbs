@@ -471,8 +471,8 @@ bool CompareValues(std::uint32_t type_val, const parser::AstValue& lhs,
 //              int64 it is, as `CompareValues` does);
 //   kUint64    the cell against `ValueAsUint64(literal)`, unsigned;
 //   kWide      the 128-bit pair, high half signed and low half unsigned;
-//   kKeystone  column 0, as the 48-bit id `KeystoneIdOfPayload` reads -
-//              never as its 8-byte cell, whose top two bytes are not the id;
+//   kKeystone  column 0, as the id `KeystoneIdOfPayload` reads -
+//              never as its 8-byte cell, whose top 12 bits are not the id;
 //   kChar      a `char(N)` cell read back to its first NUL, as the decoder
 //              trims it, then bytes against the literal's;
 //   kVarchar   a `varchar` cell through `DecodeCell` only, and only when it

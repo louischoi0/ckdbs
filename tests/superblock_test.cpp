@@ -347,7 +347,23 @@ TEST(SuperBlockTest, AVersion33VolumeDoesNotMount) {
 // binary refuses the record kind or leaves the loser's departure counted.
 TEST(SuperBlockTest, AVersion34VolumeDoesNotMount) {
     ExpectRefusedNamingBoth(34);
-    EXPECT_EQ(kSuperBlockVersion, 44u);
+    EXPECT_EQ(kSuperBlockVersion, 45u);
+}
+
+// KEY-AB-001-S1: a version-44 volume's Bound Cabin entries keep their flags
+// in the bits that are the id's now, and its `sys.indexes` rows are 8 bytes
+// short. The refusal names the event and what a user does.
+TEST(SuperBlockTest, AVersion44VolumeDoesNotMount) {
+    ExpectRefusedNamingBoth(44);
+    SuperBlock sb = SuperBlock::CreateFresh(1000);
+    PageBuf buf{};
+    sb.Encode(AsSpan(buf));
+    const std::uint32_t older = 44;
+    std::memcpy(buf.data() + kSuperBlockBodyOffset + kVersionOffset, &older, sizeof(older));
+    const std::string message = SuperBlock::Decode(AsConstSpan(buf)).status().message();
+    EXPECT_NE(message.find("KEY-AB-001"), std::string::npos) << message;
+    EXPECT_NE(message.find("reload it from the build that wrote it"), std::string::npos)
+        << message;
 }
 
 // FQ-S1: a version-42 volume has no `sys.templates` root (page 21) and no

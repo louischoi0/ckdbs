@@ -1,6 +1,6 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 landed. New letters in `KEY`
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 and S1 landed. New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -189,6 +189,15 @@ change. Q1 to Q7 stand as proposed until the stage that needs one adopts it.
 | Where the bits live | `sys.tables`' row, beside the key's positions; in memory a byte of the column's row, never `len` (census §1.4) |
 | **How R6 finds no row** `[quiet-wrong]` | the bound is judged by each execution's literal, never by a kept mark; and "does the `WHERE` pin the key whole" is asked of the shape alone (census §3.2) |
 
+Adopted in S1, 2026-12-31, each **CLA's proposal, adopted under auto gate
+(runner run 1798711633622)** and the operator's to change:
+
+| what | adopted in S1 |
+|---|---|
+| Q7 | (a): `kMaxIndexKeyColumns` is 8, a secondary index's and a heap key's too |
+| An index list's cap | 4,096 values, the twelve bits themselves. S0 kept 65,536 with the last leaf shared; the grammar admits no more than 4,096 conditions, so no list is longer and the sharing had no case |
+| A bounded column's code | in the encoder now, not in S2: a stored bound that the encoder ignored would be a wrong id with no error. R3's text and byte, and R6, stay S2's |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -249,3 +258,35 @@ On `wf-key-ab-001` from `fa8c027ae` (`v3.7.11-49-gfa8c027ae`), no engine code:
   0 failed (HA-AA-001-S3).
 - Overhead not measured; measured at the milestone's close. No budget spent:
   nothing was built or timed.
+
+### S1 - the word and the catalog, 2026-12-31
+
+On `wf-key-ab-001` from `7e2e908aa`, superblock 44 -> 45.
+
+- [implemented] The word is `id:52 | flags:8 | reserved:4`; `Encode` refuses a
+  `reserved` past 15. An index list carries its leaf in 12 bits below the key
+  and a trail its step in 12 above it; an execution that finds a row at a step
+  past 4,095 records nothing, and a replay passes over such a step. A kept
+  chain takes every id.
+- [implemented] Eight key columns in both catalog rows, and each embedded
+  column's bits in `sys.tables`' beside its position, in 16 of the 64 retired
+  bytes; checked at the door and at every load. A bound on a column outside
+  the key is refused. No statement declares one yet: `BITS` is S2's.
+- [verified] H4 on the engine: one script over three bases of ids - a small
+  one, one across 2^48 and one ending at 2^52 - 1 - gives one answer for each
+  statement, on a btree and a heap (`tests/keystone_wide_id_test.cpp`): every
+  access kind, a trail, a foreign key both ways, a unique index, an assertion,
+  a Cabin, a rollback, a key `UPDATE`, and a crash with a loser in flight. One
+  session: two ids apart in the top four bits are told apart in the lock table
+  by a cell of their own.
+- `(2147483647, 32767)` on `(int32, int16)` is now a key, at id 2^48.
+- Reviewed by `critics-developer`: no engine defect; a stale cell, eight
+  statements 48 bits had left, four weak tests, five cuts. All applied. The
+  weak test that mattered: a wrapped `int64` past its bound was refused by the
+  wrong check in the cell, and the guard for it had none.
+- **Suite**: 6,730 passed, 0 failed, 2 skipped, 2 disabled, 492 s in `./build` at
+  `-j4`. The run before it had 5 red cells, all pins of the old widths or the
+  old index row (two are goldens, re-pinned with the reason).
+- Not in S1: `README.md` and `manual/` still say 48 bits and four columns (S4).
+- `Schema` is 8 bytes larger, as S0 said. Overhead not measured; measured at
+  the milestone's close. No measurement budget spent.

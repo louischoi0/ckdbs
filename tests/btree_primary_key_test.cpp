@@ -19,12 +19,12 @@
 //
 //   F0  a single `int64` first column: the relation as it always was, the
 //       keyword a spelling of it (DR-R9).
-//   F1  a key whose columns' codes total 48 bits or less: the key is the
+//   F1  a key whose columns' codes total 52 bits or less: the key is the
 //       Keystone id (`exec/embedded_key.hpp`), with no index.
 //   P1  any other key: a unique index beside a hidden, issued Keystone, as
 //       on a heap.
 //
-// In every form the Keystone is left as it is (DR-R1): a 48-bit id, placed
+// In every form the Keystone is left as it is (DR-R1): a 52-bit id, placed
 // where it sorts, bound to one row at a time.
 
 namespace kds::server {
@@ -575,10 +575,12 @@ TEST_F(EmbeddedKeyRelationTest, AKeyIsUniqueAndADeletedOneIsFree) {
     Ok("INSERT INTO e VALUES (1, 2, 99)", "INSERTED");
     EXPECT_EQ(Rows("SELECT v FROM e WHERE a = 1 AND b = 2").rows, (Table{{"99"}}));
     Refused("INSERT INTO e VALUES (1, 2, 98)", "primary key (a, b): (1, 2) is already held");
-    // The one key a 48-bit form cannot name, and a value past its column.
-    Refused("INSERT INTO e VALUES (2147483647, 32767, 0)",
-            "the one key this relation cannot hold");
+    // A value past its column, and the largest key: 48 bits leave the id room
+    // for it, above the last id 48 bits hold.
     Refused("INSERT INTO e VALUES (5000000000, 1, 0)", "primary key");
+    Ok("INSERT INTO e VALUES (2147483647, 32767, 0)", "INSERTED");
+    EXPECT_EQ(Rows("SELECT keyidentity, b FROM e WHERE a = 2147483647 AND b = 32767").rows,
+              (Table{{std::to_string(std::uint64_t{1} << 48), "32767"}}));
     Ok("INSERT INTO e VALUES (2147483647, 32766, 0)", "INSERTED");
     EXPECT_EQ(Rows("SELECT keyidentity FROM e WHERE a = 2147483647 AND b = 32766").rows,
               (Table{{std::to_string((std::uint64_t{1} << 48) - 1)}}));
@@ -718,23 +720,27 @@ TEST_F(EmbeddedKeyRelationTest, ADateKeyAndAJoinByTheKey) {
               (Table{{"1", "12"}, {"2", "29"}}));
 }
 
-// A primary key has at most four columns, in every form and on either kind:
+// A primary key has at most eight columns, in every form and on either kind:
 // what a unique index keys and what an embedded key's catalog row names.
 // Refused at the key's byte, before anything is created.
-TEST_F(BtreePrimaryKeyTest, AFifthKeyColumnIsRefusedAtTheKeysByte) {
-    const std::string cols = "(a int8, b int8, c int8, d int8, e int8, v int64, ";
+TEST_F(BtreePrimaryKeyTest, ANinthKeyColumnIsRefusedAtTheKeysByte) {
+    const std::string cols = "(a int8, b int8, c int8, d int8, e int8, f int8, g int8, h int8, "
+                             "i int8, v int64, ";
     for (const char* storage : {"", " HEAP"}) {
-        const std::string sql = "CREATE TABLE five " + cols + "PRIMARY KEY (a, b, c, d, e))" +
-                                storage;
+        const std::string sql = "CREATE TABLE nine " + cols +
+                                "PRIMARY KEY (a, b, c, d, e, f, g, h, i))" + storage;
         const std::string reply = Run(sql);
         EXPECT_EQ(reply.rfind("ERR", 0), 0u) << reply;
-        EXPECT_NE(reply.find("at most 4 columns and this names 5 (byte " +
+        EXPECT_NE(reply.find("at most 8 columns and this names 9 (byte " +
                              std::to_string(sql.find("PRIMARY")) + ")"),
                   std::string::npos)
             << reply;
     }
-    // Four one-byte columns embed.
+    // Four one-byte columns embed, and six do, which are 48 of the id's 52 bits.
     Ok("CREATE TABLE four (a int8, b int8, c int8, d int8, v int64, PRIMARY KEY (a, b, c, d))",
+       "CREATED");
+    Ok("CREATE TABLE six (a int8, b int8, c int8, d int8, e int8, f int8, "
+       "PRIMARY KEY (a, b, c, d, e, f))",
        "CREATED");
     EXPECT_TRUE(Indexes("$").empty());
     Ok("INSERT INTO four VALUES (1, -2, 3, -4, 9)", "INSERTED");

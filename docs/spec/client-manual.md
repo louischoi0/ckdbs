@@ -381,7 +381,7 @@ EL-Q2 (a)); the recipe's tests are the cells of
 
 ```sql
 CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64);
--- or: (token int64 PRIMARY KEY, ...), a named 48-bit tuple key
+-- or: (token int64 PRIMARY KEY, ...), a named 52-bit tuple key
 
 -- the work, and every resend of it, with the request's token:
 BEGIN;

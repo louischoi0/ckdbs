@@ -13,6 +13,7 @@
 #include "kds/base/common.hpp"
 #include "kds/catalog/rows.hpp"
 #include "kds/storage/heap/rowid.hpp"
+#include "kds/storage/keystone.hpp"
 
 namespace kds::exec {
 // An expression or predicate Cabin's compiled key function
@@ -29,10 +30,8 @@ namespace kds::catalog {
 // (DR-S3e): at most `kMaxEmbeddedKeyColumns`, each below 256, which is what
 // the `sys.tables` row holds of them.
 //
-// **Five bytes, inline, on purpose** (DR-R9): a `Schema` ends in a
-// `uint16_t` and six bytes of padding, and this sits in them, so a `Schema`
-// is the size it was and no field a `TableAccess` keeps after its schema
-// moved for a relation that has no such key. `static_assert`ed below.
+// **Nine bytes, inline**: with the slot count and the key form it is the 16
+// bytes a `Schema` has after its vector, `static_assert`ed below.
 class EmbeddedKeyColumns {
 public:
     bool empty() const noexcept { return count_ == 0; }
@@ -75,15 +74,15 @@ struct Schema {
     // positions of the key's columns, in key order, where the relation's
     // Keystone id is the code of its key - a btree with a hidden Keystone
     // and no index for the key. Empty for every other relation. From the
-    // `sys.tables` row, fixed at `CREATE TABLE` (DR-R12). **After
-    // `spare_slots`, in the struct's padding** (`EmbeddedKeyColumns`).
+    // `sys.tables` row, fixed at `CREATE TABLE` (DR-R12). Each column's
+    // bound is its own (`SysColumnRow::key_bits`).
     EmbeddedKeyColumns embedded_key;
 
     // How the relation's Keystone id is chosen (`SysTableRow::key_form`):
     // `kKeyFormEmbedded` exactly where `embedded_key` is not empty,
     // `kKeyFormHashed` for a btree whose indexed key places a row at its
     // home (`exec/hashed_key.hpp`), `kKeyFormIssued` for every other
-    // relation. One byte, the last of the struct's padding.
+    // relation.
     std::uint8_t key_form = kKeyFormIssued;
 
     // A hidden Keystone (DN-D3; BZ-R1 before it): column 0 is the engine's
@@ -125,12 +124,19 @@ SysColumnRow HiddenTupleKeyColumn();
 
 // ---- Which primary keys embed (DR-S3e, DR-Q7 (a) as revised) ----------------
 //
-// The bits a column of `type_val` takes in an embedded key's code
-// (`exec/embedded_key.hpp`): `int8` and `bool` 8, `int16` 16, `int32` and
-// `date` 32, and nullopt for a type that never embeds. A `char(N)` does not:
-// its comparison against its code was not read, so such a key is indexed.
-inline constexpr std::uint32_t kEmbeddedKeyMaxBits = 48;
-std::optional<std::uint32_t> EmbeddedKeyColumnBits(std::uint32_t type_val);
+// The bits `col` takes in an embedded key's code (`exec/embedded_key.hpp`):
+// its bound where it has one (`key_bits`), else its type's whole width -
+// `int8` and `bool` 8, `int16` 16, `int32` and `date` 32. nullopt for a type
+// that never embeds, an `int64` with no bound among them, and for a bound
+// the type cannot have (`MaxKeyBoundBits`). A `char(N)` does not embed: its
+// comparison against its code was not read, so such a key is indexed.
+inline constexpr std::uint32_t kEmbeddedKeyMaxBits = kKeystoneIdBits;
+std::optional<std::uint32_t> EmbeddedKeyColumnBits(const SysColumnRow& col);
+
+// The most bits a key column of `type_val` may be bounded to: the type's
+// count of non-negative bits, and the whole id for a 64-bit one. nullopt for
+// a type that takes no bound: every one but the integers.
+std::optional<std::uint32_t> MaxKeyBoundBits(std::uint32_t type_val);
 
 // Whether a primary key over `key_cols`, in key order, embeds: at most
 // `kMaxEmbeddedKeyColumns` columns - what the `sys.tables` row can name -
@@ -407,10 +413,9 @@ struct ForeignKeyRef {
     std::uint16_t flags = 0;
 };
 
-// A `Schema` is its columns, its slot count and - in what was padding - its
-// embedded key and its key form: the size it had before DR
-// (`EmbeddedKeyColumns`).
-static_assert(sizeof(Schema) == sizeof(std::vector<SysColumnRow>) + 8,
+// A `Schema` is its columns, its slot count, its embedded key and its key
+// form. Eight key columns cost it 8 bytes (KEY-AB-001-S0 census §1.4).
+static_assert(sizeof(Schema) == sizeof(std::vector<SysColumnRow>) + 16,
               "Schema grew: every TableAccess field after it moves");
 
 // One Transition on a relation, parsed from its `sys.transitions` row

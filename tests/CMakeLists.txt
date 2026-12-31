@@ -39,6 +39,7 @@ add_executable(kds_tests
     memory_page_device_test.cpp
     keystone_test.cpp
     keystone_width_test.cpp
+    keystone_wide_id_test.cpp
     keystone_id_test.cpp
     keystone_budget_test.cpp
     heap_page_test.cpp

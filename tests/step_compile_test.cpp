@@ -201,7 +201,7 @@ TEST_F(StepCompileTest, AStrictBoundThatAdmitsNoKeyIsNotARangeAndOneEndAloneIsAn
     EXPECT_EQ(below.range->low, 1u);
     EXPECT_EQ(below.range->high, 9u);
     // A bound above the key space holds for no key and stays a scan.
-    EXPECT_FALSE(MustCompile("SELECT * FROM acct WHERE id > 281474976710655").steps[0].range);
+    EXPECT_FALSE(MustCompile("SELECT * FROM acct WHERE id > 4503599627370495").steps[0].range);
 }
 
 TEST_F(StepCompileTest, BetweenOnANonTupleKeyColumnIsNotARange) {

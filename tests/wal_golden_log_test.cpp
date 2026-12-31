@@ -216,7 +216,15 @@ namespace {
 // rebuilds is the page that was logged, byte for byte
 // (`wal_payload_test.cpp`, `wal_redo_test.cpp`); no other record's format
 // changes.
-constexpr std::uint32_t kGoldenLogCrc = 0xfced6b98u;
+// **Re-pinned at KEY-AB-001-S1** (on `wf-key-ab-001`,
+// `instructions/v3.7.0/workorder-key-ab-001-a-bounded-key-in-52-bits.md` Q7
+// (a), superblock 45): a `sys.indexes` row holds eight key columns, so the
+// one the script logs - `golden_heap`'s Keystone index's - is 8 bytes longer
+// and every later record's LSN moves. No other row moves: the script's ids
+// are below 2^48, whose words read the same at 52 bits, and it embeds no key,
+// so its `sys.tables` rows are 0 where the key's columns are now. No record
+// kind changes its framing.
+constexpr std::uint32_t kGoldenLogCrc = 0xccbcb061u;
 
 const char* const kScript[] = {
     "CREATE TABLE golden_heap (id int64, v int64, name varchar) HEAP",

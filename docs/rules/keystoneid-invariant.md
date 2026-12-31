@@ -9,12 +9,14 @@ phrase here is that section's rule. BD
 and K3 on 2026-10-07; BH (`instructions/v3.0.0/workorder-bh-purge-key.md`)
 built the retire of a tombstone and its horizon gate on 2026-10-08
 (`heap-and-tuple.md` §4.1c); BK (`instructions/v3.0.0/workorder-bk-keystone-48.md`)
-widened the id to 48 bits on 2026-10-11 (K4, §3); KEY-AA-001
+widened the id to 48 bits on 2026-10-11 and KEY-AB-001
+(`instructions/v3.7.0/workorder-key-ab-001-a-bounded-key-in-52-bits.md`) to 52
+on 2026-12-31 (K4, §3); KEY-AA-001
 (`instructions/v3.6.0/workorder-key-aa-001-key-rebound-and-updated.md`)
 freed a deleted key at its stage S2 (`heap-and-tuple.md` §4.1d) and built
 the key `UPDATE` at its stage S5 (K2, `heap-and-tuple.md` §4.1f).
-Depends on: Keystone super-column contract (48-bit id + 8-bit flags +
-8-bit reserved), per-relation catalog metadata, WAL.
+Depends on: Keystone super-column contract (52-bit id + 8-bit flags +
+4-bit reserved), per-relation catalog metadata, WAL.
 This document deliberately covers the engine-level id contract only;
 features that *consume* the invariant keep their own specs.
 
@@ -61,7 +63,7 @@ Decisions fixed here:
   and against named keys by the placement's duplicate check. Monotonicity is a **per-relation,
   per-history property, not an engine-wide one**: the ids of two
   relations, or of one relation across a re-key (K5), are not comparable.
-- **K4 — Lifetime budget is a documented product constraint.** 2^48
+- **K4 — Lifetime budget is a documented product constraint.** 2^52
   ids per relation is the relation's lifetime insert budget, stated
   openly in product docs rather than engineered around.
 - **K5 — Offline re-key reserved.** The one sanctioned way to reset
@@ -201,26 +203,26 @@ Rules:
 
 ## 3. Lifetime budget (K4) — the honest math
 
-Issue-once converts 2^48 (≈ 2.81 × 10^14) from a live-row bound into a
+Issue-once converts 2^52 (≈ 4.50 × 10^15) from a live-row bound into a
 **lifetime issuance budget per relation**, consumed by every insert,
 including rolled-back ones and bump-ahead gaps.
 
 | sustained insert rate (one relation) | budget exhausted in |
 |---|---|
-| 1,000 /s | ~8,900 years |
-| 5,000 /s | ~1,800 years |
-| 50,000 /s | ~180 years |
-| 500,000 /s | ~18 years |
-| 5,000,000 /s | ~1.8 years |
+| 1,000 /s | ~143,000 years |
+| 5,000 /s | ~28,500 years |
+| 50,000 /s | ~2,850 years |
+| 500,000 /s | ~285 years |
+| 5,000,000 /s | ~28 years |
 
 Product-doc stance: for master/account-class relations the budget is
-effectively unlimited; for the highest-rate ingest relations (trade/event
-logs sustaining hundreds of thousands of inserts per second for years) it
-is reachable and must be planned for. The sanctioned patterns, in order:
+effectively unlimited; a relation that sustains millions of inserts a second
+for decades, or whose named keys are sparse, can reach it and must plan for
+it. The sanctioned patterns, in order:
 
 1. **Relation partitioning by period** (monthly/quarterly log
    relations) — already standard OLTP operational practice; each
-   partition gets its own 2^48.
+   partition gets its own 2^52.
 2. **Offline re-key** (K5) as the escape hatch when partitioning was
    not applied in time.
 
@@ -232,7 +234,9 @@ built on. **Overturned on 2026-10-11 by the operator** (BK, W2,
 bits (48+8+8), the meta-pool handle had already been retired, and nothing
 in page arithmetic read the id's width (`workorder-bk-keystone-48.md`
 §1.7), so the reason no longer held and the id took eight bits of the
-reserved field. K5 stays reserved (BK-Q2 (a)).
+reserved field. **KEY-AB-001 took four more** on the operator's word of
+2026-12-28, so that a bounded composite key fits: the word is 52+8+4, and
+four reserved bits are left. K5 stays reserved (BK-Q2 (a)).
 
 ## 4. Offline re-key (K5) — reserved semantics
 

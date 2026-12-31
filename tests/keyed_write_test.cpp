@@ -960,7 +960,7 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
        "VARIANT k ELSE ORDER (x) ACCESS x TUPLE_KEY",
        "CREATED PLAN name=w_key");
     EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 600"),
-              "analyze rows=2 class=Update\\nwrite Range x range=[601, 281474976710655] "
+              "analyze rows=2 class=Update\\nwrite Range x range=[601, 4503599627370495] "
               "arm=plan\\nplanned plan=w_key/k");
     // The composite index is the longer prefix; the pin names the other.
     Ok("CREATE PLAN w_named FOR UPDATE x SET v = v + 1 WHERE grp = 1 AND owner = 7 "
@@ -977,7 +977,7 @@ TEST_F(WritePlanTest, APinNamesAClassAnIndexOrWhatIsForbidden) {
               "id,v\\n7,1\\n307,1\\n607,1\\n608,1\\n907,1\\n908,1");
 
     // An empty window is the tuple key's arm too, and reads nothing.
-    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 281474976710656"),
+    EXPECT_EQ(Arm("ANALYZE UPDATE x SET v = v + 1 WHERE owner = 8 AND id > 4503599627370496"),
               "analyze rows=0 class=Update\\nwrite Range x range=empty arm=plan\\n"
               "planned plan=w_key/k");
     // **A pin a statement's arguments leave no arm for is declined for that
