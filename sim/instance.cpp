@@ -658,13 +658,20 @@ StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateFromBackup(Options opt
     return CreateOverDevices(options, std::move(pages.value()), std::move(log.value()));
 }
 
-StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateOverDevices(
+std::unique_ptr<SimInstance> SimInstance::OverDevices(
     Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
     std::unique_ptr<wal::MemoryLogDevice> log) {
     std::unique_ptr<SimInstance> instance(new SimInstance());
     instance->options_ = options;
     instance->page_device_ = std::move(pages);
     instance->log_device_ = std::move(log);
+    return instance;
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateOverDevices(
+    Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+    std::unique_ptr<wal::MemoryLogDevice> log) {
+    auto instance = OverDevices(options, std::move(pages), std::move(log));
     if (Status s = instance->Boot(); !s.ok()) return s;
     return instance;
 }

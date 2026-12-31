@@ -69,6 +69,8 @@ struct ArchiveSettings {
     bool enabled() const noexcept { return !archive_dir.empty() || !archive_command.empty(); }
 };
 
+// A lineage as every archived name spells it.
+std::string LineageText(std::uint64_t lineage);
 // The archive name of `segment` under `lineage`.
 std::string ArchiveName(std::uint64_t lineage, std::uint64_t segment);
 

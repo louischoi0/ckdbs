@@ -361,7 +361,8 @@ An open backup idle for an hour with nothing running is aborted
 
 No compression or encryption in the server (section 4a pipes a backup
 through tools of your own), no object-storage target, parallel copy,
-concurrent backups, logical dump or standby. A torn page in a
+concurrent backups or logical dump. A standby follows the archive
+(`standby_promotable` in [server.md](server.md)). A torn page in a
 crash-consistent snapshot is passed only where the backup's own log
 rebuilds it whole - a page written after `BACKUP START` - and the restore
 then heals it and checks it; any other torn page is refused by name at

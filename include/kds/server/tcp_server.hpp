@@ -92,6 +92,10 @@ inline constexpr int kMaxAcceptsPerEvent = 64;
 // another by `listen_address`.
 inline constexpr const char* kLoopbackAddress = "127.0.0.1";
 
+// The bound, listening socket `TcpServer::Listen` serves, and its refusals; the
+// caller owns the descriptor.
+StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::string& address);
+
 class TcpServer {
 public:
     // Binds and listens on `address`:port - an IPv4 address in dotted

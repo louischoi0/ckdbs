@@ -340,7 +340,8 @@ manifest's checks before anything is laid out, an archived segment by its
 records' CRC32C during the layout, which is then taken back; the server never holds a key (ED-R5). An
 object-storage target,
 parallel copy, concurrent backups, a logical dump and a streaming standby
-are not built. A torn page in a path D copy (a snapshot that does not
+are not built; a standby that follows the archive, and its promotion, are
+`include/kds/server/standby.hpp`'s. A torn page in a path D copy (a snapshot that does not
 freeze the filesystem) is healed where the backup's log rebuilds it (B9b)
 and refused by the three checks where it does not. A power
 cut of the running instance is mount recovery's, which heals a logged-class

@@ -2,7 +2,7 @@
 
 Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
 2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
-written). S0 and S1 are on `dev`, S2 is built (§7). **The standby is a replica
+written). S0 to S2 are on `dev`, S3 is built (§7). **The standby is a replica
 with two options of its own, reads and promotion** (§0.1, `[operator]`,
 `raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
 HA-AD's. Written 2026-12-26. New category `HA`, new letters
@@ -396,6 +396,23 @@ them.
 | What a mount leaves in the segment | taken as half the interval old, since its age is not known: one segment a restart |
 | The method of H4's run | `DEV-GATED`, with an arm at 1 s beside the row's 60 s: at C02 a segment fills in 3 to 5 s, so 60 s never seals one there (census §5) |
 
+### Adopted in S3
+
+Each is **CLA's proposal, adopted under auto gate (runner run 1798702947865)**,
+and not the operator's mark. Q9 is left to the stage that needs it.
+
+| what | adopted |
+|---|---|
+| Q4 | (a): a session on the KWP port with the server's own TLS and SCRAM, answering `SHOW STANDBY`, `PROMOTE`, `STOP` and `PING`. The first three need `admin`; every other statement is refused `Unsupported` with its byte position |
+| Q6 | (a): promoted to the end of the last whole segment, and what is left is named with its reason |
+| **An archive that cannot be read promotes nothing** (narrower than Q6) `[quiet-wrong]` | An I/O error or a directory that is not there says nothing of where the log ends, and a promotion cannot be taken back: `PROMOTE` is refused and the standby follows on. So is it where a segment listed at the asking has gone since. An archive empty from the start is not told apart from one with nothing left; the manual says so. A gap, a damaged and a foreign segment are the ends Q6 speaks of |
+| **What is applied first** | what the archive held when `PROMOTE` was asked, so a primary still archiving cannot hold the promotion off |
+| **A promotion draws a lineage of its own** (§2.1's open question) | The layout's has been in page 0 through every restart, so a copy of the standby's files promoted apart would archive under the same name. The draw is in the last restart point's page-0 image, before the first append (R4) |
+| **The marker's removal is the promotion** (R3, R5) | Before it a crash leaves a standby, after it a crash mount of an ordinary volume. Undo and the checkpoint are that mount's own |
+| **A refused segment halts, and does not end the process** (S1 ended it) | `SHOW STANDBY` has to be able to say why. Asked for again every 10 s, so a whole copy put in its place is taken |
+| `PROMOTE`'s reply | sent once the promoted server listens; the session then ends, and the client connects again |
+| What a promoted server needs of the machine, its TLS files and its users file | checked when the standby starts, not at the failover |
+
 **What S1's rules do not see** `[source-read]`, each to be carried by the
 stage named:
 
@@ -584,3 +601,57 @@ On `wf-ha-aa-001` from `1436ca885`; S1 was merged into `dev` as `085af4e7e`.
 - **Budget: over.** About 29 minutes of measuring and about 20 of building
   and tests (Estimate) against the 25 of a stage; the milestone's 80 were
   spent by S1. Part of it is the driver's error, which cost one cell.
+
+### S3 - promotion and its surface, 2026-12-31
+
+On `wf-ha-aa-001` from `d742e159c`. S2 was merged into `dev` as `4a2c4652a`.
+**The tag of the group S0 to S2, `v3.7.12` on `d742e159c`, is owed**: the
+runner's gate refused it, and it exists nowhere.
+
+- [implemented] `PROMOTE`, and the session that takes it (`server/standby.hpp`,
+  `server/standby_endpoint.hpp`): what the archive held is applied, the last
+  restart point carries a lineage of its own, the marker goes, and the same
+  process mounts the volume and listens. `SHOW STANDBY` answers the row's
+  fields. What was adopted is in §4a. The contract's document is S5's.
+- [verified] R5: a promotion cut at every operation of its last restart point
+  and of the mount after it gives a crash mount's answers, with an undecided
+  transaction of 300 rows for the mount to undo. At first no cut left a torn
+  page, since that mount had nearly nothing to undo; the rows are there for
+  that, and the torn pages healed. The simulator crashes two such operations a
+  standby under `--backup`.
+- [verified] End to end, `build-release`, by hand: a 4-core primary killed with
+  `kill -9` under C02's mix and an asserted table, its standby promoted. It
+  answers 16 statements as a restore of the same archive to `latest` does, the
+  assertion's refusal among them. Killed at 20 random points of a promotion,
+  11 volumes were a standby still and 9 a server's, and every one came to
+  those answers. No figure of it is a measurement.
+- [error] A segment refused once could never be fetched again, because the copy
+  refused stayed in `incoming`: a standby halted at a damaged segment healed
+  only by a restart. A cell found it.
+- [verified] Controls: with the lineage not drawn, an unreadable segment taken
+  for the log's end, the marker removed first, or a vanished archive allowed,
+  a cell fails for each. Two of the four had no cell that failed until it was
+  written.
+- Reviewed by `critics-developer`. Fixed: a client was served in the clear on a
+  `tls = on` port where OpenSSL could not allocate its channel; a local `EINVAL`
+  read as the log's end and promoted short `[quiet-wrong]`; an archive whose
+  mount dropped after the asking did the same `[quiet-wrong]`; a gap was left
+  without its reason; what a client leaves unread had no bound. Two of its cuts
+  applied. **Rejected**: a lineage setter followed by the ordinary point,
+  because the lineage and the point have to be one image of page 0, which one
+  call states; and running sums in the simulator's operation counts, no simpler.
+  The review was of the tree before the last three of those fixes.
+- **Suite: green**, Debug, `-LE bs-nightly`: 6,713 passed, 2 skipped, 2
+  disabled, 0 failed. `scripts/sim.sh`: 359 runs, 0 failures, the multi-core
+  smoke among them. No build input changed after it.
+- Not covered: a sanitizer build; a whole build without TLS (the sources
+  changed passed a syntax check without it, before the review's fixes); a cell
+  over TLS (a live run by hand was its only exercise). An archive directory
+  empty from the start reads as one with nothing left (§4a).
+- **For S4**: the promoted mount scans again from the restart point, up to two
+  of the primary's checkpoint runs of log, and that is part of H5's length.
+- **For S5**: the manual's procedure has the operator stop the old primary, and
+  compare `next_segment` with the archive, before `PROMOTE`.
+- **Overhead not measured; measured at the milestone's close.**
+- **Budget: over.** About 35 minutes of building and tests (Estimate) against
+  the 25 of a stage; the milestone's 80 were spent by S1. Nothing gated was cut.

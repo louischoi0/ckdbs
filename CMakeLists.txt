@@ -104,7 +104,9 @@ add_library(kds
     src/server/page_reclaim.cpp
     src/server/volume_census.cpp
     src/server/restore.cpp
+    src/server/client_security.cpp
     src/server/standby.cpp
+    src/server/standby_endpoint.cpp
     src/server/standby_replay.cpp
     src/server/backup.cpp
     src/server/backup_chain.cpp

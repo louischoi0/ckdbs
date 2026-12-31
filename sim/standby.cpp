@@ -181,13 +181,176 @@ Status SimStandby::Follow(const Archive& archive) {
     }
 }
 
-StatusOr<std::unique_ptr<SimInstance>> SimStandby::Promote(const SimInstanceOptions& options) && {
-    const std::uint64_t first = replay_->first_needed_segment();
-    replay_.reset();
-    auto log = LogOf(local_, first, options.wal_segment_bytes);
-    if (!log.ok()) return log.status();
-    return SimInstance::CreateOverDevices(options, std::move(device_), std::move(log.value()));
+StatusOr<std::unique_ptr<SimStandby>> SimStandby::Copy() const {
+    std::unique_ptr<SimStandby> copy(new SimStandby());
+    copy->options_ = options_;
+    copy->local_ = local_;
+    auto device = storage::MemoryPageDevice::Create(options_.extent_pages, options_.initial_pages);
+    if (!device.ok()) return device.status();
+    copy->device_ = std::move(device.value());
+    const std::uint32_t pages = device_->page_capacity();
+    std::vector<std::byte> bytes(static_cast<std::size_t>(pages) * kPageSize);
+    if (Status s = device_->ReadPageRun(0, pages, bytes); !s.ok()) return s;
+    if (Status s = copy->device_->EnsureCapacity(pages); !s.ok()) return s;
+    if (Status s = copy->device_->WritePageRun(0, pages, bytes); !s.ok()) return s;
+    if (Status s = copy->device_->Sync(); !s.ok()) return s;
+    return copy;
 }
+
+Status SimStandby::EndFollowing() {
+    if (Status s = replay_->PublishPromotionPoint(kPromotedLineage); !s.ok()) return s;
+    local_.erase(local_.begin(), local_.lower_bound(replay_->first_needed_segment()));
+    replay_.reset();
+    return Status::OK();
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimStandby::Unbooted() const {
+    auto copy = Copy();
+    if (!copy.ok()) return copy.status();
+    auto log = LogOf(local_, local_.begin()->first, options_.wal_segment_bytes);
+    if (!log.ok()) return log.status();
+    return SimInstance::OverDevices(options_, std::move(copy.value()->device_),
+                                    std::move(log.value()));
+}
+
+namespace {
+
+// Reclaim driven to its end, the volume's own checks, and `queries` answered.
+StatusOr<std::vector<std::string>> Settled(SimInstance& instance,
+                                           const std::vector<std::string>& queries) {
+    if (Status s = instance.SettleReclaim(); !s.ok()) return s;
+    const IntegrityReport report =
+        CheckInstance(instance.store(), instance.page_device(), instance.catalog());
+    if (!report.ok()) return Status::Corruption(report.Summary());
+    std::vector<std::string> answers;
+    for (const std::string& query : queries) answers.push_back(instance.Execute(query));
+    return answers;
+}
+
+Status SameAnswers(const std::vector<std::string>& queries, const std::vector<std::string>& want,
+                   const std::vector<std::string>& got) {
+    for (std::size_t i = 0; i < queries.size(); ++i) {
+        if (want[i] != got[i]) {
+            return Status::Corruption("'" + queries[i] + "': the crash mount answers\n" + want[i] +
+                                      "\nand the promoted standby\n" + got[i]);
+        }
+    }
+    return Status::OK();
+}
+
+// Cuts `standby`'s last point at each of its writes and syncs: what is left is
+// a standby, which follows, is promoted and answers `want`.
+Status CrashTheLastPoint(const SimStandby& standby, const Archive& archive,
+                         const std::vector<std::string>& queries,
+                         const std::vector<std::string>& want, Rng& rng, StandbyVerdict& verdict) {
+    std::uint64_t writes = 0;
+    std::uint64_t operations = 0;
+    // The first turn is uncut, and counts them.
+    for (std::uint64_t turn = 0; turn <= operations; ++turn) {
+        auto copy = standby.Copy();
+        if (!copy.ok()) return copy.status();
+        SimStandby& one = *copy.value();
+        if (Status s = one.Start(); !s.ok()) return s;
+        one.device().ResetStats();
+        if (turn == 0) {
+            if (Status s = one.EndFollowing(); !s.ok()) return s;
+            writes = one.device().stats().writes;
+            operations = writes + one.device().stats().syncs;
+            verdict.promotion_operations += operations;
+            continue;
+        }
+        const std::uint64_t at = turn - 1;
+        if (at < writes) {
+            one.device().LosePowerAtWrite(at, [] {});
+        } else {
+            one.device().FailNextSync(Status::IoError("injected"), at - writes);
+        }
+        const std::string where = "the last point, cut at operation " + std::to_string(at);
+        if (one.EndFollowing().ok()) return Status::Corruption(where + ", ended all the same");
+        one.Drop();
+        ++verdict.promotions_crashed;
+        // Page 0 is most of what a last point writes, and torn it refuses by
+        // name (S1's cells); whole or absent, it has to go on.
+        (void)one.device().CrashPersisting(rng.Next(), /*tear=*/false);
+        one.device().ClearInjections();
+        if (Status s = one.Run(archive); !s.ok()) return s.WithContext(where);
+        if (Status s = one.EndFollowing(); !s.ok()) return s.WithContext(where);
+        auto instance = one.Unbooted();
+        if (!instance.ok()) return instance.status();
+        if (Status s = instance.value()->Reboot(); !s.ok()) return s.WithContext(where);
+        auto got = Settled(*instance.value(), queries);
+        if (!got.ok()) return got.status().WithContext(where);
+        if (Status s = SameAnswers(queries, want, got.value()); !s.ok()) {
+            return s.WithContext(where);
+        }
+    }
+    return Status::OK();
+}
+
+// Cuts the first mount of `standby`'s volume - undo, the assertion pass, the
+// completion checkpoint - at `crashes` of its operations on either device (0:
+// at every one). The next start is a crash mount and answers `want`.
+Status CrashTheMount(const SimStandby& standby, const std::vector<std::string>& queries,
+                     const std::vector<std::string>& want, std::uint64_t crashes, Rng& rng,
+                     StandbyVerdict& verdict) {
+    auto counted = standby.Unbooted();
+    if (!counted.ok()) return counted.status();
+    counted.value()->page_device().ResetStats();
+    const auto log_before = counted.value()->log_device().stats();
+    if (Status s = counted.value()->Reboot(); !s.ok()) return s;
+    const auto pages = counted.value()->page_device().stats();
+    const auto log = counted.value()->log_device().stats();
+    const std::uint64_t ends[] = {pages.writes, pages.writes + pages.syncs,
+                                  pages.writes + pages.syncs + log.writes - log_before.writes,
+                                  pages.writes + pages.syncs + log.writes - log_before.writes +
+                                      log.syncs - log_before.syncs};
+    verdict.promotion_operations += ends[3];
+
+    const std::uint64_t runs = crashes == 0 ? ends[3] : crashes;
+    for (std::uint64_t run = 0; run < runs; ++run) {
+        const std::uint64_t at = crashes == 0 ? run : rng.Below(ends[3]);
+        auto made = standby.Unbooted();
+        if (!made.ok()) return made.status();
+        SimInstance& instance = *made.value();
+        wal::MemoryLogDevice& cut_log = instance.log_device();
+        const Status injected = Status::IoError("injected");
+        if (at < ends[0]) {
+            instance.page_device().LosePowerAtWrite(at, [&cut_log] { cut_log.LosePower(); });
+        } else if (at < ends[1]) {
+            instance.page_device().FailNextSync(injected, at - ends[0]);
+        } else if (at < ends[2]) {
+            cut_log.FailNextWrite(injected, at - ends[1]);
+        } else {
+            cut_log.FailNextSync(injected, at - ends[2]);
+        }
+        (void)instance.Reboot();  // the power goes, whatever it made of the failure
+        const auto cut = instance.CrashWithPowerCut(rng.Below(instance.UnsyncedLogBytes() + 1),
+                                                    rng.Next(), /*tear=*/true);
+        instance.page_device().ClearInjections();
+        cut_log.ClearInjections();
+        ++verdict.promotions_crashed;
+        if (cut.torn.has_value()) ++verdict.promotion_tears;
+        const std::string where =
+            "the promoted mount, cut at operation " + std::to_string(at) + " of " +
+            std::to_string(ends[3]) +
+            (cut.torn ? ", page " + std::to_string(*cut.torn) + " torn" : std::string());
+        if (Status s = instance.Reboot(); !s.ok()) {
+            if (cut.torn.has_value() && !instance.last_tear_imaged()) {
+                ++verdict.promotion_tears_refused;
+                continue;
+            }
+            return s.WithContext(where + ", started again");
+        }
+        auto got = Settled(instance, queries);
+        if (!got.ok()) return got.status().WithContext(where);
+        if (Status s = SameAnswers(queries, want, got.value()); !s.ok()) {
+            return s.WithContext(where);
+        }
+    }
+    return Status::OK();
+}
+
+}  // namespace
 
 StatusOr<StandbyVerdict> CheckStandby(const SimInstanceOptions& options,
                                       const SimBackupImage& image, const Archive& archive,
@@ -260,16 +423,23 @@ StatusOr<StandbyVerdict> CheckStandby(const SimInstanceOptions& options,
     }
     auto mounted = SimInstance::CreateFromBackup(options, whole);
     if (!mounted.ok()) return mounted.status().WithContext("the crash mount");
-    auto promoted = std::move(*clean.value()).Promote(options);
-    if (!promoted.ok()) return promoted.status().WithContext("the promoted standby");
+    auto followed = clean.value()->Copy();  // what the crashed promotions start from
+    if (!followed.ok()) return followed.status();
+    if (Status s = clean.value()->EndFollowing(); !s.ok()) return s;
+    auto promoted = clean.value()->Unbooted();
+    if (!promoted.ok()) return promoted.status();
+    if (Status s = promoted.value()->Reboot(); !s.ok()) {
+        return s.WithContext("the promoted standby");
+    }
+    if (promoted.value()->superblock().lineage_id() != SimStandby::kPromotedLineage) {
+        return Status::Corruption("the promoted standby is not of its own lineage");
+    }
     for (SimInstance* instance : {mounted.value().get(), promoted.value().get()}) {
-        if (Status s = instance->SettleReclaim(); !s.ok()) return s;
-        const IntegrityReport report =
-            CheckInstance(instance->store(), instance->page_device(), instance->catalog());
-        if (!report.ok()) {
-            return Status::Corruption(
-                (instance == promoted.value().get() ? "the promoted standby: " : "the mount: ") +
-                report.Summary());
+        // Settled before the entries are compared; the queries run after it.
+        if (auto s = Settled(*instance, {}); !s.ok()) {
+            return s.status().WithContext(instance == promoted.value().get()
+                                              ? "the promoted standby"
+                                              : "the mount");
         }
     }
     auto a = AssertionEntries(*mounted.value());
@@ -287,13 +457,21 @@ StatusOr<StandbyVerdict> CheckStandby(const SimInstanceOptions& options,
                                          : "not the crash mount's"));
         }
     }
+    std::vector<std::string> answers;
+    std::vector<std::string> promoted_answers;
     for (const std::string& query : queries) {
-        const std::string a = mounted.value()->Execute(query);
-        const std::string b = promoted.value()->Execute(query);
-        if (a != b) {
-            return Status::Corruption("'" + query + "': the crash mount answers\n" + a +
-                                      "\nand the promoted standby\n" + b);
-        }
+        answers.push_back(mounted.value()->Execute(query));
+        promoted_answers.push_back(promoted.value()->Execute(query));
+    }
+    if (Status s = SameAnswers(queries, answers, promoted_answers); !s.ok()) return s;
+
+    if (Status s = CrashTheLastPoint(*followed.value(), archive, queries, answers, rng, verdict);
+        !s.ok()) {
+        return s;
+    }
+    if (Status s = CrashTheMount(*clean.value(), queries, answers, crashes, rng, verdict);
+        !s.ok()) {
+        return s;
     }
     return verdict;
 }
