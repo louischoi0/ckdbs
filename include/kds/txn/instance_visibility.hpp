@@ -123,9 +123,10 @@ class WakeRegistry;
 // **An advisory lock's grant sets the same bound** (`txn.md` §5a), to
 // `CommitCeiling()` read after the grant: every commit an earlier holder
 // made under the key is at or below it, since a holder publishes before it
-// releases. That waiter is a statement inside a transaction and holds what
-// the transaction has taken. No cycle comes of it: a marker is set and lifted
-// inside a commit, which asks for no lock.
+// releases. Under REPEATABLE READ the granting statement itself waits, then
+// takes the transaction's view. That waiter is a statement inside a
+// transaction and holds what the transaction has taken. No cycle comes of
+// it: a marker is set and lifted inside a commit, which asks for no lock.
 //
 // **The lift kicks the waiter's core.** A parked statement counts itself
 // into its core's `ceiling_waiters`, then reads the ceiling; `EndCommit`

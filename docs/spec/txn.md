@@ -115,7 +115,7 @@ not unbuilt.
 | Level | Read view | Meaning |
 |---|---|---|
 | `READ COMMITTED` | taken afresh at the start of **every statement** — see the note below on what "statement" means | a statement sees everything committed before it began — except, for up to one `strict` sync, a commit acknowledged to **another** session while that sync held its marker (§4.1, BA-S1c) |
-| `REPEATABLE READ` | taken once at `BEGIN`, held for the transaction | every statement in the transaction sees the same database state |
+| `REPEATABLE READ` | taken once at `BEGIN`, held for the transaction — and taken again by an advisory lock's grant, only while no statement has been handed it (§5a) | every statement in the transaction sees the same database state |
 
 **What takes the boundary**: the re-mint happens once per statement,
 latched by the dispatcher and taken by whichever reader needs a view
@@ -1742,16 +1742,28 @@ transactions never hold one key in modes that conflict (`SHARED` is the table's
   progress, a sync or two. The grant's own reply waits for none, and neither does
   a further `LOCK ADVISORY` nor a `ROLLBACK`, which take no snapshot and leave
   the bound standing.
+- **Under `REPEATABLE READ` the grant takes the transaction's view again**
+  (`TransactionManager::RetakeView`) `[quiet-wrong]`: no later statement would,
+  and `BEGIN`'s is older than the lock. A grant that adds a hold waits, before it
+  is answered, until a snapshot covers the same bound, then takes the view in
+  place; a cancel ends that wait and fails the transaction, the key held to its
+  `ROLLBACK`, and neither `WAIT` nor `IF AVAILABLE` bounds it. The view is then the
+  last such grant's, for the transaction's life. **An ask that would add a hold
+  once a statement was handed the view is refused** `InvalidArgument`, judged
+  before the ask and failing nothing: the transaction would read under two views.
+  Handed the view is `Transaction::view_used`, set in `StartStatement`, which every
+  read and write passes - one that then failed included - and in a Debug build
+  each reader of the view asserts it. A statement that is handed no view
+  (`DESCRIBE` while no DDL is open, `SET`, a covered or busy ask, a
+  declaration or a rename, which runs outside the transaction over latest state)
+  sets nothing.
 - `sys.advisory_locks` shows who holds a key now and how many wait on it.
 - **Refused with the transaction as it was**: a malformed statement; outside a
   transaction (`NotImplemented`); in a `READ ONLY` one (`READ_ONLY_TRANSACTION`);
-  below `readwrite`; and under `REPEATABLE READ`, below. A template's body does
-  not admit it.
+  below `readwrite`; and under `REPEATABLE READ` after a read or write, above. A
+  template's body does not admit it.
 - It writes nothing: no log record, no page, and a transaction that only locked
   and read ends as one that wrote nothing (§1).
-
-**Not built** (`TXN-AC-001` S3a): `REPEATABLE READ`, refused `NotImplemented`
-because the transaction's view is older than the lock.
 
 ## 6. Rollback
 
