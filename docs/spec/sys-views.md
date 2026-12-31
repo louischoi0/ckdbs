@@ -45,11 +45,12 @@ than a relation:
   `column BETWEEN literal AND literal`,
   `ORDER BY` under each column's declared type, `LIMIT` and `OFFSET`, and a
   view in a `SET` value's subquery.
-- **Typed.** A column is `uint64`, `varchar` or `timestamp` (UTC
+- **Typed.** A column is `uint64`, `int64` where a value can be negative
+  (`sys.lock_waits`' `key` and `advisory_class`), `varchar` or `timestamp` (UTC
   microseconds, `types.md` TY4). A `WHERE` literal is coerced to the
   column's type before any row is read (`types.md` §3.1a): `name = 5`,
-  `oid = 'x'`, a negative integer and one past 2^64 - 1 are refused with the
-  literal's byte. Integers compare unsigned; `sys.patterns.fetch_id` uses
+  `oid = 'x'`, and against a `uint64` a negative integer and one past
+  2^64 - 1 are refused with the literal's byte. A `uint64` compares unsigned; `sys.patterns.fetch_id` uses
   the full 64-bit range.
 - **NULL** is a value a row does not have - an unreadable index's height, a
   Cabin's counters where no store runs, a relation's name for an oid the
@@ -631,11 +632,15 @@ CPU at `cores = 1`, inside it
 
 One row per lock wait that parked, written when it ends: `seq`, `core`,
 `started`, `waited_us`, `unit`, `mode`, `rel_oid`, `key`, `waiter_trx`,
-`holder_trx` and `outcome` (`granted`, `deadlock`, `fault_net`,
-`cancelled`). `unit`, `rel_oid` and `key` name the unit that refused, where
+`holder_trx`, `outcome` (`granted`, `deadlock`, `fault_net`,
+`cancelled`) and `advisory_class`.
+**An `advisory` row has no relation**: `rel_oid` is NULL, `advisory_class` its
+class (NULL for every other unit) and `key` its id, both `int64`; it is
+counted into no relation's lock columns (§6.2a).
+`unit`, `rel_oid` and `key` name the unit that refused, where
 the wait is registered; `mode` is what was asked - since AY-S2 they can be
 two units. `unit` is one of `relation`, `range`, `tuple`, `index key`
-(the slice unit left at CP-S2a); `mode` one of `IS`, `IX`, `S`, `U`, `X`
+(the slice unit left at CP-S2a), `advisory`; `mode` one of `IS`, `IX`, `S`, `U`, `X`
 (`U` since CP-S2b: an `UPDATE`'s version claim, and a parent `DELETE`'s
 wait on a child row's writer, whose probe asks `U`, `txn.md` §5). `granted` is a flipped slot, not a grant, so a re-run that parks
 again is a second row. A waiter refused at the edge for closing a cycle is

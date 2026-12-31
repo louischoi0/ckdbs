@@ -3383,10 +3383,11 @@ view its `BEGIN` took.
 aggregatable (AG12) and not joinable, and a subquery predicate, `OR`/
 `IN`/`LIKE`, a `NOT` that does not come to plain comparisons (`NOT (name !=
 't')` does), a function call and a column-to-column comparison over one are
-refused. Each column is typed (`uint64`, `varchar` or `timestamp`), and a
-`WHERE` literal must fit it: `name = 5`, `oid = 'x'`, a negative integer
-and one past 2^64 - 1 are refused with the literal's byte, before any row is
-read. Integers compare unsigned. NULL is a value a row does not have - an
+refused. Each column is typed (`uint64`, `varchar`, `timestamp`, or `int64`
+for `sys.lock_waits`' `key` and `advisory_class`), and a `WHERE` literal must
+fit it: `name = 5`, `oid = 'x'`, and against a `uint64` a negative integer and
+one past 2^64 - 1 are refused with the literal's byte, before any row is
+read. A `uint64` compares unsigned. NULL is a value a row does not have - an
 unreadable index's height, a counter where nothing runs - never a 0.
 
 **The schema-object views read under your transaction's view**:

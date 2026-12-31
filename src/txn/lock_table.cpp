@@ -41,6 +41,8 @@ const char* LockUnitName(LockUnit unit) noexcept {
             return "tuple";
         case LockUnit::kIndexKey:
             return "index key";
+        case LockUnit::kAdvisory:
+            return "advisory";
     }
     return "?";
 }

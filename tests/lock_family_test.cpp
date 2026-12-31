@@ -3678,6 +3678,34 @@ TEST_F(LockWaitsViewTest, AGrantedRowWaitIsOneRowNamingItsUnitModeAndHolder) {
     EXPECT_EQ(LockColumns(), (std::vector<std::string>{"1", "5000", "0", "0"}));
 }
 
+// TXN-AC-001 R10: an advisory key's row shows its class and its id with their
+// signs, and no relation. Recorded here by hand: the statement is S2's.
+TEST_F(LockWaitsViewTest, AnAdvisoryWaitShowsItsClassAndIdAndNoRelation) {
+    const std::uint64_t oid = OidIn(Local("INSERT INTO t VALUES (7, 1)"));
+    const auto record = [](const txn::LockKey& key) {
+        stats::LockWaitRecord row;
+        row.unit = key.unit;
+        row.rel_oid = key.rel_oid;
+        row.key = key.lo;
+        stats::LockWaitLog::Record(row);
+    };
+    record(txn::LockKey::Advisory(-1, INT64_MIN));
+    record(txn::LockKey::Advisory(static_cast<std::int32_t>(oid), 42));
+    record(txn::LockKey::Tuple(oid, 7));
+    EXPECT_EQ(Local("SELECT unit, rel_oid, key, advisory_class FROM sys.lock_waits"),
+              "unit,rel_oid,key,advisory_class"
+              "\\nadvisory,NULL,-9223372036854775808,-1"
+              "\\nadvisory,NULL,42," + std::to_string(oid) +
+              "\\ntuple," + std::to_string(oid) + ",7,NULL");
+    // Declared signed, so they are ordered and filtered as they read.
+    EXPECT_EQ(Local("SELECT key FROM sys.lock_waits ORDER BY key"),
+              "key\\n-9223372036854775808\\n7\\n42");
+    EXPECT_EQ(Local("SELECT key FROM sys.lock_waits WHERE advisory_class = -1"),
+              "key\\n-9223372036854775808");
+    EXPECT_EQ(Local("SELECT advisory_class FROM sys.lock_waits WHERE key = -9223372036854775808"),
+              "advisory_class\\n-1");
+}
+
 // A `DELETE`'s row is an existence claim and asks `X` (CP-S2b, `txn.md`
 // §5), refused here by the holder's `U`; its row names that mode.
 TEST_F(LockWaitsViewTest, AGrantedRowWaitOfADeleteNamesModeX) {

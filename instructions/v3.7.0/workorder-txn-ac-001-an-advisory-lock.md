@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 landed. Written
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 and S1 landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -388,3 +388,31 @@ On `wf-txn-ac-001` from `93590eb3e`: `txn-ac-001-s0-census.md`. No code changed.
   tried to falsify R13 and the commit order and could not.
 - **Suite: not executed**: no build input changed. Overhead not measured;
   measured at the milestone's close. No measurement budget spent.
+
+### S1 - the unit, 2026-12-31
+
+On `wf-txn-ac-001` from `4ac1c75d2`. No statement asks for the unit yet.
+
+- [implemented] `LockUnit::kAdvisory` and `LockKey::Advisory(class, id)`: the
+  class widened with zeros, all 64 bits of the id, no interval (R2). R9 is
+  `LockHoldings::HoldsNoWriteUnit`, which leaves the unit out by name.
+  `sys.lock_waits` gains `advisory_class`, last; an advisory row's `rel_oid` is
+  NULL and it is counted into no relation (R10).
+- [verified] H1 at the table: 54 keys over both types' edges are held exclusive
+  at once at one core and at eight, each refused to a stranger by its own holder;
+  none meets a relation's own units with the class equal to its oid; eight
+  threads over two keys that differ in bit 63 never held one in conflicting
+  modes, upgrades included.
+- [verified] H3 at the table: a commit, an abort and a manager torn down leave no
+  entry and no edge. The session's ends are S2's and S3's.
+- [error] Found by the review and fixed: the view showed signed values under
+  `uint64` columns, so one negative id refused `ORDER BY key` for the whole view.
+  **`key` is now `int64`** for every unit, which changes its type on KWP; no
+  other unit's bound reaches bit 63.
+- Reviewed by `critics-developer`: the defect above, two cells sharpened, a
+  false comment, and spec text brought forward from S4 (`txn.md` §1 and §5,
+  `sys-views.md`, `sql.md`) - applied. Rejected: resting `Overlaps` on the empty
+  interval alone (census §1.1 has the name written beside it), and dropping the
+  cell's count assertion through the view.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6738 passed, 2 skipped, 2 disabled,
+  0 failed. Overhead not measured; measured at the milestone's close.

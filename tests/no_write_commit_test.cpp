@@ -115,6 +115,24 @@ TEST_F(NoWriteCommitTest, ATransactionThatWroteOrClaimedKeepsItsCommit) {
     EXPECT_EQ(Commits(), commits + 1);
 }
 
+TEST_F(NoWriteCommitTest, ATransactionThatHeldAnAdvisoryKeyExclusiveCommitsAsOneThatWroteNothing) {
+    // TXN-AC-001 R9, H4's second half, asked of the table: the statement is
+    // that order's S2.
+    Session s;
+    ASSERT_TRUE(StartsWith(Run(1, "BEGIN", &s), "BEGIN trx_id="));
+    txn::Transaction* t = s.transaction();
+    ASSERT_TRUE(rig_->locks()
+                    .TryAcquire(t->id(), txn::LockKey::Advisory(1001, 42),
+                                txn::LockMode::kExclusive, t->borrows())
+                    .value());
+    const std::uint64_t commits = Commits();
+    const std::uint64_t syncs = rig_->core(1).wal().stats().syncs;
+    ASSERT_TRUE(StartsWith(Run(1, "COMMIT", &s), "COMMIT trx_id="));
+    EXPECT_EQ(Commits(), commits);
+    EXPECT_EQ(rig_->core(1).wal().stats().syncs, syncs);
+    EXPECT_EQ(rig_->locks().EntryCount(), 0u) << "the key outlived its transaction";
+}
+
 // EQ-R2 for each kind of no-write end: what the reader saw is durable when it
 // hears `COMMIT`, at `group` and `strict`; at `relaxed` nothing is waited for.
 TEST_F(NoWriteCommitTest, WhatANoWriteTransactionReadIsDurableWhenItHearsCommit) {

@@ -214,11 +214,19 @@ namespace kds::txn {
 // and the encoded key, which no fence and no tuple share: `Overlaps` never
 // matches it. A hash collision costs a wait, never an answer; the check
 // compares values.
+//
+// **`kAdvisory` sits outside it too, and under no relation**
+// (`instructions/v3.7.0/workorder-txn-ac-001-an-advisory-lock.md`, R2): a key
+// an application names - a class and an id - that protects nothing the
+// engine stores. No intention is taken above it and no fence covers it. Its
+// identity is every bit of both numbers: a hash here, or a mask, would make
+// two of an application's keys one lock.
 enum class LockUnit : std::uint8_t {
     kRelation = 1,
     kRange = 2,
     kTuple = 3,
     kIndexKey = 4,
+    kAdvisory = 5,
 };
 
 // In strength order: `ModeIndex` below needs the values contiguous from 1,
@@ -386,6 +394,21 @@ struct LockKey {
         const std::uint64_t lo = key_hash & (~std::uint64_t{0} >> 1);
         return LockKey{rel, LockUnit::kIndexKey, lo, lo + 1};
     }
+    // The class stands where the other units carry a relation's oid - the
+    // unit keeps the two apart, so whoever reads `rel_oid` as a relation
+    // tests the unit first. `hi` is 0 and not `lo + 1`, which wraps at id -1:
+    // the id is a name, not an interval's start.
+    static constexpr LockKey Advisory(std::int32_t cls, std::int64_t id) noexcept {
+        return LockKey{static_cast<std::uint32_t>(cls), LockUnit::kAdvisory,
+                       static_cast<std::uint64_t>(id), 0};
+    }
+    // `Advisory`'s two numbers back, for what renders a key.
+    static constexpr std::int32_t AdvisoryClass(catalog::Oid rel_oid) noexcept {
+        return static_cast<std::int32_t>(rel_oid);
+    }
+    static constexpr std::int64_t AdvisoryId(std::uint64_t lo) noexcept {
+        return static_cast<std::int64_t>(lo);
+    }
 
     friend constexpr bool operator==(const LockKey& a, const LockKey& b) noexcept {
         return a.rel_oid == b.rel_oid && a.unit == b.unit && a.lo == b.lo && a.hi == b.hi;
@@ -407,9 +430,15 @@ struct LockKey {
     // intention rule and never needs a scan. An index-key unit's interval is
     // a hash, not tuple keys, so it overlaps nothing either: a fence over
     // `[0, kIdSpaceEnd)` must not meet a key unit whose hash falls inside it.
+    // Nor does an advisory key's, whose class may equal the relation's oid.
     constexpr bool Overlaps(const LockKey& other) const noexcept {
-        return rel_oid == other.rel_oid && unit != LockUnit::kIndexKey &&
-               other.unit != LockUnit::kIndexKey && lo < other.hi && other.lo < hi;
+        return rel_oid == other.rel_oid && HasKeyInterval() && other.HasKeyInterval() &&
+               lo < other.hi && other.lo < hi;
+    }
+
+private:
+    constexpr bool HasKeyInterval() const noexcept {
+        return unit != LockUnit::kIndexKey && unit != LockUnit::kAdvisory;
     }
 };
 
@@ -592,11 +621,14 @@ public:
         return false;
     }
 
-    // **Every unit held is `IS` or `S`** (EQ-R1's second line): a write
-    // takes `IX`, `U` or `X` on what it writes and holds it to the decide,
-    // so a holding of only these two is a reader's.
-    bool HoldsOnlyReadModes() const noexcept {
+    // **No unit held is a write's** (EQ-R1's second line): a write takes
+    // `IX`, `U` or `X` on what it writes and holds it to the decide, so a
+    // holding of `IS` and `S` alone is a reader's. **An advisory key is left
+    // out by its unit, never by its mode**: held `X` it still names nothing
+    // that was written, where an `X` on any other unit does.
+    bool HoldsNoWriteUnit() const noexcept {
         for (const Held& h : held_) {
+            if (h.key.unit == LockUnit::kAdvisory) continue;
             if (h.mode != LockMode::kIntentionShared && h.mode != LockMode::kShared) return false;
         }
         return true;
