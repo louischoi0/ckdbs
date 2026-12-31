@@ -1,6 +1,6 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 landed. Written
+Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 and S1 landed. Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
@@ -307,3 +307,37 @@ executed in S0**; it stands from `9243e9461` (6,778 passed, 2 skipped, 0 failed,
 `ctest -LE bs-nightly`, TXN-AC-001-S4's run), since when only documents and four
 Python scripts no build or test reads have changed. Overhead not measured; measured at the
 milestone's close.
+
+### S1 - the ceiling, 2026-12-31
+
+On `wf-io-ae-001` from `1b118220b`:
+`bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`, `DEV-GATED`,
+`relaxed`, a premise with no build. No engine code changed.
+
+- [measured] H1 holds in throughput for a set: keys asked ahead by `SELECT` gave the
+  closed writer of K = 8 at least 1.45 times its base's batches at 4 cores (1.45,
+  1.54, 3.17, 13.39) and 1.27 at 1 core (1.27, 1.35, 4.36). The largest are bases
+  that stalled.
+- [measured] For one key at 4 cores the ratios, 2.34, 34.18 and 2.42, carry stalls of
+  the base that are not reads; the slowest asked slice over the fastest base is 1.10.
+  At 1 core one key gains nothing: 0.83, 1.15 and 0.93.
+- [measured] The open writer's p50 at 4 cores falls from 829 to 347 us (K = 8) and from
+  5,216 to 1,294 (K = 64) with 100 device reads of lead; at 1 core as much.
+- [measured] p99 decides nothing: stalls fall on every arm, and an arm with half
+  its keys wrong passes the 5 % too.
+- [verified] H2 for one key; a set gains at gap 0 already, except 64 keys at 1 core.
+  H3's `SELECT` half at K = 64: one `SELECT` leaves 7,153 reads on a core where the
+  base has 7,240.
+- [measured] At K = 8 the point readers beside the writer pay in their p50 where the
+  base did not stall (2.0 to 6.1 ms against 0.7 at 4 cores): S2 weighs it against
+  Q1's "p50 no worse", which the rule passes against the worst base only.
+- [error] Two runs ended early on the rig's limits, not the engine's: the scope's
+  memory at 128 MiB of slack, then a 5 s client timeout on a `SYNC`. Cut: the closed
+  pair at 4 cores, K = 64, and the 1-core cells' waits.
+
+Review: `critics-developer`, 17 findings, all applied, none rejected: it took the
+headline from one key's 2.34 to the set's 1.45, voided two p99 passes the rule's item 3
+forbids, and corrected the driver's defaults. The corrected text was not reviewed
+again. Suite: **not executed in S1**; it stands from `9243e9461` (6,778 passed, 2
+skipped, 0 failed), since when no build input has changed. Overhead not measured;
+measured at the milestone's close.

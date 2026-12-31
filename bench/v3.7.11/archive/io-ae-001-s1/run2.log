@@ -1,0 +1,55 @@
+asked 2026-12-31 18:58:49
+start 2026-12-31 18:58:49
+loaded in 0 s, 1007 MiB
+device read p50 47.5 us
+c4 r1 A     k=64  batches/s=33.1     writer p50=4244.8 p99=29272.3 hot p50=242.2 p99=21877.1 core_reads=7764.0 parks=68.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 C10   k=8   batches/s=263.4    writer p50=595.3 p99=509854.3 hot p50=246.3 p99=512273.6 core_reads=4827.0 parks=9376.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 A     k=1   batches/s=500.2    writer p50=354.8 p99=6201.3 hot p50=278.9 p99=4792.7 core_reads=1776.0 parks=0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 B0    k=64  batches/s=33.1     writer p50=2468.6 p99=17902.1 hot p50=237.9 p99=8980.8 core_reads=2276.0 parks=6658.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B1    k=64  batches/s=33.1     writer p50=2382.0 p99=17173.8 hot p50=253.2 p99=7093.0 core_reads=2462.0 parks=6685.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B100  k=64  batches/s=33.1     writer p50=1318.0 p99=27092.7 hot p50=291.3 p99=24616.7 core_reads=962.0 parks=6784.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 C10   k=1   batches/s=500.2    writer p50=175.2 p99=12971.6 hot p50=118.7 p99=11439.8 core_reads=1083.0 parks=1654.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 O10   k=64  batches/s=33.1     writer p50=4891.9 p99=21438.6 hot p50=344.0 p99=14199.0 core_reads=7416.0 parks=1056.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 A     k=8   batches/s=230.9    writer p50=882.1 p99=371108.8 hot p50=224.8 p99=383740.7 core_reads=6593.0 parks=0.0 unsent=643 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 B1    k=8   batches/s=262.6    writer p50=569028.4 p99=2467737.7 hot p50=830273.4 p99=2698797.0 core_reads=840.0 parks=17043.0 unsent=17 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B10   k=1   batches/s=498.9    writer p50=216.0 p99=21820.5 hot p50=259.6 p99=22981.4 core_reads=330.0 parks=1603.0 unsent=21 errors=0 wrong=0 cores=[('asker', 1), ('hot', 0), ('writer', 0)]
+c4 r1 B100  k=8   batches/s=263.4    writer p50=380.0 p99=439173.0 hot p50=298.7 p99=439831.0 core_reads=873.0 parks=7751.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 O10   k=8   batches/s=263.4    writer p50=432.3 p99=1354.7 hot p50=278.2 p99=1041.2 core_reads=2945.0 parks=7030.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B100  k=1   batches/s=500.2    writer p50=292.5 p99=592.2 hot p50=292.8 p99=623.0 core_reads=76.0 parks=1709.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 C10   k=64  batches/s=33.1     writer p50=3157.9 p99=6408.5 hot p50=290.4 p99=2800.7 core_reads=4789.0 parks=6996.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B10   k=64  batches/s=33.1     writer p50=1486.3 p99=6813.0 hot p50=231.0 p99=1429.8 core_reads=1894.0 parks=6549.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B1    k=1   batches/s=500.2    writer p50=262.0 p99=527.4 hot p50=250.1 p99=534.8 core_reads=1405.0 parks=1583.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B0    k=8   batches/s=263.4    writer p50=418.9 p99=1749.8 hot p50=236.0 p99=1461.7 core_reads=2319.0 parks=7490.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B10   k=8   batches/s=263.4    writer p50=379.6 p99=10807.3 hot p50=280.6 p99=16895.3 core_reads=686.0 parks=7712.0 unsent=0 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 B0    k=1   batches/s=500.2    writer p50=302.1 p99=12076.1 hot p50=243.7 p99=12151.5 core_reads=1639.0 parks=1524.0 unsent=0 errors=0 wrong=0 cores=[('asker', 3), ('hot', 0), ('writer', 0)]
+c4 r1 TA    k=1   batches/s=4939.8   writer p50=98.5 p99=1469.1 hot p50=269.7 p99=11549.9 core_reads=17500.0 parks=0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 TA    k=8   batches/s=946.3    writer p50=654.2 p99=12545.8 hot p50=687.8 p99=282437.8 core_reads=26782.0 parks=0.0 unsent=0 errors=0 wrong=0 cores=[('hot', 0), ('writer', 0)]
+c4 r1 TB    k=64  batches/s=470.9    writer p50=844.2 p99=24137.5 hot p50=516.4 p99=1157847.2 core_reads=15007.0 parks=95947.0 unsent=1470 errors=0 wrong=0 cores=[('asker', 1), ('asker', 2), ('asker', 3), ('hot', 0), ('writer', 0)]
+Traceback (most recent call last):
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/io_ae_s1_ceiling.py", line 490, in <module>
+    main()
+    ~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/io_ae_s1_ceiling.py", line 474, in main
+    mounts.append(run_mount(args, cores, device_read_s, results))
+                  ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/io_ae_s1_ceiling.py", line 335, in run_mount
+    must(ctl, "SYNC")
+    ~~~~^^^^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/bl_mixed.py", line 140, in must
+    r, kind, err = be.run(sql)
+                   ~~~~~~^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/ba_census.py", line 129, in run
+    r = self.conn.send_command(sql)
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/ckdbs_cli.py", line 210, in send_command
+    fields, rows, tag, _affected = self._conn.execute(stripped)
+                                   ~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/kwp.py", line 662, in execute
+    ftype, _flags, payload = self._recv_frame()
+                             ~~~~~~~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/kwp.py", line 475, in _recv_frame
+    self._fill()
+    ~~~~~~~~~~^^
+  File "/home/ukjin/workspaces/ckdbs/.claude/worktrees/wf-io-ae-001/tools/kwp.py", line 486, in _fill
+    chunk = self.sock.recv(65536)
+TimeoutError: timed out
+end 2026-12-31 19:02:30 rc=1

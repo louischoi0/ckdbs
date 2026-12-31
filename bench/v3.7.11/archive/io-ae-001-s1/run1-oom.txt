@@ -1,0 +1,9 @@
+# journalctl -k, host clock (EST), the kernel's kill of run 1's 4-core server; excerpt
+Dec 31 13:53:01 localhost.localdomain kernel: kds_server invoked oom-killer: gfp_mask=0x101c4a(GFP_NOFS|__GFP_HIGHMEM|__GFP_MOVABLE|__GFP_WRITE|__GFP_HARDWALL), order=1, oom_score_adj=200
+Dec 31 13:53:01 localhost.localdomain kernel: memory: usage 272188kB, limit 272188kB, failcnt 15464
+Dec 31 13:53:01 localhost.localdomain kernel: anon 172584960
+Dec 31 13:53:01 localhost.localdomain kernel: file 102318080
+Dec 31 13:53:01 localhost.localdomain kernel: file_dirty 32337920
+Dec 31 13:53:01 localhost.localdomain kernel: file_writeback 63221760
+Dec 31 13:53:01 localhost.localdomain kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,mems_allowed=0,oom_memcg=/user.slice/user-1000.slice/user@1000.service/app.slice/run-p3043156-i3013990.scope,task_memcg=/user.slice/user-1000.slice/user
+Dec 31 13:53:01 localhost.localdomain kernel: Memory cgroup out of memory: Killed process 3043156 (kds_server) total-vm:930012kB, anon-rss:168540kB, file-rss:15588kB, shmem-rss:0kB, UID:1000 pgtables:500kB oom_score_adj:200
