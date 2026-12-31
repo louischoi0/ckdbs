@@ -20,7 +20,7 @@ A mount is one `cores` value; inside it the arms are slices of `--seconds`,
 in an order drawn anew each round, so a round is one interleaved pair of
 every arm with A. The closed-loop slices come last in a round, each followed by
 a `SYNC` and `--settle` seconds: they write as fast as the device takes it.
-Slices, for each K of `--sets`:
+Slices, for each K of `--sets` (TA and TB: of `--closed-sets`):
 
     A       open-loop: a batch every `--util`-th of its device time; no ask
     B<g>    A, and the batch's keys asked g device reads before it is due
@@ -224,8 +224,9 @@ def slices_of(args):
         if k > 1:
             out.append((f"O{args.one_gap}", k, True, False, False, args.one_gap, False))
         out.append((f"C{args.one_gap}", k, True, True, True, args.one_gap, False))
-        out.append(("TA", k, False, False, False, 0, True))
-        out.append(("TB", k, True, True, False, 0, True))
+        if k in args.closed_sets:
+            out.append(("TA", k, False, False, False, 0, True))
+            out.append(("TB", k, True, True, False, 0, True))
     return out
 
 
@@ -273,8 +274,7 @@ def run_mount(args, cores, device_read_s, results):
                  "--hot-keys", str(args.hot_keys), "--hot", str(args.hot),
                  "--hot-rate", str(args.hot_rate), "--ahead", str(args.ahead),
                  "--askers", str(args.askers)],
-                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                env=dict(os.environ, KDS_CLIENT_TIMEOUT="120"))))
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)))
         for role, p in clients:
             if not p.stdout.readline():
                 raise SystemExit(f"{role} did not connect")
@@ -327,6 +327,9 @@ def run_mount(args, cores, device_read_s, results):
                 if last:
                     row["ash"] = ash_since(ctl, ash_from)
                 results.append(row)
+                if args.out:  # a mount that dies keeps the slices before it
+                    with open(os.path.join(args.out, "slices.jsonl"), "a") as f:
+                        f.write(json.dumps(row) + "\n")
                 if closed:
                     # What a closed slice left to write back is not the next one's.
                     must(ctl, "SYNC")
@@ -407,6 +410,8 @@ def main():
     p.add_argument("--out")
     p.add_argument("--cores", type=ints, default=[1, 4])
     p.add_argument("--sets", type=ints, default=[1, 8, 64], help="K, keys a batch")
+    p.add_argument("--closed-sets", type=ints, default=[1, 8],
+                   help="the K of TA and TB; at 64 the write-back broke the rig at 4 cores")
     p.add_argument("--gaps", type=ints, default=[0, 1, 10, 100], help="in device reads")
     p.add_argument("--one-gap", type=int, default=10, help="the gap of O and C")
     p.add_argument("--askers", type=int, default=8)
@@ -421,9 +426,9 @@ def main():
     p.add_argument("--rows", type=int, default=900_000)
     p.add_argument("--pad", type=int, default=1000)
     p.add_argument("--frames", type=int, default=16384)
-    p.add_argument("--mem-slack-mb", type=int, default=128,
+    p.add_argument("--mem-slack-mb", type=int, default=256,
                    help="over the anonymous memory; at 32 the log's dirty cache had the "
-                        "server killed")
+                        "server killed, and at 128 in a closed K = 64 slice of 4 cores")
     p.add_argument("--hot", type=int, default=2)
     p.add_argument("--hot-rate", type=float, default=500.0, help="reads a second, each")
     p.add_argument("--hot-keys", type=int, default=700)
@@ -445,9 +450,14 @@ def main():
     if args.client:
         return client(args)
 
+    # Every session's; the control one's `SYNC` waits out a closed slice's write-back.
+    os.environ.setdefault("KDS_CLIENT_TIMEOUT", "120")
     args.workdir = os.path.abspath(os.path.expanduser(args.workdir))
     os.makedirs(args.workdir, exist_ok=True)
     args.data = os.path.join(args.workdir, "ae.db")
+    if args.out:
+        os.makedirs(args.out, exist_ok=True)
+        open(os.path.join(args.out, "slices.jsonl"), "w").close()
     t0 = time.time()
     if not (args.keep_data and os.path.exists(args.data)):
         for name in os.listdir(args.workdir):
@@ -470,11 +480,9 @@ def main():
     table = summary(results)
     print(table)
     if args.out:
-        os.makedirs(args.out, exist_ok=True)
         doc = {"args": {k: v for k, v in vars(args).items() if k != "client"}, "probes": probes,
                "mounts": mounts, "device": data_device(args.data), "host_before": before,
-               "host_after": host_state(), "wall_s": round(time.time() - t0, 1),
-               "slices": results}
+               "host_after": host_state(), "wall_s": round(time.time() - t0, 1)}
         with open(os.path.join(args.out, "s1.json"), "w") as f:
             json.dump(doc, f)
         with open(os.path.join(args.out, "table.md"), "w") as f:
