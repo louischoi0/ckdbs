@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""IO-AE-001-S1's cells: what a read sent ahead of a write is worth, no build.
+"""IO-AE-001-S1's and S4's cells: what a read sent ahead of a write is worth,
+by `SELECT` (S1, no build) and by `WARM` (S4).
 
 `instructions/v3.7.0/workorder-io-ae-001-a-key-warmed-ahead.md` §5 (S1); the
 cells' reasons are `io-ae-001-s0-census.md` §9. One btree, `ae_big`, several
@@ -32,6 +33,18 @@ Slices, for each K of `--sets` (TA and TB: of `--closed-sets`):
             written is no read ahead. Their figure is batches a second; a
             closed writer's latency is its service time, no schedule behind it
 
+S4 adds, by one connection as O is:
+
+    W<g>    B<g>'s keys asked by one `WARM`
+    TO, TW  TB with every batch asked by one `SELECT`, by one `WARM`
+
+`--slices` names a round's arms itself, `<arm>[/<option>...]:<K>`, and the
+closed ones then run in the order written, reversed every other round, so each
+stands before its base as often as after it. Options: `/g` the writer commits
+under `group`, waiting for its sync; `/b<n>` and `/u<n>` the hint budget and the
+usage a hint's page enters at, which only a server built with S4's probe patch
+(`bench/<version>/archive/io-ae-001-s4/probe.patch`) obeys, through `--probe`.
+
 An open session that falls behind is cut at the slice's end, and the batches
 due and never sent are its `unsent`: with any, its p99 reads low.
 
@@ -42,11 +55,11 @@ core of four, and every other session off it; `cores_seen` says where each ended
 
 A device read is the `O_DIRECT` probe's p50, taken before the first mount.
 Method `DEV-GATED`: each mount waits `--rest` seconds idle and then for a
-probe rate at or above 90 % of the first, rested one.
+probe rate at or above 90 % of the rested one: `--rested-us`, or the first probe's.
 
 Reads made on a core are `io.page_read` + `io.var_heap_read` less the parks: a
 park books one `io.page_read` and the copy after it none (DE-R9). A park is
-`contention_miss_reruns`, one a discarded run; `pool_would_wait` counts
+`contention_miss_reruns`, one a discarded run, or `warm_parks`; `pool_would_wait` counts
 refusals, and a run may meet several. A read the page cache answered is among
 them: `waits` has the time beside the count.
 
@@ -126,6 +139,8 @@ def client(args):
                "unsent": 0, "skipped": 0}
         role, start, stop = args.role, plan["start"], plan["start"] + plan["seconds"]
         closed = plan["closed"]
+        if role == "writer" and plan["group"]:
+            must(be, "SET DURABILITY GROUP")
         asks = plan["ask"] and args.index < (min(plan["k"], args.askers) if plan["split"] else 1)
         if role == "asker" and not asks:
             wait_until(stop)
@@ -152,7 +167,8 @@ def client(args):
                 keys = batch_keys(args, plan["seed"], i, plan["k"])
                 sql = f"UPDATE {TABLE} SET c0 = c0 + 1 WHERE {where(keys)}"
             else:
-                sql = f"SELECT id FROM {TABLE} WHERE {where(asked_keys(args, plan, i))}"
+                verb = "WARM" if plan["ask"] == "warm" else "SELECT id FROM"
+                sql = f"{verb} {TABLE} WHERE {where(asked_keys(args, plan, i))}"
             if closed and role != "hot":
                 if role == "writer":
                     shared[:8] = struct.pack("<q", i)
@@ -178,6 +194,8 @@ def client(args):
         while not (closed and role != "hot") and start + phase + i * interval < stop:
             out["unsent"] += 1
             i += 1
+        if role == "writer" and plan["group"]:
+            must(be, "SET DURABILITY RELAXED")
         out["core"] = meta_all(be.conn).get("core")
         print(json.dumps(out), flush=True)
 
@@ -189,9 +207,10 @@ def snapshot(ctl, pid):
              for r in query(ctl, "SELECT * FROM sys.wait_stats") if r["core"] == "NULL"}
     m = meta_all(ctl.conn)
     return {"waits": waits, "io": proc_io(pid),
-            "meta": {k: m.get(k, 0) for k in ("pool_would_wait", "pool_misses", "pool_hits",
+            "meta": {k: m.get(k, 0) for k in ["pool_would_wait", "pool_misses", "pool_hits",
                                              "contention_miss_reruns", "disk_queue_full",
-                                             "disk_queue_submitted")}}
+                                             "disk_queue_submitted", "warm_parks"]
+                     + [k for k in m if k.startswith("warm_")]}}
 
 
 def deltas(s0, s1):
@@ -204,7 +223,7 @@ def deltas(s0, s1):
             out["waits"][e] = {"count": n - n0, "total_us": us - us0}
     reads = sum(out["waits"].get(e, {}).get("count", 0)
                 for e in ("io.page_read", "io.var_heap_read"))
-    out["reads_on_a_core"] = reads - out["meta"]["contention_miss_reruns"]
+    out["reads_on_a_core"] = reads - out["meta"]["contention_miss_reruns"] - out["meta"]["warm_parks"]
     return out
 
 
@@ -215,19 +234,47 @@ def ash_since(ctl, from_us):
         if int(r["sample_ts_us"]) >= from_us))
 
 
-def slices_of(args):
-    """The arms of one round: (name, k, ask, split, wrong, gap in reads, closed)."""
-    out = []
-    for k in args.sets:
-        out.append(("A", k, False, False, False, 0, False))
-        out += [(f"B{g}", k, True, True, False, g, False) for g in args.gaps]
-        if k > 1:
-            out.append((f"O{args.one_gap}", k, True, False, False, args.one_gap, False))
-        out.append((f"C{args.one_gap}", k, True, True, True, args.one_gap, False))
-        if k in args.closed_sets:
-            out.append(("TA", k, False, False, False, 0, True))
-            out.append(("TB", k, True, True, False, 0, True))
+def slice_named(spec):
+    """`<arm>[/<option>...]:<K>` as a slice: what `run_mount` puts in its plan."""
+    name, k = spec.split(":")
+    arm, *options = name.split("/")
+    closed, kind = arm[0] == "T", arm[1] if arm[0] == "T" else arm[0]
+    out = {"arm": name, "k": int(k), "closed": closed, "gap": 0 if closed else int(arm[1:] or 0),
+           "ask": {"A": "", "W": "warm"}.get(kind, "select"), "split": kind in "BC",
+           "wrong": kind == "C", "group": "g" in options, "probe": {}}
+    if kind not in "ABCOW":
+        raise SystemExit(f"no arm {spec!r}")
+    for o in options:
+        if o != "g":
+            out["probe"][{"b": "budget", "u": "usage"}[o[0]]] = int(o[1:])
     return out
+
+
+def slices_of(args, rnd, rng):
+    """The arms of one round in the order they run, the closed ones last."""
+    if args.slices:
+        out = [slice_named(s) for s in args.slices]
+        opens = [s for s in out if not s["closed"]]
+        closeds = [s for s in out if s["closed"]] if rnd <= args.closed_rounds else []
+        rng.shuffle(opens)
+        return opens + (closeds if rnd % 2 else closeds[::-1])
+    names = []
+    for k in args.sets:
+        names += [f"A:{k}"] + [f"B{g}:{k}" for g in args.gaps]
+        names += [f"O{args.one_gap}:{k}"] if k > 1 else []
+        names += [f"C{args.one_gap}:{k}"]
+        names += [f"TA:{k}", f"TB:{k}"] if k in args.closed_sets else []
+    rng.shuffle(names)  # as S1 drew it: one seed, one order
+    return sorted(map(slice_named, names), key=lambda s: s["closed"])
+
+
+def set_probe(args, probe):
+    """The probe build's two words: the hint budget, and a hinted page's usage."""
+    if args.probe:
+        with open(args.probe, "r+b") as f:
+            f.write(struct.pack("<II", probe.get("budget", 64), probe.get("usage", 1)))
+    elif probe:
+        raise SystemExit("a slice with /b or /u needs --probe")
 
 
 def device_gate(args, rested, log):
@@ -282,12 +329,11 @@ def run_mount(args, cores, device_read_s, results):
             last = rnd == args.rounds
             if last:
                 must(ctl, "SET ASH INTERVAL_MS 100")  # bench/README.md: the last run's waits
-            order = slices_of(args)
-            random.Random(f"{args.seed}:{cores}:{rnd}").shuffle(order)
-            order.sort(key=lambda s: s[-1])  # stable: the closed slices go last
-            for at, (arm, k, ask, split, wrong, gap, closed) in enumerate(order):
-                plan = {"k": k, "ask": ask, "split": split, "wrong": wrong, "gap_s": gap * device_read_s,
-                        "closed": closed, "seconds": args.seconds,
+            rng = random.Random(f"{args.seed}:{cores}:{rnd}")
+            for at, one in enumerate(slices_of(args, rnd, rng)):
+                arm, k, gap, closed = one["arm"], one["k"], one["gap"], one["closed"]
+                set_probe(args, one["probe"])
+                plan = {**one, "gap_s": gap * device_read_s, "seconds": args.seconds,
                         "interval": max(args.min_interval_ms / 1000, k * device_read_s / args.util),
                         "seed": f"{args.seed}:{cores}:{rnd}:{at}",
                         "start": time.time() + 0.3 + gap * device_read_s}
@@ -309,6 +355,7 @@ def run_mount(args, cores, device_read_s, results):
                 askers = [o for r, o in outs if r == "asker"]
                 hot = [x for r, o in outs if r == "hot" for x in o["late"]]
                 row = {"cores": cores, "round": rnd, "at": at, "arm": arm, "k": k,
+                       "loadavg": os.getloadavg()[0],
                        "gap_reads": gap, "interval_ms": round(plan["interval"] * 1000, 3),
                        "batches": len(writer["lat"]),
                        "batches_s": round(len(writer["lat"]) / max(writer["span_s"], 1e-9), 1),
@@ -335,11 +382,11 @@ def run_mount(args, cores, device_read_s, results):
                     must(ctl, "SYNC")
                     time.sleep(args.settle)
                 w, h = row["writer_late"], row["hot_late"]
-                print(f"c{cores} r{rnd} {arm:<5} k={k:<3} batches/s={row['batches_s']:<8} "
+                print(f"c{cores} r{rnd} {arm:<7} k={k:<3} batches/s={row['batches_s']:<8} "
                       f"writer p50={w.get('p50_us')} p99={w.get('p99_us')} "
                       f"hot p50={h.get('p50_us')} p99={h.get('p99_us')} "
                       f"core_reads={d['reads_on_a_core']} "
-                      f"parks={d['meta']['contention_miss_reruns']} "
+                      f"parks={d['meta']['contention_miss_reruns']}+{d['meta']['warm_parks']} "
                       f"unsent={sum(row['unsent'].values())} "
                       f"errors={row['errors']} wrong={row['wrong_reply']} "
                       f"cores={sorted({(r, int(c)) for r, c in row['cores_seen']})}", flush=True)
@@ -372,6 +419,7 @@ def summary(results):
 
     for cores, k, arm in sorted({key[:3] for key in by}):
         base = "TA" if arm.startswith("T") else "A"
+        base += "/g" if arm.endswith("/g") else ""
         rows = [by[(cores, k, arm, r)] for r in rounds if (cores, k, arm, r) in by]
         ratio = lambda f: " ".join(  # noqa: E731
             f"{f(by[(cores, k, arm, r)]) / f(by[(cores, k, base, r)]):.2f}" for r in rounds
@@ -416,6 +464,10 @@ def main():
     p.add_argument("--one-gap", type=int, default=10, help="the gap of O and C")
     p.add_argument("--askers", type=int, default=8)
     p.add_argument("--ahead", type=int, default=4, help="TB: batches in front of the writer")
+    p.add_argument("--slices", type=lambda s: s.split(","), help="a round's arms, `W10:64,TA:8`")
+    p.add_argument("--closed-rounds", type=int, default=1 << 30,
+                   help="with --slices: the closed arms run in the first so many rounds")
+    p.add_argument("--probe", help="the file a probe build maps (KDS_WARM_PROBE)")
     p.add_argument("--rounds", type=int, default=3)
     p.add_argument("--seconds", type=float, default=4.0)
     p.add_argument("--settle", type=float, default=3.0)
@@ -433,6 +485,9 @@ def main():
     p.add_argument("--hot-rate", type=float, default=500.0, help="reads a second, each")
     p.add_argument("--hot-keys", type=int, default=700)
     p.add_argument("--rest", type=float, default=90.0)
+    p.add_argument("--rested-us", type=float,
+                   help="the rested probe's p50 the first mount is gated on too; without it the "
+                        "first probe is taken as rested, and S4's was read at half the drive's rate")
     p.add_argument("--probe-reads", type=int, default=4000)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--server-cpu", default="1")
@@ -467,9 +522,13 @@ def main():
         load(args)
     print(f"loaded in {time.time() - t0:.0f} s, {os.path.getsize(args.data) >> 20} MiB", flush=True)
 
+    if args.probe:
+        with open(args.probe, "wb") as f:
+            f.write(struct.pack("<II", 64, 1))
+        os.environ["KDS_WARM_PROBE"] = os.path.abspath(args.probe)  # the server inherits it
     probes, results, mounts = [], [], []
     before = host_state()
-    rested = device_gate(args, None, probes)
+    rested = device_gate(args, {"p50_us": args.rested_us} if args.rested_us else None, probes)
     device_read_s = rested["p50_us"] / 1e6
     print(f"device read p50 {rested['p50_us']} us", flush=True)
     for n, cores in enumerate(args.cores):

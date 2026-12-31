@@ -1,0 +1,76 @@
+diff --git a/src/server/command_dispatcher.cpp b/src/server/command_dispatcher.cpp
+index 7826df049..2b93f2658 100644
+--- a/src/server/command_dispatcher.cpp
++++ b/src/server/command_dispatcher.cpp
+@@ -6766,6 +6766,12 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
+ 
+ // ---- `WARM <relation> WHERE <keys>` (IO-AE-001; page.md §12.1) ---------------
+ 
++}  // namespace kds::server
++namespace kds::storage {
++const std::atomic<std::uint32_t>* WarmProbe() noexcept;  // S4's probe
++}
++namespace kds::server {
++
+ DispatchOutcome CommandDispatcher::HandleWarm(std::string_view line, Session& session) {
+     parser::Parser parser(line);
+     auto parsed = parser.ParseWarm();
+@@ -6816,6 +6822,7 @@ DispatchOutcome CommandDispatcher::HandleWarm(std::string_view line, Session& se
+         counters.Drop(WarmDrop::kNoReader, keys.value().size());
+         return accepted;
+     }
++    disk_queue_->set_hint_budget(storage::WarmProbe()[0].load());
+     if (live_warms_ >= kWarmsACore) {
+         counters.Drop(WarmDrop::kBusy, keys.value().size());
+         return accepted;
+diff --git a/src/storage/device_page_store.cpp b/src/storage/device_page_store.cpp
+index f40188fec..3c6711092 100644
+--- a/src/storage/device_page_store.cpp
++++ b/src/storage/device_page_store.cpp
+@@ -2,6 +2,12 @@
+ 
+ #include "kds/storage/miss_refusal.hpp"
+ 
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++#include <atomic>
++#include <cstdlib>
+ #include <unordered_set>
+ 
+ #include "kds/sched/checkpoint_census.hpp"
+@@ -1240,6 +1246,23 @@ void DevicePageStore::ClaimHintLocked(Frame& frame) noexcept {
+     hinted_used_.Add();
+ }
+ 
++// IO-AE-001-S4's probe, measurement only, never committed to the engine: two
++// words of the file KDS_WARM_PROBE names, the hint budget and the usage a
++// hinted page enters at.
++const std::atomic<std::uint32_t>* WarmProbe() noexcept {
++    static const std::atomic<std::uint32_t>* const words = [] {
++        static const std::atomic<std::uint32_t> defaults[2] = {64, 1};
++        const char* path = std::getenv("KDS_WARM_PROBE");
++        const int fd = path == nullptr ? -1 : ::open(path, O_RDONLY | O_CLOEXEC);
++        if (fd < 0) return &defaults[0];
++        void* at = ::mmap(nullptr, 8, PROT_READ, MAP_SHARED, fd, 0);
++        ::close(fd);
++        return at == MAP_FAILED ? &defaults[0]
++                                : static_cast<const std::atomic<std::uint32_t>*>(at);
++    }();
++    return words;
++}
++
+ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_id,
+                                                                    bool mark_dirty,
+                                                                    FetchHeat heat) {
+@@ -1345,7 +1368,8 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
+         log_->Trace("pagestore", "read page=" + std::to_string(page_id) + " from device");
+     }
+     return InsertFrame(page_id, std::move(slot), mark_dirty, Inserting::kFault,
+-                       /*warm=*/heat == FetchHeat::kWarm || heat == FetchHeat::kHint,
++                       /*warm=*/heat == FetchHeat::kWarm ||
++                           (heat == FetchHeat::kHint && WarmProbe()[1].load() != 0),
+                        /*hinted=*/heat == FetchHeat::kHint);
+ }
+ 

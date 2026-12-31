@@ -1,7 +1,8 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S3 landed: the
-verb is built (§7) and S4 prices it. Written
+Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S4 landed: the
+verb is built (§7), and S4 found it short of the bar set for it to stay, so S5
+withdraws it unless the operator says otherwise (§4a, S4's marks). Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
@@ -272,6 +273,17 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | R11, "keys resident already" | `warm_keys_no_read`: a page the operating system's cache held was copied in, and the store does not tell the warm which of the two it was |
 | Booking | a warm's park is one `io.page_read` however many pages it waits for; `warm_parks` is what S4 takes out |
 
+**S4's marks**, each **CLA's proposal, adopted under auto gate (runner run
+1798748389521)**, 2026-12-31, and the operator's to change:
+
+| what | adopted in S4 |
+|---|---|
+| **The verdict on the first bar** | **not met.** Of its two halves the writer's p50 holds, 0.30 to 0.34 of one `SELECT`'s; the reads left on a core do not, 0.49, 0.59 and 0.68 where each pair owes at most half (§7, S4) |
+| **What follows** | what S2 marked: **S5 closes withdrawing the verb.** The bar was written before the figures, and is not moved after them |
+| What the operator may say instead | (b) keep the verb as built, on its p50 alone; (c) one more stage before the close, the same bar read once more after a change to the warm. CLA's reading: (c) needs a cause first. The queue's width is not shown to be it (at a budget of 8 the warms brought in no fewer pages); that a warm copies nothing in until its whole pass is read is `[hypothesis]`. Neither was measured |
+| Were it kept | a hinted page enters at usage 1 (Q6 (a)), and there is no configuration key. The budget is open: 64 is as built, but S2's mark puts the default below it once a paced pair is worse, and one is (2.54); no paced K = 8 slice ran at a lower one |
+| How S4 was measured | the deciding pairs were run again under the gate, after the rig was found to have let the first mount run ungated; the gated pairs decide, though the others pass |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -453,3 +465,44 @@ not reviewed again. Suite: green on this tree, Debug, `ctest -LE
 bs-nightly -j4`: 6,803 passed, 2 skipped, 2 disabled, 0 failed. `ckdbs-sim --warm` over seeds 1
 to 16 in six modes: 96 runs, none failed. Overhead not measured; measured at the
 milestone's close.
+
+### S4 - the price, 2026-12-31
+
+On `wf-io-ae-001` at `55edb2139`:
+`bench/v3.7.11/results-io-ae-001-s4-v3.7.11-84-g55edb2139.md`, `DEV-GATED`, 4 cores. No
+engine code changed; the probe build that varied the budget and the heat is a patch in
+the archive.
+
+- [refuted] **The first bar** (§4a, S2): one `WARM` of 64 keys gives the writer 0.30, 0.34
+  and 0.34 of one `SELECT`'s p50, and leaves 0.49, 0.59 and 0.68 of its reads on a core, not
+  at most half in each. S5 withdraws the verb. Counting the writer's own reads alone, 0.26,
+  0.42 and 0.52, one pair still fails.
+- [measured] With twice the lead both halves hold in six pairs of six; with 100 reads of
+  lead one `SELECT` does as well for the writer, and leaves about 49 reads a batch on its
+  core where the `WARM` arm has 7 to 10 in five rounds of six.
+- [verified] H6 on a real reactor, both backends, with hints refused and without: no blocking read
+  under 350 warms, 37 under the control.
+- [measured] The paced neighbours at K = 8 are worse in one of two valid gated pairs (2.54)
+  and in none of six ungated; no lower budget ran paced. At K = 1, ungated, in four of five.
+- [measured] No throughput gain is shown: at K = 1 and 8, and with a commit that waits for
+  its sync, at least one round of the four falls under its base.
+- [measured] Budget: 32 holds the p50 of 64, and 16 does over its valid rounds; the reads a
+  smaller one adds are the warms' own copies. Heat: entering at 0 gains nothing.
+- [measured] The hint threads' width is not shown to bound a warm: at a budget of 8 the queue took 1,305
+  reads and the warms brought in 6,398 pages, against 6,306 and 5,449 at 64 (round 1).
+- [measured] A refused `RWF_NOWAIT` read starts the device's read by itself, on this kernel
+  and xfs: 64 cold pages refused, all served 0.5 to 1.1 ms later with nothing else asking.
+- [hypothesis] What costs the lead is the reply and the warm's wait for its whole pass.
+- [error] The rig's gate took its first probe as the rested one, so the main mount ran on a
+  drive at half its rate. The rig takes the rested rate now, and the pairs were run again.
+
+**Cut**: gated runs of the closed neighbours, of K = 1 and of a lead of 100; any figure on
+`disk_queue = ring`. H4 and H7 are S5's.
+
+Review: `critics-developer`, 5 findings and one note, all applied. The verdict stood when
+recomputed from the raw slices; the cause first given for it, the queue's width, did not, and
+the budget's reading, contrary slices and S1's slice order in the rig were corrected. The
+corrected text was not reviewed again. Suite: **not executed in S4**; it stands from S3's
+tree at `55edb2139` (6,803 passed, 2 skipped, 2 disabled, 0 failed), since when no build
+input has changed. Overhead not measured; measured at the milestone's close. The stage used
+about 24 of its 25 minutes of measurement.
