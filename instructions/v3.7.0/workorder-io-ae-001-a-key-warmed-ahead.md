@@ -1,6 +1,7 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 and S1 landed. Written
+Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S2 landed, and S2's
+verdict on Q1 is **build** (§7). Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
@@ -207,7 +208,7 @@ measure well and should not be claimed".
 
 ## 4. Items (IO-AE-001-Q), CLA's proposals
 
-Every item is unmarked.
+No item carries the operator's mark; §4a has CLA's.
 
 | | item | options | CLA's proposal |
 |---|---|---|---|
@@ -245,6 +246,17 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | **R5, amended** | a key refused for lack of queue room is asked again at the warm's next pass, within the pass bound, and dropped only past it; R5's text drops it at once, which on `io_uring` would lose 40 of 64 cold keys (census §4.3) |
 | S1's arm B | the batch's keys shared over 8 connections, a single `SELECT` kept as its own arm for H3: one `SELECT` reads its keys in turn and is no ceiling at K = 64 (census §9) |
 
+**S2's marks**, each **CLA's proposal, adopted under auto gate (runner run
+1798745082455)**, 2026-12-31, and the operator's to change:
+
+| what | adopted in S2 |
+|---|---|
+| **The verdict on Q1** | **passed as marked, S3 opens.** The cell is `cores = 4`, K = 1, back to back (§7, S2). The operator has not answered it |
+| CN-1 §7's own gate | not discharged: its sum on the benchmarks is small (§1.3), and it says a small one closes the concept. The build goes on in spite of it, on Q1 (a) and Q2 (a), a workload no application is known to have |
+| **What S4 must show for the verb to stay** `[provisional]` | at K = 64, `cores = 4`, the same lead, in each of 3 pairs with no batch unsent: one `WARM` gives a writer's p50 at least 5 % below that of one `SELECT` of the same keys (O10), and leaves at most half its reads on a core a batch, a warm's parked reads taken out by its own counter. Else S5 closes withdrawing the verb |
+| The neighbours in S4 | the point readers' p50 pair by pair, at K = 8, back to back and paced; a pair whose base stalled is void and named. Worse in any valid pair at the paced rate is the verb's cost, and the default budget goes below it |
+| What S4 has room for | S1's cells at `cores = 4` only, closed pairs in alternating order and an even number of them, one pair with a commit that waits for its sync as a diagnostic. H7 is the close's A/B and is read in S5's time, H4 beside it. What still does not fit is cut and named |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -253,7 +265,7 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | S1 | The ceiling, **no build**: a writer by tuple key over a relation several times the pool, the device answering; arm A nothing sent ahead, arm B a second connection's `SELECT` of the same keys sent ahead at a gap of 0, 1, 10 and 100 device reads, arm C the same with half the keys wrong. `cores = 1` and 4; key sets of 1, 8 and 64. H1, H2, and H3's `SELECT` half | `bench/<version>/results-io-ae-001-s1-<describe>.md` |
 | S2 | The verdict against Q1, put to the operator: build, or close narrow at the measurement | this file §7; CN-1 §7 |
 | S3 | The build: the verb, its task, the refusing submit, R8's heat, R9's budget, R11's counters. Simulator schedules for H5 and H6 before the server's | code, `tests/`, `docs/spec/page.md` §12 |
-| S4 | `WARM` against arm B and arm A in S1's cells; the budget priced; Q6's two heats; H4 and H7 at C01 and C02 | `...-s4-...` |
+| S4 | `WARM` against arm B and arm A in S1's cells; the budget priced; Q6's two heats; H4 and H7 at C01 and C02 (moved to S5's A/B by S2, §4a) | `...-s4-...` |
 | S5 | The close: `page.md` §12, `eviction.md`, `protocol.md` §10, `sys-views.md`, `manual/sql/`, `kds.conf.sample`, CN-1 §5 and §8, `known-gaps.md` | the closing commit |
 
 Tag groups, fixed here: S0 to S2 (documents and results, no tag owed), S3
@@ -341,3 +353,46 @@ forbids, and corrected the driver's defaults. The corrected text was not reviewe
 again. Suite: **not executed in S1**; it stands from `9243e9461` (6,778 passed, 2
 skipped, 0 failed), since when no build input has changed. Overhead not measured;
 measured at the milestone's close.
+
+### S2 - the verdict, 2026-12-31
+
+On `wf-io-ae-001` from `e02d5f15d`, read from S1's committed file and `rule.md`; no
+run, no engine code.
+
+**Q1 (a) is passed as marked: S3 is built.** Adopted under auto gate; the operator has
+not answered. The bar is 5 % of throughput or p99 in each of 3 interleaved pairs, p50 no
+worse. Back to back:
+
+| cell | throughput, three pairs | slowest asked over fastest base, every run | writer's p50 | point readers' p50, asked against base | reading |
+|---|---|---|---|---|---|
+| **4 cores, K = 1** | 2.34, 34.18, 2.42 | 5,415 over 4,940 batches a second, **1.10** | lower in each | lower in each: 266 / 311 / 220 us against 292 / 3.4 s / 247 | **passes, pair by pair** |
+| 4 cores, K = 8 | 13.39, 1.45, 3.17 | 1,388 over 955, 1.45 | lower in each | higher in both pairs whose base did not stall: 5,307 us against 654, and run 2's 1,962 against 688 | passes `rule.md`, which reads the worst base; not pair by pair |
+| 1 core, K = 8 | 1.35, 1.27, 4.36 | 1,182 over 933, 1.27 | lower in each | higher in two: 28,160 and 7,754 us against 832 and 764 | the same |
+| 1 core, K = 1 | 0.83, 1.15, 0.93 | 4,510 over 7,237, 0.62 | lower in each | higher in two, equal in one | fails |
+| 1 core, K = 64 | 1.16, 0.58, 1.68 | 81 over 139, 0.58 | lower in each | higher in two | fails; at 4 cores the pair was cut |
+
+- [verified] **The passing cell is thin.** Its bases were slowed by more than their
+  reads, so 1.10 is the figure to quote, and it sets run 3's slice against run 2's base.
+  Round 2's point p50 is read against a stalled base; its 311 us is above every base
+  that did not stall (247 to 292).
+- [verified] **It is not evidence for the verb.** At K = 1 a `SELECT` is the ask, and a
+  `WARM` adds its early reply only. The verb's reason is H3's, a count of reads at
+  K = 64: one `SELECT` leaves 7,153 on a core of the base's 7,240, eight connections
+  2,337. No throughput gain was shown there. `[design]` The verb is to give one
+  connection what the eight have, reading no row and never stopping the core. S4's
+  first bar (§4a) is where that is shown or the verb goes.
+- [hypothesis] Whether the neighbours pay for the faster writer or for the ask is not
+  separated. At 255 batches a second (4 cores, K = 8) B1's point p50 is 196 to 278 us
+  against 248 to 430 in run 3, but 335 against 267 in run 1 and 830 ms against 225 us in
+  run 2, and one `SELECT` asking read 37 and 11 ms in two rounds of run 3's three.
+- **Limits.** Eight askers at K = 64 read eight keys each in turn, below what a `WARM`
+  could reach. The device was gated once a mount, not once a slice. The closed arms at
+  K = 8 and 64 drive it into write-back. p99 cannot be read, no figure has a commit that
+  waits for its sync, and C01 to C04 are bounded at 1.5 % (§1.3).
+
+Review: `critics-developer`, 13 findings, all applied, none rejected. It kept the
+verdict and narrowed its claim: "on the strictest reading too" was false, contrary
+slices had been left out of the neighbours' reading, and S4's first bar would have kept
+almost any verb. The corrected text was not reviewed again. Suite: **not executed in
+S2**; it stands from `9243e9461` (6,778 passed, 2 skipped, 0 failed), since when no
+build input has changed. Overhead not measured; measured at the milestone's close.
