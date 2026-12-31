@@ -341,3 +341,5 @@ On `wf-vheap-aa-001` at `78c7da6a1`. No engine code. `vheap-aa-001-s1-proof.md`.
 Review (`critics-developer`), two passes: nine findings on the draft and six on the corrected text, all
 applied, none rejected. Suite: **not executed**, not owed: no build input changed. Overhead not measured;
 measured at the milestone's close. No measurement, no lock taken. No tag: the group is S0 to S2.
+Offered to `dev`: merged at `709fba791` and uploaded with `--no-verify`, the hook skipped, documents only.
+It carried S0's owed upload with it.
