@@ -1,6 +1,8 @@
 # Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
 
-Status: **WRITTEN 2026-12-30, not opened.** New category `VHEAP`, new letters
+Status: **OPENED 2026-12-31 under auto gate** (runner run 1798757636160, on
+`wf-vheap-aa-001` from `7919c0ccd`); **S0 landed**, S1 is next. Written
+2026-12-30. New category `VHEAP`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). `001` follows no order. It takes
 KG-117 over from FC (`instructions/v3.5.0/workorder-fc-space-given-back.md`,
@@ -215,7 +217,8 @@ S3's figures ask for it (Q6).
 ## 4. Items for the operator (VHEAP-AA-001-Q), CLA's proposals
 
 **Marked by the operator on 2026-12-30** (`raft-marks-2026-12-30.md` §1, §4):
-the order's place (§0), Q2 (a) and Q3 (a). Every other item is unmarked.
+the order's place (§0), Q2 (a) and Q3 (a). What was adopted since is in §4a;
+every other item is unmarked.
 
 | | item | options | CLA proposes |
 |---|---|---|---|
@@ -229,6 +232,19 @@ the order's place (§0), Q2 (a) and Q3 (a). Every other item is unmarked.
 | Q7 | A switch | (a) one boot key for the driver, on by default from the close; (b) none, as the retire has none | (a) |
 | Q8 | What volumes already hold | (a) values lost before this build stay lost until `DROP TABLE`, and the manual says so; (b) the sweep of Q3 brought into this order | (a) |
 
+## 4a. Marks under auto gate
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate (runner run 1798757636160)**, 2026-12-31.
+
+| | adopted |
+|---|---|
+| Q0 | (a): S0 to S4 and S6, S5 by Q6 |
+| Q1 | (a): the category `VHEAP` |
+| S0's method | `DEV-ASIS`: its figures are log bytes and page counts, not times |
+| S6's cells | C01 to C04 as they are, which spill (census §5), **with one cell that has no spilled value added for H6** |
+
+Q4 to Q8 stay unmarked until the stage that needs each.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
@@ -241,7 +257,7 @@ Tag groups, fixed here: **S0 to S2**, **S3 and S4**, **S5 and S6**.
 | **S3** | §2.3: the page set back and used again; H3's and H4's cells: a relation rewritten whole ten times, and one updated at random | the suite; the two plateaus `[measured]`; Q6's reading |
 | **S4** | §2.4: the walk after a mount | the suite; a crash between any two of its steps |
 | **S5** | §2.5, only if Q6 opens it: the record kind, its redo and what an older build answers | the suite and the sim corpus |
-| **S6** | The close: `heap-and-tuple.md` §3.4 and §4.1d, `rule-fixed-length-tuple.md` §5, `txn.md` §4.1 and §6, `rules.md` §3, `sys-views.md`, `manual/`, KG-117 struck or narrowed, KG-542 restated; the overhead A/B: C01 to C04 with no spilled column, and one update cell with one | the operator's word on landing; the tag |
+| **S6** | The close: `heap-and-tuple.md` §3.4 and §4.1d, `rule-fixed-length-tuple.md` §5, `txn.md` §4.1 and §6, `rules.md` §3, `sys-views.md`, `manual/`, KG-117 struck or narrowed, KG-542 restated; the overhead A/B: C01 to C04, which spill (S0's census §5), one cell with no spilled value (H6), and one update cell with one | the operator's word on landing; the tag |
 
 The gates: S2 to S6 pass the full suite; R1, R2 and R3 have a cell each that
 fails when its rule is removed. The space bar is H3's: **no growth of the
@@ -273,3 +289,31 @@ Cabin builders beyond their use of `ResolveSpills`. H1 rests on S0.
 
 `[operator]` Q2 (a) and Q3 (a) (`raft-marks-2026-12-30.md` §4). Nothing in the
 design moves: §2.2 to §2.4 were written on both.
+
+### S0 - the census, 2026-12-31
+
+On `wf-vheap-aa-001` at `7919c0ccd` (`v3.7.11-101-g7919c0ccd`). No engine code.
+`vheap-aa-001-s0-census.md`;
+`bench/v3.7.11/results-vheap-aa-001-s0-v3.7.11-101-g7919c0ccd.md`.
+
+- [opened] Q0 (a) and Q1 (a) adopted under auto gate (§4a).
+- [verified] H1: the holders are a closed set, four longer than the order's list; none escapes a
+  task's or a transaction's stamp. A reading of the source.
+- [measured] H5 holds: about 25 B of log a release, and one page image for each page that owes one -
+  3,437.6 B a value at 3,072 B, 8,239.6 B at 8,000 B - and one read for each page evicted.
+- [error] S6's premise corrected: C01 to C04 do spill, in every stock and order-line row; of the
+  spilled columns only `c_data` is ever assigned.
+- [hypothesis] A release checks no owner, so a dropped relation's owed pointer could release another
+  relation's slot: the driver holds the relation's `IX` and revalidates its oid. S1 proves it, with
+  the two lemmas that assume a superseded value is never released.
+
+Review (`critics-developer`), every finding applied, none rejected: the unique check is covered by its
+statement's snapshot, not by its task alone; an index walk overtaken by the driver's release reads its
+row unchanged and is refused, so RD1 does not carry over and the grace must prevent it; C01 to C04
+spill far more than `c_data`; and the two parts first named as not read were read. Its own unchecked
+list: whether L1 holds whole (S1's), and W7's writers. Budget: the measuring took about 1.5 minutes
+under `mlock`, no build; the reading was not timed.
+[paused] The offer to `dev`: the runner's gate refused the upload, so the stage is merged into the
+local `dev` and the upload is owed.
+Suite: **not executed**, not owed: no build input changed. Overhead not measured; measured at the
+milestone's close. No tag: the group is S0 to S2.

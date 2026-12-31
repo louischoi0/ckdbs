@@ -3531,7 +3531,7 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   would have retired is no longer a slot's state.
   **Widened by TYPE-AA-001-S5**: one value is up to 1 MiB, so a thousand
   assignments of one row's keep 1 GiB until `DROP TABLE`.
-  Its order is VHEAP-AA-001 (written 2026-12-30, not opened), moved there from
+  Its order is VHEAP-AA-001 (opened 2026-12-31, S0 landed), moved there from
   FC-S2: a release alone gives no space back, since no emptied var-heap page is
   used again.
 - **KG-542. What a value longer than a page costs and nothing bounds**
