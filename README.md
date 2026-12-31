@@ -72,7 +72,7 @@ An OLTP transaction touches a handful of rows by key and is over in microseconds
 
 - **One core, whole.** Every statement runs on its session's core, and a transaction belongs to one core from `BEGIN` to `COMMIT`. There is no cross-core commit protocol and no hand-off between threads inside a transaction; the one cross-core path is write-then-kick.
 - **Thread-per-core, cooperative.** One reactor per core over C++20 stackless coroutines, a shared buffer pool and one write-ahead log for the instance. A `SELECT`'s page read that would wait is handed to the disk queue and its statement parked, instead of blocking the core.
-- **Keyed access is the fast path.** Every row carries a 48-bit tuple key (the *Keystone*), so a point read or write is one descent of a clustered B+ tree. A write that names a unique key whole descends by it; a list of keys is one descent per key.
+- **Keyed access is the fast path.** Every row carries a 52-bit tuple key (the *Keystone*), so a point read or write is one descent of a clustered B+ tree. A write that names a unique key whole descends by it; a list of keys is one descent per key.
 - **Fixed-length rows.** An `UPDATE` rewrites its row in place; long values spill to an immutable side store.
 - **A lean log.** Row records and undo are logged packed, a commit syncs only the log segments written since their last sync, and durability is chosen per transaction — `strict`, `group` or `relaxed` — with the loss window stated.
 - **One round trip per transaction.** Over the KWP/1 binary protocol a named statement's parse is kept, rows stream while a `SELECT` runs, and a [templated transaction](#templated-transactions) runs a whole multi-statement body from a single `CALL`.
@@ -157,7 +157,7 @@ Group bounds (`CREATE ASSERTION`), legal state changes (`CREATE TRANSITION`), fo
 
 | | |
 |---|---|
-| **Keystone** | Every row's 48-bit tuple key. A relation is a clustered B+ tree on it, or a heap (`CREATE TABLE ... HEAP`) whose rows are found by key through a Keystone index. |
+| **Keystone** | Every row's 52-bit tuple key. A relation is a clustered B+ tree on it, or a heap (`CREATE TABLE ... HEAP`) whose rows are found by key through a Keystone index. |
 | **Cabin** | A lookup structure on a column or expression such as `DATE(ts)`, covering only the values queries actually asked for, with no index-style write cost for the rest. Dropping a value's set changes no result. |
 | **Waystone** | For a query shape an operator opts in, the engine remembers where the last run found its rows and looks there first. A wrong or missing trail costs time, never a result. |
 | **Step chains** | A statement compiles to a chain of lookups, probes, ranges and scans; the one search the engine makes is an inner-join block's order, and that choice is captured as above. |
@@ -217,7 +217,7 @@ Not a data warehouse, not a general-purpose SQL database and not a dialect-compa
 
 Under active development. Read the [known gaps](docs/inflight/known-gaps.md) before relying on any behaviour; the [manual](manual/README.md) is maintained against the code, and the known gaps list what it does not yet cover. Binaries and settings use the `kds` prefix (`kds_server`, `kds.conf`).
 
-**Terminology.** The 48-bit row identity is called the **tuple key**, never the *primary key*: it is a row's identity, not a business key. A single `int64 PRIMARY KEY` declared first is the tuple key; any other primary key is a key over it.
+**Terminology.** The 52-bit row identity is called the **tuple key**, never the *primary key*: it is a row's identity, not a business key. A single `int64 PRIMARY KEY` declared first is the tuple key; any other primary key is a key over it. A B+ tree table takes such a key only where it fits the 52 bits, and a `HEAP` takes any ([choosing one](manual/sql/sql.md#choosing-a-primary-key-btree-heap-and-bits)).
 
 ---
 

@@ -25,9 +25,8 @@ Decisions:
   through the new row's chain, and on a heap because the key is not free
   until no such reader is left.
   A reference outside a declared foreign key points at the new row.
-  A heap is a parent only where its Keystone is a declared single `int64`
-  primary key; a heap with another key, or none, is refused as a parent by
-  name (DN-Q5). A heap parent's row is found through its Keystone index
+  Every relation is a parent, a hidden Keystone's named as `keyidentity`
+  (DR-S3c, §1). A heap parent's row is found through its Keystone index
   (`exec::LocateRow`), and every check above holds over it unchanged.
 - **F2 — Actions: RESTRICT / NO ACTION only.** The grammar is
   `REFERENCES <parent>` with no action clause; CASCADE and SET NULL are
@@ -97,7 +96,7 @@ that silently does not run is not a degraded mode.
 CREATE-time validation, in `catalog::CheckForeignKeyDeclaration`
 (`include/kds/catalog/foreign_key.hpp`):
 both relations exist; the child column is not column 0 and its type can
-carry a Keystone id; **the parent is a btree relation** (below); a
+carry a Keystone id; **the parent is a btree or a heap relation**, no catalog one; a
 duplicate FK on the same (child, column) is rejected; any pair of
 two relations is admitted (F5). They are free functions rather than `Catalog` methods
 because **two doors ask the same questions**: `CREATE TABLE` checks before

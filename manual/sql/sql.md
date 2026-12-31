@@ -185,7 +185,8 @@ CREATE TABLE [<namespace>.]<name>
   | anything else - wider, or a string, an `int64` without `BITS` beside another column, a decimal | **refused** | a unique index beside a hidden tuple key |
 
   - **Recommended: one `int64` first column.** It is the only form with no
-    second structure and none of the limits below.
+    second structure and none of the limits below. Where the key is several
+    columns or another type, see Choosing a primary key, below.
   - **A key that is neither the tuple key nor embedded needs a `HEAP`** -
     one wider than 52 bits together, or holding a string, a decimal or an
     `int64` that `BITS` cannot bound:
@@ -244,7 +245,7 @@ CREATE TABLE [<namespace>.]<name>
       finds nothing, `d_id BETWEEN 5 AND 999` finds 5 to 15, `d_id != 16`
       finds every row.
     - **The bound never changes.** A table that outgrows one is made again
-      with a wider one, so leave room.
+      with a wider one, so leave room (Choosing a primary key, below).
   - **A statement that names the whole key is found by it**, a write as
     well as a read: `UPDATE`, `DELETE` and `SELECT ... FOR UPDATE ...
     WHERE a = 1 AND b = 2` go to the row, as they do for every unique
@@ -273,16 +274,18 @@ CREATE TABLE [<namespace>.]<name>
   **`keyidentity` reads any relation's key by name** - the hidden one
   included - in a select list, a `WHERE`, an `ORDER BY`, `RETURNING` and an
   `INSERT` column list; it is reserved and names no table, column, index,
-  namespace or alias. A deleted row's space is reused once no index names
+  namespace or alias. A statement the query layer answers (SELECT, below)
+  cannot read it, and neither can an `INSERT ... SELECT`'s source. A deleted row's space is reused once no index names
   it, by a background release. A `HEAP` relation may carry secondary
   indexes, Cabins, assertions and Transitions and be an FK child and an FK
   parent. A heap's deleted rows are retired, and their space taken back,
   by that background release; no statement retires them.
   `sys.tables.clustered_type` reads `HEAP`, `BTREE`, or `CHAIN` for a system
-  relation. **A volume made before superblock 41 does not mount** here: a
-  `BTREE` could not then declare a key that is not its first column.
-- **There is no key mode.** Every relation takes a caller-named tuple key
-  or issues one when `INSERT` omits it, so nothing about keys is declared
+  relation. **A volume made before superblock 45 does not mount** here: a
+  row's key was then 48 bits. `manual/server/server.md` §7 says how to move
+  its tables.
+- **There is no key mode.** A relation whose tuple key is a column takes a
+  caller-named one or issues one when `INSERT` omits it, so nothing about keys is declared
   here. `EXPLICIT` is still accepted and **does nothing** — it states what is
   true of every relation, so old scripts keep working. `ASSIGNED` is refused:
   `ERR the ASSIGNED key mode no longer exists (byte <n>) - every relation
@@ -312,14 +315,17 @@ CREATE TABLE [<namespace>.]<name>
   column costs its relation a tail bitmap byte per 8 nullable columns,
   and a relation with none costs nothing.
 
-**The Keystone contract (tuple key).** On every relation not created
-`HEAP`, the first column *is* the tuple key (a `HEAP`'s is its declared `int64` `PRIMARY KEY` or a hidden one, above):
+**The Keystone contract (tuple key).** On a `BTREE` with no
+`PRIMARY KEY`, or with a single `int64` one, the first column *is* the tuple
+key; so is a `HEAP`'s declared `int64` `PRIMARY KEY`. Every other table's is
+hidden (above): it is `keyidentity`, and what follows about naming or omitting
+a key is not said of it.
 
 - It must be declared with an integer type (`catalog::CheckKeystoneColumn`,
   checked at CREATE TABLE).
 - **Where its values come from is decided per `INSERT`, not per relation.**
   Supply a value in the tuple key's position and that value *is* the key; omit it
-  and the engine issues one. Both work on every relation, and one statement
+  and the engine issues one. Both work on every such relation, and one statement
   may mix the two across its rows.
 - **An issued key clears every key you named before it.** The relation
   keeps a high-water mark, `DESCRIBE`'s `next_id`, which every named key at
@@ -340,9 +346,9 @@ CREATE TABLE [<namespace>.]<name>
     duplicate tuple key <k>: held by a deleted row whose key is not free
     yet (page <p> slot <s>) (byte <n>)`; see below). A key named twice in
     one statement is a duplicate at its second row;
-  - **exhausted**, `OutOfRange`: the key is outside `[1, 2^48 - 1]`
+  - **exhausted**, `OutOfRange`: the key is outside `[1, 2^52 - 1]`
     (`ERR tuple key <k> is outside the Keystone id space [1,
-    281474976710655] (byte <n>)`) — zero, negative, too large, or a literal
+    4503599627370495] (byte <n>)`) — zero, negative, too large, or a literal
     too long for 64 bits.
 
   **A key whose insert rolled back is free**, and naming it again places
@@ -364,14 +370,12 @@ CREATE TABLE [<namespace>.]<name>
   key order however keys arrive, so `ORDER BY <tuple key>` costs nothing (see
   ORDER BY). No relation refuses a named key for being below the keys it
   already holds.
-- It cannot be `UPDATE`d: it is the tuple's identity, not a field of it.
-  Naming a key at insert and changing one afterwards are unrelated
-  permissions; only the first is granted.
+- **An `UPDATE` that assigns it moves the row to the new key**, one row at a
+  time, named by its key with `=` (UPDATE, below). A `HEAP`'s tuple key and
+  a hidden one are never updated.
 - It cannot carry a Cabin — a cabin on the tuple key is refused with the
   position of the `CABIN` keyword.
-- Ids are unique, never gapless. A supplied id that is already in use — 
-  including one belonging to a row that has been `DELETE`d, whose slot is
-  not reclaimed — is refused as a duplicate.
+- Ids are unique, never gapless.
 
 **Per-column cabin policy** (verified in `ParseCreateTable`):
 
@@ -423,6 +427,100 @@ CREATE TABLE orders (id int64, account_id int64 REFERENCES accounts, amount int6
   and so does a wait that runs out of time.
 - `SHOW FKEYS` lists declarations. CASCADE / SET NULL do not exist (FK-M6,
   out of v1 by decision F2).
+
+### Choosing a primary key: `BTREE`, `HEAP` and `BITS`
+
+A `BTREE` table stores its rows in the order of its primary key, and has 52
+bits to do it in. A `HEAP` stores them in no order and finds them through an
+index, so its key may be of any type and width an index takes. The kind and
+the bounds are fixed when the table is made.
+
+| your key | declare | what you get |
+|---|---|---|
+| one integer from 1 to 2^52 - 1, yours or issued by the engine | `id int64 PRIMARY KEY`, first, `BTREE` | the fastest form: one descent, no index |
+| several integers, dates or flags, the largest value of each known | `BTREE`, with `BITS` where they do not fit | one descent, no index, and rows that share leading columns stored side by side |
+| a string, a `uuid`, a `timestamp`, a decimal, or several columns with an integer whose largest value you cannot name | `HEAP` | any such key; a read by it goes through its unique index |
+| one `int64` that may be 0, negative or above 2^52 - 1, such as another system's 64-bit id | `HEAP` with no `PRIMARY KEY`, and `CREATE UNIQUE INDEX` on it | the value whole: a single `int64 PRIMARY KEY` is held to 1 to 2^52 - 1 on a `HEAP` too |
+| a key of either row above, on a table read mostly by ranges of an `int64` | `id int64 PRIMARY KEY` first, `BTREE`, and `CREATE UNIQUE INDEX` on the other columns | rows in `id` order, the other key enforced by its index |
+
+- **Choose a `BTREE` when you read rows by the key's leading columns** - an
+  order's lines, an account's days. Those rows are on neighbouring pages, where
+  a `HEAP` fetches each from wherever it was put.
+- **Choose a `HEAP` when the key's values change**, or when you cannot say how
+  large they will get. A `BTREE` changes one row's key a statement and
+  refuses it for a row a foreign key references; a `HEAP`'s key that is a
+  unique index changes like any column, and the rows that reference it are
+  untouched.
+
+**How to choose `BITS`.** `BITS n` holds 0 to 2^n - 1:
+
+| n | largest value | n | largest value |
+|---|---|---|---|
+| 1 | 1 | 20 | 1,048,575 |
+| 4 | 15 | 24 | 16,777,215 |
+| 7 | 127 | 26 | 67,108,863 |
+| 8 | 255 | 30 | 1,073,741,823 |
+| 10 | 1,023 | 32 | 4,294,967,295 |
+| 12 | 4,095 | 36 | 68,719,476,735 |
+| 16 | 65,535 | 40 | 1,099,511,627,775 |
+
+1. Put the columns in the order you read by: those you pin with `=` first,
+   the one you range over after them.
+2. For each, write the largest value it will **ever** hold, not today's, and
+   take the smallest `n` that holds it.
+3. Add the bits up, a column without `BITS` at its type's width. Past 52, the
+   key is a `HEAP`'s.
+4. **Give the bits left over to the column that grows with time**, here `o_id`.
+   `(w_id BITS 12, d_id BITS 4, o_id BITS 26, ol_number BITS 6)` leaves 4. At
+   one order a second in a district, 26 bits last two years, and `o_id BITS 30`
+   lasts 34.
+
+`BITS` changes what the key admits, not the column's type or the row's size. A
+column that must hold a negative value takes no `BITS` and counts its type's
+width; an `int64` that must cannot be in a `BTREE`'s key beside another
+column.
+
+**When a bound is outgrown**, the rows there stay and every statement about
+them works; only a row past the bound is refused, `OutOfRange`: `ERR primary
+key column 'd_id' is BITS 4, 0 to 15, and cannot hold 16 (byte <n>)`. Nothing
+warns before that, and `SHOW BUDGET` does not measure it: compare `SELECT
+MAX(<column>)` with the column's `key_bits` in `sys.columns`. To widen it,
+with the table's writers stopped:
+
+1. Make a second table. Its bounds together still take at most 52 bits; where
+   they cannot, make it a `HEAP`:
+
+   ```sql
+   CREATE TABLE order_line_new (
+     w_id int32, d_id int32, o_id int64, ol_number int32, qty int64,
+     PRIMARY KEY (w_id BITS 12, d_id BITS 8, o_id BITS 26, ol_number BITS 6)
+   ) BTREE;                                                  -- 52 of 52 bits
+   ```
+2. Copy the rows: `INSERT INTO order_line_new SELECT w_id, d_id, o_id,
+   ol_number, qty FROM order_line`. One statement places at most
+   `max_insert_rows` rows (1,024 by default), so copy a larger table by ranges
+   of its key.
+3. **Make each table that references it again too.** A child holds its parent's
+   `keyidentity`, and **a row's `keyidentity` is another number under other
+   bounds** (only a wider `BITS` on the key's first column alone leaves it).
+   Read `SELECT keyidentity, <key columns>` from both parents, match them on
+   the key, and write each child row into a new child table with the new
+   number in place of the old. A number copied unchanged may be another
+   parent's, and nothing would refuse it. Do this in a client: `INSERT ...
+   SELECT` does not read `keyidentity`.
+4. **Keep the child's own ids**, for the tables that reference it in turn. Where
+   its tuple key is hidden and it is a `HEAP`, read its `keyidentity` too and
+   name it in the `INSERT`, in ascending order; left out, each row is issued a
+   new one. Where it is a `BTREE` whose primary key includes the reference, its
+   ids change with its parent's: treat it as a parent, and go on down.
+5. Compare `SELECT COUNT(*)` of each table and its copy.
+6. Drop what refuses the old tables' `DROP`, keeping its text: their
+   assertions, and the views, templates and enabled plans that name them.
+   Then, outside a transaction, `DROP TABLE` the old children, the old parent
+   after them, and `ALTER TABLE ... RENAME TO` the old names.
+7. **After the renames**, create again those, and the indexes, Cabins and
+   transitions, which went with the old tables. An assertion, a view or a
+   template made on a new table before its rename refuses the rename.
 
 ### DROP TABLE (built 2026-08-10, DT1-DT7 / DT01-DT05)
 
@@ -608,10 +706,10 @@ CREATE INDEX ix_owner ON accounts(owner) COVERING (balance);
 DROP INDEX ix_owner;
 ```
 
-- Multi-column keys: up to `kMaxIndexKeyColumns` (4) key columns and
+- Multi-column keys: up to `kMaxIndexKeyColumns` (8) key columns and
   `kMaxIndexCoveredColumns` (8) covered columns. The caps refuse, never
   truncate, and the parser names the byte of the offending column.
-- Only a `BTREE` relation may carry an index (an entry's payload is the tuple key).
+- A `BTREE` relation and a `HEAP` may each carry one; a system relation may not.
 - **`CREATE UNIQUE INDEX`** (BX) refuses any write that would give two live
   rows the same key value, with `ERR unique index '<name>' on (<columns>):
   (<values>) is already held by tuple key <n> (byte <n>)`. It is the one
@@ -1335,13 +1433,14 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
   positional form's.
 - **The arity is per row, and there are two of them.** Supply `n` values on
   an `n`-column relation and the first is the tuple key; supply `n - 1` and
-  the engine issues one. Both are legal on every relation and a statement may
+  the engine issues one. Both are legal on every relation whose tuple key is a column, and a statement may
   mix them. The two counts cannot be confused — a positional `INSERT` omits
   no body column individually — so a wrong
   length is refused naming both:
   `ERR expected 3 value(s) including tuple key column 'id', or 2 to have it issued; got 4 (byte <n>)`.
-- **A `HEAP` relation with a hidden key has one arity**: one value per
-  declared column, and the key is always issued. Any other length is refused:
+- **A relation with a hidden key has one arity**: one value per
+  declared column. A `HEAP`'s is issued; a `BTREE`'s, its primary key
+  embedded, is made from the row's key columns. Any other length is refused:
   `ERR expected 2 value(s), one per column; got 3 (byte <n>)`.
 - **A `NULL` tuple key asks for an issued one** (as a KWP load row's
   does): `INSERT INTO trades VALUES (NULL, 'AMD', 1)` is the issued-key row
@@ -1358,7 +1457,7 @@ INSERT INTO trades (sym, id, qty) VALUES ('IBM', 8000, 2);
   length and is admitted with its first value as the key. Re-read a
   positional `INSERT` written before an `ALTER` - or write it with a column
   list, which no column change can shift.
-- **A named tuple key must be an integer literal** in `[1, 2^48 - 1]` — 0 is
+- **A named tuple key must be an integer literal** in `[1, 2^52 - 1]` — 0 is
   reserved for "unset". A non-integer is `InvalidArgument`; an integer
   outside the range is `OutOfRange` (exhausted). Both carry the offending
   token's byte and are checked before anything is placed, so a refused row
@@ -3448,7 +3547,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | `SELECT ... FOR UPDATE` of a row whose newest version the statement's snapshot does not see | `ERR TXN_CONFLICT retryable=1 row id=<k> was written by transaction <id>`; the transaction is failed - `ROLLBACK` and run it again |
 | `BEGIN` inside a transaction | `ERR a transaction is already open; COMMIT or ROLLBACK first` |
 | `COMMIT`/`ROLLBACK` with none open | `ERR no transaction is open` |
-| A row that is neither `n` nor `n - 1` values long | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
+| A row that is neither `n` nor `n - 1` values long, on a relation whose tuple key is a column (a hidden key's takes `n` alone) | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
 | A row that is not `n` values long, on a relation `ALTER TABLE ... ADD`/`DROP COLUMN` or a type conversion changed | `ERR expected <n> value(s), one per column, with tuple key column '<name>' NULL to have it issued; got <k> (byte <b>). The relation's columns were changed by ALTER TABLE, ...` |
 | An `INSERT` column list naming no live column (unknown or dropped; matched ignoring case) | `InvalidArgument` — `ERR unknown column '<name>' at byte <n>` |
 | A column name in `CREATE TABLE` equal, ignoring case, to an earlier one | `InvalidArgument` — `ERR column '<name>' repeats column '<earlier>' (names are unique ignoring case) (byte <n>)` (the later name's byte; nothing is created) |
@@ -3460,7 +3559,7 @@ in §7 below now carries and which both used to reach a client as a bare
 | An `INSERT` column list that leaves out a `NOT NULL` column | `InvalidArgument` — `ERR column '<name>' is NOT NULL and the column list leaves it out (byte <n>); there is no DEFAULT` (the list's `(`; nothing is written) |
 | A row whose length is not the `INSERT` column list's | `InvalidArgument` — `ERR expected <n> value(s), one per listed column; got <k> at byte <b>`, with ` (row <r>)` on a multi-row statement |
 | A non-integer supplied tuple key | `InvalidArgument` — `ERR tuple key column '<name>' needs an integer literal (byte <n>)` |
-| A supplied tuple key outside `[1, 2^48 - 1]` (zero, negative, too large, or past 64 bits) — *exhausted* | `OutOfRange` — `ERR tuple key <k> is outside the Keystone id space [1, 281474976710655] (byte <n>)` |
+| A supplied tuple key outside `[1, 2^52 - 1]` (zero, negative, too large, or past 64 bits) — *exhausted* | `OutOfRange` — `ERR tuple key <k> is outside the Keystone id space [1, 4503599627370495] (byte <n>)` |
 | A supplied tuple key already bound — *duplicate* | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s> (byte <n>)`, or for a deleted row's key that is not free yet, `ERR duplicate tuple key <k>: held by a deleted row whose key is not free yet (page <p> slot <s>) (byte <n>)` |
 | An omitted tuple key whose issued id met a concurrently named key 8 times in a row | `AlreadyExists` — `ERR duplicate tuple key <k> already present at page <p> slot <s>` (no byte: the key was issued, not written) |
 | `ASSIGNED` in CREATE TABLE | `Unsupported` — `ERR UNSUPPORTED retryable=0 the ASSIGNED key mode no longer exists (byte <n>) - ...` (removed 2026-08-25 and not coming back, which is why it is the permanent half; `EXPLICIT` is accepted and does nothing) |
