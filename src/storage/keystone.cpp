@@ -24,8 +24,7 @@ StatusOr<std::uint64_t> Keystone::Encode(std::uint64_t id, std::uint8_t flags,
     return word;
 }
 
-StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload) {
-    if (const auto id = TryKeystoneIdOfPayload(payload); id.has_value()) return *id;
+Status PayloadShorterThanItsKeystone() {
     return Status::Corruption("tuple payload is shorter than its Keystone word");
 }
 

@@ -84,6 +84,18 @@ struct Keystone {
     }
 };
 
+// The decode the two readers below share, which check the length it does not:
+// the id of the Keystone word at `word`, `kKeystoneWordSize` readable bytes.
+inline std::uint64_t KeystoneIdAt(const std::byte* word) noexcept {
+    std::uint64_t bits = 0;
+    for (std::size_t i = kKeystoneWordSize; i-- > 0;) {
+        bits = (bits << 8) | std::to_integer<std::uint64_t>(word[i]);
+    }
+    return Keystone::Decode(bits).id;
+}
+
+Status PayloadShorterThanItsKeystone();
+
 // The id in the Keystone word at the front of a tuple payload: an explicit
 // little-endian load (rules.md #5 - no reinterpret_cast over page bytes,
 // no compiler bitfields) followed by Decode(). Fails with Corruption if
@@ -94,18 +106,20 @@ struct Keystone {
 // the builds, the row codec, the dispatcher - and a second copy of a
 // persisted format's decode is exactly what invariant 5 is guarding
 // against.
-StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload);
+//
+// Inline, and not through the `Try` form: every walked row asks it, and an
+// optional written in parts and read whole stalls (KEY-AB-001-S5).
+inline StatusOr<std::uint64_t> KeystoneIdOfPayload(std::span<const std::byte> payload) {
+    if (payload.size() < kKeystoneWordSize) return PayloadShorterThanItsKeystone();
+    return KeystoneIdAt(payload.data());
+}
 
 // `KeystoneIdOfPayload` with no Status, nullopt where it answers Corruption:
 // a leaf search asks it once a probe, and a Status holds a std::string.
 inline std::optional<std::uint64_t> TryKeystoneIdOfPayload(
     std::span<const std::byte> payload) noexcept {
     if (payload.size() < kKeystoneWordSize) return std::nullopt;
-    std::uint64_t word = 0;
-    for (std::size_t i = kKeystoneWordSize; i-- > 0;) {
-        word = (word << 8) | std::to_integer<std::uint64_t>(payload[i]);
-    }
-    return Keystone::Decode(word).id;
+    return KeystoneIdAt(payload.data());
 }
 
 // `Corruption` unless the payload's Keystone word carries `id`. An insert is
