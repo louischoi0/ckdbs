@@ -355,7 +355,7 @@ hold on the debug port too (Appendix A gives the text spellings).
   both carry the byte position of what was declined, and neither is
   retryable. They differ in one thing, and it is the thing a client library
   wants: `UNSUPPORTED` is a form this engine's architecture cannot admit —
-  updating a tuple key, comparing two decimals of different width, a
+  updating `keyidentity`, comparing two decimals of different width, a
   subquery nested deeper than the engine's fixed limit — so **no later server answers
   it** and the statement must be rewritten. `NOT_IMPLEMENTED` is a form the
   design admits and this release has not built — outer joins, CTEs,

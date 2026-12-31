@@ -91,31 +91,13 @@ build stopped honouring opt-ins made under an older fingerprint. The data file i
 mounts has **one WAL stream for the instance**, whatever `cores` says, and
 `SHOW META`'s `wal_topology` field says so. A volume whose superblock
 records more than one stream **does not mount**: there is no migration,
-and the refusal names it. Recreate the database. The same holds
-for every volume older than superblock version 39 (2026-11-21): 20 keeps a
-B+ tree leaf in key order by placement, 21 records a dropped relation's
-roots in its tombstone, 22 carries the 48-bit Keystone id, 27 marks a
-unique index, 28 orders a secondary index by its whole entry, 29 logs
-the removal of a dropped index's anchor slot, 30 stores a heap as a
-B+ tree with a hidden tuple key, 31 grows the catalog onto ordinary
-pages, which lifts the old limit of about 800 tables, 32 marks a
-dropped column whose bytes `PURGE DROPPED COLUMNS` has cleaned, 33
-(2026-10-21) makes a `sys.patterns` row a Waystone opt-in rather than a
-shape traffic registered, 34 (2026-10-23) marks an index an online
-`CREATE INDEX` is still building, 35 (2026-11-02) lets a checkpoint
-list the assertion reservations of an undecided transaction, so a crash
-gives them back, 36 (2026-11-18) keeps the join planner's relation
-statistics across a clean shutdown in `sys.statistics`, 37 (2026-11-18)
-keeps captured join orders in `sys.plans`, 38 (2026-11-20) names a
-Waystone opt-in under the relations its example bound, and 39
-(2026-11-21) stores a heap as data pages addressed by rowid, found by key
-through a Keystone index. **A version-38 volume does not mount under this
-build, and a backup taken from one is refused by its restore**: recreate
-the database, or keep the build that wrote it. **The same holds at
-version 44** (2026-12-03): a volume carries an identity that every WAL
-segment repeats, and each WAL record a tag under its segment's key, so a
-version-43 volume and its log do not mount, and **a log directory that
-another data file left is refused at startup** - the refusal says the
+and the refusal names it.
+
+**This build mounts superblock version 45 only** (2026-12-31: a row's id is 52
+bits, and a primary key has up to eight columns and `BITS`). An older volume,
+and a backup taken from one, is refused by name: §7 says how to move its
+tables. Every WAL segment repeats its volume's identity, so **a log directory
+that another data file left is refused at startup** - the refusal says the
 segment is another volume's - instead of being replayed.
 
 The listener is **loopback only** (`127.0.0.1`) unless `listen_address`
@@ -294,8 +276,8 @@ are summarized, never echoed; failed replies are logged in full. Component
 tags and per-level detail: `docs/spec/client-manual.md` §1.
 
 **Health and inspection.** `PING` → `PONG`. `SHOW META` (instance),
-`SHOW TABLES` / `DESCRIBE`, `SHOW BUDGET` (Keystone id headroom, with
-`warning=`/`exhausted=` counts), `SHOW ACCESS` (access shapes),
+`SHOW TABLES` / `DESCRIBE`, `SHOW BUDGET` (Keystone id headroom; on a
+`BTREE` whose key is embedded it reads the largest key, not a count of rows), `SHOW ACCESS` (access shapes),
 `SHOW PAGE <id>
 [VALUES]` (page-level debugging). Full list: `manual/sql/sql.md` §6.
 
@@ -342,3 +324,60 @@ each lost until a restore (`docs/spec/wal.md` §10), and **memory-resident
 state is gone after a restart** - Cabin entry sets, Waystone trails, the
 access and statement statistics, and the planner's statistics after a
 crash.
+
+## 7. Moving to a build with another superblock version
+
+A build mounts the superblock version it writes and no other. On an older
+volume it exits at startup and changes nothing: `startup failed: superblock
+version 44 is not this build's (45); ...`. **There is no migration and no dump
+tool**: the tables are read out through a client under the old build and
+loaded under the new one. Keep the old build until the new volume is checked,
+and with its backups: a backup restores only under the build that wrote it.
+
+1. **Under the old build**, with the writers stopped, take down what is
+   declared: each namespace (`sys.namespaces`), table (`sys.tables`,
+   `sys.columns`, with its `SPARE`), index (`sys.indexes`), foreign key, Cabin,
+   assertion, transition, view, template, plan, extension and Waystone opt-in.
+   Users are in `users_file`, not in the volume: give the new build the same
+   file.
+2. Read each table out, parents before children. Where its tuple key is one of
+   its columns, `SELECT * FROM t`. Where it is hidden - a `PRIMARY KEY` that is
+   not one `int64` first column, and a `HEAP` with no `PRIMARY KEY` - `SELECT
+   keyidentity, <columns> FROM t ORDER BY keyidentity`. A `HEAP` of more than
+   `sort_max_rows` rows refuses that sort: read it in parts, `WHERE keyidentity
+   > <the last one read> ORDER BY keyidentity LIMIT 10000`.
+3. **Start the new build** on a new `data_file` and `wal_dir`.
+4. Create the namespaces, then the tables. **A `BTREE` whose primary key takes
+   more than 52 bits is refused**, one with no storage clause included: give its
+   columns `BITS`, or declare it `HEAP` (`manual/sql/sql.md`, Choosing a primary
+   key).
+5. Load each table, parents first, naming `keyidentity` in the column list
+   where you read it: `INSERT INTO shipment (keyidentity, carrier, tracking)
+   VALUES (?, ?, ?)`. Bind the values into a **named** prepared statement: SQL
+   text cannot spell a string that holds a single quote. What a row's id
+   becomes:
+
+   | the table | its rows' ids |
+   |---|---|
+   | the tuple key is a column | that column, as they were |
+   | a key a `BTREE` embedded before, declared again with no `BITS` | as they were |
+   | a `HEAP` with a hidden key | as they were **if you name them, ascending**; one left out is issued a new id |
+   | a `BTREE`'s key that has `BITS` now | **new**, and naming the old one is refused: leave `keyidentity` out |
+
+   The engine issues new ids above the largest one loaded, so the id of a row
+   deleted before the move can be issued again. Where another system keeps
+   ids, `INSERT` and `DELETE` a row at the old table's `next_id - 1`
+   (`sys.tables`), if no row is there, before the writers return.
+6. **Where a parent's ids are new, rewrite its children.** A foreign key
+   column holds the parent's id. Keep the old id beside the key when you read
+   the parent, read the new one back with `INSERT ... RETURNING keyidentity`,
+   and write each child with the new one. **An old id loaded as it was may be
+   another parent's**: the foreign key refuses only an id no parent has. A
+   child whose own `BTREE` key includes the reference gets new ids as well, so
+   it is a parent in turn.
+7. **After the rows**, create the extensions, indexes, Cabins, transitions,
+   assertions, views, templates and plans, in that order, and the Waystone
+   opt-ins. A transition made first refuses each row that is past its initial
+   states. Compare each table's `COUNT(*)`, and a join of each child to its
+   parent, with what the old build answers.
+8. Take a new backup.

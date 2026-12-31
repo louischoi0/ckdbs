@@ -229,11 +229,13 @@ nothing else.
 
 ## 6. Data rules a client must know
 
-- **The tuple key is the engine's.** Column 0 is the Keystone id;
-  `INSERT` supplies columns 1..n-1 only and the assigned key returns as
-  `id=<n>`. Supplying it is a dedicated error. `UPDATE` cannot change it.
-- **No NULL storage yet**: `NULL` parses as a literal, but rows with NULLs
-  are not storable today.
+- **An `INSERT` names a row's tuple key or leaves it out**, row by row; the
+  engine issues one left out, and the reply's `id=<n>` is the key either way. It
+  is 1 to 2^52 - 1, so a language whose numbers are doubles holds it exactly.
+  Where the table's primary key is not one `int64` first column, `id=` is the
+  row's `keyidentity`, which is what a child's foreign key column holds
+  (`manual/sql/sql.md`, Choosing a primary key).
+- **A column is `NOT NULL` unless declared `NULL`.**
 - **Ordering and pagination is
   `[ORDER BY <col> [ASC|DESC] [, ...]] [LIMIT <n>] [OFFSET <m>]`**
   (V09 2026-08-10; general ordering 2026-08-11), each clause optional, in

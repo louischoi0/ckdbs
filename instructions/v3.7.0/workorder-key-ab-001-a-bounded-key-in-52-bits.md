@@ -1,6 +1,6 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3 landed. New letters in `KEY`
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S4 landed. New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -375,3 +375,32 @@ On `wf-key-ab-001` from `f7c0ed209`; no format change.
 - Not in S3: the manual whole, `README.md` and the reload steps (S4).
 - Overhead not measured; measured at the milestone's close. No measurement
   budget spent.
+
+### S4 - the manual whole, 2026-12-31
+
+On `wf-key-ab-001` from `50df13917`; documents only.
+
+- [implemented] `manual/sql/sql.md`, "Choosing a primary key": `BTREE` or `HEAP`
+  by the key, how to choose `BITS`, and what to do when a bound is outgrown.
+  `manual/server/server.md` §7: moving an older volume's tables, census §6's
+  steps; its paragraph of every version since 20 is cut to the one this build
+  mounts. 48 bits to 52 wherever the id's width is named, `README.md` included.
+- [verified] The steps were run on release servers of `fa8c027ae` (superblock 44)
+  and `50df13917` (`bench/v3.7.11/archive/key-ab-001-s4/`): the older volume is
+  refused and left as it was, and its rows joined to four parents read the same
+  after the move, 27 of 27 ids of the bounded table being new; a bound widened
+  keeps a child's joins and a grandchild's, 11 rows each.
+- [error] The first draft's steps lost data without an error: a child loaded
+  without its own ids left the tables that reference it on other rows. Found by
+  the review, which ran them. It also found steps in an order the engine refuses.
+- Reviewed by `critics-developer`: eight findings in the two procedures, and
+  statements older than this order (which tables have a hidden key, a heap as a
+  parent in `foreign-keys.md`). All applied but one part: a warning both
+  procedures give is kept in both, as the review itself advised. Three were run
+  by the review and not by the drill: an assertion's and a plan's refusal of the
+  `DROP`, a transition's of a loaded row, and a sort past `sort_max_rows`.
+- **Suite: not executed in S4.** No build input changed: S3's run, 6,729 passed,
+  0 failed, 2 skipped, 2 disabled, stands for the same `src`, `include`,
+  `tests`, `sim`, `contrib`, `cmake` and `CMakeLists.txt`.
+- Overhead not measured; measured at the milestone's close. No measurement
+  budget spent; two release builds took 84 s, and are the close's two arms.
