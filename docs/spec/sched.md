@@ -244,10 +244,11 @@ indistinguishable from one that has a wake it never needed.
 | `BuildRun::Execute` (**a paced gather**, CY-Q31 (a), `plan-stats.md` PS20) | `NowNs() >= resume_at \|\| cancel` | the clock passing `resume_at` (2 ms after the slice began), or the session's cancel flag | nothing wakes it: another event on the core, or the block's ceiling (`max_idle_block_ms`), ends the block, so on an idle core a slice takes up to the ceiling |
 
 Each row is named with what covers it. **Not in the table and owed to it**: the
-lock family's two parks (`CommandDispatcher::AwaitWriteBlock`'s `released`
-and `AwaitRelationLock`'s `freed` predicates), each woken by its slot's
-flip and kick where the refused ask handed one back, otherwise by a poll,
-and each bounded by the fault net read inside its predicate.
+lock family's three parks (`CommandDispatcher::AwaitWriteBlock`'s `released`,
+`AwaitRelationLock`'s `freed` and `AwaitAdvisoryLock`'s `ended` predicates), each
+woken by its slot's flip and kick where the refused ask handed one back,
+otherwise by a poll. The first two are bounded by the fault net read inside the
+predicate; the third by its statement's own deadline, and a cancel ends it.
 
 ## 8. Deterministic Simulation
 

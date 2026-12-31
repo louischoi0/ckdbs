@@ -216,7 +216,7 @@ tls = off
 #
 # Each user carries a role in the users file - readonly, readwrite or
 # admin, ordered by inclusion - checked per statement: reads and
-# transaction control need readonly, DML needs readwrite, DDL and
+# transaction control need readonly, DML and LOCK ADVISORY need readwrite, DDL and
 # STOP/SYNC/server-wide SET need admin (docs/spec/protocol.md §14). The role
 # is chosen at provisioning (`--add-user --role ...`, default readonly);
 # changing one is delete-then-add. Per-relation GRANT/REVOKE does not

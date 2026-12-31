@@ -91,6 +91,7 @@ client parses:
 | `CREATE TABLE` (SQL form) | `CREATED oid=<n> ...` |
 | `CREATE INDEX` / `CABIN` / `PATTERN` / `ASSERTION` | `CREATED <KIND> name=... ...`, possibly with `\n`-escaped `WARN ...` sections |
 | `BEGIN` / `COMMIT` / `ROLLBACK` | `BEGIN trx_id=<n> isolation=<s> durability=<c>` / `COMMIT trx_id=<n>` / `ROLLBACK trx_id=<n>`; a `READ ONLY` transaction answers `BEGIN trx_id=none isolation=<s> access=read only` / `COMMIT trx_id=none` / `ROLLBACK trx_id=none` |
+| `LOCK ADVISORY` | `LOCK ADVISORY`, one row affected, or `LOCK ADVISORY BUSY`, none: `IF AVAILABLE` met a holder and **the lock is not held** (§5). The first is a prefix of the second: compare the whole line |
 | `SET ISOLATION LEVEL` | `SET isolation=<s>` |
 | `SET DURABILITY` | `SET durability=<c>` |
 | `SET PRIORITY` | `SET priority=<level>` |
@@ -114,7 +115,8 @@ ERR <message>                             for everything else
 
 **`ERR TXN_CONFLICT retryable=1 ...` is the one error worth
 special-casing.** It means another transaction wrote a row this one
-wanted — first-updater-wins, and no partial recovery. A writer that meets
+wanted — first-updater-wins, and no partial recovery — or that a wait for a
+lock closed a cycle or reached its bound (`LOCK ADVISORY`, §5). A writer that meets
 an undecided holder waits for its decide rather than being refused
 (`docs/spec/txn.md` §5), so a conflict reaching a client is one no wait
 could resolve; a read-committed session that loses four statements in a
@@ -199,6 +201,54 @@ nothing else.
     completion - but its rows arrive together at the end, not as the
     statement runs.
   - It does not keep a foreign key's children out of the row it holds.
+- **To let one transaction at a time do a piece of work that no single row
+  stands for, take an advisory lock**: `LOCK ADVISORY <class>, <id>`
+  (`manual/sql/sql.md` §5). The engine keeps two transactions from holding one
+  key at once, unless both hold it `SHARED`; everything else is the
+  application's to keep:
+  - **Every code path that does the work takes the same key**, and a path that
+    writes takes it `EXCLUSIVE`, the default. The engine refuses no write made
+    without it, so one path that skips the lock undoes it for all of them, with
+    no error. Give each kind of work its own class, in one place in the code.
+  - **Take it first, right after `BEGIN`**, before the reads the work decides
+    from: what was read before the grant can be older than the previous holder's
+    commit. Under `REPEATABLE READ` the engine refuses a new key after the first
+    read or write; under `READ COMMITTED` it does not, and the order is yours.
+  - **Do the work's reads and writes in the transaction that holds the lock**, on
+    its connection. If the server takes the lock away, those writes are rolled
+    back with it; writes made on another connection stand.
+  - **Take several keys in one order everywhere**, lowest first. Two
+    transactions that take them in opposite orders deadlock, and one is refused.
+  - **Read the answer of `IF AVAILABLE`.** A busy key is a success with zero rows
+    affected and the tag `LOCK ADVISORY BUSY`. *[quiet-wrong] if unread: the
+    client goes on without the lock and nothing says so.* Go on only where the
+    count is 1.
+  - **On `retryable = 1`** - the bound reached, or a deadlock - send `ROLLBACK`,
+    pause, and run the whole transaction again from `BEGIN`. The pause, longer
+    each time and partly random, keeps waiters from meeting again at once. After
+    any other error that fails the transaction, send `ROLLBACK` too.
+  - **Hold it briefly.** The transaction's age counts from `BEGIN`, the wait for
+    the lock included, and past `txn_lifetime_ceiling_ms` (60 s by default) the
+    server rolls the transaction back and **the lock goes with it**, as it does
+    when the connection closes. Another client may hold the key before this one
+    learns. Its next statement, `COMMIT` included, is refused as past the ceiling
+    (`RESOURCE_EXHAUSTED`, `retryable = 0`), while `PING` and `SYNC` still
+    answer. Nothing was committed: `ROLLBACK`, and run it again only if it can
+    finish in time.
+  - **So the lock alone does not guard work outside the database** - a file, a
+    call to another service: a holder that stalls and loses the lock can still
+    act after its successor. **The transaction id is not a fencing token**: each
+    core hands ids out of its own range, so a later holder's id can be the
+    smaller. Where the outside system can refuse an old token, make one in three
+    steps:
+    1. with the lock held, raise a count in a row on a second connection, read it
+       in the same transaction, and commit it `strict` or `group`;
+    2. send the same `LOCK ADVISORY` again on the first connection;
+    3. use the count only if that is granted. A holder that lost the lock is
+       refused there.
+
+    A count raised in the lock's own transaction does not serve: its rollback
+    undoes it, and the next holder gets the same number.
 - A `recv()` of zero bytes means the server closed the socket (after
   `STOP`, or a crash) — reconnect, do not spin.
 - **Write the row many transactions share last.** An `UPDATE` holds its

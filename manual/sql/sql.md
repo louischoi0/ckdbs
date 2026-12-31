@@ -9,7 +9,12 @@ nothing here is taken from a spec alone.
 
 The server speaks a newline text protocol: one statement per line, one reply
 per line (multi-row replies are a single response with embedded newlines).
-Statements are case-insensitive. A trailing `;` is accepted and ignored.
+Statements are case-insensitive. A trailing `;` is accepted and ignored on a statement the parser
+reads. **Send these without one**, since the server reads it as part of the word
+and refuses the statement: `BEGIN`, `START`, `COMMIT`, `ROLLBACK`, `ABORT`,
+`PING`, `SYNC`, `STOP`, `SHOW`, `DESCRIBE`, `SET ISOLATION LEVEL`,
+`SET DURABILITY` and `SET PRIORITY`. (`tools/ckdbs_cli.py -f` splits a script at
+each `;` and sends none.)
 
 The full statement list (the `Statement` variant in `ast.hpp`, plus the
 dispatcher's own commands):
@@ -21,7 +26,7 @@ dispatcher's own commands):
 | DML | `INSERT`, `UPDATE`, `DELETE` |
 | Query | `SELECT` (joins, subqueries, `GROUP BY`, aggregates), `ANALYZE <select>`, `ANALYZE <update | delete>` |
 | Waystone | `WAYSTONE ON <select>`, `WAYSTONE OFF <select>`, `WAYSTONE OFF <fetch_id>` |
-| Transactions | `BEGIN`/`START`, `COMMIT`, `ROLLBACK`/`ABORT`, `SET ISOLATION LEVEL` |
+| Transactions | `BEGIN`/`START`, `COMMIT`, `ROLLBACK`/`ABORT`, `SET ISOLATION LEVEL`, `LOCK ADVISORY` |
 | Introspection | `SELECT ... FROM sys.<view>`; `SHOW META/TABLES/NAMESPACES/PAGE/PATTERNS/ACCESS/BUDGET/CABINS/INDEXES/FKEYS/ASSERTIONS/TRANSITIONS/CABIN_OPTIMIZER` and `DESCRIBE` as its shorter spellings |
 | Session | `PING`, `SYNC`, `STOP` |
 
@@ -3123,6 +3128,7 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   lock**: a `TXN_CONFLICT` refusing `CREATE ASSERTION`, `CREATE TRANSITION`
   or an `ALTER TABLE` rename its relation fails nothing; when the session's
   own transaction holds that relation, end the transaction, then re-issue.
+  So does a `LOCK ADVISORY` refused before it asks for its key (below).
 - Closing a connection with a transaction open rolls it back.
 - **`CREATE TABLE`, `DROP TABLE` and `CREATE INDEX` are transactional**
   (2026-08-16): inside an explicit transaction they are rolled back by
@@ -3156,6 +3162,63 @@ Verified in `HandleBegin` / `HandleCommit` / `HandleRollback` /
   (above). Other DDL (`ALTER TABLE`'s renames, cabins, patterns,
   assertions) is **not** transactional and is not rolled back.
 
+### LOCK ADVISORY - a lock on a key the application names (TXN-AC-001, v3.7)
+
+```sql
+BEGIN
+LOCK ADVISORY 1001, 42                      -- exclusive; waits the default bound
+-- LOCK ADVISORY 1001, 42 SHARED
+-- LOCK ADVISORY 1001, 42 WAIT 3000 MS      -- waits 3 s at most
+-- LOCK ADVISORY 1001, 42 IF AVAILABLE      -- does not wait for the key; answers busy
+...
+COMMIT
+```
+
+`LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [WAIT <n> MS | IF AVAILABLE]`
+
+Verified in `HandleAdvisoryLock` / `AwaitAdvisoryLock`,
+`tests/advisory_lock_test.cpp` and `tests/advisory_lock_rig_test.cpp`; the
+contract is `docs/spec/txn.md` §5a, and what an application owes for the lock to
+mean anything is `manual/client/client.md` §5.
+
+**The key names no row, and nothing stored is protected by it**: a write made
+without the lock is not refused. The engine promises that two transactions never
+hold one key at once unless both hold it `SHARED`, and that the statement after a
+grant sees what every earlier holder of the key committed.
+
+- **The key** is a class (`int32`, the kind of work) and an id (`int64`, the thing
+  locked), each an integer literal with its sign or a bound `?`. Two keys are one
+  lock only if both numbers are equal. **Keys belong to the instance, not to a
+  namespace**: applications that share a server divide the classes between them.
+- **It is held until the transaction ends** - `COMMIT`, `ROLLBACK`, the
+  connection's close, or the server's rollback at `txn_lifetime_ceiling_ms`. There
+  is no unlock, and a failed transaction keeps its locks until its `ROLLBACK`.
+  Asking again for a key the transaction already covers is granted and changes
+  nothing. A `SHARED` holder may ask for `EXCLUSIVE`; two that both do are a
+  deadlock, and one is refused.
+- **What it answers**: `LOCK ADVISORY`, one row affected, once granted. **`IF
+  AVAILABLE` on a key another transaction holds answers `LOCK ADVISORY BUSY`,
+  zero rows affected: a success, not an error, and the lock is not held.** The
+  transaction goes on.
+- **How long it waits**: `WAIT <n> MS`, from 1 to `txn_lifetime_ceiling_ms`
+  (60,000 by default), else the server's `advisory_lock_wait_ms` (1,000 by
+  default). The unit is written. The bound reached, or a deadlock, is
+  `TXN_CONFLICT retryable=1`; a cancel is `CANCELLED`; the transaction's
+  `max_locks_per_txn` (65,536 locks of every kind) reached is
+  `RESOURCE_EXHAUSTED`. Each **fails the transaction**.
+- **Where**: inside a `READ WRITE` transaction, by the `readwrite` role. In
+  autocommit it is `NOT_IMPLEMENTED`, in a `READ ONLY` transaction
+  `READ_ONLY_TRANSACTION`, and a template's body does not take it. These refusals,
+  and a malformed statement's, leave the transaction as it was.
+- **Under `REPEATABLE READ` it comes before the transaction's first read or
+  write.** The grant takes the transaction's view again, so that it is not older
+  than the lock; once a statement has used the view, a new key, or `EXCLUSIVE`
+  on a key held `SHARED`, is refused `InvalidArgument`, the transaction
+  unchanged. That grant, `IF AVAILABLE`'s too, can wait for commits in progress,
+  which `WAIT` does not bound.
+- It writes nothing, and no restart keeps one. `sys.advisory_locks` shows who
+  holds a key now, and `sys.lock_waits` the waits that ended (§6).
+
 ### Write skew: what both levels admit, and what closes it today
 
 **Neither level is serializable.** `REPEATABLE READ` is a snapshot with
@@ -3174,10 +3237,16 @@ reported. Four shapes of it, each shape run on the engine at both levels
 | A check on absence | "No booking overlaps mine, so insert one": both see none, both insert. Both commit; the bookings overlap | **`FOR UPDATE` over the predicate does not close it**: the clause claims the rows it returns, and it returned none. Three things do: a unique index, where the condition is an equality on its columns (`docs/spec/index.md` §10.2; not run by the census); a window on the tuple key (`WHERE id BETWEEN a AND b FOR UPDATE` claims every key of the window, present or absent); or a row that stands for the condition - the room's row - read `FOR UPDATE` by both, as in the row above |
 | A row read and not written | Each transaction reads the other's row and writes its own | The read asks `FOR UPDATE`: the other transaction's write of that row waits, and where the two would wait for each other one is refused naming the deadlock. **Its cost**: `FOR UPDATE` is the only strength, so two transactions that only read the row also wait for each other; `FOR SHARE` is refused by name |
 
-A statement that waits here runs on at the holder's decide; at
+**An advisory lock closes all four, at both levels**, where every transaction
+that reads the condition to decide a write, or writes a row the condition
+depends on, first takes the same key `EXCLUSIVE` (`LOCK ADVISORY`, above; not
+run by the census). `SHARED` does not close them: two sharers run side by side.
+A path that does not take the key is not held by it.
+
+A statement that waits for a row runs on at the holder's decide; at
 `REPEATABLE READ` it is then refused if the holder wrote the row it waited
 for (first-updater-wins). The transaction that would close a wait cycle is
-refused `TXN_CONFLICT` naming the deadlock, and a wait that reaches the lock
+refused `TXN_CONFLICT` naming the deadlock, and a row wait that reaches the lock
 family's 1 s fault net is refused `TXN_CONFLICT` as a stuck holder, not a
 busy row (`docs/spec/txn.md` §5); each is retryable.
 
@@ -3344,7 +3413,8 @@ newline protocol.
   one `allocated` row where nothing is unreached. It is the count taken at
   startup, not at the read.
 
-The first seven are kept in memory: a restart or a restore empties them. Each is
+All of these but `sys.advisory_locks`, which is read live, and
+`sys.volume_census` are kept in memory: a restart or a restore empties them. Each is
 bounded per core, and the rows it gives up are counted in `sys.meta`
 (`statement_stats_dropped`, `relation_stats_dropped`, `index_stats_dropped`,
 `leaf_stats_dropped`, `lock_waits_*`,
@@ -3549,6 +3619,10 @@ in §7 below now carries and which both used to reach a client as a bare
 | A write (`INSERT`, `UPDATE`, `DELETE`, `PURGE`, any DDL, `WAYSTONE`, ...) inside `BEGIN READ ONLY` | `ERR READ_ONLY_TRANSACTION retryable=0 <verb> is not admitted in a READ ONLY transaction (byte <n>); the transaction is unchanged - ...`; the transaction stays open and usable |
 | `SELECT ... FOR UPDATE` outside a transaction | `ERR NOT_IMPLEMENTED retryable=0 SELECT ... FOR UPDATE outside a transaction is not supported (byte <n of FOR>): ...; BEGIN first` |
 | `SELECT ... FOR UPDATE` of a row whose newest version the statement's snapshot does not see | `ERR TXN_CONFLICT retryable=1 row id=<k> was written by transaction <id>`; the transaction is failed - `ROLLBACK` and run it again |
+| `LOCK ADVISORY` not granted within its bound | `ERR TXN_CONFLICT retryable=1 advisory lock <class>, <id> was not granted within <n> ms; it is held by transaction <id>`; the transaction is failed |
+| `LOCK ADVISORY` whose wait closes a cycle | `ERR TXN_CONFLICT retryable=1 deadlock: this transaction waited for advisory lock <class>, <id>, ...`; the transaction is failed |
+| `LOCK ADVISORY` for a new key, or for `EXCLUSIVE` on a key held `SHARED`, after a read or write under `REPEATABLE READ` | `InvalidArgument` — `ERR under REPEATABLE READ an advisory lock is taken before the transaction's first read or write, and this transaction has run one (byte 0): ...`; the transaction is unchanged |
+| `LOCK ADVISORY` outside a transaction; `UNLOCK ADVISORY` | `ERR NOT_IMPLEMENTED retryable=0 LOCK ADVISORY outside a transaction is not supported (byte 0): ...; BEGIN first`; `... UNLOCK ADVISORY is not supported (byte 0): ...` |
 | `BEGIN` inside a transaction | `ERR a transaction is already open; COMMIT or ROLLBACK first` |
 | `COMMIT`/`ROLLBACK` with none open | `ERR no transaction is open` |
 | A row that is neither `n` nor `n - 1` values long, on a relation whose tuple key is a column (a hidden key's takes `n` alone) | `ERR expected <n> value(s) including tuple key column '<name>', or <n-1> to have it issued; got <k> (byte <b>)` |
