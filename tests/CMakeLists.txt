@@ -350,6 +350,8 @@ add_executable(kds_tests
     commit_wait_spans_test.cpp
     sim_rng_test.cpp
     sim_loop_test.cpp
+    standby_replay_test.cpp
+    standby_follow_test.cpp
     sim_mc_test.cpp
     bounded_pool_test.cpp
     de_page_read_test.cpp

@@ -69,7 +69,7 @@ public:
 };
 
 // True for the six record types this fold recognises.
-bool IsAssertionRecord(wal::RecordType type) noexcept;
+using wal::IsAssertionRecord;
 
 // Which halves of a record `ReplayAssertionRecord` applies. `kPageOnly` is
 // for a record before its assertion's base (AS6a): the snapshot already

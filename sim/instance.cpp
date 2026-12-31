@@ -244,7 +244,23 @@ Status SimInstance::Boot() {
     return Status::OK();
 }
 
+void SimInstance::StartArchive(wal::Lsn from) {
+    archive_.clear();
+    archive_next_ = from / log_device_->segment_size();
+}
+
+void SimInstance::ArchiveSealed() {
+    if (!archive_next_.has_value() || wal_ == nullptr) return;
+    const std::uint64_t size = log_device_->segment_size();
+    for (; *archive_next_ < wal_->durable_lsn() / size; ++*archive_next_) {
+        std::vector<std::byte> bytes(size);
+        if (!log_device_->ReadAt(*archive_next_, 0, bytes).ok()) return;
+        archive_[*archive_next_] = std::move(bytes);
+    }
+}
+
 void SimInstance::Recycle(wal::Lsn durable_redo_start) {
+    ArchiveSealed();
     durable_redo_start = Pinned(durable_redo_start);  // an open backup's start
     ++recycles_;
     if (recycles_ % 4 != 0) {
@@ -349,6 +365,13 @@ Status SimInstance::RunLiveCheckpoint() {
     wal::Checkpointer checkpointer(*wal_, target, *txn_, *anchor_);
     checkpointer.SetAssertionSource(&dispatcher_->assertions());
     return checkpointer.RunToCompletion();
+}
+
+Status SimInstance::RunPeerCheckpoint() {
+    storage::PageStoreCheckpointTarget target(*store_);
+    wal::NoActiveTransactions none;
+    wal::InMemoryCheckpointAnchor anchor;
+    return wal::Checkpointer(*wal_, target, none, anchor).RunToCompletion();
 }
 
 namespace {
@@ -588,48 +611,60 @@ StatusOr<SimBackupImage> SimInstance::BackupStop() {
     return taken;
 }
 
-StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateFromBackup(Options options,
-                                                                     const SimBackupImage& image) {
-    std::unique_ptr<SimInstance> instance(new SimInstance());
-    instance->options_ = options;
-    auto page_device = storage::MemoryPageDevice::Create(options.extent_pages,
-                                                         options.initial_pages);
-    if (!page_device.ok()) return page_device.status();
-    instance->page_device_ = std::move(page_device.value());
-    if (Status s = instance->page_device_->EnsureCapacity(image.pages); !s.ok()) return s;
-    if (Status s = instance->page_device_->WritePageRun(0, image.pages, image.data); !s.ok()) {
-        return s;
-    }
-    if (Status s = instance->page_device_->Sync(); !s.ok()) return s;
-
-    auto log_device = wal::MemoryLogDevice::Create(options.wal_segment_bytes);
-    if (!log_device.ok()) return log_device.status();
-    instance->log_device_ = std::move(log_device.value());
-    wal::MemoryLogDevice& log = *instance->log_device_;
-    // Numbered from 0, as the device numbers them; the ones below the start
-    // are created empty and detached, so the live run begins at the start.
-    const std::uint64_t last = image.first_segment + image.segments.size();
-    for (std::uint64_t seg = 0; seg < last; ++seg) {
+StatusOr<std::unique_ptr<wal::MemoryLogDevice>> LogDeviceOf(
+    std::uint64_t segment_size, std::uint64_t first,
+    const std::vector<std::vector<std::byte>>& segments) {
+    auto created = wal::MemoryLogDevice::Create(segment_size);
+    if (!created.ok()) return created.status();
+    wal::MemoryLogDevice& log = *created.value();
+    // Numbered from 0, as the device numbers them; the ones below the first
+    // are created empty and detached, so the live run begins at it.
+    for (std::uint64_t seg = 0; seg < first + segments.size(); ++seg) {
         if (Status s = log.CreateSegment(seg); !s.ok()) return s;
-        if (seg >= image.first_segment) {
-            if (Status s = log.WriteAt(seg, 0, image.segments[seg - image.first_segment]);
-                !s.ok()) {
-                return s;
-            }
-        }
+        if (seg < first) continue;
+        if (Status s = log.WriteAt(seg, 0, segments[seg - first]); !s.ok()) return s;
     }
     if (Status s = log.Sync(); !s.ok()) return s;
-    if (image.first_segment > 0) {
-        if (Status s = log.DetachBelow(image.first_segment); !s.ok()) return s;
+    if (first > 0) {
+        if (Status s = log.DetachBelow(first); !s.ok()) return s;
         if (Status s = log.ReclaimDetached(); !s.ok()) return s;
     }
+    return created;
+}
+
+StatusOr<std::unique_ptr<storage::MemoryPageDevice>> LayOutBackup(
+    const SimInstanceOptions& options, const SimBackupImage& image) {
+    auto device = storage::MemoryPageDevice::Create(options.extent_pages, options.initial_pages);
+    if (!device.ok()) return device.status();
+    if (Status s = device.value()->EnsureCapacity(image.pages); !s.ok()) return s;
+    if (Status s = device.value()->WritePageRun(0, image.pages, image.data); !s.ok()) return s;
+    if (Status s = device.value()->Sync(); !s.ok()) return s;
     // `LayOutRestore`'s preparation; the mount's discard is `Boot`'s, as
     // at every mount (`restore.hpp`).
-    if (Status s = server::PrepareRestoredVolume(*instance->page_device_,
+    if (Status s = server::PrepareRestoredVolume(*device.value(),
                                                  {image.start, image.stop, image.backup_id});
         !s.ok()) {
         return s;
     }
+    return device;
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateFromBackup(Options options,
+                                                                     const SimBackupImage& image) {
+    auto pages = LayOutBackup(options, image);
+    if (!pages.ok()) return pages.status();
+    auto log = LogDeviceOf(options.wal_segment_bytes, image.first_segment, image.segments);
+    if (!log.ok()) return log.status();
+    return CreateOverDevices(options, std::move(pages.value()), std::move(log.value()));
+}
+
+StatusOr<std::unique_ptr<SimInstance>> SimInstance::CreateOverDevices(
+    Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+    std::unique_ptr<wal::MemoryLogDevice> log) {
+    std::unique_ptr<SimInstance> instance(new SimInstance());
+    instance->options_ = options;
+    instance->page_device_ = std::move(pages);
+    instance->log_device_ = std::move(log);
     if (Status s = instance->Boot(); !s.ok()) return s;
     return instance;
 }

@@ -104,6 +104,8 @@ add_library(kds
     src/server/page_reclaim.cpp
     src/server/volume_census.cpp
     src/server/restore.cpp
+    src/server/standby.cpp
+    src/server/standby_replay.cpp
     src/server/backup.cpp
     src/server/backup_chain.cpp
     src/server/backup_manifest.cpp
@@ -396,6 +398,7 @@ if(KDS_BUILD_SIM)
         sim/workload.cpp
         sim/oracle.cpp
         sim/loop.cpp
+        sim/standby.cpp
         sim/view_diff.cpp
         sim/mc_instance.cpp
         sim/mc_loop.cpp

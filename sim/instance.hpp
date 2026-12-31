@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -155,6 +156,17 @@ struct SimBackupImage {
     std::vector<std::vector<std::byte>> segments;  // first_segment onward, to the stop's
 };
 
+// A log device holding `segments` from `first` onward, synced: a backup's
+// window, or a standby's log directory.
+StatusOr<std::unique_ptr<wal::MemoryLogDevice>> LogDeviceOf(
+    std::uint64_t segment_size, std::uint64_t first,
+    const std::vector<std::vector<std::byte>>& segments);
+
+// A page device holding `image`'s copy as a restore lays it out: page 0 marked
+// owed, the unwritten pages forgotten.
+StatusOr<std::unique_ptr<storage::MemoryPageDevice>> LayOutBackup(
+    const SimInstanceOptions& options, const SimBackupImage& image);
+
 class SimInstance {
 public:
     using Options = SimInstanceOptions;
@@ -164,6 +176,12 @@ public:
     // recovers past the stop or refuses.
     static StatusOr<std::unique_ptr<SimInstance>> CreateFromBackup(Options options,
                                                                    const SimBackupImage& image);
+
+    // **An instance over devices something else wrote**, booted as a restart
+    // boots its own: what a promotion of a standby's volume is (`standby.hpp`).
+    static StatusOr<std::unique_ptr<SimInstance>> CreateOverDevices(
+        Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
+        std::unique_ptr<wal::MemoryLogDevice> log);
 
     // **A base backup, taken the way `BackupControl` takes one** (BR-S2,
     // S5): `BackupStart` reads the anchor's durable redo start and pins it
@@ -177,6 +195,17 @@ public:
     Status BackupCopy(std::uint32_t pages);
     StatusOr<SimBackupImage> BackupStop();
     bool backup_open() const noexcept { return backup_.has_value(); }
+
+    // **The WAL archive** (HA-AA-001): from `StartArchive` on, every segment
+    // sealed and durable, as the archiver takes them - before the recycler
+    // can, which waits for it. The first is the segment `from` lies in.
+    void StartArchive(wal::Lsn from);
+    void ArchiveSealed();
+    const std::map<std::uint64_t, std::vector<std::byte>>& archive() const { return archive_; }
+    void StopArchive() {
+        archive_next_.reset();
+        archive_.clear();
+    }
 
     // Fresh devices, fresh database (bootstrap's fresh path).
     static StatusOr<std::unique_ptr<SimInstance>> Create(Options options = {});
@@ -248,6 +277,11 @@ public:
     // this thread: `Start`'s collection and then `BeginWith`, the order the
     // cadence's task takes them in across its yields.
     Status RunLiveCheckpoint();
+
+    // **Another core's checkpoint** (HA-AA-001), whole: its begin record
+    // lists no transaction, none of this instance's being that core's, and it
+    // snapshots no assertion, core 0 alone doing so. Its anchor is its own.
+    Status RunPeerCheckpoint();
 
     // Recycling's counts over the instance's life (BC-S4): advances of the
     // durable redo start the recycler was handed, and segments the log
@@ -358,6 +392,8 @@ private:
         std::uint32_t copied = 0;
     };
     std::optional<OpenBackup> backup_;
+    std::map<std::uint64_t, std::vector<std::byte>> archive_;
+    std::optional<std::uint64_t> archive_next_;  // null: no archive
     wal::Lsn Pinned(wal::Lsn d) const noexcept {
         return backup_.has_value() ? std::min(d, backup_->image.start) : d;
     }

@@ -389,6 +389,12 @@ public:
         // size; nothing is freed (`server/volume_census.hpp`).
         bool volume_census_at_mount = false;
 
+        // **What a standby may do** (HA-AA-001, `server/standby.hpp`): the
+        // two are independent, and an instance that is no standby reads
+        // neither. `standby_promotable` is an eligibility: a promotion is
+        // always asked for. Reads are refused by name until they are built.
+        bool standby_promotable = true;
+
         // CJ's WE09, `kds.ash.*` (workorder-cj-wait-events-ash.md §2.9): the
         // sampler's boot values, applied to the process before any scheduler is
         // built. The semantics have one home, `sched/ash_sampler.hpp`.

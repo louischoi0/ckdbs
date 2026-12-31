@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <map>
 #include <span>
+#include <vector>
 
 #include "kds/base/common.hpp"
 #include "kds/base/status.hpp"
@@ -91,6 +92,12 @@ inline constexpr int kAnalysisUndoPtrPageIdShift = 16;
 struct TxnState {
     TxnOutcome outcome = TxnOutcome::kLoser;
     std::uint64_t last_undo_ptr = 0;  // txn::kNoUndoPtr, not named here: wal/ sits below txn/
+    // The first record read that names it - its own, or a CHECKPOINT_BEGIN
+    // that lists it - and its terminal record, 0 while it has none. What a
+    // carried state keeps its restart point below, and drops it by
+    // (`server/standby_replay.hpp`); a mount reads neither.
+    Lsn first_lsn = 0;
+    Lsn decided_lsn = 0;
 };
 
 struct AnalysisResult {
@@ -178,6 +185,25 @@ struct AnalysisStart {
     // anchor was published. The scan must reach it. Zero disables the
     // check, which is the same "no anchor yet" case.
     Lsn anchor_durable_lsn = 0;
+};
+
+// The scan's fold, one record at a time, into a result the caller owns:
+// `Analyze` runs it over a whole stream, and a standby over each segment as
+// it arrives, the result carried between them. It fills the tables and the
+// two maxima; the range, the counts and `redo_start_lsn` are the caller's.
+class AnalysisFold {
+public:
+    explicit AnalysisFold(AnalysisResult& out) noexcept : out_(out) {}
+    Status Visit(const DecodedRecord& record);
+
+private:
+    void NoteDirty(PageId page_id, Lsn lsn);
+    void NotePending(PageId page_id, Lsn lsn);
+    void NoteTxn(std::uint64_t txn_id, TxnOutcome outcome, Lsn lsn);
+    void NoteUndoHead(std::uint64_t txn_id, std::uint64_t ptr);
+
+    AnalysisResult& out_;
+    std::vector<std::byte> undo_payload_;  // a packed row record's rebuilt payload
 };
 
 // One forward pass. Fails with Corruption when the stream ends before the

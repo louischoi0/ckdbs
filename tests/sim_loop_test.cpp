@@ -158,6 +158,7 @@ TEST(SimLoop, ABackupTakenAcrossTheRunRestoresToItsStopOnEveryCommittedSeed) {
 // `wal_body_pool_test.cpp`'s copied-segment cell).
 TEST(SimLoop, ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommittedSeed) {
     std::size_t taken_clean = 0;
+    std::uint64_t standby_segments = 0;
     for (const SimMode mode : {SimMode::kClean, SimMode::kSyncCrash, SimMode::kCrash}) {
         for (const std::uint64_t seed : CommittedSeeds()) {
             SimConfig config;
@@ -172,8 +173,10 @@ TEST(SimLoop, ABackupAcrossRecycledSegmentBodiesRestoresToItsStopOnEveryCommitte
             EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
             EXPECT_GT(verdict.backups_restored, 0u) << verdict.Summary(config);
             if (mode == SimMode::kClean) taken_clean += verdict.bodies_taken;
+            standby_segments += verdict.standby_segments;
         }
     }
+    EXPECT_GT(standby_segments, 0u) << "no standby followed a segment past its backup";
     EXPECT_GT(taken_clean, 0u) << "no run laid a segment over another: the pool was not met";
 }
 

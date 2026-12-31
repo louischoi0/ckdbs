@@ -960,3 +960,12 @@ log_level = info
 # The key is still *recognized* by the loader so a file that kept the line
 # is refused at startup naming the removal, rather than falling to the
 # generic unknown-key error. Delete the line.
+
+# What an instance started as a standby may do (`kds_server --standby-from
+# <backup_dir> --standby-archive <dir>`: it lays the backup out, follows the
+# primary's WAL archive and opens no port). A server that is no standby reads
+# neither. standby_promotable is an eligibility, never an act, and nothing
+# acts on it until promotion is built; standby_reads = on is refused at
+# startup, no standby answering a read yet.
+# standby_promotable = on
+# standby_reads = off

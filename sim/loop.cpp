@@ -15,6 +15,7 @@
 #include "sim/faults.hpp"
 #include "sim/instance.hpp"
 #include "sim/integrity.hpp"
+#include "sim/standby.hpp"
 #include "sim/oracle.hpp"
 #include "sim/reply.hpp"
 
@@ -162,6 +163,10 @@ std::string SimVerdict::Summary(const SimConfig& config) const {
         out += " fail_stops=" + std::to_string(fail_stops);
     }
     if (backups_restored != 0) out += " backups_restored=" + std::to_string(backups_restored);
+    if (standbys_checked != 0) {
+        out += " standbys_checked=" + std::to_string(standbys_checked) +
+               " standby_segments=" + std::to_string(standby_segments);
+    }
     if (config.pool_bodies) out += " bodies_taken=" + std::to_string(bodies_taken);
     if (assertion_totals_checked != 0) {
         out += " assertion_totals_checked=" + std::to_string(assertion_totals_checked);
@@ -1776,6 +1781,7 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
                 return false;
             }
             backup = std::move(taken.value());
+            it.instance.StartArchive(backup->stop - 1);
             // The oracle at the stop: a transaction open there is rolled
             // back by the restore, and everything acknowledged before it is
             // durable (STOP synced the log).
@@ -2011,8 +2017,32 @@ bool RunIteration(const SimConfig& config, const SimPlan& plan, std::size_t iter
     }
     if (verdict.ok) CountUnreached(restore_it, *restored.value());
     verdict.bodies_taken += restored.value()->bodies_taken();
-    if (verdict.ok) ++verdict.backups_restored;
-    return verdict.ok;
+    if (!verdict.ok) return false;
+    ++verdict.backups_restored;
+
+    // **A standby laid out from the same backup** (HA-AA-001-S1), following
+    // what the instance archived since - its crash, its recovery and what came
+    // after included - and crashed at operations the seed draws.
+    it.instance.ArchiveSealed();
+    std::set<std::string> tables;
+    for (const SimPlan::Entry& entry : plan.entries) {
+        if (!entry.op.table.empty()) tables.insert(entry.op.table);
+    }
+    std::vector<std::string> queries;
+    for (const std::string& table : tables) {  // one dropped is refused by both
+        queries.push_back(std::string("SELECT ") + kReadColumns + " FROM " + table +
+                          " ORDER BY id");
+    }
+    auto standby = CheckStandby(InstanceOptions(config, plan.toggles), *backup,
+                                it.instance.archive(), queries, backup_rng.Next(), /*crashes=*/2);
+    it.instance.StopArchive();
+    if (!standby.ok()) {
+        Fail(it, "the standby: " + standby.status().message());
+        return false;
+    }
+    ++verdict.standbys_checked;
+    verdict.standby_segments += standby.value().segments;
+    return true;
 }
 
 }  // namespace
@@ -2050,6 +2080,8 @@ void SimVerdict::Absorb(const SimVerdict& other) {
     segments_recycled += other.segments_recycled;
     crashes_reviving_segments += other.crashes_reviving_segments;
     backups_restored += other.backups_restored;
+    standbys_checked += other.standbys_checked;
+    standby_segments += other.standby_segments;
     bodies_taken += other.bodies_taken;
     assertion_totals_checked += other.assertion_totals_checked;
     assertion_unenforcing += other.assertion_unenforcing;

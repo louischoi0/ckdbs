@@ -3,6 +3,7 @@
 #include "kds/sched/ash_sampler.hpp"
 
 #include "kds/server/restore.hpp"
+#include "kds/server/standby.hpp"
 #include "kds/server/volume_census.hpp"
 
 
@@ -109,7 +110,7 @@ std::vector<std::string> Expeditor::Config::KnownConfigKeys() {
             "cabin_optimizer_amort_windows", "cabin_optimizer_cooldown_half_lives",
             "cabin_optimizer_snapshot_interval_ms",
             "ash_enabled", "ash_interval_ms", "ash_ring_bytes_per_core", "ash_capture_arg_hash",
-            "volume_census_at_mount"};
+            "volume_census_at_mount", "standby_reads", "standby_promotable"};
 }
 
 stats::CabinOptimizerConfig Expeditor::Config::CabinOptimizerSettings() const {
@@ -403,6 +404,13 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
     }
     if (Status s = flag("waystone_recording", waystone_recording); !s.ok()) return s;
     if (Status s = flag("volume_census_at_mount", volume_census_at_mount); !s.ok()) return s;
+    if (Status s = flag("standby_promotable", standby_promotable); !s.ok()) return s;
+    bool standby_reads = false;
+    if (Status s = flag("standby_reads", standby_reads); !s.ok()) return s;
+    if (standby_reads) {
+        return Status::NotImplemented(file.origin() +
+                                      ": standby_reads = on: no standby answers a read yet");
+    }
     if (Status s = flag("ash_enabled", ash_enabled); !s.ok()) return s;
     if (Status s = flag("ash_capture_arg_hash", ash_capture_arg_hash); !s.ok()) return s;
     if (file.Has("ash_interval_ms")) {
@@ -1038,6 +1046,9 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // behind another's, with no preemption to break the tie.
     if (Status s = CheckCoreCount(config.cores); !s.ok()) return s;
     if (Status s = CheckBufferPoolFrames(config.buffer_pool_frames); !s.ok()) return s;
+    // Before the data file is opened: a mount of a standby's volume would undo
+    // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
+    if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
     const unsigned hardware_cores = std::thread::hardware_concurrency();
     // 0 means "not detectable" - not "no cores". Skipping the check is the
     // only honest response; refusing would make the server unstartable on a
