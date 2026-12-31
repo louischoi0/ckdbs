@@ -1,9 +1,10 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 to S4 landed: the
-verb is built (§7), and S4 found it short of the bar set for it to stay, so S5
-withdraws it unless the operator says otherwise (§4a, S4's marks). Written
-2026-12-29. New letters in `IO`
+Status: **CLOSED NARROW 2026-12-31: the verb was built, measured and
+withdrawn; nothing of it is in the engine.** S0 to S5 landed, opened the same
+day under auto gate (§4a). `WARM` stands whole at `55edb2139`; S4 found it short
+of the bar S2 had set for it to stay, and S5 took it out. Whether it comes back
+is the operator's (§4a, S4's marks). Written 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
 only on Q1.
@@ -284,6 +285,17 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | Were it kept | a hinted page enters at usage 1 (Q6 (a)), and there is no configuration key. The budget is open: 64 is as built, but S2's mark puts the default below it once a paced pair is worse, and one is (2.54); no paced K = 8 slice ran at a lower one |
 | How S4 was measured | the deciding pairs were run again under the gate, after the rig was found to have let the first mount run ungated; the gated pairs decide, though the others pass |
 
+**S5's marks**, each **CLA's proposal, adopted under auto gate (runner run
+1798750320455)**, 2026-12-31, and the operator's to change:
+
+| what | adopted in S5 |
+|---|---|
+| **The verb's fate** | (a) of S4's three: withdrawn, as S2 marked. The operator has said nothing of (b) or (c) |
+| The queue's hint, `TrySubmitHint` | withdrawn with it: it would have no caller. IO-AF-001 §1.4 is told where it stands |
+| Q9, amended | CN-1 §8 item 2 is answered, by the agent's own `SELECT`. **Item 3 stays open**: R8 gave a page no priority, so nothing here read one |
+| H7 and the close's A/B | not run: the closing engine is the opening one, file for file (§7, S5) |
+| H4 | not read: it has no subject without the verb |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -506,3 +518,44 @@ corrected text was not reviewed again. Suite: **not executed in S4**; it stands 
 tree at `55edb2139` (6,803 passed, 2 skipped, 2 disabled, 0 failed), since when no build
 input has changed. Overhead not measured; measured at the milestone's close. The stage used
 about 24 of its 25 minutes of measurement.
+
+### S5 - the close: the verb withdrawn, 2026-12-31
+
+On `wf-io-ae-001` over `9dea37dd0`. S3's change to the engine, the simulator, the tests
+and the two specs is reversed whole.
+
+- [discarded] `WARM`, its task and counters, the disk queue's hint on each backend, the
+  hint's heat and frame mark, and the simulator's `--warm`. The code, its 25 cells and
+  `page.md` §12.1 are at `55edb2139`; `git show 55edb2139` is the whole of it.
+- [verified] Against the opening commit `918abd095` the whole tree is equal but for
+  documents, `bench/` and two Python tools nothing builds. No A/B was run: it would have
+  read one source against itself.
+- [error] S3 had also corrected `miss_refusal.hpp`'s head comment, which says "two callers"
+  where `page.md` §12 lists four; the reversal brings the old text back. It is left for the
+  next change to the engine, so that this tree stays the opening one.
+- **No tag is made** for the group S3 to S5: no engine code is left for one to claim, the
+  runner's gate holds the tag command, and KEY-AB-001's `v3.8.0` is due first (TXN-AC-001 §7).
+- What stays known without the verb: KG-093 (a refused read starts the device's read; keys
+  shared over connections against one key set) and KG-089 (what a read sent ahead gives a
+  writer).
+
+**How each hypothesis closed.**
+
+- H1 holds for the writer's p50, in S1 and again in S4. For throughput it holds in S1's
+  pairs for a set of keys, and did not repeat in every round of S4's ungated main mount, 4
+  cores, `SELECT` asked over nothing asked (`main-slices.jsonl`, TB over TA): 1.22, 1.03, 1.17
+  and 0.88 at K = 1, the cell that passed Q1; 32.15, 0.60, 3.36 and 1.27 at K = 8.
+- H2 holds for one key; a set gains with no lead too, but for 64 keys at 1 core (S1).
+- H3 holds in part: one `SELECT` stops its core at nearly every page. At 0.46 ms of lead the
+  `WARM` left half to two thirds of those reads, at twice that, ungated, 0.14 to 0.38, and at
+  100 reads of lead one `SELECT` served the writer as well (S4).
+- H5 held in the simulator (S3), H6 on real reactors (S4).
+- H4 and H7 were not read. A return of the verb under S4's (b) or (c) owes both.
+
+Review: `critics-developer`, 6 findings and 3 trims. It found the withdrawal whole and the
+missing A/B sound, and had H1 and H3 closed with their contrary readings, which S4 had not
+stated. Applied, but for two trims rejected: KG-093's `SELECT` figures stay a bullet of their
+own, and "no A/B" stays in both the marks and this log, one the decision and one its ground.
+The corrected text was not reviewed again. Suite: green on this tree, Debug, `ctest -LE
+bs-nightly -j4`: 6,778 passed, 2 skipped, 2 disabled, 0 failed. Overhead: **not executed**, no
+subject. No measurement was made in S5; the milestone used about 47 of its 80 minutes.

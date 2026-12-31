@@ -47,13 +47,8 @@
 // idle block, twenty times a read; EN-S1 closed that window, and the write
 // stays. It names the submitter's core and no other (R2).
 //
-// **A hint waits behind every statement's read** (IO-AE-001 R10): it has a
-// queue of its own, taken from only with the statements' empty, and one
-// thread is never on a hint, so a statement's read finds a thread whatever
-// the hints in flight. With no thread, or one, a hint is refused.
-//
-// Lock protocol: `mu_` guards the two queues, the count of threads on a hint
-// and the two run flags, and is never held across the device call or the wake; `threaded_` mirrors "the threads
+// Lock protocol: `mu_` guards the queue and the two run flags and is never
+// held across the device call or the wake; `threaded_` mirrors "the threads
 // run" in an atomic written under `mu_` and read with no lock. A request's
 // `done` is an atomic the asker's reactor polls with no lock. Nothing is
 // taken under `mu_`, and no reactor parks holding it: `SubmitWarm` takes it
@@ -94,23 +89,13 @@ public:
     Ticket SubmitWarm(PageId page_id, std::uint32_t core) override;
     const char* backend() const noexcept override { return "thread"; }
 
-protected:
-    std::shared_ptr<Request> EnqueueHint(PageId page_id, std::uint32_t core) override;
-
 private:
     void Run();
-    // Under mu_: a queued hint a thread may take now.
-    bool HintMayStart() const noexcept {
-        return !hints_.empty() && hints_running_ < hint_threads_;
-    }
 
     PageDevice& device_;
     mutable std::mutex mu_;
     std::condition_variable cv_;
     std::deque<std::shared_ptr<Request>> queue_;  // under mu_
-    std::deque<std::shared_ptr<Request>> hints_;  // under mu_
-    unsigned hints_running_ = 0;                  // under mu_: threads on a hint
-    unsigned hint_threads_ = 0;                   // under mu_: the most of them
     std::vector<std::thread> threads_;            // under mu_
     bool stopping_ = false;                       // under mu_
     std::atomic<bool> threaded_{false};           // written under mu_

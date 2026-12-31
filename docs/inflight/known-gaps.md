@@ -2679,7 +2679,14 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   write held its reactor up to 25 ms to 26 ms in either arm, single stalled
   reads. Re-read on `fa-what-still-stops-a-core` at `8c1b97995`.
   The census an order for the park would start from is DT's §7 (Census B
-  and C).
+  and C). **A read sent ahead takes most misses off the write where the key is
+  known** (IO-AE-001-S1, `bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`,
+  `DEV-GATED` once a mount, `relaxed`, 4 cores, medians of three): a writer's p50 falls from 829 to 347 us at 8 cold keys a
+  batch and from 5,216 to 1,294 at 64, asked by `SELECT` over eight connections 100
+  device reads ahead.
+  At 8 keys the point readers beside the writer paid in their p50 in both pairs
+  whose base did not stall, back to back. A verb for it, `WARM`, was built,
+  measured and withdrawn (IO-AE-001, `55edb2139`).
 - **KG-090. Three things DT-S0's measurement met and nobody owns** (measured at
   `60dc593af`, the same file):
   - the co-located sessions' p99 is near 5 ms beside 2,000 point
@@ -2748,6 +2755,17 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     for the device on the reactor after all - a slow read, never a wrong
     one. `O_DIRECT` is not built, and with it this path would leave nothing
     behind;
+  - **one `SELECT` of a long key set does not take its reads off the core**:
+    before batches of 64 cold keys it left 7,153 page reads on a core in a slice of
+    4 s where nothing sent ahead left 7,240, and the same keys shared over eight
+    connections 2,337 (medians of three)
+    (IO-AE-001-S1, `bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`);
+  - **the refused `RWF_NOWAIT` read itself starts the device's read**, on the
+    ukjin host's kernel and xfs: 64 cold pages, all refused, were all served
+    from the operating system's cache 0.5 to 1.1 ms later with nothing else
+    asking (IO-AE-001-S4, `nowait.py` in `bench/v3.7.11/archive/io-ae-001-s4/`).
+    The disk queue then asks for a page already under way; whether the device
+    reads it twice was not measured. Not read on another kernel or file system, and no code relies on it;
   - on a file system whose `RWF_NOWAIT` can answer "would wait" for a lock
     rather than for the device (XFS's inode lock), a statement is parked
     that need not have been. ext4 is what was measured;

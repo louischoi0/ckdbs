@@ -119,9 +119,6 @@ public:
     // `CREATE VIEW ...` or `DROP VIEW ...`, the whole statement (`ViewStmt`).
     StatusOr<ViewStmt> ParseView();
 
-    // `WARM <relation> WHERE ...`, the whole statement (`WarmStmt`).
-    StatusOr<WarmStmt> ParseWarm();
-
     // One value expression to the end of the text, by a SET value's grammar
     // (BJ-S2's levels): a templated transaction's `CHECK` predicate (GB-S2,
     // `docs/spec/template.md` §4a). The text is the caller's, so every byte

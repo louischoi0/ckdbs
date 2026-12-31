@@ -78,7 +78,6 @@
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/convert_column.hpp"
 #include "kds/exec/advisory_lock.hpp"
-#include "kds/exec/warm_keys.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
@@ -299,7 +298,7 @@ bool ReadOnlyAdmits(std::string_view cmd) {
     for (std::string_view admitted :
          {"SELECT", "WITH", "ANALYZE", "SHOW", "DESCRIBE", "DESC", "PING", "USE", "SET",
           "RESET", "BEGIN", "START", "COMMIT", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE", "SYNC",
-          "STOP", "BACKUP", "WARM"}) {
+          "STOP", "BACKUP"}) {
         if (IEquals(cmd, admitted)) return true;
     }
     return false;
@@ -2264,8 +2263,7 @@ Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(cmd, "DESC") || IEquals(cmd, "BEGIN") ||
         IEquals(cmd, "START") || IEquals(cmd, "USE") || IEquals(cmd, "RESET") ||
         IEquals(cmd, "COMMIT") || IEquals(cmd, "ROLLBACK") || IEquals(cmd, "ABORT") ||
-        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL") ||
-        IEquals(cmd, "WARM")) {
+        IEquals(cmd, "SAVEPOINT") || IEquals(cmd, "RELEASE") || IEquals(cmd, "CALL")) {
         // SAVEPOINT and RELEASE are refused for every role; at this floor a
         // readonly session is told why rather than that it lacks a role.
         // `CALL` (FQ-S1) is judged by its body: `HandleCall` asks the rank
@@ -2750,7 +2748,6 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         }
         return HandleAdvisoryLock(Trim(line), session);
     }
-    if (IEquals(cmd, "WARM")) return HandleWarm(Trim(line), session);
     return {"ERR unknown command", false};
 }
 
@@ -3164,29 +3161,6 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " disk_queue_full=" << disk_queue_->full();
     }
 
-    // **What `WARM` did** (IO-AE-001 R11): the statements and their keys, the
-    // pages its fetches put in the pool and what became of them, the reads
-    // it asked of the disk queue - the rest of `warm_pages_read` came at the
-    // first ask - and the keys let go, by reason. The instance's.
-    section("warm");
-    {
-        const WarmCounters& c = *warm_counters_;
-        const auto n = [](const WarmCounters::Count& v) {
-            return v.load(std::memory_order_relaxed);
-        };
-        os << " warm_statements=" << n(c.statements) << " warm_keys=" << n(c.keys)
-           << " warm_keys_no_read=" << n(c.keys_no_read) << " warm_keys_read=" << n(c.keys_read)
-           << " warm_parks=" << n(c.parks) << " warm_pages_read=" << pool.hinted
-           << " warm_pages_used=" << pool.hinted_used
-           << " warm_pages_untouched=" << pool.hinted_untouched << " warm_reads_asked="
-           << (disk_queue_ != nullptr ? disk_queue_->hints_submitted() : 0)
-           << " warm_reads_refused="
-           << (disk_queue_ != nullptr ? disk_queue_->hints_refused() : 0);
-        for (std::size_t i = 0; i < c.dropped.size(); ++i) {
-            os << " warm_dropped_" << WarmCounters::kDropNames[i] << "=" << n(c.dropped[i]);
-        }
-    }
-
     // The undo purge's two numbers (docs/inflight/in-progress/workplan-undo-purge.md UP3):
     // live pages plateauing under a write-heavy loop is the feature, and
     // the recycle count is what proves the plateau came from reuse rather
@@ -3455,16 +3429,16 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
     // `fdatasync`, timer callbacks, the io drain. Absent rather than zeroed
     // where no reactor is attached, the rule the recovery block follows.
     section("sched");
-    if (scheduler_ != nullptr) {
-        os << " sched_wall_us=" << scheduler_->run_wall_ns() / 1000
-           << " sched_iterations=" << scheduler_->iterations()
+    if (scheduler_view_ != nullptr) {
+        os << " sched_wall_us=" << scheduler_view_->run_wall_ns() / 1000
+           << " sched_iterations=" << scheduler_view_->iterations()
            // The wake path and the park rule, from this reactor's side
            // (§7). `sched_idle_blocks` is how often it slept with the flag
            // raised, and `sched_parked_idle_blocks` the blocks taken with
            // tasks still queued, every one of which was a spin before
            // "parked is not ready".
-           << " sched_idle_blocks=" << scheduler_->idle_blocks()
-           << " sched_parked_idle_blocks=" << scheduler_->parked_idle_blocks()
+           << " sched_idle_blocks=" << scheduler_view_->idle_blocks()
+           << " sched_parked_idle_blocks=" << scheduler_view_->parked_idle_blocks()
            // The block's *duration*, and the wake traffic around it (D7 of
            // `instructions/v2.3.0-reactor-wake.md`). With
            // `sched_idle_block_us` present,
@@ -3475,26 +3449,26 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            //
            // `sched_wakes_sent` is the whole instance's, so it repeats on
            // every core and equals the sum of their `sched_wakes_received`.
-           << " sched_idle_block_us=" << scheduler_->idle_block_ns() / 1000
-           << " sched_wakes_sent=" << scheduler_->wakes_sent()
-           << " sched_wakes_received=" << scheduler_->wakes_received();
+           << " sched_idle_block_us=" << scheduler_view_->idle_block_ns() / 1000
+           << " sched_wakes_sent=" << scheduler_view_->wakes_sent()
+           << " sched_wakes_received=" << scheduler_view_->wakes_received();
         // Indexed by the enum, not paired with it: a fourth group would
         // then fail to compile here rather than print as two.
         const auto& kGroupNames = sched::kSchedulingGroupNames;
         for (int i = 0; i < sched::kNumSchedulingGroups; ++i) {
             const auto group = static_cast<sched::SchedulingGroup>(i);
             os << " sched_" << kGroupNames[i]
-               << "_polled_us=" << scheduler_->polled_ns_total(group) / 1000
+               << "_polled_us=" << scheduler_view_->polled_ns_total(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_polls=" << scheduler_->polls_total(group)
+               << "_polls=" << scheduler_view_->polls_total(group)
                << " sched_" << kGroupNames[i]
-               << "_consumed_us=" << scheduler_->consumed_ns(group) / 1000
+               << "_consumed_us=" << scheduler_view_->consumed_ns(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_longest_poll_us=" << scheduler_->longest_poll_ns(group) / 1000
+               << "_longest_poll_us=" << scheduler_view_->longest_poll_ns(group) / 1000
                << " sched_" << kGroupNames[i]
-               << "_polls_over_10ms=" << scheduler_->polls_over_10ms(group)
+               << "_polls_over_10ms=" << scheduler_view_->polls_over_10ms(group)
                << " sched_" << kGroupNames[i]
-               << "_polls_over_100ms=" << scheduler_->polls_over_100ms(group);
+               << "_polls_over_100ms=" << scheduler_view_->polls_over_100ms(group);
         }
         // BI-S1: how long one iteration held this reactor, apart for the
         // iterations a checkpoint run of this core overlapped.
@@ -3504,10 +3478,10 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
                << " sched_hold_" << where << "_over_100ms=" << h.over_100ms
                << " sched_hold_" << where << "_over_1s=" << h.over_1s;
         };
-        print_holds("in_run", scheduler_->holds_inside_run());
-        print_holds("out_run", scheduler_->holds_outside_run());
-        os << " sched_longest_unpolled_us=" << scheduler_->longest_unpolled_ns() / 1000
-           << " sched_unpolled_over_100ms=" << scheduler_->unpolled_over_100ms();
+        print_holds("in_run", scheduler_view_->holds_inside_run());
+        print_holds("out_run", scheduler_view_->holds_outside_run());
+        os << " sched_longest_unpolled_us=" << scheduler_view_->longest_unpolled_ns() / 1000
+           << " sched_unpolled_over_100ms=" << scheduler_view_->unpolled_over_100ms();
         // FZ-S1: this core's `sys.run_queue_waits` parts - `sched.run_queue`
         // cut at its cause, and a parked task's wait inside its round.
         const sched::RunQueueTotals& rq = sched::WaitTotals().run_queue;
@@ -6762,205 +6736,6 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
     }
     session.Poison();
     return Refused(held);
-}
-
-// ---- `WARM <relation> WHERE <keys>` (IO-AE-001; page.md §12.1) ---------------
-
-DispatchOutcome CommandDispatcher::HandleWarm(std::string_view line, Session& session) {
-    parser::Parser parser(line);
-    auto parsed = parser.ParseWarm();
-    if (!parsed.ok()) return Refused(parsed.status());
-    const parser::WarmStmt& stmt = parsed.value();
-    if (Status s = exec::RefuseWarmSubquery(stmt.where); !s.ok()) return Refused(s);
-
-    // Bound as a write binds, and nothing held once this answers: the task
-    // asks for the relation again, by oid.
-    const exec::StatementContext context = StatementContextFor(session);
-    auto oid = ResolveNames(session, [&](const txn::ReadView* v) {
-        return catalog_.ResolveRelation(stmt.schema, stmt.table_name, context.default_namespace,
-                                        stmt.table_byte_offset, v);
-    });
-    if (!oid.ok()) return Refused(oid.status());
-    ReadBorrow borrow(locks_, NextReadHolder(), &read_borrows_, &statement_binding_, oid.value(),
-                      stmt.schema.empty() ? context.default_namespace : 0);
-    auto access = catalog_.InitTableAccess(oid.value());
-    if (!access.ok()) return Refused(access.status());
-    const catalog::TableAccess& ta = *access.value();
-    if (ta.clustered_type != catalog::ClusteredType::kBtree) {
-        return Refused(Status::NotImplemented(
-            "WARM of a heap is not implemented: its rows are found through its Keystone index, "
-            "not by a descent of the relation (byte " +
-            std::to_string(stmt.table_byte_offset) + ")"));
-    }
-    auto where = ResolveNames(&session, &borrow, [&](const txn::ReadView* v) {
-        return exec::CompileWhere(catalog_, ta, stmt.table_name, stmt.where, /*dropped=*/{}, v,
-                                  &borrow, &context);
-    });
-    if (!where.ok()) return Refused(where.status());
-    auto keys = exec::WarmKeysOf(ta, stmt.where, where.value(), stmt.where_byte_offset);
-    if (!keys.ok()) return Refused(keys.status());
-
-    // Accepted: from here nothing is an error, only a key let go and counted.
-    WarmCounters& counters = *warm_counters_;
-    WarmCounters::Add(counters.statements);
-    WarmCounters::Add(counters.keys, keys.value().size());
-    if (keys.value().size() > kWarmKeysAStatement) {
-        counters.Drop(WarmDrop::kKeyCap, keys.value().size() - kWarmKeysAStatement);
-        keys.value().resize(kWarmKeysAStatement);
-    }
-    const DispatchOutcome accepted{"WARM", false};
-    if (keys.value().empty()) return accepted;
-    // No clock, no bound on the task's waits.
-    if (scheduler_ == nullptr || disk_queue_ == nullptr || clock_ == nullptr ||
-        !disk_queue_->completes_later()) {
-        counters.Drop(WarmDrop::kNoReader, keys.value().size());
-        return accepted;
-    }
-    if (live_warms_ >= kWarmsACore) {
-        counters.Drop(WarmDrop::kBusy, keys.value().size());
-        return accepted;
-    }
-    WarmRun run;
-    run.relation = oid.value();
-    run.deadline_ns = NowNs() + kWarmDeadlineNs;
-    run.keys.reserve(keys.value().size());
-    for (const std::uint64_t id : keys.value()) run.keys.push_back(WarmRun::Key{.id = id});
-    // A unit task: an awaited page's id is held across its polls, so no page
-    // it may name is freed and reused under it (`Task::unit`).
-    ++live_warms_;
-    scheduler_->Submit(
-        sched::MakeCoroTask(sched::SchedulingGroup::kMaintenance, RunWarm(std::move(run))));
-    return accepted;
-}
-
-bool CommandDispatcher::WarmRun::all_read() const noexcept {
-    return std::all_of(asked.begin(), asked.end(),
-                       [](const Asked& a) { return a.ticket.done(); });
-}
-
-sched::Coro CommandDispatcher::RunWarm(WarmRun run) {
-    for (std::uint32_t pass = 0; !run.keys.empty(); ++pass) {
-        std::optional<WarmDrop> ended;
-        if (pass == kWarmPasses) ended = WarmDrop::kRoom;
-        if (NowNs() >= run.deadline_ns) ended = WarmDrop::kDeadline;
-
-        // ---- A pass: every key's descent, to its leaf or its first page out
-        run.asked.clear();
-        run.next = 0;
-        while (!ended.has_value() && run.next < run.keys.size()) {
-            ended = StepWarm(run);
-            if (!ended.has_value() && run.next < run.keys.size()) co_await sched::Yield{};
-        }
-        std::erase_if(run.keys, [](const WarmRun::Key& key) { return key.finished; });
-        if (ended.has_value()) {
-            warm_counters_->Drop(*ended, run.keys.size());
-            break;
-        }
-        if (run.keys.empty()) break;
-
-        // ---- The wait, every read of the pass asked for (R7) --------------
-        if (!run.asked.empty()) {
-            const std::function<bool()> read = [this, &run] {
-                return run.all_read() || NowNs() >= run.deadline_ns;
-            };
-            WarmCounters::Add(warm_counters_->parks);
-            // The event a statement's read books, one for the park; the
-            // pass below books none for the pages it was taken for.
-            sched::WaitScope wait(stats::WaitEvent::kIoPageRead, run.asked.front().page);
-            co_await sched::WaitUntil{&read};
-        } else {
-            // Every read was refused for room, and none of this warm's own
-            // will end and make some.
-            const std::uint64_t until = NowNs() + kWarmBackOffNs;
-            const std::function<bool()> later = [this, until] { return NowNs() >= until; };
-            sched::WaitScope wait(stats::WaitEvent::kIdleBackground);  // no park is unscoped (I2)
-            co_await sched::WaitUntil{&later};
-        }
-    }
-    --live_warms_;
-    co_return Status::OK();
-}
-
-std::optional<WarmDrop> CommandDispatcher::StepWarm(WarmRun& run) {
-    const std::size_t from = run.next;
-    // No statement of this reactor may read what this step's refusals note
-    // `[quiet-wrong]`, as `StepGatherPages`.
-    const bool pool_noted = storage::PoolRefusalNoted();
-    const bool structure_noted = storage::StructuralRefusalNoted();
-    const std::optional<WarmDrop> ended = StepWarmPages(run);
-    if (!pool_noted) storage::ClearPoolRefusal();
-    if (!structure_noted) storage::ClearStructuralRefusal();
-    if (ended.has_value()) return ended;
-
-    // Everything given back: the pages this hold met and did not find.
-    bool room = true;
-    for (std::size_t i = from; i < run.next; ++i) {
-        WarmRun::Key& key = run.keys[i];
-        if (key.finished) continue;
-        const bool asked =
-            std::any_of(run.asked.begin(), run.asked.end(),
-                        [&key](const WarmRun::Asked& a) { return a.page == key.awaited; });
-        if (!asked) {
-            WarmRun::Asked read{key.awaited, {}};
-            // Refused once, the queue is asked no more this hold.
-            room = room && disk_queue_->TrySubmitHint(read.page, core_id_, &read.ticket);
-            if (!room) {
-                key.awaited = kInvalidPageId;  // no park will have been its read
-                continue;
-            }
-            run.asked.push_back(std::move(read));
-        }
-        key.read = true;
-    }
-    return std::nullopt;
-}
-
-std::optional<WarmDrop> CommandDispatcher::StepWarmPages(WarmRun& run) {
-    const StatementEpochScope epoch(*this);
-    const std::uint64_t holder = NextReadHolder();
-    txn::LockHoldings holdings;
-    std::optional<ReleaseAtScopeEnd> give_back;
-    if (locks_ != nullptr) {
-        give_back.emplace(*locks_, holder, holdings);
-        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(run.relation),
-                                       txn::LockMode::kIntentionShared, holdings);
-        if (!took.ok() || !took.value()) return WarmDrop::kRelation;
-    }
-    // From memory alone: a fill reads catalog pages, in place.
-    const catalog::TableAccess* access = catalog_.CachedTableAccess(run.relation);
-    if (access == nullptr) return WarmDrop::kRelation;
-
-    WarmCounters& counters = *warm_counters_;
-    const std::uint64_t began_ns = NowNs();
-    const std::size_t end = std::min(run.keys.size(), run.next + kWarmKeysAStep);
-    while (run.next < end) {
-        // A miss must be refused and never read here (R5). Asked at every
-        // key: a file system's first refusal of the flag turns the answer.
-        if (!page_store_.AnswersWouldWait()) return WarmDrop::kDevice;
-        WarmRun::Key& key = run.keys[run.next];
-        const storage::MissRefusalScope refusal(true);
-        const storage::ParkedReadScope parked(key.awaited);
-        const Status sought = btree::BtreeSeekLeaf(page_store_, access->desc_page_id, key.id,
-                                                   storage::PageAccess::kHint)
-                                  .status();
-        key.awaited = refusal.refused();
-        // No frame for a hint is no frame for the ones after it.
-        if (key.awaited == kInvalidPageId && sought.code() == StatusCode::kResourceExhausted) {
-            return WarmDrop::kPool;
-        }
-        ++run.next;
-        if (key.awaited != kInvalidPageId) continue;
-        key.finished = true;
-        if (sought.ok()) {
-            WarmCounters::Add(key.read ? counters.keys_read : counters.keys_no_read);
-        } else {
-            counters.Drop(sought.code() == StatusCode::kTxnConflict ? WarmDrop::kMoved
-                                                                    : WarmDrop::kFailed,
-                          1);
-        }
-        if (NowNs() - began_ns >= kWarmStepNs) break;
-    }
-    return std::nullopt;
 }
 
 DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Session& session) {

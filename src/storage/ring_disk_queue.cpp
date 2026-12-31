@@ -217,34 +217,11 @@ sched::DiskQueue::Ticket RingDiskQueue::SubmitWarm(PageId page_id, std::uint32_t
         device_.WarmPage(page_id);
         return Ticket();
     }
-    return Ticket(Queue(ring, fd, offset, page_id, core, /*hint=*/false));
-}
-
-std::shared_ptr<sched::DiskQueue::Request> RingDiskQueue::EnqueueHint(PageId page_id,
-                                                                       std::uint32_t core) {
-    int fd = -1;
-    std::uint64_t offset = 0;
-    if (stopped_.load(std::memory_order_relaxed) || core >= rings_.size() ||
-        !device_.WarmTarget(page_id, &fd, &offset)) {
-        return nullptr;
-    }
-    CoreRing& ring = *rings_[core];
-    if (ring.free.size() <= HintReserve(static_cast<unsigned>(ring.requests.size()))) {
-        return nullptr;
-    }
-    return Queue(ring, fd, offset, page_id, core, /*hint=*/true);
-}
-
-std::shared_ptr<sched::DiskQueue::Request> RingDiskQueue::Queue(CoreRing& ring, int fd,
-                                                                 std::uint64_t offset,
-                                                                 PageId page_id,
-                                                                 std::uint32_t core, bool hint) {
     // The one allocation first, before any state moves: a throw here takes
     // no slot, which `Stop` would otherwise wait on forever.
     auto request = std::make_shared<Request>();
     request->page_id = page_id;
     request->core = core;
-    request->hint = hint;
     const std::uint32_t slot = ring.free.back();
     ring.free.pop_back();
     ring.requests[slot] = request;
@@ -264,7 +241,7 @@ std::shared_ptr<sched::DiskQueue::Request> RingDiskQueue::Queue(CoreRing& ring, 
     ring.sq_array[index] = index;
     __atomic_store_n(ring.sq_tail, tail + 1, __ATOMIC_RELEASE);
     submitted_.fetch_add(1, std::memory_order_relaxed);
-    return request;
+    return Ticket(std::move(request));
 }
 
 bool RingDiskQueue::SubmitPending(std::uint32_t core) noexcept {
@@ -284,9 +261,8 @@ bool RingDiskQueue::SubmitPending(std::uint32_t core) noexcept {
     for (std::uint32_t i = 0; i < queued; ++i) {
         const std::shared_ptr<Request>& request = ring.requests[ring.untaken_slot(i)];
         if (request->done.load(std::memory_order_relaxed)) continue;
-        // A hint is dropped, not read: nothing waits for its page.
-        if (!request->hint) device_.WarmPage(request->page_id);
-        Finish(*request);
+        device_.WarmPage(request->page_id);
+        request->done.store(true, std::memory_order_release);
     }
     return false;
 }
@@ -303,7 +279,7 @@ bool RingDiskQueue::Drain(std::uint32_t core) noexcept {
         // The read's result is not kept: the asker's fetch reads the page
         // and its failure (Q5 (a)), as after B-thread's `WarmPage`.
         std::shared_ptr<Request> request = std::move(ring.requests[slot]);
-        if (request != nullptr) Finish(*request);
+        if (request != nullptr) request->done.store(true, std::memory_order_release);
         ring.free.push_back(slot);
         completed_.fetch_add(1, std::memory_order_relaxed);
     }
@@ -333,7 +309,7 @@ void RingDiskQueue::Stop() noexcept {
             for (std::uint32_t i = 0, left = ring.untaken(); i < left; ++i) {
                 const std::uint32_t slot = ring.untaken_slot(i);
                 if (ring.requests[slot] != nullptr) {
-                    Finish(*ring.requests[slot]);
+                    ring.requests[slot]->done.store(true, std::memory_order_release);
                     ring.requests[slot].reset();
                 }
                 ring.free.push_back(slot);
@@ -346,7 +322,7 @@ void RingDiskQueue::Stop() noexcept {
                 // The wait itself failed: the buffers in flight are left
                 // allocated rather than freed under the kernel.
                 for (auto& request : ring.requests) {
-                    if (request != nullptr) Finish(*request);
+                    if (request != nullptr) request->done.store(true, std::memory_order_release);
                 }
                 (void)ring.buffers.release();
                 break;

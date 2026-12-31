@@ -2379,35 +2379,5 @@ TEST_F(KwpSessionTest, AnAdvisoryLockAnswersATagAndACountBoundOrNot) {
     EXPECT_EQ(locks_->EntryCount(), 0u);
 }
 
-// ---- IO-AE-001-S3: a key warmed ahead over the wire ------------------------
-
-TEST_F(KwpSessionTest, AWarmTakesItsKeysBoundAndCompletesWithNoRow) {
-    Handshake();
-    ASSERT_EQ(Run("CREATE TABLE ahead (id int64 PRIMARY KEY, v int64) BTREE").rfind("ERR", 0),
-              std::string::npos);
-    const auto expect_complete = [](const std::vector<wire::DecodedFrame>& frames) {
-        ASSERT_EQ(frames.size(), 1u) << "no result set, so a completion alone";
-        ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
-        wire::PayloadReader r(frames[0].payload);
-        auto got = r.Text();
-        ASSERT_TRUE(got.has_value() && got->has_value());
-        EXPECT_EQ(**got, "WARM");
-        EXPECT_EQ(r.U64(), 0u);
-    };
-    expect_complete(RunStatement("WARM ahead WHERE id IN (4, 5)"));
-
-    const std::uint64_t before = dispatcher_->warm_counters().keys.load();
-    auto parsed = Feed(ClientFrameType::kParse, Parse("w", "WARM ahead WHERE id IN (?, ?, ?)"));
-    ASSERT_EQ(parsed.size(), 1u);
-    ASSERT_EQ(parsed[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk));
-    std::vector<std::byte> a, b, c;
-    Feed(ClientFrameType::kBind, Bind("p", "w",
-                                      {ea::Fixed(catalog::kTypeValInt64, a, 7, 8),
-                                       ea::Fixed(catalog::kTypeValInt64, b, 9, 8),
-                                       ea::Fixed(catalog::kTypeValInt64, c, 7, 8)}));
-    expect_complete(Feed(ClientFrameType::kExecute, Execute("p", 0)));
-    EXPECT_EQ(dispatcher_->warm_counters().keys.load() - before, 2u) << "a list is distinct";
-}
-
 }  // namespace
 }  // namespace kds::server

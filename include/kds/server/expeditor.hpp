@@ -1076,7 +1076,6 @@ private:
     // (`stats/column_statistics.hpp`, PLAN-AE-002); the gather itself is its
     // core's dispatcher's. Holds nothing of the store's.
     stats::ColumnStatistics column_statistics_;
-    WarmCounters warm_counters_;  // the instance's, every core's dispatcher's
 
     std::optional<stats::CabinStore> cabin_store_;
 

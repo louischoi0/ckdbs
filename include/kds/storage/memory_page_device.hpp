@@ -149,15 +149,8 @@ public:
     Status ReadPageNoWait(PageId page_id, std::span<std::byte, kPageSize> out,
                           bool* would_wait) override;
     void WarmPage(PageId page_id) noexcept override;
-    bool AnswersWouldWait() const noexcept override {
-        std::lock_guard<std::mutex> guard(mu_);
-        return no_wait_ != NoWait::kNever;
-    }
     // `ReadPageNoWait` calls answered "would wait", since construction.
     std::uint64_t would_wait_answers() const;
-    // Reads made with no `ReadPageNoWait` to say they would not wait: what a
-    // reactor stands still for. Meaningful until `ResetStats`.
-    std::uint64_t waited_reads() const;
 
     // ---- Fault injection -------------------------------------------------
 
@@ -282,7 +275,6 @@ private:
     std::unordered_map<PageId, Page> pending_;
 
     NoWait no_wait_ = NoWait::kNever;
-    std::uint64_t no_wait_reads_ = 0;  // `ReadPageNoWait` calls that read
     std::unordered_set<PageId> warmed_;  // `kUntilWarmed`'s pages a `WarmPage` named
     std::uint64_t would_wait_answers_ = 0;
     InjectedFailure fail_next_read_;

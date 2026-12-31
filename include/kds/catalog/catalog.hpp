@@ -842,10 +842,6 @@ public:
     // be a caller-supplied parameter echoed into the result, which a shared
     // cache entry cannot honor.
     StatusOr<const TableAccess*> InitTableAccess(Oid oid);
-    // The entry `InitTableAccess` would answer from memory, or null: never a
-    // page read. For a task whose fetches are refused rather than waited for
-    // (`WARM`), since a fill abandoned half-way is not one to leave behind.
-    const TableAccess* CachedTableAccess(Oid oid) noexcept { return cache_.FindTableAccess(oid); }
 
     // Issues the next Keystone id for `table_oid` and persists the bumped
     // sequence. This is what an `INSERT` that **omits** the tuple key calls, on
