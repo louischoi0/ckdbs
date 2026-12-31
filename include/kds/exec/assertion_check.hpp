@@ -7,8 +7,10 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
+#include "kds/base/int128.hpp"
 #include "kds/base/latch.hpp"
 #include "kds/base/status.hpp"
 #include "kds/catalog/catalog.hpp"
@@ -374,11 +376,76 @@ private:
     struct Reservation {
         std::uint64_t assertion_id = 0;
         std::string key;
+        std::uint32_t group_id = 0;
         bool departure = false;
         std::int64_t value = 0;
         PageId page = kInvalidPageId;
         std::uint16_t index = 0;
+        // What it moved its group's aggregate by, from its record.
+        Int128 signed_value() const { return departure ? -Int128{value} : Int128{value}; }
     };
+
+    // **An undecided lowering is not room** (`assertion.md` §4.3). A
+    // reservation is in its group's header from its record, whichever way it
+    // moves the aggregate, and its transaction's rollback gives it back with
+    // no bound asked. So an admission adds back, for every *other* undecided
+    // transaction, the amount by which its reservations on the group net
+    // below zero: the group is checked at the highest value any decide of the
+    // transactions in flight can leave it at. A transaction's own lowering
+    // stays room for itself - both decide together.
+    //
+    // Kept so that an admission with no such lowering anywhere pays one
+    // `lowered_.empty()` and a reservation of a transaction that never
+    // lowered a group pays one `lowering_txns_.empty()`:
+    //   - `lowering_txns_`: the undecided transactions that have reserved at
+    //     least one lowering (a departure of a positive value, an arrival of
+    //     a negative one). Entered at its first, with every reservation it
+    //     already holds folded into `nets_`; left at its decide.
+    //   - `nets_`: for those transactions only, the net of their undecided
+    //     reservations per group, zero nets not kept.
+    //   - `lowered_`: per group, the sum over transactions of the amount each
+    //     nets below zero; a group at zero is not kept, so `empty()` is "no
+    //     undecided transaction nets below zero on any group".
+    // All under the directory latch. Memory only: a mount starts with every
+    // loser's reservations given back by recovery and all three empty.
+    struct GroupRef {
+        std::uint64_t assertion_id = 0;
+        std::uint32_t group_id = 0;
+        bool operator==(const GroupRef&) const = default;
+    };
+    struct TxnGroupRef {
+        std::uint64_t txn_id = 0;
+        GroupRef group;
+        bool operator==(const TxnGroupRef&) const = default;
+    };
+    struct GroupRefHash {
+        static std::size_t Mix(std::uint64_t x) noexcept {
+            x ^= x >> 33;
+            x *= 0xff51afd7ed558ccdULL;
+            x ^= x >> 33;
+            return static_cast<std::size_t>(x);
+        }
+        std::size_t operator()(const GroupRef& g) const noexcept {
+            return Mix(g.assertion_id * 0x9e3779b97f4a7c15ULL + g.group_id);
+        }
+        std::size_t operator()(const TxnGroupRef& t) const noexcept {
+            return Mix((*this)(t.group) ^ (t.txn_id * 0xc2b2ae3d27d4eb4fULL));
+        }
+    };
+    // Moves `txn_id`'s net on `group` by `delta` and `lowered_` with it.
+    void MoveUndecidedNetLocked(std::uint64_t txn_id, GroupRef group, Int128 delta);
+    // One reservation applied for `txn_id`, already in `pending_`.
+    void NoteReservedLocked(std::uint64_t txn_id, const Reservation& r);
+    // `txn_id` is decided for `reservations`: what is left of their nets is
+    // dropped, and the transaction is no longer a lowering one.
+    void ForgetUndecidedLocked(std::uint64_t txn_id, std::span<const Reservation> reservations);
+    // What every undecided transaction but `txn_id` nets below zero on
+    // `key`'s group, 0 for none. Asked only while `lowered_` is not empty.
+    Int128 LoweredByOthersLocked(const LiveAssertion& a, const std::string& key,
+                                 std::uint64_t txn_id) const;
+    // Any transaction other than `exclude_txn` netting below zero on
+    // `group`, or 0: who a refusal that only the add-back caused waits for.
+    std::uint64_t LowererOnLocked(GroupRef group, std::uint64_t exclude_txn) const;
 
     // One admitted, unlogged contribution: what an admission's arithmetic,
     // a waiter's `ReserverOnLocked` and a release read.
@@ -392,8 +459,11 @@ private:
     // **Who to wait for when an admission is refused** (AO-S6e-c, census
     // row 11). Answers a transaction other than `exclude_txn` whose net
     // reservations and holds on `(assertion_id, key)` are positive, or 0
-    // when the aggregate that refused is settled - in which case the
-    // refusal is true and no wait could change it. Any one of them, not
+    // when none is. `AdmitLocked` then names a transaction whose undecided
+    // lowering alone refused the row (`LowererOnLocked`: its commit admits
+    // the re-run, its rollback makes the refusal true), and with neither the
+    // aggregate that refused is settled - the refusal is true and no wait
+    // could change it. Any one of them, not
     // all: the caller waits for that decide and asks again. Whether it is
     // still in flight is the caller's question - the enforcer holds no
     // transaction manager, and `NoteBlockingWriter` tests it anyway. On the
@@ -467,6 +537,9 @@ private:
     // back, so a checkpoint taken between two of its steps still lists them
     // (CL-R1): the headers count them until each `Unapply`.
     std::unordered_map<std::uint64_t, std::vector<Reservation>> aborting_;
+    std::unordered_set<std::uint64_t> lowering_txns_;
+    std::unordered_map<TxnGroupRef, Int128, GroupRefHash> nets_;
+    std::unordered_map<GroupRef, Int128, GroupRefHash> lowered_;
     // Held contributions by serial. Bounded by the rows in flight - one per
     // statement per assertion - so an admission sums it by scanning.
     std::unordered_map<std::uint64_t, HeldContribution> holds_;

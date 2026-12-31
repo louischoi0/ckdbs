@@ -1126,14 +1126,6 @@ struct Run {
         const auto final_lists = Lists(kv);
         if (final_lists.size() != kKeys) return Fail("kv holds " + std::to_string(final_lists.size()) + " rows");
 
-        std::vector<history::Txn> txns;
-        for (std::size_t i = 0; i < all.size(); ++i) {
-            txns.push_back(all[i].h);
-            txns.back().id = i + 1;
-        }
-        const history::Result checked = history::Check(txns, final_lists, /*forbid_g_single=*/false);
-        for (const history::Anomaly& a : checked.anomalies) Fail("history " + a.kind + ": " + a.detail);
-
         const std::string acct = Exec(in, "SELECT id, g, amt FROM acct");
         world.trace.Mix(acct);
         if (Err(acct)) return Fail("SELECT acct -> " + acct);
@@ -1146,6 +1138,21 @@ struct Run {
             ids.insert(std::stoull(row.substr(0, a)));
             sums[std::stoll(row.substr(a + 1, b - a - 1))] += std::stoll(row.substr(b + 1));
         }
+        std::vector<history::Txn> txns;
+        for (std::size_t i = 0; i < all.size(); ++i) {
+            txns.push_back(all[i].h);
+            txns.back().id = i + 1;
+            // An `acct` row the mount kept settles a `COMMIT` in flight as a
+            // kept append does; the checker sees only the appends.
+            if (txns.back().outcome == history::Outcome::kIndeterminate &&
+                std::any_of(all[i].acct.begin(), all[i].acct.end(),
+                            [&ids](const AcctRow& row) { return ids.count(row.id) != 0; })) {
+                txns.back().outcome = history::Outcome::kCommitted;
+            }
+        }
+        const history::Result checked = history::Check(txns, final_lists, /*forbid_g_single=*/false);
+        for (const history::Anomaly& a : checked.anomalies) Fail("history " + a.kind + ": " + a.detail);
+
         std::set<std::pair<std::uint64_t, std::uint64_t>> present;
         for (const auto& [key, list] : final_lists) {
             for (const std::uint64_t e : list) present.insert({key, e});

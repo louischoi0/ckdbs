@@ -14,7 +14,14 @@
 #include "kds/storage/keystone.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
 #include "kds/txn/trx_id.hpp"
+#include "kds/txn/recovery_undo.hpp"
 #include "kds/txn/undo_log.hpp"
+#include "kds/sched/clock.hpp"
+#include "kds/wal/manager.hpp"
+#include "kds/wal/memory_log_device.hpp"
+#include "kds/wal/recovery.hpp"
+#include "kds/wal/stamp_audit.hpp"
+#include "act_on_fetch_store.hpp"
 
 // docs/spec/txn.md sections 1, 5 and 6: the two levels' read views,
 // first-updater-wins, and rollback's compensations.
@@ -707,6 +714,146 @@ TEST_F(TxnManagerTest, AnUnloggedCommitTakesTheNextPositionInCommitOrder) {
     EXPECT_FALSE(before.Visible(txn->id()));
     EXPECT_TRUE(after.Visible(txn->id()));
     mgr_->Release(*txn);
+}
+
+// ---- A rollback that could not finish (txn.md section 6) ------------------
+//
+// A compensation that fails leaves a row carrying the aborting writer's id.
+// The transaction is then not ended: it stays active and in flight, so every
+// view keeps reading the row as an undecided writer's, and it never commits.
+//
+// **Mutation**: the early return in `Abort` removed - the id is retired, the
+// floor passes it and the last view reads the row as committed.
+TEST_F(TxnManagerTest, ARollbackWhoseCompensationFailedLeavesItsWriterUndecided) {
+    Transaction* txn = Begin();
+    ASSERT_NE(txn, nullptr);
+    const std::uint64_t id = txn->id();
+    const Row row = PlaceRow("reached", id);
+    mgr_->NoteInsert(*txn, /*rel_oid=*/9, row.page_id, row.slot, /*tuple_key=*/1);
+    // A row on a page the store cannot read: its compensation fails.
+    mgr_->NoteInsert(*txn, /*rel_oid=*/9, /*page_id=*/row.page_id + 1000, /*slot=*/0,
+                     /*tuple_key=*/2);
+
+    const Status aborted = mgr_->Abort(*txn);
+    ASSERT_FALSE(aborted.ok());
+    EXPECT_NE(aborted.message().find("stay undecided and invisible"), std::string::npos)
+        << aborted.message();
+    EXPECT_TRUE(mgr_->IsInFlight(id)) << "a writer with a row left is decided for no reader";
+
+    // The walk went on past the failure: the row it could reach is retired.
+    {
+        auto bytes = store_.Get(row.page_id);
+        ASSERT_TRUE(bytes.ok());
+        heap::PageView page(bytes.value().bytes());
+        EXPECT_EQ(page.ReadTuple(row.slot).status().code(), StatusCode::kNotFound);
+    }
+
+    // Later commits move every bound; none moves past the undecided writer.
+    mgr_->Release(*txn);
+    for (int i = 0; i < 4; ++i) {
+        Transaction* later = Begin();
+        ASSERT_NE(later, nullptr);
+        ASSERT_TRUE(mgr_->Commit(*later, wal::DurabilityClass::kRelaxed).ok());
+        mgr_->Release(*later);
+    }
+    EXPECT_TRUE(mgr_->IsInFlight(id));
+    EXPECT_FALSE(mgr_->MintReadView(kNoTrxId).Visible(id))
+        << "the uncompensated row reads as committed";
+    EXPECT_EQ(mgr_->ActiveCount(), 1u);
+
+    // It neither commits nor answers a second rollback as finished.
+    EXPECT_FALSE(mgr_->Commit(*txn, wal::DurabilityClass::kRelaxed).ok());
+    EXPECT_FALSE(mgr_->Abort(*txn).ok());
+}
+
+// The same with a log, and through to the mount: no `TXN_ABORT` is appended
+// and the log is stopped, so nothing later is durable and the next mount's
+// analysis takes the id for a loser; its undo pass, walking the chain over the
+// pages as the failed rollback left them, retires the row.
+//
+// **Mutation**: the `FailStop` in `Abort` removed - the log runs on and takes
+// the `TXN_ABORT` that tells every mount to leave the row.
+TEST(TxnManagerUncompensatedTest, AFailedCompensationStopsTheLogAndTheMountsUndoTakesTheRow) {
+    // The cell's store stamps no page, so its appends stay noted on this
+    // thread (`wal/stamp_audit.hpp`); dropped however the cell leaves.
+    struct DropStampNotes {
+        ~DropStampNotes() { wal::ResetStampAuditForTest(); }
+    } drop_stamp_notes;
+    auto log_device = wal::MemoryLogDevice::Create(4 * 1024 * 1024);
+    ASSERT_TRUE(log_device.ok()) << log_device.status().message();
+    sched::ManualClock clock;
+    auto wal = wal::WalManager::Open(log_device.value().get(), clock, /*core_id=*/0,
+                                     wal::WalManagerConfig{});
+    ASSERT_TRUE(wal.ok()) << wal.status().message();
+
+    storage::InMemoryPageStore backing(kFirstUserPageId);
+    testing_race::ActOnFetchStore store(backing);
+    server::SuperBlock superblock = server::SuperBlock::CreateFresh(/*now_unix_seconds=*/1000);
+    TrxIdSequence ids(superblock);
+    UndoLog undo(store, wal.value().get());
+    TransactionManager mgr(ids, undo, store, wal.value().get());
+
+    auto begun = mgr.Begin(IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(begun.ok()) << begun.status().message();
+    Transaction* txn = begun.value();
+    const std::uint64_t id = txn->id();
+
+    PageId page_id = kInvalidPageId;
+    std::uint16_t slot = 0;
+    {
+        auto created = store.CreateNew();
+        ASSERT_TRUE(created.ok()) << created.status().message();
+        page_id = created.value().first;
+        auto page = heap::PageView::CreateEmpty(created.value().second.bytes(), /*min_key=*/0);
+        ASSERT_TRUE(page.ok()) << page.status().message();
+        auto placed = page.value().InsertTuple(BytesOf("loser", 1), id, kNoUndoPtr);
+        ASSERT_TRUE(placed.ok()) << placed.status().message();
+        slot = placed.value();
+    }
+    UndoRecordFields rec{};
+    rec.prior_trx_id = 0;
+    rec.prior_undo_ptr = kNoUndoPtr;
+    rec.target_page_id = page_id;
+    rec.target_slot = slot;
+    rec.type = static_cast<std::uint8_t>(UndoRecordType::kInsert);
+    auto head = mgr.AppendUndo(*txn, rec, /*tuple_key=*/1, {});
+    ASSERT_TRUE(head.ok()) << head.status().message();
+    mgr.NoteInsert(*txn, /*rel_oid=*/9, page_id, slot, /*tuple_key=*/1);
+
+    store.FailFetch(page_id, /*nth=*/1);
+    const Status aborted = mgr.Abort(*txn);
+    EXPECT_EQ(aborted.code(), StatusCode::kIoError) << aborted.message();
+    EXPECT_NE(aborted.message().find("the log is stopped"), std::string::npos)
+        << aborted.message();
+    EXPECT_TRUE(wal.value()->stopped()) << "the log ran on past an uncompensated row";
+    EXPECT_FALSE(wal.value()->Append({wal::RecordType::kTxnAbort, id, kInvalidPageId}).ok())
+        << "no TXN_ABORT reaches the log after it";
+
+    // Until the mount: the row is there under an id no view reads.
+    EXPECT_TRUE(mgr.IsInFlight(id));
+    EXPECT_FALSE(mgr.MintReadView(kNoTrxId).Visible(id));
+    {
+        auto bytes = backing.Get(page_id);
+        ASSERT_TRUE(bytes.ok());
+        heap::PageView page(bytes.value().bytes());
+        auto tuple = page.ReadTuple(slot);
+        ASSERT_TRUE(tuple.ok()) << "the cell needs the row left in place";
+        EXPECT_EQ(tuple.value().trx_id, id);
+    }
+
+    // The mount's undo phase, for the loser analysis finds with no end record.
+    wal::AnalysisResult analysis;
+    analysis.transactions[id] = wal::TxnState{wal::TxnOutcome::kLoser, head.value()};
+    analysis.losers = 1;
+    UndoLog mounted(backing);
+    RecoveryUndo recovery(mounted);
+    ASSERT_TRUE(recovery.RollBack(backing, analysis).ok());
+    EXPECT_EQ(recovery.compensations(), 1u);
+    auto bytes = backing.Get(page_id);
+    ASSERT_TRUE(bytes.ok());
+    heap::PageView page(bytes.value().bytes());
+    EXPECT_EQ(page.ReadTuple(slot).status().code(), StatusCode::kNotFound)
+        << "the mount left the rolled-back row";
 }
 
 // ---- Isolation-level parsing ----------------------------------------------

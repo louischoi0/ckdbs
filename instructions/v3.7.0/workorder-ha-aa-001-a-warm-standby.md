@@ -1,6 +1,11 @@
 # Work order HA-AA-001 - a warm standby: a second instance that replays the primary's archived log without end, and opens on the operator's word
 
-Status: **WRITTEN 2026-12-26, not opened.** New category `HA`, new letters
+Status: **OPEN 2026-12-28 (KST); S0 done, S1 to S3 opened by the operator
+2026-12-31 (KST)** (§4a: Q0, and Q5 as amended after S0 refuted H2 as
+written). S0 landed on `dev` 2026-12-31. **The standby is a replica
+with two options of its own, reads and promotion** (§0.1, `[operator]`,
+`raft-marks-2026-12-31.md` §1); this order builds promotion, and reads are
+HA-AD's. Written 2026-12-26. New category `HA`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). **It takes over the standby arm
 of EJ** (`instructions/v3.5.0/workorder-ej-change-feed-and-standby.md`,
@@ -56,6 +61,54 @@ It is the first order of a sequence, and the rest are named in Q8 and
 written only on the operator's word: the log's tail shipped as it becomes
 durable, a commit that waits for the second copy, reads served by a
 standby, and what decides and announces a failover.
+
+### 0.1 One replica, two options `[operator]`
+
+Marked 2026-12-31 (KST). The operator proposed that the standby be a **read
+replica**, able to answer reads, and that whether it may become the primary
+be a separate setting. There is one role, the replica, and no second kind of
+server:
+
+| reads | may be promoted | what it is |
+|---|---|---|
+| on | off | a read replica: queries and reports taken off the primary |
+| on | on | the same, and the failover target |
+| off | on | the warm standby §2 describes |
+
+`[design]`, CLA's, in what follows:
+
+- **"May be promoted" is an eligibility and not an act.** `PROMOTE` is
+  refused by name where it is off. Where it is on, the operator still says
+  when (R9); no replica promotes itself.
+- **The two options are independent** and each is a boot key; their names and
+  defaults are S1's to propose. S1 lays the role out with both.
+- **Reads cannot be turned on in this order**: the key is refused by name at
+  boot until HA-AD has built what a read needs. R2 holds unchanged until then.
+- Where this file says *standby* it means a replica, whichever options it has.
+
+**The sequence** `[operator]`, each its own order, HA-AB and HA-AD not yet
+written:
+
+| | order | what it adds |
+|---|---|---|
+| 1 | **HA-AA-001**, this one | following, the restart point, promotion and its option |
+| 2 | **HA-AB** | the log's tail shipped as it becomes durable. Until then a replica is behind by a segment's fill or `wal_seal_interval_s`, and the archive's pass: too far for most reads |
+| 3 | **HA-AD** | reads on a replica, and the option that allows them |
+
+What HA-AD has to answer, named here so that S1 to S3 close none of it off
+`[design]`:
+
+- **Visibility while the log is applied** `[quiet-wrong]`: §1.3 item 5's
+  floor rests on aborted writes undone before serving, which a replica has
+  not done. A read there needs a view made from the replay: the transactions
+  undecided at the applied LSN, and older versions by the undo records the
+  log carries (`kUndoWrite`, `include/kds/wal/record.hpp`). `[assumed]` to be
+  enough; not proven.
+- **A long read against the replay**: the primary recycles a version the
+  replica's reader still needs. The replay waits, or the read is cancelled.
+- **DDL replayed under a reader**: its schema, kept parses and plans.
+- **The replay's rate with readers beside it**: S0 read 2.9 times the
+  primary's with a 64 MiB pool (census §3), before any reader.
 
 ## 1. The tree as read `[source-read]`
 
@@ -140,9 +193,8 @@ standby, and what decides and announces a failover.
    undo and nothing else (B1), so
    `docs/inflight/bugs/mount-undo-finds-no-leaf-for-a-row-after-io-faults.md`
    and `mount-undo-refuses-a-stale-page-of-another-class.md` (a refused
-   mount) and `mc-crash-run-reads-an-aborted-append.md` (`[quiet-wrong]`,
-   cause not found) bound what a promoted instance can be trusted with,
-   as they bound a crash mount.
+   mount) bound what a promoted instance can be trusted with, as they
+   bound a crash mount.
 
 ### 1.4 What is measured
 
@@ -172,8 +224,8 @@ None of it is built, and S0 judges each hypothesis before S1 starts.
   publishes page 0's anchor at that checkpoint's redo start, so its own
   restart, or its promotion, replays from there and not from the backup.
   Nothing is appended to its log (§1.3 item 3).
-- **It serves no page.** No listener of the instance opens. What an
-  operator reads and says is Q4's.
+- **It serves no page** in this order; reads are HA-AD's option (§0.1). No
+  listener of the instance opens. What an operator reads and says is Q4's.
 
 ### 2.2 The bound on what is lost
 
@@ -185,7 +237,8 @@ What the archive receives for an early-sealed segment is Q3's.
 
 ### 2.3 Promotion
 
-On the operator's word and never unasked: stop following at the end of
+On the operator's word and never unasked, and only where the replica's
+option allows it (§0.1): stop following at the end of
 the last whole segment applied; draw a fresh lineage **before anything is
 appended** (B12); run recovery's undo over the losers the applied log
 left, the assertion pass and the completion checkpoint, exactly as a
@@ -283,6 +336,36 @@ Every item is unmarked.
 | Q8 | Which order follows | (a) HA-AB, the log's tail shipped as it becomes durable (EJ's H2 without the wait): the loss from seconds to the network's delay; (b) HA-AC, a commit that waits for the second copy - a new durability class, the operator's to name (EJ-Q6); (c) HA-AD, `READ ONLY` sessions on a standby (§1.3 item 5); (d) HA-AE, what decides a failover, fences the old primary and redirects clients | (a), written on the operator's word |
 | Q9 | A single instance's own availability: a torn page 0 or map page refusing the mount, the open defects of §1.3 item 7, the replay range above one core (KG-034) | (a) outside this order, each its own file's; the close names them as what limits a promotion; (b) a second `HA` order written now | (a) |
 
+## 4a. Where the items stand after S0
+
+**Q0 and Q5 are marked by the operator, 2026-12-31 (KST)**, as CLA proposed
+them below, with §0.1's replica and its sequence. **Every other item is still
+CLA's proposal, unmarked.** S0 was opened and its method chosen by CLA under auto
+gate (runner run 1798403517820); the operator turned the auto gate off on
+2026-12-28 (KST). `census` is `ha-aa-001-s0-census.md`.
+
+| item | CLA proposes | S0's reading |
+|---|---|---|
+| **Q0** | **marked** `[operator]`: go on to S1 to S3, with Q5 as amended below | H2 is refuted as written, so (a)'s own words stop here; H1 and H3 are not |
+| Q1 | (a) | - |
+| Q2 | (a) | - |
+| Q3 | (a) the whole file | 90 GiB a day (the order's 92 is an arithmetic error), and only for an instance that writes little; (b) changes four readers (census §5) |
+| Q4 | (a) | - |
+| **Q5** `[quiet-wrong]` | **marked** `[operator]`: (a) amended: page 0's anchor, computed from the standby's own state and not from a replayed pair, with the transaction-id ceiling in the same image; no new field, no superblock move | the pair does not carry the fields above one core (census §2.1, §2.2) |
+| Q6 | (a) | - |
+| Q7 | (a) one core, provisional until S4's lag | H3 is not refuted; the figure is indicative (census §3) |
+| Q8 | the sequence **marked** `[operator]`: HA-AB, then HA-AD (§0.1). HA-AC and HA-AE keep no place in it | - |
+| Q9 | (a) | - |
+
+Two questions the items do not name, both S1's:
+
+- **A page torn by a power cut on the standby itself**: CLA proposes that the
+  standby refuses by name and is seeded again (census §2.3 (a)).
+- **What stops a standby's volume from being started as an ordinary server**
+  `[quiet-wrong]`: CLA proposes a marker file beside the data file (census §2.4).
+
+**The method of S2's and S4's runs** is the operator's to name when each opens.
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, then **S3 to S5**. A superblock
@@ -304,7 +387,7 @@ move under Q5 (b) makes the close's tag a `y` raise.
   pointed at the promoted instance by whatever names it today.
 - No commit that waits for a second copy: `strict`, `group` and `relaxed`
   promise what they promise now (EJ-Q6).
-- No statement served by a standby, `READ ONLY` included.
+- No statement served by a standby, `READ ONLY` included: HA-AD's (§0.1).
 - No shipping of an unsealed segment's bytes, and no network protocol of
   the engine's own: the archive's transport is the operator's.
 - No rejoin or rewind of an old primary, no cascade, no second standby
@@ -324,3 +407,29 @@ reads and measures them; §2.2's 92 GiB a day is arithmetic (64 MiB a seal,
 1,440 seals a day), not a measurement. The category row, the register's
 row, the series index's row, the day's raft marks and one sentence in
 EJ's status header are in the same commit.
+
+### S0 - the census and the premise, 2026-12-27 and 2026-12-28
+
+On `wf-ha-aa-001` from `e28aad680` (`v3.7.8-53-ge28aad680`), no engine code.
+
+- [refuted] H2 as written; H1 and H3 are not refuted, H3 on an indicative
+  figure (census §0; `bench/v3.7.8/results-ha-aa-001-s0-v3.7.8-53-ge28aad680.md`).
+- Reviewed by `critics-developer`, 11 findings and 3 cuts, all applied. The
+  heaviest: the restart point as first drafted lost the transaction-id ceiling
+  and an assertion condition, and named a redo start no scan accepts.
+- **Suite: not executed in S0.** No build input changed: `src`, `include`,
+  `tests`, `sim`, `contrib`, `cmake`, `scripts` and `CMakeLists.txt` equal
+  `777f23c4f`'s, whose full suite read 0 failed of 6,451 (2 skipped, 2
+  disabled; TYPE-AB-001-S4). `tools/` gains one driver.
+- Overhead not measured; measured at the milestone's close.
+- Budget: about 14 of 25 minutes, building included.
+- Landed on `dev` 2026-12-31, on the operator's word.
+
+### Marked 2026-12-31 (KST): Q0, Q5, and the replica
+
+Documents only. The operator marked Q0 and Q5 as §4a proposes them, that the
+standby is a replica with reads and promotion as separate options, and the
+sequence HA-AA-001, HA-AB, HA-AD (§0.1). Nothing was built, no suite was run,
+nothing was measured and no `critics-developer` review was made. Not settled:
+Q1 to Q4, Q6, Q7 and Q9; the two questions under §4a's table; the options'
+names and defaults; an automatic promotion, which stays outside (§6).

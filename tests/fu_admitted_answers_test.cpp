@@ -253,24 +253,134 @@ TEST_F(AssertionDepartureTest, ATupleKeyUpdateOfANegativeContributionAtTheBoundI
     ExpectRoom(10);
 }
 
-// ---- An undecided reservation that lowers a group, read as room -----------
+// ---- An undecided reservation that lowers a group is not room -------------
 //
-// `docs/inflight/bugs/assertion-undecided-lowering-reservation-read-as-room.md`.
-// A reservation counts in its group's header from its record, whichever way
-// it moves the aggregate, and an admission reads the header: an undecided
-// `DELETE` reads as room, and its `ROLLBACK` takes the room back unasked.
-// The wrong answer pinned: two rows in a group under `CHECK COUNT(*) <= 1`.
-TEST_F(FuAdmittedAnswerTest, PinsAnUndecidedDeleteReadAsRoomAndItsRollbackPastTheBound) {
-    Ok("CREATE TABLE t (id int64, grp int64) BTREE", "CREATED");
-    Ok("CREATE ASSERTION one ON t GROUP BY (grp) CHECK COUNT(*) <= 1", "CREATED");
-    Ok("INSERT INTO t VALUES (1, 1)", "INSERTED");
+// `assertion.md` §4.3: a reservation counts in its group's header from its
+// record, whichever way it moves the aggregate, and its `ROLLBACK` gives it
+// back with no bound asked. So an admission adds back what every other
+// undecided transaction nets below zero on the group. Until goal run
+// G1798346882535 the first cell pinned the wrong answer (two rows in a group
+// under `CHECK COUNT(*) <= 1`); each cell below holds the refusal, or the
+// admission the cure must not take away.
+TEST_F(AssertionDepartureTest, AnUndecidedDeleteIsNotRoomUnderCount) {
+    Ok("CREATE TABLE c (id int64, grp int64) BTREE", "CREATED");
+    Ok("CREATE ASSERTION one ON c GROUP BY (grp) CHECK COUNT(*) <= 1", "CREATED");
+    Ok("INSERT INTO c VALUES (1, 1)", "INSERTED");
+    const auto refused = [&](const std::string& sql, Session* s) {
+        const std::string reply = Run(sql, s);
+        EXPECT_EQ(reply.rfind("ERR ASSERTION_VIOLATION", 0), 0u) << sql << " -> " << reply;
+        EXPECT_NE(reply.find("\"one\""), std::string::npos) << reply;
+    };
     Session deleter;
     Session other;
     Ok("BEGIN", "BEGIN", &deleter);
-    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &deleter);  // undecided
-    Ok("INSERT INTO t VALUES (2, 1)", "INSERTED", &other);    // admitted into its room
+    Ok("DELETE FROM c WHERE id = 1", "DELETED 1", &deleter);  // undecided
+    refused("INSERT INTO c VALUES (2, 1)", &other);           // its seat is not free yet
+    // The deleter's own lowering is its own room, and once taken is no
+    // one's.
+    Ok("INSERT INTO c VALUES (3, 1)", "INSERTED", &deleter);
+    refused("INSERT INTO c VALUES (2, 1)", &other);
     Ok("ROLLBACK", "ROLLBACK", &deleter);
-    EXPECT_EQ(Rows("SELECT id FROM t WHERE grp = 1 ORDER BY id").rows, (Table{{"1"}, {"2"}}));
+    EXPECT_EQ(Rows("SELECT id FROM c WHERE grp = 1 ORDER BY id").rows, (Table{{"1"}}));
+    refused("INSERT INTO c VALUES (2, 1)", &other);  // the rollback made the refusal true
+
+    // Committed, the seat is free.
+    Ok("BEGIN", "BEGIN", &deleter);
+    Ok("DELETE FROM c WHERE id = 1", "DELETED 1", &deleter);
+    refused("INSERT INTO c VALUES (2, 1)", &other);
+    Ok("COMMIT", "COMMIT", &deleter);
+    Ok("INSERT INTO c VALUES (2, 1)", "INSERTED", &other);
+    EXPECT_EQ(Rows("SELECT id FROM c WHERE grp = 1 ORDER BY id").rows, (Table{{"2"}}));
+}
+
+TEST_F(AssertionDepartureTest, AnUndecidedGroupMovingUpdatesDepartureIsNotRoom) {
+    Ok("INSERT INTO t VALUES (1, 1, 60)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, 30)", "INSERTED");  // 90
+    Session mover;
+    Session other;
+    Ok("BEGIN", "BEGIN", &mover);
+    Ok("UPDATE t SET grp = 2 WHERE id = 1", "UPDATED 1", &mover);  // group 1 reads 30
+    Violates("INSERT INTO t VALUES (3, 1, 20)", &other);  // 110 after a rollback
+    Ok("INSERT INTO t VALUES (4, 1, 10)", "INSERTED", &other);  // 100 after a rollback: fits
+    Ok("ROLLBACK", "ROLLBACK", &mover);
+    EXPECT_EQ(SumOf(1), "100");
+    ExpectRoom(0);
+}
+
+TEST_F(AssertionDepartureTest, AnUndecidedInsertOfANegativeValueIsNotRoom) {
+    Ok("INSERT INTO t VALUES (1, 1, 90)", "INSERTED");
+    Session lowering;
+    Session other;
+    Ok("BEGIN", "BEGIN", &lowering);
+    Ok("INSERT INTO t VALUES (2, 1, -50)", "INSERTED", &lowering);  // the group reads 40
+    Violates("INSERT INTO t VALUES (3, 1, 20)", &other);
+    Ok("ROLLBACK", "ROLLBACK", &lowering);
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+    // Committed, the room is there.
+    Ok("INSERT INTO t VALUES (2, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (3, 1, 20)", "INSERTED", &other);
+    EXPECT_EQ(SumOf(1), "60");
+}
+
+TEST_F(AssertionDepartureTest, AnUndecidedUpdateLoweringASummedValueIsNotRoom) {
+    Ok("INSERT INTO t VALUES (1, 1, 90)", "INSERTED");
+    Session lowering;
+    Session other;
+    Ok("BEGIN", "BEGIN", &lowering);
+    Ok("UPDATE t SET x = 30 WHERE id = 1", "UPDATED 1", &lowering);  // the group reads 30
+    Violates("INSERT INTO t VALUES (3, 1, 20)", &other);
+    // Its own lowering is its own room.
+    Ok("INSERT INTO t VALUES (4, 1, 60)", "INSERTED", &lowering);
+    Ok("ROLLBACK", "ROLLBACK", &lowering);
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+
+    Ok("BEGIN", "BEGIN", &lowering);
+    Ok("UPDATE t SET x = 30 WHERE id = 1", "UPDATED 1", &lowering);
+    Violates("INSERT INTO t VALUES (3, 1, 20)", &other);
+    Ok("COMMIT", "COMMIT", &lowering);
+    Ok("INSERT INTO t VALUES (3, 1, 20)", "INSERTED", &other);
+    EXPECT_EQ(SumOf(1), "50");
+}
+
+// AS11's departure admission (was KG-378's residue): T2's `DELETE` of a
+// negative value is asked as an arrival, and T1's undecided `DELETE` of a
+// positive one is not room for it.
+TEST_F(AssertionDepartureTest, ADepartureRaisingItsGroupIsNotAdmittedIntoAnUndecidedDeletesRoom) {
+    Ok("INSERT INTO t VALUES (1, 1, 60)", "INSERTED");
+    Ok("INSERT INTO t VALUES (2, 1, -50)", "INSERTED");
+    Ok("INSERT INTO t VALUES (3, 1, 80)", "INSERTED");  // 90
+    Session t1;
+    Session t2;
+    Ok("BEGIN", "BEGIN", &t1);
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &t1);  // the group reads 30
+    Violates("DELETE FROM t WHERE id = 2", &t2);         // 140 after T1's rollback
+    Ok("ROLLBACK", "ROLLBACK", &t1);
+    EXPECT_EQ(SumOf(1), "90");
+    ExpectRoom(10);
+
+    Ok("BEGIN", "BEGIN", &t1);
+    Ok("DELETE FROM t WHERE id = 1", "DELETED 1", &t1);
+    Ok("COMMIT", "COMMIT", &t1);
+    Ok("DELETE FROM t WHERE id = 2", "DELETED 1", &t2);  // 80
+    EXPECT_EQ(SumOf(1), "80");
+    ExpectRoom(20);
+}
+
+// What a transaction raised and then lowered nets to nothing: no room is
+// withheld from another for it.
+TEST_F(AssertionDepartureTest, ALoweringThatNetsAgainstItsOwnEarlierRaiseWithholdsNoRoom) {
+    Ok("INSERT INTO t VALUES (1, 1, 50)", "INSERTED");
+    Session both;
+    Session other;
+    Ok("BEGIN", "BEGIN", &both);
+    Ok("INSERT INTO t VALUES (2, 1, 40)", "INSERTED", &both);  // 90
+    Ok("DELETE FROM t WHERE id = 2", "DELETED 1", &both);      // 50 again, net 0
+    Ok("INSERT INTO t VALUES (3, 1, 50)", "INSERTED", &other); // 100 under either decide
+    Ok("ROLLBACK", "ROLLBACK", &both);
+    EXPECT_EQ(SumOf(1), "100");
+    ExpectRoom(0);
 }
 
 // ---- KG-459: a relay resuming above the highest key it has seen ----------

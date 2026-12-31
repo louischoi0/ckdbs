@@ -440,9 +440,23 @@ TEST(AssertionRaceTest, ANegativeContributionIsHeldAsZeroSoItLendsNoRoom) {
                     .ReserveInsert(*store, /*wal=*/nullptr, 2, negative, kOid, Row2(1, -5),
                                    /*tuple_key=*/2, kInvalidPageId, 0)
                     .ok());
+    // Logged and undecided, the -5 is still no room for another transaction
+    // (`assertion.md` §4.3): its rollback would give it back with no bound
+    // asked. It is room for its own transaction, and for every other once it
+    // commits.
+    {
+        AssertionEnforcer::Hold three;
+        EXPECT_EQ(enforcer.AdmitInsert(kOid, Row2(1, 3), /*writer_txn=*/3, three).code(),
+                  StatusCode::kAssertionViolation)
+            << "an undecided logged -5 lent its room";
+        AssertionEnforcer::Hold own;
+        EXPECT_TRUE(enforcer.AdmitInsert(kOid, Row2(1, 3), /*writer_txn=*/2, own).ok())
+            << "a transaction's own lowering is its own room";
+    }
+    enforcer.CommitTxn(2);
     AssertionEnforcer::Hold three;
     EXPECT_TRUE(enforcer.AdmitInsert(kOid, Row2(1, 3), /*writer_txn=*/3, three).ok())
-        << "the -5 is logged and the group is at 5";
+        << "the -5 is committed and the group is at 5";
 }
 
 TEST(AssertionRaceTest, EverySnapshotEqualsTheFoldOfTheRecordsBeforeIt) {
