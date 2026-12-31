@@ -18341,10 +18341,8 @@ public:
             first_leaf_ = nullptr;
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
-                if (AskAhead(ahead, waited, static_cast<std::size_t>(item - set.items.begin()),
-                             set.items.size(), key_at, cursor)) {
-                    return false;
-                }
+                AskAhead(ahead, waited, static_cast<std::size_t>(item - set.items.begin()),
+                         set.items.size(), key_at, cursor);
                 continue;
             }
             if (wrote.value() == PointWrite::kScan) {
@@ -18386,10 +18384,8 @@ public:
             StatusOr<PointWrite> wrote = write_at(*key);
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
-                if (AskAhead(ahead, waited, static_cast<std::size_t>(key - keys.begin()),
-                             keys.size(), key_at, cursor)) {
-                    return false;
-                }
+                AskAhead(ahead, waited, static_cast<std::size_t>(key - keys.begin()), keys.size(),
+                         key_at, cursor);
                 continue;
             }
             if (wrote.value() == PointWrite::kScan) {
@@ -18848,31 +18844,27 @@ public:
     // two descents, where the loop holds no page, and never inside one, which
     // holds its leaf exclusive. A read counts as the row's own wherever its
     // descent and its write made it. A loop resumed after a pause goes on ahead
-    // of where it stopped (`WalkCursor::reading_ahead`).
+    // of where it stopped (`WalkCursor::reading_ahead`). It gives its core back at
+    // its slice alone (DT), not at the first asks: a pause there made the
+    // neighbours' p99 worse (IO-AF-001-S3).
     static exec::AheadWindow WindowOf(const WalkCursor& cursor) {
         exec::AheadWindow ahead;
-        ahead.waited = ahead.opened = cursor.reading_ahead;
+        ahead.waited = cursor.reading_ahead;
         return ahead;
     }
     template <typename KeyAt>
-    bool AskAhead(exec::AheadWindow& ahead, std::uint64_t waited_before, std::size_t at,
+    void AskAhead(exec::AheadWindow& ahead, std::uint64_t waited_before, std::size_t at,
                   std::size_t n, const KeyAt& key_at, WalkCursor& cursor) {
         const std::uint32_t width = d_.page_store_.read_ahead_pages();
-        if (width == 0) return false;
+        if (width == 0) return;
         if (storage::WaitedReads() != waited_before) ahead.waited = true;
         const auto row_at = [&key_at](std::size_t k) {
             return std::pair(key_at(k), std::uint64_t{0});
         };
-        const bool first = ahead.TopUp(d_.page_store_, ta_, width, at, n, row_at, cursor.ahead);
+        (void)ahead.TopUp(d_.page_store_, ta_, width, at, n, row_at, cursor.ahead);
         ahead.waited = false;
         cursor.reading_ahead = !ahead.asked.empty();
         if (d_.write_analysis_.has_value()) d_.write_analysis_->ahead = cursor.ahead;
-        static const bool gives = std::getenv("KDS_WIP_WRITE_GIVES") != nullptr;
-        if (!gives || !first || slice.leaves == 0) return false;
-        cursor.tuple_key = key_at(at + 1);
-        cursor.active = true;
-        slice.paused = true;
-        return true;
     }
 
     // **What the walk asks of a leaf before it takes it for writing**
