@@ -108,7 +108,10 @@ restore.
 also lays a standby out from each backup, feeds it the segments the instance
 archived after it, and starts it again after power losses at two device
 operations the seed draws. Its pages are held to a mount's own analysis and
-redo of the same log, and an instance booted on it to a crash mount's answers.
+redo of the same log, and an instance booted on it to a crash mount's answers. The standby is then
+promoted, and the promotion crashed at every operation of its last restart
+point and at two of the mount that follows: what is left is a standby that
+promotes again, or a volume whose crash mount gives the same answers.
 `standbys_checked` and `standby_segments` say what was reached: at 0 segments
 the standby only replayed the backup. At one core every checkpoint run names
 every transaction and assertion, so what a run of another core leaves out is

@@ -13,11 +13,8 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
-#include <cstring>
-#include <fstream>
 #include <charconv>
 #include <limits>
-#include <sstream>
 #include <thread>
 #include <utility>
 
@@ -38,30 +35,9 @@
 #include <openssl/rand.h>
 #endif
 
-#if KDS_WITH_TLS
-#include "kds/server/auth.hpp"
-#include "kds/server/tls_channel.hpp"
-#endif
+#include "kds/server/client_security.hpp"
 
 namespace kds::server {
-
-namespace {
-
-// PEM files are read whole at startup and never again: the TLS context
-// keeps its own copy of what it parsed, and a cert rotated on disk takes
-// effect at the next start, stated rather than discovered.
-StatusOr<std::string> ReadWholeFile(const std::string& path, const char* what) {
-    std::ifstream in(path);
-    if (!in) {
-        return Status::NotFound(std::string(what) + " '" + path +
-                                "' cannot be opened: " + std::strerror(errno));
-    }
-    std::ostringstream buf;
-    buf << in.rdbuf();
-    return buf.str();
-}
-
-}  // namespace
 
 std::string Expeditor::Config::LogPath() const {
     if (log_file.empty()) return {};                 // logging to a file disabled
@@ -1044,12 +1020,7 @@ Expeditor::Expeditor(Config config, std::unique_ptr<storage::PageDevice> device,
                      std::unique_ptr<storage::DevicePageStore> store) noexcept
     : config_(std::move(config)), device_(std::move(device)), store_(std::move(store)) {}
 
-StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
-                                                     std::uint64_t now_unix_seconds) {
-    if (config.wal_dir.empty()) {
-        config.wal_dir = config.data_file + ".wal";
-    }
-
+Status Expeditor::CheckMachine(const Config& config) {
     // Checked here rather than in ApplyFile() because it is the one
     // validation that depends on the machine rather than on the value: a
     // config file is portable and a hardware core count is not, so the same
@@ -1062,9 +1033,6 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // behind another's, with no preemption to break the tie.
     if (Status s = CheckCoreCount(config.cores); !s.ok()) return s;
     if (Status s = CheckBufferPoolFrames(config.buffer_pool_frames); !s.ok()) return s;
-    // Before the data file is opened: a mount of a standby's volume would undo
-    // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
-    if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
     const unsigned hardware_cores = std::thread::hardware_concurrency();
     // 0 means "not detectable" - not "no cores". Skipping the check is the
     // only honest response; refusing would make the server unstartable on a
@@ -1079,6 +1047,19 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     if (Status s = CheckReactorCpus(config.reactor_cpus, config.cores, hardware_cores); !s.ok()) {
         return s;
     }
+    return Status::OK();
+}
+
+StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
+                                                     std::uint64_t now_unix_seconds) {
+    if (config.wal_dir.empty()) {
+        config.wal_dir = config.data_file + ".wal";
+    }
+
+    if (Status s = CheckMachine(config); !s.ok()) return s;
+    // Before the data file is opened: a mount of a standby's volume would undo
+    // and append where only following may (`standby.hpp`, `[quiet-wrong]`).
+    if (Status s = RefuseStandbyVolume(config.data_file); !s.ok()) return s;
 
     auto device = storage::FilePageDevice::Open(config.data_file);
     if (!device.ok()) return device.status();
@@ -2084,10 +2065,6 @@ void Expeditor::BroadcastShutdown() {
 // view of the reactor and detaches the listeners.
 struct Expeditor::ServeRuntime {
     std::optional<sched::EpollIoBackend> io_backend;
-#if KDS_WITH_TLS
-    std::optional<TlsContext> tls_context;
-    std::optional<FileCredentialStore> credentials;
-#endif
     // §10's registry, before the listeners so it outlives every session
     // registered in it (BA-S15).
     CancelRegistry cancels;
@@ -2208,61 +2185,21 @@ Status Expeditor::Start() {
         io_backend.emplace(std::move(opened.value()));
     }
 
-    // The TLS context, built before the port binds so a bad certificate
-    // refuses to serve rather than serving briefly and failing per
-    // connection. Declared before the listener - stricter than the
-    // channel requires (a channel keeps its OpenSSL state alive on its
-    // own, tls_channel.hpp), but keeping the context up for the server's
-    // whole life makes the ownership story one sentence.
-#if KDS_WITH_TLS
-    auto& tls_context = live.tls_context;
-#endif
+    // The TLS context and the credential store, built before the port binds
+    // so a bad certificate or users file refuses to serve
+    // (`client_security.hpp`). Each connection's channel and gate share them.
+    auto security = LoadClientSecurity({config_.tls, config_.tls_cert_file, config_.tls_key_file,
+                                        config_.auth_scram, config_.users_file});
+    if (!security.ok()) return security.status();
     if (config_.tls) {
-#if KDS_WITH_TLS
-        auto cert_pem = ReadWholeFile(config_.tls_cert_file, "tls_cert_file");
-        if (!cert_pem.ok()) return cert_pem.status();
-        auto key_pem = ReadWholeFile(config_.tls_key_file, "tls_key_file");
-        if (!key_pem.ok()) return key_pem.status();
-        auto ctx = TlsContext::NewServer(cert_pem.value(), key_pem.value());
-        if (!ctx.ok()) return ctx.status();
-        tls_context.emplace(std::move(ctx.value()));
         logger_->Info("server", "TLS on: every connection on port " +
                                     std::to_string(config_.port) +
                                     " must open with a TLS 1.3 handshake");
-#else
-        return Status::NotImplemented(
-            "tls = on, but this server was built without TLS (KDS_WITH_TLS=OFF); "
-            "rebuild with OpenSSL or turn the key off");
-#endif
     }
-
-    // The credential store, same lifetime story as the TLS context: built
-    // before the port binds so a bad users file refuses to serve, alive
-    // until every connection's gate is gone.
-#if KDS_WITH_TLS
-    auto& credentials = live.credentials;
-#endif
     if (config_.auth_scram) {
-#if KDS_WITH_TLS
-        auto store = FileCredentialStore::Load(config_.users_file);
-        if (!store.ok()) return store.status();
-        if (store.value().size() == 0) {
-            // An empty users file with auth on is a server nobody can
-            // reach - almost certainly a provisioning step that never
-            // ran, so it refuses loudly rather than starting uselessly.
-            return Status::InvalidArgument("auth = scram, but users file '" +
-                                           config_.users_file +
-                                           "' holds no users; provision one with --add-user");
-        }
-        credentials.emplace(std::move(store.value()));
         logger_->Info("server", "auth on: SCRAM-SHA-256, " +
-                                    std::to_string(credentials->size()) + " user(s) from " +
+                                    std::to_string(security.value().users) + " user(s) from " +
                                     config_.users_file);
-#else
-        return Status::NotImplemented(
-            "auth = scram, but this server was built without KDS_WITH_TLS; "
-            "rebuild with OpenSSL or turn the key off");
-#endif
     }
 
     // **Every core listens on the port** (AT-S8, AT-R12, D19's mark): a
@@ -2318,15 +2255,9 @@ Status Expeditor::Start() {
     connection_limits_.reserved_admin_connections = config_.ReservedAdminConnections();
     client_setup.limits = &connection_limits_;
     client_setup.idle_session_timeout_ns = config_.idle_session_timeout_ns;
+    client_setup.channel = security.value().channel;
+    client_setup.auth = security.value().gate;
 #if KDS_WITH_TLS
-    if (tls_context.has_value()) {
-        client_setup.channel = [ctx = &*tls_context] { return ctx->NewChannel(); };
-    }
-    if (credentials.has_value()) {
-        client_setup.auth = [store = &*credentials] {
-            return std::make_unique<ScramAuthGate>(store);
-        };
-    }
     // **One identity source for every listener on the port.** A session id
     // minted from a per-listener counter is unique only within one core -
     // and the kernel decides which core a client lands on. The RNG SCRAM's

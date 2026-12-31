@@ -182,6 +182,10 @@ public:
     static StatusOr<std::unique_ptr<SimInstance>> CreateOverDevices(
         Options options, std::unique_ptr<storage::MemoryPageDevice> pages,
         std::unique_ptr<wal::MemoryLogDevice> log);
+    // The same, not booted: `Reboot` does it, and may be cut and run again.
+    static std::unique_ptr<SimInstance> OverDevices(Options options,
+                                                    std::unique_ptr<storage::MemoryPageDevice> pages,
+                                                    std::unique_ptr<wal::MemoryLogDevice> log);
 
     // **A base backup, taken the way `BackupControl` takes one** (BR-S2,
     // S5): `BackupStart` reads the anchor's durable redo start and pins it

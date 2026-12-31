@@ -1,5 +1,5 @@
 // A standby's replay under crashes (HA-AA-001-S1, `server/standby_replay.hpp`):
-// `sim/standby.hpp`'s check over a primary whose log holds what the restart
+// `sim/standby.hpp`'s check, its promotion included (S3), over a primary whose log holds what the restart
 // point has to be held back for - a transaction open across checkpoints and
 // segments, an assertion's snapshot runs, rollbacks, spilled values, indexes
 // and splits.
@@ -117,20 +117,39 @@ protected:
 };
 
 TEST_F(StandbyReplayTest, CrashedAnywhereItResumesToTheMountsPages) {
+    // Several pages of rows, updated by a transaction the log never decides:
+    // what a promotion's mount has to undo, and can tear.
+    constexpr int kOpenRows = 300;
+    Ok("CREATE TABLE held (id int64, w int64, note varchar(64)) BTREE");
+    for (int i = 0; i < kOpenRows; ++i) Ok("INSERT INTO held (w, note) VALUES (1, 'held')");
     FillSegments(1);
     Checkpoint();
     FillSegments(1);
     Checkpoint();
     FillSegments(1);
     Checkpoint();
+    server::Session open;
+    const auto on_open = [&](const std::string& sql) {
+        const std::string reply = primary_->dispatcher().Dispatch(sql, &open).response;
+        ASSERT_NE(reply.substr(0, 3), "ERR") << sql << " -> " << reply;
+    };
+    on_open("BEGIN");
+    on_open("UPDATE held SET w = 2");
     FillSegments(1);
-    auto checked = CheckStandby(options_, image_, primary_->archive(), kQueries, /*seed=*/1,
+    std::vector<std::string> queries = kQueries;
+    queries.push_back("SELECT w, COUNT(*) FROM held GROUP BY w");
+    auto checked = CheckStandby(options_, image_, primary_->archive(), queries, /*seed=*/1,
                                 /*crashes=*/0);  // every operation
     ASSERT_TRUE(checked.ok()) << checked.status().message();
     EXPECT_GE(checked.value().segments, 3u);
     EXPECT_GE(checked.value().restart_points, 4u);
     EXPECT_EQ(checked.value().crashes, checked.value().operations);
     EXPECT_GT(checked.value().tears, 0u);
+    EXPECT_EQ(checked.value().promotions_crashed, checked.value().promotion_operations);
+    EXPECT_GT(checked.value().promotion_tears, checked.value().promotion_tears_refused);
+    RecordProperty("promotion_operations",
+                   static_cast<int>(checked.value().promotion_operations));
+    on_open("ROLLBACK");
 }
 
 // ---- The restart point's terms, each alone ------------------------------------

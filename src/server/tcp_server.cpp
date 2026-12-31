@@ -100,6 +100,12 @@ bool TcpServer::IsListenAddress(const std::string& address) {
 
 StatusOr<TcpServer> TcpServer::Listen(std::uint16_t port, bool reuse_port,
                                       const std::string& address) {
+    auto fd = OpenListenSocket(port, reuse_port, address);
+    if (!fd.ok()) return fd.status();
+    return TcpServer(fd.value());
+}
+
+StatusOr<int> OpenListenSocket(std::uint16_t port, bool reuse_port, const std::string& address) {
     in_addr bind_addr{};
     if (::inet_pton(AF_INET, address.c_str(), &bind_addr) != 1) {
         return Status::InvalidArgument("listen address '" + address +
@@ -148,7 +154,7 @@ StatusOr<TcpServer> TcpServer::Listen(std::uint16_t port, bool reuse_port,
         return s;
     }
 
-    return TcpServer(fd);
+    return fd;
 }
 
 TcpServer::TcpServer(TcpServer&& other) noexcept

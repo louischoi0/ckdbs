@@ -41,8 +41,17 @@ public:
     // Drops the process: what it held in memory is gone, the devices stay.
     void Drop() { replay_.reset(); }
 
-    // The volume and its log, as a promotion finds them.
-    StatusOr<std::unique_ptr<SimInstance>> Promote(const SimInstanceOptions& options) &&;
+    // A second standby over copies of what the devices hold, not started.
+    StatusOr<std::unique_ptr<SimStandby>> Copy() const;
+
+    // A promotion as `FollowArchive` ends one: the last restart point, under
+    // `kPromotedLineage`, and the process dropped. The marker's removal is the
+    // caller's going on to `Unbooted`.
+    static constexpr std::uint64_t kPromotedLineage = 0x5eed;
+    Status EndFollowing();
+    // The server's half: an instance over copies of the volume and its log,
+    // which its own `Reboot` mounts.
+    StatusOr<std::unique_ptr<SimInstance>> Unbooted() const;
 
     server::StandbyReplay& replay() { return *replay_; }
     storage::MemoryPageDevice& device() { return *device_; }
@@ -65,13 +74,19 @@ struct StandbyVerdict {
     std::uint64_t crashes = 0;
     std::uint64_t tears = 0;           // of them, that left a page torn
     std::uint64_t tears_refused = 0;   // of those, page 0's or a map page's
+    std::uint64_t promotion_operations = 0;  // both devices', to a mounted server
+    std::uint64_t promotions_crashed = 0;
+    std::uint64_t promotion_tears = 0;
+    std::uint64_t promotion_tears_refused = 0;  // of a page no record rebuilds
 };
 
 // The whole check, over `archive`'s segments: an uncrashed standby, then one
 // crashed at each of `crashes` operations drawn from `seed` (0: at every one),
 // each compared page by page with the mount's redo; then the uncrashed one
-// promoted beside a crash mount, `queries` answered alike by both. An error is
-// the finding.
+// promoted beside a crash mount, `queries` answered alike by both; then the
+// promotion crashed, at as many of its operations or at every one, and gone on
+// with - the standby before its last point is durable, the server's start after
+// it - to those same answers (S3, R3 and R5). An error is the finding.
 StatusOr<StandbyVerdict> CheckStandby(
     const SimInstanceOptions& options, const SimBackupImage& image,
     const std::map<std::uint64_t, std::vector<std::byte>>& archive,

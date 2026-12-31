@@ -829,6 +829,10 @@ public:
     static StatusOr<std::unique_ptr<Expeditor>> Open(Config config,
                                                      std::uint64_t now_unix_seconds);
 
+    // `Open`'s first check, for a caller that must know its answer earlier: a
+    // standby asks before it follows, not when it is promoted.
+    static Status CheckMachine(const Config& config);
+
     Expeditor(const Expeditor&) = delete;
     Expeditor& operator=(const Expeditor&) = delete;
 

@@ -94,6 +94,12 @@ public:
     // point: the cadence a caller publishes at.
     bool restart_point_due() const noexcept { return restart_point_due_; }
     Status PublishRestartPoint();
+    // The last one, which a promotion's mount starts from: the volume's own
+    // archive lineage changes to `lineage` in the same image of page 0.
+    Status PublishPromotionPoint(std::uint64_t lineage) {
+        superblock_.SetLineageId(lineage);
+        return PublishRestartPoint();
+    }
     // The first segment the published restart point still needs. From the redo
     // start: a restore's layout states the segment at the format's own size.
     std::uint64_t first_needed_segment() const noexcept {

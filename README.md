@@ -64,7 +64,7 @@ In an internal benchmark, KDBS reached **up to 3.7 times PostgreSQL 17's through
 
 ## Where this is going
 
-KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that is designed but not yet built.
+KDBS runs as a single server today. Keeping several servers in step is a goal, starting with a [warm standby](instructions/milestones.md) that follows a primary's archive and is promoted by hand; its milestone is still open.
 
 ## Built for short transactions
 
