@@ -535,7 +535,12 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
                   // 1, or 0 (DR-Q24; `TableAccess::PrimaryKeyColumns`).
                   // Last, so a reader of the columns before it reads what
                   // it read.
-                  {"primary_key", kInt}});
+                  {"primary_key", kInt},
+                  // The bits the column takes in a primary key that is the
+                  // row's id (`catalog::EmbeddedKeyColumnBits`): its `BITS`,
+                  // or its type's width, which no `BITS` equals. NULL for
+                  // every other column (KEY-AB-001-S2).
+                  {"key_bits", kInt}});
 
     std::vector<catalog::SysObjectRow> relations;
     if (rel_name != nullptr) {
@@ -564,7 +569,7 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
                                      labels.value().Spelling(def.value().namespace_oid),
                                      Str(def.value().name), Int(i), Str(c.name),
                                      Int(c.type.type_val), Str(type), Bool(false),
-                                     Bool(false), Null(), Null(), Null(), Int(0)});
+                                     Bool(false), Null(), Null(), Null(), Int(0), Null()});
             }
             return view;
         }
@@ -628,12 +633,16 @@ StatusOr<exec::CatalogView> CommandDispatcher::ColumnsView(const txn::ReadView* 
             }
             const auto in_key = std::find(key.begin(), key.end(), static_cast<std::uint16_t>(i));
             const std::int64_t key_place = in_key == key.end() ? 0 : 1 + (in_key - key.begin());
+            parser::AstValue key_bits = Null();
+            if (schema.value().embedded_key.contains(static_cast<std::uint16_t>(i))) {
+                key_bits = Int(*catalog::EmbeddedKeyColumnBits(column));
+            }
             view.rows.push_back({Int(column.rel_id), ns, Str(rel), Int(column.pos),
                                  Str(catalog::NameView(column.name)), Int(column.type_val),
                                  Str(catalog::ColumnTypeText(column, base)),
                                  Bool(column.notnull), Bool(tuple_key), std::move(cabin),
                                  std::move(references_namespace), std::move(references),
-                                 Int(key_place)});
+                                 Int(key_place), std::move(key_bits)});
         }
     }
     return view;

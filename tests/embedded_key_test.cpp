@@ -271,11 +271,40 @@ TEST(EmbeddedKeyTest, AnEmptyWindowIsToldFromOneThatCannotBeRead) {
 
     EXPECT_FALSE(EmbeddedKeyWindowOf(two, {}, &five, nullptr).ok());     // one end alone
     EXPECT_FALSE(EmbeddedKeyWindowOf(two, {}, nullptr, nullptr).ok());   // nothing bound
-    const parser::AstValue wide = Int(5000000000);
-    EXPECT_EQ(EmbeddedKeyWindowOf(two, {}, &five, &wide).status().code(),
-              StatusCode::kOutOfRange);
+    parser::AstValue text;
+    text.type = parser::ValueType::kStr;
+    EXPECT_EQ(EmbeddedKeyWindowOf(two, {}, &five, &text).status().code(),
+              StatusCode::kInvalidArgument);
     const std::vector<parser::AstValue> three = {Int(1), Int(2), Int(3)};
     EXPECT_FALSE(EmbeddedKeyWindowOf(two, three, nullptr, nullptr).ok());
+}
+
+// A range's ends are cut to what the column holds, bounded or not
+// (KEY-AB-001-R6), and one that lies outside it whole is empty.
+TEST(EmbeddedKeyTest, ARangeIsCutToTheValuesItsColumnHolds) {
+    const catalog::Schema bounded = Embedded({kTypeValInt64, kTypeValInt8}, {4});
+    const catalog::Schema typed = Embedded({kTypeValInt32, kTypeValInt16});
+    const auto window = [](const catalog::Schema& schema, std::int64_t low, std::int64_t high) {
+        const parser::AstValue from = Int(low);
+        const parser::AstValue to = Int(high);
+        return Window(schema, {}, &from, &to);
+    };
+    auto cut = window(bounded, 5, 999);
+    ASSERT_TRUE(cut.has_value());
+    EXPECT_EQ(cut->lo, IdOf(bounded, {5, -128}));
+    EXPECT_EQ(cut->hi, IdOf(bounded, {15, 127}));
+    cut = window(bounded, -7, 0);
+    ASSERT_TRUE(cut.has_value());
+    EXPECT_EQ(cut->lo, 1u);
+    EXPECT_EQ(cut->hi, IdOf(bounded, {0, 127}));
+    EXPECT_FALSE(window(bounded, 16, 999).has_value());
+    EXPECT_FALSE(window(bounded, -7, -1).has_value());
+    cut = window(typed, 5, 5000000000);
+    ASSERT_TRUE(cut.has_value());
+    EXPECT_EQ(cut->lo, IdOf(typed, {5, -32768}));
+    EXPECT_EQ(cut->hi, IdOf(typed, {kInt32Max, 32767}));
+    EXPECT_FALSE(window(typed, 5000000000, 5000000001).has_value());
+    EXPECT_FALSE(window(typed, -5000000001, -5000000000).has_value());
 }
 
 }  // namespace

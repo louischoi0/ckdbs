@@ -2225,10 +2225,22 @@ StatusOr<CreateTableStmt> Parser::ParseCreateTable() {
                     return s;
                 }
                 for (;;) {
-                    stmt.primary_key_column_offsets.push_back(lexer_.Peek().byte_offset);
+                    CreateTableStmt::PrimaryKeyColumn column;
+                    column.byte_offset = lexer_.Peek().byte_offset;
                     auto name = ParseIdent();
                     if (!name.ok()) return name.status();
-                    stmt.primary_key_columns.push_back(std::move(name.value()));
+                    column.name = std::move(name.value());
+                    // `BITS` is unreserved: after a column's name nothing
+                    // else may stand, and a column named `bits` is that name.
+                    if (const Token& word = lexer_.Peek();
+                        word.type == TokenType::kIdent && IEquals(word.text, "BITS")) {
+                        column.bits_byte_offset = word.byte_offset;
+                        lexer_.Next();
+                        auto bits = ParseTypeArgument("BITS count");
+                        if (!bits.ok()) return bits.status();
+                        column.bits = bits.value();
+                    }
+                    stmt.primary_key_columns.push_back(std::move(column));
                     if (lexer_.Peek().type != TokenType::kComma) break;
                     lexer_.Next();
                 }

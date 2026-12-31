@@ -265,11 +265,12 @@ records no trail choice).
 
 **Class (b) - a rewrite that reschedules reads by the engine's choice - has no member and is never automatic**: no subquery is unnested or turned into a semi-join, no inner side is hoisted into a read the order did not schedule (the prohibition below), no conjunct a statement wrote is dropped but by a constant null test, whose truth is the text's and not the engine's choice (nothing of `1 = 1`, whose truth its `pattern_id` does not fix), no relation is skipped but where the block's own conjuncts admit no row (below; a negative tuple key literal and a key set with no valid key each keep their walk), and no `DISTINCT` or `LIMIT` is pushed below a join. Such a rewrite may exist only as an option of an administrator's plan, once a scenario statement is named as its consumer (CX-Q9 (a)); none is built. A block with a subquery predicate is never reordered, and a subquery's own block is compiled with no plan, so the hoist and the sub-chain placement only ever run in written order.
 
-**A block whose own conjuncts admit no row reads no relation** `[quiet-wrong]` (PLAN-AC-001-S2; `exec::EmptyBy`). Read are the block's flat conjuncts as compiled - coerced, `NOT` pushed, equality-propagated ones included - and it is empty where one of three stands among them:
+**A block whose own conjuncts admit no row reads no relation** `[quiet-wrong]` (PLAN-AC-001-S2; `exec::EmptyBy`). Read are the block's flat conjuncts as compiled - coerced, `NOT` pushed, equality-propagated ones included - and it is empty where one of four stands among them:
 
 - a comparison with NULL (`v = NULL`, `v != NULL`, either end of a `BETWEEN`);
 - `IS NULL` on a `NOT NULL` column;
-- on one column, an equality with another equality, an equality with a bound, or a low bound with a high one, that no value passes together, judged by the evaluator's own `CompareValues`. The order is taken as dense: `v > 5 AND v < 6` is walked.
+- on one column, an equality with another equality, an equality with a bound, or a low bound with a high one, that no value passes together, judged by the evaluator's own `CompareValues`. The order is taken as dense: `v > 5 AND v < 6` is walked;
+- an equality with a value outside a primary key column's `BITS`, or a bound no value inside them passes (KEY-AB-001-R6; `heap-and-tuple.md` §3.1c), which rests on no row being placed outside one.
 
 A flat `EXISTS` of a block empty by these counts too, which is how `UPDATE ... FROM` and `DELETE ... USING` are read. Nothing else is: not an `OR`'s branches beyond what they all hold (below), what stays under a `NOT`, a `!=` beside an equality, a `LIKE`, a function, two columns or a catalog view, and the query layer's own terms empty at most the walk they are pushed to. What is not seen is walked, and answers the same.
 

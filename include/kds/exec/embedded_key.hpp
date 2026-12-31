@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <span>
 
@@ -50,14 +51,32 @@ using catalog::EmbeddedKeyColumnBits;
 using catalog::kEmbeddedKeyMaxBits;
 using catalog::KeyEmbeds;
 
+// The value an integer in storage form is judged by against a bound: its own,
+// or the largest `int64` for a `uint64` past it, which is past every bound.
+inline std::int64_t KeyBoundValue(const parser::AstValue& value) noexcept {
+    return parser::IntLiteralWrapped(value) ? std::numeric_limits<std::int64_t>::max()
+                                            : value.int_val;
+}
+
+// The largest value a key column bounded to `bits` holds; the least is 0.
+constexpr std::int64_t MaxBoundedKeyValue(std::uint32_t bits) noexcept {
+    return static_cast<std::int64_t>((std::uint64_t{1} << bits) - 1);
+}
+
+// `OutOfRange`, naming the column, its bound and the value, where `value` is
+// an integer outside `col`'s bound (KEY-AB-001-R3). OK where it is inside or
+// the column has none, and for a NULL or another type, which the encoder
+// refuses.
+Status CheckKeyBound(const catalog::SysColumnRow& col, const parser::AstValue& value);
+
 // The Keystone id of the key whose column values are `key_values`, one per
 // column of `schema.embedded_key` in key order, each in its column's
 // storage form (`CoerceLiteralToColumn`).
 //
-// Fails with the index key encoder's refusals for a value the column cannot
-// hold - `OutOfRange` an integer outside its width, `InvalidArgument` a
-// value of another type, `NotImplemented` a NULL - and with `OutOfRange`
-// for the one key an id cannot name.
+// Fails with `CheckKeyBound`'s refusal, with the index key encoder's for a
+// value the column cannot hold - `OutOfRange` an integer outside its width,
+// `InvalidArgument` a value of another type, `NotImplemented` a NULL - and
+// with `OutOfRange` for the one key an id cannot name.
 StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
                                       std::span<const parser::AstValue> key_values);
 
@@ -66,13 +85,14 @@ StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
 // inclusive; `low` and `high` are both null for a bare prefix. The window is
 // `[lo, hi]`, inclusive.
 //
-// nullopt where no key can match: `low` above `high`, or a window that
-// holds only the one key an id cannot name. A failure where the
-// window cannot be told: a value that does not encode (the encoder's
-// refusal - a refused value is not known to match no row), or bounds that
-// are not this shape (one end alone, nothing bound, more values than the
-// key has columns). A read leaves such conjuncts to its residual, which
-// answers them on every row.
+// **An end is cut to the values its column holds** (KEY-AB-001-R6): `5` and
+// `999` on `BITS 4` are 5 to 15, no row being outside its bound (R3).
+//
+// nullopt where no key can match: `low` above `high`, a range that lies
+// outside its column, or a window that holds only the one key an id cannot
+// name. A failure where a value does not encode, by `EmbeddedKeyId`'s codes,
+// or where the bounds are not this shape (one end alone, nothing bound, more
+// values than the key has columns).
 struct EmbeddedKeyWindow {
     std::uint64_t lo = 0;
     std::uint64_t hi = 0;

@@ -542,6 +542,13 @@ struct StepPredicate {
     // conjuncts imply it, so the join planner prices it there alone.
     bool drawn = false;
 
+    // The bits `lhs`'s primary key column is bounded to, where the conjunct
+    // compares it with a literal; 0 for no bound (`SysColumnRow::key_bits`).
+    // `EmptyBy` judges the literal as it stands by it. **The bound and never a
+    // verdict is kept** `[quiet-wrong]`: a kept step takes a new literal at
+    // each execution (KEY-AB-001-R6).
+    std::uint8_t key_bits = 0;
+
     // Where a report of this conjunct points: its literal, an `IS [NOT] NULL`'s
     // column, or the view reference that spliced it in.
     std::uint32_t byte_offset = 0;

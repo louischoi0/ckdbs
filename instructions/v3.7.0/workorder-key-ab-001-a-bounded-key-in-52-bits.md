@@ -1,6 +1,6 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 and S1 landed. New letters in `KEY`
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0, S1 and S2 landed. New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -177,7 +177,7 @@ operator's. Every item below is unmarked.
 
 None of these is the operator's mark. Each is **CLA's proposal, adopted under
 auto gate (runner run 1798711052967)**, 2026-12-31, and is the operator's to
-change. Q1 to Q7 stand as proposed until the stage that needs one adopts it.
+change. An item stands as proposed until the stage that needs it adopts it.
 
 | what | adopted in S0 |
 |---|---|
@@ -197,6 +197,20 @@ Adopted in S1, 2026-12-31, each **CLA's proposal, adopted under auto gate
 | Q7 | (a): `kMaxIndexKeyColumns` is 8, a secondary index's and a heap key's too |
 | An index list's cap | 4,096 values, the twelve bits themselves. S0 kept 65,536 with the last leaf shared; the grammar admits no more than 4,096 conditions, so no list is longer and the sharing had no case |
 | A bounded column's code | in the encoder now, not in S2: a stored bound that the encoder ignored would be a wrong id with no error. R3's text and byte, and R6, stay S2's |
+
+Adopted in S2, 2026-12-31, each **CLA's proposal, adopted under auto gate
+(runner run 1798713405010)** and the operator's to change:
+
+| what | adopted in S2 |
+|---|---|
+| Q1 | (a): `BITS n` in the key's list, and not on a column's own `PRIMARY KEY` |
+| Q2 | (a): 0 to 2^n - 1, no negative value |
+| Q5 | (a): `BITS` on a heap refused `Unsupported` |
+| Q6 | (a): a single `int64` key takes no `BITS`, `Unsupported`, wherever it is declared |
+| A key with `BITS` that does not embed | refused in S2 already, at the key's byte: until S3 it would be hashed, its bound enforced by nothing |
+| **R7, one exception** | the empty test of a block reads one byte a conjunct, its column's bits, on every relation, a single `int64` key's too. S0's design (census §3.2) implies it and R7's letter forbids it; H1 reads its cost at the close |
+| `WriteKeyOf` | answers by the shape on **every** embedded key: `b BETWEEN 5 AND 5` no longer pins a key column, so a key `UPDATE` by it is refused as the contract says. Two parameters equal at a template's registration passed as one key before |
+| `sys.columns.key_bits` | the bits each embedded key column takes, bounded or not; NULL elsewhere |
 
 ## 5. Stages
 
@@ -290,3 +304,33 @@ On `wf-key-ab-001` from `7e2e908aa`, superblock 44 -> 45.
 - Not in S1: `README.md` and `manual/` still say 48 bits and four columns (S4).
 - `Schema` is 8 bytes larger, as S0 said. Overhead not measured; measured at
   the milestone's close. No measurement budget spent.
+
+### S2 - the declaration and the encoder, 2026-12-31
+
+On `wf-key-ab-001` from `5c1034651`; no format change.
+
+- [implemented] `BITS n` in a btree's `PRIMARY KEY` list, refused by name and
+  byte where it bounds nothing. R3 at the one door, `EmbeddedRowId`, before the
+  window is asked: the column, its bound, the value and its own byte. R6 by the
+  bits a compiled comparison carries, judged by `EmptyBy` at each execution; a
+  range's ends cut to what the column holds; and where a key's values can be no
+  row's, the lookup of id 0 in place of a walk. `DESCRIBE` and `sys.columns`
+  show `key_bits`.
+- [verified] H3 on the engine: 48 random key shapes of one to eight columns,
+  bounded and whole-width, `date` and `bool` among them, answer 40 statements
+  each as a heap with the same rows does - equalities, one- and two-sided and
+  strict ranges, `!=`, `IN`, `NOT IN`, `OR`, `UPDATE`, `DELETE` and a join by the
+  whole key - one constant in three outside its bound
+  (`tests/bounded_key_test.cpp`).
+- [verified] A template's kept `UPDATE` is judged by each call's value: a call
+  outside the bound writes nothing and the next one inside it writes its row.
+- A value list whose every value is outside a bound is walked, as one inside is.
+- Reviewed by `critics-developer`: no engine defect; twelve findings, all
+  applied, R7's as the exception in §4a. The two that mattered were tests: R3's
+  code was not asserted, and a `uint64` past int64 had no cell.
+- **Suite**: 6,743 passed, 0 failed, 2 skipped, 2 disabled, 487 s in `./build` at
+  `-j4`, thirteen cells more than S1.
+- Not in S2: the key past position 255 has a clause in the refusal and no text of
+  its own (S3); the manual whole (S4).
+- Overhead not measured; measured at the milestone's close. No measurement
+  budget spent.
