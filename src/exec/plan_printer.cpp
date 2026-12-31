@@ -213,7 +213,7 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
     }
     if (step.emit_order == EmitOrder::kIndexKeyBackward) os << " order=index_desc";
     // The column an `INDEX (SKIP)` enters the index without.
-    if (step.index.has_value() && step.index->skip_width != 0) {
+    if (SkipsLeadingColumn(step)) {
         os << " skip=col" << step.index->key_cols.front();
     }
     if (CapOf(step) != 0) os << " cap=" << CapOf(step);
@@ -622,7 +622,7 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         }
         // The leading values found, and whether the step's bound was passed and
         // the walk answered (PLAN-AG-001-R7).
-        const bool skips = step.index.has_value() && step.index->skip_width != 0;
+        const bool skips = SkipsLeadingColumn(step);
         if (skips) os << " skip_values=" << stats.skip_values;
         if ((skips || CapOf(step) != 0) && stats.cap_declined) os << " cap_declined=1";
 

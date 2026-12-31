@@ -211,7 +211,7 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
 inline ArmPin::Form FormOf(const Step& step) noexcept {
     // On an index kind every order but `kAny` is a walk in the index's own.
     const bool ordered = step.emit_order != EmitOrder::kAny;
-    if (step.index.has_value() && step.index->skip_width != 0) return ArmPin::Form::kSkip;
+    if (SkipsLeadingColumn(step)) return ArmPin::Form::kSkip;
     switch (step.kind) {
         case AccessKind::kLookup:
             return step.key_set.has_value() ? ArmPin::Form::kSet : ArmPin::Form::kPoint;

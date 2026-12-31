@@ -1648,15 +1648,14 @@ private:
         // One allowance across a key set's values: what is bounded is the
         // descents the step makes (PLAN-AG-001-Q5).
         const std::size_t cap = CapOf(step);
-        const bool skips = probe.skip_width != 0;
+        const bool skips = SkipsLeadingColumn(step);
         std::size_t descents = (skips && cap == 0 ? kMaxSkipValues : cap) + 1;  // `TakeOne`
-        bool collected = true;
         const auto collect = [&](std::span<const std::byte> lo, std::span<const std::byte> hi) {
             return CollectBetween(step, probe.entry_tests, access, *ix, layout, lo, hi,
                                   /*reads=*/nullptr, cap != 0 ? &descents : nullptr);
         };
         if (skips) {
-            if (Status s = co_await CollectSkipping(step, access, descents, collected); !s.ok()) {
+            if (Status s = co_await CollectSkipping(step, access, *ix, layout, descents); !s.ok()) {
                 co_return s;
             }
         } else if (set == nullptr) {
@@ -1686,10 +1685,9 @@ private:
                 }
             }
         }
-        // **Past its bound, or its index gone while it collected: the walk,
-        // whole**, no row having left.
-        if (descents == 0 || !collected) {
-            stats_.cap_declined = descents == 0;
+        // **Past its bound: the walk, whole**, no row having left.
+        if (descents == 0) {
+            stats_.cap_declined = true;
             index_scratch_.clear();
             index_rowids_.clear();
             co_return co_await RunWalkStep(steps, index, step, access);
@@ -1729,9 +1727,10 @@ private:
         // The outermost step alone, as the walk's: no pin and no span here -
         // the row before's leaf went with its `Location` - and what the loop
         // keeps across the yield is its own: the collected keys and rowids,
-        // moved out of the members above, in this frame. The keys were
-        // collected before the first yield and each row is read under the
-        // statement's view when its turn comes, so a row written while the
+        // moved out of the members above, in this frame. The view was
+        // minted before the first yield, a skip's within its collection
+        // included, a purge waits for it, and each row is read under it when its
+        // turn comes, so a row written while the
         // step is away is seen or not as the view says, and a key that names
         // no row by then is the dangling entry the loop already passes over.
         const bool outermost = index == 0 && parent_ == nullptr;
@@ -1853,14 +1852,17 @@ private:
                     return storage::VisitControl::kStop;
                 }
                 if (reads != nullptr && !TakeOne(*reads)) return storage::VisitControl::kStop;
-                return CollectOne(step, tests, access, ix, layout, entry.value(), step_stats,
-                                  descents);
+                if (!KeyKept(tests, entry.value(), step_stats)) {
+                    return storage::VisitControl::kContinue;
+                }
+                return CollectOne(step, access, ix, layout, entry.value(), step_stats, descents);
             });
     }
 
-    // One entry within a collection's bounds: `kStop` where `descents` ran out
-    // on it (`CollectBetween`).
-    StatusOr<storage::VisitControl> CollectOne(const Step& step, std::span<const EntryTest> tests,
+    // One entry within a collection's bounds that its key kept (`KeyKept`, the
+    // caller's: a dropped entry pays no call): `kStop` where `descents` ran out on
+    // it (`CollectBetween`).
+    StatusOr<storage::VisitControl> CollectOne(const Step& step,
                                                const catalog::TableAccess& access,
                                                const catalog::TableAccess::IndexRef& ix,
                                                const index::IndexLayout& layout,
@@ -1870,9 +1872,6 @@ private:
         // index.md §7): the tuple key is claimed only once an entry
         // passes, so a stale entry that fails cannot drop a row
         // whose other entry would pass.
-        if (!KeyKept(tests, entry, step_stats)) {
-            return storage::VisitControl::kContinue;
-        }
         if (layout.covered_width > 0) {
             auto kept = CoveredKept(step, access, ix, layout, entry, step_stats);
             if (!kept.ok()) return kept.status();
@@ -1911,10 +1910,10 @@ private:
     // once a leaf. One leaf is held at a time and none across a descent or a
     // yield. `seek` only ascends, and no entry equals one but the last read before
     // a yield: a bound's tuple key is zero, and no key column's bytes begin with
-    // the 0xFF that stands past a value. `collected` is false where the index went
-    // while the step was away.
+    // the 0xFF that stands past a value.
     sched::Coro CollectSkipping(const Step& step, const catalog::TableAccess& access,
-                                std::size_t& left, bool& collected) {
+                                const catalog::TableAccess::IndexRef& ix,
+                                const index::IndexLayout& layout, std::size_t& left) {
         const IndexProbe& probe = *step.index;
         const std::size_t lead = probe.skip_width;
         std::size_t* const descents = CapOf(step) != 0 ? &left : nullptr;
@@ -1932,13 +1931,9 @@ private:
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
                 due = false;
             }
-            const catalog::TableAccess::IndexRef* ix = LiveIndexOf(step, access);
-            collected = ix != nullptr;
-            if (!collected) co_return Status::OK();
-            const index::IndexLayout layout = LayoutOf(*ix);
             NoteFetch();
             ++step_stats.index_walks;
-            auto held = index::IndexSeekLeafHeld(store_, ix->root_page_id, layout, seek);
+            auto held = index::IndexSeekLeafHeld(store_, ix.root_page_id, layout, seek);
             storage::PageChainGuard guard("index skip");
             for (;;) {
                 if (!held.ok()) co_return held.status();
@@ -1975,11 +1970,11 @@ private:
                         past = at == n;
                         continue;
                     }
-                    auto kept = CollectOne(step, probe.entry_tests, access, *ix, layout, e,
-                                           step_stats, descents);
+                    ++at;
+                    if (!KeyKept(probe.entry_tests, e, step_stats)) continue;
+                    auto kept = CollectOne(step, access, ix, layout, e, step_stats, descents);
                     if (!kept.ok()) co_return kept.status();
                     if (kept.value() == storage::VisitControl::kStop) co_return Status::OK();
-                    ++at;
                 }
                 const PageId right = leaf.right_sibling();
                 if (right == kInvalidPageId) co_return Status::OK();

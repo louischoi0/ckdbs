@@ -367,7 +367,8 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
 // that resolve its rows, counted by `descents_per_slice()`; its collection
 // of the range's entries is read whole first - but an index union's, which
 // yields between two walks and between two leaves (`index.md` §8b), and a
-// step's a few rows can end, which collects by passes (IX8d). **A slice
+// step's a few rows can end, which collects by passes (IX8d), and a skip's,
+// which yields between two seeks or two leaves (IX8f). **A slice
 // ends at its time too** (FA-S2, `SlicePolicy::clock`).
 //
 // **The boundary is where a cancel is observed** (docs/spec/protocol.md §10):

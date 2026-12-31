@@ -1825,6 +1825,9 @@ TEST(IndexContractTest, WhatAnIndexEnteredWithoutItsFirstColumnReads) {
     expect("b > 10 AND b <= 19", 4, 40, 36);  // the strict end's own entries
     expect("b = 6 AND c = 0", 4, 2, 2);       // the third column bounds the run too
     expect("b BETWEEN 10 AND 19 AND a != 2", 4, 40, 28);
+    // An equality on the skipped column that every branch of an `OR` holds is
+    // no bound of the step's, so an entry is judged by it.
+    expect("((a = 1 AND c = 2) OR (a = 1 AND c = 0)) AND b BETWEEN 10 AND 19", 4, 40, 8);
     // A row moved from one value to another has an entry under both: one row.
     db.Ok("UPDATE t SET a = 3 WHERE id <= 40 AND a = 2");
     const std::string moved = db.Run("ANALYZE SELECT id FROM t WHERE b <= 39 PLAN (ACCESS t INDEX (SKIP))");

@@ -459,11 +459,12 @@ inline constexpr std::size_t kMaxUnionReads = 4096;
 // The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
 // the union's sort.
 inline constexpr unsigned kUnionBranchBits = 3;
-// The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
-// seeks before it walks its relation instead (PLAN-AG-001-Q9): a plan written on
-// a wrong belief about that column costs a bounded amount.
-inline constexpr std::size_t kMaxSkipValues = 1024;
 static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
+
+// The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
+// seeks before it walks its relation instead (PLAN-AG-001-Q9): it bounds what a
+// wrong belief about that column costs, and not the rows looked up.
+inline constexpr std::size_t kMaxSkipValues = 1024;
 
 // The walked-join annotation (docs/spec/join-inner-build.md §5): the
 // statement-local inner build's compile half.
@@ -1005,6 +1006,11 @@ inline std::span<const UnionBranch> UnionBranchesOf(const Step& step) noexcept {
 // An index step's bound on its descents, or 0 (`Step::boxed`).
 inline std::uint32_t CapOf(const Step& step) noexcept {
     return step.boxed.has_value() ? step.boxed->cap : 0;
+}
+
+// Whether the step enters its index without the leading column (`INDEX (SKIP)`).
+inline bool SkipsLeadingColumn(const Step& step) noexcept {
+    return step.index.has_value() && step.index->skip_width != 0;
 }
 
 inline bool IsTrailReplayable(const Step& step) noexcept {

@@ -1757,7 +1757,8 @@ std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const St
         }
         const auto key = std::find(probe.key_cols.begin(), probe.key_cols.end(), pred.lhs.col_pos);
         const auto nth = static_cast<std::size_t>(key - probe.key_cols.begin());
-        if (key == probe.key_cols.end() || (nth < probe.eq_prefix && pred.op == CompareOp::kEq)) {
+        if (key == probe.key_cols.end() || (nth < probe.eq_prefix && pred.op == CompareOp::kEq &&
+                                            (nth != 0 || probe.skip_width == 0))) {
             continue;
         }
         EntryTest test;

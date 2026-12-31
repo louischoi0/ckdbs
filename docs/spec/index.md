@@ -728,13 +728,14 @@ entry's test (IX7a).
 **It is the one arm no rank of §9 takes**: the engine never chooses it, reading no count
 of values (IX9). A pin asks for it, and is met only where the statement leaves the
 leading column open: no equality, value list or range with two ends on it, each of which
-enters the index as it is. Unnamed, it takes the index with the longest prefix past the
+enters the index as it is. An equality is one written as a conjunct of its own; one that
+every branch of an `OR` holds is an entry's test. Unnamed, it takes the index with the longest prefix past the
 leading column, then the lowest oid. The statement keeps its own sort beside it.
 
 **Its bound is IX8e's**: under `CAP n` a value found and a tuple key collected each take
 one, and past `n` the step walks. **With no `CAP` it stops at 1,024 values**
-(`kMaxSkipValues`), so a plan written on a wrong belief costs a bounded amount; the
-tuple keys are then not bounded, as no index step's are. What IX8e leaves unmet is unmet here,
+(`kMaxSkipValues`), which bounds what a wrong belief about that column costs; the
+tuple keys looked up are then not bounded, as no index step's are. What IX8e leaves unmet is unmet here,
 a heap under a `LIMIT` among it `[quiet-wrong]`, whether the pin has a `CAP` or
 not. `ANALYZE` prints `skip=col<n>`, `skip_values=<found>` and the form `SKIP`; a fall is
 `cap_declined`.
