@@ -5,10 +5,12 @@
 #include "kds/exec/set_expr.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cstring>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -1648,13 +1650,13 @@ std::optional<EmbeddedKeyWindow> EmbeddedKeyWindowOnStep(const catalog::TableAcc
                                                          const Step& step, std::uint16_t slot) {
     const catalog::EmbeddedKeyColumns& key = access.schema.embedded_key;
     if (key.empty()) return std::nullopt;
-    std::vector<parser::AstValue> prefix;
+    std::array<const parser::AstValue*, catalog::kMaxEmbeddedKeyColumns> pinned{};
     std::size_t at = 0;
     for (; at < key.size(); ++at) {
-        const parser::AstValue* pinned = EqualityOnColumn(step, slot, key[at]);
-        if (pinned == nullptr) break;
-        prefix.push_back(*pinned);
+        pinned[at] = EqualityOnColumn(step, slot, key[at]);
+        if (pinned[at] == nullptr) break;
     }
+    const std::span prefix = std::span(pinned).first(at);
     ColumnBounds bounds;
     const bool ranged = at < key.size() &&
                         (bounds = BoundsOnColumn(step, slot, key[at])).low != nullptr &&

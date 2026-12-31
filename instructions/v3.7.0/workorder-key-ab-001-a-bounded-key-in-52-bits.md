@@ -1,6 +1,7 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S4 landed. New letters in `KEY`
+Status: **CLOSED 2026-12-31**, opened the same day, under auto gate (§4a); S0 to S5 landed, H5 refuted as
+written by 0.3 % (S5's log). New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -222,6 +223,17 @@ Adopted in S3, 2026-12-31, each **CLA's proposal, adopted under auto gate
 | R4's code | `InvalidArgument`, as a ninth key column's and a `BITS` out of range are; a wide key is not `Unsupported`, though a btree can admit none |
 | R4's advice | the widest integer column of the key is the one named for `BITS`, and none where no bound could make the key fit; `HEAP, without BITS` where the key has one, since a heap refuses it (Q5) |
 
+Adopted in S5, 2026-12-31, each **CLA's proposal, adopted under auto gate
+(runner run 1798718660876**, the last two **run 1798725982756)** and the operator's to change:
+
+| what | adopted in S5 |
+|---|---|
+| The method | `DEV-TMPFS`: the milestone's cost is CPU, read where CPU binds. The method is the operator's to name |
+| The arms and the rule | `A` and `A2` one binary of `fa8c027ae`, `B` the closing one; a cell is refuted where `B`'s median lies outside their loads' spread on the losing side (`bench/v3.7.11/archive/key-ab-001-s5/rule.md`) |
+| A checkpoint in a cell | none: `checkpoint_interval_ms = 600000` in `keys` |
+| A fourth run of `keys` | CLA had written that none follows the third; withdrawn for the operator's instruction that a measured regression is fixed and the gate re-run. All four readings are reported |
+| C01 and C02 | not repeated on the closing commit, the budget being spent (KG-554) |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -404,3 +416,31 @@ On `wf-key-ab-001` from `50df13917`; documents only.
   `tests`, `sim`, `contrib`, `cmake` and `CMakeLists.txt`.
 - Overhead not measured; measured at the milestone's close. No measurement
   budget spent; two release builds took 84 s, and are the close's two arms.
+
+### S5 - the close, 2026-12-31
+
+On `wf-key-ab-001` from `604baa26e`, code to `b2e06c69e` (`v3.7.11-57-gb2e06c69e`):
+`bench/v3.7.11/results-key-ab-001-close-v3.7.11-57-gb2e06c69e.md`, `DEV-TMPFS`.
+
+- [verified] H1 and H2 at `b2e06c69e`: no figure on the losing side of the opening
+  commit's spread. An `int64` key's point read +0.36 % in throughput, a bounded
+  key's +2.00 %, its range +3.61 %. **The fourth run of the rule**: the three before
+  it were each red in one cell, on `50df13917` (the `int64` range, -1.19 %), `11895e699`
+  (the bounded range, -0.73 %) and `2f434b801` (the bounded read's p50, +0.44 %).
+  A loss under about 2 % is not excluded: two builds differ by as much (KG-554).
+- [improved] What each red run led to: the Keystone id of a payload read inline;
+  a filter's integer and the Keystone word loaded whole (`base/little_endian.hpp`);
+  a read by an embedded key naming its values where they lie.
+- [refuted] H5 as written, by 0.3 %: 2.1465 pages an order against 2.1400 for the
+  archive's packed row, which is 4 bytes narrower. Equal at an equal width; the
+  hashed form it replaces read 11.0177.
+- [measured] C01 +1.89 % and C02 +1.67 % in throughput, no loss, at `11895e699`; not
+  executed on the two commits after it (KG-554).
+- [error] A standby cell damaged nothing one time in 256, writing the byte the
+  segment already held; mended (`tests/standby_follow_test.cpp`).
+- Reviewed by `critics-developer` at each code change. On the last: no defect; the
+  header's comment applied; pointers through the join's probe not taken, a change to two
+  more files with nothing measured.
+- **Suite**: 6,729 passed, 0 failed, 2 skipped, 2 disabled, 495 s in `./build` at
+  `-j4`, on `b2e06c69e`'s build inputs.
+- **Budget: over**, about 125 minutes against the close's 80, from the three re-runs.

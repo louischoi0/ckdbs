@@ -96,7 +96,10 @@ StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
     // The whole key's window is one id, so an insert is placed exactly
     // where a read by the key looks - by construction, not by two codes
     // kept alike. An empty window is the one key past the id space.
-    auto window = EmbeddedKeyWindowOf(schema, key_values, nullptr, nullptr);
+    std::array<const parser::AstValue*, catalog::kMaxEmbeddedKeyColumns> named{};
+    for (std::size_t i = 0; i < key_values.size(); ++i) named[i] = &key_values[i];
+    auto window = EmbeddedKeyWindowOf(schema, std::span(named).first(key_values.size()), nullptr,
+                                      nullptr);
     if (!window.ok()) return window.status();
     if (!window.value().has_value()) {
         return Status::OutOfRange(
@@ -108,7 +111,7 @@ StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
 }
 
 StatusOr<std::optional<EmbeddedKeyWindow>> EmbeddedKeyWindowOf(
-    const catalog::Schema& schema, std::span<const parser::AstValue> prefix,
+    const catalog::Schema& schema, std::span<const parser::AstValue* const> prefix,
     const parser::AstValue* low, const parser::AstValue* high) {
     const catalog::EmbeddedKeyColumns& key = schema.embedded_key;
     const bool ranged = low != nullptr && high != nullptr;
@@ -121,7 +124,7 @@ StatusOr<std::optional<EmbeddedKeyWindow>> EmbeddedKeyWindowOf(
     std::uint64_t lo = 0;
     std::uint64_t hi = 0;
     for (std::size_t i = 0; i < prefix.size(); ++i) {
-        auto column = CodeOf(schema.columns[key[i]], prefix[i]);
+        auto column = CodeOf(schema.columns[key[i]], *prefix[i]);
         if (!column.ok()) return column.status();
         lo = (lo << column.value().bits) | column.value().code;
     }

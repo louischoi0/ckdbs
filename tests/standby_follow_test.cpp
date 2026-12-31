@@ -156,8 +156,13 @@ protected:
     }
     void Damage(const fs::path& segment) {
         std::fstream f(segment, std::ios::binary | std::ios::in | std::ios::out);
+        // Turned, not set: the byte is a tag's, of a key drawn at each run, so one
+        // run in 256 would write what is there (KEY-AB-001-S5).
+        f.seekg(wal::kSegmentHeaderSize + 100);
+        const int was = f.get();
+        ASSERT_TRUE(f.good());
         f.seekp(wal::kSegmentHeaderSize + 100);
-        f.put('\x5a');
+        f.put(static_cast<char>(was ^ 0xFF));
     }
     std::uint64_t LineageOnPageZero() {
         auto device = storage::FilePageDevice::Open(config_.data_file);
