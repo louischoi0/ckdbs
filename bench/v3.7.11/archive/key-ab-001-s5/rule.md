@@ -54,3 +54,13 @@ at a time over each key column of each row, is made one load, and the Keystone's
 that commit under the same rule, and decides H1 and H2 at the close. `oltpc` is not run again: the budget is spent, and what changed since is the two loads.
 **No run follows the third**: its reading stands whichever way it falls. It says whether the closing commit is slower than the opening one, not what a bounded
 key costs by itself: the two loads speed every integer filter, and `A` does not have them. The second run's refutation is reported beside it.
+
+**Amendment, written after the third run and before the fourth.** The sentence "No run follows the third" was CLA's and is withdrawn: the operator's instruction for this
+run is that a measured regression is fixed and the gate re-run. At `2f434b801` H1 holds, the text read slower by 0.78 % as a stated cost. H2 is refuted by one figure:
+the bounded point read's p50, +0.44 %, outside A's spread (throughput -0.57 %, inside). This one is work and not placement: a read by an embedded key copied each pinned value,
+two strings with it, into a heap vector at every execution. `A` did so too, so mending it takes from the closing commit what the opening one still pays; the results file
+says so. The values are now read where they lie.
+
+`keys` runs a fourth time, whole, on the commit that carries this, with the third run's own arguments (6 rounds and the sampled one, the same rows, sessions and cell), and is judged by the same
+rule: neither the load count nor the spread is widened. All four readings are reported, the three red ones in the same table as the fourth. Four runs of one rule
+give it four chances to read green by noise, so a green fourth is given with its margins and not as "no difference". A red fourth is a red gate.

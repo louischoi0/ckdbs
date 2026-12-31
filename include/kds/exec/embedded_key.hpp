@@ -83,7 +83,8 @@ StatusOr<std::uint64_t> EmbeddedKeyId(const catalog::Schema& schema,
 // The ids of every key that begins with `prefix` (the first columns' values,
 // in key order, storage form) and whose next column lies in `[low, high]`,
 // inclusive; `low` and `high` are both null for a bare prefix. The window is
-// `[lo, hi]`, inclusive.
+// `[lo, hi]`, inclusive. `prefix` points at the values where they lie, none
+// null: a read by the key asks this at each execution and copies nothing.
 //
 // **An end is cut to the values its column holds** (KEY-AB-001-R6): `5` and
 // `999` on `BITS 4` are 5 to 15, no row being outside its bound (R3).
@@ -98,7 +99,7 @@ struct EmbeddedKeyWindow {
     std::uint64_t hi = 0;
 };
 StatusOr<std::optional<EmbeddedKeyWindow>> EmbeddedKeyWindowOf(
-    const catalog::Schema& schema, std::span<const parser::AstValue> prefix,
+    const catalog::Schema& schema, std::span<const parser::AstValue* const> prefix,
     const parser::AstValue* low, const parser::AstValue* high);
 
 }  // namespace kds::exec

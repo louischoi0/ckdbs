@@ -59,11 +59,17 @@ parser::AstValue Int(std::int64_t v) {
     return out;
 }
 
+std::vector<const parser::AstValue*> Named(std::span<const parser::AstValue> values) {
+    std::vector<const parser::AstValue*> out;
+    for (const parser::AstValue& value : values) out.push_back(&value);
+    return out;
+}
+
 std::optional<EmbeddedKeyWindow> Window(const catalog::Schema& schema,
                                         std::span<const parser::AstValue> prefix,
                                         const parser::AstValue* low,
                                         const parser::AstValue* high) {
-    auto window = EmbeddedKeyWindowOf(schema, prefix, low, high);
+    auto window = EmbeddedKeyWindowOf(schema, Named(prefix), low, high);
     EXPECT_TRUE(window.ok()) << window.status().message();
     return window.ok() ? window.value() : std::nullopt;
 }
@@ -265,7 +271,7 @@ TEST(EmbeddedKeyTest, AnEmptyWindowIsToldFromOneThatCannotBeRead) {
     // The one key past the id space, alone.
     const catalog::Schema full = Embedded({kTypeValInt64, kTypeValInt16}, {36});
     const std::vector<parser::AstValue> largest = {Int((std::int64_t{1} << 36) - 1), Int(32767)};
-    auto unnameable = EmbeddedKeyWindowOf(full, largest, nullptr, nullptr);
+    auto unnameable = EmbeddedKeyWindowOf(full, Named(largest), nullptr, nullptr);
     ASSERT_TRUE(unnameable.ok()) << unnameable.status().message();
     EXPECT_FALSE(unnameable.value().has_value());
 
@@ -276,7 +282,7 @@ TEST(EmbeddedKeyTest, AnEmptyWindowIsToldFromOneThatCannotBeRead) {
     EXPECT_EQ(EmbeddedKeyWindowOf(two, {}, &five, &text).status().code(),
               StatusCode::kInvalidArgument);
     const std::vector<parser::AstValue> three = {Int(1), Int(2), Int(3)};
-    EXPECT_FALSE(EmbeddedKeyWindowOf(two, three, nullptr, nullptr).ok());
+    EXPECT_FALSE(EmbeddedKeyWindowOf(two, Named(three), nullptr, nullptr).ok());
 }
 
 // A range's ends are cut to what the column holds, bounded or not
