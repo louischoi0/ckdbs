@@ -1886,6 +1886,29 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     `LIMIT`; and not beside `ORDERED`. A plan asking for it there is
     not applied, as any pin nothing can satisfy, and a statement that stops at
     its `LIMIT` anyway ignores it. A write takes none.
+  - **`INDEX <name> (SKIP)` uses an index whose first column your statement
+    says nothing about.** With an index on `(status, created_at)`, a condition on
+    `created_at` alone cannot enter it and the table is walked. Where you know
+    that `status` holds few values, ask for one short read for each of them:
+
+    ```
+    CREATE INDEX orders_status_created ON orders (status, created_at);
+
+    SELECT * FROM orders WHERE created_at BETWEEN 5000 AND 5099
+    PLAN (ACCESS orders INDEX orders_status_created (SKIP));
+    ```
+
+    The values are read from the index as the statement runs, so a sixth status
+    added tomorrow is found; `status IN (<every value>)`, the other way to
+    enter this index, would leave its rows out. The condition may be an equality
+    or a range on the columns right after the first, with one end or two. It is
+    worth it while the values are few: past 1,024 of them the table is walked
+    instead, with the same rows. `(SKIP) CAP <n>` sets that bound yourself, each value
+    found and each row looked up counting one. `ANALYZE` shows `skip_values=`, how
+    many values were found, and `cap_declined=1` where the table was walked.
+    The engine never does this by itself. It applies where `CAP` does, and
+    not where the statement does bind the first column: there the index is
+    entered as it is, and the plan is not applied.
   - A plan may also choose **how a join reads its inner table**. After
     `ACCESS` (or right after `ORDER`), `BUILD <table> ON` reads the inner
     table once and keeps its rows in memory for the rest of the statement,
@@ -2101,8 +2124,9 @@ is one of (verified — the `PredicateKind` enum):
   `PLAN_UNMET`. `ANALYZE` prints the plan a statement ran as a
   `plan_clause=PLAN (...)` line you can paste back onto it. A pin may name
   the arm too: `TUPLE_KEY (POINT | SET | RANGE)`, `INDEX [name] (PROBE |
-  RANGE | ORDERED) [CAP n]` (the last form, the walk in index order that a `LIMIT` stops,
-  with no sort where there is an `ORDER BY`); `ORDER (o, *)` fixes only the first table; `TRAIL
+  RANGE | ORDERED | SKIP) [CAP n]` (`ORDERED`, the walk in index order that a `LIMIT` stops,
+  with no sort where there is an `ORDER BY`; `SKIP`, an index entered without its first
+  column); `ORDER (o, *)` fixes only the first table; `TRAIL
   ON | OFF` lets an opted-in statement use its Waystone trail, which a
   statement with a clause otherwise does not.
 

@@ -381,6 +381,13 @@ struct IndexProbe {
     std::uint8_t eq_prefix = 0;
     bool ranged = false;
 
+    // **An index entered without its leading column** (`INDEX (SKIP)`,
+    // PLAN-AG-001, index.md IX8f): that column's encoded width, 0 on every
+    // probe a plan did not ask this of. `eq_prefix` then counts the leading
+    // column too, which no conjunct pins, and `low` and `high` hold padding in
+    // its bytes: the step walks once for each value it finds there.
+    std::uint16_t skip_width = 0;
+
     // The inclusive sort-key bounds the walk runs between, both a whole
     // entry's `entry_width` bytes.
     //
@@ -452,6 +459,10 @@ inline constexpr std::size_t kMaxUnionReads = 4096;
 // The bits a branch's number takes below a 48-bit tuple key (invariant 7) in
 // the union's sort.
 inline constexpr unsigned kUnionBranchBits = 3;
+// The most values of its leading column an `INDEX (SKIP)` step with no `CAP`
+// seeks before it walks its relation instead (PLAN-AG-001-Q9): a plan written on
+// a wrong belief about that column costs a bounded amount.
+inline constexpr std::size_t kMaxSkipValues = 1024;
 static_assert(kMaxUnionBranches <= std::size_t{1} << kUnionBranchBits);
 
 // The walked-join annotation (docs/spec/join-inner-build.md §5): the

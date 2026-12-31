@@ -555,6 +555,72 @@ TEST_F(OrderedIndexWalkTest, AnOrderedWalkReachesItsEndAtOnePageASlice) {
     EXPECT_TRUE(std::is_sorted(under.ids.begin(), under.ids.end()));
 }
 
+// `INDEX (SKIP)`'s collection yields between two of its leaves (PLAN-AG-001):
+// at every slice size, with a writer at each boundary moving rows between the
+// leading column's values and dividing the leaves, each row that was there is
+// answered once.
+TEST_F(OrderedIndexWalkTest, AnIndexEnteredWithoutItsFirstColumnAtEverySlice) {
+    LoadEvents();
+    Run("CREATE INDEX ev_user_at ON ev (user_id, created_at)");
+    const auto created_at = [](int id) { return (id * 389) % 1000 / 7; };
+    int at = 0;
+    for (const auto& [where, low, high] : std::vector<std::tuple<std::string, int, int>>{
+             {"created_at >= 0", 0, 999}, {"created_at BETWEEN 40 AND 90", 40, 90},
+             {"created_at = 7", 7, 7}}) {
+        std::vector<std::uint64_t> want;
+        for (int i = 1; i <= 930; ++i) {
+            if (created_at(i) >= low && created_at(i) <= high) want.push_back(i);
+        }
+        for (const std::uint32_t pages : {1u, 2u, 64u}) {
+            for (const bool writes : {false, true}) {
+                const std::string sql = "SELECT id FROM ev WHERE " + where +
+                                        " PLAN STRICT (ACCESS ev INDEX ev_user_at (SKIP))";
+                auto parsed = parser::Parse(sql);
+                ASSERT_TRUE(parsed.ok()) << parsed.status().message();
+                const auto& stmt = std::get<parser::SelectStmt>(parsed.value());
+                ASSERT_TRUE(stmt.plan.has_value());
+                exec::PlanOptions options;
+                options.clause = &*stmt.plan;
+                options.statement = sql;
+                auto chain = exec::Compile(boot_->catalog, stmt, nullptr, nullptr, nullptr, &options);
+                ASSERT_TRUE(chain.ok()) << chain.status().message();
+                std::vector<std::uint64_t> ids;
+                int boundaries = 0;
+                exec::ExecStats stats;
+                exec::SlicePolicy policy;
+                policy.pages_per_slice = pages;
+                policy.at_boundary = [&] {
+                    ++boundaries;
+                    if (!writes) return;
+                    // One row to the value 3 and back, and new entries around it.
+                    const std::string id = std::to_string(1 + (at++ * 37) % 930);
+                    Run("UPDATE ev SET user_id = user_id + 1 WHERE id = " + id);
+                    Run("UPDATE ev SET user_id = user_id - 1 WHERE id = " + id);
+                };
+                const exec::Budget budget;
+                const exec::RowSink sink =
+                    [&](const exec::ChainFrame& frame) -> StatusOr<storage::VisitControl> {
+                    ids.push_back(static_cast<std::uint64_t>(
+                        frame.Get(chain.value().projection.front()).int_val));
+                    return storage::VisitControl::kContinue;
+                };
+                sched::Coro run = exec::ExecuteAsync(boot_->catalog, store_, chain.value(), sink,
+                                                     &stats, budget, nullptr, nullptr, nullptr,
+                                                     nullptr, /*indexes=*/true, policy);
+                for (int resumes = 0; !run.done(); ++resumes) {
+                    ASSERT_LT(resumes, 100000) << sql << " never ended";
+                    ASSERT_TRUE(run.TryResumeDeepest()) << sql;
+                }
+                EXPECT_TRUE(run.result().ok()) << run.result().message();
+                EXPECT_EQ(ids, want) << sql << " at " << pages << ", writer " << writes;
+                EXPECT_FALSE(stats.cap_declined);
+                EXPECT_GE(stats.skip_values, 3u);
+                EXPECT_EQ(boundaries > 0, pages < 64 && want.size() > 16) << boundaries;
+            }
+        }
+    }
+}
+
 
 // ---- EB-S1: a bound with an open or a strict end ----------------------------
 //

@@ -525,7 +525,8 @@ encoded at the compile (`IndexProbe::entry_tests`) and compared with the entry's
 bytes by `memcmp`, which orders them as the values (§5): no value is decoded and
 no page read. A range's strict end is one, its bounds holding the equal entries.
 Every reader of entries asks it: the collection, its value lists and correlated
-form (§8a), the ordered run (IX8c), the step that stops (IX8d), an index union's
+form (§8a), the ordered run (IX8c), the step that stops (IX8d), the step that skips
+its leading column (IX8f), an index union's
 branch and a write's collection (§9a). Two rules are correctness statements
 `[quiet-wrong]`:
 
@@ -701,6 +702,42 @@ is bounded by `max_locks_per_txn` (§9a).
 `cap_declined=1` where it fell, `sys.statement_stats` counts the falls
 (`cap_declined`), and `sys.indexes` counts the index's use either way. No engine
 choice sets a bound (IX9).
+
+> **IX8f — a plan may enter an index without its leading column, `INDEX [<name>]
+> (SKIP) [CAP n]` (PLAN-AG-001): the step finds each value that column holds and
+> reads one run for each.**
+
+The step is `kIndexProbe` or `kIndexRange` with `IndexProbe::skip_width` set. Its
+bounds hold the columns after the leading one - equalities, then a range whose ends
+may be strict or missing, at least one of the two - and padding in the leading one's
+bytes. The collection takes the tree's first entry, copies its leading bytes into both
+bounds, collects between them, seeks past every entry with those bytes, and so on until
+the tree ends; the sort and the resolve phase are the probe's, run once. **A seek whose
+target is in the leaf in hand is a search of that leaf, and any other a descent**, so
+where a leaf holds several values the tree is descended about once a leaf. A leaf is
+held across the values it holds and none across a descent or a yield; the collection
+yields by `descents_per_slice()`, a leaf read counting one, a long run inside it too.
+
+**One seen set across the values** `[quiet-wrong]`, for IX8b's reason: a row whose
+leading column moved has an entry under both, and the residual passes it whichever
+entry reached it. A leading value read off an entry may be one no visible row holds: it
+costs a run and answers nothing. A string's value is its key's bytes, so two that share
+the cut (§6) are one run. A conjunct on the leading column that no bound holds is an
+entry's test (IX7a).
+
+**It is the one arm no rank of §9 takes**: the engine never chooses it, reading no count
+of values (IX9). A pin asks for it, and is met only where the statement leaves the
+leading column open: no equality, value list or range with two ends on it, each of which
+enters the index as it is. Unnamed, it takes the index with the longest prefix past the
+leading column, then the lowest oid. The statement keeps its own sort beside it.
+
+**Its bound is IX8e's**: under `CAP n` a value found and a tuple key collected each take
+one, and past `n` the step walks. **With no `CAP` it stops at 1,024 values**
+(`kMaxSkipValues`), so a plan written on a wrong belief costs a bounded amount; the
+tuple keys are then not bounded, as no index step's are. What IX8e leaves unmet is unmet here,
+a heap under a `LIMIT` among it `[quiet-wrong]`, whether the pin has a `CAP` or
+not. `ANALYZE` prints `skip=col<n>`, `skip_values=<found>` and the form `SKIP`; a fall is
+`cap_declined`.
 
 > **IX8b — a value list on a prefix column is served by one walk per value
 > into one seen set (CU-S2).**
@@ -1005,6 +1042,9 @@ Two rules that keep every existing proof standing:
 - **A `LIMIT` with no `ORDER BY` over an index pinned whole**, and a sub-chain
   that stops at a row, keep the ladder's index and read it as IX8d has it
   (PLAN-AG-001). No arm is chosen by it.
+
+- **An index is entered without its leading column only where a plan's pin asks**
+  (IX8f). No rank here tries it.
 
 - **An index union is asked last** (IX18): after the ladder and what an `OR`'s
   branches all hold (`parser-v2.md` §5), and only of a step still a bare walk or

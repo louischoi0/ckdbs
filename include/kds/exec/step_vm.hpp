@@ -167,7 +167,7 @@ struct StepStats {
     std::uint64_t index_rows_resolved = 0;
     // The times the step walked its index between one pair of bounds: one
     // an opening of an equality or a range step, one a value of a key set
-    // (CU), and none where the step fell back to a walk of its relation -
+    // (CU), one a descent under `INDEX (SKIP)`, and none where the step fell back to a walk of its relation -
     // which `relation_opens` cannot tell from a use - but for an index
     // union's and a capped step's, which read their index before they
     // declined. Printed nowhere;
@@ -253,9 +253,12 @@ struct ExecStats {
     // Not on `StepStats`, which every step of every statement pays for.
     std::vector<UnionBranchStats> union_branches;
     bool union_declined = false;
-    // The driving step's index named more tuple keys than its plan's `CAP`
-    // (`CapOf`), so the step walked its relation.
+    // The driving step's index asked for more than its plan's `CAP` (`CapOf`)
+    // or, under `INDEX (SKIP)` with none, than `kMaxSkipValues`, so the step
+    // walked its relation.
     bool cap_declined = false;
+    // The leading values an `INDEX (SKIP)` step found.
+    std::uint64_t skip_values = 0;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and

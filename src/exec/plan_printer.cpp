@@ -212,6 +212,10 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
         os << " order=index_asc";
     }
     if (step.emit_order == EmitOrder::kIndexKeyBackward) os << " order=index_desc";
+    // The column an `INDEX (SKIP)` enters the index without.
+    if (step.index.has_value() && step.index->skip_width != 0) {
+        os << " skip=col" << step.index->key_cols.front();
+    }
     if (CapOf(step) != 0) os << " cap=" << CapOf(step);
     if (step.cabin.has_value()) {
         os << " cabin=" << step.cabin->cabin_id;
@@ -616,8 +620,11 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.index_rows_resolved > 0) {
             os << " index_resolved=" << counters.index_rows_resolved;
         }
-        // The plan's bound was passed and the walk answered (PLAN-AG-001-R7).
-        if (CapOf(step) != 0 && stats.cap_declined) os << " cap_declined=1";
+        // The leading values found, and whether the step's bound was passed and
+        // the walk answered (PLAN-AG-001-R7).
+        const bool skips = step.index.has_value() && step.index->skip_width != 0;
+        if (skips) os << " skip_values=" << stats.skip_values;
+        if ((skips || CapOf(step) != 0) && stats.cap_declined) os << " cap_declined=1";
 
         // The statement-local inner build (join-inner-build.md §4's
         // honesty clause). Printed for **every annotated step, including

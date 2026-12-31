@@ -20,7 +20,7 @@
 //                | BUILD binding (ON | OFF) { ',' binding (ON | OFF) }
 //                | TRAIL (ON | OFF)
 //   arm         := TUPLE_KEY ['(' (POINT | SET | RANGE) ')']
-//                | INDEX [name] ['(' (PROBE | RANGE | ORDERED) ')'] [CAP integer]
+//                | INDEX [name] ['(' (PROBE | RANGE | ORDERED | SKIP) ')'] [CAP integer]
 //                | CABIN ['(' column ')'] | SCAN
 //   binding     := name { '.' name }            -- a view's path (DP-Q7)
 //
@@ -43,7 +43,7 @@ enum class PlanArm : std::uint8_t { kLadder, kTupleKey, kIndex, kCabin, kScan };
 enum class PlanBuild : std::uint8_t { kLadder, kOn, kOff };
 // Level 2's forms (FO-S2, §3.2): which arm of its class a pin is met by;
 // `kAny`, every arm of the class. `exec::ArmPin::Form`'s values.
-enum class PlanForm : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered };
+enum class PlanForm : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered, kSkip };
 // `TRAIL ON | OFF` (FO-S2); `kDefault` where the clause wrote none.
 enum class PlanTrail : std::uint8_t { kDefault, kOn, kOff };
 
@@ -52,7 +52,7 @@ enum class PlanTrail : std::uint8_t { kDefault, kOn, kOff };
 // word names, case-insensitively, or nullopt.
 std::string_view PlanArmName(PlanArm arm) noexcept;
 std::optional<PlanArm> PlanArmFromName(std::string_view word) noexcept;
-// A form's word, `POINT` ... `ORDERED`, as the grammar reads it after its
+// A form's word, `POINT` ... `SKIP`, as the grammar reads it after its
 // arm (empty for `kAny`).
 std::string_view PlanFormName(PlanForm form) noexcept;
 

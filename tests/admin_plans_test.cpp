@@ -512,6 +512,13 @@ TEST(AdminPlanTextTest, AVariantsPinsReadBackAndARowWithNoneReadsAsBefore) {
     ASSERT_TRUE(exec::DecodeAdminPlanText(capped_text, capped_back).ok()) << capped_text;
     EXPECT_EQ(capped_back.variants[0].access, capped.variants[0].access);
 
+    // The form a plan alone asks for, with a bound and without.
+    capped.variants[0].access[0].form = exec::ArmPin::Form::kSkip;
+    const std::string skipping = exec::EncodeAdminPlanText(capped, 7);
+    EXPECT_NE(skipping.find("access=0:INDEX~SKIP:u_ix;1:INDEX "), std::string::npos) << skipping;
+    ASSERT_TRUE(exec::DecodeAdminPlanText(skipping, capped_back).ok()) << skipping;
+    EXPECT_EQ(capped_back.variants[0].access, capped.variants[0].access);
+
     const std::string head = "v1 fp=2 oids=4001,4002 bindings=u,l args=2 at=5 variants=1\na 0,1 ";
     for (const std::string access :
          {"access=2:SCAN", "access=0:SCAN;0:CABIN", "access=0:HASH", "access=0:!SCAN",

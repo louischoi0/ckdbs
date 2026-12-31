@@ -64,6 +64,8 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
         form = PlanForm::kProbe;
     } else if (!tuple_key && IsIdent(word, "ORDERED")) {
         form = PlanForm::kOrdered;
+    } else if (!tuple_key && IsIdent(word, "SKIP")) {
+        form = PlanForm::kSkip;
     } else if (tuple_key && IsIdent(word, "HOME")) {
         // A hashed key's home is tried by an index probe (DR-S3f), an arm of
         // the index class: no tuple key pin can be met by it (FO-S2's cut).
@@ -73,7 +75,7 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
     } else {
         return Status::InvalidArgument(
             std::string(tuple_key ? "TUPLE_KEY's form is POINT, SET or RANGE"
-                                  : "INDEX's form is PROBE, RANGE or ORDERED") +
+                                  : "INDEX's form is PROBE, RANGE, ORDERED or SKIP") +
             At(word.byte_offset));
     }
     access.form = form;
@@ -304,6 +306,7 @@ std::string_view PlanFormName(PlanForm form) noexcept {
         case PlanForm::kIndexRange: return "RANGE";
         case PlanForm::kProbe: return "PROBE";
         case PlanForm::kOrdered: return "ORDERED";
+        case PlanForm::kSkip: return "SKIP";
     }
     return {};
 }

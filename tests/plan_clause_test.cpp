@@ -100,6 +100,10 @@ TEST(PlanClauseParseTest, WhatTheClauseIsNotRefusesAtItsByte) {
               StatusCode::kInvalidArgument, "(byte 49)"},
              {"SELECT a FROM t PLAN (ACCESS t NOT INDEX CAP 5)", StatusCode::kInvalidArgument,
               "(byte 41)"},
+             {"SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (SKIP))", StatusCode::kInvalidArgument,
+              "(byte 42)"},
+             {"SELECT a FROM t PLAN (ACCESS t NOT INDEX (SKIP))", StatusCode::kInvalidArgument,
+              "(byte 41)"},
              {"SELECT a FROM t PLAN (ACCESS t SCAN", StatusCode::kInvalidArgument, "(byte 35)"},
              // FO-R8's subquery clause, FO-Q7 (b) and FO-Q6 (a): not built.
              {"SELECT a FROM t WHERE EXISTS (SELECT a FROM u PLAN (ACCESS u SCAN))",
@@ -557,6 +561,91 @@ TEST_F(PlanClauseTest, ACapIsTakenByTheDrivingIndexStepAndAFallIsNoDecline) {
                                    "INDEX cap CAP 2)");
     EXPECT_EQ(ClauseLine(named), "PLAN (ACCESS results INDEX cap (PROBE) CAP 2)");
     Ok("SELECT id FROM results WHERE pnl = 9 PLAN STRICT (ACCESS results INDEX cap)");
+}
+
+// PLAN-AG-001's `SKIP`: where a step takes it, and that nothing else does.
+TEST_F(PlanClauseTest, ASkipIsTakenOnlyWhereAPlanAsksAndTheFirstColumnIsOpen) {
+    Ok("CREATE INDEX results_both ON results (model_id, pnl)");
+    const std::string q = "SELECT id FROM results WHERE pnl = 9";
+    EXPECT_EQ(Plan(q).find("skip"), std::string::npos) << Plan(q);
+    EXPECT_NE(Plan(q + " PLAN (ACCESS results INDEX)").find("clause_declined=1"), std::string::npos);
+    for (const std::string clause :
+         {"STRICT (ACCESS results INDEX (SKIP))", "STRICT (ACCESS results INDEX results_both (skip) CAP 9)"}) {
+        const std::string plan = Plan(q + " PLAN " + clause);
+        EXPECT_NE(plan.find(" skip=col1"), std::string::npos) << plan;
+        EXPECT_NE(plan.find(" skip_values=8"), std::string::npos) << plan;
+        EXPECT_EQ(plan.find("cap_declined"), std::string::npos) << plan;
+        EXPECT_EQ(Rows(q + " PLAN " + clause), Rows(q));
+        EXPECT_EQ(ClauseLine(Plan(q + " " + ClauseLine(plan))), ClauseLine(plan));
+    }
+    EXPECT_EQ(ClauseLine(Plan(q + " PLAN (ACCESS results INDEX (SKIP))")),
+              "PLAN (ACCESS results INDEX results_both (SKIP))");
+    // An order the index holds, or the tuple key's, keeps its sort beside it.
+    const std::string sorted = "SELECT id FROM results WHERE pnl > 9 ORDER BY pnl LIMIT 3";
+    Ok("CREATE INDEX results_pnl ON results (pnl)");
+    EXPECT_NE(Plan(sorted + " PLAN STRICT (ACCESS results INDEX (SKIP))").find(" skip=col1"),
+              std::string::npos);
+
+    const auto unmet = [&](const std::string& sql, const std::string& clause) {
+        EXPECT_EQ(Do(sql + " PLAN STRICT " + clause).status.code(), StatusCode::kPlanUnmet)
+            << sql << clause;
+        EXPECT_NE(Plan(sql + " PLAN " + clause).find("clause_declined=1"), std::string::npos) << sql;
+        EXPECT_EQ(Rows(sql + " PLAN " + clause), Rows(sql)) << sql << clause;
+    };
+    const std::string both = "(ACCESS results INDEX results_both (SKIP))";
+    unmet(q + " AND model_id = 2", both);
+    unmet(q + " AND model_id IN (2, 3)", both);
+    unmet(q + " AND model_id BETWEEN 2 AND 3", both);
+    unmet(q + " AND model_id > 2 AND model_id < 4", both);
+    unmet("SELECT id FROM results WHERE pnl IN (9, 10)", both);
+    unmet("SELECT id FROM results WHERE id = 9", both);
+    unmet("SELECT id FROM results", both);
+    unmet(q, "(ACCESS results INDEX results_model (SKIP))");  // of one column
+    unmet("SELECT results.id FROM models JOIN results ON results.model_id = models.id "
+          "WHERE results.pnl = 9",
+          "(ORDER (models, results) ACCESS results INDEX results_both (SKIP))");
+    // A join's first step takes it.
+    const std::string driven = "SELECT results.id, models.name FROM results JOIN models ON "
+                               "results.model_id = models.id WHERE results.pnl < 9";
+    const std::string first =
+        " PLAN STRICT (ORDER (results, models) ACCESS results INDEX results_both (SKIP))";
+    EXPECT_NE(Plan(driven + first).find(" skip_values=8"), std::string::npos) << Plan(driven + first);
+    EXPECT_EQ(Rows(driven + first), Rows(driven));
+
+    // A heap's walk is in page order: under a LIMIT the fall would let out other
+    // rows (R1), whether the pin has a bound of its own or not.
+    Ok("CREATE TABLE h (id int64 PRIMARY KEY, a int64, b int64) HEAP");
+    Ok("CREATE INDEX h_ab ON h (a, b)");
+    for (int i = 1; i <= 10; ++i) {
+        Ok("INSERT INTO h (id, a, b) VALUES (" + std::to_string(i) + ", " + std::to_string(i % 3) +
+           ", 1)");
+    }
+    Ok("SELECT id FROM h WHERE b = 1 PLAN STRICT (ACCESS h INDEX (SKIP))");
+    unmet("SELECT id FROM h WHERE b = 1 LIMIT 2", "(ACCESS h INDEX (SKIP))");
+    unmet("SELECT id FROM h WHERE b = 1 ORDER BY a LIMIT 2", "(ACCESS h INDEX (SKIP) CAP 100)");
+
+    // No write takes a form (Q10), and `ADVISE PLAN` prices none.
+    EXPECT_EQ(Do("UPDATE results SET pnl = pnl WHERE pnl = 9 PLAN " + both).status.code(),
+              StatusCode::kNotImplemented);
+    EXPECT_NE(Run("ADVISE PLAN FOR " + q + " PLAN " + both).rfind("ERR", 0), 0u);
+}
+
+// A clause that orders the join itself leaves the plan's `SKIP` where its
+// relation is not the first one read: no inner step takes one.
+TEST_F(PlanClauseTest, AStoredSkipReadsBackAndIsInheritedByTheFirstStepAlone) {
+    Ok("CREATE INDEX results_both ON results (model_id, pnl)");
+    const std::string q = "SELECT models.id, results.pnl FROM models JOIN results ON models.id = "
+                          "results.model_id WHERE results.pnl < 9";
+    Ok("CREATE PLAN p FOR " + q +
+       " VARIANT v ELSE ORDER (results, models) ACCESS results INDEX results_both (SKIP)");
+    const std::string shown = Run("SELECT variants FROM sys.plans WHERE name = 'p'");
+    EXPECT_NE(shown.find("INDEX results_both (SKIP)"), std::string::npos) << shown;
+    EXPECT_NE(Plan(q).find(" skip_values=8"), std::string::npos) << Plan(q);
+    const std::string inner = Plan(q + " PLAN STRICT (ORDER (models, results))");
+    EXPECT_EQ(inner.rfind("ERR", 0), std::string::npos) << inner;
+    EXPECT_EQ(inner.find("skip"), std::string::npos) << inner;
+    EXPECT_NE(Plan(q + " PLAN STRICT (ORDER (results, models))").find(" skip_values=8"),
+              std::string::npos);
 }
 
 TEST_F(PlanClauseTest, AStoredCapReadsBackAndRuns) {

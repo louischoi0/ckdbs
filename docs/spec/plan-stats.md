@@ -721,7 +721,8 @@ another order and the ratio of 1 prices nothing.
 A relation with no prior is priced by its columns' samples' rows here, and here alone.
 
 **What it does not do.** It reads no `CAP` (`index.md` IX8e): a capped index is priced, for its order
-and against the walk, as the same index without one. It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
+and against the walk, as the same index without one. It prices no `INDEX (SKIP)` (IX8f): over one relation
+such a plan in force has no price and the ratio stays 1. It weighs no second index and no Cabin, pins no arm in a join (`index.md` §8a's
 precedence stands there), prices no device read, and takes two columns as independent. A by-value price of a literal
 is not carried to the column it is joined to, which stays at its average. A join's advice searches once more for each value it
 tries, three a named equality, with no bound but the statement's equalities and no yield.

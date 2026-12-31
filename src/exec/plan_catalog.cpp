@@ -294,7 +294,7 @@ bool DecodeAccess(std::string_view text, std::size_t n, std::vector<ArmPin>& out
                      ? std::vector<ArmPin::Form>{ArmPin::Form::kPoint, ArmPin::Form::kSet,
                                                  ArmPin::Form::kRange}
                      : std::vector<ArmPin::Form>{ArmPin::Form::kProbe, ArmPin::Form::kIndexRange,
-                                                 ArmPin::Form::kOrdered}) {
+                                                 ArmPin::Form::kOrdered, ArmPin::Form::kSkip}) {
                 if (parser::PlanFormName(static_cast<parser::PlanForm>(form)) == form_word) {
                     pin.form = form;
                     found = true;

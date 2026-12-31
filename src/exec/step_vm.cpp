@@ -1648,12 +1648,18 @@ private:
         // One allowance across a key set's values: what is bounded is the
         // descents the step makes (PLAN-AG-001-Q5).
         const std::size_t cap = CapOf(step);
-        std::size_t descents = cap + 1;  // `TakeOne`
+        const bool skips = probe.skip_width != 0;
+        std::size_t descents = (skips && cap == 0 ? kMaxSkipValues : cap) + 1;  // `TakeOne`
+        bool collected = true;
         const auto collect = [&](std::span<const std::byte> lo, std::span<const std::byte> hi) {
             return CollectBetween(step, probe.entry_tests, access, *ix, layout, lo, hi,
                                   /*reads=*/nullptr, cap != 0 ? &descents : nullptr);
         };
-        if (set == nullptr) {
+        if (skips) {
+            if (Status s = co_await CollectSkipping(step, access, descents, collected); !s.ok()) {
+                co_return s;
+            }
+        } else if (set == nullptr) {
             if (Status walked = collect(*low, *high); !walked.ok()) co_return walked;
         } else {
             // **A key set walks once per value into the one seen set**
@@ -1680,9 +1686,10 @@ private:
                 }
             }
         }
-        // **Past its plan's `CAP`: the walk, whole**, no row having left.
-        if (descents == 0) {
-            stats_.cap_declined = true;
+        // **Past its bound, or its index gone while it collected: the walk,
+        // whole**, no row having left.
+        if (descents == 0 || !collected) {
+            stats_.cap_declined = descents == 0;
             index_scratch_.clear();
             index_rowids_.clear();
             co_return co_await RunWalkStep(steps, index, step, access);
@@ -1728,17 +1735,17 @@ private:
         // step is away is seen or not as the view says, and a key that names
         // no row by then is the dangling entry the loop already passes over.
         const bool outermost = index == 0 && parent_ == nullptr;
-        for (const std::uint64_t collected : tuple_keys) {
+        for (const std::uint64_t packed : tuple_keys) {
             if (stopped_) break;
             if (outermost && slice_ != nullptr && SliceSpent(slice_->descents_per_slice())) {
                 if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
             }
             // A key set's keys carry the leaf of the value that found them.
             const std::uint64_t tuple_key =
-                set != nullptr ? collected >> kKeySetLeafBits : collected;
+                set != nullptr ? packed >> kKeySetLeafBits : packed;
             if (set != nullptr) {
                 key_set_leaf_ = static_cast<std::uint32_t>(
-                    collected & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
+                    packed & ((std::uint64_t{1} << kKeySetLeafBits) - 1));
             }
             if (Status s = ResolveCollected(steps, index, step, access, tuple_key,
                                             RowidOf(rowids, tuple_key));
@@ -1846,37 +1853,155 @@ private:
                     return storage::VisitControl::kStop;
                 }
                 if (reads != nullptr && !TakeOne(*reads)) return storage::VisitControl::kStop;
-
-                // **An entry judges itself, never its row** (AT-S22,
-                // index.md §7): the tuple key is claimed only once an entry
-                // passes, so a stale entry that fails cannot drop a row
-                // whose other entry would pass.
-                if (!KeyKept(tests, entry.value(), step_stats)) {
-                    return storage::VisitControl::kContinue;
-                }
-                if (layout.covered_width > 0) {
-                    auto kept = CoveredKept(step, access, ix, layout, entry.value(), step_stats);
-                    if (!kept.ok()) return kept.status();
-                    if (!kept.value()) return storage::VisitControl::kContinue;
-                }
-
-                // **Duplicates are expected, not damage.** Maintenance is
-                // append-only, so a key round trip (v -> v' -> v) leaves two
-                // entries naming one tuple key (§2) - and resolving it twice would
-                // emit its row twice.
-                const std::uint64_t tuple_key =
-                    index::GetIndexTupleKey(entry.value().subspan(ix.key_width));
-                if (!seen_tuple_keys_.insert(tuple_key).second) {
-                    return storage::VisitControl::kContinue;
-                }
-
-                if (descents != nullptr && !TakeOne(*descents)) return storage::VisitControl::kStop;
-                index_scratch_.push_back(tuple_key);
-                if (layout.rowid_width != 0) {
-                    index_rowids_.emplace(tuple_key, index::GetIndexRowid(layout, entry.value()));
-                }
-                return storage::VisitControl::kContinue;
+                return CollectOne(step, tests, access, ix, layout, entry.value(), step_stats,
+                                  descents);
             });
+    }
+
+    // One entry within a collection's bounds: `kStop` where `descents` ran out
+    // on it (`CollectBetween`).
+    StatusOr<storage::VisitControl> CollectOne(const Step& step, std::span<const EntryTest> tests,
+                                               const catalog::TableAccess& access,
+                                               const catalog::TableAccess::IndexRef& ix,
+                                               const index::IndexLayout& layout,
+                                               std::span<const std::byte> entry,
+                                               StepStats& step_stats, std::size_t* descents) {
+        // **An entry judges itself, never its row** (AT-S22,
+        // index.md §7): the tuple key is claimed only once an entry
+        // passes, so a stale entry that fails cannot drop a row
+        // whose other entry would pass.
+        if (!KeyKept(tests, entry, step_stats)) {
+            return storage::VisitControl::kContinue;
+        }
+        if (layout.covered_width > 0) {
+            auto kept = CoveredKept(step, access, ix, layout, entry, step_stats);
+            if (!kept.ok()) return kept.status();
+            if (!kept.value()) return storage::VisitControl::kContinue;
+        }
+
+        // **Duplicates are expected, not damage.** Maintenance is
+        // append-only, so a key round trip (v -> v' -> v) leaves two
+        // entries naming one tuple key (§2) - and resolving it twice would
+        // emit its row twice.
+        const std::uint64_t tuple_key = index::GetIndexTupleKey(entry.subspan(ix.key_width));
+        if (!seen_tuple_keys_.insert(tuple_key).second) {
+            return storage::VisitControl::kContinue;
+        }
+
+        if (descents != nullptr && !TakeOne(*descents)) return storage::VisitControl::kStop;
+        index_scratch_.push_back(tuple_key);
+        if (layout.rowid_width != 0) {
+            index_rowids_.emplace(tuple_key, index::GetIndexRowid(layout, entry));
+        }
+        return storage::VisitControl::kContinue;
+    }
+
+    // **Phase 1 of an index entered without its leading column** (`INDEX
+    // (SKIP)`, PLAN-AG-001, index.md IX8f): the entry at `seek` names a value of
+    // that column, its run between the probe's bounds is collected, and the
+    // search goes on past the value, until the tree ends. **Every value's entries
+    // go into the step's one seen set** `[quiet-wrong]`, for the key set's
+    // reason: a row whose leading column moved has an entry under both values.
+    //
+    // `left` is the step's allowance (`TakeOne`): each value found takes one,
+    // and under a plan's `CAP` each tuple key collected.
+    //
+    // **A seek inside the leaf in hand is a search of it, and one past it a
+    // descent**, so where a leaf holds several values the tree is descended about
+    // once a leaf. One leaf is held at a time and none across a descent or a
+    // yield. `seek` only ascends, and no entry equals one but the last read before
+    // a yield: a bound's tuple key is zero, and no key column's bytes begin with
+    // the 0xFF that stands past a value. `collected` is false where the index went
+    // while the step was away.
+    sched::Coro CollectSkipping(const Step& step, const catalog::TableAccess& access,
+                                std::size_t& left, bool& collected) {
+        const IndexProbe& probe = *step.index;
+        const std::size_t lead = probe.skip_width;
+        std::size_t* const descents = CapOf(step) != 0 ? &left : nullptr;
+        StepStats& step_stats = stats_.For(step.step_id);
+        std::vector<std::byte> low(probe.low);
+        std::vector<std::byte> high(probe.high);
+        std::vector<std::byte> seek(probe.entry_width, std::byte{0x00});
+        const auto below = [&](std::span<const std::byte> a, std::span<const std::byte> b) {
+            return std::memcmp(a.data(), b.data(), probe.entry_width) < 0;
+        };
+        bool valued = false;  // `low` and `high` hold a value found
+        bool due = false;     // the slice is spent
+        for (;;) {
+            if (due) {
+                if (Status s = co_await YieldAtSliceBoundary(); !s.ok()) co_return s;
+                due = false;
+            }
+            const catalog::TableAccess::IndexRef* ix = LiveIndexOf(step, access);
+            collected = ix != nullptr;
+            if (!collected) co_return Status::OK();
+            const index::IndexLayout layout = LayoutOf(*ix);
+            NoteFetch();
+            ++step_stats.index_walks;
+            auto held = index::IndexSeekLeafHeld(store_, ix->root_page_id, layout, seek);
+            storage::PageChainGuard guard("index skip");
+            for (;;) {
+                if (!held.ok()) co_return held.status();
+                if (Status s = guard.Visit(held.value().page_id()); !s.ok()) co_return s;
+                ++step_stats.pages_fetched;
+                index::IndexLeafView leaf(held.value().bytes());
+                const std::uint16_t n = leaf.entry_count();
+                std::uint16_t at = leaf.LowerBound(seek);
+                if (at < n) {
+                    auto read = leaf.Entry(at);
+                    if (!read.ok()) co_return read.status();
+                    if (!below(seek, read.value())) ++at;  // `seek` itself, read already
+                }
+                bool past = false;  // the last seek ran off this leaf
+                while (at < n) {
+                    auto entry = leaf.Entry(at);
+                    if (!entry.ok()) co_return entry.status();
+                    const std::span<const std::byte> e = entry.value();
+                    if (!valued || std::memcmp(e.data(), low.data(), lead) != 0) {
+                        if (!TakeOne(left)) co_return Status::OK();
+                        ++stats_.skip_values;
+                        std::copy_n(e.begin(), lead, low.begin());
+                        std::copy_n(e.begin(), lead, high.begin());
+                        valued = true;
+                    }
+                    const bool before = below(e, low);
+                    if (before || below(high, e)) {
+                        seek = low;
+                        if (!before) {
+                            std::fill(seek.begin() + static_cast<std::ptrdiff_t>(lead), seek.end(),
+                                      std::byte{0xFF});
+                        }
+                        at = leaf.LowerBound(seek);
+                        past = at == n;
+                        continue;
+                    }
+                    auto kept = CollectOne(step, probe.entry_tests, access, *ix, layout, e,
+                                           step_stats, descents);
+                    if (!kept.ok()) co_return kept.status();
+                    if (kept.value() == storage::VisitControl::kStop) co_return Status::OK();
+                    ++at;
+                }
+                const PageId right = leaf.right_sibling();
+                if (right == kInvalidPageId) co_return Status::OK();
+                due = slice_ != nullptr && SliceSpent(slice_->descents_per_slice());
+                if (past) break;
+                // A run goes on in the next leaf, as `IndexVisitAtOrAbove` reads
+                // it - or, the slice spent, from its last entry by a new seek. A
+                // leaf holding nothing at or past `seek` is one a divide has moved
+                // the entries of: the next is read whatever the slice.
+                if (due && n > 0) {
+                    auto last = leaf.Entry(static_cast<std::uint16_t>(n - 1));
+                    if (!last.ok()) co_return last.status();
+                    if (below(seek, last.value())) {
+                        seek.assign(last.value().begin(), last.value().end());
+                        break;
+                    }
+                }
+                held.value() = storage::PageRef();
+                NoteFetch();
+                held = index::IndexFetchLeaf(store_, right, layout, storage::PageAccess::kRead);
+            }
+        }
     }
 
     // The rowid the entry that claimed `tuple_key` carries, or 0 (a btree).
@@ -4377,6 +4502,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     counters.union_branches.clear();
     counters.union_declined = false;
     counters.cap_declined = false;
+    counters.skip_values = 0;
     if (chain.opens_nothing()) co_return Status::OK();
 
     // One mutable budget for this statement: the caller's limits and

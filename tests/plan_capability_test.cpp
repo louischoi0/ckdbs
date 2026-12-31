@@ -300,6 +300,15 @@ TEST_F(PlanCapabilityTest, AHoldersPlanMayCarryACap) {
     const std::string plan = Run("ANALYZE " + q, reader_);
     EXPECT_NE(plan.find("plan=hc/v"), std::string::npos) << plan;
     EXPECT_NE(plan.find("cap_declined=1"), std::string::npos) << plan;
+    // And enters an index without its first column.
+    Ok("CREATE INDEX results_both ON results (model_id, pnl)");
+    const std::string by_pnl = "SELECT id FROM results WHERE pnl = 3";
+    const std::string skips = Run("CREATE PLAN hs FOR " + by_pnl + " VARIANT v ELSE ORDER (results) "
+                                  "ACCESS results INDEX results_both (SKIP)", reader_plan_);
+    EXPECT_EQ(skips.rfind("CREATED PLAN", 0), 0u) << skips;
+    const std::string run = Run("ANALYZE " + by_pnl, reader_);
+    EXPECT_NE(run.find("plan=hs/v"), std::string::npos) << run;
+    EXPECT_NE(run.find("skip_values="), std::string::npos) << run;
 }
 
 // A locking read is judged after its parse, inside a transaction a

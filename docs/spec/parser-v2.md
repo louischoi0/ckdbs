@@ -169,12 +169,13 @@ and `kFingerprintVersion` did not move. `ANALYZE` prints the plan that ran
 as `plan_clause=PLAN (...)`, at Level 2's precision, which pasted onto the
 statement reads back and runs the same order and arms. **Level 2** (FO-S2):
 `TUPLE_KEY (POINT | SET | RANGE)` and `INDEX [<name>] (PROBE | RANGE |
-ORDERED)` name the arm of the class a pin is met by - a lookup or probe, a
+ORDERED | SKIP)` name the arm of the class a pin is met by - a lookup or probe, a
 key set, a key range; an index's equality prefix, its window, the driving
-step's ordered walk. **A form is a met test, not a rank**: the ladder
+step's ordered walk, an index entered without its leading column. **A form is a met test, not a rank**: the ladder
 chooses within the class by its own rules, and a step whose arm is of
 another form leaves the pin unmet (declined, or `PLAN_UNMET` under
-`STRICT`). **One exception** (PLAN-AA-001): the ordered walk of a probe that
+`STRICT`). **`SKIP` is the arm the ladder never takes unasked** (PLAN-AG-001,
+`index.md` IX8f): under it nothing else is tried. **One exception** (PLAN-AA-001): the ordered walk of a probe that
 pins its index whole under `ORDER BY <tuple key>` alone is taken only where
 the pin names no form or `ORDERED`, so `INDEX (PROBE)` on such a statement -
 met by the probe before PLAN-AA-001 - stays met; CV's ordered walk takes no
@@ -189,7 +190,8 @@ into `plan_id`, so two bounds are two rows of `sys.statement_stats`, and no `?` 
 `$name` stands for it: over KWP, where a bind pastes its value into the text, a
 `C_PARSE` whose `CAP` is a `?` is refused `InvalidArgument`, a `CREATE PLAN`'s too.
 A clause that leaves a relation unpinned takes a stored plan's pin on it without
-the pin's `CAP`, unless that relation is the first one read under the clause. `CAP` is a word only before a value; an index may be named
+the pin's `CAP`, and not at all where it is `SKIP`, unless that relation is the first one read
+under the clause. `CAP` is a word only before a value; an index may be named
 `cap`. `ORDER (a, b, *)` fixes a leading prefix; the rest run in the
 order the other sources give them, unpriced against the prefix. `TRAIL OFF`
 is a clause's default - a statement stating its plan reads and records no

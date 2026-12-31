@@ -339,7 +339,7 @@ its compile.
   `max_rows` let leave - or reported affected; a `RETURNING` write's rows
   are counted once, as affected.
 - `cap_declined`: of the calls whose chain ran to its end, those whose driving
-  step passed its plan's `CAP` and walked (`index.md` IX8e) - 0 for a write,
+  step passed its plan's `CAP`, or `SKIP`'s own bound, and walked (`index.md` IX8e, IX8f) - 0 for a write,
   which takes no `CAP`.
 - `rows_examined`, `pages`: the rows and pages the statement's own step
   chain counted (`pages` exact on a walk and one a keyed access, whatever

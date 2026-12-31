@@ -123,7 +123,10 @@ struct ArmPin {
     // (`parser::PlanForm`'s values). A form is a met test, not a rank: the
     // ladder chooses within the class by its own rules, and a step whose
     // arm is of another form leaves the pin unmet - declined, never forced.
-    enum class Form : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered };
+    // **`kSkip` is the one arm the ladder never takes unasked** (PLAN-AG-001):
+    // an index entered without its leading column (`IndexProbe::skip_width`),
+    // whose cost hangs on how many values that column holds.
+    enum class Form : std::uint8_t { kAny, kPoint, kSet, kRange, kProbe, kIndexRange, kOrdered, kSkip };
     Arm arm = Arm::kLadder;
     bool forbid = false;
     // What a pin names: a pinned `kIndex`'s index, or a pinned `kCabin`'s
@@ -169,7 +172,8 @@ static_assert(static_cast<int>(ArmPin::Form::kAny) == static_cast<int>(parser::P
               static_cast<int>(ArmPin::Form::kRange) == static_cast<int>(parser::PlanForm::kRange) &&
               static_cast<int>(ArmPin::Form::kProbe) == static_cast<int>(parser::PlanForm::kProbe) &&
               static_cast<int>(ArmPin::Form::kIndexRange) == static_cast<int>(parser::PlanForm::kIndexRange) &&
-              static_cast<int>(ArmPin::Form::kOrdered) == static_cast<int>(parser::PlanForm::kOrdered));
+              static_cast<int>(ArmPin::Form::kOrdered) == static_cast<int>(parser::PlanForm::kOrdered) &&
+              static_cast<int>(ArmPin::Form::kSkip) == static_cast<int>(parser::PlanForm::kSkip));
 static_assert(static_cast<int>(ArmPin::Build::kLadder) == static_cast<int>(parser::PlanBuild::kLadder) &&
               static_cast<int>(ArmPin::Build::kOn) == static_cast<int>(parser::PlanBuild::kOn) &&
               static_cast<int>(ArmPin::Build::kOff) == static_cast<int>(parser::PlanBuild::kOff));
@@ -207,6 +211,7 @@ constexpr ArmPin::Arm ArmClassOf(AccessKind kind) noexcept {
 inline ArmPin::Form FormOf(const Step& step) noexcept {
     // On an index kind every order but `kAny` is a walk in the index's own.
     const bool ordered = step.emit_order != EmitOrder::kAny;
+    if (step.index.has_value() && step.index->skip_width != 0) return ArmPin::Form::kSkip;
     switch (step.kind) {
         case AccessKind::kLookup:
             return step.key_set.has_value() ? ArmPin::Form::kSet : ArmPin::Form::kPoint;
