@@ -444,3 +444,6 @@ On `wf-key-ab-001` from `604baa26e`, code to `b2e06c69e` (`v3.7.11-57-gb2e06c69e
 - **Suite**: 6,729 passed, 0 failed, 2 skipped, 2 disabled, 495 s in `./build` at
   `-j4`, on `b2e06c69e`'s build inputs.
 - **Budget: over**, about 125 minutes against the close's 80, from the three re-runs.
+- **The tag is not made.** The superblock's move raises `y`: `v3.8.0`, due on
+  `f3c9dd1f4`, the close's merge into `dev`. The runner's gate held the tag command,
+  so it is the operator's to make.
