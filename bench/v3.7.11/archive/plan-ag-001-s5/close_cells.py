@@ -27,7 +27,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, "../plan-ag-001-s0"))
+sys.path.insert(0, os.path.join(HERE, "../../../v3.7.10/archive/plan-ag-001-s0"))
 import index_step_probe as probe  # noqa: E402
 
 L, E, G = probe.L, probe.E, probe.G
