@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "kds/bootstrap/bootstrap.hpp"
+#include "kds/exec/index_maintain.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/session.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -1642,6 +1643,26 @@ TEST_F(IndexWriteCapTest, ADroppedEntryCountsToTheCap) {
         EXPECT_EQ(Local(use), "entries_scanned,rows_resolved\\n8,2");
         EXPECT_EQ(Local("SELECT id, v FROM c WHERE v > 0 ORDER BY id"),
                   "id,v\\n6,1\\n7,1\\n9,3\\n11,3");
+        // And the read itself stops one entry past its limit, all of them dropped.
+        auto oid = boot_->catalog.ResolveRelation("", "c", catalog::kNamespacePublic, 0, nullptr);
+        ASSERT_TRUE(oid.ok()) << oid.status().message();
+        auto access = boot_->catalog.InitTableAccess(oid.value());
+        ASSERT_TRUE(access.ok()) << access.status().message();
+        for (const catalog::TableAccess::IndexRef& ix : access.value()->indexes) {
+            if (ix.name != "c_ok") continue;
+            const std::vector<std::byte> low(ix.entry_width, std::byte{0x00});
+            const std::vector<std::byte> high(ix.entry_width, std::byte{0xFF});
+            exec::EntryTest never;
+            never.width = 1;
+            never.admits = 0;
+            std::vector<std::uint64_t> named;
+            std::size_t dropped = 0;
+            ASSERT_TRUE(exec::AppendIndexRangeTupleKeys(store_, ix, low, high, named, 4,
+                                                        /*rowids=*/nullptr, {&never, 1}, &dropped)
+                            .ok());
+            EXPECT_TRUE(named.empty());
+            EXPECT_EQ(dropped, 5u);
+        }
     }
 }
 
