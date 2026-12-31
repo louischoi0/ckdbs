@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 and S1 landed. Written
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S2 landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -416,3 +416,31 @@ On `wf-txn-ac-001` from `4ac1c75d2`. No statement asks for the unit yet.
   cell's count assertion through the view.
 - Suite (`ctest -LE bs-nightly -j4`, Debug): 6738 passed, 2 skipped, 2 disabled,
   0 failed. Overhead not measured; measured at the milestone's close.
+
+### S2 - the statement, 2026-12-31
+
+On `wf-txn-ac-001` from `001a1d53e`. The contract as built is `txn.md` §5a.
+
+- [implemented] `LOCK ADVISORY <class>, <id> [SHARED | EXCLUSIVE] [IF AVAILABLE]`
+  (R1, R3, R4, R8's first two rows), read by the lexer's tokens
+  (`exec/advisory_lock.hpp`); `readwrite` by `RequiredRole`; `UNLOCK ADVISORY`
+  refused `NotImplemented`. A malformed statement and R5's cases fail nothing; the
+  lock cap and a bare ask on a held key fail the transaction.
+- [verified] Bound and unbound KWP give the same tags and counts, the id's sign kept
+  to `INT64_MIN`; a template's body refuses the statement with no code added (Q8); a
+  busy or refused ask leaves no hold, no waiter and no edge.
+- **Refused until its stage**, CLA's proposal, adopted under auto gate (runner run
+  1798729554746): `WAIT <n> MS` is read and answered `NotImplemented` (S3), and so
+  is `REPEATABLE READ` (S3a), whose grant under `BEGIN`'s view is the wrong answer
+  R13 is for. Under `READ COMMITTED` H2's bound is S3's: **until then a grant does
+  not promise the previous holder's commit is seen**, and `txn.md` §5a says so.
+- Reviewed by `critics-developer`: no correctness bug. Applied: the routing and role
+  tests moved behind every other verb (R11), `LOCK` and `UNLOCK` a kind of their
+  own in `sys.statement_stats`, a wrong citation, two incomplete lists and two
+  sharpened cells. Left to S3: the range printed for a `WAIT` past `int64`.
+  Rejected: one home for two file-local token helpers, the tree's habit.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6747 passed, 2 skipped, 2 disabled,
+  0 failed, 495 s. Overhead not measured; measured at the milestone's close.
+- **The group's tag (S0 to S2) is not made.** The runner's gate holds the tag
+  command, and KEY-AB-001's `v3.8.0`, due before it, is not made either; this
+  group's number follows that one. Both are the operator's to make.

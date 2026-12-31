@@ -1393,6 +1393,10 @@ private:
                                std::uint64_t* blocker,
                                txn::LockMode mode = txn::LockMode::kExclusive);
 
+    // `max_locks_per_txn` reached: counted, logged, and its wire detail
+    // recorded for the outcome. Answers `cap`.
+    Status RefuseLockCap(const Status& cap);
+
     // **One wait per statement, and the registration of the one it drops
     // goes with it.** A statement can reach two asks that each want to
     // park: since AT-S5f the forward foreign-key check takes the parent
@@ -2001,6 +2005,9 @@ private:
     // The first of `oids` that is neither a relation nor a view of the
     // catalog as it stands, or nullopt.
     std::optional<catalog::Oid> FirstGoneRelation(std::span<const catalog::Oid> oids);
+    // `LOCK ADVISORY` (`txn.md` §5a): a key an application names, held by the
+    // session's transaction to its decide.
+    DispatchOutcome HandleAdvisoryLock(std::string_view line, Session& session);
     // **The statistics statements** (CY-S1b, CY-S4; `plan-stats.md` §9):
     // `GATHER`, `LOCK`, `UNLOCK`, `PUBLISH`, `DISCARD PENDING`, `RESTORE`,
     // `EXPORT`, `IMPORT` and `DELETE STATISTICS ON <relation> ...`.

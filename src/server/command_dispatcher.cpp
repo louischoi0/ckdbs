@@ -77,6 +77,7 @@
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
 #include "kds/exec/convert_column.hpp"
+#include "kds/exec/advisory_lock.hpp"
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
@@ -2077,6 +2078,16 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
 
 namespace {
 
+// Whether a statement is `LOCK ADVISORY` or `UNLOCK ADVISORY`. The second word
+// ends where an identifier does, not at white space: `LOCK ADVISORY;` is that
+// statement malformed, refused at its byte and not as an unknown command.
+bool IsAdvisoryLock(std::string_view cmd, std::string_view rest) {
+    constexpr std::string_view kWord = "ADVISORY";
+    return (IEquals(cmd, "LOCK") || IEquals(cmd, "UNLOCK")) &&
+           IEquals(rest.substr(0, kWord.size()), kWord) &&
+           (rest.size() == kWord.size() || !parser::IsIdentCont(rest[kWord.size()]));
+}
+
 // The statement-class → role table (role.hpp's model, docs/spec/protocol.md
 // §14). Keyed on exactly the tokens DispatchInner routes on, and
 // *total*: a command absent from every readonly/readwrite line below is
@@ -2137,6 +2148,9 @@ Requirement RequiredRole(std::string_view cmd, std::string_view rest) {
         IEquals(SplitFirstToken(rest).first, "PLAN")) {
         return {Role::kAdmin, Capability::kPlan};
     }
+    // An advisory lock (`txn.md` §5a) asks what a locking read asks.
+    // `LOCK STATISTICS` falls through to admin.
+    if (IsAdvisoryLock(cmd, rest)) return {Role::kReadWrite};
     // DDL in every spelling, STOP, SYNC - and everything unclassified.
     return {Role::kAdmin};
 }
@@ -2202,8 +2216,11 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
         // (FR-S1): the rank, or the capability.
         // Both words as the client wrote them.
         const bool plan = required.capability == Capability::kPlan;
-        return {"ERR permission: " + std::string(cmd) +
-                    (plan ? " " + std::string(SplitFirstToken(rest).first) : std::string()) +
+        std::string second;
+        if (plan) second = " " + std::string(SplitFirstToken(rest).first);
+        // `LOCK` alone would name the statistics statement's rank.
+        if (IsAdvisoryLock(cmd, rest)) second = " ADVISORY";
+        return {"ERR permission: " + std::string(cmd) + second +
                     " needs " + std::string(RoleName(required.rank)) +
                     (plan ? " or the plan capability" : "") + "; this connection is " +
                     GrantName(session.grant()),
@@ -2568,6 +2585,15 @@ DispatchOutcome CommandDispatcher::DispatchInner(std::string_view line, Session&
     if (IEquals(cmd, "WITH")) {
         return HandleSelect(Trim(line), session, /*analyze=*/false, /*pinned=*/nullptr,
                             /*context=*/nullptr, /*top_level=*/true);
+    }
+    // Last, so that no other statement pays for the test (TXN-AC-001 R11).
+    if (IsAdvisoryLock(cmd, rest)) {
+        if (IEquals(cmd, "UNLOCK")) {
+            return Refused(Status::NotImplemented(
+                "UNLOCK ADVISORY is not supported (byte 0): an advisory lock is held until its "
+                "transaction's COMMIT or ROLLBACK"));
+        }
+        return HandleAdvisoryLock(Trim(line), session);
     }
     return {"ERR unknown command", false};
 }
@@ -6470,6 +6496,63 @@ DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
         stmt.where.push_back(std::move(cond));
     }
     return HandleCatalogView(stmt, session);
+}
+
+DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Session& session) {
+    auto parsed = exec::ParseAdvisoryLock(line);
+    if (!parsed.ok()) return Refused(parsed.status());
+    const exec::AdvisoryLockStmt& stmt = parsed.value();
+
+    // ---- What asks nothing and fails nothing -----------------------------
+    //
+    // The access mode was judged above the routing (`ReadOnlyAdmits`).
+    if (!session.in_explicit_txn()) {
+        return Refused(Status::NotImplemented(
+            "LOCK ADVISORY outside a transaction is not supported (byte 0): the lock is held "
+            "until the transaction decides, and an autocommit statement's ends with the "
+            "statement; BEGIN first"));
+    }
+    if (stmt.wait_ms.has_value()) {
+        return Refused(Status::NotImplemented("LOCK ADVISORY ... WAIT is not built yet (byte " +
+                                              std::to_string(stmt.wait_at) + ")"));
+    }
+    txn::Transaction* txn = session.transaction();
+    // `[quiet-wrong]`: the view was taken at `BEGIN`, so the transaction would
+    // hold the lock and read the state from before the work it follows.
+    if (txn->isolation() == txn::IsolationLevel::kRepeatableRead) {
+        return Refused(Status::NotImplemented(
+            "LOCK ADVISORY under REPEATABLE READ is not built yet (byte 0): the transaction's "
+            "view is older than the lock; use READ COMMITTED"));
+    }
+    if (locks_ == nullptr) {
+        return Refused(Status::Unsupported(
+            "LOCK ADVISORY needs the instance's lock table, and this dispatcher has none "
+            "(byte 0)"));
+    }
+
+    // ---- The ask ----------------------------------------------------------
+    //
+    // `TryAcquire` itself: there is no relation, so no intention stands above
+    // the key. **No wake is asked for**, so a refused ask leaves nothing in the
+    // table. From here a refusal fails the transaction, and says so itself:
+    // no write scope is open to poison it.
+    std::uint64_t holder = 0;
+    auto took = locks_->TryAcquire(txn->id(), txn::LockKey::Advisory(stmt.cls, stmt.id),
+                                   stmt.shared ? txn::LockMode::kShared
+                                               : txn::LockMode::kExclusive,
+                                   txn->borrows(), &holder);
+    if (!took.ok()) {
+        session.Poison();
+        return Refused(RefuseLockCap(took.status()));
+    }
+    if (took.value()) return {"LOCK ADVISORY", false, /*rows_affected=*/1};
+    // Busy is an answer, not an error: its caller goes on without the lock,
+    // told apart by the count and by the line.
+    if (stmt.if_available) return {"LOCK ADVISORY BUSY", false, /*rows_affected=*/0};
+    session.Poison();
+    return Refused(Status::TxnConflict("advisory lock " + std::to_string(stmt.cls) + ", " +
+                                       std::to_string(stmt.id) + " is held by " +
+                                       HolderName(holder)));
 }
 
 DispatchOutcome CommandDispatcher::HandleStatistics(std::string_view line, Session& session) {
@@ -21104,30 +21187,30 @@ void CommandDispatcher::SettleCarriedWake() {
     carried_wake_.reset();
 }
 
+// **The cap refuses the statement** (AO-S6c-c, AO-R10: a cap refuses and never
+// truncates). The ledger decides who may write, so a truncated one would leave
+// rows with no fence and no wait, silently.
+//
+// The detail is recorded rather than attached: a `Status` carries none, so
+// `DispatchOutcome::resource_detail` is how `kLockCap` reaches the session that
+// builds the wire error.
+Status CommandDispatcher::RefuseLockCap(const Status& cap) {
+    ++borrow_cap_stops_;
+    last_refusal_ = cap;
+    last_refusal_detail_ = static_cast<std::uint16_t>(wire::ResourceDetail::kLockCap);
+    if (logging(LogLevel::kWarn)) {
+        log_->Warn("lock", "core " + std::to_string(core_id_) +
+                               " refused a statement at max_locks_per_txn: " + cap.message());
+    }
+    return cap;
+}
+
 StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
                                              const txn::LockKey& unit,
                                              std::uint64_t* blocker, txn::LockMode mode) {
     if (locks_ == nullptr || scope.txn == nullptr) return true;
     txn::LockHoldings& holdings = scope.txn->borrows();
     const std::uint64_t id = scope.txn->id();
-
-    // **The cap refuses the statement** (AO-S6c-c, AO-R10: a cap refuses
-    // and never truncates). The ledger decides who may write, so a
-    // truncated one would leave rows with no fence and no wait, silently.
-    //
-    // The detail is recorded rather than attached: a `Status` carries none,
-    // so `DispatchOutcome::resource_detail` is how `kLockCap` reaches the
-    // session that builds the wire error.
-    const auto refused = [this](const Status& cap) -> Status {
-        ++borrow_cap_stops_;
-        last_refusal_ = cap;
-        last_refusal_detail_ = static_cast<std::uint16_t>(wire::ResourceDetail::kLockCap);
-        if (logging(LogLevel::kWarn)) {
-            log_->Warn("lock", "core " + std::to_string(core_id_) +
-                                   " refused a statement at max_locks_per_txn: " + cap.message());
-        }
-        return cap;
-    };  // `Status`, not `StatusOr<bool>`: the cap has no granted arm to report.
 
     // **No unit without the intention above it.** `lock_table.hpp` states
     // the obligation and states its failure mode: a unit borrowed under a
@@ -21158,7 +21241,7 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     txn::LockWake wake;
     auto rel = locks_->TryAcquire(id, relation, intention, holdings, blocker, PrimedWake(wake));
     NoteCarriedWake(rel, wake);
-    if (!rel.ok()) return refused(rel.status());
+    if (!rel.ok()) return RefuseLockCap(rel.status());
     if (!rel.value()) {
         if (wake.slot != nullptr) {
             TakeLockWait(lock_wait_, DispatchOutcome::LockWait{wake.key, *blocker,
@@ -21216,7 +21299,7 @@ StatusOr<bool> CommandDispatcher::BorrowChain(const WriteScope& scope,
     txn::LockWake unit_wake;
     auto under = locks_->TryAcquire(id, unit, mode, holdings, blocker, PrimedWake(unit_wake));
     NoteCarriedWake(under, unit_wake);
-    if (!under.ok()) return refused(under.status());
+    if (!under.ok()) return RefuseLockCap(under.status());
     if (!under.value() && unit_wake.slot != nullptr) {
         TakeLockWait(blocking_wake_, DispatchOutcome::LockWait{unit_wake.key, *blocker,
                                                                std::move(unit_wake.slot), true,

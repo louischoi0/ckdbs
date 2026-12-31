@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -19,6 +20,7 @@
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/server/kwp_session.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
+#include "kds/txn/lock_table.hpp"
 #include "kds/txn/manager.hpp"
 #include "kds/txn/trx_id.hpp"
 #include "kds/txn/undo_log.hpp"
@@ -58,11 +60,16 @@ protected:
 
         ids_.emplace(boot_->superblock);
         undo_.emplace(store_, /*wal=*/nullptr);
-        mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr);
+        auto locks = txn::LockTable::Create(/*core_count=*/1);
+        ASSERT_TRUE(locks.ok()) << locks.status().message();
+        locks_ = std::move(locks.value());
+        mgr_.emplace(*ids_, *undo_, store_, /*wal=*/nullptr, /*visibility=*/nullptr, /*core=*/0,
+                     locks_.get());
         dispatcher_.emplace(boot_->superblock, boot_->catalog, store_, /*log=*/nullptr,
                             /*clock=*/nullptr, /*wal=*/nullptr, wal::DurabilityClass::kRelaxed,
                             exec::Budget(), /*recorder=*/nullptr, /*replay_enabled=*/false,
                             /*access_statistics=*/false, /*cabins=*/nullptr, &*mgr_);
+        dispatcher_->set_locks(locks_.get());
 
         wire::HandshakeConfig config;
         config.capabilities = wire::kServerCapabilities;
@@ -182,6 +189,8 @@ protected:
     std::optional<bootstrap::BootstrapResult> boot_;
     std::optional<txn::TrxIdSequence> ids_;
     std::optional<txn::UndoLog> undo_;
+    // Above the manager, whose teardown releases through it.
+    std::unique_ptr<txn::LockTable> locks_;
     std::optional<txn::TransactionManager> mgr_;
     std::optional<CommandDispatcher> dispatcher_;
     sched::ManualClock clock_{1000};
@@ -2312,6 +2321,62 @@ TEST_F(KwpSessionTest, AReplanAnswersItsTagAndTheNextCallRunsUnderIt) {
     EXPECT_NE(Run("SELECT revision, plans FROM sys.templates")
                   .find("2,1 admin PLAN (ACCESS t SCAN)"),
               std::string::npos);
+}
+
+// ---- TXN-AC-001-S2: an advisory lock over the wire -------------------------
+
+TEST_F(KwpSessionTest, AnAdvisoryLockAnswersATagAndACountBoundOrNot) {
+    Handshake();
+    const auto expect_complete = [](const std::vector<wire::DecodedFrame>& frames,
+                                    const std::string& tag, std::uint64_t count) {
+        ASSERT_EQ(frames.size(), 1u) << "no result set, so a completion alone";
+        ASSERT_EQ(frames[0].type, static_cast<std::uint8_t>(ServerFrameType::kComplete));
+        wire::PayloadReader r(frames[0].payload);
+        auto got = r.Text();
+        ASSERT_TRUE(got.has_value() && got->has_value());
+        EXPECT_EQ(**got, tag);
+        EXPECT_EQ(r.U64(), count);
+    };
+    Session other;
+    ASSERT_EQ(dispatcher_->Dispatch("BEGIN", &other).response.rfind("BEGIN", 0), 0u);
+    ASSERT_EQ(dispatcher_->Dispatch("LOCK ADVISORY -5, 42", &other).response, "LOCK ADVISORY");
+
+    ASSERT_EQ(Run("BEGIN").rfind("BEGIN", 0), 0u);
+    expect_complete(RunStatement("LOCK ADVISORY -5, 43"), "LOCK ADVISORY", 1);
+    expect_complete(RunStatement("LOCK ADVISORY -5, 42 IF AVAILABLE"), "LOCK ADVISORY BUSY", 0);
+
+    // Bound: no pattern, and the same two answers, the id's sign kept.
+    auto parsed = Feed(ClientFrameType::kParse, Parse("l", "LOCK ADVISORY ?, ? IF AVAILABLE"));
+    ASSERT_EQ(parsed.size(), 1u);
+    ASSERT_EQ(parsed[0].type, static_cast<std::uint8_t>(ServerFrameType::kParseOk));
+    EXPECT_EQ(wire::PayloadReader(parsed[0].payload).U64(), 0u);
+    const auto run = [&](std::int32_t cls, std::int64_t id) {
+        std::vector<std::byte> c, i;
+        Feed(ClientFrameType::kBind,
+             Bind("p", "l",
+                  {ea::Fixed(catalog::kTypeValInt32, c, static_cast<std::uint32_t>(cls), 4),
+                   ea::Fixed(catalog::kTypeValInt64, i, static_cast<std::uint64_t>(id), 8)}));
+        return Feed(ClientFrameType::kExecute, Execute("p", 0));
+    };
+    expect_complete(run(-5, 42), "LOCK ADVISORY BUSY", 0);
+    expect_complete(run(-5, INT64_MIN), "LOCK ADVISORY", 1);
+    const auto& holds = session_->session().transaction()->borrows();
+    EXPECT_TRUE(holds.Holds(txn::LockKey::Advisory(-5, INT64_MIN)));
+    EXPECT_FALSE(holds.Holds(txn::LockKey::Advisory(-5, 42)));
+
+    // The conflict is retryable on the wire, and fails the transaction.
+    auto refused = RunStatement("LOCK ADVISORY -5, 42");
+    ASSERT_EQ(refused.size(), 1u);
+    ASSERT_EQ(refused[0].type, static_cast<std::uint8_t>(ServerFrameType::kError));
+    auto err = wire::DecodeError(refused[0].payload);
+    ASSERT_TRUE(err.ok());
+    EXPECT_EQ(err.value().category(), wire::ErrorCategory::kTxnConflict);
+    EXPECT_TRUE(err.value().retryable);
+    EXPECT_TRUE(session_->session().failed());
+    Feed(ClientFrameType::kSync, {});
+    EXPECT_EQ(Run("ROLLBACK").rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(dispatcher_->Dispatch("ROLLBACK", &other).response.rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(locks_->EntryCount(), 0u);
 }
 
 }  // namespace
