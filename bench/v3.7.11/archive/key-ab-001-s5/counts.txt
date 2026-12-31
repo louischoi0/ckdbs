@@ -1,0 +1,9 @@
+count.py, perf stat for 2 s inside a 3 s cell, a statement. A `fa8c027ae`; B the closing server (sha256 31f45a70...), 2026-12-31 14:36 UTC, under mlock measure.
+A int read  214952 tps  instructions/u 32425.4  /k 18424.3  cycles 25132.7  branches/u 6909.3
+B int read  214272 tps  instructions/u 32361.9  /k 18444.4  cycles 25215.7  branches/u 6923.4
+A int text  153476 tps  instructions/u 62444.6  /k 18371.4  cycles 35198.7  branches/u 13537.1
+B int text  153780 tps  instructions/u 62398.8  /k 18411.1  cycles 35046.1  branches/u 13569.4
+A bnd read  180063 tps  instructions/u 45712.2  /k 18439.4  cycles 29936.5  branches/u 9752.8
+B bnd read  181533 tps  instructions/u 45116.1  /k 18581.6  cycles 29765.4  branches/u 9684.1
+A bnd text  135640 tps  instructions/u 77380.5  /k 18370.4  cycles 39833.6  branches/u 17122.6
+B bnd text  137708 tps  instructions/u 76735.9  /k 18423.6  cycles 39239.0  branches/u 17066.0

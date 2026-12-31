@@ -6099,7 +6099,8 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   one compare of the key form a row inserted; one test a walked step
   compiled; one test an `UPDATE`'s assignment compiled; one byte a conjunct
   read where a block is asked whether its values admit a row
-  (KEY-AB-001-S2, not measured until that order's close); on a write
+  (KEY-AB-001-S2; read at that order's close, no loss found at `b2e06c69e` within KG-554's limit,
+  `bench/v3.7.11/results-key-ab-001-close-v3.7.11-57-gb2e06c69e.md`); on a write
   not by the tuple key, the keyed write's tests and its loop over the
   relation's indexes. Measured at DR's close, when an
   index step tested a hashed key's home as well (gone, KEY-AB-001-S3): 13 of 14 phases inside the
@@ -6107,6 +6108,14 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   Removing the tests needs the forms dispatched apart (a separate access
   kind, a separate issue path), which nothing built. No cell compares
   such a relation's chains with the commit DR opened from.
+- **KG-554. KEY-AB-001's close is read inside the noise between builds, and C01 and C02
+  were not run on its closing commit** (`b2e06c69e`; the results file above, §2
+  and §4). Three runs of `keys` each read one cell outside the opening commit's
+  spread, each on another build, and the fourth none; an `int64` key's
+  cells moved by up to 2.2 points between the last two builds, whose difference is not on
+  its path. So a loss under about 2 % is not excluded. C01 and C02 read no loss two code
+  commits earlier, at `11895e699`. What would settle it: an opening-commit arm
+  built with its functions placed otherwise, and C01 and C02 on the closing commit.
 - **KG-435. The cost the close found on a multi-row load was offset, not found.**
   Seven builds read a load dearer by 0.08 us to 0.34 us a row on
   relations with no key of their own; an insert's catalog scan now
