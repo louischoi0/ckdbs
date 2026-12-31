@@ -1,6 +1,6 @@
 # Work order KEY-AB-001 - a btree's primary key bounded by its declaration, in a 52-bit Keystone, and a wider key sent to a heap
 
-Status: **WRITTEN 2026-12-28, not opened.** New letters in `KEY`
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 landed. New letters in `KEY`
 (`docs/rules/rule-document-ids.md` rule 2.3). It continues DR
 (`instructions/v3.5.0/workorder-dr-primary-key-over-keystone.md`) and BK
 (`instructions/v3.0.0/workorder-bk-keystone-48.md`).
@@ -173,6 +173,22 @@ operator's. Every item below is unmarked.
 | Q8 | A trail's packed key (§1.1) | (a) the step id given 12 bits, a chain past 4,095 steps recording no trail; (b) a two-word key | (a), if S0 shows no chain can pass it |
 | Q9 | Existing volumes | (a) refused at mount, reloaded by the user; (b) a converting mount | (a), as at superblock 41. S0 states the steps a user takes |
 
+## 4a. Marks
+
+None of these is the operator's mark. Each is **CLA's proposal, adopted under
+auto gate (runner run 1798711052967)**, 2026-12-31, and is the operator's to
+change. Q1 to Q7 stand as proposed until the stage that needs one adopts it.
+
+| what | adopted in S0 |
+|---|---|
+| Q0 | (a): opened. The operator's standing word opened the run; no reason to wait was found |
+| Q8 | (a), **with its condition refuted**: a chain can pass 4,095 steps. It then records no trail, whole, and a replay passes over such an id. A trail is advisory, so the cost is a descent (census §5) |
+| Q9 | (a): refused at mount, reloaded by the user; the steps are census §6's |
+| **A fifth place for §1.1** | an index step's key set packs its leaf in 16 bits below the key: S1 makes it 12 (census §1.1) |
+| `n` in `BITS n` | 1 to the type's non-negative bits: 7, 15, 31, and 52 for `int64` and `uint64`; more is refused by name. No `BITS` on `bool` or `date` (census §2) |
+| Where the bits live | `sys.tables`' row, beside the key's positions; in memory a byte of the column's row, never `len` (census §1.4) |
+| **How R6 finds no row** `[quiet-wrong]` | the bound is judged by each execution's literal, never by a kept mark; and "does the `WHERE` pin the key whole" is asked of the shape alone (census §3.2) |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -209,3 +225,27 @@ Documents only, from `2b45d3ac`. Nothing built or measured; the suite not
 executed; no review. §1.1's four places come from a search for the constants
 and for literal 48s in `src/` and `include/`; a site that spells the width
 another way is S0's to find.
+
+### S0 - the census and the proof, 2026-12-31
+
+On `wf-key-ab-001` from `fa8c027ae` (`v3.7.11-49-gfa8c027ae`), no engine code:
+`key-ab-001-s0-census.md`.
+
+- [refuted] H4 as the tree stands: a fifth place packs an id, an `IN` list's
+  index step, and answers `Corruption` at or above 2^48. S1's to mend.
+- [verified] H3 on a model of the encoding, not on the engine: 688,298 keys
+  of 1,012 small shapes and 160,416 edge keys of 3,200 shapes to 52 bits, in
+  order and one id each
+  (`bench/v3.7.11/archive/key-ab-001-s0/encoding_proof.out`).
+- [discarded] An empty read found by a mark set when its literal is coerced:
+  a template's kept `UPDATE` changes the literal and keeps the mark.
+- Reviewed by `critics-developer`: 7 findings and 4 cuts. The findings are all
+  applied; of the cuts, the repeated list, one table row, the fitting packings
+  and one bullet of §7. The heaviest finding was the discarded mark, which the
+  first draft proposed.
+- **Suite: not executed in S0.** No build input changed: `src`, `include`,
+  `tests`, `sim`, `contrib`, `cmake`, `scripts` and `CMakeLists.txt` equal
+  `2d08a172e`'s, whose full suite read 6,713 passed, 2 skipped, 2 disabled,
+  0 failed (HA-AA-001-S3).
+- Overhead not measured; measured at the milestone's close. No budget spent:
+  nothing was built or timed.
