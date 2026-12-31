@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "kds/sched/clock.hpp"
+#include "kds/stats/relation_stats.hpp"
 
 // `sys.lock_waits`' store (`stats/lock_wait_log.hpp`, BO-S3): its ring
 // bound, its counts, and the row a wait writes when it never ends.
@@ -77,6 +78,19 @@ TEST_F(LockWaitLogTest, AWaitEndedOnceIsWrittenOnce) {
     const std::vector<LockWaitRecord> rows = LockWaitLog::Snapshot();
     ASSERT_EQ(rows.size(), 1u);
     EXPECT_EQ(rows[0].outcome, LockWaitOutcome::kGranted);
+}
+
+TEST_F(LockWaitLogTest, AnAdvisoryWaitIsCountedIntoNoRelation) {
+    // TXN-AC-001 R10: its `rel_oid` is a class, here a relation's oid.
+    RelationStats::ResetForTest();
+    LockWaitRecord row = RowOn(0, 5);
+    row.rel_oid = 77;
+    LockWaitLog::Record(row);
+    row.unit = txn::LockUnit::kAdvisory;
+    LockWaitLog::Record(row);
+    EXPECT_EQ(LockWaitLog::Snapshot().size(), 2u);
+    EXPECT_EQ(RelationStats::Snapshot()[77].lock_waits.get(), 1u) << "the tuple's alone";
+    RelationStats::ResetForTest();
 }
 
 }  // namespace

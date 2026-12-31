@@ -62,6 +62,9 @@ bool IEquals(std::string_view a, std::string_view b) {
 }
 
 constexpr std::uint32_t kInt = catalog::kTypeValUint64;
+// An integer that can be negative: declared, so it is ordered, filtered and
+// sent as one.
+constexpr std::uint32_t kSignedInt = catalog::kTypeValInt64;
 constexpr std::uint32_t kStr = catalog::kTypeValVarchar;
 // UTC epoch microseconds (`docs/spec/types.md` TY4), compared and rendered
 // as a timestamp, so `WHERE started > '...'` reads as written.
@@ -126,6 +129,14 @@ parser::AstValue Int(std::uint64_t v) {
     out.int_val = static_cast<std::int64_t>(v);
     // `raw_int_text` carries a uint64 above INT64_MAX (row_codec.hpp).
     if (v > static_cast<std::uint64_t>(INT64_MAX)) out.raw_int_text = std::to_string(v);
+    return out;
+}
+
+// A `kSignedInt` column's value.
+parser::AstValue SignedInt(std::int64_t v) {
+    parser::AstValue out;
+    out.type = parser::ValueType::kInt;
+    out.int_val = v;
     return out;
 }
 
@@ -1833,7 +1844,9 @@ StatusOr<exec::CatalogView> CommandDispatcher::LockWaitsView() {
     // unit's low bound: a tuple's id, a range's first id, 0 for a
     // relation. `granted` is a flipped slot, not a grant. A waiter or holder
     // that is no transaction (an autocommit statement holding nothing, a
-    // read borrow) is NULL.
+    // read borrow) is NULL. An advisory key has no relation: its `rel_oid` is
+    // NULL and its class has the last column. `key` is signed for its id; no
+    // other unit's bound reaches bit 63 (`LockKey`).
     Define(view, {{"seq", kInt},
                   {"core", kInt},
                   {"started", kTimestamp},
@@ -1841,15 +1854,21 @@ StatusOr<exec::CatalogView> CommandDispatcher::LockWaitsView() {
                   {"unit", kStr},
                   {"mode", kStr},
                   {"rel_oid", kInt},
-                  {"key", kInt},
+                  {"key", kSignedInt},
                   {"waiter_trx", kInt},
                   {"holder_trx", kInt},
-                  {"outcome", kStr}});
+                  {"outcome", kStr},
+                  {"advisory_class", kSignedInt}});
     for (const stats::LockWaitRecord& r : stats::LockWaitLog::Snapshot()) {
+        const bool advisory = r.unit == txn::LockUnit::kAdvisory;
         view.rows.push_back({Int(r.seq), Int(r.core), Timestamp(r.started_us), Int(r.waited_us),
                              Str(txn::LockUnitName(r.unit)), Str(txn::LockModeName(r.mode)),
-                             Int(r.rel_oid), Int(r.key), TrxId(r.waiter_trx),
-                             TrxId(r.holder_trx), Str(stats::LockWaitOutcomeName(r.outcome))});
+                             advisory ? Null() : Int(r.rel_oid),
+                             SignedInt(static_cast<std::int64_t>(r.key)),
+                             TrxId(r.waiter_trx), TrxId(r.holder_trx),
+                             Str(stats::LockWaitOutcomeName(r.outcome)),
+                             advisory ? SignedInt(txn::LockKey::AdvisoryClass(r.rel_oid))
+                                      : Null()});
     }
     return view;
 }

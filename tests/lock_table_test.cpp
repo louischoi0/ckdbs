@@ -719,6 +719,167 @@ TEST(LockTableTest, ContendedThreadsOnOneUnitProduceExactlyOneHolder) {
         << "no holder, no waiter, no entry once each loser dropped its registration";
 }
 
+// ---- TXN-AC-001 H1: one advisory key is one lock, two are two -------------
+
+// Where a mask, a sign extension or a wrapped bound would fold two keys: ids
+// that differ in bit 63 alone (0 and the least, -1 and the greatest), the
+// edges of both types, and a class equal to a live relation's oid.
+constexpr std::int64_t kAdvisoryIds[] = {0, 1, -1, 42, INT64_MIN + 42, INT64_MIN, INT64_MAX,
+                                         INT32_MIN, INT32_MAX};
+constexpr std::int32_t kAdvisoryClasses[] = {
+    0, 1, -1, INT32_MIN, INT32_MAX, static_cast<std::int32_t>(kRel)};
+
+TEST(LockTableTest, EveryAdvisoryKeyIsItsOwnLock) {
+    for (std::uint32_t cores : {1u, 8u}) {
+        SCOPED_TRACE(cores);
+        auto table = MakeTable(cores);
+        std::vector<LockKey> keys;
+        for (std::int32_t cls : kAdvisoryClasses) {
+            for (std::int64_t id : kAdvisoryIds) {
+                keys.push_back(LockKey::Advisory(cls, id));
+                EXPECT_EQ(LockKey::AdvisoryClass(keys.back().rel_oid), cls);
+                EXPECT_EQ(LockKey::AdvisoryId(keys.back().lo), id);
+            }
+        }
+        // All of them held exclusive at once, each by another transaction.
+        std::vector<LockHoldings> holdings(keys.size());
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            auto r = table->TryAcquire(i + 1, keys[i], LockMode::kExclusive, holdings[i]);
+            ASSERT_TRUE(r.ok());
+            EXPECT_TRUE(r.value()) << "key " << i << " met another key";
+        }
+        EXPECT_EQ(table->EntryCount(), keys.size());
+        // And each is held: a stranger is refused by its holder and no other.
+        LockHoldings stranger;
+        for (std::size_t i = 0; i < keys.size(); ++i) {
+            for (LockMode mode : {LockMode::kShared, LockMode::kExclusive}) {
+                std::uint64_t blocker = 0;
+                auto r = table->TryAcquire(9999, keys[i], mode, stranger, &blocker);
+                ASSERT_TRUE(r.ok());
+                EXPECT_FALSE(r.value());
+                EXPECT_EQ(blocker, i + 1);
+            }
+        }
+        for (std::size_t i = 0; i < keys.size(); ++i) table->Release(i + 1, holdings[i]);
+        EXPECT_EQ(table->EntryCount(), 0u);
+    }
+}
+
+TEST(LockTableTest, AnAdvisoryKeyMeetsNoUnitOfTheRelationItsClassEquals) {
+    constexpr std::int32_t kClass = static_cast<std::int32_t>(kRel);
+    const LockKey units[] = {LockKey::Relation(kRel), LockKey::Range(kRel, 0, ~std::uint64_t{0}),
+                             LockKey::Tuple(kRel, 42), LockKey::IndexKey(kRel, 42)};
+    for (const LockKey& unit : units) {
+        for (std::int64_t id : kAdvisoryIds) {
+            SCOPED_TRACE(std::string(LockUnitName(unit.unit)) + " " + std::to_string(id));
+            const LockKey advisory = LockKey::Advisory(kClass, id);
+            EXPECT_FALSE(advisory.Overlaps(unit));
+            EXPECT_FALSE(unit.Overlaps(advisory));
+            // By the unit's name, whatever interval the key carries.
+            EXPECT_FALSE(unit.Overlaps(LockKey{kRel, LockUnit::kAdvisory, 42, 43}));
+            // Either order: a range taken second scans for what it meets, and
+            // an advisory key taken second must probe for no fence.
+            for (bool advisory_first : {true, false}) {
+                auto table = MakeTable();
+                LockHoldings a;
+                LockHoldings b;
+                const LockKey& first = advisory_first ? advisory : unit;
+                const LockKey& second = advisory_first ? unit : advisory;
+                EXPECT_TRUE(Ask(*table, 1, first, LockMode::kExclusive, a).value().granted);
+                EXPECT_TRUE(Ask(*table, 2, second, LockMode::kExclusive, b).value().granted);
+                table->Release(1, a);
+                table->Release(2, b);
+                EXPECT_EQ(table->RelationFenceCount(kRel), 0u);
+                EXPECT_EQ(table->EntryCount(), 0u);
+            }
+        }
+    }
+    // It raises no fence count, so it costs no writer of that relation a scan.
+    auto table = MakeTable();
+    LockHoldings a;
+    ASSERT_TRUE(Ask(*table, 1, LockKey::Advisory(kClass, 42), LockMode::kExclusive, a)
+                    .value()
+                    .granted);
+    EXPECT_EQ(table->RelationFenceCount(kRel), 0u);
+}
+
+TEST(LockTableTest, AnAdvisoryKeyIsSharedUpgradedAndCoveredByTheTablesOwnRules) {
+    // R3. A covered ask adds nothing; `X` over `S` is a second entry, asked
+    // against the other holders; two that both upgrade are a cycle.
+    auto table = MakeTable();
+    const LockKey key = LockKey::Advisory(7, -1);
+    LockHoldings a;
+    LockHoldings b;
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kShared, a).value().granted);
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kShared, a).value().granted);
+    EXPECT_EQ(a.size(), 1u);
+    ASSERT_TRUE(Ask(*table, 2, key, LockMode::kShared, b).value().granted);
+
+    auto a_up = Ask(*table, 1, key, LockMode::kExclusive, a);
+    ASSERT_TRUE(a_up.ok());
+    ASSERT_FALSE(a_up.value().granted) << "an upgrade passed over another's share";
+    EXPECT_EQ(a_up.value().blocking_txn, 2u);
+    EXPECT_FALSE(table->NoteWaitFor(1, 2));
+    auto b_up = Ask(*table, 2, key, LockMode::kExclusive, b);
+    ASSERT_TRUE(b_up.ok());
+    ASSERT_FALSE(b_up.value().granted);
+    EXPECT_TRUE(table->NoteWaitFor(2, b_up.value().blocking_txn)) << "the second is the victim";
+
+    table->DropWake(b_up.value().wake.key, b_up.value().wake.slot);
+    table->Release(2, b);
+    EXPECT_TRUE(LockWaitReady(a_up.value().wake.slot));
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kExclusive, a).value().granted);
+    EXPECT_EQ(a.size(), 2u);
+    ASSERT_TRUE(Ask(*table, 1, key, LockMode::kShared, a).value().granted);
+    EXPECT_EQ(a.size(), 2u) << "covered by the exclusive hold";
+    table->Release(1, a);
+    EXPECT_EQ(table->EntryCount(), 0u);
+    EXPECT_EQ(table->WaitEdgeCount(), 0u);
+}
+
+TEST(LockTableTest, NoInterleavingGrantsAnAdvisoryKeyInConflictingModes) {
+    // H1 under threads: every grant is checked against a ledger the holders
+    // keep beside the table - a share adds 1, an exclusive `kX` - written
+    // after the grant and taken back before the release, so a sum that does
+    // not match is two conflicting grants standing at once.
+    auto table = MakeTable(8);
+    constexpr int kThreads = 8;
+    constexpr int kRounds = 4000;
+    constexpr std::int64_t kX = 1000;
+    const LockKey keys[] = {LockKey::Advisory(1, 0), LockKey::Advisory(1, INT64_MIN)};
+    std::atomic<std::int64_t> ledger[2] = {};
+    std::atomic<int> wrong{0};
+    std::atomic<int> upgrades{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < kThreads; ++t) {
+        threads.emplace_back([&, t] {
+            LockHoldings held;
+            for (int i = 0; i < kRounds; ++i) {
+                const std::uint64_t txn = static_cast<std::uint64_t>(t * kRounds + i + 1);
+                const std::size_t k = static_cast<std::size_t>((i + t) % 2);
+                const bool share_first = (i / 2 + t) % 3 != 0;
+                std::int64_t mine = 0;
+                if (share_first && table->TryAcquire(txn, keys[k], LockMode::kShared, held).value()) {
+                    if (ledger[k].fetch_add(1) >= kX) wrong.fetch_add(1);
+                    mine = 1;
+                    std::this_thread::yield();
+                }
+                if (table->TryAcquire(txn, keys[k], LockMode::kExclusive, held).value()) {
+                    if (ledger[k].fetch_add(kX) != mine) wrong.fetch_add(1);
+                    if (mine != 0) upgrades.fetch_add(1);
+                    mine += kX;
+                    std::this_thread::yield();
+                }
+                ledger[k].fetch_sub(mine);
+                table->Release(txn, held);
+            }
+        });
+    }
+    for (std::thread& th : threads) th.join();
+    EXPECT_EQ(wrong.load(), 0) << "two transactions held one key in conflicting modes";
+    EXPECT_GT(upgrades.load(), 0) << "no share was upgraded, so the cell proved half";
+    EXPECT_EQ(table->EntryCount(), 0u);
+}
 
 // ---- AO-S2: the wait and the wake, on one reactor ------------------------
 
@@ -926,6 +1087,72 @@ TEST_F(BorrowsReleasedAtDecide, AManagerTornDownWithALiveTransactionGivesItsBorr
     mgr_.reset();
     EXPECT_EQ(table_->EntryCount(), 0u)
         << "the transactions ceased to exist, so their tenancies did too";
+}
+
+TEST_F(BorrowsReleasedAtDecide, AnAdvisoryKeyGoesWithTheTransactionHoweverItEnds) {
+    // TXN-AC-001 H3 at the table: a commit, an abort and a manager torn down
+    // each give the key back, wake who waited, and leave no entry and no edge.
+    enum class End { kCommit, kAbort, kTeardown };
+    const LockKey key = LockKey::Advisory(1001, 42);
+    for (End end : {End::kCommit, End::kAbort, End::kTeardown}) {
+        SCOPED_TRACE(static_cast<int>(end));
+        Transaction* holder = Begin();
+        ASSERT_NE(holder, nullptr);
+        // Held at both modes: two holder records, both to be released.
+        for (LockMode mode : {LockMode::kShared, LockMode::kExclusive}) {
+            ASSERT_TRUE(
+                Ask(*table_, holder->id(), key, mode, holder->borrows()).value().granted);
+        }
+        EXPECT_EQ(holder->borrows().size(), 2u) << "no silent upgrade";
+        LockHoldings peer;
+        auto refused = Ask(*table_, 999, key, LockMode::kShared, peer);
+        ASSERT_TRUE(refused.ok());
+        ASSERT_FALSE(refused.value().granted);
+        EXPECT_EQ(refused.value().blocking_txn, holder->id());
+        ASSERT_FALSE(table_->NoteWaitFor(999, holder->id()));
+        ASSERT_FALSE(table_->NoteWaitFor(holder->id(), 998));
+
+        switch (end) {
+            case End::kCommit:
+                ASSERT_TRUE(mgr_->Commit(*holder, wal::DurabilityClass::kGroup).ok());
+                break;
+            case End::kAbort:
+                ASSERT_TRUE(mgr_->Abort(*holder).ok());
+                break;
+            case End::kTeardown:
+                mgr_.reset();  // the last arm: nothing begins after it
+                break;
+        }
+        EXPECT_TRUE(LockWaitReady(refused.value().wake.slot));
+        EXPECT_EQ(table_->WaitEdgeCount(), 1u) << "the holder's own edge outlived it";
+        table_->ClearWaitFor(999);
+        EXPECT_TRUE(Ask(*table_, 999, key, LockMode::kExclusive, peer).value().granted);
+        table_->Release(999, peer);
+        EXPECT_EQ(table_->EntryCount(), 0u);
+        EXPECT_EQ(table_->WaitEdgeCount(), 0u);
+    }
+}
+
+TEST_F(BorrowsReleasedAtDecide, AnAdvisoryKeyIsNoWriteAndAnyOtherUnitHeldExclusiveIs) {
+    // R9: left out by its unit, never by its mode.
+    Transaction* t = Begin();
+    ASSERT_NE(t, nullptr);
+    ASSERT_TRUE(
+        Ask(*table_, t->id(), LockKey::Advisory(1, 5), LockMode::kExclusive, t->borrows())
+            .value()
+            .granted);
+    EXPECT_TRUE(t->wrote_nothing()) << "a transaction that only locked reads as a writer";
+    // The same two numbers as a row's: the unit is all that differs.
+    for (const LockKey& unit : {LockKey::Tuple(1, 5), LockKey::IndexKey(1, 5),
+                                LockKey::Range(1, 5, 6), LockKey::Relation(1)}) {
+        SCOPED_TRACE(LockUnitName(unit.unit));
+        ASSERT_TRUE(
+            Ask(*table_, t->id(), unit, LockMode::kExclusive, t->borrows()).value().granted);
+        EXPECT_FALSE(t->wrote_nothing()) << "a write unit was left out beside an advisory key";
+        table_->ReleaseOne(t->id(), unit, LockMode::kExclusive, t->borrows());
+        EXPECT_TRUE(t->wrote_nothing());
+    }
+    ASSERT_TRUE(mgr_->Abort(*t).ok());
 }
 
 TEST_F(LockWaitOnOneReactor, ThreeWaitersOnOneRowAreAllWokenAndOneWins) {

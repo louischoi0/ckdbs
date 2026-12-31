@@ -230,8 +230,8 @@ because what it will do is not known there.
   and the dispatcher's `AssertionEnforcer::HasPending`: no trail entry
   (every row, catalog row, var-heap and index write leaves one, §3.6, and
   a DDL registers its catalog rows on it), no undo record, no catalog
-  write mark, no unit held above `S` (every write holds `IX`, `U` or `X`
-  to the decide), and no assertion reservation. A `SELECT ... FOR UPDATE`
+  write mark, no unit but an advisory key held above `S` (every write
+  holds `IX`, `U` or `X` to the decide), and no assertion reservation. A `SELECT ... FOR UPDATE`
   holds `U` and so ends as a writer does.
 - **It ends as a rollback with nothing to undo** (EQ-Q1 (b), adopted
   revised): `CommitLocal` calls `TransactionManager::Abort`, which appends
@@ -1116,7 +1116,10 @@ its append, outside the relation-range-tuple nesting, and overlapping
 no fence and no tuple. **The slice unit is deleted since CP-S2a** (CP-Q3
 (a), `raft-marks-2026-11-08.md` §1): its one consumer was a positioned
 reader's `IS` for a mover to wait on, and no mover exists; the units are
-relation, range, tuple and index key. A borrow the
+relation, range, tuple, index key and advisory. **`kAdvisory` is a key an
+application names**, a class (`int32`) and an id (`int64`), every bit of both
+its identity: under no relation, met by no fence, and no write whatever its
+mode (`TXN-AC-001`; no statement asks for one yet). A borrow the
 lock table refuses is a conflict of its own, reported in the same shape and
 naming the **holder**. Where a dispatcher has no lock table the header is
 all there is. **Detection is followed by a wait, not a refusal** (M2,

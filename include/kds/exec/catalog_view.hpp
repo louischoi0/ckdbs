@@ -51,8 +51,8 @@ inline constexpr std::string_view kCatalogSchema = "sys";
 // and the rows under them.
 struct CatalogView {
     std::vector<std::string> column_names;
-    // Each column's type, beside its name: `uint64` for every integer a view
-    // holds and `varchar` for every string. Declared rather than read off a
+    // Each column's type, beside its name: `uint64` for an integer, `int64`
+    // for one that can be negative, `varchar` for every string. Declared rather than read off a
     // row, so a WHERE literal is judged against the column before any row is
     // read (docs/spec/types.md §3.1a) and an empty view refuses what a full
     // one does.
