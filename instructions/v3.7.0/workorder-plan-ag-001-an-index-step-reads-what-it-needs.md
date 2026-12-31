@@ -470,3 +470,7 @@ ordered run, the walk that stops, a union's branches and a write's collection (Q
 - Overhead not measured; measured at the milestone's close.
 - [error] The runner's hook refused two commands of read-only `git` calls and copies
   as history-destroying; they were run in parts. `msync` was not used, as in S1.
+- [paused] **The group's `z` tag, `v3.7.11` on `b886ffff7`, is owed.** The runner's hook
+  refused both the annotated tag and its push, so neither exists. Its message is
+  `bench/v3.7.10/archive/plan-ag-001-s2/tag-v3.7.11.txt`; whoever may tag runs
+  `git tag -a v3.7.11 -F <that file> b886ffff7`, or the next free `z` if it is taken.
