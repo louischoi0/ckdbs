@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 
+#include "kds/base/little_endian.hpp"
 #include "kds/base/status.hpp"
 
 // Every tuple's mandatory first column (heap-and-tuple.md section 4): one
@@ -87,11 +88,7 @@ struct Keystone {
 // The decode the two readers below share, which check the length it does not:
 // the id of the Keystone word at `word`, `kKeystoneWordSize` readable bytes.
 inline std::uint64_t KeystoneIdAt(const std::byte* word) noexcept {
-    std::uint64_t bits = 0;
-    for (std::size_t i = kKeystoneWordSize; i-- > 0;) {
-        bits = (bits << 8) | std::to_integer<std::uint64_t>(word[i]);
-    }
-    return Keystone::Decode(bits).id;
+    return Keystone::Decode(LoadLittleEndian<kKeystoneWordSize>(word)).id;
 }
 
 Status PayloadShorterThanItsKeystone();

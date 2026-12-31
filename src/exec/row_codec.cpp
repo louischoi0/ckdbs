@@ -14,6 +14,7 @@
 
 #include "kds/base/float64.hpp"
 #include "kds/base/interval.hpp"
+#include "kds/base/little_endian.hpp"
 #include "kds/base/uuid.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/storage/keystone.hpp"
@@ -70,12 +71,14 @@ void PutLE(std::span<std::byte> out, std::uint64_t v, int width) {
     }
 }
 
+// `width` is a column's: 1, 2, 4 or 8 (`IntWidthFor`).
 std::uint64_t GetLE(std::span<const std::byte> bytes, int width) {
-    std::uint64_t v = 0;
-    for (int i = 0; i < width; ++i) {
-        v |= static_cast<std::uint64_t>(bytes[i]) << (8 * i);
+    switch (width) {
+        case 1: return LoadLittleEndian<1>(bytes.data());
+        case 2: return LoadLittleEndian<2>(bytes.data());
+        case 4: return LoadLittleEndian<4>(bytes.data());
+        default: return LoadLittleEndian<8>(bytes.data());
     }
-    return v;
 }
 
 // Sign-extends a `width`-byte little-endian two's-complement value read

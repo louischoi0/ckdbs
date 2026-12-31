@@ -46,3 +46,11 @@ of H1 stands on p50 and p99.
 H5 as first written is refuted by 0.3 % against the archive's packed row and 1.2 % against a row of the key alone; the equal-width table was added after that
 count. The results file states both. `oltpc`: 5 rounds and the sampled one. Each format has one loaded volume, so a difference between two loads
 would read as one between the engines; a loss is repeated on volumes loaded anew.
+
+**Amendment, written after the second run and before the third.** At `11895e699` H1 holds in its five cells and C01 and C02 read no loss. H2 is refuted by one cell of
+five, the bounded range: throughput -0.73 %, p50 +0.79 %, p99 +0.75 %, each outside A's spread. It runs the instructions `A` runs (381,522 against
+381,466 a range): placement again. Not copying a range's two ends was tried and gave nothing (381,117), and is not kept. The filter's integer load, a byte
+at a time over each key column of each row, is made one load, and the Keystone's with it. `keys` runs a third time, whole, 6 rounds and the sampled one, on
+that commit under the same rule, and decides H1 and H2 at the close. `oltpc` is not run again: the budget is spent, and what changed since is the two loads.
+**No run follows the third**: its reading stands whichever way it falls. It says whether the closing commit is slower than the opening one, not what a bounded
+key costs by itself: the two loads speed every integer filter, and `A` does not have them. The second run's refutation is reported beside it.
