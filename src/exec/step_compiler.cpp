@@ -1752,7 +1752,7 @@ std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const St
     std::vector<EntryTest> tests;
     for (const StepPredicate& pred : step.residual) {
         if (pred.rhs.kind != OperandKind::kLiteral || !IsOwnColumn(pred.lhs, slot) ||
-            pred.op > CompareOp::kGte || pred.rhs.literal.type == parser::ValueType::kParam) {
+            pred.rhs.literal.type == parser::ValueType::kParam) {
             continue;
         }
         const auto key = std::find(probe.key_cols.begin(), probe.key_cols.end(), pred.lhs.col_pos);
@@ -1761,7 +1761,21 @@ std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const St
             continue;
         }
         EntryTest test;
-        test.op = pred.op;
+        switch (pred.op) {
+            case CompareOp::kEq: test.admits = EntryTest::kEqual; break;
+            case CompareOp::kNeq: test.admits = EntryTest::kBelow | EntryTest::kAbove; break;
+            case CompareOp::kLt: test.admits = EntryTest::kBelow; break;
+            case CompareOp::kLte: test.admits = EntryTest::kBelow | EntryTest::kEqual; break;
+            case CompareOp::kGt: test.admits = EntryTest::kAbove; break;
+            case CompareOp::kGte: test.admits = EntryTest::kAbove | EntryTest::kEqual; break;
+            default: continue;
+        }
+        const catalog::SysColumnRow& col = access.schema.columns[pred.lhs.col_pos];
+        if (col.type_val == catalog::kTypeValChar || col.type_val == catalog::kTypeValVarchar ||
+            col.type_val == catalog::kTypeValBytea) {
+            test.admits |= EntryTest::kEqual;
+        }
+        if (test.admits == (EntryTest::kBelow | EntryTest::kEqual | EntryTest::kAbove)) continue;
         std::size_t at = 0;
         bool known = true;
         for (std::size_t i = 0; i <= nth && known; ++i) {
@@ -1769,26 +1783,23 @@ std::vector<EntryTest> EntryTestsOf(const catalog::TableAccess& access, const St
             const auto width = IndexKeyColumnWidth(access.schema.columns[probe.key_cols[i]]);
             known = width.ok() && width.value() <= test.bytes.size() &&
                     at + width.value() <= probe.key_width;
-            if (known) test.width = static_cast<std::uint16_t>(width.value());
+            if (known) test.width = static_cast<std::uint8_t>(width.value());
         }
-        const catalog::SysColumnRow& col = access.schema.columns[pred.lhs.col_pos];
         if (!known || !EncodeIndexKeyColumn(col, pred.rhs.literal,
                                             std::span<std::byte>(test.bytes).first(test.width))
                            .ok()) {
             continue;
         }
         test.at = static_cast<std::uint16_t>(at);
-        test.cut = col.type_val == catalog::kTypeValChar ||
-                   col.type_val == catalog::kTypeValVarchar ||
-                   col.type_val == catalog::kTypeValBytea;
-        // The range's own ends: a strict one still drops its equal entries,
-        // unless equal bytes decide nothing.
-        const auto held_by = [&](const std::vector<std::byte>& bound) {
-            return std::memcmp(bound.data() + at, test.bytes.data(), test.width) == 0;
+        // The range's own end, whose equal entries this test admits too: the
+        // bound holds it.
+        const auto held_by = [&](const std::vector<std::byte>& bound, std::uint8_t inside) {
+            return test.admits == (inside | EntryTest::kEqual) &&
+                   std::memcmp(bound.data() + at, test.bytes.data(), test.width) == 0;
         };
-        const bool low = pred.op == CompareOp::kGte || (pred.op == CompareOp::kGt && test.cut);
-        const bool high = pred.op == CompareOp::kLte || (pred.op == CompareOp::kLt && test.cut);
-        if ((low && held_by(probe.low)) || (high && held_by(probe.high))) continue;
+        if (held_by(probe.low, EntryTest::kAbove) || held_by(probe.high, EntryTest::kBelow)) {
+            continue;
+        }
         tests.push_back(test);
     }
     return tests;

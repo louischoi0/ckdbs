@@ -129,16 +129,20 @@ inline constexpr std::size_t kMaxIndexKeyColumnBytes =
     kIndexKeyDiscriminatorSize + kIndexStringKeyBytes;
 
 // **One conjunct an entry decides by its key** (docs/spec/index.md §7): a key
-// column against a literal, kept as the literal's encoding and where in the
-// entry the column's stands, so the comparison is one `memcmp`.
+// column against a literal, kept as the literal's encoding, where in the entry
+// the column's stands, and which orders of the two byte strings admit the
+// entry.
 struct EntryTest {
+    static constexpr std::uint8_t kBelow = 1;
+    static constexpr std::uint8_t kEqual = 2;
+    static constexpr std::uint8_t kAbove = 4;
+
     std::uint16_t at = 0;
-    std::uint16_t width = 0;
-    parser::CompareOp op = parser::CompareOp::kEq;  // one of the six orderings
-    // A string or bytea column, cut and zero-padded: unequal bytes decide any
-    // comparison and equal bytes none `[quiet-wrong]`, since the values may
-    // differ past the cut or in the padding.
-    bool cut = false;
+    std::uint8_t width = 0;
+    // `kEqual` is always among a string or bytea column's `[quiet-wrong]`: it is
+    // cut and zero-padded, so equal bytes decide no comparison - the values may
+    // differ past the cut or in the padding - and unequal ones decide any.
+    std::uint8_t admits = kBelow | kEqual | kAbove;
     std::array<std::byte, kMaxIndexKeyColumnBytes> bytes{};
 };
 
@@ -148,18 +152,10 @@ struct EntryTest {
 inline bool EntryPasses(std::span<const EntryTest> tests, std::span<const std::byte> entry) {
     for (const EntryTest& test : tests) {
         const int order = std::memcmp(entry.data() + test.at, test.bytes.data(), test.width);
-        if (order == 0 && test.cut) continue;
-        bool holds = true;
-        switch (test.op) {
-            case parser::CompareOp::kEq: holds = order == 0; break;
-            case parser::CompareOp::kNeq: holds = order != 0; break;
-            case parser::CompareOp::kLt: holds = order < 0; break;
-            case parser::CompareOp::kLte: holds = order <= 0; break;
-            case parser::CompareOp::kGt: holds = order > 0; break;
-            case parser::CompareOp::kGte: holds = order >= 0; break;
-            default: break;  // never built: decides nothing
-        }
-        if (!holds) return false;
+        const std::uint8_t found = order < 0    ? EntryTest::kBelow
+                                   : order == 0 ? EntryTest::kEqual
+                                                : EntryTest::kAbove;
+        if ((test.admits & found) == 0) return false;
     }
     return true;
 }

@@ -1833,9 +1833,14 @@ private:
                 // index.md §7): the tuple key is claimed only once an entry
                 // passes, so a stale entry that fails cannot drop a row
                 // whose other entry would pass.
-                auto kept = EntryKept(step, tests, access, ix, layout, entry.value(), step_stats);
-                if (!kept.ok()) return kept.status();
-                if (!kept.value()) return storage::VisitControl::kContinue;
+                if (!KeyKept(tests, entry.value(), step_stats)) {
+                    return storage::VisitControl::kContinue;
+                }
+                if (layout.covered_width > 0) {
+                    auto kept = CoveredKept(step, access, ix, layout, entry.value(), step_stats);
+                    if (!kept.ok()) return kept.status();
+                    if (!kept.value()) return storage::VisitControl::kContinue;
+                }
 
                 // **Duplicates are expected, not damage.** Maintenance is
                 // append-only, so a key round trip (v -> v' -> v) leaves two
@@ -2457,21 +2462,24 @@ private:
         }
     }
 
-    // One entry within a step's bounds, counted: false where its own bytes say
-    // that its row version fails (§7) - its key's by `tests`, then its covered
-    // columns' - and so no descent is owed for it.
-    StatusOr<bool> EntryKept(const Step& step, std::span<const EntryTest> tests,
-                             const catalog::TableAccess& access,
-                             const catalog::TableAccess::IndexRef& ix,
-                             const index::IndexLayout& layout, std::span<const std::byte> e,
-                             StepStats& step_stats) {
+    // One entry within a step's bounds, counted: false where its key says that
+    // its row version fails (§7), and no descent is owed for it. No `StatusOr`:
+    // it is asked of every entry read.
+    static bool KeyKept(std::span<const EntryTest> tests, std::span<const std::byte> e,
+                        StepStats& step_stats) {
         ++step_stats.index_entries_scanned;
-        if (!EntryPasses(tests, e)) {
-            ++step_stats.index_entries_filtered;
-            return false;
-        }
+        if (EntryPasses(tests, e)) return true;
+        ++step_stats.index_entries_filtered;
+        return false;
+    }
+
+    // The same by its covered columns, of a covering index's entry that its key
+    // kept.
+    StatusOr<bool> CoveredKept(const Step& step, const catalog::TableAccess& access,
+                               const catalog::TableAccess::IndexRef& ix,
+                               const index::IndexLayout& layout, std::span<const std::byte> e,
+                               StepStats& step_stats) {
         // A heap's entry carries its rowid before the covered bytes (IX1).
-        if (layout.covered_width == 0) return true;
         auto kept = CoveredRowSurvives(step, access, ix, e.subspan(layout.covered_offset()));
         if (kept.ok() && !kept.value()) ++step_stats.index_entries_filtered;
         return kept;
@@ -2481,10 +2489,14 @@ private:
     Status CollectEntry(const Step& step, const catalog::TableAccess& access,
                         const catalog::TableAccess::IndexRef& ix, std::span<const std::byte> e,
                         std::vector<std::byte>& batch) {
-        auto kept = EntryKept(step, step.index->entry_tests, access, ix, IndexLayoutOf(ix), e,
-                              stats_.For(step.step_id));
-        if (!kept.ok()) return kept.status();
-        if (kept.value()) batch.insert(batch.end(), e.begin(), e.end());
+        StepStats& step_stats = stats_.For(step.step_id);
+        if (!KeyKept(step.index->entry_tests, e, step_stats)) return Status::OK();
+        if (ix.ncovered > 0) {
+            auto kept = CoveredKept(step, access, ix, IndexLayoutOf(ix), e, step_stats);
+            if (!kept.ok()) return kept.status();
+            if (!kept.value()) return Status::OK();
+        }
+        batch.insert(batch.end(), e.begin(), e.end());
         return Status::OK();
     }
 
@@ -2528,10 +2540,13 @@ private:
                            const catalog::TableAccess::IndexRef& ix,
                            const index::IndexLayout& layout, std::span<const std::byte> e,
                            Stream& stream) {
-        auto kept = EntryKept(step, step.index->entry_tests, access, ix, layout, e,
-                              stats_.For(step.step_id));
-        if (!kept.ok()) return kept.status();
-        if (!kept.value()) return Status::OK();
+        StepStats& step_stats = stats_.For(step.step_id);
+        if (!KeyKept(step.index->entry_tests, e, step_stats)) return Status::OK();
+        if (layout.covered_width > 0) {
+            auto kept = CoveredKept(step, access, ix, layout, e, step_stats);
+            if (!kept.ok()) return kept.status();
+            if (!kept.value()) return Status::OK();
+        }
         const std::uint64_t tuple_key = index::GetIndexTupleKey(e.subspan(ix.key_width));
         if (stream.pinned) {
             if (tuple_key == stream.last) return Status::OK();
