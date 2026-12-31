@@ -399,7 +399,7 @@ TEST_F(IndexPurgeDriverTest, AHeapsDeletesBuyNoPassOnceItsKindIsRead) {
 // its value free to move (DR): the moved value's old entry goes unasked too.
 TEST_F(IndexPurgeDriverTest, AMovedPrimaryKeysOldEntriesGoUnasked) {
     dispatcher_->EnableIndexPurgeDriver(/*min_writes=*/100);
-    Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n))");
+    Ok("CREATE TABLE w (k varchar(40), n int64, v int64, PRIMARY KEY (k, n)) HEAP");
     for (int at = 1; at <= 300; at += 100) {
         std::string sql = "INSERT INTO w VALUES ";
         for (int i = at; i < at + 100; ++i) {

@@ -198,9 +198,6 @@ void PrintStep(std::ostringstream& os, const Step& step, int depth) {
         }
         os << ')';
     }
-    if (step.index.has_value() && step.index->home != 0) {
-        os << " home=" << step.index->home;
-    }
     if (step.range.has_value()) {
         os << " range=[" << step.range->low << ", " << step.range->high << ']';
     }

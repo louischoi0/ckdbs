@@ -672,8 +672,8 @@ spent on leaves ends the pass, and the yield follows with no page held.
 
 **Its decline is the plain walk**, on a heap too, which is what the collection
 declines to. **What keeps the collection**: a value list (one walk a value), a
-unique index pinned whole and a hashed key's home (one row), a scalar subquery
-and `UPDATE ... FROM` (each reads for a second row), and a step a plan pins to
+unique index pinned whole (one row), a scalar subquery and
+`UPDATE ... FROM` (each reads for a second row), and a step a plan pins to
 `INDEX (PROBE)`. `ANALYZE` prints `order=index_asc` and the form `ORDERED`.
 
 > **IX8e — a plan may bound the descents a step makes through its index,

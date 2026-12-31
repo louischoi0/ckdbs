@@ -80,9 +80,7 @@ struct Schema {
 
     // How the relation's Keystone id is chosen (`SysTableRow::key_form`):
     // `kKeyFormEmbedded` exactly where `embedded_key` is not empty,
-    // `kKeyFormHashed` for a btree whose indexed key places a row at its
-    // home (`exec/hashed_key.hpp`), `kKeyFormIssued` for every other
-    // relation.
+    // `kKeyFormIssued` for every other relation.
     std::uint8_t key_form = kKeyFormIssued;
 
     // A hidden Keystone (DN-D3; BZ-R1 before it): column 0 is the engine's
@@ -129,7 +127,7 @@ SysColumnRow HiddenTupleKeyColumn();
 // `int8` and `bool` 8, `int16` 16, `int32` and `date` 32. nullopt for a type
 // that never embeds, an `int64` with no bound among them, and for a bound
 // the type cannot have (`MaxKeyBoundBits`). A `char(N)` does not embed: its
-// comparison against its code was not read, so such a key is indexed.
+// comparison against its code was not read, so such a key is a heap's.
 inline constexpr std::uint32_t kEmbeddedKeyMaxBits = kKeystoneIdBits;
 std::optional<std::uint32_t> EmbeddedKeyColumnBits(const SysColumnRow& col);
 

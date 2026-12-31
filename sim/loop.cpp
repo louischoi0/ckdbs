@@ -709,7 +709,7 @@ bool CheckNamedInsert(Iteration& it, const Op& op, const std::string& reply,
 
 // A unique key's refusal (BX-R6), which is a primary key's.
 bool IsKeyHeldRefusal(const std::string& reply) {
-    return IsErr(reply) && reply.find("is already held by") != std::string::npos;
+    return IsErr(reply) && reply.find("is already held") != std::string::npos;
 }
 
 // **The keyed relation's two writes that name a key to hold** (DR-S2): an

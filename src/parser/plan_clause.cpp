@@ -66,12 +66,6 @@ Status ParseForm(Lexer& lexer, PlanItems::Access& access) {
         form = PlanForm::kOrdered;
     } else if (!tuple_key && IsIdent(word, "SKIP")) {
         form = PlanForm::kSkip;
-    } else if (tuple_key && IsIdent(word, "HOME")) {
-        // A hashed key's home is tried by an index probe (DR-S3f), an arm of
-        // the index class: no tuple key pin can be met by it (FO-S2's cut).
-        return Status::NotImplemented(
-            "TUPLE_KEY (HOME) is not implemented: a hashed key's home is tried by its index's "
-            "probe" + At(word.byte_offset));
     } else {
         return Status::InvalidArgument(
             std::string(tuple_key ? "TUPLE_KEY's form is POINT, SET or RANGE"

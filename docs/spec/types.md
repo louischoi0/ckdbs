@@ -178,8 +178,8 @@ bytes themselves (`index.md` §5). The value is a kind of its own,
 `int_val`, for §2a's reason: a `switch` over the kinds with no arm for it is
 a compiler warning. A group key and a value set's key carry a tag of its own.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone, `heap-and-tuple.md` §3.1c), a `GROUP BY` column, an
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone, `heap-and-tuple.md` §3.1b), a `GROUP BY` column, an
 assertion's `GROUP BY` column, a Cabin's column and a template's parameter
 or carried value. It is not a tuple key (invariant 11), a foreign key's
 column or a transition's. `SUM` and `AVG` over it are refused, as is every
@@ -243,8 +243,8 @@ against a `float64` column: the query layer answers the `SELECT` and hands no
 such term to the native walk, and an `UPDATE`, a `DELETE` and a `CREATE CABIN`
 are refused.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone, never embedded), a `GROUP BY` column, an assertion's
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone, never embedded), a `GROUP BY` column, an assertion's
 `GROUP BY` column, a Cabin's column and a template's parameter or carried
 value. It is not a tuple key, a foreign key's column, a transition's or an
 assertion's `SUM`. **Nothing converts it unasked** (§3.1a): against a column of
@@ -332,8 +332,8 @@ as `varchar`'s is (`index.md` §6): two values may share a key, so equal keys
 ask the row, and no `ORDER BY` of it reads an index's order. A `PRIMARY KEY` or a unique
 index compares the whole value.
 
-It is a key column of an index, a unique index or a `PRIMARY KEY` (over a
-hidden Keystone), a covered column, a `GROUP BY` column, an assertion's
+It is a key column of an index, a unique index or a `HEAP`'s `PRIMARY KEY`
+(over a hidden Keystone), a covered column, a `GROUP BY` column, an assertion's
 `GROUP BY` column, a Cabin's column and a template's parameter or carried value.
 It is not a tuple key, a foreign key's column, a transition's or an
 assertion's `SUM`. `COUNT`, `MIN` and `MAX` answer; `SUM` and `AVG` are

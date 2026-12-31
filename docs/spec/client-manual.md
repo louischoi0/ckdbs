@@ -380,8 +380,9 @@ EL-Q2 (a)); the recipe's tests are the cells of
 `tests/el_token_recipe_rig_test.cpp`.
 
 ```sql
-CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64);
--- or: (token int64 PRIMARY KEY, ...), a named 52-bit tuple key
+CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64) HEAP;
+-- HEAP: a BTREE, which a table with no storage word is, refuses a string key
+-- or: (token int64 PRIMARY KEY, ...), a named 52-bit tuple key, on either
 
 -- the work, and every resend of it, with the request's token:
 BEGIN;

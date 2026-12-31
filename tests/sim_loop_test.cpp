@@ -1220,7 +1220,7 @@ TEST(SimLoop, ACleanRunWithTheShapesReconcilesItsLockingReads) {
     EXPECT_GT(verdict.read_only_transactions, 0u) << verdict.Summary(config);
 }
 
-// DR-S2 (DR-R8): with the shapes the stream writes and reads a heap whose
+// DR-S2 (DR-R8): with the shapes the stream writes and reads a relation whose
 // primary key is not its Keystone, every statement naming the whole key;
 // without them never, so the pinned corpus draws what it always drew.
 TEST(SimWorkload, TheShapesWriteARelationByItsPrimaryKey) {
@@ -1231,13 +1231,13 @@ TEST(SimWorkload, TheShapesWriteARelationByItsPrimaryKey) {
         for (int i = 0; i < 40; ++i) {
             const Op op = workload.Next();
             if (op.table != kKeyed || op.kind != Op::Kind::kCreateTable) continue;
-            const std::string key = "PRIMARY KEY (g, id)) ";
+            const std::string key = "PRIMARY KEY (g, id";
             const auto at = op.sql.find(key);
             ASSERT_NE(at, std::string::npos) << op.sql;
             storages.insert(op.sql.substr(at + key.size()));
         }
     }
-    EXPECT_EQ(storages, (std::set<std::string>{"BTREE", "HEAP"}));
+    EXPECT_EQ(storages, (std::set<std::string>{" BITS 20)) BTREE", ")) HEAP"}));
 
     for (const bool shapes : {false, true}) {
         Workload workload(Rng(11).Fork("workload"), Profile::kUniform, shapes);

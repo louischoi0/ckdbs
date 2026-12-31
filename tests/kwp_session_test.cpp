@@ -1381,7 +1381,7 @@ TEST_F(KwpSessionTest, AChainOutsideTheKeyDescentShapeIsNeverKept) {
     // `int32` column's coercion, an embedded key's code - keeps no chain.
     Run("CREATE TABLE n1 (id int64, a int64, c int32)");
     Run("INSERT INTO n1 VALUES (1, 1, 1), (2, 2, 2), (3, 3, 3)");
-    Run("CREATE TABLE e1 (a int32, b int32, v int64, PRIMARY KEY (a, b)) BTREE");
+    Run("CREATE TABLE e1 (a int32, b int32, v int64, PRIMARY KEY (a, b BITS 20)) BTREE");
     Run("INSERT INTO e1 VALUES (1, 1, 10), (1, 2, 20)");
     Handshake();
     const std::vector<std::pair<std::string, std::size_t>> held = {

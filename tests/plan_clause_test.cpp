@@ -450,8 +450,6 @@ TEST_F(PlanClauseTest, TrailAndWhatLevelTwoIsNotYetRefuse) {
                  " VARIANT v ELSE ORDER (models, results) TRAIL OFF")
                   .status.code(),
               StatusCode::kNotImplemented);
-    EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (HOME))").code(),
-              StatusCode::kNotImplemented);
     EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t NOT INDEX (PROBE))").code(),
               StatusCode::kInvalidArgument);
     EXPECT_EQ(ParseStatus("SELECT a FROM t PLAN (ACCESS t TUPLE_KEY (PROBE))").code(),

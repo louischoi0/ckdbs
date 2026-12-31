@@ -24,7 +24,7 @@
 // while the resend is still unanswered (E2).
 //
 // Both token forms of EL-Q4 (a) run every cell: a `char(16)` primary key
-// (a unique index beside a hidden Keystone, the row at its hashed home) and
+// on a heap (a unique index beside a hidden Keystone) and
 // a named `int64` tuple key. Both spellings of the resend's token insert
 // run where they differ.
 //
@@ -70,7 +70,7 @@ struct TokenForm {
 
 constexpr TokenForm kCharKey{
     "Char16Key",
-    "CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64)", "'req-0000000042'"};
+    "CREATE TABLE tok (token char(16) PRIMARY KEY, state int64, result int64) HEAP", "'req-0000000042'"};
 constexpr TokenForm kInt64Key{
     "Int64Key", "CREATE TABLE tok (token int64 PRIMARY KEY, state int64, result int64)",
     "4242"};

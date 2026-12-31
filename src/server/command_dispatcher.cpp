@@ -73,7 +73,6 @@
 #include "kds/exec/index_ddl.hpp"
 #include "kds/exec/index_purge.hpp"
 #include "kds/exec/embedded_key.hpp"
-#include "kds/exec/hashed_key.hpp"
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/pagination.hpp"
 #include "kds/exec/clean_dropped.hpp"
@@ -81,6 +80,7 @@
 #include "kds/exec/plan_ddl.hpp"
 #include "kds/exec/plan_printer.hpp"
 #include "kds/exec/catalog_spills.hpp"
+#include "kds/exec/index_key.hpp"
 #include "kds/exec/purge_key.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/statistics_document.hpp"
@@ -9819,6 +9819,68 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     return std::nullopt;
 }
 
+namespace {
+
+// OK where a btree keeps `key`, the declared primary key's columns in key
+// order, as its id (`catalog::KeyEmbeds`); else the refusal of it at `at`,
+// the key's byte, saying what to write instead (KEY-AB-001-R4). `primary`
+// is where `stmt` declares each.
+Status BtreeKeyRefusal(const parser::CreateTableStmt& stmt, std::span<const std::size_t> primary,
+                       std::span<const catalog::SysColumnRow> key, std::uint32_t at) {
+    if (catalog::KeyEmbeds(key)) return Status::OK();
+    const std::string byte = " (byte " + std::to_string(at) + ")";
+    const parser::ColumnDef* unfit = nullptr;    // the first of a type no btree's key holds
+    const parser::ColumnDef* far = nullptr;      // the first past position 255
+    const parser::ColumnDef* widest = nullptr;   // of those `BITS` could narrow
+    std::uint32_t widest_bits = 0;
+    bool bounded = false;
+    std::uint32_t bits = 0;
+    std::uint32_t least = 0;  // with every integer column at one bit
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        const parser::ColumnDef& written = stmt.columns[primary[i]];
+        // A type that keys nothing is no heap's key either.
+        if (auto width = exec::IndexKeyColumnWidth(key[i]); !width.ok()) {
+            return width.status().WithMessage(width.status().message() + byte);
+        }
+        if (key[i].pos > 0xFF && far == nullptr) far = &written;
+        const bool narrows = catalog::MaxKeyBoundBits(key[i].type_val).has_value();
+        const std::optional<std::uint32_t> own = catalog::EmbeddedKeyColumnBits(key[i]);
+        if (!own.has_value() && !narrows && unfit == nullptr) unfit = &written;
+        const std::uint32_t takes = own.value_or(64);  // an unbounded 64-bit integer's
+        if (narrows && takes > widest_bits) {
+            widest = &written;
+            widest_bits = takes;
+        }
+        bounded = bounded || key[i].key_bits != 0;
+        bits += takes;
+        least += narrows ? 1 : takes;
+    }
+    const std::string most = std::to_string(catalog::kEmbeddedKeyMaxBits);
+    // `BITS` is refused on a heap.
+    const std::string heap = std::string("HEAP") + (bounded ? ", without BITS" : "") + byte;
+    if (unfit != nullptr) {
+        return Status::InvalidArgument(
+            "a BTREE stores its rows by the primary key, as a number of " + most +
+            " bits, and column '" + unfit->name + "' is " + unfit->type_name +
+            ", which no such number holds: declare the table " + heap);
+    }
+    if (far != nullptr) {
+        return Status::InvalidArgument(
+            "a BTREE's primary key is among its table's first 255 columns, and column '" +
+            far->name + "' is declared after them: declare it earlier, or the table " + heap);
+    }
+    std::string narrow;
+    if (widest != nullptr && least <= catalog::kEmbeddedKeyMaxBits) {
+        narrow = "give an integer column fewer in the key's list (" + widest->name +
+                 " BITS <n> holds 0 to 2^n - 1), or ";
+    }
+    return Status::InvalidArgument("a BTREE stores its rows by the primary key, as a number of " +
+                                   most + " bits, and this key takes " + std::to_string(bits) +
+                                   ": " + narrow + "declare the table " + heap);
+}
+
+}  // namespace
+
 DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                                                         Session& session) {
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
@@ -9873,10 +9935,10 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
         // on either kind of relation. A single `int64` is the relation's
         // Keystone and is declared first: on a btree that is the relation as
         // it always was, the keyword a spelling of it (DR-R9). Any other key
-        // is a key over a hidden Keystone (DR-R2): on a btree whose key
-        // embeds, the Keystone id itself (`exec/embedded_key.hpp`); else a
-        // unique index beside it. A heap with no key has a hidden Keystone
-        // too; a btree with none has its first column, as always.
+        // is a key over a hidden Keystone (DR-R2): on a btree the Keystone id
+        // itself (`exec/embedded_key.hpp`), on a heap a unique index beside
+        // it. A heap with no key has a hidden Keystone too; a btree with none
+        // has its first column, as always.
         std::vector<std::size_t> primary;  // declared column indexes, in key order
         const parser::CreateTableStmt::PrimaryKeyColumn* bounded = nullptr;  // the first
         std::uint32_t primary_at = stmt.primary_key_byte_offset;
@@ -9995,8 +10057,8 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
 
         // **A btree's key that embeds is the Keystone id** (DR-S3e, DR-Q7 (a)
         // as revised; `exec::KeyEmbeds`): decided here, once, from the
-        // declaration alone, and fixed for the relation's life (DR-R12). Any
-        // other key that is not the Keystone is a unique index, made below.
+        // declaration alone, and fixed for the relation's life (DR-R12). A
+        // heap's key that is not the Keystone is a unique index, made below.
         std::vector<std::uint16_t> key_positions;
         if (hidden_keystone) {
             std::vector<catalog::SysColumnRow> key_columns;
@@ -10025,28 +10087,17 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 key_positions.push_back(static_cast<std::uint16_t>(first_declared + primary[k]));
                 key_columns.push_back(column);
             }
-            // `KeyEmbeds` has asked every position (a key column past 255
-            // does not embed and the key is indexed), so no `push_back`
-            // here is refused.
-            if (!stmt.heap && catalog::KeyEmbeds(key_columns)) {
+            // **A btree's key is the Keystone or embedded, and nothing else**
+            // (KEY-AB-001-R4): refused here, before anything is made.
+            if (!stmt.heap) {
+                if (Status s = BtreeKeyRefusal(stmt, primary, key_columns, primary_at); !s.ok()) {
+                    return Refused(s);
+                }
+                // `KeyEmbeds` has asked every position, so none is refused.
                 for (const std::uint16_t pos : key_positions) {
                     (void)schema.embedded_key.push_back(pos);
                 }
                 schema.key_form = catalog::kKeyFormEmbedded;
-            } else if (bounded != nullptr) {
-                // A bound enforced by nothing is never accepted.
-                return Refused(Status::InvalidArgument(
-                    "a primary key with BITS is at most " +
-                    std::to_string(catalog::kEmbeddedKeyMaxBits) +
-                    " bits together, each column counting its BITS, or its type's width: int8 "
-                    "and bool 8, int16 16, int32 and date 32; a column of another type, or an "
-                    "int64 with no BITS, does not fit, nor one declared past position 255 (byte " +
-                    std::to_string(primary_at) + ")"));
-            } else if (!stmt.heap) {
-                // **Any other key on a btree is hashed** (DR-S3f, DR-Q11 on
-                // the operator's bar): the unique index made below, and a
-                // row placed at its key's home where that is free.
-                schema.key_form = catalog::kKeyFormHashed;
             }
         }
 
@@ -10176,12 +10227,12 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
 
         // ---- The relation's own indexes, in its transaction (DN-Q2 (a), DN-D3)
         //
-        // A heap's Keystone index first, then - on either kind - a primary
-        // key that is neither the Keystone nor embedded in it as a unique
-        // index. Both named `$...` - a parameter's spelling, which no
-        // statement can write but `PURGE INDEX` (DR-Q21) - so neither is
-        // dropped, rebuilt or shadowed by name.
-        if (stmt.heap || (!key_positions.empty() && schema.embedded_key.empty())) {
+        // A heap's Keystone index first, then a primary key that is not the
+        // Keystone as a unique index. Both named `$...` - a parameter's
+        // spelling, which no statement can write but `PURGE INDEX` (DR-Q21)
+        // - so neither is dropped, rebuilt or shadowed by name. A btree has
+        // neither: its tree is its Keystone's, and its key's.
+        if (stmt.heap) {
             const auto index_of = [&](std::string name, std::vector<std::uint16_t> cols,
                                       std::uint8_t flags) -> Status {
                 catalog::CatalogRowRef written;
@@ -10191,11 +10242,9 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 if (written.page_id != kInvalidPageId) NoteRowWritten(ddl, written);
                 return made.ok() ? Status::OK() : made.status();
             };
-            Status made = stmt.heap
-                              ? index_of("$keystone_" + std::to_string(oid.value()), {0},
-                                         catalog::kIndexFlagUnique | catalog::kIndexFlagKeystone)
-                              : Status::OK();
-            if (made.ok() && !key_positions.empty() && schema.embedded_key.empty()) {
+            Status made = index_of("$keystone_" + std::to_string(oid.value()), {0},
+                                   catalog::kIndexFlagUnique | catalog::kIndexFlagKeystone);
+            if (made.ok() && !key_positions.empty()) {
                 made = index_of(catalog::PrimaryKeyIndexName(oid.value()), key_positions,
                                 catalog::kIndexFlagUnique);
             }
@@ -12605,27 +12654,13 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // relation** (DR-R9): the derivation and its refusals are out of this
     // function's body, and the byte a key's refusal points at is read only
     // where one is said.
-    //
-    // **A hashed key names a home** (DR-S3f, `exec/hashed_key.hpp`): where
-    // the row wrote no `keyidentity`, the id its key hashes to, tried below
-    // before an id is issued. Computed here, from the values as written;
-    // 0 where the key has none, which no home is.
-    const std::uint8_t key_form = ta.schema.key_form;
-    const bool embedded = key_form == catalog::kKeyFormEmbedded;
+    const bool embedded = ta.schema.key_form == catalog::kKeyFormEmbedded;
     std::uint32_t embedded_key_byte = 0;
-    std::uint64_t home = 0;
-    if (key_form != catalog::kKeyFormIssued) {
-        if (embedded) {
-            if (named_by_row) embedded_key_byte = values.front().byte_offset;
-            if (Status s =
-                    EmbeddedRowId(oid, ta, body, named_by_row, supplied_id, embedded_key_byte);
-                !s.ok()) {
-                return s;
-            }
-        } else if (!named_by_row) {
-            home = exec::HashedKeyHomeOf(ta, [&](std::uint16_t pos) -> const parser::AstValue* {
-                return pos == 0 || pos > body.size() ? nullptr : &body[pos - 1];
-            });
+    if (embedded) {
+        if (named_by_row) embedded_key_byte = values.front().byte_offset;
+        if (Status s = EmbeddedRowId(oid, ta, body, named_by_row, supplied_id, embedded_key_byte);
+            !s.ok()) {
+            return s;
         }
     }
     // Where a refusal for the key points: the tuple key's token, or on an
@@ -12944,61 +12979,6 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         attempt.emplace(place());
         if (!attempt->ok()) give_back(key_unit, held_before);
     } else {
-        // ---- A hashed key's home, before an id is issued (DR-S3f) --------
-        //
-        // The row is placed at its key's home where that is free **now**:
-        // its unit asked and never waited for, the id found unbound by a
-        // descent before anything is encoded, so a home another writer
-        // holds, a live or deleted row keeps, or another key hashed to
-        // costs this row nothing but its place - it is issued an id below,
-        // as every row of the indexed form was before homes. The home
-        // decides nothing else: the key's uniqueness was the index's check,
-        // made above before any id was chosen, as for any row (DR-R11).
-        bool at_home = false;
-        if (home != 0) {
-            const txn::LockKey unit = txn::LockKey::Tuple(ta.oid, home);
-            const bool held_before =
-                scope.txn != nullptr &&
-                scope.txn->borrows().HoldsCovering(unit, txn::LockMode::kExclusive);
-            const std::optional<Status> busy =
-                BorrowOrWait(scope, unit, RepeatableReadWait::kCapable,
-                             txn::LockMode::kExclusive, [] {
-                                 return Status::AlreadyExists("the home is another writer's");
-                             });
-            if (busy.has_value() && busy->code() != StatusCode::kAlreadyExists) return *busy;
-            if (busy.has_value()) {
-                // **The refusal's wake goes with it.** `BorrowChain` leaves
-                // one for a statement that ends on its refusal, and this is
-                // the one refusal a statement goes on from: left registered,
-                // a later wait of this statement that records none of its
-                // own would park on the home's holder.
-                if (blocking_wake_.has_value()) {
-                    locks_->DropWake(blocking_wake_->key, blocking_wake_->slot);
-                    blocking_wake_.reset();
-                }
-            } else {
-                // The descent's hold ends with this statement, before
-                // anything is encoded or placed.
-                const Status bound = exec::LocateRow(page_store_, ta, home).status();
-                if (bound.ok()) {
-                    give_back(unit, held_before);  // bound: a live row, or a deleted one
-                } else if (bound.code() != StatusCode::kNotFound) {
-                    give_back(unit, held_before);
-                    return bound;
-                } else {
-                    row_id = home;
-                    if (Status s = encode(); !s.ok()) {
-                        give_back(unit, held_before);
-                        return s;
-                    }
-                    if (after_row_id_fixed_for_test_) after_row_id_fixed_for_test_(row_id);
-                    attempt.emplace(place());
-                    at_home = attempt->ok() ||
-                              attempt->status().code() != StatusCode::kAlreadyExists;
-                    if (!attempt->ok()) give_back(unit, held_before);
-                }
-            }
-        }
         // A refused borrow burns the id (K3), which is then free (BD-R4):
         // nothing is on the trail, so the wait survives and `DispatchAsync`
         // re-runs the statement for a fresh id.
@@ -13010,7 +12990,7 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
         // finds the key present - which is not a reason an omitted tuple key is
         // refused for. The id is burned, its borrow given back, and another
         // drawn; the row keeps what it encoded, its spilled values with it.
-        for (int round = 0; !at_home; ++round) {
+        for (int round = 0;; ++round) {
             auto issued = catalog_.AllocateRowId(oid);
             if (!issued.ok()) return issued.status();
             row_id = issued.value();
