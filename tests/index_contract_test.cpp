@@ -1540,6 +1540,12 @@ std::string SortedReply(const std::string& reply) {
     return out;
 }
 
+// Whether `m` is what the statement itself reads: a clause beside a subquery is
+// refused by name (`parser-v2.md` I12), so no cap is asked of one.
+bool ReadsM(const std::string& sql) {
+    return sql.find(" FROM m WHERE") != std::string::npos && sql.find("(SELECT") == std::string::npos;
+}
+
 // What a clause may add to a statement over `m`: every bound against every
 // size of result, on an index the engine chooses.
 const char* const kCaps[] = {" PLAN (ACCESS m INDEX CAP 1)", " PLAN (ACCESS m INDEX CAP 4)",
@@ -1555,10 +1561,7 @@ TEST(IndexContractTest, ACapChangesNoReply) {
         int held = 0;
         int limited = 0;
         for (const std::string& ordered : EntryTestQueries()) {
-            if (ordered.find(" FROM m WHERE") == std::string::npos ||
-                ordered.find(" LIMIT ") != std::string::npos) {
-                continue;
-            }
+            if (!ReadsM(ordered) || ordered.find(" LIMIT ") != std::string::npos) continue;
             // With its sort, without it, and under a LIMIT with and without.
             const std::string bare = ordered.substr(0, ordered.find(" ORDER BY"));
             std::vector<std::string> sqls{ordered, bare};
@@ -1604,7 +1607,7 @@ TEST(IndexContractTest, ACapUnderAnOlderView) {
         LoadEntryTests(db, form, /*indexes=*/true);
         std::vector<std::string> sqls;
         for (const std::string& sql : EntryTestQueries()) {
-            if (sql.find(" FROM m WHERE") == std::string::npos) continue;
+            if (!ReadsM(sql)) continue;
             for (const char* cap : kCaps) sqls.push_back(sql + cap);
         }
         Session reader;
