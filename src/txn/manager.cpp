@@ -192,8 +192,24 @@ Status TransactionManager::StartStatement(Transaction& txn, std::uint64_t now_ns
     // REPEATABLE READ holds the view it took at BEGIN, READ COMMITTED takes
     // a fresh one so the statement sees everything committed before it
     // began.
-    if (txn.isolation_ == IsolationLevel::kRepeatableRead) return Status::OK();
+    if (txn.isolation_ == IsolationLevel::kRepeatableRead) {
+        txn.view_used_ = true;
+        return Status::OK();
+    }
+    Remint(txn, now_ns);
+    return Status::OK();
+}
 
+Status TransactionManager::RetakeView(Transaction& txn, std::uint64_t now_ns) {
+    if (!txn.active_ || txn.isolation_ != IsolationLevel::kRepeatableRead || txn.view_used_) {
+        return Status::InvalidArgument("the view of transaction " + std::to_string(txn.id_) +
+                                       " cannot be taken again");
+    }
+    Remint(txn, now_ns);
+    return Status::OK();
+}
+
+void TransactionManager::Remint(Transaction& txn, std::uint64_t now_ns) {
     txn.view_ = MintReadView(txn.id_);
     txn.view_minted_ns_ = now_ns;
     // The view this transaction held is gone, and it may have been the one
@@ -201,11 +217,11 @@ Status TransactionManager::StartStatement(Transaction& txn, std::uint64_t now_ns
     // retention, never correctness, but an RC session that never ends would
     // then pin the instance at its first statement's snapshot for its life.
     PublishCoreBounds();
-    return Status::OK();
 }
 
 Status TransactionManager::CheckWriteConflict(const Transaction& txn, std::uint64_t cur,
                                               std::uint64_t tuple_key) const {
+    assert(txn.ViewHandedOut());
     if (cur == kAlwaysVisibleTrxId) return Status::OK();
     if (cur == txn.id_) {
         // My own earlier write. The new undo record links to the old one,

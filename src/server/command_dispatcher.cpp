@@ -835,10 +835,10 @@ sched::Coro CommandDispatcher::AwaitWriteBlock(std::string_view line, Session* s
 
 bool CommandDispatcher::StatementWaitsPending(const Session* session,
                                               const DispatchOutcome& out) const noexcept {
-    // Every test `AwaitStatementWaits` makes: the four waits of its loop,
+    // Every test `AwaitStatementWaits` makes: the five waits of its loop,
     // the stranded park, the handed-on walk and build.
     return out.page_wait.has_value() || out.walk_pause || out.write_block.has_value() ||
-           out.lock_wait.has_value() ||
+           out.lock_wait.has_value() || out.grant_view.has_value() ||
            (session != nullptr ? *session : autocommit_session_).parked_write().has_value() ||
            out.select_run != nullptr || out.build_run != nullptr;
 }
@@ -879,6 +879,7 @@ sched::Coro CommandDispatcher::AwaitStatementWaits(std::string_view line, Sessio
             }
             continue;
         }
+        if (out->grant_view.has_value()) co_await AwaitGrantView(session, out);
         break;
     }
     // **No wait is pending, so a park still on the session is one nothing
@@ -1329,6 +1330,47 @@ sched::Coro CommandDispatcher::AwaitAdvisoryLock(std::string_view line, Session*
     *out = DispatchAndStage(line, session);
     SettleCarriedWake();
     co_return Status::OK();
+}
+
+sched::Coro CommandDispatcher::AwaitGrantView(Session* session, DispatchOutcome* out) {
+    Session& active = session != nullptr ? *session : autocommit_session_;
+    const wal::Lsn bound = *out->grant_view;
+    if (!txn_->CeilingCovers(bound)) {
+        const txn::TransactionManager::CeilingWait waiting(*txn_);
+        const std::atomic<bool>* const cancel = active.cancel_flag().get();
+        const std::function<bool()> ended = [this, bound, cancel] {
+            return txn_->CeilingCovers(bound) || cancel->load(std::memory_order_relaxed);
+        };
+        sched::WaitScope wait(stats::WaitEvent::kCommitCeilingWait, bound);
+        co_await sched::WaitUntil{&ended};
+    }
+    if (!txn_->CeilingCovers(bound)) {
+        // The key stays held, by a failed transaction, to its `ROLLBACK`.
+        (void)active.TakeCancel();
+        FailGrant(active, out, Status::Cancelled("cancelled by request"));
+        co_return Status::OK();
+    }
+    TakeGrantView(active, out);
+    co_return Status::OK();
+}
+
+void CommandDispatcher::FailGrant(Session& session, DispatchOutcome* out, const Status& refused) {
+    out->grant_view.reset();
+    out->response = ErrorReply(refused);
+    out->status = refused;
+    out->rows_affected = 0;
+    session.Poison();
+}
+
+void CommandDispatcher::TakeGrantView(Session& session, DispatchOutcome* out) {
+    // Now, and not the statement's head: a wait stood between the two.
+    const sched::MonoTimeNs now_ns = NowNs();
+    if (Status s = txn_->RetakeView(*session.transaction(), now_ns); !s.ok()) {
+        FailGrant(session, out, s);
+        return;
+    }
+    out->grant_view.reset();
+    session.NoteViewMinted(now_ns);
 }
 
 sched::Coro CommandDispatcher::DispatchAsync(std::string_view line, Session* session,
@@ -2085,6 +2127,22 @@ void CommandDispatcher::RecordStatement(std::string_view line, const DispatchOut
                                   out.plan_id);
 }
 
+void CommandDispatcher::SpinUntilCovered(wal::Lsn bound) {
+    const txn::TransactionManager::CeilingWait waiting(*txn_);
+    while (!txn_->CeilingCovers(bound)) {
+        // **This core's own parked `strict` commits hold markers too**
+        // (BA-S7 part 2), and their statements cannot run while this
+        // wait holds the reactor: make their records durable and
+        // publish them here, or this loop waits for itself.
+        if (!deferred_commits_.empty()) {
+            (void)wal_->EnsureDurable(deferred_commits_.back().lsn);
+            FinishDeferredCommits();
+            continue;
+        }
+        std::this_thread::yield();
+    }
+}
+
 DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Session* session) {
     // `DispatchAsync`'s BA-R1c wait, blocking, as this path's group commit
     // is below: no other task on this core can hold a marker meanwhile,
@@ -2093,19 +2151,7 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
     // across a park: this loop must become a park before it lands, or it
     // spins on its own core's marker for good.
     if (const wal::Lsn bound = UncoveredCommit(line, session); bound != wal::kNoLsn) {
-        const txn::TransactionManager::CeilingWait waiting(*txn_);
-        while (!txn_->CeilingCovers(bound)) {
-            // **This core's own parked `strict` commits hold markers too**
-            // (BA-S7 part 2), and their statements cannot run while this
-            // wait holds the reactor: make their records durable and
-            // publish them here, or this loop waits for itself.
-            if (!deferred_commits_.empty()) {
-                (void)wal_->EnsureDurable(deferred_commits_.back().lsn);
-                FinishDeferredCommits();
-                continue;
-            }
-            std::this_thread::yield();
-        }
+        SpinUntilCovered(bound);
     }
     // `DispatchAsync`'s BA-S14 re-run, blocking: a structural refusal of a
     // statement that wrote nothing is run again after a yield, under the
@@ -2158,6 +2204,11 @@ DispatchOutcome CommandDispatcher::DispatchInternal(std::string_view line, Sessi
         // Only a park this call left: the session may be the dispatcher's
         // own, on which a served statement of another caller can be parked.
         if (paused) EndStrandedPark(waiting, &outcome);
+        // `AwaitGrantView`, with nowhere to park and so no cancel to read.
+        if (outcome.grant_view.has_value()) {
+            if (!txn_->CeilingCovers(*outcome.grant_view)) SpinUntilCovered(*outcome.grant_view);
+            TakeGrantView(waiting, &outcome);
+        }
     }
     if (outcome.poison_withheld) (session != nullptr ? *session : autocommit_session_).Poison();
     EndUnfinishedCall(session, &outcome);  // FQ-R1
@@ -6614,18 +6665,23 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
             "until the transaction decides, and an autocommit statement's ends with the "
             "statement; BEGIN first"));
     }
-    txn::Transaction* txn = session.transaction();
-    // `[quiet-wrong]`: the view was taken at `BEGIN`, so the transaction would
-    // hold the lock and read the state from before the work it follows.
-    if (txn->isolation() == txn::IsolationLevel::kRepeatableRead) {
-        return Refused(Status::NotImplemented(
-            "LOCK ADVISORY under REPEATABLE READ is not built yet (byte 0): the transaction's "
-            "view is older than the lock; use READ COMMITTED"));
-    }
     if (locks_ == nullptr) {
         return Refused(Status::Unsupported(
             "LOCK ADVISORY needs the instance's lock table, and this dispatcher has none "
             "(byte 0)"));
+    }
+    txn::Transaction* txn = session.transaction();
+    const txn::LockKey key = txn::LockKey::Advisory(stmt.cls, stmt.id);
+    const txn::LockMode mode = stmt.shared ? txn::LockMode::kShared : txn::LockMode::kExclusive;
+    const bool adds_a_hold = !txn->borrows().HoldsCovering(key, mode);
+    // `[quiet-wrong]`: the view this transaction has read under is older than
+    // the lock, and taking another would have it read under two. Judged before
+    // the ask, so a key that is free and one that is busy answer alike.
+    if (adds_a_hold && txn->view_used()) {
+        return Refused(Status::InvalidArgument(
+            "under REPEATABLE READ an advisory lock is taken before the transaction's first "
+            "read or write, and this transaction has run one (byte 0): its view would be older "
+            "than the lock"));
     }
 
     // ---- The ask ----------------------------------------------------------
@@ -6634,9 +6690,6 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
     // the key. From here a refusal fails the transaction, and says so itself:
     // no write scope is open to poison it. `IF AVAILABLE` asks for no wake, so
     // its refusal leaves nothing in the table.
-    const txn::LockKey key = txn::LockKey::Advisory(stmt.cls, stmt.id);
-    const txn::LockMode mode = stmt.shared ? txn::LockMode::kShared : txn::LockMode::kExclusive;
-    const bool adds_a_hold = !txn->borrows().HoldsCovering(key, mode);
     std::uint64_t holder = 0;
     txn::LockWake wake;
     txn::LockWake* const parks_on =
@@ -6648,19 +6701,25 @@ DispatchOutcome CommandDispatcher::HandleAdvisoryLock(std::string_view line, Ses
         return Refused(RefuseLockCap(took.status()));
     }
     if (took.value()) {
+        DispatchOutcome granted{"LOCK ADVISORY", false, /*rows_affected=*/1};
+        if (!adds_a_hold) return granted;
         // **What the previous holders committed is owed to the next statement**
         // `[quiet-wrong]`. Each published its commit before its release, and
         // this grant came after those releases, so the ceiling read now is at
         // or above every one of them - but another core's open marker can cap
-        // a view minted next below them. The session's bound makes that
-        // statement wait (`UncoveredCommit`); read once, so later commits
-        // cannot push it out. It never lowers a bound already standing: the
-        // published ceiling only rises.
-        if (const wal::Lsn owed = txn_->visibility().CommitCeiling();
-            adds_a_hold && !txn_->CeilingCovers(owed)) {
+        // a view minted next below them. Read once, so later commits cannot
+        // push it out. Under READ COMMITTED the session's bound makes that
+        // statement wait (`UncoveredCommit`); it never lowers a bound already
+        // standing, since the published ceiling only rises. Under REPEATABLE
+        // READ no later statement takes a view, so this one waits and takes it
+        // (`AwaitGrantView`).
+        const wal::Lsn owed = txn_->visibility().CommitCeiling();
+        if (txn->isolation() == txn::IsolationLevel::kRepeatableRead) {
+            granted.grant_view = owed;
+        } else if (!txn_->CeilingCovers(owed)) {
             session.set_acknowledged_commit_lsn(owed);
         }
-        return {"LOCK ADVISORY", false, /*rows_affected=*/1};
+        return granted;
     }
     // Busy is an answer, not an error: its caller goes on without the lock,
     // told apart by the count and by the line.
@@ -11593,8 +11652,10 @@ DispatchOutcome CommandDispatcher::ExecuteInsert(const parser::InsertStmt& stmt,
     // The KWP load stream comes in here, past `DispatchInner`'s gate - and
     // past `StageStatement`, so a chunk takes its own head instant: the view
     // it may re-mint is stamped with it (DF-S2), not with whichever statement
-    // this core staged last.
+    // this core staged last. And its own boundary, which that statement's
+    // would otherwise stand in for.
     statement_head_ns_ = NowNs();
+    StampStatement(session);
     if (auto refused = ArchiveRefusal(); refused.has_value()) return *refused;
     // HandleInsert's body around the parsed half: same scope, same verdict
     // rule, so a load chunk and a textual statement are indistinguishable
@@ -20695,10 +20756,10 @@ DispatchOutcome CommandDispatcher::CommitLocal(Session& session) {
     // with nothing to undo - `TXN_ABORT`, never synced (EQ-Q1 (b), revised
     // from (a)): what it read is made durable by `AwaitSeenDurable`, and
     // the client is told `COMMIT`, which for a transaction that changed
-    // nothing is the same outcome. Under READ COMMITTED `view()` is the
+    // nothing is the same outcome. Under READ COMMITTED `view_lsn()` is the
     // last statement's, the highest its views reached.
     if (txn->wrote_nothing() && !enforcer_->HasPending(id)) {
-        const wal::Lsn seen = txn->view().snapshot_lsn;
+        const wal::Lsn seen = txn->view_lsn();
         const Status ended = txn_->Abort(*txn);
         // A refused end is the client's `ERR`, counted as the failed
         // writing commit's is (`RollbackLocal`'s `kAbort`).

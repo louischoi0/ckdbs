@@ -439,6 +439,34 @@ TEST_F(KwpLoadServerTest, ALoadPlacesNoRowOutsideAKeysBound) {
     client.join();
 }
 
+TEST_F(KwpLoadServerTest, AChunkTakesItsOwnBoundaryWhateverTheCoreRanBefore) {
+    // The boundary's latch is the core's: another session's statement leaves
+    // it set, and a chunk that trusted it ran under the view of the chunk
+    // before.
+    const auto ok = [&](Session* session, const std::string& sql) {
+        const std::string reply = dispatcher_->Dispatch(sql, session).response;
+        ASSERT_NE(reply.rfind("ERR", 0), 0u) << sql << ": " << reply;
+    };
+    Session load, other;
+    const auto chunk = [&](std::int64_t id) {
+        parser::InsertStmt stmt;
+        stmt.table_name = "c";
+        stmt.rows.push_back({Int(id), Int(1)});
+        const std::string reply = dispatcher_->ExecuteInsert(stmt, load).response;
+        EXPECT_EQ(reply.rfind("INSERTED", 0), 0u) << reply;
+        return load.transaction()->view_lsn();
+    };
+    ok(nullptr, "CREATE TABLE c (id int64, v int64)");
+    ok(&load, "BEGIN");
+    const auto first = chunk(6);
+    ok(nullptr, "INSERT INTO c VALUES (5, 0)");
+    ok(&other, "BEGIN");
+    ok(&other, "SELECT v FROM c");
+    EXPECT_GT(chunk(7), first) << "the chunk ran under the view of the one before";
+    ok(&load, "COMMIT");
+    ok(&other, "COMMIT");
+}
+
 TEST_F(KwpLoadServerTest, AFrameBeforeHelloIsRefusedAndClosed) {
     constexpr std::uint16_t kTextPort = 25715;
     constexpr std::uint16_t kKwpPort = 25716;

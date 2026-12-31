@@ -1,6 +1,6 @@
 # Work order TXN-AC-001 - an advisory lock: a key an application names, asked for by a statement and held to the transaction's end
 
-Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3 landed. Written
+Status: **OPEN since 2026-12-31**, under auto gate (§4a); S0 to S3a landed. Written
 2026-12-29, amended the same day (`raft-marks-2026-12-29.md` §2): `REPEATABLE READ` is served by this order,
 by a view taken again at the grant (R13, Q6 marked). New letters in `TXN`
 (`docs/rules/rule-document-ids.md` rule 2.3). It builds on AO
@@ -475,3 +475,38 @@ On `wf-txn-ac-001` from `1a2e64f4e`. The contract as built is `txn.md` §5a.
   applied. It could not falsify H2 on any entry path. Nothing rejected.
 - Suite (`ctest -LE bs-nightly -j4`, Debug): 6766 passed, 2 skipped, 2 disabled,
   0 failed, 502 s. Overhead not measured; measured at the milestone's close.
+
+### S3a - REPEATABLE READ, 2026-12-31
+
+On `wf-txn-ac-001` from `0d6c9d075`. The contract as built is `txn.md` §5a.
+
+- [implemented] R13. The fact is `Transaction::view_used`, set in `StartStatement`'s
+  `REPEATABLE READ` branch; a grant that adds a hold waits for the snapshot ceiling
+  (`AwaitGrantView`; `Dispatch` spins, and publishes its own core's parked commits)
+  and then takes the view in place (`TransactionManager::RetakeView`), which refuses
+  a used one. An ask that would add a hold after a read or write is `InvalidArgument`
+  at byte 0, judged before the ask, and fails nothing.
+- [verified] H7: fifteen reads and writes, three DDL statements and a name resolved
+  while a DDL is open each close the transaction to a new lock; statements handed no
+  view do not. In a Debug build each reader of the view asserts the fact for a
+  transaction the session adopted, and no cell of the suite trips it.
+- [verified] H2 under `REPEATABLE READ`, two cores, with and without a wait, `SHARED`,
+  `IF AVAILABLE` and through `Dispatch`: the grant waits for another core's marker and
+  the read answers 5. Minted without the wait, or not minted, five cells go red. The
+  400-step counter runs with both levels on its one key and loses none.
+- [implemented] A load chunk takes its own statement boundary (`ExecuteInsert` stamps
+  its statement); its cell fails without it, on the view and not on an answer - the
+  `TxnConflict` the entry named as possible did not appear in the one shape tried. The
+  `bugs/` file is deleted; it reads at `0d6c9d075`.
+- [verified] A rename inside the transaction, as a declaration in the census's §3,
+  runs over latest state and reads no session view, so a lock may follow either.
+  `txn.md` names both.
+- Reviewed by `critics-developer`: no correctness bug, H2 and H7 not falsified.
+  Applied: five more statement kinds in the H7 cells, two wordings, one helper for two
+  refusal exits. **It also ran many suites in one process and met two failures**,
+  `IndexUnionModelTest.ItAnswersAsTheModel` and
+  `IndexWriteHoldTest.AWriteCountsTheRowsItsWalkJudged`; each passes in a process of its
+  own, which is how the suite runs them. Whether they predate this order is
+  **unverified**; S5 builds the opening commit and can ask it.
+- Suite (`ctest -LE bs-nightly -j4`, Debug): 6778 passed, 2 skipped, 2 disabled,
+  0 failed, 494 s. Overhead not measured; measured at the milestone's close.

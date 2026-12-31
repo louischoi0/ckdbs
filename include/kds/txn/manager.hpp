@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -146,9 +147,28 @@ public:
     bool active() const noexcept { return active_; }
 
     // The view this transaction reads through *right now*. Under
-    // REPEATABLE READ it was taken at BEGIN and never moves; under READ
-    // COMMITTED the manager re-mints it at each statement.
-    const ReadView& view() const noexcept { return view_; }
+    // REPEATABLE READ it was taken at BEGIN, or at its last advisory grant
+    // (`TransactionManager::RetakeView`), and never moves once a statement
+    // was handed it; under READ COMMITTED the manager re-mints it at each
+    // statement.
+    const ReadView& view() const noexcept {
+        assert(ViewHandedOut());
+        return view_;
+    }
+    // The highest LSN its views reached, for the decide: not a reader of the
+    // view, so not one that owes it a statement boundary.
+    wal::Lsn view_lsn() const noexcept { return view_.snapshot_lsn; }
+
+    // **A statement has been handed this REPEATABLE READ transaction's view**
+    // (`txn.md` §5a, `[quiet-wrong]`): set where `StartStatement` keeps the
+    // view, which every read and write of the transaction passes, and never
+    // cleared. From then on the view may not be taken again - one transaction
+    // would read under two. Never set under READ COMMITTED.
+    bool view_used() const noexcept { return view_used_; }
+    // `Session::Adopt`'s: this is an explicit transaction, so its view is
+    // reached through a statement boundary. An autocommit statement's own
+    // transaction reads the view `Begin` took, with none.
+    void NoteAdopted() noexcept { adopted_ = true; }
 
     const std::vector<TrailEntry>& trail() const noexcept { return trail_; }
 
@@ -183,8 +203,18 @@ public:
 private:
     friend class TransactionManager;
 
+    // What every reader of `view_` asserts: a reader added without its
+    // statement boundary would leave `view_used` false, and a later advisory
+    // grant would move the view under it.
+    bool ViewHandedOut() const noexcept {
+        return !adopted_ || !active_ || isolation_ != IsolationLevel::kRepeatableRead ||
+               view_used_;
+    }
+
     std::uint64_t id_ = 0;
     IsolationLevel isolation_ = IsolationLevel::kReadCommitted;
+    bool adopted_ = false;
+    bool view_used_ = false;
     ReadView view_;
     // When `view_` was minted, as its minter stamped it (`Begin`,
     // `StartStatement`); `kNoMintStamp` where it passed none. A statistic.
@@ -440,7 +470,18 @@ public:
     // REPEATABLE READ, which is the entire difference between the two
     // levels (section 1) - stated as one branch in one function so it
     // cannot drift - and the view then keeps the stamp it was minted with.
+    // What it does there is note that the view was handed out
+    // (`Transaction::view_used`).
     Status StartStatement(Transaction& txn, std::uint64_t now_ns = kNoMintStamp);
+
+    // **Takes a REPEATABLE READ transaction's view again**, for an advisory
+    // lock's grant (`txn.md` §5a): what is read under the lock then includes
+    // the key's earlier holders' commits. The caller has waited until the
+    // snapshot ceiling covers them. Refused, the view untouched, once a
+    // statement was handed the one it would replace `[quiet-wrong]`. A later
+    // view only raises the bound the earlier one held, and no copy of that
+    // one exists.
+    Status RetakeView(Transaction& txn, std::uint64_t now_ns = kNoMintStamp);
 
     // Ends the transaction. The trail is dropped: a committed write needs
     // no compensation, and the undo records stay for readers whose
@@ -910,6 +951,10 @@ private:
     // first also on a READ COMMITTED statement boundary and on a reader
     // registering or releasing.
     void PublishCoreBounds() noexcept;
+
+    // `txn`'s view taken again and the bounds republished: `StartStatement`'s
+    // under READ COMMITTED, and `RetakeView`'s.
+    void Remint(Transaction& txn, std::uint64_t now_ns);
     // The log word's store (`SetLogFloor`), at a transaction's end:
     // `terminal` is its commit or abort record's LSN.
     void PublishLogFloor(wal::Lsn terminal) noexcept;

@@ -292,6 +292,14 @@ struct DispatchOutcome {
     };
     std::optional<LockWait> lock_wait = std::nullopt;
 
+    // **An advisory lock was granted to a REPEATABLE READ transaction, and
+    // its view is owed** (`txn.md` §5a, `[quiet-wrong]`): the commit a
+    // snapshot must cover before the view is taken again. Beside a reply that
+    // says granted, which stands only once `TakeGrantView` has run; the
+    // statement is never run again for it, since a second ask would find the
+    // key held, add no hold and take no view.
+    std::optional<wal::Lsn> grant_view = std::nullopt;
+
     // **A statement judged a row it may not write yet** (BH PU4, PU5): its
     // latest writer is undecided, or its committed deleter is still
     // invisible to some reader. `DispatchAsync` polls until the doubt
@@ -1184,6 +1192,16 @@ private:
     sched::Coro AwaitAdvisoryLock(std::string_view line, Session* session, DispatchOutcome* out,
                                   sched::MonoTimeNs* statement_deadline_ns);
 
+    // **What a REPEATABLE READ grant still owes** (`DispatchOutcome::
+    // grant_view`): the wait for the snapshot ceiling, which a cancel ends and
+    // no clock does, and then the view. The wait is of no unit - the key is
+    // held - and has the bound every ceiling wait has (`instance_visibility.hpp`).
+    sched::Coro AwaitGrantView(Session* session, DispatchOutcome* out);
+    void TakeGrantView(Session& session, DispatchOutcome* out);
+    void FailGrant(Session& session, DispatchOutcome* out, const Status& refused);
+    // `Dispatch`'s wait for the ceiling to cover `bound`, with nowhere to park.
+    void SpinUntilCovered(wal::Lsn bound);
+
     // **BA-R1c**: the session's bound while no snapshot minted now would cover
     // it, else `wal::kNoLsn` - consuming a covered one, since the ceiling never
     // falls back below it. What `DispatchAsync` parks on and `Dispatch` spins
@@ -1192,8 +1210,8 @@ private:
     // to, the bound kept for the statement after it.
     wal::Lsn UncoveredCommit(std::string_view line, Session* session);
 
-    // The statement's waits (page read, walk pause, write block, relation
-    // lock), looped until none is set, through one function so they cannot
+    // The statement's waits (page read, walk pause, write block, a lock, a
+    // grant's view), looped until none is set, through one function so they cannot
     // diverge (AT-S5e): each wait's re-run is a whole fresh statement and can
     // meet what another waits for. Then a stranded park is ended and a
     // handed-on walk or build run.
@@ -2612,7 +2630,8 @@ private:
 
     // `DispatchInner`'s per-statement stamps - the boundary not yet taken,
     // the commit's durability class - which a relation-X build's tail
-    // (`BuildRun`) takes again, since other statements of this core ran since its head.
+    // (`BuildRun`) takes again, since other statements of this core ran since its head,
+    // and a load chunk (`ExecuteInsert`) takes for itself.
     void StampStatement(Session& session);
 
     // The statement log line `DispatchAndStage` writes, split out so a

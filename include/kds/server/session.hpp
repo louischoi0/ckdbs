@@ -354,6 +354,7 @@ public:
     // Called by BEGIN once the manager has started one.
     void Adopt(txn::Transaction* txn) noexcept {
         txn_ = txn;
+        txn->NoteAdopted();
         state_ = State::kInTxn;
         ++txn_seq_;
     }

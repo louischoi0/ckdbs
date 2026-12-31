@@ -1,4 +1,4 @@
-// `LOCK ADVISORY` across two cores (work order TXN-AC-001, S3;
+// `LOCK ADVISORY` across two cores (work order TXN-AC-001, S3 and S3a;
 // `docs/spec/txn.md` §5a): the statement after a grant sees what the key's
 // previous holders committed, whatever another core's commit is doing to the
 // snapshot ceiling (H2), and a wait on another core's holder ends by its
@@ -163,6 +163,49 @@ protected:
         EXPECT_EQ(rig_->locks().WaitEdgeCount(), 0u);
     }
 
+    // The same interval under REPEATABLE READ: the view is the grant's, so it
+    // is the grant that waits for the marker, and the read then waits for
+    // nothing.
+    void AGrantWaitsAndSeesThePreviousHoldersCommit(std::uint32_t core, bool parked,
+                                                    const std::string& mode,
+                                                    bool synchronous = false) {
+        Script& strict = On(0, {"INSERT INTO t VALUES (101, 1)"});
+        Script& holder =
+            On(1, {"BEGIN", "LOCK ADVISORY 7, 42", "UPDATE t SET v = 5 WHERE id = 2", "COMMIT"});
+        holder.session.set_durability(wal::DurabilityClass::kRelaxed);
+        Script& next = On(core, {kRepeatable, "LOCK ADVISORY 7, 42" + mode});
+        next.last_sync = synchronous;
+        ASSERT_NO_FATAL_FAILURE(HoldAMarker(strict));
+        ASSERT_TRUE(Run(holder, 1, 3));
+        ASSERT_TRUE(Run(next, core, 1));
+        if (parked) {
+            ASSERT_TRUE(Park(next, core));
+        }
+        ASSERT_TRUE(Run(holder, 1, 4));
+        ASSERT_LT(rig_->visibility().SnapshotCeiling(), holder.session.acknowledged_commit_lsn())
+            << "the cell's premise is gone";
+        const txn::CoreVisibilitySlot& slot = rig_->visibility().slot(core);
+        next.go.store(2, std::memory_order_release);
+        ASSERT_TRUE(KickUntil(*rig_, core, [&] {
+            return next.done.load() >= 2 || slot.ceiling_waiters.load() >= 1;
+        }));
+        EXPECT_EQ(next.done.load(), 1u) << "the grant did not wait for the marker";
+        rig_->log_gate().Release();
+        ASSERT_TRUE(Within(2000ms, [&] { return next.done.load() >= 2; }));
+        EXPECT_EQ(Reply(next, 1), "LOCK ADVISORY");
+        EXPECT_EQ(next.outs[1].rows_affected, 1u);
+        ASSERT_TRUE(KickUntil(*rig_, 0, [&] { return strict.done.load() >= 1; }));
+        rig_->Stop();
+        EXPECT_EQ(slot.ceiling_waiters.load(), 0u);
+        EXPECT_EQ(D(core).Dispatch("SELECT v FROM t WHERE id = 2", &next.session).response,
+                  "v\\n5")
+            << "the lock's holder read the state before the work";
+        EXPECT_EQ(D(core).Dispatch("COMMIT", &next.session).response.rfind("COMMIT", 0), 0u);
+        EXPECT_EQ(rig_->locks().EntryCount(), 0u);
+        EXPECT_EQ(rig_->locks().WaitEdgeCount(), 0u);
+    }
+
+    static constexpr const char* kRepeatable = "BEGIN ISOLATION LEVEL REPEATABLE READ";
     std::unique_ptr<TwoCoreRig> rig_;
     std::vector<std::unique_ptr<Script>> scripts_;
 };
@@ -180,6 +223,50 @@ TEST_F(AdvisoryLockRigTest, AnAskThatWaitedForNothingSeesTheHoldersCommit) {
 }
 TEST_F(AdvisoryLockRigTest, ASharedGrantSeesTheHoldersCommit) {
     SeesThePreviousHoldersCommit(1, /*parked=*/false, " SHARED");
+}
+
+// **The mutations**: mint without the wait, or leave the mint out, and each
+// reads 0.
+TEST_F(AdvisoryLockRigTest, UnderRepeatableReadAWaiterOnTheHoldersCoreSeesItsCommit) {
+    AGrantWaitsAndSeesThePreviousHoldersCommit(1, /*parked=*/true, " WAIT 60000 MS");
+}
+TEST_F(AdvisoryLockRigTest, UnderRepeatableReadAWaiterOnTheMarkersCoreSeesTheHoldersCommit) {
+    AGrantWaitsAndSeesThePreviousHoldersCommit(0, /*parked=*/true, " WAIT 60000 MS");
+}
+TEST_F(AdvisoryLockRigTest, UnderRepeatableReadAnAskThatWaitedForNoKeySeesTheHoldersCommit) {
+    AGrantWaitsAndSeesThePreviousHoldersCommit(0, /*parked=*/false, " IF AVAILABLE");
+}
+TEST_F(AdvisoryLockRigTest, UnderRepeatableReadASharedGrantSeesTheHoldersCommit) {
+    AGrantWaitsAndSeesThePreviousHoldersCommit(1, /*parked=*/false, " SHARED");
+}
+TEST_F(AdvisoryLockRigTest, UnderRepeatableReadASynchronousGrantLiftsItsOwnCoresMarker) {
+    // `Dispatch` on the marker's core: the strict statement cannot run until it
+    // returns, so its own loop publishes that commit.
+    AGrantWaitsAndSeesThePreviousHoldersCommit(0, /*parked=*/false, "", /*synchronous=*/true);
+}
+
+TEST_F(AdvisoryLockRigTest, ACancelEndsTheWaitForAGrantsView) {
+    Script& strict = On(0, {"INSERT INTO t VALUES (101, 1)"});
+    Script& holder =
+        On(1, {"BEGIN", "LOCK ADVISORY 7, 42", "UPDATE t SET v = 5 WHERE id = 2", "COMMIT"});
+    holder.session.set_durability(wal::DurabilityClass::kRelaxed);
+    Script& next = On(1, {kRepeatable, "LOCK ADVISORY 7, 42", "ROLLBACK"});
+    ASSERT_NO_FATAL_FAILURE(HoldAMarker(strict));
+    ASSERT_TRUE(Run(holder, 1, 4));
+    ASSERT_TRUE(Run(next, 1, 1));
+    const txn::CoreVisibilitySlot& slot = rig_->visibility().slot(1);
+    next.go.store(2, std::memory_order_release);
+    ASSERT_TRUE(KickUntil(*rig_, 1, [&] { return slot.ceiling_waiters.load() >= 1; }));
+    next.session.RequestCancel();
+    ASSERT_TRUE(KickUntil(*rig_, 1, [&] { return next.done.load() >= 2; }));
+    EXPECT_EQ(next.outs[1].status.code(), StatusCode::kCancelled) << Reply(next, 1);
+    EXPECT_EQ(next.outs[1].rows_affected, 0u);
+    // Failed and still holding: the grant stood, its view did not.
+    EXPECT_EQ(rig_->locks().AdvisoryHolds().size(), 1u);
+    ASSERT_TRUE(Run(next, 1, 3));
+    EXPECT_TRUE(StartsWith(Reply(next, 2), "ROLLBACK")) << Reply(next, 2);
+    EXPECT_TRUE(rig_->locks().AdvisoryHolds().empty());
+    EXPECT_EQ(slot.ceiling_waiters.load(), 0u);
 }
 
 TEST_F(AdvisoryLockRigTest, NeitherTheNextLockNorARollbackWaitsForTheMarker) {
@@ -251,6 +338,7 @@ TEST_F(AdvisoryLockRigTest, ACycleThroughARowAndAKeyOnTwoCoresHasOneVictimAtOnce
 // read before the last one's commit.
 struct Bumper {
     Session session{};
+    std::string begin = "BEGIN";
     int rounds = 0;
     std::string failed{};
     std::atomic<bool> done{false};
@@ -259,7 +347,7 @@ struct Bumper {
 sched::Coro Bump(CommandDispatcher& d, Bumper& b) {
     for (int i = 0; i < b.rounds && b.failed.empty(); ++i) {
         DispatchOutcome out;
-        std::string sql = "BEGIN";
+        std::string sql = b.begin;
         co_await d.DispatchAsync(sql, &b.session, &out);
         sql = "LOCK ADVISORY 7, 42 WAIT 60000 MS";
         co_await d.DispatchAsync(sql, &b.session, &out);
@@ -287,6 +375,8 @@ TEST_F(AdvisoryLockRigTest, ACounterReadAndWrittenUnderTheKeyLosesNoStep) {
     Bumper bumpers[4];
     for (std::uint32_t i = 0; i < 4; ++i) {
         bumpers[i].rounds = kRounds;
+        // Both levels meet on the one key.
+        if (i % 3 == 0) bumpers[i].begin = kRepeatable;
         bumpers[i].session.set_durability(i < 2 ? wal::DurabilityClass::kStrict
                                                 : wal::DurabilityClass::kRelaxed);
         rig_->core(i % 2).scheduler().Submit(sched::MakeCoroTask(

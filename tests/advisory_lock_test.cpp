@@ -1,6 +1,7 @@
-// `LOCK ADVISORY`, the statement (work order TXN-AC-001, S2 and S3;
+// `LOCK ADVISORY`, the statement (work order TXN-AC-001, S2 to S3a;
 // `docs/spec/txn.md` §5a): its syntax and each refusal's byte, who may ask and
-// where, the answers, the wait and what ends it, and what ends a hold. The key
+// where, the answers, the wait and what ends it, what ends a hold, and the view
+// a grant takes under REPEATABLE READ. The key
 // at the table is `lock_table_test.cpp`'s, the statement over KWP
 // `kwp_session_test.cpp`'s, two cores `advisory_lock_rig_test.cpp`'s.
 
@@ -132,8 +133,7 @@ TEST_F(AdvisoryLockTest, AMalformedStatementIsRefusedAtItsByteAndFailsNothing) {
 }
 
 TEST_F(AdvisoryLockTest, ItIsRefusedWhereNoTransactionCouldHoldItAndFailsNothing) {
-    // R5: outside a transaction, in a READ ONLY one, and - until S3a -
-    // under REPEATABLE READ, IF AVAILABLE included.
+    // R5: outside a transaction and in a READ ONLY one, IF AVAILABLE included.
     Session s;
     ExpectRefused(s, "LOCK ADVISORY 7, 42", StatusCode::kNotImplemented, 0,
                   "outside a transaction");
@@ -145,10 +145,6 @@ TEST_F(AdvisoryLockTest, ItIsRefusedWhereNoTransactionCouldHoldItAndFailsNothing
     ExpectRefused(s, "LOCK ADVISORY 7, 42", StatusCode::kReadOnlyTransaction, 0, "READ ONLY");
     EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
 
-    Begin(s, "BEGIN ISOLATION LEVEL REPEATABLE READ");
-    ExpectRefused(s, "LOCK ADVISORY 7, 42 IF AVAILABLE", StatusCode::kNotImplemented, 0,
-                  "REPEATABLE READ");
-    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
     EXPECT_EQ(locks_->EntryCount(), 0u);
 }
 
@@ -439,6 +435,168 @@ TEST_F(AdvisoryWaitTest, TheViewShowsWhoHoldsAKeyAndHowManyWait) {
     EXPECT_TRUE(*w.done);
     End(b, "COMMIT");
     EXPECT_EQ(Local("SELECT id FROM sys.advisory_locks"), "id");
+}
+
+// ---- Under REPEATABLE READ (S3a) --------------------------------------------
+
+class AdvisoryRepeatableReadTest : public AdvisoryLockTest {
+protected:
+    static constexpr const char* kBegin = "BEGIN ISOLATION LEVEL REPEATABLE READ";
+    static constexpr const char* kRead = "SELECT v FROM t WHERE id = 1";
+
+    void SetUp() override {
+        AdvisoryLockTest::SetUp();
+        Must("INSERT INTO t VALUES (1, 10)", "INSERTED");
+        Must("INSERT INTO t VALUES (2, 20)", "INSERTED");
+    }
+    void Must(const std::string& sql, std::string_view prefix) {
+        const std::string reply = Local(sql);
+        ASSERT_EQ(reply.rfind(prefix, 0), 0u) << sql << ": " << reply;
+    }
+    void Set(int v) { Must("UPDATE t SET v = " + std::to_string(v) + " WHERE id = 1", "UPDATED"); }
+    void ExpectTooLate(Session& s, const std::string& sql) {
+        ExpectRefused(s, sql, StatusCode::kInvalidArgument, 0, "before the transaction's first");
+    }
+};
+
+TEST_F(AdvisoryRepeatableReadTest, AGrantTakesTheViewAgainAndNothingElseDoes) {
+    Session s, other;
+    Begin(s, kBegin);
+    Set(11);
+    ExpectGranted(s, "LOCK ADVISORY 7, 42");
+    Set(12);
+    // The view is the last grant's.
+    ExpectGranted(s, "LOCK ADVISORY 7, 43 SHARED IF AVAILABLE");
+    Set(13);
+    // Covered: no hold added, no view taken.
+    ExpectGranted(s, "LOCK ADVISORY 7, 42");
+    // Busy: nothing granted, no view taken.
+    Begin(other);
+    ExpectGranted(other, "LOCK ADVISORY 7, 44");
+    ExpectBusy(s, "LOCK ADVISORY 7, 44 IF AVAILABLE");
+    EXPECT_EQ(In(s, kRead).response, "v\\n12");
+    Set(14);
+    EXPECT_EQ(In(s, kRead).response, "v\\n12") << "the view stays for the transaction's life";
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(In(other, "COMMIT").response.rfind("COMMIT", 0), 0u);
+
+    // A transaction that takes no advisory lock keeps `BEGIN`'s.
+    Begin(s, kBegin);
+    Set(15);
+    EXPECT_EQ(In(s, kRead).response, "v\\n14");
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(locks_->EntryCount(), 0u);
+}
+
+TEST_F(AdvisoryRepeatableReadTest, AfterAReadAnAskThatWouldAddAHoldIsRefusedAndTheViewStands) {
+    Session s, other;
+    Begin(other);
+    ExpectGranted(other, "LOCK ADVISORY 7, 44");
+    Begin(s, kBegin);
+    ExpectGranted(s, "LOCK ADVISORY 7, 42 SHARED");
+    EXPECT_EQ(In(s, kRead).response, "v\\n10");
+    Set(11);
+    // Free, busy and an upgrade alike: judged before the ask.
+    ExpectTooLate(s, "LOCK ADVISORY 7, 43");
+    ExpectTooLate(s, "LOCK ADVISORY 7, 43 IF AVAILABLE");
+    ExpectTooLate(s, "LOCK ADVISORY 7, 44 IF AVAILABLE");
+    ExpectTooLate(s, "LOCK ADVISORY 7, 44 WAIT 5 MS");
+    ExpectTooLate(s, "LOCK ADVISORY 7, 42 EXCLUSIVE");
+    ExpectGranted(s, "LOCK ADVISORY 7, 42 SHARED");
+    EXPECT_EQ(s.transaction()->borrows().size(), 1u);
+    EXPECT_EQ(In(s, kRead).response, "v\\n10");
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(In(other, "COMMIT").response.rfind("COMMIT", 0), 0u);
+}
+
+// **H7, over every reader of the view the census lists** (§3): after each the
+// view may not be taken again. A reader that skipped the fact would be granted
+// here, and in a Debug build stops at `Transaction::view`'s assertion.
+TEST_F(AdvisoryRepeatableReadTest, EveryStatementHandedTheViewClosesTheTransactionToANewLock) {
+    Must("CREATE TABLE u (id int64, v int64)", "CREATED");
+    Must("CREATE TABLE h (id int64 PRIMARY KEY, v int64) HEAP", "CREATED");
+    Must("INSERT INTO h VALUES (1, 1)", "INSERTED");
+    Must("DELETE FROM h WHERE id = 1", "DELETED");
+    const std::string readers[] = {
+        kRead,
+        "SELECT v FROM t WHERE id = 99",
+        "SELECT * FROM t",
+        "SELECT COUNT(*) FROM t",
+        "SELECT v FROM t WHERE id = 1 FOR UPDATE",
+        "SELECT id FROM t UNION SELECT id FROM u",
+        "ANALYZE SELECT v FROM t WHERE id = 1",
+        "INSERT INTO t VALUES (50, 1)",
+        "INSERT INTO t VALUES (1, 1) ON CONFLICT DO NOTHING",
+        "INSERT INTO u SELECT id, v FROM t",
+        "INSERT INTO h VALUES (1, 2)",
+        "UPDATE t SET v = 1 WHERE id = 1",
+        "UPDATE t SET v = v + 1 WHERE v > 0",
+        "DELETE FROM t WHERE id = 2",
+        "CREATE TABLE x (id int64)",
+        "CREATE INDEX by_v ON t (v)",
+        "DROP TABLE u",
+        "SELECT nothing FROM nowhere",
+    };
+    for (const std::string& sql : readers) {
+        Session s;
+        Begin(s, kBegin);
+        const std::string reply = In(s, sql).response;
+        EXPECT_TRUE(s.transaction()->view_used()) << sql << ": " << reply;
+        if (!s.failed()) ExpectTooLate(s, "LOCK ADVISORY 7, 42");
+        EXPECT_EQ(In(s, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
+    }
+    // A name resolved while a DDL is open is resolved under the view.
+    Session ddl, s;
+    Begin(ddl);
+    ASSERT_EQ(In(ddl, "CREATE TABLE w (id int64)").response.rfind("CREATED", 0), 0u);
+    Begin(s, kBegin);
+    (void)In(s, "DESCRIBE t");
+    ExpectTooLate(s, "LOCK ADVISORY 7, 42");
+    EXPECT_EQ(In(s, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(In(ddl, "ROLLBACK").response.rfind("ROLLBACK", 0), 0u);
+    EXPECT_EQ(locks_->EntryCount(), 0u);
+}
+
+TEST_F(AdvisoryRepeatableReadTest, AStatementHandedNoViewLeavesTheLockToBeTaken) {
+    Session s;
+    Begin(s, kBegin);
+    for (const std::string sql : {"DESCRIBE t", "SHOW TABLES", "PING", "USE public",
+                                  "SET DURABILITY relaxed", "LOCK ADVISORY 7",
+                                  // Outside the transaction, over latest state.
+                                  "CREATE TRANSITION g ON t (v) ON INSERT (10, 20) "
+                                  "ON UPDATE (10 => 11)",
+                                  "ALTER TABLE t RENAME TO r", "ALTER TABLE r RENAME TO t"}) {
+        const std::string reply = In(s, sql).response;
+        // Refused in a transaction, both: a refusal is handed no view either.
+        const bool refused = sql == "SET DURABILITY relaxed" || sql == "LOCK ADVISORY 7";
+        EXPECT_EQ(reply.starts_with("ERR"), refused) << sql << ": " << reply;
+        ASSERT_FALSE(s.failed()) << sql;
+        EXPECT_FALSE(s.transaction()->view_used()) << sql;
+    }
+    Set(11);
+    ExpectGranted(s, "LOCK ADVISORY 7, 42");
+    EXPECT_EQ(In(s, kRead).response, "v\\n11");
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+}
+
+TEST_F(AdvisoryRepeatableReadTest, AGrantAfterAWaitReadsAndWritesOverTheHoldersCommit) {
+    Session holder, s;
+    Begin(holder);
+    ExpectGranted(holder, "LOCK ADVISORY 7, 42");
+    ASSERT_EQ(In(holder, "UPDATE t SET v = 5 WHERE id = 1").response, "UPDATED 1");
+    Begin(s, kBegin);
+    Started w = Start("LOCK ADVISORY 7, 42", s);
+    Pump();
+    ASSERT_FALSE(*w.done) << w.out->response;
+    EXPECT_EQ(In(holder, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    Pump();
+    ASSERT_TRUE(*w.done);
+    EXPECT_EQ(w.out->response, "LOCK ADVISORY");
+    EXPECT_EQ(In(s, kRead).response, "v\\n5");
+    // `BEGIN`'s view would refuse this one first-updater-wins.
+    EXPECT_EQ(In(s, "UPDATE t SET v = 6 WHERE id = 1").response, "UPDATED 1");
+    EXPECT_EQ(In(s, "COMMIT").response.rfind("COMMIT", 0), 0u);
+    EXPECT_EQ(Local(kRead), "v\\n6");
 }
 
 class AdvisoryLockCapTest : public AdvisoryLockTest {

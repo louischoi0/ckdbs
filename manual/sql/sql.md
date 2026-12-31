@@ -3377,7 +3377,7 @@ To find the session holding the horizon, read `sys.session_state`:
 `view_age_us` how old the read view it holds is - NULL when it holds none.
 Under READ COMMITTED a transaction takes a new view at each statement, so
 an idle one holds its last statement's; under REPEATABLE READ it holds the
-view its `BEGIN` took.
+view its `BEGIN` took, or the one its last `LOCK ADVISORY` grant took.
 
 `SELECT ... FROM sys.<view>` admits a projection, `*`, a qualified column,
 `WHERE column op literal` and `column BETWEEN literal AND literal`,
