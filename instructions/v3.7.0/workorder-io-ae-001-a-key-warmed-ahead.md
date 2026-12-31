@@ -1,6 +1,7 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **WRITTEN 2026-12-29, not opened.** New letters in `IO`
+Status: **OPENED 2026-12-31**, under auto gate (§4a); S0 landed. Written
+2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
 only on Q1.
@@ -221,6 +222,29 @@ Every item is unmarked.
 | Q8 | The method (`DEV-...`) | asked when S1 opens | a cell where the device answers needs `DEV-GATED` or `DEV-FIXED` |
 | Q9 | Whether CN-1 §8 items 2 and 3 are answered by this order's close | (a) yes; (b) left open | (a), at the close and not before |
 
+## 4a. Marks
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate
+(runner run 1798740680997)**, 2026-12-31, and is the operator's to change.
+"Census" is `io-ae-001-s0-census.md`.
+
+| what | adopted in S0 |
+|---|---|
+| Q0 | (a): opened. The operator's standing word opened the run |
+| Q1 | (a), `[provisional]`: 5 % of throughput or p99 in each of 3 interleaved pairs, p50 no worse. Read by S2, on S1's file, against A of the same round |
+| Q2 | (a). No workload was named by the operator, so (b) has no subject |
+| Q3 | (a): any rank that may `SELECT` |
+| Q4 | (a). It is admitted in a `READ ONLY` transaction too: it writes nothing |
+| Q5 | (a) |
+| Q6 | (a), until S4 reads both |
+| Q7 | (a). It leaves a third of C03's reads out of reach (census §1) |
+| Q8 | `DEV-GATED`: `DEV-FIXED` needs root, which this run has not. Its probe is random 8 KiB reads (census §9) |
+| Q9 | (a), at the close |
+| **R4 `[quiet-wrong]`, how it is kept** | a warm ends at `BtreeSeekLeaf`, which reads no slot; each key's fetches run in a `MissRefusalScope` of their own; the miss, structural and pool notes are cleared on every way out (census §3) |
+| R5, how it is kept | one new entry point of the disk queue that refuses instead of reading in place, shared with IO-AF-001; on a device that cannot answer "would wait" a warm is accepted and dropped (census §4) |
+| **R5, amended** | a key refused for lack of queue room is asked again at the warm's next pass, within the pass bound, and dropped only past it; R5's text drops it at once, which on `io_uring` would lose 40 of 64 cold keys (census §4.3) |
+| S1's arm B | the batch's keys shared over 8 connections, a single `SELECT` kept as its own arm for H3: one `SELECT` reads its keys in turn and is no ceiling at K = 64 (census §9) |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -255,4 +279,31 @@ to S5.
 
 ## 7. Stage log (CLA, appended as stages land)
 
-Nothing has landed.
+### S0 - the census, 2026-12-31
+
+On `wf-io-ae-001` from `918abd095`: `io-ae-001-s0-census.md`,
+`tools/io_ae_s0_archive.py`, `tools/io_ae_s1_ceiling.py`. No engine code changed.
+
+- [verified] §1.3, derived again by a kept script, row for row. 60 % of C03's
+  page reads are made inside a `CALL`; 26 % are the rows of an index.
+- [verified] The driver's pre-reads leave a `CALL` its customer row and none of
+  its stock rows. The subject is IO-AE-002's.
+- [refuted] H6 of the queue as it stands, by reading: `SubmitWarm` reads on the
+  asker's core where the ring is full, where the kernel refuses a submission and
+  where no thread runs; a hint can take the slot a statement needs. S3 adds an
+  entry point that refuses.
+- [verified] R11's mark has room: one byte of the frame's padding.
+- [hypothesis] R11's test on every hit costs nothing that C01 or C02 shows (H7).
+- [error] §1.1's "three call sites" of `SubmitWarm` are four since PLAN-AE-002.
+- [experiment] S1's rig was run small to set its rates; its figures decide
+  nothing (census §9).
+- [error] The review found the 4-core cells' sessions moved off their cores, and
+  a warm's relation lookup able to read the catalog on the reactor: the rig is
+  corrected and smoked again, the lookup is a rule for S3 (census §3).
+
+Review: `critics-developer`, 15 findings, all applied to the census and the rig,
+none rejected; its open calls are answered in §4a and census §9. Suite: **not
+executed in S0**; it stands from `9243e9461` (6,778 passed, 2 skipped, 0 failed,
+`ctest -LE bs-nightly`, TXN-AC-001-S4's run), since when only documents and four
+Python scripts no build or test reads have changed. Overhead not measured; measured at the
+milestone's close.
