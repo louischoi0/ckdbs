@@ -1562,22 +1562,26 @@ TEST(IndexContractTest, ACapChangesNoReply) {
         int limited = 0;
         for (const std::string& ordered : EntryTestQueries()) {
             if (!ReadsM(ordered) || ordered.find(" LIMIT ") != std::string::npos) continue;
-            // With its sort, without it, and under a LIMIT with and without.
+            // With its sort, without it, and under a LIMIT or an OFFSET with
+            // and without.
             const std::string bare = ordered.substr(0, ordered.find(" ORDER BY"));
             std::vector<std::string> sqls{ordered, bare};
             if (bare != ordered) {
                 sqls.push_back(bare + " LIMIT 7");
                 sqls.push_back(bare + " ORDER BY c LIMIT 7");
+                sqls.push_back(bare + " OFFSET 3");
+                sqls.push_back(bare + " ORDER BY c OFFSET 3");
             }
             for (const std::string& sql : sqls) {
                 const std::string want = on.Run(sql);
-                const bool limit = sql.find(" LIMIT ") != std::string::npos;
+                const bool limit = sql.find(" LIMIT ") != std::string::npos ||
+                                   sql.find(" OFFSET ") != std::string::npos;
                 for (const char* cap : kCaps) {
                     std::string got = on.Run(sql + cap);
                     const std::string plan = on.Run("ANALYZE " + sql + cap);
                     const bool declined = plan.find("cap_declined=1") != std::string::npos;
-                    // A heap without a LIMIT answers the same rows in the
-                    // walk's order; with one the clause is unmet.
+                    // A heap without a LIMIT or an OFFSET answers the same rows
+                    // in the walk's order; with one the clause is unmet.
                     if (form == "HEAP" && !limit) {
                         EXPECT_EQ(SortedReply(got), SortedReply(want)) << sql << cap;
                     } else {
@@ -1760,8 +1764,16 @@ TEST(IndexContractTest, AnIndexEnteredWithoutItsFirstColumnChangesNoReply) {
             run(index, "SELECT COUNT(*), SUM(id) FROM w WHERE " + where);
             if (form == "BTREE") {
                 run(index, "SELECT id FROM w WHERE " + where + " LIMIT 3 OFFSET 1");
+                run(index, "SELECT id FROM w WHERE " + where + " OFFSET 2");
                 run(index, "SELECT id, ts FROM w WHERE " + where + " ORDER BY ts LIMIT 5");
                 run(index, "SELECT id, ts FROM w WHERE " + where + " ORDER BY id DESC LIMIT 5");
+            } else {
+                for (const char* tail : {" LIMIT 3", " OFFSET 2", " ORDER BY ts OFFSET 2"}) {
+                    for (const char* cap : {"", " CAP 1"}) {
+                        const std::string sql = "SELECT id FROM w WHERE " + where + tail + SkipOn(index, cap);
+                        EXPECT_NE(on.Run(sql).find("under a LIMIT or an OFFSET"), std::string::npos) << sql;
+                    }
+                }
             }
         }
         EXPECT_GT(fell, 100) << form;

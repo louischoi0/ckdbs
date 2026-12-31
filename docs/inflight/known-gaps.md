@@ -3295,6 +3295,13 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
   loss follows the sync's length. No order is written for them.
   Owner: `docs/spec/wal.md` §3.
 
+- **KG-551. A `SELECT` pinned to `SCAN` ran 120.6 s beside three writers, until its
+  client gave up; the cause is unverified** (`794d4fe1d`, one run in six, four cores, a
+  btree loaded with 20,000 rows). Registered on the operator's word of 2026-12-31. The evidence,
+  how to run it again and what is not known:
+  `bugs/pinned-scan-runs-two-minutes-beside-writers.md`. Owned by `docs/spec/sched.md`
+  until the cause names another.
+
 ## Placement per transaction (BL)
 
 Verified on `worktree-bl-session-balancer` at BL-S3's commit, measured in

@@ -1889,7 +1889,7 @@ WHERE a.balance > 100 AND o.amount BETWEEN 10 AND 500;
     bound from a bad one. Index entries your other conditions rule out are
     not counted by the bound, and are still read. It applies to the first
     table read, not to an inner one of a join; not on a `HEAP` table under a
-    `LIMIT`; and not beside `ORDERED`. A plan asking for it there is
+    `LIMIT` or an `OFFSET`; and not beside `ORDERED`. A plan asking for it there is
     not applied, as any pin nothing can satisfy, and a statement that stops at
     its `LIMIT` anyway ignores it. A write takes none.
   - **`INDEX <name> (SKIP)` uses an index whose first column your statement

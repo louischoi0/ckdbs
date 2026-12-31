@@ -14,7 +14,8 @@ again (the noise floor), and `new`.
              an `OR`: H6 does not speak of it.
     oltpc    C01 (10 warehouses, 16 terminals) and C02 (1, 16) as
              `plan_ae_002_s5.py` cuts them: templates `mixed`, 2 s of ramp-up, 10 s measured, the log on
-             tmpfs (`DEV-TMPFS`), over loaded volumes `--volumes`/w1-stats and
+             tmpfs (`DEV-TMPFS`); C03 (10, 16, a pool of 256 MiB) and C04 (10, 1) by
+             `--scenarios`. Over loaded volumes `--volumes`/w1-stats and
              w10-stats, every setting beside the driver's at its default
 
     plan_ac_001_s4.py --base BIN --new BIN --workdir D --out F.json --only compile|oltpc
@@ -53,7 +54,7 @@ OUTSIDE = {
     "or": "SELECT id FROM t WHERE id = {a} AND (k = 7 OR w = 9)",
     "or-common": "SELECT id FROM t WHERE id = {a} AND ((k = 7 AND w = 9) OR (k = 7 AND w = 8))",
 }
-SCENARIOS = {"C01": (10, 16), "C02": (1, 16)}
+SCENARIOS = {"C01": (10, 16, 262144), "C02": (1, 16, 262144), "C03": (10, 16, 32768), "C04": (10, 1, 262144)}
 
 
 def shape_stats(conn):
@@ -119,11 +120,11 @@ def compile_rounds(args, out, servers):
 def oltpc(args, out):
     for r in range(args.rounds):
         for name in args.scenarios.split(","):
-            w, terminals = SCENARIOS[name]
+            w, terminals, frames = SCENARIOS[name]
             for arm in ARMS[r % 3:] + ARMS[:r % 3]:
                 was = s1.host()
                 s = s1.Server(args.new if arm == "new" else args.base, f"{args.volumes}/w{w}-stats", f"{args.workdir}/run",
-                              4, 262144, s1.C02, new=False)
+                              4, frames, s1.C02, new=False)
                 sampled = r == args.rounds - 1
                 if sampled:
                     s.conn.execute("SET ASH INTERVAL_MS 100")

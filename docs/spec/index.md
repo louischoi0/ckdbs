@@ -689,8 +689,8 @@ a long run, the run is read whole. An index union's bound (§8b) is spent by the
 same allowance, an entry read at a time.
 
 **It changes no row** `[quiet-wrong]`, and is unmet where it would. On a heap under
-a `LIMIT`, an `ORDER BY` beside it or not, the walk in page order would let out
-other rows than the index does; without a `LIMIT` a heap's rows are the same and
+a `LIMIT` or an `OFFSET`, an `ORDER BY` beside it or not, the walk in page order would
+let out other rows than the index does; without either a heap's rows are the same and
 leave in the walk's order. Unmet too on a step that is not the first read, on an
 index union, and beside the form `ORDERED`: a step that stops has let rows out by
 then. Where such a step's pin names no form it stops as it would (IX8c, IX8d) and
@@ -736,7 +736,7 @@ leading column, then the lowest oid. The statement keeps its own sort beside it.
 one, and past `n` the step walks. **With no `CAP` it stops at 1,024 values**
 (`kMaxSkipValues`), which bounds what a wrong belief about that column costs; the
 tuple keys looked up are then not bounded, as no index step's are. What IX8e leaves unmet is unmet here,
-a heap under a `LIMIT` among it `[quiet-wrong]`, whether the pin has a `CAP` or
+a heap under a `LIMIT` or an `OFFSET` among it `[quiet-wrong]`, whether the pin has a `CAP` or
 not. `ANALYZE` prints `skip=col<n>`, `skip_values=<found>` and the form `SKIP`; a fall is
 `cap_declined`.
 

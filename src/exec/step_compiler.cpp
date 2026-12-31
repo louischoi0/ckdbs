@@ -5382,15 +5382,15 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                                                    : " " + pin.name));
         }
         // **`CAP n` is met only where a fall to the walk changes no row**
-        // (PLAN-AG-001-R1 `[quiet-wrong]`). Under a `LIMIT` a heap's walk, in
-        // page order, lets out other rows than its index does in tuple key
-        // order; an `ORDER BY` whose keys tie does not cure it. An inner step
+        // (PLAN-AG-001-R1 `[quiet-wrong]`). Under a `LIMIT` or an `OFFSET` a
+        // heap's walk, in page order, lets out other rows than its index does
+        // in tuple key order; an `ORDER BY` whose keys tie does not cure it. An inner step
         // would walk once an outer row, and an index union has a bound of its
         // own. A step that stops as it reads has let rows out by the time a
         // bound is reached: `ORDERED` beside `CAP` is unmet, and with no form
         // written the step stops and the bound is not read (Q7). **`SKIP` falls
         // to the walk as a cap does**, with a bound of its own where the pin has
-        // none, so a heap's `LIMIT` leaves it unmet too.
+        // none, so a heap's `LIMIT` or `OFFSET` leaves it unmet too.
         if (pin.cap != 0 || pin.form == ArmPin::Form::kSkip) {
             const char* why = nullptr;
             if (i != 0 || scope.parent != nullptr) {
@@ -5399,9 +5399,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 why = "reads an index a branch, which CAP does not bound";
             } else if (pin.form == ArmPin::Form::kOrdered) {
                 why = "stops as it reads under ORDERED, so CAP has nothing to bound";
-            } else if (rel.heap() && stmt.limit.has_value()) {
-                why = "reads a HEAP table under a LIMIT, where the walk that CAP and SKIP fall "
-                      "to returns other rows";
+            } else if (rel.heap() && (stmt.limit.has_value() || stmt.offset != 0)) {
+                why = "reads a HEAP table under a LIMIT or an OFFSET, where the walk that CAP and "
+                      "SKIP fall to returns other rows";
             }
             if (why != nullptr) {
                 return Status::Unsupported("the statement's step over '" +

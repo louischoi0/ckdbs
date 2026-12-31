@@ -1,0 +1,4 @@
+ckdbs on /home/ukjin/bench-runs/plan-ag-001-s4/review/run-3-BTREE/kds.db: 24 pages, superblock version 44
+logging to /home/ukjin/bench-runs/plan-ag-001-s4/review/run-3-BTREE/kdb.log at level WARN
+listening on 127.0.0.1:57083
+stopped; 78068 pages persisted
