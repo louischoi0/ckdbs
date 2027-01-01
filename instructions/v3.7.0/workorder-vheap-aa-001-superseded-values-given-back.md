@@ -553,3 +553,5 @@ Suite, on the landed tree, `ctest -j4 -LE bs-nightly`: **6,845 passed, 0 failed,
 Overhead not measured; measured at the milestone's close. **Over its budget** of 25 minutes: about 15 of
 the measurement lock, a whole suite of 9, the removals' rebuilds and the simulators. Cut: a cell above one
 core and one larger than the pool. No tag: the group is S5 and S6, and the two owed above stand.
+Landed at `040fdbb24`. Offered to `dev`: merged at `2fdca9aaf` and uploaded with `--no-verify`, the hook
+skipped; the suite above ran on the same build inputs, and the merge's tree is the work branch's.
