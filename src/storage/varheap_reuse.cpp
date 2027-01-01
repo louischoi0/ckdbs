@@ -112,6 +112,74 @@ void PageReuse::CountRefused() {
     ++counters_.slots_refused;
 }
 
+VarHeapPtr PageReuse::PopHanded(HandedSlots::iterator rel,
+                                std::map<std::uint16_t, std::vector<VarHeapPtr>>::iterator slots) {
+    const VarHeapPtr at = slots->second.back();
+    slots->second.pop_back();
+    if (slots->second.empty()) rel->second.erase(slots);
+    if (rel->second.empty()) handed_.erase(rel);
+    handed_count_.fetch_sub(1, std::memory_order_relaxed);
+    return at;
+}
+
+std::optional<VarHeapPtr> PageReuse::TakeHanded(std::uint64_t owner, std::uint16_t len) {
+    asked_[AskedWord(owner, len)].fetch_add(1, std::memory_order_relaxed);
+    if (handed_count_.load(std::memory_order_relaxed) == 0) return std::nullopt;
+    LatchGuard hold(armed_);
+    const auto rel = handed_.find(owner);
+    if (rel == handed_.end()) return std::nullopt;
+    const auto slots = rel->second.find(len);
+    if (slots == rel->second.end()) return std::nullopt;
+    return PopHanded(rel, slots);
+}
+
+void PageReuse::EndHanded(std::uint16_t len, bool filled) {
+    LatchGuard hold(armed_);
+    (filled ? handed_outcome_.filled : handed_outcome_.refused).Add(len);
+    ++(filled ? counters_.slots_filled : counters_.slots_refused);
+    if (filled) ++counters_.slots_handed;
+}
+
+void PageReuse::SampleAsked() {
+    for (std::size_t i = 0; i < kAskedWords; ++i) {
+        expected_[i] = asked_[i].load(std::memory_order_relaxed) == 0
+                           ? 0
+                           : asked_[i].exchange(0, std::memory_order_relaxed);
+    }
+}
+
+bool PageReuse::Hand(std::uint64_t owner, std::uint16_t len, VarHeapPtr at) {
+    std::uint32_t& expected = expected_[AskedWord(owner, len)];
+    if (expected == 0) return false;
+    --expected;
+    LatchGuard hold(armed_);
+    handed_[owner][len].push_back(at);
+    handed_count_.fetch_add(1, std::memory_order_relaxed);
+    return true;
+}
+
+std::vector<std::uint64_t> PageReuse::HandedOwners() const {
+    std::vector<std::uint64_t> out;
+    if (handed_count_.load(std::memory_order_relaxed) == 0) return out;
+    LatchGuard hold(armed_);
+    for (const auto& [owner, slots] : handed_) out.push_back(owner);
+    return out;
+}
+
+std::optional<std::pair<VarHeapPtr, std::uint16_t>> PageReuse::TakeBack(std::uint64_t owner) {
+    LatchGuard hold(armed_);
+    const auto rel = handed_.find(owner);
+    if (rel == handed_.end()) return std::nullopt;
+    const auto slots = rel->second.begin();
+    const std::uint16_t len = slots->first;
+    return std::pair{PopHanded(rel, slots), len};
+}
+
+PageReuse::Handed PageReuse::TakeHandedOutcome() {
+    LatchGuard hold(armed_);
+    return std::exchange(handed_outcome_, Handed{});
+}
+
 std::optional<std::uint64_t> PageReuse::SlotStamp() const {
     LatchGuard hold(armed_);
     if (awaiting_slots_.empty()) return std::nullopt;
@@ -160,6 +228,14 @@ void PageReuse::Forget(std::uint64_t owner) {
         CountSlots();
     }
     LatchGuard hold(armed_);
+    if (const auto handed = handed_.find(owner); handed != handed_.end()) {
+        for (const auto& [len, slots] : handed->second) {
+            handed_outcome_.forgotten.values += slots.size();
+            handed_outcome_.forgotten.bytes += std::uint64_t{len} * slots.size();
+            handed_count_.fetch_sub(slots.size(), std::memory_order_relaxed);
+        }
+        handed_.erase(handed);
+    }
     const auto rel = relations_.find(owner);
     if (rel == relations_.end()) return;
     for (const auto& [page, entry] : rel->second.pages) {

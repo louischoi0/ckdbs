@@ -263,7 +263,7 @@ std::uint16_t PageSlotLength(std::span<const std::byte, kPageSize> page, std::ui
 }
 
 Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
-                  std::span<const std::byte> value) {
+                  std::span<const std::byte> value, bool superseded) {
     const auto refuse = [slot](const std::string& why) {
         return Status::Corruption("var-heap slot " + std::to_string(slot) +
                                   " cannot be filled again: " + why);
@@ -276,7 +276,9 @@ Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
         return refuse("the page holds " + std::to_string(h.nr_slots) + " slots");
     }
     const VarHeapSlotFields s = ReadSlot(page, slot);
-    if (s.offset != kReleasedSlotOffset) return refuse("it holds a value");
+    if ((s.offset != kReleasedSlotOffset) != superseded) {
+        return refuse(superseded ? "it holds no value to replace" : "it holds a value");
+    }
     if (s.length != value.size()) {
         return refuse("it held " + std::to_string(s.length) + " bytes, not " +
                       std::to_string(value.size()));
@@ -422,15 +424,31 @@ void RememberTail(storage::PageStore& store, PageId root, PageId tail) {
     if (store.VarHeapTailHint(root) != tail) store.SetVarHeapTailHint(root, tail);
 }
 
-// `value` into a released slot of its length, where one is offered: the page
-// still held, or nothing, for a page set back or the tail to take it. **One
-// slot is tried**: each costs a page's fetch, which a no-refuse window counts.
+// `value` into a superseded value's slot handed over, or a released one offered,
+// of its length: the page still held, or nothing, for a page set back or the
+// tail to take it. **One slot is tried**: each costs a page's fetch, which a no-refuse window counts.
 StatusOr<std::optional<ChainAppendResult>> AppendFilling(storage::PageStore& store,
                                                          std::span<const std::byte> value,
                                                          std::uint64_t owner_oid) {
     PageReuse* const reuse = store.varheap_reuse();
     if (reuse == nullptr) return std::optional<ChainAppendResult>{};
     const auto len = static_cast<std::uint16_t>(value.size());
+    // A superseded value's slot first: taken, it costs the step no release.
+    // It is this append's alone from here, and no look takes it back, for its
+    // page is not empty while the old value stands in it.
+    if (const std::optional<VarHeapPtr> at = reuse->TakeHanded(owner_oid, len); at.has_value()) {
+        auto page = store.Get(at->page_id);
+        const bool laid = page.ok() && storage::GetOwnerOid(page.value().bytes()) == owner_oid &&
+                          PageRefill(page.value().bytes(), at->slot, value, /*superseded=*/true).ok();
+        reuse->EndHanded(len, laid);
+        if (laid) {
+            return std::optional<ChainAppendResult>{
+                ChainAppendResult{*at, kInvalidPageId, kInvalidPageId, SlotUse::kReplaced,
+                                  std::move(page.value()), {}}};
+        }
+        if (page.status().code() == StatusCode::kResourceExhausted) return page.status();
+        return std::optional<ChainAppendResult>{};
+    }
     const std::optional<VarHeapPtr> at = reuse->ClaimSlot(owner_oid, len);
     if (!at.has_value()) return std::optional<ChainAppendResult>{};
     reuse->CandidateSeam();
@@ -451,7 +469,7 @@ StatusOr<std::optional<ChainAppendResult>> AppendFilling(storage::PageStore& sto
         return std::optional<ChainAppendResult>{};
     }
     return std::optional<ChainAppendResult>{ChainAppendResult{
-        *at, kInvalidPageId, kInvalidPageId, /*refilled=*/true, std::move(page.value()), {}}};
+        *at, kInvalidPageId, kInvalidPageId, SlotUse::kRefilled, std::move(page.value()), {}}};
 }
 
 // `value` into a page set back, where one is listed and has room: the page
@@ -488,7 +506,7 @@ StatusOr<std::optional<ChainAppendResult>> AppendReused(storage::PageStore& stor
             if (slot.ok()) {
                 return std::optional<ChainAppendResult>{
                     ChainAppendResult{VarHeapPtr{*page_id, slot.value()}, kInvalidPageId,
-                                      kInvalidPageId, /*refilled=*/false,
+                                      kInvalidPageId, SlotUse::kNew,
                                       std::move(page.value()), {}}};
             }
         }
@@ -548,7 +566,7 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
         // existing page took the value, and the append record describes it
         // completely.
         return ChainAppendResult{VarHeapPtr{tail_id, slot.value()}, kInvalidPageId,
-                                 kInvalidPageId, /*refilled=*/false, std::move(tail), {}};
+                                 kInvalidPageId, SlotUse::kNew, std::move(tail), {}};
     }
     if (slot.status().code() != StatusCode::kOutOfSpace) {
         return slot.status();  // a real failure, not a full page
@@ -589,7 +607,7 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
     // Both halves of the growth reported, because neither is described by the
     // append record the caller is about to write (ChainAppendResult).
     return ChainAppendResult{VarHeapPtr{new_id, new_slot.value()}, new_id, tail_id,
-                             /*refilled=*/false, std::move(new_bytes_ref), std::move(tail)};
+                             SlotUse::kNew, std::move(new_bytes_ref), std::move(tail)};
 }
 
 StatusOr<std::span<const std::byte>> Fetch(storage::PageStore& store, VarHeapPtr ptr,

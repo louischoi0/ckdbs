@@ -33,7 +33,7 @@ with the emptied var-heap pages' set-back (§3.4b) and, where the seed runs one,
 the unasked index purge. The rows the driver
 retired are the verdict's `unasked_retired_rows`, the values released its
 `owed_released`, the pages its `varheap_set_back`, and the
-released slots filled again its `varheap_filled`.
+released slots filled again its `varheap_filled`, and those of them a superseded value handed over its `varheap_handed`.
 
 **`--conversions`** adds `ALTER COLUMN v TYPE`, to `int32` or `int64` by the
 seed, over tables made with `SPARE

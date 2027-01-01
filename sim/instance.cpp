@@ -151,7 +151,10 @@ Status SimInstance::Boot() {
     leaves_freed_seen_ = 0;
     unit_stamps_.reset();
     owed_values_.reset();
-    if (varheap_reuse_.has_value()) varheap_filled_ += varheap_reuse_->counters().slots_filled;
+    if (varheap_reuse_.has_value()) {
+        varheap_filled_ += varheap_reuse_->counters().slots_filled;
+        varheap_handed_ += varheap_reuse_->counters().slots_handed;
+    }
     varheap_reuse_.reset();
     store_->SetVarHeapReuse(nullptr);
     if (options_.lock_table) {
@@ -323,8 +326,10 @@ Status SimInstance::ReclaimStep() {
         if (!freed.ok()) return freed.status();
     }
     CountLeaves();
-    // And the superseded values (VHEAP-AA-001), against the same word.
-    if (owed_values_.has_value()) {
+    // And the superseded values (VHEAP-AA-001), against the same word. Once in
+    // sixteen: a slot is handed over where an append of its length came since the
+    // step before, and between two statements none does.
+    if (owed_values_.has_value() && ++owed_asks_ % 16 == 0) {
         unit_stamps_->PublishUnits(0, unit_stamps_->Now());
         const std::uint64_t before = owed_values_->counters().released.values;
         const std::uint64_t set_back = varheap_reuse_->counters().set_back;

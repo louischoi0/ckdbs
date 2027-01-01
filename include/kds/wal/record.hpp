@@ -345,6 +345,12 @@ enum class RecordType : std::uint8_t {
     // redo, as a page record it has no applier for. The page it leaves is one
     // any build reads.
     kVarHeapRefill = 46,
+    // A superseded value's slot given to a value of its length in one write
+    // (VHEAP-AA-001-S6, `heap-and-tuple.md` §3.4d): VARHEAP_APPEND's payload, in
+    // place of the release and the refill it does without. Apart from kind 46
+    // so each one's redo refuses a slot in the other's state. An older build
+    // answers it as it does kind 46.
+    kVarHeapReplace = 47,
     // INDEX_PAGE_INIT (index.md §12.1's proposal) is not assigned: a new
     // index page leaves a divide holding half the entries, so only a full
     // page image describes it.
@@ -356,7 +362,7 @@ enum class RecordType : std::uint8_t {
 // Keep it pinned to the last enumerator; the test that every named type
 // encodes proves it.
 inline constexpr std::uint8_t kMaxAssignedRecordType =
-    static_cast<std::uint8_t>(RecordType::kVarHeapRefill);
+    static_cast<std::uint8_t>(RecordType::kVarHeapReplace);
 
 bool IsAssignedRecordType(std::uint8_t raw) noexcept;
 

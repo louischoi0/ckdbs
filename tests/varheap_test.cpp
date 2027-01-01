@@ -273,6 +273,31 @@ TEST(VarHeapPageTest, ARefillThatIsNotItsSlotsChangesNoByte) {
     EXPECT_TRUE(refused(heap, 0, "first")) << "not a var-heap page";
 }
 
+// VHEAP-AA-001-S6: over a superseded value in one write, its neighbours as they
+// were; a released slot, or another length, is refused with no byte changed.
+TEST(VarHeapPageTest, ASupersededValueIsReplacedWhereItLies) {
+    PageBuf buf{};
+    ASSERT_TRUE(FormatPage(AsSpan(buf)).ok());
+    for (const char* text : {"first", "second!", "third"}) {
+        ASSERT_TRUE(PageAppend(AsSpan(buf), Bytes(text)).ok());
+    }
+    ASSERT_TRUE(PageRefill(AsSpan(buf), 1, Bytes("another"), /*superseded=*/true).ok());
+    const auto reads = [&](std::uint16_t slot, const char* text) {
+        auto held = PageRead(AsSpan(buf), slot);
+        return held.ok() && std::ranges::equal(held.value(), Bytes(text));
+    };
+    EXPECT_TRUE(reads(0, "first"));
+    EXPECT_TRUE(reads(1, "another"));
+    EXPECT_TRUE(reads(2, "third"));
+    const PageBuf before = buf;
+    EXPECT_EQ(PageRefill(AsSpan(buf), 1, Bytes("short"), true).code(), StatusCode::kCorruption);
+    EXPECT_EQ(std::memcmp(buf.data(), before.data(), buf.size()), 0);
+    ASSERT_TRUE(PageRelease(AsSpan(buf), 1).ok());
+    const PageBuf released = buf;
+    EXPECT_EQ(PageRefill(AsSpan(buf), 1, Bytes("another"), true).code(), StatusCode::kCorruption);
+    EXPECT_EQ(std::memcmp(buf.data(), released.data(), buf.size()), 0);
+}
+
 TEST(VarHeapPageTest, ReleasingASlotOnAPageThatIsNotAVarHeapPageIsCorruption) {
     // Not a formality. A heap page carries `nr_slots` at the *same* body
     // offset this file reads, so without the page-type check a

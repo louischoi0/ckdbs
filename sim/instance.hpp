@@ -310,6 +310,9 @@ public:
     std::uint64_t leaves_freed() const noexcept { return leaves_freed_; }
     std::uint64_t owed_released() const noexcept { return owed_released_; }
     std::uint64_t varheap_set_back() const noexcept { return varheap_set_back_; }
+    std::uint64_t varheap_handed() const noexcept {
+        return varheap_handed_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_handed : 0);
+    }
     std::uint64_t varheap_filled() const noexcept {
         return varheap_filled_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_filled : 0);
     }
@@ -428,7 +431,9 @@ private:
     std::optional<sched::UnitStamps> unit_stamps_;
     std::optional<txn::OwedValues> owed_values_;  // where a lock table is
     std::optional<varheap::PageReuse> varheap_reuse_;  // the same
+    std::uint64_t owed_asks_ = 0;
     std::uint64_t varheap_set_back_ = 0;          // across every boot
+    std::uint64_t varheap_handed_ = 0;            // as the next
     std::uint64_t varheap_filled_ = 0;            // of the boots before this one
     std::uint64_t owed_released_ = 0;             // across every boot
     bool last_tear_imaged_ = false;

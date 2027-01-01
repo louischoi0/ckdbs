@@ -304,8 +304,13 @@ Status PageRelease(std::span<std::byte, kPageSize> page, std::uint16_t slot);
 // kVarHeap page, a slot past its directory, a slot that still holds a value, a
 // value of another length, and a live slot that is not where the lengths place
 // it.
+//
+// `superseded`: the slot holds a value still, one no unit can reach any more,
+// and is given the new one in one write, with no release between
+// (`PageReuse::Hand`). Logged as `VARHEAP_REPLACE`. A released slot is then the
+// one refused.
 Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
-                  std::span<const std::byte> value);
+                  std::span<const std::byte> value, bool superseded = false);
 
 // The length `slot` has or had. `slot` is within the directory.
 std::uint16_t PageSlotLength(std::span<const std::byte, kPageSize> page, std::uint16_t slot);
@@ -334,6 +339,31 @@ PageId PageNextPageId(std::span<const std::byte, kPageSize> page);
 // defaulted: every chain has a relation, so every caller can say which.
 StatusOr<PageId> CreateChain(storage::PageStore& store, std::uint64_t owner_oid);
 
+// A count of values and their bytes.
+struct ValueTally {
+    std::uint64_t values = 0;
+    std::uint64_t bytes = 0;
+    void Add(std::uint64_t len) noexcept {
+        ++values;
+        bytes += len;
+    }
+    void Add(const ValueTally& t) noexcept {
+        values += t.values;
+        bytes += t.bytes;
+    }
+    void Take(const ValueTally& t) noexcept {
+        values -= t.values;
+        bytes -= t.bytes;
+    }
+};
+
+// Where the value was laid, which names its record.
+enum class SlotUse : std::uint8_t {
+    kNew,       // a slot of its own, on the tail or a page set back: VARHEAP_APPEND
+    kRefilled,  // a released slot: VARHEAP_REFILL
+    kReplaced,  // a superseded value's, in one write: VARHEAP_REPLACE
+};
+
 // What an append changed besides writing the value, so a logging caller can
 // describe all of it.
 //
@@ -358,9 +388,7 @@ struct ChainAppendResult {
     // heap path gives for the same question.
     PageId linked_page_id = kInvalidPageId;
 
-    // The value filled a released slot again (`PageRefill`): its record is a
-    // `VARHEAP_REFILL`.
-    bool refilled = false;
+    SlotUse use = SlotUse::kNew;
 
     // The page the value landed in, and - when the chain grew - the old
     // tail whose link reaches it, still held (AT-S21): a value's record is

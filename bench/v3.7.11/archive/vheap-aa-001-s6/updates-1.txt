@@ -1,0 +1,53 @@
+Thu Dec 31 11:48:33 PM EST 2026
+Thu Dec 31 11:52:59 PM EST 2026
+
+plain   loads 10 + 5, cpu us/op A 4.56 A2 4.56 B 4.56, busy A 0.79 A2 0.79 B 0.79, busy_cpu - - -, failed 0, sampled round tps B 173,072 A 174,556 A2 173,943
+  tps                    A   173,824.8  A2   173,970.4  B   173,538.3   -0.21 %  A's spread 171,118.0 to 174,564.9  p 0.5181
+  update p50 us          A        85.5  A2        85.5  B        85.5   +0.00 %  A's spread 85.2 to 87.0  p 0.6622
+  update p99 us          A        92.5  A2        91.9  B        92.4   +0.00 %  A's spread 91.7 to 93.9  p 0.2908
+    A   log B/op 147  pages grown 2  read MB 0
+    A2  log B/op 147  pages grown 2  read MB 0
+    B   log B/op 147  pages grown 2  read MB 0  owed_values_noted 0  owed_values_released 0  owed_values_pending 0  owed_values_dropped 0  varheap_slots_filled 0  varheap_slots_offered 0  varheap_pages_set_back 0
+
+spill 200 B   loads 10 + 5, cpu us/op A 6.72 A2 6.70 B 7.04, busy A 0.86 A2 0.86 B 0.86, busy_cpu - - -, failed 0, sampled round tps B 122,429 A 127,636 A2 128,020
+  tps                    A   127,771.2  A2   128,104.1  B   122,686.6   -4.21 %  A's spread 126,812.5 to 128,603.9  p 0.0002  OUTSIDE
+  update p50 us          A       116.4  A2       116.2  B       118.1   +1.59 %  A's spread 115.7 to 117.0  p 0.0002  OUTSIDE
+  update p99 us          A       135.8  A2       135.2  B       466.8  +244.50 %  A's spread 134.5 to 136.3  p 0.0002  OUTSIDE
+    A   log B/op 654  pages grown 9,830  read MB 0
+    A2  log B/op 654  pages grown 9,856  read MB 0
+    B   log B/op 514  pages grown 165  read MB 0  owed_values_noted 368,065  owed_values_released 367,425  owed_values_pending 640  owed_values_dropped 0  varheap_slots_filled 361,702  varheap_slots_offered 3,198  varheap_pages_set_back 0
+
+spill 3072 B   loads 10 + 5, cpu us/op A 32.79 A2 32.82 B 30.91, busy A 0.96 A2 0.96 B 0.96, busy_cpu - - -, failed 0, sampled round tps B 31,043 A 29,090 A2 29,299
+  tps                    A    29,313.1  A2    29,259.1  B    31,040.3   +5.99 %  A's spread 29,073.3 to 29,375.0  p 1.0000
+  update p50 us          A       484.1  A2       484.3  B       445.3   -8.03 %  A's spread 483.4 to 485.2  p 1.0000
+  update p99 us          A     2,505.5  A2     2,505.1  B     2,469.2   -1.44 %  A's spread 2,502.4 to 2,508.9  p 1.0000
+    A   log B/op 7,451  pages grown 43,974  read MB 0
+    A2  log B/op 7,451  pages grown 43,892  read MB 0
+    B   log B/op 4,183  pages grown 1,045  read MB 0  owed_values_noted 93,125  owed_values_released 92,412  owed_values_pending 459  owed_values_dropped 0  varheap_slots_filled 86,869  varheap_slots_offered 523  varheap_pages_set_back 2,256
+
+waits B plain samples 473 [('RUNNABLE/cpu.on_cpu/CPU', 50.5), ('WAITING/commit.wal_flush/Commit', 49.5)]
+  an operation, us: [('sched.run_queue/Scheduler', 30.0), ('commit.wal_flush/Commit', 24.7), ('cpu.on_cpu/CPU', 2.5), ('io.page_read/User I/O', 0.1)]
+
+waits B spill 200 B samples 480 [('WAITING/commit.wal_flush/Commit', 51.2), ('RUNNABLE/cpu.on_cpu/CPU', 48.8)]
+  an operation, us: [('sched.run_queue/Scheduler', 39.8), ('commit.wal_flush/Commit', 36.4), ('cpu.on_cpu/CPU', 4.2), ('io.var_heap_read/User I/O', 0.0), ('io.page_read/User I/O', 0.0)]
+
+waits B spill 3072 B samples 480 [('WAITING/commit.wal_flush/Commit', 53.1), ('RUNNABLE/cpu.on_cpu/CPU', 46.9)]
+  an operation, us: [('commit.wal_flush/Commit', 151.8), ('sched.run_queue/Scheduler', 130.9), ('cpu.on_cpu/CPU', 20.4), ('io.var_heap_read/User I/O', 0.4), ('io.page_read/User I/O', 0.0)]
+
+waits A plain samples 480 [('RUNNABLE/cpu.on_cpu/CPU', 52.3), ('WAITING/commit.wal_flush/Commit', 47.7)]
+  an operation, us: [('sched.run_queue/Scheduler', 29.8), ('commit.wal_flush/Commit', 24.5), ('cpu.on_cpu/CPU', 2.5), ('io.page_read/User I/O', 0.1)]
+
+waits A spill 200 B samples 478 [('RUNNABLE/cpu.on_cpu/CPU', 50.2), ('WAITING/commit.wal_flush/Commit', 49.8)]
+  an operation, us: [('sched.run_queue/Scheduler', 37.2), ('commit.wal_flush/Commit', 34.1), ('cpu.on_cpu/CPU', 4.1), ('io.var_heap_read/User I/O', 0.0), ('io.page_read/User I/O', 0.0)]
+
+waits A spill 3072 B samples 480 [('WAITING/commit.wal_flush/Commit', 51.2), ('RUNNABLE/cpu.on_cpu/CPU', 48.8)]
+  an operation, us: [('commit.wal_flush/Commit', 153.2), ('sched.run_queue/Scheduler', 131.1), ('cpu.on_cpu/CPU', 23.5), ('io.var_heap_read/User I/O', 0.4), ('io.page_read/User I/O', 0.0)]
+
+waits A2 plain samples 475 [('WAITING/commit.wal_flush/Commit', 50.1), ('RUNNABLE/cpu.on_cpu/CPU', 49.9)]
+  an operation, us: [('sched.run_queue/Scheduler', 29.9), ('commit.wal_flush/Commit', 24.6), ('cpu.on_cpu/CPU', 2.5), ('io.page_read/User I/O', 0.1)]
+
+waits A2 spill 200 B samples 478 [('WAITING/commit.wal_flush/Commit', 50.2), ('RUNNABLE/cpu.on_cpu/CPU', 49.8)]
+  an operation, us: [('sched.run_queue/Scheduler', 37.2), ('commit.wal_flush/Commit', 33.9), ('cpu.on_cpu/CPU', 4.1), ('io.var_heap_read/User I/O', 0.0), ('io.page_read/User I/O', 0.0)]
+
+waits A2 spill 3072 B samples 479 [('WAITING/commit.wal_flush/Commit', 51.6), ('RUNNABLE/cpu.on_cpu/CPU', 48.4)]
+  an operation, us: [('commit.wal_flush/Commit', 154.5), ('sched.run_queue/Scheduler', 131.3), ('cpu.on_cpu/CPU', 23.3), ('io.var_heap_read/User I/O', 0.4), ('io.page_read/User I/O', 0.0)]

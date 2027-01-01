@@ -109,8 +109,7 @@ struct AppendedSpill {
     // no chain walk reaches.
     PageId created_page_id = kInvalidPageId;
     PageId linked_page_id = kInvalidPageId;
-    // The slot was a released one, filled again: a `VARHEAP_REFILL`.
-    bool refilled = false;
+    varheap::SlotUse use = varheap::SlotUse::kNew;
 };
 
 // Where EncodeRow() puts a value that does not fit inline: one relation's

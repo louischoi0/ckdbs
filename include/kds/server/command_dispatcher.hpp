@@ -2855,14 +2855,14 @@ public:
     // `budget` ready values released, relation by relation, each under its
     // relation's `IX` as a read holder - a refused `IX` leaves that relation's
     // for a later step - and ended at the first value that ends `kOwedStepNs`
-    // or more after it began. Core
-    // 0's `system` task calls it on a tick. Returns whether a value is still
+    // or more after it began, or half of that after the releases did if that is
+    // later. Core 0's `system` task calls it on a tick. Returns whether a value is still
     // held. With no queue, no lock table or no stamps it does nothing.
     //
     // **The freed slots' and emptied pages' step runs first, in half the time** (`StepPageReuse`,
     // `storage/varheap_reuse.hpp`).
     StatusOr<bool> StepOwedRelease(std::uint32_t budget);
-    static constexpr sched::MonoTimeNs kOwedStepNs = 2'000'000;  // 2 ms, a walk's slice
+    static constexpr sched::MonoTimeNs kOwedStepNs = 200'000;  // 0.2 ms, each 1 ms at most
     // Whether an `INSERT` retires the resolved tombstones it meets - the one
     // its key names (retire first) and a full leaf's (RT6). On; a test turns
     // it off to hold a tombstone for the path it pins.

@@ -331,7 +331,8 @@ struct SimVerdict {
     std::size_t leaves_freed = 0;
     std::size_t owed_released = 0;  // superseded values (VHEAP-AA-001)
     std::size_t varheap_set_back = 0;  // emptied var-heap pages
-    std::size_t varheap_filled = 0;    // released var-heap slots filled again
+    std::size_t varheap_filled = 0;    // var-heap slots filled again
+    std::size_t varheap_handed = 0;    // of them, handed over unreleased
     std::size_t segments_recycled = 0;
     std::size_t crashes_reviving_segments = 0;
     // Iterations the log fail-stopped in (`wal/stream.hpp`): each ended its

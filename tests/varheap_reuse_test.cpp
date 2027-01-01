@@ -132,6 +132,18 @@ protected:
         for (int i = 0; i < 20 && owed_.counters().released.values < n; ++i) Step(1);
         ASSERT_EQ(owed_.counters().released.values, n);
     }
+    std::uint64_t Oid() { return AccessIn(boot_->catalog, "k")->oid; }
+    // Steps, an append of 3,000 bytes asked for before each, until `n` superseded
+    // slots are handed over and none is taken.
+    void StepUntilHanded(std::size_t n) {
+        for (int i = 0; i < 20 && reuse_.HandedOwners().empty(); ++i) {
+            for (std::size_t k = 0; k < n; ++k) {
+                ASSERT_FALSE(reuse_.TakeHanded(Oid(), 3000).has_value());
+            }
+            Step(1);
+        }
+        ASSERT_EQ(reuse_.HandedOwners().size(), 1u) << "nothing was handed over";
+    }
     varheap::VarHeapPtr At(std::uint64_t key) { return SlotOf(store_, boot_->catalog, "k", key); }
     PageId Of(std::uint64_t key) { return At(key).page_id; }
     varheap::PageReuse::Counters Pages() { return reuse_.counters(); }
@@ -543,6 +555,111 @@ TEST_F(VarHeapReuseTest, ADroppedRelationsSlotsAreForgotten) {
     EXPECT_TRUE(reuse_.ClaimSlot(oid + 1, 3000).has_value()) << "another relation's went too";
 }
 
+// ---- A superseded value's slot handed over (VHEAP-AA-001-S6, HD1 to HD6) -------
+
+// The values superseded are ready and appends of their length are coming: the
+// next takes one's slot unreleased, and the one none takes is released.
+TEST_F(VarHeapReuseTest, ASupersededValuesSlotIsHandedToTheNextAppendOfItsLength) {
+    const varheap::VarHeapPtr first = At(1);
+    const varheap::VarHeapPtr second = At(4);
+    Ok("UPDATE k SET s = 'in' WHERE id = 1 OR id = 4");
+    StepUntilHanded(2);
+    EXPECT_EQ(owed_.counters().released.values, 0u);
+    EXPECT_EQ(owed_.counters().pending.values, 2u);
+    Ok(Insert("k", 6, kNew));
+    EXPECT_TRUE(At(6) == first || At(6) == second);
+    EXPECT_EQ(Pages().slots_handed, 1u);
+    EXPECT_EQ(Pages().slots_filled, 1u);
+    EXPECT_EQ(Pages().slots_noted, 0u) << "the slot was released on its way";
+    for (int id : {2, 3, 5}) {
+        EXPECT_NE(Local("SELECT s FROM k WHERE id = " + std::to_string(id)).find(kOld),
+                  std::string::npos)
+            << "a neighbour changed: " << id;
+    }
+    EXPECT_NE(Local("SELECT s FROM k WHERE id = 6").find(kNew), std::string::npos);
+    Step(1);  // taken back, and released
+    EXPECT_EQ(Pages().slots_noted, 1u);
+    EXPECT_EQ(owed_.counters().released.values, 2u);
+    EXPECT_EQ(owed_.counters().pending.values, 0u);
+    EXPECT_EQ(Length(store_, root_), 3u);
+}
+
+// HD1: an older reader names the value still, whatever appends ask for.
+TEST_F(VarHeapReuseTest, AValueAnOlderReaderStillNeedsIsNotHandedOver) {
+    Session reader;
+    Ok("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY", &reader);
+    EXPECT_NE(On(reader, "SELECT s FROM k WHERE id = 1").find(kOld), std::string::npos);
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    for (int i = 0; i < 12; ++i) {
+        ASSERT_FALSE(reuse_.TakeHanded(Oid(), 3000).has_value()) << "under the reader";
+        Step(1);
+    }
+    EXPECT_NE(On(reader, "SELECT s FROM k WHERE id = 1").find(kOld), std::string::npos);
+    Ok("COMMIT", &reader);
+    StepUntilHanded(1);
+}
+
+// HD1's second sentence: the filler rolls back. The slot is released as any append's is, and its
+// own grace comes before it is offered again.
+TEST_F(VarHeapReuseTest, AHandedSlotWhoseFillRollsBackIsReleasedAndWaitsItsGrace) {
+    const varheap::VarHeapPtr first = At(1);
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    StepUntilHanded(1);
+    Session t;
+    Ok("BEGIN", &t);
+    Ok(Insert("k", 6, kNew), &t);
+    ASSERT_EQ(Pages().slots_handed, 1u);
+    Ok("ROLLBACK", &t);
+    EXPECT_EQ(Pages().slots_noted, 1u);
+    Ok(Insert("k", 7, kNew));
+    EXPECT_NE(At(7), first) << "filled before the rollback's grace";
+    Step();
+    Ok(Insert("k", 8, kNew));
+    EXPECT_EQ(At(8), first);
+}
+
+// HD5: the relation dropped, its handed slots go with it and are no longer owed.
+TEST_F(VarHeapReuseTest, ADroppedRelationsHandedSlotsAreForgotten) {
+    const std::uint64_t oid = Oid();
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    StepUntilHanded(1);
+    Ok("DROP TABLE k");
+    Step(2);
+    EXPECT_FALSE(reuse_.TakeHanded(oid, 3000).has_value());
+    EXPECT_EQ(owed_.counters().forgotten.values, 1u);
+    EXPECT_EQ(owed_.counters().pending.values, 0u);
+}
+
+// HD6: taken back before any relation's ready values are served, which would
+// otherwise take every step while they last.
+TEST_F(VarHeapReuseTest, AHandedSlotNotTakenIsTakenBackAheadOfABusierRelation) {
+    Ok("CREATE TABLE u (id int64, s varchar(16), v int64) BTREE");
+    for (int i = 1; i <= 8; ++i) Ok(Insert("u", i, kOld));
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    StepUntilHanded(1);
+    Ok("UPDATE u SET s = 'in' WHERE id >= 1");
+    for (int i = 0; i < 4; ++i) {  // every stage, and no release
+        stamps_.PublishUnits(0, stamps_.Now());
+        ASSERT_TRUE(dispatcher_->StepOwedRelease(0).ok());
+    }
+    ASSERT_EQ(owed_.ReadyRelations().size(), 1u);
+    ASSERT_EQ(reuse_.HandedOwners().size(), 1u);
+    ASSERT_TRUE(dispatcher_->StepOwedRelease(1).ok());
+    EXPECT_TRUE(reuse_.HandedOwners().empty());
+    EXPECT_EQ(owed_.counters().released.values, 1u);
+}
+
+// A chain of chunks is released a chunk at a time, as before.
+TEST_F(VarHeapReuseTest, ALongValueIsNeverHandedOver) {
+    Ok(Insert("k", 6, std::string(20000, 'q')));
+    Ok("UPDATE k SET s = 'in' WHERE id = 6");
+    for (int i = 0; i < 12; ++i) {
+        ASSERT_FALSE(reuse_.TakeHanded(Oid(), static_cast<std::uint16_t>(20000)).has_value());
+        Step(1);
+    }
+    EXPECT_EQ(owed_.counters().released.values, 1u);
+}
+
 TEST(VarHeapPageReuseTest, AClaimIsOneAppendsAndEndsOnce) {
     varheap::PageReuse reuse(1);
     for (std::uint16_t slot : {3, 1}) reuse.NoteSlot(7, 100, {50, slot});
@@ -825,6 +942,64 @@ TEST_F(VarHeapReuseCrashTest, Z6EveryCutAcrossASlotsFillsKeepsWhatIsCommitted) {
     });
     EXPECT_GE(whole_eleven, 1u) << "no cut lies after the committed fill";
     EXPECT_GE(last, 1u);
+}
+
+// HD3: a superseded value replaced by a loser, by a rollback and by a commit, the
+// log cut at every record: the reader of each prefix finds what it committed.
+TEST_F(VarHeapReuseCrashTest, EveryCutAcrossAHandedSlotsFillsKeepsWhatIsCommitted) {
+    crash_rig::TempDir before;
+    crash_rig::TempDir after;
+    {
+        CurrentCoreGuard as(0);
+        crash_rig::Ok(d(), "CREATE TABLE t (id int64, s varchar(16), v int64) BTREE");
+        for (int id : {1, 2, 3}) crash_rig::Ok(d(), Insert("t", id, kOld));
+        ASSERT_TRUE(rig_->Snapshot(before.path).ok());
+        const std::uint64_t oid = AccessIn(rig_->core(0).catalog(), "t")->oid;
+        const auto hand = [&] {
+            for (int i = 0; i < 20 && rig_->varheap_reuse()->HandedOwners().empty(); ++i) {
+                ASSERT_FALSE(rig_->varheap_reuse()->TakeHanded(oid, 3000).has_value());
+                Step(1);
+            }
+            ASSERT_EQ(rig_->varheap_reuse()->HandedOwners().size(), 1u);
+        };
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = 1");
+        hand();
+        Session t;
+        crash_rig::Ok(d(), "BEGIN", &t);
+        crash_rig::Ok(d(), Insert("t", 10, kNew), &t);
+        ASSERT_EQ(Pages().slots_handed, 1u);
+        crash_rig::Ok(d(), "ROLLBACK", &t);
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = 2");
+        hand();
+        crash_rig::Ok(d(), "UPDATE t SET s = '" + kNew + "' WHERE id = 3");
+        ASSERT_EQ(Pages().slots_handed, 2u);
+        ASSERT_TRUE(rig_->Snapshot(after.path).ok());
+        rig_.reset();
+    }
+    std::size_t last = 0;
+    crash_rig::CutEverywhere(before.path, after.path, [&](Expeditor& db, bool,
+                                                          const std::string& where) {
+        CurrentCoreGuard as(0);
+        SCOPED_TRACE(where);
+        const auto read = [&](std::uint64_t id) {
+            return db.dispatcher()
+                .Dispatch("SELECT s FROM t WHERE id = " + std::to_string(id))
+                .response;
+        };
+        ASSERT_EQ(crash_rig::Ids(db.dispatcher(), "SELECT id FROM t ORDER BY id"),
+                  (std::vector<std::uint64_t>{1, 2, 3}));
+        const std::string one = read(1);
+        const std::string two = read(2);
+        const std::string three = read(3);
+        EXPECT_TRUE(one == "s\\nin" || one == "s\\n" + kOld) << one.substr(0, 200);
+        EXPECT_TRUE(two == "s\\nin" || two == "s\\n" + kOld) << two.substr(0, 200);
+        EXPECT_TRUE(three == "s\\n" + kOld || (two == "s\\nin" && three == "s\\n" + kNew))
+            << three.substr(0, 200);
+        last += three == "s\\n" + kNew ? 1 : 0;
+        crash_rig::Ok(db.dispatcher(), Insert("t", 20, kNew));
+        EXPECT_EQ(read(20), "s\\n" + kNew);
+    });
+    EXPECT_GE(last, 1u) << "no cut lies after the committed fill";
 }
 
 // SB4's image: a rollback, the releases, the set-back and the appends after

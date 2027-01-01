@@ -3746,7 +3746,8 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " varheap_slots_pending=" << pages.slots_pending
            << " varheap_slots_offered=" << pages.slots_offered
            << " varheap_slots_filled=" << pages.slots_filled
-           << " varheap_slots_refused=" << pages.slots_refused;
+           << " varheap_slots_refused=" << pages.slots_refused
+           << " varheap_slots_handed=" << pages.slots_handed;
     }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
@@ -14024,18 +14025,39 @@ StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
     txn::OwedValues* owed = txn_ != nullptr ? txn_->owed_values() : nullptr;
     if (owed == nullptr || locks_ == nullptr || unit_stamps_ == nullptr) return false;
     const sched::MonoTimeNs begun = NowNs();
-    const sched::MonoTimeNs until = begun + kOwedStepNs;
     // The pages first, in half the step: behind a queue of values that never
     // empties they would have no turn.
     const Status pages = StepPageReuse(budget, begun + kOwedStepNs / 2);
     owed->Advance(*txn_, *unit_stamps_);
+    // The values have half the step whatever the two above took: three batches
+    // moved on can take the whole of it, and a release a step would then be the
+    // most there is, with the queue growing behind it to what it drops at.
+    const sched::MonoTimeNs until =
+        std::max(begun + kOwedStepNs, NowNs() + kOwedStepNs / 2);
     // The first failure is the caller's to report. A value that failed leaks,
     // and the ones after it still go; a relation that could not be opened
     // keeps its values, and the relations after it still have their turn.
     Status failed = pages;
     bool spent = false;
-    for (const std::uint32_t rel_oid : owed->ReadyRelations()) {
-        if (spent || budget == 0) break;
+    varheap::PageReuse* const reuse = page_store_.varheap_reuse();
+    txn::OwedValues::Tally released;
+    txn::OwedValues::Tally refused;
+    const auto release = [&](const txn::OwedValue& value) {
+        const exec::SpillRef ref{value.first.page_id, value.first.slot, value.len};
+        if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, {&ref, 1}); s.ok()) {
+            released.Add(value.len);
+        } else {
+            refused.Add(value.len);
+            if (failed.ok()) failed = std::move(s);
+        }
+    };
+    // The clock is asked after each release: one can be 129 chunks, each a page
+    // that may have to be read. A value handed over reads none: after 64.
+    const auto done = [&](bool released_one) {
+        --budget;
+        if (released_one || budget % 64 == 0) spent = clock_ != nullptr && NowNs() >= until;
+    };
+    const auto serve = [&](std::uint32_t rel_oid, const auto& values) {
         // `[quiet-wrong]` RL2: a release checks a page's type and not its owner.
         const std::uint64_t holder = NextReadHolder();
         txn::LockHoldings holdings;
@@ -14044,33 +14066,59 @@ StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
         if (!found.ok()) {
             if (found.status().code() == StatusCode::kNotFound) {
                 owed->Forget(rel_oid);
+                if (reuse != nullptr) reuse->Forget(rel_oid);
             } else if (failed.ok()) {
                 failed = found.status();
             }
-            continue;
+            return;
         }
-        if (!found.value()) continue;  // a DDL holds the relation: asked again next step
-        // The clock is asked after each value: one can be 129 chunks, each a
-        // page that may have to be read.
-        txn::OwedValues::Tally released;
-        txn::OwedValues::Tally refused;
-        while (budget != 0 && !spent) {
-            const std::optional<txn::OwedValue> value = owed->TakeReady(rel_oid);
-            if (!value.has_value()) break;
-            --budget;
-            const exec::SpillRef ref{value->first.page_id, value->first.slot, value->len};
-            if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, {&ref, 1}); s.ok()) {
-                released.Add(*value);
-            } else {
-                refused.Add(*value);
-                if (failed.ok()) failed = std::move(s);
-            }
-            spent = clock_ != nullptr && NowNs() >= until;
+        if (found.value()) values();  // else a DDL holds it: asked again next step
+    };
+    // What earlier steps handed over and no append took, every relation's before
+    // any is handed more: behind a relation that fills each step they would wait
+    // for good. A step they take whole hands nothing over, so the next has none.
+    if (reuse != nullptr) {
+        for (const std::uint64_t oid : reuse->HandedOwners()) {
+            if (spent || budget == 0) break;
+            const auto rel_oid = static_cast<std::uint32_t>(oid);
+            serve(rel_oid, [&] {
+                while (budget != 0 && !spent) {
+                    const auto back = reuse->TakeBack(oid);
+                    if (!back.has_value()) break;
+                    release(txn::OwedValue{rel_oid, back->second, back->first});
+                    done(true);
+                }
+            });
         }
-        owed->Settle(released, refused);
+        reuse->SampleAsked();
     }
+    // Then the ready ones: handed over where appends of its length are coming,
+    // else released.
+    for (const std::uint32_t rel_oid : owed->ReadyRelations()) {
+        if (spent || budget == 0) break;
+        serve(rel_oid, [&] {
+            while (budget != 0 && !spent) {
+                const std::optional<txn::OwedValue> value = owed->TakeReady(rel_oid);
+                if (!value.has_value()) break;
+                const bool handed =
+                    reuse != nullptr && !varheap::IsChained(value->len) &&
+                    reuse->Hand(rel_oid, static_cast<std::uint16_t>(value->len), value->first);
+                if (!handed) release(*value);
+                done(!handed);
+            }
+        });
+    }
+    varheap::PageReuse::Handed handed;
+    if (reuse != nullptr) handed = reuse->TakeHandedOutcome();
+    if (handed.refused.values != 0 && failed.ok()) {
+        failed = Status::Corruption(std::to_string(handed.refused.values) +
+                                    " superseded value slots handed to appends could not be "
+                                    "written over: their pages were unread or not as noted");
+    }
+    released.Add(handed.filled);
+    refused.Add(handed.refused);
+    owed->Settle(released, refused, handed.forgotten);
     if (!failed.ok()) return failed;
-    const varheap::PageReuse* reuse = page_store_.varheap_reuse();
     if (owed->counters().pending.values != 0) return true;
     if (reuse == nullptr) return false;
     const varheap::PageReuse::Counters left = reuse->counters();
