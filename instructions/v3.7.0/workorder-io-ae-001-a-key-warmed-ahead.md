@@ -1,10 +1,12 @@
 # Work order IO-AE-001 - a key warmed ahead: `WARM`, a statement that asks for a key's pages to be in the pool and is answered before they are
 
-Status: **CLOSED NARROW 2026-12-31: the verb was built, measured and
-withdrawn; nothing of it is in the engine.** S0 to S5 landed, opened the same
-day under auto gate (§4a). `WARM` stands whole at `55edb2139`; S4 found it short
-of the bar S2 had set for it to stay, and S5 took it out. Whether it comes back
-is the operator's (§4a, S4's marks). Written 2026-12-29. New letters in `IO`
+Status: **CLOSED 2027-01-01: `WARM` is in the engine as an option, off by
+default** (`warm_keys_per_second`, 0 to 1,000 keys a second for the instance).
+It had closed narrow on 2026-12-31: built at `55edb2139`, short in S4 of the bar
+S2 had set for it to stay, and withdrawn by S5. The operator's word of
+2027-01-01 brought it back with no gain to show, provided it costs nothing and breaks
+nothing (`raft-marks-2027-01-01.md` §1), and S6 did that. S0 to S6 landed, under
+auto gate (§4a). Written 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Measurement first, then a
 gate, then the build**: S0 and S1 build nothing in the engine, and S3 opens
 only on Q1.
@@ -296,6 +298,21 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | H7 and the close's A/B | not run: the closing engine is the opening one, file for file (§7, S5) |
 | H4 | not read: it has no subject without the verb |
 
+**S6's marks.** The first is the operator's; the rest are each **CLA's
+proposal, adopted under auto gate (runner run 1798836239957)**, 2027-01-01, and
+the operator's to change:
+
+| what | in S6 |
+|---|---|
+| **The verb's fate** `[operator]` | **provided, optionally, whether or not it shows an effect, as long as there is no performance regression and no error** (`raft-marks-2027-01-01.md` §1). It overrules S5's withdrawal and S4's bar as its ground |
+| What "optionally" is | nothing happens unless a client sends a `WARM`, and the instance has a setting, off by default |
+| The setting | `warm_keys_per_second`: the keys a second all sessions' warms together may ask for, 0 to 1,000, 128 at once after an idle time. First built as a bound on reads in flight; S6's first gate refuted that as a bound on cost |
+| Its default `[provisional]` | 0. A wrong ask costs the other sessions, and any user who may `SELECT` may send one |
+| Its ceiling `[provisional]` | 1,000. At 2,000 C02's New-Order p50 was 1.5 % worse. It is below the rate most of S1's and S4's cells asked at, so what those gained is not to be expected whole |
+| A `WARM` while it is off | checked, answered and dropped, counted `warm_dropped_off`, not refused: a refusal would fail the transaction of a client that sends one |
+| S3's "no configuration key" | overtaken by the two rows above. The 64 hints in flight stay a constant |
+| The gate's method | `DEV-TMPFS`, C01 and C02 cut to 10 s measured, against `fd624122f`, by the rule in `bench/v3.7.11/archive/io-ae-001-s6/rule.md` |
+
 ## 5. Stages
 
 | | stage | lands |
@@ -306,6 +323,7 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate
 | S3 | The build: the verb, its task, the refusing submit, R8's heat, R9's budget, R11's counters. Simulator schedules for H5 and H6 before the server's | code, `tests/`, `docs/spec/page.md` §12 |
 | S4 | `WARM` against arm B and arm A in S1's cells; the budget priced; Q6's two heats; H4 and H7 at C01 and C02 (moved to S5's A/B by S2, §4a) | `...-s4-...` |
 | S5 | The close: `page.md` §12, `eviction.md`, `protocol.md` §10, `sys-views.md`, `manual/sql/`, `kds.conf.sample`, CN-1 §5 and §8, `known-gaps.md` | the closing commit |
+| S6 | **Added 2027-01-01 on the operator's word**: the verb brought back as an option over that day's `dev`, H7 and H4 read at C01 and C02, the suite, the simulator's corpus and a review; the manual says what was measured; then the close again | code, tests, specs, manual, `...-s6-...` |
 
 Tag groups, fixed here: S0 to S2 (documents and results, no tag owed), S3
 to S5.
@@ -559,3 +577,28 @@ own, and "no A/B" stays in both the marks and this log, one the decision and one
 The corrected text was not reviewed again. Suite: green on this tree, Debug, `ctest -LE
 bs-nightly -j4`: 6,778 passed, 2 skipped, 2 disabled, 0 failed. Overhead: **not executed**, no
 subject. No measurement was made in S5; the milestone used about 47 of its 80 minutes.
+
+### S6 - the verb back, as an option, and the close, 2027-01-01
+
+On `wf-io-ae-001` over `fd624122f`. The gate's file is `bench/v3.7.11/results-io-ae-001-s6-v3.7.11-161-gecd736149.md`.
+
+- [implemented] `WARM` from `55edb2139` over a `dev` that had since gained a read-ahead of its own: one `TrySubmitHint`, one owner, the contract at `page.md` §12.3. Off by default.
+- [error] On the merge the simulator's reclaim moved the unit counter past a parked warm's stamp, so a value could have been given back while a warm was live. Fixed in `sim/instance.cpp` (`PublishUnits`).
+  The crash cell of the simulator had also gone vacuous, `dev`'s workload having changed; seed 59 was added.
+- [verified] **H7.** Nobody sending one: 0 of 18 figures red in gate 1 and 0 of 18 in gate 2. Not read on the landed commit, which changes the ceiling, a config check and an unused accessor.
+- [refuted] **H4, as first built.** With 64 reads in flight as the only bound, 64 wrong keys every 2 ms cost C01 21.7 % and C02 14.0 % of throughput. A bound on how many at once is none on how many a second.
+- [improved] The setting is a rate. At 2,000 keys a second the same asks left no figure red; 8 wrong keys 255 times a second left C02's New-Order p50 1.5 % worse, red in two gates. At 1,000 they leave 0 of 9 red.
+- [verified] **H4 at 1,000 keys a second, C02.** Three readings of the 64-key asks: one figure red in the first, two others in the second, none repeated, and none of nine in the third, of five rounds (throughput +0.07 %).
+  New-Order's p50 was 0.2 to 1.3 % worse in each, inside the spread and so not red by the rule, but +1.04 % with p 0.007 over the three together: a real cost of about 1 % where the option is on, at its widest and misused. C01 was not read at 1,000: it had no red at 2,000.
+- [error] The review found that a config value past 32 bits was cut to its low bits, for every key read into a narrower type (4294967297 passed as 1). It is refused now.
+- [measured] The stage used about 39 of its 25 minutes, the milestone about 86 of its 80, by estimate: each gate after the first was owed by a red one.
+
+**Hypotheses closed here**: H7 holds. H4 was refuted for a bound on reads in flight and holds for a rate of 1,000 keys a second at C02, by the gate's rule; it was not read at C01 at that rate.
+
+**What is left**: `IO-AE-002` (a template's `CALL` warming its keys) is not written. What the verb gains under its setting was not measured. CN-1 §8 item 3 stays open.
+
+Review: `critics-developer`, three passes. The first, of `50cdcb98d`: nine findings, no wrong answer, crash or leak; all applied. The second, of the rate (`37a629e7c`): the bucket correct; the config value above, two gaps in the
+rate's tests and three stale texts fixed, an unused accessor removed; **rejected**, making the hint budget a plain word, since a cell sets it on a running queue. The third, of `ecd736149` and these documents: no defect in the code; it re-derived every table and
+found gate 3's closing unsound, its second reading's rule having been narrowed. Applied: the third reading, and the narrower wording. The text after that reading was not reviewed again.
+Suite: on `ecd736149`, Debug, `ctest -LE bs-nightly -j4`: **6,950 passed, 2 skipped, 2 disabled, 0 failed**, 602 s; documents and `bench/` alone after it. Simulator on the same commit: `scripts/sim.sh 2` passed, and 160 runs with `--warm` over 20 seeds and 8 modes, 0 failed.
+Overhead: gates 1 and 2's arm `B`, the opening commit against the option as it comes, none of 18 figures red. No superblock move; no tag is made, the runner's gate holding the command.

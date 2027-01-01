@@ -3113,7 +3113,7 @@ Verified in `HandleWarm` / `RunWarm`, `tests/warm_test.cpp`,
 
 **When to use it, and what was measured.** On the development host, one NVMe drive, 4
 cores, 900,000 rows of 1 GiB over a 128 MiB pool, `relaxed` durability, keys drawn at random so that nearly
-every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and `-s4-*`):
+every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and `-s4-*`; the last two rows from `-s6-*`, its own shape):
 
 | what was read | figure |
 |---|---|
@@ -3126,11 +3126,13 @@ every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and 
 | throughput, asked ahead over not asked, back to back | **no gain shown**: 0.80 to 21 at 8 keys and 0.88 to 3.1 at 1, a round under 1 at each |
 | **point reads of other sessions on the writer's core, p50, asked ahead over not asked, 8 keys back to back** | **worse in every valid round: 1.1, 13 and 36 times** |
 | the same with a `WARM` and a write of 8 keys 255 times a second | 0.97 and 2.5 in two valid rounds; 0.69 to 0.95 in six of a run whose drive was not rested |
+| **what asks for keys nobody uses cost the others, at `warm_keys_per_second = 1000`**: the C02 order-entry load, one session sending 64 keys every 2 ms | throughput +0.07 % in the last and longest of three readings, no loss repeated across them; New-Order's p50 about 1 % worse |
+| the same with no rate, before the setting was one | **-14 %, and -22 % on the C01 load**, which is why the rate has a ceiling |
 
-**Those figures were read before the setting existed, with nothing holding the rate.** The server
+**The figures but the last two were read before the setting existed, with nothing holding the rate.** The server
 now lets through at most 1,000 keys a second for all sessions together (`warm_keys_per_second`'s
-ceiling), which the cells sent back to back, and the one of 8 keys 255 times a second, all ask more than: under
-the setting a part of their keys would be let go, so neither their gains nor their losses are to be
+ceiling), less than the cell of 8 keys 255 times a second asked for and less than keys sent back to back
+can: under the setting a part of their keys would be let go, so neither their gains nor their losses are to be
 expected whole. They were not read again with it.
 
 So: send it where the keys are known at least a device read (some 50 µs here) before the statement, and

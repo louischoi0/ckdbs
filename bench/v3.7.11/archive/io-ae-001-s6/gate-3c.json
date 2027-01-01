@@ -1,0 +1,837 @@
+[
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "1.76 3.43 3.51 1/1369 1022580",
+   "builds": "0",
+   "at": "22:15:50"
+  },
+  "tps": 13130.1,
+  "failed": 0,
+  "cpu_us_op": 234.35709069237856,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 4173,
+    "p50": 675721.0,
+    "p99": 1819750.0
+   },
+   "new_order": {
+    "n": 59816,
+    "p50": 1069.0,
+    "p99": 4244.0
+   },
+   "order_status": {
+    "n": 5319,
+    "p50": 407.0,
+    "p99": 1255.0
+   },
+   "payment": {
+    "n": 56783,
+    "p50": 1033.0,
+    "p99": 4900.0
+   },
+   "stock_level": {
+    "n": 5210,
+    "p50": 434.0,
+    "p99": 1150.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.18 3.46 3.52 1/1378 1022772",
+   "builds": "0",
+   "at": "22:16:02"
+  },
+  "tps": 13267.4,
+  "failed": 0,
+  "cpu_us_op": 231.23159481134212,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3384,
+    "p50": 2083987.9999999998,
+    "p99": 3451318.0
+   },
+   "new_order": {
+    "n": 60831,
+    "p50": 1059.0,
+    "p99": 4122.0
+   },
+   "order_status": {
+    "n": 5408,
+    "p50": 399.0,
+    "p99": 1198.0
+   },
+   "payment": {
+    "n": 57767,
+    "p50": 1004.0,
+    "p99": 4810.0
+   },
+   "stock_level": {
+    "n": 5284,
+    "p50": 427.0,
+    "p99": 1115.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "F",
+  "host": {
+   "loadavg": "2.51 3.47 3.52 1/1369 1022950",
+   "builds": "0",
+   "at": "22:16:14"
+  },
+  "tps": 13188.8,
+  "failed": 0,
+  "cpu_us_op": 232.7377662044058,
+  "asks": {
+   "asked": 384192,
+   "asks": 6003,
+   "late": 10,
+   "lat": {
+    "n": 6003,
+    "p0": 47.2,
+    "p25": 104.4,
+    "p50": 128.4,
+    "p95": 425.0,
+    "p99": 1238.4,
+    "p99.9": 4218.8
+   }
+  },
+  "lat": {
+   "delivery": {
+    "n": 3751,
+    "p50": 1518980.0,
+    "p99": 2641811.0
+   },
+   "new_order": {
+    "n": 60299,
+    "p50": 1069.0,
+    "p99": 4271.0
+   },
+   "order_status": {
+    "n": 5349,
+    "p50": 405.0,
+    "p99": 1275.0
+   },
+   "payment": {
+    "n": 57269,
+    "p50": 1002.9999999999999,
+    "p99": 4780.0
+   },
+   "stock_level": {
+    "n": 5220,
+    "p50": 437.0,
+    "p99": 1083.0
+   }
+  },
+  "warm": {
+   "warm_keys_per_second": 1000,
+   "warm_statements": 6003,
+   "warm_keys": 384192,
+   "warm_keys_no_read": 3612,
+   "warm_keys_read": 8640,
+   "warm_parks": 4693,
+   "warm_pages_read": 10155,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 8719,
+   "warm_reads_refused": 8,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_rate": 371916,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 24,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.90 3.52 3.54 1/1372 1023215",
+   "builds": "0",
+   "at": "22:16:27"
+  },
+  "tps": 13387.8,
+  "failed": 0,
+  "cpu_us_op": 229.93902297240777,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3662,
+    "p50": 1976934.0,
+    "p99": 3223328.0
+   },
+   "new_order": {
+    "n": 60689,
+    "p50": 1042.0,
+    "p99": 4115.0
+   },
+   "order_status": {
+    "n": 5457,
+    "p50": 408.0,
+    "p99": 1185.0
+   },
+   "payment": {
+    "n": 58583,
+    "p50": 1020.0,
+    "p99": 4620.0
+   },
+   "stock_level": {
+    "n": 5487,
+    "p50": 425.0,
+    "p99": 1071.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "F",
+  "host": {
+   "loadavg": "3.00 3.52 3.54 1/1373 1023394",
+   "builds": "0",
+   "at": "22:16:39"
+  },
+  "tps": 13324.4,
+  "failed": 0,
+  "cpu_us_op": 231.15292908748864,
+  "asks": {
+   "asked": 384704,
+   "asks": 6011,
+   "late": 6,
+   "lat": {
+    "n": 6011,
+    "p0": 49.4,
+    "p25": 101.8,
+    "p50": 117.7,
+    "p95": 377.6,
+    "p99": 958.1,
+    "p99.9": 3419.9
+   }
+  },
+  "lat": {
+   "delivery": {
+    "n": 3701,
+    "p50": 1948806.0,
+    "p99": 3148295.0
+   },
+   "new_order": {
+    "n": 60374,
+    "p50": 1058.0,
+    "p99": 4104.0
+   },
+   "order_status": {
+    "n": 5436,
+    "p50": 411.0,
+    "p99": 1248.0
+   },
+   "payment": {
+    "n": 58280,
+    "p50": 1002.0,
+    "p99": 4826.0
+   },
+   "stock_level": {
+    "n": 5453,
+    "p50": 427.0,
+    "p99": 1084.0
+   }
+  },
+  "warm": {
+   "warm_keys_per_second": 1000,
+   "warm_statements": 6011,
+   "warm_keys": 384704,
+   "warm_keys_no_read": 3451,
+   "warm_keys_read": 8786,
+   "warm_parks": 4693,
+   "warm_pages_read": 10097,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 8882,
+   "warm_reads_refused": 7,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_rate": 372434,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 33,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.24 3.55 3.55 1/1374 1023583",
+   "builds": "0",
+   "at": "22:16:52"
+  },
+  "tps": 13371.5,
+  "failed": 0,
+  "cpu_us_op": 229.15910085505243,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 4080,
+    "p50": 1232718.0,
+    "p99": 2436406.0
+   },
+   "new_order": {
+    "n": 60464,
+    "p50": 1055.0,
+    "p99": 4075.0
+   },
+   "order_status": {
+    "n": 5419,
+    "p50": 411.0,
+    "p99": 1217.0
+   },
+   "payment": {
+    "n": 58309,
+    "p50": 1020.9999999999999,
+    "p99": 4780.0
+   },
+   "stock_level": {
+    "n": 5443,
+    "p50": 425.0,
+    "p99": 1044.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "F",
+  "host": {
+   "loadavg": "3.70 3.64 3.57 1/1372 1023763",
+   "builds": "0",
+   "at": "22:17:04"
+  },
+  "tps": 13314.9,
+  "failed": 0,
+  "cpu_us_op": 231.63739348399164,
+  "asks": {
+   "asked": 384896,
+   "asks": 6014,
+   "late": 5,
+   "lat": {
+    "n": 6014,
+    "p0": 48.6,
+    "p25": 101.0,
+    "p50": 124.9,
+    "p95": 401.0,
+    "p99": 978.0,
+    "p99.9": 3606.5
+   }
+  },
+  "lat": {
+   "delivery": {
+    "n": 3909,
+    "p50": 1552808.0,
+    "p99": 2506027.0
+   },
+   "new_order": {
+    "n": 60564,
+    "p50": 1065.0,
+    "p99": 4194.0
+   },
+   "order_status": {
+    "n": 5376,
+    "p50": 420.0,
+    "p99": 1259.0
+   },
+   "payment": {
+    "n": 57834,
+    "p50": 1004.0,
+    "p99": 4775.0
+   },
+   "stock_level": {
+    "n": 5466,
+    "p50": 428.0,
+    "p99": 1147.0
+   }
+  },
+  "warm": {
+   "warm_keys_per_second": 1000,
+   "warm_statements": 6014,
+   "warm_keys": 384896,
+   "warm_keys_no_read": 3794,
+   "warm_keys_read": 8451,
+   "warm_parks": 4670,
+   "warm_pages_read": 10163,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 8545,
+   "warm_reads_refused": 9,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_rate": 372626,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 25,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.97 3.70 3.60 1/1371 1023993",
+   "builds": "0",
+   "at": "22:17:16"
+  },
+  "tps": 13258.2,
+  "failed": 0,
+  "cpu_us_op": 230.99851513277312,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3468,
+    "p50": 2017799.0,
+    "p99": 3278603.0
+   },
+   "new_order": {
+    "n": 60443,
+    "p50": 1058.0,
+    "p99": 4156.0
+   },
+   "order_status": {
+    "n": 5382,
+    "p50": 413.0,
+    "p99": 1229.0
+   },
+   "payment": {
+    "n": 57824,
+    "p50": 1012.9999999999999,
+    "p99": 5017.0
+   },
+   "stock_level": {
+    "n": 5465,
+    "p50": 433.0,
+    "p99": 1092.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.78 3.66 3.59 1/1371 1024182",
+   "builds": "0",
+   "at": "22:17:29"
+  },
+  "tps": 13392.8,
+  "failed": 0,
+  "cpu_us_op": 230.1741154202258,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3819,
+    "p50": 1641156.0,
+    "p99": 2711966.0
+   },
+   "new_order": {
+    "n": 60964,
+    "p50": 1059.0,
+    "p99": 4067.9999999999995
+   },
+   "order_status": {
+    "n": 5430,
+    "p50": 408.0,
+    "p99": 1241.0
+   },
+   "payment": {
+    "n": 58223,
+    "p50": 1002.9999999999999,
+    "p99": 4796.0
+   },
+   "stock_level": {
+    "n": 5492,
+    "p50": 424.0,
+    "p99": 1132.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.95 3.71 3.60 1/1371 1024357",
+   "builds": "0",
+   "at": "22:17:41"
+  },
+  "tps": 13199.7,
+  "failed": 0,
+  "cpu_us_op": 232.70857933008577,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3920,
+    "p50": 1246998.0,
+    "p99": 2410712.0
+   },
+   "new_order": {
+    "n": 60101,
+    "p50": 1061.0,
+    "p99": 4141.0
+   },
+   "order_status": {
+    "n": 5286,
+    "p50": 420.0,
+    "p99": 1231.0
+   },
+   "payment": {
+    "n": 57315,
+    "p50": 1035.0,
+    "p99": 4742.0
+   },
+   "stock_level": {
+    "n": 5375,
+    "p50": 424.0,
+    "p99": 1066.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "4.10 3.76 3.62 1/1370 1024547",
+   "builds": "0",
+   "at": "22:17:53"
+  },
+  "tps": 13208.6,
+  "failed": 0,
+  "cpu_us_op": 231.42251448551193,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3514,
+    "p50": 1890125.0,
+    "p99": 3215261.0
+   },
+   "new_order": {
+    "n": 60355,
+    "p50": 1066.0,
+    "p99": 4096.0
+   },
+   "order_status": {
+    "n": 5300,
+    "p50": 413.0,
+    "p99": 1282.0
+   },
+   "payment": {
+    "n": 57524,
+    "p50": 1008.0,
+    "p99": 4915.0
+   },
+   "stock_level": {
+    "n": 5393,
+    "p50": 437.0,
+    "p99": 1115.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "F",
+  "host": {
+   "loadavg": "4.10 3.76 3.62 1/1370 1024803",
+   "builds": "0",
+   "at": "22:18:06"
+  },
+  "tps": 13249.0,
+  "failed": 0,
+  "cpu_us_op": 233.00942444083833,
+  "asks": {
+   "asked": 384704,
+   "asks": 6011,
+   "late": 7,
+   "lat": {
+    "n": 6011,
+    "p0": 49.0,
+    "p25": 103.3,
+    "p50": 122.0,
+    "p95": 398.5,
+    "p99": 1171.6,
+    "p99.9": 3903.2
+   }
+  },
+  "lat": {
+   "delivery": {
+    "n": 4182,
+    "p50": 917214.0,
+    "p99": 1953960.0
+   },
+   "new_order": {
+    "n": 60257,
+    "p50": 1081.0,
+    "p99": 4154.0
+   },
+   "order_status": {
+    "n": 5304,
+    "p50": 414.0,
+    "p99": 1242.0
+   },
+   "payment": {
+    "n": 57379,
+    "p50": 995.0,
+    "p99": 4724.0
+   },
+   "stock_level": {
+    "n": 5368,
+    "p50": 431.0,
+    "p99": 1107.0
+   }
+  },
+  "warm": {
+   "warm_keys_per_second": 1000,
+   "warm_statements": 6011,
+   "warm_keys": 384704,
+   "warm_keys_no_read": 3493,
+   "warm_keys_read": 8755,
+   "warm_parks": 4704,
+   "warm_pages_read": 10049,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 8789,
+   "warm_reads_refused": 6,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_rate": 372434,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 22,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "4.38 3.84 3.65 1/1370 1024984",
+   "builds": "0",
+   "at": "22:18:18"
+  },
+  "tps": 13221.1,
+  "failed": 0,
+  "cpu_us_op": 231.4780491537517,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3600,
+    "p50": 1845529.0,
+    "p99": 3119825.0
+   },
+   "new_order": {
+    "n": 60064,
+    "p50": 1063.0,
+    "p99": 4195.0
+   },
+   "order_status": {
+    "n": 5446,
+    "p50": 415.0,
+    "p99": 1178.0
+   },
+   "payment": {
+    "n": 57658,
+    "p50": 1020.0,
+    "p99": 4894.0
+   },
+   "stock_level": {
+    "n": 5443,
+    "p50": 427.0,
+    "p99": 1092.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "F",
+  "host": {
+   "loadavg": "4.39 3.86 3.66 1/1369 1025168",
+   "builds": "0",
+   "at": "22:18:31"
+  },
+  "tps": 13208.7,
+  "failed": 0,
+  "cpu_us_op": 232.24980458586634,
+  "asks": {
+   "asked": 384768,
+   "asks": 6012,
+   "late": 5,
+   "lat": {
+    "n": 6012,
+    "p0": 47.8,
+    "p25": 101.3,
+    "p50": 120.0,
+    "p95": 424.4,
+    "p99": 1088.8,
+    "p99.9": 3473.7
+   }
+  },
+  "lat": {
+   "delivery": {
+    "n": 4039,
+    "p50": 1051826.0,
+    "p99": 2309918.0
+   },
+   "new_order": {
+    "n": 59823,
+    "p50": 1080.0,
+    "p99": 4270.0
+   },
+   "order_status": {
+    "n": 5437,
+    "p50": 425.0,
+    "p99": 1310.0
+   },
+   "payment": {
+    "n": 57391,
+    "p50": 998.0,
+    "p99": 4907.0
+   },
+   "stock_level": {
+    "n": 5397,
+    "p50": 428.0,
+    "p99": 1099.0
+   }
+  },
+  "warm": {
+   "warm_keys_per_second": 1000,
+   "warm_statements": 6012,
+   "warm_keys": 384768,
+   "warm_keys_no_read": 3533,
+   "warm_keys_read": 8714,
+   "warm_parks": 4692,
+   "warm_pages_read": 10176,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 8804,
+   "warm_reads_refused": 8,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_rate": 372494,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 27,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "4.53 3.92 3.68 2/1373 1025354",
+   "builds": "0",
+   "at": "22:18:43"
+  },
+  "tps": 13164.8,
+  "failed": 0,
+  "cpu_us_op": 231.55182384717835,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 3279,
+    "p50": 2374543.0,
+    "p99": 3711257.0
+   },
+   "new_order": {
+    "n": 59972,
+    "p50": 1049.0,
+    "p99": 4145.0
+   },
+   "order_status": {
+    "n": 5440,
+    "p50": 419.0,
+    "p99": 1245.0
+   },
+   "payment": {
+    "n": 57541,
+    "p50": 1036.0,
+    "p99": 5042.0
+   },
+   "stock_level": {
+    "n": 5416,
+    "p50": 422.0,
+    "p99": 1072.0
+   }
+  }
+ }
+]
