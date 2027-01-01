@@ -18845,8 +18845,7 @@ public:
     // holds its leaf exclusive. A read counts as the row's own wherever its
     // descent and its write made it. A loop resumed after a pause goes on ahead
     // of where it stopped (`WalkCursor::reading_ahead`). It gives its core back at
-    // its slice alone (DT), not at the first asks: a pause there made the
-    // neighbours' p99 worse (IO-AF-001-S3).
+    // its slice alone (DT), not at the first asks.
     static exec::AheadWindow WindowOf(const WalkCursor& cursor) {
         exec::AheadWindow ahead;
         ahead.waited = cursor.reading_ahead;

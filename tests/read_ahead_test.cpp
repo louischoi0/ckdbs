@@ -132,8 +132,14 @@ protected:
 
     // Everything the two relations hold, by a walk.
     static std::string Contents(SimInstance& db) {
-        return db.Execute("SELECT id, grp, run, name FROM t ORDER BY id LIMIT 5000") +
-               db.Execute("SELECT id, grp, run, name FROM h ORDER BY id LIMIT 5000");
+        std::string all;
+        for (const std::string t : {"t", "h"}) {
+            const std::string rows =
+                db.Execute("SELECT id, grp, run, name FROM " + t + " ORDER BY id LIMIT 5000");
+            EXPECT_GT(rows.size(), std::size_t{kRows} * 1000) << rows.substr(0, 200);
+            all += rows;
+        }
+        return all;
     }
 };
 
@@ -219,7 +225,9 @@ TEST_F(ReadAheadTest, AWriteAsksBetweenItsRowsAndWritesTheSame) {
                  "DELETE FROM " + t + " WHERE grp = 33",
                  "DELETE FROM " + t + " WHERE " + KeyList(9),
              }) {
-            EXPECT_EQ(on->Execute(sql), off->Execute(sql)) << sql;
+            const std::string reply = off->Execute(sql);
+            EXPECT_NE(reply.rfind("ERR", 0), 0u) << sql << " -> " << reply;
+            EXPECT_EQ(on->Execute(sql), reply) << sql;
             EXPECT_FALSE(storage::MissRefusalNoted()) << sql;
             ASSERT_TRUE(on->RunCheckpoint().ok());
             ASSERT_TRUE(off->RunCheckpoint().ok());
@@ -234,6 +242,32 @@ TEST_F(ReadAheadTest, AWriteAsksBetweenItsRowsAndWritesTheSame) {
     }
     EXPECT_EQ(Asked(*off), 0u);
     EXPECT_EQ(Contents(*on), Contents(*off));
+}
+
+TEST_F(ReadAheadTest, ALockingReadAsksAndAnswersTheSame) {
+    const std::string from = "SELECT id, grp, run FROM t WHERE ";
+    for (const std::string& where : {std::string("grp = 21"), KeyList(60)}) {
+        std::array<std::string, 2> replies;
+        for (const std::uint32_t window : {0u, kWindow}) {
+            auto db = Make(window, 1024, /*served=*/true);
+            ASSERT_NE(db, nullptr);
+            Load(*db);
+            db->Crash();
+            ASSERT_TRUE(db->Reboot().ok());
+            Must(*db, "BEGIN");
+            const std::uint64_t before = Asked(*db);
+            replies[window != 0] = db->Execute(from + where + " FOR UPDATE");
+            Must(*db, "COMMIT");
+            EXPECT_FALSE(storage::MissRefusalNoted());
+            if (window == 0) {
+                EXPECT_EQ(Asked(*db), 0u);
+            } else {
+                EXPECT_GE(Asked(*db) - before, 20u) << where;
+            }
+        }
+        EXPECT_NE(replies[0].rfind("ERR", 0), 0u) << replies[0];
+        EXPECT_EQ(replies[0], replies[1]) << where;
+    }
 }
 
 TEST_F(ReadAheadTest, AWritesWindowGoesOnAcrossAPauseAndIsCountedWhole) {
@@ -261,7 +295,7 @@ TEST_F(ReadAheadTest, AWriteRefusedAtARowLeavesAtMostAWindowBehind) {
     auto db = Make(kWindow);
     ASSERT_NE(db, nullptr);
     Load(*db);
-    // Runs 0 to 4 may become 100 and no later one: the sixth row or so refuses.
+    // Runs 0 to 4 may become 100 and no later one: the seventh row, of run 5, refuses.
     std::string edges, states = "100";
     for (int run = 0; run <= 24; ++run) {
         edges += (run != 0 ? ", " : "") + std::to_string(run) + " => " +
@@ -275,7 +309,8 @@ TEST_F(ReadAheadTest, AWriteRefusedAtARowLeavesAtMostAWindowBehind) {
     const std::string reply = db->Execute("UPDATE t SET run = 100 WHERE grp = 21");
     EXPECT_NE(reply.find("TRANSITION_VIOLATION"), std::string::npos) << reply;
     EXPECT_GT(Asked(*db), before);
-    EXPECT_LE(Asked(*db) - before, 7 + kWindow);
+    // Rows 2 to 10, asked for behind the six that were written.
+    EXPECT_LE(Asked(*db) - before, 5 + kWindow);
 }
 
 TEST_F(ReadAheadTest, AStepAsksEachColdPageOnceAndStaysAWindowAhead) {

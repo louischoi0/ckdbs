@@ -239,7 +239,8 @@ exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
   index step does.
 - **A key set never yields** (CU-Q8). As a top-level head it is refused at a page that would wait: it
   asks for the values that follow before the refusal leaves, and the run made after the park goes on
-  asking from the page it was refused at. Each run asks its window again, so a page still on its
+  asking from the leaf it was refused at. Refused at an inner page, it asks for what it can name, which
+  is that page where the next value lies under it too, and the window opens at the next wait. Each run asks its window again, so a page still on its
   way is asked for a second time. Past the eight runs again it reads where it stands, behind the window.
 - **A write asks between two of its rows, where its loop holds no page**, and never inside one. A read
   that waited anywhere in a row's write opens the window, an index's or an undo page's included. The

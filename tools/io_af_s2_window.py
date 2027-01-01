@@ -18,7 +18,8 @@ Parts (`--parts`), each arm once a round, the arms' order shuffled:
             cache does (`warm`), against the opening binary (H4)
     landed, landed-held   the two above for the build that landed
     keys, keys-held   S3's: a key set's window and a write's locate, cold beside `hot`
-            sessions and alone, and with nothing cold. A trailing `g` is the write that
+            sessions and alone, and with nothing cold.
+    keys-gives  S3's sweep, `keys` with two arms more: a trailing `g` is the write that
             gives its core back at its window's first asks, on the binary of 9fca42eaf
             alone: any other runs it as the arm without the `g`, and says nothing
 
@@ -53,7 +54,8 @@ PARTS = {
     # The landed build: the kernel's hand-on with Q6 (b), no form to name.
     "landed": ["off", "w8", "w16", "w32"],
     "landed-held": ["o", "off", "w32"],
-    "keys": ["off", "w8", "w32", "w8g", "w32g"],
+    "keys": ["off", "w8", "w32"],
+    "keys-gives": ["off", "w8", "w32", "w8g", "w32g"],
     "keys-held": ["o", "off", "w32"],
 }
 # S3's slices; the write last and open only, what it leaves written back (S0's rule).
@@ -92,7 +94,7 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
     clients = []
     slices = ([(s, m) for s in BESIDE for m in ("hot", "park")] if part == "beside" else
               [(s, "hot") for s in BESIDE] if part == "landed" else
-              list(KEYS) if part == "keys" else list(KEYS_HELD) if part == "keys-held" else
+              list(KEYS) if part in ("keys", "keys-gives") else list(KEYS_HELD) if part == "keys-held" else
               [(s, "closed") for s in SHAPES])
     shapes = list(dict.fromkeys(s for s, _m in slices))
     try:
