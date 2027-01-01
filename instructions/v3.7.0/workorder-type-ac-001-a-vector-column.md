@@ -1,7 +1,7 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
 Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
-`wf-type-ac-001` from `5f951b832`), S0 to S3 landed; written 2026-12-30. Category `TYPE`, new letters
+`wf-type-ac-001` from `5f951b832`), S0 to S4 landed; written 2026-12-30. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -153,7 +153,8 @@ Not measured: AArch64, a cold page, and anything inside a statement.
     vector(N) IN ROW               refused past 1,023, or where the row does not fit
     vector(N) OUT OF ROW
 
-Bare, it is in the row to 128 dimensions and out of it above (M2). **Which of
+Bare, it is in the row to 128 dimensions and out of it above (M2); **since S4, which
+found no boundary that holds Q10's bar, it is out of the row at any N** (§4a). **Which of
 the two a column is, is written on its row in `sys.columns`** beside N, in
 `len`'s bits: derived from N again at each read, a build that moved the
 boundary would read a stored row wrong `[quiet-wrong]`. Both forms are the
@@ -314,6 +315,15 @@ S3's, each **CLA's proposal, adopted under auto gate (runner run 1798808294666)*
 | a distance of two untyped arguments | refused, asking for a `CAST`: a literal alone names no N |
 | a row form that may refuse its row | a second pointer on a catalog entry (`evaluate_or_refuse`), which no Cabin runs; the extension interface is unchanged |
 | R8 | a vector's var-heap pages count as leaves in a walk and as descents in an index step or a key loop; another type's spilled values count nothing, as before (R9) |
+
+S4's, each **CLA's proposal, adopted under auto gate (runner run 1798811016021)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| S4's method | `DEV-TMPFS`, the data file on the NVMe |
+| the boundary (M2, Q10) | **none: a declaration that names no place keeps its vector out of the row, at any N.** Basis: Q10 (a) asks for the largest N tested that holds all four gate cells, and none did: 128 and above fail warm, 64 cold alone. **It empties M2's "the dimension sets the default", which is the operator's**, until an N is shown to hold. Alternative: 64, which holds three cells of four and fails in the one that resolves no 10 %. Trade-off: a search is 1.13 times as fast in the row warm and 5.8 to 7.5 times cold, so a relation searched by distance should say `IN ROW`. The place is on the column's row (R5), so a later default changes no stored relation |
+| `ADD COLUMN v vector(N)` | accepted with no place named: §2.1 refused it only because it said another place elsewhere. `IN ROW` stays refused |
+| a hook and a vector | an `UPDATE` decodes no vector its SET list does not read, whatever index, Cabin or assertion the relation has: none of the three may read one |
 
 ## 5. Stages
 
@@ -533,3 +543,43 @@ Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,89
 `mlock`; the builds were not timed, so that the stage's 25 minutes held is not shown.
 Overhead not measured; measured at the milestone's close. No tag: the group is S3 to S5, and
 `rule-dev-branch.md` rule 6 makes none from `dev`.
+
+### S4 - the boundary, 2027-01-01
+
+On `wf-type-ac-001` from `211d3401d`, runner run 1798811016021.
+`bench/v3.7.11/results-type-ac-001-s4-v3.7.11-136-g211d3401d.md`; its rule was written before any timed run.
+
+- [measured] In the row over out of it, throughput, two pairs each; the bar is 0.90 in all four:
+
+| dimensions | keyed read, warm | another column's `UPDATE`, warm | keyed read, cold | the `UPDATE`, cold |
+|---|---|---|---|---|
+| 64 | 0.973 | 0.928 | 0.976 | **0.765** |
+| 128 | 0.947 | **0.848** | 0.945 | **0.858** |
+| 256 | 0.924 | **0.762** | 0.972 | **0.709** |
+| 384 | 0.910 | **0.589** | 0.966 | **0.716** |
+
+- [refuted] H3 at 128, by the other column's `UPDATE`, which logs the vector in its before-image. Its first half holds: in the
+  row the 10 nearest of 100 rows are 1.13 times as fast warm and 5.8 to 7.5 times cold.
+- [implemented] So no boundary: a vector whose declaration names no place is out of the row (§4a). The cold `UPDATE` that fails 64 is a
+  noisy cell, its out-of-row side reading 4,092 to 9,450 tps over twelve loads: its direction is read, its size is not.
+- [error] The engine read more than §1.3 says: an index, a Cabin or an assertion had an `UPDATE` decode the row whole, the
+  vector read out of the var-heap with it.
+- [improved] It no longer does: 155,369 to 163,340 tps out of the row at 128 dimensions, +5.1 %. Before it 128 held that cell, at 0.908.
+- [hypothesis] Most of the cold search's factor is that values in the var-heap are read one after another, some 95 µs each, where the
+  rows' leaves are read ahead. PLAN-AF-001's to try.
+
+Review (`critics-developer`), of the engine change and the driver before the run: the change correct, with no path to an undecoded or a stale
+slot. It fixed a fault in the driver that would have decided the gate: cold sessions shared one ring of keys and hit each other's leaves, in the
+out-of-row place alone. Applied of its proposals: one mask for every hook, an untimed pass before the warm `UPDATE`, the two places next
+to each other in time, the report. None rejected. **After it, and not reviewed again**: that mask, the default and `ADD COLUMN`, and the
+results file; the suite ran on them.
+
+Left, and S5's to write down: a `DELETE` still decodes every column of a row it deletes, a vector's page with them; a unique key's check
+reads the holder's row whole, the same.
+
+- [implemented] The tests that wrote a bare `vector(N)` for the row now say `IN ROW`, so that what they cover stays covered.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,895 passed, 2 skipped,
+2 disabled, 0 failed**, 572 s. The sim, `--vectors --mode crash`: 64 runs of 64, 16 seeds, each plain, `--conversions`, `--toggles on` and
+`--long-values` with a log cut. Budget: **over the stage's 25 minutes**: the run 15, its second and the smokes 3, builds about 10, and the suite; nothing was
+waited for at the lock. Overhead not measured; measured at the milestone's close. No tag: `rule-dev-branch.md` rule 6 makes none from `dev`.

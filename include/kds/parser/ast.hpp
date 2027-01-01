@@ -421,7 +421,7 @@ struct ColumnDef {
     std::uint32_t width = 0;
 
     // `VECTOR(N)`'s place, `IN ROW` or `OUT OF ROW` after the type; unsaid,
-    // N decides (`catalog::kVectorInRowDefault`). Where it was written, 0 when
+    // out of it. Where it was written, 0 when
     // it was not.
     enum class Place : std::uint8_t { kUnsaid, kInRow, kOutOfRow };
     Place place = Place::kUnsaid;

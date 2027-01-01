@@ -70,6 +70,7 @@ public:
         Mount(2000);
     }
     catalog::Catalog& catalog() { return boot_->catalog; }
+    storage::InMemoryPageStore& store() { return store_; }
 
 private:
     void Mount(std::uint64_t now) {
@@ -1901,7 +1902,7 @@ TEST(AddedTypesVector, EveryElementRendersAsATextThatReadsBackToIt) {
 
 TEST(AddedTypesVector, TheGateRefusesEveryOtherSpellingAtItsByte) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, i vector(3), o vector(3) OUT OF ROW)");
+    db.Ok("CREATE TABLE t (id int64, i vector(3) IN ROW, o vector(3) OUT OF ROW)");
     db.Ok("INSERT INTO t VALUES (1, '[1,2,3]', '[1,2,3]')");
     const std::vector<std::pair<std::string, std::string>> bad = {
         {"", "expected '[' at character 1"},
@@ -1957,11 +1958,11 @@ TEST(AddedTypesVector, TheCellIsThePlacesAndThePlaceIsTheColumnRows) {
               catalog::TypeModOf(catalog::kTypeValVector, catalog::PackVectorLen(768, false)));
 
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, a vector(128), b vector(129), c VECTOR(128) OUT OF ROW NULL, "
-          "d vector(129) in row)");
+    db.Ok("CREATE TABLE t (id int64, a vector(128) IN ROW, b vector(129), c VECTOR(128) OUT OF ROW NULL, "
+          "d vector(129) in row, e vector(4))");
     const std::string shown = db.Run("DESCRIBE t");
     for (const char* text : {"vector(128) IN ROW", "vector(129) OUT OF ROW", "vector(128) OUT OF ROW",
-                             "vector(129) IN ROW"}) {
+                             "vector(129) IN ROW", "vector(4) OUT OF ROW"}) {
         EXPECT_NE(shown.find(text), std::string::npos) << text << " in " << shown;
     }
     db.Ok("CREATE TABLE widest (id int64, v vector(4096), w vector(1023) IN ROW)");
@@ -1983,7 +1984,7 @@ TEST(AddedTypesVector, ADeclarationIsRefusedAtItsByte) {
     refused("varchar(16) OUT OF ROW", "", "OUT");
     refused("vector(4) CABIN", "a cabin takes no vector", "CABIN");
     refused("vector(4) CABIN AUTO", "a cabin takes no vector", "CABIN");
-    db.Ok("CREATE TABLE t (id int64, v vector(4) NO CABIN)");
+    db.Ok("CREATE TABLE t (id int64, v vector(4) IN ROW NO CABIN)");
     // Two that fit a row each and not together.
     const std::string wide =
         db.Run("CREATE TABLE w (id int64, a vector(1023) IN ROW, b vector(1023) IN ROW)");
@@ -2058,7 +2059,7 @@ TEST(AddedTypesVector, ACellOfAnotherLengthIsCorruption) {
 // the native compile and in the layer, at its byte.
 TEST(AddedTypesVector, WhatOrdersOrKeysRefusesItAtItsByte) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, i vector(3), o vector(3) OUT OF ROW)");
+    db.Ok("CREATE TABLE t (id int64, i vector(3) IN ROW, o vector(3) OUT OF ROW)");
     db.Ok("CREATE TABLE p (id int64 PRIMARY KEY, k int64) BTREE");
     db.Ok("INSERT INTO t VALUES (1, '[1,2,3]', '[1,2,3]')");
     for (const std::string v : {"i", "o"}) {
@@ -2123,12 +2124,12 @@ TEST(AddedTypesVector, WhatOrdersOrKeysRefusesItAtItsByte) {
               StatusCode::kUnsupported);
     for (const char* kind : {"HEAP", "BTREE"}) {
         const std::string out =
-            db.Run(std::string("CREATE TABLE k (v vector(3) PRIMARY KEY, n int64) ") + kind);
+            db.Run(std::string("CREATE TABLE k (v vector(3) IN ROW PRIMARY KEY, n int64) ") + kind);
         EXPECT_EQ(out.rfind("ERR", 0), 0u) << out;
         EXPECT_NE(out.find("byte"), std::string::npos) << out;
     }
-    for (const char* sql : {"CREATE TABLE k (v vector(3), n int64) BTREE",
-                            "CREATE TABLE k (id int64, r vector(3) REFERENCES p)"}) {
+    for (const char* sql : {"CREATE TABLE k (v vector(3) IN ROW, n int64) BTREE",
+                            "CREATE TABLE k (id int64, r vector(3) IN ROW REFERENCES p)"}) {
         EXPECT_EQ(db.Run(sql).rfind("ERR", 0), 0u) << sql;
     }
     EXPECT_EQ(db.Run("SELECT id, i, o FROM t"), "id,i,o\\n1,[1,2,3],[1,2,3]");
@@ -2137,7 +2138,7 @@ TEST(AddedTypesVector, WhatOrdersOrKeysRefusesItAtItsByte) {
 // What asks equality or nothing is answered, one N in two places one type.
 TEST(AddedTypesVector, WhatAsksEqualityIsAnsweredAcrossBothPlaces) {
     Instance db;
-    db.Ok("CREATE TABLE a (id int64, v vector(4))");
+    db.Ok("CREATE TABLE a (id int64, v vector(4) IN ROW)");
     db.Ok("CREATE TABLE b (id int64, v vector(4) OUT OF ROW NULL)");
     db.Ok("INSERT INTO a VALUES (1, '[1,0,0,0]'), (2, '[0,1,0,0]'), (3, '[1,0,0,-0]')");
     db.Ok("INSERT INTO b VALUES (10, '[1.0,0,0,0]'), (11, '[9,9,9,9]'), (12, NULL), (13, '[0,1,0,0]')");
@@ -2166,7 +2167,7 @@ TEST(AddedTypesVector, WhatAsksEqualityIsAnsweredAcrossBothPlaces) {
     db.Ok("INSERT INTO a SELECT id, v FROM b WHERE id = 12");
     EXPECT_EQ(db.Run("SELECT v FROM a WHERE id = 12"), "v\\n[7,7,7,7]");
     // RETURNING types a column by its raw `len`, in which the place is.
-    db.Ok("CREATE TABLE c (id int64, i vector(4), o vector(4) OUT OF ROW NULL)");
+    db.Ok("CREATE TABLE c (id int64, i vector(4) IN ROW, o vector(4) OUT OF ROW NULL)");
     EXPECT_EQ(db.Run("INSERT INTO c VALUES (1, '[1.0,0,0,-0]', '[1,0,0,0]') "
                      "RETURNING i = o AS e, COALESCE(o, i) AS v")
                   .rfind("e,v\\n1,[1,0,0,0]\\n", 0),
@@ -2176,9 +2177,9 @@ TEST(AddedTypesVector, WhatAsksEqualityIsAnsweredAcrossBothPlaces) {
 // R4: two Ns meet in no comparison, no assignment and no list.
 TEST(AddedTypesVector, TwoDimensionCountsNeverMeetInSilence) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, v vector(3), w vector(4), x vector(4) OUT OF ROW)");
+    db.Ok("CREATE TABLE t (id int64, v vector(3) IN ROW, w vector(4) IN ROW, x vector(4) OUT OF ROW)");
     db.Ok("INSERT INTO t VALUES (1, '[1,2,3]', '[1,2,3,4]', '[1,2,3,4]')");
-    db.Ok("CREATE TABLE u (id int64, w vector(4), x vector(4) OUT OF ROW)");
+    db.Ok("CREATE TABLE u (id int64, w vector(4) IN ROW, x vector(4) OUT OF ROW)");
     for (const std::string w : {"w", "x"}) {
         for (const std::string& sql : std::vector<std::string>{
                  "SELECT id FROM t WHERE v = " + w,
@@ -2206,7 +2207,7 @@ TEST(AddedTypesVector, TwoDimensionCountsNeverMeetInSilence) {
 // The three distances, in every place a call may stand (TYPE-AC-001, §2.3).
 TEST(AddedTypesVector, ADistanceIsAnsweredWhereverACallMayStand) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, g int64, v vector(2), w vector(2) OUT OF ROW NULL, "
+    db.Ok("CREATE TABLE t (id int64, g int64, v vector(2) IN ROW, w vector(2) OUT OF ROW NULL, "
           "d float64 NULL)");
     db.Ok("INSERT INTO t VALUES (1, 7, '[3,4]', '[0,0]', NULL), (2, 7, '[0,1]', '[0,1]', NULL), "
           "(3, 7, '[1,0]', NULL, NULL), (4, 8, '[0,0]', '[6,8]', NULL)");
@@ -2251,10 +2252,65 @@ TEST(AddedTypesVector, ADistanceIsAnsweredWhereverACallMayStand) {
               "name,arity,purity,result_type\\nl2_distance,2,immutable,float64");
 }
 
+// TYPE-AC-001-S4: an UPDATE under an index, a Cabin or an assertion reads no
+// vector its SET list does not. The values' page is unreadable while it runs,
+// and the one statement that names the vector is refused. The indexes follow
+// every row all the same, and no row's vector is another's.
+TEST(AddedTypesVector, AnUpdateUnderAHookReadsNoVectorItDoesNotName) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, k int64, s varchar(16), i vector(4) IN ROW, o vector(4) OUT OF ROW, "
+          "d float64 NULL) BTREE");
+    db.Ok("CREATE UNIQUE INDEX tk ON t (k) COVERING (s)");
+    db.Ok("CREATE INDEX ts ON t (s)");
+    db.Ok("INSERT INTO t VALUES (1, 10, 'a', '[3,4,0,0]', '[0,0,0,0]', NULL), "
+          "(2, 20, 'b', '[6,8,0,0]', '[0,8,0,0]', NULL), (3, 30, 'c', '[1,0,0,0]', '[2,0,0,0]', NULL)");
+    auto access = db.catalog().InitTableAccess(
+        db.catalog().ResolveRelation("", "t", catalog::kNamespacePublic, 0).value());
+    ASSERT_TRUE(access.ok());
+    // Four elements: three would fit the cell out of the row.
+    const PageId values = access.value()->varheap_page_id;
+    // Calls `with` while the values' page is unreadable.
+    const auto unreadable = [&](const auto& with) {
+        std::vector<std::byte> kept;
+        {
+            auto page = db.store().Get(values);
+            ASSERT_TRUE(page.ok());
+            kept.assign(page.value().bytes().begin(), page.value().bytes().end());
+            std::ranges::fill(page.value().bytes(), std::byte{0xFF});
+        }
+        with();
+        auto page = db.store().Get(values);
+        ASSERT_TRUE(page.ok());
+        std::ranges::copy(kept, page.value().bytes().begin());
+    };
+    unreadable([&] {
+        EXPECT_EQ(db.Run("UPDATE t SET k = k + 1").rfind("UPDATED 3", 0), 0u);
+        EXPECT_EQ(db.Run("UPDATE t SET s = 'z' WHERE k = 21").rfind("UPDATED 1", 0), 0u);
+        EXPECT_EQ(db.Run("UPDATE t SET d = l2_distance(i, '[0,0,0,0]')").rfind("UPDATED 3", 0), 0u);
+        EXPECT_EQ(db.Run("UPDATE t SET d = l2_distance(i, o)").rfind("ERR", 0), 0u);
+        EXPECT_EQ(db.Run("UPDATE t SET k = 11 WHERE id = 2").rfind("ERR", 0), 0u);
+    });
+    EXPECT_EQ(db.Run("SELECT id, i, o, d FROM t ORDER BY id"),
+              "id,i,o,d\\n1,[3,4,0,0],[0,0,0,0],5\\n2,[6,8,0,0],[0,8,0,0],10\\n3,[1,0,0,0],[2,0,0,0],1");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE k = 21"), "id\\n2");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE k = 20"), "id");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE s = 'z'"), "id\\n2");
+    // Assigned and read in one statement: each row reads its own.
+    db.Ok("UPDATE t SET o = i, d = l2_distance(i, o)");
+    EXPECT_EQ(db.Run("SELECT o, d FROM t ORDER BY id"), "o,d\\n[3,4,0,0],5\\n[6,8,0,0],6\\n[1,0,0,0],1");
+    // A Cabin's witness and an assertion's check: the same.
+    db.Ok("CREATE CABIN ON t(s)");
+    db.Ok("CREATE ASSERTION few ON t GROUP BY (s) CHECK COUNT(*) <= 2");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE s = 'z'"), "id\\n2");
+    unreadable([&] { db.Ok("UPDATE t SET s = 'z' WHERE id = 1"); });
+    EXPECT_EQ(db.Run("UPDATE t SET s = 'z' WHERE id = 3").rfind("ERR", 0), 0u);
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE s = 'z' ORDER BY id"), "id\\n1\\n2");
+}
+
 // A refusal on a row carries the call's byte, whichever road answers it.
 TEST(AddedTypesVector, ADistanceARowHasNoAnswerForRefusesTheStatement) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, v vector(2), w vector(2) OUT OF ROW, d float64 NULL)");
+    db.Ok("CREATE TABLE t (id int64, v vector(2) IN ROW, w vector(2) OUT OF ROW, d float64 NULL)");
     db.Ok("INSERT INTO t VALUES (1, '[1,1]', '[1,1]', NULL), (2, '[0,-0]', '[1,1]', NULL), "
           "(3, '[3e38,0]', '[-3e38,0]', NULL)");
     const std::string zeros = "a vector of zeros has no direction";
@@ -2275,7 +2331,7 @@ TEST(AddedTypesVector, ADistanceARowHasNoAnswerForRefusesTheStatement) {
 // `[quiet-wrong]` R4 in a call, and what a distance's arguments may be.
 TEST(AddedTypesVector, ADistanceTakesTwoVectorsOfOneDimensionCount) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, v vector(3), w vector(4), x vector(3) OUT OF ROW, "
+    db.Ok("CREATE TABLE t (id int64, v vector(3) IN ROW, w vector(4) IN ROW, x vector(3) OUT OF ROW, "
           "s varchar(16), d float64 NULL)");
     db.Ok("INSERT INTO t VALUES (1, '[1,2,3]', '[1,2,3,4]', '[1,2,3]', 'a', NULL)");
     for (const std::string sql : {"SELECT id FROM t WHERE l2_distance(v, w) < 1",
@@ -2313,10 +2369,9 @@ TEST(AddedTypesVector, AnAddedColumnIsOutOfTheRowAndSaysSo) {
     db.Ok("CREATE TABLE t (id int64, s varchar(16)) SPARE 2");
     db.Ok("INSERT INTO t VALUES (1, 'a')");
     const std::string add = "ALTER TABLE t ADD COLUMN v ";
-    db.Refused(add + "vector(64) NULL", "declare it vector(64) OUT OF ROW", "vector");
-    db.Refused(add + "vector(3) NULL", "OUT OF ROW", "vector");
-    db.Refused(add + "vector(3) IN ROW NULL", "OUT OF ROW", "IN ROW");
-    db.Ok(add + "vector(64) OUT OF ROW NULL");
+    db.Refused(add + "vector(3) IN ROW NULL", "declare it vector(3) OUT OF ROW", "IN ROW");
+    // Saying no place is out of the row, here as anywhere.
+    db.Ok(add + "vector(64) NULL");
     EXPECT_EQ(db.Run("SELECT v FROM t"), "v\\nNULL");
     db.Ok("UPDATE t SET v = " + Q(Same(64, "0.5")) + " WHERE id = 1");
     db.Remount();
@@ -2339,7 +2394,7 @@ TEST(AddedTypesVector, AnAddedColumnIsOutOfTheRowAndSaysSo) {
 // becomes another.
 TEST(AddedTypesVector, ACastNamesItsDimensions) {
     Instance db;
-    db.Ok("CREATE TABLE t (id int64, s varchar, v vector(3), o vector(3) OUT OF ROW)");
+    db.Ok("CREATE TABLE t (id int64, s varchar, v vector(3) IN ROW, o vector(3) OUT OF ROW)");
     db.Ok("INSERT INTO t VALUES (1, '[1, 2.50,-0]', '[9,9,9]', '[9,9,9]'), (2, '[1,2]', '[9,9,9]', '[9,9,9]')");
     db.Ok("UPDATE t SET v = CAST(s AS vector(3)), o = CAST(s AS vector(3)) WHERE id = 1");
     EXPECT_EQ(db.Run("SELECT v, o FROM t WHERE id = 1"), "v,o\\n[1,2.5,0],[1,2.5,0]");

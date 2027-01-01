@@ -8356,7 +8356,7 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
         return refuse("an added column lies in a column slot, which keeps a vector out of the "
                       "row: declare it " + col.type_name + "(" + std::to_string(col.width) +
                           ") OUT OF ROW",
-                      col.place_byte_offset != 0 ? col.place_byte_offset : col.type_byte_offset);
+                      col.place_byte_offset);
     }
 
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
@@ -10197,10 +10197,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
                               std::to_string(kMostInRow) + " dimensions",
                           col.place_byte_offset);
         }
-        const bool out_of_row = col.place == Place::kUnsaid
-                                    ? col.width > catalog::kVectorInRowDefault
-                                    : col.place == Place::kOutOfRow;
-        row.len = catalog::PackVectorLen(col.width, out_of_row);
+        row.len = catalog::PackVectorLen(col.width, /*out_of_row=*/col.place != Place::kInRow);
         // Here at its byte: `Catalog::CreateCabin` refuses it too, and CREATE
         // TABLE makes that refusal a warning.
         if (col.cabin_policy == catalog::kCabinPolicyEnabled ||
@@ -19708,9 +19705,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     // not allocate.
     std::vector<exec::PendingSpill> spills;
 
-    // Stage 2's decode target and what it decodes (BN-R2): every column
-    // where a Cabin or an index reads the row (an assertion is asked per
-    // row, below), otherwise the columns the SET expressions read.
+    // Stage 2's decode target and what it decodes (BN-R2): every column but
+    // a vector (`hook_mask`) where a Cabin or an index reads the row (an
+    // assertion is asked per row, below), otherwise the columns the SET
+    // expressions read.
     // `row_poisoned` says the slots outside the mask hold `kUndecoded`.
     std::vector<parser::AstValue>& row = room.row;
     row.resize(ta.schema.columns.size());
@@ -19741,6 +19739,21 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         } else {
             transition_needs_whole_row = true;
         }
+    }
+
+    // **No hook reads a vector** (TYPE-AC-001-S4): an index, a Cabin, an
+    // assertion and a Transition each refuse the column, so where they have the
+    // row decoded, a vector the SET list does not read is left where it is. A
+    // hook that comes to read one needs its bit here. A key's move decodes its
+    // row whole by itself (`move_key`).
+    std::uint64_t hook_mask = exec::kAllColumnsMask;
+    if (ta.schema.columns.size() <= 64) {
+        for (std::size_t c = 0; c < ta.schema.columns.size(); ++c) {
+            if (ta.schema.columns[c].type_val == catalog::kTypeValVector) {
+                hook_mask &= ~(std::uint64_t{1} << c);
+            }
+        }
+        hook_mask |= set_read_mask;
     }
 
     // ---- Which foreign keys this SET list touches (§2) -------------------
@@ -20177,8 +20190,9 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         //
         // **Whole only where a hook reads it.** A Cabin, an index and an
         // assertion each take the row full-width, so a relation with any of
-        // them decodes every column; one with none decodes only the columns
-        // the SET expressions read (`set_read_mask`), and every other slot
+        // them decodes every column but a vector (`hook_mask`); one with
+        // none decodes only the columns the SET expressions read
+        // (`set_read_mask`). Every other slot
         // holds `kUndecoded`, which the evaluator refuses `Corruption` rather
         // than read as a value.
         //
@@ -20192,8 +20206,13 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
         const bool asserted = enforcer_->AnyOn(ta.oid);
         const bool whole_row =
             hooked || asserted || transition_needs_whole_row || key_at.has_value();
+        const std::uint64_t mask = whole_row ? hook_mask : set_read_mask;
         if (whole_row) {
             row_poisoned = false;
+            // Each row, since the SET values land in `row` below.
+            for (std::uint64_t left = ~mask; left != 0; left &= left - 1) {
+                row[static_cast<std::size_t>(std::countr_zero(left))] = exec::kUndecoded;
+            }
         } else if (!row_poisoned) {
             for (std::size_t c = 0; c < row.size(); ++c) {
                 if (c >= 64 || (set_read_mask & (std::uint64_t{1} << c)) == 0) {
@@ -20203,8 +20222,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             row_poisoned = true;
         }
         if (Status s = exec::DecodeAndResolve(page_store_, ta.schema, ta.layout, payload_copy, row,
-                                              whole_row ? exec::kAllColumnsMask : set_read_mask,
-                                              spills);
+                                              mask, spills);
             !s.ok()) {
             return s;
         }

@@ -1,0 +1,146 @@
+N 64 {'in': ('200000', '9524'), 'out': ('200000', '3175')}
+N 128 {'in': ('200000', '16667'), 'out': ('200000', '3175')}
+N 256 {'in': ('200000', '28572'), 'out': ('200000', '3175')}
+N 384 {'in': ('200000', '50000'), 'out': ('200000', '3175')}
+
+warm get   GATE
+  N  64  in/out 0.973 (0.972 to 0.975)  holds
+        in     201,030 tps  us 13/60/61/127/131/174  cpu    3.84 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 201,567 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    206,519 tps  us 14/59/60/123/126/178  cpu    3.71 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 207,161 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 128  in/out 0.947 (0.946 to 0.947)  holds
+        in     195,973 tps  us 14/62/63/130/135/168  cpu    3.97 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 197,633 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    207,019 tps  us 13/59/60/123/126/180  cpu    3.70 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 207,057 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 256  in/out 0.924 (0.923 to 0.926)  holds
+        in     192,500 tps  us 15/63/64/133/138/182  cpu    4.06 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 191,872 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    208,236 tps  us 14/58/59/122/125/136  cpu    3.68 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 209,134 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 0.910 (0.909 to 0.910)  holds
+        in     189,413 tps  us 14/64/66/135/139/159  cpu    4.14 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 189,529 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    208,177 tps  us 13/58/59/122/125/137  cpu    3.67 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 207,349 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+warm getv
+  N  64  in/out 1.038 (1.031 to 1.046)
+        in     195,471 tps  us 17/62/64/131/135/142  cpu    3.98 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 194,849 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    188,230 tps  us 15/65/66/136/141/153  cpu    4.17 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 187,030 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 128  in/out 1.028 (1.013 to 1.042)
+        in     188,832 tps  us 19/64/66/136/140/166  cpu    4.16 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 189,238 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    183,790 tps  us 16/66/68/140/146/181  cpu    4.30 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 185,105 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 256  in/out 1.024 (1.020 to 1.029)
+        in     179,358 tps  us 23/68/70/143/148/154  cpu    4.43 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 177,253 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    175,086 tps  us 20/70/72/147/152/166  cpu    4.56 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 175,385 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 1.018 (1.014 to 1.022)
+        in     172,961 tps  us 18/72/73/151/155/161  cpu    4.64 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 172,908 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out    169,848 tps  us 19/72/75/154/159/178  cpu    4.74 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 170,797 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+warm search
+  N  64  in/out 1.134 (1.122 to 1.146)
+        in       8,159 tps  us 486/1,709/1,778/3,487/3,628/4,961  cpu  120.68 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 8,164 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      7,198 tps  us 722/1,851/1,903/3,813/4,057/8,388  cpu  136.15 us  busy 0.99  reads   0.09  log       0 B  grown 0  | sampled 7,352 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 128  in/out 1.133 (1.123 to 1.143)
+        in       7,597 tps  us 691/1,796/1,873/3,695/3,908/4,300  cpu  130.05 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 7,565 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      6,707 tps  us 798/1,993/2,079/4,124/4,396/11,165  cpu  146.45 us  busy 0.99  reads   0.04  log       0 B  grown 0  | sampled 6,728 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 256  in/out 1.133 (1.126 to 1.139)
+        in       6,285 tps  us 600/2,120/2,187/4,389/4,624/5,344  cpu  157.50 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 6,323 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      5,549 tps  us 734/2,408/2,493/4,980/5,320/10,854  cpu  177.55 us  busy 0.99  reads   0.03  log       0 B  grown 0  | sampled 5,502 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 1.120 (1.118 to 1.122)
+        in       5,740 tps  us 657/2,308/2,406/4,807/5,119/5,845  cpu  172.59 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 5,750 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      5,125 tps  us 735/2,607/2,686/5,377/5,718/18,231  cpu  191.63 us  busy 0.99  reads   0.03  log       0 B  grown 0  | sampled 5,164 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+warm range
+  N  64  in/out 1.061 (1.051 to 1.070)
+        in       1,654 tps  us 1,483/8,925/9,036/17,943/18,347/18,534  cpu  603.57 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,662 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      1,560 tps  us 1,399/9,543/9,586/19,171/19,303/19,469  cpu  640.11 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,562 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 128  in/out 1.084 (1.075 to 1.092)
+        in       1,489 tps  us 1,732/9,798/9,969/19,732/20,595/21,269  cpu  670.63 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,470 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      1,374 tps  us 1,847/10,615/10,700/21,306/22,406/23,771  cpu  726.97 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,365 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 256  in/out 1.033 (1.030 to 1.036)
+        in       1,207 tps  us 2,128/12,214/12,316/24,547/25,236/26,150  cpu  828.21 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,212 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      1,169 tps  us 2,314/12,609/12,680/25,305/26,159/27,359  cpu  855.52 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,172 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 1.030 (1.023 to 1.038)
+        in       1,037 tps  us 2,582/14,345/14,412/28,789/29,167/29,822  cpu  965.00 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,036 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      1,006 tps  us 2,569/14,774/14,862/29,656/30,065/30,789  cpu  994.80 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 1,005 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+warm other   GATE
+  N  64  in/out 0.928 (0.927 to 0.928)  holds
+        in     151,172 tps  us 18/96/97/111/126/1,578  cpu    5.49 us  busy 1.00  reads   0.00  log     554 B  grown 0  | sampled 151,018 tps, WAITING/commit.wal_flush/Commit 52 %, RUNNABLE/cpu.on_cpu/CPU 48 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    162,904 tps  us 18/91/92/96/102/330  cpu    5.00 us  busy 1.00  reads   0.00  log     225 B  grown 0  | sampled 163,165 tps, WAITING/commit.wal_flush/Commit 52 %, RUNNABLE/cpu.on_cpu/CPU 48 %, WAITING/sysio.checkpoint/System I/O 0 %
+  N 128  in/out 0.848 (0.847 to 0.849)  FAILS
+        in     138,516 tps  us 18/102/104/121/162/2,130  cpu    6.09 us  busy 1.00  reads   0.00  log     894 B  grown 0  | sampled 139,290 tps, RUNNABLE/cpu.on_cpu/CPU 50 %, WAITING/commit.wal_flush/Commit 50 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    163,340 tps  us 17/91/92/96/101/383  cpu    4.98 us  busy 1.00  reads   0.00  log     225 B  grown 0  | sampled 163,445 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+  N 256  in/out 0.762 (0.760 to 0.764)  FAILS
+        in     123,385 tps  us 19/110/112/143/215/2,151  cpu    6.96 us  busy 1.00  reads   0.00  log   1,583 B  grown 0  | sampled 123,663 tps, WAITING/commit.wal_flush/Commit 50 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    161,971 tps  us 18/91/93/97/102/553  cpu    5.04 us  busy 1.00  reads   0.00  log     225 B  grown 0  | sampled 164,999 tps, WAITING/commit.wal_flush/Commit 50 %, RUNNABLE/cpu.on_cpu/CPU 50 %, WAITING/sysio.checkpoint/System I/O 0 %
+  N 384  in/out 0.589 (0.507 to 0.671)  FAILS
+        in      95,903 tps  us 48/119/125/175/268/2,197  cpu    8.14 us  busy 0.91  reads   0.00  log   2,354 B  grown 0  | sampled 109,457 tps, WAITING/commit.wal_flush/Commit 50 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 1 %
+        out    162,801 tps  us 18/91/92/97/102/378  cpu    5.01 us  busy 1.00  reads   0.00  log     228 B  grown 0  | sampled 162,032 tps, RUNNABLE/cpu.on_cpu/CPU 51 %, WAITING/commit.wal_flush/Commit 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+
+warm vector
+  N  64  in/out 1.064 (1.062 to 1.066)
+        in     141,736 tps  us 27/102/103/117/132/2,128  cpu    5.97 us  busy 1.00  reads   0.00  log     825 B  grown 0  | sampled 141,070 tps, RUNNABLE/cpu.on_cpu/CPU 51 %, WAITING/commit.wal_flush/Commit 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    133,208 tps  us 19/104/106/134/255/2,126  cpu    6.32 us  busy 1.00  reads   0.00  log     785 B  grown 24  | sampled 134,039 tps, RUNNABLE/cpu.on_cpu/CPU 50 %, WAITING/commit.wal_flush/Commit 50 %, WAITING/sysio.checkpoint/System I/O 0 %
+  N 128  in/out 1.035 (1.029 to 1.041)
+        in     123,957 tps  us 19/113/115/140/186/2,151  cpu    6.96 us  busy 1.00  reads   0.00  log   1,440 B  grown 0  | sampled 125,087 tps, RUNNABLE/cpu.on_cpu/CPU 51 %, WAITING/commit.wal_flush/Commit 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    119,756 tps  us 18/108/111/188/313/2,247  cpu    7.13 us  busy 1.00  reads   0.00  log   1,273 B  grown 52  | sampled 120,336 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 1 %
+  N 256  in/out 1.064 (1.062 to 1.066)
+        in     103,838 tps  us 19/129/131/171/244/2,224  cpu    8.51 us  busy 1.00  reads   0.00  log   2,576 B  grown 0  | sampled 103,674 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 1 %
+        out     97,632 tps  us 22/118/128/255/502/2,475  cpu    8.92 us  busy 1.00  reads   0.00  log   2,357 B  grown 144  | sampled 98,767 tps, WAITING/commit.wal_flush/Commit 52 %, RUNNABLE/cpu.on_cpu/CPU 47 %, WAITING/sysio.checkpoint/System I/O 1 %
+  N 384  in/out 1.058 (1.031 to 1.086)
+        in      86,662 tps  us 24/147/155/215/293/3,339  cpu   10.40 us  busy 1.00  reads   0.00  log   3,807 B  grown 0  | sampled 84,115 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 47 %, WAITING/sysio.checkpoint/System I/O 2 %
+        out     81,875 tps  us 19/130/145/305/1,020/3,378  cpu   10.65 us  busy 1.00  reads   0.00  log   3,485 B  grown 316  | sampled 82,193 tps, WAITING/commit.wal_flush/Commit 50 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 1 %
+
+cold get   GATE
+  N  64  in/out 0.976 (0.967 to 0.984)  holds
+        in      75,584 tps  us 67/180/199/287/364/520  cpu   11.28 us  busy 0.97  reads   1.00  log       0 B  grown 0  | sampled 76,170 tps, WAITING/io.page_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 %
+        out     77,472 tps  us 14/178/198/289/369/560  cpu   10.98 us  busy 0.98  reads   0.96  log       0 B  grown 0  | sampled 77,754 tps, WAITING/io.page_read/User I/O 95 %, RUNNABLE/cpu.on_cpu/CPU 5 %
+  N 128  in/out 0.945 (0.925 to 0.965)  holds
+        in      73,570 tps  us 107/181/201/304/384/591  cpu   11.32 us  busy 0.97  reads   1.00  log       0 B  grown 0  | sampled 74,148 tps, WAITING/io.page_read/User I/O 91 %, RUNNABLE/cpu.on_cpu/CPU 9 %
+        out     77,863 tps  us 13/180/199/283/366/633  cpu   10.95 us  busy 0.98  reads   0.96  log       0 B  grown 0  | sampled 77,608 tps, WAITING/io.page_read/User I/O 84 %, RUNNABLE/cpu.on_cpu/CPU 16 %
+  N 256  in/out 0.972 (0.972 to 0.972)  holds
+        in      75,024 tps  us 104/181/201/288/361/547  cpu   11.30 us  busy 0.97  reads   1.00  log       0 B  grown 0  | sampled 74,459 tps, WAITING/io.page_read/User I/O 87 %, RUNNABLE/cpu.on_cpu/CPU 13 %
+        out     77,166 tps  us 13/180/201/288/361/543  cpu   10.98 us  busy 0.97  reads   0.96  log       0 B  grown 0  | sampled 77,369 tps, WAITING/io.page_read/User I/O 88 %, RUNNABLE/cpu.on_cpu/CPU 12 %
+  N 384  in/out 0.966 (0.960 to 0.972)  holds
+        in      73,470 tps  us 101/189/205/290/361/545  cpu   11.54 us  busy 0.97  reads   1.00  log       0 B  grown 0  | sampled 73,508 tps, WAITING/io.page_read/User I/O 86 %, RUNNABLE/cpu.on_cpu/CPU 14 %
+        out     76,060 tps  us 14/186/204/287/368/575  cpu   11.10 us  busy 0.97  reads   0.96  log       0 B  grown 0  | sampled 76,050 tps, WAITING/io.page_read/User I/O 88 %, RUNNABLE/cpu.on_cpu/CPU 12 %
+
+cold search
+  N  64  in/out 5.812 (5.724 to 5.900)
+        in         537 tps  us 2,528/26,808/27,863/54,458/74,410/89,492  cpu  518.17 us  busy 0.30  reads  95.78  log       0 B  grown 0  | sampled 547 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out         92 tps  us 12,027/161,161/169,698/324,918/350,642/353,996  cpu 1071.34 us  busy 0.10  reads 317.05  log       0 B  grown 0  | sampled 93 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 128  in/out 7.545 (7.372 to 7.718)
+        in         702 tps  us 2,114/20,575/21,299/41,261/44,970/49,795  cpu  529.32 us  busy 0.38  reads  97.99  log       0 B  grown 0  | sampled 695 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out         93 tps  us 16,465/160,645/166,270/322,811/343,938/352,735  cpu 1044.28 us  busy 0.10  reads 262.45  log       0 B  grown 0  | sampled 93 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 256  in/out 7.055 (6.757 to 7.353)
+        in         641 tps  us 2,356/21,243/21,851/43,356/106,574/160,163  cpu  568.89 us  busy 0.38  reads  99.64  log       0 B  grown 0  | sampled 687 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out         91 tps  us 14,042/166,333/170,072/328,104/377,071/378,602  cpu 1060.44 us  busy 0.10  reads 231.53  log       0 B  grown 0  | sampled 93 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 6.893 (6.829 to 6.957)
+        in         624 tps  us 2,423/22,822/24,418/45,741/50,997/55,174  cpu  597.82 us  busy 0.40  reads 100.51  log       0 B  grown 0  | sampled 600 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out         91 tps  us 12,743/168,435/172,388/338,435/359,746/363,678  cpu 1095.45 us  busy 0.10  reads 220.14  log       0 B  grown 0  | sampled 85 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+cold other   GATE
+  N  64  in/out 0.765 (0.658 to 0.873)  FAILS
+        in       4,771 tps  us 516/1,442/1,614/15,753/48,060/64,798  cpu   32.45 us  busy 0.20  reads   1.04  log   6,499 B  grown 2  | sampled 5,269 tps, RUNNABLE/cpu.on_cpu/CPU 53 %, WAITING/commit.wal_flush/Commit 47 %
+        out      6,585 tps  us 296/1,030/1,257/13,393/28,858/52,580  cpu   23.92 us  busy 0.20  reads   0.99  log   1,034 B  grown 2  | sampled 6,244 tps, WAITING/commit.wal_flush/Commit 50 %, RUNNABLE/cpu.on_cpu/CPU 50 %
+  N 128  in/out 0.858 (0.679 to 1.037)  FAILS
+        in       6,567 tps  us 550/1,547/1,732/5,499/18,230/38,799  cpu   31.22 us  busy 0.27  reads   1.08  log   7,470 B  grown 2  | sampled 4,785 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %
+        out      7,964 tps  us 560/1,105/1,251/6,830/20,426/23,625  cpu   20.52 us  busy 0.22  reads   1.00  log   1,046 B  grown 2  | sampled 5,437 tps, WAITING/commit.wal_flush/Commit 55 %, RUNNABLE/cpu.on_cpu/CPU 45 %
+  N 256  in/out 0.709 (0.627 to 0.790)  FAILS
+        in       4,681 tps  us 851/1,755/1,933/13,807/31,366/46,683  cpu   35.54 us  busy 0.19  reads   1.15  log   8,975 B  grown 2  | sampled 5,674 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %
+        out      6,650 tps  us 300/1,105/1,190/7,118/27,623/39,338  cpu   21.23 us  busy 0.18  reads   1.00  log   1,045 B  grown 2  | sampled 7,452 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %
+  N 384  in/out 0.716 (0.708 to 0.723)  FAILS
+        in       4,757 tps  us 990/1,813/2,087/10,700/30,569/39,316  cpu   35.05 us  busy 0.23  reads   1.25  log   8,568 B  grown 2  | sampled 5,052 tps, WAITING/commit.wal_flush/Commit 52 %, RUNNABLE/cpu.on_cpu/CPU 48 %
+        out      6,648 tps  us 556/1,074/1,204/4,694/29,751/55,961  cpu   22.03 us  busy 0.19  reads   1.00  log   1,057 B  grown 2  | sampled 7,520 tps, RUNNABLE/cpu.on_cpu/CPU 51 %, WAITING/commit.wal_flush/Commit 49 %
+
+tight get
+  N  64  in/out 0.480 (0.478 to 0.482)
+        in      96,947 tps  us 13/48/205/297/386/655  cpu    8.76 us  busy 1.00  reads   0.59  log       0 B  grown 0  | sampled 97,834 tps, WAITING/io.page_read/User I/O 80 %, RUNNABLE/cpu.on_cpu/CPU 20 %
+        out    202,071 tps  us 13/58/59/123/195/726  cpu    3.81 us  busy 1.00  reads   0.01  log       0 B  grown 0  | sampled 201,615 tps, RUNNABLE/cpu.on_cpu/CPU 95 %, WAITING/io.page_read/User I/O 5 %
+  N 128  in/out 0.422 (0.421 to 0.423)
+        in      84,293 tps  us 13/170/210/292/384/616  cpu   10.06 us  busy 0.98  reads   0.77  log       0 B  grown 0  | sampled 83,408 tps, WAITING/io.page_read/User I/O 89 %, RUNNABLE/cpu.on_cpu/CPU 11 %
+        out    199,825 tps  us 13/59/60/124/198/756  cpu    3.85 us  busy 1.00  reads   0.01  log       0 B  grown 0  | sampled 201,832 tps, RUNNABLE/cpu.on_cpu/CPU 93 %, WAITING/io.page_read/User I/O 7 %
+  N 256  in/out 0.384 (0.382 to 0.386)
+        in      77,618 tps  us 14/190/213/295/398/730  cpu   11.14 us  busy 0.98  reads   0.87  log       0 B  grown 0  | sampled 78,613 tps, WAITING/io.page_read/User I/O 83 %, RUNNABLE/cpu.on_cpu/CPU 17 %
+        out    202,270 tps  us 13/58/59/123/199/741  cpu    3.81 us  busy 1.00  reads   0.01  log       0 B  grown 0  | sampled 202,185 tps, RUNNABLE/cpu.on_cpu/CPU 99 %, WAITING/io.page_read/User I/O 1 %
+  N 384  in/out 0.367 (0.363 to 0.370)
+        in      73,529 tps  us 14/196/216/299/400/606  cpu   11.63 us  busy 0.98  reads   0.93  log       0 B  grown 0  | sampled 72,869 tps, WAITING/io.page_read/User I/O 78 %, RUNNABLE/cpu.on_cpu/CPU 22 %
+        out    200,619 tps  us 14/59/60/124/202/748  cpu    3.84 us  busy 1.00  reads   0.01  log       0 B  grown 0  | sampled 201,686 tps, RUNNABLE/cpu.on_cpu/CPU 96 %, WAITING/io.page_read/User I/O 4 %
+
+the largest N at which it and every smaller one holds all four gate cells: none

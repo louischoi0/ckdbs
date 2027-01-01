@@ -173,9 +173,9 @@ inline constexpr std::uint64_t kAllColumnsMask = ~std::uint64_t{0};
 // no hook decodes only the columns its SET expressions read and fills every
 // other slot with this, so an expression the mask missed is refused
 // `Corruption` by the SET evaluator rather than handed a default value. A
-// hook (Cabin, index, assertion) never sees one, because a relation with any
-// of them decodes whole, and the encoder never does since BN-R3 encodes only
-// the assigned values. A `kParam`, because no other one reaches a decoded
+// hook (Cabin, index, assertion) never reads one, because a relation with any
+// of them decodes every column but a vector, which none of them reads, and the
+// encoder never does since BN-R3 encodes only the assigned values. A `kParam`, because no other one reaches a decoded
 // row since declared patterns were withdrawn.
 inline const parser::AstValue kUndecoded = [] {
     parser::AstValue v;

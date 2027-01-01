@@ -1,0 +1,8 @@
+N 128 {'in': ('200000', '16667'), 'out': ('200000', '3175')}
+
+warm other   GATE
+  N 128  in/out 0.908 (0.908 to 0.908)  holds
+        in     141,037 tps  us 23/101/102/119/157/2,126  cpu    5.99 us  busy 1.00  reads   0.00  log     890 B  grown 0  | sampled 139,335 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+        out    155,369 tps  us 20/96/97/101/107/312  cpu    5.30 us  busy 1.00  reads   0.00  log     225 B  grown 0  | sampled 155,793 tps, WAITING/commit.wal_flush/Commit 51 %, RUNNABLE/cpu.on_cpu/CPU 49 %, WAITING/sysio.checkpoint/System I/O 0 %
+
+the largest N at which it and every smaller one holds all four gate cells: 128
