@@ -3515,22 +3515,25 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **KG-117. A released var-heap slot's space is used again only with its
-  whole page, and a value owed at a stop is never released** (narrowed by
-  VHEAP-AA-001-S2 to -S4, verified at S4's commit): a superseded value is
-  released and a page of nothing but released slots takes new values
-  (`heap-and-tuple.md` §3.4a, §3.4b). What is left:
-  - **A half-dead page keeps its dead bytes** until its last value goes.
-    Under random updates at the plateau: 33.9 % of a chain's value bytes at two
-    values a page, 76.4 % at 39 a page, none at one (Q6 (a), which opens S5;
-    `bench/v3.7.11/results-vheap-aa-001-s3-v3.7.11-106-g0f5a95e93.md`).
+- **KG-117. A released var-heap slot's space is used again only by a value of
+  its length or with its whole page, and a value owed at a stop is never
+  released** (narrowed by VHEAP-AA-001-S2 to -S5, verified at S5's commit): a
+  superseded value is released, its slot takes a value of exactly its length,
+  and a page of nothing but released slots takes any (`heap-and-tuple.md`
+  §3.4a to §3.4c). What is left:
+  - **Values that vary in length leave holes** until their page's last one goes.
+    Under random updates at the plateau, 23.1 % of a chain's value bytes are dead
+    with lengths uniform in 2,048 to 4,096 B, against 2.2 % and 1.8 % at one
+    length of 3,072 and 200 B (`bench/v3.7.11/results-vheap-aa-001-s5-v3.7.11-110-gee365963d.md`).
   - **After a stop or a crash** the values pending are forgotten: each stays
     allocated until `DROP TABLE`, and its page with it (Q3 (a), the
     operator's). The emptied pages are found again by the first append at
-    their chain's tail; a relation none is appended to keeps them unused.
+    their chain's tail; a relation none is appended to keeps them unused. The
+    released slots beside live values are not, and wait for their page.
     That append reads the chain whole, as it did before (37.9 to 370 ms over about 8,000
     pages by the cache, `bench/v3.7.11/results-vheap-aa-001-s4-v3.7.11-108-gdb120fe35.md`).
-  - **What each step can lose**: a value past 2^20 or whose release failed,
+  - **What each step can lose**: a slot given up at the instance's 2^20, until
+    its page empties (`varheap_slots_dropped`); a value past 2^20 or whose release failed,
     until `DROP TABLE` (`owed_values_dropped`, `owed_values_refused`); a page
     past 2^20 or whose set-back failed, until a later walk from its
     chain's root, normally a mount's (`varheap_pages_dropped`, `varheap_pages_lost`).

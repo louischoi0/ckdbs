@@ -232,6 +232,47 @@ TEST(VarHeapPageTest, AReleaseLeavesTheValueBytesUntouched) {
         << "the release moved or rewrote the value's bytes";
 }
 
+// A released slot filled again (VHEAP-AA-001-S5): in its old extent, and no
+// other byte of the page but the slot's offset changes.
+TEST(VarHeapPageTest, AReleasedSlotIsFilledWhereItsValueLay) {
+    PageBuf buf{};
+    ASSERT_TRUE(FormatPage(AsSpan(buf)).ok());
+    for (const char* text : {"first", "second!", "third"}) {
+        ASSERT_TRUE(PageAppend(AsSpan(buf), Bytes(text)).ok());
+    }
+    const PageBuf whole = buf;
+    // Its neighbours released too, so only the lengths place it.
+    for (std::uint16_t slot : {0, 1, 2}) ASSERT_TRUE(PageRelease(AsSpan(buf), slot).ok());
+    ASSERT_TRUE(PageRefill(AsSpan(buf), 1, Bytes("second!")).ok());
+    ASSERT_TRUE(PageRefill(AsSpan(buf), 2, Bytes("third")).ok());
+    ASSERT_TRUE(PageRefill(AsSpan(buf), 0, Bytes("first")).ok());
+    EXPECT_EQ(std::memcmp(buf.data(), whole.data(), buf.size()), 0);
+}
+
+TEST(VarHeapPageTest, ARefillThatIsNotItsSlotsChangesNoByte) {
+    PageBuf buf{};
+    ASSERT_TRUE(FormatPage(AsSpan(buf)).ok());
+    for (const char* text : {"first", "second!", "third"}) {
+        ASSERT_TRUE(PageAppend(AsSpan(buf), Bytes(text)).ok());
+    }
+    ASSERT_TRUE(PageRelease(AsSpan(buf), 1).ok());
+    const auto refused = [](PageBuf page, std::uint16_t slot, const char* text) {
+        const PageBuf before = page;
+        const bool corrupt =
+            PageRefill(AsSpan(page), slot, Bytes(text)).code() == StatusCode::kCorruption;
+        return corrupt && std::memcmp(page.data(), before.data(), page.size()) == 0;
+    };
+    EXPECT_TRUE(refused(buf, 0, "other")) << "a live slot";
+    EXPECT_TRUE(refused(buf, 1, "short")) << "another length";
+    EXPECT_TRUE(refused(buf, 3, "third")) << "past the directory";
+    PageBuf moved = buf;  // slot 0's offset, one byte off
+    moved[kVarHeapHeaderOffset + kHeaderSize] ^= std::byte{1};
+    EXPECT_TRUE(refused(moved, 1, "another")) << "a neighbour that is not where the lengths say";
+    PageBuf heap{};
+    storage::FormatPage(AsSpan(heap), PageType::kHeap, /*flags=*/0, /*owner_oid=*/9);
+    EXPECT_TRUE(refused(heap, 0, "first")) << "not a var-heap page";
+}
+
 TEST(VarHeapPageTest, ReleasingASlotOnAPageThatIsNotAVarHeapPageIsCorruption) {
     // Not a formality. A heap page carries `nr_slots` at the *same* body
     // offset this file reads, so without the page-type check a

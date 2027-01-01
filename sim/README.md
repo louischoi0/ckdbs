@@ -32,7 +32,8 @@ with a lock table only), the superseded values' release (`heap-and-tuple.md`
 with the emptied var-heap pages' set-back (§3.4b) and, where the seed runs one,
 the unasked index purge. The rows the driver
 retired are the verdict's `unasked_retired_rows`, the values released its
-`owed_released`, the pages its `varheap_set_back`.
+`owed_released`, the pages its `varheap_set_back`, and the
+released slots filled again its `varheap_filled`.
 
 **`--conversions`** adds `ALTER COLUMN v TYPE`, to `int32` or `int64` by the
 seed, over tables made with `SPARE

@@ -1563,7 +1563,9 @@ private:
     // relation has any more.
     StatusOr<bool> HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
                                     txn::LockHoldings& holdings);
-    // One step over the var-heap pages a release emptied: each relation's
+    // One step over the var-heap slots and pages releases left
+    // (`storage/varheap_reuse.hpp`): the slots whose stamp is past offered and
+    // the next batch closed and stamped. Then the pages a release emptied: each relation's
     // awaiting pages set back and listed once their stamp is past, then its
     // noted ones looked at and stamped. At most `budget` pages, ended at the
     // first done at `until` or after. The first failure is the answer; the
@@ -2857,7 +2859,7 @@ public:
     // 0's `system` task calls it on a tick. Returns whether a value is still
     // held. With no queue, no lock table or no stamps it does nothing.
     //
-    // **The emptied pages' step runs first, in half the time** (`StepPageReuse`,
+    // **The freed slots' and emptied pages' step runs first, in half the time** (`StepPageReuse`,
     // `storage/varheap_reuse.hpp`).
     StatusOr<bool> StepOwedRelease(std::uint32_t budget);
     static constexpr sched::MonoTimeNs kOwedStepNs = 2'000'000;  // 2 ms, a walk's slice

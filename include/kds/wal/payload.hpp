@@ -177,6 +177,9 @@ StatusOr<DecodedHeapWrite> DecodeHeapWrite(std::span<const std::byte> in);
 // already carries. A pointer that resolved to a different slot after
 // recovery would be a value silently swapped for another.
 //
+// VARHEAP_REFILL (46) carries the same payload for a released slot filled
+// again, and obeys the same ordering.
+//
 // Write ordering, which is the whole of the var-heap's recovery story:
 // VARHEAP_APPEND precedes the HEAP_INSERT/HEAP_OVERWRITE whose cell points
 // at it, in the same transaction, replayed by the ordinary winner/loser

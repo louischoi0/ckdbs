@@ -5,11 +5,11 @@
 // `instructions/v3.6.0/btree-ab-001-s2-proof.md` §5, gates 1 and 2).
 //
 // One instance-wide counter. It moves only at `Advance`, which an unlink
-// calls under its three page holds to read its stamp `s_L`, and the release of
-// superseded values calls twice a batch (`txn/owed_values.hpp`), and the emptied
-// var-heap pages' step once a relation it looked at
-// (`storage/varheap_reuse.hpp`): a few times a tick of core 0. Everything else
-// only loads it:
+// calls under its three page holds to read its stamp `s_L`, the release of
+// superseded values calls twice a batch (`txn/owed_values.hpp`), and the
+// var-heap's reuse calls once a batch of freed slots and once a relation whose
+// emptied pages it looked at (`storage/varheap_reuse.hpp`): a few times a tick
+// of core 0. Everything else only loads it:
 //
 // - **Gate 1, the reactor's units.** A task is stamped with the counter at
 //   `Scheduler::Submit`, and its stamp is held until the task is destroyed.

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <string>
 
 #include "kds/storage/varheap.hpp"
@@ -36,6 +37,11 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalM
         return ReleaseOutcome::kNothingToRelease;
     }
 
+    // Read before it goes: a slot released already holds nothing new to offer.
+    std::optional<std::uint16_t> freed;
+    if (const auto held = varheap::PageRead(page.value().bytes(), slot); held.ok()) {
+        freed = static_cast<std::uint16_t>(held.value().size());
+    }
     if (Status s = varheap::PageRelease(page.value().bytes(), slot); !s.ok()) return s;
     if (wal != nullptr) {
         std::array<std::byte, wal::kVarHeapReleasePayloadSize> buf{};
@@ -48,9 +54,12 @@ StatusOr<ReleaseOutcome> ReleaseVarHeapSlot(storage::PageStore& store, wal::WalM
         if (Status s = store.StampPageLsn(page_id, record.value()); !s.ok()) return s;
     }
     // Under the hold that emptied it. Whoever released - a rollback, a retire,
-    // the driver, a clean - the set-back takes a grace of its own.
+    // the driver, a clean - the slot and the page each take a grace of their
+    // own. The slot is noted beside an emptied page's note: a value may land
+    // in the page before the look, and the look takes the slot back.
     if (varheap::PageReuse* const reuse = store.varheap_reuse(); reuse != nullptr) {
         const std::uint64_t owner = storage::GetOwnerOid(page.value().bytes());
+        if (freed.has_value()) reuse->NoteSlot(owner, *freed, {page_id, slot});
         if (varheap::PageReusable(page.value().bytes(), owner)) reuse->Note(owner, page_id);
     }
     return ReleaseOutcome::kReleased;

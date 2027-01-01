@@ -307,6 +307,7 @@ void McInstance::TearDown() {
     unit_stamps_.reset();
     owed_values_.reset();
     if (store_ != nullptr) store_->SetVarHeapReuse(nullptr);
+    if (varheap_reuse_.has_value()) varheap_filled_ += varheap_reuse_->counters().slots_filled;
     varheap_reuse_.reset();
     locks_.reset();
     wakers_.reset();

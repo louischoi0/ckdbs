@@ -176,6 +176,9 @@ public:
     std::uint64_t LeavesFreed() const noexcept { return leaves_freed_; }
     std::uint64_t OwedReleased() const noexcept { return owed_released_; }
     std::uint64_t VarHeapSetBack() const noexcept { return varheap_set_back_; }
+    std::uint64_t VarHeapFilled() const noexcept {
+        return varheap_filled_ + (varheap_reuse_ ? varheap_reuse_->counters().slots_filled : 0);
+    }
     std::uint64_t RelationsReclaimed() const noexcept { return relations_reclaimed_; }
     std::uint64_t HeadEntriesPurged() const noexcept { return head_entries_purged_; }
 
@@ -261,6 +264,7 @@ private:
     std::optional<varheap::PageReuse> varheap_reuse_;
     std::uint64_t owed_released_ = 0;
     std::uint64_t varheap_set_back_ = 0;
+    std::uint64_t varheap_filled_ = 0;  // of the boots before this one
     std::optional<server::StatementEpochs> epochs_;
     std::optional<exec::RetireQueue> retire_queue_;
     server::ReclaimCounters reclaim_counters_;

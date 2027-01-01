@@ -31,7 +31,8 @@
 #include "kds/txn/varheap_release.hpp"
 
 // **An emptied var-heap page set back and used again** (VHEAP-AA-001-S3;
-// `docs/spec/heap-and-tuple.md` §3.4b). The cells Y8 to Y16 of
+// `docs/spec/heap-and-tuple.md` §3.4b), and a released slot filled again (-S5,
+// §3.4c; the cells Z2 to Z8 of `vheap-aa-001-s5-proof.md` §6). The cells Y8 to Y16 of
 // `instructions/v3.7.0/vheap-aa-001-s1-proof.md` §8, each named by the rule
 // whose removal fails it; Y11 pins SB4's image, and the two-core cell SB6's
 // hold over an append's records.
@@ -46,6 +47,7 @@ bool Starts(const std::string& s, const char* prefix) { return s.rfind(prefix, 0
 // Two of these leave a page no room for a third.
 const std::string kOld(3000, 'o');
 const std::string kNew(3000, 'n');
+const std::string kOther(2990, 'x');  // no released slot of `kOld`'s takes it
 const std::string kLong(12000, 'l');  // a chain of two chunks
 
 std::string Insert(const std::string& table, int id, const std::string& value) {
@@ -61,14 +63,14 @@ const catalog::TableAccess* AccessIn(catalog::Catalog& catalog, const std::strin
     return access.ok() ? access.value() : nullptr;
 }
 
-// The page the one spilled value of row `key` lies in.
-PageId PageOf(storage::PageStore& store, catalog::Catalog& catalog, const std::string& table,
+// Where the one spilled value of row `key` lies.
+varheap::VarHeapPtr SlotOf(storage::PageStore& store, catalog::Catalog& catalog, const std::string& table,
               std::uint64_t key) {
     const catalog::TableAccess* access = AccessIn(catalog, table);
-    if (access == nullptr) return kInvalidPageId;
+    if (access == nullptr) return {};
     auto at = btree::BtreeLookup(store, access->desc_page_id, key);
     EXPECT_TRUE(at.ok()) << at.status().message();
-    if (!at.ok()) return kInvalidPageId;
+    if (!at.ok()) return {};
     auto tuple = heap::PageView(at.value().leaf.bytes()).ReadTuple(at.value().slot);
     EXPECT_TRUE(tuple.ok()) << tuple.status().message();
     std::vector<exec::SpillRef> out;
@@ -76,7 +78,8 @@ PageId PageOf(storage::PageStore& store, catalog::Catalog& catalog, const std::s
         EXPECT_TRUE(exec::RowSpills(*access, tuple.value().payload, out).ok());
     }
     EXPECT_EQ(out.size(), 1u);
-    return out.size() == 1 ? out.front().page_id : kInvalidPageId;
+    return out.size() == 1 ? varheap::VarHeapPtr{out.front().page_id, out.front().slot}
+                           : varheap::VarHeapPtr{};
 }
 
 std::uint32_t Length(storage::PageStore& store, PageId root) {
@@ -129,7 +132,8 @@ protected:
         for (int i = 0; i < 20 && owed_.counters().released.values < n; ++i) Step(1);
         ASSERT_EQ(owed_.counters().released.values, n);
     }
-    PageId Of(std::uint64_t key) { return PageOf(store_, boot_->catalog, "k", key); }
+    varheap::VarHeapPtr At(std::uint64_t key) { return SlotOf(store_, boot_->catalog, "k", key); }
+    PageId Of(std::uint64_t key) { return At(key).page_id; }
     varheap::PageReuse::Counters Pages() { return reuse_.counters(); }
 
     sched::UnitStamps stamps_{1};
@@ -197,7 +201,7 @@ TEST_F(VarHeapReuseTest, Y13AnEmptiedTailIsSetBackOnlyOnceTheChainHasGrownPastIt
     Step();
     EXPECT_EQ(Pages().noted, 0u);
     EXPECT_EQ(Pages().set_back, 0u) << "the tail was set back";
-    Ok(Insert("k", 7, kNew));  // the tail has no room: the chain grows
+    Ok(Insert("k", 7, kOther));  // the tail has no room: the chain grows
     EXPECT_EQ(Length(store_, root_), 4u);
     Step();
     EXPECT_EQ(Pages().set_back, 1u) << "a tail emptied before the growth was noted by no one";
@@ -374,11 +378,221 @@ TEST(VarHeapPageReuseTest, AFullTableDropsANoteAndCountsIt) {
     EXPECT_EQ(reuse.counters().pending, 1u);
 }
 
+// ---- A released slot filled again -------------------------------------------
+
+// Z2: a value of the slot's length goes where the old one lay, beside the one
+// still there, ahead of the tail; one of another length does not.
+TEST_F(VarHeapReuseTest, AReleasedSlotBesideALiveValueTakesTheNextValueOfItsLength) {
+    const varheap::VarHeapPtr first = At(1);
+    const varheap::VarHeapPtr second = At(4);
+    const PageId tail = Of(5);
+    Ok("UPDATE k SET s = 'in' WHERE id = 1 OR id = 4");
+    Step();
+    EXPECT_EQ(Pages().slots_offered, 2u);
+    EXPECT_EQ(Pages().slots_pending, 0u);
+    EXPECT_EQ(Pages().set_back, 0u);
+    Ok(Insert("k", 6, kOther));
+    EXPECT_EQ(Of(6), tail) << "a slot took a value of another length";
+    Ok(Insert("k", 7, kNew));
+    Ok(Insert("k", 8, kNew));
+    EXPECT_EQ(At(7), first);
+    EXPECT_EQ(At(8), second);
+    EXPECT_EQ(store_.VarHeapTailHint(root_), tail) << "the tail's hint moved off the tail";
+    EXPECT_EQ(Length(store_, root_), 3u);
+    for (int id : {2, 3, 5}) {
+        EXPECT_NE(Local("SELECT s FROM k WHERE id = " + std::to_string(id)).find(kOld),
+                  std::string::npos)
+            << "a neighbour changed: " << id;
+    }
+    for (int id : {7, 8}) {
+        EXPECT_NE(Local("SELECT s FROM k WHERE id = " + std::to_string(id)).find(kNew),
+                  std::string::npos);
+    }
+    const std::string meta = Local("SHOW META");
+    EXPECT_EQ(testing_view::MetaField(meta, "varheap_slots_noted"), "2");
+    EXPECT_EQ(testing_view::MetaField(meta, "varheap_slots_filled"), "2");
+    EXPECT_EQ(testing_view::MetaField(meta, "varheap_slots_offered"), "0");
+    EXPECT_EQ(testing_view::MetaField(meta, "varheap_slots_refused"), "0");
+}
+
+// H4's answer, in small: rows updated one at a time out of order leave pages
+// half dead, and the chain keeps to them.
+TEST_F(VarHeapReuseTest, ARelationUpdatedOutOfOrderStopsGrowing) {
+    std::uint32_t tenth = 0;
+    for (int i = 1; i <= 60; ++i) {
+        Ok("UPDATE k SET s = '" + std::string(3000, static_cast<char>('a' + i % 26)) +
+           "' WHERE id = " + std::to_string(1 + (i * 3) % 5));
+        Step();
+        if (i == 10) tenth = Length(store_, root_);
+    }
+    EXPECT_EQ(Length(store_, root_), tenth);
+    EXPECT_LE(tenth, 4u);
+    EXPECT_EQ(Pages().slots_refused, 0u);
+}
+
+// Z5 (SF5), a slot offered: its page is emptied, set back and filled, and the
+// value now under the slot's number is released. That release has had no grace.
+TEST_F(VarHeapReuseTest, Z5ASlotOfferedBeforeItsPageWasSetBackIsOfferedNoMore) {
+    const varheap::VarHeapPtr slot = At(1);
+    ASSERT_EQ(slot.slot, 0u);
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    Step();
+    ASSERT_EQ(Pages().slots_offered, 1u);
+    Ok("UPDATE k SET s = 'in' WHERE id = 2");
+    Step();
+    ASSERT_EQ(Pages().set_back, 1u);
+    EXPECT_EQ(Pages().slots_offered, 0u);
+    Ok(Insert("k", 6, kOld));
+    Ok(Insert("k", 7, kOld));
+    ASSERT_EQ(At(6), slot);
+    ASSERT_EQ(Of(7), slot.page_id);
+    Ok("UPDATE k SET s = 'in' WHERE id = 6");
+    StepUntilReleased(3);
+    Ok(Insert("k", 8, kNew));
+    EXPECT_NE(At(8), slot) << "filled through an offer its page's set-back ended";
+    Step();
+    Ok(Insert("k", 9, kNew));
+    EXPECT_EQ(At(9), slot);
+}
+
+// The same, a slot claimed: the look comes between the claim and the page's
+// hold. The set-back itself waits for the append, whose transaction is a unit.
+TEST_F(VarHeapReuseTest, Z5AClaimItsPagesLookTookBackFillsNothing) {
+    const PageId page = Of(5);
+    Ok("UPDATE k SET s = 'in' WHERE id = 5");
+    Step();
+    ASSERT_EQ(Pages().slots_offered, 1u);
+    Session t;
+    Ok("BEGIN", &t);
+    Ok(Insert("k", 6, kOther), &t);
+    Ok(Insert("k", 7, kOther));  // the chain grows past the page
+    ASSERT_NE(Of(7), page);
+    bool fired = false;
+    reuse_.SetCandidateSeamForTest([&] {
+        if (std::exchange(fired, true)) return;
+        EXPECT_EQ(Pages().slots_offered, 0u) << "a claimed slot is still offered";
+        Ok("ROLLBACK", &t);
+        ASSERT_EQ(Pages().pending, 1u) << "the rollback did not empty the page";
+        Step(1);
+    });
+    Ok(Insert("k", 8, kNew));
+    reuse_.SetCandidateSeamForTest(nullptr);
+    ASSERT_TRUE(fired);
+    EXPECT_EQ(Pages().slots_filled, 0u) << "filled between the look and the set-back";
+    EXPECT_NE(Of(8), page);
+    Step();
+    EXPECT_EQ(Pages().set_back, 1u);
+    EXPECT_EQ(Pages().lost, 0u);
+    EXPECT_NE(Local("SELECT s FROM k WHERE id = 8").find(kNew), std::string::npos);
+}
+
+// SF4: an append outside a transaction (`ALTER COLUMN ... TYPE`'s) takes the
+// tail, its records not going in under the hold.
+TEST_F(VarHeapReuseTest, AnAppendThatMayNotReuseLeavesAnOfferedSlotAlone) {
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    Step();
+    ASSERT_EQ(Pages().slots_offered, 1u);
+    const std::vector<std::byte> value(3000, std::byte{'n'});
+    auto appended =
+        varheap::ChainAppend(store_, root_, value, AccessIn(boot_->catalog, "k")->oid);
+    ASSERT_TRUE(appended.ok()) << appended.status().message();
+    EXPECT_EQ(appended.value().ptr.page_id, Of(5));
+    EXPECT_EQ(Pages().slots_offered, 1u);
+}
+
+// A declaration relation's slot is offered to no one.
+TEST_F(VarHeapReuseTest, ADeclarationRelationsSlotIsForgotten) {
+    reuse_.NoteSlot(*std::ranges::begin(exec::kVarHeapCatalogRelations), 3000, {900'000, 0});
+    Step();
+    EXPECT_EQ(Pages().slots_offered + Pages().slots_pending, 0u);
+}
+
+// SF1: a slot released again was noted when its value went, and once it is
+// filled a second note would offer a live value's slot.
+TEST_F(VarHeapReuseTest, ASlotReleasedAgainIsNotNotedAgain) {
+    const varheap::VarHeapPtr slot = At(1);
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_TRUE(txn::ReleaseVarHeapSlot(store_, wal_.get(), wal::kNoTxnId, slot.page_id,
+                                            slot.slot)
+                        .ok());
+        Step();
+    }
+    EXPECT_EQ(Pages().slots_noted, 1u);
+}
+
+// An offered slot whose page does not read is given up, and fails no write.
+TEST_F(VarHeapReuseTest, AnOfferedSlotWhosePageDoesNotReadIsPassedOver) {
+    const std::uint64_t oid = AccessIn(boot_->catalog, "k")->oid;
+    reuse_.NoteSlot(oid, 3000, {900'000, 0});
+    Step();
+    ASSERT_EQ(Pages().slots_offered, 1u);
+    Ok(Insert("k", 6, kNew));
+    EXPECT_EQ(Pages().slots_offered, 0u);
+    EXPECT_NE(Local("SELECT s FROM k WHERE id = 6").find(kNew), std::string::npos);
+}
+
+// A dropped relation's slots go with its pages.
+TEST_F(VarHeapReuseTest, ADroppedRelationsSlotsAreForgotten) {
+    const auto oid = AccessIn(boot_->catalog, "k")->oid;
+    reuse_.NoteSlot(oid + 1, 3000, {900'000, 0});
+    Ok("UPDATE k SET s = 'in' WHERE id = 1");
+    Step();
+    ASSERT_EQ(Pages().slots_offered, 2u);
+    reuse_.Forget(oid);
+    EXPECT_FALSE(reuse_.ClaimSlot(oid, 3000).has_value());
+    EXPECT_TRUE(reuse_.ClaimSlot(oid + 1, 3000).has_value()) << "another relation's went too";
+}
+
+TEST(VarHeapPageReuseTest, AClaimIsOneAppendsAndEndsOnce) {
+    varheap::PageReuse reuse(1);
+    for (std::uint16_t slot : {3, 1}) reuse.NoteSlot(7, 100, {50, slot});
+    reuse.NoteSlot(7, 101, {40, 0});
+    EXPECT_FALSE(reuse.ClaimSlot(7, 100).has_value()) << "offered before its grace";
+    reuse.CloseSlotBatch([] { return std::uint64_t{9}; });
+    reuse.NoteSlot(7, 100, {50, 2});
+    reuse.CloseSlotBatch([] { return std::uint64_t{10}; });
+    EXPECT_EQ(reuse.SlotStamp(), 9u) << "a second batch closed over the first";
+    EXPECT_FALSE(reuse.OfferSlots());
+    EXPECT_FALSE(reuse.SlotStamp().has_value());
+    const auto one = reuse.ClaimSlot(7, 100);
+    const auto two = reuse.ClaimSlot(7, 100);
+    ASSERT_TRUE(one.has_value() && two.has_value());
+    EXPECT_EQ(*one, (varheap::VarHeapPtr{50, 1}));
+    EXPECT_EQ(*two, (varheap::VarHeapPtr{50, 3}));
+    EXPECT_FALSE(reuse.ClaimSlot(7, 100).has_value());
+    EXPECT_TRUE(reuse.EndClaim(7, 100, *one));
+    EXPECT_FALSE(reuse.EndClaim(7, 100, *one));
+    EXPECT_EQ(reuse.counters().slots_filled, 1u);
+}
+
+TEST(VarHeapPageReuseTest, AFullTableDropsASlotAndCountsIt) {
+    varheap::PageReuse reuse(1);
+    for (std::size_t i = 0; i <= varheap::PageReuse::kMaxSlots; ++i) {
+        reuse.NoteSlot(7, 100, {static_cast<PageId>(100 + i), 0});
+    }
+    EXPECT_EQ(reuse.counters().slots_noted, varheap::PageReuse::kMaxSlots);
+    EXPECT_EQ(reuse.counters().slots_dropped, 1u);
+    // Offered and asked for by no append, they give way to another relation's.
+    reuse.CloseSlotBatch([] { return std::uint64_t{1}; });
+    while (reuse.OfferSlots()) {
+    }
+    for (std::uint16_t slot : {0, 1}) reuse.NoteSlot(8, 50, {10, slot});
+    EXPECT_EQ(reuse.counters().slots_dropped, 3u);
+    EXPECT_EQ(reuse.counters().slots_pending, 2u);
+    EXPECT_EQ(reuse.counters().slots_offered, varheap::PageReuse::kMaxSlots - 2);
+    reuse.Forget(7);
+    EXPECT_EQ(reuse.counters().slots_offered, 0u);
+    EXPECT_EQ(reuse.counters().slots_pending, 2u);
+}
+
 // ---- Y8: the Cabin optimizer's build, the one walk with no lock and no view -
 
 class VarHeapReuseBuildTest : public VarHeapReuseTest {
 protected:
     stats::CabinStore* Cabins() override { return &cabins_; }
+    // Runs `under` while a build holds a copy of row 1 it has not decoded, and
+    // expects the build to end with that value not read.
+    void BuildAcross(const std::function<void()>& under);
     sched::ManualClock manual_{1};
     stats::OptimizerSignals signals_{&manual_, 600'000'000'000ULL};
     stats::CabinStore cabins_;
@@ -387,6 +601,38 @@ protected:
 // SB3's stamp (R2): the build copied row 1 and is held before its decode; the
 // row is deleted and retired, which takes no grace, and its page emptied.
 TEST_F(VarHeapReuseBuildTest, Y8APageABuildHoldsAPointerIntoIsNotSetBackUnderIt) {
+    BuildAcross([&] {
+        Ok("DELETE FROM k WHERE id <= 2");
+        // Each names a deleted key: its tombstone is retired, values and all.
+        Ok(Insert("k", 1, "in"));
+        Ok(Insert("k", 2, "in"));
+        ASSERT_EQ(Pages().pending, 1u) << "the page was not emptied";
+        Step(10, /*quiet=*/false);
+        EXPECT_EQ(Pages().set_back, 0u) << "set back under a unit that holds a pointer into it";
+        Ok(Insert("k", 9, kNew));
+    });
+    Step();
+    EXPECT_EQ(Pages().set_back, 1u);
+}
+
+// Z3 (SF2, R2): the same with row 2 alive, so that the slot alone is free.
+TEST_F(VarHeapReuseBuildTest, Z3ASlotABuildHoldsAPointerToIsNotFilledUnderIt) {
+    const varheap::VarHeapPtr slot = At(1);
+    BuildAcross([&] {
+        Ok("DELETE FROM k WHERE id = 1");
+        Ok(Insert("k", 1, "in"));
+        ASSERT_EQ(Pages().slots_noted, 1u) << "the slot was not released";
+        Step(10, /*quiet=*/false);
+        EXPECT_EQ(Pages().slots_offered, 0u) << "offered under a unit that holds its pointer";
+        Ok(Insert("k", 9, kNew));
+    });
+    EXPECT_NE(At(9), slot);
+    Step();
+    Ok(Insert("k", 10, kNew));
+    EXPECT_EQ(At(10), slot);
+}
+
+void VarHeapReuseBuildTest::BuildAcross(const std::function<void()>& under) {
     cabins_.set_signals(&signals_);
     dispatcher_->set_optimizer_signals(&signals_);
     dispatcher_->set_cabin_optimizer_enabled(true);
@@ -402,15 +648,7 @@ TEST_F(VarHeapReuseBuildTest, Y8APageABuildHoldsAPointerIntoIsNotSetBackUnderIt)
     exec::CabinOptimizerExecutor executor(boot_->catalog, store_, cabins_, controller, &*txns_);
     bool fired = false;
     executor.SetStagedSeamForTest([&] {
-        if (std::exchange(fired, true)) return;
-        Ok("DELETE FROM k WHERE id <= 2");
-        // Each names a deleted key: its tombstone is retired, values and all.
-        Ok(Insert("k", 1, "in"));
-        Ok(Insert("k", 2, "in"));
-        ASSERT_EQ(Pages().pending, 1u) << "the page was not emptied";
-        Step(10, /*quiet=*/false);
-        EXPECT_EQ(Pages().set_back, 0u) << "set back under a unit that holds a pointer into it";
-        Ok(Insert("k", 9, kNew));
+        if (!std::exchange(fired, true)) under();
     });
     stats::ActionItem action;
     action.action = stats::CabinAction::kExtend;
@@ -421,12 +659,10 @@ TEST_F(VarHeapReuseBuildTest, Y8APageABuildHoldsAPointerIntoIsNotSetBackUnderIt)
     stamps_.PublishUnits(0, stamps_.Now());  // the build's unit begins
     (void)executor.Apply({action}, [] { return true; });
     ASSERT_TRUE(fired);
-    // Row 1's value was released under the build, so it read nothing there; set
-    // back and filled, the slot would have answered row 9's.
+    // Row 1's value was released under the build, so it read nothing there; the
+    // slot given to row 9, it would have answered row 9's.
     EXPECT_EQ(executor.counters().build_failures + executor.counters().builds_deferred, 1u)
         << "the build read a value through a pointer whose row was gone";
-    Step();
-    EXPECT_EQ(Pages().set_back, 1u);
 }
 
 // ---- The crash cells ---------------------------------------------------------
@@ -488,6 +724,107 @@ TEST_F(VarHeapReuseCrashTest, Y9APageARollbackEmptiedIsNotSetBackBeforeItsAbortR
                                                          std::string(id)).response,
                   "s\\n" + kNew);
     }
+}
+
+// Z4 (SF2, R3): the same with a committed value beside the rollback's, so that
+// its slot alone is free. Filled now, the mount would release the value in it.
+TEST_F(VarHeapReuseCrashTest, Z4ASlotARollbackReleasedIsNotFilledBeforeItsAbortRecord) {
+    CurrentCoreGuard as(0);
+    crash_rig::Ok(d(), "CREATE TABLE t (id int64, s varchar(16), v int64) BTREE");
+    crash_rig::Ok(d(), Insert("t", 1, kOld));
+    Session t;
+    crash_rig::Ok(d(), "BEGIN", &t);
+    crash_rig::Ok(d(), Insert("t", 2, kOld), &t);
+    crash_rig::TempDir crash;
+    bool fired = false;
+    rig_->core(0).transactions().SetBeforeAbortRecordSeamForTest([&] {
+        if (std::exchange(fired, true)) return;
+        ASSERT_EQ(Pages().slots_noted, 1u) << "the rollback released no slot";
+        Step(10);
+        EXPECT_EQ(Pages().slots_offered, 0u) << "offered before the rollback's TXN_ABORT";
+        crash_rig::Ok(d(), Insert("t", 50, kNew));
+        ASSERT_TRUE(rig_->Snapshot(crash.path).ok());
+    });
+    crash_rig::Ok(d(), "ROLLBACK", &t);
+    rig_->core(0).transactions().SetBeforeAbortRecordSeamForTest(nullptr);
+    ASSERT_TRUE(fired);
+    Step(10);
+    EXPECT_EQ(Pages().slots_offered, 1u) << "not offered after the rollback ended";
+
+    auto mounted = crash_rig::Mount(crash.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    for (const auto& [id, value] : {std::pair{"1", kOld}, {"50", kNew}}) {
+        EXPECT_EQ(mounted.value()->dispatcher().Dispatch("SELECT s FROM t WHERE id = " +
+                                                         std::string(id)).response,
+                  "s\\n" + value);
+    }
+}
+
+// Z6 (SF6, the record): a slot released, filled, its fill rolled back, and
+// filled by a committed row, cut at every record.
+TEST_F(VarHeapReuseCrashTest, Z6EveryCutAcrossASlotsFillsKeepsWhatIsCommitted) {
+    crash_rig::TempDir before;
+    crash_rig::TempDir after;
+    {
+        CurrentCoreGuard as(0);
+        crash_rig::Ok(d(), "CREATE TABLE t (id int64, s varchar(16), v int64) BTREE");
+        for (int id : {1, 2, 3}) crash_rig::Ok(d(), Insert("t", id, kOld));
+        ASSERT_TRUE(rig_->Snapshot(before.path).ok());
+        const varheap::VarHeapPtr slot = SlotOf(rig_->store(), rig_->core(0).catalog(), "t", 1);
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = 1");
+        Step(12);
+        ASSERT_EQ(Pages().slots_offered, 1u);
+        Session t;
+        crash_rig::Ok(d(), "BEGIN", &t);
+        crash_rig::Ok(d(), Insert("t", 10, kOld), &t);
+        ASSERT_EQ(Pages().slots_filled, 1u);
+        crash_rig::Ok(d(), "ROLLBACK", &t);
+        Step(12);
+        crash_rig::Ok(d(), Insert("t", 11, kNew));
+        ASSERT_EQ(Pages().slots_filled, 2u);
+        ASSERT_EQ(SlotOf(rig_->store(), rig_->core(0).catalog(), "t", 11), slot);
+        // And once more, by an `UPDATE`, whose row record follows the fill's.
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = 11");
+        Step(12);
+        crash_rig::Ok(d(), "UPDATE t SET s = '" + kNew + "' WHERE id = 3");
+        ASSERT_EQ(Pages().slots_filled, 3u);
+        ASSERT_TRUE(rig_->Snapshot(after.path).ok());
+        rig_.reset();
+    }
+    std::size_t whole_eleven = 0;
+    std::size_t last = 0;
+    crash_rig::CutEverywhere(before.path, after.path, [&](Expeditor& db, bool,
+                                                          const std::string& where) {
+        CurrentCoreGuard as(0);
+        SCOPED_TRACE(where);
+        const auto read = [&](std::uint64_t id) {
+            return db.dispatcher()
+                .Dispatch("SELECT s FROM t WHERE id = " + std::to_string(id))
+                .response;
+        };
+        const std::vector<std::uint64_t> ids =
+            crash_rig::Ids(db.dispatcher(), "SELECT id FROM t ORDER BY id");
+        const bool eleven = ids.size() == 4;
+        ASSERT_TRUE(ids == (std::vector<std::uint64_t>{1, 2, 3}) ||
+                    ids == (std::vector<std::uint64_t>{1, 2, 3, 11}));
+        const std::string one = read(1);
+        EXPECT_TRUE(one == "s\\nin" || (!eleven && one == "s\\n" + kOld)) << one.substr(0, 200);
+        EXPECT_EQ(read(2), "s\\n" + kOld) << "the value beside the slot";
+        const std::string three = read(3);
+        EXPECT_TRUE(three == "s\\n" + kOld || (eleven && three == "s\\n" + kNew))
+            << three.substr(0, 200);
+        if (eleven) {
+            const std::string value = read(11);
+            const bool filled = value == "s\\n" + kNew;
+            EXPECT_TRUE(filled || value == "s\\nin") << value.substr(0, 200);
+            whole_eleven += filled ? 1 : 0;
+        }
+        last += three == "s\\n" + kNew ? 1 : 0;
+        crash_rig::Ok(db.dispatcher(), Insert("t", 20, kNew));
+        EXPECT_EQ(read(20), "s\\n" + kNew);
+    });
+    EXPECT_GE(whole_eleven, 1u) << "no cut lies after the committed fill";
+    EXPECT_GE(last, 1u);
 }
 
 // SB4's image: a rollback, the releases, the set-back and the appends after
@@ -720,6 +1057,63 @@ TEST_F(VarHeapReuseCrashTest, Y15TwoCoresFillingOneListedPageAreReplayedWhole) {
     EXPECT_EQ(crash_rig::Ids(mounted.value()->dispatcher(),
                              "SELECT id FROM t WHERE s = '" + small + "'").size(),
               static_cast<std::size_t>(kRows));
+}
+
+// Z8: both cores fill slots of the same pages, each beside a live value.
+TEST_F(VarHeapReuseCrashTest, Z8TwoCoresFillingSlotsOfTheSamePagesAreReplayedWhole) {
+    constexpr int kRows = 400;
+    const std::string small(200, 's');
+    const std::string again(200, 'a');
+    std::uint32_t pages = 0;
+    const auto length = [&] {
+        return Length(rig_->store(), AccessIn(rig_->core(0).catalog(), "t")->varheap_page_id);
+    };
+    {
+        CurrentCoreGuard as(0);
+        crash_rig::Ok(d(), "CREATE TABLE t (id int64, s varchar(16), v int64) BTREE");
+        for (int id = 1; id <= kRows; ++id) crash_rig::Ok(d(), Insert("t", id, small));
+        for (int id = 1; id <= kRows; id += 2) {
+            crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = " + std::to_string(id));
+        }
+        Step(20);
+        ASSERT_EQ(Pages().slots_offered, static_cast<std::uint64_t>(kRows / 2));
+        pages = length();
+    }
+    std::array<Script, 2> scripts;
+    for (int core = 0; core < 2; ++core) {
+        for (int i = 0; i < kRows / 4; ++i) {
+            scripts[core].lines.push_back(Insert("t", 1001 + 2 * i + core, again));
+        }
+    }
+    rig_->Start();
+    for (std::uint32_t core = 0; core < 2; ++core) {
+        rig_->Post(core, sched::MakeCoroTask(sched::SchedulingGroup::kForeground,
+                                             RunScript(rig_->core(core).dispatcher(),
+                                                       scripts[core])));
+    }
+    ASSERT_TRUE(KickUntil(*rig_, 0, [&] { return scripts[0].done.load(); }, 60000ms));
+    ASSERT_TRUE(KickUntil(*rig_, 1, [&] { return scripts[1].done.load(); }, 60000ms));
+    rig_->Stop();
+    for (const Script& script : scripts) {
+        for (const std::string& reply : script.replies) {
+            ASSERT_TRUE(Starts(reply, "INSERTED")) << reply;
+        }
+    }
+    EXPECT_EQ(Pages().slots_filled, static_cast<std::uint64_t>(kRows / 2));
+    EXPECT_EQ(Pages().slots_refused, 0u);
+    {
+        CurrentCoreGuard as(0);
+        EXPECT_EQ(length(), pages);
+    }
+    crash_rig::TempDir crash;
+    ASSERT_TRUE(rig_->Snapshot(crash.path).ok());
+    auto mounted = crash_rig::Mount(crash.path);
+    ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+    for (const std::string& value : {small, again}) {
+        EXPECT_EQ(crash_rig::Ids(mounted.value()->dispatcher(),
+                                 "SELECT id FROM t WHERE s = '" + value + "'").size(),
+                  static_cast<std::size_t>(kRows / 2));
+    }
 }
 
 }  // namespace

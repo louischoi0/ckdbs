@@ -2841,11 +2841,12 @@ Status Expeditor::Start() {
         }
     });
 
-    // **The superseded values' release and the emptied pages' set-back**
+    // **The superseded values' release, and the freed slots and emptied pages
+    // offered again**
     // (VHEAP-AA-001; `txn/owed_values.hpp`, `storage/varheap_reuse.hpp`,
     // `heap-and-tuple.md` §3.4a, §3.4b): one step a tick on core 0's `system`
     // group, `CommandDispatcher::kOwedStepNs` and the value or page under way
-    // long at most - two latches and a return when nothing is owed. The tick
+    // long at most - a few uncontended latches and a return when nothing is owed. The tick
     // is a fifth of the release's above, since what it does not keep up with
     // is a relation's growth: at 50 ms a whole rewrite with no pause emptied
     // pages faster than they were set back.
