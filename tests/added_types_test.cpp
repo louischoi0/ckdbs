@@ -73,6 +73,7 @@ public:
     }
     catalog::Catalog& catalog() { return boot_->catalog; }
     storage::InMemoryPageStore& store() { return store_; }
+    CommandDispatcher& dispatcher() { return *dispatcher_; }
 
 private:
     void Mount(std::uint64_t now) {
@@ -2439,6 +2440,221 @@ TEST_F(DistanceSelect, AViewsBodyKeepsItsDistance) {
         EXPECT_EQ(db.Run(sql), "k,x\\n6,1\\n2,2") << sql;
     }
     EXPECT_TRUE(Native("SELECT id, l2_distance(v, '[0,0]') AS x FROM bare ORDER BY x LIMIT 2"));
+}
+
+// ---- PLAN-AF-001-S2: one answer whatever found the rows -------------------
+
+// 120 rows at 13 distances, ten of them at none, put in out of key order, each
+// with a text kept out of its row: `r` a btree, `h` a heap whose walk is no
+// key's order, `p` with no index at all. The expected rows are worked out here
+// and not asked of the engine.
+struct NearestRows : ::testing::Test {
+    Instance db;
+    struct Row {
+        int id, g, k;
+        std::optional<int> x;
+    };
+    std::vector<Row> rows;
+
+    static std::string Body(int id) { return "body-" + std::to_string(id) + std::string(40, 'x'); }
+    void SetUp() override {
+        for (const char* table : {"r", "h", "p"}) {
+            db.Ok("CREATE TABLE " + std::string(table) + " (id int64 PRIMARY KEY, g int64, k int64, "
+                  "v vector(4) OUT OF ROW NULL, body varchar(16))" + (table[0] == 'h' ? " HEAP" : " BTREE"));
+        }
+        for (int i = 0; i < 120; ++i) {
+            const int id = 1 + i * 77 % 120;  // 77 and 120 share no divisor
+            Row row{id, id % 4, id % 7, id * 5 % 13};
+            if (id % 12 == 0) row.x.reset();
+            rows.push_back(row);
+            for (const char* table : {"r", "h", "p"}) {
+                db.Ok("INSERT INTO " + std::string(table) + " VALUES (" + std::to_string(id) + ", " +
+                      std::to_string(row.g) + ", " + std::to_string(row.k) + ", " +
+                      (row.x ? "'[" + std::to_string(*row.x) + ",0,0,0]'" : "NULL") + ", '" + Body(id) + "')");
+            }
+        }
+        for (const char* table : {"r", "h"}) {
+            db.Ok("CREATE INDEX " + std::string(table) + "_g ON " + table + " (g)");
+            db.Ok("CREATE INDEX " + std::string(table) + "_kg ON " + table + " (k, g)");
+        }
+    }
+    // The rows `keep` keeps, by distance to [4, 0, 0, 0] - a NULL the largest - and
+    // then by id, cut as the statement cuts them.
+    std::string Expected(const std::function<bool(const Row&)>& keep, bool descending,
+                         std::size_t limit, std::size_t offset) {
+        std::vector<std::pair<int, int>> kept;  // distance, id
+        for (const Row& row : rows) {
+            if (keep(row)) kept.emplace_back(row.x ? std::abs(*row.x - 4) : 1000, row.id);
+        }
+        std::ranges::sort(kept, [&](const auto& a, const auto& b) {
+            if (a.first != b.first) return descending ? a.first > b.first : a.first < b.first;
+            return a.second < b.second;
+        });
+        std::string out = "id,d,body";
+        for (std::size_t i = offset; i < kept.size() && i < offset + limit; ++i) {
+            const auto [d, id] = kept[i];
+            out += "\\n" + std::to_string(id) + "," + (d == 1000 ? "NULL" : std::to_string(d)) + "," +
+                   Body(id);
+        }
+        return out;
+    }
+};
+
+// `[quiet-wrong]` R1 and R2: every arm, both directions, a tie at every cut.
+TEST_F(NearestRows, EveryArmAnswersTheNearestRowsAndTiesByTupleKey) {
+    db.Ok("CREATE CABIN ON p(g)");
+    struct Arm {
+        std::string table, where, plan, shows;
+        std::function<bool(const Row&)> keep;
+    };
+    const auto g3 = [](const Row& r) { return r.g == 3; };
+    const auto some = [](const Row& r) { return r.id == 9 || r.id == 90 || r.id == 24 || r.id == 23 || r.id == 36; };
+    const auto either = [](const Row& r) { return r.g == 3 || r.k == 5; };
+    const std::vector<Arm> arms = {
+        {"r", "g = 3", "", "IndexProbe", g3},
+        {"r", "g = 3", "ACCESS r SCAN", "step 0 Scan", g3},
+        {"r", "g = 3", "ACCESS r INDEX CAP 2", "cap_declined=1", g3},
+        {"r", "g = 3", "ACCESS r INDEX r_kg (SKIP)", "skip_values=", g3},
+        {"r", "g IN (3)", "", "", g3},
+        {"r", "g = 3 OR k = 5", "", "IndexUnion", either},
+        {"r", "id IN (90, 9, 24, 36, 23, 500)", "", "", some},
+        {"r", "id >= 31 AND id < 77", "", "Range", [](const Row& r) { return r.id >= 31 && r.id < 77; }},
+        {"r", "id > 0", "", "", [](const Row&) { return true; }},
+        {"h", "g = 3", "", "IndexProbe", g3},
+        {"h", "g = 3", "ACCESS h SCAN", "step 0 Scan", g3},
+        {"h", "g = 3 OR k = 5", "", "", either},
+        {"h", "id IN (90, 9, 24, 36, 23, 500)", "", "", some},
+        {"h", "g >= 0", "ACCESS h SCAN", "step 0 Scan", [](const Row&) { return true; }},
+        {"p", "g = 3 AND k >= 0", "ACCESS p SCAN", "step 0 FilterScan", g3},
+        {"p", "g = 3", "", "Cabin", g3},  // the miss that records, and the hits after it
+        {"p", "g = 3 OR k = 5", "", "step 0 Scan", either},
+    };
+    for (const Arm& arm : arms) {
+        for (const bool descending : {false, true}) {
+            for (const auto& [limit, offset] : std::vector<std::pair<std::size_t, std::size_t>>{
+                     {0, 0}, {1, 0}, {3, 0}, {4, 0}, {5, 2}, {7, 1}, {10, 20}, {500, 0}}) {
+                const std::string sql =
+                    "SELECT id, l2_distance(v, '[4,0,0,0]') AS d, body FROM " + arm.table + " WHERE " + arm.where +
+                    " ORDER BY d" + (descending ? " DESC" : "") + " LIMIT " + std::to_string(limit) +
+                    " OFFSET " + std::to_string(offset) + (arm.plan.empty() ? "" : " PLAN (" + arm.plan + ")");
+                EXPECT_EQ(db.Run(sql), Expected(arm.keep, descending, limit, offset)) << sql;
+            }
+        }
+        const std::string sql = "SELECT id, l2_distance(v, '[4,0,0,0]') AS d, body FROM " + arm.table + " WHERE " +
+                                arm.where + " ORDER BY d";
+        EXPECT_EQ(db.Run(sql), Expected(arm.keep, false, 1000, 0)) << sql;  // no LIMIT
+        const std::string plan =
+            db.Run("ANALYZE " + sql + " LIMIT 3" + (arm.plan.empty() ? "" : " PLAN (" + arm.plan + ")"));
+        EXPECT_NE(plan.find(arm.shows), std::string::npos) << sql << " " << arm.plan << " -> " << plan;
+    }
+}
+
+// R4: the layer, its ties ended by a written key, answers the chain's rows with
+// none written; and a tuple key the statement wrote keeps its own direction.
+TEST_F(NearestRows, TheLayerAnswersTheSameRowsOnceItsTiesAreWritten) {
+    for (const std::string table : {"r", "h"}) {
+        for (const std::string list : {"id, body", "*", "cosine_distance(v, '[1,1,0,0]'), id, body, k"}) {
+            for (const std::string key : {"l2_distance(v, '[4,0,0,0]')", "l2_distance(v, '[4,0,0,0]') DESC",
+                                          "g DESC, inner_product(v, '[1,0,0,0]')", "l2_distance(v, '[4,0,0,0]'), k DESC"}) {
+                const std::string from = "SELECT " + list + " FROM " + table + " WHERE ";
+                const std::string where = "id > 7 AND v IS NOT NULL AND inner_product(v, '[1,0,0,0]') > 0 ORDER BY ";
+                const std::string cut = " LIMIT 17 OFFSET 3";
+                const std::string out = db.Run(from + where + key + cut);
+                EXPECT_NE(out.rfind("ERR", 0), 0u) << out;
+                EXPECT_EQ(out, db.Run(from + "1 = 1 AND " + where + key + ", id" + cut)) << table << list << key;
+                EXPECT_EQ(db.Run(from + where + key + ", id DESC" + cut),
+                          db.Run(from + "1 = 1 AND " + where + key + ", id DESC" + cut));
+            }
+        }
+    }
+    // A heap with no key of its own ties by the one the engine gave it.
+    db.Ok("CREATE TABLE o (n int64, v vector(4)) HEAP");
+    db.Ok("INSERT INTO o VALUES (3, '[1,0,0,0]'), (1, '[0,1,0,0]'), (2, '[0,0,0,0]'), (4, '[-1,0,0,0]')");
+    EXPECT_EQ(db.Run("SELECT n FROM o ORDER BY l2_distance(v, '[0,0,0,0]') LIMIT 3"), "n\\n2\\n3\\n1");
+}
+
+// Two joined rows share a distance and the driving row: each relation's tuple
+// key ends the tie, in written order, whichever one drives.
+TEST_F(NearestRows, AJoinsTiesEndInEachRelationsTupleKeyAsWritten) {
+    db.Ok("CREATE TABLE j (id int64 PRIMARY KEY, rid int64, note varchar(16)) BTREE");
+    std::vector<std::pair<int, int>> links;  // rid, j.id
+    for (int i = 0; i < 60; ++i) {
+        const int id = 1 + i * 37 % 60;
+        links.emplace_back(1 + id * 11 % 20, id);
+        db.Ok("INSERT INTO j VALUES (" + std::to_string(id) + ", " + std::to_string(links.back().first) + ", '" +
+              Body(id) + "')");
+    }
+    db.Ok("CREATE INDEX j_rid ON j (rid)");
+    for (const bool r_first : {true, false}) {
+        std::vector<std::array<int, 3>> want;  // distance, then the two keys as written
+        for (const auto& [rid, id] : links) {
+            const int d = rid % 12 == 0 ? 1000 : std::abs(rid * 5 % 13 - 4);
+            want.push_back(r_first ? std::array{d, rid, id} : std::array{d, id, rid});
+        }
+        std::ranges::sort(want);
+        std::string expected = "a,b,d,j.note,r.body";
+        for (std::size_t i = 2; i < 33; ++i) {
+            const int rid = want[i][r_first ? 1 : 2], id = want[i][r_first ? 2 : 1];
+            expected += "\\n" + std::to_string(rid) + "," + std::to_string(id) + "," + std::to_string(want[i][0]) +
+                        "," + Body(id) + "," + Body(rid);
+        }
+        for (const char* plan : {"", " PLAN (ORDER (r, j))", " PLAN (ORDER (j, r))",
+                                 " PLAN (ORDER (r, j) ACCESS j SCAN)"}) {
+            const std::string sql =
+                std::string("SELECT r.id AS a, j.id AS b, l2_distance(r.v, '[4,0,0,0]') AS d, j.note, r.body FROM ") +
+                (r_first ? "r JOIN j ON j.rid = r.id" : "j JOIN r ON j.rid = r.id") +
+                " WHERE r.id > 0 ORDER BY d LIMIT 31 OFFSET 2" + plan;
+            EXPECT_EQ(db.Run(sql), expected) << sql;
+        }
+    }
+}
+
+// R2: a `LIMIT` past `sort_max_rows` refuses and never cuts.
+TEST_F(NearestRows, ALimitPastTheCapIsRefusedAndNeverCut) {
+    db.dispatcher().set_sort_max_rows(10);
+    const std::string nearest = "SELECT id, l2_distance(v, '[4,0,0,0]') AS d, body FROM r WHERE id > 0 ORDER BY d";
+    EXPECT_EQ(db.Run(nearest + " LIMIT 7 OFFSET 3"), Expected([](const Row&) { return true; }, false, 7, 3));
+    for (const char* cut : {"", " LIMIT 11", " LIMIT 1 OFFSET 10"}) {
+        const std::string out = db.Run(nearest + cut);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << cut << out;
+        EXPECT_NE(out.find("sort_max_rows"), std::string::npos) << cut << out;
+    }
+    // Ten rows arrive, so a `LIMIT` past the cap is met by none too many.
+    EXPECT_EQ(db.Run("SELECT id, l2_distance(v, '[4,0,0,0]') AS d, body FROM r WHERE id > 110 ORDER BY d LIMIT 99"),
+              Expected([](const Row& r) { return r.id > 110; }, false, 99, 0));
+}
+
+// R6, and §2.3's row asked before the rest of it is read: a text out of its row
+// is fetched for the rows the heap took and for no other. What is counted is
+// the same either way.
+TEST_F(NearestRows, AnalyzeCountsTheSearchAndABeatenRowReadsNoOtherColumn) {
+    // By id, rows 1, 2, 3 and 6 lie at 1, 6, 2 and 0, and nothing is under 0.
+    const std::string plan = db.Run("ANALYZE SELECT id, body, l2_distance(v, '[4,0,0,0]') AS d FROM p WHERE k >= 0 "
+                                    "ORDER BY d LIMIT 1");
+    for (const char* part : {" examined=120 ", " sorted=1 ", " distances=110", " matched=120 ",
+                             " vector_pages=110", " spills=112"}) {
+        EXPECT_NE((plan + " ").find(part), std::string::npos) << part << " -> " << plan;
+    }
+    EXPECT_NE(plan.find("sort l2_distance("), std::string::npos) << plan;
+    // No LIMIT beats nothing, so every text is read.
+    EXPECT_NE(db.Run("ANALYZE SELECT id, body, l2_distance(v, '[4,0,0,0]') AS d FROM p WHERE k >= 0 ORDER BY d")
+                  .find(" spills=230"), std::string::npos);
+    // Compared, listed and ordered by, it is one distance a row; a filter drops
+    // before one is computed.
+    const std::string one = db.Run("ANALYZE SELECT id, l2_distance(v, '[4,0,0,0]') AS d FROM p WHERE k = 2 AND "
+                                   "l2_distance(v, '[4,0,0,0]') < 3 ORDER BY d LIMIT 2");
+    const auto kept = std::ranges::count_if(rows, [](const Row& r) { return r.k == 2 && r.x.has_value(); });
+    EXPECT_NE(one.find(" distances=" + std::to_string(kept) + " "), std::string::npos) << one;
+    // A statement with none says nothing of them.
+    EXPECT_EQ(db.Run("ANALYZE SELECT id, body FROM p ORDER BY k LIMIT 2").find("distances="), std::string::npos);
+    // `[quiet-wrong]` A distance only the list reads is refused on a beaten row
+    // too: what a statement refuses is not the order its rows came in.
+    db.Ok("INSERT INTO r VALUES (121, 9, 9, '[0,0,0,0]', 'z'), (122, 9, 9, '[4,0,0,0]', 'y')");
+    for (const char* order : {"", " DESC"}) {
+        const std::string out = db.Run("SELECT id, body, cosine_distance(v, '[1,0,0,0]') AS c FROM r WHERE g = 9 "
+                                       "ORDER BY l2_distance(v, '[4,0,0,0]')" + std::string(order) + " LIMIT 1");
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << out;
+    }
 }
 
 // TYPE-AC-001-S4: an UPDATE under an index, a Cabin or an assertion reads no

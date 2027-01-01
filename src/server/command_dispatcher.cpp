@@ -11564,7 +11564,8 @@ sched::Coro SelectRun::Execute(DispatchOutcome* out) {
     if (arm_miss_refusal) storage::ArmMissRefusal();
     const Status ran = co_await exec::ExecuteAsync(
         d_.catalog_, d_.page_store_, *chain, visit, &scratch.stats, d_.budget_, trail, replay,
-        d_.cabins_, &snapshot->snap, d_.indexes_enabled_, slice_);
+        d_.cabins_, &snapshot->snap, d_.indexes_enabled_, slice_, /*fold=*/nullptr,
+        &scratch.sorter);
     if (arm_miss_refusal) storage::DisarmMissRefusal();
     // The reply replaces the outcome; what the head recorded of the
     // statement stays on it - its plan source among them, which
@@ -15673,7 +15674,8 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
                        ? storage::VisitControl::kStop
                        : storage::VisitControl::kContinue;
         },
-        &stats, budget_, trail, replay, cabins_, &snapshot, indexes_enabled_);
+        &stats, budget_, trail, replay, cabins_, &snapshot, indexes_enabled_, /*fold=*/nullptr,
+        &sorter);
     if (!ran.ok()) {
         return Refused(ran);
     }
@@ -15707,6 +15709,9 @@ DispatchOutcome CommandDispatcher::RunAnalyze(const exec::StepChain& chain,
     if (sorter.active()) {
         os << " sorted=" << sorter.rows().size();
     }
+    // A search's arithmetic (PLAN-AF-001-R6), beside its rows; what it read for
+    // it is the step's `vector_pages=`.
+    if (stats.distances > 0) os << " distances=" << stats.distances;
 
     // The statement's own pattern_id, and the fetch_id its trail is keyed
     // by (AP-S2) - in hex here, while `SHOW PATTERNS` lists a row's

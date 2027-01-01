@@ -603,6 +603,7 @@ std::string FormatStepStats(const StepChain& chain, const ExecStats& stats) {
         if (counters.correlated_scans > 0) os << " corr_scans=" << counters.correlated_scans;
         if (counters.probe_memo_hits > 0) os << " memo_hits=" << counters.probe_memo_hits;
         if (counters.spill_fetches > 0) os << " spills=" << counters.spill_fetches;
+        if (counters.vector_pages > 0) os << " vector_pages=" << counters.vector_pages;
         // Waystone. `replays` is descents this step skipped because a
         // recorded location validated; `trail_misses` is consultations that
         // found an entry and fell through anyway. Both are printed only

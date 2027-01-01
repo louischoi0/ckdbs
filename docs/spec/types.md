@@ -419,7 +419,12 @@ untyped arguments one is written `CAST('...' AS vector(N))`.
   constant is the step chain's in any `WHERE`, and in the select list and the `ORDER BY` of an outermost `SELECT` that folds nothing, where one call
   named twice is one value a row. Any other form - two columns in a select list or an `ORDER BY`, a `CAST`, a `NULL`, a call inside an expression - is the query layer's,
   which holds every row its `WHERE` kept and gives its core back nowhere (`known-gaps.md` KG-558). In such a `SELECT` an unqualified `ORDER BY` name is an
-  output's before a column's, as the layer reads it. A locking read refuses one in its list or its `ORDER BY`, and an alias beside one. No Cabin keys on one.
+  output's before a column's, as the layer reads it. `[quiet-wrong]` **A native sort whose keys hold a distance ends in the tuple key** ascending,
+  each relation's in written order over a join, unless the statement wrote that key: the rows a `LIMIT` keeps are then one answer, whatever arm found them
+  and whatever order a join ran in. The layer leaves ties to arrival. Under a `LIMIT` a row is asked of the sort's heap once its distances are computed and
+  before its other columns are decoded (`Step::ask_columns`), so a text kept out of the row is read for the rows the heap took; over a join that is
+  the last step's relation, and no statement with a subquery, relation past 64 columns or step leaving a trail does it. `ANALYZE` prints `distances=`,
+  those computed, and a step's `vector_pages=`, the var-heap page reads of its vectors, a shared page once a value, beside `examined=` and `sorted=`. A locking read refuses one in its list or its `ORDER BY`, and an alias beside one. No Cabin keys on one.
 - **A native walk's slice counts the vector pages it read** (`sched.md` §3): one as a leaf in a walk, one as a descent in an index step or a key
   loop.
 

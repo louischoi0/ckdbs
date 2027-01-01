@@ -66,7 +66,8 @@ public:
     // unsorted full scan (`bench/results-order-by.md`, at 1769487).
     //
     // **What this bounds is formatting, not work**: a sorted `LIMIT` cannot
-    // stop early, so the walk still decodes every qualifying row. Memory is
+    // stop early, so the walk still decodes every qualifying row, but for what
+    // `Step::ask_columns` leaves out of a search by distance. Memory is
     // bounded by the heap, formatting by this call, and work by the
     // row-touch budget.
     //
@@ -74,6 +75,11 @@ public:
     // `Take` completes exactly the row the immediately preceding `Admit`
     // accepted, and reuses the keys it already normalized.
     StatusOr<bool> Admit(const ChainFrame& frame);
+
+    // Whether the heap already beats the row in `frame`, asked before the
+    // columns no key reads are decoded (`Step::ask_columns`): true is `Admit`'s
+    // false. `Admit` must still be called for a row this does not beat.
+    StatusOr<bool> Beaten(const ChainFrame& frame);
 
     // Completes the row the preceding `Admit` returned true for. `row` is
     // its rendered reply text - the caller renders, because it owns the

@@ -99,6 +99,13 @@ StatusOr<bool> OutputSort::Admit(const ChainFrame& frame) {
     return true;
 }
 
+StatusOr<bool> OutputSort::Beaten(const ChainFrame& frame) {
+    if (!bounded_ || buffer_.size() < retain_) return false;
+    auto admitted = Admit(frame);
+    if (!admitted.ok()) return admitted.status();
+    return !admitted.value();
+}
+
 void OutputSort::Take(std::string& row) {
     auto worse = [this](const Row& a, const Row& b) { return Before(a, b); };
     if (bounded_ && buffer_.size() >= retain_) {

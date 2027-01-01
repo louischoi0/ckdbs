@@ -21,6 +21,7 @@
 #include "kds/exec/index_maintain.hpp"
 #include "kds/exec/inner_build.hpp"
 #include "kds/exec/row_codec.hpp"
+#include "kds/exec/sort.hpp"
 #include "kds/exec/tuple_verify.hpp"
 #include "kds/storage/btree/btree.hpp"
 #include "kds/storage/heap/heap_page.hpp"
@@ -304,6 +305,10 @@ public:
         computed_ = computed;
     }
 
+    // The top-N behind the sink (`Step::ask_columns`). Never set on a nested
+    // runner.
+    void SetSorter(OutputSort* sorter) noexcept { sorter_ = sorter; }
+
     // Whether the walk this runner drives stopped before its end.
     bool stopped() const noexcept { return stopped_; }
 
@@ -315,7 +320,9 @@ public:
         if (Status s = Bind(steps); !s.ok()) co_return s;
         frame_.Open(schemas_, parent_, computed_ != nullptr ? computed_->size() : 0);
         stopped_ = false;
-        co_return co_await RunStep(steps, 0);
+        Status ran = co_await RunStep(steps, 0);
+        stats_.distances += frame_.TakeDistances();
+        co_return ran;
     }
 
 private:
@@ -629,16 +636,10 @@ private:
     // AcceptTupleAt's inlined terminal descent - the split that keeps a
     // coroutine frame off the per-tuple path (coro.hpp's rule). A row only
     // ever awaits at a step boundary above, never per emit.
-    Status EmitRow() {
-        if (computed_ != nullptr) {
-            for (std::size_t k = 0; k < computed_->size(); ++k) {
-                const StepChain::Computed& value = (*computed_)[k];
-                if (value.by_conjunct) continue;
-                // A distance reads no constant of the statement's.
-                auto at = EvaluateCall(value.call, StatementContext{}, frame_);
-                if (!at.ok()) return at.status();
-                frame_.Computed(k) = std::move(at.value());
-            }
+    // `computed` says the row's computed values are in the frame already.
+    Status EmitRow(bool computed = false) {
+        if (computed_ != nullptr && !computed) {
+            if (Status s = ComputeValues(); !s.ok()) return s;
         }
         auto outcome = sink_(frame_);
         if (!outcome.ok()) return outcome.status();
@@ -647,6 +648,20 @@ private:
                                            "VisitControl");
         }
         if (outcome.value() == storage::VisitControl::kStop) stopped_ = true;
+        return Status::OK();
+    }
+
+    // The statement's computed values on the row in the frame, but those a
+    // conjunct it passed has filled.
+    Status ComputeValues() {
+        for (std::size_t k = 0; k < computed_->size(); ++k) {
+            const StepChain::Computed& value = (*computed_)[k];
+            if (value.by_conjunct) continue;
+            // A distance reads no constant of the statement's.
+            auto at = EvaluateCall(value.call, StatementContext{}, frame_);
+            if (!at.ok()) return at.status();
+            frame_.Computed(k) = std::move(at.value());
+        }
         return Status::OK();
     }
 
@@ -3823,8 +3838,7 @@ private:
             return s;
         }
         StepStats& step_stats = stats_.For(step.step_id);
-        step_stats.spill_fetches += spills_.size();
-        vector_pages_ += VectorPagesRead(access.schema, spills_);
+        NoteSpills(access.schema, step_stats);
         ++step_stats.rows_examined;
 
         // ---- Cabin recording (docs/spec/cabin.md §4's miss path) ---------
@@ -3994,15 +4008,34 @@ private:
         // A step that reads nothing further - a bare `COUNT(*)` over a
         // relation with no predicate - decodes nothing here, and the walk
         // becomes page iteration and a counter.
-        const std::uint64_t rest = step.read_columns & ~step.filter_columns;
-        if (partial && rest != 0) {
-            if (Status s = DecodeAndResolve(store_, access.schema, access.layout, version_, slots,
-                                            rest, spills_, DecodeChecks::kPayloadOnly);
-                !s.ok()) {
-                return s;
+        std::uint64_t rest = step.read_columns & ~step.filter_columns;
+        const auto decode = [&](std::uint64_t columns) {
+            Status s = DecodeAndResolve(store_, access.schema, access.layout, version_, slots,
+                                        columns, spills_, DecodeChecks::kPayloadOnly);
+            if (s.ok()) NoteSpills(access.schema, step_stats);
+            return s;
+        };
+        bool computed = false;
+        // **A top-N by distance is asked before the rest is built**
+        // (`Step::ask_columns`): a row it beats is matched and goes no further.
+        // Not where this row leaves a trail entry, which a beaten one does too.
+        if (partial && step.ask_columns != 0 && sorter_ != nullptr &&
+            !(trail_ != nullptr && IsTrailReplayable(step))) {
+            if (const std::uint64_t asked = rest & step.ask_columns; asked != 0) {
+                if (Status s = decode(asked); !s.ok()) return s;
             }
-            step_stats.spill_fetches += spills_.size();
-            vector_pages_ += VectorPagesRead(access.schema, spills_);
+            if (Status s = ComputeValues(); !s.ok()) return s;
+            computed = true;
+            auto beaten = sorter_->Beaten(frame_);
+            if (!beaten.ok()) return beaten.status();
+            if (beaten.value()) {
+                ++step_stats.rows_matched;
+                return Status::OK();
+            }
+            rest &= ~step.ask_columns;
+        }
+        if (partial && rest != 0) {
+            if (Status s = decode(rest); !s.ok()) return s;
         }
 
         // An ordered index step's key check (CV-R2): the row leaves only from
@@ -4068,11 +4101,21 @@ private:
         if (index + 1 == steps.size()) {
             // Terminal: the emit is a plain call, so a single-step scan
             // allocates zero frames per row.
-            return EmitRow();
+            return EmitRow(computed);
         }
         // A deeper local step, driven synchronously: one frame per row on
         // multi-step chains only.
         return RunToCompletionAtWalkBoundary(RunStep(steps, index + 1));
+    }
+
+    // What the decode before it read from the var-heap, and of that a vector's
+    // pages, which the slice counts too (`SliceSpent`).
+    void NoteSpills(const catalog::Schema& schema, StepStats& step_stats) {
+        if (spills_.empty()) return;
+        step_stats.spill_fetches += spills_.size();
+        const std::uint32_t pages = VectorPagesRead(schema, spills_);
+        step_stats.vector_pages += pages;
+        vector_pages_ += pages;
     }
 
     // BM-R6's once: a step's decode shape and residual checked at its first
@@ -4343,6 +4386,7 @@ private:
     std::vector<const catalog::Schema*> schemas_;
     ChainFrame frame_;
     const std::vector<StepChain::Computed>* computed_ = nullptr;  // `SetComputed`
+    OutputSort* sorter_ = nullptr;                                // `SetSorter`
     bool stopped_ = false;
     bool indexes_ = true;
     const std::uint32_t read_ahead_ = store_.read_ahead_pages();
@@ -4410,6 +4454,7 @@ StepStats& StepStats::operator+=(const StepStats& other) noexcept {
     probe_memo_hits += other.probe_memo_hits;
     correlated_scans += other.correlated_scans;
     spill_fetches += other.spill_fetches;
+    vector_pages += other.vector_pages;
     pages_fetched += other.pages_fetched;
     trail_replays += other.trail_replays;
     trail_misses += other.trail_misses;
@@ -4552,7 +4597,8 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
                          const StepChain& chain, const RowSink& sink, ExecStats* stats,
                          const Budget& budget, TrailCollector* trail, const TrailReplay* replay,
                          stats::CabinStore* cabins, const txn::Snapshot* snapshot, bool indexes,
-                         const SlicePolicy* slice = nullptr, BytesFold* fold = nullptr) {
+                         const SlicePolicy* slice = nullptr, BytesFold* fold = nullptr,
+                         OutputSort* sorter = nullptr) {
     if (chain.steps.empty()) {
         co_return Status::InvalidArgument("a step chain with no steps reads nothing");
     }
@@ -4575,6 +4621,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     counters.union_declined = false;
     counters.cap_declined = false;
     counters.skip_values = 0;
+    counters.distances = 0;
     if (chain.opens_nothing()) co_return Status::OK();
 
     // One mutable budget for this statement: the caller's limits and
@@ -4587,6 +4634,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     runner.SetSlice(slice);
     runner.SetBytesFold(fold);
     if (!chain.computed.empty()) runner.SetComputed(&chain.computed);
+    runner.SetSorter(sorter);
     if (chain.limit.has_value()) {
         const std::uint64_t past = std::numeric_limits<std::uint64_t>::max() - chain.offset;
         runner.SetStreamBatch(chain.offset + std::min(*chain.limit, past));
@@ -4617,20 +4665,21 @@ sched::Coro ExecuteAsync(catalog::Catalog& catalog, storage::PageStore& store,
                          const StepChain& chain, const RowSink& sink, ExecStats* stats,
                          const Budget& budget, TrailCollector* trail, const TrailReplay* replay,
                          stats::CabinStore* cabins, const txn::Snapshot* snapshot, bool indexes,
-                         const SlicePolicy& slice, BytesFold* fold) {
+                         const SlicePolicy& slice, BytesFold* fold, OutputSort* sorter) {
     return ExecuteChain(catalog, store, chain, sink, stats, budget, trail, replay, cabins, snapshot,
-                        indexes, &slice, fold);
+                        indexes, &slice, fold, sorter);
 }
 
 Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepChain& chain,
                const RowSink& sink, ExecStats* stats, const Budget& budget,
                TrailCollector* trail, const TrailReplay* replay, stats::CabinStore* cabins,
-               const txn::Snapshot* snapshot, bool indexes, BytesFold* fold) {
+               const txn::Snapshot* snapshot, bool indexes, BytesFold* fold,
+               OutputSort* sorter) {
     // No slice policy, so nothing beneath parks and the gated driver
     // completes the coroutine inline.
     return RunToCompletionAtWalkBoundary(ExecuteChain(catalog, store, chain, sink, stats, budget,
                                                       trail, replay, cabins, snapshot, indexes,
-                                                      /*slice=*/nullptr, fold));
+                                                      /*slice=*/nullptr, fold, sorter));
 }
 
 }  // namespace kds::exec

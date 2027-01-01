@@ -912,6 +912,19 @@ struct Step {
     // than the compiler decodes everything and is merely slow.
     std::uint64_t read_columns = kAllColumns;
 
+    // **What a top-N asks of a row before the rest of it is decoded**
+    // (PLAN-AF-001 §2.3). On the last step of a block ordered by a distance
+    // under a `LIMIT`: the columns its sort keys and its computed values read,
+    // where `read_columns` holds others. A surviving row is then decoded in two
+    // parts, and the second - a spilled text among the columns a search answers
+    // - only for a row the heap does not already beat (`OutputSort::Beaten`).
+    // 0 everywhere else: nothing is asked. Every computed value is named, those
+    // no key reads too, so which rows the heap beats, and with it the order they
+    // arrived in, decides no refusal of a distance `[quiet-wrong]`. A corrupt
+    // cell among the columns left is another matter: a beaten row's is not read
+    // and so not reported, as no column a statement does not read is.
+    std::uint64_t ask_columns = 0;
+
     // The walked-join annotation, or a correlated Cabin probe's miss
     // fallback (DQ). Unlike the per-kind fields above it marks no kind.
     // `BuildKey` owns the contract.
@@ -1356,6 +1369,9 @@ struct StepChain {
     // thing, `Step::read_columns` - a key must be decoded to be compared -
     // and that is the single respect in which a sorted chain differs from
     // its unsorted twin.
+    //
+    // **Keys that hold a distance end in each relation's tuple key**, ascending
+    // and in written order, which the statement did not write (PLAN-AF-001-R1).
     std::vector<SortKey> sort_keys;
 
     bool sorted() const noexcept { return !sort_keys.empty(); }

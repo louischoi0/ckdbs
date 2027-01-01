@@ -1419,7 +1419,9 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 
   - **Narrow such a search by an indexed column.** No index finds a near vector: every row the `WHERE` keeps is
     read and its distance computed. Written as above, a column beside a vector as text with a `LIMIT`, it holds the rows the `LIMIT` asks for and
-    gives its core back as any long read does. Any other form - a `CAST`, two columns in the list or the `ORDER BY`, a distance inside an
+    gives its core back as any long read does. Rows at one distance then come in the order of their tuple key, which
+    any other form leaves open: write it after the distance there. `ANALYZE` shows such a search's
+    `examined=` rows, `distances=` computed, `vector_pages=` read and `sorted=` rows held. Any other form - a `CAST`, two columns in the list or the `ORDER BY`, a distance inside an
     expression - holds all of them in memory (at most `sort_max_rows` rows, whatever their size) and its core until it ends, so other sessions on that core wait.
   - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns, or a column and a vector written as text (`'[1, 2]'`, not a `CAST`).
   - `cosine_distance` of a vector of zeros is refused (`InvalidArgument`) and ends the statement, since zeros have no direction: keep them out of the table or out of the `WHERE`.
