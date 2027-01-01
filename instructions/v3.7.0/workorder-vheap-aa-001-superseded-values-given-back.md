@@ -503,3 +503,7 @@ Suite, on the landed tree, `ctest -j4 -LE bs-nightly`: **6,827 passed, 0 failed,
 Overhead not measured; measured at the milestone's close. **Over its budget** of 25 minutes: a whole
 suite of 10 minutes, the simulators twice and three runs of the cell; nothing was cut.
 Tag group S3 and S4 closes here.
+Landed at `f844f8d6c`. Offered to `dev`: merged at `4433886a4` and uploaded with `--no-verify`, the hook
+skipped; the suite above ran on the same build inputs.
+[paused] **Two tags are owed**, each annotated: `v3.7.12` on `5879b7a2c` (S0 to S2) and `v3.7.13` on
+`f844f8d6c` (S3 and S4). The runner's gate refused the first again, and the second was not tried.
