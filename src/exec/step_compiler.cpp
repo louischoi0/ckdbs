@@ -3489,6 +3489,10 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
 // and the locking read's does not `[quiet-wrong]`.
 Status ProjectColumns(const Scope& scope, const std::vector<parser::SelectItem>& list, bool star,
                       SelectList& out, StepChain* chain) {
+    out.projection.reserve(list.size());
+    out.names.reserve(list.size());
+    out.types.reserve(list.size());
+    out.type_mods.reserve(list.size());
     for (const parser::SelectItem& item : list) {
         if (chain == nullptr && (item.call != nullptr || !item.alias.empty())) {
             return Status::NotImplemented("a distance or an alias in a locking read's select list "

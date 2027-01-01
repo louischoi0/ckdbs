@@ -3454,6 +3454,7 @@ Status Parser::ParseSelectList(std::vector<SelectItem>& items, bool& star, bool 
     }
     star = false;
 
+    items.reserve(4);  // an item is large to move, and most lists are as short
     for (;;) {
         auto item = ParseSelectItem(outermost);
         if (!item.ok()) return item.status();
