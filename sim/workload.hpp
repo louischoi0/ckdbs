@@ -218,6 +218,13 @@ public:
     // Off, a seed's draws are the ones it always made.
     void set_conversions(bool on) noexcept { conversions_ = on; }
 
+    // `name` a `vector(256)` in every relation, in the row in the even-numbered
+    // drawn ones and out of it in the odd (TYPE-AC-001-S2); a name is then a
+    // vector its letters derive, as the engine renders it, so the oracle holds
+    // it as it holds any name. Nothing orders by `name` or indexes it. No draw
+    // moves, but under `set_conversions`, which then converts `name` too.
+    void set_vectors(bool on) noexcept { vectors_ = on; }
+
     // The next operation. The first calls yield the CREATE TABLEs; after
     // that the mix is seed-driven.
     Op Next();
@@ -253,6 +260,9 @@ private:
 
     std::int64_t NextValue();
     std::string NextName();
+    // `letters`, or the vector they derive (`set_vectors`); `name`'s type.
+    std::string Named(std::string letters) const;
+    std::string NameType(bool in_row) const;
     const Table& PickTable();
     Table& PickTableMutable();
     std::uint64_t GuessKey(const Table& table);
@@ -319,6 +329,8 @@ private:
     bool queue_deletes_ = false;
     bool long_values_ = false;
     bool conversions_ = false;
+    static constexpr std::size_t kVectorNameDimensions = 256;
+    bool vectors_ = false;
     bool heap_ = false;
     // **A hot key** (`set_heap`): one key read, deleted, named again and read
     // by key and by `v`, an op at a time among the stream's others and mostly

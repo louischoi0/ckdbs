@@ -28,7 +28,11 @@ StatusOr<ColumnConversion> PlanConversion(const catalog::TableAccess& access, st
     cast.cast_to.has_precision = declared.has_precision;
     cast.cast_to.precision = declared.precision;
     cast.cast_to.scale = declared.scale;
-    cast.cast_to.has_width = declared.has_width && !catalog::IsTaggedCellType(to.type_val);
+    // A vector's is its N, which the `CAST` holds the value to `[quiet-wrong]`;
+    // any other tagged cell's is its column's alone.
+    cast.cast_to.has_width =
+        declared.has_width && (!catalog::IsTaggedCellType(to.type_val) ||
+                               to.type_val == catalog::kTypeValVector);
     cast.cast_to.width = declared.width;
     cast.cast_to.byte_offset = declared.type_byte_offset;
     cast.cast_to.arg_byte_offset = declared.type_arg_byte_offset;
@@ -85,19 +89,10 @@ StatusOr<ConvertedCell> ConvertValue(storage::PageStore& store, ColumnConversion
         if (Status s = ResolveSpills(store, old.spill, conversion.row); !s.ok()) return s;
     }
 
-    const auto encoded = [&]() -> Status {
-        auto value = EvaluateSetExpression(*conversion.cast, conversion.row, conversion.context);
-        if (!value.ok()) return value.status();
-        if (value.value().type == parser::ValueType::kNull) {
-            if (to.notnull && !old.deleted) {
-                return Status::Corruption("a NOT NULL column holds or converts to NULL");
-            }
-            out.null = !to.notnull;
-            return Status::OK();
-        }
-        auto pages = SpillPages(to, layout, value.value());
+    const auto encode = [&](const parser::AstValue& value) -> Status {
+        auto pages = SpillPages(to, layout, value);
         if (!pages.ok()) return pages.status();
-        if (pages.value() == 0) return EncodeOneValue(to, value.value(), cell, VarHeapSink{});
+        if (pages.value() == 0) return EncodeOneValue(to, value, cell, VarHeapSink{});
         if (spill == nullptr) return Status::OK();
         // One value's appends are one mutation, refused before its first page
         // or not at all (`eviction.md` §3.3); the chain's walk to its tail,
@@ -108,14 +103,33 @@ StatusOr<ConvertedCell> ConvertValue(storage::PageStore& store, ColumnConversion
         auto window =
             storage::NoRefuseWindow::Open(store, storage::kWindowFrames + pages.value());
         if (!window.ok()) return window.status();
-        return EncodeOneValue(to, value.value(), cell, *spill);
+        return EncodeOneValue(to, value, cell, *spill);
+    };
+    const auto encoded = [&]() -> Status {
+        auto value = EvaluateSetExpression(*conversion.cast, conversion.row, conversion.context);
+        if (!value.ok()) return value.status();
+        if (value.value().type == parser::ValueType::kNull) {
+            if (to.notnull && !old.deleted) {
+                return Status::Corruption("a NOT NULL column holds or converts to NULL");
+            }
+            out.null = !to.notnull;
+            return Status::OK();
+        }
+        return encode(value.value());
     }();
     if (encoded.ok()) return out;
     if (!old.deleted || !RefusesTheValue(encoded.code())) return encoded;
 
     out.null = !to.notnull;
     out.bytes.fill(std::byte{0});  // every fixed type's zero is a value of it
-    if (!out.null && catalog::IsTaggedCellType(to.type_val)) {
+    if (!out.null && to.type_val == catalog::kTypeValVector) {
+        // No empty one exists, and a decode of this row's cell - an index
+        // build's - calls any length but 4N `Corruption`: N zeros.
+        parser::AstValue zeros;
+        zeros.type = parser::ValueType::kVector;
+        zeros.str_val.assign(catalog::VectorBytesOf(to.len), '\0');
+        if (Status s = encode(zeros); !s.ok()) return s;
+    } else if (!out.null && catalog::IsTaggedCellType(to.type_val)) {
         if (Status s = storage::EncodeInlineCell(cell, {}); !s.ok()) return s;
     }
     return out;

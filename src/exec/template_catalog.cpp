@@ -40,7 +40,7 @@ std::optional<TemplateValueClass> ValueClassOf(std::string_view type_name) {
     }
     if (IEquals(type_name, "float64")) return TemplateValueClass::kFloat;
     for (std::string_view text : {"char", "varchar", "date", "timestamp", "uuid", "interval",
-                                  "bytea"}) {
+                                  "bytea", "vector"}) {
         if (IEquals(type_name, text)) return TemplateValueClass::kString;
     }
     if (IEquals(type_name, "bool")) return TemplateValueClass::kBool;
@@ -319,6 +319,8 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
         }
         parameter.value_class = *value_class;
         std::uint32_t type_end = EndOf(type);
+        std::uint64_t only_argument = 0;  // the type's, where it has one and no comma
+        std::size_t tokens = 0;
         tok = lexer.Next();
         if (tok.type == TokenType::kLParen) {
             if (parameter.value_class == TemplateValueClass::kFloat) {
@@ -331,11 +333,23 @@ StatusOr<TemplateDef> ParseTemplate(std::string_view source) {
                                                    std::string(type.text) + "'" +
                                                    At(tok.byte_offset));
                 }
+                // Five digits hold every bound here; `int_val` wraps past its own.
+                const bool only = ++tokens == 1 && tok.type == TokenType::kIntLit;
+                only_argument = only && tok.text.size() <= 5 ? static_cast<std::uint64_t>(tok.int_val) : 0;
             }
             type_end = EndOf(tok);
             tok = lexer.Next();
         }
         parameter.type = std::string(source.substr(type.byte_offset, type_end - type.byte_offset));
+        if (IEquals(type.text, "vector")) {
+            // Its N is its type (TYPE-AC-001): with none no call could be typed.
+            if (!catalog::IsVectorDimensions(only_argument)) {
+                return Status::InvalidArgument(
+                    "parameter '" + parameter.name + "' needs its dimensions, vector(N) of 1 to " +
+                    std::to_string(catalog::kMaxVectorDimensions) + At(type.byte_offset));
+            }
+            parameter.dimensions = static_cast<std::uint32_t>(only_argument);
+        }
         def.parameters.push_back(std::move(parameter));
         if (def.parameters.size() > kMaxTemplateParameters) {
             return Status::InvalidArgument(

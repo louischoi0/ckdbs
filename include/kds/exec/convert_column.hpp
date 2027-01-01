@@ -53,7 +53,8 @@ struct ColumnConversion {
 
 // `CAST(<from> AS <declared>)` typed over the relation, or `CAST`'s own refusal
 // at the type's byte. A text type is cast to without its cell width, which a
-// `CAST` has none of; `to` is `declared` as a catalog row.
+// `CAST` has none of, and a vector with its N; `to` is `declared` as a catalog
+// row.
 StatusOr<ColumnConversion> PlanConversion(const catalog::TableAccess& access, std::uint16_t from,
                                           const catalog::SysColumnRow& to,
                                           const parser::ColumnDef& declared);
@@ -81,8 +82,9 @@ struct ConvertedCell {
 // Converts `old`. **With no `spill` it only judges**, writing nothing: every
 // refusal the encode could make is made here, so the pass that writes meets
 // none. A refused value of a delete-marked row, which no reader reaches, is
-// NULL - or the type's empty value under `NOT NULL`, since an index build may
-// still read the row - and never the statement's refusal.
+// NULL - or the type's empty value under `NOT NULL`, a vector's its zeros,
+// since an index build may still read the row - and never the statement's
+// refusal.
 StatusOr<ConvertedCell> ConvertValue(storage::PageStore& store, ColumnConversion& conversion,
                                      const catalog::RowLayout& layout, OldValue& old,
                                      const VarHeapSink* spill);

@@ -232,6 +232,12 @@ Status DecodeAndResolve(storage::PageStore& store, const catalog::Schema& schema
 // rows than exist - the failure `docs/spec/cabin.md` §5 calls invisible.
 Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue& value);
 
+// `[quiet-wrong]` A vector bound as its bytes (`parser::KeptParse::TakesBytes`)
+// is its literal to a column of any other type: the value made that text, which
+// the column then takes or refuses as it does the literal. Asked where a bound
+// value first meets its column, before anything else reads it.
+void SpellBoundVector(std::uint32_t type_val, parser::AstValue& value);
+
 // Writes one column's value into `cell`, which is exactly that column's
 // width in the relation's fixed row (catalog::RowLayout) and zero. Nothing
 // here appends or decides a size: the size was decided by the schema. A NULL

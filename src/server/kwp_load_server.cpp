@@ -127,6 +127,16 @@ StatusOr<parser::AstValue> ValueOf(const wire::DecodedField& field,
             v.int_val = bits.value();
             return v;
         }
+        case catalog::kTypeValVector: {
+            // Admitted here as a float64 is, in its one form of a value.
+            auto bytes = exec::AdmitVector(
+                std::string(reinterpret_cast<const char*>(field.bytes.data()), field.bytes.size()),
+                catalog::VectorDimensionsOf(desc.type_mod));
+            if (!bytes.ok()) return bytes.status().WithContext("column '" + desc.name + "'");
+            v.type = parser::ValueType::kVector;
+            v.str_val = std::move(bytes.value());
+            return v;
+        }
         case catalog::kTypeValBytea:  // any bytes: nothing for a gate to refuse
         case catalog::kTypeValChar:
         case catalog::kTypeValVarchar:

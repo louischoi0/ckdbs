@@ -107,6 +107,12 @@ for seed in $COMMITTED $FRESH_SEEDS; do
             --iterations "$ITERATIONS" --mode crash --faults "$faults" --fault-rate 40 \
             --conversions --backup
     done
+    # `name` a vector, in the row and out of it (TYPE-AC-001-S2).
+    for faults in none io grow; do
+        run_one "seed=$seed vectors faults=$faults" --seed "$seed" --ops "$OPS" \
+            --iterations "$ITERATIONS" --mode crash --faults "$faults" --fault-rate 40 \
+            --vectors --backup
+    done
     # The advisory-feature pairing (SIM06): one op stream, two instances
     # differing only in the three switches.
     run_one "seed=$seed pair" --seed "$seed" --ops "$OPS" --iterations 1 --pair

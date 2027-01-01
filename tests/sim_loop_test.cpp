@@ -260,6 +260,28 @@ TEST(SimLoop, ValuesLongerThanAPageSurviveACrashWhole) {
     }
 }
 
+// A vector column in each place (TYPE-AC-001-S2), its value written, superseded
+// and carried over a crash and over a device failing under a statement.
+TEST(SimLoop, AVectorInEitherPlaceIsReadWholeAfterACrash) {
+    for (const FaultProfile faults : {FaultProfile::kNone, FaultProfile::kIo}) {
+        for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+            SimConfig config;
+            config.seed = seed;
+            config.ops = 600;
+            config.mode = SimMode::kCrash;
+            config.power_cut = PowerCut::kLog;
+            config.faults = faults;
+            config.iterations = 2;
+            config.heap = seed % 4 == 0;
+            config.conversions = seed % 2 == 1;
+            config.vectors = true;
+            const SimVerdict verdict = RunSimulation(config);
+            EXPECT_TRUE(verdict.ok) << verdict.Summary(config);
+            EXPECT_EQ(verdict.gated_missing_rows, 0u);
+        }
+    }
+}
+
 // The type of a column changed back and forth (TYPE-AB-001-S3), its values read
 // whole after each and reconciled after the crash. Fault-free, and with the
 // devices failing under the statement among the others.

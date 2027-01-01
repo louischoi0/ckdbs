@@ -41,6 +41,12 @@ seed, over tables made with `SPARE
 relation. The last line's `conversions` and `conversions_refused` count them.
 Without it a seed's stream is what it was.
 
+**`--vectors`** makes `name` a `vector(256)` in every relation, in the row in
+the even-numbered ones and out of it in the odd, each name a vector its letters
+derive. The ops are the ones the seed draws without it, less the reads ordered
+by `name` and the indexes over it, which a vector refuses. With `--conversions`
+`name` is converted too, to a `varchar` and back to a vector out of the row.
+
 ## The multi-core harness - `ckdbs-sim-mc`
 
 `mc_instance.*`, `mc_loop.*`, `mc_main.cpp`

@@ -1,9 +1,11 @@
 #include "kds/parser/kept_parse.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <utility>
 #include <variant>
 
+#include "kds/exec/type_literals.hpp"
 #include "kds/parser/parser.hpp"
 
 // The header argues every rule; this file is the walk and the checks.
@@ -200,6 +202,22 @@ private:
     std::uint32_t filled_ = 0;
 };
 
+// Marks each hole that is a whole value a write gives a column
+// (`KeptParse::TakesBytes`).
+void MarkWholeValues(const Statement& stmt, std::vector<bool>* out) {
+    const auto mark = [&](const AstValue& v) {
+        if (v.type == ValueType::kParam) (*out)[static_cast<std::size_t>(v.int_val)] = true;
+    };
+    if (const auto* insert = std::get_if<InsertStmt>(&stmt)) {
+        if (insert->on_conflict_do_update) return;
+        for (const auto& row : insert->rows) std::ranges::for_each(row, mark);
+    } else if (const auto* update = std::get_if<UpdateStmt>(&stmt)) {
+        for (const Assignment& a : update->assignments) {
+            if (a.expr == nullptr) mark(a.val);
+        }
+    }
+}
+
 // Moves each compared value's arithmetic (`Condition::val_expr`, a BETWEEN's
 // `kind_expr`) out of a fresh parse, in the order a fold of it would meet a
 // refusal, and leaves a hole at its operator's byte in its place.
@@ -329,6 +347,8 @@ std::optional<KeptParse> KeptParse::Of(std::string_view sql) {
     kept.value_offsets_.assign(kept.holes_ + kept.computed_.size(), 0);
     HoleWalk standing(nullptr, kept.values(), &kept.value_offsets_);
     standing.Walk(kept.statement_);
+    kept.takes_bytes_.assign(kept.holes_, false);
+    MarkWholeValues(kept.statement_, &kept.takes_bytes_);
     return kept;
 }
 
@@ -376,6 +396,9 @@ const std::vector<StatementArgument>& BoundStatement::arguments() const {
             const AstValue& v = values[next++].value;
             if (v.type == ValueType::kInt) {
                 arguments_.push_back({StatementArgument::Kind::kInt, v.raw_int_text});
+            } else if (v.type == ValueType::kVector) {
+                arguments_.push_back({StatementArgument::Kind::kStr,
+                                      vector_texts_.emplace_back(exec::FormatVector(v.str_val))});
             } else {
                 arguments_.push_back({StatementArgument::Kind::kStr, v.str_val});
             }

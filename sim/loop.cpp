@@ -1121,7 +1121,8 @@ bool ExecuteOp(Iteration& it, const Op& op, std::size_t op_index) {
                     const char* says;
                 };
                 static constexpr Earned kEarned[] = {
-                    {StatusCode::kInvalidArgument, "is already int"},
+                    {StatusCode::kInvalidArgument, "is already "},
+                    {StatusCode::kNotImplemented, "fixed at its declaration"},
                     {StatusCode::kNotImplemented, "column slots are taken"},
                     {StatusCode::kInvalidArgument, "DROP CABIN first"},
                     {StatusCode::kInvalidArgument, "keys or covers it"},
@@ -2156,6 +2157,7 @@ SimPlan BuildPlan(const SimConfig& config, std::size_t iteration) {
     workload.set_heap(config.heap);
     workload.set_long_values(config.long_values);
     workload.set_conversions(config.conversions);
+    workload.set_vectors(config.vectors);
 
     plan.entries.reserve(stop_at);
     for (std::size_t i = 0; i < stop_at; ++i) {

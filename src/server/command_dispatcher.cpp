@@ -4116,6 +4116,13 @@ constexpr std::string_view kPlaceholderBytea = "'ff'";  // refused by every type
 // TEMPLATE`, as nothing converts unasked.
 constexpr std::string_view kPlaceholderFloat64 = "0.000000000000000000000000000000000000001";
 
+// A vector's: N ones, its own N and no other's.
+exec::TemplateArgument PlaceholderVector(std::uint32_t dimensions) {
+    std::string text = "'[1";
+    for (std::uint32_t i = 1; i < dimensions; ++i) text += ",1";
+    return {text + "]'", parser::TokenType::kStrLit, 0};
+}
+
 // A literal of `value_class`, for the parse `CREATE TEMPLATE` makes of a
 // body's write with nothing bound: the parse reads a literal's class, never
 // its value.
@@ -4151,6 +4158,7 @@ exec::TemplateArgument PlaceholderFor(const exec::TemplateParameter& parameter) 
                 return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
             }
             if (typed("bytea")) return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
+            if (parameter.dimensions != 0) return PlaceholderVector(parameter.dimensions);
             return {"'x'", parser::TokenType::kStrLit, 0};
         case exec::TemplateValueClass::kBool:
             return {"TRUE", parser::TokenType::kIdent, 0};
@@ -4191,6 +4199,7 @@ bool CarriesType(std::uint32_t type_val) {
         case catalog::kTypeValFloat:
         case catalog::kTypeValInterval:
         case catalog::kTypeValBytea:
+        case catalog::kTypeValVector:
             return true;
         default:
             return false;
@@ -4218,7 +4227,8 @@ StatusOr<exec::SetType> CarriedColumnType(const catalog::SysColumnRow& col, std:
         return Status::NotImplemented(
             "column '" + name +
             "' is of a type no carried name takes: a carried value is an integer, a decimal, a "
-            "string, a date, a timestamp, a uuid, an interval, a bytea or a float64 (byte " + std::to_string(byte) + ")");
+            "string, a date, a timestamp, a uuid, an interval, a bytea, a vector or a float64 "
+            "(byte " + std::to_string(byte) + ")");
     }
     if (!col.notnull) {
         return Status::NotImplemented(
@@ -4257,6 +4267,8 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
             return {std::string(kPlaceholderInterval), parser::TokenType::kStrLit, 0};
         case catalog::kTypeValBytea:
             return {std::string(kPlaceholderBytea), parser::TokenType::kStrLit, 0};
+        case catalog::kTypeValVector:
+            return PlaceholderVector(catalog::VectorDimensionsOf(type.len));
         case catalog::kTypeValFloat:
             return {std::string(kPlaceholderFloat64), parser::TokenType::kNumLit, 0};
         case catalog::kTypeValVarchar:
@@ -4272,8 +4284,10 @@ exec::TemplateArgument PlaceholderOfType(const exec::SetType& type) {
 // decimal is its exact digits at its own scale and a date its calendar
 // spelling, each the one the column's coercion reads back to the same cell
 // (`CoerceLiteralToColumn`; pinned per type by
-// `TemplateCarriageTest.ACarriedValueOfEveryTypeIsWrittenAsItWasRead`).
-StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::uint32_t type_val) {
+// `TemplateCarriageTest.ACarriedValueOfEveryTypeIsWrittenAsItWasRead`). With
+// `takes_bytes` a vector is its cell's own bytes (`parser::KeptParse::TakesBytes`).
+StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::uint32_t type_val,
+                                            bool takes_bytes) {
     using parser::ValueType;
     parser::HoleValue out;
     switch (type_val) {
@@ -4312,6 +4326,11 @@ StatusOr<parser::HoleValue> HoleValueOfCell(const parser::AstValue& cell, std::u
         case catalog::kTypeValBytea:
             if (cell.type != ValueType::kBytes) break;
             return parser::HoleValueOfString(exec::FormatBytes(cell.str_val));
+        case catalog::kTypeValVector:
+            if (cell.type != ValueType::kVector) break;
+            if (!takes_bytes) return parser::HoleValueOfString(exec::FormatVector(cell.str_val));
+            out.value = cell;
+            return out;
         case catalog::kTypeValFloat:
             if (cell.type != ValueType::kFloat) break;
             out.value.type = ValueType::kStr;
@@ -5029,7 +5048,8 @@ StatusOr<std::shared_ptr<const parser::BoundStatement>> BindCarriedStatement(
             return Status::Corruption("carried name '$" + kept.def.name_of(hole.parameter) +
                                       "' is read before its statement ran");
         }
-        auto value = HoleValueOfCell(carried.cell, carried.type_val);
+        auto value = HoleValueOfCell(carried.cell, carried.type_val,
+                                     kept.statements[index].parse->TakesBytes(values.size()));
         if (!value.ok()) return value.status();
         values.push_back(std::move(value.value()));
     }
@@ -5300,8 +5320,10 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
             // A float64 has three spellings and the body was registered over
             // one, a bare number with a point: each call's is made that one,
             // so `1`, `1.0` and `'1e0'` are one value to every statement and
-            // none is read as an integer or a string.
-            if (def.parameters[i].value_class == exec::TemplateValueClass::kFloat &&
+            // none is read as an integer or a string. A vector is held to its N
+            // here (R4): a column of another, or a text one, would take it.
+            const bool is_float = def.parameters[i].value_class == exec::TemplateValueClass::kFloat;
+            if ((is_float || def.parameters[i].dimensions != 0) &&
                 argument.type != parser::TokenType::kNullLit) {
                 auto cell = ParameterCell(def.parameters[i], argument, kept->parameter_types[i]);
                 if (!cell.ok()) {
@@ -5309,8 +5331,10 @@ DispatchOutcome CommandDispatcher::HandleCall(std::string_view line, Session& se
                         cell.status().message() + " (byte " + std::to_string(argument.byte_offset) +
                         ")"));
                 }
-                argument.text = exec::FormatFloat64Bare(cell.value().int_val);
-                argument.type = parser::TokenType::kNumLit;
+                if (is_float) {
+                    argument.text = exec::FormatFloat64Bare(cell.value().int_val);
+                    argument.type = parser::TokenType::kNumLit;
+                }
             }
         }
         // FQ-Q6: the rank the body's most demanding statement needs, asked
@@ -9294,6 +9318,31 @@ StatusOr<std::vector<const catalog::SysColumnRow*>> InsertTargetColumns(
     return out;
 }
 
+// `exec::SpellBoundVector` of each value of `rows`, its holes filled.
+Status SpellBoundVectors(const catalog::TableAccess& ta,
+                         const std::vector<parser::HoleValue>& holes, parser::InsertStmt& rows) {
+    if (std::none_of(holes.begin(), holes.end(), [](const parser::HoleValue& h) {
+            return h.value.type == parser::ValueType::kVector;
+        })) {
+        return Status::OK();
+    }
+    std::optional<std::size_t> width;
+    std::vector<const catalog::SysColumnRow*> targets;
+    for (std::vector<parser::AstValue>& row : rows.rows) {
+        if (width != row.size()) {
+            auto resolved = InsertTargetColumns(ta, rows, row.size());
+            if (!resolved.ok()) return resolved.status();
+            targets = std::move(resolved.value());
+            width = row.size();
+        }
+        // None where the row is refused by its length.
+        for (std::size_t c = 0; c < targets.size(); ++c) {
+            exec::SpellBoundVector(targets[c]->type_val, row[c]);
+        }
+    }
+    return Status::OK();
+}
+
 // **RETURNING with no transaction, refused before the first row.** Its rows
 // are read off the writing transaction's trail, and a dispatcher with no
 // manager keeps none - but the refusal used to come from `WithReturning`,
@@ -10132,7 +10181,7 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         if (!col.has_width) {  // the parser's refusal; a schema may come by another door
             return refuse("is a vector with no dimensions", col.type_byte_offset);
         }
-        if (col.width == 0 || col.width > catalog::kMaxVectorDimensions) {
+        if (!catalog::IsVectorDimensions(col.width)) {
             return refuse("cannot be vector(" + std::to_string(col.width) + "): a vector has 1 to " +
                               std::to_string(catalog::kMaxVectorDimensions) + " dimensions",
                           col.type_arg_byte_offset);
@@ -12026,6 +12075,11 @@ DispatchOutcome CommandDispatcher::InsertParsed(const parser::InsertStmt& writte
         if (rows == nullptr) {
             rows = &evaluated.emplace(InsertRowsOf(written, holes));
             if (typed != nullptr) rows = typed->KeepInsert(written, evaluated);
+        }
+        if (holes != nullptr) {
+            if (Status s = SpellBoundVectors(ta, *holes, *rows); !s.ok()) {
+                return Refused(s);
+            }
         }
         const Status e = EvaluateInsertExpressions(ta, written, context, *rows, /*fold=*/true,
                                                    holes, typed);
@@ -19591,7 +19645,10 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
     std::vector<exec::AssignedCell> assigned;
     assigned.reserve(compiled.size());
     for (std::size_t i = 0; i < compiled.size(); ++i) {
-        if (compiled[i].expr == nullptr) values[i] = stmt.assignments[i].val;
+        if (compiled[i].expr == nullptr) {
+            values[i] = stmt.assignments[i].val;
+            exec::SpellBoundVector(ta.schema.columns[compiled[i].column_no].type_val, values[i]);
+        }
         if (!compiled[i].key) assigned.push_back({compiled[i].column_no, &values[i]});
     }
 

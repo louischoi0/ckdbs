@@ -98,7 +98,7 @@ enum class TemplateValueClass : std::uint8_t {
     kInteger,  // int8, int16, int32, int64: an integer literal
     kDecimal,  // decimal, decimal128: an integer or a numeric literal
     kFloat,    // float64: an integer, a numeric or a string literal
-    kString,   // char, varchar, date, timestamp, uuid, interval, bytea: a string literal
+    kString,   // char, varchar, date, timestamp, uuid, interval, bytea, vector: a string literal
     kBool,     // bool: TRUE or FALSE
 };
 
@@ -106,6 +106,7 @@ struct TemplateParameter {
     std::string name;  // as written, without the sigil
     std::string type;  // as written, with its arguments: `decimal(18,2)`
     TemplateValueClass value_class = TemplateValueClass::kInteger;
+    std::uint32_t dimensions = 0;  // a `vector(N)`'s N, 0 for every other type
     std::uint32_t byte_offset = 0;
 };
 

@@ -2230,5 +2230,43 @@ TEST(AddedTypesVector, AnAddedColumnIsOutOfTheRowAndSaysSo) {
     EXPECT_NE(in_slot.find("keeps a vector OUT OF ROW"), std::string::npos) << in_slot;
 }
 
+// A text and a vector(N) CAST to each other, native and in the layer; no N
+// becomes another.
+TEST(AddedTypesVector, ACastNamesItsDimensions) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, s varchar, v vector(3), o vector(3) OUT OF ROW)");
+    db.Ok("INSERT INTO t VALUES (1, '[1, 2.50,-0]', '[9,9,9]', '[9,9,9]'), (2, '[1,2]', '[9,9,9]', '[9,9,9]')");
+    db.Ok("UPDATE t SET v = CAST(s AS vector(3)), o = CAST(s AS vector(3)) WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT v, o FROM t WHERE id = 1"), "v,o\\n[1,2.5,0],[1,2.5,0]");
+    db.Ok("UPDATE t SET s = CAST(o AS varchar) WHERE id = 1");
+    EXPECT_EQ(db.Run("SELECT s FROM t WHERE id = 1"), "s\\n[1,2.5,0]");
+    EXPECT_EQ(db.Run("SELECT CAST(s AS vector(3)) AS c FROM t WHERE id = 1"), "c\\n[1,2.5,0]");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE v = CAST('[1,2.5,0]' AS vector(3))"), "id\\n1");
+    EXPECT_EQ(db.Run("SELECT CAST(v AS vector(3)) = o AS e FROM t WHERE id = 1"), "e\\n1");
+    for (const char* sql : {"UPDATE t SET v = CAST(s AS vector(3)) WHERE id = 2",
+                            "SELECT CAST(s AS vector(3)) AS c FROM t WHERE id = 2"}) {
+        const std::string out = db.Run(sql);
+        EXPECT_NE(out.find("takes 3 number(s), not 2"), std::string::npos) << out;
+    }
+    for (const std::string& head : {std::string("SELECT CAST("), std::string("UPDATE t SET v = CAST(")}) {
+        const std::string tail = head[0] == 'S' ? ") AS c FROM t" : ")";
+        for (const char* to : {"vector", "vector(0)", "vector(4097)", "vector(2, 3)", "vector(4294967299)"}) {
+            const std::string out = db.Run(head + "s AS " + to + tail);
+            EXPECT_EQ(out.rfind("ERR", 0), 0u) << to << " -> " << out;
+            EXPECT_NE(out.find("byte"), std::string::npos) << out;
+        }
+        for (const char* v : {"v", "o"}) {
+            const std::string out = db.Run(head + v + " AS vector(4)" + tail);
+            EXPECT_EQ(out.rfind("ERR", 0), 0u) << out;
+        }
+    }
+    for (const char* other : {"int64", "float64", "bytea"}) {
+        const std::string out = db.Run(std::string("SELECT CAST(v AS ") + other + ") AS c FROM t");
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << other << out;
+    }
+    EXPECT_EQ(db.Run("UPDATE t SET o = CAST(s AS vector(4)) WHERE id = 1").rfind("ERR", 0), 0u);
+    EXPECT_EQ(db.Run("SELECT v, o FROM t WHERE id = 2"), "v,o\\n[9,9,9],[9,9,9]");
+}
+
 }  // namespace
 }  // namespace kds::server

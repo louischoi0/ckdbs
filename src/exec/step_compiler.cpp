@@ -3435,6 +3435,7 @@ void FoldForeignKeyConstant(const parser::Assignment& assignment, CompiledAssign
     entry.constant.reset();
     if (entry.expr == nullptr) {
         entry.constant = assignment.val;
+        SpellBoundVector(catalog::kTypeValInt64, *entry.constant);  // a key is never a vector
     } else if (IsConstantSetExpression(*entry.expr)) {
         auto folded = EvaluateSetExpression(*entry.expr, {}, StatementContext{});
         if (folded.ok()) entry.constant = std::move(folded.value());

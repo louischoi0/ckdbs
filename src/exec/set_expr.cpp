@@ -279,6 +279,15 @@ StatusOr<SetType> CastTarget(const parser::TypeSpec& spec) {
         }
         return Concrete(name == "varchar" ? kTypeValVarchar : catalog::kTypeValBytea, 0);
     }
+    if (name == "vector") {
+        if (!spec.has_width || !catalog::IsVectorDimensions(spec.width)) {
+            return Status::InvalidArgument(
+                "a vector needs its dimensions, vector(N) of 1 to " +
+                std::to_string(catalog::kMaxVectorDimensions) +
+                (spec.has_width ? At(spec.arg_byte_offset) : where()));
+        }
+        return Concrete(catalog::kTypeValVector, spec.width);
+    }
     if (name == "char") {
         const std::uint32_t width = spec.has_width ? spec.width : 1;
         if (width == 0) {
@@ -1027,7 +1036,13 @@ private:
             }
             if (!s.ok()) return s;
         }
-        if (!CastAdmitted(TypeFamilyOf(child->type.type_val), TypeFamilyOf(target.value().type_val))) {
+        // `[quiet-wrong]` One vector becomes another only as itself: nothing is
+        // cut and nothing padded, so two Ns are refused here (TYPE-AC-001, R4).
+        const bool another_n = IsVector(child->type.type_val) &&
+                               IsVector(target.value().type_val) &&
+                               !SameType(child->type, target.value());
+        if (another_n || !CastAdmitted(TypeFamilyOf(child->type.type_val),
+                                       TypeFamilyOf(target.value().type_val))) {
             return Status::InvalidArgument("CAST from " + SetTypeName(child->type) + " to " +
                                            SetTypeName(target.value()) + " is not supported" +
                                            At(e.op_byte_offset));
