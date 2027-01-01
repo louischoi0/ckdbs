@@ -340,7 +340,7 @@ bool HasRowForm(const std::string& name) {
     // native compile's to resolve, and to refuse by name where it cannot.
     if (name.find('.') != std::string::npos) return true;
     const FunctionEntry* fn = FindFunction(name);
-    return fn != nullptr && fn->evaluate != nullptr;
+    return fn != nullptr && fn->has_row_form();
 }
 
 bool CallsNative(const parser::Condition& c) {

@@ -568,6 +568,7 @@ struct EmptyConjuncts {
 struct FunctionTerm {
     const FunctionEntry* fn = nullptr;
     std::vector<ColumnRef> args;
+    std::uint32_t byte_offset = 0;  // the call's, for a refusal it makes on a row
 };
 
 // One side of a function conjunct: a call, or what a `StepPredicate`'s

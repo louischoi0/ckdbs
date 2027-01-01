@@ -1041,12 +1041,31 @@ TEST_F(KwpSessionTest, AVectorBindsByItsBytesAsItsTextBinds) {
     const float inf = std::numeric_limits<float>::infinity();
     const std::string bad[] = {vec({1, 2, inf, 4}), vec({1, 2, std::numeric_limits<float>::quiet_NaN(), 4}), vec({1, 2, 3}),
                                vec({1, 2, 3, 4, 5}), a.substr(0, 15), std::string()};
-    std::vector<std::byte> id_bytes, two_bytes;
+    std::vector<std::byte> id_bytes, two_bytes, one_bytes;
     const wire::BoundParam id = ea::Fixed(catalog::kTypeValInt64, id_bytes, 50, 8);
     const wire::BoundParam two = ea::Fixed(catalog::kTypeValInt64, two_bytes, 2, 8);
 
     // Whole values of a write, which the kept road binds as bytes.
     EXPECT_FALSE(both("INSERT INTO % (i, o) VALUES (?, ?)", {param(a), param(z, 4)}));
+    // A distance to a bound vector, its literal in every place a call may stand:
+    // before a row is so long that its distance is refused.
+    const wire::BoundParam one = ea::Fixed(catalog::kTypeValInt64, one_bytes, 1, 8);
+    for (const std::string& v : {a, vec({9, 8, 7, 6})}) {
+        EXPECT_FALSE(both("SELECT id, l2_distance(i, ?) AS d FROM % WHERE id < 9 ORDER BY inner_product(?, i), id",
+                          {param(v), param(v)}));
+        EXPECT_FALSE(both("SELECT id FROM % WHERE id < ? AND l2_distance(i, ?) < 3 ORDER BY id", {id, param(v)}));
+        EXPECT_FALSE(both("UPDATE % SET n = CASE WHEN l2_distance(i, ?) < 3 THEN 1 ELSE 2 END WHERE id = ?",
+                          {param(v), one}));
+    }
+    EXPECT_FALSE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {null_vector}));
+    EXPECT_TRUE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {param(vec({1, 2, 3}))}));
+    EXPECT_TRUE(both("UPDATE % SET n = CASE WHEN l2_distance(i, ?) < 3 THEN 1 ELSE 2 END", {param(vec({1, 2, 3}))}));
+    EXPECT_TRUE(both("DELETE FROM % WHERE l2_distance(i, ?) < 3", {param(a)})) << "PLAN-AF-001's";
+    // Row 1's `o` is so long that its distance has no answer: refused alike.
+    EXPECT_TRUE(both("SELECT id FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));
+    EXPECT_TRUE(both("DELETE FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));
+    EXPECT_TRUE(both("UPDATE % SET n = ?, s = CASE WHEN cosine_distance(i, o) < 1 THEN 'a' ELSE 'b' END", {id}));
+    EXPECT_TRUE(both("UPDATE % SET n = ? WHERE cosine_distance(i, o) < 1", {id}));
     EXPECT_FALSE(both("INSERT INTO % (o, i) VALUES (?, ?), (?, '[4,3,2,1]')", {param(a), param(z), param(z)}));
     EXPECT_FALSE(both("INSERT INTO % (id, i, o) VALUES (?, ?, ?)", {id, param(a), null_vector}));
     EXPECT_FALSE(both("INSERT INTO % (i, o) VALUES (?, ?) RETURNING i, o, i = o AS e", {param(z), param(z)}));

@@ -20,6 +20,7 @@
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/row_codec.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/exec/vector_distance.hpp"
 #include "kds/parser/kept_parse.hpp"
 #include "kds/storage/varheap.hpp"
 
@@ -152,6 +153,9 @@ std::string_view FunctionName(SetFunction f) {
         case SetFunction::kNow: return "now";
         case SetFunction::kCurrentDate: return "current_date";
         case SetFunction::kDate: return "date";
+        case SetFunction::kL2Distance: return "l2_distance";
+        case SetFunction::kCosineDistance: return "cosine_distance";
+        case SetFunction::kInnerProduct: return "inner_product";
         case SetFunction::kNone: break;
     }
     return "function";
@@ -961,6 +965,34 @@ private:
                     return Wrong(0, "a timestamp");
                 }
                 n->type = Concrete(kTypeValDate, 0);
+                break;
+            }
+            case SetFunction::kL2Distance:
+            case SetFunction::kCosineDistance:
+            case SetFunction::kInnerProduct: {
+                // `[quiet-wrong]` Both are of one N (R4): the first that has one
+                // gives it to the other, a literal's count being held to it.
+                const auto typed = std::find_if(
+                    n->args.begin(), n->args.end(), [](const Node& a) {
+                        return a->type.concrete() && IsVector(a->type.type_val);
+                    });
+                if (typed == n->args.end()) {
+                    for (std::size_t i = 0; i < n->args.size(); ++i) {
+                        const SetType& t = n->args[i]->type;
+                        if (t.kind != SetType::Kind::kString && t.kind != SetType::Kind::kNull) {
+                            return Wrong(i, "a vector");
+                        }
+                    }
+                    return Status::InvalidArgument(
+                        name + " takes its number of dimensions from a vector column or from "
+                               "CAST('<text>' AS vector(N)), and is given neither" +
+                        At(e.byte_offset));
+                }
+                const SetType want = (*typed)->type;
+                for (auto& a : n->args) {
+                    if (Status s = ResolveExactly(*a, want); !s.ok()) return s;
+                }
+                n->type = Concrete(catalog::kTypeValFloat, 0);
                 break;
             }
             case SetFunction::kCurrentDate:
@@ -2207,8 +2239,22 @@ private:
                                                                            : v[0].int_val;
                 return out;
             }
+            case SetFunction::kL2Distance: return Distance(VectorDistance::kL2, v[0], v[1], e);
+            case SetFunction::kCosineDistance:
+                return Distance(VectorDistance::kCosine, v[0], v[1], e);
+            case SetFunction::kInnerProduct:
+                return Distance(VectorDistance::kInnerProduct, v[0], v[1], e);
             default: return Status::Corruption("a function the evaluator does not know");
         }
+    }
+
+    static StatusOr<parser::AstValue> Distance(VectorDistance distance, const parser::AstValue& a,
+                                               const parser::AstValue& b, const TypedSetExpr& e) {
+        auto value = DistanceOf(distance, a.str_val, b.str_val);
+        if (!value.ok()) {
+            return value.status().WithMessage(value.status().message() + At(e.op_byte_offset));
+        }
+        return FloatValue(Float64Bits(value.value()));
     }
 
     // A decimal string as an unscaled value and its number of places, through

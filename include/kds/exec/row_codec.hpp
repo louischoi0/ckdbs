@@ -156,6 +156,11 @@ struct VarHeapSink {
 Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>& spills,
                      std::span<parser::AstValue> out);
 
+// The var-heap pages `spills` read for a vector column, which a walk's slice
+// counts beside its own (TYPE-AC-001, R8). Another type's are not counted.
+std::uint32_t VectorPagesRead(const catalog::Schema& schema,
+                              const std::vector<PendingSpill>& spills) noexcept;
+
 // "Decode everything", spelled where the decoders live rather than where
 // the compiler does: `Step::kAllColumns` is the same value, and a
 // static_assert in step_vm.cpp - the one translation unit that holds

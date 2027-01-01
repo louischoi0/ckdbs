@@ -42,6 +42,7 @@
 #include "kds/stats/checkpoint_log.hpp"
 
 #include <algorithm>
+#include <utility>
 #include <chrono>
 #include <bit>
 #include <cctype>
@@ -1020,6 +1021,7 @@ CommandDispatcher::WalkSlice CommandDispatcher::WriteSliceFor(const WriteScope& 
     // A resume's slice is as old as its resume; a statement's first begins
     // at its first ask of the clock (FA-S2).
     write_slice_clock_ = exec::SliceClock{};
+    write_vector_pages_ = 0;
     if (resumed) write_slice_clock_.Restart(clock_);
     return slice;
 }
@@ -13816,6 +13818,9 @@ Status CommandDispatcher::WalkBtreeLeaves(
     // above (`WalkSlice`).
     std::uint32_t uncounted = 0;
     std::uint32_t& leaves_done = slice != nullptr ? slice->walked : uncounted;
+    // What the last leaf added: itself, and the var-heap pages its rows read
+    // their vectors from (TYPE-AC-001, R8).
+    std::uint32_t last_step = 1;
     std::optional<std::uint64_t> high_key;
     // **The rows a resumed walk is past**, in one rule for the look and the
     // visit: a slot whose key sorts below the key it resumed at. A slot with
@@ -13848,7 +13853,7 @@ Status CommandDispatcher::WalkBtreeLeaves(
         // FA-S2: a slice whose time is spent takes this leaf as its last, so
         // its highest key is read and the boundary after it is a pause.
         if (slice != nullptr && leaves_done + 1 < slice->leaves &&
-            write_slice_clock_.Spent(clock_, leaves_done)) {
+            write_slice_clock_.Spent(clock_, leaves_done, last_step)) {
             leaves_done = slice->leaves - 1;
         }
         // Whether a pause can follow this leaf: the slice's last, and any
@@ -13886,7 +13891,8 @@ Status CommandDispatcher::WalkBtreeLeaves(
             }
             if (!look.value().wanted) {
                 if (look.value().high_key.has_value()) high_key = look.value().high_key;
-                ++leaves_done;
+                last_step = TakeWalkStep();
+                leaves_done += last_step;
                 leaf = look.value().next;
                 continue;
             }
@@ -13956,7 +13962,8 @@ Status CommandDispatcher::WalkBtreeLeaves(
         auto next = btree::BtreeVisitLeafPage(page_store_, leaf, page_access, guarded);
         if (!next.ok()) return next.status();
         if (cut || past) break;
-        ++leaves_done;
+        last_step = TakeWalkStep();
+        leaves_done += last_step;
         leaf = next.value();
     }
 
@@ -14400,6 +14407,7 @@ Status CommandDispatcher::WalkHeapPages(
     // has no boundary behind it yet, and its place is that page's slot.
     std::uint32_t uncounted = 0;
     std::uint32_t& pages_done = slice != nullptr ? slice->walked : uncounted;
+    std::uint32_t last_step = 1;  // as `WalkBtreeLeaves`'
     bool crossed = false;
     storage::PageChainGuard guard("heap walk");
     while (page != kInvalidPageId) {
@@ -14408,7 +14416,7 @@ Status CommandDispatcher::WalkHeapPages(
         // place in hand already - this page's first slot, since a heap's
         // rows never move.
         if (slice != nullptr && crossed &&
-            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done))) {
+            (pages_done >= slice->leaves || write_slice_clock_.Spent(clock_, pages_done, last_step))) {
             slice->paused = true;
             cut = true;
             cut_page = page;
@@ -14430,7 +14438,8 @@ Status CommandDispatcher::WalkHeapPages(
                 /*want_high_key=*/false);
             if (!look.ok()) return look.status();
             if (!look.value().wanted) {
-                ++pages_done;
+                last_step = TakeWalkStep();
+                pages_done += last_step;
                 crossed = true;
                 page = look.value().next;
                 continue;
@@ -14452,7 +14461,8 @@ Status CommandDispatcher::WalkHeapPages(
         auto next = btree::BtreeVisitLeafPage(page_store_, page, page_access, guarded);
         if (!next.ok()) return next.status();
         if (cut) break;
-        ++pages_done;
+        last_step = TakeWalkStep();
+        pages_done += last_step;
         crossed = true;
         page = next.value();
     }
@@ -19208,12 +19218,13 @@ public:
     // descents it holds nothing, and its place is the next key - a loop
     // resumes at the first key at or above its cursor's, so every key below
     // is done and none is offered twice (DT-R3). One descent counts as one
-    // leaf of `slice`. True when the loop is to stop here, `cursor` at `key`
+    // leaf of `slice`, and so does a page its row's vectors were read from
+    // (TYPE-AC-001, R8). True when the loop is to stop here, `cursor` at `key`
     // and `slice.paused` set; a descent whose page would wait is read where
     // it stands (§2.5).
     bool PauseBeforeKey(std::uint32_t descents_done, std::uint64_t key, WalkCursor& cursor) {
         if (slice.leaves == 0) return false;
-        if (descents_done < slice.leaves &&
+        if (descents_done + d_.write_vector_pages_ < slice.leaves &&
             !d_.write_slice_clock_.Spent(d_.clock_, descents_done)) {
             return false;
         }
@@ -19351,9 +19362,11 @@ private:
     // a >64-column relation makes a partial decode unsound
     // (step_compiler.cpp's CompileWhere).
     Status DecodeWhereColumns() {
-        return exec::DecodeAndResolve(d_.page_store_, ta_.schema, ta_.layout, payload_copy,
-                                      frame.SlotsFor(0), predicates_.filter_columns,
-                                      frame_spills);
+        Status s = exec::DecodeAndResolve(d_.page_store_, ta_.schema, ta_.layout, payload_copy,
+                                          frame.SlotsFor(0), predicates_.filter_columns,
+                                          frame_spills);
+        d_.write_vector_pages_ += exec::VectorPagesRead(ta_.schema, frame_spills);
+        return s;
     }
 
     StatusOr<bool> MatchesWhere() {
@@ -20195,6 +20208,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             !s.ok()) {
             return s;
         }
+        write_vector_pages_ += exec::VectorPagesRead(ta.schema, spills);
 
         // ---- BJ-S4: every expression is evaluated here, against the row as
         // the walk read it (BJ-R2) ------------------------------------------
@@ -25727,6 +25741,7 @@ DispatchOutcome CommandDispatcher::DeleteInner(std::string_view line, WriteScope
                 !s.ok()) {
                 return s;
             }
+            write_vector_pages_ += exec::VectorPagesRead(ta.schema, walk.frame_spills);
         }
 
         // `X`: the row goes. A held row answers OK with nothing marked, and

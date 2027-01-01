@@ -144,6 +144,7 @@ add_executable(kds_tests
     coro_test.cpp
     row_codec_test.cpp
     added_types_test.cpp
+    vector_distance_test.cpp
     types_predicate_test.cpp
     types_e2e_test.cpp
     types_contract_test.cpp

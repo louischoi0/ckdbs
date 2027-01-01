@@ -4486,6 +4486,11 @@ private:
     // The write slice's age (`WalkSlice`'s comment says why it is here and
     // why last).
     mutable exec::SliceClock write_slice_clock_;
+    // The var-heap pages a write's rows read their vectors from and its slice
+    // has not counted yet (TYPE-AC-001, R8); a key loop's, since its slice began.
+    mutable std::uint32_t write_vector_pages_ = 0;
+    // What a walk's finished leaf adds to its slice: itself and those pages.
+    std::uint32_t TakeWalkStep() noexcept { return 1 + std::exchange(write_vector_pages_, 0); }
 
     // **What a write's or a locking read's row walk judged** (FE-S1,
     // KG-217, KG-355): every row `WriteWalk::Qualify` was asked of - the

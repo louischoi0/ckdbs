@@ -3383,10 +3383,13 @@ private:
     // is spent**: at `units` of them, or once it is older than
     // `SlicePolicy::kSliceTimeNs` (FA-S2, `SliceClock`). A slice spent by
     // its time is spent by its count too, so a caller that asks the count
-    // again reads the same answer.
+    // again reads the same answer. The var-heap pages the rows since the last
+    // ask read their vectors from count as the walk's own (TYPE-AC-001, R8).
     bool SliceSpent(std::uint32_t units) {
-        if (++slice_pages_ >= units) return true;
-        if (!slice_clock_.Spent(slice_->clock, slice_pages_)) return false;
+        const std::uint32_t step = 1 + std::exchange(vector_pages_, 0);
+        slice_pages_ += step;
+        if (slice_pages_ >= units) return true;
+        if (!slice_clock_.Spent(slice_->clock, slice_pages_, step)) return false;
         slice_pages_ = units;
         return true;
     }
@@ -3805,6 +3808,7 @@ private:
         }
         StepStats& step_stats = stats_.For(step.step_id);
         step_stats.spill_fetches += spills_.size();
+        vector_pages_ += VectorPagesRead(access.schema, spills_);
         ++step_stats.rows_examined;
 
         // ---- Cabin recording (docs/spec/cabin.md §4's miss path) ---------
@@ -3982,6 +3986,7 @@ private:
                 return s;
             }
             step_stats.spill_fetches += spills_.size();
+            vector_pages_ += VectorPagesRead(access.schema, spills_);
         }
 
         // An ordered index step's key check (CV-R2): the row leaves only from
@@ -4358,6 +4363,7 @@ private:
     // its last yield - or the outermost index step's descents (FA-S1).
     const SlicePolicy* slice_ = nullptr;
     std::uint32_t slice_pages_ = 0;
+    std::uint32_t vector_pages_ = 0;  // read since `SliceSpent` last asked
     // The slice's age (FA-S2, `SliceSpent`).
     SliceClock slice_clock_;
 };

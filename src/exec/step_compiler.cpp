@@ -380,7 +380,7 @@ StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCal
     } else {
         fn = FindFunction(call.name);
     }
-    if (fn != nullptr && fn->evaluate == nullptr) {
+    if (fn != nullptr && !fn->has_row_form()) {
         // An entry with a value form and no row form is the query layer's
         // (BU-S4, BU-Q9; FP-M1): declined here so the layer is asked. The
         // message is the reply only where no layer answers - an UPDATE's or
@@ -402,6 +402,7 @@ StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCal
     }
     FunctionTerm term;
     term.fn = fn;
+    term.byte_offset = call.byte_offset;
     for (const parser::ColumnName& arg : call.args) {
         auto ref = ResolveColumn(scope, arg);
         if (!ref.ok()) return ref.status();
@@ -410,6 +411,20 @@ StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCal
                                            "' does not take column '" + arg.name +
                                            "': it is not of the argument's type" +
                                            Position(arg.byte_offset));
+        }
+        // `[quiet-wrong]` One number of dimensions a call (R4): the entry names
+        // the arguments' type and not their N.
+        if (fn->arg_type_val == catalog::kTypeValVector && !term.args.empty()) {
+            const std::uint32_t first =
+                catalog::VectorDimensionsOf(ColumnAt(scope, term.args.front()).len);
+            const std::uint32_t here =
+                catalog::VectorDimensionsOf(ColumnAt(scope, ref.value()).len);
+            if (first != here) {
+                return Status::InvalidArgument(
+                    "function '" + std::string(fn->name) + "' takes vectors of one number of "
+                    "dimensions but is given vector(" + std::to_string(first) + ") and vector(" +
+                    std::to_string(here) + ")" + Position(arg.byte_offset));
+            }
         }
         term.args.push_back(ref.value());
     }
@@ -477,7 +492,7 @@ StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
 
     // A literal, so the call is on the left: coerced against the call's
     // result type as a column of that type would coerce it. **Only
-    // `type_val` is set** - enough for DATE and TIMESTAMP, the two result
+    // `type_val` is set** - enough for DATE, TIMESTAMP and float64, the result
     // types that exist; a result type that reads `len` (char, decimal)
     // needs its width or scale here before an entry may return one.
     out.rhs.plain.kind = OperandKind::kLiteral;

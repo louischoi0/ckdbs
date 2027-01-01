@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <functional>
 #include <optional>
@@ -457,9 +458,12 @@ struct SliceClock {
     }
     // Whether the slice is older than `SlicePolicy::kSliceTimeNs`, asked of
     // the clock at every `kPagesPerClockRead`th of the `done` pages or
-    // descents since the slice began.
-    bool Spent(const sched::Clock* clock, std::uint32_t done) noexcept {
-        if (clock == nullptr || done == 0 || done % SlicePolicy::kPagesPerClockRead != 0) {
+    // descents since the slice began. `step` is how many of them the last ask
+    // did not count: more than one where a row's vectors were read from pages
+    // of their own (R8 of TYPE-AC-001), which may step over that count.
+    bool Spent(const sched::Clock* clock, std::uint32_t done, std::uint32_t step = 1) noexcept {
+        constexpr std::uint32_t kEvery = SlicePolicy::kPagesPerClockRead;
+        if (clock == nullptr || done / kEvery == (done - std::min(step, done)) / kEvery) {
             return false;
         }
         const sched::MonoTimeNs now = clock->Now();

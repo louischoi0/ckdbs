@@ -1,7 +1,7 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
 Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
-`wf-type-ac-001` from `5f951b832`), S0 to S2 landed; written 2026-12-30. Category `TYPE`, new letters
+`wf-type-ac-001` from `5f951b832`), S0 to S3 landed; written 2026-12-30. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -304,6 +304,17 @@ S2's two, each **CLA's proposal, adopted under auto gate (runner run 17988048870
 | Q5 `[quiet-wrong]` | **(b) narrowed: a bound vector goes by its bytes only where it is a whole value a kept write gives a column - a `VALUES` row's, not under `ON CONFLICT DO UPDATE`, or a `SET`'s - and by its literal everywhere else**, a `SELECT`, a `DELETE`, a `WHERE`, an expression, a bind with a NULL and a `CALL`'s argument. Basis: H5 was refuted for a write alone. Trade-off: a search still parses its vector once. It leaves the query layer and the expression's typer (census §4, points 2 and 4) as they were |
 | a deleted row's value that does not convert to a vector | N zeros, and not the empty cell census §2.2 had a reader take: a `CREATE INDEX`'s backfill decodes a deleted row whole, and an empty cell there is `Corruption` |
 
+S3's, each **CLA's proposal, adopted under auto gate (runner run 1798808294666)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| the kernels of §2.3 | scalar, SSE2 and AVX2; **no AVX-512 and no NEON**. Basis: no host here can run R2's corpus on either, and §1.4 read AVX-512 unfused no faster than AVX2. Trade-off: an AArch64 build runs the scalar, three to ten times AVX2's time here |
+| the cosine's quotient | held to [-1, 1], which a `float32` sum's rounding can pass |
+| a cosine whose squares underflow `[quiet-wrong]` | `OutOfRange` where either vector's sum of squares is below `FLT_MIN`; a vector of zeros stays Q3's `InvalidArgument`. Basis: with every square but one lost it answered 0.0116 for 0.8591. Trade-off: a vector shorter than about 1.1e-19 has no cosine, some of which were answered rightly |
+| a distance of two untyped arguments | refused, asking for a `CAST`: a literal alone names no N |
+| a row form that may refuse its row | a second pointer on a catalog entry (`evaluate_or_refuse`), which no Cabin runs; the extension interface is unchanged |
+| R8 | a vector's var-heap pages count as leaves in a walk and as descents in an index step or a key loop; another type's spilled values count nothing, as before (R9) |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 to S5**.
@@ -472,3 +483,53 @@ corpora of 90 s, about 27 minutes, and 9 minutes more a first sim run was stoppe
 most likely held at the lock.
 Overhead not measured; measured at the milestone's close. No tag for the group S0 to S2:
 `rule-dev-branch.md` rule 6 makes none from `dev`. `types.md`, `protocol.md` and the manual are S5's.
+
+### S3 - the three distances, 2027-01-01
+
+On `wf-type-ac-001` from `f075e0389`, runner run 1798808294666.
+
+- [implemented] `l2_distance`, `cosine_distance` and `inner_product`, one catalog entry each: between two
+  columns in a native `WHERE`, a write's included; with a constant in a select list, an `ORDER BY` and a
+  `SELECT`'s `WHERE`, the layer's; in a `SET` value. An `UPDATE`'s or a `DELETE`'s `WHERE` refuses a constant.
+- [implemented] The specification is written once over a register's width and compiled for each kernel, so
+  a kernel cannot drift from it; its file is built with `-ffp-contract=off` (R3).
+- [verified] R2: the corpus, 103 lengths by six kinds of element, off a boundary, on the scalar, SSE2 and AVX2
+  against a reference written apart from them; a fused step is shown to change bits on such data. The review
+  compared 120,000 more in each of four builds, `-march=native` under both compilers among them.
+- [implemented] R4 in a call, at the argument's byte, natively and in the typer; R8 in the read walks, the
+  write walks and the key loops.
+- [improved] The lanes folded by whole registers, the same additions of the same pairs: AVX2's L2 at 128
+  dimensions 7.6 ns to 4.9 ns, its cosine at 768 46 ns to 33 ns.
+- [refuted] H4, in one of nine cells. AVX2 against the fastest of three fused AVX2 forms, of 32, 64 and
+  96 lanes, ns a pair, two runs (`bench/v3.7.11/archive/type-ac-001-s3/`):
+
+| | 128 | 768 | 4,096 |
+|---|---|---|---|
+| L2 | 4.9, 4.8 against 5.0, 4.9 | **34.0, 34.0 against 29.4, 29.4** | 239, 252 against 235, 247 |
+| inner product | 4.6, 4.5 against 5.0, 4.9 | 26.1, 26.1 against 24.4, 24.2 | 240, 242 against 236, 238 |
+| cosine | 9.2, 9.2 against 8.6, 8.6 | 32.5, 32.5 against 31.7, 31.4 | 237, 238 against 236, 237 |
+
+  The one miss, 16 %, is the 32 lanes' and not the missing fused step's: fused at 32 lanes reads 34.0 and 33.5.
+  More lanes would be another specification (Q4 (c)) and would pass SSE2's sixteen registers; Q4 (a) stands.
+  Not read: SSE2 against its own best form, and a kernel inside a statement, which is S4's.
+
+Review (`critics-developer`): no path found where two kernels differ. Two defects, fixed by it: **a
+`DELETE`'s second decode counted no vector page**, so one over 200 rows of two vectors paused once or
+never, and a misplaced block in `CMakeLists.txt`. One quiet wrong answer left to a decision, the cosine's
+underflow: adopted as it proposed (§4a). Of its proposals, one Cabin refusal in place of two and one helper
+for a walk's step were applied; that an index step counts a vector page as one descent is S5's to write
+down. None rejected. It added the cells of a bound vector over KWP. Not checked by it: the sim, sanitizers,
+several cores with a distance, cold vector pages, a full pool. The cosine's bound, the fold by registers and
+the two proposals were applied after it and were not reviewed again; the suite and R2's corpus ran on them.
+
+Known and left: a native `WHERE` reads both vectors of every row its walk visits before its other
+conjuncts are asked, since the filter's columns are decoded together.
+
+- [error] The runner's gate refused two commands that wrote test files and this log; nothing of them ran, and
+  the files were written with the editing tool.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,894 passed, 2 skipped,
+2 disabled, 0 failed**, 578 s. Budget: the suite, the builds, the filtered cells and three short probes, all under
+`mlock`; the builds were not timed, so that the stage's 25 minutes held is not shown.
+Overhead not measured; measured at the milestone's close. No tag: the group is S3 to S5, and
+`rule-dev-branch.md` rule 6 makes none from `dev`.
