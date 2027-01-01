@@ -1896,7 +1896,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     // The registry is the source because it owns the directories.
     expeditor->checkpointer_->SetAssertionSource(&expeditor->dispatcher_->assertions());
     // WAL-AI-001: the cores' bound, asked only while no assertion is declared,
-    // and core 0's log word, stored at each of its transactions' ends.
+    // and core 0's log word.
     expeditor->checkpointer_->SetAssertionPresence(&expeditor->dispatcher_->assertions());
     expeditor->txn_manager_->SetLogFloor(expeditor->checkpoint_anchor_->TxnFloorSlot(0));
     expeditor->checkpointer_->SetLogger(&*expeditor->logger_);

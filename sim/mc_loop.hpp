@@ -104,6 +104,8 @@ struct McResult {
     std::uint64_t idle_skipped_before_crash = 0;
     // Cadence landings bounded by the cores' terms (WAL-AI-001), phase 1.
     std::uint64_t bounded_landings = 0;
+    // Of them, those above every other core's latest begin record.
+    std::uint64_t landings_past_every_begin = 0;
     // `McConfig::churn`'s reach before the cut: leaves and relations freed.
     std::uint64_t leaves_freed = 0;
     std::uint64_t owed_released = 0;

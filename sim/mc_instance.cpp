@@ -318,7 +318,10 @@ void McInstance::TearDown() {
     locks_.reset();
     wakers_.reset();
     gate_.reset();
-    if (counted_) bounded_before_ += counted_->bounded();
+    if (counted_) {
+        bounded_before_ += counted_->bounded();
+        past_every_begin_before_ += counted_->past_every_begin();
+    }
     counted_.reset();
     anchor_.reset();
     assertions_.reset();

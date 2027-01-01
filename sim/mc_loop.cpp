@@ -1290,6 +1290,7 @@ struct Run {
                          : ~std::uint64_t{0};
         const bool ended = Phase(in, root.Fork("plan1"), root.Fork("schedule1"), crash_step);
         r.bounded_landings = in.BoundedLandings();  // phase 1's
+        r.landings_past_every_begin = in.LandingsPastEveryBegin();
         r.leaves_freed = in.LeavesFreed();
         r.owed_released = in.OwedReleased();
         r.varheap_set_back = in.VarHeapSetBack();

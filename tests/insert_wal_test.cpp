@@ -175,7 +175,7 @@ protected:
 
 // ---- WAL-AI-001: the core's log word (R2) -----------------------------------
 
-// Stored only at an end whose terminal record was appended: to the oldest
+// Stored at an end whose terminal record was appended: to the oldest
 // unended transaction's begin record, or with none to that terminal record -
 // never moved by a begin.
 TEST_F(InsertWalTest, TheLogWordHoldsTheOldestUnendedBeginAndPassesItOnlyAtAnEnd) {
@@ -211,6 +211,49 @@ TEST_F(InsertWalTest, TheLogWordHoldsTheOldestUnendedBeginAndPassesItOnlyAtAnEnd
     const wal::Lsn d_abort = wal_->appended_lsn();
     ASSERT_TRUE(txn_manager_->Abort(*d.value()).ok());
     EXPECT_EQ(word.load(), d_abort) << "its TXN_ABORT appended, the word passes its begin";
+}
+
+// The checkpoint tick's store: a record another core appended, held at this
+// core's oldest unended begin record, never down.
+TEST_F(InsertWalTest, AnIdleCoresLogWordIsRaisedToANewerRecordAndNoFurtherThanItsOldestBegin) {
+    wal::ResetStampAuditForTest();
+    trx_ids_.emplace(boot_->superblock);
+    undo_log_.emplace(*store_, wal_.get());
+    txn_manager_.emplace(*trx_ids_, *undo_log_, *store_, wal_.get());
+    txn_manager_->RaiseLogFloor(100);  // no word to store: nothing
+    std::atomic<wal::Lsn> word{0};
+    txn_manager_->SetLogFloor(&word);
+
+    const wal::Lsn first = wal_->appended_lsn();
+    txn_manager_->RaiseLogFloor(first);
+    EXPECT_EQ(word.load(), first) << "no unended transaction: the record named";
+    txn_manager_->RaiseLogFloor(first - 1);
+    EXPECT_EQ(word.load(), first) << "never down";
+
+    const wal::Lsn begin = wal_->appended_lsn();
+    auto t = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(t.ok());
+    const wal::Lsn later = wal_->appended_lsn();
+    ASSERT_LT(begin, later);
+    txn_manager_->RaiseLogFloor(later);
+    EXPECT_EQ(word.load(), begin) << "its begin record must stay in range";
+
+    const wal::Lsn commit = wal_->appended_lsn();
+    ASSERT_TRUE(txn_manager_->Commit(*t.value(), wal::DurabilityClass::kRelaxed).ok());
+    EXPECT_EQ(word.load(), commit);
+    txn_manager_->RaiseLogFloor(later);
+    EXPECT_EQ(word.load(), commit) << "never down";
+
+    // A deferred commit's transaction is unended until its second half.
+    const wal::Lsn parked_begin = wal_->appended_lsn();
+    auto parked = txn_manager_->Begin(txn::IsolationLevel::kReadCommitted);
+    ASSERT_TRUE(parked.ok());
+    auto parked_commit = txn_manager_->CommitDeferred(*parked.value());
+    ASSERT_TRUE(parked_commit.ok());
+    txn_manager_->RaiseLogFloor(parked_commit.value());
+    EXPECT_EQ(word.load(), parked_begin) << "parked, it still holds the word";
+    txn_manager_->FinishDeferredCommit(*parked.value());
+    EXPECT_EQ(word.load(), parked_commit.value());
 }
 
 TEST_F(InsertWalTest, AScanStartsAtTheLogWordWhereTheTerminalRecordFilledItsSegment) {

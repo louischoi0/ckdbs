@@ -40,6 +40,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -123,7 +124,15 @@ public:
         return s;
     }
     StatusOr<PageId> Encode(const wal::CheckpointAnchorRecord& anchor) override {
-        if (anchor.cores_bounded) ++bounded_;
+        if (anchor.cores_bounded) {
+            ++bounded_;
+            bool past = begins_.size() > 1;
+            for (const auto& [core, begin] : begins_) {
+                past = past && (core == anchor.core_id || anchor.redo_start_lsn > begin);
+            }
+            if (past) ++past_every_begin_;
+        }
+        begins_[anchor.core_id] = anchor.checkpoint_lsn;
         return inner_.Encode(anchor);
     }
     std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
@@ -132,6 +141,7 @@ public:
     wal::Lsn CoresBound(std::uint32_t publishing_core) const override {
         return inner_.CoresBound(publishing_core);
     }
+    wal::Lsn NewestTxnFloor() const noexcept override { return inner_.NewestTxnFloor(); }
     // Counted here, not at `Encode`: between the two a cadence run still
     // writes page 0 and syncs it, parking at each, and a run that fails
     // there never commits.
@@ -142,10 +152,15 @@ public:
     }
     const std::vector<std::uint32_t>& run_cores() const noexcept { return run_cores_; }
     std::uint64_t bounded() const noexcept { return bounded_; }
+    // Bounded landings above every other core's latest begin record: each
+    // other core's word had passed it.
+    std::uint64_t past_every_begin() const noexcept { return past_every_begin_; }
 
 private:
     wal::CheckpointAnchor& inner_;
     std::uint64_t bounded_ = 0;
+    std::uint64_t past_every_begin_ = 0;
+    std::map<std::uint32_t, wal::Lsn> begins_;
     std::vector<std::uint32_t> run_cores_;
 };
 
@@ -204,6 +219,10 @@ public:
     std::uint64_t BoundedLandings() const noexcept {
         return bounded_before_ + (counted_ ? counted_->bounded() : 0);
     }
+    // `RunCountingAnchor::past_every_begin`, likewise.
+    std::uint64_t LandingsPastEveryBegin() const noexcept {
+        return past_every_begin_before_ + (counted_ ? counted_->past_every_begin() : 0);
+    }
     // Cadence periods the gate's idle test did not take (WAL-AG-001).
     std::uint64_t IdleSkipped() const noexcept { return gate_ ? gate_->idle_skipped() : 0; }
     // A new stack over what the devices hold, at `cores`. Legal only after a
@@ -251,6 +270,7 @@ private:
     std::optional<server::SuperBlockCheckpointAnchor> anchor_;
     std::optional<RunCountingAnchor> counted_;
     std::uint64_t bounded_before_ = 0;  // of incarnations torn down
+    std::uint64_t past_every_begin_before_ = 0;
     std::optional<wal::CheckpointGate> gate_;
     std::optional<sched::WakerTable> wakers_;
     std::unique_ptr<txn::LockTable> locks_;

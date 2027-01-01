@@ -694,7 +694,8 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
     txn.active_ = false;
     // Only past an appended `TXN_ABORT`: with none, recovery must still find
     // this loser's records. A failed append fail-stops the log (`wal.md`
-    // §5.2), so no later end's record, and no anchor, comes after it.
+    // §5.2), so no later end's record, and no anchor, comes after it - which
+    // is also why a tick's `RaiseLogFloor` past this loser reaches none.
     if (abort_lsn != wal::kNoLsn) PublishLogFloor(abort_lsn);
     EndStamp(txn);
     // After the compensations, which is what lets "not in flight" mean "no
@@ -787,7 +788,7 @@ TransactionManager::BurnOutcome TransactionManager::MaybeBurnIdleBlock() {
     return BurnOutcome::kBurned;
 }
 
-void TransactionManager::PublishLogFloor(wal::Lsn terminal) noexcept {
+void TransactionManager::PublishLogFloor(wal::Lsn appended) noexcept {
     if (log_floor_ == nullptr || wal_ == nullptr) return;
     // A record of this thread still unstamped here would lie under the word
     // with nothing to say its page needs it.
@@ -796,11 +797,19 @@ void TransactionManager::PublishLogFloor(wal::Lsn terminal) noexcept {
     // word, and the append point can be a segment's first byte or lie past a
     // roll's PAD, where no record starts. A deferred commit still parked is
     // active, so its begin record holds the word.
-    wal::Lsn floor = terminal;
+    wal::Lsn floor = appended;
     for (const std::unique_ptr<Transaction>& t : live_) {
         if (t->active_ && t->begin_lsn_ != wal::kNoLsn) floor = std::min(floor, t->begin_lsn_);
     }
     log_floor_->store(floor, std::memory_order_release);
+}
+
+void TransactionManager::RaiseLogFloor(wal::Lsn newest) noexcept {
+    // Its own store is this thread's, so the read needs no order. The word is
+    // at or below every unended transaction's begin record, so a store past
+    // this test never lowers it.
+    if (log_floor_ == nullptr || newest <= log_floor_->load(std::memory_order_relaxed)) return;
+    PublishLogFloor(newest);
 }
 
 void TransactionManager::PublishCoreBounds() noexcept {

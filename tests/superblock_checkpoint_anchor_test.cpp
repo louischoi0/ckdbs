@@ -580,6 +580,16 @@ TEST_F(SuperBlockFoldTest, TheCoresBoundIsTheLowestOfEachOtherCoresHigherTerm) {
     EXPECT_EQ(anchor.CoresBound(1), 970u);  // core 0 at 4000, core 2 at 970
 }
 
+// What an idle core raises its word to: the highest any core has stored.
+TEST_F(SuperBlockFoldTest, TheNewestTxnFloorIsTheHighestWord) {
+    MakeSingleStream(/*cores=*/3);
+    SuperBlockCheckpointAnchor anchor(superblock_, store_);
+    EXPECT_EQ(anchor.NewestTxnFloor(), wal::kNoLsn);
+    anchor.TxnFloorSlot(1)->store(4000);
+    anchor.TxnFloorSlot(2)->store(3000);
+    EXPECT_EQ(anchor.NewestTxnFloor(), 4000u);
+}
+
 // With one core no other core states a term: the bound lowers nothing, so
 // the landing is the run's own begin record.
 TEST_F(SuperBlockFoldTest, OneCoresBoundLowersNothing) {

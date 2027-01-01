@@ -86,6 +86,11 @@ public:
     // writes are only findable in the WAL inside the replay range, which
     // does not always contain them.
     virtual std::vector<CheckpointActiveTxn> Snapshot() const = 0;
+    // **An idle core passes its log word** (`CheckpointAnchor::TxnFloorSlot`)
+    // to `newest`, a record already appended, or to its oldest unended
+    // transaction's begin record where that is lower. Never down. Called on
+    // the core's own thread; nothing where no word is kept.
+    virtual void RaiseLogFloor(Lsn /*newest*/) noexcept {}
 };
 
 // No transactions, for a core that is only replaying or only doing
@@ -353,6 +358,10 @@ public:
     // `c`'s latest published run. `kNoLsn` while any core has not published
     // (the warm-up) or where the anchor keeps no words.
     virtual Lsn CoresBound(std::uint32_t /*publishing_core*/) const { return kNoLsn; }
+    // **The highest word any core has stored**: a record's LSN, appended
+    // before the call. What a core that ends no transaction raises its own
+    // to (`Checkpointer::SubmitRun`). `kNoLsn` where no words are kept.
+    virtual Lsn NewestTxnFloor() const noexcept { return kNoLsn; }
 };
 
 // Holds the last anchor in memory. Correct only for a process that never
@@ -882,6 +891,9 @@ public:
     // would make every core's shutdown checkpoint skip. `Abandon` releases
     // it. Across a yield the task holds nothing else (BI-R3): every page,
     // latch and claim is taken and given back inside one synchronous call.
+    //
+    // Both ticks first raise this core's log word, whether or not a run
+    // follows (`ActiveTransactions::RaiseLogFloor`).
     void SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate, std::uint32_t core_id);
     // **The volume check** (WAL-AH-001): submits the same task, asked for by
     // the log accumulated, when `gate->VolumeDue` at the append point - the

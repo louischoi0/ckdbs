@@ -110,10 +110,17 @@
 //   is appended (`Checkpointer::BeginWith`). Each only rises, so what is read
 //   is a lower bound; and a terminal record a word was raised to is below the
 //   run's end record, which is durable before the anchor is encoded;
-// - a word is stored only at a transaction's end, where its thread has no
-//   record appended and not yet stamped (`wal/stamp_audit.hpp`; asserted in
-//   debug builds), and `B_c` likewise from a task's own poll. So a record of
-//   core `c` whose page does not show it yet is above `c`'s term;
+// - a word is stored only at a transaction's end and at the core's own
+//   checkpoint ticks, where its thread has no record appended and not yet
+//   stamped (`wal/stamp_audit.hpp`; asserted in debug builds), and `B_c`
+//   likewise from a task's own poll. So a record of core `c` whose page does
+//   not show it yet is above `c`'s term;
+// - **the tick's store is what an idle core's term moves by**: a core that
+//   ends no transaction would hold the log at its last one, or at its last
+//   run, for as many periods as there are cores. It takes the highest word
+//   any core has stored (`NewestTxnFloor`), so a record already appended:
+//   what it appends from then on is above it, and its oldest unended
+//   transaction's begin record still holds the word;
 // - every term is a record's LSN, so a scan can start at it.
 //
 // **Kept as the fold**: the warm-up (a core that has not published states
@@ -193,11 +200,12 @@ public:
     wal::RecycleOutcome Commit() override;
 
     // WAL-AI-001's words, one a core (`wal::CheckpointAnchor`; the header's
-    // bound section above). 0 until the core's first transaction ends.
+    // bound section above). 0 until the core first stores.
     std::atomic<wal::Lsn>* TxnFloorSlot(std::uint32_t core) noexcept override {
         return core < kMaxCores ? &txn_floor_[core] : nullptr;
     }
     wal::Lsn CoresBound(std::uint32_t publishing_core) const override;
+    wal::Lsn NewestTxnFloor() const noexcept override;
 
     // Anchors published through this object since it was constructed. The
     // checkpoint-duration/cadence counterpart of WalStats; also what the
@@ -268,7 +276,7 @@ private:
     std::array<wal::CheckpointAnchorRecord, kMaxCores> per_core_{};
     std::uint64_t published_ = 0;
     // `W_c`, stored by core `c`'s `TransactionManager` alone (release), read
-    // by any core's run (acquire) in `CoresBound`.
+    // by any core (acquire) in `CoresBound` and `NewestTxnFloor`.
     std::array<std::atomic<wal::Lsn>, kMaxCores> txn_floor_{};
     static_assert(kMaxCores == 64, "the published mask is one bit per core");
 };

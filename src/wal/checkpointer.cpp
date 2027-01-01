@@ -627,6 +627,7 @@ Status Checkpointer::RunGated(CheckpointGate* gate, std::uint32_t core_id) {
 
 void Checkpointer::SubmitRun(sched::Scheduler& scheduler, CheckpointGate* gate,
                              std::uint32_t core_id) {
+    txns_.RaiseLogFloor(anchor_.NewestTxnFloor());
     // A tick during a run submits nothing; `SubmitEvery` already coalesces
     // the periods a run outlasts.
     if (task_in_flight_) return;
@@ -649,6 +650,7 @@ void Checkpointer::SubmitTask(sched::Scheduler& scheduler, CheckpointGate* gate,
 
 void Checkpointer::SubmitRunIfLogDue(sched::Scheduler& scheduler, CheckpointGate* gate,
                                      std::uint32_t core_id) {
+    txns_.RaiseLogFloor(anchor_.NewestTxnFloor());
     // The same task as the clock's, so one run of this checkpointer is in
     // flight at a time; the gate answers the turn and the threshold again
     // under its hold.

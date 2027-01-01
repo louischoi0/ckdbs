@@ -319,3 +319,33 @@ On `goal-1796863935153-r14` at `eca104f2e`. Three points differ from §6 and
 refused a mount over a page reused behind the crash, at the base commit too:
 a leaf's free asked whether the transactions it waited for had ended, not
 whether their ends were durable.
+
+## 10. The word raised on the core's tick, goal run G1798500869939 (run 6), 2026-12-29
+
+On `goal-1798104020786-r6` over `432bb8e2f`. §6 leaves a core that ends no
+transaction at `B_c`, or at its last end. With one terminal (C04 of TPC-C)
+three cores idle, and each anchor kept 147 to 1,009 MB of log behind it. So
+`W_c` is stored at a second place, by the same thread: at the core's two
+checkpoint ticks, to the lower of
+
+- `N`, the highest word any core has stored, and
+- the begin record of the core's oldest unended transaction.
+
+Per record of core `c`, against §6's argument:
+
+- **Appended after the tick**: above `N`, which was appended before it.
+- **Appended before, by an unended transaction**: at or above its begin
+  record, which caps the word.
+- **Appended before, by an ended transaction or by none**: stamped, since the
+  tick runs as a task's own poll, where the thread has no record between its
+  append and its stamp (§4; `PublishLogFloor` asserts it). Its page is term
+  1's.
+- **A rollback whose abort record was not appended** leaves no unended
+  transaction to cap the word. The failed append has fail-stopped the log, so
+  no later anchor lands.
+- **`N`'s own durability**: `N` is read before the run's end record is
+  appended, and the anchor is encoded after that record is durable, as §3.
+
+`N` is some record's LSN, so a scan can start at it (§9). It adds no tick:
+both exist (`wal.md` §11), and the store is one load a core and one compare
+where the word is already there.

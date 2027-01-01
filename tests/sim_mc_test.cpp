@@ -171,6 +171,35 @@ TEST(SimMcTest, ACrashAfterARunBoundedByTheCoresTermsMountsToTheOraclesState) {
     EXPECT_GT(bounded, 0u);
 }
 
+TEST(SimMcTest, AnIdleCoreDoesNotHoldTheLogAndACrashPastItsLastRunMountsWhole) {
+    // WAL-AI-001 `[quiet-wrong]`: a core that ends no transaction raises its
+    // word at its ticks. With one session on three cores every landing has an
+    // idle core among its terms, so one past every other core's begin record
+    // was reached by a raised word alone; with three, each core's one session
+    // holds its transaction open across runs, and the raise stops at its
+    // begin record.
+    std::uint64_t past = 0;
+    std::uint32_t crashed = 0;
+    for (const std::uint32_t sessions : {1u, 3u}) {
+        for (std::uint64_t seed = 1; seed <= 16; ++seed) {
+            McConfig config;
+            config.seed = seed;
+            config.cores = 3;
+            config.sessions = sessions;
+            config.txns = 24;
+            config.assertion = false;
+            config.holder_think = sessions == 1 ? 0 : 40;
+            config.mount_cores = 1 + static_cast<std::uint32_t>(seed % 4);
+            const McResult r = RunMc(config);
+            ASSERT_TRUE(r.ok) << "sessions " << sessions << " seed " << seed << ": " << r.failure;
+            if (sessions == 1) past += r.landings_past_every_begin;
+            if (r.crashed) ++crashed;
+        }
+    }
+    EXPECT_GT(crashed, 0u);
+    EXPECT_GT(past, 0u) << "no landing passed an idle core's last run";
+}
+
 TEST(SimMcTest, PagesTornAfterABoundedLandingHealFromTheLogItKeeps) {
     // WAL-AI-001 `[quiet-wrong]`: a bounded landing starts redo at its begin
     // record and recycles what lies below, so the image a torn page heals

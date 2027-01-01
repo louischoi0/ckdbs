@@ -446,8 +446,8 @@ public:
     // **This core's log word** (WAL-AI-001, `wal::CheckpointAnchor::
     // TxnFloorSlot`): stored at each transaction end whose terminal record
     // was appended, to the lower of that record's LSN and the oldest unended
-    // transaction's `TXN_BEGIN`. Null stores nothing. `slot` must outlive
-    // this.
+    // transaction's `TXN_BEGIN`, and by `RaiseLogFloor`. Null stores nothing.
+    // `slot` must outlive this.
     void SetLogFloor(std::atomic<wal::Lsn>* slot) noexcept { log_floor_ = slot; }
 
     // **A rolled-back heap insert, reported** (DN-R2): called with the
@@ -770,6 +770,7 @@ public:
     // wal::ActiveTransactions. The ids in flight *right now*, for a
     // checkpoint's CHECKPOINT_BEGIN table (wal.md sections 11, 12).
     std::vector<wal::CheckpointActiveTxn> Snapshot() const override;
+    void RaiseLogFloor(wal::Lsn newest) noexcept override;
 
     UndoLog& undo() noexcept { return undo_; }
 
@@ -984,9 +985,9 @@ private:
     // `txn`'s view taken again and the bounds republished: `StartStatement`'s
     // under READ COMMITTED, and `RetakeView`'s.
     void Remint(Transaction& txn, std::uint64_t now_ns);
-    // The log word's store (`SetLogFloor`), at a transaction's end:
-    // `terminal` is its commit or abort record's LSN.
-    void PublishLogFloor(wal::Lsn terminal) noexcept;
+    // The log word's store (`SetLogFloor`): `appended` is a record's LSN, an
+    // ended transaction's commit or abort record or `RaiseLogFloor`'s.
+    void PublishLogFloor(wal::Lsn appended) noexcept;
 
     // The lowest id among transactions running **on this core**, or
     // `UINT64_MAX` with none: this core's floor term, which

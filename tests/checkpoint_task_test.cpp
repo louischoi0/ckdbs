@@ -251,7 +251,7 @@ TEST_F(CheckpointTaskTest, ThePublishWritesWhatItsAnchorNeeds) {
 // passed: no other core, so no term, and the bound lowers nothing. (Before
 // its first publish the server's anchor answers `kNoLsn` and the run keeps
 // the fold.)
-class OneCoreAnchor final : public CheckpointAnchor {
+class OneCoreAnchor : public CheckpointAnchor {
 public:
     Status Publish(const CheckpointAnchorRecord& anchor) override {
         if (on_publish) on_publish();
@@ -313,6 +313,31 @@ TEST_F(CheckpointTaskTest, ABoundedLandingStartsAtTheBeginRecordBehindItsPublish
     EXPECT_EQ(c->redo_start_lsn(), begin);
     EXPECT_EQ(written_at_landing, (std::vector<PageId>{100, 200}))
         << "the anchor landed ahead of a page logged below it";
+}
+
+// Both ticks raise the core's log word, a run taken or not: an idle core's
+// word moves by nothing else.
+TEST_F(CheckpointTaskTest, BothTicksRaiseTheCoresLogWordToTheNewestOfAnyCore) {
+    struct RaisedTxns final : ActiveTransactions {
+        std::vector<CheckpointActiveTxn> Snapshot() const override { return {}; }
+        void RaiseLogFloor(Lsn newest) noexcept override { raised.push_back(newest); }
+        std::vector<Lsn> raised;
+    } txns;
+    struct WordAnchor final : OneCoreAnchor {
+        Lsn NewestTxnFloor() const noexcept override { return newest; }
+        Lsn newest = 0;
+    } anchor;
+    ScriptedTarget target;
+    Checkpointer c(*wal_, target, txns, anchor, CheckpointerConfig{.pages_per_step = 2});
+    anchor.newest = 700;
+    c.SubmitRunIfLogDue(scheduler_, &gate_, 0);
+    EXPECT_FALSE(c.run_in_flight()) << "no volume is due: no run";
+    EXPECT_EQ(txns.raised, (std::vector<Lsn>{700}));
+    anchor.newest = 900;
+    c.SubmitRun(scheduler_, &gate_, 0);
+    c.SubmitRun(scheduler_, &gate_, 0);  // a tick during a run submits nothing, and raises
+    EXPECT_EQ(txns.raised, (std::vector<Lsn>{700, 900, 900}));
+    Drain(c);
 }
 
 // The landings that are not bounded keep the snapshot's oldest recLSN: a run

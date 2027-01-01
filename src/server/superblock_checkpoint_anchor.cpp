@@ -67,6 +67,14 @@ wal::Lsn SuperBlockCheckpointAnchor::CoresBound(std::uint32_t publishing_core) c
     return bound;
 }
 
+wal::Lsn SuperBlockCheckpointAnchor::NewestTxnFloor() const noexcept {
+    wal::Lsn newest = wal::kNoLsn;
+    for (const std::atomic<wal::Lsn>& word : txn_floor_) {
+        newest = std::max(newest, word.load(std::memory_order_acquire));
+    }
+    return newest;
+}
+
 Status SuperBlockCheckpointAnchor::Contribute(const wal::CheckpointAnchorRecord& anchor) {
     if (anchor.core_id >= superblock_.core_count()) {
         // Refused rather than recorded: an out-of-range id would set a
