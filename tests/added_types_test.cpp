@@ -2203,6 +2203,111 @@ TEST(AddedTypesVector, TwoDimensionCountsNeverMeetInSilence) {
     EXPECT_EQ(db.Run("SELECT id FROM t"), "id\\n1");
 }
 
+// The three distances, in every place a call may stand (TYPE-AC-001, §2.3).
+TEST(AddedTypesVector, ADistanceIsAnsweredWhereverACallMayStand) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, g int64, v vector(2), w vector(2) OUT OF ROW NULL, "
+          "d float64 NULL)");
+    db.Ok("INSERT INTO t VALUES (1, 7, '[3,4]', '[0,0]', NULL), (2, 7, '[0,1]', '[0,1]', NULL), "
+          "(3, 7, '[1,0]', NULL, NULL), (4, 8, '[0,0]', '[6,8]', NULL)");
+    // A select list and an ORDER BY, with a constant on either side.
+    EXPECT_EQ(db.Run("SELECT id, l2_distance(v, '[0,0]') AS d FROM t WHERE g = 7 "
+                     "ORDER BY l2_distance(v, '[0,0]') DESC, id LIMIT 2"),
+              "id,d\\n1,5\\n2,1");
+    EXPECT_EQ(db.Run("SELECT inner_product('[1,10]', v) AS d FROM t ORDER BY d DESC LIMIT 2"),
+              "d\\n43\\n10");
+    EXPECT_EQ(db.Run("SELECT id, cosine_distance(v, '[0,2]') AS d FROM t WHERE id < 4 AND id > 1 "
+                     "ORDER BY d"),
+              "id,d\\n2,0\\n3,1");
+    EXPECT_EQ(db.Run("SELECT MIN(l2_distance(v, CAST('[0,0]' AS vector(2)))) AS d FROM t "
+                     "WHERE g = 7"),
+              "d\\n1");
+    // A WHERE: two columns, one kept out of the row, natively; a constant, in
+    // the layer. A NULL vector is at no distance.
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE l2_distance(v, w) < 6"), "id\\n1\\n2");
+    EXPECT_NE(db.Run("ANALYZE SELECT id FROM t WHERE l2_distance(v, w) < 6").find("filter fn"),
+              std::string::npos);
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE l2_distance(v, w) IS NULL"), "id\\n3");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE id = 1 OR l2_distance(v, w) >= 10 ORDER BY id"),
+              "id\\n1\\n4");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE g = 7 AND l2_distance(v, '[0,0]') <= 1 ORDER BY id"),
+              "id\\n2\\n3");
+    EXPECT_EQ(db.Run("SELECT a.id, b.id FROM t AS a JOIN t AS b ON a.id = b.id "
+                     "WHERE l2_distance(a.v, b.w) = 0"),
+              "a.id,b.id\\n2,2");
+    // A SET value, from a constant and from another column.
+    db.Ok("UPDATE t SET d = l2_distance(v, '[0,0]')");
+    EXPECT_EQ(db.Run("SELECT d FROM t ORDER BY id"), "d\\n5\\n1\\n1\\n0");
+    db.Ok("UPDATE t SET d = inner_product(v, w) WHERE id = 3 OR id = 4");
+    EXPECT_EQ(db.Run("SELECT d FROM t WHERE id > 2 ORDER BY id"), "d\\nNULL\\n0");
+    // A write's WHERE is native, so a constant there is refused (PLAN-AF-001's).
+    EXPECT_EQ(db.Run("DELETE FROM t WHERE l2_distance(v, w) = 10").rfind("DELETED 1", 0), 0u);
+    for (const char* sql : {"DELETE FROM t WHERE l2_distance(v, '[0,0]') < 1",
+                            "UPDATE t SET g = 1 WHERE l2_distance(v, '[0,0]') < 1"}) {
+        db.Refused(sql, "column reference", "'[0,0]'");
+    }
+    EXPECT_EQ(db.Run("SELECT name, arity, purity, result_type FROM sys.functions "
+                     "WHERE name = 'l2_distance'"),
+              "name,arity,purity,result_type\\nl2_distance,2,immutable,float64");
+}
+
+// A refusal on a row carries the call's byte, whichever road answers it.
+TEST(AddedTypesVector, ADistanceARowHasNoAnswerForRefusesTheStatement) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v vector(2), w vector(2) OUT OF ROW, d float64 NULL)");
+    db.Ok("INSERT INTO t VALUES (1, '[1,1]', '[1,1]', NULL), (2, '[0,-0]', '[1,1]', NULL), "
+          "(3, '[3e38,0]', '[-3e38,0]', NULL)");
+    const std::string zeros = "a vector of zeros has no direction";
+    db.Refused("SELECT id FROM t WHERE cosine_distance(v, w) < 1", zeros, "cosine_distance");
+    db.Refused("SELECT id FROM t WHERE id = 9 OR cosine_distance(v, w) < 1", zeros,
+               "cosine_distance");
+    db.Refused("SELECT id FROM t WHERE id < 3 ORDER BY cosine_distance(v, '[1,0]')", zeros,
+               "cosine_distance");
+    db.Refused("DELETE FROM t WHERE cosine_distance(v, w) < 1", zeros, "cosine_distance");
+    db.Refused("UPDATE t SET d = cosine_distance(v, w)", zeros, "cosine_distance");
+    EXPECT_EQ(db.Run("SELECT COUNT(*) FROM t WHERE d IS NULL"), "count(*)\\n3");
+    const std::string range = "outside float32's range";
+    db.Refused("SELECT id FROM t WHERE l2_distance(v, w) < 1", range, "l2_distance");
+    db.Refused("SELECT inner_product(v, w) FROM t WHERE id = 3", range, "inner_product");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE id = 1 AND cosine_distance(v, w) = 0"), "id\\n1");
+}
+
+// `[quiet-wrong]` R4 in a call, and what a distance's arguments may be.
+TEST(AddedTypesVector, ADistanceTakesTwoVectorsOfOneDimensionCount) {
+    Instance db;
+    db.Ok("CREATE TABLE t (id int64, v vector(3), w vector(4), x vector(3) OUT OF ROW, "
+          "s varchar(16), d float64 NULL)");
+    db.Ok("INSERT INTO t VALUES (1, '[1,2,3]', '[1,2,3,4]', '[1,2,3]', 'a', NULL)");
+    for (const std::string sql : {"SELECT id FROM t WHERE l2_distance(v, w) < 1",
+                                  "DELETE FROM t WHERE l2_distance(v, w) < 1",
+                                  "SELECT l2_distance(v, w) FROM t",
+                                  "UPDATE t SET d = l2_distance(v, w)"}) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find("vector(3)"), std::string::npos) << sql << " -> " << out;
+        EXPECT_NE(out.find("vector(4)"), std::string::npos) << sql << " -> " << out;
+        EXPECT_NE(out.find("byte " + std::to_string(sql.find("w)"))), std::string::npos)
+            << sql << " -> " << out;
+    }
+    db.Refused("SELECT l2_distance(v, '[1,2]') FROM t", "does not fit vector(3)", "'[1,2]'");
+    db.Refused("SELECT l2_distance(v, s) FROM t", "varchar", "s)");
+    db.Refused("SELECT id FROM t WHERE l2_distance(v, s) < 1", "not of the argument's type", "s)");
+    db.Refused("SELECT l2_distance(id, s) FROM t", "needs a vector", "id,");
+    db.Refused("SELECT l2_distance('[1]', '[2]') FROM t", "takes its number of dimensions",
+               "l2_distance");
+    db.Refused("SELECT l2_distance(v) FROM t", "2 argument(s)", "l2_distance");
+    EXPECT_EQ(db.Run("SELECT l2_distance(v, x) AS a, l2_distance(NULL, v) AS b, "
+                     "l2_distance('[1]', CAST('[3]' AS vector(1))) AS c FROM t"),
+              "a,b,c\\n0,NULL,2");
+    // No Cabin is keyed on one (§4a).
+    for (const std::string sql : {"CREATE CABIN ON t(l2_distance(v, x))",
+                                  "CREATE CABIN ON t(l2_distance(v, x) < 1 AND id > 0)"}) {
+        const std::string out = db.Run(sql);
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_NE(out.find("cannot key a cabin"), std::string::npos) << sql << " -> " << out;
+    }
+}
+
 TEST(AddedTypesVector, AnAddedColumnIsOutOfTheRowAndSaysSo) {
     Instance db(/*with_txn=*/false);
     db.Ok("CREATE TABLE t (id int64, s varchar(16)) SPARE 2");

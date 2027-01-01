@@ -1,0 +1,19 @@
+l2      n=128    spec scalar 27.0  spec sse2 7.2  spec avx2 4.9  free avx2 fma 32 5.0  free avx2 fma 64 5.5  free avx2 fma 96 6.4
+l2      n=768    spec scalar 162.6  spec sse2 38.6  spec avx2 34.0  free avx2 fma 32 34.0  free avx2 fma 64 29.9  free avx2 fma 96 29.4
+l2      n=4096   spec scalar 795.9  spec sse2 262.7  spec avx2 238.8  free avx2 fma 32 235.2  free avx2 fma 64 237.8  free avx2 fma 96 239.8
+inner   n=128    spec scalar 24.1  spec sse2 6.1  spec avx2 4.6  free avx2 fma 32 5.0  free avx2 fma 64 5.7  free avx2 fma 96 6.3
+inner   n=768    spec scalar 146.1  spec sse2 38.7  spec avx2 26.1  free avx2 fma 32 26.6  free avx2 fma 64 25.9  free avx2 fma 96 24.4
+inner   n=4096   spec scalar 728.6  spec sse2 257.8  spec avx2 240.3  free avx2 fma 32 236.3  free avx2 fma 64 239.8  free avx2 fma 96 242.4
+cosine  n=128    spec scalar 63.0  spec sse2 13.6  spec avx2 9.2  free avx2 fma 32 8.6  free avx2 fma 64 17.5  free avx2 fma 96 24.5
+cosine  n=768    spec scalar 330.0  spec sse2 79.5  spec avx2 32.5  free avx2 fma 32 31.7  free avx2 fma 64 61.2  free avx2 fma 96 80.1
+cosine  n=4096   spec scalar 1644.2  spec sse2 382.7  spec avx2 236.6  free avx2 fma 32 235.5  free avx2 fma 64 274.7  free avx2 fma 96 303.7
+
+l2      n=128    spec scalar 26.9  spec sse2 7.2  spec avx2 4.8  free avx2 fma 32 4.9  free avx2 fma 64 5.5  free avx2 fma 96 6.3
+l2      n=768    spec scalar 148.9  spec sse2 38.9  spec avx2 34.0  free avx2 fma 32 33.5  free avx2 fma 64 30.1  free avx2 fma 96 29.4
+l2      n=4096   spec scalar 873.4  spec sse2 280.8  spec avx2 251.6  free avx2 fma 32 247.1  free avx2 fma 64 250.3  free avx2 fma 96 254.1
+inner   n=128    spec scalar 23.7  spec sse2 6.0  spec avx2 4.5  free avx2 fma 32 4.9  free avx2 fma 64 5.5  free avx2 fma 96 6.1
+inner   n=768    spec scalar 134.8  spec sse2 38.9  spec avx2 26.1  free avx2 fma 32 26.3  free avx2 fma 64 25.7  free avx2 fma 96 24.2
+inner   n=4096   spec scalar 722.8  spec sse2 257.8  spec avx2 242.2  free avx2 fma 32 237.6  free avx2 fma 64 241.0  free avx2 fma 96 243.2
+cosine  n=128    spec scalar 63.0  spec sse2 13.5  spec avx2 9.2  free avx2 fma 32 8.6  free avx2 fma 64 17.9  free avx2 fma 96 24.8
+cosine  n=768    spec scalar 314.5  spec sse2 69.2  spec avx2 32.5  free avx2 fma 32 31.4  free avx2 fma 64 54.8  free avx2 fma 96 63.3
+cosine  n=4096   spec scalar 1627.5  spec sse2 376.9  spec avx2 237.5  free avx2 fma 32 237.0  free avx2 fma 64 266.7  free avx2 fma 96 291.3

@@ -197,6 +197,7 @@ add_library(kds
     src/exec/fk_check.cpp
     src/exec/plan_printer.cpp
     src/exec/functions.cpp
+    src/exec/vector_distance.cpp
     src/exec/step_compiler.cpp
     src/exec/kept_chain.cpp
     src/exec/kept_write.cpp
@@ -335,6 +336,11 @@ option(KDS_WAL_SEGMENT_POOL "Recycle retired WAL segment files as segment bodies
 if(KDS_WAL_SEGMENT_POOL)
     target_compile_definitions(kds PUBLIC KDS_WAL_SEGMENT_POOL=1)
 endif()
+
+# `[quiet-wrong]` A distance is the same bits on every CPU (TYPE-AC-001, M5), so
+# the compiler fuses no multiply with an add in it, whatever target it is given.
+set_source_files_properties(src/exec/vector_distance.cpp PROPERTIES
+    COMPILE_OPTIONS "-ffp-contract=off")
 
 add_executable(kds_server src/server/main.cpp)
 target_link_libraries(kds_server PRIVATE kds)

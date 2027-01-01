@@ -198,8 +198,12 @@ StatusOr<parser::AstValue> SideValue(const FunctionSide& side, const StatementCo
         if (arg.type == parser::ValueType::kNull) return parser::AstValue{};  // NULL in, NULL out
         args[i] = &arg;
     }
-    return call.fn->evaluate(
-        std::span<const parser::AstValue* const>(args.data(), call.args.size()), context);
+    const std::span<const parser::AstValue* const> values(args.data(), call.args.size());
+    if (call.fn->evaluate != nullptr) return call.fn->evaluate(values, context);
+    auto value = call.fn->evaluate_or_refuse(values, context);
+    if (value.ok()) return value;
+    return value.status().WithMessage(value.status().message() + " (byte " +
+                                      std::to_string(call.byte_offset) + ")");
 }
 
 }  // namespace

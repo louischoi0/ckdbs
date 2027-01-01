@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kds/base/status.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/parser/ast.hpp"
 
@@ -28,7 +29,9 @@
 // - its **row form**, `evaluate` over `AstValue`s of the declared types:
 //   what a native WHERE function conjunct and a Cabin's key run. Two entries
 //   ship one (AP-Q1): `DATE(timestamp) -> date`, `kImmutable`, and
-//   `NOW() -> timestamp`, `kStable`.
+//   `NOW() -> timestamp`, `kStable`. The three distances between vectors
+//   ship `evaluate_or_refuse`, a row form that may refuse its row, which a
+//   WHERE runs and a Cabin's key does not.
 // - its **value form**, `value_form`: the `SetFunction` the value-expression
 //   typer and evaluator (`set_expr.cpp`, types.md §3.2b) dispatch on, with
 //   the polymorphic typing a SET value and the query layer need.
@@ -131,6 +134,7 @@ inline constexpr std::size_t kMaxFunctionArgs = 4;
 enum class SetFunction : std::uint8_t {
     kNone, kAbs, kSign, kCeil, kFloor, kRound, kTrunc, kUpper, kLower, kLength, kSubstring,
     kTrim, kLtrim, kRtrim, kPosition, kReplace, kLpad, kRpad, kConcat, kNow, kCurrentDate, kDate,
+    kL2Distance, kCosineDistance, kInnerProduct,
 };
 
 struct FunctionEntry {
@@ -168,6 +172,16 @@ struct FunctionEntry {
     SetFunction value_form = SetFunction::kNone;
     std::uint8_t max_arity = 0;
 
+    // A row form that may refuse its row - a cosine distance with a vector of
+    // zeros - in `evaluate`'s place: an entry has at most one of the two. The
+    // refusal carries no byte; the caller adds the call's. **It keys no
+    // Cabin**, whose maintenance has no statement to refuse.
+    StatusOr<parser::AstValue> (*evaluate_or_refuse)(
+        std::span<const parser::AstValue* const> args, const StatementContext& context) = nullptr;
+
+    constexpr bool has_row_form() const noexcept {
+        return evaluate != nullptr || evaluate_or_refuse != nullptr;
+    }
     constexpr std::uint8_t most_args() const noexcept {
         return max_arity > arity ? max_arity : arity;
     }

@@ -1,0 +1,6 @@
+host: Intel Core Ultra 7 270K Plus, 24 CPUs, Fedora, Linux 7.3.11; g++ (GCC) 16.2.1; no AVX-512 on this CPU
+engine: wf-type-ac-001 over f075e0389 (v3.7.11-135-gf075e0389), TYPE-AC-001-S3's tree; src/exec/vector_distance.cpp alone is linked
+method: no device; one thread pinned to CPU 2, a P core, under `mlock measure`; 256 vectors in cache
+run: bash bench/v3.7.11/archive/type-ac-001-s3/run.sh kernels.txt
+kernels.txt             the kernels as committed
+kernels-first-fold.txt  the same with the 32 lanes folded one float at a time, the form S3 discarded

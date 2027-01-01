@@ -8,8 +8,10 @@
 #include <cstdlib>
 #include <vector>
 
+#include "kds/base/float64.hpp"
 #include "kds/catalog/well_known.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/exec/vector_distance.hpp"
 
 namespace kds::exec {
 
@@ -45,6 +47,31 @@ void CoverDate(std::int64_t low, std::int64_t high, std::int64_t& first, std::in
 parser::AstValue EvaluateNow(std::span<const parser::AstValue* const>,
                              const StatementContext& context) {
     return IntValue(context.now_us);
+}
+
+// A distance between two vectors of one length, as a `float64`.
+template <VectorDistance D>
+StatusOr<parser::AstValue> EvaluateDistance(std::span<const parser::AstValue* const> args,
+                                            const StatementContext&) {
+    auto distance = DistanceOf(D, args[0]->str_val, args[1]->str_val);
+    if (!distance.ok()) return distance.status();
+    parser::AstValue out;
+    out.type = parser::ValueType::kFloat;
+    out.int_val = Float64Bits(distance.value());
+    return out;
+}
+
+template <VectorDistance D>
+constexpr FunctionEntry DistanceEntry(std::string_view name, SetFunction form) {
+    FunctionEntry e;
+    e.name = name;
+    e.arity = 2;
+    e.purity = Purity::kImmutable;
+    e.arg_type_val = catalog::kTypeValVector;
+    e.result_type_val = catalog::kTypeValFloat;
+    e.evaluate_or_refuse = &EvaluateDistance<D>;
+    e.value_form = form;
+    return e;
 }
 
 // A value-form entry: its purity, its value form and its argument range. It
@@ -88,7 +115,7 @@ constexpr FunctionEntry kNowEntry = [] {
 }();
 
 constexpr Purity kPure = Purity::kImmutable;
-constexpr std::array<FunctionEntry, 21> kBuiltins = {{
+constexpr std::array<FunctionEntry, 24> kBuiltins = {{
     kDateEntry,
     kNowEntry,
     ValueEntry("abs", kPure, SetFunction::kAbs, 1, 1),
@@ -110,11 +137,14 @@ constexpr std::array<FunctionEntry, 21> kBuiltins = {{
     ValueEntry("lpad", kPure, SetFunction::kLpad, 2, 3),
     ValueEntry("rpad", kPure, SetFunction::kRpad, 2, 3),
     ValueEntry("concat", kPure, SetFunction::kConcat, 1, 128),
+    DistanceEntry<VectorDistance::kL2>("l2_distance", SetFunction::kL2Distance),
+    DistanceEntry<VectorDistance::kCosine>("cosine_distance", SetFunction::kCosineDistance),
+    DistanceEntry<VectorDistance::kInnerProduct>("inner_product", SetFunction::kInnerProduct),
 }};
 
 // A row form keeps its arguments in an array `kMaxFunctionArgs` wide.
 constexpr bool RowFormFits(const FunctionEntry& e) {
-    return e.evaluate == nullptr || e.arity <= kMaxFunctionArgs;
+    return !e.has_row_form() || e.arity <= kMaxFunctionArgs;
 }
 static_assert(std::all_of(kBuiltins.begin(), kBuiltins.end(), RowFormFits));
 

@@ -225,10 +225,11 @@ StatusOr<CabinTerm> CompileCall(const parser::FunctionCall& call, const catalog:
                                        At(call.byte_offset));
     }
     // A Cabin's key runs the entry's row form on the write path; an entry
-    // with a value form alone (`UPPER`, FP-M1) has none to run.
+    // with a value form alone (`UPPER`, FP-M1) has none to run, and one that may
+    // refuse its row (`evaluate_or_refuse`) has no statement to refuse there.
     if (fn->evaluate == nullptr) {
         return Status::NotImplemented("function '" + std::string(fn->name) +
-                                      "' cannot key a cabin: it has no row form" +
+                                      "' cannot key a cabin: it has no row form that answers every row" +
                                       At(call.byte_offset));
     }
     // AQ-R4: `F` runs on the write path, once per row, and its value is
