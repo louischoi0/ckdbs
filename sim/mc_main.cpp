@@ -95,7 +95,7 @@ int main(int argc, char** argv) {
     }
     if (config.cores == 0 || config.cores > 16 || config.sessions == 0) return 2;
     std::uint64_t failed = 0, crashed = 0, open = 0, every_core_open = 0, bodies_taken = 0,
-                  bounded = 0, leaves_freed = 0, reclaimed = 0, owed_released = 0, varheap_set_back = 0, heads = 0, torn = 0,
+                  bounded = 0, leaves_freed = 0, reclaimed = 0, owed_released = 0, varheap_set_back = 0, varheap_filled = 0, heads = 0, torn = 0,
                   reused = 0, rebound = 0, compared = 0, delivered = 0;
     const std::uint64_t first = config.seed;
     for (std::uint64_t seed = first; seed < first + seeds; ++seed) {
@@ -127,6 +127,7 @@ int main(int argc, char** argv) {
         reclaimed += r.relations_reclaimed;
         owed_released += r.owed_released;
         varheap_set_back += r.varheap_set_back;
+        varheap_filled += r.varheap_filled;
         heads += r.head_entries_purged;
         torn += r.torn_pages;
         reused += r.slots_reused;
@@ -151,7 +152,7 @@ int main(int argc, char** argv) {
         }
     }
     std::printf("seeds=%llu failed=%llu crashed=%llu with_open_txn=%llu every_core_open=%llu "
-                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu owed_released=%llu varheap_set_back=%llu head_entries_purged=%llu torn_pages=%llu",
+                "bodies_taken=%llu bounded_landings=%llu leaves_freed=%llu relations_reclaimed=%llu owed_released=%llu varheap_set_back=%llu varheap_filled=%llu head_entries_purged=%llu torn_pages=%llu",
                 static_cast<unsigned long long>(seeds), static_cast<unsigned long long>(failed),
                 static_cast<unsigned long long>(crashed), static_cast<unsigned long long>(open),
                 static_cast<unsigned long long>(every_core_open),
@@ -161,6 +162,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(reclaimed),
                 static_cast<unsigned long long>(owed_released),
                 static_cast<unsigned long long>(varheap_set_back),
+                static_cast<unsigned long long>(varheap_filled),
                 static_cast<unsigned long long>(heads),
                 static_cast<unsigned long long>(torn));
     if (config.heap) {

@@ -1,17 +1,22 @@
 #pragma once
 
 #include <atomic>
+#include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
 #include <optional>
+#include <set>
+#include <span>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "kds/base/common.hpp"
+#include "kds/base/function_ref.hpp"
 #include "kds/base/latch.hpp"
+#include "kds/storage/varheap.hpp"
 
 // **The var-heap pages used again** (VHEAP-AA-001-S3;
 // `docs/spec/heap-and-tuple.md` §3.4b; the proof's SB1 to SB7,
@@ -45,14 +50,35 @@
 // listed, and an append asks `Listed` again **under the page's exclusive
 // hold** before it writes.
 //
+// **And the slots filled again** (VHEAP-AA-001-S5; `heap-and-tuple.md` §3.4c;
+// SF1 to SF6 of `instructions/v3.7.0/vheap-aa-001-s5-proof.md`). A released slot
+// beside a live value takes a value of exactly its length, ahead of the pages
+// set back:
+//
+//   noted     by the release that freed it, under the page's hold.
+//   awaiting  in the one batch core 0's tick closed; the start stamps were
+//             advanced after it closed. No page is looked at: the release came
+//             before the note, so the stamp covers it.
+//   offered   that stamp past.
+//   claimed   taken by one append, which has yet to hold the page.
+//
+// A slot is in one stage at most. `[quiet-wrong]` **The look that finds its page
+// empty takes it out of whichever it is in** (`TakeSlots`), under the page's
+// hold: the page may be set back from there, and the same number then names
+// another slot, whose own release has had no grace. So an append asks under
+// that hold whether its claim stands (`EndClaim`).
+//
 // Nothing here is persisted: a restart loses the lists, and the walk above
-// fills a chain's again. A page lost is space, never an answer.
+// fills a chain's pages again, not its slots. What is lost is space, never an
+// answer.
 //
 // **Concurrency.** One leaf latch over everything, taken under a page's hold
-// (`Note`, `Listed`, `Settle`, and `Unlist` but for a failed fetch) and held over no page fetch and no
-// other latch. An append reads one relaxed counter first, so a relation with
-// nothing listed takes no latch. At one core the latch is not armed. The
-// stages' moves - `Owing` to `List` and `Lose` - are core 0's tick alone.
+// (`Note`, `NoteSlot`, `Listed`, `EndClaim`, `TakeSlots`, `Settle`, and `Unlist`
+// but for a failed fetch) and held over no page fetch and no other latch. An
+// append reads one relaxed counter for each list first, so where nothing is
+// offered it takes no latch. At one core the latch is not armed. The stages'
+// moves - `Owing` to `List` and `Lose`, `SlotStamp` to `CloseSlotBatch` - are
+// core 0's tick alone.
 
 namespace kds::varheap {
 
@@ -61,6 +87,10 @@ public:
     // The most pages tracked, every stage counted: 2^20, 8 GiB of them. A page
     // past it is dropped and counted.
     static constexpr std::size_t kMaxPages = std::size_t{1} << 20;
+    // The most slots, every stage counted: 2^20, about 64 MiB of them. At it a
+    // new one takes the place of one offered, whichever relation's: slots of
+    // lengths no append asks for again would otherwise hold the table for good.
+    static constexpr std::size_t kMaxSlots = std::size_t{1} << 20;
 
     struct Counters {
         std::uint64_t noted = 0;     // taken in, cumulative
@@ -69,6 +99,14 @@ public:
         std::uint64_t set_back = 0;  // made available to appends, cumulative
         std::uint64_t listed = 0;    // offered to appends, now
         std::uint64_t lost = 0;      // whose look or set-back failed, cumulative
+
+        // The slots'. One its page's look takes back is in none of them.
+        std::uint64_t slots_noted = 0;    // taken in, cumulative
+        std::uint64_t slots_dropped = 0;  // given up by a full table, cumulative
+        std::uint64_t slots_pending = 0;  // noted or awaiting, now
+        std::uint64_t slots_offered = 0;  // offered to appends, now
+        std::uint64_t slots_filled = 0;   // filled again, cumulative
+        std::uint64_t slots_refused = 0;  // claimed, and its page unread or at odds, cumulative
     };
 
     explicit PageReuse(std::uint32_t cores) : armed_(cores > 1 ? &latch_ : nullptr) {}
@@ -90,6 +128,18 @@ public:
     // not read it, with none.
     void Unlist(std::uint64_t owner, PageId page);
 
+    // Slot `at` of `owner`'s chain, `len` bytes long, was live and is released.
+    // The caller holds its page.
+    void NoteSlot(std::uint64_t owner, std::uint16_t len, VarHeapPtr at);
+    // An offered slot of exactly `len` bytes, now this append's alone, or none:
+    // the one in the lowest page, so fills gather. Ended by `EndClaim`.
+    std::optional<VarHeapPtr> ClaimSlot(std::uint64_t owner, std::uint16_t len);
+    // Whether the claim still stood, asked under the page's hold just before
+    // the slot is written; counted as filled.
+    bool EndClaim(std::uint64_t owner, std::uint16_t len, VarHeapPtr at);
+    // The slot `EndClaim` just counted was not filled after all.
+    void CountRefused();
+
     // The relation is dropped: its pages are another's from here.
     void Forget(std::uint64_t owner);
 
@@ -104,6 +154,18 @@ public:
     }
 
     // ---- Core 0's tick ------------------------------------------------------
+
+    // The slots, one batch for the instance: the awaiting batch's stamp, or none
+    // where none awaits; and up to `kSlotsALatch` of a batch whose stamp is past
+    // offered to appends, true while some are left.
+    std::optional<std::uint64_t> SlotStamp() const;
+    bool OfferSlots();
+    // Where none awaits, makes the noted ones the next batch, and **only then**
+    // takes its stamp from `advance`.
+    void CloseSlotBatch(FunctionRef<std::uint64_t()> advance);
+    // Every slot of `page`, whose bytes the caller's look found empty under its
+    // hold, out of every stage.
+    void TakeSlots(std::uint64_t owner, PageId page, std::span<const std::byte, kPageSize> bytes);
 
     // The relations with a page noted or awaiting, those after the last one
     // served first.
@@ -138,10 +200,22 @@ private:
         std::uint64_t stamp = 0;
     };
     using Relations = std::unordered_map<std::uint64_t, Relation>;
+    // Ordered as `ClaimSlot` searches: a relation's, a length's, by page.
+    struct Slot {
+        std::uint64_t owner = 0;
+        std::uint16_t len = 0;
+        PageId page = 0;
+        std::uint16_t slot = 0;
+        auto operator<=>(const Slot&) const = default;
+    };
+    // Moved between by node, so a move allocates nothing.
+    using Slots = std::set<Slot>;
 
     // Under the latch.
     void TakeOffList(Relation& rel, PageId page);
     void DropIfIdle(Relations::iterator rel, PageId page);
+    void CountSlots();
+    static constexpr std::size_t kSlotsALatch = 256;
 
     mutable Latch latch_{LatchKind::kOther};
     Latch* const armed_;
@@ -150,6 +224,13 @@ private:
     Counters counters_;
     std::uint64_t last_served_ = 0;
     std::atomic<std::uint64_t> listed_{0};  // `counters_.listed`, read unlatched
+    Slots noted_slots_;
+    Slots awaiting_slots_;
+    Slots offered_slots_;
+    Slots claimed_slots_;
+    Slot evicted_;  // the last offer a full table gave up, where the next is looked for
+    std::uint64_t slot_stamp_ = 0;
+    std::atomic<std::uint64_t> offered_{0};  // `counters_.slots_offered`, read unlatched
     std::function<void()> candidate_seam_for_test_;
 };
 

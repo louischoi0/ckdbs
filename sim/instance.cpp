@@ -151,6 +151,7 @@ Status SimInstance::Boot() {
     leaves_freed_seen_ = 0;
     unit_stamps_.reset();
     owed_values_.reset();
+    if (varheap_reuse_.has_value()) varheap_filled_ += varheap_reuse_->counters().slots_filled;
     varheap_reuse_.reset();
     store_->SetVarHeapReuse(nullptr);
     if (options_.lock_table) {

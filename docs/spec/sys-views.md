@@ -1033,7 +1033,12 @@ the instance started: `noted`, found emptied, by a release or by the walk after
 a mount; `set_back`, offered to appends, made empty first where a slot was
 left; `dropped`, past the table's 2^20; `lost`, whose look or
 set-back failed. Now: `pending`, noted or waiting out their grace; `listed`,
-offered to appends and not yet found full.
+offered to appends and not yet found full. And the released slots (-S5,
+§3.4c there), each as `varheap_slots_<name>`. Since the instance started:
+`noted`, by a release; `filled` again; `dropped`, given up at the
+table's 2^20; `refused`, taken by an append that then could not read its page or
+found the slot not as noted: normally 0. Now: `pending`, noted or waiting out their grace; `offered`. A slot
+whose page emptied first leaves the list and is counted with the page.
 
 **The `index_purge` section** (DW, `index.md` §2.3) exists only on the
 dispatcher that runs the unasked index purge - core 0's, where

@@ -109,7 +109,8 @@ struct AppendedSpill {
     // no chain walk reaches.
     PageId created_page_id = kInvalidPageId;
     PageId linked_page_id = kInvalidPageId;
-
+    // The slot was a released one, filled again: a `VARHEAP_REFILL`.
+    bool refilled = false;
 };
 
 // Where EncodeRow() puts a value that does not fit inline: one relation's
@@ -141,7 +142,8 @@ struct VarHeapSink {
     // holds the leaf and asks for the var-heap page to resolve the spill -
     // two cores deadlocked on page latches that never time out.
     const std::function<Status(const AppendedSpill&)>* on_append = nullptr;
-    // Whether a spill may take a var-heap page set back (`varheap::ChainAppend`).
+    // Whether a spill may take a released slot or a var-heap page set back
+    // (`varheap::ChainAppend`).
     // `[quiet-wrong]` Only with an `on_append` that logs under a transaction.
     bool reuse = false;
 

@@ -67,7 +67,98 @@ void PageReuse::Unlist(std::uint64_t owner, PageId page) {
     DropIfIdle(rel, page);
 }
 
+void PageReuse::CountSlots() {
+    counters_.slots_pending = noted_slots_.size() + awaiting_slots_.size();
+    counters_.slots_offered = offered_slots_.size();
+    offered_.store(counters_.slots_offered, std::memory_order_relaxed);
+}
+
+void PageReuse::NoteSlot(std::uint64_t owner, std::uint16_t len, VarHeapPtr at) {
+    LatchGuard hold(armed_);
+    if (noted_slots_.size() + awaiting_slots_.size() + offered_slots_.size() >= kMaxSlots) {
+        ++counters_.slots_dropped;
+        if (offered_slots_.empty()) return;
+        auto old = offered_slots_.upper_bound(evicted_);
+        if (old == offered_slots_.end()) old = offered_slots_.begin();
+        evicted_ = *old;
+        offered_slots_.erase(old);
+    }
+    noted_slots_.insert(Slot{owner, len, at.page_id, at.slot});
+    ++counters_.slots_noted;
+    CountSlots();
+}
+
+std::optional<VarHeapPtr> PageReuse::ClaimSlot(std::uint64_t owner, std::uint16_t len) {
+    if (offered_.load(std::memory_order_relaxed) == 0) return std::nullopt;
+    LatchGuard hold(armed_);
+    const auto at = offered_slots_.lower_bound(Slot{owner, len, 0, 0});
+    if (at == offered_slots_.end() || at->owner != owner || at->len != len) return std::nullopt;
+    const VarHeapPtr ptr{at->page, at->slot};
+    claimed_slots_.insert(offered_slots_.extract(at));
+    CountSlots();
+    return ptr;
+}
+
+bool PageReuse::EndClaim(std::uint64_t owner, std::uint16_t len, VarHeapPtr at) {
+    LatchGuard hold(armed_);
+    if (claimed_slots_.erase(Slot{owner, len, at.page_id, at.slot}) == 0) return false;
+    ++counters_.slots_filled;
+    return true;
+}
+
+void PageReuse::CountRefused() {
+    LatchGuard hold(armed_);
+    --counters_.slots_filled;
+    ++counters_.slots_refused;
+}
+
+std::optional<std::uint64_t> PageReuse::SlotStamp() const {
+    LatchGuard hold(armed_);
+    if (awaiting_slots_.empty()) return std::nullopt;
+    return slot_stamp_;
+}
+
+bool PageReuse::OfferSlots() {
+    LatchGuard hold(armed_);
+    for (std::size_t i = 0; i < kSlotsALatch && !awaiting_slots_.empty(); ++i) {
+        offered_slots_.insert(awaiting_slots_.extract(awaiting_slots_.begin()));
+    }
+    CountSlots();
+    return !awaiting_slots_.empty();
+}
+
+void PageReuse::CloseSlotBatch(FunctionRef<std::uint64_t()> advance) {
+    LatchGuard hold(armed_);
+    if (noted_slots_.empty() || !awaiting_slots_.empty()) return;
+    awaiting_slots_.swap(noted_slots_);
+    slot_stamp_ = advance();
+}
+
+void PageReuse::TakeSlots(std::uint64_t owner, PageId page,
+                          std::span<const std::byte, kPageSize> bytes) {
+    LatchGuard hold(armed_);
+    for (std::uint16_t i = PageSlotCount(bytes); i-- > 0;) {
+        const Slot slot{owner, PageSlotLength(bytes, i), page, i};
+        for (Slots* stage : {&noted_slots_, &awaiting_slots_, &offered_slots_, &claimed_slots_}) {
+            if (stage->erase(slot) != 0) break;
+        }
+    }
+    CountSlots();
+}
+
 void PageReuse::Forget(std::uint64_t owner) {
+    // In parts, the latch let go between them: no append names a dropped oid.
+    for (std::size_t left = 0; left == 0;) {
+        left = kSlotsALatch;
+        LatchGuard hold(armed_);
+        for (Slots* stage : {&noted_slots_, &awaiting_slots_, &offered_slots_, &claimed_slots_}) {
+            auto at = stage->lower_bound(Slot{owner, 0, 0, 0});
+            for (; left != 0 && at != stage->end() && at->owner == owner; --left) {
+                at = stage->erase(at);
+            }
+        }
+        CountSlots();
+    }
     LatchGuard hold(armed_);
     const auto rel = relations_.find(owner);
     if (rel == relations_.end()) return;

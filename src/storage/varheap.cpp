@@ -166,8 +166,9 @@ Status PageWriteAt(std::span<std::byte, kPageSize> page, std::uint16_t slot,
         // Reachable only through a release whose `StampPageLsn` failed
         // after the tombstone went in (otherwise the page's LSN would be past
         // the append's). `[quiet-wrong]` **It is why a page is set back by an
-        // image** (SB4): an append replayed onto the released slot it reused
-        // would be dropped here with no error.
+        // image** (SB4), and why a slot filled again has a record of its own
+        // (VARHEAP_REFILL): an append replayed onto the released slot it
+        // reused would be dropped here with no error.
         if (existing.status().code() == StatusCode::kNotFound) return Status::OK();
         if (!existing.ok()) {
             return existing.status();
@@ -254,6 +255,46 @@ Status PageRelease(std::span<std::byte, kPageSize> page, std::uint16_t slot) {
     // The slot dies; the bytes do not move and are not overwritten.
     s.offset = kReleasedSlotOffset;
     WriteSlot(page, slot, s);
+    return Status::OK();
+}
+
+std::uint16_t PageSlotLength(std::span<const std::byte, kPageSize> page, std::uint16_t slot) {
+    return ReadSlot(page, slot).length;
+}
+
+Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
+                  std::span<const std::byte> value) {
+    const auto refuse = [slot](const std::string& why) {
+        return Status::Corruption("var-heap slot " + std::to_string(slot) +
+                                  " cannot be filled again: " + why);
+    };
+    if (storage::RawPageType(page) != static_cast<std::uint8_t>(PageType::kVarHeap)) {
+        return refuse("its page is of type " + std::to_string(storage::RawPageType(page)));
+    }
+    const VarHeapPageHeaderFields h = ReadHeader(page);
+    if (slot >= h.nr_slots) {
+        return refuse("the page holds " + std::to_string(h.nr_slots) + " slots");
+    }
+    const VarHeapSlotFields s = ReadSlot(page, slot);
+    if (s.offset != kReleasedSlotOffset) return refuse("it holds a value");
+    if (s.length != value.size()) {
+        return refuse("it held " + std::to_string(s.length) + " bytes, not " +
+                      std::to_string(value.size()));
+    }
+    // Where PageAppend laid it. Each live slot on the way says so too, and one
+    // that does not means the sum names another value's bytes.
+    std::size_t offset = kNextPageIdOffset;
+    for (std::uint16_t i = 0; i <= slot; ++i) {
+        const VarHeapSlotFields at = ReadSlot(page, i);
+        if (offset < std::size_t{h.upper} + at.length) return refuse("the lengths up to it overrun the page");
+        offset -= at.length;
+        if (at.offset != kReleasedSlotOffset && at.offset != offset) {
+            return refuse("slot " + std::to_string(i) + " lies at " + std::to_string(at.offset) +
+                          ", not at " + std::to_string(offset));
+        }
+    }
+    if (!value.empty()) std::memcpy(page.data() + offset, value.data(), value.size());
+    WriteSlot(page, slot, VarHeapSlotFields{static_cast<std::uint16_t>(offset), s.length});
     return Status::OK();
 }
 
@@ -381,6 +422,38 @@ void RememberTail(storage::PageStore& store, PageId root, PageId tail) {
     if (store.VarHeapTailHint(root) != tail) store.SetVarHeapTailHint(root, tail);
 }
 
+// `value` into a released slot of its length, where one is offered: the page
+// still held, or nothing, for a page set back or the tail to take it. **One
+// slot is tried**: each costs a page's fetch, which a no-refuse window counts.
+StatusOr<std::optional<ChainAppendResult>> AppendFilling(storage::PageStore& store,
+                                                         std::span<const std::byte> value,
+                                                         std::uint64_t owner_oid) {
+    PageReuse* const reuse = store.varheap_reuse();
+    if (reuse == nullptr) return std::optional<ChainAppendResult>{};
+    const auto len = static_cast<std::uint16_t>(value.size());
+    const std::optional<VarHeapPtr> at = reuse->ClaimSlot(owner_oid, len);
+    if (!at.has_value()) return std::optional<ChainAppendResult>{};
+    reuse->CandidateSeam();
+    auto page = store.Get(at->page_id);
+    if (!page.ok()) {
+        // As for a listed page below. The slot is offered no more.
+        if (reuse->EndClaim(owner_oid, len, *at)) reuse->CountRefused();
+        if (page.status().code() == StatusCode::kResourceExhausted) return page.status();
+        return std::optional<ChainAppendResult>{};
+    }
+    const std::span<std::byte, kPageSize> bytes = page.value().bytes();
+    // `[quiet-wrong]` **Asked again under the hold** (SF4): a look that found
+    // the page empty since took the claim away under its own hold, and the
+    // page may be set back by now, its slots numbered afresh.
+    if (!reuse->EndClaim(owner_oid, len, *at)) return std::optional<ChainAppendResult>{};
+    if (storage::GetOwnerOid(bytes) != owner_oid || !PageRefill(bytes, at->slot, value).ok()) {
+        reuse->CountRefused();
+        return std::optional<ChainAppendResult>{};
+    }
+    return std::optional<ChainAppendResult>{ChainAppendResult{
+        *at, kInvalidPageId, kInvalidPageId, /*refilled=*/true, std::move(page.value()), {}}};
+}
+
 // `value` into a page set back, where one is listed and has room: the page
 // still held, or nothing, for the tail to take it. **The loop is short**: a
 // turn that goes on took its page off the list as full or found it taken off,
@@ -415,7 +488,8 @@ StatusOr<std::optional<ChainAppendResult>> AppendReused(storage::PageStore& stor
             if (slot.ok()) {
                 return std::optional<ChainAppendResult>{
                     ChainAppendResult{VarHeapPtr{*page_id, slot.value()}, kInvalidPageId,
-                                      kInvalidPageId, std::move(page.value()), {}}};
+                                      kInvalidPageId, /*refilled=*/false,
+                                      std::move(page.value()), {}}};
             }
         }
         reuse->Unlist(owner_oid, *page_id);
@@ -438,7 +512,8 @@ Status FindTail(storage::PageStore& store, PageId root, std::uint64_t owner_oid)
 // Peak pins (MG03): 2 - the walk holds one page at a time (each hop's
 // shared ref is dropped before the next fetch, and before the tail is
 // taken exclusive), and growth holds the old tail and the new page together
-// for the link write. A reused page is let go before the tail is asked.
+// for the link write. A page tried for a released slot, or a reused one, is let
+// go before the next is asked.
 StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
                                         std::span<const std::byte> value,
                                         std::uint64_t owner_oid, bool reuse) {
@@ -453,6 +528,9 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
     }
 
     if (reuse) {
+        auto filled = AppendFilling(store, value, owner_oid);
+        if (!filled.ok()) return filled.status();
+        if (filled.value().has_value()) return std::move(*filled.value());
         auto reused = AppendReused(store, value, owner_oid);
         if (!reused.ok()) return reused.status();
         if (reused.value().has_value()) return std::move(*reused.value());
@@ -470,7 +548,7 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
         // existing page took the value, and the append record describes it
         // completely.
         return ChainAppendResult{VarHeapPtr{tail_id, slot.value()}, kInvalidPageId,
-                                 kInvalidPageId, std::move(tail), {}};
+                                 kInvalidPageId, /*refilled=*/false, std::move(tail), {}};
     }
     if (slot.status().code() != StatusCode::kOutOfSpace) {
         return slot.status();  // a real failure, not a full page
@@ -511,7 +589,7 @@ StatusOr<ChainAppendResult> ChainAppend(storage::PageStore& store, PageId root,
     // Both halves of the growth reported, because neither is described by the
     // append record the caller is about to write (ChainAppendResult).
     return ChainAppendResult{VarHeapPtr{new_id, new_slot.value()}, new_id, tail_id,
-                             std::move(new_bytes_ref), std::move(tail)};
+                             /*refilled=*/false, std::move(new_bytes_ref), std::move(tail)};
 }
 
 StatusOr<std::span<const std::byte>> Fetch(storage::PageStore& store, VarHeapPtr ptr,

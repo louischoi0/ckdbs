@@ -58,7 +58,8 @@
 // could hold a pointer into it lives (`varheap_reuse.hpp`,
 // `heap-and-tuple.md` §3.4b): it is set back to empty in its place in the
 // chain, and an append takes it ahead of the tail. A tombstone beside a live
-// value is a hole nothing uses, and no page leaves the chain before DROP
+// value is filled again, after the same wait, by a value of exactly its length
+// (`PageRefill`), and by no other. No page leaves the chain before DROP
 // TABLE's reclaim frees it (BF-R7).
 //
 // ---- Authoritative, not advisory -----------------------------------------
@@ -141,8 +142,9 @@ struct VarHeapSlotFields {
     // sentinel: a live value's offset is never below the page header, so no
     // legal value can carry it.
     std::uint16_t offset;
-    // Value length in bytes. Kept across a release, so a tombstone still
-    // says how much it held.
+    // Value length in bytes. Kept across a release, and never changed for the
+    // life of the directory: a tombstone's extent is found from the lengths up
+    // to it (`PageRefill`).
     std::uint16_t length;
 };
 
@@ -279,14 +281,34 @@ StatusOr<std::span<const std::byte>> PageRead(std::span<const std::byte, kPageSi
 // what makes it legal both as a rollback compensation replayed after a
 // crash (`recovery_undo.hpp` - no CLR) and as a redo application.
 //
-// **Frees no space by itself.** Slots are dense and values are packed from the
-// tail, so one dead value in a live page is a hole nothing can use; only a page
-// of nothing but tombstones is used again (`PageReusable`).
+// **Frees no space by itself**: the slot is filled again by `PageRefill`, or its
+// page set back (`PageReusable`), each only after a wait this layer does not
+// make.
 //
 // Fails with Corruption for a page that is not a kVarHeap page, and for a
 // slot past this page's directory - both meaning "this record is not this
 // page's". Never for a slot already released.
 Status PageRelease(std::span<std::byte, kPageSize> page, std::uint16_t slot);
+
+// **Fills a released slot again**, with a value of exactly the length it held,
+// where that value lay: values are packed from the page's tail in slot order and
+// no length ever changes, so the lengths up to the slot place it, and nothing
+// else on the page moves. `[quiet-wrong]` Only once no unit that could hold a
+// pointer to the slot lives (`varheap_reuse.hpp`): one that does would read this
+// value for the one it was given.
+//
+// Logged as `VARHEAP_REFILL`, never as `VARHEAP_APPEND`, whose redo takes a
+// released slot for one a later record killed and drops the value.
+//
+// Writes nothing unless it answers OK. Corruption for a page that is not a
+// kVarHeap page, a slot past its directory, a slot that still holds a value, a
+// value of another length, and a live slot that is not where the lengths place
+// it.
+Status PageRefill(std::span<std::byte, kPageSize> page, std::uint16_t slot,
+                  std::span<const std::byte> value);
+
+// The length `slot` has or had. `slot` is within the directory.
+std::uint16_t PageSlotLength(std::span<const std::byte, kPageSize> page, std::uint16_t slot);
 
 // How many of the page's slots still hold a value.
 std::uint16_t PageLiveSlots(std::span<const std::byte, kPageSize> page);
@@ -336,6 +358,10 @@ struct ChainAppendResult {
     // heap path gives for the same question.
     PageId linked_page_id = kInvalidPageId;
 
+    // The value filled a released slot again (`PageRefill`): its record is a
+    // `VARHEAP_REFILL`.
+    bool refilled = false;
+
     // The page the value landed in, and - when the chain grew - the old
     // tail whose link reaches it, still held (AT-S21): a value's record is
     // slot-relative, and another core's append to the same page between the
@@ -349,11 +375,11 @@ struct ChainAppendResult {
 // the tail is full, and returns the pointer to write into the tuple's cell
 // plus whatever growth it had to do (above).
 //
-// `reuse` lets it take a page set back (`PageStore::varheap_reuse`) ahead of
-// the tail. `[quiet-wrong]` **Only for an append under a transaction, whose
-// undo record and `VARHEAP_APPEND` go in under the hold this hands back**
-// (SB6): a set-back rests on every appender into the page having a start
-// stamp and an end record. The tail's hint never moves to such a page (SB7).
+// `reuse` lets it take a released slot of the value's length, then a page set
+// back (`PageStore::varheap_reuse`), ahead of the tail. `[quiet-wrong]` **Only
+// for an append under a transaction, whose undo record and the value's own
+// record go in under the hold this hands back** (SB6): both rest on every
+// appender into the page having a start stamp and an end record. The tail's hint never moves to such a page (SB7).
 //
 // Fails with NotImplemented if `value` is larger than kMaxValueSize - a
 // longer value is the caller's to cut (`BuildChunk`) - and with whatever the

@@ -785,8 +785,8 @@ public:
             (static_cast<std::uint64_t>(root) << 32) | tail, std::memory_order_relaxed);
     }
 
-    // **The emptied var-heap pages** (`varheap_reuse.hpp`), which a release
-    // notes and an append asks ahead of the tail. Set before any core runs a
+    // **The freed var-heap slots and emptied pages** (`varheap_reuse.hpp`),
+    // which a release notes and an append asks ahead of the tail. Set before any core runs a
     // statement, and outliving every one; null - a fixture's - notes and
     // reuses none.
     varheap::PageReuse* varheap_reuse() const noexcept { return varheap_reuse_; }

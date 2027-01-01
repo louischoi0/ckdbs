@@ -3730,8 +3730,8 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
         tally("refused", owed.refused);
         tally("forgotten", owed.forgotten);
     }
-    // **The emptied var-heap pages** (VHEAP-AA-001-S3,
-    // `storage/varheap_reuse.hpp`), the instance's.
+    // **The emptied var-heap pages, and the released slots** (VHEAP-AA-001-S3
+    // and -S5, `storage/varheap_reuse.hpp`), the instance's.
     section("varheap_reuse");
     {
         const varheap::PageReuse* reuse = page_store_.varheap_reuse();
@@ -3741,6 +3741,12 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " varheap_pages_pending=" << pages.pending
            << " varheap_pages_set_back=" << pages.set_back
            << " varheap_pages_listed=" << pages.listed << " varheap_pages_lost=" << pages.lost;
+        os << " varheap_slots_noted=" << pages.slots_noted
+           << " varheap_slots_dropped=" << pages.slots_dropped
+           << " varheap_slots_pending=" << pages.slots_pending
+           << " varheap_slots_offered=" << pages.slots_offered
+           << " varheap_slots_filled=" << pages.slots_filled
+           << " varheap_slots_refused=" << pages.slots_refused;
     }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
@@ -14065,8 +14071,10 @@ StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
     }
     if (!failed.ok()) return failed;
     const varheap::PageReuse* reuse = page_store_.varheap_reuse();
-    return owed->counters().pending.values != 0 ||
-           (reuse != nullptr && reuse->counters().pending != 0);
+    if (owed->counters().pending.values != 0) return true;
+    if (reuse == nullptr) return false;
+    const varheap::PageReuse::Counters left = reuse->counters();
+    return left.pending != 0 || left.slots_pending != 0;
 }
 
 StatusOr<bool> CommandDispatcher::HoldLiveRelation(std::uint64_t holder, std::uint64_t rel_oid,
@@ -14084,6 +14092,18 @@ StatusOr<bool> CommandDispatcher::HoldLiveRelation(std::uint64_t holder, std::ui
 Status CommandDispatcher::StepPageReuse(std::uint32_t budget, sched::MonoTimeNs until) {
     varheap::PageReuse* const reuse = page_store_.varheap_reuse();
     if (reuse == nullptr) return Status::OK();
+    // ---- The slots (SF1 to SF3): no page is read. A batch is offered in
+    // parts, the latch let go between them ----------------------------------
+    if (const std::optional<std::uint64_t> stamp = reuse->SlotStamp();
+        stamp.has_value() && unit_stamps_->AllPast(*stamp)) {
+        // No append of these takes one (below): offered, they would cost every
+        // append the latch.
+        for (const auto oid : exec::kVarHeapCatalogRelations) reuse->Forget(oid);
+        while (reuse->OfferSlots() && (clock_ == nullptr || NowNs() < until)) {
+        }
+    }
+    reuse->CloseSlotBatch([this] { return unit_stamps_->Advance(); });
+
     Status failed = Status::OK();
     bool spent = false;
     // One page done: the step ends at its budget or its clock.
@@ -14152,6 +14172,8 @@ Status CommandDispatcher::StepPageReuse(std::uint32_t budget, sched::MonoTimeNs 
             auto held = page_store_.GetForRead(*page);
             if (held.ok()) {
                 const bool empty = varheap::PageReusable(held.value().bytes(), oid);
+                // `[quiet-wrong]` SF5: its slots' numbers may be given afresh.
+                if (empty) reuse->TakeSlots(oid, *page, held.value().bytes());
                 reuse->Settle(oid, *page, empty);
                 awaits = awaits || empty;
             } else {
