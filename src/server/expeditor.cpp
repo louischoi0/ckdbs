@@ -1251,7 +1251,7 @@ StatusOr<std::unique_ptr<Expeditor>> Expeditor::Open(Config config,
     static_assert(CheckpointCensus::kSlots == kMaxCores);
     static_assert(sched::CoreLoad::kSlots == kMaxCores);
     // The pinner count as well as the arm - core_runtime.cpp's site states
-    // the argument (AM-S2: kPinCeiling is per-operation, and live_pins_ is a
+    // the argument (AM-S2: kPinCeiling is per-operation, and live_pins() is a
     // proxy for it only while one thread reaches this store).
     expeditor->store_->SetLatchArmed(expeditor->database_->superblock.core_count() > 1,
                                      expeditor->database_->superblock.core_count());

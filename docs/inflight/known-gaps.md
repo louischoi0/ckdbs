@@ -1817,8 +1817,8 @@ re-read sixteen**; the others are as true as the commit each names.
   Owner: `docs/spec/heap-and-tuple.md` §5.
 
 - **KG-058. No cell drives a stale writeback against a re-faulted frame.** AT-S8
-  step 1b draws every frame's dirty generation from the store's own counter
-  (`++dirty_gens_`, `src/storage/device_page_store.cpp`), so a frame evicted
+  step 1b draws every frame's dirty generation from its page's stripe
+  (`NextDirtyGenLocked`, `include/kds/storage/device_page_store.hpp`), so a frame evicted
   and faulted back never repeats the value a concurrent writeback recorded at
   its copy; the interleaving needs two writebacks and an eviction inside one
   device write, and no cell forces it. Re-verified at `7dd9b789` by reading.
@@ -3807,12 +3807,12 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
   across runs - is not exercised by any cell, and DZ-R1's two-core cell
   waits for a simulator with cores (EC; DZ-Q7 (a)).
 - **KG-133. The per-fetch holds are a stripe's, one of 16, and still a latch**
-  (goal run G1796882317000 put the hit, the unpin, the grant's dirty mark and
-  the stamp under their page's stripe; before it each was the instance's one
-  latch): two a read hit, three a write hit and a fourth at its stamp, each
+  (goal run G1796882317000 put the hit, the grant's dirty mark and the stamp
+  under their page's stripe; goal run G1798640327858 put the grant's mark in
+  the hit's hold, the handle's unpin under none, and the pin gauge and the
+  hit count in a cell a core): one a hit, a second at a write's stamp, each
   a cache line moving between the cores that share a hot page - a relation's
-  root - and the pin gauge (`live_pins_`) and the hit counter are atomics
-  every core writes. A hit that takes no latch is not built. The pricing
+  root - as the frame's own line is. A hit that takes no latch is not built. The pricing
   below is of the one latch. CW-S0 priced them against DO's tree at `6ddcae43`
   (`bench/v3.5.0/results-cw-s0-premise-v3.5.0-91-g6ddcae43.md`):
   - a point read's whole fetch protocol, both holds and both page-latch
@@ -3824,8 +3824,8 @@ order's §7 names it). Owned by `docs/spec/page.md` §8 and §12 and
 
   CW closed at V0 with nothing built, so C1 is not built either.
 - **KG-134. The scan ring's and the writeback's unpins, and `PageRef::MarkDirty`,
-  still look the frame up by page id**, two holds an unpin (outside E4d),
-  each of the page's stripe since goal run G1796882317000.
+  still look the frame up by page id**, one hold of the page's stripe an
+  unpin, for the lookup (outside E4d).
 - **KG-135. A stale fetch of a claimed id given back unpublished** would now be
   served in a release build where the armed hit used to answer `NotFound`
   (E4b's comment in `FetchAndPin`): a defect class `InsertFrame`'s create
@@ -4545,8 +4545,8 @@ Verified on `bo-relation-stats-checkpoints` at `86d1fe1a` (BO-S7). Owned by
   does to the described statements' tail is not resolved** (DL-Q9's bar,
   M3): every p99 of that run was 4-6 ms in both arms, the host's. *(FE-S5 on `wf-fe`: stated as built in `sys-views.md` §7a, "Identity and scope"; the gap stands.)*
 - **KG-213. DL-Q4's two words are unpriced** (DL-S6): the buffer pool's hit count
-  (`device_page_store.cpp`, `hits_.Add()`) and `CapturedPlans::CountServed`
-  are one word every core writes on a statement's path. DL's close measured
+  (a cell a core since goal run G1798640327858) and `CapturedPlans::CountServed`,
+  one word every core writes on a statement's path. DL's close measured
   each against the same binary with it skipped and found nothing above the
   floor (+0.26 us and -1.02 us a statement, inside 4.5 us and 8.3 us of a
   contended host's spread), so they stay as they are; a quiet re-run of

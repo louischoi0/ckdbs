@@ -37,7 +37,7 @@ protected:
         // is a null pointer and the guard is two branches (base/latch.hpp).
         //
         // **And the pin ceiling is scaled for the pinners.** `kPinCeiling`
-        // bounds *one operation's* pin stack, and `live_pins_` was a proxy
+        // bounds *one operation's* pin stack, and `live_pins()` was a proxy
         // for it only while one core ran one operation. Left unscaled this
         // cell sits exactly *at* the bound - eight threads, one handle each
         // - so a ninth thread, or any one of them holding two handles as a

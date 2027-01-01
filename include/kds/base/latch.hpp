@@ -315,6 +315,11 @@ public:
         return static_cast<std::size_t>((key * std::uint32_t{0x9E3779B1}) >> (32 - bits));
     }
     Latch& StripeOf(std::uint32_t key) noexcept { return stripes_[IndexOf(key)].latch; }
+    // **A word of the stripe's own, on its latch's line**, plain: read and
+    // written only by a holder of that stripe or of the whole form. For a
+    // count the holders of one stripe share and no other stripe asks for, so
+    // moving it takes no line but the one the hold already has.
+    std::uint32_t& StripeWord(std::uint32_t key) noexcept { return stripes_[IndexOf(key)].word; }
 
     void lock() { (void)LockReportingWait(); }
     std::uint64_t LockReportingWait() {
@@ -356,7 +361,11 @@ private:
     // of another's mutex.
     struct alignas(64) Stripe {
         Latch latch{kKind};
+        std::uint32_t word = 0;
     };
+#ifndef KDS_LATCH_HOLD_CENSUS
+    static_assert(sizeof(Stripe) == 64, "a stripe's latch and word are one line");
+#endif
     Stripe stripes_[kCount];
 };
 

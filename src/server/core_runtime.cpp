@@ -184,7 +184,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     // this core's; `core_count > 1` alone, as the WAL's own arming predicate
     // is. At one core the word is never touched (device_page_store.hpp,
     // "The page latch"). The core count also scales `kPinCeiling`'s debug
-    // bound, since `live_pins_` counts every thread reaching the store
+    // bound, since `live_pins()` counts every thread reaching the store
     // (AM-S2). Only an owned store is armed here: core 0 armed a shared one
     // with the same two numbers when it opened it.
     if (runtime->owned_store_ != nullptr) {

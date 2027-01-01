@@ -923,7 +923,7 @@ public:
     // wins: the assembly's call cannot disarm it, so "the whole suite ran
     // armed" holds for assembly-driven fixtures too.
     // `concurrent_pinners` scales `kPinCeiling`, a *per-operation* bound,
-    // into a bound on `live_pins_`, the sum over every thread pinning this
+    // into a bound on `live_pins()`, the sum over every thread pinning this
     // store (AM-S2: the unscaled assert aborted correct traffic at nine
     // concurrent readers). One-thread callers pass nothing.
     void SetLatchArmed(bool armed, std::uint32_t concurrent_pinners = 1) noexcept {
@@ -989,10 +989,13 @@ public:
     // that count has ever been - the number the per-operation ceiling
     // decision needs measured rather than assumed.
     std::size_t live_pins() const noexcept override {
-        return live_pins_.load(std::memory_order_relaxed);
+        return static_cast<std::size_t>(SumHolds(&HoldTally::live_pins));
     }
+    // Each core's own highest, summed: exact where one thread pins; where
+    // several do, at or above the store's highest, as long as each gives its
+    // pins back on the core that took them.
     std::size_t pin_high_water() const noexcept {
-        return pin_high_water_.load(std::memory_order_relaxed);
+        return static_cast<std::size_t>(SumHolds(&HoldTally::pin_high_water));
     }
 
     // Open `PinAllowance`s' grants, added to the ceiling; under the
@@ -1156,15 +1159,19 @@ private:
 
         // ---- Reclamation state (eviction.md; EV01 at 1769487) ----------
         //
-        // How many live `PageRef`s hold this frame. **Plain, not atomic**:
-        // every read and write of it is under the structure latch (AM-S2
-        // step 1) - whole, or its page's stripe for the pin and the unpin -
-        // which is what the exclusion rests on. A frame with pins > 0 is
-        // never a victim at any pressure, and all three erasers read this
-        // field under the whole latch. "Under the structure latch" on the
-        // fields below reads the same way: whole, or the page's stripe at
-        // the five sites the latch's member names.
+        // How many live `PageRef`s hold this frame. **Raised only under the
+        // structure latch** - whole, or the page's stripe - and dropped by
+        // `UnpinFrameAt` under none, so every access on a shared store goes
+        // through `std::atomic_ref` (`PinCount`). A frame with pins > 0 is
+        // never a victim at any pressure; all three erasers read this field
+        // under the whole latch, where a zero stays zero. "Under the
+        // structure latch" on the fields below reads: whole, or the page's
+        // stripe at the sites the latch's member names.
         std::uint32_t pins = 0;
+        // Acquire, against `UncountPin`'s release.
+        std::uint32_t PinCount() const noexcept {
+            return std::atomic_ref<const std::uint32_t>(pins).load(std::memory_order_acquire);
+        }
 
         // The CLOCK usage counter (`docs/spec/eviction.md` EV1 / §3.1-2):
         // **saturating on access, decremented by the sweep, reclaimed at
@@ -1199,14 +1206,15 @@ private:
         bool hinted = false;
 
         // **Moved at every dirty mark** (AT-S8, step 1b), under the
-        // structure latch like `dirty` itself, to the next value of the
-        // store's `dirty_gens_` - store-wide, so a frame evicted and
-        // re-faulted never repeats a generation a stale writeback copied. A
+        // structure latch like `dirty` itself, to the next value of its page's
+        // stripe (`NextDirtyGenLocked`) - the stripe's and not the frame's, so
+        // a frame evicted and re-faulted never repeats a generation a stale
+        // writeback copied: a page's stripe never changes. A
         // writeback records it at the copy and cleans the frame only if it
         // has not moved: a write fetched after the copy marks the frame
         // again, and its bytes are not in what went out. The fetch's mark
         // precedes the page latch, so an exclusive hold marks the frame once
-        // more on acquiring it (`AcquirePageLatch`) - a write fetched
+        // more on acquiring it (`NoteExclusiveGrantLocked`) - a write fetched
         // *before* the copy and latched after it is covered too. 32 bits: a
         // wrap back to one copied value inside a single device write would
         // need four billion marks in it.
@@ -1572,7 +1580,7 @@ private:
     void UnpinUnlatchedFrame(PageId page_id) noexcept override;
     void UnpinFrame(PageId page_id) noexcept override;
     // **A handle's release on the frame it pinned** (DO's E4d): no lookup,
-    // and one structure-latch hold in place of `UnpinFrame`'s two. Sound
+    // and no structure-latch hold in place of `UnpinFrame`'s one. Sound
     // because no eraser removes a pinned frame (`ReleaseFrameLocked`
     // asserts it) and a table node keeps its address across a rehash.
     void UnpinFrameAt(PageId page_id, void* frame) noexcept override;
@@ -1583,10 +1591,17 @@ private:
     // `PinFrame` (which takes it). One definition each, so the MG04 ceiling
     // and the never-upgrade census run on every path.
     //
-    // `CountPin` runs **under** the structure latch, `AcquirePageLatch`
-    // **outside** it - the order that keeps neither latch held across the
-    // other (PinFrame's comment says why).
+    // `CountPin` runs **under** the structure latch, `AcquirePageLatch`, which
+    // may wait, **outside** it: the page latch is never waited for under the
+    // structure latch (PinFrame's comment says why). What an exclusive fetch
+    // does under it is one try (`TryGrantExclusiveLocked`).
     void CountPin(Frame& frame) noexcept;
+    // One try of `frame`'s page latch in `kExclusive`, under the structure
+    // latch's hold that pinned it; granted, with `NoteExclusiveGrantLocked`.
+    bool TryGrantExclusiveLocked(Frame& frame, bool* owed) noexcept;
+    // What every exclusive grant does to its frame: the dirty mark a
+    // writeback's copy cannot fall behind, and the image debt taken.
+    void NoteExclusiveGrantLocked(Frame& frame, bool* owed, bool drop_always) noexcept;
     // A fetch that is no hint's found `frame`: its hint, if it is one, was used.
     void ClaimHintLocked(Frame& frame) noexcept;
     // `Resolve`'s hit, on a frame the caller found under the structure
@@ -1615,11 +1630,13 @@ private:
     // An armed exclusive grant given `owed` also takes the frame's image
     // debt in the hold it already takes for the dirty mark, setting
     // `*owed` (DO's E4a): only while images are on, or whatever the switch
-    // says with `drop_always` (a create, which drops it).
+    // says with `drop_always` (a create, which drops it). `met_holder`: the
+    // caller's own try found the latch held, which is this wait's first turn.
     void AcquirePageLatch(PageId page_id, Frame& frame, PinMode mode, bool* owed = nullptr,
-                          bool drop_always = false) noexcept;
-    // `CountPin`'s mirror, under the structure latch, for a pin that holds
-    // no page latch (a writeback that met a held frame and skipped it).
+                          bool drop_always = false, bool met_holder = false) noexcept;
+    // `CountPin`'s mirror, for a pin whose page latch is given back or was
+    // never taken. Under no latch, or any: it lowers two atomics and touches
+    // the frame no more.
     void UncountPin(Frame& frame) noexcept;
     // One attempt at a shared hold, with the debug bookkeeping
     // `AcquirePageLatch` keeps. Always true on an unarmed store.
@@ -1627,8 +1644,9 @@ private:
 
     // **The pin tail, with `hold` held on entry** (AM-S2), on a frame the
     // caller found under it - the armed hit's and the fault's: count the
-    // pin, take the span, release the structure latch, wait for the page
-    // latch.
+    // pin, take the span, try the page latch once where the fetch is
+    // exclusive, release the structure latch, and wait for the page latch if
+    // it is not held yet.
     // `Lock` is a `std::unique_lock` over the whole latch (the fault's) or
     // over the page's stripe (the hit's).
     template <typename Lock>
@@ -1875,11 +1893,10 @@ private:
     // ---- AM-S2's structure latch --------------------------------------
     //
     // Guards the frame **table** and its bookkeeping: `frames_`, the slot
-    // array and free list, `clock_hand_`, `live_pins_`, `pin_high_water_`,
-    // `dirty_eviction_queue_`, `window_promised_` (its raise; a window's
-    // end lowers it with no latch), `dirty_gens_` and each
-    // frame's `pins`, `dirty`, `rec_lsn`, `writing` and `dirty_gen`. Under
-    // it: the pin accounting, the insert, all three erasers
+    // array and free list, `clock_hand_`, `dirty_eviction_queue_`,
+    // `window_promised_` (its raise; a window's end lowers it with no latch)
+    // and each frame's `pins` (its raise; `UnpinFrameAt` lowers it with no
+    // latch), `dirty`, `rec_lsn`, `writing` and `dirty_gen`. Under it: the pin accounting, the insert, all three erasers
     // (`ReleaseScanSlot`, `FreePage`, the sweep), the stamp and dirty mark
     // (AM-S2 step 3e) and the dirty enumerations (step 3f). The armed
     // fault, which runs with it released, reaches the table only under holds
@@ -1890,8 +1907,10 @@ private:
     // **Null where the store is not shared** (`LatchGuard`'s shape, G2: a
     // null test at `cores = 1`). Armed by the same switch as the page latch.
     //
-    // **Acquisition order: the page latch is taken OUTSIDE this one, and
-    // this one is never held across device I/O.** `PinFrame` takes the pin
+    // **Acquisition order: the page latch is never waited for under this one,
+    // and this one is never held across device I/O.** One try of it under
+    // this one is allowed - an exclusive fetch's (`TryGrantExclusiveLocked`) -
+    // since a try waits for nobody. `PinFrame` takes the pin
     // under this latch, releases it, then waits for the page latch - the pin
     // keeps the frame from eviction while it waits. A miss drops it before
     // the device read (the `loading_` set below), and `FetchPinned` /
@@ -1903,13 +1922,17 @@ private:
     //
     // **In stripes by page id** (goal run G1796882317000; `FrameTableLatch`).
     // Everything above is the **whole form** - every stripe - and holds as
-    // written. **Five acts on one resident page take that page's stripe
+    // written. **These acts on one resident page take that page's stripe
     // alone** (`page_stripe`), and so run beside the same acts on pages of
-    // other stripes; a sixth, on no page, takes any one:
+    // other stripes; the last, on no page, takes any one:
     //   - the armed hit (`FetchAndPin`): the lookup, the `loading_` test, the
     //     hit's dirty mark and usage bump, the pin;
-    //   - the unpin (`UnpinFrame`, `UnpinFrameAt`, `UnpinUnlatchedFrame`);
-    //   - an exclusive grant's dirty mark and image debt (`AcquirePageLatch`);
+    //     Where the fetch is exclusive and one try of the page latch is
+    //     granted, the grant's dirty mark and image debt are in this hold too
+    //     (`TryGrantExclusiveLocked`);
+    //   - an unpin by page id (`UnpinFrame`'s lookup, `UnpinUnlatchedFrame`);
+    //   - the dirty mark and image debt of an exclusive grant that had to
+    //     wait (`AcquirePageLatch`);
     //   - the stamp (`Stamp`);
     //   - `MarkFrameDirty`;
     //   - a no-refuse window's promise where the pool has the room
@@ -1927,11 +1950,19 @@ private:
     //      frame (the sweep's `pins`, a writeback's `dirty_gen` at its clean,
     //      the dirty walk's `rec_lsn`) excludes them all. AT-S8 step 1b's
     //      post-grant mark is therefore still ordered against the clean.
-    //   3. **Past its frame it touches atomics only**: `live_pins_`,
-    //      `pin_high_water_`, `dirty_gens_`, `window_promised_` and the
+    //   3. **Past its frame it touches its stripe's word** (the dirty
+    //      generation) **and atomics only**: `window_promised_` and the
     //      counters.
     //   4. **It takes no other stripe and not the whole form while it holds
     //      its stripe** (the free map's latch, inner to both, it may).
+    //
+    // **The unpin takes no latch** (goal run G1798640327858; `UnpinFrameAt`).
+    // It gives the page latch back and then lowers the frame's `pins`, and
+    // touches the frame no more. Sound because only the raise needs
+    // excluding: every raise is under a stripe or the whole form, so an
+    // eraser that reads zero under the whole form reads a count nobody can
+    // raise, and one that reads a pin about to go leaves the frame for a
+    // later sweep, as it did when the unpin came a moment after it.
     mutable FrameTableLatch frames_latch_;
     FrameTableLatch* structure_latch() const noexcept {
         return latch_armed_ ? &frames_latch_ : nullptr;
@@ -2048,12 +2079,33 @@ private:
     // under a stripe or the whole latch, spent under the whole latch, and
     // given back at a window's end under none (`EndNoRefuseWindow`).
     std::atomic<std::size_t> window_promised_{0};
-    // Atomic, as `pin_high_water_` and `dirty_gens_` are: a stripe holder
-    // moves them beside the holders of other stripes.
-    std::atomic<std::size_t> live_pins_{0};
-    // The source of every `Frame::dirty_gen` (AT-S8 step 1b): each mark
-    // takes the next value, whichever stripe its holder has.
-    std::atomic<std::uint32_t> dirty_gens_{0};
+    // The next dirty generation of `page_id`'s stripe, under that stripe or
+    // the whole form (unarmed, on the store's one thread).
+    std::uint32_t NextDirtyGenLocked(PageId page_id) noexcept {
+        return ++frames_latch_.StripeWord(page_id);
+    }
+    void MarkDirtyLocked(Frame& frame) noexcept {
+        frame.MarkDirty(NextDirtyGenLocked(frame.page_id));
+    }
+    // **What every hold counts, a cell a core** on a line of its own, and
+    // summed where it is read: one counter for the store put two to three
+    // transfers of a line every core writes in each hold. Atomic, since a
+    // thread that is no reactor counts in core 0's cell. A pin is given back
+    // on the thread that took it; were it not, one cell would stand below
+    // zero and the sum would still be right.
+    struct alignas(64) HoldTally {
+        std::atomic<std::uint64_t> hits{0};
+        std::atomic<std::int64_t> live_pins{0};
+        std::atomic<std::int64_t> pin_high_water{0};
+    };
+    mutable std::array<HoldTally, kPageLatchMaxCoreId + 1> holds_{};
+    HoldTally& HoldTallyHere() const noexcept { return holds_[CurrentCore() % holds_.size()]; }
+    template <typename T>
+    T SumHolds(std::atomic<T> HoldTally::*field) const noexcept {
+        T sum{};
+        for (const HoldTally& cell : holds_) sum += (cell.*field).load(std::memory_order_relaxed);
+        return sum;
+    }
     // `kPinCeiling` scaled by how many threads may pin this store at once
     // (`SetLatchArmed`). One operation's bound times the operations in
     // flight; unscaled it is the per-operation number and the assert below
@@ -2061,7 +2113,6 @@ private:
     std::size_t pin_ceiling_ = kPinCeiling;
     // What open `PinAllowance`s add to it, under the structure latch.
     std::size_t pin_allowance_ = 0;
-    std::atomic<std::size_t> pin_high_water_{0};
 
     // ---- The slot array (BE-R1) -----------------------------------------
     //
@@ -2134,7 +2185,7 @@ private:
         void Add(std::uint64_t n = 1) noexcept { value.fetch_add(n, std::memory_order_relaxed); }
         std::uint64_t Load() const noexcept { return value.load(std::memory_order_relaxed); }
     };
-    Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
+    Counter misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
         dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
         fetch_image_bytes_logged_, hinted_, hinted_used_, hinted_untouched_;

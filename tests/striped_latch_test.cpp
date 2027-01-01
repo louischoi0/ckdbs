@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -205,6 +206,104 @@ TEST(FrameTableStripeTest, HitsUnpinsGrantsAndStampsBesideCreatesLoseNoPinAndNoD
     for (const PageId id : seeded) {
         EXPECT_NE(std::find(dirty.begin(), dirty.end(), id), dirty.end())
             << "page " << id << " was write-fetched and reads clean";
+    }
+}
+
+// **The unpin takes no latch** (`UnpinFrameAt`), and an exclusive grant that
+// waits for nobody is taken in the fetch's own hold: sweeps erase frames
+// beside both, over more pages than the pool holds. A sweep that took a frame
+// still pinned would hand its slot to another page under a holder, which
+// reads the other page's stamp; a mark lost to a writeback's clean would
+// leave a page's count short.
+TEST(FrameTableStripeTest, SweepsAndWritebacksBesideUnlatchedUnpinsTakeNoHeldFrameAndLoseNoWrite) {
+    auto device = MemoryPageDevice::Create(/*extent_pages=*/512, /*initial_pages=*/0);
+    ASSERT_TRUE(device.ok()) << device.status().message();
+    auto opened = DevicePageStore::Open(*device.value(), FrameCapacity{256},
+                                        /*first_new_page_id=*/16);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    DevicePageStore& store = *opened.value();
+    store.SetLatchArmed(true, /*concurrent_pinners=*/8);
+
+    constexpr std::size_t kWordAt = 4096;
+    const auto word = [](std::span<const std::byte> bytes, std::size_t k) {
+        std::uint64_t v = 0;
+        std::memcpy(&v, bytes.data() + kWordAt + 8 * k, 8);
+        return v;
+    };
+    std::vector<PageId> ids;
+    for (int i = 0; i < 384; ++i) {
+        auto made = store.CreateNew();
+        ASSERT_TRUE(made.ok()) << made.status().message();
+        const PageId id = made.value().first;
+        FormatPage(made.value().second.bytes(), PageType::kHeap);
+        const std::uint64_t stamp = id;
+        std::memcpy(made.value().second.bytes().data() + kWordAt, &stamp, 8);
+        ids.push_back(id);
+        made.value().second.Release();
+        if (i % 64 == 63) {
+            ASSERT_TRUE(store.Flush().ok());
+        }
+    }
+
+    constexpr int kFetchers = 5;
+    constexpr int kRounds = 8000;
+    std::vector<std::atomic<std::uint64_t>> wrote(ids.size());
+    std::atomic<int> wrong{0};
+    std::atomic<int> failed{0};
+    std::atomic<bool> done{false};
+    // A pool whose every cold frame is dirty refuses a fill (`eviction.md`),
+    // and a refused fetch wrote nothing: no failure of the hold's.
+    const auto refused_or_failed = [&](const Status& s) {
+        if (s.code() != StatusCode::kResourceExhausted) failed.fetch_add(1);
+    };
+    std::vector<std::thread> threads;
+    for (int t = 0; t < kFetchers; ++t) {
+        threads.emplace_back([&, t] {
+            SetCurrentCore(static_cast<std::uint32_t>(t));
+            for (int i = 0; i < kRounds; ++i) {
+                // Half the fetches on eight pages, so grants meet holders.
+                const std::size_t n = static_cast<std::size_t>(i * 7 + t * 31) %
+                                      (i % 2 == 0 ? std::size_t{8} : ids.size());
+                if (i % 3 == 0) {
+                    auto page = store.Get(ids[n]);
+                    if (!page.ok()) {
+                        refused_or_failed(page.status());
+                        continue;
+                    }
+                    if (word(page.value().bytes(), 0) != ids[n]) wrong.fetch_add(1);
+                    const std::uint64_t next = word(page.value().bytes(), 1) + 1;
+                    std::memcpy(page.value().bytes().data() + kWordAt + 8, &next, 8);
+                    wrote[n].fetch_add(1);
+                } else {
+                    auto page = store.GetForRead(ids[n]);
+                    if (!page.ok()) {
+                        refused_or_failed(page.status());
+                        continue;
+                    }
+                    if (word(page.value().bytes(), 0) != ids[n]) wrong.fetch_add(1);
+                }
+            }
+        });
+    }
+    std::thread sweeper([&] {
+        SetCurrentCore(kFetchers);
+        while (!done.load()) {
+            if (!store.Flush().ok()) failed.fetch_add(1);
+            (void)store.EvictColdFrames(64);
+        }
+    });
+    for (std::thread& th : threads) th.join();
+    done.store(true);
+    sweeper.join();
+
+    EXPECT_EQ(wrong.load(), 0) << "a held frame was taken by another page";
+    EXPECT_EQ(failed.load(), 0);
+    EXPECT_EQ(store.live_pins(), 0u);
+    EXPECT_EQ(store.pinned_frames(), 0u);
+    for (std::size_t n = 0; n < ids.size(); ++n) {
+        auto page = store.GetForRead(ids[n]);
+        ASSERT_TRUE(page.ok()) << page.status().message();
+        EXPECT_EQ(word(page.value().bytes(), 1), wrote[n].load()) << "page " << ids[n];
     }
 }
 
