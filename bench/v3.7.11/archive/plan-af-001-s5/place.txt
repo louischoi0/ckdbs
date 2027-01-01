@@ -1,0 +1,18 @@
+N 128 {'in': ('200000', '16667'), 'out': ('200000', '3175')}
+N 384 {'in': ('200000', '50000'), 'out': ('200000', '3175')}
+
+warm search
+  N 128  in/out 1.171 (1.167 to 1.174)
+        in      12,199 tps  us 462/1,145/1,189/2,304/2,460/2,885  cpu   80.30 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 12,222 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out     10,418 tps  us 374/1,362/1,396/2,729/2,880/3,429  cpu   94.24 us  busy 1.00  reads   0.03  log       0 B  grown 0  | sampled 9,928 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+  N 384  in/out 1.119 (1.101 to 1.136)
+        in       8,782 tps  us 547/1,574/1,614/3,184/3,308/3,898  cpu  112.24 us  busy 1.00  reads   0.00  log       0 B  grown 0  | sampled 8,946 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out      7,851 tps  us 644/1,738/1,786/3,572/3,712/4,231  cpu  125.64 us  busy 1.00  reads   0.02  log       0 B  grown 0  | sampled 7,826 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+
+cold search
+  N 128  in/out 2.195 (1.961 to 2.430)
+        in         905 tps  us 5,921/14,809/16,914/33,602/45,578/60,017  cpu  467.86 us  busy 0.43  reads  99.51  log       0 B  grown 0  | sampled 605 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out        403 tps  us 6,928/35,025/40,194/61,131/75,446/82,573  cpu  986.49 us  busy 0.43  reads 281.97  log       0 B  grown 0  | sampled 316 tps, WAITING/io.var_heap_read/User I/O 86 %, RUNNABLE/cpu.on_cpu/CPU 14 %
+  N 384  in/out 1.943 (1.724 to 2.162)
+        in       1,112 tps  us 3,474/12,015/14,039/19,933/25,010/31,080  cpu  503.32 us  busy 0.59  reads 101.68  log       0 B  grown 0  | sampled 904 tps, RUNNABLE/cpu.on_cpu/CPU 100 %
+        out        576 tps  us 3,950/22,790/27,087/40,240/48,173/55,596  cpu  942.48 us  busy 0.58  reads 223.03  log       0 B  grown 0  | sampled 569 tps, WAITING/io.var_heap_read/User I/O 84 %, RUNNABLE/cpu.on_cpu/CPU 16 %

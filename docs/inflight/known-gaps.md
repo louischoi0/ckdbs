@@ -3584,12 +3584,18 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     would close it.
   - **A crash between a retire's record and its releases leaks the chunks not
     reached**, BH-R7's gap as long as the chain.
-- **KG-558. What a vector costs and nothing bounds, and what its milestone left unproven** (TYPE-AC-001,
-  verified at the close's commit; owner `docs/spec/types.md` §2g). None is a wrong answer known:
+- **KG-558. What a vector costs and nothing bounds, and what its milestones left unproven** (TYPE-AC-001 and PLAN-AF-001,
+  verified at each close's commit; owner `docs/spec/types.md` §2g). None is a wrong answer known:
   - **A search by distance holds its rows and its core** where it is the query layer's, which since PLAN-AF-001-S1 a
     column beside a text constant is not (`types.md` §2g): every row its `WHERE` kept is in
     memory, bounded by `sort_max_rows` rows and by no byte count (1,048,576 rows of 768 dimensions are 3.2 GB), and the
-    layer yields nowhere. PLAN-AF-001's subject.
+    layer yields nowhere.
+  - **A vector bound in binary is written out as text and parsed again at each bind** where it stands inside a call: 31, 60 and 122 µs at
+    384, 768 and 1,536 dimensions, 21 to 41 % of a search of 100 resident rows
+    (`bench/v3.7.11/results-plan-af-001-s3-v3.7.11-150-g50d9630ab.md`). Curing it needs a second kind of constant in a parsed statement,
+    which the kept parse and its hash must meet.
+  - **Beside a search of 10,000 cold rows some reads still wait 4 to 9 ms**, two to seven in some 310; the cause was not looked for
+    (`bench/v3.7.11/results-plan-af-001-s4-v3.7.11-153-g8ca3b10ab.md`).
   - **Vectors out of the row are read one after another**, a cold one some 95 µs, wherever the statement is not a search
     `page.md` §12.2 sets rows aside for: a distance the `WHERE` compares, a join, a key set, a distance in the list alone, a write, the layer.
   - **A row is decoded whole where its vector is not asked for**: a `DELETE` of it, and a unique key's check of the
@@ -3602,6 +3608,16 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     ten times AVX2's time on this host.
   - **No dimension under 64 was measured for the row**, nor a log on a drive, nor more than one core.
   - Not run with a vector: the sanitizers, `ckdbs-sim-mc`, a standby's replay, an older build on the volume.
+- **KG-559. What a long read still costs the session beside it** (PLAN-AF-001-S3 and S4, one core; owner `docs/spec/sched.md` §3). None is a
+  wrong answer, and each is older than that order:
+  - **A read that arrives during a walk's slice waits for the rest of it and for the whole of the next**: a walk that yields is queued again
+    before the sockets are polled, so the newcomer stands behind it (`Scheduler::RunOnce`, `TcpServer::SubmitStatement`). Letting the newcomer
+    first would take up to one slice, 2 ms, off its wait, and change the turn of every task: an order of its own, unbuilt and unmeasured.
+  - **An index range of 1,000 rows off the device that reads no vector** sets a point read's p99 at 4.7 to 9.0 ms, more than a search of as many
+    cold rows does (1.6 to 2.6): its heap pages are read on the core. Why it passes a slice's 2 ms by so much was not looked for.
+  - **Searches beside C02 at ten warehouses stalled**, 200 a second of 1,000 resident rows: p95 0.87 s where the p50 is 2.6 ms, and 0.93 s on the build
+    before PLAN-AF-001, whose query layer answered them; at one warehouse 2.7 ms. Not looked for
+    (`bench/v3.7.11/results-plan-af-001-s5-v3.7.11-156-gc65df56c4.md`).
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -
@@ -6218,7 +6234,9 @@ at `e9df68d0` for what the tree did before DR (DR-S0's census, the order's
   cells moved by up to 2.2 points between the last two builds, whose difference is not on
   its path. So a loss under about 2 % is not excluded. C01 and C02 read no loss two code
   commits earlier, at `11895e699`. What would settle it: an opening-commit arm
-  built with its functions placed otherwise, and C01 and C02 on the closing commit.
+  built with its functions placed otherwise, and C01 and C02 on the closing commit. **The instrument exists since PLAN-AF-001-S5**,
+  `tools/relinked_keys.py`: both commits' objects linked in ten random orders. There one file each read -1.2 to -4.5 % and ten orders each
+  -1.1 to +0.9 % (`bench/v3.7.11/archive/plan-af-001-s5/`). KEY-AB-001's own two commits were not read by it.
 - **KG-435. The cost the close found on a multi-row load was offset, not found.**
   Seven builds read a load dearer by 0.08 us to 0.34 us a row on
   relations with no key of their own; an insert's catalog scan now

@@ -1402,8 +1402,8 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
   - **Say `IN ROW` for a table you search by distance, and nothing otherwise.** Without it
     the vector is stored outside the row: an `UPDATE` of another column then costs nothing for it. In
     the row that `UPDATE` ran at 0.93 of its throughput at 64 dimensions, 0.85 at 128 and 0.59 at 384, since the vector is logged with the row, and
-    the table takes more pages in memory. But a search of 100 scattered rows was 1.13 times as fast with its pages in memory and 5.8 to 7.5
-    times with them on the drive. `IN ROW` takes at most 1,023 dimensions, and the whole row must fit
+    the table takes more pages in memory. But a search of 100 scattered rows was 1.1 to 1.2 times as fast with its pages in memory and about twice as
+    fast (1.9 to 2.2) with them on the drive, at 128 and 384 dimensions. `IN ROW` takes at most 1,023 dimensions, and the whole row must fit
     a page. The place cannot be changed later; `DESCRIBE` shows it.
   - **Two vectors are equal or they are not**: `<`, `ORDER BY` the column, `MIN` and `MAX` are refused (`UNSUPPORTED`), and
     so are an index, a key, a Cabin, a Transition, an assertion's column, `GROUP BY`, `DISTINCT` and every set operation but `UNION ALL` over one.
@@ -1423,6 +1423,18 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     any other form leaves open: write it after the distance there. `ANALYZE` shows such a search's
     `examined=` rows, `distances=` computed, `vector_pages=` read and `sorted=` rows held. Any other form - a `CAST`, two columns in the list or the `ORDER BY`, a distance inside an
     expression - holds all of them in memory (at most `sort_max_rows` rows, whatever their size) and its core until it ends, so other sessions on that core wait.
+  - **How many rows such a search can read in a given time**, vectors outside the row, one session on one core with nobody beside it: the largest
+    number the `WHERE` may keep with 99 of 100 searches under the time, on one desktop machine (2027-01). Measure on yours.
+
+    | dimensions | 1 ms, in memory | 5 ms | 10 ms | 1 ms, on the drive | 5 ms | 10 ms |
+    |---|---|---|---|---|---|---|
+    | 384 | 900 | 5,000 | 11,000 | 20 | 160 | 360 |
+    | 768 | 700 | 4,000 | 6,000 | 10 | 100 | 290 |
+    | 1,536 | 400 | 3,000 | 7,000 | 10 | 100 | 310 |
+
+    Past that a row in memory costs some 0.6 to 1.1 µs more: 100,000 rows of 768 dimensions took 63 ms.
+  - **A NULL vector sorts as any NULL, largest**: last under an ascending distance, and **first** under `ORDER BY inner_product(...) DESC`. Add
+    `AND v IS NOT NULL` where the column is nullable.
   - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns, or a column and a vector written as text (`'[1, 2]'`, not a `CAST`).
   - `cosine_distance` of a vector of zeros is refused (`InvalidArgument`) and ends the statement, since zeros have no direction: keep them out of the table or out of the `WHERE`.
     So is one of elements so small that their squares vanish, under about 1e-19 (`OutOfRange`), and any distance whose sum passes `float32`'s range.

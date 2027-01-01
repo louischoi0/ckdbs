@@ -1,7 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784, 1798823475446, 1798825268260 and 1798826515443, on `wf-plan-af-001` from
-`d71c6cf4c`), S0 to S4 landed, S4 opened by Q4; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
+Status: **CLOSED 2027-01-01**, opened the same day under auto gate (runner runs 1798818293113, 1798820937784, 1798823475446, 1798825268260, 1798826515443 and 1798829283313, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 to S5 landed, S4 opened by Q4; **for the operator: whether an approximate index is worth an order; CLA recommends none now** (S5's results file); written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -268,6 +268,18 @@ Marked while S4 was built, each **CLA's proposal, adopted under auto gate (runne
 | the width | 16 stays: 32 pages took the search from 28.1 to 23.5 ms and its neighbour's p99 from 1.87 to 2.47 |
 | the tail beside 10,000 cold rows; the cold `filter` | named with their figures in S4's results file and built by nobody; S5 puts both in `known-gaps.md` |
 
+Marked while S5 was run, each **CLA's proposal, adopted under auto gate (runner run 1798829283313)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| the close's method | `DEV-TMPFS`, every stage's of this order |
+| what is under a bar | a count whose p99 is under it in both rounds, as every smaller one's of the grid is |
+| a red cell at one core | read again over ten link orders of both commits and not over the same two files, since the two files hold one placement each (`tools/relinked_keys.py`) |
+| a loss of 1 % or more in throughput at p under 0.01 over those orders | a cost too, though inside the spread: found and fixed. A smaller one is stated |
+| Payment's p50 beside the searches, red by the rule's letter | read as the queue for C02's one row, by a second run at ten warehouses whose condition was written first |
+| an approximate index | **no order written**: the decision is the operator's, and CLA recommends none now |
+| `manual/sql/sql.md`'s advice to say `IN ROW` for a search | kept, its factor off the device corrected from 5.8 to 7.5 down to 1.9 to 2.2 |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -425,3 +437,25 @@ and one copy of the row's answer was kept. Not taken: dropping the trail test of
 
 Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,920 passed, 2 skipped, 2 disabled, 0 failed (592 s). `scripts/sim.sh`, release: 386 runs, 0 failures, its multi-core smoke not executed (`ckdbs-sim-mc` was not built).
 Budget: **past the stage's 25 minutes**: the suite 9.9, the timed run 8.3, the smoke 3, the simulation 2, and the builds; no wait for the lock. Overhead not measured; measured at the milestone's close. No tag: the group is S4 and S5, and none is made from `dev` (`rule-dev-branch.md` rule 6).
+
+### S5 - the close, 2027-01-01
+
+On `wf-plan-af-001`, the engine at `c65df56c4` (`v3.7.11-156-gc65df56c4`), runner run 1798829283313. No superblock, fingerprint or file format moved in the milestone.
+`bench/v3.7.11/results-plan-af-001-s5-v3.7.11-156-gc65df56c4.md`, its rule written before the runs and each addition before the run it governs; `tools/plan_af_001_s5.py`, `tools/relinked_keys.py`.
+
+- [measured] An exact search stays under 1, 5 and 10 ms at p99 to 900, 5,000 and 11,000 rows in memory at 384 dimensions, 700, 4,000 and 6,000 at 768, 400, 3,000 and 7,000 at 1,536; off the device to 20, 160 and 360, 10, 100 and 290, 10, 100 and 310.
+- [benchmark] C02 beside 200 searches a second of 1,000 rows runs 11,423 tps, 10,322 on the opening build and 13,309 with none. A session that searches with no pause took half of it in two rounds of three.
+- [error] The milestone cost a keyed read sent as text 1.1 % at one core (p 0.0016 over ten link orders): the select list's item had grown, and was moved as the list grew.
+- [improved] Two `reserve`s took its instructions back to the opening commit's; it reads -0.3 % (p 0.20).
+- [verified] H5, but for what is under the noise: over ten link orders of both commits nothing of `keys`, C02 or C04 is a cost, and C01 is inside the spread. Payment's p50 was red on C02 and C04 with one file each and not over the orders; C02's order_status p99 was red there, and not over ten orders more (twenty together, p 0.15). C03 resolves nothing. A range runs some 12 instructions a row more, 0.4 %.
+- [refuted] `keys-1`'s first reading, -1.2 to -4.5 % in 18 of 30 figures, as the engine's cost: over ten link orders the same cells read -1.1 to +0.9 %.
+- [measured] S4's reading that 1,536 dimensions gains half of what the others do did not come back: its 1,000 cold rows read 23 ms here, as theirs, and 49.7 there. Why is not known.
+- [implemented] The documents: `parser-v2.md` I10, I11, I19 and §7's order, `types.md` §2g, `page.md` §12.2, `sched.md` §3, the manual's counts, its NULL rule (Q3) and its `IN ROW`, the README (Q8), CLAUDE.md's types row, KG-554, KG-558 and KG-559, new.
+
+**Recommendation on an approximate index: none now.** Basis: a condition over OLTP rows leaves few, 6,000 to 11,000 of them are answered exactly in 10 ms, and there is no first consumer. It would be reopened by one whose condition leaves more than about 10,000 rows in memory or 300 off the device at a 10 ms bar, or by a search over everything. Trade-off: that last search is not served.
+
+Review (`critics-developer`), twice. Of the milestone's whole engine change, S1's, S2's and S4's fixes that no review had read first: **no defect**; 100 cells, and 5,754 searches beside writers and a cancelling ceiling, each against rows worked out in Python, none wrong. Its two inexact sentences (I19, `page.md` §12.2) are corrected. Not taken: one resume path for the three parks and two tests merged, some 7 lines with no gain. The second, of the fix and the
+documents: the fix correct; in the documents it corrected the per-row slopes, the estimate for a million rows, what placement explains and the manual's figures, and **held the C02 gate to the rule's letter, which is why it was read a third time**. That third reading, its text and the merged documents were read by CLA alone. Its proposal on the searches' stall is in KG-559.
+
+Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs of `c65df56c4`: 6,920 passed, 2 skipped, 2 disabled, 0 failed (593 s). The simulation was not run again after S4's 386 of 386: the engine changed by two `reserve`s since.
+Budget: **past the close's 80 minutes**: some 90 of runs, the suite's 10 and the builds. Overhead: measured, above. No tag: S4 and S5's group and the milestone end here, and none is made from `dev` (`rule-dev-branch.md` rule 6).

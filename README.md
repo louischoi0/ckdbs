@@ -54,7 +54,7 @@ CREATE TRANSITION order_status ON orders(status)
   ON UPDATE ('NEW' => 'CHECKED', 'CHECKED' => 'FINALIZED');
 ```
 
-**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and vector search are not a good fit.
+**6. Optimized by importance.** Effort goes first to what an OLTP service runs most: keyed reads, updates and inserts. KDBS gives up breadth for correctness and speed, so ETL, real-time stream processing and similarity search over a whole large collection are not a good fit. A `vector(N)` column and an exact search by distance among the rows a condition picks, such as one customer's, are [supported](manual/sql/sql.md); no index finds a near vector.
 
 **7. A light structure.** Each core runs one pinned worker thread, and a transaction stays on one thread from `BEGIN` to `COMMIT`, which keeps context switches low.
 

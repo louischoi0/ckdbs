@@ -258,7 +258,7 @@ exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
 
 A `SELECT` ordered by a distance to a constant computes it for every row its `WHERE` keeps, and a vector out of its
 row is a page of its own or nearly. **A row whose vector's page would have to be waited for is set aside**: its visible
-version's bytes and the page are kept, the row's leaf is let go, and the step goes on. Once the rows set aside wait on
+version's bytes and the page's id are kept, and the step goes on; a walk lets its leaf go at the leaf's end as ever, and no page is held at the park. Once the rows set aside wait on
 **`read_ahead_pages`** = W pages (§12.1's setting, and no second name for it; 0 reads each vector where the step stands) the
 step's next slice boundary reads them (`ChainRunner::ReadSetAside`, `exec/step_vm.cpp`), and its end reads what is left:
 
