@@ -1,0 +1,124 @@
+{
+ "args": {
+  "bin": "/home/ukjin/bench-runs/io-af-001/s4/server-B",
+  "bin_open": "/home/ukjin/bench-runs/io-af-001/s4/server-A",
+  "port": 7733,
+  "out": "/home/ukjin/bench-runs/io-af-001/s4/warm",
+  "workdir": "/home/ukjin/bench-runs/io-af-001/s0",
+  "parts": "close-held",
+  "arms": null,
+  "cells": "warm",
+  "rounds": 8,
+  "seconds": 0.6,
+  "open_seconds": 1.2,
+  "rows": 114688,
+  "outer_groups": 400,
+  "frames": 4096,
+  "frames_all": 57344,
+  "server_cpu": "1",
+  "client_cpus": "4,5,6,7,3",
+  "data": "/home/ukjin/bench-runs/io-af-001/s0/af.db",
+  "extra_conf": ""
+ },
+ "probes": [
+  {
+   "p0_us": 1.0,
+   "p25_us": 47.6,
+   "p50_us": 78.6,
+   "p95_us": 101.9,
+   "p99_us": 205.1,
+   "p99.9_us": 265.7,
+   "max_us": 378.3,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.4,
+   "p25_us": 48.8,
+   "p50_us": 79.4,
+   "p95_us": 91.8,
+   "p99_us": 157.9,
+   "p99.9_us": 252.7,
+   "max_us": 365.8,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.8,
+   "p25_us": 50.5,
+   "p50_us": 84.0,
+   "p95_us": 104.1,
+   "p99_us": 193.2,
+   "p99.9_us": 257.9,
+   "max_us": 371.0,
+   "n": 4000
+  },
+  {
+   "p0_us": 0.9,
+   "p25_us": 67.5,
+   "p50_us": 87.9,
+   "p95_us": 117.5,
+   "p99_us": 252.0,
+   "p99.9_us": 323.8,
+   "max_us": 345.8,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.1,
+   "p25_us": 66.2,
+   "p50_us": 88.9,
+   "p95_us": 109.1,
+   "p99_us": 199.6,
+   "p99.9_us": 298.4,
+   "max_us": 325.2,
+   "n": 4000
+  },
+  {
+   "p0_us": 0.9,
+   "p25_us": 63.4,
+   "p50_us": 88.7,
+   "p95_us": 108.4,
+   "p99_us": 208.4,
+   "p99.9_us": 276.7,
+   "max_us": 314.7,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.1,
+   "p25_us": 77.9,
+   "p50_us": 89.8,
+   "p95_us": 118.7,
+   "p99_us": 216.2,
+   "p99.9_us": 302.1,
+   "max_us": 421.4,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.6,
+   "p25_us": 76.3,
+   "p50_us": 87.7,
+   "p95_us": 104.4,
+   "p99_us": 178.9,
+   "p99.9_us": 265.7,
+   "max_us": 315.1,
+   "n": 4000
+  },
+  {
+   "p0_us": 2.0,
+   "p25_us": 78.0,
+   "p50_us": 89.3,
+   "p95_us": 107.6,
+   "p99_us": 224.5,
+   "p99.9_us": 320.2,
+   "max_us": 334.3,
+   "n": 4000
+  }
+ ],
+ "host_before": {
+  "loadavg": "0.52 1.32 2.47 3/1324 4166550",
+  "competing": []
+ },
+ "host_after": {
+  "loadavg": "1.03 1.23 2.25 1/1366 4169592",
+  "competing": []
+ },
+ "wall_s": 167.8
+}

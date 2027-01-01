@@ -32,7 +32,7 @@
 // own is read off the status by the walk, which may yield and so may not
 // leave a thread's word behind.
 //
-// Lock protocol: none. Four thread-local words, read and written only by
+// Lock protocol: none. Five thread-local words, read and written only by
 // the thread they belong to; the arm is read on a fetch's miss branch and
 // nowhere on a hit.
 
@@ -43,6 +43,7 @@ inline thread_local bool g_miss_refusal_armed = false;
 // The first page an armed fetch was refused; `kInvalidPageId` is "no note".
 inline thread_local PageId g_miss_refusal_page = kInvalidPageId;
 inline thread_local PageId g_parked_read_page = kInvalidPageId;
+inline thread_local bool g_reads_watched = false;
 inline thread_local std::uint64_t g_waited_reads = 0;
 }  // namespace detail
 
@@ -79,11 +80,31 @@ private:
 };
 inline PageId ParkedReadPage() noexcept { return detail::g_parked_read_page; }
 
-// **Reads this thread waited for the device in** (IO-AF-001, `page.md` §12.1),
-// counted by a store whose `read_ahead_pages()` is not zero: what a step compares
-// around a row's fetch to learn that its pages are cold. A page the operating
-// system's cache answered is none.
-inline std::uint64_t WaitedReads() noexcept { return detail::g_waited_reads; }
+// **Whether a read made inside it waited for the device** (IO-AF-001, `page.md`
+// §12.1): what a loop under a window holds around one row's fetch to learn that its
+// pages are cold. Inside it alone the store asks a blocking miss first without
+// waiting, so a statement with no row to ask ahead for reads as it always did. A
+// page the operating system's cache answered did not wait. One made off changes
+// nothing, so a read under it still tells a watch outside it. Never held across a
+// suspension: the words are the thread's.
+class ReadWatch {
+public:
+    explicit ReadWatch(bool on) noexcept
+        : previous_(detail::g_reads_watched), before_(detail::g_waited_reads) {
+        detail::g_reads_watched = previous_ || on;
+    }
+    ~ReadWatch() { detail::g_reads_watched = previous_; }
+    ReadWatch(const ReadWatch&) = delete;
+    ReadWatch& operator=(const ReadWatch&) = delete;
+
+    bool waited() const noexcept { return detail::g_waited_reads != before_; }
+
+private:
+    bool previous_;
+    std::uint64_t before_;
+};
+// The store's two.
+inline bool ReadsWatched() noexcept { return detail::g_reads_watched; }
 inline void NoteWaitedRead() noexcept { ++detail::g_waited_reads; }
 
 // Once a statement's note has been read: the note, and the arm with it. The

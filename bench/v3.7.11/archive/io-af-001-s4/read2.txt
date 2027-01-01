@@ -1,0 +1,57 @@
+
+==== sweep2: slices 54 errors 0 wrong 0 device p50 [89.7, 90.2, 89.2, 89.1] wall 77.1 s load 4.73 3.40 2.94 1/1356 53983 | 2.19 2.95 2.82 3/1355 55104
+  b:c512 p50         off    2139 [13100, 2086, 2139]  w16    1911 [2046, 1651, 1911]  off/w16 1.12 to 6.40
+  b:c512 p99         off    3695 [16850, 3659, 3695]  w16    5140 [20297, 3772, 5140]  off/w16 0.72 to 0.97
+  b:c512 beside p99  off    1261 [12859, 706, 1261]  w16     950 [10526, 628, 950]  off/w16 1.12 to 1.33
+  b:c512 own p99     off    1140 [9527, 699, 1140]  w16     715 [1546, 598, 715]  off/w16 1.17 to 6.16
+  b:c64  p50         off    1236 [3249, 1236, 1208]  w16     912 [938, 912, 835]  off/w16 1.36 to 3.46
+  b:c64  p99         off    2254 [12083, 2254, 2222]  w16    2095 [2095, 2261, 2000]  off/w16 1.00 to 5.77
+  b:c64  beside p99  off    1102 [10883, 1092, 1102]  w16     862 [862, 926, 858]  off/w16 1.18 to 12.63
+  b:c64  own p99     off    1102 [9892, 1092, 1102]  w16     861 [861, 926, 858]  off/w16 1.18 to 11.48
+  b:in64 p50         off    6041 [6041, 5684, 6255]  w16    1530 [1537, 1530, 1378]  off/w16 3.72 to 4.54
+  b:in64 p99         off   11801 [11801, 9319, 13458]  w16    2113 [2113, 1994, 11354]  off/w16 1.19 to 5.58
+  b:in64 beside p99  off    4469 [4655, 3964, 4469]  w16     845 [845, 555, 858]  off/w16 5.21 to 7.15
+  b:in64 own p99     off    4170 [4181, 3964, 4170]  w16     726 [845, 554, 726]  off/w16 4.95 to 7.15
+  b:in8  p50         off    1259 [10986, 1127, 1259]  w16     459 [459, 475, 450]  off/w16 2.37 to 23.94
+  b:in8  p99         off    2007 [16130, 2007, 1984]  w16    1034 [887, 1034, 1090]  off/w16 1.82 to 18.18
+  b:in8  beside p99  off     644 [5399, 592, 644]  w16     582 [560, 582, 3246]  off/w16 0.20 to 9.64
+  b:in8  own p99     off     644 [4759, 592, 644]  w16     582 [558, 582, 641]  off/w16 1.00 to 8.53
+  b:s512 p50         off   41142 [41632, 41142, 37053]  w16    6310 [5839, 6310, 6401]  off/w16 5.79 to 7.13
+  b:s512 p99         off   46999 [49393, 46999, 38611]  w16    8722 [8023, 8722, 10027]  off/w16 3.85 to 6.16
+  b:s512 beside p99  off   25524 [25832, 25524, 21471]  w16    3441 [3209, 3441, 3720]  off/w16 5.77 to 8.05
+  b:s512 own p99     off    5184 [5184, 5316, 5127]  w16    3085 [2792, 3085, 3210]  off/w16 1.60 to 1.86
+  b:s64  p50         off    5325 [71150, 5325, 4944]  w16    1214 [1214, 1226, 1152]  off/w16 4.29 to 58.59
+  b:s64  p99         off   10213 [92503, 6863, 10213]  w16    3670 [2949, 3670, 4260]  off/w16 1.87 to 31.37
+  b:s64  beside p99  off    5455 [1010732, 5132, 5455]  w16    1034 [934, 1082, 1034]  off/w16 4.74 to 1082.04
+  b:s64  own p99     off    5131 [34280, 5131, 5080]  w16    1011 [934, 1082, 1011]  off/w16 4.74 to 36.72
+  b:s8   p50         off     902 [1050, 902, 815]  w16     588 [588, 666, 518]  off/w16 1.35 to 1.79
+  b:s8   p99         off    1849 [1849, 14106, 1491]  w16    1520 [1520, 26370, 1139]  off/w16 0.53 to 1.31
+  b:s8   beside p99  off    1679 [1679, 313016, 1460]  w16     875 [875, 148580, 745]  off/w16 1.92 to 2.11
+  b:s8   own p99     off    1678 [1678, 3044, 1339]  w16     875 [875, 11758, 745]  off/w16 0.26 to 1.92
+  b:up64 p50         off    6158 [30308, 6106, 6158]  w16    1394 [1394, 1332, 1477]  off/w16 4.17 to 21.74
+  b:up64 p99         off   20745 [109183, 18288, 20745]  w16    5785 [4939, 5786, 5785]  off/w16 3.16 to 22.11
+  b:up64 beside p99  off   15474 [768809, 13969, 15474]  w16    1426 [1355, 1426, 1769]  off/w16 8.75 to 567.22
+  b:up64 own p99     off   13360 [42799, 7222, 13360]  w16    1328 [1328, 1301, 1446]  off/w16 5.55 to 32.23
+  h:s64  p50         off    5938 [5938, 5904, 5961]  w16    1346 [1360, 1313, 1346]  off/w16 4.37 to 4.50
+  h:s64  p99         off    8828 [9263, 8633, 8828]  w16    2992 [2992, 2170, 3760]  off/w16 2.35 to 3.98
+  h:s64  beside p99  off    5602 [5602, 5635, 5542]  w16    1141 [1168, 1077, 1141]  off/w16 4.80 to 5.23
+  h:s64  own p99     off    5522 [5581, 5522, 5472]  w16    1122 [1168, 1077, 1122]  off/w16 4.78 to 5.13
+
+==== stall: slices 42 errors 0 wrong 0 device p50 [88.8, 88.9, 90.7, 90.0, 89.1, 89.5, 92.4, 85.5, 88.8, 87.6, 84.3, 85.9, 85.4, 85.4, 86.1] wall 226.7 s load 2.19 2.95 2.82 1/1355 55114 | 1.65 2.22 2.55 1/1346 58692
+  o    slices 14 p50 752 p99 1158 beside p99 650 held 50 ms: 6 [121, 170, 1027, 1027, 1137, 1818] asked 0 MiB written a slice 93 to 224
+  off  slices 14 p50 756 p99 1503 beside p99 8096 held 50 ms: 6 [129, 150, 1022, 1132, 1138, 1229] asked 0 MiB written a slice 122 to 226
+  w16  slices 14 p50 753 p99 1237 beside p99 660 held 50 ms: 6 [124, 128, 750, 1071, 1113, 1269] asked 0 MiB written a slice 60 to 197
+
+==== waits, sweep, the last round, ms a slice
+  b:s64  off  n 55 io.page_read 185  sched.run_queue 67  cpu.on_cpu 29  ash {'cpu.on_cpu': 17}
+  b:s64  w16  n 55 cpu.on_cpu 41  io.page_read 32  sched.run_queue 22  ash {'cpu.on_cpu': 12}
+  b:s64  w32  n 55 cpu.on_cpu 48  io.page_read 30  sched.run_queue 22  ash {'cpu.on_cpu': 7}
+  b:in64 off  n 55 io.page_read 232  cpu.on_cpu 48  sched.run_queue 9  ash {'cpu.on_cpu': 12, 'io.page_read': 1}
+  b:in64 w16  n 55 cpu.on_cpu 45  io.page_read 32  sched.run_queue 19  ash {'cpu.on_cpu': 11}
+  b:in64 w32  n 55 cpu.on_cpu 51  io.page_read 36  sched.run_queue 16  ash {'cpu.on_cpu': 9}
+  b:up64 off  n 55 io.page_read 222  sched.run_queue 175  cpu.on_cpu 61  ash {'cpu.on_cpu': 13}
+  b:up64 w16  n 55 cpu.on_cpu 70  io.page_read 34  sched.run_queue 25  ash {'cpu.on_cpu': 13}
+  b:up64 w32  n 55 cpu.on_cpu 76  io.page_read 34  sched.run_queue 29  ash {'cpu.on_cpu': 12}
+  h:s64  off  n 55 io.page_read 300  sched.run_queue 260  cpu.on_cpu 36  ash {'cpu.on_cpu': 14}
+  h:s64  w16  n 55 io.page_read 51  cpu.on_cpu 37  sched.run_queue 30  ash {'cpu.on_cpu': 12}
+  h:s64  w32  n 55 io.page_read 49  cpu.on_cpu 46  sched.run_queue 32  ash {'cpu.on_cpu': 11}

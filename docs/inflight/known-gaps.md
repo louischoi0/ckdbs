@@ -2733,14 +2733,24 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     chain, a spilled value, an index walk's base fetch, a join's inner step;
   - a build's walk, `GATHER STATISTICS`, recovery and every background
     task.
+
+  **Narrowed by IO-AF-001, not shortened** (`page.md` §12.1, on by default since
+  its close): an index step's base fetches, a key set's and a write's locate have
+  the pages of their later rows asked for ahead, so fewer of their reads find the
+  device still to wait for. One that does stops its core as above. Not reached: a
+  join's inner probe by key, an ordered index run, a Cabin's set, an `INSERT`'s
+  descent, a foreign-key or unique check, a heap's rows under a key set or a
+  write.
 - **KG-093. What the read that leaves costs, and where it stops** (DE, verified at
   `1942cb9a`):
   - a descent's statement is **run again from its head** for each page it
     is refused, at most eight times (`CommandDispatcher::kMaxMissReruns`)
     and inside the fault net; after either, and after a cancel, it reads
-    the rest synchronously. A head with more cold pages than eight - a long
-    key set, a probe into a cold inner relation - blocks its core for the
-    remainder, as before DE. Each run is parsed and compiled again, and
+    the rest synchronously. A head with more cold pages than eight - a
+    probe into a cold inner relation - blocks its core for the
+    remainder, as before DE; a long key set asks for its later pages at each refusal
+    (`page.md` §12.1), and a statement of 64 cold keys parks one to four times
+    where it parked eight and then blocked (IO-AF-001-S4, 16 pages, by how loaded the host was). Each run is parsed and compiled again, and
     `sys.statement_stats`' per-shape page reads and rows count the
     discarded runs, as BA-S14's re-runs do;
   - **the page parks and every other wait of the statement share one
@@ -2755,8 +2765,8 @@ Verified at `0064d8bd` (BA-S15). Owned by `docs/spec/sched.md` §3 and
     for the device on the reactor after all - a slow read, never a wrong
     one. `O_DIRECT` is not built, and with it this path would leave nothing
     behind;
-  - **one `SELECT` of a long key set does not take its reads off the core**:
-    before batches of 64 cold keys it left 7,153 page reads on a core in a slice of
+  - **one `SELECT` of a long key set did not take its reads off the core** before
+    the window (`read_ahead_pages`), and has not been read in this form since: before batches of 64 cold keys it left 7,153 page reads on a core in a slice of
     4 s where nothing sent ahead left 7,240, and the same keys shared over eight
     connections 2,337 (medians of three)
     (IO-AE-001-S1, `bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`);
@@ -3642,6 +3652,16 @@ closed 2026-10-11 at `ec827a19`) and DZ
 `27e85e848`). The entries below DZ rewrote were verified at `27e85e848`,
 each saying so.
 
+- **KG-556. One `UPDATE` of 64 rows in the pool can hold its core for up to 1.8 s,
+  and what it waits for is not known** (IO-AF-001-S4, at
+  `fd67a25dc`, `cores = 1`, `durability = relaxed`,
+  `bench/v3.7.11/results-io-af-001-s4-v3.7.11-130-gfd67a25dc.md` §6). In 18 of 42
+  slices of 3.6 s one statement held the core 121 to 1,818 ms, ten of them 1,022 to
+  1,269, and the other sessions' p99 went with it. The engine books it as time on the core, which a
+  blocking call it does not time would be as well. Six slices each at the opening
+  commit, with the window off and with it on, so no part of that milestone's.
+  Suspected, unproven: a log segment's roll or a buffered write held back by the
+  kernel (KG-100, KG-463). A trace of the thread's system calls over one would settle it.
 - **KG-463. A `BEGIN` still persists the transaction-id ceiling on its own path
   where the durable lead has no room** (FA-S4, on
   `fa-what-still-stops-a-core`; `txn.md` §4.2). Until FA-S4 that was every
@@ -3716,6 +3736,14 @@ each saying so.
   next flush leaves it allocated and never written. The whole-store `Flush`
   had the same window before BI; BI-Q12 closed the step's, which was a
   whole run long. Not measured.
+
+- **KG-557. A heap's key set and a heap's write ask a cold page twice** (by reading, at
+  `fd67a25dc`; owner `docs/spec/page.md` §12.1). Neither names a heap's rows, so their window
+  asks for nothing ahead, and their loops watch their reads all the same (`RunKeySetStep`,
+  `WatchesRow`): a miss of any row but the last is first read without waiting, which the device
+  refuses where the page is cold, and then read as before. One more system call a cold page, no
+  reply changed; the cost is not measured. Cure: neither loop watches on a heap. Left at
+  IO-AF-001's close since it would have voided that close's overhead run.
 
 ## The frame table's structure latch (DO)
 
@@ -5355,10 +5383,10 @@ numbers at `70a307ea` (CU-S4, the close). Owned by `docs/spec/parser-v2.md` I10;
   beside it on the core reads a p99 of 4.7 ms against 1.1, its longest 19.5 ms, its
   session completing an eighth of the reads. The loss begins near 500 keys on 200,000 rows and 2,000 on 1,000,000, under the cap
   of 4,096, which the resident case set and which bounds the loss: a relation of
-  several million cold rows walks for longer (estimate). A statement is kept off the union by
-  `PLAN (ACCESS t SCAN)`. Two cures, for every index step: a
-  resolve that parks frees the core, and the statement's own time needs its misses
-  issued together.
+  several million cold rows walks for longer (estimate). **These figures predate the window** (`page.md` §12.1, on by default
+  since IO-AF-001's close), under which the union asks for its rows' pages ahead; they have not been read again. A statement is kept off the union by
+  `PLAN (ACCESS t SCAN)`. Of the two cures named, for every index step, the
+  misses issued ahead are built (that window); a resolve that parks, which frees the core, is not.
 
 - **KG-552. An `EXISTS` that no row passes reads slower by a step that stops, its pages in
   no cache** (verified at `524facce4`; owner `docs/spec/index.md` IX8d). Nine outer rows over

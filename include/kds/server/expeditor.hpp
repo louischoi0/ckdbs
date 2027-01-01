@@ -690,9 +690,9 @@ public:
         // the one in force.
         bool disk_queue_ring = false;
         // **`read_ahead_pages`** (IO-AF-001): how many pages a statement may
-        // have asked the device for ahead of the row that reads them; 0, the
-        // default, is off.
-        std::uint32_t read_ahead_pages = 0;
+        // have asked the device for ahead of the row that reads them; 0 is
+        // off. 16 is IO-AF-001-S4's reading (`page.md` §12.1).
+        std::uint32_t read_ahead_pages = 16;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
         unsigned disk_queue_ring_depth = storage::RingDiskQueue::kRingDepth;

@@ -689,6 +689,8 @@ order, whose own text says what it does with it.
 | KG-551 | Statement scheduling | A `SELECT` pinned to `SCAN` ran 120.6 s beside three writers; the cause is unverified | - | - | fix | `docs/spec/sched.md` | `794d4fe1d` | added at PLAN-AG-001's close, on the operator's word |
 | KG-552 | Key sets (CU) | An `EXISTS` that no row passes is 1.19 times slower by a step that stops, its pages in no cache | - | - | fix | `docs/spec/index.md` | `524facce4` | added at PLAN-AG-001's close |
 | KG-553 | Backup and restore (BR) | What HA-AA-001 built and left unproven, and what limits a promotion | - | - | - | *`docs/spec/standby.md`* | `4b2862cb0` | added at HA-AA-001's close |
+| KG-556 | Carve and checkpoint stalls | One `UPDATE` of resident rows can hold its core for up to 1.8 s; the cause is unverified | - | - | fix | `docs/spec/wal.md` | `fd67a25dc` | added at IO-AF-001's close |
+| KG-557 | Statement scheduling | A heap's key set and a heap's write ask a cold page twice under the read-ahead window | - | - | fix | `docs/spec/page.md` | `fd67a25dc` | added at IO-AF-001's close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

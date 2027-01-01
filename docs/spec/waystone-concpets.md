@@ -238,7 +238,7 @@ Per pattern step served from a trail, against the authoritative path it replaces
 
 - **`kJoinSelect`, the case this design exists for.** Written-order nested-loop over 3 relations is 3 keyed descents, ~3 page touches each. A validated trail replay is 3 direct page reads. The saving grows with the join's length, and join length is exactly what a financial procedure has.
 - **`kPointSelect`.** One descent becomes one read. Modest, and not the reason to build this.
-- **Any step that searches.** Nothing. By §2 it still searches. Prefetching its pages is the only permitted use, and prefetch is advisory twice over.
+- **Any step that searches.** Nothing. By §2 it still searches. Prefetching its pages is the only permitted use, and prefetch is advisory twice over. Nothing takes that use: the engine's read-ahead (`docs/spec/page.md` §12.1) works from the keys a step has collected itself, never from a trail.
 
 Measured against the `bench/` tree at `1769487`: replay is 3-7% slower than a descent on a B+ tree relation. CF-S0 (§4e, at `v3.3.0-97-g3d628df4`) measured no gain on point reads and short tuple-key join chains, and a gain on a scan-driven chain with 200 tuple-key probes per statement; that finding is why recording and replay run only for the shapes an operator opts in.
 

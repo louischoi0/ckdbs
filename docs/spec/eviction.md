@@ -336,8 +336,8 @@ Bulk sequential readers declare ring mode on their scan handle:
 - Page-kind priority weighting (EV7).
 - Temperature-unified eviction via decay scores (`docs/spec/decay.md` R1): not built; the
   sweep's victim test has no policy seam.
-- Prefetching (`page.md` §12.1, which takes no frame) — out of scope for this document (belongs to the scan/executor
-  layer).
+- Prefetching — the executor's, over the rows a statement has named (`page.md` §12.1). It reads into the operating
+  system's cache and takes no frame, so it evicts nothing; nothing here reads a page into the pool ahead of its fetch.
 - Memory-pressure-driven pool resizing at runtime — pool size is boot-fixed
   in v1.
 - Returning memory below the high-water mark: a slot, once allocated, stays.

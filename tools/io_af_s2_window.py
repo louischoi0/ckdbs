@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""IO-AF-001-S2's and S3's cells: an index step's window (`read_ahead_pages`) over the rig
+"""IO-AF-001-S2's to S4's cells: an index step's window (`read_ahead_pages`) over the rig
 S0 loaded (`io_af_s0_premise.py`, whose shapes, client and page-cache rule these are).
 
-`instructions/v3.7.0/workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md` §6 (S2, S3).
+`instructions/v3.7.0/workorder-io-af-001-pages-a-step-names-read-ahead-of-it.md` §6 (S2 to S4).
 
 An arm is a mount: `off`, or a hand-on and a width - `k8` asks the kernel
 (`WILLNEED`), `t8` the disk queue's four threads, `r8` its ring with a submission of
@@ -20,6 +20,8 @@ Parts (`--parts`), each arm once a round, the arms' order shuffled:
     keys, keys-held   S3's: a key set's window and a write's locate, cold beside `hot`
             sessions and alone, and with nothing cold.
     write-held  the last one's `UPDATE` alone, for more statements a slice
+    close, close-park, close-held   S4's: four widths beside `hot` sessions (H5), 32 pages beside
+            `park` ones (H6), and nothing cold over S2's and S3's reads (Q5)
     keys-gives  S3's sweep, `keys` with two arms more: a trailing `g` is the write that
             gives its core back at its window's first asks, on the binary of 9fca42eaf
             alone: any other runs it as the arm without the `g`, and says nothing
@@ -58,18 +60,23 @@ PARTS = {
     "keys": ["off", "w8", "w32"],
     "keys-gives": ["off", "w8", "w32", "w8g", "w32g"],
     "keys-held": ["o", "off", "w32"],
-    "write-held": ["o", "off", "w32"],
+    "write-held": ["o", "off", "w16", "w32"],
+    "close": ["off", "w4", "w8", "w16", "w32"],
+    "close-park": ["off", "w32"],
+    "close-held": ["o", "off", "w32"],
 }
 # S3's slices; the write last and open only, what it leaves written back (S0's rule).
 KEYS = [("b:in8", "closed"), ("b:in64", "closed"), ("b:in8", "hot"), ("b:in64", "hot"), ("b:up64", "hot")]
+CLOSE = [(s, "hot") for s in BESIDE + ["b:c512", "b:in8", "b:in64", "b:up64"]]
+CLOSE_PARK = [(s, "park") for s in ("b:s8", "b:s64", "b:c64", "h:s64", "b:in64")]
 KEYS_HELD = [("b:s64", "closed"), ("b:in8", "closed"), ("b:in64", "closed"), ("b:up64", "hot")]
 
 
 def conf_of(arm):
-    if arm in ("o", "off"):
+    if arm == "o":  # the opening binary may refuse the key
         return ""
-    if arm == "offr":
-        return "disk_queue = ring\n"
+    if arm in ("off", "offr"):  # named: the key's default is 16 since S4
+        return "read_ahead_pages = 0\n" + ("disk_queue = ring\n" if arm == "offr" else "")
     if arm[0] == "w":
         return f"read_ahead_pages = {arm[1:].rstrip('g')}\n"
     hand, width, y = re.fullmatch(r"([ktr])(\d+)(y?)", arm).groups()
@@ -98,6 +105,8 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
               [(s, "hot") for s in BESIDE] if part == "landed" else
               list(KEYS) if part in ("keys", "keys-gives") else list(KEYS_HELD) if part == "keys-held" else
               KEYS_HELD[-1:] if part == "write-held" else
+              list(CLOSE) if part == "close" else list(CLOSE_PARK) if part == "close-park" else
+              [(s, "closed") for s in SHAPES + ["b:in8", "b:in64"]] if part == "close-held" else
               [(s, "closed") for s in SHAPES])
     shapes = list(dict.fromkeys(s for s, _m in slices))
     try:
@@ -106,8 +115,8 @@ def run_mount(args, rnd, part, arm, cell, read_s, results):
             if cell == "pool" or t == "af_hot":
                 query(ctl, f"SELECT COUNT(id) FROM {t} WHERE c0 = -1")
         roles = [("stmt", 0)] + ([("hot", 0), ("hot", 1), ("park", 0), ("park", 1)]
-                                 if part in ("beside", "landed") else
-                                 [("hot", 0), ("hot", 1)] if part.startswith(("keys", "write")) else [])
+                                 if part in ("beside", "landed", "close-park") else
+                                 [("hot", 0), ("hot", 1)] if part.startswith(("keys", "write")) or part == "close" else [])
         for n, (role, index) in enumerate(roles):
             clients.append((role, subprocess.Popen(
                 ["taskset", "-c", args.client_cpus.split(",")[n], sys.executable, s0.__file__,

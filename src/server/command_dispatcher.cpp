@@ -18603,14 +18603,14 @@ public:
         const auto key_at = [&set](std::size_t k) { return set.items[k].key; };
         for (; item != set.items.end(); ++item) {
             if (PauseBeforeKey(descents++, item->key, cursor)) return false;
-            const std::uint64_t waited = storage::WaitedReads();
+            const storage::ReadWatch watch(WatchesRow(item + 1 != set.items.end()));
             const exec::BoolLeafFirst first{set.conjunct, item->leaf};
             first_leaf_ = &first;
             StatusOr<PointWrite> wrote = write_at(item->key);
             first_leaf_ = nullptr;
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
-                AskAhead(ahead, waited, static_cast<std::size_t>(item - set.items.begin()),
+                AskAhead(ahead, watch.waited(), static_cast<std::size_t>(item - set.items.begin()),
                          set.items.size(), key_at, cursor);
                 continue;
             }
@@ -18649,12 +18649,12 @@ public:
         const auto key_at = [keys](std::size_t k) { return keys[k]; };
         for (; key != keys.end(); ++key) {
             if (PauseBeforeKey(descents++, *key, cursor)) return false;
-            const std::uint64_t waited = storage::WaitedReads();
+            const storage::ReadWatch watch(WatchesRow(key + 1 != keys.end()));
             StatusOr<PointWrite> wrote = write_at(*key);
             if (!wrote.ok()) return wrote.status();
             if (wrote.value() == PointWrite::kOffered || wrote.value() == PointWrite::kAbsent) {
-                AskAhead(ahead, waited, static_cast<std::size_t>(key - keys.begin()), keys.size(),
-                         key_at, cursor);
+                AskAhead(ahead, watch.waited(), static_cast<std::size_t>(key - keys.begin()),
+                         keys.size(), key_at, cursor);
                 continue;
             }
             if (wrote.value() == PointWrite::kScan) {
@@ -19120,12 +19120,15 @@ public:
         ahead.waited = cursor.reading_ahead;
         return ahead;
     }
+    bool WatchesRow(bool another_follows) const noexcept {
+        return another_follows && d_.page_store_.read_ahead_pages() != 0;
+    }
     template <typename KeyAt>
-    void AskAhead(exec::AheadWindow& ahead, std::uint64_t waited_before, std::size_t at,
+    void AskAhead(exec::AheadWindow& ahead, bool row_waited, std::size_t at,
                   std::size_t n, const KeyAt& key_at, WalkCursor& cursor) {
         const std::uint32_t width = d_.page_store_.read_ahead_pages();
         if (width == 0) return;
-        if (storage::WaitedReads() != waited_before) ahead.waited = true;
+        if (row_waited) ahead.waited = true;
         const auto row_at = [&key_at](std::size_t k) {
             return std::pair(key_at(k), std::uint64_t{0});
         };

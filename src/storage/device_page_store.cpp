@@ -1275,10 +1275,10 @@ StatusOr<std::span<std::byte, kPageSize>> DevicePageStore::FaultIn(PageId page_i
                                            " is not in the pool and its read would wait");
             }
         } else {
-            // Under a window the read is first asked without waiting, so the
-            // step that made it learns whether its pages are cold.
+            // For a row with others behind it, under a window, the read is first
+            // asked without waiting: the loop learns whether its pages are cold.
             bool waits = true;
-            if (read_ahead_pages_ != 0) {
+            if (ReadsWatched()) {
                 if (Status s = device_.ReadPageNoWait(page_id, bytes, &waits); !s.ok()) return s;
                 if (waits) NoteWaitedRead();
             }
