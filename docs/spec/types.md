@@ -375,7 +375,8 @@ own, `ValueType::kVector`.
 - **The default was measured** (`bench/v3.7.11/results-type-ac-001-s4-v3.7.11-136-g211d3401d.md`):
   in the row, an `UPDATE` of another column logs the vector in its before-image, 7 % of that
   statement's throughput at 64 dimensions and 15 % at 128. What the default gives up is a search's: in the row
-  it was 1.13 times as fast with its pages in memory and 5.8 to 7.5 times with them on the drive.
+  it is 1.1 to 1.2 times as fast with its pages in memory and 1.9 to 2.2 times with them on the drive
+  (`bench/v3.7.11/archive/plan-af-001-s5/place.txt`).
 - `ADD COLUMN` places one in a slot, out of the row; `IN ROW` is refused there. No
   `ALTER ... TYPE` changes an N or a place.
 

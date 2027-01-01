@@ -1,0 +1,35 @@
+
+B none: 13,309 tps (13,197 to 13,367), failed 0, server CPU 36.6 s
+   delivery      p50 1,559,062 (1,090,076 to 1,731,976) p95 2,532,716 (2,232,552 to 2,645,680) p99 2,620,873 (2,350,763 to 2,785,722)
+   new_order     p50 1,048 (1,048 to 1,059) p95 2,891 (2,885 to 2,915) p99 4,129 (4,110 to 4,188)
+   order_status  p50 408 (405 to 412) p95 866 (864 to 887) p99 1,277 (1,213 to 1,313)
+   payment       p50 1,012 (987 to 1,024) p95 3,325 (3,270 to 3,361) p99 4,693 (4,658 to 4,990)
+   stock_level   p50 425 (424 to 426) p95 832 (827 to 833) p99 1,106 (1,052 to 1,136)
+   sampled 13,195 tps; WAITING/app.lock_wait/Application 51 %, RUNNABLE/cpu.on_cpu/CPU 26 %, WAITING/commit.wal_flush/Commit 22 %, WAITING/io.page_read/User I/O 0 % of 2136; app.lock_wait/Application 720 us, idle.background/Idle 316 us, commit.wal_flush/Commit 189 us, cpu.on_cpu/CPU 184 us, sched.run_queue/Scheduler 102 us
+
+B 200/s: 11,423 tps (11,333 to 11,428), failed 0, server CPU 36.6 s
+   delivery      p50 1,869,877 (1,291,554 to 1,890,330) p95 2,302,541 (1,631,206 to 2,637,184) p99 2,333,441 (1,720,370 to 2,671,248)
+   new_order     p50 1,143 (1,127 to 1,168) p95 3,464 (3,436 to 3,533) p99 5,070 (5,064 to 5,099)
+   order_status  p50 441 (434 to 448) p95 1,173 (1,167 to 1,205) p99 2,450 (2,261 to 2,454)
+   payment       p50 1,067 (1,056 to 1,088) p95 4,238 (4,192 to 4,242) p99 6,169 (6,020 to 6,784)
+   stock_level   p50 456 (455 to 470) p95 1,076 (1,046 to 1,088) p99 2,323 (2,243 to 2,328)
+   search        200 a second, us 1,528/2,191/2,315/2,739/18,614/70,741
+   sampled 11,528 tps; WAITING/app.lock_wait/Application 54 %, RUNNABLE/cpu.on_cpu/CPU 27 %, WAITING/commit.wal_flush/Commit 18 %, WAITING/io.page_read/User I/O 0 % of 2327; app.lock_wait/Application 849 us, idle.background/Idle 320 us, cpu.on_cpu/CPU 220 us, commit.wal_flush/Commit 202 us, sched.run_queue/Scheduler 130 us
+
+A 200/s: 10,322 tps (10,023 to 10,411), failed 0, server CPU 37.2 s
+   delivery      p50 681,648 (126,566 to 1,003,769) p95 1,164,815 (280,855 to 1,173,032) p99 1,197,126 (337,229 to 1,203,304)
+   new_order     p50 1,198 (1,184 to 1,200) p95 4,011 (3,953 to 4,099) p99 5,609 (5,580 to 5,984)
+   order_status  p50 469 (457 to 470) p95 1,159 (1,126 to 1,168) p99 3,528 (3,423 to 3,731)
+   payment       p50 978 (951 to 993) p95 5,193 (5,090 to 5,306) p99 8,492 (8,310 to 9,046)
+   stock_level   p50 494 (484 to 501) p95 1,047 (996 to 1,048) p99 3,577 (3,542 to 3,633)
+   search        200 a second, us 2,535/3,504/3,634/5,996/68,205/95,059
+   sampled 10,117 tps; WAITING/app.lock_wait/Application 58 %, RUNNABLE/cpu.on_cpu/CPU 24 %, WAITING/commit.wal_flush/Commit 18 %, WAITING/io.page_read/User I/O 0 % of 2150; app.lock_wait/Application 983 us, idle.background/Idle 362 us, cpu.on_cpu/CPU 253 us, commit.wal_flush/Commit 229 us, sched.run_queue/Scheduler 137 us
+
+B flat: 7,511 tps (6,100 to 10,203), failed 0, server CPU 32.9 s
+   delivery      p50 298,991 (54,187 to 2,531,752) p95 723,340 (468,940 to 2,962,082) p99 761,828 (502,070 to 3,005,039)
+   new_order     p50 1,423 (1,350 to 1,473) p95 4,497 (4,017 to 5,342) p99 12,309 (5,746 to 19,390)
+   order_status  p50 610 (583 to 646) p95 1,419 (1,320 to 1,903) p99 5,436 (1,883 to 7,068)
+   payment       p50 1,022 (969 to 1,080) p95 4,939 (4,256 to 6,833) p99 55,015 (6,058 to 68,329)
+   stock_level   p50 622 (603 to 652) p95 1,237 (1,127 to 1,446) p99 3,747 (1,601 to 4,228)
+   search        600 a second, us 1,215/1,423/1,662/1,958/2,347/4,419
+   sampled 10,348 tps; WAITING/app.lock_wait/Application 53 %, RUNNABLE/cpu.on_cpu/CPU 28 %, WAITING/commit.wal_flush/Commit 19 %, WAITING/io.page_read/User I/O 0 % of 2261; app.lock_wait/Application 874 us, cpu.on_cpu/CPU 283 us, commit.wal_flush/Commit 254 us, idle.background/Idle 251 us, sched.run_queue/Scheduler 179 us
