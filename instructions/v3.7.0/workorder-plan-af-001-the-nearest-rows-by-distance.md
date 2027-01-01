@@ -1,7 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784 and 1798823475446, on `wf-plan-af-001` from
-`d71c6cf4c`), S0 to S2 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
+Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784, 1798823475446 and 1798825268260, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 to S3 landed, S4 opened by Q4; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -245,6 +245,15 @@ Marked while S2 was built, each **CLA's proposal, adopted under auto gate (runne
 | `vector_pages=` | the reads, a page two values share twice: what the slice counts |
 | `ANALYZE UPDATE` and `ANALYZE DELETE` | print neither count: R6 is read as the search's |
 
+Marked while S3 was run, each **CLA's proposal, adopted under auto gate (runner run 1798825268260)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| Q4's reading | S4 is **opened**: the p99 beside a cold search of 1,000 rows is 3.0 to 4.2 times that beside a resident one, over 2 in both rounds at all three N |
+| H2 refuted at 1,000 rows | left: a statement of two slices keeps a read that arrives in its first waiting to its end, as any walk's would, and the slice is the engine's and not this order's |
+| no code in this stage | the p99 beside a cold search is past the slice's 2 ms and its last reads; a cold `filter`, which reads no vector, does as much or more, so by the run's rule nothing is asked of this order |
+| the turn a yielded walk takes before a read that arrived meanwhile; a vector bound in binary, parsed as text | named with their figures in S3's results file, built by neither S4 nor S5; S5 puts both in `known-gaps.md` |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -362,3 +371,23 @@ Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,910 p
 suites in it; the Waystone suite has two searches more, one of them a join.
 Budget: **past the stage's 25 minutes**: two full suites took some 20, the first on the inputs before the review's fixes, beside two builds of the tree (about 2 each) and the targeted runs. Nothing was
 measured, so what the early ask saves in time is not read. Overhead not measured; measured at the milestone's close. No tag: the group is S2 and S3.
+
+### S3 - the slice, read, 2027-01-01
+
+On `wf-plan-af-001` at `50d9630ab` (`v3.7.11-150-g50d9630ab`), runner run 1798825268260. No engine code: §2.4 was built by TYPE-AC-001-S3, and by the run's rule none was asked for (§4a).
+`bench/v3.7.11/results-plan-af-001-s3-v3.7.11-150-g50d9630ab.md`, its rule written before any timed run; `tools/plan_af_001_s3.py`.
+
+- [measured] The native search at 768 dimensions: 1,000 resident rows 1.17 ms against the layer's 2.62, 10,000 rows 9.1 against 42.6, 100,000 rows 63 ms and 9.7 MiB held. 1,000 rows off the device 110 ms, as the layer's.
+- [verified] Q4: a point read's p99 is 4.7 to 4.9 ms beside a cold search of 1,000 rows and 1.1 to 1.6 beside a resident one. **S4 is opened.**
+- [refuted] H2 at 1,000 rows: 1.1 to 1.6 ms beside a search against 0.6 to 0.7 beside a `filter`. At 10,000 it holds at 384 and 768 dimensions and not at 1,536.
+- [verified] H4's first half, of the native form: 85 to 87 % of a cold search is its vectors read one after another.
+- [measured] A `?` inside a call costs each bind 31, 60 and 122 µs at 384, 768 and 1,536 dimensions, 21 to 41 % of a search of 100 rows.
+- [refuted] S0's 0.45 µs a row for the distance at 1,000 rows of 1,536: it reads 0.08, by the clock and by server CPU.
+- [verified] A read that meets a walk waits for the rest of its slice and the whole of the next, because a yielded walk is queued before the sockets are polled `[source-read]`: beside a cold search of 1,000 rows under 1 % of reads took 1 to 2 ms and half took 2 to 5.
+- [measured] A cold `filter` of 1,000 rows sets a neighbour's p99 at 4.7 to 9.0 ms and reads no vector, so that S4 lowers a neighbour's p99 is for S4's cells to show.
+
+Review (`critics-developer`), once, of the driver and the documents after the run: no fault in the driver; some six figures corrected from the raw output and four conclusions weakened or reworded, all in place. The one S4 opens on: **a cold `filter`, which
+reads no vector, keeps a neighbour waiting as long**, so S4's own cells must show that batching the vectors lowers a neighbour's p99. Not taken: folding the two drivers' round loops into one, unless S4 reuses them. Left open: why that `filter` reads 7.6 to 9.0 ms.
+
+Suite: **not executed in this stage**: no build input changed since `2d3397283`, on whose inputs S2 read 6,910 passed, 2 skipped, 2 disabled, 0 failed. Budget: 14.4 of the stage's 25 minutes, no wait for the lock. Overhead not measured; measured at the
+milestone's close. S2 and S3's tag group ends here; no tag is made from `dev` (`rule-dev-branch.md` rule 6).
