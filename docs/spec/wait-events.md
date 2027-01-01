@@ -127,10 +127,10 @@ data-file sync.
 - **p1:** page_id
 - **p2:** rel_oid — the owning relation, from the page header.
 - **p3:** (unused)
-- **Meaning:** A page fault whose page turned out to be a var-heap page (a spilled value). Booked as `io.page_read` until the header is read, then renamed. A spilled value's read that left its reactor (`page.md` §12) stays `io.page_read`: the park is booked before any byte is read, and the copy after it books nothing.
+- **Meaning:** A page fault whose page turned out to be a var-heap page (a spilled value). Booked as `io.page_read` until the header is read, then renamed. A spilled value's read that left its reactor (`page.md` §12) stays `io.page_read`: the park is booked before any byte is read, and the copy after it books nothing. But a search's park for the vectors of rows it set aside (§12.2 there) is this event, whose pages are known: one event a round, `page_id` the page parked for, and one more for each other page of the round copied into the pool, short once the kernel has read it.
 - **Usual causes:** Wide values read through a cold pool.
 - **Remedies:** As `io.page_read`; keep hot values inline with a larger `varchar(N)` width.
-- **Sites:** The device page store's read, by reclassification.
+- **Sites:** The device page store's read, by reclassification; a search's park for the rows it set aside (`ChainRunner::ReadSetAside`).
 
 ### io.scan_ring_read
 

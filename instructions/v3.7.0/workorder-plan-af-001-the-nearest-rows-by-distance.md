@@ -1,7 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784, 1798823475446 and 1798825268260, on `wf-plan-af-001` from
-`d71c6cf4c`), S0 to S3 landed, S4 opened by Q4; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
+Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784, 1798823475446, 1798825268260 and 1798826515443, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 to S4 landed, S4 opened by Q4; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -254,6 +254,20 @@ Marked while S3 was run, each **CLA's proposal, adopted under auto gate (runner 
 | no code in this stage | the p99 beside a cold search is past the slice's 2 ms and its last reads; a cold `filter`, which reads no vector, does as much or more, so by the run's rule nothing is asked of this order |
 | the turn a yielded walk takes before a read that arrived meanwhile; a vector bound in binary, parsed as text | named with their figures in S3's results file, built by neither S4 nor S5; S5 puts both in `known-gaps.md` |
 
+Marked while S4 was built, each **CLA's proposal, adopted under auto gate (runner run 1798826515443)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| the batch | the rows that wait on `read_ahead_pages` distinct pages, 16 by default; no new setting, since this one already says how many named pages a statement asks for ahead, and 0 turns the batch off with the rows' window |
+| how the pages are asked for | **not as §2.5 writes it**: all but the last by IO-AF-001's `AskAhead`, in page order, and the last alone handed to the disk queue, on which the statement parks. That is the submit-without-waiting primitive §2.5 needed, so none was built |
+| what a gathered row keeps `[quiet-wrong]` | its version's bytes whole, not the key, the pointer and chosen columns: the row is answered by the path that answers any other, from the version the walk judged |
+| which statements | a one-step chain whose order holds a distance, a hoisted subquery beside it included. Not a distance the `WHERE` compares or the list alone reads, a join, a key set, a subquery asked per row, a traced or `ANALYZE`d statement, the layer, a write |
+| bounds | a page still missing on return is set aside again, and read where the walk stands after 4 parks; 1,024 rows set aside at most |
+| which refusal is read | where two rows would each refuse, the one answered first, which the batch may change |
+| the crash and the cancel in the park | cells on the two-core rig, not in `ckdbs-sim`: that harness has no reactor to park on |
+| the width | 16 stays: 32 pages took the search from 28.1 to 23.5 ms and its neighbour's p99 from 1.87 to 2.47 |
+| the tail beside 10,000 cold rows; the cold `filter` | named with their figures in S4's results file and built by nobody; S5 puts both in `known-gaps.md` |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -391,3 +405,23 @@ reads no vector, keeps a neighbour waiting as long**, so S4's own cells must sho
 
 Suite: **not executed in this stage**: no build input changed since `2d3397283`, on whose inputs S2 read 6,910 passed, 2 skipped, 2 disabled, 0 failed. Budget: 14.4 of the stage's 25 minutes, no wait for the lock. Overhead not measured; measured at the
 milestone's close. S2 and S3's tag group ends here; no tag is made from `dev` (`rule-dev-branch.md` rule 6).
+
+### S4 - the cold search, 2027-01-01
+
+On `wf-plan-af-001` at `8ca3b10ab` (`v3.7.11-153-g8ca3b10ab`), runner run 1798826515443. No superblock, fingerprint or file format moved.
+`bench/v3.7.11/results-plan-af-001-s4-v3.7.11-153-g8ca3b10ab.md`, its rule written before the timed run; `tools/plan_af_001_s4.py`.
+
+- [implemented] A search by distance sets a surviving row aside where its vector's page would wait, and once rows wait on `read_ahead_pages` pages asks for them together, parks once under `io.var_heap_read` and answers them (§4a says where this is not §2.5's text).
+  `page.md` §12.2, `sched.md` §3, `wait-events.md`, `manual/server/server.md` and KG-558 say so.
+- [improved] 1,000 rows off the device with a point read beside: the search 107.8, 112.8 and 115.3 ms to 23.0, 28.1 and 51.1 at 384, 768 and 1,536 dimensions, the read's p99 4.94, 4.92 and 4.85 ms to 1.56, 1.87 and 2.59, in both rounds at all three. **The stage stands by its rule.**
+- [verified] H4's second half: of a search of 1,000 cold rows 10 to 24 ms is CPU and heap pages read on the core, where A's vector reads held it 90 to 97. ASH's own figure, 0 to 6 ms, is too low, since its sampler runs between two polls.
+- [measured] A resident search's p50 moves by -0.5 to +1.2 %, `filter`'s and `dist`'s by under 1.
+- [measured] Left as it was: a cold `filter` of 1,000 rows, whose neighbour's p99 is 4.7 to 8.3 ms. Left in part: beside a cold search of 10,000 rows two to seven reads in some 310 wait 4 to 9 ms, the p99 1.5 to 5.3 ms where it was 6.8 to 10.3. Neither cause was looked for.
+- [refuted] That a wider window helps both: 32 pages made the search 16 % faster and its neighbour's p99 a third higher.
+- [verified] `SearchSetAside`, 10 cells on the two-core rig: windows of 1, 4 and 16 over every step kind on both cores, a page that never arrives, the statement's own transaction and its rollback, writes and a value's release during the park, a cancel in the park, a refusal in a round, a crash in the park and the mount after it.
+
+Review (`critics-developer`), once, of the engine change: no wrong answer. Four defects fixed: the park's wait event named the relation where the page belongs, every sliced statement paid a second coroutine frame at a boundary, and two sentences of the specs were false. Cells it asked for were added
+and one copy of the row's answer was kept. Not taken: dropping the trail test of `SetAsideRows`, moving a row's bytes on a second set-aside, reading at once after a park that ended on its fault net. The fixes were read by CLA and by the suite, not by a second review; the results file's figures were checked by CLA against the raw output, by no reviewer.
+
+Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,920 passed, 2 skipped, 2 disabled, 0 failed (592 s). `scripts/sim.sh`, release: 386 runs, 0 failures, its multi-core smoke not executed (`ckdbs-sim-mc` was not built).
+Budget: **past the stage's 25 minutes**: the suite 9.9, the timed run 8.3, the smoke 3, the simulation 2, and the builds; no wait for the lock. Overhead not measured; measured at the milestone's close. No tag: the group is S4 and S5, and none is made from `dev` (`rule-dev-branch.md` rule 6).

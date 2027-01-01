@@ -365,7 +365,8 @@ public:
 
     // The widest window read (`bench/v3.7.11`, IO-AF-001-S2's sweep).
     static constexpr std::uint32_t kMaxReadAheadPages = 32;
-    // How many pages a step may have asked for and not reached; 0 is off.
+    // How many pages a step may have asked for and not reached, and how many the
+    // rows a search sets aside wait on in one park (§12.2); 0 is off.
     std::uint32_t read_ahead_pages() const noexcept { return read_ahead_pages_; }
 
     // `page_id` pinned for read where the pool holds it, a hit like any other;

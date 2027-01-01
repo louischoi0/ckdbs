@@ -7,8 +7,9 @@
 // DE-Q10; `docs/spec/page.md` §12).
 //
 // A pool miss is a blocking read on the reactor's thread, and every other
-// session of the core waits it out. Two callers may be refused instead: a
-// top-level `SELECT`'s head run inline, by the arm below, and the yielding
+// session of the core waits it out. Two kinds of caller may be refused instead:
+// one that sets the arm below - a top-level `SELECT`'s head run inline, and a
+// step that makes one call under it (`MissRefusalScope`) - and the yielding
 // walk's own leaf fetch, by `PageAccess::kScanNoWait`. Either way the store
 // first asks the device for the page without waiting
 // (`PageDevice::ReadPageNoWait`) and refuses only where it would wait, with
@@ -116,7 +117,8 @@ inline void ClearMissRefusal() noexcept {
     detail::g_miss_refusal_page = kInvalidPageId;
 }
 
-// **The arm for one step that is no statement** (PLAN-AE-002-S1), dropped
+// **The arm for one call and not a statement's body** (PLAN-AE-002-S1, a gather's
+// step; PLAN-AF-001-S4, the decode of a search's row), dropped
 // with its note on every way out `[quiet-wrong]`: a note left on the thread is
 // obeyed by the next statement's end, which discards that statement's outcome
 // and runs it again - an `INSERT` twice. `refused()` is read inside the scope.

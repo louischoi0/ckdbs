@@ -321,8 +321,29 @@ public:
         frame_.Open(schemas_, parent_, computed_ != nullptr ? computed_->size() : 0);
         stopped_ = false;
         Status ran = co_await RunStep(steps, 0);
+        if (ran.ok() && !aside_.empty()) ran = co_await ReadSetAside();
         stats_.distances += frame_.TakeDistances();
         co_return ran;
+    }
+
+    // **A search by distance that sets a row aside where its vector's page would
+    // be waited for** (`ReadSetAside`; PLAN-AF-001 §2.5). Only where rows may
+    // reach the sink in any order `[quiet-wrong]`: the sort's keys hold a
+    // distance and so end in the tuple key, which makes its order total whatever
+    // the rows came in. And only where a surviving row has nothing left to do but
+    // be computed and emitted, on a run that can park, under a window
+    // (`read_ahead_pages`; 0 reads every vector where the step stands).
+    void SetAsideRows(const StepChain& chain) {
+        const Step& step = chain.steps[0];
+        sets_aside_ =
+            slice_ != nullptr && slice_->hand_page != nullptr && read_ahead_ != 0 &&
+            !storage::MissRefusalArmed() && chain.steps.size() == 1 && sorter_ != nullptr &&
+            std::ranges::any_of(chain.sort_keys,
+                                [](const SortKey& key) { return key.ref.rel_slot == 1; }) &&
+            std::ranges::none_of(chain.computed, &StepChain::Computed::by_conjunct) &&
+            step.sub_chains.empty() && step.filter_columns != Step::kAllColumns &&
+            !IsIndexOrder(step.emit_order) && !(trail_ != nullptr && IsTrailReplayable(step));
+        if (sets_aside_) aside_step_ = &step;
     }
 
 private:
@@ -3425,12 +3446,135 @@ private:
         return true;
     }
 
+    // **A surviving row of a search, answered or set aside**: the rest of its
+    // columns, its distances, the heap asked, the sink. `columns` is what the
+    // frame does not hold yet. While `parks` is under `kMaxParks` the columns the
+    // keys need are read under the thread's miss-refusal arm, and a row whose page
+    // would be waited for is kept as its version's bytes and the page, to be
+    // answered by `ReadSetAside`. The arm is set for that decode alone, which takes
+    // no suspension, and **the note is obeyed, never the outcome** (DE-Q10).
+    Status AnswerSearched(const Step& step, const catalog::TableAccess& access,
+                          std::span<parser::AstValue> slots, std::uint64_t columns,
+                          std::uint8_t parks) {
+        StepStats& step_stats = stats_.For(step.step_id);
+        const auto decode = [&](std::uint64_t some) {
+            if (some == 0) return Status::OK();
+            Status s = DecodeAndResolve(store_, access.schema, access.layout, version_, slots,
+                                        some, spills_, DecodeChecks::kPayloadOnly);
+            if (s.ok()) NoteSpills(access.schema, step_stats);
+            return s;
+        };
+        const std::uint64_t asked =
+            step.ask_columns != 0 ? columns & step.ask_columns : columns;
+        if (sets_aside_ && parks < kMaxParks && aside_.size() < kMaxSetAside) {
+            const storage::MissRefusalScope arm(/*arm=*/true);
+            Status s = decode(asked);
+            if (const PageId cold = arm.refused(); cold != kInvalidPageId) {
+                SetAside(cold, parks);
+                return Status::OK();
+            }
+            if (!s.ok()) return s;
+        } else if (Status s = decode(asked); !s.ok()) {
+            // No scope here: it would drop the arm of a statement run under one.
+            return s;
+        }
+        if (Status s = ComputeValues(); !s.ok()) return s;
+        ++step_stats.rows_matched;
+        if (step.ask_columns != 0) {
+            auto beaten = sorter_->Beaten(frame_);
+            if (!beaten.ok()) return beaten.status();
+            if (beaten.value()) return Status::OK();
+        }
+        if (Status s = decode(columns & ~asked); !s.ok()) return s;
+        return EmitRow(/*computed=*/true);
+    }
+
+    // The row in `version_`, kept for `cold`. It counts as a page of the slice,
+    // whose clock the refused read has to reach; and once the rows wait on a
+    // window of pages the slice is spent, so the step's next boundary reads them.
+    void SetAside(PageId cold, std::uint8_t parks) {
+        const bool another = aside_.empty() || aside_.back().page != cold;
+        aside_.push_back(RowSetAside{version_, cold, parks});
+        if (parks != 0) return;  // `ReadSetAside`'s own, which is at a boundary
+        ++vector_pages_;
+        if (another && ++aside_pages_ == read_ahead_) vector_pages_ += kSpendsTheSlice;
+    }
+
+    // **The vectors of the rows set aside, read while the core runs others**
+    // (PLAN-AF-001 §2.5). In page order, a window of `read_ahead_pages` pages at
+    // a time: each page but the last is asked of the kernel (`AskAhead`), the last
+    // is handed to the disk queue and **the statement parks once, for that one**.
+    // Then each row is answered as it would have been where it stood, under the
+    // statement's one view, which is what keeps the value its bytes name
+    // (VHEAP-AA-001-R1). No page is held here.
+    //
+    // `[quiet-wrong]` That the last page is there says nothing of the others: a row
+    // whose page would still be waited for is set aside again and read in a
+    // later round, and where it stands after `kMaxParks` of them.
+    sched::Coro ReadSetAside() {
+        const catalog::TableAccess& access = *bound_[0].access;
+        const std::span<parser::AstValue> slots = frame_.SlotsFor(0);
+        aside_pages_ = 0;
+        vector_pages_ = 0;  // `SetAside`'s, where no boundary came to ask
+        std::vector<RowSetAside> round;
+        while (!aside_.empty()) {
+            std::ranges::stable_sort(aside_, {}, &RowSetAside::page);
+            std::size_t n = 0;
+            for (std::uint32_t pages = 0; n < aside_.size(); ++n) {
+                if (n != 0 && aside_[n].page == aside_[n - 1].page) continue;
+                if (pages++ == read_ahead_) break;
+                if (n != 0) store_.AskAhead(aside_[n - 1].page);
+            }
+            round.assign(std::make_move_iterator(aside_.begin()),
+                         std::make_move_iterator(aside_.begin() + static_cast<std::ptrdiff_t>(n)));
+            aside_.erase(aside_.begin(), aside_.begin() + static_cast<std::ptrdiff_t>(n));
+
+            const PageId last = round.back().page;
+            const std::function<bool()>* const read = slice_->hand_page(last);
+            {
+                sched::WaitScope wait(stats::WaitEvent::kIoVarHeapRead, last,
+                                     static_cast<std::uint32_t>(access.oid));
+                co_await sched::WaitUntil{read};
+            }
+            if (Status s = ResumeSlice(); !s.ok()) co_return s;
+            for (RowSetAside& row : round) {
+                if (SliceSpent(slice_->descents_per_slice())) {
+                    if (Status s = co_await GiveCoreBack(); !s.ok()) co_return s;
+                }
+                version_.swap(row.version);
+                const storage::ParkedReadScope parked(last);
+                if (Status s = AnswerSearched(*aside_step_, access, slots,
+                                              aside_step_->read_columns,
+                                              static_cast<std::uint8_t>(row.parks + 1));
+                    !s.ok()) {
+                    co_return s;
+                }
+            }
+        }
+        co_return Status::OK();
+    }
+
+    // Once a park or a yield is over: other statements ran here meanwhile, so the
+    // note they may have left is theirs (BA-S14's re-run reads it), the slice
+    // begins now (FA-S2), and a cancel is taken.
+    Status ResumeSlice() {
+        slice_pages_ = 0;
+        slice_clock_.Restart(slice_->clock);
+        storage::ClearStructuralRefusal();
+        return TakeCancel();
+    }
+
     // **The slice boundary itself** (BA-S15): what the outermost walk does
     // every `SlicePolicy::pages_per_slice` pages, holding no pin and no
     // span - its read view and borrow are statement-scoped. The caller has
-    // counted the pages and holds nothing.
+    // counted the pages and holds nothing. A search that set a window of rows
+    // aside parks for them instead (`ReadSetAside`). Not a coroutine, so a
+    // statement that sets none aside pays no second frame a boundary.
     sched::Coro YieldAtSliceBoundary() {
-        slice_pages_ = 0;
+        return sets_aside_ && aside_pages_ >= read_ahead_ ? ReadSetAside() : GiveCoreBack();
+    }
+
+    sched::Coro GiveCoreBack() {
         if (Status s = TakeCancel(); !s.ok()) co_return s;
         if (slice_->at_boundary) slice_->at_boundary();
         if (slice_->resume_when != nullptr && !(*slice_->resume_when)()) {
@@ -3439,13 +3583,7 @@ private:
         } else {
             co_await sched::Yield{};
         }
-        // The next slice's age runs from here (FA-S2).
-        slice_clock_.Restart(slice_->clock);
-        // The note is the thread's, and other statements ran here
-        // meanwhile: what this walk ends with must be its own (BA-S14's
-        // re-run reads it).
-        storage::ClearStructuralRefusal();
-        co_return TakeCancel();
+        co_return ResumeSlice();
     }
 
     // **The reverse walk (CV O2)**: `ORDER BY <tuple key> DESC` over a walk
@@ -4008,34 +4146,23 @@ private:
         // A step that reads nothing further - a bare `COUNT(*)` over a
         // relation with no predicate - decodes nothing here, and the walk
         // becomes page iteration and a counter.
-        std::uint64_t rest = step.read_columns & ~step.filter_columns;
-        const auto decode = [&](std::uint64_t columns) {
-            Status s = DecodeAndResolve(store_, access.schema, access.layout, version_, slots,
-                                        columns, spills_, DecodeChecks::kPayloadOnly);
-            if (s.ok()) NoteSpills(access.schema, step_stats);
-            return s;
-        };
-        bool computed = false;
-        // **A top-N by distance is asked before the rest is built**
-        // (`Step::ask_columns`): a row it beats is matched and goes no further.
-        // Not where this row leaves a trail entry, which a beaten one does too.
-        if (partial && step.ask_columns != 0 && sorter_ != nullptr &&
-            !(trail_ != nullptr && IsTrailReplayable(step))) {
-            if (const std::uint64_t asked = rest & step.ask_columns; asked != 0) {
-                if (Status s = decode(asked); !s.ok()) return s;
-            }
-            if (Status s = ComputeValues(); !s.ok()) return s;
-            computed = true;
-            auto beaten = sorter_->Beaten(frame_);
-            if (!beaten.ok()) return beaten.status();
-            if (beaten.value()) {
-                ++step_stats.rows_matched;
-                return Status::OK();
-            }
-            rest &= ~step.ask_columns;
+        const std::uint64_t rest = step.read_columns & ~step.filter_columns;
+        // **A search's row has a path of its own from here**: a top-N by distance is
+        // asked before the rest of the row is built (`Step::ask_columns`), not where
+        // the row leaves a trail entry, which a beaten one does too; and a row
+        // may be set aside. Nothing below is such a step's: it is the last, and
+        // holds no sub-chain and no index order.
+        if (sets_aside_ || (step.ask_columns != 0 && sorter_ != nullptr &&
+                            !(trail_ != nullptr && IsTrailReplayable(step)))) {
+            return AnswerSearched(step, access, slots, rest, /*parks=*/0);
         }
         if (partial && rest != 0) {
-            if (Status s = decode(rest); !s.ok()) return s;
+            if (Status s = DecodeAndResolve(store_, access.schema, access.layout, version_, slots,
+                                            rest, spills_, DecodeChecks::kPayloadOnly);
+                !s.ok()) {
+                return s;
+            }
+            NoteSpills(access.schema, step_stats);
         }
 
         // An ordered index step's key check (CV-R2): the row leaves only from
@@ -4101,7 +4228,7 @@ private:
         if (index + 1 == steps.size()) {
             // Terminal: the emit is a plain call, so a single-step scan
             // allocates zero frames per row.
-            return EmitRow(computed);
+            return EmitRow();
         }
         // A deeper local step, driven synchronously: one frame per row on
         // multi-step chains only.
@@ -4391,6 +4518,24 @@ private:
     bool indexes_ = true;
     const std::uint32_t read_ahead_ = store_.read_ahead_pages();
 
+    // ---- The rows a search set aside (`SetAsideRows`, `ReadSetAside`) -------
+    struct RowSetAside {
+        std::vector<std::byte> version;  // the visible version's bytes, no larger than a page
+        PageId page = kInvalidPageId;    // the page its vector's read was refused
+        std::uint8_t parks = 0;          // the rounds it has waited out
+    };
+    // A vector's chain is three pages at most, and one round may end before its
+    // read.
+    static constexpr std::uint8_t kMaxParks = 4;
+    // A step that reaches no boundary while it gathers - a Cabin's set, one page of
+    // many rows - reads where it stands past this many.
+    static constexpr std::size_t kMaxSetAside = 1024;
+    static constexpr std::uint32_t kSpendsTheSlice = 1u << 20;
+    bool sets_aside_ = false;
+    const Step* aside_step_ = nullptr;
+    std::uint32_t aside_pages_ = 0;  // those the rows gathered since the last round wait on
+    std::vector<RowSetAside> aside_;
+
     // The statement's fold and whether this statement's one step is armed
     // for it (`SetBytesFold`, `AcceptTupleAt`). `fold_ready_` is set once,
     // at the step's first visible row, and never by a nested runner.
@@ -4635,6 +4780,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
     runner.SetBytesFold(fold);
     if (!chain.computed.empty()) runner.SetComputed(&chain.computed);
     runner.SetSorter(sorter);
+    if (!chain.computed.empty()) runner.SetAsideRows(chain);
     if (chain.limit.has_value()) {
         const std::uint64_t past = std::numeric_limits<std::uint64_t>::max() - chain.offset;
         runner.SetStreamBatch(chain.offset + std::min(*chain.limit, past));

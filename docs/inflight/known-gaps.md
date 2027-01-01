@@ -3590,9 +3590,8 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     column beside a text constant is not (`types.md` §2g): every row its `WHERE` kept is in
     memory, bounded by `sort_max_rows` rows and by no byte count (1,048,576 rows of 768 dimensions are 3.2 GB), and the
     layer yields nowhere. PLAN-AF-001's subject.
-  - **Vectors out of the row are read one after another**, a cold one some 95 µs, where the rows' leaves are asked for
-    ahead: most of why a cold search is 5.8 to 7.5 times as fast with the vector in the row. Read from the waits, not
-    tried. PLAN-AF-001's.
+  - **Vectors out of the row are read one after another**, a cold one some 95 µs, wherever the statement is not a search
+    `page.md` §12.2 sets rows aside for: a distance the `WHERE` compares, a join, a key set, a distance in the list alone, a write, the layer.
   - **A row is decoded whole where its vector is not asked for**: a `DELETE` of it, and a unique key's check of the
     row that holds a key. An `UPDATE` was cured at TYPE-AC-001-S4 (+5.1 % at 128 dimensions).
   - **A native `WHERE` reads both vectors of every row its walk visits** before its other conjuncts are asked: the
