@@ -721,12 +721,13 @@ private:
             return std::pair(items[k].key, std::uint64_t{0});
         };
         AheadWindow ahead;
+        AheadWindow* const window = read_ahead_ != 0 ? &ahead : nullptr;
         for (std::size_t at = 0; at < items.size(); ++at) {
             if (stopped_) break;
             // Set per value, not once: a deeper step's own set overwrites it.
             key_set_leaf_ = items[at].leaf;
             ahead.waited = false;
-            const Status s = AcceptByKey(steps, index, step, access, items[at].key, &ahead);
+            const Status s = AcceptByKey(steps, index, step, access, items[at].key, window);
             if (s.ok() || s.code() == StatusCode::kNotResident) {
                 (void)AskAhead(step, access, ahead, at, items.size(), row_at);
             }
@@ -783,8 +784,9 @@ private:
     }
 
     // One tuple key descent and the row it finds, through the memo, a
-    // replayable trail and the tree, in that order. `ahead`, a key set's, is
-    // told whether the descent waited for the device.
+    // replayable trail and the tree, in that order. `ahead`, a key set's under
+    // a window and null elsewhere, is told whether the descent waited for the
+    // device.
     Status AcceptByKey(const std::vector<Step>& steps, std::size_t index, const Step& step,
                        const catalog::TableAccess& access, const std::uint64_t key,
                        AheadWindow* ahead = nullptr) {
@@ -863,7 +865,7 @@ private:
 
         NoteFetch();
         ++stats_.For(step.step_id).pages_fetched;
-        const std::uint64_t waited = storage::WaitedReads();
+        const std::uint64_t waited = ahead != nullptr ? storage::WaitedReads() : 0;
         auto found = exec::LocateRow(store_, access, key);
         if (ahead != nullptr) {
             // On the device's time here, or on the statement's park: refused

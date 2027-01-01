@@ -161,12 +161,14 @@ TEST_F(ReadAheadTest, NoReplyDependsOnAPageAskedAhead) {
 
 TEST_F(ReadAheadTest, AKeySetAsksBeforeItsStatementParks) {
     // A top-level key set is refused at its first cold page and run again after
-    // it. What it asked for before the refusal left is there by then, or half of
-    // it is, so it is refused fewer times.
+    // it. The refused run asks for the other five leaves before it leaves and the
+    // run after the park asks for them again; every second page asked arrives, so
+    // the two together bring all five. With either's asks gone it parks again.
+    constexpr std::uint32_t kWide = 8;
     const std::string sql = "SELECT id, name FROM t WHERE " + KeyList(4);  // 6 leaves
     std::array<std::uint64_t, 2> refused{};
     std::array<std::string, 2> replies;
-    for (const std::uint32_t window : {0u, kWindow}) {
+    for (const std::uint32_t window : {0u, kWide}) {
         auto db = Make(window, 256, /*served=*/true);
         ASSERT_NE(db, nullptr);
         Load(*db);
@@ -182,7 +184,7 @@ TEST_F(ReadAheadTest, AKeySetAsksBeforeItsStatementParks) {
             EXPECT_EQ(Asked(*db), 0u);
             continue;
         }
-        EXPECT_GE(Asked(*db) - asked, 5u);
+        EXPECT_EQ(Asked(*db) - asked, 10u);
         // By `ANALYZE`, whose run is not refused: the window opens at a read
         // that waited, and its step says what it asked.
         db->Crash();
@@ -192,7 +194,7 @@ TEST_F(ReadAheadTest, AKeySetAsksBeforeItsStatementParks) {
     }
     EXPECT_EQ(replies[0], replies[1]);
     EXPECT_EQ(refused[0], 6u);
-    EXPECT_LE(refused[1], 4u);
+    EXPECT_EQ(refused[1], 1u);
 }
 
 TEST_F(ReadAheadTest, AWriteAsksBetweenItsRowsAndWritesTheSame) {
@@ -235,17 +237,21 @@ TEST_F(ReadAheadTest, AWriteAsksBetweenItsRowsAndWritesTheSame) {
 }
 
 TEST_F(ReadAheadTest, AWritesWindowGoesOnAcrossAPauseAndIsCountedWhole) {
-    auto db = Make(kWindow, 1024, /*served=*/true);
+    // Wide, so that a window a pause shut would cost each slice half its rows.
+    auto db = Make(32, 1024, /*served=*/true);
     ASSERT_NE(db, nullptr);
     Load(*db);
     db->Crash();
     ASSERT_TRUE(db->Reboot().ok());
     const std::uint64_t pauses = db->dispatcher().write_walk_pauses();
     const std::uint64_t before = Asked(*db);
+    const std::uint64_t waited = db->page_device().would_wait_answers();
     const std::string reply =
         db->Execute("ANALYZE UPDATE t SET name = 'z' WHERE grp >= 20 AND grp <= 28");
     EXPECT_GE(db->dispatcher().write_walk_pauses() - pauses, 3u);
     EXPECT_GT(Asked(*db), before + 100);
+    // 109 leaves: 29 waits, and 46 where each resume starts with its window shut.
+    EXPECT_LE(db->page_device().would_wait_answers() - waited, 37u);
     EXPECT_NE(reply.find(" ahead_asked=" + std::to_string(Asked(*db) - before) + " "),
               std::string::npos)
         << reply;

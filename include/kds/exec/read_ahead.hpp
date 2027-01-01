@@ -25,9 +25,10 @@
 // asked for are reached, so a step whose pages are in the pool or in the operating
 // system's cache names nothing.
 //
-// Lock protocol: none of its own; a window is one statement's. The caller holds no
-// page across `TopUp`, whose two questions of the store take the page's stripe
-// alone (`page.md` §6).
+// Lock protocol: none of its own; a window is one statement's. The step
+// that calls `TopUp` holds no page of its own there; an outer step's leaf may be
+// held shared, as it is across the inner descent. `TopUp` pins one inner page at a
+// time, shared, as that descent does (`page.md` §6).
 
 namespace kds::exec {
 

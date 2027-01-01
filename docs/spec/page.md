@@ -244,7 +244,8 @@ exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
 - **A write asks between two of its rows, where its loop holds no page**, and never inside one. A read
   that waited anywhere in a row's write opens the window, an index's or an undo page's included. The
   loop gives its core back at its slices as without a window (`sched.md` §3), not at the first asks;
-  the resume goes on ahead of where it stopped.
+  the resume goes on ahead of where it stopped, and as a key set's run does it may ask for a page a
+  second time.
 - **What it did**: `ahead_asked` and `ahead_resident` in `ANALYZE`'s step line and in its `write` line, and
   `read_ahead_asked` in `sys.meta` (`sys-views.md`). Nothing is counted while it is off.
 

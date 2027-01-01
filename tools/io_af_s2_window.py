@@ -19,7 +19,8 @@ Parts (`--parts`), each arm once a round, the arms' order shuffled:
     landed, landed-held   the two above for the build that landed
     keys, keys-held   S3's: a key set's window and a write's locate, cold beside `hot`
             sessions and alone, and with nothing cold. A trailing `g` is the write that
-            gives its core back at its window's first asks, on the sweep's binary alone
+            gives its core back at its window's first asks, on the binary of 9fca42eaf
+            alone: any other runs it as the arm without the `g`, and says nothing
 
 `sweep`, `beside` and `held` need the binary of 203fa23d9, the one commit with
 `read_ahead_form`; any other refuses the key.
