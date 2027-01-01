@@ -3586,9 +3586,10 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     reached**, BH-R7's gap as long as the chain.
 - **KG-558. What a vector costs and nothing bounds, and what its milestone left unproven** (TYPE-AC-001,
   verified at the close's commit; owner `docs/spec/types.md` §2g). None is a wrong answer known:
-  - **A search by distance holds its rows and its core.** With a constant argument it is the query layer's: every row
-    its `WHERE` kept is in memory, bounded by `sort_max_rows` rows and by no byte count (1,048,576 rows of 768
-    dimensions are 3.2 GB), and the layer yields nowhere. PLAN-AF-001's subject.
+  - **A search by distance holds its rows and its core** where it is the query layer's, which since PLAN-AF-001-S1 a
+    column beside a text constant is not (`types.md` §2g): every row its `WHERE` kept is in
+    memory, bounded by `sort_max_rows` rows and by no byte count (1,048,576 rows of 768 dimensions are 3.2 GB), and the
+    layer yields nowhere. PLAN-AF-001's subject.
   - **Vectors out of the row are read one after another**, a cold one some 95 µs, where the rows' leaves are asked for
     ahead: most of why a cold search is 5.8 to 7.5 times as fast with the vector in the row. Read from the waits, not
     tried. PLAN-AF-001's.

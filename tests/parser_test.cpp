@@ -305,7 +305,7 @@ TEST(ParserTest, SelectAcceptsAnExplicitProjection) {
     auto* sel = std::get_if<SelectStmt>(&stmt.value());
     ASSERT_NE(sel, nullptr);
     ASSERT_EQ(sel->projection.size(), 1u);
-    EXPECT_EQ(sel->projection[0].name, "id");
+    EXPECT_EQ(sel->projection[0].column.name, "id");
     EXPECT_FALSE(sel->star());
 }
 

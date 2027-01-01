@@ -395,10 +395,11 @@ StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCal
         return Status::InvalidArgument("unknown function '" + call.name + "'" +
                                        Position(call.byte_offset));
     }
-    if (call.args.size() != fn->arity) {
+    const std::size_t given = call.args.size() + (call.constant != nullptr ? 1 : 0);
+    if (given != fn->arity) {
         return Status::InvalidArgument(
             "function '" + std::string(fn->name) + "' takes " + std::to_string(fn->arity) +
-            " argument(s), got " + std::to_string(call.args.size()) + Position(call.byte_offset));
+            " argument(s), got " + std::to_string(given) + Position(call.byte_offset));
     }
     FunctionTerm term;
     term.fn = fn;
@@ -428,7 +429,77 @@ StatusOr<FunctionTerm> ResolveCall(const Scope& scope, const parser::FunctionCal
         }
         term.args.push_back(ref.value());
     }
+    // The constant, once a statement and in its column's form (R7): a count of
+    // elements that is not the column's is refused at the constant's byte.
+    if (call.constant != nullptr) {
+        const catalog::SysColumnRow& column = ColumnAt(scope, term.args.front());
+        parser::AstValue value = *call.constant;
+        if (Status s = CoerceLiteralToColumn(column, value); !s.ok()) {
+            return s.WithContext("function '" + std::string(fn->name) + "' literal" +
+                                 Position(call.constant->byte_offset));
+        }
+        term.constant_at = call.constant_at;
+        term.constant = std::make_shared<const parser::AstValue>(std::move(value));
+    }
     return term;
+}
+
+// Whether two calls are one value on every row (PLAN-AF-001 §2.2).
+bool SameCall(const FunctionTerm& a, const FunctionTerm& b) {
+    return a.fn == b.fn && a.args == b.args &&
+           (a.constant == nullptr) == (b.constant == nullptr) &&
+           (a.constant == nullptr || (a.constant_at == b.constant_at &&
+                                      a.constant->str_val == b.constant->str_val));
+}
+
+// The slot of `call` among `chain`'s computed values, which takes it where it
+// holds none. Asked with `chain.steps` at their final count.
+StatusOr<ColumnRef> ComputedSlotOf(const Scope& scope, const parser::FunctionCall& call,
+                                   StepChain& chain) {
+    auto term = ResolveCall(scope, call);
+    if (!term.ok()) return term.status();
+    std::size_t k = 0;
+    while (k < chain.computed.size() && !SameCall(chain.computed[k].call, term.value())) ++k;
+    if (k == chain.computed.size()) chain.computed.push_back({std::move(term.value())});
+    return ColumnRef{0, static_cast<std::uint16_t>(chain.steps.size()),
+                     static_cast<std::uint16_t>(k)};
+}
+
+// What an `ORDER BY` key reads: a column, or a distance (`call`).
+struct OrderTarget {
+    ColumnRef column;
+    const parser::FunctionCall* call = nullptr;
+};
+
+// Resolves a key. **In a statement that computes a distance an unqualified name
+// is an output's before it is a column's** `[quiet-wrong]`, the query layer's
+// rule (`query_layer.cpp`'s `OutputColumn`): `SELECT id, l2_distance(v, '[0]') AS w ... ORDER BY w` is
+// the distance though the relation have a column `w`. Two outputs of one name
+// are ambiguous unless they read one column.
+StatusOr<OrderTarget> ResolveOrderKey(const Scope& scope, const parser::SelectStmt& stmt,
+                                      const parser::SelectItem& key) {
+    const auto target_of = [&scope](const parser::SelectItem& item) -> StatusOr<OrderTarget> {
+        if (item.call != nullptr) return OrderTarget{{}, &item.call->call};
+        auto ref = ResolveColumn(scope, item.column);
+        if (!ref.ok()) return ref.status();
+        return OrderTarget{ref.value()};
+    };
+    if (!stmt.distances || key.call != nullptr || key.column.qualified()) return target_of(key);
+    std::optional<OrderTarget> named;
+    for (const parser::SelectItem& item : stmt.projection) {
+        const std::string& name = item.alias.empty() ? item.column.name : item.alias;
+        if (!catalog::ColumnNamesCollide(name, key.column.name)) continue;
+        auto target = target_of(item);
+        if (!target.ok()) return target.status();
+        if (named.has_value() && (named->call != nullptr || target.value().call != nullptr ||
+                                  named->column != target.value().column)) {
+            return Status::InvalidArgument("ORDER BY '" + key.column.name + "' is ambiguous" +
+                                           Position(key.column.byte_offset));
+        }
+        named = target.value();
+    }
+    if (named.has_value()) return *named;
+    return target_of(key);
 }
 
 StatusOr<FunctionPredicate> LowerFunctionConjunct(const Scope& scope,
@@ -2327,19 +2398,22 @@ std::optional<DriverOrder> DriverOrderOf(const Scope& scope, const parser::Selec
     order.descending = stmt.order_by.front().descending;
     for (std::size_t k = 0; k < stmt.order_by.size(); ++k) {
         const parser::SortKey& written = stmt.order_by[k];
-        auto ref = ResolveColumn(scope, written.key.column);
-        if (!ref.ok() || !IsOwnColumn(ref.value(), 0) || written.descending != order.descending) {
+        auto target = ResolveOrderKey(scope, stmt, written.key);
+        // No index holds a distance's order.
+        if (!target.ok() || target.value().call != nullptr ||
+            !IsOwnColumn(target.value().column, 0) || written.descending != order.descending) {
             return std::nullopt;
         }
-        if (IsTupleKey(ref.value())) {
+        const ColumnRef ref = target.value().column;
+        if (IsTupleKey(ref)) {
             if (k + 1 != stmt.order_by.size()) return std::nullopt;
             order.tuple_key_alone = k == 0;
             if (k == 0 && !scope.relations.empty() && scope.relations[0].access->heap()) {
-                order.cols.push_back(ref.value().col_pos);
+                order.cols.push_back(ref.col_pos);
             }
             break;
         }
-        order.cols.push_back(ref.value().col_pos);
+        order.cols.push_back(ref.col_pos);
     }
     if (order.cols.empty() && !order.tuple_key_alone) return std::nullopt;
     return order;
@@ -2704,8 +2778,11 @@ std::optional<CabinProbe> CabinProbeOf(const catalog::TableAccess& access, const
 }
 
 // A function conjunct's call as a Cabin term, when every argument is this
-// step's own column - never a correlated or another relation's.
+// step's own column - never a correlated or another relation's. A call with a
+// constant is no term: one made of its columns would be another call
+// `[quiet-wrong]`.
 std::optional<CabinTerm> OwnCallTerm(const FunctionTerm& call, std::uint16_t slot) {
+    if (call.constant != nullptr) return std::nullopt;
     CabinTerm term;
     term.fn = call.fn;
     for (const ColumnRef& arg : call.args) {
@@ -3233,6 +3310,11 @@ std::uint64_t ReadColumnsOf(const StepChain& chain, const Step& step, std::uint1
     // ordered by the inner relation's column decodes it there and not on
     // the driving one.
     for (const SortKey& key : chain.sort_keys) note(key.ref);
+    // What a computed value reads, whichever of the two lists names it: its own
+    // reference is no step's, and `note` passes it by.
+    for (const StepChain::Computed& value : chain.computed) {
+        for (const ColumnRef& ref : value.call.args) note(ref);
+    }
 
     // The trail records the Keystone tuple key of every row a replayable step
     // accepts, and reads it from the frame rather than looking it up. The
@@ -3397,14 +3479,33 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
 //
 // **Appended to `out`**, whose headings may already hold an aggregated
 // statement's labels: a chain's lists are filled in place, and its compile
-// builds no list to move.
-Status ProjectColumns(const Scope& scope, const std::vector<parser::ColumnName>& list, bool star,
-                      SelectList& out) {
-    for (const parser::ColumnName& col : list) {
+// builds no list to move. A distance takes a slot of `chain`'s computed
+// values, headed by its alias or as it is written; with no chain there is none
+// to take, and it is refused - as an alias is, which an `ORDER BY` name reads
+// and the locking read's does not `[quiet-wrong]`.
+Status ProjectColumns(const Scope& scope, const std::vector<parser::SelectItem>& list, bool star,
+                      SelectList& out, StepChain* chain) {
+    for (const parser::SelectItem& item : list) {
+        if (chain == nullptr && (item.call != nullptr || !item.alias.empty())) {
+            return Status::NotImplemented("a distance or an alias in a locking read's select list "
+                                          "is not supported" + Position(item.byte_offset));
+        }
+        if (item.call != nullptr) {
+            auto slot = ComputedSlotOf(scope, item.call->call, *chain);
+            if (!slot.ok()) return slot.status();
+            out.projection.push_back(slot.value());
+            out.names.push_back(item.alias.empty() ? item.call->text : item.alias);
+            out.types.push_back(chain->computed[slot.value().col_pos].call.fn->result_type_val);
+            out.type_mods.push_back(0);
+            continue;
+        }
+        const parser::ColumnName& col = item.column;
         auto ref = ResolveColumn(scope, col);
         if (!ref.ok()) return ref.status();
         out.projection.push_back(ref.value());
-        out.names.push_back(col.qualified() ? col.qualifier + "." + col.name : col.name);
+        out.names.push_back(!item.alias.empty() ? item.alias
+                            : col.qualified()   ? col.qualifier + "." + col.name
+                                                : col.name);
         const catalog::SysColumnRow& projected = ColumnAt(scope, ref.value());
         out.types.push_back(projected.type_val);
         out.type_mods.push_back(catalog::TypeModOf(projected.type_val, projected.len));
@@ -3925,11 +4026,11 @@ std::optional<Step> WithoutDrawn(const Step& where) {
 
 StatusOr<SelectList> CompileSelectList(const catalog::TableAccess& access,
                                        std::string_view binding,
-                                       const std::vector<parser::ColumnName>& list, bool star,
+                                       const std::vector<parser::SelectItem>& list, bool star,
                                        const parser::SelectStmt* absorbed) {
     const Scope scope = OneRelationScope(access, binding, absorbed);
     SelectList out;
-    if (Status s = ProjectColumns(scope, list, star, out); !s.ok()) return s;
+    if (Status s = ProjectColumns(scope, list, star, out, /*chain=*/nullptr); !s.ok()) return s;
     return out;
 }
 
@@ -5535,7 +5636,7 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // aggregated statement's labels, and nothing is copied or allocated twice.
     SelectList list{std::move(chain.projection), std::move(chain.column_names),
                     std::move(chain.projection_types), std::move(chain.projection_type_mods)};
-    const Status projected = ProjectColumns(scope, stmt.projection, stmt.star(), list);
+    const Status projected = ProjectColumns(scope, stmt.projection, stmt.star(), list, &chain);
     chain.projection = std::move(list.projection);
     chain.column_names = std::move(list.names);
     chain.projection_types = std::move(list.types);
@@ -5552,21 +5653,45 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
     // so the rule is a property of this function rather than of a
     // guarantee two files away.
     for (const parser::SortKey& written : stmt.order_by) {
-        // Every key here is a plain column reference: an aggregate one is
+        // Every key here is a column or a distance: an aggregate one is
         // parseable only over a fold, and the fold's whole tail is refused
         // above.
-        auto ref = ResolveColumn(scope, written.key.column);
-        if (!ref.ok()) return ref.status();
-        if (ref.value().up != 0) {
+        auto target = ResolveOrderKey(scope, stmt, written.key);
+        if (!target.ok()) return target.status();
+        if (target.value().call != nullptr) {
+            auto slot = ComputedSlotOf(scope, *target.value().call, chain);
+            if (!slot.ok()) return slot.status();
+            chain.sort_keys.push_back(
+                SortKey{slot.value(), chain.computed[slot.value().col_pos].call.fn->result_type_val,
+                        written.descending});
+            continue;
+        }
+        const ColumnRef ref = target.value().column;
+        if (ref.up != 0) {
             return Status::Unsupported("ORDER BY cannot name an outer query's column" +
                                        Position(written.key.column.byte_offset));
         }
-        if (const std::uint32_t type_val = ColumnAt(scope, ref.value()).type_val;
-            catalog::IsUnorderedType(type_val)) {
+        const std::uint32_t type_val = ColumnAt(scope, ref).type_val;
+        if (catalog::IsUnorderedType(type_val)) {
             return HasNoOrder(type_val, "ORDER BY", Position(written.key.column.byte_offset));
         }
-        chain.sort_keys.push_back(SortKey{ref.value(), ColumnAt(scope, ref.value()).type_val,
-                                          written.descending});
+        chain.sort_keys.push_back(SortKey{ref, type_val, written.descending});
+    }
+    // A conjunct that is one of the computed values fills it: every row that
+    // leaves the chain passed each step's function conjuncts as it stood, so
+    // the slot holds that row's (§2.2). A call inside an `OR` may go unasked
+    // and fills nothing.
+    for (std::size_t k = 0; k < chain.computed.size(); ++k) {
+        StepChain::Computed& value = chain.computed[k];
+        for (Step& step : chain.steps) {
+            for (FunctionPredicate& pred : step.fn_residual) {
+                for (FunctionSide* side : {&pred.lhs, &pred.rhs}) {
+                    if (!side->call.has_value() || !SameCall(*side->call, value.call)) continue;
+                    side->call->fills = static_cast<std::uint16_t>(k);
+                    value.by_conjunct = true;
+                }
+            }
+        }
     }
 
     // ---- The elision: an order the chain already emits needs no sort -----

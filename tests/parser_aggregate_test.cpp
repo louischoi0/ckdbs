@@ -160,7 +160,7 @@ TEST(ParserAggregateTest, AColumnMayStillBeNamedCount) {
     const SelectStmt sel = MustSelect(Parse("SELECT count FROM t"));
     EXPECT_FALSE(sel.aggregated());
     ASSERT_EQ(sel.projection.size(), 1u);
-    EXPECT_EQ(sel.projection[0].name, "count");
+    EXPECT_EQ(sel.projection[0].column.name, "count");
 }
 
 TEST(ParserAggregateTest, AColumnNamedCountIsUsableInEveryPosition) {
@@ -168,7 +168,7 @@ TEST(ParserAggregateTest, AColumnNamedCountIsUsableInEveryPosition) {
         MustSelect(Parse("SELECT count, sum FROM t WHERE count = 1 AND min = 2"));
     EXPECT_FALSE(sel.aggregated());
     ASSERT_EQ(sel.projection.size(), 2u);
-    EXPECT_EQ(sel.projection[1].name, "sum");
+    EXPECT_EQ(sel.projection[1].column.name, "sum");
     ASSERT_EQ(sel.where.size(), 2u);
     EXPECT_EQ(sel.where[0].col.name, "count");
 }
@@ -179,7 +179,7 @@ TEST(ParserAggregateTest, AColumnMayStillBeNamedGroup) {
     const SelectStmt sel = MustSelect(Parse("SELECT group FROM t WHERE group = 1"));
     EXPECT_FALSE(sel.aggregated());
     ASSERT_EQ(sel.projection.size(), 1u);
-    EXPECT_EQ(sel.projection[0].name, "group");
+    EXPECT_EQ(sel.projection[0].column.name, "group");
 }
 
 TEST(ParserAggregateTest, AQualifiedNameFromTheFunctionSetIsAColumn) {
@@ -188,8 +188,8 @@ TEST(ParserAggregateTest, AQualifiedNameFromTheFunctionSetIsAColumn) {
     const SelectStmt sel = MustSelect(Parse("SELECT a.count FROM t AS a"));
     EXPECT_FALSE(sel.aggregated());
     ASSERT_EQ(sel.projection.size(), 1u);
-    EXPECT_EQ(sel.projection[0].qualifier, "a");
-    EXPECT_EQ(sel.projection[0].name, "count");
+    EXPECT_EQ(sel.projection[0].column.qualifier, "a");
+    EXPECT_EQ(sel.projection[0].column.name, "count");
 }
 
 TEST(ParserAggregateTest, APlainSelectIsUnchangedByTheClauseExisting) {
@@ -201,8 +201,8 @@ TEST(ParserAggregateTest, APlainSelectIsUnchangedByTheClauseExisting) {
     EXPECT_TRUE(sel.agg_items.empty());
     EXPECT_TRUE(sel.group_by.empty());
     ASSERT_EQ(sel.projection.size(), 2u);
-    EXPECT_EQ(sel.projection[0].name, "a");
-    EXPECT_EQ(sel.projection[1].name, "b");
+    EXPECT_EQ(sel.projection[0].column.name, "a");
+    EXPECT_EQ(sel.projection[1].column.name, "b");
 }
 
 TEST(ParserAggregateTest, StarIsStillAStar) {
@@ -402,7 +402,7 @@ TEST(ParserAggregateTest, HavingInsideASubqueryIsRefused) {
 TEST(ParserAggregateTest, HavingIsNotReserved) {
     const SelectStmt sel = MustSelect(Parse("SELECT having FROM t WHERE having = 1"));
     ASSERT_EQ(sel.projection.size(), 1u);
-    EXPECT_EQ(sel.projection[0].name, "having");
+    EXPECT_EQ(sel.projection[0].column.name, "having");
 }
 
 TEST(ParserAggregateTest, ANonAggregatedOrderByParsesSinceV09) {

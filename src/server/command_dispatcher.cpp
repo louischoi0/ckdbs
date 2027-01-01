@@ -215,7 +215,8 @@ Status LockingReadPagination(const parser::SelectStmt& stmt, const std::string& 
         unbuilt = "with LIMIT and no ORDER BY <tuple key>";
     } else if (!stmt.limit.has_value()) {
         unbuilt = "with ORDER BY and no LIMIT";
-    } else if (stmt.order_by.size() != 1 || stmt.order_by.front().key.is_aggregate) {
+    } else if (stmt.order_by.size() != 1 || stmt.order_by.front().key.is_aggregate ||
+               stmt.order_by.front().key.call != nullptr) {
         unbuilt = "with ORDER BY of anything but the tuple key alone";
     } else if (stmt.order_by.front().descending) {
         unbuilt = "with ORDER BY ... DESC";
@@ -6702,10 +6703,10 @@ DispatchOutcome CommandDispatcher::ExportStatisticsDocument(
     stmt.from.schema = std::string(exec::kCatalogSchema);
     stmt.from.table_name = std::string(view);
     stmt.from.byte_offset = at;
-    parser::ColumnName column;
-    column.name = "document";
-    column.byte_offset = at;
-    stmt.projection.push_back(std::move(column));
+    parser::SelectItem item;
+    item.column.name = "document";
+    item.column.byte_offset = item.byte_offset = at;
+    stmt.projection.push_back(std::move(item));
     where.emplace_back("relation_oid", IntValue(act.relation));
     for (auto& [name, value] : where) {
         parser::Condition cond;
@@ -15043,10 +15044,10 @@ DispatchOutcome CommandDispatcher::HandleShow(std::string_view line, std::string
     stmt.from.byte_offset = byte_of(target);
     const auto project = [&](std::span<const std::string_view> columns) {
         for (std::string_view c : columns) {
-            parser::ColumnName col;
-            col.name = std::string(c);
-            col.byte_offset = byte_of(target);
-            stmt.projection.push_back(std::move(col));
+            parser::SelectItem item;
+            item.column.name = std::string(c);
+            item.column.byte_offset = item.byte_offset = byte_of(target);
+            stmt.projection.push_back(std::move(item));
         }
     };
     // `key = <arg>`, the literal at the byte the client wrote it.
@@ -15201,12 +15202,20 @@ DispatchOutcome CommandDispatcher::HandleCatalogView(const parser::SelectStmt& s
     // The projection is resolved against the view's own column list rather
     // than a Schema, because a view has none - the names here are the
     // header the reply prints, not a stored definition.
+    //
+    // A distance is refused by name before the list and the keys are read for
+    // columns.
+    if (stmt.distances) {
+        return Refused(Status::NotImplemented(
+            "a distance in a statement over a sys view is not supported (byte " +
+            std::to_string(stmt.from.byte_offset) + ")"));
+    }
     std::vector<std::size_t> project;
     if (stmt.star()) {
         for (std::size_t i = 0; i < rows.column_names.size(); ++i) project.push_back(i);
     } else {
-        for (const parser::ColumnName& col : stmt.projection) {
-            auto found = ResolveViewColumn(rows, stmt, col);
+        for (const parser::SelectItem& item : stmt.projection) {
+            auto found = ResolveViewColumn(rows, stmt, item.column);
             if (!found.ok()) return Refused(found.status());
             project.push_back(found.value());
         }
@@ -16131,9 +16140,11 @@ DispatchOutcome CommandDispatcher::SelectBody(const std::shared_ptr<SelectRun>& 
     });
     if (!chain.ok()) {
         // BU-Q9: a form the native compile declines goes to the query layer,
-        // whose refusal stands only if its grammar reads the text.
+        // whose refusal stands only if its grammar reads the text. So does
+        // whatever is refused of a statement the layer is the oracle of
+        // (`folded`, `SelectStmt::distances`).
         if (!analyze && !line.empty() &&
-            (folded || chain.status().code() == StatusCode::kNotImplemented)) {
+            (folded || shape.distances || chain.status().code() == StatusCode::kNotImplemented)) {
             if (auto layered = TryQueryLayer(line, session, snap, context); layered.has_value()) {
                 return std::move(*layered);
             }
@@ -17928,6 +17939,9 @@ const char* NotAbsorbable(const parser::SelectStmt& body) {
     if (!body.order_by.empty()) return "ORDER BY";
     if (body.limit.has_value() || body.offset != 0) return "LIMIT or OFFSET";
     if (body.lock.has_value()) return "FOR UPDATE";
+    // In its list, its WHERE or under an alias: what absorbs a body reads
+    // columns alone (`StampBlock`, `Expand`).
+    if (body.distances) return "a distance to a constant";
     return nullptr;
 }
 
@@ -18193,8 +18207,8 @@ DispatchOutcome CommandDispatcher::HandleView(std::string_view line, Session& se
                         out.def.text = stmt.body.substr(0, star.byte_offset) + list +
                                        stmt.body.substr(star.byte_offset + 1);
                     } else {
-                        for (const parser::ColumnName& item : body->projection) {
-                            names.push_back(item.name);
+                        for (const parser::SelectItem& item : body->projection) {
+                            names.push_back(item.column.name);
                         }
                     }
                 } else if (chain.status().code() != StatusCode::kNotImplemented) {
@@ -23288,8 +23302,10 @@ StatusOr<bool> CommandDispatcher::CompileTemplateStatement(
                 // What the query layer may answer is the call's, and so is a
                 // `PLAN STRICT` a placeholder's value left unmet.
                 if (chain.status().code() == StatusCode::kPlanUnmet) return false;
-                // And of a folded statement whatever the code (`SelectBody`).
-                if (chain.status().code() == StatusCode::kNotImplemented || !tests.empty()) {
+                // And of a folded statement, or one with a distance, whatever
+                // the code (`SelectBody`).
+                if (chain.status().code() == StatusCode::kNotImplemented || !tests.empty() ||
+                    stmt.distances) {
                     return left_to_the_call("the query layer");
                 }
                 return chain.status();

@@ -20,7 +20,9 @@
 #include "kds/exec/functions.hpp"
 #include "kds/exec/index_key.hpp"
 #include "kds/exec/row_codec.hpp"
+#include "kds/exec/step_compiler.hpp"
 #include "kds/exec/type_literals.hpp"
+#include "kds/parser/parser.hpp"
 #include "kds/server/command_dispatcher.hpp"
 #include "kds/stats/cabin_store.hpp"
 #include "kds/storage/in_memory_page_store.hpp"
@@ -2223,8 +2225,8 @@ TEST(AddedTypesVector, ADistanceIsAnsweredWhereverACallMayStand) {
     EXPECT_EQ(db.Run("SELECT MIN(l2_distance(v, CAST('[0,0]' AS vector(2)))) AS d FROM t "
                      "WHERE g = 7"),
               "d\\n1");
-    // A WHERE: two columns, one kept out of the row, natively; a constant, in
-    // the layer. A NULL vector is at no distance.
+    // A WHERE: two columns, one kept out of the row. A NULL vector is at no
+    // distance.
     EXPECT_EQ(db.Run("SELECT id FROM t WHERE l2_distance(v, w) < 6"), "id\\n1\\n2");
     EXPECT_NE(db.Run("ANALYZE SELECT id FROM t WHERE l2_distance(v, w) < 6").find("filter fn"),
               std::string::npos);
@@ -2241,15 +2243,202 @@ TEST(AddedTypesVector, ADistanceIsAnsweredWhereverACallMayStand) {
     EXPECT_EQ(db.Run("SELECT d FROM t ORDER BY id"), "d\\n5\\n1\\n1\\n0");
     db.Ok("UPDATE t SET d = inner_product(v, w) WHERE id = 3 OR id = 4");
     EXPECT_EQ(db.Run("SELECT d FROM t WHERE id > 2 ORDER BY id"), "d\\nNULL\\n0");
-    // A write's WHERE is native, so a constant there is refused (PLAN-AF-001's).
+    // A write's WHERE, of two columns and of a column and a constant.
     EXPECT_EQ(db.Run("DELETE FROM t WHERE l2_distance(v, w) = 10").rfind("DELETED 1", 0), 0u);
-    for (const char* sql : {"DELETE FROM t WHERE l2_distance(v, '[0,0]') < 1",
-                            "UPDATE t SET g = 1 WHERE l2_distance(v, '[0,0]') < 1"}) {
-        db.Refused(sql, "column reference", "'[0,0]'");
-    }
+    EXPECT_EQ(db.Run("UPDATE t SET g = 1 WHERE l2_distance(v, '[0,0]') > 4").rfind("UPDATED 1", 0),
+              0u);
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE g = 1"), "id\\n1");
+    EXPECT_EQ(db.Run("DELETE FROM t WHERE id = 9 OR l2_distance('[0,1]', v) = 0")
+                  .rfind("DELETED 1", 0), 0u);
+    EXPECT_EQ(db.Run("SELECT id FROM t ORDER BY id"), "id\\n1\\n3");
+    db.Refused("DELETE FROM t WHERE l2_distance(v, '[0]') < 1", "a vector(2) takes 2 number(s), not 1", "'[0]'");
+    db.Refused("UPDATE t SET g = 1 WHERE l2_distance(v, 3) < 1", "column reference", "3)");
+    db.Refused("UPDATE t SET g = 1 WHERE l2_distance(v, NULL) < 1", "column reference", "NULL");
     EXPECT_EQ(db.Run("SELECT name, arity, purity, result_type FROM sys.functions "
                      "WHERE name = 'l2_distance'"),
               "name,arity,purity,result_type\\nl2_distance,2,immutable,float64");
+}
+
+// ---- PLAN-AF-001-S1: a distance to a constant on the step chain -----------
+//
+// The layer is the oracle (R4): `1 = 1` in a WHERE is no native conjunct, so
+// the same statement with it is the layer's.
+struct DistanceSelect : ::testing::Test {
+    Instance db;
+
+    void SetUp() override {
+        db.Ok("CREATE TABLE d (id int64, g int64, far int64, n varchar(16), "
+              "v vector(2) OUT OF ROW NULL, w vector(2) IN ROW)");
+        // No distance ties, and none is in the order of `id` or of `far`.
+        db.Ok("INSERT INTO d VALUES (1, 7, 1, 'a', '[9,0]', '[1,1]'), (2, 7, 2, 'b', '[2,0]', '[1,1]'), "
+              "(3, 8, 3, 'c', '[0,0]', '[1,1]'), (4, 7, 4, 'd', '[5,0]', '[2,2]'), "
+              "(5, 7, 5, 'e', NULL, '[3,3]'), (6, 7, 6, 'f', '[1,0]', '[9,9]')");
+        db.Ok("CREATE INDEX d_far ON d (far)");
+        db.Ok("CREATE INDEX d_g ON d (g)");
+        db.Ok("CREATE TABLE j (id int64, did int64, far int64)");
+        db.Ok("INSERT INTO j VALUES (1, 6, 1), (2, 4, 2), (3, 1, 3), (4, 4, 4)");
+    }
+    bool Native(const std::string& sql) { return db.Run("ANALYZE " + sql).rfind("ERR", 0) != 0; }
+    // `sql`, which has a WHERE, answered by the chain as the layer answers it.
+    void Same(const std::string& sql) {
+        const std::size_t at = sql.find("WHERE ") + 6;
+        const std::string layer = sql.substr(0, at) + "1 = 1 AND " + sql.substr(at);
+        EXPECT_TRUE(Native(sql)) << sql << " -> " << db.Run("ANALYZE " + sql);
+        EXPECT_FALSE(Native(layer)) << layer;
+        const std::string out = db.Run(sql);
+        EXPECT_NE(out.rfind("ERR", 0), 0u) << sql << " -> " << out;
+        EXPECT_EQ(out, db.Run(layer)) << sql;
+    }
+};
+
+TEST_F(DistanceSelect, TheChainAnswersTheLayersRowsAndHeadings) {
+    // The order's own statement, over an index pinned whole: the nearest rows
+    // and not the first (`[quiet-wrong]`, the stream under a LIMIT).
+    const std::string nearest =
+        "SELECT id, cosine_distance(w, '[1,0]') AS a, l2_distance(v, '[0,0]') AS d FROM d "
+        "WHERE g = 7 ORDER BY d LIMIT 2";
+    Same(nearest);
+    EXPECT_EQ(db.Run("SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE g = 7 ORDER BY d LIMIT 2"),
+              "id,d\\n6,1\\n2,2");
+    for (const char* sql : {
+             // In the ORDER BY alone, so nothing but the key reads the vector.
+             "SELECT id FROM d WHERE g = 7 ORDER BY l2_distance(v, '[0,0]')",
+             "SELECT id FROM d WHERE g = 7 ORDER BY l2_distance(v, '[0,0]') DESC LIMIT 3 OFFSET 1",
+             "SELECT * FROM d WHERE g > 0 ORDER BY l2_distance(v, '[0,0]') LIMIT 3",
+             // In the list alone, and alone in it: no `SELECT *`.
+             "SELECT l2_distance(v, '[0,0]') FROM d WHERE g = 7 LIMIT 3",
+             "SELECT l2_distance( v ,'[0, 0]' ), id AS x, d.n FROM d WHERE id > 0",
+             // Beside other keys, a key twice, the constant first.
+             "SELECT id, inner_product('[1,0]', v) AS p FROM d WHERE id > 0 ORDER BY g DESC, p DESC",
+             "SELECT id AS x FROM d WHERE id > 0 ORDER BY l2_distance(v, '[3,0]'), x",
+             "SELECT l2_distance(v, '[0,0]') AS a, l2_distance(v, '[9,0]') AS b, "
+             "l2_distance(w, '[0,0]') AS c FROM d WHERE id != 9 ORDER BY b",
+             // Compared, and the same call in the list and the order.
+             "SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE l2_distance(v, '[0,0]') < 6 "
+             "ORDER BY d DESC",
+             "SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE id = 3 OR "
+             "l2_distance(v, '[0,0]') > 4 ORDER BY id",
+             "SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE l2_distance(v, '[0,0]') IS NULL",
+         }) {
+        Same(sql);
+    }
+}
+
+// `[quiet-wrong]` An output's name is asked before a column's: read as the
+// column, the index on `far` holds the order and the sort is dropped.
+TEST_F(DistanceSelect, AnOrderByNameIsAnOutputsBeforeAColumns) {
+    const std::string far = "SELECT id, l2_distance(v, '[0,0]') AS far FROM d WHERE id > 0 ";
+    Same(far + "ORDER BY far LIMIT 3");
+    EXPECT_EQ(db.Run("SELECT id, l2_distance(v, '[0,0]') AS far FROM d ORDER BY far LIMIT 3"),
+              "id,far\\n3,0\\n6,1\\n2,2");
+    Same(far + "ORDER BY d.far DESC LIMIT 2");  // qualified, it is the column
+    Same("SELECT far AS id, l2_distance(w, '[0,0]') AS x FROM d WHERE id > 0 ORDER BY id DESC");
+    db.Refused("SELECT id AS x, l2_distance(v, '[0,0]') AS x FROM d ORDER BY x", "ambiguous", "x");
+    // With no distance nothing moved: the column, by its index.
+    EXPECT_NE(db.Run("ANALYZE SELECT id FROM d ORDER BY far LIMIT 2").find("index"),
+              std::string::npos);
+}
+
+TEST_F(DistanceSelect, AJoinIsOrderedByADistanceAndByAnOutputsName) {
+    const std::string join =
+        "SELECT j.id, d.id AS k, l2_distance(d.v, '[0,0]') AS x FROM j JOIN d ON j.did = d.id ";
+    Same(join + "WHERE d.g = 7 ORDER BY x, id");
+    Same(join + "WHERE d.g = 7 ORDER BY x DESC, k, id DESC LIMIT 3");
+    Same(join + "WHERE l2_distance(d.v, '[0,0]') > 1 AND j.id > 1 ORDER BY x, id");
+    Same("SELECT j.id, l2_distance(d.v, '[0,0]') AS x FROM d JOIN j ON j.did = d.id "
+         "WHERE j.far > 0 ORDER BY id LIMIT 2");
+}
+
+// One value a distinct call, and one its conjunct is fills it (§2.2).
+TEST_F(DistanceSelect, ACallNamedTwiceIsOneValue) {
+    const auto compiled = [&](const std::string& sql) {
+        parser::Parser parser(sql);
+        auto stmt = parser.Parse();
+        EXPECT_TRUE(stmt.ok()) << stmt.status().message();
+        auto chain = exec::Compile(db.catalog(), std::get<parser::SelectStmt>(stmt.value()));
+        EXPECT_TRUE(chain.ok()) << chain.status().message();
+        return std::move(chain.value());
+    };
+    const auto one = compiled("SELECT l2_distance(v, '[1,0]') AS a, l2_distance(v, '[1.0, 0]') FROM d "
+                              "WHERE L2_DISTANCE(v, '[1,0]') < 5 ORDER BY a");
+    ASSERT_EQ(one.computed.size(), 1u);
+    EXPECT_TRUE(one.computed[0].by_conjunct);
+    EXPECT_EQ(one.projection[0], one.projection[1]);
+    EXPECT_EQ(one.sort_keys[0].ref, one.projection[0]);
+    const auto many = compiled(
+        "SELECT l2_distance(v, '[1,0]') AS a, l2_distance(v, '[2,0]'), l2_distance(w, '[1,0]'), "
+        "inner_product(v, '[1,0]'), l2_distance('[1,0]', v) FROM d "
+        "WHERE id = 1 OR l2_distance(v, '[1,0]') < 5 ORDER BY id");
+    EXPECT_EQ(many.computed.size(), 5u);
+    for (const auto& value : many.computed) EXPECT_FALSE(value.by_conjunct);
+    EXPECT_TRUE(many.sort_keys.empty());  // the tuple key's order is still the walk's
+}
+
+// What the native grammar does not take stays the layer's (R8), and what the
+// other readers of a list or a key cannot take is refused by name.
+TEST_F(DistanceSelect, EveryOtherPlaceIsTheLayersOrRefusedByName) {
+    for (const char* sql : {
+             "SELECT id AS x FROM d ORDER BY x",  // an alias beside no distance
+             "SELECT (l2_distance(v, '[0,0]')) AS d FROM d",
+             "SELECT l2_distance(v, w) AS d FROM d",
+             "SELECT l2_distance(v, NULL) AS d FROM d",
+             "SELECT l2_distance(v, CAST('[1,1]' AS vector(2))) AS d FROM d",
+             "SELECT MIN(far), l2_distance(w, '[0,0]') AS x FROM d GROUP BY l2_distance(w, '[0,0]')",
+             "SELECT id, l2_distance(v, '[0,0]') AS d FROM d ORDER BY 2",
+             "SELECT id, DATE(NOW()) = DATE(NOW()) AS t, l2_distance(v, '[0,0]') AS d FROM d",
+             "SELECT id FROM d WHERE (SELECT l2_distance(e.v, '[0,0]') FROM d AS e WHERE e.id = 2) = 2",
+         }) {
+        EXPECT_FALSE(Native(sql)) << sql;
+        EXPECT_NE(db.Run(sql).rfind("ERR", 0), 0u) << sql << " -> " << db.Run(sql);
+    }
+    // Integer arithmetic against a float64 call, alone and under an OR: the
+    // layer's own to type, not its walk's to refuse.
+    for (const char* where : {"l2_distance(v, '[0,0]') < 2 + 1", "id = 9 OR l2_distance(v, '[0,0]') < 2 + 1"}) {
+        EXPECT_EQ(db.Run(std::string("SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE ") + where + " ORDER BY id"),
+                  "id,d\\n2,2\\n3,0\\n6,1") << where;
+    }
+    const std::string for_update = "SELECT id, l2_distance(v, '[0,0]') AS d FROM d WHERE id = 1 FOR UPDATE";
+    db.Ok("BEGIN");
+    db.Refused(for_update, "a distance or an alias in a locking read", "l2_distance");
+    db.Ok("ROLLBACK");
+    // `[quiet-wrong]` Its ORDER BY is the column's, so an alias of that name
+    // would claim and answer another row.
+    for (const char* call : {"l2_distance(v, '[0,0]')", "l2_distance(v, v)"}) {
+        db.Ok("BEGIN");
+        db.Refused("SELECT far AS id, g FROM d WHERE g = 7 AND " + std::string(call) +
+                       " < 9 ORDER BY id LIMIT 1 FOR UPDATE",
+                   "a distance or an alias in a locking read", "far AS");
+        db.Ok("ROLLBACK");
+    }
+    db.Ok("BEGIN");
+    db.Refused("SELECT id FROM d WHERE g = 7 ORDER BY l2_distance(v, '[0,0]') LIMIT 1 FOR UPDATE",
+               "anything but the tuple key", "FOR UPDATE");
+    db.Ok("ROLLBACK");
+    db.Refused("SELECT name FROM sys.tables ORDER BY l2_distance(name, '[0]')",
+               "a distance in a statement over a sys view", "sys.tables");
+    for (const char* key : {"l2_distance(v, '[0,0]')", "l2_distance(v, '[0,0]') < 1 AND id > 0"}) {
+        const std::string out = db.Run("CREATE CABIN ON d(" + std::string(key) + ")");
+        EXPECT_EQ(out.rfind("ERR", 0), 0u) << out;
+    }
+    // The layer's words stand for what the chain refuses of one.
+    db.Refused("SELECT id, l2_distance(v, '[0]') AS d FROM d ORDER BY d", "does not fit vector(2)",
+               "'[0]'");
+    db.Refused("SELECT id, l2_distance(v, '[0,0]') AS d FROM d ORDER BY v", "ORDER BY", "v");
+}
+
+// A view over a body with a distance is a derived table, its columns whole.
+TEST_F(DistanceSelect, AViewsBodyKeepsItsDistance) {
+    db.Ok("CREATE VIEW near AS SELECT id, l2_distance(v, '[0,0]') AS x, g FROM d WHERE g = 7");
+    db.Ok("CREATE VIEW some AS SELECT id, v FROM d WHERE l2_distance(v, '[0,0]') < 3");
+    db.Ok("CREATE VIEW plain AS SELECT id AS k, v AS vec FROM d WHERE g = 7");
+    db.Ok("CREATE VIEW bare AS SELECT id, v FROM d WHERE g = 7");
+    EXPECT_EQ(db.Run("SELECT * FROM near WHERE x < 3 ORDER BY x"), "id,x,g\\n6,1,7\\n2,2,7");
+    EXPECT_EQ(db.Run("SELECT id FROM some ORDER BY id"), "id\\n2\\n3\\n6");
+    for (const char* sql : {"SELECT k, l2_distance(vec, '[0,0]') AS x FROM plain ORDER BY x LIMIT 2",
+                            "SELECT id AS k, l2_distance(v, '[0,0]') AS x FROM bare ORDER BY x LIMIT 2"}) {
+        EXPECT_EQ(db.Run(sql), "k,x\\n6,1\\n2,2") << sql;
+    }
+    EXPECT_TRUE(Native("SELECT id, l2_distance(v, '[0,0]') AS x FROM bare ORDER BY x LIMIT 2"));
 }
 
 // TYPE-AC-001-S4: an UPDATE under an index, a Cabin or an assertion reads no

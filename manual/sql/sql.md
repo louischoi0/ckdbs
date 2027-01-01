@@ -1418,9 +1418,10 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     ```
 
   - **Narrow such a search by an indexed column.** No index finds a near vector: every row the `WHERE` keeps is
-    read and its distance computed, all of them are held in memory (at most `sort_max_rows` rows, whatever their
-    size), and the query holds its core until it ends, so other sessions on that core wait.
-  - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns; one to a constant is refused. Read the keys with a `SELECT` first.
+    read and its distance computed. Written as above, a column beside a vector as text with a `LIMIT`, it holds the rows the `LIMIT` asks for and
+    gives its core back as any long read does. Any other form - a `CAST`, two columns in the list or the `ORDER BY`, a distance inside an
+    expression - holds all of them in memory (at most `sort_max_rows` rows, whatever their size) and its core until it ends, so other sessions on that core wait.
+  - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns, or a column and a vector written as text (`'[1, 2]'`, not a `CAST`).
   - `cosine_distance` of a vector of zeros is refused (`InvalidArgument`) and ends the statement, since zeros have no direction: keep them out of the table or out of the `WHERE`.
     So is one of elements so small that their squares vanish, under about 1e-19 (`OutOfRange`), and any distance whose sum passes `float32`'s range.
   - `CAST` takes a vector to text and text to `vector(N)`. Nothing else converts to one or from one, and no vector is cut or padded to another `N`.

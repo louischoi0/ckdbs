@@ -545,6 +545,31 @@ TEST_F(TemplateTest, RegisteredOnceAndCalledAsOneTransaction) {
     EXPECT_EQ(Do("DROP TEMPLATE transfer").status.code(), StatusCode::kNotFound);
 }
 
+// PLAN-AF-001-S1: a body's distance to a constant, from a kept parse or from
+// its bound text, in a read and in a write's WHERE.
+TEST_F(TemplateTest, ABodysDistanceToAConstantIsTheStatementsOwn) {
+    for (const char* x : {"a", "b"}) {
+        const std::string t = std::string("d_") + x;
+        Ok("CREATE TABLE " + t + " (id int64, g int64, v vector(2) OUT OF ROW)");
+        Ok("INSERT INTO " + t + " VALUES (1, 7, '[9,0]'), (2, 7, '[2,0]'), (3, 7, '[1,0]'), (4, 8, '[0,0]')");
+    }
+    const auto replies = [&](const std::string& x, bool kept) {
+        const std::string t = "d_" + x;
+        return RepliesOf(x, kept,
+                         {"CREATE TEMPLATE near_" + x + " (k int64) AS SELECT id, l2_distance(v, '[0,0]') AS d "
+                          "FROM " + t + " WHERE g = $k ORDER BY d LIMIT 2; END",
+                          "CREATE TEMPLATE cut_" + x + " (k int64) AS DELETE FROM " + t +
+                          " WHERE g = $k AND l2_distance(v, '[0,0]') > 5; END"},
+                         {"CALL near_" + x + "(7)", "CALL near_" + x + "(8)", "CALL cut_" + x + "(7)",
+                          "CALL near_" + x + "(7)", "SELECT id FROM " + t + " ORDER BY id"});
+    };
+    const auto kept = replies("a", true);
+    EXPECT_EQ(kept, replies("b", false));
+    EXPECT_NE(kept[0].find("id,d\\n3,1\\n2,2"), std::string::npos) << kept[0];
+    EXPECT_NE(kept[1].find("id,d\\n4,0"), std::string::npos) << kept[1];
+    EXPECT_NE(kept[4].find("id\\n2\\n3\\n4"), std::string::npos) << kept[4];
+}
+
 TEST_F(TemplateTest, ARefusedStatementRollsTheWholeCallBackAndNamesItsPlace) {
     Ok(kTransfer);
     Ok("CALL transfer(1, 2, 30)");

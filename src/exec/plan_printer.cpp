@@ -128,16 +128,33 @@ std::string FormatPredicate(const StepPredicate& pred) {
     return head + " " + FormatOperand(pred.rhs);
 }
 
-std::string FormatFunctionSide(const FunctionSide& side) {
-    if (!side.call.has_value()) return FormatOperand(side.plain);
-    std::string out(side.call->fn->name);
-    out += '(';
-    for (std::size_t i = 0; i < side.call->args.size(); ++i) {
-        if (i > 0) out += ", ";
-        out += FormatColumnRef(side.call->args[i]);
+// A call, its constant by its type and not its text: a vector's runs to
+// thousands of numbers.
+std::string FormatCall(const FunctionTerm& call) {
+    std::vector<std::string> args;
+    for (const ColumnRef& ref : call.args) args.push_back(FormatColumnRef(ref));
+    if (call.constant != nullptr) {
+        args.insert(args.begin() + call.constant_at,
+                    "vector(" +
+                        std::to_string(call.constant->str_val.size() /
+                                       catalog::kVectorElementBytes) +
+                        ")");
     }
-    out += ')';
-    return out;
+    std::string out(call.fn->name);
+    out += '(';
+    for (std::size_t i = 0; i < args.size(); ++i) out += (i > 0 ? ", " : "") + args[i];
+    return out + ")";
+}
+
+std::string FormatFunctionSide(const FunctionSide& side) {
+    return side.call.has_value() ? FormatCall(*side.call) : FormatOperand(side.plain);
+}
+
+// What a select list or a sort key reads: a column, or a computed value as the
+// call it is.
+std::string FormatOutput(const StepChain& chain, const ColumnRef& ref) {
+    if (ref.up != 0 || ref.rel_slot != chain.steps.size()) return FormatColumnRef(ref);
+    return FormatCall(chain.computed[ref.col_pos].call);
 }
 
 // A function conjunct (AP-S4), printed under its own word so a plan never
@@ -505,7 +522,7 @@ std::string FormatPlan(const StepChain& chain) {
         for (std::size_t i = 0; i < chain.projection.size(); ++i) {
             if (i > 0) os << ", ";
             os << (i < chain.column_names.size() ? chain.column_names[i] : std::string("?")) << '='
-               << FormatColumnRef(chain.projection[i]);
+               << FormatOutput(chain, chain.projection[i]);
         }
     }
 
@@ -521,7 +538,7 @@ std::string FormatPlan(const StepChain& chain) {
         os << "\nsort ";
         for (std::size_t i = 0; i < chain.sort_keys.size(); ++i) {
             if (i > 0) os << ", ";
-            os << FormatColumnRef(chain.sort_keys[i].ref)
+            os << FormatOutput(chain, chain.sort_keys[i].ref)
                << (chain.sort_keys[i].descending ? " desc" : " asc");
         }
     }

@@ -193,8 +193,8 @@ TEST(ParserPaginationTest, LimitTakesTheFullUnsignedRange) {
 TEST(ParserPaginationTest, ColumnsMayBeNamedLimitAndOffset) {
     const SelectStmt sel = MustSelect(Parse("SELECT limit, offset FROM t"));
     ASSERT_EQ(sel.projection.size(), 2u);
-    EXPECT_EQ(sel.projection[0].name, "limit");
-    EXPECT_EQ(sel.projection[1].name, "offset");
+    EXPECT_EQ(sel.projection[0].column.name, "limit");
+    EXPECT_EQ(sel.projection[1].column.name, "offset");
 }
 
 TEST(ParserPaginationTest, ATableMayBeNamedOrder) {

@@ -567,8 +567,18 @@ struct EmptyConjuncts {
 // build annotation.
 struct FunctionTerm {
     const FunctionEntry* fn = nullptr;
-    std::vector<ColumnRef> args;
+    std::vector<ColumnRef> args;    // the columns, in written order
     std::uint32_t byte_offset = 0;  // the call's, for a refusal it makes on a row
+    // A distance's constant in the column's own form, and its place among the
+    // arguments (PLAN-AF-001); null for none. Shared: it is as long as a
+    // vector, and a chain is copied. **A reader that makes another structure of
+    // a call from `args` alone makes one of a call without it**
+    // `[quiet-wrong]`.
+    std::uint32_t constant_at = 0;
+    std::shared_ptr<const parser::AstValue> constant;
+    // In a conjunct of a step: the computed value (`StepChain::computed`) that
+    // is this same call, which evaluating the conjunct fills.
+    std::optional<std::uint16_t> fills;
 };
 
 // One side of a function conjunct: a call, or what a `StepPredicate`'s
@@ -1258,6 +1268,19 @@ struct StepChain {
     // - steps[0] the FROM relation, steps[i] the i-th JOIN - where it kept
     // it. A step's `step_id` is its relation's written position either way.
     std::vector<Step> steps;
+
+    // The calls the select list and the sort keys read, each distinct one once
+    // (PLAN-AF-001 §2.2): call `k`'s value is the frame's
+    // `ColumnRef{0, steps.size(), k}`, computed once a row that reached the
+    // sink. `[quiet-wrong]` That slot is no step's, so what a step must decode
+    // for a call is noted from here (`ReadColumnsOf`) and never from the
+    // reference.
+    struct Computed {
+        FunctionTerm call;
+        // A conjunct every emitted row passed is this call and filled the slot.
+        bool by_conjunct = false;
+    };
+    std::vector<Computed> computed;
 
     // The select list, resolved. Empty means `SELECT *`, which the
     // grammar only admits for a single relation (V06) and which therefore

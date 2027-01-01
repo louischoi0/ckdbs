@@ -91,7 +91,8 @@ void StampCondition(parser::Condition& cond, const Stamp& stamp) {
 }
 
 void StampBlock(parser::SelectStmt& block, const Stamp& stamp) {
-    for (parser::ColumnName& item : block.projection) StampName(item, stamp);
+    // No body holds a distance to a constant (`NotAbsorbable`).
+    for (parser::SelectItem& item : block.projection) StampName(item.column, stamp);
     StampRelation(block.from, stamp);
     for (parser::JoinClause& join : block.joins) {
         StampRelation(join.relation, stamp);
@@ -166,7 +167,7 @@ StatusOr<Expanded> Expand(catalog::Catalog& catalog, const catalog::ViewDef& def
     out.view.lens = ref.lens;
     out.view.binding = ref.binding();
     for (std::size_t i = 0; i < def.columns.size(); ++i) {
-        out.view.columns.emplace_back(def.columns[i], out.body.projection[i]);
+        out.view.columns.emplace_back(def.columns[i], out.body.projection[i].column);
     }
     return out;
 }
@@ -255,11 +256,11 @@ StatusOr<std::optional<parser::SelectStmt>> AbsorbAt(catalog::Catalog& catalog,
     // (DP-Q12): never the base relations' `*`.
     if (stmt.star() && stmt.joins.empty() && defs[0].has_value()) {
         for (const std::string& column : defs[0]->columns) {
-            parser::ColumnName name;
-            name.name = column;
-            name.lens = stmt.from.lens;
-            name.byte_offset = stmt.from.byte_offset;
-            out.projection.push_back(std::move(name));
+            parser::SelectItem item;
+            item.column.name = column;
+            item.column.lens = stmt.from.lens;
+            item.column.byte_offset = item.byte_offset = stmt.from.byte_offset;
+            out.projection.push_back(std::move(item));
         }
     }
     return std::optional<parser::SelectStmt>(std::move(out));

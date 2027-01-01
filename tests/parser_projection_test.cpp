@@ -51,8 +51,8 @@ TEST(ParserProjectionTest, ASingleUnqualifiedColumnParses) {
     const SelectStmt sel = MustSelect(Parse("SELECT name FROM t"));
     EXPECT_FALSE(sel.star());
     ASSERT_EQ(sel.projection.size(), 1u);
-    EXPECT_EQ(sel.projection[0].name, "name");
-    EXPECT_FALSE(sel.projection[0].qualified());
+    EXPECT_EQ(sel.projection[0].column.name, "name");
+    EXPECT_FALSE(sel.projection[0].column.qualified());
 }
 
 TEST(ParserProjectionTest, ColumnsKeepTheirWrittenOrder) {
@@ -61,10 +61,10 @@ TEST(ParserProjectionTest, ColumnsKeepTheirWrittenOrder) {
     // change the shape of every result row.
     const SelectStmt sel = MustSelect(Parse("SELECT c, a, b, a FROM t"));
     ASSERT_EQ(sel.projection.size(), 4u);
-    EXPECT_EQ(sel.projection[0].name, "c");
-    EXPECT_EQ(sel.projection[1].name, "a");
-    EXPECT_EQ(sel.projection[2].name, "b");
-    EXPECT_EQ(sel.projection[3].name, "a") << "a repeated column is the client's business";
+    EXPECT_EQ(sel.projection[0].column.name, "c");
+    EXPECT_EQ(sel.projection[1].column.name, "a");
+    EXPECT_EQ(sel.projection[2].column.name, "b");
+    EXPECT_EQ(sel.projection[3].column.name, "a") << "a repeated column is the client's business";
 }
 
 TEST(ParserProjectionTest, QualifiedAndBareColumnsMixInOneList) {
@@ -72,17 +72,17 @@ TEST(ParserProjectionTest, QualifiedAndBareColumnsMixInOneList) {
         MustSelect(Parse("SELECT a.x, y, b.z FROM t AS a JOIN u AS b ON a.id = b.id"));
     ASSERT_EQ(sel.projection.size(), 3u);
 
-    EXPECT_EQ(sel.projection[0].qualifier, "a");
-    EXPECT_EQ(sel.projection[0].name, "x");
+    EXPECT_EQ(sel.projection[0].column.qualifier, "a");
+    EXPECT_EQ(sel.projection[0].column.name, "x");
     // Bare in a multi-relation statement is accepted here and resolved
     // later: spec's resolution rule is "resolves iff exactly one visible
     // relation has that column", which needs a catalog the parser does
     // not have. V14 owns it; refusing here would forbid a form the
     // language allows.
-    EXPECT_FALSE(sel.projection[1].qualified());
-    EXPECT_EQ(sel.projection[1].name, "y");
-    EXPECT_EQ(sel.projection[2].qualifier, "b");
-    EXPECT_EQ(sel.projection[2].name, "z");
+    EXPECT_FALSE(sel.projection[1].column.qualified());
+    EXPECT_EQ(sel.projection[1].column.name, "y");
+    EXPECT_EQ(sel.projection[2].column.qualifier, "b");
+    EXPECT_EQ(sel.projection[2].column.name, "z");
 }
 
 TEST(ParserProjectionTest, AMalformedSelectListIsRejected) {
@@ -123,8 +123,8 @@ TEST(ParserProjectionTest, AnExplicitListMakesAJoinParse) {
         MustSelect(Parse("SELECT t.id, u.note FROM t JOIN u ON t.id = u.t_id"));
     EXPECT_EQ(sel.relation_count(), 2u);
     ASSERT_EQ(sel.projection.size(), 2u);
-    EXPECT_EQ(sel.projection[0].qualifier, "t");
-    EXPECT_EQ(sel.projection[1].qualifier, "u");
+    EXPECT_EQ(sel.projection[0].column.qualifier, "t");
+    EXPECT_EQ(sel.projection[1].column.qualifier, "u");
 }
 
 TEST(ParserProjectionTest, AMoreSpecificRefusalWinsOverTheStarRule) {

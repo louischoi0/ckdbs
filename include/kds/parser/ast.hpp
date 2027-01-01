@@ -290,15 +290,26 @@ constexpr bool IsNullTest(CompareOp op) noexcept {
 enum class RhsKind : std::uint8_t { kLiteral, kColumn };
 
 // A scalar function call as written: `DATE(ts)`, `NOW()`. Its arguments are
-// column references - a literal or a nested call is refused at parse
-// (`NotImplemented`), since neither shipped function needs one. The name is
-// resolved against the function catalog at compile (exec/functions.hpp),
-// which is where an unknown one is refused.
+// column references; a nested call and a literal are refused at parse
+// (`NotImplemented`), **but for a distance's one constant**, a vector's text
+// (PLAN-AF-001, `IsDistanceName`). The name is resolved against the function
+// catalog at compile (exec/functions.hpp), which is where an unknown one is
+// refused.
 struct FunctionCall {
     std::string name;
-    std::vector<ColumnName> args;
+    std::vector<ColumnName> args;   // the columns, in written order
     std::uint32_t byte_offset = 0;  // the name's first byte
+    // The constant, and its place among the arguments; null for none. **A
+    // reader of `args` alone reads a call without it** `[quiet-wrong]`.
+    std::uint32_t constant_at = 0;
+    std::shared_ptr<const AstValue> constant;
 };
+
+// Whether `name` is one of the three distances between vectors, the calls a
+// constant may stand in and a select list or an `ORDER BY` may hold
+// (PLAN-AF-001-Q1). The parser's list, held to the function catalog's by
+// `function_conjunct_test.cpp`.
+bool IsDistanceName(std::string_view name) noexcept;
 
 struct BoolExpr;
 struct Expr;  // a value written as integer arithmetic - see Condition::val_expr
@@ -792,10 +803,9 @@ std::string_view AggFuncText(AggFunc func) noexcept;
 // and emitted in one order, and splitting it would put the output's column
 // order in a third place that has to be kept in step with the two.
 //
-// A non-aggregated statement's items never reach the AST at all - they
-// collapse back into `SelectStmt::projection` at the end of the parse - so
-// nothing downstream of a plain SELECT sees this type or changes shape
-// because it exists (workplan AG01).
+// A statement that does not aggregate keeps its items in
+// `SelectStmt::projection`, where one is a column or a distance (`call`) and
+// never an aggregate (PLAN-AF-001).
 struct SelectItem {
     bool is_aggregate = false;
 
@@ -807,8 +817,21 @@ struct SelectItem {
     bool distinct = false;
 
     // The aggregate's argument, or - for a plain item - the item itself.
-    // Unset when `star_arg`.
+    // Unset when `star_arg`, and where the item is a `call`.
     ColumnName column;
+
+    // The item is this distance to a constant, `text` as written
+    // (PLAN-AF-001). Null for every other item; shared, as it is immutable
+    // once parsed. `[quiet-wrong]` A reader of `column` asks here first.
+    struct Call {
+        FunctionCall call;
+        std::string text;
+    };
+    std::shared_ptr<const Call> call;
+
+    // `AS alias` in a select list, empty when none was written. Read only in
+    // a statement that computes a distance (`SelectStmt::distances`).
+    std::string alias;
 
     // The item's first byte, which is the function head for an aggregate
     // and the column for a plain one. AG5's refusal points here.
@@ -879,7 +902,14 @@ struct SelectStmt {
     // rows by the same access path, so they are the same kind of
     // statement. The chain's class (`exec::StatementClass`) must not read
     // this field.
-    std::vector<ColumnName> projection;
+    std::vector<SelectItem> projection;
+
+    // The text holds a distance to a constant, or an alias beside a distance
+    // (PLAN-AF-001). The query layer is such a statement's oracle: what the
+    // native path refuses of it goes to the layer whatever the code, and an
+    // `ORDER BY` name is an output's before it is a column's
+    // `[quiet-wrong]`.
+    bool distances = false;
 
     // The FROM list in **written order**. The chain runs it in that order or
     // in the join planner's (spec I12); a step's id is its written position.

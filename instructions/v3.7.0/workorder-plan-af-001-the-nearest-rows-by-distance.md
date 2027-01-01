@@ -1,7 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **OPEN 2027-01-01**, under auto gate (runner run 1798818293113, on `wf-plan-af-001` from
-`d71c6cf4c`), S0 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
+Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113 and 1798820937784, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 and S1 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -223,6 +223,18 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate (runne
 | a `?` inside a call of the select list or the `ORDER BY` | not kept by S1: the statement is parsed at each bind, as today. What that costs is S3's to read, and S5 names it if it stays |
 | an output name and a column of one name in `ORDER BY` | the output's, the layer's rule today (S0's §3.1) `[quiet-wrong]` |
 
+Marked while S1 was built, each **CLA's proposal, adopted under auto gate (runner run 1798820937784)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| which calls are native | the three distances alone, over one column and one text literal or `?`; in a list or an `ORDER BY` of the outermost block that folds nothing. Two columns there, a `CAST`, a `NULL`, a call inside an expression or a subquery's list stay the layer's |
+| an alias | native only where the text holds a distance; every other aliased statement stays the layer's, so its parse and its fingerprint do not move |
+| what the native path refuses of such a statement | goes to the layer whatever the code, so the refusal read is the layer's (R4, R8) |
+| a locking read `[quiet-wrong]` | refuses a distance or an alias in its list, and a distance in its `ORDER BY`: its keys are read as columns, and an alias of a column's name would claim another row |
+| a view's body with a distance | is not absorbed, and is read as a derived table |
+| a `?` inside a call of a `WHERE` | not kept either, as §4a's row of the list and the `ORDER BY` |
+| a refusal past a `LIMIT` | not met: a walk that stops early computes no distance of the rows it does not read, as every native early stop, where the layer computes them all. H1's "refusals" is read with this exception |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -234,7 +246,7 @@ Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
 | **S2** | The run (§2.3): the heap over a computed key, R1's and R2's cells over every arm, R4's oracle, `ANALYZE` | the suite; the index, Cabin and Waystone contract suites |
 | **S3** | The slice (§2.4) and the same grid as S0's; Q4's reading | `[measured]`: H2, H4, the gate's verdict |
 | **S4** | §2.5, only if Q4 opens it | the suite; the sim with a crash and a cancel in the park; S3's cold cells again |
-| **S5** | The close: `parser-v2.md` I10, I11 and I19, `page.md` §12, `sched.md` §3, `manual/sql/sql.md`, the README by Q8, `known-gaps.md`; C02 beside a stream of searches, and the overhead A/B on C01 to C04 | the operator's word on landing; the tag; **the figures an approximate index would be judged by, and CLA's recommendation: the operator decides, no threshold does** |
+| **S5** | The close: `parser-v2.md` I10, I11 and I19, `page.md` §12, `sched.md` §3, `manual/sql/sql.md`, the README by Q8, `known-gaps.md`, `CLAUDE.md`'s vector row; C02 beside a stream of searches, and the overhead A/B on C01 to C04 | the operator's word on landing; the tag; **the figures an approximate index would be judged by, and CLA's recommendation: the operator decides, no threshold does** |
 
 A cell is judged by throughput, p50 and p99, server CPU beside them and no
 bar; the last run of a repeated cell collects its waits through ASH. The
@@ -292,3 +304,27 @@ decided in §4a. Left open: the distance of 0.45 µs a row in the one cell of 1,
 Suite: **not executed in this stage**: no build input changed since `2a4d40d81`, on whose inputs `ctest -LE bs-nightly` in Debug read 6,898 passed, 2 skipped, 2 disabled,
 0 failed (TYPE-AC-001-S5's log). Budget: about 24 of the stage's 25 minutes, no wait for the lock. Overhead not measured; measured at the milestone's close. No tag: the
 group is S0 and S1.
+
+### S1 - the grammar and the compile, 2027-01-01
+
+On `wf-plan-af-001` from `5071baa83`, runner run 1798820937784. No superblock, fingerprint or file format moved.
+
+- [implemented] A distance between a column and a constant on the step chain: in the select list, as an `ORDER BY` key written out or by its alias, and in a `WHERE`, an
+  `UPDATE`'s and a `DELETE`'s with it. One slot of the frame a distinct call, past the last step, filled by the conjunct that compares it or after the last one;
+  the sort key and the projection read it. The heap of a `LIMIT` was there and holds `n` rows of it now; ties still fall to arrival (S2's).
+- [error] The layer pushed a distance compared with integer arithmetic (`l2_distance(v, '[0,0]') < 2 + 1`) to its native walk, which refused it. Present before this
+  stage; the layer keeps the term now.
+- [error] `[quiet-wrong]`, found by the review and never committed: a locking read took an alias beside a distance and read its `ORDER BY` as the column of that name, claiming and
+  answering another row. Refused by name.
+- [verified] H1, but for the early stop §4a names: the cells of `DistanceSelect` run each form both ways, and the review set 4,000 random statements and some 170 written
+  ones against the build before the stage, with no difference in a row; replies with no `LIMIT` were compared as sets.
+
+Review (`critics-developer`), once: four findings, all applied (the locking read; the sys-view refusal's words; the early stop recorded; a statement bound twice with two
+vectors), with its corrections to `types.md`, `manual/sql/sql.md` and the comments that told history. Rejected: dropping the conjunct's fill of the slot, since §2.2 has the
+comparison read it; dropping the lookahead for an alias, since the parser would then read every aliased statement to its end and could move what is recorded of it.
+The fixes were read by CLA and by the suite, not by a second review.
+
+Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,905 passed, 2 skipped, 2 disabled, 0 failed (601 s before the review's fixes, 580 s after). The
+fingerprint corpus is unmoved.
+Budget: **past the stage's 25 minutes**: the two suites alone took 19.7, beside a build of the whole tree (2.0), its rebuilds and an 11-minute review run beside the first suite; the
+stage's whole time was not read. Nothing was cut and nothing was measured. Overhead not measured; measured at the milestone's close. S0 and S1's tag group ends here; no tag is made from `dev` (`rule-dev-branch.md` rule 6).
