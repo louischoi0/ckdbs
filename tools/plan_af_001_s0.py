@@ -275,11 +275,11 @@ def peaks(args, base, n, out):
             ka.save(args, out)
 
 
-def perf(args, base, n, out):
+def perf(args, base, n, out, what=None):
     with ka.server(args, "A", base, 1, FRAMES["warm"], QUIET) as s:
         walk(s, n)
         # H3 asks `dist`'s samples at every N and size it is read at
-        for kind, sizes in (("dist", (1000, 10_000, 100_000)),) + (("search", (1000, 10_000)),) * (n == 768):
+        for kind, sizes in what or (("dist", (1000, 10_000, 100_000)),) + (("search", (1000, 10_000)),) * (n == 768):
             for size in sizes:
                 data = f"{args.workdir}/perf-{kind}-{size}.data"
                 p = subprocess.Popen(["perf", "record", "-q", "-F", "4999", "-g", "--call-graph", "fp", "-p", str(s.proc.pid), "-o", data,
