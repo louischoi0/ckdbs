@@ -1,0 +1,8 @@
+scalar      median  174.3 ns  min  173.3 ns  bits differing from scalar 0 of 256
+sse2        median   46.4 ns  min   45.6 ns  bits differing from scalar 0 of 256
+avx2        median   35.4 ns  min   35.1 ns  bits differing from scalar 0 of 256
+avx2 fma    median   35.4 ns  min   34.8 ns  bits differing from scalar 46 of 256
+scalar      median  175.8 ns  min  174.3 ns  bits differing from scalar 0 of 256
+sse2        median   46.0 ns  min   45.3 ns  bits differing from scalar 0 of 256
+avx2        median   35.8 ns  min   35.2 ns  bits differing from scalar 0 of 256
+avx2 fma    median   35.1 ns  min   34.8 ns  bits differing from scalar 46 of 256

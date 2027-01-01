@@ -1,6 +1,7 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
-Status: **WRITTEN 2026-12-30, not opened.** Category `TYPE`, new letters
+Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
+`wf-type-ac-001` from `5f951b832`), S0 landed; written 2026-12-30. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -279,6 +280,23 @@ M1 to M6 are marked (§0), and Q3 (a) and Q8 (a)
 | Q9 | The README's sentence | (a) corrected at this order's close, to M1's scope; (b) at the next order's | (b): a search the engine recommends is that order's |
 | Q10 | The boundary's bar (M2) | (a) the largest of 64, 128, 256 and 384 at which a keyed read and another column's `UPDATE` lose at most 10 % of their throughput against the out-of-row form `[provisional]`; (b) another figure | (a) |
 
+## 4a. Marks under auto gate
+
+None is the operator's. Each is **CLA's proposal, adopted under auto gate (runner run 1798801973068)**,
+2027-01-01, where §4 has no operator's mark:
+
+| | adopted |
+|---|---|
+| Q0 | (b): VHEAP-AA-001 closed 2027-01-01, so S0 on |
+| Q1, Q2, Q6, Q7, Q10 | (a) each |
+| Q4 `[quiet-wrong]` | (a), on x86-64's readings; AArch64 not read |
+| Q5 `[quiet-wrong]` | **changed by S0, which refuted H5 for a write from 768 dimensions: (b), by its bytes, where the kept bind answers, its literal made only where something asks for it, and (a), its literal, where the text path does**, both through one gate (census §4) |
+| Q9 | (b): the README's sentence is PLAN-AF-001's |
+| S0's method | `DEV-TMPFS` and `DEV-ASIS`, for H5 alone |
+| `len` | N in bits 0 to 12, the place in bit 16, the element in bits 24 to 27 (census §3.1) |
+| beside §2.1 | the cell in row is `max(16, 4N + 3)` bytes; `ADD COLUMN` refuses an in-row place whatever the N; `vector` with no `(N)` is refused |
+| beside §2.2 | `UNION`, `INTERSECT` and `EXCEPT` over a vector are refused, `UNION ALL` answered; a Cabin keyed on a distance is refused |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 to S5**.
@@ -331,3 +349,39 @@ unchanged and its other option is stated more strongly.
 `[operator]` A vector is a column like any other, with no first consumer (M6);
 Q3 (a) and Q8 (a) (`raft-marks-2026-12-30.md` §4). §0's open question is
 closed by M6.
+
+### S0 - the census, 2027-01-01
+
+On `wf-type-ac-001` at `5f951b832` (`v3.7.11-132-g5f951b832`). No engine code.
+`type-ac-001-s0-census.md`; the probes and their output in
+`bench/v3.7.11/archive/type-ac-001-s0/`.
+
+- [opened] Under auto gate, its items adopted in §4a.
+- [verified] H1, with exceptions: `bytea`'s arm is wrong where a value is ordered, where it keys a
+  group and wherever `len` is read as a width. H2 holds. Both readings of the source.
+- [refuted] H5, for a write from 768 dimensions: the literal costs 29.2 µs at 768 dimensions and 159.4 µs at 4,096, where an
+  `INSERT` of the same bytes takes 21 µs and 42 µs at the client with the log on tmpfs. It holds
+  where the write waits for the NVMe's sync, and for a search of 100 rows. Q5 re-proposed and adopted (§4a).
+- [error] The order's text missed that one to three dimensions are under a cell's 16-byte floor, that a
+  set operation keys whole rows, and that a Cabin could be keyed on a distance (census §2.3, §3.2).
+- [measured] The kernels on this host: unfused AVX2 35.6 ns, fused 35.3 ns, scalar, SSE2 and AVX2 one
+  set of bits over 256 vectors.
+
+Review (`critics-developer`), every finding applied, none rejected. It found no wrong figure and no
+fault in H5's verdict. It added six sites: `SpillPages` counting a vector's pages by its text,
+`INSERT ... SELECT`'s own type check, the place bit entering an expression's type at three places, the
+empty cell a conversion writes for a deleted row, the optimizer's door to a Cabin, and the
+expression's own `Compare`. Q5's first wording was wrong in two ways, a `SELECT` the layer answers
+being kept, and a vector bound into a text column answering by the road it took: its rule is restated
+as the literal kept lazily. Wrong line references were corrected and the S1 list shortened. Its own
+unchecked list: the WAL, backup, foreign keys, `contrib/` and the sim's oracle searched for type names
+only; every site found by reading, none reproduced.
+
+- [error] The runner's gate refused the probes' recursive delete of their own scratch directories, so
+  `~/bench-runs/type-ac-001/s0/` and `/tmp/type-ac-001-s0-wal1` and `-wal2` are left in place.
+
+Budget: a release build of 47 s and the probes' 56 s, under `mlock`; the reading was not timed.
+Suite: **not executed in this stage**: its build inputs are `fd67a25dc`'s, on which `ctest -LE
+bs-nightly` in Debug read 6,866 passed, 2 skipped, 2 disabled, 0 failed (IO-AF-001-S4's log); documents
+and `bench/` alone after it. Overhead not measured; measured at the milestone's close. No tag: the group
+is S0 to S2.
