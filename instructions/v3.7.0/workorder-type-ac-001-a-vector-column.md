@@ -1,7 +1,8 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
-Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
-`wf-type-ac-001` from `5f951b832`), S0 to S4 landed; written 2026-12-30. Category `TYPE`, new letters
+Status: **CLOSED 2027-01-01**, opened the same day under auto gate (runner run 1798801973068, on
+`wf-type-ac-001` from `5f951b832`), S0 to S5 landed; written 2026-12-30. **To confirm by the operator: a
+bare `vector(N)` is out of the row at any N**, which empties M2's "the dimension sets the default" (§4a). Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -325,6 +326,12 @@ S4's, each **CLA's proposal, adopted under auto gate (runner run 1798811016021)*
 | `ADD COLUMN v vector(N)` | accepted with no place named: §2.1 refused it only because it said another place elsewhere. `IN ROW` stays refused |
 | a hook and a vector | an `UPDATE` decodes no vector its SET list does not read, whatever index, Cabin or assertion the relation has: none of the three may read one |
 
+S5's, **CLA's proposal, adopted under auto gate (runner run 1798814372868)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| S5's method | `DEV-TMPFS`, the data file on the NVMe: what R9 asks after is CPU |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 to S5**.
@@ -583,3 +590,29 @@ Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,89
 2 disabled, 0 failed**, 572 s. The sim, `--vectors --mode crash`: 64 runs of 64, 16 seeds, each plain, `--conversions`, `--toggles on` and
 `--long-values` with a log cut. Budget: **over the stage's 25 minutes**: the run 15, its second and the smokes 3, builds about 10, and the suite; nothing was
 waited for at the lock. Overhead not measured; measured at the milestone's close. No tag: `rule-dev-branch.md` rule 6 makes none from `dev`.
+
+### S5 - the close, 2027-01-01
+
+On `wf-type-ac-001` from `f86db4fd8`, runner run 1798814372868.
+
+- [implemented] The documents: `types.md` §2g, its TY rows, §4a, §5 and §6; `rule-fixed-length-tuple.md` V1, §2, §4 and §8b; `protocol.md`
+  §6; the manual's type, its search and its refusals, each statement of it run against a server; KG-558; and the lists of types in `template.md`, `bulkinsert.md`,
+  `alter.md`, `plan-stats.md`, `aggregate.md`, `heap-and-tuple.md` and `client-manual.md`. The README's sentence stays (Q9).
+- [benchmark] R9 and H6 hold: `5f951b832` against the closing build, no throughput, p50 or p99 outside the spread on the losing side on C01 (+0.1 %), C02 (+0.1 %)
+  and C04 (+3.8 %), nor in ten cells at one core (-0.2 to +3.0 %). **C03 resolves nothing**, one binary's loads spanning 2,598 to 6,671 tps.
+  `bench/v3.7.11/results-type-ac-001-close-v3.7.11-137-gf86db4fd8.md`.
+- [verified] A `vector(4096)` `UPDATE` cut at every log record mounts the old value or the new; three-chunk values reach a standby whole
+  through four crashes; 24 sessions over four cores answered a distance with one set of bits.
+- [improved] `VectorPagesRead` is inline: every walk asked it of every row through a call. No figure is its own.
+
+Review (`critics-developer`), of the whole engine change at the close, S4's parts that no review had read first: **no defect of correctness**. It made the one change above
+and added three cells, which pin what was already right. Two proposals not applied: the hook mask kept on the relation and not built by each
+`UPDATE`, which it asked for only if the A/B showed a cost, and it did not; one helper for two callers of `DistanceOf`, five lines, the two refusing in different ways.
+
+- [error] A trial server of the stage outlived its script and answered the next two scripts; found by its port, stopped, and no timed run had begun.
+
+Not checked: the sanitizers and `ckdbs-sim-mc` with a vector, a server backup and restore of one end to end, an older build on such a volume, a full pool
+during a vector's write, AArch64 (KG-558). The sim was not run again after S4's 64 of 64: the engine changed by the one inline since.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,898 passed, 2 skipped, 2 disabled, 0 failed**, 588 s. Budget: 41 minutes of
+measurement, about 2 of builds and the suite's 10, inside the close's 80. No tag and no superblock move: `rule-dev-branch.md` rule 6 makes none from `dev`.

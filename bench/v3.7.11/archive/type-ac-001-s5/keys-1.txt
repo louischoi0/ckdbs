@@ -1,0 +1,105 @@
+Fri Jan  1 10:01:16 AM EST 2027
+Fri Jan  1 10:06:02 AM EST 2027
+
+int read   loads 10 + 5, cpu us/op A 3.61 A2 3.63 B 3.63, busy A 0.76 A2 0.76 B 0.76, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 211,179 A 209,283 A2 209,114
+  tps                    A   210,501.8  A2   209,740.7  B   209,430.5   -0.18 %  A's spread 207,517.2 to 211,137.8  p 0.5967
+  read p50 us            A        57.4  A2        57.7  B        57.7   +0.09 %  A's spread 57.3 to 58.3  p 0.7458
+  read p99 us            A       122.3  A2       122.7  B       122.7   +0.04 %  A's spread 122.0 to 125.1  p 0.8800
+
+int text   loads 10 + 5, cpu us/op A 5.46 A2 5.44 B 5.27, busy A 0.82 A2 0.82 B 0.82, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 155,487 A 151,149 A2 150,863
+  tps                    A   151,000.1  A2   151,420.2  B   155,484.8   +2.95 %  A's spread 150,813.0 to 151,828.4  p 1.0000
+  text p50 us            A        89.7  A2        89.6  B        87.0   -3.01 %  A's spread 89.4 to 90.0  p 1.0000
+  text p99 us            A       185.7  A2       184.7  B       179.9   -2.99 %  A's spread 184.3 to 186.0  p 1.0000
+
+int range   loads 10 + 5, cpu us/op A 13.99 A2 13.99 B 13.99, busy A 0.92 A2 0.92 B 0.92, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 65,977 A 65,933 A2 65,809
+  tps                    A    65,847.9  A2    65,805.9  B    65,844.1   +0.03 %  A's spread 65,553.2 to 66,173.3  p 0.7427
+  range p50 us           A       218.9  A2       218.4  B       217.4   -0.55 %  A's spread 214.9 to 220.5  p 0.9484
+  range p99 us           A       453.0  A2       452.9  B       452.4   -0.12 %  A's spread 452.0 to 454.2  p 0.8737
+
+int update   loads 10 + 5, cpu us/op A 4.82 A2 4.82 B 4.68, busy A 0.81 A2 0.81 B 0.81, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 174,281 A 168,377 A2 167,834
+  tps                    A   168,788.7  A2   168,958.2  B   172,941.2   +2.45 %  A's spread 164,941.6 to 169,602.5  p 1.0000
+  update p50 us          A        90.1  A2        90.0  B        87.9   -2.39 %  A's spread 89.6 to 90.4  p 1.0000
+  update p99 us          A       119.7  A2       118.8  B       115.8   -3.06 %  A's spread 117.5 to 120.7  p 0.9996
+
+int insert   loads 10 + 5, cpu us/op A 4.42 A2 4.43 B 4.40, busy A 0.80 A2 0.80 B 0.80, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 182,051 A 182,010 A2 180,596
+  tps                    A   181,032.9  A2   180,948.8  B   181,742.3   +0.42 %  A's spread 180,423.7 to 181,446.0  p 0.9991
+  insert p50 us          A        79.5  A2        79.7  B        79.2   -0.50 %  A's spread 79.4 to 79.8  p 1.0000
+  insert p99 us          A       123.3  A2       119.8  B       122.1   -0.89 %  A's spread 110.6 to 125.0  p 0.6625
+
+bnd read   loads 10 + 5, cpu us/op A 4.54 A2 4.52 B 4.44, busy A 0.79 A2 0.80 B 0.79, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 180,327 A 174,503 A2 175,969
+  tps                    A   172,492.4  A2   175,664.8  B   178,626.2   +1.73 %  A's spread 171,237.1 to 176,531.0  p 0.9981
+  read p50 us            A        68.9  A2        69.1  B        67.8   -1.74 %  A's spread 68.7 to 69.6  p 1.0000
+  read p99 us            A       148.6  A2       148.7  B       146.1   -1.72 %  A's spread 147.6 to 151.1  p 1.0000
+
+bnd text   loads 10 + 5, cpu us/op A 6.25 A2 6.25 B 6.06, busy A 0.84 A2 0.84 B 0.84, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 138,641 A 134,077 A2 135,256
+  tps                    A   134,743.1  A2   135,030.2  B   138,520.1   +2.69 %  A's spread 134,479.0 to 135,543.6  p 1.0000
+  text p50 us            A       100.9  A2       100.7  B        98.0   -2.78 %  A's spread 100.4 to 101.1  p 1.0000
+  text p99 us            A       207.5  A2       207.3  B       202.4   -2.41 %  A's spread 206.6 to 208.2  p 1.0000
+
+bnd range   loads 10 + 5, cpu us/op A 14.86 A2 14.84 B 14.68, busy A 0.93 A2 0.92 B 0.92, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 63,262 A 62,428 A2 62,283
+  tps                    A    62,276.1  A2    62,299.3  B    62,966.9   +1.08 %  A's spread 56,946.4 to 62,496.9  p 0.5728
+  range p50 us           A       232.7  A2       231.7  B       229.1   -1.48 %  A's spread 230.7 to 252.1  p 0.5863
+  range p99 us           A       479.5  A2       478.9  B       473.3   -1.23 %  A's spread 477.1 to 522.6  p 0.5728
+
+bnd update   loads 10 + 5, cpu us/op A 5.19 A2 5.21 B 5.03, busy A 0.83 A2 0.83 B 0.82, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 164,168 A 158,033 A2 158,633
+  tps                    A   158,745.8  A2   158,577.2  B   162,811.9   +2.67 %  A's spread 158,289.4 to 159,163.1  p 1.0000
+  update p50 us          A        95.4  A2        95.6  B        92.8   -2.88 %  A's spread 95.3 to 95.8  p 1.0000
+  update p99 us          A       130.4  A2       131.1  B       126.6   -3.21 %  A's spread 129.1 to 134.0  p 0.9981
+
+bnd insert   loads 10 + 5, cpu us/op A 4.65 A2 4.66 B 4.55, busy A 0.81 A2 0.81 B 0.81, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 180,042 A 178,444 A2 177,706
+  tps                    A   174,143.1  A2   173,786.1  B   177,374.7   +1.96 %  A's spread 172,375.7 to 178,092.4  p 0.9872
+  insert p50 us          A        82.3  A2        82.2  B        80.8   -1.76 %  A's spread 81.8 to 83.0  p 1.0000
+  insert p99 us          A       126.9  A2       127.7  B       125.5   -1.30 %  A's spread 113.0 to 128.3  p 0.4758
+
+emb read   loads 10 + 5, cpu us/op A 4.53 A2 4.53 B 4.40, busy A 0.79 A2 0.80 B 0.79, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 180,092 A 174,949 A2 176,473
+  tps                    A   175,392.4  A2   175,481.9  B   178,646.9   +1.83 %  A's spread 172,503.3 to 176,391.5  p 1.0000
+  read p50 us            A        69.1  A2        69.3  B        67.5   -2.39 %  A's spread 68.9 to 69.3  p 1.0000
+  read p99 us            A       147.9  A2       148.4  B       144.9   -2.23 %  A's spread 147.5 to 149.9  p 1.0000
+
+emb text   loads 10 + 5, cpu us/op A 6.26 A2 6.25 B 6.06, busy A 0.84 A2 0.84 B 0.84, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 138,424 A 135,168 A2 135,303
+  tps                    A   134,682.0  A2   134,961.7  B   138,267.4   +2.52 %  A's spread 134,089.6 to 135,853.7  p 1.0000
+  text p50 us            A       100.8  A2       100.7  B        98.2   -2.58 %  A's spread 100.1 to 101.4  p 1.0000
+  text p99 us            A       207.8  A2       207.1  B       202.6   -2.36 %  A's spread 206.1 to 208.8  p 1.0000
+
+emb range   loads 10 + 5, cpu us/op A 14.87 A2 14.85 B 14.74, busy A 0.92 A2 0.92 B 0.92, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 62,856 A 62,464 A2 57,207
+  tps                    A    62,109.7  A2    62,288.5  B    62,720.3   +0.79 %  A's spread 62,009.7 to 62,491.4  p 0.0915
+  range p50 us           A       232.4  A2       232.0  B       230.9   -0.56 %  A's spread 228.9 to 234.0  p 0.0873
+  range p99 us           A       480.3  A2       478.8  B       475.9   -0.79 %  A's spread 476.7 to 481.2  p 0.0915
+
+emb update   loads 10 + 5, cpu us/op A 5.20 A2 5.22 B 5.04, busy A 0.82 A2 0.83 B 0.82, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 160,895 A 158,521 A2 158,635
+  tps                    A   158,272.6  A2   158,086.0  B   162,473.1   +2.71 %  A's spread 157,514.1 to 158,983.5  p 1.0000
+  update p50 us          A        95.8  A2        95.7  B        93.1   -2.77 %  A's spread 95.4 to 96.2  p 1.0000
+  update p99 us          A       132.0  A2       131.2  B       127.5   -3.12 %  A's spread 130.8 to 135.9  p 0.9976
+
+emb insert   loads 10 + 5, cpu us/op A 4.54 A2 4.56 B 4.52, busy A 0.81 A2 0.81 B 0.80, busy_cpu A 1.00 A2 1.00 B 1.00, failed 0, sampled round tps B 175,337 A 174,758 A2 172,456
+  tps                    A   177,605.8  A2   176,771.8  B   178,059.1   +0.73 %  A's spread 173,239.5 to 177,991.2  p 0.8770
+  insert p50 us          A        82.0  A2        82.4  B        81.7   -0.49 %  A's spread 81.9 to 82.7  p 0.9991
+  insert p99 us          A       125.9  A2       125.9  B       125.7   -0.16 %  A's spread 123.6 to 131.4  p 0.7781
+
+waits B int, all five samples 733 [('RUNNABLE/cpu.on_cpu/CPU', 77.9), ('WAITING/commit.wal_flush/Commit', 22.1)]
+   [('sched.run_queue/Scheduler', 789015, 29181900), ('commit.wal_flush/Commit', 356347, 8590206), ('cpu.on_cpu/CPU', 0, 2467985), ('io.page_read/User I/O', 1218, 143009)]
+
+waits B emb, all five samples 736 [('RUNNABLE/cpu.on_cpu/CPU', 79.3), ('WAITING/commit.wal_flush/Commit', 20.7)]
+   [('sched.run_queue/Scheduler', 717647, 29278369), ('commit.wal_flush/Commit', 336245, 8568576), ('cpu.on_cpu/CPU', 0, 2645144), ('io.page_read/User I/O', 1381, 132471)]
+
+waits B bnd, all five samples 735 [('RUNNABLE/cpu.on_cpu/CPU', 77.3), ('WAITING/commit.wal_flush/Commit', 22.7)]
+   [('sched.run_queue/Scheduler', 726477, 29250365), ('commit.wal_flush/Commit', 344221, 8537100), ('cpu.on_cpu/CPU', 0, 2634775), ('io.page_read/User I/O', 1380, 147089)]
+
+waits A int, all five samples 736 [('RUNNABLE/cpu.on_cpu/CPU', 77.9), ('WAITING/commit.wal_flush/Commit', 22.1)]
+   [('sched.run_queue/Scheduler', 776788, 29301258), ('commit.wal_flush/Commit', 350396, 8529096), ('cpu.on_cpu/CPU', 0, 2511940), ('io.page_read/User I/O', 1223, 166050)]
+
+waits A emb, all five samples 738 [('RUNNABLE/cpu.on_cpu/CPU', 78.0), ('WAITING/commit.wal_flush/Commit', 22.0)]
+   [('sched.run_queue/Scheduler', 705900, 29279407), ('commit.wal_flush/Commit', 333296, 8558823), ('cpu.on_cpu/CPU', 0, 2684371), ('io.page_read/User I/O', 1387, 158488)]
+
+waits A bnd, all five samples 734 [('RUNNABLE/cpu.on_cpu/CPU', 77.8), ('WAITING/commit.wal_flush/Commit', 22.2)]
+   [('sched.run_queue/Scheduler', 707517, 29224714), ('commit.wal_flush/Commit', 336488, 8534724), ('cpu.on_cpu/CPU', 0, 2693580), ('io.page_read/User I/O', 1382, 161912)]
+
+waits A2 int, all five samples 736 [('RUNNABLE/cpu.on_cpu/CPU', 78.1), ('WAITING/commit.wal_flush/Commit', 21.9)]
+   [('sched.run_queue/Scheduler', 774252, 29271857), ('commit.wal_flush/Commit', 348442, 8541072), ('cpu.on_cpu/CPU', 0, 2516744), ('io.page_read/User I/O', 1215, 129399)]
+
+waits A2 emb, all five samples 735 [('RUNNABLE/cpu.on_cpu/CPU', 76.9), ('WAITING/commit.wal_flush/Commit', 23.1)]
+   [('sched.run_queue/Scheduler', 700442, 29221810), ('commit.wal_flush/Commit', 331436, 8531895), ('cpu.on_cpu/CPU', 0, 2706646), ('io.page_read/User I/O', 1384, 175142)]
+
+waits A2 bnd, all five samples 736 [('RUNNABLE/cpu.on_cpu/CPU', 77.6), ('WAITING/commit.wal_flush/Commit', 22.4)]
+   [('sched.run_queue/Scheduler', 709885, 29259340), ('commit.wal_flush/Commit', 336355, 8512693), ('cpu.on_cpu/CPU', 0, 2683401), ('io.page_read/User I/O', 1379, 169456)]
+RUN-END

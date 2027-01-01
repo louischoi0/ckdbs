@@ -691,6 +691,7 @@ order, whose own text says what it does with it.
 | KG-553 | Backup and restore (BR) | What HA-AA-001 built and left unproven, and what limits a promotion | - | - | - | *`docs/spec/standby.md`* | `4b2862cb0` | added at HA-AA-001's close |
 | KG-556 | Carve and checkpoint stalls | One `UPDATE` of resident rows can hold its core for up to 1.8 s; the cause is unverified | - | - | fix | `docs/spec/wal.md` | `fd67a25dc` | added at IO-AF-001's close |
 | KG-557 | Statement scheduling | A heap's key set and a heap's write ask a cold page twice under the read-ahead window | - | - | fix | `docs/spec/page.md` | `fd67a25dc` | added at IO-AF-001's close |
+| KG-558 | The read and update paths (BN) | What a vector costs and nothing bounds, and what its milestone left unproven | - | PLAN-AF-001 | fix | `docs/spec/types.md` | TYPE-AC-001's close | added at that close |
 
 ## 5. The `[quiet-wrong]` entries, grouped (2026-12-01)
 

@@ -2307,6 +2307,43 @@ TEST(AddedTypesVector, AnUpdateUnderAHookReadsNoVectorItDoesNotName) {
     EXPECT_EQ(db.Run("SELECT id FROM t WHERE s = 'z' ORDER BY id"), "id\\n1\\n2");
 }
 
+// TYPE-AC-001-S4's mask on an UPDATE's other roads: an arm, RETURNING, a WHERE
+// over the vectors, a foreign key, a Transition, a key that moves or stays. Each
+// answers the row's own vectors, which the hooks' decode left out.
+TEST(AddedTypesVector, EveryRoadOfAnUpdateUnderAHookKeepsTheRowsVectors) {
+    Instance db;
+    db.Ok("CREATE TABLE p (id int64 PRIMARY KEY, x int64) BTREE");
+    db.Ok("INSERT INTO p VALUES (1, 0), (2, 0)");
+    db.Ok("CREATE TABLE t (id int64 PRIMARY KEY, k int64, s varchar(16), r int64 REFERENCES p, "
+          "o vector(4), n vector(4) NULL, d float64 NULL) BTREE");
+    db.Ok("CREATE UNIQUE INDEX tk ON t (k)");
+    db.Ok("CREATE CABIN ON t(s)");
+    db.Ok("CREATE ASSERTION few ON t GROUP BY (s) CHECK COUNT(*) <= 3");
+    db.Ok("CREATE TRANSITION flow ON t(s) ON INSERT ('a') ON UPDATE ('a' => 'b')");
+    db.Ok("INSERT INTO t VALUES (1, 10, 'a', 1, '[3,4,0,0]', '[0,0,0,0]', NULL), "
+          "(2, 20, 'a', 1, '[6,8,0,0]', NULL, NULL)");
+    const auto row = [&](int id) {
+        return db.Run("SELECT k, s, r, o, n, d FROM t WHERE id = " + std::to_string(id));
+    };
+    const std::string head = "k,s,r,o,n,d\\n";
+    EXPECT_EQ(db.Run("UPDATE t SET s = 'b', r = 2 WHERE l2_distance(o, n) = 5 RETURNING id, o, n"),
+              "id,o,n\\n1,[3,4,0,0],[0,0,0,0]\\nUPDATED 1");
+    EXPECT_EQ(row(1), head + "10,b,2,[3,4,0,0],[0,0,0,0],NULL");
+    db.Ok("INSERT INTO t VALUES (1, 99, 'a', 1, '[1,1,1,1]', '[2,2,2,2]', NULL) "
+          "ON CONFLICT (id) DO UPDATE SET k = 11");
+    EXPECT_EQ(row(1), head + "11,b,2,[3,4,0,0],[0,0,0,0],NULL");
+    db.Ok("INSERT INTO t VALUES (1, 99, 'a', 1, '[1,1,1,1]', '[2,2,2,2]', NULL) "
+          "ON CONFLICT (id) DO UPDATE SET n = excluded.o, d = l2_distance(o, excluded.n)");
+    EXPECT_EQ(row(1), head + "11,b,2,[3,4,0,0],[1,1,1,1],3.605551275463989");  // the root of 13
+    db.Ok("UPDATE t SET id = 2, k = 21 WHERE id = 2");  // the key stays
+    EXPECT_EQ(row(2), head + "21,a,1,[6,8,0,0],NULL,NULL");
+    db.Ok("UPDATE t SET id = 7, s = 'b' WHERE id = 2");  // and moves
+    EXPECT_EQ(row(7), head + "21,b,1,[6,8,0,0],NULL,NULL");
+    EXPECT_EQ(row(2), "k,s,r,o,n,d");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE s = 'b' ORDER BY id"), "id\\n1\\n7");
+    EXPECT_EQ(db.Run("SELECT id FROM t WHERE k = 21"), "id\\n7");
+}
+
 // A refusal on a row carries the call's byte, whichever road answers it.
 TEST(AddedTypesVector, ADistanceARowHasNoAnswerForRefusesTheStatement) {
     Instance db;

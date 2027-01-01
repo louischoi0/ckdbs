@@ -1583,17 +1583,6 @@ Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>&
     return Status::OK();
 }
 
-std::uint32_t VectorPagesRead(const catalog::Schema& schema,
-                              const std::vector<PendingSpill>& spills) noexcept {
-    std::size_t pages = 0;
-    for (const PendingSpill& spill : spills) {
-        if (schema.columns[spill.column].type_val == catalog::kTypeValVector) {
-            pages += varheap::ChunkCount(spill.len);
-        }
-    }
-    return static_cast<std::uint32_t>(pages);
-}
-
 Status DecodeAndResolve(storage::PageStore& store, const catalog::Schema& schema,
                         const catalog::RowLayout& layout, std::span<const std::byte> payload,
                         std::span<parser::AstValue> out, std::uint64_t columns,

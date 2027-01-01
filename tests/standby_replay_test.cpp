@@ -152,6 +152,31 @@ TEST_F(StandbyReplayTest, CrashedAnywhereItResumesToTheMountsPages) {
     on_open("ROLLBACK");
 }
 
+// A vector of the most dimensions is three chunks, each a record of its own
+// (TYPE-AC-001): inserted, replaced and rolled back on the primary.
+TEST_F(StandbyReplayTest, AVectorOfThreeChunksReachesTheStandbyWhole) {
+    const auto vector_of = [](int from) {
+        std::string out = "'[";
+        for (int i = 0; i < 4096; ++i) out += (i == 0 ? "" : ",") + std::to_string(from + i) + ".5";
+        return out + "]'";
+    };
+    Ok("CREATE TABLE vec (id int64, v vector(4096)) BTREE");
+    for (int i = 1; i <= 6; ++i) Ok("INSERT INTO vec VALUES (" + std::to_string(i) + ", " + vector_of(i) + ")");
+    FillSegments(1);
+    Checkpoint();
+    Ok("UPDATE vec SET v = " + vector_of(7000) + " WHERE id = 2");
+    Ok("BEGIN");
+    Ok("UPDATE vec SET v = " + vector_of(9000) + " WHERE id = 3");
+    Ok("ROLLBACK");
+    FillSegments(1);
+    std::vector<std::string> queries = kQueries;
+    queries.push_back("SELECT id, v FROM vec ORDER BY id");
+    queries.push_back("SELECT id, l2_distance(v, " + vector_of(0) + ") AS d FROM vec ORDER BY d");
+    auto checked = CheckStandby(options_, image_, primary_->archive(), queries, /*seed=*/4,
+                                /*crashes=*/4);
+    ASSERT_TRUE(checked.ok()) << checked.status().message();
+}
+
 // ---- The restart point's terms, each alone ------------------------------------
 //
 // At one core every run lists every transaction and snapshots every

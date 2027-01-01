@@ -158,8 +158,17 @@ Status ResolveSpills(storage::PageStore& store, const std::vector<PendingSpill>&
 
 // The var-heap pages `spills` read for a vector column, which a walk's slice
 // counts beside its own (TYPE-AC-001, R8). Another type's are not counted.
-std::uint32_t VectorPagesRead(const catalog::Schema& schema,
-                              const std::vector<PendingSpill>& spills) noexcept;
+// Inline: every walk asks it of every row, and most rows spill nothing (R9).
+inline std::uint32_t VectorPagesRead(const catalog::Schema& schema,
+                                     const std::vector<PendingSpill>& spills) noexcept {
+    std::size_t pages = 0;
+    for (const PendingSpill& spill : spills) {
+        if (schema.columns[spill.column].type_val == catalog::kTypeValVector) {
+            pages += varheap::ChunkCount(spill.len);
+        }
+    }
+    return static_cast<std::uint32_t>(pages);
+}
 
 // "Decode everything", spelled where the decoders live rather than where
 // the compiler does: `Step::kAllColumns` is the same value, and a
@@ -175,8 +184,9 @@ inline constexpr std::uint64_t kAllColumnsMask = ~std::uint64_t{0};
 // `Corruption` by the SET evaluator rather than handed a default value. A
 // hook (Cabin, index, assertion) never reads one, because a relation with any
 // of them decodes every column but a vector, which none of them reads, and the
-// encoder never does since BN-R3 encodes only the assigned values. A `kParam`, because no other one reaches a decoded
-// row since declared patterns were withdrawn.
+// encoder never does since BN-R3 encodes only the assigned values. A `kParam`,
+// because no other one reaches a decoded row since declared patterns were
+// withdrawn.
 inline const parser::AstValue kUndecoded = [] {
     parser::AstValue v;
     v.type = parser::ValueType::kParam;
