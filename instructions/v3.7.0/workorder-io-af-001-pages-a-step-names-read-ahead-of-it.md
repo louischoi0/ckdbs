@@ -1,8 +1,8 @@
 # Work order IO-AF-001 - pages a step already names, read ahead of it: an index step's rows, a key set and a join's inner probe handed to the disk queue before the step reaches them, the premise measured before anything is built
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798751116328, on the
-operator's standing word; the marks are §5a), **S0 to S2 landed: the index step's window
-is built behind `read_ahead_pages`, off by default; S3 is open.** Written
+operator's standing word; the marks are §5a), **S0 to S3 landed: the window of an
+index step, a key set and a write's key loops is built behind `read_ahead_pages`, off by default; S4, the close, is open.** Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Drafted as
 `IO-AE-001` and re-lettered before its first commit**: `IO-AE-001` was
@@ -317,6 +317,17 @@ the operator's to change. The readings are `bench/v3.7.11/results-io-af-001-s2-v
 | R3, R8 | With no queue there is no "full": nothing is refused, and R8's "not made for want of room" is not counted |
 | R4 | Holds as written: the buffered file only |
 
+**S3's, each CLA's proposal, adopted under auto gate (runner run 1798756180843, written here and kept by run 1798791628334)**,
+2027-01-01, the operator's to change. The readings are `bench/v3.7.11/results-io-af-001-s3-v3.7.11-102-g2e175df25.md`.
+
+| what | adopted in S3 |
+|---|---|
+| Q2, C4's second mark | Taken: S2 left H3 and H4 standing. C2 and C4 are built, C3 is not (S1's mark) |
+| Q6, for a write | **(a)**: a key loop gives its core back at its slices alone. Given back at the first asks the neighbours' p99 was 3.8 and 2.8 times worse in the median |
+| Q6, for a key set | Nothing to choose: it never yields (CU-Q8), and as a head its park gives the core |
+| a heap's rows | Not named by a key set or a write: the Keystone leaf has to be read first, and neither keeps rowids |
+| a key set's head under a refusal (S1's "S3's to choose") | It names and asks before the refusal leaves. The naming descent takes resident pages alone, so it neither needs the arm dropped nor writes the note |
+
 Unmarked: Q5 (the close's).
 
 ## 6. Stages
@@ -511,3 +522,33 @@ applied: one shared loop for the three sites, since each differs in its row and 
 Suite: `ctest -LE bs-nightly` in Debug on the tree of `c922fdb6b`: 6,787 passed, 2 skipped, 2 disabled, 0 failed, 515 s.
 Overhead not measured beyond H4's cells; measured at the milestone's close. Budget: about 21 of 25 minutes for the Release builds and the
 measuring; with the Debug builds and suites, about 18 more, **the stage is over its budget**.
+
+### S3 - a key set's values and a write's rows, 2027-01-01
+
+On `wf-io-af-001`: the sweep's build `9fca42eaf`, what was measured as landed `2e175df25` (`v3.7.11-102-g2e175df25`), merged with `origin/dev` `006810a8a` at
+`063dee57d`. `include/kds/exec/read_ahead.hpp`; `docs/spec/page.md` §12.1; `tests/read_ahead_test.cpp`; `bench/v3.7.11/results-io-af-001-s3-v3.7.11-102-g2e175df25.md`.
+
+- [implemented] C2 and C4 under the same `read_ahead_pages`: a list of tuple keys, and the key loops of an `UPDATE`, a `DELETE` and a `SELECT ... FOR UPDATE`,
+  ask for the pages of a btree's rows that follow. One window serves the three (`AheadWindow::TopUp`). `ANALYZE`'s `write` line counts a write's. No superblock move.
+- [verified] **H3 for both**: 64 cold keys 4,647 us off, 1,176 at 8 pages, 637 at 32; an `UPDATE` of 64 cold rows 4,370, 1,520 and 1,457 us; the never-miss sessions' p99 at 32
+  pages, from the send, 3,590 to 937 us and 4,345 to 1,288. At 8 pages the `UPDATE`'s p99 is not shown to move. A list of 8 keys is 3.6 to 5.0 times faster and gains its neighbours nothing, its reads being parked already.
+- [verified] **H4** in the pool: no figure of a read moves; an `UPDATE`'s p50 and p99 each read worse in a short run and not over 18 rounds.
+- [measured] Where the operating system's cache answers, an index step of 64 rows reads 2.6 to 3.4 % less throughput than the opening in each pair, off 0.7 to 3.5 %. S2 saw the same size. Q5's.
+- [discarded] A write's core given back at the window's first asks.
+- [measured] A 64-key list asks for up to twice its pages: each run after a park asks its window again. 27 % more time on the core a statement at 8 pages, 9 % less at 32.
+- [opened] Stalls of 63 to 731 ms in the resident `UPDATE`, one statement holding its core: 2 slices of 18 at the opening, 2 with the window off, 5 at 32 pages. Not explained, in every
+  arm; S4's overhead run counts them.
+- [error] The session before this one ended in a review whose harness had left mutants in the worktree, read from an environment word. They were taken out before any build of this
+  session, every binary was built again, and no figure comes from a build that held them.
+- [verified] For IO-AE-001: `DiskQueue::TrySubmitHint` is **not in the tree**. That order withdrew it and Q10 (b) gave this one no use for it, so there is nothing here to keep usable by both;
+  it stands at `55edb2139`. What the two can share here is `PageStore::AskAhead`, `BtreeNameColdPage` and `AheadWindow`, none of them tied to a caller.
+
+Carried to S4, beside S2's list: Q5 on both sweeps (32 is not the neighbours' best width at a key set, 8 is), the stalls above, H6 for a key set.
+
+Review (`critics-developer`), two passes in this session, both reading alone; the one that failed before it left two stronger cells and a read saved with the window off (R6), kept on their merits. The first
+found no path from the window to a reply, a row written or the miss note. Applied: a cell for `FOR UPDATE`, which had none; a bound that could not catch its own defect; two comparisons that two equal
+refusals would have passed; what a key set does at a cold inner page, said in the spec; the locking read in the manual. Not applied: one loop for `WriteKeySet` and `WriteKeys`, which touches the resume
+path for 25 lines. The second re-derived the results file: the tables stood, thirteen sentences were corrected or narrowed, and the p99 it found left out was measured again.
+Suite: `ctest -LE bs-nightly` in Debug at `063dee57d`, `origin/dev` merged: 6,864 passed, 2 skipped, 2 disabled, 0 failed, 601 s; documents, `bench/` and no build input after it.
+Overhead not measured beyond H4's cells; measured at the milestone's close. Budget: about 11 of 25 minutes for the Release builds and the measuring; with the Debug builds and the suite, about
+16 more, **the stage is a little over its budget**.
