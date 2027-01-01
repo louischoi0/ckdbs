@@ -3584,6 +3584,24 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     would close it.
   - **A crash between a retire's record and its releases leaks the chunks not
     reached**, BH-R7's gap as long as the chain.
+- **KG-558. What a vector costs and nothing bounds, and what its milestone left unproven** (TYPE-AC-001,
+  verified at the close's commit; owner `docs/spec/types.md` §2g). None is a wrong answer known:
+  - **A search by distance holds its rows and its core.** With a constant argument it is the query layer's: every row
+    its `WHERE` kept is in memory, bounded by `sort_max_rows` rows and by no byte count (1,048,576 rows of 768
+    dimensions are 3.2 GB), and the layer yields nowhere. PLAN-AF-001's subject.
+  - **Vectors out of the row are read one after another**, a cold one some 95 µs, where the rows' leaves are asked for
+    ahead: most of why a cold search is 5.8 to 7.5 times as fast with the vector in the row. Read from the waits, not
+    tried. PLAN-AF-001's.
+  - **A row is decoded whole where its vector is not asked for**: a `DELETE` of it, and a unique key's check of the
+    row that holds a key. An `UPDATE` was cured at TYPE-AC-001-S4 (+5.1 % at 128 dimensions).
+  - **A native `WHERE` reads both vectors of every row its walk visits** before its other conjuncts are asked: the
+    filter's columns are decoded together.
+  - **An index step counts a vector page as one descent** of its slice, 1,024 to a slice, and a cold page costs more
+    than a descent in memory; the slice's 2 ms bounds it.
+  - **No AVX-512 and no NEON kernel**: no host could run the corpus on either. An AArch64 build answers the same bits by the scalar, three to
+    ten times AVX2's time on this host.
+  - **No dimension under 64 was measured for the row**, nor a log on a drive, nor more than one core.
+  - Not run with a vector: the sanitizers, `ckdbs-sim-mc`, a standby's replay, an older build on the volume.
 - **KG-118. What the suite does not cover:**
   - the race BN-S3's review found and the order fixed - an assertion adopted
     on another core between a statement's refused `IS` and its row's `IX` -

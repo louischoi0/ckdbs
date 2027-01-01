@@ -70,7 +70,7 @@ recording live - and decodes a column mask, so no sub-chain anywhere in the
 chain (a hoisted `EXISTS` included) and a relation of at most 64 columns,
 since a step that decodes every column reads, and may refuse, cells the
 fold never reads - **whose every argument is a column of that relation other
-than a `varchar` or a `bytea`**. For it the executor hands the fold the visible version's
+than a `varchar`, a `bytea` or a `vector`**. For it the executor hands the fold the visible version's
 payload under the leaf's hold, and the fold decodes the cells its items read
 with the row decoder the frame's path uses and folds each value through the
 one body both paths share (`Aggregator::FoldValue`). What stays as it was:

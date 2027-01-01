@@ -540,9 +540,11 @@ std::size_t LiveAfterMount(Expeditor& db) {
     return access.ok() ? LiveSlots(db.store(), access.value()->varheap_page_id) : 0;
 }
 
-// One statement over `t` holding row 5 (`kOld`, 4 chunks), cut everywhere.
+// One statement over `t` holding row 5 (`old`, 4 chunks unless given), cut
+// everywhere.
 template <typename Check>
-void CutStatement(const std::string& sql, Check check) {
+void CutStatement(const std::string& sql, Check check, const std::string& type = "varchar(16)",
+                  const std::string& old = kOld) {
     TempDir before;
     TempDir after;
     {
@@ -550,8 +552,8 @@ void CutStatement(const std::string& sql, Check check) {
         ASSERT_NE(rig, nullptr);
         CurrentCoreGuard as(0);
         CommandDispatcher& d = rig->core(0).dispatcher();
-        Ok(d, "CREATE TABLE t (id int64, s varchar(16))");
-        Ok(d, "INSERT INTO t VALUES (5, '" + kOld + "')");
+        Ok(d, "CREATE TABLE t (id int64, s " + type + ")");
+        Ok(d, "INSERT INTO t VALUES (5, '" + old + "')");
         ASSERT_TRUE(rig->Snapshot(before.path).ok());
         Ok(d, sql);
         ASSERT_TRUE(rig->Snapshot(after.path).ok());
@@ -587,6 +589,30 @@ TEST(LongValueCrashTest, AnUpdateCutAtEveryRecordIsTheOldValueOrTheNew) {
                      // The superseded value is kept, a queue being lost at a crash.
                      EXPECT_EQ(LiveAfterMount(db), committed ? 9u : 4u);
                  });
+}
+
+// A vector of the most dimensions, three chunks (TYPE-AC-001).
+TEST(LongValueCrashTest, AVectorsUpdateCutAtEveryRecordIsTheOldValueOrTheNew) {
+    const auto vector_of = [](int from) {
+        std::string out = "[";
+        for (int i = 0; i < 4096; ++i) out += (i == 0 ? "" : ",") + std::to_string(from + i) + ".5";
+        return out + "]";
+    };
+    const std::string was = vector_of(1);
+    const std::string now = vector_of(5000);
+    std::size_t cuts = 0;
+    CutStatement(
+        "UPDATE t SET s = '" + now + "' WHERE id = 5",
+        [&](Expeditor& db, bool committed, const std::string& where) {
+            CurrentCoreGuard as(0);
+            SCOPED_TRACE(where);
+            ++cuts;
+            Answers(db.dispatcher(), "SELECT s FROM t WHERE id = 5",
+                    "s\\n" + (committed ? now : was));
+            EXPECT_EQ(LiveAfterMount(db), committed ? 6u : 3u);
+        },
+        "vector(4096)", was);
+    EXPECT_GT(cuts, 3u) << "not a cut within each chunk";
 }
 
 TEST(LongValueCrashTest, ARetireCutAtEveryRecordLeaksAtMostTheChunksNotReached) {

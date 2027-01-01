@@ -479,7 +479,7 @@ by name or position (its object is PS32's): the sample's coverage (leaves read o
 estimated), its live rows, its NULLs, its values kept in the var-heap (counted and not read), the
 relation's rows and the column's distinct values, estimated, up to 100 common
 values with their counts, and a histogram of up to 100 equal-depth buckets over
-the values the list leaves out. `varchar`, `bytea`, `char(N)` and `interval` have
+the values the list leaves out. `varchar`, `bytea`, `char(N)`, `interval` and `vector` have
 no histogram. **Every value is listed where the sample holds 100 or fewer.** The
 distinct count is the counted one for a relation read whole and Duj1's estimate otherwise,
 the least reliable of the figures.

@@ -615,7 +615,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
     `char(N)` with N ≤ 16. A string column is `varchar(16)` and a byte column
     `bytea(16)`, which
     hold a value of any length: up to 13 bytes are stored in the row and a
-    longer value spills to the var-heap. A wider `varchar(N)` or `char(N)`
+    longer value spills to the var-heap. A `vector(N)` of any N fits, outside the row; `IN ROW` is refused here. A wider `varchar(N)` or `char(N)`
     is refused, naming the slot, and so is a bare `varchar` unless the
     instance's `kds.inline_cell_width` is 16 (it is 64 by default).
   - `REFERENCES` and a cabin clause are refused (declare a foreign key at
@@ -653,7 +653,7 @@ enforce, indexes and Cabins still serve, all with no re-declaration.
   the relation, refuse the statement; drop it first.
 - **`ALTER COLUMN ... TYPE` converts to any other type `CAST` allows, through a
   free `SPARE` slot**, when the new type's cell is at most 16 bytes
-  (`varchar(16)` and `bytea(16)` hold a value of any length). Every value
+  (`varchar(16)`, `bytea(16)` and a `vector(N)` outside the row hold a value of any length). Every value
   becomes `CAST` of itself: a decimal's scale is rounded, not refused.
   - **The column moves to its slot's place, usually last**, and the reply says
     where: `ALTERED COLUMN t.c TYPE int64: 900 row(s) converted, now column 3 of
@@ -916,7 +916,7 @@ CREATE ASSERTION <name> ON <table> GROUP BY (<col> [, ...])
   core - so the new constraint counts every row.
 - **A volume mounted by an older server that lacks a column's type** loses
   the assertions of that column's relation. A server from before `uuid`,
-  `float64`, `interval` or `bytea` mounts a volume that holds one and refuses the relation's statements by
+  `float64`, `interval`, `bytea` or `vector` mounts a volume that holds one and refuses the relation's statements by
   name; back on this server, an assertion on that relation reports
   `enforcing=0` and the relation refuses writes until `DROP ASSERTION` and
   `CREATE ASSERTION`. No row is changed.
@@ -1086,7 +1086,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   The name is unique in the instance; the template belongs to the namespace
   it was created in and is called from that namespace.
 - At most 16 parameters, typed `int8`/`int16`/`int32`/`int64`, `decimal`,
-  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea` or `bool`, named in
+  `decimal128`, `char`, `varchar`, `date`, `timestamp`, `uuid`, `float64`, `interval`, `bytea`, `vector(N)` or `bool`, named in
   the body as `$name`.
 - The body is 1 to 64 `INSERT`, `UPDATE`, `DELETE`, `SELECT` and `CHECK`
   statements, each ended by `;`, then `END`. A `SELECT` that carries nothing
@@ -1113,7 +1113,7 @@ any refusal rolls the whole call back (`docs/spec/template.md`).
   name one row - its `WHERE` pins the tuple key or a whole unique key by
   equality - and a carrying `SELECT` must be `FOR UPDATE`, so the row is
   held until the call ends. A carried column is `NOT NULL` and an integer,
-  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval` or a `bytea`. A carrying statement that
+  a decimal, a string, a date, a timestamp, a `uuid`, a `float64`, an `interval`, a `bytea` or a `vector`. A carrying statement that
   finds no row refuses the call (`ERR ... the statement found no row`); its
   row is not sent to the client.
 - **The first row of a key range** is carried by `SELECT ... INTO $a FROM
@@ -1302,6 +1302,7 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
 | `float64` | 8 bytes, IEEE 754 binary64 | literal: `12.5`, `'12.5'`, `3`, or with an exponent in quotes, `'1e-3'`; finite values only, `-0` stored as `0`; `SUM` and `AVG` refused; any key but a tuple key, a foreign key's or a transition's |
 | `interval` | 16 bytes: months, and microseconds | literal: `'1 day'`, `'-1 month 2 hours'`, `'2.5 seconds'`; equal or not, never ordered, so no key of any kind, no `ORDER BY`, `MIN` or `MAX` |
 | `bytea`, `bytea(N)` | one tagged cell, as `varchar`'s | any bytes; literal: hexadecimal digit pairs in quotes, `'00ff'`, shown in lower case; ordered by its bytes; any key but a tuple key, a foreign key's or a transition's |
+| `vector(N)`, `vector(N) OUT OF ROW`, `vector(N) IN ROW` | N `float32`, 1 ≤ N ≤ 4096, outside the row or in it | literal: `'[0.1, -2, 3e-4]'`, exactly N finite numbers; equal or not, never ordered, and no key of any kind; three distances are functions |
 | `decimal(p,s)`, p ≤ 18 | int64 unscaled + scale | TY01-TY11; both arguments **mandatory** |
 | `decimal(p,s)`, 19 ≤ p ≤ 38 (DESCRIBE shows it as `decimal128(p,s)`, a name only: declare it as `decimal(p,s)`) | int128 | a separate type, never a widening of the 8-byte one |
 
@@ -1394,6 +1395,36 @@ Registered in `sys.types` (verified in `src/catalog/catalog.cpp`):
     `SELECT`, an `UPDATE` and a `DELETE`. The other side is the column alone:
     an `UPDATE` or a `DELETE` refuses `ts + CAST(...) > NOW()`, and a `SELECT`
     answers it without the index.
+- **`vector(N)` holds N `float32` numbers.** `N` is always written. Its literal is
+  `'[0.1, -2, 3e-4]'`; each number is rounded to the nearest `float32` and shown in the fewest
+  digits that read back to it, so `3e-4` is shown as `3e-04`. Another count of numbers, a NaN, an infinity and a number past the type's range are
+  refused. A client binds the 4N bytes as a parameter.
+  - **Say `IN ROW` for a table you search by distance, and nothing otherwise.** Without it
+    the vector is stored outside the row: an `UPDATE` of another column then costs nothing for it. In
+    the row that `UPDATE` ran at 0.93 of its throughput at 64 dimensions, 0.85 at 128 and 0.59 at 384, since the vector is logged with the row, and
+    the table takes more pages in memory. But a search of 100 scattered rows was 1.13 times as fast with its pages in memory and 5.8 to 7.5
+    times with them on the drive. `IN ROW` takes at most 1,023 dimensions, and the whole row must fit
+    a page. The place cannot be changed later; `DESCRIBE` shows it.
+  - **Two vectors are equal or they are not**: `<`, `ORDER BY` the column, `MIN` and `MAX` are refused (`UNSUPPORTED`), and
+    so are an index, a key, a Cabin, a Transition, an assertion's column, `GROUP BY`, `DISTINCT` and every set operation but `UNION ALL` over one.
+    `=`, `!=`, `IN`, `IS NULL` and `COUNT` answer. Vectors of two dimension counts are never compared.
+  - **The distances**: `l2_distance(a, b)`; `cosine_distance(a, b)`, from 0 for one direction to 2 for
+    opposite ones; `inner_product(a, b)`, where larger is nearer, so order by it `DESC`. Each answers a `float64`, the same bits on every CPU.
+    Both arguments have one `N`; where neither is a column, write one as `CAST('[1, 2]' AS vector(2))`.
+
+    ```sql
+    SELECT id, l2_distance(v, '[0.1, -2, 3e-4]') AS dist
+      FROM doc WHERE tenant_id = 7 ORDER BY dist LIMIT 10;
+    ```
+
+  - **Narrow such a search by an indexed column.** No index finds a near vector: every row the `WHERE` keeps is
+    read and its distance computed, all of them are held in memory (at most `sort_max_rows` rows, whatever their
+    size), and the query holds its core until it ends, so other sessions on that core wait.
+  - In an `UPDATE`'s or a `DELETE`'s `WHERE` a distance is between two columns; one to a constant is refused. Read the keys with a `SELECT` first.
+  - `cosine_distance` of a vector of zeros is refused (`InvalidArgument`) and ends the statement, since zeros have no direction: keep them out of the table or out of the `WHERE`.
+    So is one of elements so small that their squares vanish, under about 1e-19 (`OutOfRange`), and any distance whose sum passes `float32`'s range.
+  - `CAST` takes a vector to text and text to `vector(N)`. Nothing else converts to one or from one, and no vector is cut or padded to another `N`.
+  - Reading a row whole, and deleting it, reads its vector's page: name the columns a query needs, not `*`.
 - No cross-scale or cross-width decimal
   comparison (refused at compile, never rescaled — rescaling either drops
   digits or invents them).
@@ -1535,7 +1566,7 @@ UPDATE accounts SET balance = 99.00 WHERE id = 42;
     lexed.
   - **Forms**: `CASE` (simple and searched), `COALESCE`, `NULLIF`,
     `GREATEST`, `LEAST`, `CAST(x AS t)` and `x::t`.
-  - **Functions**: `ABS SIGN CEIL FLOOR ROUND TRUNC MOD`, `UPPER LOWER LENGTH
+  - **Functions**: `L2_DISTANCE COSINE_DISTANCE INNER_PRODUCT`, `ABS SIGN CEIL FLOOR ROUND TRUNC MOD`, `UPPER LOWER LENGTH
     SUBSTRING TRIM LTRIM RTRIM POSITION(a IN b) REPLACE LPAD RPAD CONCAT`,
     `NOW()`, `CURRENT_DATE`, `DATE(ts)`. Strings are bytes.
   - **A scalar subquery**, `SET v = v + (SELECT SUM(v) FROM t)`: run once,
@@ -2391,14 +2422,14 @@ is one of (verified — the `PredicateKind` enum):
     conversions;
   - a `uuid` takes its 36-character string and nothing else;
   - a `float64` takes a number, or a string that spells one;
-  - an `interval` takes its string, and a `bytea` its hexadecimal one.
+  - an `interval` takes its string, a `bytea` its hexadecimal one, and a `vector(N)` its N numbers in brackets.
 
   Two columns - in a `WHERE`, an `ON`, or an outer column against the value
   of `IN (SELECT ...)` or a scalar subquery - compare only inside one
   family: integers of any width and signedness, compared by value (an
   `int32` -1 is less than a `uint64` 5); decimals of the same width and
   scale; `char` and `varchar`, as the text they hold; a date with a date;
-  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`. Any other pair is refused: `date = timestamp`
+  a timestamp with a timestamp; a `uuid` with a `uuid`; a `float64` with a `float64`; an `interval` with an `interval`, under `=` and `!=` only; a `bytea` with a `bytea`; a `vector` with a `vector` of the same N, under `=` and `!=` only. Any other pair is refused: `date = timestamp`
   would compare epoch days with epoch microseconds.
 - **Comparisons are three-valued** (null.md §4): a relational operator
   with a NULL operand is unknown, and `WHERE` keeps only true — so
@@ -3663,6 +3694,9 @@ in §7 below now carries and which both used to reach a client as a bare
 | `float` column | `Unsupported`, naming `float64`, the one spelling |
 | `SUM` or `AVG` over a `float64` | `NotImplemented` at the call's byte |
 | An order between two `interval` (`<`, `ORDER BY`, `MIN`, an index key) | `Unsupported`, naming the use |
+| An order between two `vector`, or a `vector` as any key, in `GROUP BY` or under `DISTINCT` | `Unsupported`, naming the use |
+| Vectors of two dimension counts in one comparison or distance; a value of another count than its column's | `InvalidArgument`, naming both |
+| `cosine_distance` of a vector of zeros | `InvalidArgument`, at run time |
 | Scalar subquery returns >1 row | runtime `CardinalityViolation`, non-retryable — never a first-row pick |
 | Statement touches more than `max_rows_touched` tuples (default 100M) | `ResourceExhausted`, non-retryable |
 | Keystone id space exhausted | `OutOfRange` — ids are never wrapped |
