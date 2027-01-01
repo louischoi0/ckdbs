@@ -1061,7 +1061,7 @@ backend in force, chosen once at `Start` (`sched.md` §2): `disk_queue`,
 `disk_queue_completed`, those of them read; `disk_queue_full`, requests B-ring
 made at the ask because the asking core's slots were all in flight. Absent
 where the dispatcher holds no queue (a tool, a mount). Under a window
-(`page.md` §12.1) two more follow, absent while it is off: `read_ahead_pages`, its
+(`page.md` §12.1; on by default) two more follow, absent while it is off: `read_ahead_pages`, its
 width, and `read_ahead_asked`, the pages asked for since the mount - of the
 kernel, not of the disk queue.
 

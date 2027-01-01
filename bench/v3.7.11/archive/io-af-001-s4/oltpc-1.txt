@@ -1,0 +1,92 @@
+
+C01   loads 8 + 4, cpu us/op A 217.24 A2 214.19 B 222.18, busy - - -, busy_cpu - - -, failed 0, sampled round tps A2 12,823 B 12,720 A 13,099
+  tps                    A    13,079.8  A2    13,142.2  B    12,974.0   -1.09 %  A's spread 12,829.1 to 14,294.0  p 0.1647
+  new_order p50 us       A     1,440.0  A2     1,431.0  B     1,466.0   +2.05 %  A's spread 1,364.0 to 1,478.0  p 0.0433
+  new_order p99 us       A     8,174.5  A2     8,628.0  B     8,627.5   +2.20 %  A's spread 5,990.0 to 9,249.0  p 0.2816
+  order_status p50 us    A       777.0  A2       777.5  B       799.0   +2.77 %  A's spread 717.0 to 790.0  p 0.1084  OUTSIDE
+  order_status p99 us    A     3,629.5  A2     3,413.5  B     3,201.5   -6.21 %  A's spread 2,020.0 to 4,227.0  p 0.2523
+  payment p50 us         A       633.0  A2       621.5  B       635.5   +1.03 %  A's spread 609.0 to 658.0  p 0.1777
+  payment p99 us         A     2,462.0  A2     2,465.5  B     2,319.0   -5.88 %  A's spread 1,799.0 to 2,677.0  p 0.5532
+  stock_level p50 us     A       707.0  A2       695.0  B       713.5   +1.57 %  A's spread 686.0 to 729.0  p 0.0748
+  stock_level p99 us     A     2,125.5  A2     2,065.0  B     2,036.5   -2.65 %  A's spread 1,579.0 to 2,340.0  p 0.4788
+    A   log B/op 5,144  pages grown 15,481  read MB 1,450
+    A2  log B/op 5,103  pages grown 15,477  read MB 1,450
+    B   log B/op 5,172  pages grown 15,321  read MB 1,429  owed_values_noted 1,336  owed_values_released 1,330  owed_values_pending 8  owed_values_dropped 0  varheap_slots_filled 6,559  varheap_slots_handed 332  varheap_slots_offered 20  varheap_pages_set_back 0
+
+C02   loads 8 + 4, cpu us/op A 226.71 A2 226.18 B 230.28, busy - - -, busy_cpu - - -, failed 0, sampled round tps A2 13,307 B 13,386 A 13,449
+  tps                    A    13,366.6  A2    13,299.6  B    13,126.1   -1.54 %  A's spread 13,222.0 to 13,498.3  p 0.0221  OUTSIDE
+  new_order p50 us       A     1,037.0  A2     1,036.5  B     1,055.5   +1.78 %  A's spread 1,031.0 to 1,058.0  p 0.0119
+  new_order p99 us       A     4,163.0  A2     4,184.5  B     4,228.5   +1.29 %  A's spread 4,106.0 to 4,389.0  p 0.3422
+  order_status p50 us    A       405.5  A2       402.5  B       411.0   +1.99 %  A's spread 400.0 to 415.0  p 0.0488
+  order_status p99 us    A     1,284.0  A2     1,337.5  B     1,285.0   -3.42 %  A's spread 1,239.0 to 1,418.0  p 0.8327
+  payment p50 us         A       970.0  A2       977.5  B     1,011.5   +3.80 %  A's spread 964.0 to 1,006.0  p 0.0060  OUTSIDE
+  payment p99 us         A     4,731.0  A2     4,863.0  B     4,903.5   +3.22 %  A's spread 4,644.0 to 5,012.0  p 0.1096
+  stock_level p50 us     A       422.5  A2       421.0  B       420.5   -0.24 %  A's spread 412.0 to 426.0  p 0.7605
+  stock_level p99 us     A     1,124.5  A2     1,092.5  B     1,131.0   +3.52 %  A's spread 1,052.0 to 1,193.0  p 0.2685
+    A   log B/op 4,255  pages grown 17,892  read MB 168
+    A2  log B/op 4,265  pages grown 17,754  read MB 168
+    B   log B/op 4,276  pages grown 17,514  read MB 168  owed_values_noted 3,952  owed_values_released 3,938  owed_values_pending 20  owed_values_dropped 0  varheap_slots_filled 10,370  varheap_slots_handed 1,372  varheap_slots_offered 29  varheap_pages_set_back 0
+
+C03   loads 8 + 4, cpu us/op A 280.37 A2 269.67 B 284.96, busy - - -, busy_cpu - - -, failed 0, sampled round tps A2 7,759 B 7,039 A 7,086
+  tps                    A     8,086.2  A2     7,580.7  B     7,797.8   -1.97 %  A's spread 6,058.4 to 9,294.6  p 0.2750
+  new_order p50 us       A     1,774.5  A2     1,777.0  B     1,794.5   +0.98 %  A's spread 1,661.0 to 1,843.0  p 0.6565
+  new_order p99 us       A    27,835.5  A2    30,072.0  B    29,797.0   +7.05 %  A's spread 19,529.0 to 52,615.0  p 0.2047
+  order_status p50 us    A       811.5  A2       804.5  B       813.5   +0.43 %  A's spread 754.0 to 821.0  p 0.6912
+  order_status p99 us    A    11,901.5  A2    11,960.0  B    15,191.0  +27.02 %  A's spread 9,537.0 to 24,730.0  p 0.2283
+  payment p50 us         A       657.0  A2       650.5  B       651.0   +0.08 %  A's spread 591.0 to 664.0  p 0.7263
+  payment p99 us         A     6,607.0  A2     7,482.5  B     7,359.5   +7.60 %  A's spread 5,651.0 to 11,840.0  p 0.3607
+  stock_level p50 us     A       773.0  A2       768.5  B       777.0   +0.97 %  A's spread 708.0 to 785.0  p 0.6867
+  stock_level p99 us     A     6,338.0  A2     6,152.5  B     5,267.5  -15.27 %  A's spread 5,123.0 to 10,091.0  p 0.3263
+    A   log B/op 8,841  pages grown 11,880  read MB 425
+    A2  log B/op 8,720  pages grown 11,365  read MB 428
+    B   log B/op 9,061  pages grown 11,387  read MB 426  owed_values_noted 896  owed_values_released 896  owed_values_pending 2  owed_values_dropped 0  varheap_slots_filled 4,672  varheap_slots_handed 164  varheap_slots_offered 35  varheap_pages_set_back 0
+
+C04   loads 8 + 4, cpu us/op A 188.76 A2 188.19 B 190.72, busy - - -, busy_cpu - - -, failed 0, sampled round tps A2 3,039 B 3,321 A 3,279
+  tps                    A     3,288.3  A2     3,285.7  B     3,395.4   +3.26 %  A's spread 3,206.1 to 3,415.2  p 0.9931
+  new_order p50 us       A       383.0  A2       383.0  B       384.5   +0.39 %  A's spread 375.0 to 386.0  p 0.2150
+  new_order p99 us       A     1,706.5  A2     1,637.0  B     1,606.0   -4.86 %  A's spread 1,597.0 to 1,818.0  p 0.9619
+  order_status p50 us    A       103.0  A2       104.5  B       104.0   +0.48 %  A's spread 100.0 to 110.0  p 0.5502
+  order_status p99 us    A       932.0  A2       914.5  B       847.5   -8.08 %  A's spread 824.0 to 1,088.0  p 0.9832
+  payment p50 us         A        74.0  A2        74.0  B        75.0   +1.35 %  A's spread 73.0 to 75.0  p 0.0089  stated cost
+  payment p99 us         A     1,120.5  A2     1,122.0  B       850.5  -24.10 %  A's spread 1,079.0 to 1,213.0  p 1.0000
+  stock_level p50 us     A       150.0  A2       150.0  B       150.0   +0.00 %  A's spread 148.0 to 153.0  p 0.4209
+  stock_level p99 us     A       380.0  A2       373.0  B       377.0   +1.07 %  A's spread 331.0 to 405.0  p 0.4879
+    A   log B/op 4,683  pages grown 3,911  read MB 465
+    A2  log B/op 4,690  pages grown 4,000  read MB 465
+    B   log B/op 4,667  pages grown 4,056  read MB 462  owed_values_noted 402  owed_values_released 401  owed_values_pending 1  owed_values_dropped 0  varheap_slots_filled 1,781  varheap_slots_handed 32  varheap_slots_offered 9  varheap_pages_set_back 0
+
+waits A2 C01 samples 1855 [('RUNNABLE/cpu.on_cpu/CPU', 58.5), ('WAITING/commit.wal_flush/Commit', 31.9), ('WAITING/app.lock_wait/Application', 6.5), ('WAITING/io.page_read/User I/O', 3.2)]
+  an operation, us: [('commit.wal_flush/Commit', 264.3), ('sched.run_queue/Scheduler', 252.1), ('cpu.on_cpu/CPU', 196.1), ('io.page_read/User I/O', 132.4), ('idle.background/Idle', 92.3), ('app.lock_wait/Application', 77.9)]
+
+waits B C01 samples 1952 [('RUNNABLE/cpu.on_cpu/CPU', 58.3), ('WAITING/commit.wal_flush/Commit', 29.8), ('WAITING/app.lock_wait/Application', 7.4), ('WAITING/io.page_read/User I/O', 4.5)]
+  an operation, us: [('sched.run_queue/Scheduler', 278.4), ('commit.wal_flush/Commit', 247.5), ('cpu.on_cpu/CPU', 199.1), ('io.page_read/User I/O', 133.7), ('app.lock_wait/Application', 88.8), ('idle.background/Idle', 71.9)]
+
+waits A C01 samples 1890 [('RUNNABLE/cpu.on_cpu/CPU', 57.4), ('WAITING/commit.wal_flush/Commit', 33.3), ('WAITING/app.lock_wait/Application', 5.3), ('WAITING/io.page_read/User I/O', 4.0)]
+  an operation, us: [('commit.wal_flush/Commit', 269.5), ('sched.run_queue/Scheduler', 236.2), ('cpu.on_cpu/CPU', 194.3), ('io.page_read/User I/O', 97.8), ('idle.background/Idle', 96.6), ('app.lock_wait/Application', 68.4)]
+
+waits A2 C02 samples 2148 [('WAITING/app.lock_wait/Application', 54.1), ('WAITING/commit.wal_flush/Commit', 22.8), ('RUNNABLE/cpu.on_cpu/CPU', 22.8), ('WAITING/io.page_read/User I/O', 0.4)]
+  an operation, us: [('app.lock_wait/Application', 714.4), ('idle.background/Idle', 218.3), ('commit.wal_flush/Commit', 186.6), ('cpu.on_cpu/CPU', 180.2), ('sched.run_queue/Scheduler', 101.4), ('io.page_read/User I/O', 10.4)]
+
+waits B C02 samples 2149 [('WAITING/app.lock_wait/Application', 51.4), ('RUNNABLE/cpu.on_cpu/CPU', 26.2), ('WAITING/commit.wal_flush/Commit', 22.1), ('WAITING/io.page_read/User I/O', 0.4)]
+  an operation, us: [('app.lock_wait/Application', 708.1), ('idle.background/Idle', 234.5), ('commit.wal_flush/Commit', 185.7), ('cpu.on_cpu/CPU', 181.5), ('sched.run_queue/Scheduler', 102.2), ('io.page_read/User I/O', 7.8)]
+
+waits A C02 samples 2164 [('WAITING/app.lock_wait/Application', 56.3), ('RUNNABLE/cpu.on_cpu/CPU', 24.2), ('WAITING/commit.wal_flush/Commit', 19.0), ('WAITING/io.page_read/User I/O', 0.5)]
+  an operation, us: [('app.lock_wait/Application', 701.8), ('idle.background/Idle', 271.6), ('commit.wal_flush/Commit', 186.9), ('cpu.on_cpu/CPU', 180.1), ('sched.run_queue/Scheduler', 102.2), ('io.page_read/User I/O', 8.4)]
+
+waits A2 C03 samples 2478 [('RUNNABLE/cpu.on_cpu/CPU', 64.0), ('WAITING/commit.wal_flush/Commit', 24.0), ('WAITING/app.lock_wait/Application', 7.6), ('WAITING/io.page_read/User I/O', 4.4)]
+  an operation, us: [('sched.run_queue/Scheduler', 529.4), ('commit.wal_flush/Commit', 371.1), ('cpu.on_cpu/CPU', 237.6), ('io.page_read/User I/O', 199.3), ('app.lock_wait/Application', 172.6), ('io.var_heap_read/User I/O', 46.2)]
+
+waits B C03 samples 2472 [('RUNNABLE/cpu.on_cpu/CPU', 64.8), ('WAITING/commit.wal_flush/Commit', 20.9), ('WAITING/app.lock_wait/Application', 8.0), ('WAITING/io.page_read/User I/O', 6.2)]
+  an operation, us: [('sched.run_queue/Scheduler', 630.8), ('commit.wal_flush/Commit', 333.6), ('io.page_read/User I/O', 267.0), ('cpu.on_cpu/CPU', 224.1), ('app.lock_wait/Application', 197.9), ('idle.background/Idle', 177.3)]
+
+waits A C03 samples 2373 [('RUNNABLE/cpu.on_cpu/CPU', 61.9), ('WAITING/commit.wal_flush/Commit', 26.4), ('WAITING/app.lock_wait/Application', 6.2), ('WAITING/io.page_read/User I/O', 5.5)]
+  an operation, us: [('sched.run_queue/Scheduler', 563.2), ('commit.wal_flush/Commit', 372.2), ('io.page_read/User I/O', 284.6), ('cpu.on_cpu/CPU', 213.9), ('idle.background/Idle', 166.2), ('app.lock_wait/Application', 161.2)]
+
+waits A2 C04 samples 110 [('WAITING/commit.wal_flush/Commit', 50.9), ('RUNNABLE/cpu.on_cpu/CPU', 39.1), ('WAITING/app.lock_wait/Application', 5.5), ('WAITING/io.page_read/User I/O', 4.5)]
+  an operation, us: [('cpu.on_cpu/CPU', 120.9), ('io.page_read/User I/O', 66.0), ('io.var_heap_read/User I/O', 65.2), ('commit.wal_flush/Commit', 34.4), ('app.lock_wait/Application', 10.7), ('sched.run_queue/Scheduler', 3.0)]
+
+waits B C04 samples 107 [('WAITING/commit.wal_flush/Commit', 49.5), ('RUNNABLE/cpu.on_cpu/CPU', 39.3), ('WAITING/io.page_read/User I/O', 7.5), ('WAITING/app.lock_wait/Application', 3.7)]
+  an operation, us: [('cpu.on_cpu/CPU', 123.5), ('io.page_read/User I/O', 57.2), ('io.var_heap_read/User I/O', 54.5), ('idle.background/Idle', 30.8), ('commit.wal_flush/Commit', 30.6), ('app.lock_wait/Application', 9.0)]
+
+waits A C04 samples 113 [('WAITING/commit.wal_flush/Commit', 50.4), ('RUNNABLE/cpu.on_cpu/CPU', 39.8), ('WAITING/app.lock_wait/Application', 6.2), ('WAITING/io.page_read/User I/O', 3.5)]
+  an operation, us: [('idle.background/Idle', 127.8), ('cpu.on_cpu/CPU', 120.6), ('io.page_read/User I/O', 63.5), ('io.var_heap_read/User I/O', 55.1), ('commit.wal_flush/Commit', 31.5), ('app.lock_wait/Application', 11.0)]

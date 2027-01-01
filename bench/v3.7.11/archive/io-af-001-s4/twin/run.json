@@ -1,0 +1,104 @@
+{
+ "args": {
+  "bin": "/home/ukjin/bench-runs/io-af-001/s4/server-W2",
+  "bin_open": "/home/ukjin/bench-runs/io-af-001/s4/server-B16",
+  "port": 7733,
+  "out": "/home/ukjin/bench-runs/io-af-001/s4/twin",
+  "workdir": "/home/ukjin/bench-runs/io-af-001/s0",
+  "parts": "close",
+  "arms": "o,w16",
+  "cells": "pool,warm",
+  "rounds": 6,
+  "seconds": 0.6,
+  "open_seconds": 1.2,
+  "rows": 114688,
+  "outer_groups": 400,
+  "frames": 4096,
+  "frames_all": 57344,
+  "server_cpu": "1",
+  "client_cpus": "4,5,6,7,3",
+  "data": "/home/ukjin/bench-runs/io-af-001/s0/af.db",
+  "extra_conf": ""
+ },
+ "probes": [
+  {
+   "p0_us": 1.4,
+   "p25_us": 68.2,
+   "p50_us": 88.9,
+   "p95_us": 111.5,
+   "p99_us": 182.8,
+   "p99.9_us": 256.6,
+   "max_us": 289.7,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.6,
+   "p25_us": 62.0,
+   "p50_us": 88.9,
+   "p95_us": 112.1,
+   "p99_us": 223.5,
+   "p99.9_us": 352.6,
+   "max_us": 378.0,
+   "n": 4000
+  },
+  {
+   "p0_us": 2.0,
+   "p25_us": 62.1,
+   "p50_us": 89.9,
+   "p95_us": 116.3,
+   "p99_us": 266.0,
+   "p99.9_us": 496.3,
+   "max_us": 1322.6,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.2,
+   "p25_us": 61.8,
+   "p50_us": 89.9,
+   "p95_us": 113.3,
+   "p99_us": 229.4,
+   "p99.9_us": 580.8,
+   "max_us": 802.0,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.8,
+   "p25_us": 68.0,
+   "p50_us": 90.3,
+   "p95_us": 162.6,
+   "p99_us": 287.1,
+   "p99.9_us": 642.7,
+   "max_us": 750.5,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.4,
+   "p25_us": 62.1,
+   "p50_us": 91.2,
+   "p95_us": 122.3,
+   "p99_us": 312.5,
+   "p99.9_us": 880.6,
+   "max_us": 1328.0,
+   "n": 4000
+  },
+  {
+   "p0_us": 1.6,
+   "p25_us": 52.9,
+   "p50_us": 89.1,
+   "p95_us": 119.4,
+   "p99_us": 267.4,
+   "p99.9_us": 797.6,
+   "max_us": 966.0,
+   "n": 4000
+  }
+ ],
+ "host_before": {
+  "loadavg": "1.20 2.83 3.10 1/1351 106236",
+  "competing": []
+ },
+ "host_after": {
+  "loadavg": "1.46 2.17 2.80 1/1347 108235",
+  "competing": []
+ },
+ "wall_s": 142.5
+}

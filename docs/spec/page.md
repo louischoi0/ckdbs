@@ -187,7 +187,7 @@ Frames are slots in chunks of 1,024, each chunk's page bytes one allocation that
   For those four the store first asks the device for the page **without waiting** (`PageDevice::ReadPageNoWait`; the file device's is `preadv2` with `RWF_NOWAIT`). A page the operating system's cache holds is copied into the reserved slot where the statement stands, as any miss is. **Only a read that would wait is refused**: the slot goes back and the fetch answers `StatusCode::kNotResident`, a code no client is sent. The refused page is handed to the **disk queue** (`sched/disk_queue.hpp`, IO-AA-001-S2), whose server backend is B-thread (`storage/thread_disk_queue.hpp`, the page reader of DE) or, under `disk_queue = ring`, B-ring (`storage/ring_disk_queue.hpp`, one kernel completion queue a core, IO-AA-001-S3): a thread - or the kernel, for the asking core - reads it into a buffer the backend owns and drops it — what the read leaves is the page in the operating system's cache, never a second image of a page beside the pool's — and the asker's core finds it done (B-thread wakes it; B-ring's completion is in its readiness set). **The backend is chosen once, at start, by the boot key `disk_queue`** (`thread`, the default; `ring` where the kernel admits the queue, else B-thread, said at `info`), and `SHOW META`'s `disk_queue` block names it. What each backend costs is measured, not stated here (`known-gaps.md`, the page reader's entries). The statement meanwhile is parked under `io.page_read`, holding no page, and every other session of its core runs. Then the descent's statement is **discarded and run again from its head** (`sched.md` §3), and the walk **fetches the same leaf again**, synchronously. A device whose no-wait read never answers "would wait" — `PageDevice`'s default, and `MemoryPageDevice` outside the simulator's `SetNoWait` modes — is read as before, and so is a file system that refuses the flag (the file device then reads every later page synchronously).
 - **Every other reader blocks its core for the device's time**, as before: a write and its read phase, a locking read, a `SELECT` run inside another statement, a traced or `ANALYZE` `SELECT`, a walk the query layer drives to its end, a forward walk's own descent to its first leaf, an index walk's and a join's inner fetches under a walk's leaf, an undo chain and a spilled value read under one, a build's walk, recovery and every background task (`known-gaps.md`, "Statement scheduling").
 - The path rests on the operating system's cache: the data file is opened without `O_DIRECT` (§9), and with it a read off the reactor would leave nothing behind for the fetch that follows.
-- No read is coalesced. **Pages are read ahead at one place, off by default**: the rows a statement has already named (§12.1). The one read that leaves a reactor to be waited for is the one above.
+- No read is coalesced. **Pages are read ahead at one place**: the rows a statement has already named (§12.1), 16 pages ahead by default. The one read that leaves a reactor to be waited for is the one above.
 
 **The outermost reverse walk parks too** (FA-S2, `RunReverseWalkStep`). A
 step left is a descent (`BtreeFetchLeafAtOrBelow`), so the page it would
@@ -204,7 +204,7 @@ synchronous one, and a step hands the reader one page.
 
 An index step collects its rows' tuple keys before it reads the first row; a key set
 (`id IN (...)`) and a write's key loop hold theirs too. Under
-**`read_ahead_pages`** = W (0 to 32; 0, the default, is off) each starts the reads of the
+**`read_ahead_pages`** = W (0 to 32, 16 by default; 0 is off) each starts the reads of the
 rows' pages that follow, W at most asked for and not reached, and then reads each row
 exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
 
@@ -216,13 +216,16 @@ exactly as without it. One window serves them all (`exec/read_ahead.hpp`).
   else: one that a split or a free has made stale starts a read nobody needs, one past the
   file nothing. The step's own fetch is the authority. **It converts no blocking reader**: a
   page not there in time is waited for on the core, as before.
+- **The width is the instance's**: no statement, plan or session names its own. One served each of the nine shapes
+  IO-AF-001-S4 read, on one device at one core.
 - **When.** The window opens at a row whose own read waited for the device, and moves on as the
   rows it asked for are reached. A step whose pages are in the pool or in the operating
   system's cache names nothing. **At a window's first asks the outermost index step gives its
   core back once**, holding nothing, as at a slice boundary (`sched.md` §3); a stream's
   window is a pass's, and a statement that does not yield (a traced one) does not here. To
-  tell a read that waited, a store with a window asks every blocking miss first without
-  waiting (`ReadPageNoWait`); where the file system refuses the flag no window opens.
+  tell a read that waited, the misses of a row with others behind it are first asked without
+  waiting (`ReadPageNoWait` inside `storage::ReadWatch`); every other blocking miss is read as
+  without a window, and where the file system refuses the flag no window opens.
 - **Naming.** A heap's page is in the entry's rowid. A btree's is found by
   `btree::BtreeNameColdPage`: the descent over the pages the pool holds, ended at the first one it
   does not - an inner page, or the leaf one level above itself. **An inner page not held is

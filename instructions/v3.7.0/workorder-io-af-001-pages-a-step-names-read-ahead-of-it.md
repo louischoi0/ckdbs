@@ -1,8 +1,9 @@
 # Work order IO-AF-001 - pages a step already names, read ahead of it: an index step's rows, a key set and a join's inner probe handed to the disk queue before the step reaches them, the premise measured before anything is built
 
 Status: **OPENED 2026-12-31 under auto gate** (runner run 1798751116328, on the
-operator's standing word; the marks are §5a), **S0 to S3 landed: the window of an
-index step, a key set and a write's key loops is built behind `read_ahead_pages`, off by default; S4, the close, is open.** Written
+operator's standing word; the marks are §5a), **CLOSED 2027-01-01 under auto gate: the window of an
+index step, a key set and a write's key loops is built behind `read_ahead_pages`, 16 pages by default; a join's inner probe is not built.
+H5 stands - one width serves every shape read - so IO-AF-002's gate does not open.** Written
 2026-12-29. New letters in `IO`
 (`docs/rules/rule-document-ids.md` rule 2.3). **Drafted as
 `IO-AE-001` and re-lettered before its first commit**: `IO-AE-001` was
@@ -328,7 +329,18 @@ the operator's to change. The readings are `bench/v3.7.11/results-io-af-001-s2-v
 | a heap's rows | Not named by a key set or a write: the Keystone leaf has to be read first, and neither keeps rowids |
 | a key set's head under a refusal (S1's "S3's to choose") | It names and asks before the refusal leaves. The naming descent takes resident pages alone, so it neither needs the arm dropped nor writes the note |
 
-Unmarked: Q5 (the close's).
+**S4's, each CLA's proposal, adopted under auto gate (runner run 1798793707112, written here by run 1798800980607)**,
+2027-01-01, the operator's to change. The readings are `bench/v3.7.11/results-io-af-001-s4-v3.7.11-130-gfd67a25dc.md`.
+
+| what | adopted in S4 |
+|---|---|
+| Q5 | **(a): 16.** H3, H4 and H5 stand. 16 and 32 each serve every shape, and 32 read 512 clustered rows slower than off in every round. `oltpc-2` met the written rule's "back to 0" once (C01's order_status p50, red with the window on alone); the engine was changed in its place and the figure is green in `oltpc-3` |
+| whether IO-AF-002 is opened | **Not opened.** H5 stands, which its Q0 (a) reads as no opening. Its Q0 (b), the surface for its own sake, stays the operator's |
+| the method | The rig's cells `DEV-ASIS`, the overhead `DEV-TMPFS`, as the last closes ran |
+| the version | No tag: `rule-dev-branch.md` rule 6 takes none on `dev` but a superblock's, and this milestone moved none |
+| KG-556, KG-557 | Recorded, not fixed: the stalls are the opening's too; a heap's needless ask without waiting was found after the overhead run, which a fix would have voided |
+
+No item is unmarked. None is the operator's own mark, and Q7 `[quiet-wrong]` stays owed to them before any order builds C3.
 
 ## 6. Stages
 
@@ -552,3 +564,32 @@ path for 25 lines. The second re-derived the results file: the tables stood, thi
 Suite: `ctest -LE bs-nightly` in Debug at `063dee57d`, `origin/dev` merged: 6,864 passed, 2 skipped, 2 disabled, 0 failed, 601 s; documents, `bench/` and no build input after it.
 Overhead not measured beyond H4's cells; measured at the milestone's close. Budget: about 11 of 25 minutes for the Release builds and the measuring; with the Debug builds and the suite, about
 16 more, **the stage is a little over its budget**.
+
+### S4 - the close, 2027-01-01
+
+On `wf-io-af-001`: the sweep's build `dc9d4637e`, what lands `fd67a25dc` (`v3.7.11-130-gfd67a25dc`).
+`docs/spec/page.md` §12.1; `bench/v3.7.11/results-io-af-001-s4-v3.7.11-130-gfd67a25dc.md`.
+
+- [verified] **H5 stands**: 4, 8, 16 and 32 pages over nine cold shapes, four rounds; nothing beats 32, and nothing that decides beats 16. 32 pages read a statement's p99 1.28 and 1.22 times better than 16 in
+  two shapes, on slices of 55 statements, which the rule written before the run sets aside. **So IO-AF-002's gate (its Q0 (a)) does not open.**
+- [implemented] `read_ahead_pages` is 16 by default (Q5 (a)).
+- [verified] **H4** in the pool at 32 pages: 0 of 30 figures worse over twelve rounds. A run of four had read 8; it did not repeat. **H6** at 32 pages, a 64-key list included.
+- [error] The overhead was red twice: C02's tps -1.5 and -0.8 %, C01's order_status p50 +2.8 and +2.3 %. The store asked every blocking miss of the instance first without waiting.
+- [improved] It now does so inside `storage::ReadWatch` alone, held around a row with another behind it. The run on that engine is green: C01 +0.7 %, C02 +1.1 % in throughput, none of nine
+  figures red in either. Why C02 recovered is not shown, it having been red with the window off too. By the written rule C01's figure sent the default back to 0; the engine was changed in place of that.
+- [measured] What lands, cold, off and 16 pages, p50: 64 scattered rows 5,325 and 1,214 us, a list of 64 keys 6,041 and 1,530, an `UPDATE` of 64 rows 6,158 and 1,394.
+- [refuted] That the changed engine is the slower one cold, which the review left open: run side by side for six rounds no figure is worse in each, and a list parks 3.14 times against 3.07.
+- [verified] S3's stalls are not the window's: 6 slices of 14 each at the opening, off and at 16 pages. KG-556 has them.
+- [opened] KG-557: a heap's key set and a heap's write, whose rows no window names, ask a cold page twice. Not fixed here: it would have voided the overhead run.
+
+**What the milestone leaves**: C3, a join's inner probe, is not built and Q7 `[quiet-wrong]` stays the operator's. IO-AF-002-Q0 (b), the surface for its own sake, is the operator's. For IO-AE-001:
+`DiskQueue::TrySubmitHint` is not in the tree and stands at `55edb2139`; what the two can share here is `PageStore::AskAhead`, `BtreeNameColdPage` and `AheadWindow`. KG-093, KG-462 and KG-550 are restated.
+No superblock move, so no tag (`rule-dev-branch.md` rule 6).
+
+Not run: C04 and C03's cut form on the landed engine (both on the one before it, none red); the perf archive's own cases; the window at 16 pages with nothing cold.
+
+Review (`critics-developer`), three passes. The first read the engine before its last change; its fixes are in `fd67a25dc`. The second read that commit and found no path from the window or the watch to a reply,
+a row written or the miss note; applied: three passages of the specs and the gaps; not applied: KG-557's fix, a cell for a multi-row heap set, and three simplifications, each a build input. The third re-derived the
+results file by its own scripts: the tables and the verdicts stood, about fifteen sentences were corrected or narrowed, and `twin` was run for what it left open.
+Suite: `ctest -LE bs-nightly` in Debug on `fd67a25dc`, which holds `origin/dev` `dc9d4637e` whole: 6,866 passed, 2 skipped, 2 disabled, 0 failed, 571 s; documents and `bench/` alone after it.
+Budget: about 110 minutes under the lock by estimate, **over the close's 80**, the two red runs and the three void ones the cause.

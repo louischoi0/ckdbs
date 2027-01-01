@@ -1,0 +1,4442 @@
+[
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "1.60 2.20 2.54 1/1345 58787",
+   "builds": "0",
+   "at": "10:35:13"
+  },
+  "tps": 13439.0,
+  "failed": 0,
+  "cpu_us_op": 225.9923912183446,
+  "ops": 161268.0,
+  "read_bytes": 167559168,
+  "meta": {
+   "pages_allocated": 17865,
+   "wal_syncs": -5,
+   "wal_append_lsn": 686873960,
+   "owed_values_noted": 4132,
+   "owed_bytes_noted": 2064743,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 16,
+   "owed_bytes_pending": 8000,
+   "owed_values_released": 4116,
+   "owed_bytes_released": 2056743,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9155,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 18,
+   "varheap_slots_offered": 29,
+   "varheap_slots_filled": 10509,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1401
+  },
+  "lat": {
+   "delivery": {
+    "n": 3817,
+    "p50": 1657623.0,
+    "p99": 2610759.0
+   },
+   "new_order": {
+    "n": 61430,
+    "p50": 1042.0,
+    "p99": 4183.0
+   },
+   "order_status": {
+    "n": 5458,
+    "p50": 395.0,
+    "p99": 1257.0
+   },
+   "payment": {
+    "n": 58361,
+    "p50": 987.0,
+    "p99": 4601.0
+   },
+   "stock_level": {
+    "n": 5324,
+    "p50": 415.0,
+    "p99": 1126.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.11 2.29 2.56 1/1344 59050",
+   "builds": "0",
+   "at": "10:35:34"
+  },
+  "tps": 13308.3,
+  "failed": 0,
+  "cpu_us_op": 227.10298809139164,
+  "ops": 159699.59999999998,
+  "read_bytes": 167886848,
+  "meta": {
+   "pages_allocated": 17809,
+   "wal_syncs": 0,
+   "wal_append_lsn": 687408176,
+   "owed_values_noted": 4081,
+   "owed_bytes_noted": 2039256,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 18,
+   "owed_bytes_pending": 8998,
+   "owed_values_released": 4063,
+   "owed_bytes_released": 2030258,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8999,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 17,
+   "varheap_slots_offered": 40,
+   "varheap_slots_filled": 10378,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1436
+  },
+  "lat": {
+   "delivery": {
+    "n": 4027,
+    "p50": 1117790.0,
+    "p99": 2228153.0
+   },
+   "new_order": {
+    "n": 60765,
+    "p50": 1039.0,
+    "p99": 4160.0
+   },
+   "order_status": {
+    "n": 5405,
+    "p50": 398.0,
+    "p99": 1301.0
+   },
+   "payment": {
+    "n": 57602,
+    "p50": 996.0,
+    "p99": 4875.0
+   },
+   "stock_level": {
+    "n": 5284,
+    "p50": 425.0,
+    "p99": 1086.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.66 2.41 2.59 1/1345 59369",
+   "builds": "0",
+   "at": "10:35:53"
+  },
+  "tps": 13495.8,
+  "failed": 0,
+  "cpu_us_op": 225.37685202680342,
+  "ops": 161949.59999999998,
+  "read_bytes": 168062976,
+  "meta": {
+   "pages_allocated": 18051,
+   "wal_syncs": 0,
+   "wal_append_lsn": 691741784,
+   "owed_values_noted": 4162,
+   "owed_bytes_noted": 2079738,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 29,
+   "owed_bytes_pending": 14494,
+   "owed_values_released": 4133,
+   "owed_bytes_released": 2065244,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9208,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 7,
+   "varheap_slots_offered": 22,
+   "varheap_slots_filled": 10585,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1406
+  },
+  "lat": {
+   "delivery": {
+    "n": 3882,
+    "p50": 1666259.0,
+    "p99": 2613303.0
+   },
+   "new_order": {
+    "n": 61690,
+    "p50": 1042.0,
+    "p99": 4145.0
+   },
+   "order_status": {
+    "n": 5488,
+    "p50": 402.0,
+    "p99": 1272.0
+   },
+   "payment": {
+    "n": 58559,
+    "p50": 958.0,
+    "p99": 4702.0
+   },
+   "stock_level": {
+    "n": 5339,
+    "p50": 413.0,
+    "p99": 1105.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.87 2.48 2.61 1/1347 59651",
+   "builds": "0",
+   "at": "10:36:14"
+  },
+  "tps": 12924.1,
+  "failed": 0,
+  "cpu_us_op": 218.03037557096175,
+  "ops": 155089.2,
+  "read_bytes": 1448931328,
+  "meta": {
+   "pages_allocated": 15248,
+   "wal_syncs": 0,
+   "wal_append_lsn": 804340016,
+   "owed_values_noted": 1288,
+   "owed_bytes_noted": 643146,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 7,
+   "owed_bytes_pending": 3496,
+   "owed_values_released": 1281,
+   "owed_bytes_released": 639650,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6125,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 2,
+   "varheap_slots_offered": 16,
+   "varheap_slots_filled": 6423,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 316
+  },
+  "lat": {
+   "delivery": {
+    "n": 5239,
+    "p50": 50828.0,
+    "p99": 460637.0
+   },
+   "new_order": {
+    "n": 58098,
+    "p50": 1458.0,
+    "p99": 8912.0
+   },
+   "order_status": {
+    "n": 5160,
+    "p50": 790.0,
+    "p99": 3271.0
+   },
+   "payment": {
+    "n": 55487,
+    "p50": 628.0,
+    "p99": 2632.0
+   },
+   "stock_level": {
+    "n": 5257,
+    "p50": 709.0,
+    "p99": 2318.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.05 2.58 2.64 1/1350 60038",
+   "builds": "0",
+   "at": "10:36:39"
+  },
+  "tps": 13582.4,
+  "failed": 0,
+  "cpu_us_op": 212.27150929389015,
+  "ops": 162988.8,
+  "read_bytes": 1447923712,
+  "meta": {
+   "pages_allocated": 16084,
+   "wal_syncs": 18566,
+   "wal_append_lsn": 818528472,
+   "owed_values_noted": 1382,
+   "owed_bytes_noted": 690076,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 7,
+   "owed_bytes_pending": 3493,
+   "owed_values_released": 1375,
+   "owed_bytes_released": 686583,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6505,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 3,
+   "varheap_slots_offered": 9,
+   "varheap_slots_filled": 6847,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 354
+  },
+  "lat": {
+   "delivery": {
+    "n": 4734,
+    "p50": 771085.0,
+    "p99": 1264120.0
+   },
+   "new_order": {
+    "n": 61509,
+    "p50": 1424.0,
+    "p99": 7447.0
+   },
+   "order_status": {
+    "n": 5474,
+    "p50": 779.0,
+    "p99": 3202.0
+   },
+   "payment": {
+    "n": 58648,
+    "p50": 635.0,
+    "p99": 2146.0
+   },
+   "stock_level": {
+    "n": 5459,
+    "p50": 717.0,
+    "p99": 2190.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.06 2.62 2.65 1/1354 60455",
+   "builds": "0",
+   "at": "10:37:04"
+  },
+  "tps": 13119.6,
+  "failed": 0,
+  "cpu_us_op": 217.66379139480878,
+  "ops": 157435.2,
+  "read_bytes": 1438134272,
+  "meta": {
+   "pages_allocated": 15442,
+   "wal_syncs": 0,
+   "wal_append_lsn": 812102032,
+   "owed_values_noted": 1326,
+   "owed_bytes_noted": 662119,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 6,
+   "owed_bytes_pending": 2999,
+   "owed_values_released": 1320,
+   "owed_bytes_released": 659120,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6310,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 20,
+   "varheap_slots_offered": 20,
+   "varheap_slots_filled": 6597,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 327
+  },
+  "lat": {
+   "delivery": {
+    "n": 5296,
+    "p50": 53760.0,
+    "p99": 247898.0
+   },
+   "new_order": {
+    "n": 58992,
+    "p50": 1472.0,
+    "p99": 8127.000000000001
+   },
+   "order_status": {
+    "n": 5224,
+    "p50": 795.0,
+    "p99": 3315.0
+   },
+   "payment": {
+    "n": 56336,
+    "p50": 643.0,
+    "p99": 2300.0
+   },
+   "stock_level": {
+    "n": 5348,
+    "p50": 716.0,
+    "p99": 2125.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.93 2.63 2.66 1/1352 61027",
+   "builds": "0",
+   "at": "10:37:27"
+  },
+  "tps": 13468.5,
+  "failed": 0,
+  "cpu_us_op": 224.4979787467053,
+  "ops": 161622.0,
+  "read_bytes": 167845888,
+  "meta": {
+   "pages_allocated": 17977,
+   "wal_syncs": 29278,
+   "wal_append_lsn": 684783952,
+   "owed_values_noted": 4169,
+   "owed_bytes_noted": 2083226,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 29,
+   "owed_bytes_pending": 14497,
+   "owed_values_released": 4140,
+   "owed_bytes_released": 2068729,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9532,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 14,
+   "varheap_slots_offered": 24,
+   "varheap_slots_filled": 10855,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1361
+  },
+  "lat": {
+   "delivery": {
+    "n": 3634,
+    "p50": 1968433.0,
+    "p99": 3334871.0
+   },
+   "new_order": {
+    "n": 61073,
+    "p50": 1031.0,
+    "p99": 4078.0000000000005
+   },
+   "order_status": {
+    "n": 5475,
+    "p50": 405.0,
+    "p99": 1251.0
+   },
+   "payment": {
+    "n": 59000,
+    "p50": 950.0,
+    "p99": 4801.0
+   },
+   "stock_level": {
+    "n": 5503,
+    "p50": 410.0,
+    "p99": 1078.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.99 2.67 2.67 1/1357 61288",
+   "builds": "0",
+   "at": "10:37:46"
+  },
+  "tps": 13537.1,
+  "failed": 0,
+  "cpu_us_op": 224.49027147000956,
+  "ops": 162445.2,
+  "read_bytes": 167772160,
+  "meta": {
+   "pages_allocated": 17936,
+   "wal_syncs": 29556,
+   "wal_append_lsn": 691244880,
+   "owed_values_noted": 4160,
+   "owed_bytes_noted": 2078723,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 40,
+   "owed_bytes_pending": 19992,
+   "owed_values_released": 4120,
+   "owed_bytes_released": 2058731,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9426,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 21,
+   "varheap_slots_filled": 10781,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1377
+  },
+  "lat": {
+   "delivery": {
+    "n": 3974,
+    "p50": 1405728.0,
+    "p99": 2704185.0
+   },
+   "new_order": {
+    "n": 61212,
+    "p50": 1035.0,
+    "p99": 4107.0
+   },
+   "order_status": {
+    "n": 5487,
+    "p50": 403.0,
+    "p99": 1258.0
+   },
+   "payment": {
+    "n": 59177,
+    "p50": 974.0,
+    "p99": 4751.0
+   },
+   "stock_level": {
+    "n": 5521,
+    "p50": 411.0,
+    "p99": 1120.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.10 2.72 2.69 1/1356 61604",
+   "builds": "0",
+   "at": "10:38:05"
+  },
+  "tps": 13594.5,
+  "failed": 0,
+  "cpu_us_op": 223.9346223901823,
+  "ops": 163134.0,
+  "read_bytes": 167813120,
+  "meta": {
+   "pages_allocated": 17954,
+   "wal_syncs": 0,
+   "wal_append_lsn": 686563312,
+   "owed_values_noted": 4133,
+   "owed_bytes_noted": 2065226,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 19,
+   "owed_bytes_pending": 9494,
+   "owed_values_released": 4114,
+   "owed_bytes_released": 2055732,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9381,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 2,
+   "varheap_slots_offered": 40,
+   "varheap_slots_filled": 10787,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1448
+  },
+  "lat": {
+   "delivery": {
+    "n": 3852,
+    "p50": 2018195.0,
+    "p99": 2985695.0
+   },
+   "new_order": {
+    "n": 61602,
+    "p50": 1031.0,
+    "p99": 4065.0000000000005
+   },
+   "order_status": {
+    "n": 5516,
+    "p50": 408.0,
+    "p99": 1197.0
+   },
+   "payment": {
+    "n": 59408,
+    "p50": 983.0,
+    "p99": 4586.0
+   },
+   "stock_level": {
+    "n": 5567,
+    "p50": 413.0,
+    "p99": 1117.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.25 2.78 2.71 2/1361 61877",
+   "builds": "0",
+   "at": "10:38:24"
+  },
+  "tps": 13829.5,
+  "failed": 0,
+  "cpu_us_op": 212.30353999903588,
+  "ops": 165954.0,
+  "read_bytes": 1453060096,
+  "meta": {
+   "pages_allocated": 16385,
+   "wal_syncs": 18913,
+   "wal_append_lsn": 838074240,
+   "owed_values_noted": 1531,
+   "owed_bytes_noted": 764556,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 6,
+   "owed_bytes_pending": 2997,
+   "owed_values_released": 1525,
+   "owed_bytes_released": 761559,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6635,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 7,
+   "varheap_slots_offered": 50,
+   "varheap_slots_filled": 6990,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 412
+  },
+  "lat": {
+   "delivery": {
+    "n": 5085,
+    "p50": 15257.0,
+    "p99": 543530.0
+   },
+   "new_order": {
+    "n": 62358,
+    "p50": 1405.0,
+    "p99": 7605.0
+   },
+   "order_status": {
+    "n": 5598,
+    "p50": 761.0,
+    "p99": 2831.0
+   },
+   "payment": {
+    "n": 59692,
+    "p50": 625.0,
+    "p99": 2199.0
+   },
+   "stock_level": {
+    "n": 5562,
+    "p50": 702.0,
+    "p99": 1941.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.93 2.75 2.70 1/1361 62214",
+   "builds": "0",
+   "at": "10:38:48"
+  },
+  "tps": 13096.3,
+  "failed": 0,
+  "cpu_us_op": 216.04371204716858,
+  "ops": 157155.59999999998,
+  "read_bytes": 1429544960,
+  "meta": {
+   "pages_allocated": 15455,
+   "wal_syncs": 18967,
+   "wal_append_lsn": 808077176,
+   "owed_values_noted": 1363,
+   "owed_bytes_noted": 680611,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 11,
+   "owed_bytes_pending": 5492,
+   "owed_values_released": 1352,
+   "owed_bytes_released": 675119,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6309,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 0,
+   "varheap_slots_offered": 22,
+   "varheap_slots_filled": 6612,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 325
+  },
+  "lat": {
+   "delivery": {
+    "n": 5109,
+    "p50": 20072.0,
+    "p99": 522957.99999999994
+   },
+   "new_order": {
+    "n": 58870,
+    "p50": 1464.0,
+    "p99": 8957.0
+   },
+   "order_status": {
+    "n": 5301,
+    "p50": 791.0,
+    "p99": 3496.0
+   },
+   "payment": {
+    "n": 56462,
+    "p50": 629.0,
+    "p99": 2310.0
+   },
+   "stock_level": {
+    "n": 5221,
+    "p50": 712.0,
+    "p99": 2077.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 1,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.78 2.74 2.70 1/1357 62592",
+   "builds": "0",
+   "at": "10:39:12"
+  },
+  "tps": 13224.4,
+  "failed": 0,
+  "cpu_us_op": 216.85558506750152,
+  "ops": 158692.8,
+  "read_bytes": 1449713664,
+  "meta": {
+   "pages_allocated": 15509,
+   "wal_syncs": 0,
+   "wal_append_lsn": 811907192,
+   "owed_values_noted": 1388,
+   "owed_bytes_noted": 693085,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 3,
+   "owed_bytes_pending": 1500,
+   "owed_values_released": 1385,
+   "owed_bytes_released": 691585,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6208,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 43,
+   "varheap_slots_filled": 6503,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 339
+  },
+  "lat": {
+   "delivery": {
+    "n": 5099,
+    "p50": 526011.0,
+    "p99": 693806.0
+   },
+   "new_order": {
+    "n": 59598,
+    "p50": 1448.0,
+    "p99": 8324.0
+   },
+   "order_status": {
+    "n": 5323,
+    "p50": 787.0,
+    "p99": 3185.0
+   },
+   "payment": {
+    "n": 56942,
+    "p50": 638.0,
+    "p99": 2415.0
+   },
+   "stock_level": {
+    "n": 5282,
+    "p50": 714.0,
+    "p99": 2111.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.77 2.75 2.71 1/1360 62932",
+   "builds": "0",
+   "at": "10:39:35"
+  },
+  "tps": 13466.4,
+  "failed": 0,
+  "cpu_us_op": 224.65923812228957,
+  "ops": 161596.8,
+  "read_bytes": 167804928,
+  "meta": {
+   "pages_allocated": 17896,
+   "wal_syncs": 0,
+   "wal_append_lsn": 684200136,
+   "owed_values_noted": 4006,
+   "owed_bytes_noted": 2001857,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 25,
+   "owed_bytes_pending": 12491,
+   "owed_values_released": 3981,
+   "owed_bytes_released": 1989366,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8788,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 3,
+   "varheap_slots_offered": 21,
+   "varheap_slots_filled": 10184,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1420
+  },
+  "lat": {
+   "delivery": {
+    "n": 3828,
+    "p50": 1552252.0,
+    "p99": 2764490.0
+   },
+   "new_order": {
+    "n": 61261,
+    "p50": 1042.0,
+    "p99": 4061.0
+   },
+   "order_status": {
+    "n": 5454,
+    "p50": 402.0,
+    "p99": 1254.0
+   },
+   "payment": {
+    "n": 58593,
+    "p50": 975.0,
+    "p99": 4723.0
+   },
+   "stock_level": {
+    "n": 5528,
+    "p50": 425.0,
+    "p99": 1069.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.53 2.70 2.69 1/1354 63201",
+   "builds": "0",
+   "at": "10:39:55"
+  },
+  "tps": 13500.8,
+  "failed": 0,
+  "cpu_us_op": 226.46956519243307,
+  "ops": 162009.59999999998,
+  "read_bytes": 167886848,
+  "meta": {
+   "pages_allocated": 17940,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688336008,
+   "owed_values_noted": 4020,
+   "owed_bytes_noted": 2008856,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 29,
+   "owed_bytes_pending": 14500,
+   "owed_values_released": 3991,
+   "owed_bytes_released": 1994356,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8861,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 16,
+   "varheap_slots_offered": 15,
+   "varheap_slots_filled": 10216,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1386
+  },
+  "lat": {
+   "delivery": {
+    "n": 3977,
+    "p50": 1469391.0,
+    "p99": 2522244.0
+   },
+   "new_order": {
+    "n": 61360,
+    "p50": 1048.0,
+    "p99": 4067.0
+   },
+   "order_status": {
+    "n": 5460,
+    "p50": 409.0,
+    "p99": 1213.0
+   },
+   "payment": {
+    "n": 58684,
+    "p50": 994.0,
+    "p99": 4727.0
+   },
+   "stock_level": {
+    "n": 5527,
+    "p50": 433.0,
+    "p99": 1090.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.55 2.70 2.69 1/1358 63524",
+   "builds": "0",
+   "at": "10:40:13"
+  },
+  "tps": 13439.6,
+  "failed": 0,
+  "cpu_us_op": 225.66530577546948,
+  "ops": 161275.2,
+  "read_bytes": 167575552,
+  "meta": {
+   "pages_allocated": 17885,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688439504,
+   "owed_values_noted": 3979,
+   "owed_bytes_noted": 1988366,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 32,
+   "owed_bytes_pending": 15998,
+   "owed_values_released": 3947,
+   "owed_bytes_released": 1972368,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8766,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 6,
+   "varheap_slots_offered": 17,
+   "varheap_slots_filled": 10138,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1395
+  },
+  "lat": {
+   "delivery": {
+    "n": 4197,
+    "p50": 1428888.0,
+    "p99": 2058123.0
+   },
+   "new_order": {
+    "n": 60970,
+    "p50": 1051.0,
+    "p99": 4233.0
+   },
+   "order_status": {
+    "n": 5429,
+    "p50": 411.0,
+    "p99": 1341.0
+   },
+   "payment": {
+    "n": 58308,
+    "p50": 945.0,
+    "p99": 4753.0
+   },
+   "stock_level": {
+    "n": 5492,
+    "p50": 430.0,
+    "p99": 1070.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.57 2.70 2.69 1/1353 63763",
+   "builds": "0",
+   "at": "10:40:32"
+  },
+  "tps": 13375.9,
+  "failed": 0,
+  "cpu_us_op": 215.6041133618423,
+  "ops": 160510.8,
+  "read_bytes": 1435324416,
+  "meta": {
+   "pages_allocated": 15750,
+   "wal_syncs": 18739,
+   "wal_append_lsn": 819845880,
+   "owed_values_noted": 1395,
+   "owed_bytes_noted": 696595,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 11,
+   "owed_bytes_pending": 5498,
+   "owed_values_released": 1384,
+   "owed_bytes_released": 691097,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6330,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 6,
+   "varheap_slots_offered": 26,
+   "varheap_slots_filled": 6651,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 353
+  },
+  "lat": {
+   "delivery": {
+    "n": 5171,
+    "p50": 142900.0,
+    "p99": 686682.0
+   },
+   "new_order": {
+    "n": 60214,
+    "p50": 1441.0,
+    "p99": 8074.999999999999
+   },
+   "order_status": {
+    "n": 5344,
+    "p50": 784.0,
+    "p99": 3134.0
+   },
+   "payment": {
+    "n": 57614,
+    "p50": 633.0,
+    "p99": 2155.0
+   },
+   "stock_level": {
+    "n": 5416,
+    "p50": 706.0,
+    "p99": 1841.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.23 2.85 2.74 1/1355 64105",
+   "builds": "0",
+   "at": "10:40:54"
+  },
+  "tps": 12993.5,
+  "failed": 0,
+  "cpu_us_op": 217.98178314798426,
+  "ops": 155922.0,
+  "read_bytes": 1455579136,
+  "meta": {
+   "pages_allocated": 15247,
+   "wal_syncs": 0,
+   "wal_append_lsn": 804767040,
+   "owed_values_noted": 1306,
+   "owed_bytes_noted": 652138,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 9,
+   "owed_bytes_pending": 4493,
+   "owed_values_released": 1297,
+   "owed_bytes_released": 647645,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6225,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 17,
+   "varheap_slots_offered": 23,
+   "varheap_slots_filled": 6514,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 329
+  },
+  "lat": {
+   "delivery": {
+    "n": 5154,
+    "p50": 14992.0,
+    "p99": 121230.0
+   },
+   "new_order": {
+    "n": 58543,
+    "p50": 1455.0,
+    "p99": 8558.0
+   },
+   "order_status": {
+    "n": 5240,
+    "p50": 786.0,
+    "p99": 3517.0
+   },
+   "payment": {
+    "n": 55730,
+    "p50": 637.0,
+    "p99": 2462.0
+   },
+   "stock_level": {
+    "n": 5268,
+    "p50": 714.0,
+    "p99": 2204.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 2,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.79 2.78 2.72 1/1353 64426",
+   "builds": "0",
+   "at": "10:41:17"
+  },
+  "tps": 13156.1,
+  "failed": 0,
+  "cpu_us_op": 216.62661294000503,
+  "ops": 157873.2,
+  "read_bytes": 1461641216,
+  "meta": {
+   "pages_allocated": 15539,
+   "wal_syncs": 0,
+   "wal_append_lsn": 811705104,
+   "owed_values_noted": 1313,
+   "owed_bytes_noted": 655636,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 6,
+   "owed_bytes_pending": 2998,
+   "owed_values_released": 1307,
+   "owed_bytes_released": 652638,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6101,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 0,
+   "varheap_slots_offered": 38,
+   "varheap_slots_filled": 6370,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 307
+  },
+  "lat": {
+   "delivery": {
+    "n": 5072,
+    "p50": 114340.0,
+    "p99": 486481.0
+   },
+   "new_order": {
+    "n": 59378,
+    "p50": 1444.0,
+    "p99": 8299.0
+   },
+   "order_status": {
+    "n": 5265,
+    "p50": 778.0,
+    "p99": 3429.0
+   },
+   "payment": {
+    "n": 56519,
+    "p50": 627.0,
+    "p99": 2424.0
+   },
+   "stock_level": {
+    "n": 5327,
+    "p50": 698.0,
+    "p99": 1982.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.23 2.89 2.76 1/1355 64840",
+   "builds": "0",
+   "at": "10:41:40"
+  },
+  "tps": 13186.3,
+  "failed": 0,
+  "cpu_us_op": 228.08228262792952,
+  "ops": 158235.59999999998,
+  "read_bytes": 167550976,
+  "meta": {
+   "pages_allocated": 17465,
+   "wal_syncs": 0,
+   "wal_append_lsn": 684510976,
+   "owed_values_noted": 3827,
+   "owed_bytes_noted": 1912349,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 28,
+   "owed_bytes_pending": 13991,
+   "owed_values_released": 3799,
+   "owed_bytes_released": 1898358,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9347,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 15,
+   "varheap_slots_offered": 21,
+   "varheap_slots_filled": 10617,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1306
+  },
+  "lat": {
+   "delivery": {
+    "n": 4434,
+    "p50": 764747.0,
+    "p99": 1456415.0
+   },
+   "new_order": {
+    "n": 59819,
+    "p50": 1056.0,
+    "p99": 4359.0
+   },
+   "order_status": {
+    "n": 5237,
+    "p50": 407.0,
+    "p99": 1290.0
+   },
+   "payment": {
+    "n": 57023,
+    "p50": 986.0,
+    "p99": 4847.0
+   },
+   "stock_level": {
+    "n": 5350,
+    "p50": 426.0,
+    "p99": 1172.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.92 2.85 2.75 1/1353 65087",
+   "builds": "0",
+   "at": "10:41:59"
+  },
+  "tps": 13155.1,
+  "failed": 0,
+  "cpu_us_op": 226.06418151515382,
+  "ops": 157861.2,
+  "read_bytes": 167694336,
+  "meta": {
+   "pages_allocated": 17447,
+   "wal_syncs": 29319,
+   "wal_append_lsn": 679415752,
+   "owed_values_noted": 3808,
+   "owed_bytes_noted": 1902854,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 14,
+   "owed_bytes_pending": 6997,
+   "owed_values_released": 3794,
+   "owed_bytes_released": 1895857,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9397,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 5,
+   "varheap_slots_offered": 41,
+   "varheap_slots_filled": 10648,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1297
+  },
+  "lat": {
+   "delivery": {
+    "n": 4229,
+    "p50": 987041.0,
+    "p99": 1763756.0
+   },
+   "new_order": {
+    "n": 59735,
+    "p50": 1050.0,
+    "p99": 4377.0
+   },
+   "order_status": {
+    "n": 5243,
+    "p50": 409.0,
+    "p99": 1388.0
+   },
+   "payment": {
+    "n": 57011,
+    "p50": 973.0,
+    "p99": 4889.0
+   },
+   "stock_level": {
+    "n": 5333,
+    "p50": 418.0,
+    "p99": 1147.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.74 2.83 2.74 1/1349 65358",
+   "builds": "0",
+   "at": "10:42:20"
+  },
+  "tps": 13478.8,
+  "failed": 0,
+  "cpu_us_op": 226.45390704291188,
+  "ops": 161745.59999999998,
+  "read_bytes": 167804928,
+  "meta": {
+   "pages_allocated": 18057,
+   "wal_syncs": 0,
+   "wal_append_lsn": 692050200,
+   "owed_values_noted": 3982,
+   "owed_bytes_noted": 1989821,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 0,
+   "owed_bytes_pending": 0,
+   "owed_values_released": 3982,
+   "owed_bytes_released": 1989821,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9688,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 11,
+   "varheap_slots_offered": 74,
+   "varheap_slots_filled": 10978,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1375
+  },
+  "lat": {
+   "delivery": {
+    "n": 3899,
+    "p50": 1453073.0,
+    "p99": 2609996.0
+   },
+   "new_order": {
+    "n": 61397,
+    "p50": 1041.0,
+    "p99": 4025.0000000000005
+   },
+   "order_status": {
+    "n": 5415,
+    "p50": 400.0,
+    "p99": 1241.0
+   },
+   "payment": {
+    "n": 58608,
+    "p50": 987.0,
+    "p99": 4641.0
+   },
+   "stock_level": {
+    "n": 5469,
+    "p50": 423.0,
+    "p99": 1056.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.72 2.82 2.74 2/1347 65684",
+   "builds": "0",
+   "at": "10:42:39"
+  },
+  "tps": 13249.6,
+  "failed": 0,
+  "cpu_us_op": 216.3287979762911,
+  "ops": 158995.2,
+  "read_bytes": 1455620096,
+  "meta": {
+   "pages_allocated": 15538,
+   "wal_syncs": 0,
+   "wal_append_lsn": 815758744,
+   "owed_values_noted": 1352,
+   "owed_bytes_noted": 675100,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 11,
+   "owed_bytes_pending": 5499,
+   "owed_values_released": 1341,
+   "owed_bytes_released": 669601,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6408,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 3,
+   "varheap_slots_offered": 20,
+   "varheap_slots_filled": 6711,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 326
+  },
+  "lat": {
+   "delivery": {
+    "n": 5232,
+    "p50": 10549.0,
+    "p99": 65290.00000000001
+   },
+   "new_order": {
+    "n": 59622,
+    "p50": 1465.0,
+    "p99": 7743.0
+   },
+   "order_status": {
+    "n": 5294,
+    "p50": 790.0,
+    "p99": 3245.0
+   },
+   "payment": {
+    "n": 56974,
+    "p50": 646.0,
+    "p99": 2387.0
+   },
+   "stock_level": {
+    "n": 5374,
+    "p50": 726.0,
+    "p99": 2202.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.86 2.85 2.75 1/1347 66015",
+   "builds": "0",
+   "at": "10:43:04"
+  },
+  "tps": 12809.5,
+  "failed": 0,
+  "cpu_us_op": 215.72145477315013,
+  "ops": 153714.0,
+  "read_bytes": 1450885120,
+  "meta": {
+   "pages_allocated": 15012,
+   "wal_syncs": 0,
+   "wal_append_lsn": 791824472,
+   "owed_values_noted": 1289,
+   "owed_bytes_noted": 643637,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 5,
+   "owed_bytes_pending": 2494,
+   "owed_values_released": 1284,
+   "owed_bytes_released": 641143,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6151,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 3,
+   "varheap_slots_offered": 29,
+   "varheap_slots_filled": 6439,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 320
+  },
+  "lat": {
+   "delivery": {
+    "n": 5076,
+    "p50": 118266.0,
+    "p99": 413950.0
+   },
+   "new_order": {
+    "n": 57697,
+    "p50": 1448.0,
+    "p99": 9034.0
+   },
+   "order_status": {
+    "n": 5077,
+    "p50": 791.0,
+    "p99": 4142.0
+   },
+   "payment": {
+    "n": 55047,
+    "p50": 635.0,
+    "p99": 2599.0
+   },
+   "stock_level": {
+    "n": 5198,
+    "p50": 710.0,
+    "p99": 2214.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 3,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.93 2.86 2.76 1/1346 66422",
+   "builds": "0",
+   "at": "10:43:32"
+  },
+  "tps": 13096.0,
+  "failed": 0,
+  "cpu_us_op": 216.03842390170027,
+  "ops": 157152.0,
+  "read_bytes": 1438359552,
+  "meta": {
+   "pages_allocated": 15378,
+   "wal_syncs": 0,
+   "wal_append_lsn": 808327744,
+   "owed_values_noted": 1373,
+   "owed_bytes_noted": 685577,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 2,
+   "owed_bytes_pending": 1000,
+   "owed_values_released": 1371,
+   "owed_bytes_released": 684577,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6391,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 5,
+   "varheap_slots_offered": 27,
+   "varheap_slots_filled": 6680,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 321
+  },
+  "lat": {
+   "delivery": {
+    "n": 5172,
+    "p50": 10074.0,
+    "p99": 431171.0
+   },
+   "new_order": {
+    "n": 59059,
+    "p50": 1447.0,
+    "p99": 8828.0
+   },
+   "order_status": {
+    "n": 5220,
+    "p50": 790.0,
+    "p99": 3442.0
+   },
+   "payment": {
+    "n": 56211,
+    "p50": 633.0,
+    "p99": 2382.0
+   },
+   "stock_level": {
+    "n": 5298,
+    "p50": 715.0,
+    "p99": 2249.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.94 2.87 2.77 1/1347 66814",
+   "builds": "0",
+   "at": "10:43:59"
+  },
+  "tps": 13283.0,
+  "failed": 0,
+  "cpu_us_op": 227.40336792642222,
+  "ops": 159396.0,
+  "read_bytes": 167731200,
+  "meta": {
+   "pages_allocated": 17684,
+   "wal_syncs": 0,
+   "wal_append_lsn": 687158608,
+   "owed_values_noted": 3978,
+   "owed_bytes_noted": 1987855,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 22,
+   "owed_bytes_pending": 10999,
+   "owed_values_released": 3956,
+   "owed_bytes_released": 1976856,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8719,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 12,
+   "varheap_slots_offered": 28,
+   "varheap_slots_filled": 10020,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1341
+  },
+  "lat": {
+   "delivery": {
+    "n": 4341,
+    "p50": 1248380.0,
+    "p99": 1802237.0
+   },
+   "new_order": {
+    "n": 59991,
+    "p50": 1050.0,
+    "p99": 4221.0
+   },
+   "order_status": {
+    "n": 5478,
+    "p50": 414.0,
+    "p99": 1295.0
+   },
+   "payment": {
+    "n": 57600,
+    "p50": 984.0,
+    "p99": 4867.0
+   },
+   "stock_level": {
+    "n": 5420,
+    "p50": 411.0,
+    "p99": 1127.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.73 2.83 2.76 2/1348 67080",
+   "builds": "0",
+   "at": "10:44:19"
+  },
+  "tps": 13563.1,
+  "failed": 0,
+  "cpu_us_op": 224.0391274364513,
+  "ops": 162757.2,
+  "read_bytes": 167743488,
+  "meta": {
+   "pages_allocated": 17925,
+   "wal_syncs": 0,
+   "wal_append_lsn": 695003488,
+   "owed_values_noted": 4089,
+   "owed_bytes_noted": 2043310,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 24,
+   "owed_bytes_pending": 11997,
+   "owed_values_released": 4065,
+   "owed_bytes_released": 2031313,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8898,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 24,
+   "varheap_slots_offered": 20,
+   "varheap_slots_filled": 10257,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1403
+  },
+  "lat": {
+   "delivery": {
+    "n": 4132,
+    "p50": 1214504.0,
+    "p99": 2374637.0
+   },
+   "new_order": {
+    "n": 61400,
+    "p50": 1032.0,
+    "p99": 4145.0
+   },
+   "order_status": {
+    "n": 5547,
+    "p50": 398.0,
+    "p99": 1323.0
+   },
+   "payment": {
+    "n": 58993,
+    "p50": 977.0,
+    "p99": 4619.0
+   },
+   "stock_level": {
+    "n": 5559,
+    "p50": 413.0,
+    "p99": 1080.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.71 2.83 2.76 1/1349 67406",
+   "builds": "0",
+   "at": "10:44:38"
+  },
+  "tps": 13484.6,
+  "failed": 0,
+  "cpu_us_op": 225.72941055599227,
+  "ops": 161815.2,
+  "read_bytes": 167755776,
+  "meta": {
+   "pages_allocated": 17861,
+   "wal_syncs": 0,
+   "wal_append_lsn": 692737768,
+   "owed_values_noted": 4050,
+   "owed_bytes_noted": 2023829,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 21,
+   "owed_bytes_pending": 10498,
+   "owed_values_released": 4029,
+   "owed_bytes_released": 2013331,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8699,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 4,
+   "varheap_slots_offered": 30,
+   "varheap_slots_filled": 10175,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1510
+  },
+  "lat": {
+   "delivery": {
+    "n": 4271,
+    "p50": 706498.0,
+    "p99": 2053583.9999999998
+   },
+   "new_order": {
+    "n": 60962,
+    "p50": 1041.0,
+    "p99": 4137.0
+   },
+   "order_status": {
+    "n": 5530,
+    "p50": 411.0,
+    "p99": 1263.0
+   },
+   "payment": {
+    "n": 58577,
+    "p50": 989.0,
+    "p99": 4703.0
+   },
+   "stock_level": {
+    "n": 5506,
+    "p50": 413.0,
+    "p99": 1070.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.03 2.90 2.78 1/1347 67653",
+   "builds": "0",
+   "at": "10:44:57"
+  },
+  "tps": 13316.6,
+  "failed": 0,
+  "cpu_us_op": 212.7159157117182,
+  "ops": 159799.2,
+  "read_bytes": 1446903808,
+  "meta": {
+   "pages_allocated": 15642,
+   "wal_syncs": 18410,
+   "wal_append_lsn": 809533704,
+   "owed_values_noted": 1314,
+   "owed_bytes_noted": 656143,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 13,
+   "owed_bytes_pending": 6492,
+   "owed_values_released": 1301,
+   "owed_bytes_released": 649651,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6693,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 14,
+   "varheap_slots_filled": 7031,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 353
+  },
+  "lat": {
+   "delivery": {
+    "n": 4952,
+    "p50": 475802.0,
+    "p99": 644715.0
+   },
+   "new_order": {
+    "n": 60094,
+    "p50": 1440.0,
+    "p99": 7803.0
+   },
+   "order_status": {
+    "n": 5389,
+    "p50": 791.0,
+    "p99": 3183.0
+   },
+   "payment": {
+    "n": 57366,
+    "p50": 640.0,
+    "p99": 2434.0
+   },
+   "stock_level": {
+    "n": 5365,
+    "p50": 714.0,
+    "p99": 2224.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.03 2.92 2.79 1/1349 68077",
+   "builds": "0",
+   "at": "10:45:23"
+  },
+  "tps": 13464.1,
+  "failed": 0,
+  "cpu_us_op": 214.35732061556286,
+  "ops": 161569.2,
+  "read_bytes": 1417191424,
+  "meta": {
+   "pages_allocated": 15887,
+   "wal_syncs": 0,
+   "wal_append_lsn": 805571712,
+   "owed_values_noted": 1403,
+   "owed_bytes_noted": 700620,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 9,
+   "owed_bytes_pending": 4499,
+   "owed_values_released": 1394,
+   "owed_bytes_released": 696121,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6869,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 25,
+   "varheap_slots_offered": 11,
+   "varheap_slots_filled": 7156,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 323
+  },
+  "lat": {
+   "delivery": {
+    "n": 4649,
+    "p50": 876784.0,
+    "p99": 1204556.0
+   },
+   "new_order": {
+    "n": 60857,
+    "p50": 1411.0,
+    "p99": 8183.999999999999
+   },
+   "order_status": {
+    "n": 5526,
+    "p50": 777.0,
+    "p99": 3243.0
+   },
+   "payment": {
+    "n": 58190,
+    "p50": 629.0,
+    "p99": 2263.0
+   },
+   "stock_level": {
+    "n": 5419,
+    "p50": 704.0,
+    "p99": 2033.9999999999998
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 4,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.21 2.98 2.82 1/1355 68472",
+   "builds": "0",
+   "at": "10:45:49"
+  },
+  "tps": 13227.8,
+  "failed": 0,
+  "cpu_us_op": 216.1166492727438,
+  "ops": 158733.59999999998,
+  "read_bytes": 1447895040,
+  "meta": {
+   "pages_allocated": 15553,
+   "wal_syncs": 18874,
+   "wal_append_lsn": 813025856,
+   "owed_values_noted": 1327,
+   "owed_bytes_noted": 662642,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 7,
+   "owed_bytes_pending": 3499,
+   "owed_values_released": 1320,
+   "owed_bytes_released": 659143,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6588,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 25,
+   "varheap_slots_offered": 12,
+   "varheap_slots_filled": 6897,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 346
+  },
+  "lat": {
+   "delivery": {
+    "n": 5293,
+    "p50": 20973.0,
+    "p99": 92673.0
+   },
+   "new_order": {
+    "n": 59514,
+    "p50": 1416.0,
+    "p99": 9255.0
+   },
+   "order_status": {
+    "n": 5393,
+    "p50": 764.0,
+    "p99": 3682.0
+   },
+   "payment": {
+    "n": 56767,
+    "p50": 630.0,
+    "p99": 2508.0
+   },
+   "stock_level": {
+    "n": 5311,
+    "p50": 698.0,
+    "p99": 2257.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.99 2.94 2.81 2/1351 68796",
+   "builds": "0",
+   "at": "10:46:12"
+  },
+  "tps": 13509.6,
+  "failed": 0,
+  "cpu_us_op": 224.82459030368526,
+  "ops": 162115.2,
+  "read_bytes": 167886848,
+  "meta": {
+   "pages_allocated": 17897,
+   "wal_syncs": 29037,
+   "wal_append_lsn": 689917920,
+   "owed_values_noted": 4199,
+   "owed_bytes_noted": 2098328,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 15,
+   "owed_bytes_pending": 7499,
+   "owed_values_released": 4184,
+   "owed_bytes_released": 2090829,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9227,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 18,
+   "varheap_slots_offered": 35,
+   "varheap_slots_filled": 10637,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1463
+  },
+  "lat": {
+   "delivery": {
+    "n": 4039,
+    "p50": 1452516.0,
+    "p99": 2679990.0
+   },
+   "new_order": {
+    "n": 61376,
+    "p50": 1045.0,
+    "p99": 4115.0
+   },
+   "order_status": {
+    "n": 5495,
+    "p50": 416.0,
+    "p99": 1272.0
+   },
+   "payment": {
+    "n": 58630,
+    "p50": 967.0,
+    "p99": 4607.0
+   },
+   "stock_level": {
+    "n": 5556,
+    "p50": 428.0,
+    "p99": 1166.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.16 3.00 2.83 1/1351 69064",
+   "builds": "0",
+   "at": "10:46:31"
+  },
+  "tps": 13252.4,
+  "failed": 0,
+  "cpu_us_op": 229.24868869663862,
+  "ops": 159028.8,
+  "read_bytes": 167845888,
+  "meta": {
+   "pages_allocated": 17708,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688891240,
+   "owed_values_noted": 4110,
+   "owed_bytes_noted": 2053838,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 27,
+   "owed_bytes_pending": 13497,
+   "owed_values_released": 4083,
+   "owed_bytes_released": 2040341,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9104,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 10,
+   "varheap_slots_offered": 19,
+   "varheap_slots_filled": 10514,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1439
+  },
+  "lat": {
+   "delivery": {
+    "n": 4286,
+    "p50": 1667619.0,
+    "p99": 2086413.0
+   },
+   "new_order": {
+    "n": 60120,
+    "p50": 1062.0,
+    "p99": 4285.0
+   },
+   "order_status": {
+    "n": 5377,
+    "p50": 410.0,
+    "p99": 1280.0
+   },
+   "payment": {
+    "n": 57286,
+    "p50": 991.0,
+    "p99": 4744.0
+   },
+   "stock_level": {
+    "n": 5455,
+    "p50": 430.0,
+    "p99": 1152.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.26 3.04 2.85 3/1351 69397",
+   "builds": "0",
+   "at": "10:46:50"
+  },
+  "tps": 13358.1,
+  "failed": 0,
+  "cpu_us_op": 227.00465006874728,
+  "ops": 160297.2,
+  "read_bytes": 167813120,
+  "meta": {
+   "pages_allocated": 17772,
+   "wal_syncs": 29685,
+   "wal_append_lsn": 684210432,
+   "owed_values_noted": 4169,
+   "owed_bytes_noted": 2083331,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 22,
+   "owed_bytes_pending": 11000,
+   "owed_values_released": 4147,
+   "owed_bytes_released": 2072331,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9191,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 12,
+   "varheap_slots_offered": 41,
+   "varheap_slots_filled": 10570,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1432
+  },
+  "lat": {
+   "delivery": {
+    "n": 3884,
+    "p50": 1488404.0,
+    "p99": 2810738.0
+   },
+   "new_order": {
+    "n": 60732,
+    "p50": 1035.0,
+    "p99": 4177.0
+   },
+   "order_status": {
+    "n": 5447,
+    "p50": 403.0,
+    "p99": 1188.0
+   },
+   "payment": {
+    "n": 58017,
+    "p50": 1000.0,
+    "p99": 4866.0
+   },
+   "stock_level": {
+    "n": 5501,
+    "p50": 416.0,
+    "p99": 1075.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.96 2.99 2.84 2/1367 69670",
+   "builds": "0",
+   "at": "10:47:09"
+  },
+  "tps": 13412.8,
+  "failed": 0,
+  "cpu_us_op": 214.46259499632194,
+  "ops": 160953.59999999998,
+  "read_bytes": 1438449664,
+  "meta": {
+   "pages_allocated": 15807,
+   "wal_syncs": 0,
+   "wal_append_lsn": 827580624,
+   "owed_values_noted": 1393,
+   "owed_bytes_noted": 695587,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 3,
+   "owed_bytes_pending": 1498,
+   "owed_values_released": 1390,
+   "owed_bytes_released": 694089,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6659,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 3,
+   "varheap_slots_offered": 32,
+   "varheap_slots_filled": 6989,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 365
+  },
+  "lat": {
+   "delivery": {
+    "n": 5364,
+    "p50": 187027.0,
+    "p99": 311786.0
+   },
+   "new_order": {
+    "n": 60223,
+    "p50": 1449.0,
+    "p99": 7580.0
+   },
+   "order_status": {
+    "n": 5389,
+    "p50": 790.0,
+    "p99": 2968.0
+   },
+   "payment": {
+    "n": 57700,
+    "p50": 637.0,
+    "p99": 2234.0
+   },
+   "stock_level": {
+    "n": 5452,
+    "p50": 711.0,
+    "p99": 2088.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.74 2.94 2.82 1/1351 70136",
+   "builds": "0",
+   "at": "10:47:37"
+  },
+  "tps": 13450.0,
+  "failed": 0,
+  "cpu_us_op": 214.80942140644362,
+  "ops": 161400.0,
+  "read_bytes": 1456640000,
+  "meta": {
+   "pages_allocated": 15854,
+   "wal_syncs": 18726,
+   "wal_append_lsn": 827482360,
+   "owed_values_noted": 1383,
+   "owed_bytes_noted": 690588,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 4,
+   "owed_bytes_pending": 1999,
+   "owed_values_released": 1379,
+   "owed_bytes_released": 688589,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6686,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 0,
+   "varheap_slots_offered": 33,
+   "varheap_slots_filled": 6971,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 318
+  },
+  "lat": {
+   "delivery": {
+    "n": 5326,
+    "p50": 840464.0,
+    "p99": 1303180.0
+   },
+   "new_order": {
+    "n": 60416,
+    "p50": 1450.0,
+    "p99": 7760.0
+   },
+   "order_status": {
+    "n": 5377,
+    "p50": 790.0,
+    "p99": 3006.0
+   },
+   "payment": {
+    "n": 57920,
+    "p50": 637.0,
+    "p99": 2193.0
+   },
+   "stock_level": {
+    "n": 5461,
+    "p50": 714.0,
+    "p99": 1921.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 5,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.63 2.91 2.82 1/1352 70530",
+   "builds": "0",
+   "at": "10:48:00"
+  },
+  "tps": 13525.0,
+  "failed": 0,
+  "cpu_us_op": 213.76576601355515,
+  "ops": 162300.0,
+  "read_bytes": 1442443264,
+  "meta": {
+   "pages_allocated": 15937,
+   "wal_syncs": 0,
+   "wal_append_lsn": 821945488,
+   "owed_values_noted": 1384,
+   "owed_bytes_noted": 691093,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 1,
+   "owed_bytes_pending": 498,
+   "owed_values_released": 1383,
+   "owed_bytes_released": 690595,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6621,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 4,
+   "varheap_slots_offered": 41,
+   "varheap_slots_filled": 6919,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 343
+  },
+  "lat": {
+   "delivery": {
+    "n": 4940,
+    "p50": 752083.0,
+    "p99": 901479.0
+   },
+   "new_order": {
+    "n": 61005,
+    "p50": 1440.0,
+    "p99": 7101.0
+   },
+   "order_status": {
+    "n": 5447,
+    "p50": 790.0,
+    "p99": 3030.0
+   },
+   "payment": {
+    "n": 58343,
+    "p50": 647.0,
+    "p99": 2338.0
+   },
+   "stock_level": {
+    "n": 5515,
+    "p50": 718.0,
+    "p99": 1997.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.63 2.90 2.82 1/1353 70862",
+   "builds": "0",
+   "at": "10:48:24"
+  },
+  "tps": 13564.0,
+  "failed": 0,
+  "cpu_us_op": 224.6865497210754,
+  "ops": 162768.0,
+  "read_bytes": 167813120,
+  "meta": {
+   "pages_allocated": 18034,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688497608,
+   "owed_values_noted": 4031,
+   "owed_bytes_noted": 2014337,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 23,
+   "owed_bytes_pending": 11495,
+   "owed_values_released": 4008,
+   "owed_bytes_released": 2002842,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9440,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 33,
+   "varheap_slots_filled": 10786,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1380
+  },
+  "lat": {
+   "delivery": {
+    "n": 3636,
+    "p50": 2020246.0,
+    "p99": 3025042.0
+   },
+   "new_order": {
+    "n": 61906,
+    "p50": 1033.0,
+    "p99": 4205.0
+   },
+   "order_status": {
+    "n": 5491,
+    "p50": 404.0,
+    "p99": 1289.0
+   },
+   "payment": {
+    "n": 59097,
+    "p50": 980.0,
+    "p99": 4588.0
+   },
+   "stock_level": {
+    "n": 5510,
+    "p50": 410.0,
+    "p99": 1060.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.67 2.89 2.81 2/1356 71155",
+   "builds": "0",
+   "at": "10:48:43"
+  },
+  "tps": 13342.0,
+  "failed": 0,
+  "cpu_us_op": 224.91702598311096,
+  "ops": 160104.0,
+  "read_bytes": 167886848,
+  "meta": {
+   "pages_allocated": 17724,
+   "wal_syncs": 29238,
+   "wal_append_lsn": 681480064,
+   "owed_values_noted": 3939,
+   "owed_bytes_noted": 1968352,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 11,
+   "owed_bytes_pending": 5498,
+   "owed_values_released": 3928,
+   "owed_bytes_released": 1962854,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9332,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 24,
+   "varheap_slots_offered": 23,
+   "varheap_slots_filled": 10591,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1306
+  },
+  "lat": {
+   "delivery": {
+    "n": 3829,
+    "p50": 1576594.0,
+    "p99": 2551605.0
+   },
+   "new_order": {
+    "n": 60747,
+    "p50": 1034.0,
+    "p99": 4157.0
+   },
+   "order_status": {
+    "n": 5399,
+    "p50": 406.0,
+    "p99": 1283.0
+   },
+   "payment": {
+    "n": 58018,
+    "p50": 981.0,
+    "p99": 4768.0
+   },
+   "stock_level": {
+    "n": 5427,
+    "p50": 415.0,
+    "p99": 1143.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.82 2.91 2.83 2/1370 71543",
+   "builds": "0",
+   "at": "10:49:05"
+  },
+  "tps": 13312.6,
+  "failed": 0,
+  "cpu_us_op": 226.76846133237183,
+  "ops": 159751.2,
+  "read_bytes": 167878656,
+  "meta": {
+   "pages_allocated": 17827,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688647256,
+   "owed_values_noted": 3929,
+   "owed_bytes_noted": 1963362,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 18,
+   "owed_bytes_pending": 8999,
+   "owed_values_released": 3911,
+   "owed_bytes_released": 1954363,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9248,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 30,
+   "varheap_slots_offered": 49,
+   "varheap_slots_filled": 10580,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1411
+  },
+  "lat": {
+   "delivery": {
+    "n": 4173,
+    "p50": 1010035.0,
+    "p99": 1886406.0
+   },
+   "new_order": {
+    "n": 60431,
+    "p50": 1039.0,
+    "p99": 4232.0
+   },
+   "order_status": {
+    "n": 5362,
+    "p50": 410.0,
+    "p99": 1302.0
+   },
+   "payment": {
+    "n": 57756,
+    "p50": 978.0,
+    "p99": 4745.0
+   },
+   "stock_level": {
+    "n": 5404,
+    "p50": 418.0,
+    "p99": 1111.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.87 2.93 2.83 1/1351 71818",
+   "builds": "0",
+   "at": "10:49:25"
+  },
+  "tps": 13291.4,
+  "failed": 0,
+  "cpu_us_op": 214.2244806792362,
+  "ops": 159496.8,
+  "read_bytes": 1448325120,
+  "meta": {
+   "pages_allocated": 15511,
+   "wal_syncs": 18257,
+   "wal_append_lsn": 810456848,
+   "owed_values_noted": 1392,
+   "owed_bytes_noted": 695039,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 5,
+   "owed_bytes_pending": 2497,
+   "owed_values_released": 1387,
+   "owed_bytes_released": 692542,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6829,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 15,
+   "varheap_slots_filled": 7158,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 345
+  },
+  "lat": {
+   "delivery": {
+    "n": 5089,
+    "p50": 379145.0,
+    "p99": 450938.0
+   },
+   "new_order": {
+    "n": 59754,
+    "p50": 1456.0,
+    "p99": 7483.0
+   },
+   "order_status": {
+    "n": 5395,
+    "p50": 794.0,
+    "p99": 3325.0
+   },
+   "payment": {
+    "n": 57298,
+    "p50": 645.0,
+    "p99": 2420.0
+   },
+   "stock_level": {
+    "n": 5378,
+    "p50": 723.0,
+    "p99": 2105.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.95 2.95 2.84 1/1350 72161",
+   "builds": "0",
+   "at": "10:49:49"
+  },
+  "tps": 13232.5,
+  "failed": 0,
+  "cpu_us_op": 215.8349227344291,
+  "ops": 158790.0,
+  "read_bytes": 1454178304,
+  "meta": {
+   "pages_allocated": 15525,
+   "wal_syncs": 18331,
+   "wal_append_lsn": 815177472,
+   "owed_values_noted": 1387,
+   "owed_bytes_noted": 692548,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 5,
+   "owed_bytes_pending": 2500,
+   "owed_values_released": 1382,
+   "owed_bytes_released": 690048,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6677,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 2,
+   "varheap_slots_offered": 34,
+   "varheap_slots_filled": 6958,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 317
+  },
+  "lat": {
+   "delivery": {
+    "n": 5339,
+    "p50": 175208.0,
+    "p99": 319428.0
+   },
+   "new_order": {
+    "n": 59301,
+    "p50": 1461.0,
+    "p99": 7775.0
+   },
+   "order_status": {
+    "n": 5379,
+    "p50": 799.0,
+    "p99": 3331.0
+   },
+   "payment": {
+    "n": 56953,
+    "p50": 646.0,
+    "p99": 2497.0
+   },
+   "stock_level": {
+    "n": 5353,
+    "p50": 718.0,
+    "p99": 2021.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 6,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.80 2.92 2.83 1/1355 72547",
+   "builds": "0",
+   "at": "10:50:13"
+  },
+  "tps": 13286.9,
+  "failed": 0,
+  "cpu_us_op": 216.24299651034727,
+  "ops": 159442.8,
+  "read_bytes": 1437978624,
+  "meta": {
+   "pages_allocated": 15574,
+   "wal_syncs": 0,
+   "wal_append_lsn": 819271560,
+   "owed_values_noted": 1402,
+   "owed_bytes_noted": 700023,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 5,
+   "owed_bytes_pending": 2500,
+   "owed_values_released": 1397,
+   "owed_bytes_released": 697523,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6819,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 1,
+   "varheap_slots_offered": 25,
+   "varheap_slots_filled": 7124,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 331
+  },
+  "lat": {
+   "delivery": {
+    "n": 5301,
+    "p50": 281029.0,
+    "p99": 866963.0
+   },
+   "new_order": {
+    "n": 59623,
+    "p50": 1463.0,
+    "p99": 8071.0
+   },
+   "order_status": {
+    "n": 5414,
+    "p50": 797.0,
+    "p99": 3039.0
+   },
+   "payment": {
+    "n": 57178,
+    "p50": 627.0,
+    "p99": 2189.0
+   },
+   "stock_level": {
+    "n": 5353,
+    "p50": 706.0,
+    "p99": 1975.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.56 3.10 2.90 1/1355 72887",
+   "builds": "0",
+   "at": "10:50:38"
+  },
+  "tps": 13300.1,
+  "failed": 0,
+  "cpu_us_op": 224.7593191216607,
+  "ops": 159601.2,
+  "read_bytes": 167755776,
+  "meta": {
+   "pages_allocated": 17717,
+   "wal_syncs": 0,
+   "wal_append_lsn": 676998632,
+   "owed_values_noted": 4000,
+   "owed_bytes_noted": 1998895,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 14,
+   "owed_bytes_pending": 6997,
+   "owed_values_released": 3986,
+   "owed_bytes_released": 1991898,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9156,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 14,
+   "varheap_slots_offered": 35,
+   "varheap_slots_filled": 10501,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1394
+  },
+  "lat": {
+   "delivery": {
+    "n": 3771,
+    "p50": 1686710.0,
+    "p99": 2784423.0
+   },
+   "new_order": {
+    "n": 60577,
+    "p50": 1048.0,
+    "p99": 4262.0
+   },
+   "order_status": {
+    "n": 5354,
+    "p50": 407.0,
+    "p99": 1332.0
+   },
+   "payment": {
+    "n": 57930,
+    "p50": 955.0,
+    "p99": 4850.0
+   },
+   "stock_level": {
+    "n": 5369,
+    "p50": 429.0,
+    "p99": 1109.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "3.41 3.12 2.91 1/1346 73221",
+   "builds": "0",
+   "at": "10:51:00"
+  },
+  "tps": 13571.3,
+  "failed": 0,
+  "cpu_us_op": 224.6412668769143,
+  "ops": 162855.59999999998,
+  "read_bytes": 167882752,
+  "meta": {
+   "pages_allocated": 17954,
+   "wal_syncs": 29655,
+   "wal_append_lsn": 692602632,
+   "owed_values_noted": 4093,
+   "owed_bytes_noted": 2045366,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 24,
+   "owed_bytes_pending": 11990,
+   "owed_values_released": 4069,
+   "owed_bytes_released": 2033376,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9250,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 4,
+   "varheap_slots_offered": 26,
+   "varheap_slots_filled": 10692,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1472
+  },
+  "lat": {
+   "delivery": {
+    "n": 4034,
+    "p50": 1363560.0,
+    "p99": 2541163.0
+   },
+   "new_order": {
+    "n": 61744,
+    "p50": 1041.0,
+    "p99": 4099.0
+   },
+   "order_status": {
+    "n": 5466,
+    "p50": 403.0,
+    "p99": 1237.0
+   },
+   "payment": {
+    "n": 59005,
+    "p50": 960.0,
+    "p99": 4651.0
+   },
+   "stock_level": {
+    "n": 5464,
+    "p50": 417.0,
+    "p99": 1063.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.37 3.13 2.92 1/1347 73547",
+   "builds": "0",
+   "at": "10:51:19"
+  },
+  "tps": 13300.9,
+  "failed": 0,
+  "cpu_us_op": 225.58576611357125,
+  "ops": 159610.8,
+  "read_bytes": 167739392,
+  "meta": {
+   "pages_allocated": 17644,
+   "wal_syncs": 0,
+   "wal_append_lsn": 677401720,
+   "owed_values_noted": 4011,
+   "owed_bytes_noted": 2004391,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 21,
+   "owed_bytes_pending": 10489,
+   "owed_values_released": 3990,
+   "owed_bytes_released": 1993902,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 9175,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 9,
+   "varheap_slots_offered": 34,
+   "varheap_slots_filled": 10528,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1396
+  },
+  "lat": {
+   "delivery": {
+    "n": 3799,
+    "p50": 1867390.0,
+    "p99": 2793480.0
+   },
+   "new_order": {
+    "n": 60573,
+    "p50": 1047.0,
+    "p99": 4299.0
+   },
+   "order_status": {
+    "n": 5346,
+    "p50": 409.0,
+    "p99": 1357.0
+   },
+   "payment": {
+    "n": 57922,
+    "p50": 978.0,
+    "p99": 4878.0
+   },
+   "stock_level": {
+    "n": 5369,
+    "p50": 417.0,
+    "p99": 1130.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "3.10 3.09 2.91 1/1348 73825",
+   "builds": "0",
+   "at": "10:51:40"
+  },
+  "tps": 13041.2,
+  "failed": 0,
+  "cpu_us_op": 218.6443879589301,
+  "ops": 156494.40000000002,
+  "read_bytes": 1448742912,
+  "meta": {
+   "pages_allocated": 15328,
+   "wal_syncs": 0,
+   "wal_append_lsn": 803531240,
+   "owed_values_noted": 1486,
+   "owed_bytes_noted": 742014,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 7,
+   "owed_bytes_pending": 3496,
+   "owed_values_released": 1479,
+   "owed_bytes_released": 738518,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6365,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 5,
+   "varheap_slots_offered": 30,
+   "varheap_slots_filled": 6693,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 363
+  },
+  "lat": {
+   "delivery": {
+    "n": 5158,
+    "p50": 580667.0,
+    "p99": 939863.0
+   },
+   "new_order": {
+    "n": 58423,
+    "p50": 1402.0,
+    "p99": 9667.0
+   },
+   "order_status": {
+    "n": 5174,
+    "p50": 772.0,
+    "p99": 3491.0
+   },
+   "payment": {
+    "n": 56358,
+    "p50": 617.0,
+    "p99": 2532.0
+   },
+   "stock_level": {
+    "n": 5299,
+    "p50": 692.0,
+    "p99": 2358.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.78 3.03 2.89 1/1351 74308",
+   "builds": "0",
+   "at": "10:52:12"
+  },
+  "tps": 13356.0,
+  "failed": 0,
+  "cpu_us_op": 214.75863258086252,
+  "ops": 160272.0,
+  "read_bytes": 1426620416,
+  "meta": {
+   "pages_allocated": 15603,
+   "wal_syncs": 0,
+   "wal_append_lsn": 818783776,
+   "owed_values_noted": 1521,
+   "owed_bytes_noted": 759499,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 9,
+   "owed_bytes_pending": 4496,
+   "owed_values_released": 1512,
+   "owed_bytes_released": 755003,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6452,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 11,
+   "varheap_slots_offered": 24,
+   "varheap_slots_filled": 6832,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 415
+  },
+  "lat": {
+   "delivery": {
+    "n": 5285,
+    "p50": 27636.0,
+    "p99": 94248.0
+   },
+   "new_order": {
+    "n": 59832,
+    "p50": 1446.0,
+    "p99": 8053.000000000001
+   },
+   "order_status": {
+    "n": 5342,
+    "p50": 794.0,
+    "p99": 3300.0
+   },
+   "payment": {
+    "n": 57692,
+    "p50": 640.0,
+    "p99": 2243.0
+   },
+   "stock_level": {
+    "n": 5409,
+    "p50": 707.0,
+    "p99": 2041.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 7,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "3.21 3.12 2.93 1/1350 74691",
+   "builds": "0",
+   "at": "10:52:36"
+  },
+  "tps": 12713.9,
+  "failed": 0,
+  "cpu_us_op": 216.55180058833247,
+  "ops": 152566.8,
+  "read_bytes": 1446817792,
+  "meta": {
+   "pages_allocated": 14805,
+   "wal_syncs": 0,
+   "wal_append_lsn": 782272616,
+   "owed_values_noted": 1358,
+   "owed_bytes_noted": 678080,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 6,
+   "owed_bytes_pending": 2998,
+   "owed_values_released": 1352,
+   "owed_bytes_released": 675082,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6033,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 4,
+   "varheap_slots_offered": 16,
+   "varheap_slots_filled": 6352,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 339
+  },
+  "lat": {
+   "delivery": {
+    "n": 4984,
+    "p50": 12080.0,
+    "p99": 111227.0
+   },
+   "new_order": {
+    "n": 56975,
+    "p50": 1460.0,
+    "p99": 9463.0
+   },
+   "order_status": {
+    "n": 5094,
+    "p50": 785.0,
+    "p99": 4273.0
+   },
+   "payment": {
+    "n": 54977,
+    "p50": 630.0,
+    "p99": 2716.0
+   },
+   "stock_level": {
+    "n": 5109,
+    "p50": 705.0,
+    "p99": 2312.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C02",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.95 3.08 2.93 2/1346 75178",
+   "builds": "0",
+   "at": "10:53:10"
+  },
+  "tps": 13364.1,
+  "failed": 0,
+  "cpu_us_op": 227.47996726927613,
+  "ops": 160369.2,
+  "read_bytes": 167768064,
+  "meta": {
+   "pages_allocated": 17894,
+   "wal_syncs": 0,
+   "wal_append_lsn": 688268096,
+   "owed_values_noted": 4094,
+   "owed_bytes_noted": 2045814,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 1,
+   "owed_bytes_pending": 500,
+   "owed_values_released": 4093,
+   "owed_bytes_released": 2045314,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8920,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 8,
+   "varheap_slots_offered": 52,
+   "varheap_slots_filled": 10348,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1488
+  },
+  "lat": {
+   "delivery": {
+    "n": 3912,
+    "p50": 1671708.0,
+    "p99": 2582858.0
+   },
+   "new_order": {
+    "n": 60928,
+    "p50": 1040.0,
+    "p99": 4134.0
+   },
+   "order_status": {
+    "n": 5355,
+    "p50": 401.0,
+    "p99": 1338.0
+   },
+   "payment": {
+    "n": 57982,
+    "p50": 981.0,
+    "p99": 4743.0
+   },
+   "stock_level": {
+    "n": 5464,
+    "p50": 414.0,
+    "p99": 1060.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "B",
+  "config": "C02",
+  "ops": 160369.2,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    29007975
+   ],
+   "commit.wal_flush/Commit": [
+    150513,
+    30314352
+   ],
+   "io.page_read/User I/O": [
+    14147,
+    1418425
+   ],
+   "io.var_heap_read/User I/O": [
+    4636,
+    231285
+   ],
+   "sched.run_queue/Scheduler": [
+    1822076,
+    16469369
+   ],
+   "app.lock_wait/Application": [
+    95601,
+    113152249
+   ],
+   "app.lock_conflict/Application": [
+    95600,
+    0
+   ],
+   "idle.background/Idle": [
+    93,
+    48095304
+   ]
+  },
+  "samples": 2159,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1211,
+   "RUNNABLE/cpu.on_cpu/CPU": 505,
+   "WAITING/commit.wal_flush/Commit": 433,
+   "WAITING/io.page_read/User I/O": 10
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 317,
+    "RUNNABLE/cpu.on_cpu/CPU": 133,
+    "WAITING/commit.wal_flush/Commit": 102,
+    "WAITING/io.page_read/User I/O": 6
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 275,
+    "WAITING/commit.wal_flush/Commit": 133,
+    "RUNNABLE/cpu.on_cpu/CPU": 130,
+    "WAITING/io.page_read/User I/O": 2
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 316,
+    "RUNNABLE/cpu.on_cpu/CPU": 123,
+    "WAITING/commit.wal_flush/Commit": 94
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 303,
+    "RUNNABLE/cpu.on_cpu/CPU": 119,
+    "WAITING/commit.wal_flush/Commit": 104,
+    "WAITING/io.page_read/User I/O": 2
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C02",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.98 3.09 2.93 1/1348 75506",
+   "builds": "0",
+   "at": "10:53:33"
+  },
+  "tps": 13209.8,
+  "failed": 0,
+  "cpu_us_op": 227.55785352541298,
+  "ops": 158517.59999999998,
+  "read_bytes": 167632896,
+  "meta": {
+   "pages_allocated": 17760,
+   "wal_syncs": 0,
+   "wal_append_lsn": 682743768,
+   "owed_values_noted": 4026,
+   "owed_bytes_noted": 2011825,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 27,
+   "owed_bytes_pending": 13494,
+   "owed_values_released": 3999,
+   "owed_bytes_released": 1998331,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8820,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 17,
+   "varheap_slots_offered": 18,
+   "varheap_slots_filled": 10215,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1430
+  },
+  "lat": {
+   "delivery": {
+    "n": 3937,
+    "p50": 1232993.0,
+    "p99": 2334438.0
+   },
+   "new_order": {
+    "n": 60136,
+    "p50": 1042.0,
+    "p99": 4171.0
+   },
+   "order_status": {
+    "n": 5338,
+    "p50": 404.0,
+    "p99": 1260.0
+   },
+   "payment": {
+    "n": 57276,
+    "p50": 973.0,
+    "p99": 4814.0
+   },
+   "stock_level": {
+    "n": 5411,
+    "p50": 432.0,
+    "p99": 1167.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A",
+  "config": "C02",
+  "ops": 158517.59999999998,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    28727085
+   ],
+   "commit.wal_flush/Commit": [
+    149097,
+    30337238
+   ],
+   "io.page_read/User I/O": [
+    14147,
+    1991567
+   ],
+   "io.var_heap_read/User I/O": [
+    4646,
+    238585
+   ],
+   "sched.run_queue/Scheduler": [
+    1807707,
+    16563928
+   ],
+   "app.lock_wait/Application": [
+    94748,
+    113336237
+   ],
+   "app.lock_conflict/Application": [
+    94748,
+    0
+   ],
+   "idle.background/Idle": [
+    119,
+    45598448
+   ]
+  },
+  "samples": 2178,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1147,
+   "RUNNABLE/cpu.on_cpu/CPU": 531,
+   "WAITING/commit.wal_flush/Commit": 486,
+   "WAITING/io.page_read/User I/O": 14
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 304,
+    "RUNNABLE/cpu.on_cpu/CPU": 141,
+    "WAITING/commit.wal_flush/Commit": 106,
+    "WAITING/io.page_read/User I/O": 3
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 269,
+    "WAITING/commit.wal_flush/Commit": 139,
+    "RUNNABLE/cpu.on_cpu/CPU": 120,
+    "WAITING/io.page_read/User I/O": 3
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 302,
+    "RUNNABLE/cpu.on_cpu/CPU": 143,
+    "WAITING/commit.wal_flush/Commit": 113,
+    "WAITING/io.page_read/User I/O": 3
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 272,
+    "WAITING/commit.wal_flush/Commit": 128,
+    "RUNNABLE/cpu.on_cpu/CPU": 127,
+    "WAITING/io.page_read/User I/O": 5
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C02",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.74 3.03 2.92 1/1349 75851",
+   "builds": "0",
+   "at": "10:53:56"
+  },
+  "tps": 13379.4,
+  "failed": 0,
+  "cpu_us_op": 228.70783256349313,
+  "ops": 160552.8,
+  "read_bytes": 167768064,
+  "meta": {
+   "pages_allocated": 18106,
+   "wal_syncs": 0,
+   "wal_append_lsn": 695103496,
+   "owed_values_noted": 4122,
+   "owed_bytes_noted": 2059808,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 16,
+   "owed_bytes_pending": 8000,
+   "owed_values_released": 4106,
+   "owed_bytes_released": 2051808,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 8946,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 29,
+   "varheap_slots_offered": 34,
+   "varheap_slots_filled": 10372,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 1489
+  },
+  "lat": {
+   "delivery": {
+    "n": 3911,
+    "p50": 1671229.0,
+    "p99": 2570527.0
+   },
+   "new_order": {
+    "n": 60985,
+    "p50": 1039.0,
+    "p99": 4164.0
+   },
+   "order_status": {
+    "n": 5408,
+    "p50": 404.0,
+    "p99": 1337.0
+   },
+   "payment": {
+    "n": 58036,
+    "p50": 980.0,
+    "p99": 4765.0
+   },
+   "stock_level": {
+    "n": 5454,
+    "p50": 424.0,
+    "p99": 1066.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A2",
+  "config": "C02",
+  "ops": 160552.8,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    29066356
+   ],
+   "commit.wal_flush/Commit": [
+    152049,
+    30579719
+   ],
+   "commit.ceiling_wait/Commit": [
+    1,
+    7
+   ],
+   "io.page_read/User I/O": [
+    14182,
+    964791
+   ],
+   "io.var_heap_read/User I/O": [
+    4628,
+    140695
+   ],
+   "sched.run_queue/Scheduler": [
+    1840678,
+    16450619
+   ],
+   "app.lock_wait/Application": [
+    96462,
+    113726263
+   ],
+   "app.lock_conflict/Application": [
+    96462,
+    0
+   ],
+   "idle.background/Idle": [
+    92,
+    47073845
+   ]
+  },
+  "samples": 2159,
+  "ash": {
+   "WAITING/app.lock_wait/Application": 1246,
+   "RUNNABLE/cpu.on_cpu/CPU": 483,
+   "WAITING/commit.wal_flush/Commit": 424,
+   "WAITING/io.page_read/User I/O": 6
+  },
+  "ash_by_core": {
+   "0": {
+    "WAITING/app.lock_wait/Application": 322,
+    "WAITING/commit.wal_flush/Commit": 109,
+    "RUNNABLE/cpu.on_cpu/CPU": 107
+   },
+   "1": {
+    "WAITING/app.lock_wait/Application": 281,
+    "RUNNABLE/cpu.on_cpu/CPU": 139,
+    "WAITING/commit.wal_flush/Commit": 109,
+    "WAITING/io.page_read/User I/O": 4
+   },
+   "2": {
+    "WAITING/app.lock_wait/Application": 314,
+    "RUNNABLE/cpu.on_cpu/CPU": 125,
+    "WAITING/commit.wal_flush/Commit": 123,
+    "WAITING/io.page_read/User I/O": 1
+   },
+   "3": {
+    "WAITING/app.lock_wait/Application": 329,
+    "RUNNABLE/cpu.on_cpu/CPU": 112,
+    "WAITING/commit.wal_flush/Commit": 83,
+    "WAITING/io.page_read/User I/O": 1
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.68 3.01 2.91 1/1348 76178",
+   "builds": "0",
+   "at": "10:54:19"
+  },
+  "tps": 13516.6,
+  "failed": 0,
+  "cpu_us_op": 212.79684747520332,
+  "ops": 162199.2,
+  "read_bytes": 1434472448,
+  "meta": {
+   "pages_allocated": 15761,
+   "wal_syncs": 18372,
+   "wal_append_lsn": 825781160,
+   "owed_values_noted": 1342,
+   "owed_bytes_noted": 670144,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 8,
+   "owed_bytes_pending": 3997,
+   "owed_values_released": 1334,
+   "owed_bytes_released": 666147,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6534,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 12,
+   "varheap_slots_offered": 29,
+   "varheap_slots_filled": 6834,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 341
+  },
+  "lat": {
+   "delivery": {
+    "n": 5299,
+    "p50": 120158.0,
+    "p99": 181044.0
+   },
+   "new_order": {
+    "n": 60647,
+    "p50": 1434.0,
+    "p99": 7744.0
+   },
+   "order_status": {
+    "n": 5354,
+    "p50": 790.0,
+    "p99": 3448.0
+   },
+   "payment": {
+    "n": 58425,
+    "p50": 649.0,
+    "p99": 2320.0
+   },
+   "stock_level": {
+    "n": 5441,
+    "p50": 717.0,
+    "p99": 2394.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "B",
+  "config": "C01",
+  "ops": 162199.2,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    31029017
+   ],
+   "commit.wal_flush/Commit": [
+    133488,
+    45667357
+   ],
+   "io.page_read/User I/O": [
+    101705,
+    18231842
+   ],
+   "io.var_heap_read/User I/O": [
+    43665,
+    3064362
+   ],
+   "sched.run_queue/Scheduler": [
+    1642099,
+    40468217
+   ],
+   "app.lock_wait/Application": [
+    4024,
+    9670897
+   ],
+   "app.lock_conflict/Application": [
+    4023,
+    0
+   ],
+   "idle.background/Idle": [
+    9,
+    9372662
+   ]
+  },
+  "samples": 1874,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1086,
+   "WAITING/commit.wal_flush/Commit": 636,
+   "WAITING/app.lock_wait/Application": 101,
+   "WAITING/io.page_read/User I/O": 51
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 248,
+    "WAITING/commit.wal_flush/Commit": 171,
+    "WAITING/io.page_read/User I/O": 14,
+    "WAITING/app.lock_wait/Application": 9
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 352,
+    "WAITING/commit.wal_flush/Commit": 129,
+    "WAITING/app.lock_wait/Application": 56,
+    "WAITING/io.page_read/User I/O": 5
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 263,
+    "WAITING/commit.wal_flush/Commit": 181,
+    "WAITING/io.page_read/User I/O": 19,
+    "WAITING/app.lock_wait/Application": 17
+   },
+   "3": {
+    "RUNNABLE/cpu.on_cpu/CPU": 223,
+    "WAITING/commit.wal_flush/Commit": 155,
+    "WAITING/app.lock_wait/Application": 19,
+    "WAITING/io.page_read/User I/O": 13
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.71 2.99 2.91 1/1349 76797",
+   "builds": "0",
+   "at": "10:54:51"
+  },
+  "tps": 13330.5,
+  "failed": 0,
+  "cpu_us_op": 212.51190298563444,
+  "ops": 159966.0,
+  "read_bytes": 1437233152,
+  "meta": {
+   "pages_allocated": 15680,
+   "wal_syncs": 0,
+   "wal_append_lsn": 797253464,
+   "owed_values_noted": 1306,
+   "owed_bytes_noted": 652167,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 7,
+   "owed_bytes_pending": 3499,
+   "owed_values_released": 1299,
+   "owed_bytes_released": 648668,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6410,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 2,
+   "varheap_slots_offered": 19,
+   "varheap_slots_filled": 6734,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 345
+  },
+  "lat": {
+   "delivery": {
+    "n": 4409,
+    "p50": 1442411.0,
+    "p99": 1608408.0
+   },
+   "new_order": {
+    "n": 60195,
+    "p50": 1405.0,
+    "p99": 8903.0
+   },
+   "order_status": {
+    "n": 5348,
+    "p50": 758.0,
+    "p99": 3215.0
+   },
+   "payment": {
+    "n": 57938,
+    "p50": 617.0,
+    "p99": 2397.0
+   },
+   "stock_level": {
+    "n": 5415,
+    "p50": 690.0,
+    "p99": 2230.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A",
+  "config": "C01",
+  "ops": 159966.0,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    30506352
+   ],
+   "commit.wal_flush/Commit": [
+    131202,
+    41802095
+   ],
+   "io.page_read/User I/O": [
+    100383,
+    18995882
+   ],
+   "io.var_heap_read/User I/O": [
+    43594,
+    2945742
+   ],
+   "sched.run_queue/Scheduler": [
+    1565449,
+    40168883
+   ],
+   "app.lock_wait/Application": [
+    4435,
+    11654904
+   ],
+   "app.lock_conflict/Application": [
+    4434,
+    0
+   ],
+   "idle.background/Idle": [
+    13,
+    13790049
+   ]
+  },
+  "samples": 1916,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1061,
+   "WAITING/commit.wal_flush/Commit": 646,
+   "WAITING/app.lock_wait/Application": 138,
+   "WAITING/io.page_read/User I/O": 71
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 484,
+    "WAITING/commit.wal_flush/Commit": 135,
+    "WAITING/app.lock_wait/Application": 61,
+    "WAITING/io.page_read/User I/O": 17
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 225,
+    "WAITING/commit.wal_flush/Commit": 172,
+    "WAITING/io.page_read/User I/O": 17,
+    "WAITING/app.lock_wait/Application": 16
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 181,
+    "WAITING/commit.wal_flush/Commit": 156,
+    "WAITING/app.lock_wait/Application": 52,
+    "WAITING/io.page_read/User I/O": 20
+   },
+   "3": {
+    "WAITING/commit.wal_flush/Commit": 183,
+    "RUNNABLE/cpu.on_cpu/CPU": 171,
+    "WAITING/io.page_read/User I/O": 17,
+    "WAITING/app.lock_wait/Application": 9
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 8,
+  "sampled": true,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.55 2.94 2.89 1/1353 77215",
+   "builds": "0",
+   "at": "10:55:19"
+  },
+  "tps": 13191.5,
+  "failed": 0,
+  "cpu_us_op": 215.49829040164752,
+  "ops": 158298.0,
+  "read_bytes": 1445859328,
+  "meta": {
+   "pages_allocated": 15431,
+   "wal_syncs": 0,
+   "wal_append_lsn": 799691152,
+   "owed_values_noted": 1327,
+   "owed_bytes_noted": 662658,
+   "owed_values_dropped": 0,
+   "owed_bytes_dropped": 0,
+   "owed_values_pending": 8,
+   "owed_bytes_pending": 3995,
+   "owed_values_released": 1319,
+   "owed_bytes_released": 658663,
+   "owed_values_refused": 0,
+   "owed_bytes_refused": 0,
+   "owed_values_forgotten": 0,
+   "owed_bytes_forgotten": 0,
+   "varheap_pages_noted": 0,
+   "varheap_pages_dropped": 0,
+   "varheap_pages_pending": 0,
+   "varheap_pages_set_back": 0,
+   "varheap_pages_listed": 0,
+   "varheap_pages_lost": 0,
+   "varheap_slots_noted": 6472,
+   "varheap_slots_dropped": 0,
+   "varheap_slots_pending": 10,
+   "varheap_slots_offered": 7,
+   "varheap_slots_filled": 6766,
+   "varheap_slots_refused": 0,
+   "varheap_slots_handed": 311
+  },
+  "lat": {
+   "delivery": {
+    "n": 4823,
+    "p50": 705790.0,
+    "p99": 769822.0
+   },
+   "new_order": {
+    "n": 59394,
+    "p50": 1438.0,
+    "p99": 8267.0
+   },
+   "order_status": {
+    "n": 5247,
+    "p50": 779.0,
+    "p99": 3457.0
+   },
+   "payment": {
+    "n": 57165,
+    "p50": 630.0,
+    "p99": 2463.0
+   },
+   "stock_level": {
+    "n": 5286,
+    "p50": 709.0,
+    "p99": 2169.0
+   }
+  }
+ },
+ {
+  "part": "waits",
+  "arm": "A2",
+  "config": "C01",
+  "ops": 158298.0,
+  "waits": {
+   "cpu.on_cpu/CPU": [
+    0,
+    30568479
+   ],
+   "commit.wal_flush/Commit": [
+    129942,
+    42422941
+   ],
+   "commit.ceiling_wait/Commit": [
+    15,
+    39165
+   ],
+   "io.page_read/User I/O": [
+    100341,
+    18588141
+   ],
+   "io.var_heap_read/User I/O": [
+    43466,
+    3100495
+   ],
+   "sched.run_queue/Scheduler": [
+    1579434,
+    39121263
+   ],
+   "app.lock_wait/Application": [
+    4658,
+    11774946
+   ],
+   "app.lock_conflict/Application": [
+    4657,
+    0
+   ],
+   "idle.background/Idle": [
+    2,
+    1390849
+   ]
+  },
+  "samples": 1926,
+  "ash": {
+   "RUNNABLE/cpu.on_cpu/CPU": 1140,
+   "WAITING/commit.wal_flush/Commit": 619,
+   "WAITING/app.lock_wait/Application": 106,
+   "WAITING/io.page_read/User I/O": 61
+  },
+  "ash_by_core": {
+   "0": {
+    "RUNNABLE/cpu.on_cpu/CPU": 193,
+    "WAITING/commit.wal_flush/Commit": 166,
+    "WAITING/io.page_read/User I/O": 15,
+    "WAITING/app.lock_wait/Application": 6
+   },
+   "1": {
+    "RUNNABLE/cpu.on_cpu/CPU": 188,
+    "WAITING/commit.wal_flush/Commit": 145,
+    "WAITING/app.lock_wait/Application": 24,
+    "WAITING/io.page_read/User I/O": 12
+   },
+   "2": {
+    "RUNNABLE/cpu.on_cpu/CPU": 276,
+    "WAITING/commit.wal_flush/Commit": 156,
+    "WAITING/app.lock_wait/Application": 34,
+    "WAITING/io.page_read/User I/O": 12
+   },
+   "3": {
+    "RUNNABLE/cpu.on_cpu/CPU": 483,
+    "WAITING/commit.wal_flush/Commit": 152,
+    "WAITING/app.lock_wait/Application": 42,
+    "WAITING/io.page_read/User I/O": 22
+   }
+  }
+ }
+]
