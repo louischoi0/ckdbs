@@ -1744,7 +1744,9 @@ TEST(WalPayloadTest, AppendedTypesAreAssignedAndNamed) {
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kBtreeUnlink), 44);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kDeltaUpdateRow), 45);
     EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kVarHeapRefill), 46);
-    EXPECT_EQ(kMaxAssignedRecordType, 46);
+    EXPECT_EQ(static_cast<std::uint8_t>(RecordType::kVarHeapReplace), 47);
+    EXPECT_EQ(kMaxAssignedRecordType, 47);
+    EXPECT_STREQ(RecordTypeName(RecordType::kVarHeapReplace), "VARHEAP_REPLACE");
     EXPECT_STREQ(RecordTypeName(RecordType::kVarHeapRefill), "VARHEAP_REFILL");
     EXPECT_STREQ(RecordTypeName(RecordType::kDeltaUpdateRow), "DELTA_UPDATE_ROW");
     EXPECT_STREQ(RecordTypeName(RecordType::kBtreeUnlink), "BTREE_UNLINK");

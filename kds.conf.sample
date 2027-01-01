@@ -760,6 +760,20 @@ reclaim_skip_ids = 64
 # runs in one poll but for its statements' own waits.
 call_yields_to_durable_commit = on
 
+# varheap_reuse: whether the space of a superseded long value is used again
+# (docs/spec/heap-and-tuple.md sections 3.4a to 3.4d). A varchar or bytea value
+# longer than its column's inline cell is stored outside its row, and an UPDATE
+# that assigns the column stores a new one. on: once no reader can reach the
+# old value the relation's next values take its bytes; core 0 does the work in
+# steps of 0.2 ms, one every 1 ms while there is much and every 10 ms otherwise.
+# off: the old values, and the bytes of every other released one, stay until
+# DROP TABLE, so a relation whose long values are assigned again and again
+# grows by every one of them. No answer changes, and the setting may differ
+# from one start to the next: what a run under off left behind is not found
+# later. sys.meta's owed_values and varheap_reuse sections count the work. On
+# by default.
+varheap_reuse = on
+
 # ---- The join order (instructions/v3.3.0/workorder-cb-join-planner.md) -------
 #
 # Who may change the order a SELECT's inner joins run in

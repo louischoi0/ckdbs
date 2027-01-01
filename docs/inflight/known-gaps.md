@@ -3517,10 +3517,10 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   CF-S2's close.
 - **KG-117. A released var-heap slot's space is used again only by a value of
   its length or with its whole page, and a value owed at a stop is never
-  released** (narrowed by VHEAP-AA-001-S2 to -S5, verified at S5's commit): a
-  superseded value is released, its slot takes a value of exactly its length,
-  and a page of nothing but released slots takes any (`heap-and-tuple.md`
-  §3.4a to §3.4c). What is left:
+  released** (narrowed by VHEAP-AA-001-S2 to -S6, verified at S6's commit): a
+  superseded value's slot takes a value of exactly its length, released first
+  or handed over as it stands, and a page of nothing but released slots takes
+  any (`heap-and-tuple.md` §3.4a to §3.4d). What is left:
   - **Values that vary in length leave holes** until their page's last one goes.
     Under random updates at the plateau, 23.1 % of a chain's value bytes are dead
     with lengths uniform in 2,048 to 4,096 B, against 2.2 % and 1.8 % at one
@@ -3539,14 +3539,15 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
     chain's root, normally a mount's (`varheap_pages_dropped`, `varheap_pages_lost`).
   - **The chain never shrinks**: a relation keeps the pages it once needed.
   - **A rewrite faster than the step grows the chain by what the step is
-    behind**: pages have 1 ms of every 10 ms of core 0, values the rest of 2 ms.
-    Ten passes with no pause between them held 6,301 pages for 5,000 loaded,
-    in the same file.
+    behind**: a step has 0.2 ms of core 0, half of it for pages, and the next
+    comes 1 ms later while much moves (§3.4a). Before S6 (2 ms every 10 ms) ten passes with no pause
+    between them held 6,301 pages for 5,000 loaded, in the same file; not read
+    again since.
 - **KG-542. What a value longer than a page costs and nothing bounds**
   (TYPE-AA-001-S5, verified at the stage's commit):
   - **Its log is about 2.05 times its bytes** (measured at S0): each append
     that grows the var-heap chain logs the old tail as a page image for its
-    link. A record for the link alone would halve it, for every spill.
+    link; one that takes a page set back or a slot logs none. A record for the link alone would halve it, for every spill.
   - **The memory bounds count rows, not bytes** (`sort_max_rows`,
     `join_build_max_rows`), and a `SELECT` ships its batches at a slice
     boundary, asked once a leaf, so a leaf of rows with long values is held

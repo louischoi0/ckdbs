@@ -1,11 +1,13 @@
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -68,12 +70,22 @@
 // another slot, whose own release has had no grace. So an append asks under
 // that hold whether its claim stands (`EndClaim`).
 //
+// **And a superseded value's slot handed over whole** (VHEAP-AA-001-S6; `heap-and-tuple.md`
+// §3.4d; HD1 to HD6 of `instructions/v3.7.0/vheap-aa-001-s6-proof.md`). A value past
+// both graces of the owed queue (`txn/owed_values.hpp`) is named by nothing any
+// unit can reach, which is all a slot's own grace would wait for. So where
+// appends of its length are coming, core 0's tick hands it over unreleased
+// (`Hand`), and the append writes over it. `[quiet-wrong]` **Only the owed queue
+// hands a slot over**: a rollback's, whose transaction may lack its end record,
+// takes the stages above. What no append took by the next step, the step takes
+// back and releases. A page holding one is not empty, so no look meets it.
+//
 // Nothing here is persisted: a restart loses the lists, and the walk above
 // fills a chain's pages again, not its slots. What is lost is space, never an
 // answer.
 //
 // **Concurrency.** One leaf latch over everything, taken under a page's hold
-// (`Note`, `NoteSlot`, `Listed`, `EndClaim`, `TakeSlots`, `Settle`, and `Unlist`
+// (`Note`, `NoteSlot`, `Listed`, `EndClaim`, `EndHanded`, `TakeSlots`, `Settle`, and `Unlist`
 // but for a failed fetch) and held over no page fetch and no other latch. An
 // append reads one relaxed counter for each list first, so where nothing is
 // offered it takes no latch. At one core the latch is not armed. The stages'
@@ -106,7 +118,15 @@ public:
         std::uint64_t slots_pending = 0;  // noted or awaiting, now
         std::uint64_t slots_offered = 0;  // offered to appends, now
         std::uint64_t slots_filled = 0;   // filled again, cumulative
-        std::uint64_t slots_refused = 0;  // claimed, and its page unread or at odds, cumulative
+        std::uint64_t slots_refused = 0;  // claimed or handed over, and its page unread or at odds, cumulative
+        std::uint64_t slots_handed = 0;   // of the filled, those handed over unreleased, cumulative
+    };
+
+    // What became of slots handed over, since last asked: values and bytes.
+    struct Handed {
+        ValueTally filled;
+        ValueTally refused;    // taken, and the page unread or at odds
+        ValueTally forgotten;  // whose relation was dropped
     };
 
     explicit PageReuse(std::uint32_t cores) : armed_(cores > 1 ? &latch_ : nullptr) {}
@@ -140,6 +160,12 @@ public:
     // The slot `EndClaim` just counted was not filled after all.
     void CountRefused();
 
+    // A superseded value's slot of exactly `len` bytes, now this append's alone,
+    // or none. **Asked by every append that may reuse one**: the asking is
+    // counted, and is what the next step hands by. Ended by `EndHanded`.
+    std::optional<VarHeapPtr> TakeHanded(std::uint64_t owner, std::uint16_t len);
+    void EndHanded(std::uint16_t len, bool filled);
+
     // The relation is dropped: its pages are another's from here.
     void Forget(std::uint64_t owner);
 
@@ -166,6 +192,18 @@ public:
     // Every slot of `page`, whose bytes the caller's look found empty under its
     // hold, out of every stage.
     void TakeSlots(std::uint64_t owner, PageId page, std::span<const std::byte, kPageSize> bytes);
+
+    // The superseded values. What appends asked for since the last step, by
+    // length, read once a step before its first `Hand`.
+    void SampleAsked();
+    // Hands over the slot of a superseded value, which no unit can reach; false
+    // where no append is expected to take it, and it is the caller's to release.
+    bool Hand(std::uint64_t owner, std::uint16_t len, VarHeapPtr at);
+    // The relations with a slot handed over and not taken, and one such slot,
+    // the caller's again.
+    std::vector<std::uint64_t> HandedOwners() const;
+    std::optional<std::pair<VarHeapPtr, std::uint16_t>> TakeBack(std::uint64_t owner);
+    Handed TakeHandedOutcome();
 
     // The relations with a page noted or awaiting, those after the last one
     // served first.
@@ -211,11 +249,22 @@ private:
     // Moved between by node, so a move allocates nothing.
     using Slots = std::set<Slot>;
 
+    // By relation, then by length; a length with none left is erased.
+    using HandedSlots = std::map<std::uint64_t, std::map<std::uint16_t, std::vector<VarHeapPtr>>>;
+
     // Under the latch.
+    VarHeapPtr PopHanded(HandedSlots::iterator rel,
+                         std::map<std::uint16_t, std::vector<VarHeapPtr>>::iterator slots);
     void TakeOffList(Relation& rel, PageId page);
     void DropIfIdle(Relations::iterator rel, PageId page);
     void CountSlots();
     static constexpr std::size_t kSlotsALatch = 256;
+    // What appends asked for, by a hash of relation and length. Two that share
+    // a word are handed too many, which the next step takes back.
+    static constexpr std::size_t kAskedWords = 1024;
+    static std::size_t AskedWord(std::uint64_t owner, std::uint16_t len) noexcept {
+        return ((owner * 0x9E3779B97F4A7C15u) ^ (len * 0xC2B2AE3D27D4EB4Fu)) >> 54;
+    }
 
     mutable Latch latch_{LatchKind::kOther};
     Latch* const armed_;
@@ -231,6 +280,12 @@ private:
     Slot evicted_;  // the last offer a full table gave up, where the next is looked for
     std::uint64_t slot_stamp_ = 0;
     std::atomic<std::uint64_t> offered_{0};  // `counters_.slots_offered`, read unlatched
+    HandedSlots handed_;
+    Handed handed_outcome_;
+    std::atomic<std::uint64_t> handed_count_{0};  // in `handed_`, read unlatched
+    // Any core's, relaxed: a lost count is a slot released instead of handed.
+    std::array<std::atomic<std::uint32_t>, kAskedWords> asked_{};
+    std::array<std::uint32_t, kAskedWords> expected_{};  // core 0's
     std::function<void()> candidate_seam_for_test_;
 };
 

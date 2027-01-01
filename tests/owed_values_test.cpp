@@ -404,6 +404,75 @@ TEST_F(OwedValuesTest, AStepReleasesNoMoreThanItsBudget) {
     EXPECT_EQ(LiveSlotsOf(store_, root), 1u);
 }
 
+// A commit's backlog of many batches waits each grace out once: with a unit open
+// across its first steps, every batch has its stamp by the time the unit ends.
+// RL1: values that join a batch already waiting take its stamp forward with
+// them, and never join the batch at the front, which would then wait for good.
+TEST_F(OwedValuesTest, AValueThatJoinsAWaitingBatchWaitsAGraceOfItsOwn) {
+    const auto oid = static_cast<std::uint32_t>(AccessIn(boot_->catalog, "k")->oid);
+    const auto advance = [&] { owed_.Advance(*txns_, stamps_); };
+    const auto ready = [&] {
+        std::vector<std::uint32_t> lens;
+        while (const auto value = owed_.TakeReady(oid)) lens.push_back(value->len);
+        return lens;
+    };
+    std::uint64_t before_the_join = 0;
+    for (const std::uint32_t len : {101u, 102u, 103u}) {
+        before_the_join = stamps_.Now();  // the second batch's stamp, at the third
+        owed_.Add(txn::kAlwaysVisibleTrxId, {txn::OwedValue{oid, len, {old_[0].page_id, 4000}}});
+        advance();
+    }
+    // What the second batch's first value waited for is past; what the one that
+    // joined it waits for is not.
+    stamps_.PublishUnits(0, before_the_join);
+    advance();
+    advance();
+    EXPECT_TRUE(ready().empty());
+    stamps_.PublishUnits(0, stamps_.Now());
+    advance();
+    advance();
+    EXPECT_EQ(ready(), (std::vector<std::uint32_t>{101}));
+    stamps_.PublishUnits(0, stamps_.Now());
+    advance();
+    EXPECT_EQ(ready(), (std::vector<std::uint32_t>{102, 103}));
+}
+
+// The tick's cadence: often from the step that found much moved, for twenty
+// steps past the last such one, and never where nothing is held or a step failed.
+TEST(ReleaseCadenceTest, IsQuickWhileMuchMovesAndForTwentyStepsAfter) {
+    using C = txn::ReleaseCadence;
+    C cadence;
+    std::uint64_t moved = C::kQuickMoves - 1;
+    EXPECT_EQ(cadence.After(moved, true), C::kIdleNs);
+    EXPECT_EQ(cadence.After(moved += C::kQuickMoves, true), C::kBusyNs);
+    for (std::uint32_t i = 1; i < C::kQuickSteps; ++i) {
+        EXPECT_EQ(cadence.After(++moved, true), C::kBusyNs) << i;
+    }
+    EXPECT_EQ(cadence.After(++moved, true), C::kIdleNs);
+    EXPECT_EQ(cadence.After(moved += C::kQuickMoves, false), C::kIdleNs);
+    EXPECT_EQ(cadence.After(moved, true), C::kBusyNs);
+}
+
+TEST_F(OwedValuesTest, ABacklogWaitsEachGraceOnceAndNotOnceABatch) {
+    constexpr std::size_t kBatches = 8;
+    const auto oid = static_cast<std::uint32_t>(AccessIn(boot_->catalog, "k")->oid);
+    owed_.Add(txn::kAlwaysVisibleTrxId,
+              std::vector<txn::OwedValue>(kBatches * txn::OwedValues::kBatchValues,
+                                          txn::OwedValue{oid, 100, {old_[0].page_id, 4000}}));
+    // One step a grace's length: each unit begun before it ends at the next.
+    const auto steps = [&](std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i) ASSERT_TRUE(dispatcher_->StepOwedRelease(0).ok());
+    };
+    for (int grace = 0; grace < 2; ++grace) {
+        steps(kBatches + 1);
+        stamps_.PublishUnits(0, stamps_.Now());
+    }
+    steps(kBatches);
+    std::size_t ready = 0;
+    while (owed_.TakeReady(oid).has_value()) ++ready;
+    EXPECT_EQ(ready, kBatches * txn::OwedValues::kBatchValues);
+}
+
 TEST(OwedValuesQueueTest, AFullQueueDropsWhatDoesNotFitAndCountsIt) {
     txn::OwedValues q(1);
     std::vector<txn::OwedValue> most(txn::OwedValues::kMaxValues - 1,

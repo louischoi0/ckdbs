@@ -663,6 +663,12 @@ public:
         // word of 2026-12-06).
         bool pass_emptied_leaves = true;
 
+        // Whether the spilled values a committed write superseded are released
+        // and the var-heap bytes a release frees are used again (VHEAP-AA-001;
+        // `heap-and-tuple.md` §3.4a to §3.4d). Off, both are space until
+        // `DROP TABLE`, and no answer changes.
+        bool varheap_reuse = true;
+
         // `join_order` (CX-R10, `exec/join_order.hpp`): who may change a
         // join's plan. **`fixed` by default** (the operator's word of
         // 2026-11-18): a shape's first priced search is captured and kept.
@@ -1107,11 +1113,17 @@ private:
     // outlives each publisher.
     std::optional<sched::UnitStamps> unit_stamps_;
     // The instance's superseded values (`txn/owed_values.hpp`), which every
-    // core's commits hand to and core 0's tick releases.
+    // core's commits hand to and core 0's tick releases. None under
+    // `varheap_reuse = off`, as of the next member.
     std::optional<txn::OwedValues> owed_values_;
     // And its emptied var-heap pages (`storage/varheap_reuse.hpp`), which the
     // store hands to every release and append.
     std::optional<varheap::PageReuse> varheap_reuse_;
+    // Core 0's tick over the two, which arms its own next one.
+    void ArmOwedRelease(sched::Scheduler& scheduler, sched::MonoTimeNs after);
+    void OwedReleaseTick(sched::Scheduler& scheduler);
+    std::string owed_release_failure_;  // the last step's, empty where it had none
+    txn::ReleaseCadence owed_release_cadence_;
 
     // **The instance's lock table** (AO-R2, built here at AO-S5): one for
     // every core, 64 partitions at any core count, latchless at one. Core 0's

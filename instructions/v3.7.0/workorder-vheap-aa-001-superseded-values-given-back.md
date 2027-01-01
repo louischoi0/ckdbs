@@ -1,8 +1,7 @@
 # Work order VHEAP-AA-001 - the var-heap given back: a superseded value released once no reader can reach it, and its page used again
 
-Status: **OPENED 2026-12-31 under auto gate** (runner run 1798757636160, on
-`wf-vheap-aa-001` from `7919c0ccd`); **S0 to S5 landed**, S6, the close, is next. Written
-2026-12-30. New category `VHEAP`, new letters
+Status: **CLOSED 2027-01-01**, S0 to S6 on `dev`; opened 2026-12-31 under auto gate
+(runner run 1798757636160, on `wf-vheap-aa-001` from `7919c0ccd`). Written 2026-12-30. New category `VHEAP`, new letters
 (`docs/rules/rule-document-ids.md` rules 2.1 and 2.3; the category's row is
 added by the commit that adds this file). `001` follows no order. It takes
 KG-117 over from FC (`instructions/v3.5.0/workorder-fc-space-given-back.md`,
@@ -290,7 +289,27 @@ Adopted at S5, **CLA's proposal, adopted under auto gate (runner run 17987736135
 | the list | memory only, 2^20 slots for the instance, 64 MiB at most; past it a new one takes an offered one's place | a slot given up so, or released before a stop, waits for its page |
 | S5's method | `DEV-ASIS`: page counts and bytes; times only between two arms run in turn | no time is compared with another file's |
 
-Q7 and Q8 stay unmarked until the stage that needs each.
+Adopted at S6, **CLA's proposal, adopted under auto gate (runner run 1798778372857)**:
+
+| | adopted | trade-off |
+|---|---|---|
+| Q7 | (a), **the boot key `varheap_reuse`, on by default**. Off builds neither the queue of superseded values nor the table of freed space, so the key is the whole milestone's and not the driver's alone | what a run under off supersedes is lost until `DROP TABLE`, as before the milestone |
+| Q8 | (a): values lost before this build, or held at a stop, stay lost until `DROP TABLE`; `manual/sql/sql.md` says so | a volume rewritten often before keeps its size |
+| HD1 to HD6 | the rules of `vheap-aa-001-s6-proof.md` `[quiet-wrong]`, added when the close's first A/B read red: a superseded value's slot handed unreleased to the next append of its length | a guess of how many are wanted; a wrong one costs a release |
+| its record | `VARHEAP_REPLACE`, kind 47, `VARHEAP_APPEND`'s payload; no superblock moved | as kind 46's: an older build refuses a log that holds one |
+| the tick | 0.2 ms of core 0 every 1 ms while its counters move by 32 or more between two (11 to 16 values), else every 10 ms; it was 2 ms every 10 ms | ten times the ticks under load; the idle rate unchanged |
+| S6's method | `DEV-TMPFS`: the log on tmpfs, the data file on the NVMe. The milestone adds CPU and page reads, and a held device shows them best | no sync cost is read, so neither is what a shorter log saves at a drive |
+| the second run's update cells | 16 s, one whole `checkpoint_interval_ms`, where the first had 3 s; the 3 s cells run again beside them and reported | chosen after the first run was red, and said so |
+| C03 | cut to 10 warehouses under a 256 MiB pool | not the archive's C03, and compared with none |
+
+And in its last session, **CLA's proposal, adopted under auto gate (runner run 1798787158813)**:
+
+| | adopted | trade-off |
+|---|---|---|
+| C02's third run | twice the rounds, and order_status p50 red at p 0.05 beside the bar; no fourth run on an unchanged engine | 13 minutes more, over a budget already spent |
+| the step's releases | never under 0.1 ms, whatever the page work and the stage moves took | a step can pass 0.2 ms by that much |
+| what runs again on the last engine | C02 and the update cells; C01 and C04 keep the run before it | their change is read to be none, not measured |
+| 10 s of idle before each load, and C03 not run again | as `rule.md` has them | C03 settles nothing, and S5's hypothesis stays open |
 
 ## 5. Stages
 
@@ -555,3 +574,38 @@ the measurement lock, a whole suite of 9, the removals' rebuilds and the simulat
 core and one larger than the pool. No tag: the group is S5 and S6, and the two owed above stand.
 Landed at `040fdbb24`. Offered to `dev`: merged at `2fdca9aaf` and uploaded with `--no-verify`, the hook
 skipped; the suite above ran on the same build inputs, and the merge's tree is the work branch's.
+
+### S6 - the close, 2027-01-01
+
+On `wf-vheap-aa-001` from `ece31d027`. The boot key `varheap_reuse`; `PageReuse::Hand`, `TakeHanded` and
+`TakeBack`, record kind 47; `txn::ReleaseCadence`. The contract is `heap-and-tuple.md` §3.4a to §3.4d, the
+hand-over's proof `vheap-aa-001-s6-proof.md`. No superblock move.
+`bench/v3.7.11/results-vheap-aa-001-s6-v3.7.11-112-gece31d027.md`.
+
+- [implemented] One boot key for the whole milestone, on by default (Q7). Off, nothing superseded is released
+  and nothing freed is used again, and no answer differs.
+- [error] The first A/B read the 200 B cell red: tps -4.2 %, p99 467 µs against 136. Every session of core 0
+  waits a release step out, and a step of 2 ms is their p99.
+- [improved] A superseded slot goes to the next value of its length with no release between (`VARHEAP_REPLACE`), and a
+  step is 0.2 ms each 1 ms while much moves, else each 10 ms. At 3,072 B 96 % of the slots go so, at 200 B 99 %.
+- [benchmark] One core, random assigned values: 200 B +1.8 % tps, p99 146 to 124 µs; 3,072 B +13.5 %, 2,482 to
+  606 µs; pages grown in 16 s 52,647 to 28 and 233,323 to 162. The plain update +0.04 %, so **H6 holds**.
+- [benchmark] C01 +0.2 %, C02 -0.5 %, C04 +0.2 % tps and no p50 or p99 outside `A`'s spread, in the gate runs.
+  Three runs before them were red, each in the results file with what was done; for C02's
+  order_status p50 no cause was found, and twice the rounds did not repeat it.
+- [discarded] C03 as a gate: its loads spread 1,554 to 7,235 tps on the opening commit alone. S5's hypothesis is not settled.
+- [verified] Ten lines taken out on the landed build inputs, each failing its cell (the proof, §5).
+
+Reviews (`critics-developer`), two, read-only, no wrong answer found in either. The first, applied whole: a
+batch's bound, batches waiting their graces side by side, slots not taken taken back first, one tally type,
+the comments; its multi-core 200 B cell was not run. The second read those fixes and the tick. Applied: the step's
+releases kept a share of their own; a cell for a value that joins a waiting batch, which no cell had; the
+cadence made a class with a cell; the texts that said "values" for counter moves. Rejected: giving a queue's spare room
+back to the allocator, since it is bounded and the comment now says by what. The second's fixes were not reviewed again.
+
+Crashes, on the landed build inputs: `ckdbs-sim` at 804 pairs of seed and operation count and 60 longer runs with device
+faults; `ckdbs-sim-mc` over 1,600 seeds and 400 longer ones, 3,461 slots filled and 35 handed over in the first
+200 of those; `scripts/sim.sh` 359 runs; 0 failures. The single-core simulator hands over almost none (4).
+
+Suite, on the landed build inputs, `ctest -j4 -LE bs-nightly`: **6,859 passed, 0 failed, 2 skipped, 2 disabled**.
+**Over its budget** by far: about 105 minutes of the measurement lock against 25 for a stage and 80 for a close.

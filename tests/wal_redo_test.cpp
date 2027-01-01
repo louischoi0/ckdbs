@@ -318,6 +318,52 @@ TEST_F(RedoTest, AVarHeapSlotsRefillReplaysAndLaysNothingOverItself) {
     EXPECT_EQ(slot(0), Bytes(100, 0xC1));
 }
 
+// VHEAP-AA-001-S6: a superseded value replaced in one record, which replays over
+// the value it found, is left where it lies already, and is refused by a slot
+// that was released: each of kinds 46 and 47 meets the slot its writer met.
+TEST_F(RedoTest, AVarHeapSlotsReplacementReplaysOverALiveSlotAlone) {
+    for (const bool live : {true, false}) {
+        SCOPED_TRACE(live);
+        std::array<std::byte, kPageSize> buf{};
+        const std::span<std::byte, kPageSize> page(buf);
+        ASSERT_TRUE(varheap::FormatPage(page, /*owner_oid=*/9).ok());
+        ASSERT_TRUE(varheap::PageAppend(page, Bytes(100, 0xA1)).ok());
+        ASSERT_TRUE(varheap::PageAppend(page, Bytes(100, 0xA2)).ok());
+        if (!live) ASSERT_TRUE(varheap::PageRelease(page, 0).ok());
+        EXPECT_EQ(varheap::PageRefill(page, 0, Bytes(100, 0xB1), /*superseded=*/true).ok(), live);
+    }
+    {
+        auto s = WalStream::Open(device_.get(), 0);
+        ASSERT_TRUE(s.ok()) << s.status().message();
+        std::vector<std::byte> init(kPageInitPayloadSize, std::byte{0});
+        const PageInitPayload fields{/*min_key=*/0, static_cast<std::uint8_t>(PageType::kVarHeap),
+                                     {0, 0, 0}, /*reserved2=*/0, /*owner_oid=*/9};
+        ASSERT_TRUE(EncodePageInit(init, fields).ok());
+        ASSERT_TRUE(s.value()->Append({RecordType::kPageInit, 1, kPage}, init).ok());
+        const auto value = [&](RecordType type, std::uint16_t slot, unsigned char fill) {
+            std::vector<std::byte> buf(kVarHeapAppendFixedSize + 100);
+            EXPECT_TRUE(EncodeVarHeapAppend(buf, {slot, 0, 100}, Bytes(100, fill)).ok());
+            EXPECT_TRUE(s.value()->Append({type, 7, kPage}, buf).ok());
+        };
+        value(RecordType::kVarHeapAppend, 0, 0xA1);
+        value(RecordType::kVarHeapAppend, 1, 0xA2);
+        value(RecordType::kVarHeapReplace, 0, 0xB1);
+        value(RecordType::kVarHeapReplace, 0, 0xB2);
+        ASSERT_TRUE(s.value()->Sync().ok());
+    }
+    const AnalysisResult analysis = Analyzed();
+    auto r = Redo((*device_), 0, store_, analysis);
+    ASSERT_TRUE(r.ok()) << r.status().message();
+    EXPECT_EQ(r.value().applied, 5u);
+    auto page = store_.Get(kPage);
+    ASSERT_TRUE(page.ok());
+    for (const auto& [slot, fill] : {std::pair<std::uint16_t, unsigned char>{0, 0xB2}, {1, 0xA2}}) {
+        auto held = varheap::PageRead(page.value().bytes(), slot);
+        ASSERT_TRUE(held.ok()) << held.status().message();
+        EXPECT_TRUE(std::ranges::equal(held.value(), Bytes(100, fill)));
+    }
+}
+
 // An overwrite names a live row: a HEAP_OVERWRITE meeting a free slot is
 // not this page's record, never a reuse.
 TEST_F(RedoTest, AnOverwriteNamingAFreeSlotIsCorruption) {

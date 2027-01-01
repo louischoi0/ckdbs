@@ -1294,6 +1294,7 @@ struct Run {
         r.owed_released = in.OwedReleased();
         r.varheap_set_back = in.VarHeapSetBack();
         r.varheap_filled = in.VarHeapFilled();
+        r.varheap_handed = in.VarHeapHanded();
         r.relations_reclaimed = in.RelationsReclaimed();
         r.head_entries_purged = in.HeadEntriesPurged();
         if (!r.ok) return;

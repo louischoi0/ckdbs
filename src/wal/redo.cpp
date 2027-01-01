@@ -219,7 +219,8 @@ Status ApplyVarHeapRefill(std::span<std::byte, kPageSize> page, const DecodedRec
         held.ok() && std::ranges::equal(held.value(), decoded.value().value)) {
         return Status::OK();
     }
-    return varheap::PageRefill(page, slot, decoded.value().value);
+    return varheap::PageRefill(page, slot, decoded.value().value,
+                               /*superseded=*/record.type() == RecordType::kVarHeapReplace);
 }
 
 Status ApplyVarHeapRelease(std::span<std::byte, kPageSize> page, const DecodedRecord& record) {
@@ -365,7 +366,8 @@ Applier ApplierFor(RecordType type) noexcept {
         case RecordType::kUndoWrite: return ApplyUndoWrite;
         case RecordType::kVarHeapAppend: return ApplyVarHeapAppend;
         case RecordType::kVarHeapRelease: return ApplyVarHeapRelease;
-        case RecordType::kVarHeapRefill: return ApplyVarHeapRefill;
+        case RecordType::kVarHeapRefill:
+        case RecordType::kVarHeapReplace: return ApplyVarHeapRefill;
         case RecordType::kIndexInsert: return ApplyIndexInsert;
         case RecordType::kAnchorUpdate: return ApplyAnchorUpdate;
         case RecordType::kAnchorSlotRemove: return ApplyAnchorSlotRemove;

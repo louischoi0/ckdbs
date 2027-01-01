@@ -64,8 +64,10 @@ Status LogSpill(wal::WalManager* wal, storage::PageStore& store, const AppendedS
     }
     // `[quiet-wrong]` A slot filled again under VARHEAP_APPEND would be lost at
     // the next recovery: that record's redo skips a released slot.
-    const wal::RecordType kind = spill.refilled ? wal::RecordType::kVarHeapRefill
-                                                : wal::RecordType::kVarHeapAppend;
+    const wal::RecordType kind =
+        spill.use == varheap::SlotUse::kReplaced   ? wal::RecordType::kVarHeapReplace
+        : spill.use == varheap::SlotUse::kRefilled ? wal::RecordType::kVarHeapRefill
+                                                   : wal::RecordType::kVarHeapAppend;
     auto rec = wal->Append(wal::RecordSpec{kind, env_txn, spill.ptr.page_id}, vh);
     if (!rec.ok()) return rec.status();
     if (Status s = store.StampPageLsn(spill.ptr.page_id, rec.value()); !s.ok()) return s;
