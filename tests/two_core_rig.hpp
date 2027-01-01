@@ -277,6 +277,9 @@ public:
     sched::UnitStamps* unit_stamps() noexcept {
         return unit_stamps_.has_value() ? &*unit_stamps_ : nullptr;
     }
+    txn::OwedValues* owed_values() noexcept {
+        return owed_values_.has_value() ? &*owed_values_ : nullptr;
+    }
     varheap::PageReuse* varheap_reuse() noexcept {
         return varheap_reuse_.has_value() ? &*varheap_reuse_ : nullptr;
     }

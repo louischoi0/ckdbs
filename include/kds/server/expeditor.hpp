@@ -690,8 +690,9 @@ public:
         // the one in force.
         bool disk_queue_ring = false;
         // **`read_ahead_pages`** (IO-AF-001): how many pages a statement may
-        // have asked the device for ahead of the row that reads them; 0 is
-        // off. 16 is IO-AF-001-S4's reading (`page.md` §12.1).
+        // have asked the device for ahead of the row that reads them, and how
+        // many a search reads its vectors by in one park (`page.md` §12.2); 0
+        // is off. 16 is IO-AF-001-S4's reading (§12.1).
         std::uint32_t read_ahead_pages = 16;
         // B-ring's slots a core. Not a file key: the tests' handle on a full
         // queue and on a queue the kernel refuses to create.
