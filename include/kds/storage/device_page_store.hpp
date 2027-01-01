@@ -1191,6 +1191,13 @@ private:
         // `writing`, under the structure latch like it.
         bool owes_image = false;
 
+        // **Faulted in by a `kHint` fetch and touched by nothing since**
+        // (IO-AE-001 R11): set at that insert, cleared by the first hit of
+        // any other heat (`hinted_used`), and counted `hinted_untouched`
+        // where the frame goes still marked. Under the structure latch like
+        // `usage`, in the last byte of the padding after `owes_image`.
+        bool hinted = false;
+
         // **Moved at every dirty mark** (AT-S8, step 1b), under the
         // structure latch like `dirty` itself, to the next value of the
         // store's `dirty_gens_` - store-wide, so a frame evicted and
@@ -1580,6 +1587,8 @@ private:
     // **outside** it - the order that keeps neither latch held across the
     // other (PinFrame's comment says why).
     void CountPin(Frame& frame) noexcept;
+    // A fetch that is no hint's found `frame`: its hint, if it is one, was used.
+    void ClaimHintLocked(Frame& frame) noexcept;
     // `Resolve`'s hit, on a frame the caller found under the structure
     // latch: the hit count, the dirty mark, the usage bump, the span. Shared with the
     // armed fetch's hit, which asks no `IsAllocated` (DO's E4b).
@@ -1641,7 +1650,7 @@ private:
     enum class Inserting : std::uint8_t { kFault, kCreate };
     StatusOr<std::span<std::byte, kPageSize>> InsertFrame(PageId page_id, ReservedFrame&& slot,
                                                           bool dirty, Inserting why,
-                                                          bool warm = true);
+                                                          bool warm = true, bool hinted = false);
     // The two creations' common tail: the slot they reserved before
     // claiming an id, zeroed and published dirty, since a brand-new page
     // exists only in its frame until it is written back.
@@ -2106,6 +2115,7 @@ public:
     void SetReadAhead(std::uint32_t pages) noexcept { read_ahead_pages_ = pages; }
     bool IsResident(PageId page_id) const noexcept override;
     void AskAhead(PageId page_id) noexcept override;
+    bool AnswersWouldWait() const noexcept override { return device_.AnswersWouldWait(); }
     std::uint64_t pressure_events() const noexcept override {
         return batches_inline_.Load() + refused_.Load();
     }
@@ -2127,7 +2137,7 @@ private:
     Counter hits_, misses_, reclaimed_inline_, reclaimed_background_, batches_inline_,
         batches_background_, batches_partial_, batch_steps_, batch_steps_background_,
         dirty_queued_, dirty_drained_, refused_, would_wait_, ahead_asked_, fetch_images_logged_,
-        fetch_image_bytes_logged_;
+        fetch_image_bytes_logged_, hinted_, hinted_used_, hinted_untouched_;
 
     // The write fetch's image (the public section). The registry: 0 an
     // empty slot, an owner oid as itself, a page id with `kUnloggedPageTag`.

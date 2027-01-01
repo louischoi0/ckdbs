@@ -1,8 +1,8 @@
 # CN-1 — Concept Note: The Agent-Operable Optimization Surface
 
 Status: CONCEPT, not a work order, not a CIP. Nothing here opens a stage.
-**§5's `WARM` row was taken up by IO-AE-001, built, measured and withdrawn**,
-2026-12-31 (§7's dated block).
+**§5's `WARM` row was taken up by IO-AE-001 and is in the engine as an option,
+off by default**, since 2027-01-01 (§7's dated blocks).
 Author: CLA, 2026-09-08, against `bc1040e`
 Origin: operator's verbal concept of 2026-09-08 (two statements), recorded
 and elaborated by CLA
@@ -185,7 +185,7 @@ that order's own gate, at a cell no application is known to have
 (`bench/v3.7.11/results-io-ae-001-s1-v3.7.11-81-g1b118220b.md`); the operator
 may overrule it. Every other row stays under this gate.
 
-**Closed 2026-12-31: the verb is not in the engine.** It was built at
+**Closed 2026-12-31 with the verb withdrawn** (brought back the next day, below). It was built at
 `55edb2139` and measured
 (`bench/v3.7.11/results-io-ae-001-s4-v3.7.11-84-g55edb2139.md`): with 64 cold
 keys sent 10 device reads ahead, a writer's p50 was 0.30 to 0.34 of what one
@@ -195,15 +195,21 @@ stayed on a core, where the order had asked for at most half in each pair. With
 was withdrawn by the order's own rule; the order's §4a holds what the operator
 may say instead.
 
+**Brought back 2027-01-01 on the operator's word**, as an option offered whether
+or not it shows a gain, provided it costs nothing and breaks nothing
+(`instructions/v3.7.0/raft-marks-2027-01-01.md` §1; the order's S6):
+`warm_keys_per_second`, 0 (off) by default. This note's gate was not what let it
+in, and every other row of §5 stays under it.
+
 ## 8. Operator decisions this note leaves open
 
 1. Whether the note is kept in-tree, and where (`docs/concepts/` proposed).
    **Answered 2026-09-08: kept, at `docs/blueprint/`** — renamed
    `docs/conceptnotes/` on 2026-09-26 on the operator's word.
 2. Whether the agent's key observation is a dedicated verb or its own
-   `SELECT` (§5 row 1). **Its own `SELECT`** (IO-AE-001-S5, 2026-12-31, CLA's
-   proposal adopted under auto gate, the operator's to change): the dedicated
-   verb was built and withdrawn (§7). A long key set sent a short lead ahead is
+   `SELECT` (§5 row 1). **Both**: a dedicated verb is offered as an option
+   (the operator's word of 2027-01-01, §7), and its own `SELECT` serves where the
+   ask is sent early enough. A long key set sent a short lead ahead is
    better split over several connections: one `SELECT` reads its cold keys in turn.
 3. Whether residency priority is a lever at all in v3.0.0, given AR0's
    pool and eviction work. Still open: IO-AE-001 gave a page no priority.

@@ -173,6 +173,12 @@ read by itself on the host's kernel and xfs (KG-093), and no width of the queue
 was shown to bound a warm
 (`bench/v3.7.11/results-io-ae-001-s4-v3.7.11-84-g55edb2139.md` §1).
 
+**Added 2027-01-01 at IO-AE-001-S6, CLA's note, no item of this order moved.**
+`WARM` is back as an option on the operator's word, and `DiskQueue::TrySubmitHint`
+with it: it is in the tree, its one caller is the warm, and §7's two lines that say it is
+not are of the close they were written at. This order's read-ahead still
+asks the kernel and uses none of it.
+
 ## 2. The candidates `[design]`
 
 Priced by S0; none is chosen here.

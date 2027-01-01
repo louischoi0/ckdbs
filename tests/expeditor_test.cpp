@@ -360,7 +360,7 @@ TEST_F(ExpeditorTest, TwoCoresComeUpOnOneLogAndEachHoldsTheVolumesOwnImage) {
     EXPECT_EQ(peer.recovery().redo_applied, 0u);
 
     // **Core 0's own `SHOW META` carries the scheduler block**, which is
-    // the borrow this file nearly lost. `set_scheduler_view` installs it
+    // the borrow this file nearly lost. `set_scheduler` installs it
     // and the reactor-borrow guard withdraws it; a guard built as a
     // temporary - the shape `optional::emplace(T{...})` produces for an
     // aggregate with a destructor - copies in and then destroys the
@@ -923,6 +923,41 @@ TEST_F(ExpeditorTest, TheDiskQueueInForceIsChosenAtStartAndNamedInSysMeta) {
             ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, k int64)").rfind("ERR", 0), 0u);
             ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, 2), (3, 4)").rfind("ERR", 0), 0u);
             EXPECT_NE(SendLine(c, "SELECT k FROM t WHERE id = 3").find('4'), std::string::npos)
+                << tag;
+            EXPECT_TRUE(running.Stop().ok()) << tag;
+        }
+    }
+}
+
+// IO-AE-001-S6: a `WARM` runs on either backend at the rate the key names, and
+// at 0, the default, is accepted and let go.
+TEST_F(ExpeditorTest, AWarmsRateIsTheKeysOnEitherBackendAndOffByDefault) {
+    for (const bool ring : {false, true}) {
+        for (const std::uint32_t rate : {0U, 500U}) {
+            Expeditor::Config config = ConfigAt(/*cores=*/1);
+            ASSERT_EQ(config.warm_keys_per_second, 0U);
+            const std::string tag =
+                std::string(ring ? "ring" : "thread") + "-" + std::to_string(rate);
+            config.data_file = (dir_ / (tag + ".db")).string();
+            config.wal_dir = (dir_ / (tag + ".wal")).string();
+            config.disk_queue_ring = ring;
+            config.warm_keys_per_second = rate;
+            auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+            ASSERT_TRUE(opened.ok()) << opened.status().message();
+            Expeditor& db = *opened.value();
+            ASSERT_TRUE(Started(db.Start()));
+            RunningInstance running(db, config.debug_text_port);
+            ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+            const int c = running.client();
+            ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64 PRIMARY KEY, k int64)").rfind("ERR", 0),
+                      0u);
+            EXPECT_EQ(SendLine(c, "WARM t WHERE id IN (1, 3)").rfind("WARM", 0), 0u) << tag;
+            const std::string meta = SendLine(c, "SHOW META");
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_keys_per_second"),
+                      std::optional<std::string>(std::to_string(rate)))
+                << tag;
+            EXPECT_EQ(testing_view::MetaField(meta, "warm_dropped_off"),
+                      std::optional<std::string>(rate == 0 ? "2" : "0"))
                 << tag;
             EXPECT_TRUE(running.Stop().ok()) << tag;
         }

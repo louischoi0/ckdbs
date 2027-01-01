@@ -1065,6 +1065,11 @@ where the dispatcher holds no queue (a tool, a mount). Under a window
 width, and `read_ahead_asked`, the pages asked for since the mount - of the
 kernel, not of the disk queue.
 
+**The `warm` section** (IO-AE-001) is the instance's `WARM`s: `warm_keys_per_second`,
+the rate in force (0, the default, is off), then the counters `page.md` §12.3 lists,
+since `Start`. `disk_queue_submitted` counts the reads asked for a warm too, and
+`warm_reads_asked` is its part of them.
+
 **The `commit_wait` section** (GC-S1, §6.6a) carries this core's row of
 `sys.commit_wait_spans`: `cwf_commits`; for each of the five spans and for
 `flush_write`, `cwf_<span>_n`, `cwf_<span>_us` and `cwf_<span>_max_us`;

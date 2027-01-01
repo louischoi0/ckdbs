@@ -92,6 +92,7 @@ client parses:
 | `CREATE INDEX` / `CABIN` / `PATTERN` / `ASSERTION` | `CREATED <KIND> name=... ...`, possibly with `\n`-escaped `WARN ...` sections |
 | `BEGIN` / `COMMIT` / `ROLLBACK` | `BEGIN trx_id=<n> isolation=<s> durability=<c>` / `COMMIT trx_id=<n>` / `ROLLBACK trx_id=<n>`; a `READ ONLY` transaction answers `BEGIN trx_id=none isolation=<s> access=read only` / `COMMIT trx_id=none` / `ROLLBACK trx_id=none` |
 | `LOCK ADVISORY` | `LOCK ADVISORY`, one row affected, or `LOCK ADVISORY BUSY`, none: `IF AVAILABLE` met a holder and **the lock is not held** (§5). The first is a prefix of the second: compare the whole line |
+| `WARM` | `WARM`, no row affected, before any page is read, whether or not the server has the option on |
 | `SET ISOLATION LEVEL` | `SET isolation=<s>` |
 | `SET DURABILITY` | `SET durability=<c>` |
 | `SET PRIORITY` | `SET priority=<level>` |

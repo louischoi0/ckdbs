@@ -1,0 +1,155 @@
+[
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A",
+  "host": {
+   "loadavg": "2.49 2.61 3.07 1/1370 942399",
+   "builds": "0",
+   "at": "21:13:04"
+  },
+  "tps": 13217.5,
+  "failed": 0,
+  "cpu_us_op": 221.20828588991867,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 5385,
+    "p50": 14100.0,
+    "p99": 165721.0
+   },
+   "new_order": {
+    "n": 59415,
+    "p50": 1482.0,
+    "p99": 7397.0
+   },
+   "order_status": {
+    "n": 5299,
+    "p50": 810.0,
+    "p99": 2979.0
+   },
+   "payment": {
+    "n": 56713,
+    "p50": 663.0,
+    "p99": 2230.0
+   },
+   "stock_level": {
+    "n": 5363,
+    "p50": 736.0,
+    "p99": 1904.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "A2",
+  "host": {
+   "loadavg": "2.57 2.63 3.07 1/1373 942888",
+   "builds": "0",
+   "at": "21:13:37"
+  },
+  "tps": 12867.8,
+  "failed": 0,
+  "cpu_us_op": 223.25109149712205,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 5210,
+    "p50": 144514.0,
+    "p99": 727529.0
+   },
+   "new_order": {
+    "n": 57861,
+    "p50": 1496.0,
+    "p99": 8839.0
+   },
+   "order_status": {
+    "n": 5136,
+    "p50": 809.0,
+    "p99": 3105.0
+   },
+   "payment": {
+    "n": 55289,
+    "p50": 637.0,
+    "p99": 2276.0
+   },
+   "stock_level": {
+    "n": 5182,
+    "p50": 711.0,
+    "p99": 2222.0
+   }
+  }
+ },
+ {
+  "part": "oltpc",
+  "round": 0,
+  "sampled": false,
+  "config": "C01",
+  "arm": "B",
+  "host": {
+   "loadavg": "2.65 2.66 3.06 5/1372 943398",
+   "builds": "0",
+   "at": "21:14:07"
+  },
+  "tps": 12847.8,
+  "failed": 0,
+  "cpu_us_op": 225.35631259826587,
+  "asks": null,
+  "lat": {
+   "delivery": {
+    "n": 5211,
+    "p50": 25352.0,
+    "p99": 215769.0
+   },
+   "new_order": {
+    "n": 57859,
+    "p50": 1515.0,
+    "p99": 8269.0
+   },
+   "order_status": {
+    "n": 5116,
+    "p50": 812.0,
+    "p99": 3133.0
+   },
+   "payment": {
+    "n": 55120,
+    "p50": 645.0,
+    "p99": 2256.0
+   },
+   "stock_level": {
+    "n": 5172,
+    "p50": 732.0,
+    "p99": 2100.0
+   }
+  },
+  "warm": {
+   "warm_pages_in_flight": 0,
+   "warm_statements": 0,
+   "warm_keys": 0,
+   "warm_keys_no_read": 0,
+   "warm_keys_read": 0,
+   "warm_parks": 0,
+   "warm_pages_read": 0,
+   "warm_pages_used": 0,
+   "warm_pages_untouched": 0,
+   "warm_reads_asked": 0,
+   "warm_reads_refused": 0,
+   "warm_dropped_key_cap": 0,
+   "warm_dropped_busy": 0,
+   "warm_dropped_off": 0,
+   "warm_dropped_no_reader": 0,
+   "warm_dropped_device": 0,
+   "warm_dropped_relation": 0,
+   "warm_dropped_pool": 0,
+   "warm_dropped_moved": 0,
+   "warm_dropped_room": 0,
+   "warm_dropped_deadline": 0,
+   "warm_dropped_failed": 0
+  }
+ }
+]

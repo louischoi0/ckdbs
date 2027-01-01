@@ -199,6 +199,23 @@ TEST(ExpeditorConfigTest, TheReadAheadWindowIsSixteenByDefaultOffAtZeroAndRefuse
               StatusCode::kInvalidArgument);
 }
 
+TEST(ExpeditorConfigTest, WarmsAreOffByDefaultAndTheirRateRefusedPast1000) {
+    // IO-AE-001-S6 (`page.md` §12.3).
+    Expeditor::Config config;
+    EXPECT_EQ(config.warm_keys_per_second, 0u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_keys_per_second = 1000\n")).ok());
+    EXPECT_EQ(config.warm_keys_per_second, 1000u);
+    ASSERT_TRUE(config.ApplyFile(WithPool("warm_keys_per_second = 0\n")).ok());
+    EXPECT_EQ(config.warm_keys_per_second, 0u);
+    // 2^32 + 1: one key a second in its low 32 bits.
+    for (const char* rate : {"1001", "4294967297"}) {
+        EXPECT_EQ(config.ApplyFile(WithPool(std::string("warm_keys_per_second = ") + rate + "\n"))
+                      .code(),
+                  StatusCode::kInvalidArgument)
+            << rate;
+    }
+}
+
 TEST(ExpeditorConfigTest, TheArchiveCommandsBoundIsOffByDefaultAndRefusedWithoutACommand) {
     // DS-S2: `0` by default; it bounds `archive_command` and nothing else,
     // so beside `archive_dir` or alone it is refused, not accepted and

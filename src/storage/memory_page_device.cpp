@@ -99,6 +99,10 @@ Status MemoryPageDevice::ReadPageNoWait(PageId page_id, std::span<std::byte, kPa
             *would_wait = true;
             return Status::OK();
         }
+        // Counted where `ReadPageRun` counts it: a read refused there is none.
+        if (page_id < page_capacity_.load(std::memory_order_relaxed) && !power_lost_) {
+            ++no_wait_reads_;
+        }
     }
     return ReadPage(page_id, out);
 }
@@ -117,6 +121,11 @@ void MemoryPageDevice::StartRead(PageId page_id) noexcept {
 std::vector<PageId> MemoryPageDevice::started_reads() const {
     std::lock_guard<std::mutex> guard(mu_);
     return started_;
+}
+
+std::uint64_t MemoryPageDevice::waited_reads() const {
+    std::lock_guard<std::mutex> guard(mu_);
+    return stats_.reads - no_wait_reads_;
 }
 
 std::uint64_t MemoryPageDevice::would_wait_answers() const {
