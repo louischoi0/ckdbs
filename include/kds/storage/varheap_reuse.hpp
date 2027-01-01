@@ -22,7 +22,9 @@
 // takes its relation's next appends ahead of the tail:
 //
 //   noted     the release that emptied it, or the append that grew the chain
-//             past an emptied tail, notes it under the page's hold.
+//             past an emptied tail, notes it under the page's hold; or the
+//             walk to the chain's tail that the first append after a mount
+//             makes, which passes every page emptied before the stop.
 //   awaiting  core 0's tick looked at it under a hold, found it empty and off
 //             the tail, and **took it off the list under that hold**; the
 //             instance's start stamps were advanced after the last look of
@@ -43,8 +45,8 @@
 // listed, and an append asks `Listed` again **under the page's exclusive
 // hold** before it writes.
 //
-// Nothing here is persisted: a restart loses the lists, and a page lost is
-// space, never an answer.
+// Nothing here is persisted: a restart loses the lists, and the walk above
+// fills a chain's again. A page lost is space, never an answer.
 //
 // **Concurrency.** One leaf latch over everything, taken under a page's hold
 // (`Note`, `Listed`, `Settle`, and `Unlist` but for a failed fetch) and held over no page fetch and no
@@ -64,7 +66,7 @@ public:
         std::uint64_t noted = 0;     // taken in, cumulative
         std::uint64_t dropped = 0;   // refused by a full table, cumulative
         std::uint64_t pending = 0;   // noted or awaiting, now
-        std::uint64_t set_back = 0;  // cumulative
+        std::uint64_t set_back = 0;  // made available to appends, cumulative
         std::uint64_t listed = 0;    // offered to appends, now
         std::uint64_t lost = 0;      // whose look or set-back failed, cumulative
     };
@@ -76,8 +78,9 @@ public:
     // ---- Any core ---------------------------------------------------------
 
     // `page` of `owner`'s chain holds no live slot and is not the tail. The
-    // caller holds it exclusive. One note a page.
-    void Note(std::uint64_t owner, PageId page);
+    // caller holds it. One note a page. `found` is a walk's, which did not
+    // empty the page: one tracked already, at any stage, is left as it is.
+    void Note(std::uint64_t owner, PageId page, bool found = false);
 
     // The page to try next for an append, or none. Only a place to look:
     // `Listed` is asked again under the page's hold (SB6).

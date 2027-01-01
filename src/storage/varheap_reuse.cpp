@@ -24,10 +24,11 @@ void PageReuse::DropIfIdle(Relations::iterator rel, PageId page) {
     if (rel->second.pages.empty()) relations_.erase(rel);
 }
 
-void PageReuse::Note(std::uint64_t owner, PageId page) {
+void PageReuse::Note(std::uint64_t owner, PageId page, bool found) {
     LatchGuard hold(armed_);
     const auto rel = relations_.find(owner);
     const bool tracked = rel != relations_.end() && rel->second.pages.contains(page);
+    if (tracked && found) return;
     if (!tracked && tracked_ >= kMaxPages) {
         ++counters_.dropped;
         return;

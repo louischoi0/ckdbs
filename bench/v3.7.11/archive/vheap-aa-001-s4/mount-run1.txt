@@ -1,0 +1,14 @@
+2027-01-01 02:25:02 UTC loadavg 6.35 4.03 3.55 2/1321 3683264
+at the stop: 8500 var-heap pages, 30.72 MB live, 0.00 MB dead: 0.0 % of the value bytes; 3500 pages with no live value; live is 44.1 % of the pages
+rep 1 A: inserts 41.73, 0.79, 1.32 ms; driver 0.00 s; listed 0, set back 0, lost 0
+rep 1 A after the rewrite (log 92695664 B): 11519 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 6517 pages with no live value; live is 32.6 % of the pages
+rep 1 B: inserts 47.45, 1.20, 2.30 ms; driver 0.22 s; listed 3500, set back 3500, lost 0
+rep 1 B after the rewrite (log 67713776 B): 8501 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 3499 pages with no live value; live is 44.1 % of the pages
+rep 2 B: inserts 35.09, 0.60, 0.67 ms; driver 0.17 s; listed 3500, set back 3500, lost 0
+rep 2 B after the rewrite (log 67710888 B): 8502 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 3500 pages with no live value; live is 44.1 % of the pages
+rep 2 A: inserts 37.61, 1.35, 2.55 ms; driver 0.00 s; listed 0, set back 0, lost 0
+rep 2 A after the rewrite (log 74336008 B): 9302 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 4300 pages with no live value; live is 40.3 % of the pages
+rep 3 A: inserts 38.06, 1.26, 0.78 ms; driver 0.00 s; listed 0, set back 0, lost 0
+rep 3 A after the rewrite (log 74336208 B): 9302 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 4300 pages with no live value; live is 40.3 % of the pages
+rep 3 B: inserts 37.62, 2.12, 1.59 ms; driver 0.22 s; listed 3500, set back 3500, lost 0
+rep 3 B after the rewrite (log 67713344 B): 8501 var-heap pages, 30.73 MB live, 0.00 MB dead: 0.0 % of the value bytes; 3499 pages with no live value; live is 44.1 % of the pages

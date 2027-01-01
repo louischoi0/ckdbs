@@ -3516,19 +3516,24 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
 - **KG-117. A released var-heap slot's space is used again only with its
-  whole page, and what a stop leaves is never found** (narrowed by
-  VHEAP-AA-001-S2 and -S3, verified at S3's commit): a superseded value is
+  whole page, and a value owed at a stop is never released** (narrowed by
+  VHEAP-AA-001-S2 to -S4, verified at S4's commit): a superseded value is
   released and a page of nothing but released slots takes new values
   (`heap-and-tuple.md` §3.4a, §3.4b). What is left:
   - **A half-dead page keeps its dead bytes** until its last value goes.
     Under random updates at the plateau: 33.9 % of a chain's value bytes at two
     values a page, 76.4 % at 39 a page, none at one (Q6 (a), which opens S5;
     `bench/v3.7.11/results-vheap-aa-001-s3-v3.7.11-106-g0f5a95e93.md`).
-  - **After a stop or a crash** the values pending and the pages tracked are
-    forgotten; VHEAP-AA-001-S4 is the stage that finds emptied pages again.
-  - **What each step can lose**, space until `DROP TABLE`: a value or a page
-    past 2^20 (`owed_values_dropped`, `varheap_pages_dropped`), one whose
-    release or set-back failed (`owed_values_refused`, `varheap_pages_lost`).
+  - **After a stop or a crash** the values pending are forgotten: each stays
+    allocated until `DROP TABLE`, and its page with it (Q3 (a), the
+    operator's). The emptied pages are found again by the first append at
+    their chain's tail; a relation none is appended to keeps them unused.
+    That append reads the chain whole, as it did before (37.9 to 370 ms over about 8,000
+    pages by the cache, `bench/v3.7.11/results-vheap-aa-001-s4-v3.7.11-108-gdb120fe35.md`).
+  - **What each step can lose**: a value past 2^20 or whose release failed,
+    until `DROP TABLE` (`owed_values_dropped`, `owed_values_refused`); a page
+    past 2^20 or whose set-back failed, until a later walk from its
+    chain's root, normally a mount's (`varheap_pages_dropped`, `varheap_pages_lost`).
   - **The chain never shrinks**: a relation keeps the pages it once needed.
   - **A rewrite faster than the step grows the chain by what the step is
     behind**: pages have 1 ms of every 10 ms of core 0, values the rest of 2 ms.
