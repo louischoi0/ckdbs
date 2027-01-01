@@ -8,6 +8,7 @@
 #include <limits>
 #include <cctype>
 #include <string>
+#include <utility>
 
 #include "kds/base/contention.hpp"
 #include "kds/stats/txn_stats.hpp"
@@ -122,7 +123,10 @@ ReadView TransactionManager::MintReadView(std::uint64_t own_trx_id) noexcept {
     // ordered before it, and the ceiling read below is ordered after, so
     // whatever that pass dropped the ceiling already covers. The next
     // `PublishCoreBounds` recomputes the slot exactly.
-    visibility_->LowerSnapshotBound(core_, visibility_->SnapshotCeiling());
+    const std::uint64_t ceiling = visibility_->SnapshotCeiling();
+    if (mint_seam_for_test_) [[unlikely]] mint_seam_for_test_(false);
+    visibility_->LowerSnapshotBound(core_, ceiling);
+    if (mint_seam_for_test_) [[unlikely]] mint_seam_for_test_(true);
     return MintCheckView(own_trx_id);
 }
 
@@ -268,6 +272,11 @@ void TransactionManager::NoteOverwrite(Transaction& txn, std::uint32_t rel_oid, 
     txn.trail_.push_back(std::move(entry));
 }
 
+void TransactionManager::NoteOwed(Transaction& txn, std::uint32_t rel_oid,
+                                  varheap::VarHeapPtr first, std::uint32_t len) {
+    if (owed_values_ != nullptr) txn.owed_.push_back(OwedValue{rel_oid, len, first});
+}
+
 Status TransactionManager::NoteVarHeapAppend(Transaction& txn, std::uint32_t rel_oid,
                                              PageId page_id, std::uint16_t slot,
                                              std::uint64_t tuple_key) {
@@ -357,6 +366,9 @@ void TransactionManager::FinishCommitBody(Transaction& txn, wal::Lsn lsn,
     // home. The marker lifts with `pending` at the end of this function,
     // after the entry and the ceiling are both in.
     visibility_->PublishCommit(txn.id_, lsn);
+    // After the entry, so the driver that asks about this id finds it
+    // committed: absent, a decided id reads as resolved (OW4).
+    if (!txn.owed_.empty()) owed_values_->Add(txn.id_, std::exchange(txn.owed_, {}));
     txn.active_ = false;
     PublishLogFloor(lsn);
     EndStamp(txn);  // the trail is cleared above
@@ -618,6 +630,9 @@ Status TransactionManager::Abort(Transaction& txn, const RowLocator& locate_row)
     // absent - invisible either way - and the borrows below go after it, as
     // at commit.
     txn.deferred_marker_.reset();
+    // Memory given back: only a commit hands its notes over (OW4), for here
+    // every version replaced is live again, or a mount's undo makes it so.
+    txn.owed_.clear();
 
     // **In reverse**, and as ordinary logged page mutations - the shape
     // wal.md section 12-3 asks for, so recovery-driven rollback later

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -308,5 +309,9 @@ StatusOr<std::vector<std::vector<std::byte>>> OwedIndexEntries(
     storage::PageStore& store, catalog::Catalog& catalog, const catalog::TableAccess& access,
     const txn::TransactionManager* txns, catalog::TableAccess::IndexRef ix,
     std::uint64_t tuple_key, std::uint64_t rowid = 0);
+
+// Runs in `OwedIndexEntries` between its copy of an older version and the
+// decode that follows the copy's spilled values. Set while no such walk runs.
+void SetOlderVersionSeamForTest(std::function<void()> hook);
 
 }  // namespace kds::exec

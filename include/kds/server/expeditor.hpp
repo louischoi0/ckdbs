@@ -1105,6 +1105,9 @@ private:
     // unlinked leaf asks it. Declared ahead of every manager and core, so it
     // outlives each publisher.
     std::optional<sched::UnitStamps> unit_stamps_;
+    // The instance's superseded values (`txn/owed_values.hpp`), which every
+    // core's commits hand to and core 0's tick releases.
+    std::optional<txn::OwedValues> owed_values_;
 
     // **The instance's lock table** (AO-R2, built here at AO-S5): one for
     // every core, 64 partitions at any core count, latchless at one. Core 0's

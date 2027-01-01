@@ -3710,6 +3710,24 @@ std::vector<std::pair<std::string_view, std::string>> CommandDispatcher::MetaSec
            << " retire_leaves_freed=" << notes.leaves_freed
            << " retire_leaves_oldest_pending_ms=" << notes.oldest_pending_age_ms;
     }
+    // **The superseded values' queue** (VHEAP-AA-001, `txn/owed_values.hpp`),
+    // the instance's. A value dropped or refused is space until `DROP TABLE`.
+    section("owed_values");
+    {
+        const txn::OwedValues* queue = txn_ != nullptr ? txn_->owed_values() : nullptr;
+        const txn::OwedValues::Counters owed =
+            queue != nullptr ? queue->counters() : txn::OwedValues::Counters{};
+        const auto tally = [&os](const char* name, const txn::OwedValues::Tally& t) {
+            os << " owed_values_" << name << "=" << t.values << " owed_bytes_" << name << "="
+               << t.bytes;
+        };
+        tally("noted", owed.noted);
+        tally("dropped", owed.dropped);
+        tally("pending", owed.pending);
+        tally("released", owed.released);
+        tally("refused", owed.refused);
+        tally("forgotten", owed.forgotten);
+    }
     // **`sys.indexes`' usage store** (DF-S3), the instance's: new indexes a
     // full part could not take, whose counts the view lacks.
     section("index_stats");
@@ -12280,7 +12298,8 @@ static Status RestoreTombstone(heap::PageView& leaf, std::uint16_t slot,
 
 StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
     WriteScope& scope, const catalog::TableAccess& ta, std::uint64_t id,
-    std::span<const std::byte> encoded, storage::InsertPlacement placed) {
+    std::span<const std::byte> encoded, storage::InsertPlacement placed,
+    std::vector<exec::SpillRef>& kept) {
     storage::InsertPlacement::Tombstone& tomb = *placed.tombstone;
     const std::uint64_t self = scope.txn->id();
     // ---- IO-1: only over a tombstone whose deleter has decided, or is this
@@ -12292,9 +12311,10 @@ StatusOr<storage::InsertPlacement> CommandDispatcher::PlaceOverTombstone(
     if (tomb.deleter != self && txn_->IsInFlight(tomb.deleter)) {
         return btree::DuplicateKey(id, placed.page_id, placed.slot, /*deleted=*/true);
     }
-    // What the tombstone's values cost (IO-8, KG-117): counted before the
-    // slot is written, from the bytes the record is about to keep.
-    std::vector<exec::SpillRef> kept;
+    // The tombstone's values (IO-8), read before the slot is written from the
+    // bytes the record is about to keep. `[quiet-wrong]` Not noted as owed
+    // here: `take_back` can still put the tombstone back.
+    kept.clear();
     if (Status s = exec::RowSpills(ta, tomb.image, kept); !s.ok()) return s;
 
     // ---- IO-2: the record first, under the hold, then the slot stamped
@@ -13121,6 +13141,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
     // The values of the tombstones this row's full leaf let go (RT6),
     // released once the placement's record is in the log (RT3).
     std::vector<exec::SpillRef> retired_spills;
+    // The values of the tombstone this row was placed over, owed once the
+    // insert is logged.
+    std::vector<exec::SpillRef> tombstone_spills;
     const auto place = [&]() -> StatusOr<storage::InsertPlacement> {
         // **A deleted key is free** (KEY-AA-001). With a transaction to
         // record it in, a btree's tombstone is retired where every reader is
@@ -13163,7 +13186,8 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                         catalog::ClearNullBit(encoded, ta.layout, col);
                     }
                 }
-                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()));
+                return PlaceOverTombstone(scope, ta, row_id, encoded, std::move(at.value()),
+                                          tombstone_spills);
             }
         }
         // The btree's wording, one refusal for one fact (BD-R5). Twice at
@@ -13494,6 +13518,9 @@ std::optional<Status> CommandDispatcher::InsertOneRow(
                                    " failed: " + s.message());
         }
         return s;
+    }
+    if (scope.txn != nullptr && placed.value().tombstone.has_value()) {
+        OweSpills(scope, ta.oid, tombstone_spills);
     }
 
     // ---- RT3 at a full leaf: retire first, release second ----------------
@@ -13972,6 +13999,65 @@ StatusOr<bool> CommandDispatcher::StepTombstoneRetire(std::uint32_t budget) {
     return queue.counters().pending != 0;
 }
 
+StatusOr<bool> CommandDispatcher::StepOwedRelease(std::uint32_t budget) {
+    txn::OwedValues* owed = txn_ != nullptr ? txn_->owed_values() : nullptr;
+    if (owed == nullptr || locks_ == nullptr || unit_stamps_ == nullptr) return false;
+    const sched::MonoTimeNs until = NowNs() + kOwedStepNs;
+    owed->Advance(*txn_, *unit_stamps_);
+    // The first failure is the caller's to report. A value that failed leaks,
+    // and the ones after it still go; a relation that could not be opened
+    // keeps its values, and the relations after it still have their turn.
+    Status failed = Status::OK();
+    bool spent = false;
+    for (const std::uint32_t rel_oid : owed->ReadyRelations()) {
+        if (spent || budget == 0) break;
+        // `[quiet-wrong]` RL2: under the relation's `IX`, asked without
+        // waiting, no drop holds its `X`; and with the memo made current under
+        // it, an oid that is found still owns every page the queue names. A
+        // release checks a page's type and not its owner.
+        const std::uint64_t holder = NextReadHolder();
+        txn::LockHoldings holdings;
+        const ReleaseAtScopeEnd give_back{*locks_, holder, holdings};
+        auto took = locks_->TryAcquire(holder, txn::LockKey::Relation(rel_oid),
+                                       txn::LockMode::kIntentionExclusive, holdings);
+        if (!took.ok()) {
+            if (failed.ok()) failed = took.status();
+            continue;
+        }
+        if (!took.value()) continue;  // a DDL holds the relation: asked again next step
+        catalog_.Revalidate();
+        auto access = catalog_.InitTableAccess(static_cast<catalog::Oid>(rel_oid));
+        if (!access.ok()) {
+            if (access.status().code() == StatusCode::kNotFound) {
+                owed->Forget(rel_oid);
+            } else if (failed.ok()) {
+                failed = access.status();
+            }
+            continue;
+        }
+        // The clock is asked after each value: one can be 129 chunks, each a
+        // page that may have to be read.
+        txn::OwedValues::Tally released;
+        txn::OwedValues::Tally refused;
+        while (budget != 0 && !spent) {
+            const std::optional<txn::OwedValue> value = owed->TakeReady(rel_oid);
+            if (!value.has_value()) break;
+            --budget;
+            const exec::SpillRef ref{value->first.page_id, value->first.slot, value->len};
+            if (Status s = exec::ReleaseRetiredSpills(page_store_, wal_, {&ref, 1}); s.ok()) {
+                released.Add(*value);
+            } else {
+                refused.Add(*value);
+                if (failed.ok()) failed = std::move(s);
+            }
+            spent = clock_ != nullptr && NowNs() >= until;
+        }
+        owed->Settle(released, refused);
+    }
+    if (!failed.ok()) return failed;
+    return owed->counters().pending.values != 0;
+}
+
 void CommandDispatcher::QueueIndexPurges() {
     if (!index_purge_.has_value()) return;
     for (const auto& [oid, activity] : stats::RelationStats::Snapshot()) {
@@ -14356,6 +14442,13 @@ void CommandDispatcher::EndDdlScope(const Session& session, wal::Lsn committed_l
     const txn::Transaction* txn = session.transaction();
     if (txn == nullptr) return;
     EndDdlScopeById(txn->id(), committed_lsn);
+}
+
+void CommandDispatcher::OweSpills(const WriteScope& scope, catalog::Oid rel_oid,
+                                  std::span<const exec::SpillRef> spills) {
+    for (const exec::SpillRef& ref : spills) {
+        txn_->NoteOwed(*scope.txn, rel_oid, {ref.page_id, ref.slot}, ref.len);
+    }
 }
 
 void CommandDispatcher::NoteOwedIndex(const WriteScope& scope, catalog::Oid rel_oid,
@@ -19878,6 +19971,17 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             if (!pages.ok()) return pages.status();
             spill_pages += pages.value();
         }
+        // The spilled values this row's version alone names from here on: read
+        // before the row's first write, owed after its last.
+        std::vector<exec::SpillRef> replaced;
+        if (scope.txn != nullptr) {
+            for (const exec::AssignedCell& cell : assigned) {
+                if (Status s = exec::ColumnSpills(ta, payload_copy, cell.column, replaced);
+                    !s.ok()) {
+                    return s;
+                }
+            }
+        }
         auto window = OpenRowWindow(ta, spill_pages);
         if (!window.ok()) return window.status();
         if (asserted) {
@@ -20071,6 +20175,7 @@ DispatchOutcome CommandDispatcher::UpdateParsed(const parser::UpdateStmt& stmt, 
             reserved.reset();  // the undo page goes back once stamped
             txn_->PublishUndo(*scope.txn, head);
         }
+        OweSpills(scope, ta.oid, replaced);
 
         // ---- The Cabin witness, UPDATE half (docs/spec/cabin.md §5) -----
         //

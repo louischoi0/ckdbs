@@ -55,7 +55,7 @@ Status ReleaseRetiredSpills(storage::PageStore& store, wal::WalManager* wal,
         if (!released.ok()) {
             failed = released.status();
         } else if (released.value() == txn::ReleaseOutcome::kNothingToRelease) {
-            failed = Status::Corruption("a retired tombstone's cell names var-heap slot " +
+            failed = Status::Corruption("a dead version's cell names var-heap slot " +
                                         std::to_string(ref.page_id) + ":" +
                                         std::to_string(ref.slot) + ", which does not exist");
         }

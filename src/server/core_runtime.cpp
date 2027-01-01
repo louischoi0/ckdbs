@@ -263,6 +263,7 @@ StatusOr<std::unique_ptr<CoreRuntime>> CoreRuntime::Open(Config config,
     runtime->txn_manager_->SetSchemaWord(
         config.instance_words != nullptr ? &config.instance_words->schema_word : nullptr);
     runtime->txn_manager_->SetUnitStamps(config.unit_stamps);
+    runtime->txn_manager_->SetOwedValues(config.owed_values);
 
     // **The instance's Cabin store where one was handed** (AT-S7); this
     // core's own only where nobody did, which is a fixture.

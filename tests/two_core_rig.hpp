@@ -196,7 +196,9 @@ public:
         std::size_t buffer_pool_frames = 4096;
         // **The instance's start stamps** (BTREE-AB-001 Q5 (a')), as
         // `Expeditor` wires them: both reactors publish their units' and
-        // transactions' words, and core 0's dispatcher stamps an unlink.
+        // transactions' words, and core 0's dispatcher stamps an unlink. With
+        // them the instance's queue of superseded values
+        // (`txn/owed_values.hpp`), on both cores' managers.
         bool unit_stamps = false;
     };
 
@@ -483,6 +485,7 @@ private:
         }
 
         if (options_.unit_stamps) unit_stamps_.emplace(/*cores=*/2);
+        if (options_.unit_stamps) owed_values_.emplace(/*cores=*/2);
         for (std::uint32_t id = 0; id < 2; ++id) {
             CoreRuntime::Config config;
             config.core_id = id;
@@ -526,6 +529,7 @@ private:
             config.wal_drain_interval_ns = options_.wal_drain_interval_ns;
             config.scheduler.max_idle_block_ms = options_.max_idle_block_ms;
             if (unit_stamps_.has_value()) config.unit_stamps = &*unit_stamps_;
+            if (owed_values_.has_value()) config.owed_values = &*owed_values_;
             auto core = CoreRuntime::Open(config, *device_, clock_, /*log=*/nullptr);
             if (!core.ok()) return core.status();
             cores_[id] = std::move(core.value());
@@ -572,6 +576,7 @@ private:
     Latch superblock_latch_{LatchKind::kSuperblock};  // AT-S10b: the one ceiling both cores carve from
     std::array<std::thread, 2> threads_;
     std::optional<sched::UnitStamps> unit_stamps_;  // `Options::unit_stamps`
+    std::optional<txn::OwedValues> owed_values_;    // `Options::unit_stamps`
     // Before the runtimes, which hold the pumps that read them.
     std::array<Inbox, 2> inboxes_;
     // Last, so they die first: every runtime borrows everything above.

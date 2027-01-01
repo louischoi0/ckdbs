@@ -632,9 +632,10 @@ is `kInsertOver`, and it writes no `kInsert`.
   `kInsertOver`, as of a `kInsert`, whose key no leaf holds counts it
   done and the mount goes on. On a page that is not a btree leaf the
   record is `Corruption`.
-- **IO-8. Nothing releases the tombstone's spilled values.** The image
-  names them, a reader older than the delete follows them, and a rollback
-  puts back the cell that names them (`known-gaps.md` KG-117).
+- **IO-8. The tombstone's spilled values are owed, not released, by the
+  write.** The image names them, a reader older than the delete follows
+  them, and a rollback puts back the cell that names them; the commit hands
+  them to the release of superseded values (`heap-and-tuple.md` §3.4a).
 
 A `DELETE`'s link is written unlogged, so a tombstone redo rebuilt from
 the delete's records alone carries the link the row had before; the

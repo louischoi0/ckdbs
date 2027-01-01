@@ -3515,25 +3515,20 @@ stage changed (`heap-and-tuple.md` §3.4, `types.md` §3.2b, `protocol.md` §5).
   (`bench/v3.3.0/results-cf-s0-premise-v3.3.0-97-g3d628df4.md`); an opted
   point read still pays it. The gate's own saving is unmeasured until
   CF-S2's close.
-- **KG-117. A spilled value an UPDATE re-assigns is still never released**: BN-R3
-  stopped the copy of a value the SET list does not name, not the
-  superseded one it does. The deferred-release drain stays unbuilt, and
-  `heap-and-tuple.md` §3.4 states the rule it must take: a value goes only
-  once the newest version naming it is reclaimed.
-  **Widened by KEY-AA-001-S2** (verified at the stage's commit): a row
-  placed over a tombstone of its key (`heap-and-tuple.md` §4.1d) leaves
-  the tombstone's spilled values allocated, named by the insert-over undo
-  record's image alone once the record is recycled. Counted per relation
-  as `sys.relation_stats.rebind_spills` (an upper bound: a rebind rolled
-  back stays counted); a relation that deletes and
-  re-inserts rows with spilled values grows its var-heap by one value a
-  cycle. The retire (KEY-AA-001-S3) does not reach them: the tombstone it
-  would have retired is no longer a slot's state.
-  **Widened by TYPE-AA-001-S5**: one value is up to 1 MiB, so a thousand
-  assignments of one row's keep 1 GiB until `DROP TABLE`.
-  Its order is VHEAP-AA-001 (opened 2026-12-31, S0 and S1 landed), moved there from
-  FC-S2: a release alone gives no space back, since no emptied var-heap page is
-  used again.
+- **KG-117. A released var-heap slot's space is not used again, and a value
+  owed at a stop is never released** (narrowed by VHEAP-AA-001-S2, verified
+  at the stage's commit): a superseded value and a rebound tombstone's are
+  released once no reader can reach them (`heap-and-tuple.md` §3.4a), but a
+  released slot keeps its bytes and no emptied var-heap page is set back, so
+  a relation whose rows are rewritten still grows by one value a rewrite: a
+  thousand assignments of one 1 MiB value keep 1 GiB until `DROP TABLE`.
+  VHEAP-AA-001-S3 is the stage that uses the page again.
+  **What the release itself loses**, each space until `DROP TABLE`: the
+  values pending at a stop or a crash (the queue is memory only; nothing
+  finds them after a mount), one past the queue's 2^20
+  (`owed_values_dropped`), one whose release failed (`owed_values_refused`).
+  The driver has 2 ms in each 50 ms; its rate against a sustained rewrite is
+  unmeasured.
 - **KG-542. What a value longer than a page costs and nothing bounds**
   (TYPE-AA-001-S5, verified at the stage's commit):
   - **Its log is about 2.05 times its bytes** (measured at S0): each append

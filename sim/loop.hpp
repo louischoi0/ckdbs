@@ -329,6 +329,7 @@ struct SimVerdict {
     // unlinked and the grace or a mount freed.
     std::size_t leaves_unlinked = 0;
     std::size_t leaves_freed = 0;
+    std::size_t owed_released = 0;  // superseded values (VHEAP-AA-001)
     std::size_t segments_recycled = 0;
     std::size_t crashes_reviving_segments = 0;
     // Iterations the log fail-stopped in (`wal/stream.hpp`): each ended its

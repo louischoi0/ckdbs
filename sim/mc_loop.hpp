@@ -106,6 +106,7 @@ struct McResult {
     std::uint64_t bounded_landings = 0;
     // `McConfig::churn`'s reach before the cut: leaves and relations freed.
     std::uint64_t leaves_freed = 0;
+    std::uint64_t owed_released = 0;
     std::uint64_t relations_reclaimed = 0;
     std::uint64_t head_entries_purged = 0;  // deleted heap keys' entries, ahead of the release
     std::uint64_t torn_pages = 0;  // `McConfig::tear`'s, at the cut

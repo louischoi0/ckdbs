@@ -558,6 +558,37 @@ TEST_F(ExpeditorTest, TheTickRetiresADropsMarksWithNoFurtherDdl) {
     EXPECT_TRUE(running.Stop().ok());
 }
 
+// VHEAP-AA-001: core 0's tick releases the value an `UPDATE` replaced, both
+// reactors publishing their own words, one of them idle.
+TEST_F(ExpeditorTest, TheTickReleasesASupersededValueWithAnIdlePeer) {
+    Expeditor::Config config = ConfigAt(2);
+    auto opened = Expeditor::Open(config, /*now_unix_seconds=*/1000);
+    ASSERT_TRUE(opened.ok()) << opened.status().message();
+    Expeditor& db = *opened.value();
+    ASSERT_TRUE(db.Start().ok());
+    RunningInstance running(db, config.debug_text_port);
+    ASSERT_TRUE(running.Run()) << "the debug text port never accepted";
+    const int c = running.client();
+    const std::string text(100, 'x');
+    ASSERT_NE(SendLine(c, "CREATE TABLE t (id int64, s varchar(16)) BTREE").rfind("ERR", 0), 0u);
+    ASSERT_NE(SendLine(c, "INSERT INTO t VALUES (1, '" + text + "')").rfind("ERR", 0), 0u);
+    ASSERT_NE(SendLine(c, "UPDATE t SET s = 'in' WHERE id = 1").rfind("ERR", 0), 0u);
+
+    std::uint64_t released = 0;
+    const auto began = std::chrono::steady_clock::now();
+    while (released == 0 && std::chrono::steady_clock::now() < began + std::chrono::seconds(5)) {
+        const auto field = testing_view::MetaField(SendLine(c, "SHOW META"), "owed_values_released");
+        if (field.has_value()) released = std::stoull(*field);
+        if (released == 0) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    EXPECT_EQ(released, 1u) << "no tick released the value within 5 s";
+    ::testing::Test::RecordProperty(
+        "release_ms", static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                                           std::chrono::steady_clock::now() - began)
+                                           .count()));
+    EXPECT_TRUE(running.Stop().ok());
+}
+
 // DW-S1, DW-R3: with `index_purge_driver` on, core 0's ticks offer and step
 // the unasked index purge on a serving instance; with it off no driver is
 // built, so `Start` submits no tick and `sys.meta` shows no section.

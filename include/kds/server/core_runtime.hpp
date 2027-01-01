@@ -234,6 +234,9 @@ public:
         // word and its transaction manager its transactions'. Null - a
         // runtime built alone - publishes nothing.
         sched::UnitStamps* unit_stamps = nullptr;
+        // The instance's queue of superseded values (`txn/owed_values.hpp`),
+        // which this core's commits hand to. Null notes none.
+        txn::OwedValues* owed_values = nullptr;
         // **The unlinked leaves not yet freed** (BTREE-AB-001 Q6 (a)), which
         // every checkpoint's begin record lists, this core's as well as core
         // 0's: a peer's checkpoint can carry the scan start past core 0's
