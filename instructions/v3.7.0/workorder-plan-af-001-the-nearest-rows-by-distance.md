@@ -1,7 +1,7 @@
 # Work order PLAN-AF-001 - the nearest rows by distance: `ORDER BY` a distance `LIMIT n` on the step chain, holding n rows, yielding its core, and never the query layer's
 
-Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113 and 1798820937784, on `wf-plan-af-001` from
-`d71c6cf4c`), S0 and S1 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
+Status: **OPEN 2027-01-01**, under auto gate (runner runs 1798818293113, 1798820937784 and 1798823475446, on `wf-plan-af-001` from
+`d71c6cf4c`), S0 to S2 landed; written 2026-12-30, gated on TYPE-AC-001's close, which came first. New
 letters in `PLAN` (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows
 no order. It is the exact search TYPE-AC-001 leaves to "the next order", and
 **its close gives the figures by which the operator judges whether an
@@ -235,6 +235,16 @@ Marked while S1 was built, each **CLA's proposal, adopted under auto gate (runne
 | a `?` inside a call of a `WHERE` | not kept either, as §4a's row of the list and the `ORDER BY` |
 | a refusal past a `LIMIT` | not met: a walk that stops early computes no distance of the rows it does not read, as every native early stop, where the layer computes them all. H1's "refusals" is read with this exception |
 
+Marked while S2 was built, each **CLA's proposal, adopted under auto gate (runner run 1798823475446)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| which sorts end in the tuple key `[quiet-wrong]` | those a key of which holds a distance; every other sort's ties stay arrival's, and so do the layer's, so **R1 is the native path's** |
+| when a row is asked of the heap | once every distance the statement names is computed, those the list alone reads too, so a refusal of one is not the order the rows came in |
+| a corrupt cell of a beaten row | not read and not reported, as no column a statement does not read is |
+| `vector_pages=` | the reads, a page two values share twice: what the slice counts |
+| `ANALYZE UPDATE` and `ANALYZE DELETE` | print neither count: R6 is read as the search's |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 and S1**, **S2 and S3**, **S4 and S5**.
@@ -328,3 +338,27 @@ Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,905 p
 fingerprint corpus is unmoved.
 Budget: **past the stage's 25 minutes**: the two suites alone took 19.7, beside a build of the whole tree (2.0), its rebuilds and an 11-minute review run beside the first suite; the
 stage's whole time was not read. Nothing was cut and nothing was measured. Overhead not measured; measured at the milestone's close. S0 and S1's tag group ends here; no tag is made from `dev` (`rule-dev-branch.md` rule 6).
+
+### S2 - the run, 2027-01-01
+
+On `wf-plan-af-001` from `e8286911a`, runner run 1798823475446. No superblock, fingerprint or file format moved.
+
+- [implemented] A native sort whose keys hold a distance ends in every relation's tuple key, ascending, as written (R1). Under a `LIMIT` a row is asked of the heap once its distances
+  are computed and before its other columns are decoded: in the cell of 120 rows with a text out of each, `LIMIT 1` reads 2 texts where no `LIMIT` reads 120. `ANALYZE` prints
+  `distances=` and a step's `vector_pages=` (R6).
+- [error] `[quiet-wrong]`, met by the stage's own join cell and never committed: the written order was taken from `step_id`, which a planned order has only once it is compiled, so a
+  join's ties were the planner's. A bound relation carries its written place now.
+- [verified] R1 and R2: `NearestRows` holds 17 arms - a walk, a probe, a declined `CAP`, `INDEX (SKIP)`, a key set, a range, an index union, a Cabin's miss and hits, over a btree,
+  a heap and a relation with no index - in both directions at eight cuts, and a join in both written orders under three plans, each against rows worked out by the test. A `LIMIT`
+  past `sort_max_rows` refuses. R4: the layer with its ties written answers the same.
+- [verified] By the review: 1,528 seeded native replies against the layer or the uncut statement, no difference; 120 over KWP on 8 connections at two cores equal the text protocol's,
+  which core served each not read. A statement runs whole on its session's core, so nothing merges rows across cores `[source-read]`.
+
+Review (`critics-developer`), once: no wrong answer on the native path. Applied: the corrupt cell recorded, R1's reach said here and in the manual, `types.md`'s saving held to the cases
+that have it, `vector_pages=` called reads, a stale comment in `sort.hpp`, and its three cuts. Not taken: dropping the sub-chain test of the ask, which it offered as an extension
+with a cell of its own. The fixes were read by CLA and by the suite, not by a second review.
+
+Suite: Debug, `ctest -LE bs-nightly -j4`, on the build inputs committed: 6,910 passed, 2 skipped, 2 disabled, 0 failed (591 s), the index, Cabin, Waystone and inner-build contract
+suites in it; the Waystone suite has two searches more, one of them a join.
+Budget: **past the stage's 25 minutes**: two full suites took some 20, the first on the inputs before the review's fixes, beside two builds of the tree (about 2 each) and the targeted runs. Nothing was
+measured, so what the early ask saves in time is not read. Overhead not measured; measured at the milestone's close. No tag: the group is S2 and S3.

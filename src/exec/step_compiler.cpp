@@ -9,6 +9,7 @@
 #include <cctype>
 #include <cstring>
 #include <iterator>
+#include <numeric>
 #include <optional>
 #include <span>
 #include <string>
@@ -63,6 +64,9 @@ struct BoundRelation {
     // inner relation's), and that text (`ColumnName::lens`, DP-Q23).
     std::string local{};
     std::uint32_t lens = 0;
+    // Its place among the block's relations as written, which a permutation
+    // leaves it: a step takes its `step_id` only once its order is compiled.
+    std::uint16_t written = 0;
 
     const catalog::Schema& schema() const noexcept { return access->schema; }
     const std::string& Local() const noexcept { return local.empty() ? binding : local; }
@@ -4275,6 +4279,7 @@ StatusOr<StepChain> CompileBlock(catalog::Catalog& catalog, const parser::Select
             bound.local = rel->binding();
             bound.lens = rel->lens;
         }
+        bound.written = static_cast<std::uint16_t>(scope.relations.size());
         scope.relations.push_back(std::move(bound));
     }
 
@@ -5677,6 +5682,26 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
         }
         chain.sort_keys.push_back(SortKey{ref, type_val, written.descending});
     }
+    // **A sort that holds a distance ends in the tuple key of every relation**,
+    // ascending, in written order (PLAN-AF-001-R1, Q2 (a)) `[quiet-wrong]`: ties
+    // left to arrival would be the access arm's, and under a `LIMIT` an index
+    // created would change which rows answer. Every relation's, since two
+    // joined rows share the driving one's, and as written and not as run, since
+    // the order the steps run in is the planner's.
+    const bool by_distance = std::ranges::any_of(
+        chain.sort_keys, [&](const SortKey& key) { return key.ref.rel_slot == chain.steps.size(); });
+    if (by_distance) {
+        std::vector<std::uint16_t> written(chain.steps.size());
+        std::iota(written.begin(), written.end(), std::uint16_t{0});
+        std::ranges::sort(written, {}, [&](std::uint16_t i) { return scope.relations[i].written; });
+        for (const std::uint16_t i : written) {
+            const ColumnRef tuple_key{0, i, 0};
+            if (std::ranges::find(chain.sort_keys, tuple_key, &SortKey::ref) != chain.sort_keys.end()) {
+                continue;  // written by the statement, in its own direction
+            }
+            chain.sort_keys.push_back(SortKey{tuple_key, ColumnAt(scope, tuple_key).type_val, false});
+        }
+    }
     // A conjunct that is one of the computed values fills it: every row that
     // leaves the chain passed each step's function conjuncts as it stood, so
     // the slot holds that row's (§2.2). A call inside an `OR` may go unasked
@@ -5816,6 +5841,21 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
                 step.read_columns |= std::uint64_t{1} << col;
             }
         }
+    }
+    // `filter_columns` names every column of a relation past 64 of them, which
+    // no mask holds: nothing is left to ask ahead of.
+    Step& last = chain.steps.back();
+    if (by_distance && chain.limit.has_value() && !sub_chains_anywhere &&
+        last.filter_columns != Step::kAllColumns) {
+        std::uint64_t ask = 0;
+        const auto note = [&](const ColumnRef& ref) {
+            if (ref.rel_slot + std::size_t{1} == chain.steps.size()) ask |= std::uint64_t{1} << ref.col_pos;
+        };
+        for (const SortKey& key : chain.sort_keys) note(key.ref);
+        for (const StepChain::Computed& value : chain.computed) {
+            for (const ColumnRef& ref : value.call.args) note(ref);
+        }
+        if ((last.read_columns & ~last.filter_columns & ~ask) != 0) last.ask_columns = ask;
     }
 
     return chain;

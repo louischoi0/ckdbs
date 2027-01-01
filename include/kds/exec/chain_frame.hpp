@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "kds/base/function_ref.hpp"
@@ -104,7 +105,14 @@ public:
         return frame->bases_[ref.rel_slot] + ref.col_pos < frame->EndOfSlot(ref.rel_slot);
     }
 
+    // The distances computed on this frame's rows since the last asking
+    // (PLAN-AF-001-R6): one a call whose arguments were both there.
+    void CountDistance() const noexcept { ++distances_; }
+    std::uint64_t TakeDistances() noexcept { return std::exchange(distances_, 0); }
+
 private:
+    // A count and no state of the row, so a const evaluator keeps it.
+    mutable std::uint64_t distances_ = 0;
     std::vector<parser::AstValue> values_;
     std::vector<std::size_t> bases_;  // one per step: where its columns start; then the computed
     const ChainFrame* parent_ = nullptr;

@@ -131,6 +131,9 @@ void Load(Instance& db, testing_cycle::Added added = testing_cycle::Added::kNone
     // catalog state, so every configuration below gets it and a difference
     // between them would mean the index changed an answer.
     ASSERT_EQ(db.Run("CREATE INDEX b_by_v ON b (v)").substr(0, 7), "CREATED");
+    // For a search by distance, its text out of the row.
+    ASSERT_EQ(db.Run("CREATE TABLE near (id int64, e vector(4) OUT OF ROW, body varchar(16)) BTREE")
+                  .substr(0, 7), "CREATED");
     for (int i = 1; i <= 8; ++i) {
         const std::string v = std::to_string(i * 10);
         const std::string label = "'row" + std::to_string(i) + "'";
@@ -142,6 +145,8 @@ void Load(Instance& db, testing_cycle::Added added = testing_cycle::Added::kNone
                   "INSERTED");
         ASSERT_EQ(db.Run("INSERT INTO j VALUES (" + std::to_string(i * 100) + ")").substr(0, 8),
                   "INSERTED");
+        ASSERT_EQ(db.Run("INSERT INTO near VALUES ('[" + std::to_string(i * 5 % 8 / 2) + ",0,0,0]', 'a text of row " +
+                         std::to_string(i) + "')").substr(0, 8), "INSERTED");
     }
     // CD-S4: the rows' last column through a vacant slot or a cleaned one.
     const auto run = [&db](const std::string& sql) { return db.Run(sql); };
@@ -275,6 +280,13 @@ const std::vector<std::string>& Queries() {
         "SELECT * FROM b WHERE id = 99 LIMIT 1",
         "SELECT label FROM b LIMIT 0",
         "SELECT a.label, c.w FROM b AS a JOIN j AS c ON a.id = c.id WHERE a.id = 4 LIMIT 1",
+
+        // A search by distance over a probed relation (PLAN-AF-001-S2): a row the
+        // top-N beats is a row the trail records all the same.
+        "SELECT a.label, n.body, l2_distance(n.e, '[1,0,0,0]') AS d FROM b AS a JOIN near AS n ON a.id = n.id "
+        "WHERE a.v > 0 ORDER BY d LIMIT 2",
+        "SELECT n.body, l2_distance(n.e, '[1,0,0,0]') FROM near AS n WHERE n.id = 5 "
+        "ORDER BY l2_distance(n.e, '[1,0,0,0]') LIMIT 1",
 
         // ---- One fetch, several select lists (AP-S2) -------------------
         //

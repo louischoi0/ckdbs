@@ -56,6 +56,8 @@
 
 namespace kds::exec {
 
+class OutputSort;  // exec/sort.hpp
+
 // Called once per output row, with the frame holding every bound relation.
 // Returning kStop ends the statement successfully - which is what `LIMIT`
 // and a top-level `EXISTS` will use, and which V03 made expressible.
@@ -110,6 +112,9 @@ struct StepStats {
     // one never does - and because it is the one page fetch on the decode
     // path that a row count does not imply.
     std::uint64_t spill_fetches = 0;
+    // The var-heap page reads of those that were vectors, a shared page once a
+    // value (PLAN-AF-001-R6).
+    std::uint64_t vector_pages = 0;
 
     // Pages this step demonstrably read (cabin-controller.md §II.2
     // S2 - the cost-benefit model's currency is page accesses, and this is
@@ -264,6 +269,9 @@ struct ExecStats {
     bool cap_declined = false;
     // The leading values an `INDEX (SKIP)` step found.
     std::uint64_t skip_values = 0;
+    // The distances computed, whatever read them (`ChainFrame::CountDistance`):
+    // the statement's and no step's, as a computed value is none's.
+    std::uint64_t distances = 0;
 
     // The step's counters, growing the vector as needed. Called on the hot
     // path, so it does not check anything a compiled chain guarantees, and
@@ -348,6 +356,9 @@ private:
 // There is deliberately no switch for index **maintenance**. An index that
 // stops being maintained is *wrong* rather than slow, and a config key that
 // can produce a wrong answer is not a config key.
+// `sorter` is the top-N `sink` offers its rows to, asked ahead of it where the
+// last step says what to ask (`Step::ask_columns`); null asks nothing and the
+// answer is the same.
 // The executor declares nothing to the lock family: a statement's relations
 // are declared at the bind (`step_compiler.hpp`, `PositionSink`, AT-S1), and
 // the per-page slice `IS` the outermost walk reported until CP-S2a left with
@@ -357,7 +368,7 @@ Status Execute(catalog::Catalog& catalog, storage::PageStore& store, const StepC
                const Budget& budget = Budget(), TrailCollector* trail = nullptr,
                const TrailReplay* replay = nullptr, stats::CabinStore* cabins = nullptr,
                const txn::Snapshot* snapshot = nullptr, bool indexes = true,
-               BytesFold* fold = nullptr);
+               BytesFold* fold = nullptr, OutputSort* sorter = nullptr);
 
 // **A statement's walk yields every `pages_per_slice` pages** (BA-S15,
 // BA-R12): the outermost walk, at the bottom of its page loop - its one
@@ -484,7 +495,8 @@ sched::Coro ExecuteAsync(catalog::Catalog& catalog, storage::PageStore& store,
                          const StepChain& chain, const RowSink& sink, ExecStats* stats,
                          const Budget& budget, TrailCollector* trail, const TrailReplay* replay,
                          stats::CabinStore* cabins, const txn::Snapshot* snapshot, bool indexes,
-                         const SlicePolicy& slice, BytesFold* fold = nullptr);
+                         const SlicePolicy& slice, BytesFold* fold = nullptr,
+                         OutputSort* sorter = nullptr);
 
 // Evaluates one step's whole conjunct list - ordinary predicates *and*
 // sub-chains - against a frame already holding that step's row. **The

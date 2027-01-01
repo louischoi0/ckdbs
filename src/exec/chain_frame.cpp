@@ -185,6 +185,7 @@ StatusOr<parser::AstValue> EvaluateCall(const FunctionTerm& call, const Statemen
     if (call.constant != nullptr && n == call.constant_at) args[n++] = call.constant.get();
     const std::span<const parser::AstValue* const> values(args.data(), n);
     if (call.fn->evaluate != nullptr) return call.fn->evaluate(values, context);
+    frame.CountDistance();  // the distances alone ship this form
     auto value = call.fn->evaluate_or_refuse(values, context);
     if (value.ok()) return value;
     return value.status().WithMessage(value.status().message() + " (byte " +
