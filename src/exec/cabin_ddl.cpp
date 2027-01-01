@@ -5,6 +5,7 @@
 
 #include "kds/exec/cabin_expr.hpp"
 #include "kds/exec/declaration_relation.hpp"
+#include "kds/exec/row_codec.hpp"
 #include "kds/exec/step_chain.hpp"
 #include "kds/stats/access_stats.hpp"
 
@@ -207,6 +208,12 @@ StatusOr<CabinDdlResult> CreateCabin(catalog::Catalog& catalog, storage::PageSto
     // version, which clears the cache `access` points into.
     out.key = std::string(
         catalog::NameView(resolved.value().access->schema.columns[out.col_pos].name));
+
+    // Here for its byte; the catalog's door refuses it to every caller.
+    if (resolved.value().access->schema.columns[out.col_pos].type_val == catalog::kTypeValVector) {
+        return VectorIsNoKey("a cabin's key",
+                             " (byte " + std::to_string(stmt.column_byte_offset) + ")");
+    }
 
     // The tuple key refusal and the duplicate refusal both live in the catalog, and
     // are deliberately not restated here: two answers to "why not" is how one

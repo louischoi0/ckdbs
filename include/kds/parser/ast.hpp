@@ -78,8 +78,12 @@ namespace kds::parser {
 //
 // `kBytes` is a bytea's bytes in `str_val`. A kind of its own, so no consumer
 // takes them for text: they render as hexadecimal (`exec::FormatBytes`).
+//
+// `kVector` is a vector's 4N bytes in `str_val`, `float32` little-endian. A kind
+// of its own, so no consumer orders it or takes it for a bytea.
 enum class ValueType {
-    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval, kBytes
+    kInt, kStr, kNull, kParam, kDecimal, kDecimalWide, kUuid, kFloat, kInterval, kBytes,
+    kVector
 };
 
 struct AstValue {
@@ -99,7 +103,7 @@ struct AstValue {
 
     std::int64_t int_val = 0;  // valid when type == kInt
 
-    // kStr: the string value. kBytes: the bytes. kParam: the parameter's name, as written
+    // kStr: the string value. kBytes and kVector: the bytes. kParam: the parameter's name, as written
     // (nothing produces one; the unreachable arms quote it). Shared rather
     // than a second field, since a chain frame holds an AstValue per column
     // per relation and would pay for it on every scanned row.
@@ -415,6 +419,13 @@ struct ColumnDef {
     // reason the decimal pair is.
     bool has_width = false;
     std::uint32_t width = 0;
+
+    // `VECTOR(N)`'s place, `IN ROW` or `OUT OF ROW` after the type; unsaid,
+    // N decides (`catalog::kVectorInRowDefault`). Where it was written, 0 when
+    // it was not.
+    enum class Place : std::uint8_t { kUnsaid, kInRow, kOutOfRow };
+    Place place = Place::kUnsaid;
+    std::uint32_t place_byte_offset = 0;
 
     // Where the type name was written, for a refusal that can point at it.
     std::uint32_t type_byte_offset = 0;

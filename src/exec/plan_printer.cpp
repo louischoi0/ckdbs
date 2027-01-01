@@ -105,7 +105,8 @@ std::string FormatOperand(const Operand& operand) {
     if (operand.literal.type == parser::ValueType::kStr ||
         operand.literal.type == parser::ValueType::kUuid ||
         operand.literal.type == parser::ValueType::kInterval ||
-        operand.literal.type == parser::ValueType::kBytes) {
+        operand.literal.type == parser::ValueType::kBytes ||
+        operand.literal.type == parser::ValueType::kVector) {
         // type_val 0: a plan shows the **compiled** form, and a date
         // literal is an epoch integer by the time a chain exists (TY05).
         // Rendering it back as a date would show something the chain does

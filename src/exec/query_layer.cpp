@@ -661,11 +661,18 @@ StatusOr<std::unique_ptr<CompiledQuery>> Runner::Compile(const Query& q, const S
         c.driving_keystone = l[i].driving_keystone && r[i].driving_keystone;
         const SetType& a = l[i].type;
         const SetType& b = r[i].type;
-        // set_expr's `SameType`: only a decimal's `len` is part of its type.
-        // A stored column carries its raw `sys.columns` width and a computed
-        // value 0, so comparing any other `len` makes one type two.
+        // Every form but `UNION ALL` keys whole rows (`KeyOf`).
+        const bool keys_rows = q.op != Query::Op::kUnion || !q.all;
+        if (keys_rows && (a.type_val == catalog::kTypeValVector ||
+                          b.type_val == catalog::kTypeValVector)) {
+            return VectorIsNoKey("a set operation but UNION ALL", At(q.rhs->byte_offset));
+        }
+        // set_expr's `SameType`. A stored column carries its raw `sys.columns`
+        // `len` and a computed value 0, so comparing `len` itself makes one
+        // type two.
         const bool same =
-            a.type_val == b.type_val && (!IsDecimalType(a.type_val) || a.len == b.len);
+            a.type_val == b.type_val &&
+            catalog::TypeModOf(a.type_val, a.len) == catalog::TypeModOf(b.type_val, b.len);
         const bool text = IsText(a.type_val) && IsText(b.type_val);
         if (!same && !text) {
             return Status::InvalidArgument(
@@ -725,8 +732,9 @@ Status Runner::CompileSetOrder(const Query& q, CompiledQuery& cq) {
                 "ORDER BY over a set operation takes an output column's name or position" +
                 At(e.byte_offset));
         }
-        if (cq.columns[*index].type.type_val == catalog::kTypeValInterval) {
-            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
+        if (const std::uint32_t tv = cq.columns[*index].type.type_val;
+            catalog::IsUnorderedType(tv)) {
+            return HasNoOrder(tv, "ORDER BY", At(e.byte_offset));
         }
         cq.sort.emplace_back(*index, item.descending);
     }
@@ -1065,6 +1073,9 @@ Status Runner::CompileGrouping(const QueryBlock& b, const std::vector<parser::Or
         }
         auto typed = Type(*g, wide, cb, "in GROUP BY");
         if (!typed.ok()) return typed.status();
+        if (typed.value()->type.type_val == catalog::kTypeValVector) {
+            return VectorIsNoKey("GROUP BY", At(g->byte_offset));
+        }
         LayerColumn col;
         col.name = NameOf(*g);
         if (g->kind == Expr::Kind::kColumn) col.qualifier = cb.wide[typed.value()->column_no].qualifier;
@@ -1106,9 +1117,12 @@ Status Runner::CompileGrouping(const QueryBlock& b, const std::vector<parser::Or
             (agg.func == AggFunc::kSum || agg.func == AggFunc::kAvg)) {
             return Float64FoldNotBuilt(label, At(node->byte_offset));
         }
-        if (tv == catalog::kTypeValInterval &&
+        if (catalog::IsUnorderedType(tv) &&
             (agg.func == AggFunc::kMin || agg.func == AggFunc::kMax)) {
-            return IntervalHasNoOrder(label, At(node->byte_offset));
+            return HasNoOrder(tv, label, At(node->byte_offset));
+        }
+        if (tv == catalog::kTypeValVector && agg.func == AggFunc::kCount && agg.distinct) {
+            return VectorIsNoKey(label + "(DISTINCT)", At(node->byte_offset));
         }
         switch (agg.func) {
             case AggFunc::kCount: agg.out = Concrete(catalog::kTypeValInt64, 0); break;
@@ -1306,6 +1320,13 @@ Status Runner::CompileBlock(const QueryBlock& b, const std::vector<parser::Order
         item_exprs.push_back(item.expr.get());
     }
     cb.visible = cb.items.size();
+    if (cb.distinct) {
+        for (const auto& item : cb.items) {
+            if (item->type.type_val == catalog::kTypeValVector) {
+                return VectorIsNoKey("SELECT DISTINCT", At(item->byte_offset));
+            }
+        }
+    }
 
     // ---- ORDER BY: a position, an output name, or an expression -----------
     for (const parser::OrderItem& o : order) {
@@ -1340,8 +1361,9 @@ Status Runner::CompileBlock(const QueryBlock& b, const std::vector<parser::Order
             index = cb.items.size();
             cb.items.push_back(std::move(typed.value()));
         }
-        if (cb.items[*index]->type.type_val == catalog::kTypeValInterval) {
-            return IntervalHasNoOrder("ORDER BY", At(e.byte_offset));
+        if (const std::uint32_t tv = cb.items[*index]->type.type_val;
+            catalog::IsUnorderedType(tv)) {
+            return HasNoOrder(tv, "ORDER BY", At(e.byte_offset));
         }
         q.sort.emplace_back(*index, o.descending);
     }

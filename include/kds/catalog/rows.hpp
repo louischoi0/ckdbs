@@ -360,7 +360,7 @@ static_assert(SysColumnRow::kOnDiskSize == 99, "a change here is a format event 
 // under 255 by TY2 (1 <= p <= 18, 0 <= s <= p), so sixteen of `len`'s
 // thirty-two bits are used and the rest stay zero and available.
 // **A column's `type_mod` as a description carries it** - the packed
-// `(p, s)` for the two decimal types, zero for everything else.
+// `(p, s)` for the two decimal types, a vector's N, zero for everything else.
 //
 // One function because the rule is one rule and was written out at eight
 // sites: `len` means a *storage* width for `char`/`varchar` and a packed
@@ -378,12 +378,54 @@ inline constexpr std::uint8_t DecimalPrecisionOf(std::uint32_t len) noexcept {
     return static_cast<std::uint8_t>((len >> 8) & 0xFF);
 }
 
+// ---- A vector column's `len` (TYPE-AC-001) -----------------------------
+//
+//     bits 0 to 12    N, the dimensions, 1 to 4,096
+//     bit 16          1 where the column's values are out of the row
+//     bits 24 to 27   the element: 0, `float32`, is the only one
+//     the rest        zero
+//
+// `[quiet-wrong]` **The place is read from here and never from N** (R5): which
+// N is kept in the row by default may move between builds, and a stored row's
+// cell is the one its column was declared with.
+inline constexpr std::uint32_t kMaxVectorDimensions = 4096;
+inline constexpr std::uint32_t kVectorElementBytes = 4;
+inline constexpr std::uint32_t kVectorDimensionBits = 0x1FFF;
+inline constexpr std::uint32_t kVectorOutOfRowBit = 1u << 16;
+// A declaration that names no place keeps its values in the row to this many
+// dimensions. Provisional (M2): TYPE-AC-001-S4 sets it.
+inline constexpr std::uint32_t kVectorInRowDefault = 128;
+
+inline constexpr std::uint32_t PackVectorLen(std::uint32_t dimensions, bool out_of_row) noexcept {
+    return dimensions | (out_of_row ? kVectorOutOfRowBit : 0);
+}
+inline constexpr std::uint32_t VectorDimensionsOf(std::uint32_t len) noexcept {
+    return len & kVectorDimensionBits;
+}
+inline constexpr bool VectorIsOutOfRow(std::uint32_t len) noexcept {
+    return (len & kVectorOutOfRowBit) != 0;
+}
+// The bytes of one value, 4N.
+inline constexpr std::uint32_t VectorBytesOf(std::uint32_t len) noexcept {
+    return VectorDimensionsOf(len) * kVectorElementBytes;
+}
+// Whether `len` is one this build writes. Any other is a column it refuses.
+inline constexpr bool IsVectorLen(std::uint32_t len) noexcept {
+    return (len & ~(kVectorDimensionBits | kVectorOutOfRowBit)) == 0 &&
+           VectorDimensionsOf(len) >= 1 && VectorDimensionsOf(len) <= kMaxVectorDimensions;
+}
+
 // Defined here, after `PackDecimalLen`, because it is the same word read
-// the other way round. The two decimal type numbers are spelled literally
+// the other way round. The type numbers are spelled literally
 // rather than through `well_known.hpp`, which includes this header - the
-// values are frozen (`kTypeValDecimal` = 7, `kTypeValDecimalWide` = 13) and
-// a static_assert in `well_known.hpp` pins the two spellings together.
+// values are frozen (`kTypeValDecimal` = 7, `kTypeValDecimalWide` = 13,
+// `kTypeValVector` = 17) and a static_assert in `well_known.hpp` pins the
+// spellings together.
+//
+// A vector's is its N **without its place**: two columns of one N kept in two
+// places are one type.
 constexpr std::uint32_t TypeModOf(std::uint32_t type_val, std::uint32_t len) noexcept {
+    if (type_val == 17) return len & ~kVectorOutOfRowBit;
     return (type_val == 7 || type_val == 13) ? len : 0;
 }
 

@@ -1,7 +1,7 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
 Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
-`wf-type-ac-001` from `5f951b832`), S0 landed; written 2026-12-30. Category `TYPE`, new letters
+`wf-type-ac-001` from `5f951b832`), S0 and S1 landed; written 2026-12-30. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -385,3 +385,39 @@ Suite: **not executed in this stage**: its build inputs are `fd67a25dc`'s, on wh
 bs-nightly` in Debug read 6,866 passed, 2 skipped, 2 disabled, 0 failed (IO-AF-001-S4's log); documents
 and `bench/` alone after it. Overhead not measured; measured at the milestone's close. No tag: the group
 is S0 to S2.
+
+### S1 - the type in both places, 2027-01-01
+
+On `wf-type-ac-001` from `8d7659029`, runner run 1798802845548. Type value 17, `ValueType::kVector`
+and a family of its own; `len` as census §3.1 lays it out; the census's S1 rows, each with a cell
+(`AddedTypesVector.*`, `ColumnGatherTest.AVectors...`).
+
+- [implemented] `vector(N) [IN ROW | OUT OF ROW]`, in the row to 128 dimensions when it says neither.
+  `DESCRIBE` always writes the place, since the default may move under a stored column.
+- [implemented] The literal, its gate (`AdmitVector`) and its text, with this stage and not S2: the
+  gate has nothing to read without them. A nonzero number that would read as zero is refused, as a
+  `float64`'s is (`types.md` §2d).
+- [implemented] The refusals of §2.2 and §4a at their byte, in the native compile, the layer and the
+  DDL. "Needs an order" is one test of the type, `catalog::IsUnorderedType`, and one refusal,
+  `exec::HasNoOrder`. A heap's primary key over a type that keys nothing is now refused at its byte
+  before anything is made, an interval's too.
+- [improved] Two columns of one N in two places are one descriptor: census §3.1 left `SameDescriptor`
+  raw, and a join across places then walked its inner side for every outer row.
+- [error] The census missed two sites, both loud and found by the review: `RETURNING` typed a
+  column by its raw `len` and refused one N kept in two places, and a statistics document's type is
+  one word, which `vector(4) IN ROW` is not, so an export could not be imported.
+
+Review (`critics-developer`): no quiet wrong answer and no crash found; the two errors above and one
+faulty new cell fixed by it. Of its five proposals, applied: one key-type check for both kinds of
+relation, a shorter dimension test, the set operation's wording. Not applied: `InsertSelectRows`'
+flag inlined, kept beside the decimal's for its comment; a view's `DESCRIBE` showing `vector` with no
+N, as it shows a decimal, left to S5. Not checked by it: redo, crash recovery, backup and standby
+with a vector column, an eviction inside the no-refuse window, several cores, the sim, an older build.
+
+Refused loudly until S2: `CAST` to a vector, a type conversion into one, a vector on the wire both
+ways, the load stream, a template's vector parameter and carried value. A KWP `SELECT` of a vector
+column is refused, so the type is not usable through KWP before S2.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,878 passed, 2 skipped,
+2 disabled, 0 failed**, 592 s. Budget: the builds and the suite under `mlock`, about 16 minutes.
+Overhead not measured; measured at the milestone's close. No tag: the group is S0 to S2.

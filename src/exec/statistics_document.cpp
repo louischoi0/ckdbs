@@ -31,6 +31,20 @@ void Text(std::string& doc, std::string_view key, std::string_view value) {
     doc.append(" ").append(key).append("=").append(value);
 }
 
+// A column's type as the one word it is in a document: a vector's place has
+// blanks in it, written as a value's are (`Escape`).
+std::string TypeWord(std::string_view type) {
+    std::string out;
+    for (const char c : type) {
+        if (c == ' ') {
+            out += "%20";
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
 // The document's words apart by spaces, `at` the byte the last one begins at.
 struct Words {
     std::string_view doc;
@@ -243,7 +257,7 @@ StatusOr<stats::RelationStatistic> ParseRelationStatistics(std::string_view docu
 std::string ColumnStatisticsDocument(std::string_view label, std::string_view column,
                                      std::string_view type, const stats::ColumnStatistic& stat) {
     std::string doc = Head("COLUMN");
-    Text(doc, "type", type);
+    Text(doc, "type", TypeWord(type));
     Field(doc, "rows", stat.rows);
     Field(doc, "distinct", stat.distinct);
     Field(doc, "leaves", stat.leaves);
@@ -339,7 +353,7 @@ StatusOr<stats::ColumnStatistic> ParseColumnStatistics(std::string_view document
                                         -> StatusOr<bool> {
         std::erase(needed, key);
         if (key == "type") {
-            if (value == type) return true;
+            if (value == TypeWord(type)) return true;
             return Status::InvalidArgument("the document is of a column of type " +
                                            std::string(value) + ", and this one is " +
                                            std::string(type));

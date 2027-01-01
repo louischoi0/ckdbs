@@ -208,12 +208,18 @@ const catalog::SysColumnRow& ColumnAt(const Scope& scope, const ColumnRef& ref) 
 // **No conversion is made.** Two columns compare only inside one family
 // (`TypeFamilyOf`): every integer width and signedness, by value; a decimal
 // of the same width and scale; char and varchar, as the text they hold; a
-// date with a date, and so a timestamp, a uuid, a float64, an interval and a bytea.
+// date with a date, and so a timestamp, a uuid, a float64, an interval and a
+// bytea; a vector with one of its dimensions, wherever either is kept.
 Status CheckColumnsCompare(std::uint32_t lhs_type, std::uint32_t lhs_len, std::string_view lhs_name,
                            std::uint32_t rhs_type, std::uint32_t rhs_len, std::string_view rhs_name,
                            std::uint32_t byte_offset) {
     const TypeFamily family = TypeFamilyOf(lhs_type);
-    if (family != TypeFamilyOf(rhs_type) || family == TypeFamily::kOther) {
+    // `[quiet-wrong]` Two dimensions are two types (R4): compared, they would
+    // answer false on every row.
+    const bool two_dimensions =
+        family == TypeFamily::kVector &&
+        catalog::VectorDimensionsOf(lhs_len) != catalog::VectorDimensionsOf(rhs_len);
+    if (family != TypeFamilyOf(rhs_type) || family == TypeFamily::kOther || two_dimensions) {
         const auto name = [](std::uint32_t type_val, std::uint32_t len) {
             SetType t;
             t.kind = SetType::Kind::kConcrete;
@@ -272,8 +278,8 @@ Status CheckSubqueryValue(const Scope& scope, const ColumnRef& lhs, const StepCh
 // in an UPDATE's WHERE is exactly the drift this is here to stop.
 Status CoercePredicate(const Scope& scope, StepPredicate& pred, std::uint32_t byte_offset) {
     const catalog::SysColumnRow& lhs = ColumnAt(scope, pred.lhs);
-    if (OrdersIntervals(lhs.type_val, pred.op)) {
-        return IntervalHasNoOrder("this comparison", Position(byte_offset));
+    if (OrdersTheUnordered(lhs.type_val, pred.op)) {
+        return HasNoOrder(lhs.type_val, "this comparison", Position(byte_offset));
     }
 
     if (pred.rhs.kind == OperandKind::kLiteral) {
@@ -776,11 +782,15 @@ Status CheckAggregateArgType(const parser::SelectItem& item, std::uint32_t type_
     }
 
     if (item.func == parser::AggFunc::kMin || item.func == parser::AggFunc::kMax) {
-        return type_val == catalog::kTypeValInterval
-                   ? IntervalHasNoOrder(label, Position(item.byte_offset))
+        return catalog::IsUnorderedType(type_val)
+                   ? HasNoOrder(type_val, label, Position(item.byte_offset))
                    : Status::OK();
     }
-    if (item.func != parser::AggFunc::kSum) return Status::OK();
+    if (item.func != parser::AggFunc::kSum) {
+        return item.distinct && type_val == catalog::kTypeValVector
+                   ? VectorIsNoKey(label, Position(item.byte_offset))
+                   : Status::OK();
+    }
 
     if (type_val == catalog::kTypeValUint64) {
         return Status::Unsupported(
@@ -824,6 +834,9 @@ StatusOr<AggregateSpec> CompileAggregate(const Scope& scope, const parser::Selec
     for (const parser::ColumnName& key : stmt.group_by) {
         auto ref = ResolveColumn(scope, key);
         if (!ref.ok()) return ref.status();
+        if (ColumnAt(scope, ref.value()).type_val == catalog::kTypeValVector) {
+            return VectorIsNoKey("GROUP BY", Position(key.byte_offset));
+        }
 
         // A duplicate key is always a slip, and it would double the key
         // encoding for nothing - the same group, named twice.
@@ -1035,11 +1048,15 @@ bool IsOwnColumn(const ColumnRef& ref, std::uint16_t slot) {
 // one column's descriptor, and only an identical (type_val, len) makes it
 // byte-valid under the other's. A decimal's precision is no part of that: its
 // cell and its key are the unscaled integer at the type's width, so two of one
-// type and scale share every encoding (alter.md AL12).
+// type and scale share every encoding (alter.md AL12). Nor is a vector's place:
+// its value is its bytes wherever a row keeps them.
 bool SameDescriptor(const catalog::SysColumnRow& a, const catalog::SysColumnRow& b) {
     if (a.type_val != b.type_val) return false;
     if (a.type_val == catalog::kTypeValDecimal || a.type_val == catalog::kTypeValDecimalWide) {
         return catalog::DecimalScaleOf(a.len) == catalog::DecimalScaleOf(b.len);
+    }
+    if (a.type_val == catalog::kTypeValVector) {
+        return catalog::TypeModOf(a.type_val, a.len) == catalog::TypeModOf(b.type_val, b.len);
     }
     return a.len == b.len;
 }
@@ -3342,8 +3359,9 @@ StatusOr<SubChain> LowerSubquery(catalog::Catalog& catalog, const Scope& scope,
             !s.ok()) {
             return s;
         }
-        if (OrdersIntervals(ColumnAt(scope, sub.lhs).type_val, cond.op)) {
-            return IntervalHasNoOrder("this comparison", Position(cond.col.byte_offset));
+        if (const std::uint32_t type_val = ColumnAt(scope, sub.lhs).type_val;
+            OrdersTheUnordered(type_val, cond.op)) {
+            return HasNoOrder(type_val, "this comparison", Position(cond.col.byte_offset));
         }
         sub.value = inner.value().projection[0];
         sub.has_value = true;
@@ -5527,8 +5545,9 @@ StatusOr<StepChain> CompileBound(catalog::Catalog& catalog, const parser::Select
             return Status::Unsupported("ORDER BY cannot name an outer query's column" +
                                        Position(written.key.column.byte_offset));
         }
-        if (ColumnAt(scope, ref.value()).type_val == catalog::kTypeValInterval) {
-            return IntervalHasNoOrder("ORDER BY", Position(written.key.column.byte_offset));
+        if (const std::uint32_t type_val = ColumnAt(scope, ref.value()).type_val;
+            catalog::IsUnorderedType(type_val)) {
+            return HasNoOrder(type_val, "ORDER BY", Position(written.key.column.byte_offset));
         }
         chain.sort_keys.push_back(SortKey{ref.value(), ColumnAt(scope, ref.value()).type_val,
                                           written.descending});

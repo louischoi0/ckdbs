@@ -256,7 +256,8 @@ Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::A
 // one family, compared by value - and a `CAST` crosses families only where
 // `set_expr`'s table admits it.
 enum class TypeFamily : std::uint8_t {
-    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kOther
+    kInt, kDec, kText, kDate, kTimestamp, kBool, kUuid, kFloat, kInterval, kBytes, kVector,
+    kOther
 };
 TypeFamily TypeFamilyOf(std::uint32_t type_val);
 
@@ -266,15 +267,19 @@ TypeFamily TypeFamilyOf(std::uint32_t type_val);
 // refusal's byte, as its caller words one.
 Status Float64FoldNotBuilt(const std::string& label, const std::string& at);
 
-// `[quiet-wrong]` The refusal of an order between intervals (types.md §2e),
-// `what` naming the use. **Every place that puts values in an order asks for
-// it at its compile**: the comparison itself answers a bool and can refuse
-// nothing.
-Status IntervalHasNoOrder(const std::string& what, const std::string& at);
-// Whether a comparison `op` of values of `type_val` is that order. Asked before
-// the refusal's text is built: every compiled comparison asks it.
-constexpr bool OrdersIntervals(std::uint32_t type_val, parser::CompareOp op) {
-    return type_val == catalog::kTypeValInterval &&
+// `[quiet-wrong]` The refusal of an order between values of a type that has
+// none (`catalog::IsUnorderedType`: types.md §2e, TYPE-AC-001 §2.2), `what`
+// naming the use. **Every place that puts values in an order asks for it at its
+// compile**: the comparison itself answers a bool and can refuse nothing.
+Status HasNoOrder(std::uint32_t type_val, const std::string& what, const std::string& at);
+// `[quiet-wrong]` The refusal of a vector where a value is a key: a group, a
+// `DISTINCT`, a set operation, an index, a Cabin, an assertion.
+Status VectorIsNoKey(const std::string& what, const std::string& at);
+// Whether a comparison `op` of values of `type_val` is an order the type has
+// not. Asked before the refusal's text is built: every compiled comparison
+// asks it.
+constexpr bool OrdersTheUnordered(std::uint32_t type_val, parser::CompareOp op) {
+    return catalog::IsUnorderedType(type_val) &&
            (op == parser::CompareOp::kLt || op == parser::CompareOp::kLte ||
             op == parser::CompareOp::kGt || op == parser::CompareOp::kGte);
 }

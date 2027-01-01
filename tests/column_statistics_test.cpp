@@ -766,6 +766,58 @@ TEST_F(ColumnGatherTest, WhatAShutdownWritesLoadsBackWholeOrNotAtAll) {
     EXPECT_TRUE(store().Export([](catalog::Oid) { return std::nullopt; }).empty());
 }
 
+// TYPE-AC-001-S0 §1: the reader's bound is the last value kind, and a value past
+// it drops the whole saved set.
+TEST_F(ColumnGatherTest, AVectorsCommonValuesAreCountedSavedAndLoadedAndHaveNoBounds) {
+    Ok("CREATE TABLE s (id int64, v vector(4) NULL, o vector(4) OUT OF ROW) BTREE");
+    Fill("s", 1, 400, [](int i) {
+        const std::string k = std::to_string(i % 50);
+        return (i % 10 == 0 ? std::string("NULL") : "'[" + k + ",0,0,1]'") + ", '[1,2,3," + k + "]'";
+    });
+    Ok("GATHER STATISTICS ON s ALL COLUMNS");
+    EXPECT_EQ(Settle().state, GatherState::kPublished);
+    const auto v = Of("s", "v");
+    ASSERT_NE(v, nullptr);
+    EXPECT_EQ(v->nulls, 40u);
+    EXPECT_EQ(v->distinct, 45.0);
+    ASSERT_FALSE(v->common.empty());
+    EXPECT_EQ(v->common.front().value.type, parser::ValueType::kVector);
+    EXPECT_TRUE(v->bounds.empty()) << "a histogram is an order";
+    const auto o = Of("s", "o");
+    ASSERT_NE(o, nullptr);
+    EXPECT_EQ(o->spilled, 400u);
+
+    stats::ColumnStatistics loaded;
+    ASSERT_TRUE(loaded.Load(store().Export([&](catalog::Oid oid)
+                                -> std::optional<std::vector<catalog::SysColumnRow>> {
+        auto access = boot_->catalog.InitTableAccess(oid);
+        if (!access.ok()) return std::nullopt;
+        return access.value()->schema.columns;
+    })));
+    EXPECT_EQ(loaded.Objects().size(), store().Objects().size());
+    EXPECT_EQ(loaded.bytes(), store().bytes());
+
+    // Out as a document and into another relation, each place its own type: the
+    // type's text has blanks in it, and a document is words apart by them.
+    Ok("CREATE TABLE s2 (id int64, v vector(4) NULL, o vector(4) OUT OF ROW) BTREE");
+    for (const std::string c : {"v", "o"}) {
+        const std::string out = Local("EXPORT STATISTICS ON s (" + c + ")");
+        const std::string document = out.substr(out.find("KDS-STATISTICS"));
+        EXPECT_EQ(Local("IMPORT STATISTICS ON s2 (" + c + ") FROM '" + document + "'")
+                      .rfind("IMPORTED", 0),
+                  0u)
+            << document;
+        EXPECT_NE(Refusal("IMPORT STATISTICS ON s2 (" + std::string(c == "v" ? "o" : "v") +
+                          ") FROM '" + document + "'")
+                      .message()
+                      .find("the document is of a column of type"),
+                  std::string::npos);
+        const auto back = Of("s2", c);
+        ASSERT_NE(back, nullptr);
+        EXPECT_EQ(back->common.size(), Of("s", c)->common.size());
+    }
+}
+
 TEST_F(ColumnGatherTest, EachRefusalNamesItsByteAndQueuesNothing) {
     const auto at = [&](const std::string& sql, StatusCode code, const std::string& byte) {
         const Status s = Refusal(sql);
