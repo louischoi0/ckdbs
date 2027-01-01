@@ -5,10 +5,10 @@ Two engines of one volume format, the arms of a round rotated:
 
     A, A2   the opening commit, twice: the noise floor
     B       the closing engine as it comes, `warm_keys_per_second` unset: nobody sends a WARM (H7)
-    P       the closing engine at the key's widest, 2,000, beside one session that asks for 8 keys 255 times a second, the
+    P       the closing engine at the key's widest, 1,000, beside one session that asks for 8 keys 255 times a second, the
             pace IO-AE-001-S1 and S4 read a writer of 8 keys at (H4)
-    F       the same, 64 keys every 2 ms: the budget's rate, 64 pages in the time B-thread's four threads take to read
-            64 (about 31,000 a second, IO-AA-001-S1) (H4)
+    F       the same, 64 keys every 2 ms: 32,000 a second asked, about what B-thread's four threads read (31,000,
+            IO-AA-001-S1), of which the key lets 1,000 through (H4)
 
 The asked keys are of a table no transaction reads, each on a page asked for once a cell and never in the pool: a cell
 serves a reflinked copy of the volume, whose pages no cache holds. C01 and C02 are the archive's, cut to 2 s of ramp-up
@@ -88,7 +88,7 @@ def warm_meta(conn):
 
 def cell(args, base, scenario, arm, r, out):
     was, sampled = s1.host(), r == args.rounds
-    extra = s1.C02 + ("warm_keys_per_second = 2000\n" if arm in ASKS else "")
+    extra = s1.C02 + ("warm_keys_per_second = 1000\n" if arm in ASKS else "")
     s = s1.Server(args.a if arm in ("A", "A2") else args.b, base, f"{args.workdir}/run", 4, 262144, extra, new=False)
     try:
         before = close.sampled(s.conn) if sampled else None

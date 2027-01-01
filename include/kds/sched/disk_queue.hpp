@@ -110,9 +110,6 @@ public:
     void set_hint_budget(std::uint32_t pages) noexcept {
         hint_budget_.store(pages, std::memory_order_relaxed);
     }
-    std::uint32_t hint_budget() const noexcept {
-        return hint_budget_.load(std::memory_order_relaxed);
-    }
     std::uint32_t hints_in_flight() const noexcept {
         return hints_in_flight_.load(std::memory_order_relaxed);
     }

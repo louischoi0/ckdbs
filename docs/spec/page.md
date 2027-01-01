@@ -288,7 +288,7 @@ before any is asked for. It says nothing of how many keys exist or how many
 pages were resident, and no later statement can read its outcome but in
 `sys.meta`.
 
-**It is an option, off by default.** `warm_keys_per_second`, 0 to 2,000, is how
+**It is an option, off by default.** `warm_keys_per_second`, 0 to 1,000, is how
 many keys the instance's `WARM`s together may ask for in a second, and 0 is off: a `WARM` is
 then parsed, bound, answered `WARM` and let go whole, counted `warm_dropped_off`.
 It is not refused, since a refusal would fail the transaction of a client that

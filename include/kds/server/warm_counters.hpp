@@ -38,13 +38,15 @@ enum class WarmDrop : std::uint8_t {
 // (`warm_keys_per_second`), one for every core and session. What a warm costs
 // the others is its rate - each key is a descent, a page copied in and a page
 // gone from the pool - and a bound on reads in flight bounds none: 64 keys
-// asked every 2 ms under one alone took 22 % of C01 (IO-AE-001-S6).
+// asked every 2 ms under one alone took 22 % of C01's throughput, and at 2,000
+// keys a second C02's New-Order p50 was still 1.5 % worse, whence the ceiling
+// (IO-AE-001-S6, bench/v3.7.11/).
 //
 // Lock protocol: one word, moved by compare-and-swap: the time the keys taken
 // so far are paid up to. A full statement may be taken at once.
 class WarmRate {
 public:
-    static constexpr std::uint32_t kMaxKeysPerSecond = 2'000;  // the widest the gate read
+    static constexpr std::uint32_t kMaxKeysPerSecond = 1'000;
     static constexpr std::size_t kBurst = 128;
 
     // Before any core runs a statement. Zero, the value until then, is off.

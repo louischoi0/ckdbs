@@ -3127,6 +3127,12 @@ every page came from the device (`bench/v3.7.11/`, `results-io-ae-001-s1-*` and 
 | **point reads of other sessions on the writer's core, p50, asked ahead over not asked, 8 keys back to back** | **worse in every valid round: 1.1, 13 and 36 times** |
 | the same with a `WARM` and a write of 8 keys 255 times a second | 0.97 and 2.5 in two valid rounds; 0.69 to 0.95 in six of a run whose drive was not rested |
 
+**Those figures were read before the setting existed, with nothing holding the rate.** The server
+now lets through at most 1,000 keys a second for all sessions together (`warm_keys_per_second`'s
+ceiling), which the cells sent back to back, and the one of 8 keys 255 times a second, all ask more than: under
+the setting a part of their keys would be let go, so neither their gains nor their losses are to be
+expected whole. They were not read again with it.
+
 So: send it where the keys are known at least a device read (some 50 µs here) before the statement, and
 more for a long list; where the table does not fit the pool; and not back to back beside sessions whose
 point reads matter. Where a page is in the pool already, or in the operating

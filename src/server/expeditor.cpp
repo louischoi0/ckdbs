@@ -248,6 +248,12 @@ Status Expeditor::Config::ApplyFile(const ConfigFile& file) {
         if (!file.Has(key)) return Status::OK();
         auto v = file.GetUint(key);
         if (!v.ok()) return v.status();
+        // Cast, a wider value would pass for its low bits.
+        if (!std::in_range<T>(v.value())) {
+            return Status::InvalidArgument(file.origin() + ": " + key + " " +
+                                           std::to_string(v.value()) + " is past " +
+                                           std::to_string(std::numeric_limits<T>::max()));
+        }
         out = static_cast<T>(v.value());
         return Status::OK();
     };

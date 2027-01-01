@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -476,6 +477,33 @@ TEST_F(WarmTest, KeysPastTheRateAreLetGoAndTheRateComesBackWithTheClock) {
     EXPECT_EQ(db_->Execute(many), "WARM");
     EXPECT_EQ(db_->Execute("WARM t WHERE id = 400"), "WARM");
     EXPECT_EQ(Dropped(WarmDrop::kRate), 5u) << "idle time earned more than one statement";
+    Settle();
+    const WarmCounters& c = db_->warm_counters();
+    std::uint64_t ended = N(c.keys_read) + N(c.keys_no_read);
+    for (const WarmCounters::Count& dropped : c.dropped) ended += N(dropped);
+    EXPECT_EQ(ended, N(c.keys)) << "a key was accounted for twice or never";
+}
+
+TEST(WarmRateTest, CoresTakingTogetherGetOneBurstAndAnEarlierClockEarnsNothing) {
+    constexpr std::uint64_t kNow = 1'000'000'000;
+    for (int round = 0; round < 50; ++round) {
+        server::WarmRate rate;
+        rate.Set(1'000);
+        std::atomic<bool> go{false};
+        std::atomic<std::size_t> taken{0};
+        std::vector<std::thread> cores;
+        for (int core = 0; core < 4; ++core) {
+            cores.emplace_back([&] {
+                while (!go.load()) std::this_thread::yield();
+                for (int i = 0; i < 100; ++i) taken += rate.Take(1, kNow);
+            });
+        }
+        go = true;
+        for (std::thread& core : cores) core.join();
+        ASSERT_EQ(taken.load(), server::WarmRate::kBurst);
+        EXPECT_EQ(rate.Take(1, kNow - 1), 0u);
+        EXPECT_EQ(rate.Take(2, kNow + 1'000'000), 1u) << "the earlier clock moved the rate";
+    }
 }
 
 // ---- The task -----------------------------------------------------------------
