@@ -188,6 +188,14 @@ bool SchemaCanSpill(const Schema& schema) noexcept {
     return false;
 }
 
+Status CheckVectorLen(const SysColumnRow& col) {
+    if (IsVectorLen(col.len)) return Status::OK();
+    return Status::Unsupported("column '" + std::string(NameView(col.name)) +
+                               "' is a vector whose description (" + std::to_string(col.len) +
+                               ") this build does not read: it holds 1 to " +
+                               std::to_string(kMaxVectorDimensions) + " float32 dimensions");
+}
+
 Status CheckDeclarableColumnTypes(const Schema& schema) {
     for (const auto& col : schema.columns) {
         // A declared varchar or bytea cell width, checked at the catalog's own door
@@ -207,7 +215,9 @@ Status CheckDeclarableColumnTypes(const Schema& schema) {
         // A varchar's `len` of 0 is not unset: it is "the instance's
         // width", which every pre-v2.5.0 column carries, so only a
         // *declared* width is checked.
-        if (IsTaggedCellType(col.type_val) && col.len != 0) {
+        if (col.type_val == kTypeValVector) {
+            if (Status s = CheckVectorLen(col); !s.ok()) return s;
+        } else if (IsTaggedCellType(col.type_val) && col.len != 0) {
             if (Status s = storage::CheckInlineCellWidth(col.len); !s.ok()) {
                 return s.WithContext("column '" + std::string(NameView(col.name)) + "'");
             }

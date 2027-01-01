@@ -1386,6 +1386,7 @@ parser::AstValue TypeWord(std::uint32_t type_val) {
         case catalog::kTypeValFloat: return Str("float64");
         case catalog::kTypeValInterval: return Str("interval");
         case catalog::kTypeValBytea: return Str("bytea");
+        case catalog::kTypeValVector: return Str("vector");
         case catalog::kTypeValDecimal:
         case catalog::kTypeValDecimalWide: return Str("decimal");
         default: return Null();

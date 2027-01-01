@@ -201,6 +201,10 @@ Status CheckKeystoneColumn(const Schema& schema);
 // the build that created it.
 Status CheckDeclarableColumnTypes(const Schema& schema);
 
+// Whether this build reads the vector column's `len` (`IsVectorLen`): a bit it
+// does not know may say the value is stored some other way.
+Status CheckVectorLen(const SysColumnRow& col);
+
 // A column with no null bit - every `NOT NULL` column, which is every
 // column of a relation that declared nothing (null.md §2.2).
 inline constexpr std::uint16_t kNoNullBit = 0xFFFF;

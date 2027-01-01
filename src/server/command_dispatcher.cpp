@@ -8324,6 +8324,14 @@ DispatchOutcome CommandDispatcher::HandleAddColumn(const parser::AlterStmt& stmt
     // places it.
     catalog::SysColumnRow row{};
     if (auto refused = ColumnRowOf(col, /*pos=*/1, row); refused.has_value()) return *refused;
+    // Whatever its N, one whose cell would fit the slot either way included:
+    // the declaration is refused for what it says, not taken as the other.
+    if (row.type_val == catalog::kTypeValVector && !catalog::VectorIsOutOfRow(row.len)) {
+        return refuse("an added column lies in a column slot, which keeps a vector out of the "
+                      "row: declare it " + col.type_name + "(" + std::to_string(col.width) +
+                          ") OUT OF ROW",
+                      col.place_byte_offset != 0 ? col.place_byte_offset : col.type_byte_offset);
+    }
 
     return InDdlStatement(session, [&](WriteScope& scope) -> DispatchOutcome {
         auto oid = AlterColumnRelation(stmt, session, scope);
@@ -8441,11 +8449,20 @@ StatusOr<CommandDispatcher::TypeChange> CommandDispatcher::JudgeTypeChange(
         return refuse("it is part of the primary key, which is this relation's Keystone id and "
                       "is fixed at CREATE TABLE");
     }
+    if (from.type_val == to.type_val && to.type_val == catalog::kTypeValVector) {
+        return refuse(catalog::VectorDimensionsOf(from.len) == catalog::VectorDimensionsOf(to.len)
+                          ? "where a vector is kept is fixed at its declaration"
+                          : "a vector of one dimension count is no value of another: nothing is "
+                            "cut and nothing padded");
+    }
     // A width alone: the slot could hold some of them, and the order leaves
     // every one out (`rule-fixed-length-tuple.md` V5).
     if (from.type_val == to.type_val &&
         (to.type_val == catalog::kTypeValChar || catalog::IsTaggedCellType(to.type_val))) {
         return refuse("a cell's width is part of every row's fixed size (invariant 13)");
+    }
+    if (to.type_val == catalog::kTypeValVector && !catalog::VectorIsOutOfRow(to.len)) {
+        return refuse("the converted column takes a column slot, which keeps a vector OUT OF ROW");
     }
     auto width = catalog::RowLayout::ColumnWidth(to, ta.layout.inline_cell_width);
     if (!width.ok()) return width.status();
@@ -10049,7 +10066,8 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
     //
     // **`decimal128(p, s)` is not a spelling this code ever sees**:
     // the parser admits a type-argument list for `DECIMAL`, `CHAR`,
-    // `VARCHAR` and `BYTEA` only, so it is refused as taking no arguments.
+    // `VARCHAR`, `BYTEA` and `VECTOR` only, so it is refused as taking no
+    // arguments.
     // The wide type is reached by `decimal(p, s)` with p >= 19, the
     // promotion above - one type per declaration, by precision.
     if (row.type_val == catalog::kTypeValDecimal ||
@@ -10105,6 +10123,40 @@ std::optional<DispatchOutcome> CommandDispatcher::ColumnRowOf(const parser::Colu
         // by a bare `char`. Not refused the way a bare `decimal` is
         // - that refusal guards a silent decision about what a
         // stored value *means*, and char(1) decides nothing.
+    } else if (row.type_val == catalog::kTypeValVector) {
+        // ---- vector(N) [IN ROW | OUT OF ROW] (TYPE-AC-001) ---------
+        const auto refuse = [&](const std::string& what, std::uint32_t byte) {
+            return Refused(Status::InvalidArgument("column '" + col.name + "' " + what +
+                                                   " (byte " + std::to_string(byte) + ")"));
+        };
+        if (!col.has_width) {  // the parser's refusal; a schema may come by another door
+            return refuse("is a vector with no dimensions", col.type_byte_offset);
+        }
+        if (col.width == 0 || col.width > catalog::kMaxVectorDimensions) {
+            return refuse("cannot be vector(" + std::to_string(col.width) + "): a vector has 1 to " +
+                              std::to_string(catalog::kMaxVectorDimensions) + " dimensions",
+                          col.type_arg_byte_offset);
+        }
+        // Past it the value fills no cell there is.
+        constexpr std::uint32_t kMostInRow =
+            storage::InlineCapacity(storage::kMaxInlineCellWidth) / catalog::kVectorElementBytes;
+        using Place = parser::ColumnDef::Place;
+        if (col.place == Place::kInRow && col.width > kMostInRow) {
+            return refuse("cannot be kept IN ROW: a row holds a vector of at most " +
+                              std::to_string(kMostInRow) + " dimensions",
+                          col.place_byte_offset);
+        }
+        const bool out_of_row = col.place == Place::kUnsaid
+                                    ? col.width > catalog::kVectorInRowDefault
+                                    : col.place == Place::kOutOfRow;
+        row.len = catalog::PackVectorLen(col.width, out_of_row);
+        // Here at its byte: `Catalog::CreateCabin` refuses it too, and CREATE
+        // TABLE makes that refusal a warning.
+        if (col.cabin_policy == catalog::kCabinPolicyEnabled ||
+            col.cabin_policy == catalog::kCabinPolicyAuto) {
+            return Refused(exec::VectorIsNoKey(
+                "a cabin", " (byte " + std::to_string(col.cabin_byte_offset) + ")"));
+        }
     } else if (catalog::IsTaggedCellType(row.type_val)) {
         if (col.has_width) {
             if (Status s = storage::CheckInlineCellWidth(col.width); !s.ok()) {
@@ -10148,10 +10200,6 @@ Status BtreeKeyRefusal(const parser::CreateTableStmt& stmt, std::span<const std:
     std::uint32_t least = 0;  // with every integer column at one bit
     for (std::size_t i = 0; i < key.size(); ++i) {
         const parser::ColumnDef& written = stmt.columns[primary[i]];
-        // A type that keys nothing is no heap's key either.
-        if (auto width = exec::IndexKeyColumnWidth(key[i]); !width.ok()) {
-            return width.status().WithMessage(width.status().message() + byte);
-        }
         if (key[i].pos > 0xFF && far == nullptr) far = &written;
         const bool narrows = catalog::MaxKeyBoundBits(key[i].type_val).has_value();
         const std::optional<std::uint32_t> own = catalog::EmbeddedKeyColumnBits(key[i]);
@@ -10396,6 +10444,14 @@ DispatchOutcome CommandDispatcher::HandleCreateTableSql(std::string_view line,
                 }
                 key_positions.push_back(static_cast<std::uint16_t>(first_declared + primary[k]));
                 key_columns.push_back(column);
+            }
+            // A type that keys nothing is refused on either kind, at the key's
+            // byte and before anything is made.
+            for (const catalog::SysColumnRow& column : key_columns) {
+                if (auto width = exec::IndexKeyColumnWidth(column); !width.ok()) {
+                    return Refused(width.status().WithMessage(
+                        width.status().message() + " (byte " + std::to_string(primary_at) + ")"));
+                }
             }
             // **A btree's key is the Keystone or embedded, and nothing else**
             // (KEY-AB-001-R4): refused here, before anything is made.
@@ -11752,9 +11808,13 @@ StatusOr<parser::InsertStmt> CommandDispatcher::InsertSelectRows(const catalog::
         // carries 0 where an `int64` column carries its width.
         const bool decimal = want.type_val == catalog::kTypeValDecimal ||
                              want.type_val == catalog::kTypeValDecimalWide;
+        // And for a vector, whose N is its type (R4).
+        const bool vector = want.type_val == catalog::kTypeValVector;
         const bool same = got.type_val == want.type_val &&
                           (!decimal || catalog::DecimalScaleOf(got.len) ==
-                                           catalog::DecimalScaleOf(want.len));
+                                           catalog::DecimalScaleOf(want.len)) &&
+                          (!vector || catalog::VectorDimensionsOf(got.len) ==
+                                          catalog::VectorDimensionsOf(want.len));
         if (!text && !same) {
             return Status::InvalidArgument(
                 "the SELECT's column " + std::to_string(i + 1) + " is " + exec::SetTypeName(got) +

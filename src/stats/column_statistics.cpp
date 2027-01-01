@@ -608,7 +608,7 @@ public:
     void Get(parser::AstValue& value) {
         std::uint8_t type = 0;
         Get(type);
-        if (type > static_cast<std::uint8_t>(parser::ValueType::kBytes)) return Fail();
+        if (type > static_cast<std::uint8_t>(parser::ValueType::kVector)) return Fail();
         value.type = static_cast<parser::ValueType>(type);
         Get(value.scale);
         Get(value.int_val);

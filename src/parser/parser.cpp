@@ -231,7 +231,7 @@ Status Parser::ParseTypeSpec(TypeSpec& out) {
         const std::uint32_t paren_at = lexer_.Peek().byte_offset;
         const bool takes_precision = IEquals(out.name, "DECIMAL");
         const bool takes_width = IEquals(out.name, "CHAR") || IEquals(out.name, "VARCHAR") ||
-                                 IEquals(out.name, "BYTEA");
+                                 IEquals(out.name, "BYTEA") || IEquals(out.name, "VECTOR");
         if (!takes_precision && !takes_width) {
             return Status::InvalidArgument("type '" + out.name + "' takes no arguments (byte " +
                                            std::to_string(paren_at) + ")");
@@ -240,9 +240,12 @@ Status Parser::ParseTypeSpec(TypeSpec& out) {
         out.arg_byte_offset = lexer_.Peek().byte_offset;
 
         if (takes_width) {
-            auto width = ParseTypeArgument("width");
+            const bool vector = IEquals(out.name, "VECTOR");
+            auto width = ParseTypeArgument(vector ? "dimension count" : "width");
             if (!width.ok()) return width.status();
-            if (Status s = ExpectToken(TokenType::kRParen, "')' after a character type's width");
+            if (Status s = ExpectToken(TokenType::kRParen,
+                                       vector ? "')' after a vector's dimension count"
+                                              : "')' after a character type's width");
                 !s.ok()) {
                 return s;
             }
@@ -2074,6 +2077,30 @@ Status Parser::ParseColumnType(ColumnDef& col) {
             "at byte " + std::to_string(col.type_byte_offset) +
             "; there is no default scale, because one would be a silent decision about "
             "what a stored value means");
+    }
+    if (!IEquals(col.type_name, "VECTOR")) return Status::OK();
+    if (!col.has_width) {
+        return Status::InvalidArgument("column '" + col.name +
+                                       "' needs its dimensions - `vector(N)` - at byte " +
+                                       std::to_string(col.type_byte_offset));
+    }
+    // Its place, `IN ROW` or `OUT OF ROW` (TYPE-AC-001). `OUT`, `OF` and `ROW`
+    // are unreserved.
+    const Token& place = lexer_.Peek();
+    const bool in_row = place.type == TokenType::kKeyword && place.kw == Keyword::kIn;
+    if (!in_row && !(place.type == TokenType::kIdent && IEquals(place.text, "OUT"))) {
+        return Status::OK();
+    }
+    col.place = in_row ? ColumnDef::Place::kInRow : ColumnDef::Place::kOutOfRow;
+    col.place_byte_offset = place.byte_offset;
+    lexer_.Next();
+    if (!in_row) {
+        if (Status s = ExpectKeyword("OF"); !s.ok()) {
+            return s.WithContext("a vector's place is written `IN ROW` or `OUT OF ROW`");
+        }
+    }
+    if (Status s = ExpectKeyword("ROW"); !s.ok()) {
+        return s.WithContext("a vector's place is written `IN ROW` or `OUT OF ROW`");
     }
     return Status::OK();
 }

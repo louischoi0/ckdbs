@@ -416,6 +416,12 @@ std::string ColumnTypeText(const SysColumnRow& col, std::string_view base_name) 
         return std::string(base_name) + "(" + std::to_string(DecimalPrecisionOf(col.len)) + "," +
                std::to_string(DecimalScaleOf(col.len)) + ")";
     }
+    // The place is always written: which one a bare `vector(N)` takes may move
+    // between builds, and the column's does not.
+    if (col.type_val == kTypeValVector) {
+        return std::string(base_name) + "(" + std::to_string(VectorDimensionsOf(col.len)) + ")" +
+               (VectorIsOutOfRow(col.len) ? " OUT OF ROW" : " IN ROW");
+    }
     // `char`, and a varchar or a bytea that declared a width, are the other
     // types whose width is part of the name. Their `len` of 0 renders bare:
     // it means the instance's kds.inline_cell_width (row_layout.cpp), and

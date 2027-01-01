@@ -144,6 +144,19 @@ Status ParseIntervalLiteral(std::string_view text, std::int64_t& months, std::in
 // and not the text, which may be long.
 StatusOr<std::string> ParseBytesLiteral(std::string_view text);
 
+// **The one door a vector comes through** (TYPE-AC-001): `bytes` as the value
+// a `vector(dimensions)` holds - exactly 4 bytes a dimension, `float32`
+// little-endian, each finite (`OutOfRange` else), a negative zero as zero. So
+// two vectors are equal exactly when their bytes are.
+StatusOr<std::string> AdmitVector(std::string bytes, std::uint32_t dimensions);
+
+// A vector's text -> its admitted bytes: `[0.1, -2, 3e-4]`, exactly
+// `dimensions` numbers in a float64's spelling, parted by commas, blanks
+// admitted inside the brackets. Each is rounded once to the nearest float32;
+// one past the type at either end is refused, as a float64's is. The refusal
+// names the character or the element and not the text, which may be long.
+StatusOr<std::string> ParseVectorLiteral(std::string_view text, std::uint32_t dimensions);
+
 // A timestamp moved by an interval (types.md §2e): the months first, by the
 // calendar, the day held to the target month's last; then the microseconds.
 // nullopt where the result is outside `kMinEpochMicros..kMaxEpochMicros`,
@@ -173,6 +186,10 @@ std::string FormatDecimal(std::int64_t unscaled, std::uint8_t scale);
 std::string FormatDecimalWide(Int128 unscaled, std::uint8_t scale);
 std::string FormatUuid(std::int64_t high, std::int64_t low);  // lower case
 std::string FormatBytes(std::string_view bytes);  // hexadecimal digit pairs, lower case
+
+// `[0.1,-2,3e-04]`: each element the fewest characters that read back to the
+// same float32.
+std::string FormatVector(std::string_view bytes);
 
 // Every unit that is not zero, the largest first, each with its own sign:
 // `1 year 2 months`, `-1 day`, `3 hours 0.5 seconds`; `0 seconds` for none.

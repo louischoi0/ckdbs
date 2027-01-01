@@ -141,6 +141,7 @@ inline constexpr Oid kTypeDroppedView = 37;
 inline constexpr Oid kTypeUuid = 38;
 inline constexpr Oid kTypeInterval = 39;  // §2e, the same way
 inline constexpr Oid kTypeBytea = 40;     // §2f, the same way
+inline constexpr Oid kTypeVector = 41;    // TYPE-AC-001, the same way
 
 // The one test for "this sys.objects row holds a name in a namespace's
 // relation name space" (NS6), and for its undecided-drop counterpart: every
@@ -375,6 +376,7 @@ inline constexpr Oid kAllWellKnownOids[] = {
     kTypeDate,            kTypeTimestamp,        kTypeDecimalWide,
     kTypeDroppedTable,    kTypeDroppedNamespace, kTypeView,             kTypeDroppedView,
     kTypeUuid,            kTypeInterval,         kTypeBytea,
+    kTypeVector,
     kSysTypesTable,       kSysObjectsTable,
     kSysColumnsTable,     kSysTablesTable,       kSysIndexesTable,
     kSysPatternsTable,    kSysAssertionsTable,
@@ -630,12 +632,25 @@ inline constexpr std::uint32_t kTypeValInterval = 15;
 // `bytea` (docs/spec/types.md §2f): any bytes, in a varchar's cell.
 inline constexpr std::uint32_t kTypeValBytea = 16;
 
+// `vector(N)` (TYPE-AC-001): N `float32`, little-endian, in a tagged cell. Its
+// `len` is N and its place, never a width (`PackVectorLen`, rows.hpp).
+inline constexpr std::uint32_t kTypeValVector = 17;
+
 // Whether a column of the type is a **tagged cell** (storage/tagged_cell.hpp):
 // its width is the column's or the instance's, and a value past it is a
 // var-heap spill. `char` is fixed by declaration and every other type by its
 // width, so none of those can exceed its cell or carries a tag.
 constexpr bool IsTaggedCellType(std::uint32_t type_val) noexcept {
-    return type_val == kTypeValVarchar || type_val == kTypeValBytea;
+    return type_val == kTypeValVarchar || type_val == kTypeValBytea ||
+           type_val == kTypeValVector;
+}
+
+// `[quiet-wrong]` Whether two values of the type are equal or not and nothing
+// more: whatever puts values in an order refuses it at the compile
+// (`exec::HasNoOrder`), since a comparison answers a bool and can refuse
+// nothing.
+constexpr bool IsUnorderedType(std::uint32_t type_val) noexcept {
+    return type_val == kTypeValInterval || type_val == kTypeValVector;
 }
 
 // Whether an index key holds only a value's first bytes, zero-padded (IX6).
@@ -645,11 +660,11 @@ constexpr bool IsPrefixKeyedType(std::uint32_t type_val) noexcept {
     return type_val == kTypeValChar || IsTaggedCellType(type_val);
 }
 
-// `catalog::TypeModOf` (rows.hpp) spells these two numbers literally,
+// `catalog::TypeModOf` (rows.hpp) spells these three numbers literally,
 // because rows.hpp is included *by* this header and cannot name them. The
-// two spellings are pinned together here so a renumber - which would be a
+// spellings are pinned together here so a renumber - which would be a
 // format change anyway - cannot leave one of them behind.
-static_assert(kTypeValDecimal == 7 && kTypeValDecimalWide == 13,
+static_assert(kTypeValDecimal == 7 && kTypeValDecimalWide == 13 && kTypeValVector == 17,
               "catalog::TypeModOf spells these values literally; keep them in step");
 
 // How a relation's rows are stored, on its `sys.tables` row. A user

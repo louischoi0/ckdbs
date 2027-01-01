@@ -603,7 +603,7 @@ leaves=<x> leaves_read=<n> rows_read=<n> nulls=<n> spilled=<n> common=<v>=<n>,..
 bounds=<v>,... origin=<o> version=<n> made_at=<us> relation=<ns.t> column=<c>`
 (`exec/statistics_document.hpp`). A value is written as a reply renders it, with a space, `%`,
 `,`, `=` and every byte outside printable ASCII as `%` and two lower-case
-hexadecimal digits. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
+hexadecimal digits; a space in the type is `%20`. `IMPORT` needs `type`, `rows`, `distinct` and `rows_read`, takes the
 other figures, and passes `origin` to `column` by. It refuses at its byte
 another type than the column's, an estimate of 2^63 or more, a value the type does not take, common values out of order or
 twice, bounds that descend or are of a type with no histogram, a longer list than a gather makes,

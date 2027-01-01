@@ -281,7 +281,7 @@ value.
 greater.** One month and thirty days have no order. `=` and `!=` compare both
 fields, so `'1 month' = '30 days'` is false and `'1 day' = '24 hours'` is
 true. Every use of an order is refused `Unsupported` at its compile
-(`exec::IntervalHasNoOrder`): `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`,
+(`exec::HasNoOrder`): `<`, `<=`, `>`, `>=`, `BETWEEN`, `ORDER BY`,
 `MIN`, `MAX`, `GREATEST`, `LEAST`, and a key column of an index, a unique
 index or a `PRIMARY KEY`. `SUM` and `AVG` are refused; `COUNT`, `DISTINCT` and `GROUP
 BY` answer. It is a Cabin's column, an assertion's `GROUP BY` column and a

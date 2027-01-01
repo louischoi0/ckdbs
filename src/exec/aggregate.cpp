@@ -203,6 +203,9 @@ Status Aggregator::EncodeValue(const parser::AstValue& value, std::string& out) 
             return Status::OK();
         }
 
+        case parser::ValueType::kVector:  // refused at the compile, `COUNT(DISTINCT v)` too
+            return VectorIsNoKey("a group", "");
+
         case parser::ValueType::kParam:
             // A value position with nothing bound to it. Unreachable since
             // declared patterns were withdrawn (ast.hpp), and refused

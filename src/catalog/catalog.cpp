@@ -2184,7 +2184,8 @@ Status Catalog::AddColumn(Oid table_oid, const SysColumnRow& column, std::uint16
             "a column slot is " + std::to_string(kColumnSlotWidth) + " bytes and this column's " +
             "cell is " + std::to_string(width.value()) +
             "; a string column added to a relation is varchar(16) and a byte column bytea(16), "
-            "which hold a value of any length and spill one past 13 bytes");
+            "which hold a value of any length and spill one past 13 bytes, and a vector is "
+            "OUT OF ROW");
     }
     // The layout the relation will have, built before anything is written:
     // the row size it computes is the one every row already has, and a
@@ -2923,6 +2924,7 @@ constexpr CodeType kCodeTypes[] = {
     {kTypeUuid, "uuid", kTypeValUuid, 16},
     {kTypeInterval, "interval", kTypeValInterval, 16},
     {kTypeBytea, "bytea", kTypeValBytea, 0},  // 0: the instance's width, as varchar's
+    {kTypeVector, "vector", kTypeValVector, 0},  // 0: a column of it names its N
 };
 
 }  // namespace
@@ -3917,6 +3919,12 @@ StatusOr<std::uint64_t> Catalog::CreateCabin(Oid rel_oid, std::uint16_t col_pos,
                                        std::string(NameView(column.name)) +
                                        "' was declared NO CABIN");
     }
+    // `[quiet-wrong]` Here for every door, the optimizer's among them: a vector
+    // keys nothing (TYPE-AC-001 §2.2). The statements refuse it at its byte.
+    if (column.type_val == kTypeValVector) {
+        return Status::Unsupported("catalog: column '" + std::string(NameView(column.name)) +
+                                   "' is a vector, which keys no cabin");
+    }
 
     // Issued before the hold below, so the hold nests no other catalog
     // page; a refused create burns it, which the row-id sequence permits.
@@ -4742,6 +4750,11 @@ Status Catalog::CheckIndexDef(const IndexDef& def, std::uint64_t own_trx_id) {
         if (schema.columns[pos].dropped()) {
             return Status::InvalidArgument("catalog: " + std::string(role) + " column position " +
                                             std::to_string(pos) + " is a dropped column");
+        }
+        if (schema.columns[pos].type_val == kTypeValVector) {
+            return Status::Unsupported("catalog: " + std::string(role) + " column '" +
+                                       std::string(NameView(schema.columns[pos].name)) +
+                                       "' is a vector, which no index holds");
         }
         return Status::OK();
     };

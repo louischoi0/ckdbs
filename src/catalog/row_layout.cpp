@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <string>
 
 #include "kds/catalog/schema.hpp"
@@ -28,6 +29,16 @@ StatusOr<std::uint32_t> RowLayout::ColumnWidth(const SysColumnRow& col,
         // has always carried (docs/spec/types.md §2b).
         case kTypeValVarchar:
         case kTypeValBytea: return col.len != 0 ? col.len : inline_cell_width;
+        // `[quiet-wrong]` Its `len` is N and its place, never a width. In the
+        // row, the cell a value fills, and no cell is under the floor, which
+        // one to three dimensions are; out of it, the floor.
+        case kTypeValVector:
+            if (Status s = CheckVectorLen(col); !s.ok()) return s;
+            return VectorIsOutOfRow(col.len)
+                       ? storage::kMinInlineCellWidth
+                       : std::max(storage::kMinInlineCellWidth,
+                                  VectorBytesOf(col.len) + static_cast<std::uint32_t>(
+                                                               storage::kCellInlineBytesOffset));
         // docs/spec/types.md TY1/TY2/TY4. All three are fixed-width by
         // construction, which is why they are expressible at all: a
         // relation's row size is a schema constant (invariant 13), so a

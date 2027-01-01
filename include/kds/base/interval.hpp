@@ -48,7 +48,7 @@ inline bool IntervalPadIsZero(std::span<const std::byte, kIntervalBytes> in) noe
 
 // One number a value, equal only for one interval. **An identity and never an
 // order**: a month is no fixed number of days, so a caller that puts two
-// intervals in an order is refused at its compile (`IntervalHasNoOrder`).
+// intervals in an order is refused at its compile (`exec::HasNoOrder`).
 constexpr Int128 IntervalIdentity(std::int64_t months, std::int64_t micros) noexcept {
     return Int128FromHalves(months, micros);
 }
