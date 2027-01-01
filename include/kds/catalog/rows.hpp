@@ -385,16 +385,14 @@ inline constexpr std::uint8_t DecimalPrecisionOf(std::uint32_t len) noexcept {
 //     bits 24 to 27   the element: 0, `float32`, is the only one
 //     the rest        zero
 //
-// `[quiet-wrong]` **The place is read from here and never from N** (R5): which
-// N is kept in the row by default may move between builds, and a stored row's
-// cell is the one its column was declared with.
+// `[quiet-wrong]` **The place is read from here and never from N** (R5): where
+// a declaration that names no place keeps its values - out of the row, at any N,
+// since TYPE-AC-001-S4 - may move between builds, and a stored row's cell is the
+// one its column was declared with.
 inline constexpr std::uint32_t kMaxVectorDimensions = 4096;
 inline constexpr std::uint32_t kVectorElementBytes = 4;
 inline constexpr std::uint32_t kVectorDimensionBits = 0x1FFF;
 inline constexpr std::uint32_t kVectorOutOfRowBit = 1u << 16;
-// A declaration that names no place keeps its values in the row to this many
-// dimensions. Provisional (M2): TYPE-AC-001-S4 sets it.
-inline constexpr std::uint32_t kVectorInRowDefault = 128;
 
 inline constexpr std::uint32_t PackVectorLen(std::uint32_t dimensions, bool out_of_row) noexcept {
     return dimensions | (out_of_row ? kVectorOutOfRowBit : 0);

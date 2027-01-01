@@ -571,7 +571,7 @@ TEST_F(KwpLoadServerTest, EveryTypeLoadsAndOneChunkMixesNamedAndIssuedKeys) {
         dispatcher_
             ->Dispatch("CREATE TABLE t (id int64, a int8, b int16, c int32, d uint64, "
                        "e bool, f date, g timestamp, h decimal(10,2), i decimal(30,4), "
-                       "j char(4), k varchar, l uuid, m float64, o interval, p bytea(16), q vector(2), r vector(5) OUT OF ROW, n int64 NULL)")
+                       "j char(4), k varchar, l uuid, m float64, o interval, p bytea(16), q vector(2) IN ROW, r vector(5) OUT OF ROW, n int64 NULL)")
             .response;
     ASSERT_EQ(created.rfind("CREATED", 0), 0u) << created;
     auto access = boot_->catalog.InitTableAccess(boot_->catalog.FindTableOidByName(::kds::catalog::kNamespacePublic, "t").value());

@@ -1598,7 +1598,7 @@ TEST_F(TemplateTest, AKeptWritesIntervalAndByteaAreEachCallsOwn) {
 // A vector's too, in either place, given by the call and carried from a row, and
 // carried into a column that is no vector as its text (TYPE-AC-001-S2).
 TEST_F(TemplateTest, AKeptWritesVectorIsEachCallsOwn) {
-    Ok("CREATE TABLE ve (id int64 PRIMARY KEY, i vector(3), o vector(3) OUT OF ROW, s varchar) BTREE");
+    Ok("CREATE TABLE ve (id int64 PRIMARY KEY, i vector(3) IN ROW, o vector(3) OUT OF ROW, s varchar) BTREE");
     Ok("INSERT INTO ve VALUES (1, '[0,0,0]', '[0,0,0]', '')");
     Ok("CREATE TEMPLATE setve (v vector(3), k int64) AS "
        "CHECK ($v != '[9,9,9]'); "

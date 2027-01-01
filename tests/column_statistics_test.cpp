@@ -769,7 +769,7 @@ TEST_F(ColumnGatherTest, WhatAShutdownWritesLoadsBackWholeOrNotAtAll) {
 // TYPE-AC-001-S0 §1: the reader's bound is the last value kind, and a value past
 // it drops the whole saved set.
 TEST_F(ColumnGatherTest, AVectorsCommonValuesAreCountedSavedAndLoadedAndHaveNoBounds) {
-    Ok("CREATE TABLE s (id int64, v vector(4) NULL, o vector(4) OUT OF ROW) BTREE");
+    Ok("CREATE TABLE s (id int64, v vector(4) IN ROW NULL, o vector(4) OUT OF ROW) BTREE");
     Fill("s", 1, 400, [](int i) {
         const std::string k = std::to_string(i % 50);
         return (i % 10 == 0 ? std::string("NULL") : "'[" + k + ",0,0,1]'") + ", '[1,2,3," + k + "]'";
@@ -799,7 +799,7 @@ TEST_F(ColumnGatherTest, AVectorsCommonValuesAreCountedSavedAndLoadedAndHaveNoBo
 
     // Out as a document and into another relation, each place its own type: the
     // type's text has blanks in it, and a document is words apart by them.
-    Ok("CREATE TABLE s2 (id int64, v vector(4) NULL, o vector(4) OUT OF ROW) BTREE");
+    Ok("CREATE TABLE s2 (id int64, v vector(4) IN ROW NULL, o vector(4) OUT OF ROW) BTREE");
     for (const std::string c : {"v", "o"}) {
         const std::string out = Local("EXPORT STATISTICS ON s (" + c + ")");
         const std::string document = out.substr(out.find("KDS-STATISTICS"));

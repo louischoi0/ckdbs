@@ -981,7 +981,7 @@ TEST_F(KwpSessionTest, AVectorBindsByItsBytesAsItsTextBinds) {
     const std::string wide = std::to_string(catalog::kMaxVectorDimensions);
     for (const std::string t : {"xa", "xb"}) {
         Run("CREATE TABLE " + t + "p (id int64 PRIMARY KEY, v int64) BTREE");
-        Run("CREATE TABLE " + t + " (id int64, i vector(4), o vector(4) OUT OF ROW NULL, s varchar NULL, "
+        Run("CREATE TABLE " + t + " (id int64, i vector(4) IN ROW, o vector(4) OUT OF ROW NULL, s varchar NULL, "
             "n int64 NULL, b bytea NULL, c char(40) NULL, f int64 NULL REFERENCES " + t + "p)");
         for (const std::string n : {std::string("1"), std::string("128"), std::string("768"), wide}) {
             Run("CREATE TABLE " + t + "_" + n + " (id int64, v vector(" + n + ") OUT OF ROW)");
@@ -1133,7 +1133,7 @@ TEST_F(KwpSessionTest, AVectorBindsByItsBytesAsItsTextBinds) {
 
 // A plan's rule reads the argument, which the kept road holds as bytes.
 TEST_F(KwpSessionTest, AWritesPlanReadsABoundVectorAsItsText) {
-    Run("CREATE TABLE w (id int64, v vector(2), n int64) BTREE");
+    Run("CREATE TABLE w (id int64, v vector(2) IN ROW, n int64) BTREE");
     Run("INSERT INTO w VALUES (1, '[0,0]', 7)");
     Run("CREATE INDEX w_n ON w (n)");
     const std::string made = Run(
