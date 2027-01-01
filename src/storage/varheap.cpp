@@ -354,6 +354,13 @@ StatusOr<Tail> HoldTail(storage::PageStore& store, PageId root, std::uint64_t ow
             }
             if (!bytes.ok()) return bytes.status();
             next = PageNextPageId(bytes.value().bytes());
+            // **How a page emptied before the last stop is found again**
+            // (`heap-and-tuple.md` §3.4b): no hint outlives a mount, so a
+            // chain's first append after one passes every page it has.
+            if (PageReuse* const reuse = store.varheap_reuse();
+                reuse != nullptr && PageReusable(bytes.value().bytes(), owner_oid)) {
+                reuse->Note(owner_oid, tail_id, /*found=*/true);
+            }
         }
         if (next == kInvalidPageId) {
             auto held = store.Get(tail_id);

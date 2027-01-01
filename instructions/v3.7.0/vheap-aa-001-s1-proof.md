@@ -262,7 +262,7 @@ rolls back; `U` appends after the set-back.
 |---|---|---|
 | E5 | `T`'s append, or its row's compensation | `T` a loser: the slot released |
 | E6 | `T`'s release, before `TXN_ABORT` | released a second time, a no-op; by L5 no image follows it |
-| E7 | `TXN_ABORT` | the page empty of live slots, set back by no one: Q4's walk finds it |
+| E7 | `TXN_ABORT` | the page empty of live slots, set back by no one: Q4's walk finds it (S4: the first append's own, on its way to the tail; a note only, so SB1 to SB3 hold over it as over any) |
 | E8 | the image | an empty page in its chain, in no list: the same walk |
 | E9 | `U`'s undo record | `U` a loser naming a slot past the directory: nothing to release (`src/txn/varheap_release.cpp:33`). The image precedes the record, so the slot does not read as an older value |
 | E10 | `U`'s append, or its row | slot released |
@@ -273,6 +273,12 @@ under the hold a writeback's copy needs, so a page on the device is the old one
 or one stamped with the image. A refused append leaves the frame as it was. The
 old page under a surviving image is rebuilt whole; so is a torn one, an image
 being a whole-page record. The new page meets only skipped records.
+
+**After a mount (added at S4).** No reader of the life before is alive, and a
+walk of this one is told "resolved" of every writer before the stop: the
+manager opens with its floor at the recovered high-water
+(`include/kds/txn/manager.hpp:359`). So L3 and R2 start afresh, and a page
+found at E7 or E8 goes through SB1 to SB3 as any other.
 
 **A second crash in recovery.** Undo's releases are idempotent, and nothing is
 set back before the mount serves, by when every loser has its `TXN_ABORT`.
@@ -344,6 +350,7 @@ inside `MintReadView`, Y9 one before `TXN_ABORT`.
 | Y15 | two cores appending to one listed page, crash: the mount opens and every committed value reads | SB6's hold over the undo record and the append | S3 |
 | Y12 | the image's append refused: the frame is as it was | SB4's order | S3 |
 | Y13 | the tail emptied: never set back. A page set back: the chain's length and `DROP TABLE`'s page count unchanged | SB1's link test; SB4's kept link (R4) | S3 |
+| Y16 | added at S4: a mount over an emptied page and one set back, its first append's walk, their set-backs and reuse, the log cut at every record: both pages are used again and every committed value reads | the walk's note; no rule of §2 | S4 |
 | Y14 | a relation dropped with a page noted: no image of it is logged after the drop | RL2 at the set-back | S3 |
 
 ## 9. Marks

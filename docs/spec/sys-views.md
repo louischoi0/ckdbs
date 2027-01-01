@@ -1029,8 +1029,9 @@ the refused stay allocated until `DROP TABLE`.
 
 **The `varheap_reuse` section** (VHEAP-AA-001-S3, `heap-and-tuple.md` §3.4b)
 is the instance's too: var-heap pages, each as `varheap_pages_<name>`. Since
-the instance started: `noted`, found emptied; `set_back`, made empty and
-offered to appends; `dropped`, past the table's 2^20; `lost`, whose look or
+the instance started: `noted`, found emptied, by a release or by the walk after
+a mount; `set_back`, offered to appends, made empty first where a slot was
+left; `dropped`, past the table's 2^20; `lost`, whose look or
 set-back failed. Now: `pending`, noted or waiting out their grace; `listed`,
 offered to appends and not yet found full.
 

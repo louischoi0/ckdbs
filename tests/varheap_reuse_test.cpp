@@ -31,7 +31,7 @@
 #include "kds/txn/varheap_release.hpp"
 
 // **An emptied var-heap page set back and used again** (VHEAP-AA-001-S3;
-// `docs/spec/heap-and-tuple.md` §3.4b). The cells Y8 to Y15 of
+// `docs/spec/heap-and-tuple.md` §3.4b). The cells Y8 to Y16 of
 // `instructions/v3.7.0/vheap-aa-001-s1-proof.md` §8, each named by the rule
 // whose removal fails it; Y11 pins SB4's image, and the two-core cell SB6's
 // hold over an append's records.
@@ -234,6 +234,47 @@ TEST_F(VarHeapReuseTest, AListedPageThatDoesNotReadIsPassedOver) {
     Ok(Insert("k", 6, kNew));
     EXPECT_EQ(Pages().listed, 0u);
     EXPECT_NE(Local("SELECT s FROM k WHERE id = 6").find(kNew), std::string::npos);
+}
+
+// A mount remembers no tail, so the next append walks the chain from its root.
+// The pages emptied before are noted by that walk; one tracked already, one
+// with a live value and an emptied tail are not. One set back before the
+// mount is offered again with nothing logged.
+TEST_F(VarHeapReuseTest, TheWalkToAForgottenTailNotesTheEmptiedPagesOfItsChain) {
+    const PageId first = Of(1);
+    store_.SetVarHeapReuse(nullptr);  // as releases no one notes
+    Ok("UPDATE k SET s = 'in' WHERE id <= 2");
+    Step();
+    store_.SetVarHeapReuse(&reuse_);
+    Ok(Insert("k", 6, kOld));  // the tail is remembered, and now full
+    ASSERT_EQ(Pages().noted, 0u);
+    store_.SetVarHeapTailHint(root_, kInvalidPageId);
+    Ok(Insert("k", 7, kOld));
+    EXPECT_EQ(Pages().noted, 1u);
+    const auto oid = AccessIn(boot_->catalog, "k")->oid;
+    const auto walk = [&] {
+        store_.SetVarHeapTailHint(root_, kInvalidPageId);
+        ASSERT_TRUE(varheap::FindTail(store_, root_, oid).ok());
+    };
+    walk();
+    EXPECT_EQ(Pages().noted, 1u) << "a page noted was noted again";
+    Step();
+    EXPECT_EQ(Pages().set_back, 1u);
+    ASSERT_EQ(Pages().listed, 1u);
+    Ok("UPDATE k SET s = 'in' WHERE id = 7");  // the tail's one value
+    Step();
+    walk();
+    EXPECT_EQ(Pages().noted, 1u) << "the tail, or a page offered to appends, was noted";
+    reuse_.Forget(oid);
+    walk();
+    EXPECT_EQ(Pages().noted, 2u);
+    const wal::Lsn logged = wal_->appended_lsn();
+    Step();
+    EXPECT_EQ(Pages().listed, 1u);
+    EXPECT_EQ(wal_->appended_lsn(), logged) << "a page already empty was logged";
+    Ok(Insert("k", 8, kNew));
+    EXPECT_EQ(Of(8), first);
+    EXPECT_EQ(Length(store_, root_), 4u);
 }
 
 // OW1: a declaration relation's writers hold no stamp, so its pages are never
@@ -515,6 +556,108 @@ TEST_F(VarHeapReuseCrashTest, Y11EveryCutAcrossASetBackAndItsReuseKeepsWhatIsCom
     });
     EXPECT_GT(with_ten, 3u) << "no cut lies after the append into the page set back";
     EXPECT_GE(with_twelve, 1u);
+}
+
+// The walk after a mount: one page emptied and one already set back at the
+// stop, both found by the first append, set back and filled, and the log cut
+// at every record of it.
+TEST_F(VarHeapReuseCrashTest, Y16EveryCutAcrossAMountsWalkAndItsReuseKeepsWhatIsCommitted) {
+    crash_rig::TempDir stopped;
+    {
+        CurrentCoreGuard as(0);
+        crash_rig::Ok(d(), "CREATE TABLE t (id int64, s varchar(16), v int64) BTREE");
+        for (int id = 1; id <= 5; ++id) crash_rig::Ok(d(), Insert("t", id, kOld));
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id <= 2");
+        Step(12);
+        ASSERT_EQ(Pages().set_back, 1u);
+        crash_rig::Ok(d(), "UPDATE t SET s = 'in' WHERE id = 3 OR id = 4");
+        for (int i = 0; i < 20 && Pages().pending == 0; ++i) Step(1);
+        ASSERT_EQ(Pages().pending, 1u);
+        ASSERT_TRUE(rig_->Snapshot(stopped.path).ok());
+        rig_.reset();
+    }
+    const auto meta = [](Expeditor& db, const char* field) {
+        return testing_view::MetaField(db.dispatcher().Dispatch("SHOW META").response, field);
+    };
+    const auto step = [](Expeditor& db) {
+        for (int i = 0; i < 12; ++i) {
+            for (std::uint32_t core : {0u, 1u}) {
+                db.unit_stamps().PublishUnits(core, db.unit_stamps().Now());
+            }
+            auto stepped = db.dispatcher().StepOwedRelease(256);
+            ASSERT_TRUE(stepped.ok()) << stepped.status().message();
+        }
+    };
+    // What a crash leaves of a mounted server: its files, as they are.
+    const auto copy = [&](const crash_rig::TempDir& to) {
+        std::filesystem::copy(stopped.path, to.path,
+                              std::filesystem::copy_options::recursive |
+                                  std::filesystem::copy_options::overwrite_existing);
+    };
+    crash_rig::TempDir before;
+    crash_rig::TempDir after;
+    {
+        CurrentCoreGuard as(0);
+        auto mounted = crash_rig::Mount(stopped.path);
+        ASSERT_TRUE(mounted.ok()) << mounted.status().message();
+        Expeditor& db = *mounted.value();
+        copy(before);
+        ASSERT_EQ(meta(db, "varheap_pages_noted"), "0");
+        crash_rig::Ok(db.dispatcher(), Insert("t", 10, kNew));
+        EXPECT_EQ(meta(db, "varheap_pages_noted"), "2");
+        step(db);
+        ASSERT_EQ(meta(db, "varheap_pages_set_back"), "2");
+        for (int id : {11, 12}) crash_rig::Ok(db.dispatcher(), Insert("t", id, kNew));
+        Session t;
+        crash_rig::Ok(db.dispatcher(), "BEGIN", &t);
+        crash_rig::Ok(db.dispatcher(), Insert("t", 13, kOld), &t);
+        crash_rig::Ok(db.dispatcher(), "ROLLBACK", &t);
+        crash_rig::Ok(db.dispatcher(), Insert("t", 14, kNew));
+        ASSERT_EQ(Length(db.store(), AccessIn(db.catalog(), "t")->varheap_page_id), 3u)
+            << "the pages found were not used again";
+        copy(after);
+    }
+    std::size_t most = 0;
+    crash_rig::CutEverywhere(before.path, after.path, [&](Expeditor& db, bool,
+                                                          const std::string& where) {
+        CurrentCoreGuard as(0);
+        SCOPED_TRACE(where);
+        const std::vector<std::uint64_t> all{1, 2, 3, 4, 5, 10, 11, 12, 14};
+        const auto check = [&](const std::vector<std::uint64_t>& ids) {
+            ASSERT_GE(ids.size(), 5u);
+            ASSERT_LE(ids.size(), all.size());
+            EXPECT_TRUE(std::equal(ids.begin(), ids.end(), all.begin()));
+            for (const std::uint64_t id : ids) {
+                EXPECT_EQ(db.dispatcher()
+                              .Dispatch("SELECT s FROM t WHERE id = " + std::to_string(id))
+                              .response,
+                          "s\\n" + (id <= 4 ? "in" : id == 5 ? kOld : kNew));
+            }
+        };
+        const std::vector<std::uint64_t> ids =
+            crash_rig::Ids(db.dispatcher(), "SELECT id FROM t ORDER BY id");
+        check(ids);
+        most = std::max(most, ids.size());
+        // The next mount walks again, over whatever the cut left.
+        crash_rig::Ok(db.dispatcher(), Insert("t", 20, kNew));
+        if (ids.size() <= 6) {
+            EXPECT_EQ(meta(db, "varheap_pages_noted"), "2");
+        }
+        step(db);
+        if (ids.size() <= 6) {
+            EXPECT_EQ(meta(db, "varheap_pages_set_back"), "2");
+        }
+        for (int id = 21; id <= 24; ++id) crash_rig::Ok(db.dispatcher(), Insert("t", id, kNew));
+        check(ids);
+        EXPECT_EQ(meta(db, "varheap_pages_lost"), "0");
+        for (int id = 20; id <= 24; ++id) {
+            EXPECT_EQ(db.dispatcher()
+                          .Dispatch("SELECT s FROM t WHERE id = " + std::to_string(id))
+                          .response,
+                      "s\\n" + kNew);
+        }
+    });
+    EXPECT_EQ(most, 9u);
 }
 
 struct Script {

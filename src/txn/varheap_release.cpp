@@ -84,6 +84,9 @@ StatusOr<bool> SetBackVarHeapPage(storage::PageStore& store, wal::WalManager* wa
     if (!page.ok()) return page.status();
     const std::span<std::byte, kPageSize> bytes = page.value().bytes();
     if (!varheap::PageReusable(bytes, owner_oid)) return false;
+    // Empty already, set back before the last stop and found again since: no
+    // byte would change, and an image of each would go in at every mount.
+    if (varheap::PageSlotCount(bytes) == 0) return true;
     std::array<std::byte, kPageSize> emptied;
     if (Status s = varheap::BuildEmptied(bytes, emptied); !s.ok()) return s;
     wal::Lsn lsn = wal::kNoLsn;
