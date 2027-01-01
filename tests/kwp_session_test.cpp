@@ -1060,7 +1060,24 @@ TEST_F(KwpSessionTest, AVectorBindsByItsBytesAsItsTextBinds) {
     EXPECT_FALSE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {null_vector}));
     EXPECT_TRUE(both("SELECT id, l2_distance(i, ?) AS d FROM % ORDER BY id", {param(vec({1, 2, 3}))}));
     EXPECT_TRUE(both("UPDATE % SET n = CASE WHEN l2_distance(i, ?) < 3 THEN 1 ELSE 2 END", {param(vec({1, 2, 3}))}));
-    EXPECT_TRUE(both("DELETE FROM % WHERE l2_distance(i, ?) < 3", {param(a)})) << "PLAN-AF-001's";
+    // A distance to a constant on the step chain: the constant is the bind's.
+    EXPECT_FALSE(both("DELETE FROM % WHERE id = 1 AND l2_distance(i, ?) > 1", {param(a)}));
+    EXPECT_FALSE(both("UPDATE % SET n = 7 WHERE l2_distance(i, ?) < 3 AND id = ?", {param(a), one}));
+    EXPECT_FALSE(both("SELECT id, l2_distance(i, '[1,2,3,4]') AS d FROM % WHERE id = ? ORDER BY d", {one}));
+    EXPECT_TRUE(both("DELETE FROM % WHERE l2_distance(i, ?) < 3", {param(vec({1, 2, 3}))}));
+    // One statement bound twice: no bind is answered by another's vector.
+    Feed(ClientFrameType::kParse, Parse("twice", "SELECT id, l2_distance(i, ?) AS d FROM xa WHERE id = ?"));
+    const std::string bytes[] = {a, vec({9, 8, 7, 6})};
+    std::string twice[2];
+    for (int n = 0; n < 2; ++n) {
+        const std::vector<wire::BoundParam> params = {param(bytes[n]), one};
+        Feed(ClientFrameType::kBind, Bind("ptwice", "twice", params));
+        twice[n] = ea::Answer(Feed(ClientFrameType::kExecute, Execute("ptwice", 0)));
+        Feed(ClientFrameType::kSync, {});
+        EXPECT_FALSE(refused(twice[n])) << twice[n];
+    }
+    Feed(ClientFrameType::kClose, Handle(1, "twice"));
+    EXPECT_NE(twice[0], twice[1]);
     // Row 1's `o` is so long that its distance has no answer: refused alike.
     EXPECT_TRUE(both("SELECT id FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));
     EXPECT_TRUE(both("DELETE FROM % WHERE id != ? AND cosine_distance(i, o) < 1", {id}));

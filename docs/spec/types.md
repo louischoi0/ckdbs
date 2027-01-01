@@ -415,9 +415,11 @@ untyped arguments one is written `CAST('...' AS vector(N))`.
 - **A refusal and never a number that sorts wrongly**: a sum past the finite is `OutOfRange`; a cosine
   with a vector of zeros, which has no direction, is `InvalidArgument`; one where either vector's sum of squares is below `float32`'s
   least normal number, `OutOfRange`. A NULL argument answers NULL.
-- **Where they are called**: in a select list, an `ORDER BY`, a `SET` value and a `WHERE` comparison. A native `WHERE` call takes columns alone
-  (`parser-v2.md` I10), so a distance to a constant is the query layer's in a `SELECT` and refused in an `UPDATE`'s or a `DELETE`'s `WHERE`. The layer
-  holds every row its `WHERE` kept and gives its core back nowhere (`known-gaps.md` KG-558). No Cabin keys on one.
+- **Where they are called**: in a select list, an `ORDER BY`, a `SET` value and a `WHERE` comparison. A distance between a column and a text
+  constant is the step chain's in any `WHERE`, and in the select list and the `ORDER BY` of an outermost `SELECT` that folds nothing, where one call
+  named twice is one value a row. Any other form - two columns in a select list or an `ORDER BY`, a `CAST`, a `NULL`, a call inside an expression - is the query layer's,
+  which holds every row its `WHERE` kept and gives its core back nowhere (`known-gaps.md` KG-558). In such a `SELECT` an unqualified `ORDER BY` name is an
+  output's before a column's, as the layer reads it. A locking read refuses one in its list or its `ORDER BY`, and an alias beside one. No Cabin keys on one.
 - **A native walk's slice counts the vector pages it read** (`sched.md` §3): one as a leaf in a walk, one as a descent in an index step or a key
   loop.
 

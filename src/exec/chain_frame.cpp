@@ -166,6 +166,31 @@ bool EvaluateAllExceptChecked(const std::vector<const catalog::Schema*>& schemas
     return true;
 }
 
+StatusOr<parser::AstValue> EvaluateCall(const FunctionTerm& call, const StatementContext& context,
+                                        const ChainFrame& frame) {
+    // Pointers into the frame, on the stack: this runs per filtered row, and
+    // every entry's arity is held to kMaxFunctionArgs (functions.hpp).
+    std::array<const parser::AstValue*, kMaxFunctionArgs> args{};
+    std::size_t n = 0;
+    for (const ColumnRef& ref : call.args) {
+        if (call.constant != nullptr && n == call.constant_at) args[n++] = call.constant.get();
+        if (!frame.CanResolve(ref)) {
+            return Status::Corruption("a function argument references a column the frame "
+                                      "cannot resolve; the chain is malformed");
+        }
+        const parser::AstValue& arg = frame.Get(ref);
+        if (arg.type == parser::ValueType::kNull) return parser::AstValue{};  // NULL in, NULL out
+        args[n++] = &arg;
+    }
+    if (call.constant != nullptr && n == call.constant_at) args[n++] = call.constant.get();
+    const std::span<const parser::AstValue* const> values(args.data(), n);
+    if (call.fn->evaluate != nullptr) return call.fn->evaluate(values, context);
+    auto value = call.fn->evaluate_or_refuse(values, context);
+    if (value.ok()) return value;
+    return value.status().WithMessage(value.status().message() + " (byte " +
+                                      std::to_string(call.byte_offset) + ")");
+}
+
 namespace {
 
 // One side's value on the current row.
@@ -185,39 +210,28 @@ StatusOr<parser::AstValue> SideValue(const FunctionSide& side, const StatementCo
         }
         return frame.Get(side.plain.column);
     }
-    // Pointers into the frame, on the stack: this runs per filtered row, and
-    // every entry's arity is held to kMaxFunctionArgs (functions.hpp).
-    const FunctionTerm& call = *side.call;
-    std::array<const parser::AstValue*, kMaxFunctionArgs> args{};
-    for (std::size_t i = 0; i < call.args.size(); ++i) {
-        if (!frame.CanResolve(call.args[i])) {
-            return Status::Corruption("a function argument references a column the frame "
-                                      "cannot resolve; the chain is malformed");
-        }
-        const parser::AstValue& arg = frame.Get(call.args[i]);
-        if (arg.type == parser::ValueType::kNull) return parser::AstValue{};  // NULL in, NULL out
-        args[i] = &arg;
-    }
-    const std::span<const parser::AstValue* const> values(args.data(), call.args.size());
-    if (call.fn->evaluate != nullptr) return call.fn->evaluate(values, context);
-    auto value = call.fn->evaluate_or_refuse(values, context);
-    if (value.ok()) return value;
-    return value.status().WithMessage(value.status().message() + " (byte " +
-                                      std::to_string(call.byte_offset) + ")");
+    return EvaluateCall(*side.call, context, frame);
 }
 
 }  // namespace
 
 StatusOr<bool> EvaluateFunctionConjuncts(const std::vector<FunctionPredicate>& predicates,
-                                         const ChainFrame& frame) {
+                                         const ChainFrame& frame, ChainFrame* into) {
+    const auto fill = [into](const FunctionSide& side, const parser::AstValue& value) {
+        if (into != nullptr && side.call.has_value() && side.call->fills.has_value()) {
+            into->Computed(*side.call->fills) = value;
+        }
+    };
     for (const FunctionPredicate& pred : predicates) {
         auto lhs = SideValue(pred.lhs, pred.context, frame);
         if (!lhs.ok()) return lhs.status();
+        fill(pred.lhs, lhs.value());
         parser::AstValue rhs;
         if (pred.op != parser::CompareOp::kIsNull && pred.op != parser::CompareOp::kIsNotNull) {
             auto value = SideValue(pred.rhs, pred.context, frame);
             if (!value.ok()) return value.status();
             rhs = std::move(value.value());
+            fill(pred.rhs, rhs);
         }
         if (!CompareValues(pred.type_val, lhs.value(), rhs, pred.op)) return false;
     }

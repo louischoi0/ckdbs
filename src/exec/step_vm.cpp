@@ -298,6 +298,12 @@ public:
         stream_batch_ = std::clamp<std::uint64_t>(rows, kFirstStreamBatch, kMaxStreamRoom);
     }
 
+    // The statement's computed values (`StepChain::computed`). Never set on a
+    // nested runner: a sub-chain has none.
+    void SetComputed(const std::vector<StepChain::Computed>* computed) noexcept {
+        computed_ = computed;
+    }
+
     // Whether the walk this runner drives stopped before its end.
     bool stopped() const noexcept { return stopped_; }
 
@@ -307,7 +313,7 @@ public:
                                         std::to_string(kMaxExecDepth) + " at execute");
         }
         if (Status s = Bind(steps); !s.ok()) co_return s;
-        frame_.Open(schemas_, parent_);
+        frame_.Open(schemas_, parent_, computed_ != nullptr ? computed_->size() : 0);
         stopped_ = false;
         co_return co_await RunStep(steps, 0);
     }
@@ -624,6 +630,16 @@ private:
     // coroutine frame off the per-tuple path (coro.hpp's rule). A row only
     // ever awaits at a step boundary above, never per emit.
     Status EmitRow() {
+        if (computed_ != nullptr) {
+            for (std::size_t k = 0; k < computed_->size(); ++k) {
+                const StepChain::Computed& value = (*computed_)[k];
+                if (value.by_conjunct) continue;
+                // A distance reads no constant of the statement's.
+                auto at = EvaluateCall(value.call, StatementContext{}, frame_);
+                if (!at.ok()) return at.status();
+                frame_.Computed(k) = std::move(at.value());
+            }
+        }
         auto outcome = sink_(frame_);
         if (!outcome.ok()) return outcome.status();
         if (!outcome.has_value()) {
@@ -3906,7 +3922,7 @@ private:
         // A step carrying one takes no build annotation (step_compiler.cpp),
         // so this never runs while a map is being filled.
         if (!step.fn_residual.empty()) {
-            auto fn_matched = EvaluateFunctionConjuncts(step.fn_residual, frame_);
+            auto fn_matched = EvaluateFunctionConjuncts(step.fn_residual, frame_, &frame_);
             if (!fn_matched.ok()) return fn_matched.status();
             if (!fn_matched.value()) return Status::OK();
         }
@@ -4326,6 +4342,7 @@ private:
     std::vector<Bound> bound_;
     std::vector<const catalog::Schema*> schemas_;
     ChainFrame frame_;
+    const std::vector<StepChain::Computed>* computed_ = nullptr;  // `SetComputed`
     bool stopped_ = false;
     bool indexes_ = true;
     const std::uint32_t read_ahead_ = store_.read_ahead_pages();
@@ -4569,6 +4586,7 @@ sched::Coro ExecuteChain(catalog::Catalog& catalog, storage::PageStore& store,
                        trail, replay, cabins, snapshot, indexes);
     runner.SetSlice(slice);
     runner.SetBytesFold(fold);
+    if (!chain.computed.empty()) runner.SetComputed(&chain.computed);
     if (chain.limit.has_value()) {
         const std::uint64_t past = std::numeric_limits<std::uint64_t>::max() - chain.offset;
         runner.SetStreamBatch(chain.offset + std::min(*chain.limit, past));

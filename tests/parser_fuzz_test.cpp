@@ -300,7 +300,7 @@ TEST(ParserFuzzTest, AStatementOutlivesTheTextItWasParsedFrom) {
     const auto& select = std::get<SelectStmt>(*stmt);
     EXPECT_EQ(select.from.table_name, "a_long_relation_name_past_sso");
     ASSERT_EQ(select.projection.size(), 1u);
-    EXPECT_EQ(select.projection[0].name, "a_long_column_name_past_sso");
+    EXPECT_EQ(select.projection[0].column.name, "a_long_column_name_past_sso");
     ASSERT_EQ(select.where.size(), 1u);
     EXPECT_EQ(select.where[0].col.name, "another_long_column_name");
     EXPECT_EQ(select.where[0].val.str_val, "a string value past sso");

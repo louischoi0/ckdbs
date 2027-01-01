@@ -358,15 +358,17 @@ bool BoolTreeWalkable(const parser::BoolExpr& node) {
     return std::all_of(node.children.begin(), node.children.end(), BoolTreeWalkable);
 }
 
-// Whether a value of `c` was folded from arithmetic, which a float64 column
-// refuses and the layer's own typer reads (types.md §2d).
-bool HoldsComputed(const parser::Condition& c) {
-    const auto in_tree = [](const auto& self, const parser::BoolExpr& node) -> bool {
-        return HoldsComputed(node.leaf) ||
+// Whether a value of `c` folded from arithmetic is compared with a call, or
+// with any column where `reads_float`: a float64 refuses one natively and the
+// layer's own typer reads it (types.md §2d).
+bool HoldsComputed(const parser::Condition& c, bool reads_float) {
+    const auto in_tree = [&](const auto& self, const parser::BoolExpr& node) -> bool {
+        return HoldsComputed(node.leaf, reads_float) ||
                std::any_of(node.children.begin(), node.children.end(),
                            [&](const parser::BoolExpr& child) { return self(self, child); });
     };
-    return c.val.computed || c.val_high.computed ||
+    return ((c.val.computed || c.val_high.computed) &&
+            (reads_float || c.lhs_fn.has_value() || c.rhs_fn.has_value())) ||
            (c.tree != nullptr && in_tree(in_tree, *c.tree));
 }
 
@@ -1028,8 +1030,10 @@ Status Runner::CompileWhere(const QueryBlock& b, const Scope& wide, CompiledBloc
                 auto conds = native.ParseConditions();
                 if (conds.ok() &&
                     std::all_of(conds.value().begin(), conds.value().end(), Walkable) &&
-                    !(reads_float && std::any_of(conds.value().begin(), conds.value().end(),
-                                                 HoldsComputed))) {
+                    std::none_of(conds.value().begin(), conds.value().end(),
+                                 [&](const parser::Condition& c) {
+                                     return HoldsComputed(c, reads_float);
+                                 })) {
                     for (parser::Condition& c : conds.value()) s.pushed.push_back(std::move(c));
                     s.pushed_key += text.substr(begin);
                     s.pushed_key.push_back('\x1f');

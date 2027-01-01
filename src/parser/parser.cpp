@@ -113,6 +113,15 @@ bool AggFuncOf(std::string_view name, AggFunc& out) noexcept {
     return false;
 }
 
+}  // namespace
+
+bool IsDistanceName(std::string_view name) noexcept {
+    return IEquals(name, "l2_distance") || IEquals(name, "cosine_distance") ||
+           IEquals(name, "inner_product");
+}
+
+namespace {
+
 // The value of a non-negative integer literal, decoded from its digits and
 // not from `int_val`: the signed decode wraps past 64 bits (token.hpp), and
 // a wrapped value silently means a number the client did not write, so
@@ -1672,6 +1681,7 @@ StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
     // (FP-R5), its byte the qualifier's.
     call.name = head.qualified() ? head.qualifier + "." + head.name : std::move(head.name);
     call.byte_offset = head.byte_offset;
+    const bool distance = !head.qualified() && IsDistanceName(call.name);
     lexer_.Next();  // consume '('
 
     if (lexer_.Peek().type == TokenType::kRParen) {
@@ -1679,22 +1689,32 @@ StatusOr<FunctionCall> Parser::ParseFunctionCall(ColumnName head) {
         return call;
     }
     for (;;) {
-        // A column, and only a column: neither shipped function takes a
-        // literal, and a call inside a call is an expression tree this
-        // grammar does not have (manual/sql/sql.md).
+        // A column, or a distance's one constant: a vector's text, or the
+        // `?` standing for it. A call inside a call is an expression tree
+        // this grammar does not have (manual/sql/sql.md).
         const Token& arg_tok = lexer_.Peek();
-        if (arg_tok.type != TokenType::kIdent) {
+        if (distance && call.constant == nullptr &&
+            (arg_tok.type == TokenType::kStrLit || arg_tok.type == TokenType::kParam)) {
+            call.constant_at = static_cast<std::uint32_t>(call.args.size());
+            auto value = ParseValue();
+            if (!value.ok()) return value.status();
+            call.constant = std::make_shared<const AstValue>(std::move(value.value()));
+            met_distance_ = true;
+        } else if (arg_tok.type != TokenType::kIdent) {
             return Status::NotImplemented(
-                "a function's argument is a column reference (byte " +
-                std::to_string(arg_tok.byte_offset) + ")");
+                "a function's argument is a column reference" +
+                std::string(distance ? ", and one of a distance's two may be a vector's text"
+                                     : "") +
+                " (byte " + std::to_string(arg_tok.byte_offset) + ")");
+        } else {
+            auto arg = ParseColumnName();
+            if (!arg.ok()) return arg.status();
+            if (lexer_.Peek().type == TokenType::kLParen) {
+                return Status::NotImplemented("a function call inside a function call (byte " +
+                                              std::to_string(arg.value().byte_offset) + ")");
+            }
+            call.args.push_back(std::move(arg.value()));
         }
-        auto arg = ParseColumnName();
-        if (!arg.ok()) return arg.status();
-        if (lexer_.Peek().type == TokenType::kLParen) {
-            return Status::NotImplemented("a function call inside a function call (byte " +
-                                          std::to_string(arg.value().byte_offset) + ")");
-        }
-        call.args.push_back(std::move(arg.value()));
         if (lexer_.Peek().type == TokenType::kComma) {
             lexer_.Next();
             continue;
@@ -3310,7 +3330,15 @@ StatusOr<ColumnName> Parser::ParseQualifiedColumn() {
     return col;
 }
 
-StatusOr<SelectItem> Parser::ParseSelectItem() {
+std::string Parser::WrittenFrom(std::uint32_t begin) {
+    std::string_view text = sql_.substr(begin, lexer_.Peek().byte_offset - begin);
+    while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
+        text.remove_suffix(1);
+    }
+    return std::string(text);
+}
+
+StatusOr<SelectItem> Parser::ParseSelectItem(bool distances) {
     SelectItem item;
     item.byte_offset = lexer_.Peek().byte_offset;
 
@@ -3327,8 +3355,23 @@ StatusOr<SelectItem> Parser::ParseSelectItem() {
     if (!col.ok()) return col.status();
 
     AggFunc func = AggFunc::kCount;
-    // A scalar function call is a WHERE conjunct's alone (AP-S4, AP-R4
-    // item 4): here, in ORDER BY and in HAVING it is understood and not
+    // A distance to a constant is an item's or an `ORDER BY` key's
+    // (PLAN-AF-001); one between two columns stays the query layer's here.
+    if (distances && !col.value().qualified() && lexer_.Peek().type == TokenType::kLParen &&
+        IsDistanceName(col.value().name)) {
+        auto call = ParseFunctionCall(std::move(col.value()));
+        if (!call.ok()) return call.status();
+        if (call.value().constant == nullptr || call.value().args.size() != 1) {
+            return Status::NotImplemented(
+                "a distance here is of one vector column and one constant (byte " +
+                std::to_string(item.byte_offset) + ")");
+        }
+        item.call = std::make_shared<const SelectItem::Call>(
+            SelectItem::Call{std::move(call.value()), WrittenFrom(item.byte_offset)});
+        return item;
+    }
+    // Any other scalar function call is a WHERE conjunct's alone (AP-S4,
+    // AP-R4 item 4): here, in ORDER BY and in HAVING it is understood and not
     // built. Refused by name, at its first byte, before `(` could be read
     // as whatever follows a column.
     if (!col.value().qualified() && lexer_.Peek().type == TokenType::kLParen &&
@@ -3385,7 +3428,22 @@ StatusOr<SelectItem> Parser::ParseSelectItem() {
     return item;
 }
 
-Status Parser::ParseSelectList(std::vector<SelectItem>& items, bool& star) {
+// An alias in the native list stands beside a distance alone: every other
+// aliased statement stays the query layer's (PLAN-AF-001-S1). Asked once, at a
+// list's first `AS`.
+bool Parser::DistanceAhead() const {
+    Lexer ahead = lexer_;
+    for (Token tok = ahead.Next();
+         tok.type != TokenType::kEof && tok.type != TokenType::kError; tok = ahead.Next()) {
+        if (tok.type == TokenType::kIdent && IsDistanceName(tok.text) &&
+            ahead.Peek().type == TokenType::kLParen) {
+            return true;
+        }
+    }
+    return false;
+}
+
+Status Parser::ParseSelectList(std::vector<SelectItem>& items, bool& star, bool outermost) {
     // `SELECT *` produces no items at all. It stays available for a single
     // relation, where it is unambiguous and is what almost every statement
     // in the corpus says.
@@ -3397,8 +3455,19 @@ Status Parser::ParseSelectList(std::vector<SelectItem>& items, bool& star) {
     star = false;
 
     for (;;) {
-        auto item = ParseSelectItem();
+        auto item = ParseSelectItem(outermost);
         if (!item.ok()) return item.status();
+        if (const Token& as = lexer_.Peek(); outermost && as.type == TokenType::kKeyword &&
+                                             as.kw == Keyword::kAs &&
+                                             (met_distance_ || DistanceAhead())) {
+            met_distance_ = true;
+            lexer_.Next();
+            const std::uint32_t at = lexer_.Peek().byte_offset;
+            auto alias = ParseIdent();
+            if (!alias.ok()) return alias.status();
+            if (Status s = RefuseReservedName(alias.value(), at, "alias"); !s.ok()) return s;
+            item.value().alias = std::move(alias.value());
+        }
         items.push_back(std::move(item.value()));
 
         if (lexer_.Peek().type != TokenType::kComma) return Status::OK();
@@ -3581,7 +3650,7 @@ Status Parser::ParsePaginationTail(SelectStmt& stmt, bool aggregated, std::uint3
                     std::to_string(ordinal.byte_offset) + "); name the column");
             }
 
-            auto item = ParseSelectItem();
+            auto item = ParseSelectItem(/*distances=*/!aggregated && !inside_value_subquery_);
             if (!item.ok()) return item.status();
             const std::uint32_t key_at = item.value().byte_offset;
 
@@ -3864,7 +3933,8 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     const std::uint32_t star_at = lexer_.Peek().byte_offset;
     std::vector<SelectItem> items;
     bool wrote_star = false;
-    if (Status s = ParseSelectList(items, wrote_star); !s.ok()) return s;
+    const bool outermost = depth == 0 && !inside_value_subquery_;
+    if (Status s = ParseSelectList(items, wrote_star, outermost); !s.ok()) return s;
 
     if (Status s = ExpectKeyword("FROM"); !s.ok()) return s;
 
@@ -3965,8 +4035,7 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     // outermost block alone: a subquery's own clause (FO-R8) is not built,
     // and a clause read there and then not applied would be a spelling that
     // enforces nothing (FO-R3).
-    const bool plan_outermost = depth == 0 && !inside_value_subquery_;
-    if (AtPlanClause(lexer_) && !plan_outermost) {
+    if (AtPlanClause(lexer_) && !outermost) {
         return Status::NotImplemented(
             "a PLAN clause inside a subquery is not implemented: state the plan on the "
             "outermost statement" + At(lexer_.Peek().byte_offset));
@@ -3979,7 +4048,6 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
     // refused by name anywhere else: a subquery's rows feed a predicate or
     // a value, and nothing would hold or return what the clause claimed. A
     // SET value's subquery parses at depth 0 and is one all the same.
-    const bool outermost = depth == 0 && !inside_value_subquery_;
     if (Status s = ParseLockClause(outermost ? &stmt.lock : nullptr, "inside a subquery");
         !s.ok()) {
         return s;
@@ -4003,16 +4071,21 @@ StatusOr<SelectStmt> Parser::ParseSelect(std::uint32_t depth) {
 
     // ---- Where the items land -------------------------------------------
     //
-    // A statement that aggregates keeps them; every other statement's items
-    // are plain columns and collapse into `projection`, which is what makes
-    // this whole clause invisible to a plain SELECT - the same AST, the same
-    // compiled chain, the same fingerprint.
+    // A statement that aggregates keeps them apart; every other statement's
+    // are its `projection`.
     if (aggregated) {
+        // A distance or an alias beside a fold stays the query layer's.
+        for (const SelectItem& item : items) {
+            if (item.call == nullptr && item.alias.empty()) continue;
+            return Status::NotImplemented(
+                "a distance or an alias in an aggregated statement is not supported here" +
+                At(item.byte_offset));
+        }
         stmt.agg_items = std::move(items);
     } else {
-        stmt.projection.reserve(items.size());
-        for (SelectItem& item : items) stmt.projection.push_back(std::move(item.column));
+        stmt.projection = std::move(items);
     }
+    if (outermost) stmt.distances = met_distance_;
 
     // Only the outermost block may be followed by a semicolon. A nested
     // one ends at its ')', and swallowing a ';' inside it would accept
@@ -4824,12 +4897,7 @@ Status Parser::ParseOutputItems(std::vector<OutputItem>& items) {
                 auto expr = ParseExprOr();
                 if (!expr.ok()) return expr.status();
                 item.expr = std::move(expr.value());
-                const std::uint32_t end = lexer_.Peek().byte_offset;
-                std::string_view text = sql_.substr(first.byte_offset, end - first.byte_offset);
-                while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) {
-                    text.remove_suffix(1);
-                }
-                item.text = std::string(text);
+                item.text = WrittenFrom(first.byte_offset);
                 if (lexer_.Peek().type == TokenType::kKeyword && lexer_.Peek().kw == Keyword::kAs) {
                     lexer_.Next();
                     const std::uint32_t at = lexer_.Peek().byte_offset;

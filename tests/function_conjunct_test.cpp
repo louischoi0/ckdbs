@@ -465,6 +465,9 @@ TEST(FunctionCatalogTest, EveryBuiltinEntryIsPinned) {
         EXPECT_EQ(fn->arity, p.fewest) << p.name;
         EXPECT_EQ(fn->most_args(), p.most) << p.name;
         EXPECT_EQ(fn->has_row_form(), p.row_form) << p.name;
+        // The parser's own list of the distances (`IsDistanceName`).
+        EXPECT_EQ(parser::IsDistanceName(p.name), fn->arg_type_val == catalog::kTypeValVector)
+            << p.name;
     }
     // Looked up in any case; `CURRENT_DATE` and `MOD` are no entries (FP-M2).
     EXPECT_EQ(exec::FindFunction("UpPeR"), exec::FindFunction("upper"));

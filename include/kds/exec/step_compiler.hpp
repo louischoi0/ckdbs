@@ -293,7 +293,8 @@ std::optional<Step> WithoutDrawn(const Step& where);
 // "the list is empty", which an aggregated statement's is too - and gives
 // the visible columns' headings alone, the references being the caller's to
 // build from the schema, as they are for a chain. For the dispatcher's
-// locking read (DC), which compiles no chain.
+// locking read (DC), which compiles no chain and so refuses a distance
+// `NotImplemented` (PLAN-AF-001-Q9).
 struct SelectList {
     std::vector<ColumnRef> projection;
     std::vector<std::string> names;
@@ -302,7 +303,7 @@ struct SelectList {
 };
 StatusOr<SelectList> CompileSelectList(const catalog::TableAccess& access,
                                        std::string_view binding,
-                                       const std::vector<parser::ColumnName>& list, bool star,
+                                       const std::vector<parser::SelectItem>& list, bool star,
                                        const parser::SelectStmt* absorbed = nullptr);
 
 // Resolve an UPDATE's SET list against the relation, before any storage is
