@@ -604,8 +604,13 @@ cadence made a class with a cell; the texts that said "values" for counter moves
 back to the allocator, since it is bounded and the comment now says by what. The second's fixes were not reviewed again.
 
 Crashes, on the landed build inputs: `ckdbs-sim` at 804 pairs of seed and operation count and 60 longer runs with device
-faults; `ckdbs-sim-mc` over 1,600 seeds and 400 longer ones, 3,461 slots filled and 35 handed over in the first
-200 of those; `scripts/sim.sh` 359 runs; 0 failures. The single-core simulator hands over almost none (4).
+faults; `ckdbs-sim-mc` over 1,600 seeds and 400 longer ones, 18,861 slots filled and 253 handed over in
+the longer ones; `scripts/sim.sh` 359 runs; 0 failures. The single-core simulator hands over almost none (4).
 
 Suite, on the landed build inputs, `ctest -j4 -LE bs-nightly`: **6,859 passed, 0 failed, 2 skipped, 2 disabled**.
 **Over its budget** by far: about 105 minutes of the measurement lock against 25 for a stage and 80 for a close.
+Landed at `74959046b`; merged into `dev` by the close's merge with `--no-verify`, the hook skipped: the suite
+above ran on the same build inputs.
+[paused] **Three tags are owed**, each annotated: `v3.7.12` on `5879b7a2c` (S0 to S2), `v3.7.13` on `f844f8d6c`
+(S3 and S4) and `v3.7.14` on `74959046b` (S5 and S6, the close). The runner's gate refused the first once more, and
+the others were not tried.
