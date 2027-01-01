@@ -188,6 +188,9 @@ struct SimConfig {
     // TYPE-AB-001), so a crash and a fault meet a conversion. Off, a
     // committed seed's plan is unmoved.
     bool conversions = false;
+
+    // `name` a vector, in both places (`Workload::set_vectors`, TYPE-AC-001-S2).
+    bool vectors = false;
     // **Every relation a heap** (`Workload::set_heap`). A run-level switch,
     // never drawn from the seed; a case file carries it.
     bool heap = false;

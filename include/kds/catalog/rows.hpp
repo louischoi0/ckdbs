@@ -409,10 +409,13 @@ inline constexpr bool VectorIsOutOfRow(std::uint32_t len) noexcept {
 inline constexpr std::uint32_t VectorBytesOf(std::uint32_t len) noexcept {
     return VectorDimensionsOf(len) * kVectorElementBytes;
 }
+inline constexpr bool IsVectorDimensions(std::uint64_t n) noexcept {
+    return n >= 1 && n <= kMaxVectorDimensions;
+}
 // Whether `len` is one this build writes. Any other is a column it refuses.
 inline constexpr bool IsVectorLen(std::uint32_t len) noexcept {
     return (len & ~(kVectorDimensionBits | kVectorOutOfRowBit)) == 0 &&
-           VectorDimensionsOf(len) >= 1 && VectorDimensionsOf(len) <= kMaxVectorDimensions;
+           IsVectorDimensions(VectorDimensionsOf(len));
 }
 
 // Defined here, after `PackDecimalLen`, because it is the same word read

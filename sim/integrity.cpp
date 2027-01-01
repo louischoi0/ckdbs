@@ -359,6 +359,18 @@ private:
                         "': cell does not decode: " + cell.status().message());
                 continue;
             }
+            // A vector's length is its column's, in either place.
+            const std::size_t held = cell.value().tag == storage::CellTag::kSpilled
+                                         ? cell.value().len
+                                         : cell.value().bytes.size();
+            if (schema.columns[i].type_val == catalog::kTypeValVector &&
+                schema.columns[i].visible() && !catalog::NullBitIsSet(payload, access.layout, i) &&
+                held != catalog::VectorBytesOf(schema.columns[i].len)) {
+                Add(CheckKind::kVarHeap, page_id,
+                    "relation '" + name + "' id " + std::to_string(id) + " column '" +
+                        std::string(catalog::NameView(schema.columns[i].name)) + "': a vector of " +
+                        std::to_string(held) + " bytes");
+            }
             if (cell.value().tag == storage::CellTag::kSpilled) {
                 pending_spills_.push_back(
                     PendingSpillCheck{cell.value().varheap_ptr, cell.value().len, id});

@@ -1131,6 +1131,12 @@ Status CoerceLiteralToColumn(const catalog::SysColumnRow& col, parser::AstValue&
     }
 }
 
+void SpellBoundVector(std::uint32_t type_val, parser::AstValue& value) {
+    if (value.type != parser::ValueType::kVector || type_val == catalog::kTypeValVector) return;
+    value.type = parser::ValueType::kStr;
+    value.str_val = FormatVector(value.str_val);
+}
+
 Status CheckIntegerLiteralFits(const catalog::SysColumnRow& col, const parser::AstValue& value) {
     switch (col.type_val) {
         case kTypeValInt8:

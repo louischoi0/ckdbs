@@ -506,6 +506,29 @@ TEST(KeptParseTest, AnUpdateFilledAgainIsItsBindsOwnCopy) {
     }
 }
 
+// A vector's bytes are taken where the hole is a column's whole value and
+// nowhere else, and what reads the argument reads its text.
+TEST(KeptParseTest, AVectorsBytesAreTakenOnlyWhereAWriteGivesAColumnTheHole) {
+    const std::vector<std::pair<std::string, std::vector<bool>>> cases = {
+        {"INSERT INTO t VALUES (?, ?), (1, ?)", {true, true, true}},
+        {"INSERT INTO t (v, id) VALUES (?, ?) RETURNING v", {true, true}},
+        {"INSERT INTO t VALUES (?, ?) ON CONFLICT DO NOTHING", {true, true}},
+        {"INSERT INTO t VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET v = ?", {false, false, false}},
+        {"UPDATE t SET v = ?, n = n + ? WHERE w = ?", {true, false, false}},
+        {"DELETE FROM t WHERE v = ?", {false}},
+        {"SELECT id FROM t WHERE v = ?", {false}},
+    };
+    for (const auto& [sql, want] : cases) {
+        const auto kept = KeptParse::Of(sql);
+        if (!kept.has_value()) {
+            ADD_FAILURE() << sql << " keeps no parse";
+            continue;
+        }
+        ASSERT_EQ(kept->holes(), want.size()) << sql;
+        for (std::size_t i = 0; i < want.size(); ++i) EXPECT_EQ(kept->TakesBytes(i), want[i]) << sql << i;
+    }
+}
+
 TEST(KeptParseTest, ACountThatDisagreesIsRefused) {
     auto kept = KeptParse::Of("SELECT * FROM t WHERE id = ?");
     ASSERT_TRUE(kept.has_value());

@@ -425,6 +425,36 @@ TEST(WireRowBatchTest, AByteaIsItsBytesUnderALengthPrefix) {
     EXPECT_EQ(std::to_integer<int>(bytes[2]), 0xFF);
 }
 
+TEST(WireRowBatchTest, AVectorIsItsFloat32sAndItsModIsItsDimensions) {
+    catalog::SysColumnRow in_row = Column(0, "a", catalog::kTypeValVector);
+    in_row.len = catalog::PackVectorLen(2, false);
+    catalog::SysColumnRow out_of_row = Column(1, "b", catalog::kTypeValVector);
+    out_of_row.len = catalog::PackVectorLen(2, true);
+    const auto schema = SchemaOf({in_row, out_of_row});
+    for (const auto& field : DescribeSchema(schema)) {
+        EXPECT_EQ(field.type_len, -1);
+        EXPECT_EQ(field.type_mod, 2u) << "N, and never the place";
+    }
+    parser::AstValue value;
+    value.type = parser::ValueType::kVector;
+    value.str_val = std::string("\x00\x00\x80\x3f\x00\x00\x20\xc0", 8);  // 1, -2.5
+    RowBatchWriter writer;
+    ASSERT_TRUE(writer.AppendRow(schema, std::vector<parser::AstValue>{value, value}).ok());
+    parser::AstValue text = value;
+    text.type = parser::ValueType::kStr;
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{value, text}).ok());
+    parser::AstValue other = value;
+    other.str_val.resize(4);
+    EXPECT_FALSE(writer.AppendRow(schema, std::vector<parser::AstValue>{value, other}).ok());
+    const auto payload = writer.Finish();
+    auto rows = DecodeRowBatch(payload, 2);
+    ASSERT_TRUE(rows.ok()) << rows.status().message();
+    for (const auto& field : rows.value()[0]) {
+        EXPECT_EQ(std::string(reinterpret_cast<const char*>(field.bytes.data()), field.bytes.size()),
+                  value.str_val);
+    }
+}
+
 TEST(WireRowBatchTest, AnIntervalIsMicrosecondsThenMonthsThenFourZeroBytes) {
     const auto schema = SchemaOf({Column(0, "v", catalog::kTypeValInterval)});
     EXPECT_EQ(DescribeSchema(schema)[0].type_len, 16);

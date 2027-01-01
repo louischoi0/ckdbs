@@ -1,7 +1,7 @@
 # Work order TYPE-AC-001 - a vector column: `vector(N)` of `float32` up to 4,096, kept in the row or in the var-heap by its declaration, and three distances that are the same bits on every CPU
 
 Status: **OPENED 2027-01-01** under auto gate (runner run 1798801973068, on
-`wf-type-ac-001` from `5f951b832`), S0 and S1 landed; written 2026-12-30. Category `TYPE`, new letters
+`wf-type-ac-001` from `5f951b832`), S0 to S2 landed; written 2026-12-30. Category `TYPE`, new letters
 (`docs/rules/rule-document-ids.md` rule 2.3); `001` follows no order. **It
 stands behind VHEAP-AA-001** (the var-heap given back), on the operator's
 word. The search that reads few rows of many, an exact top-N by distance, is
@@ -297,6 +297,13 @@ None is the operator's. Each is **CLA's proposal, adopted under auto gate (runne
 | beside §2.1 | the cell in row is `max(16, 4N + 3)` bytes; `ADD COLUMN` refuses an in-row place whatever the N; `vector` with no `(N)` is refused |
 | beside §2.2 | `UNION`, `INTERSECT` and `EXCEPT` over a vector are refused, `UNION ALL` answered; a Cabin keyed on a distance is refused |
 
+S2's two, each **CLA's proposal, adopted under auto gate (runner run 1798804887084)**, 2027-01-01:
+
+| | adopted |
+|---|---|
+| Q5 `[quiet-wrong]` | **(b) narrowed: a bound vector goes by its bytes only where it is a whole value a kept write gives a column - a `VALUES` row's, not under `ON CONFLICT DO UPDATE`, or a `SET`'s - and by its literal everywhere else**, a `SELECT`, a `DELETE`, a `WHERE`, an expression, a bind with a NULL and a `CALL`'s argument. Basis: H5 was refuted for a write alone. Trade-off: a search still parses its vector once. It leaves the query layer and the expression's typer (census §4, points 2 and 4) as they were |
+| a deleted row's value that does not convert to a vector | N zeros, and not the empty cell census §2.2 had a reader take: a `CREATE INDEX`'s backfill decodes a deleted row whole, and an empty cell there is `Corruption` |
+
 ## 5. Stages
 
 Tag groups, fixed here: **S0 to S2**, **S3 to S5**.
@@ -421,3 +428,47 @@ column is refused, so the type is not usable through KWP before S2.
 Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,878 passed, 2 skipped,
 2 disabled, 0 failed**, 592 s. Budget: the builds and the suite under `mlock`, about 16 minutes.
 Overhead not measured; measured at the milestone's close. No tag: the group is S0 to S2.
+
+### S2 - the value outside, 2027-01-01
+
+On `wf-type-ac-001` from `d7c30b9cd`, runner run 1798804887084.
+
+- [implemented] `CAST` between a text and `vector(N)`, and a column's conversion either way; no N becomes
+  another, and a `vector` with no N is refused at its byte.
+- [implemented] KWP both ways: `float32`s little-endian under a length, `type_mod` N and never the
+  place. A bind is admitted by the one gate, its N the description's or the bytes' own.
+- [implemented] Q5 as §4a narrows it, `KeptParse::TakesBytes`. `[quiet-wrong]` What reads the value as
+  something else reads its text: a column of another type (`exec::SpellBoundVector`) and a plan's argument.
+- [verified] EA-R1 for it: twin relations written through the substituted text and through the kept
+  parse answer every frame alike, a non-finite element, a wrong length and a wrong N included
+  (`KwpSessionTest.AVectorBindsByItsBytesAsItsTextBinds`), and give back the bytes sent at 1, 128, 768 and 4,096.
+- [implemented] The load stream's field; a template's parameter `vector(N)` and its carried value.
+- [implemented] `ckdbs-sim --vectors`: a `vector(256)` in the row and out of it in every relation, and with
+  `--conversions` converted to a text and back. The integrity walk holds a stored vector to its column's 4N.
+- [error] Census §2.2 had a reader take the empty cell of a deleted row that did not convert; an index's
+  backfill decodes that row whole and would have read `Corruption`. It is N zeros instead (§4a).
+
+Review (`critics-developer`): no crash and no wrong answer found in the storage, the wire or the kept bind.
+One finding in the engine, applied: **a template's declared N was not held to where the parameter was
+assigned**, so a `vector(4)` took three numbers into a `vector(3)` and any text into a `varchar`; a `CALL`
+now parses its vector against the declared N. Trade-off: one parse of the literal more a call. Applied too:
+`vector(,3,)` refused, one test of N's bounds, a shorter spelling of an `INSERT`'s bound rows, and the sim's
+conversion, its coverage gap. None rejected. Left as they were: a parameter assigned to a column of another
+N is refused at the `CALL` and not at registration (KG-484), and a `date` parameter takes any text where it is
+assigned to one. It ran four cores over both places with a `SIGKILL`, clean, which S1's review had left
+unchecked. Not checked: standby, `ckdbs-sim-mc` with a vector, an older build, a full pool inside a
+conversion's write, the kept bytes' gain, which is S4's or the close's to measure.
+
+Found beside it, not this stage's: run in one process, `TemplateCarriageRigTest` leaves the thread's core id
+at 1 and the `SimLoop` cells after it abort on the log's owner check. `ctest` runs each cell in its own.
+
+The sim's corpus: 192 runs of 192, 16 seeds, three fault kinds, each plain, `--heap`, `--conversions` and
+`--long-values` with a log cut, two iterations of 600 ops, with a backup.
+
+Suite: `ctest -LE bs-nightly -j4` in Debug on this commit's build inputs: **6,886 passed, 2 skipped,
+2 disabled, 0 failed**. Budget: **over the
+stage's 25 minutes**: two suites (578 s before the review's finding, 575 s after it), four builds and two sim
+corpora of 90 s, about 27 minutes, and 9 minutes more a first sim run was stopped at with nothing printed,
+most likely held at the lock.
+Overhead not measured; measured at the milestone's close. No tag for the group S0 to S2:
+`rule-dev-branch.md` rule 6 makes none from `dev`. `types.md`, `protocol.md` and the manual are S5's.
